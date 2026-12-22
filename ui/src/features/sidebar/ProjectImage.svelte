@@ -11,10 +11,26 @@
   onMount(async () => {
     src = await workspace.projectImage(project.id);
   });
+
+  /** 周りの透明な余白の分だけ、画像を大きくする（macOS のアプリのアイコンには余白があり、そのままだと小さく見える）。 */
+  function fill(image: HTMLImageElement) {
+    const size = 64;
+    const context = new OffscreenCanvas(size, size).getContext('2d')!;
+    context.drawImage(image, 0, 0, size, size);
+    const { data } = context.getImageData(0, 0, size, size);
+    let margin = size / 2;
+    for (let i = 0; i < size * size; i++) {
+      // 薄い影は、余白とみなす
+      if (data[i * 4 + 3] < 32) continue;
+      const [x, y] = [i % size, Math.floor(i / size)];
+      margin = Math.min(margin, x, y, size - 1 - x, size - 1 - y);
+    }
+    if (margin < size / 2) image.style.scale = String(size / (size - 2 * margin));
+  }
 </script>
 
-<span aria-hidden="true">
-  {#if src}<img {src} alt="" onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
+<span class={{ letter: !src }} aria-hidden="true">
+  {#if src}<img {src} alt="" onload={(event) => fill(event.currentTarget as HTMLImageElement)} onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
 </span>
 
 <style>
@@ -27,8 +43,11 @@
     width: 20px;
     height: 20px;
     margin-inline-end: var(--space-2);
-    border: 1px solid var(--line);
     border-radius: var(--radius-s);
+  }
+
+  .letter {
+    border: 1px solid var(--line);
     background: var(--raised);
     color: var(--muted);
     font-size: var(--text-xs);
@@ -39,6 +58,6 @@
   img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
 </style>

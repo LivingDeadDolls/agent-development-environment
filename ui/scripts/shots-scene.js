@@ -21,8 +21,8 @@ const board = {
   ],
 };
 const workspace = new Workspace({
-  // 1 つ目だけ画像がある
-  projectImage: async (id) => (id === 1 ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path fill="teal" d="M0 0h2v2H0z"/><path fill="orange" d="M1 0h1v2H1z"/></svg>')}` : null),
+  // 1 つ目だけ画像がある（周りに透明の余白があるもの）
+  projectImage: async (id) => (id === 1 ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="2" fill="teal"/><path fill="orange" d="M5 3h2v4H5z"/></svg>')}` : null),
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
