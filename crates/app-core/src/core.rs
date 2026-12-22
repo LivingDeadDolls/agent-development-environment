@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use adapter_git::GithubAvatars;
+use adapter_project_image::FolderImages;
 use adapter_pty::LoginShell;
 use adapter_sqlite::SqliteTaskRepository;
 use kernel::{Message, TaskId};
@@ -20,7 +20,7 @@ impl Core {
     pub fn open(data: &Path) -> Result<Self, Message> {
         let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error)?;
         Ok(Self {
-            tasks: Tasks::new(Box::new(repository), Box::new(GithubAvatars)),
+            tasks: Tasks::new(Box::new(repository), Box::new(FolderImages)),
             terminals: Terminals::new(Box::new(LoginShell)),
         })
     }

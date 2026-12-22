@@ -1,5 +1,5 @@
 [package]
-name = "adapter-git"
+name = "adapter-project-image"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 task.workspace = true
+base64 = "0.23"
 
 [dev-dependencies]
 tempfile.workspace = true

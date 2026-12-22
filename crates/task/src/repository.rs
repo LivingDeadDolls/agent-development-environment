@@ -20,7 +20,7 @@ pub trait TaskRepository: Send + Sync {
 
 /// プロジェクトの画像の探し先。
 pub trait ProjectImages: Send + Sync {
-    /// 画像の URL。読むのは画面。
+    /// 画像の URL（data: で、中身ごと）。
     fn find(&self, folder: &Path) -> Option<String>;
 }
 

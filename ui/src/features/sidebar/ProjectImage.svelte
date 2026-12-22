@@ -3,7 +3,7 @@
   import { getWorkspace } from '../../app/context.ts';
   import type { Project } from '../../domain/workspace.ts';
 
-  /** プロジェクトの画像。無いか、読めない（オフラインなど）なら頭文字。 */
+  /** プロジェクトの画像。無いか、壊れていて読めないなら頭文字。 */
   let { project }: { project: Project } = $props();
   const workspace = getWorkspace();
   let src = $state<string | null>(null);
@@ -14,7 +14,7 @@
 </script>
 
 <span aria-hidden="true">
-  {#if src}<img {src} alt="" referrerpolicy="no-referrer" onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
+  {#if src}<img {src} alt="" onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
 </span>
 
 <style>

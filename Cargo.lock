@@ -3,20 +3,21 @@
 version = 4
 
 [[package]]
-name = "adapter-git"
-version = "0.0.0"
-dependencies = [
- "task",
- "tempfile",
-]
-
-[[package]]
 name = "adapter-log-file"
 version = "0.0.0"
 dependencies = [
  "log",
  "tempfile",
  "time",
+]
+
+[[package]]
+name = "adapter-project-image"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "task",
+ "tempfile",
 ]
 
 [[package]]
@@ -78,8 +79,8 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 name = "app-core"
 version = "0.0.0"
 dependencies = [
- "adapter-git",
  "adapter-log-file",
+ "adapter-project-image",
  "adapter-pty",
  "adapter-sqlite",
  "kernel",
