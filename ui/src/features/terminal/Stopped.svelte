@@ -31,5 +31,6 @@
   span {
     flex: 1;
     overflow-wrap: anywhere;
+    user-select: text;
   }
 </style>

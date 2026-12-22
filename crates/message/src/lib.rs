@@ -14,46 +14,27 @@ pub struct Layer {
     pub source: String,
 }
 
-/// 表の壊れている所。読める部分は使い続ける。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Broken {
-    /// 渡した順の何番目の表か
-    pub layer: usize,
-    pub kind: BrokenKind,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BrokenKind {
-    Locale,
-    Syntax,
-}
-
 pub struct Messages {
     bundles: Vec<FluentBundle<FluentResource>>,
 }
 
 impl Messages {
-    pub fn new(layers: &[Layer]) -> (Self, Vec<Broken>) {
-        let mut broken = vec![];
+    pub fn new(layers: &[Layer]) -> Self {
         let mut bundles = vec![];
-        for (layer, l) in layers.iter().enumerate() {
+        for l in layers {
             // 正しい書き方（en-US など）だけを受ける。画面側（Intl）と採否をそろえるため
             let Some(locale) = l.locale.parse::<LanguageIdentifier>().ok().filter(|id| id.to_string() == l.locale)
             else {
-                broken.push(Broken { layer, kind: BrokenKind::Locale });
                 continue;
             };
-            let resource = FluentResource::try_new(l.source.clone()).unwrap_or_else(|(readable, _)| {
-                broken.push(Broken { layer, kind: BrokenKind::Syntax });
-                readable
-            });
+            let resource = FluentResource::try_new(l.source.clone()).unwrap_or_else(|(readable, _)| readable);
             let mut bundle = FluentBundle::new_concurrent(vec![locale]);
             // 入れると、コピーした文字やターミナルの出力に見えない制御文字が混ざる
             bundle.set_use_isolating(false);
             bundle.add_resource_overriding(resource);
             bundles.push(bundle);
         }
-        (Self { bundles }, broken)
+        Self { bundles }
     }
 
     /// 文章にする。キーが無い・値が足りない表は飛ばし、どの表でも作れなければキーをそのまま返す。

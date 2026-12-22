@@ -70,6 +70,14 @@ body {
     'Hiragino Sans',
     sans-serif;
   -webkit-font-smoothing: antialiased;
+  /* Web ページのように、画面の文字をドラッグや「すべてを選択」で選べないように */
+  user-select: none;
+}
+
+/* 継いだままだと、WebKit では入力できない */
+input,
+textarea {
+  user-select: text;
 }
 
 button {
@@ -91,5 +99,4 @@ button:disabled {
   align-items: center;
   height: 35px;
   cursor: default;
-  user-select: none;
 }

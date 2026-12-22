@@ -12,7 +12,8 @@
 
 <div>
   <label for={id}>{label}</label>
-  <input {id} bind:value autocomplete="off" {...rest} />
+  <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
+  <input {id} bind:value autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
 </div>
 
 <style>

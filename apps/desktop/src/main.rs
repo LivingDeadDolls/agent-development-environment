@@ -9,7 +9,7 @@ use message::Messages;
 use tauri::{Manager, webview::PageLoadEvent};
 
 fn main() {
-    let (messages, _) = Messages::new(&app_core::message_layers());
+    let messages = Messages::new(&app_core::message_layers());
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .menu(move |app| menu::build(app, &messages))

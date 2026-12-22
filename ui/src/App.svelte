@@ -14,6 +14,9 @@
   const t = format as Translate;
 </script>
 
+<!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
+<svelte:window oncontextmenu={(event) => event.preventDefault()} />
+
 <div class="app">
   <Sidebar />
   <main>
@@ -75,6 +78,7 @@
     color: var(--err);
     font-size: var(--text-m);
     overflow-wrap: anywhere;
+    user-select: text;
     transform: translateX(-50%);
   }
 </style>

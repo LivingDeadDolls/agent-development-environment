@@ -40,6 +40,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
     fontSize: 12,
     cursorBlink: true,
     scrollback: 5000,
+    rightClickSelectsWord: false,
     theme: theme(),
     minimumContrastRatio: contrast(),
   });
