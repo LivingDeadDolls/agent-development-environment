@@ -10,4 +10,5 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 serde.workspace = true
-vt100 = "0.18"
+# 既定の std を切る。入れると、閉じていないタイトルなどの文字列を上限なくメモリに溜める
+vt100 = { version = "0.18", default-features = false }

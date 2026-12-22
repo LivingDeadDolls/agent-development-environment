@@ -7,8 +7,10 @@ use crate::Size;
 /// 残す出力の上限（バイト）。画面が遡れる量（5000 行）を、ふつうの出力なら満たす。
 // shortcut: これより前の出力は、画面を開き直すと遡れない。困ったら上限を設定にする
 pub const TAIL: usize = 1024 * 1024;
-/// 覚えるモードの数の上限（端末が持つのは 30 ほど。でたらめな番号を大量に含む出力で遅くならないように）
-const MODES: usize = 64;
+/// 覚える設定の数の上限（モードが 30 ほどと、256 色の配色。でたらめな番号を大量に含む出力で遅くならないように）
+const SETTINGS: usize = 320;
+/// 覚える制御シーケンスの長さの上限。これより長い文字列（タイトルなど）は、途中であることだけを覚える。
+const TEXT: usize = 64;
 
 #[derive(Default)]
 pub struct History {
@@ -17,8 +19,8 @@ pub struct History {
     /// 捨てた出力を描き終えた時点の画面。変わった所だけを描くプログラムは、捨てた所で描いたものをもう描かない。
     // shortcut: 全画面のプログラムが動いている間は、その裏のふつうの画面と、スクロールの範囲の指定は戻らない
     cut: Option<vt100::Parser>,
-    /// 捨てた出力の中で切り替わったモード（`cut` が扱わないものもある）
-    modes: Modes,
+    /// 捨てた出力の中で変わった端末の設定（`cut` が扱わないものもある）
+    settings: Settings,
     /// 末尾のうち、まだどの画面にも渡していないバイト数
     unseen: usize,
 }
@@ -33,16 +35,16 @@ impl History {
         let mut drawn = vec![];
         // 制御シーケンスと文字の途中では切らない（残りが文字として出てしまう）
         while dropped < over
-            || !self.modes.sequence.is_empty()
+            || !self.settings.sequence.is_empty()
             || (dropped > 0 && matches!(self.tail.front(), Some(0x80..=0xbf)))
         {
             let Some(byte) = self.tail.pop_front() else { break };
             dropped += 1;
-            match self.modes.line(byte) {
+            match self.settings.line(byte) {
                 Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
                 None => drawn.push(byte),
             }
-            self.modes.read(byte);
+            self.settings.read(byte);
         }
         if dropped > 0 {
             let (rows, cols) = cells(self.size);
@@ -67,14 +69,13 @@ impl History {
     /// 分けるのは、後のほうにある端末への問い合わせには、まだ誰も答えていないため。
     pub fn replay(&mut self) -> (Vec<u8>, Vec<u8>) {
         let mut out = vec![];
-        for (mode, switch) in &self.modes.changed {
-            out.extend(format!("\x1b[?{mode}").bytes());
-            out.push(*switch);
+        for (_, sequence) in &self.settings.changed {
+            out.extend(sequence);
         }
         if let Some(cut) = &self.cut {
             out.extend(cut.screen().contents_formatted().bytes());
         }
-        if self.modes.lines {
+        if self.settings.lines {
             out.extend(b"\x1b(0");
         }
         out.extend(&self.tail);
@@ -88,13 +89,13 @@ fn cells(size: Size) -> (NonZeroU16, NonZeroU16) {
     (cells(size.rows), cells(size.cols))
 }
 
-/// 端末のモード（`ESC [ ? 番号 h` で入り、`l` で切れる）。複数行の貼り付けを 1 つの入力として送る 2004 や、
-/// 全画面の表示に移る 1049 など。最初に 1 回だけ切り替えるプログラムが多く、捨てた出力と一緒に失うと動きが変わる。
+/// 端末の設定。モード（`ESC [ ? 番号 h` で入り、`l` で切れる。複数行の貼り付けを 1 つの入力として送る 2004 や、
+/// 全画面の表示に移る 1049 など）と、カーソルの形、配色。最初に 1 回だけ変えるプログラムが多く、捨てた出力と一緒に失うと動きが変わる。
 #[derive(Default)]
-struct Modes {
-    /// 番号と h / l。最後に切り替わった順
-    changed: Vec<(u16, u8)>,
-    /// 読みかけの制御シーケンス
+struct Settings {
+    /// 何の設定かと、それを変えた制御シーケンス。最後に変わった順
+    changed: Vec<(Vec<u8>, Vec<u8>)>,
+    /// 読みかけの制御シーケンス（`TEXT` まで）
     sequence: Vec<u8>,
     /// 英字を罫線として描いている（`ESC ( 0` から `ESC ( B` まで）
     lines: bool,
@@ -103,7 +104,7 @@ struct Modes {
 /// 罫線の文字集合で、0x60（`）から 0x7e（~）までが表す文字。
 const LINES: &str = "◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·";
 
-impl Modes {
+impl Settings {
     /// 罫線として描く文字。vt100 はこの文字集合を知らないので、渡す前に置き換える。
     fn line(&self, byte: u8) -> Option<char> {
         let shown = self.lines && self.sequence.is_empty();
@@ -114,35 +115,62 @@ impl Modes {
         // タイトルやリンク（ESC ]）など、中に文字列を持つもの。BEL か ESC \ か、取り消し（CAN・SUB）まで続く
         let text = matches!(self.sequence.get(1), Some(b']' | b'P' | b'_' | b'^' | b'X'));
         match (self.sequence.len(), byte) {
-            (_, 0x1b) => self.sequence = vec![byte],
+            (_, 0x1b) => {
+                self.color();
+                self.sequence = vec![byte];
+            }
             (0, _) => {}
-            _ if text => {
-                if matches!(byte, 0x07 | 0x18 | 0x1a) {
+            _ if text => match byte {
+                0x07 => {
+                    self.color();
                     self.sequence.clear();
                 }
-            }
-            (1, b'[' | b']' | b'P' | b'_' | b'^' | b'X') | (1..64, 0x20..=0x2f) => self.sequence.push(byte),
-            (2..64, 0x30..=0x3f) if self.sequence[1] == b'[' => self.sequence.push(byte),
-            (_, last) => {
-                let sequence = std::mem::take(&mut self.sequence);
-                match (sequence.strip_prefix(b"\x1b[?"), last) {
-                    (Some(numbers), b'h' | b'l') => self.switch(numbers, last),
-                    // 端末の初期化（reset コマンドなど）
-                    (_, b'c') if sequence.len() == 1 => *self = Self::default(),
-                    _ if sequence == b"\x1b(" => self.lines = last == b'0',
-                    _ => {}
-                }
-            }
+                0x18 | 0x1a => self.sequence.clear(),
+                _ if self.sequence.len() < TEXT => self.sequence.push(byte),
+                _ => {}
+            },
+            (1, b'[' | b']' | b'P' | b'_' | b'^' | b'X') | (1..TEXT, 0x20..=0x2f) => self.sequence.push(byte),
+            (2..TEXT, 0x30..=0x3f) if self.sequence[1] == b'[' => self.sequence.push(byte),
+            (_, last) => self.finish(last),
         }
     }
 
-    fn switch(&mut self, numbers: &[u8], switch: u8) {
-        for mode in String::from_utf8_lossy(numbers).split(';').filter_map(|n| n.parse().ok()) {
-            self.changed.retain(|(m, _)| *m != mode);
-            self.changed.push((mode, switch));
-            if self.changed.len() > MODES {
-                self.changed.remove(0);
+    /// 文字列を持たない制御シーケンスの終わり。
+    fn finish(&mut self, last: u8) {
+        let sequence = std::mem::take(&mut self.sequence);
+        match (&*sequence, last) {
+            // 端末の初期化（reset コマンドなど）
+            (b"\x1b", b'c') => *self = Self::default(),
+            (b"\x1b(", _) => self.lines = last == b'0',
+            ([0x1b, b'[', b'?', numbers @ ..], b'h' | b'l') => {
+                for number in numbers.split(|b| *b == b';') {
+                    let mode = [b"\x1b[?", number].concat();
+                    self.remember(mode.clone(), [&*mode, &[last]].concat());
+                }
             }
+            // カーソルの形
+            ([0x1b, b'[', .., b' '], b'q') => self.remember(b" q".to_vec(), [&*sequence, b"q"].concat()),
+            _ => {}
+        }
+    }
+
+    /// 読み終えた文字列が、配色の変更（`ESC ] 4 ; 番号 ; 色` など）か、それを戻すものなら覚える。
+    fn color(&mut self) {
+        let Some(body) = self.sequence.strip_prefix(b"\x1b]").filter(|_| self.sequence.len() < TEXT) else { return };
+        let kind = body.split(|b| *b == b';').next().unwrap_or_default();
+        let colors: [&[u8]; 8] = [b"4", b"10", b"11", b"12", b"104", b"110", b"111", b"112"];
+        // ? で終わるのは、今の色の問い合わせ
+        if colors.contains(&kind) && !body.ends_with(b"?") {
+            let target = body.iter().rposition(|b| *b == b';').map_or(body, |i| &body[..i]).to_vec();
+            self.remember(target, [&*self.sequence, b"\x07"].concat());
+        }
+    }
+
+    fn remember(&mut self, target: Vec<u8>, sequence: Vec<u8>) {
+        self.changed.retain(|(t, _)| *t != target);
+        self.changed.push((target, sequence));
+        if self.changed.len() > SETTINGS {
+            self.changed.remove(0);
         }
     }
 }
@@ -192,6 +220,20 @@ mod tests {
         assert_same_after_replay(&[first, &ticks]);
         let text = shown(&replay(&[first, &ticks])).0;
         assert!(text.contains("見出し") && text.contains("終了"), "{text:?}");
+    }
+
+    #[test]
+    fn the_cursor_shape_and_colors_set_once_are_restored() {
+        let log = [b'x'; TAIL];
+        let title = [b"\x1b]0;", &[b't'; 200][..], b"\x07"].concat();
+        let chunks: [&[u8]; 5] = [
+            b"\x1b[5 q\x1b]4;1;rgb:ff/00/00\x07",
+            b"\x1b]11;#101010\x1b\\\x1b]11;?\x07",
+            &title,
+            b"\x1b]4;1;#0f0\x07",
+            &log,
+        ];
+        assert!(replay(&chunks).starts_with(b"\x1b[5 q\x1b]11;#101010\x07\x1b]4;1;#0f0\x07\x1b["));
     }
 
     #[test]
