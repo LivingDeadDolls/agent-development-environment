@@ -9,4 +9,4 @@ document.documentElement.lang = layers[0].locale;
 // 読み終える前に描くと、「プロジェクトはまだありません」が一瞬出る。失敗したら、理由を画面に出す
 await workspace.load();
 
-mount(App, { target: document.getElementById('app')!, props: { format: createFormat(layers), workspace, terminals } });
+mount(App, { target: document.getElementById('app')!, props: { app: { format: createFormat(layers), workspace, terminals } } });

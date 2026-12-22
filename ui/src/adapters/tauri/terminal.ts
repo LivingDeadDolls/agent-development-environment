@@ -6,24 +6,30 @@ const REPORT = 256 * 1024;
 
 export const tauriTerminals: TerminalPort = {
   async open(task, size, sink) {
-    // 出力は生のバイトで届く
-    const screen = new Channel<ArrayBuffer | 'earlier' | 'exit'>();
-    let earlier = false;
+    // 出力は生のバイトで届く。描き直しは 'redraw' の後の 2 つ
+    const screen = new Channel<ArrayBuffer | 'redraw' | 'exit'>();
+    let redraw: Uint8Array[] | null = null;
     let drawn = 0;
     let reported = 0;
+    const report = (bytes: number) => () => {
+      drawn += bytes;
+      if (drawn - reported < REPORT) return;
+      reported = drawn;
+      void opened.then((listener) => invoke('terminal_drawn', { task, listener, bytes: reported }));
+    };
     screen.onmessage = (message) => {
       if (message === 'exit') return sink.exit();
-      if (message === 'earlier') {
-        earlier = true;
+      if (message === 'redraw') {
+        redraw = [];
         return;
       }
-      sink.data(new Uint8Array(message), earlier, () => {
-        drawn += message.byteLength;
-        if (drawn - reported < REPORT) return;
-        reported = drawn;
-        void opened.then((listener) => invoke('terminal_drawn', { task, listener, bytes: reported }));
-      });
-      earlier = false;
+      const bytes = new Uint8Array(message);
+      if (!redraw) return sink.data(bytes, report(bytes.length));
+      redraw.push(bytes);
+      if (redraw.length < 2) return;
+      const [seen, unseen] = redraw;
+      redraw = null;
+      sink.redraw(seen, unseen, report(seen.length + unseen.length));
     };
     const opened = invoke<number>('open_terminal', { task, size, screen });
     const listener = await opened;

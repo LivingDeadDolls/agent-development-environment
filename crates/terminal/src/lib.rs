@@ -43,7 +43,6 @@ impl Terminals {
     }
 
     /// 画面を付ける。動いているシェルがあればそれに、無ければ `folder` で新しく起動する。
-    /// 動いているシェルに付けたときは、最初に直前までの出力（`Output::Earlier`）が届く。
     pub fn open(&self, task: TaskId, folder: &Path, size: Size, listener: Listener) -> Result<ListenerId, PtyError> {
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
         let slot = lock(&self.slots).entry(task).or_default().clone();
@@ -52,18 +51,27 @@ impl Terminals {
             let mut session = lock(&slot.session);
             if let Some(process) = session.process() {
                 process.resize(size);
-                session.join(id, listener);
+                session.attach(id, listener);
                 return Ok(id);
             }
             *session = Session::default();
             session.attach(id, listener);
         }
-        let (out, end) = (slot.clone(), slot.clone());
+        // 弱い参照で持つ。強いと、シェルとセッションが互いを持ち合い、セッションを手放してもシェルが残る
+        let (out, end) = (Arc::downgrade(&slot), Arc::downgrade(&slot));
         let started = self.pty.spawn(
             folder,
             size,
-            Box::new(move |data| lock(&out.session).output(data)),
-            Box::new(move || lock(&end.session).exit()),
+            Box::new(move |data| {
+                if let Some(slot) = out.upgrade() {
+                    lock(&slot.session).output(data);
+                }
+            }),
+            Box::new(move || {
+                if let Some(slot) = end.upgrade() {
+                    lock(&slot.session).exit();
+                }
+            }),
         );
         let mut session = lock(&slot.session);
         match started {
@@ -159,7 +167,7 @@ mod tests {
         let text = |d: &[u8]| String::from_utf8(d.to_vec()).unwrap();
         let listener = move |o: Output| {
             log.lock().unwrap().push(match o {
-                Output::Earlier(d) => format!("<earlier>{}", text(d)),
+                Output::Redraw { seen, unseen } => format!("<redraw>{}|{}", text(seen), text(unseen)),
                 Output::Data(d) => text(d),
                 Output::Exit => "<exit>".into(),
             });
@@ -176,15 +184,25 @@ mod tests {
         emit("a");
         t.detach(TASK, id);
         emit("b");
-        assert_eq!(*seen.lock().unwrap(), ["a"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "a"]);
 
         let (second, seen) = screen();
         t.open(TASK, Path::new("/w"), SIZE, second).unwrap();
         // 遅れて届いた古い画面の片付けは、新しい画面を外さない
         t.detach(TASK, id);
         emit("c");
-        assert_eq!(*seen.lock().unwrap(), ["<earlier>ab", "c"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>a|b", "c"]);
         assert_eq!(started.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn dropping_the_owner_lets_go_of_running_shells() {
+        let (t, started) = terminals();
+        t.open(TASK, Path::new("/w"), SIZE, screen().0).unwrap();
+        drop(t);
+        assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
+        // 遅れて届いた出力は捨てる
+        (started.lock().unwrap()[0].out)(b"late");
     }
 
     #[test]
@@ -196,12 +214,12 @@ mod tests {
         assert!(started.lock().unwrap()[0].alive.upgrade().is_some());
         let exit = started.lock().unwrap()[0].exit.take().unwrap();
         exit();
-        assert_eq!(*seen.lock().unwrap(), ["bye", "<exit>"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "bye", "<exit>"]);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
 
         let (second, seen) = screen();
         t.open(TASK, Path::new("/w"), SIZE, second).unwrap();
-        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
         assert_eq!(started.lock().unwrap().len(), 2);
     }
 

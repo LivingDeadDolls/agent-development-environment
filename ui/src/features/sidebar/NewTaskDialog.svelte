@@ -31,8 +31,15 @@
   }
 </script>
 
-<!-- 外側（背景）を押しても閉じる。キーボードでは Escape で閉じる -->
-<dialog bind:this={dialog} {@attach (dialog) => dialog.showModal()} onclose={onClose} onclick={(event) => event.target === dialog && dialog.close()} aria-labelledby="new-task">
+<!-- 外側（背景）を押しても閉じる。キーボードでは Escape で閉じる。保存中は閉じない（取り消せていないのに、取り消したように見える） -->
+<dialog
+  bind:this={dialog}
+  {@attach (dialog) => dialog.showModal()}
+  onclose={onClose}
+  oncancel={(event) => busy && event.preventDefault()}
+  onclick={(event) => event.target === dialog && !busy && dialog.close()}
+  aria-labelledby="new-task"
+>
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
   <form onsubmit={submit}>
     <h2 id="new-task">{t('task-new', { project: project.name })}</h2>
@@ -43,7 +50,7 @@
     </div>
     {#if error}<p role="alert">{format(error.key, error.args)}</p>{/if}
     <div class="actions">
-      <button type="button" class="button" onclick={() => dialog.close()}>{t('dialog-cancel')}</button>
+      <button type="button" class="button" disabled={busy} onclick={() => dialog.close()}>{t('dialog-cancel')}</button>
       <button class="button primary" disabled={!title.trim() || busy}>{t('task-create')}</button>
     </div>
   </form>

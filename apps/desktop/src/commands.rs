@@ -7,7 +7,9 @@ use kernel::{Message, TaskId};
 use message::Layer;
 use task::{Board, Project, ProjectId, Task};
 use tauri::{
-    AppHandle, State, command,
+    AppHandle, Manager, State,
+    async_runtime::spawn_blocking,
+    command,
     ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_dialog::DialogExt;
@@ -46,21 +48,31 @@ pub fn add_task(app: State<App>, project: ProjectId, title: &str) -> Result<Task
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
-/// 直前までの出力の前には "earlier"、シェルが終わったら "exit" が届く。
-#[command(async)]
-pub fn open_terminal(app: State<App>, task: TaskId, size: Size, screen: Channel) -> Result<ListenerId, Message> {
-    // 送れないのは、画面がもう無いとき
-    let bytes = |screen: &Channel, data: &[u8]| drop(screen.send(InvokeResponseBody::Raw(data.to_vec())));
-    let mark = |screen: &Channel, json: &str| drop(screen.send(InvokeResponseBody::Json(json.into())));
-    let listener = move |output: Output| match output {
-        Output::Earlier(data) => {
-            mark(&screen, "\"earlier\"");
-            bytes(&screen, data);
+/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit" で届く。
+/// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn open_terminal(
+    handle: AppHandle,
+    task: TaskId,
+    size: Size,
+    screen: Channel,
+) -> Result<ListenerId, Message> {
+    let listener = move |output: Output| {
+        let bytes = |data: &[u8]| InvokeResponseBody::Raw(data.to_vec());
+        let mark = |json: &str| InvokeResponseBody::Json(json.into());
+        let messages = match output {
+            Output::Redraw { seen, unseen } => vec![mark("\"redraw\""), bytes(seen), bytes(unseen)],
+            Output::Data(data) => vec![bytes(data)],
+            Output::Exit => vec![mark("\"exit\"")],
+        };
+        for message in messages {
+            // 送れないのは、画面がもう無いとき
+            let _ = screen.send(message);
         }
-        Output::Data(data) => bytes(&screen, data),
-        Output::Exit => mark(&screen, "\"exit\""),
     };
-    app.core()?.open_terminal(task, size, Box::new(listener))
+    spawn_blocking(move || handle.state::<App>().core()?.open_terminal(task, size, Box::new(listener)))
+        .await
+        .expect("open_terminal panicked")
 }
 
 #[command]

@@ -7,10 +7,12 @@ export interface TerminalSize {
 /** ターミナルから届くものを受け取る側。 */
 export interface TerminalSink {
   /**
-   * 出力。文字の途中で切れていることがある。描き終えたら drawn を呼ぶ（呼ばないと、遅れているとみなされて届かなくなる）。
-   * earlier は直前までの出力で、画面をまっさらにしてから描く。動いているシェルに付けたときと、描くのが遅れて途中を飛ばしたときに届く
+   * 直前までの出力。画面をまっさらにしてから、続けて描く。付いたときに必ず最初に届き、描くのが遅れて途中を飛ばしたときにも届く。
+   * unseen はまだどの画面にも渡していない分（その中の端末への問い合わせには答える。seen の中のものには、もう答えてある）
    */
-  data(bytes: Uint8Array, earlier: boolean, drawn: () => void): void;
+  redraw(seen: Uint8Array, unseen: Uint8Array, drawn: () => void): void;
+  /** 続きの出力。文字の途中で切れていることがある。描き終えたら drawn を呼ぶ（呼ばないと、遅れているとみなされて届かなくなる） */
+  data(bytes: Uint8Array, drawn: () => void): void;
   /** シェルが終わった */
   exit(): void;
 }

@@ -10,8 +10,9 @@ const CAUGHT_UP: usize = 512 * 1024;
 /// 画面に届くもの。
 #[derive(Debug, PartialEq, Eq)]
 pub enum Output<'a> {
-    /// 直前までの出力。画面をまっさらにしてから描く
-    Earlier(&'a [u8]),
+    /// 直前までの出力。画面をまっさらにしてから、続けて描く。付いたときに必ず最初に届き、遅れて途中を飛ばしたときにも届く。
+    /// `unseen` はまだどの画面にも渡していない分（その中の端末への問い合わせには、答える必要がある）
+    Redraw { seen: &'a [u8], unseen: &'a [u8] },
     /// 続きの出力。UTF-8 の文字の途中で切れていることがある
     Data(&'a [u8]),
     /// シェルが終わった。この後は何も届かない
@@ -35,19 +36,21 @@ struct Screen {
 }
 
 impl Screen {
-    fn send(&mut self, data: &[u8]) {
+    /// 送ったら true。
+    fn send(&mut self, data: &[u8]) -> bool {
         self.behind |= self.sent.saturating_sub(self.drawn) > AHEAD;
         if !self.behind {
             self.sent += data.len();
             (self.listener)(Output::Data(data));
         }
+        !self.behind
     }
 
-    fn redraw(&mut self, history: &History) {
-        let earlier = history.replay();
+    fn redraw(&mut self, history: &mut History) {
+        let (seen, unseen) = history.replay();
         self.behind = false;
-        self.sent += earlier.len();
-        (self.listener)(Output::Earlier(&earlier));
+        self.sent += seen.len() + unseen.len();
+        (self.listener)(Output::Redraw { seen: &seen, unseen: &unseen });
     }
 }
 
@@ -71,15 +74,9 @@ impl Session {
     }
 
     pub fn attach(&mut self, id: ListenerId, listener: Listener) {
-        self.screens.push(Screen { id, listener, sent: 0, drawn: 0, behind: false });
-    }
-
-    /// 動いているシェルに、後から画面を付ける。
-    pub fn join(&mut self, id: ListenerId, listener: Listener) {
-        self.attach(id, listener);
-        if let Some(screen) = self.screens.last_mut() {
-            screen.redraw(&self.history);
-        }
+        let mut screen = Screen { id, listener, sent: 0, drawn: 0, behind: false };
+        screen.redraw(&mut self.history);
+        self.screens.push(screen);
     }
 
     pub fn detach(&mut self, id: ListenerId) {
@@ -87,8 +84,11 @@ impl Session {
     }
 
     pub fn output(&mut self, data: &[u8]) {
-        self.history.push(data);
-        self.screens.iter_mut().for_each(|s| s.send(data));
+        let mut seen = false;
+        for screen in &mut self.screens {
+            seen |= screen.send(data);
+        }
+        self.history.push(data, seen);
     }
 
     /// 画面が、付いてから `drawn` バイトまで描き終えた。
@@ -96,7 +96,7 @@ impl Session {
         if let Some(screen) = self.screens.iter_mut().find(|s| s.id == id) {
             screen.drawn = drawn;
             if screen.behind && screen.sent.saturating_sub(drawn) < CAUGHT_UP {
-                screen.redraw(&self.history);
+                screen.redraw(&mut self.history);
             }
         }
     }
@@ -104,7 +104,7 @@ impl Session {
     pub fn exit(&mut self) {
         for screen in &mut self.screens {
             if screen.behind {
-                screen.redraw(&self.history);
+                screen.redraw(&mut self.history);
             }
             (screen.listener)(Output::Exit);
         }
@@ -127,9 +127,9 @@ mod tests {
             1,
             Box::new(move |o| {
                 log.lock().unwrap().push(match o {
-                    Output::Earlier(d) => ("earlier", d.len(), d.ends_with(b"end")),
-                    Output::Data(d) => ("data", d.len(), d.ends_with(b"end")),
-                    Output::Exit => ("exit", 0, false),
+                    Output::Redraw { seen, unseen } => ("redraw", seen.len(), unseen.to_vec()),
+                    Output::Data(d) => ("data", d.len(), vec![]),
+                    Output::Exit => ("exit", 0, vec![]),
                 });
             }),
         );
@@ -137,17 +137,22 @@ mod tests {
         session.output(&chunk);
         session.output(b"skipped");
         session.output(b"end");
-        assert_eq!(seen.lock().unwrap().len(), 1, "追いつくまで送らない");
+        assert_eq!(*seen.lock().unwrap(), [("redraw", 0, vec![]), ("data", chunk.len(), vec![])]);
         session.drawn(1, 1024);
-        assert_eq!(seen.lock().unwrap().len(), 1, "まだ遅れている");
+        assert_eq!(seen.lock().unwrap().len(), 2, "まだ遅れている");
         session.drawn(1, chunk.len());
         session.output(b"next");
-        assert_eq!(seen.lock().unwrap()[1..], [("earlier", crate::history::TAIL, true), ("data", 4, false)]);
+        let skipped = b"skippedend".to_vec();
+        assert_eq!(
+            seen.lock().unwrap()[2..],
+            [("redraw", crate::history::TAIL - skipped.len(), skipped), ("data", 4, vec![])]
+        );
         // 遅れたまま終わっても、最後の出力は届く
         session.output(&chunk);
         session.output(b"end");
         session.exit();
         let seen = seen.lock().unwrap();
-        assert_eq!(seen[seen.len() - 2..], [("earlier", crate::history::TAIL, true), ("exit", 0, false)]);
+        let last = ("redraw", crate::history::TAIL - 3, b"end".to_vec());
+        assert_eq!(seen[seen.len() - 2..], [last, ("exit", 0, vec![])]);
     }
 }

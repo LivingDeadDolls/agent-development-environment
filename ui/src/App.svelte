@@ -1,20 +1,16 @@
 <script lang="ts">
-  import { setFormat, setTerminals, setTranslate, setWorkspace } from './app/context.ts';
-  import type { Workspace } from './app/workspace.svelte.ts';
+  import { provideApp, type AppContext } from './app/context.ts';
   import Icon from './components/Icon.svelte';
-  import type { Format, Translate } from './domain/translate.ts';
+  import type { Translate } from './domain/translate.ts';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import Terminal from './features/terminal/Terminal.svelte';
-  import type { TerminalPort } from './ports/terminal.ts';
 
-  let { format, workspace, terminals }: { format: Format; workspace: Workspace; terminals: TerminalPort } = $props();
-  const t: Translate = (key, args?: Parameters<Format>[1]) => format(key, args);
-  setFormat((...call) => format(...call));
-  setTranslate(t);
+  let { app }: { app: AppContext } = $props();
   // svelte-ignore state_referenced_locally
-  setWorkspace(workspace);
+  provideApp(app);
   // svelte-ignore state_referenced_locally
-  setTerminals(terminals);
+  const { format, workspace } = app;
+  const t = format as Translate;
 </script>
 
 <div class="app">

@@ -2,13 +2,11 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import type { TerminalSize } from '../../ports/terminal.ts';
+import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 
 /** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
-export interface Screen {
+export interface Screen extends Omit<TerminalSink, 'exit'> {
   size(): TerminalSize;
-  /** 出力を描く。earlier なら、まっさらにしてから描く。描き終えたら drawn を呼ぶ */
-  draw(bytes: Uint8Array, earlier: boolean, drawn: () => void): void;
   focus(): void;
   dispose(): void;
 }
@@ -21,8 +19,8 @@ interface Options {
   onResize(size: TerminalSize): void;
 }
 
-/** 端末への問い合わせに、xterm.js が自動で返す答え */
-const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRy]|[\]P].)/;
+/** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
+const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, onInput, onResize }: Options): Screen {
@@ -53,12 +51,32 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
   }
   fit.fit();
 
-  /** 直前までの出力を描いている */
+  /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
   let replaying = false;
+  /** 描き終えていない描き直しの数。最初の 1 つは、付いたときに必ず届く */
+  let redraws = 1;
+  let first = true;
+  /**
+   * 描き直しの間に打った・貼ったもの。終わってから順に送る。端末のモードが戻る前に貼ると、
+   * 複数行がまとまりとして送られず、途中の改行で実行されてしまう
+   */
+  const held: (() => void)[] = [];
   term.onData((data) => {
-    // 直前までの出力の中の問い合わせには、前の画面がもう答えている。もう一度送ると、プロンプトに打たれてしまう
-    if (!(replaying && REPLY.test(data))) onInput(new TextEncoder().encode(data));
+    const reply = REPLY.test(data);
+    if (reply && replaying) return;
+    const send = () => onInput(new TextEncoder().encode(data));
+    if (redraws && !reply) held.push(send);
+    else send();
   });
+  const holdPaste = (event: ClipboardEvent) => {
+    if (!redraws) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const text = event.clipboardData?.getData('text/plain');
+    if (text) held.push(() => term.paste(text));
+  };
+  // xterm.js より先に受け取る
+  host.addEventListener('paste', holdPaste, true);
   // 古い形式のマウスの通知。1 文字が 1 バイト
   term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0))));
   term.onResize(onResize);
@@ -71,16 +89,22 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
 
   return {
     size: () => ({ cols: term.cols, rows: term.rows }),
-    draw(bytes, earlier, drawn) {
+    redraw(seen, unseen, drawn) {
+      if (!first) redraws++;
+      first = false;
       // 端末の初期化（ESC c）。まだ描いていない出力の後に効くよう、出力として流す
-      if (earlier) term.write('\x1bc', () => (replaying = true));
-      term.write(bytes, () => {
-        if (earlier) replaying = false;
+      term.write('\x1bc', () => (replaying = true));
+      term.write(seen, () => (replaying = false));
+      term.write(unseen, () => {
+        redraws--;
+        if (!redraws) held.splice(0).forEach((send) => send());
         drawn();
       });
     },
+    data: (bytes, drawn) => term.write(bytes, drawn),
     focus: () => term.focus(),
     dispose() {
+      host.removeEventListener('paste', holdPaste, true);
       resized.disconnect();
       dark.removeEventListener('change', recolor);
       term.dispose();

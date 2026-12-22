@@ -3,7 +3,25 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
+/** 部品を 1 つだけ描く場面。開くまで出ないもの（ダイアログなど）を描くため。 */
+const SCENE = '/src/scene.svelte';
+const scene = {
+  name: 'scene',
+  enforce: 'pre' as const,
+  resolveId: (id: string) => (id === SCENE ? SCENE : undefined),
+  load: (id: string) =>
+    id === SCENE
+      ? `<script>
+           import { provideApp } from '/src/app/context.ts';
+           let { app, Part, props } = $props();
+           provideApp(app);
+         </script>
+         <Part {...props} />`
+      : undefined,
+};
+
 const vite = await createServer({
+  plugins: [scene],
   root: fileURLToPath(new URL('../..', import.meta.url)),
   server: { middlewareMode: true, ws: false },
   appType: 'custom',
@@ -28,15 +46,21 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { render } = await vite.ssrLoadModule('svelte/server');
   const { default: App } = await vite.ssrLoadModule('/src/App.svelte');
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
-  const draw = async (state: object) => {
-    const { head, body } = await render(App, { props: { format: mark, workspace: Object.assign(new Workspace({}), state), terminals: {} } });
+  const { default: Scene } = await vite.ssrLoadModule(SCENE);
+  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({}), state), terminals: {} });
+  const drawn = async (component: unknown, props: object): Promise<string> => {
+    const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
     return body;
   };
+  const draw = (state: object) => drawn(App, { app: app(state) });
+  const drawPart = async (path: string, props: object) => drawn(Scene, { app: app({}), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1' }], tasks: [{ id: 2, project: 1, title: '2' }] };
   assert.match(await draw({}), /⟦project-add⟧.*⟦terminal-none⟧/s);
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦task-new⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-create⟧/);
+  assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-exited' } }), /⟦terminal-exited⟧.*⟦terminal-reopen⟧/s);
 });
 
 test('印の無い文字と属性を見つける', () => {

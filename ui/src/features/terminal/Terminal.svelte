@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getTerminals, getTranslate } from '../../app/context.ts';
+  import { getTerminals, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import { createScreen } from './screen.ts';
+  import Stopped from './Stopped.svelte';
 
   /** タスクのターミナル。シェルの持ち主は core で、ここは付いて写すだけ（消えても止まらない）。 */
   let { task }: { task: number } = $props();
   const t = getTranslate();
-  const format = getFormat();
   const terminals = getTerminals();
 
   let host: HTMLDivElement;
@@ -39,8 +39,11 @@
     };
 
     const sink: TerminalSink = {
-      data(bytes, earlier, drawn) {
-        if (!closed) screen.draw(bytes, earlier, drawn);
+      redraw(seen, unseen, drawn) {
+        if (!closed) screen.redraw(seen, unseen, drawn);
+      },
+      data(bytes, drawn) {
+        if (!closed) screen.data(bytes, drawn);
       },
       exit() {
         if (!closed) stopped = { key: 'terminal-exited' };
@@ -68,12 +71,7 @@
 </script>
 
 <div class="panel">
-  {#if stopped}
-    <div class="stopped" role="status">
-      <span>{format(stopped.key, stopped.args)}</span>
-      <button class="button primary" onclick={open}>{t('terminal-reopen')}</button>
-    </div>
-  {/if}
+  {#if stopped}<Stopped reason={stopped} onReopen={open} />{/if}
   <div class="screen" bind:this={host}></div>
 </div>
 
@@ -85,29 +83,6 @@
     min-height: 0;
     padding: 8px;
     background: var(--panel);
-  }
-
-  .stopped {
-    display: flex;
-    flex: none;
-    gap: 8px;
-    align-items: center;
-    margin-block-end: 6px;
-    padding: 6px 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--raised);
-    font-size: 12px;
-  }
-
-  .stopped span {
-    flex: 1;
-    overflow-wrap: anywhere;
-  }
-
-  .stopped button {
-    flex: none;
-    padding: 2px 8px;
   }
 
   /* 色は xterm.js の画面にも使う（screen.ts） */
