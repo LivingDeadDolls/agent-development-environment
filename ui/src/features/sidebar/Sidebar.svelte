@@ -2,12 +2,11 @@
   import { getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import Menu from '../../components/Menu.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { filterProjects } from '../../domain/project-filter.ts';
-  import type { Project, Task } from '../../domain/workspace.ts';
+  import type { SidebarDialog } from './dialog.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
-  import ProjectImage from './ProjectImage.svelte';
+  import ProjectGroup from './ProjectGroup.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
   import RenameTaskDialog from './RenameTaskDialog.svelte';
@@ -32,8 +31,7 @@
     unfold(project);
   }
 
-  /** 開いているダイアログと、その相手 */
-  let dialog = $state.raw<{ kind: 'new-task' | 'remove-project'; project: Project } | { kind: 'rename-task' | 'remove-task'; task: Task } | null>(null);
+  let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
 </script>
 
@@ -49,37 +47,7 @@
   {/if}
   <div class="projects">
     {#each groups as { project, tasks, open } (project.id)}
-      <div class="project">
-        <ProjectImage {project} />
-        <h2 title={project.path}>{project.name}</h2>
-        <span class={['fold', { open }]}>
-          <IconButton
-            icon="chevron-down"
-            label={open ? t('project-fold', { project: project.name }) : t('project-unfold', { project: project.name })}
-            aria-expanded={open}
-            disabled={searching}
-            onclick={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))}
-          />
-        </span>
-        <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => (dialog = { kind: 'remove-project', project }) }]} />
-        <IconButton icon="compose" label={t('task-new', { project: project.name })} onclick={() => (dialog = { kind: 'new-task', project })} />
-      </div>
-      <ul hidden={!open}>
-        {#each tasks as task (task.id)}
-          <li>
-            <button class="task" title={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
-            <span class="more">
-              <Menu
-                label={t('task-menu', { task: task.title })}
-                items={[
-                  { label: t('task-rename'), onclick: () => (dialog = { kind: 'rename-task', task }) },
-                  { label: t('task-remove'), onclick: () => (dialog = { kind: 'remove-task', task }) },
-                ]}
-              />
-            </span>
-          </li>
-        {/each}
-      </ul>
+      <ProjectGroup {project} {tasks} {open} foldable={!searching} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
     {:else}
       {#if workspace.board.projects.length}
         <p>{t('sidebar-search-none')}</p>
@@ -142,98 +110,5 @@
     flex: 1;
     overflow-y: auto;
     padding: var(--space-1) var(--space-2) 0;
-  }
-
-  .project {
-    display: flex;
-    align-items: center;
-    margin: var(--space-3) 0 var(--space-1);
-    padding: 2px var(--space-1);
-  }
-
-  .project:first-child {
-    margin-block-start: var(--space-2);
-  }
-
-  h2 {
-    flex: 1;
-    overflow: hidden;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-m);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .fold {
-    transition: rotate 150ms;
-  }
-
-  .fold:not(.open) {
-    rotate: -90deg;
-  }
-
-  ul[hidden] {
-    display: none;
-  }
-
-  ul {
-    display: flow-root;
-    margin: 0;
-    padding: 0 0 0 var(--space-5);
-    list-style: none;
-  }
-
-  li {
-    position: relative;
-    margin-block-end: var(--space-1);
-  }
-
-  /* 行に乗せたときと、キーボードで来たときだけ見せる（メニューを開いている間も、フォーカスが中にある） */
-  .more {
-    opacity: 0;
-  }
-
-  li:hover .more,
-  .more:focus-within {
-    opacity: 1;
-  }
-
-  li .more {
-    position: absolute;
-    inset: 0 var(--space-1) 0 auto;
-    display: grid;
-    align-items: center;
-  }
-
-  .task {
-    display: block;
-    overflow: hidden;
-    width: 100%;
-    padding: var(--space-2) 30px var(--space-2) 10px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-l);
-    background: color-mix(in srgb, var(--raised) 35%, transparent);
-    color: color-mix(in srgb, var(--fg) 80%, transparent);
-    font-size: var(--text-l);
-    line-height: 1.375;
-    text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    transition:
-      background-color 150ms,
-      color 150ms;
-  }
-
-  li:hover .task {
-    background: color-mix(in srgb, var(--raised) 70%, transparent);
-    color: var(--fg);
-  }
-
-  .task[aria-current='true'] {
-    border-color: var(--line);
-    background: var(--raised);
-    color: var(--fg);
   }
 </style>
