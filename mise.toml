@@ -18,6 +18,15 @@ depends = ["build:ui"]
 dir = "apps/desktop"
 run = "../../ui/node_modules/.bin/tauri build"
 
+[tasks.verify]
+description = "本物とは別のデータで .app を起動して確かめる（start / tty / shells / stop）"
+run = "bash scripts/verify.sh"
+
+[tasks.shots]
+description = "直す前後の見た目を撮って比べる（既定は HEAD と比べる）"
+depends = ["install"]
+run = "node ui/scripts/shots.mjs"
+
 [tasks.check]
 description = "すべての検証（CI と同じもの）"
 depends = ["check:rust", "check:ui"]

@@ -1,0 +1,80 @@
+// 直す前（既定は HEAD）と今の作業ツリーの画面を撮り、違う画素を数える: mise run shots [コミット]
+// 画像は target/verify/shots に残る。前の版で場面の作り方が合わないと、撮れずに失敗する。
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'vite';
+import { root } from './repo.mjs';
+
+const SCENES = ['empty', 'list', 'stopped', 'dialog'];
+const MODES = { dark: 0, light: 1 };
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const out = join(root, 'target/verify/shots');
+const old = join(root, 'target/verify/old');
+const run = (command, ...args) => execFileSync(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+
+/** 1 つの作業ツリーの、全部の場面を撮る。 */
+async function shoot(tree, name) {
+  const messages = ['brand', 'ja'].map((f) => readFileSync(join(tree, `messages/${f}.ftl`), 'utf8')).join('\n');
+  const scene = readFileSync(new URL('./shots-scene.js', import.meta.url), 'utf8');
+  const page = {
+    name: 'shots',
+    enforce: 'pre',
+    resolveId: (id) => (id === '/shots-scene.js' ? id : undefined),
+    load: (id) => (id === '/shots-scene.js' ? scene : undefined),
+    configureServer: (s) =>
+      void s.middlewares.use('/shot', (req, res) => {
+        const shot = JSON.stringify({ scene: req.url.slice(2), messages });
+        res.setHeader('content-type', 'text/html').end(`<!doctype html><meta charset="utf-8"><div id="app"></div><script>window.shot = ${shot}</script><script type="module" src="/shots-scene.js"></script>`);
+      }),
+  };
+  const server = await createServer({ root: join(tree, 'ui'), logLevel: 'error', plugins: [page], server: { host: '127.0.0.1', port: 0, hmr: false } });
+  await server.listen();
+  const { port } = server.httpServer.address();
+  const shots = SCENES.flatMap((scene) => Object.entries(MODES).map(([mode, value]) => ({ scene, mode, value })));
+  await Promise.all(
+    shots.map(async ({ scene, mode, value }) => {
+      const profile = mkdtempSync(join(tmpdir(), 'shots-'));
+      const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', '--window-size=1000,640', '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
+      const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: 'ignore' });
+      await new Promise((done) => chrome.on('close', done));
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    }),
+  );
+  await server.close();
+}
+
+/** 画素（1 つ 4 バイト）。真っ白・真っ黒の画像は、読み込みに失敗したもの。比べると「違い 0」になってしまうので止める。 */
+function pixels(name) {
+  const file = join(out, name);
+  run('sips', '-s', 'format', 'bmp', `${file}.png`, '--out', `${file}.bmp`);
+  const bmp = readFileSync(`${file}.bmp`);
+  rmSync(`${file}.bmp`);
+  const step = bmp.readUInt16LE(28) / 8;
+  const data = bmp.subarray(bmp.readUInt32LE(10));
+  const at = (i) => data.readUIntLE(i, 3);
+  const values = [];
+  for (let i = 0; i + step <= data.length; i += step) values.push(at(i));
+  if (new Set(values).size < 10) throw new Error(`${file}.png に何も描かれていない。shots-scene.js が動いているか確かめる`);
+  return values;
+}
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+if (existsSync(old)) run('git', 'worktree', 'remove', '--force', old);
+run('git', 'worktree', 'add', '-q', '--detach', old, process.argv[2] ?? 'HEAD');
+try {
+  run('pnpm', '-C', join(old, 'ui'), 'install', '--frozen-lockfile', '--prefer-offline', '--silent');
+  await shoot(old, 'before');
+  await shoot(root, 'after');
+} finally {
+  run('git', 'worktree', 'remove', '--force', old);
+}
+for (const scene of SCENES)
+  for (const mode of Object.keys(MODES)) {
+    const [before, after] = ['before', 'after'].map((name) => pixels(`${name}-${scene}-${mode}`));
+    const different = after.filter((p, i) => p !== before[i]).length;
+    console.log(`${scene.padEnd(8)} ${mode.padEnd(5)} 違う画素 ${different} / ${after.length}`);
+  }
+console.log(`画像: ${out}`);

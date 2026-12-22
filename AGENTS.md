@@ -9,7 +9,12 @@ mise run check   # すべての検証。CI も同じもの。落ちたら、出�
 mise run gen     # brand.toml か messages/ja.ftl を変えたら
 mise run start   # アプリを起動する（開発用。一覧は .app とは別に持つ）
 mise run build   # .app を作る（target/release/bundle/macos/）
+mise run shots   # 直す前後の見た目を撮って比べる
+mise run verify start   # 本物とは別のデータで .app を起動する
 ```
+
+画面・ターミナル・データの保存を変えたら、`mise run check` に加えて実機でも確かめる。
+やり方と間違えやすい所は [.claude/skills/verify-app/SKILL.md](.claude/skills/verify-app/SKILL.md)。
 
 ## 決まり
 

@@ -1,0 +1,69 @@
+#!/bin/bash
+# 実機での確かめ。使い方は .claude/skills/verify-app/SKILL.md
+#   start [fresh] [light]  .app を作り直し、本物とは別のデータで、裏で起動する（fresh: データを消してから。light: ライト表示）
+#   tty <番号> <書式>      番号番目（開いた順。1 から）のシェルの端末に、printf の書式で出力を流す
+#   shells                 動いているシェルを、開いた順に出す
+#   stop                   start で起動したものだけを終える
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$PWD/target/verify
+pid_file=$work/pid
+
+app_pid() {
+  local pid
+  pid=$(cat "$pid_file" 2>/dev/null) || { echo "起動していない。先に start する" >&2; exit 1; }
+  # 番号がほかのプロセスに使い回されていたら、触らない
+  case "$(ps -o command= -p "$pid")" in
+    "$PWD"/target/release/bundle/*) echo "$pid" ;;
+    *) echo "もう終わっている。start し直す" >&2; exit 1 ;;
+  esac
+}
+
+shells() {
+  local pid
+  pid=$(app_pid)
+  pgrep -P "$pid" | sort -n || true
+}
+
+stop() {
+  [ -e "$pid_file" ] || return 0
+  local pid
+  if pid=$(app_pid 2>/dev/null); then kill "$pid"; fi
+  rm -f "$pid_file"
+}
+
+start() {
+  stop
+  mise run build
+  local app home=$work/home open_args=() app_args=()
+  app=$(echo "$PWD"/target/release/bundle/macos/*.app)
+  for word in "$@"; do
+    case $word in
+      fresh) rm -rf "$home" ;;
+      light) app_args=(--args -NSRequiresAquaSystemAppearance YES) ;;
+      *) echo "知らない指定: $word" >&2; exit 1 ;;
+    esac
+  done
+  # 空白と日本語の入ったフォルダも、いつも試す
+  mkdir -p "$home/work/web-app" "$home/work/日本語 フォルダ"
+  local id
+  id=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")
+  cargo run -q -p app-core --example seed -- "$home/Library/Application Support/$id" "$home"/work/*
+  open -g -n --env "HOME=$home" "$app" ${app_args[@]+"${app_args[@]}"}
+  sleep 2
+  pgrep -nf "^$app/Contents/MacOS/" > "$pid_file"
+  echo "起動した: pid $(cat "$pid_file")、データ $home"
+}
+
+case ${1:-} in
+  start) shift; start "$@" ;;
+  stop) stop ;;
+  shells) shells ;;
+  tty)
+    shell=$(shells | sed -n "${2}p")
+    [ -n "$shell" ] || { echo "$2 番目のシェルは無い" >&2; exit 1; }
+    # shellcheck disable=SC2059
+    printf "$3" > "/dev/$(ps -o tty= -p "$shell" | tr -d ' ')"
+    ;;
+  *) sed -n '2,7p' "$0"; exit 1 ;;
+esac
