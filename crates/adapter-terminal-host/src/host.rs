@@ -8,7 +8,6 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
         mpsc::{Sender, channel},
     },
     thread,
@@ -30,7 +29,8 @@ const HANDOVER: Duration = Duration::from_secs(2);
 
 struct Host {
     terminals: Terminals,
-    connections: AtomicUsize,
+    /// つながっているアプリの数。None は、終わると決めた後
+    connections: Mutex<Option<usize>>,
 }
 
 /// アプリからの接続を受ける。使われなくなるか、止めるように言われたら戻る。
@@ -40,27 +40,43 @@ pub fn serve(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     let Some(_turn) = turn(&folder.join("lock"))? else { return Ok(()) };
     let _ = std::fs::remove_file(folder.join("socket"));
     let listener = wire::through_short_path(folder, |path| UnixListener::bind(path))?;
-    let host = Arc::new(Host { terminals: Terminals::new(pty), connections: AtomicUsize::new(0) });
+    let host = Arc::new(Host { terminals: Terminals::new(pty), connections: Mutex::new(Some(0)) });
     let (stop, stopped) = channel();
     let accepting = host.clone();
     thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else { continue };
             let (host, stop) = (accepting.clone(), stop.clone());
-            host.connections.fetch_add(1, Ordering::SeqCst);
+            match &mut *lock(&host.connections) {
+                Some(count) => *count += 1,
+                // 挨拶せずに切る。アプリは、次のホストを起動する
+                None => continue,
+            }
             thread::spawn(move || {
                 // 切れたのは、アプリが終わっただけ
                 let _ = host.talk(stream, &stop);
-                host.connections.fetch_sub(1, Ordering::SeqCst);
+                if let Some(count) = &mut *lock(&host.connections) {
+                    *count -= 1;
+                }
             });
         }
     });
-    let unused = || host.connections.load(Ordering::SeqCst) == 0 && host.terminals.running() == 0;
+    let retire = |even_if_used| {
+        let mut connections = lock(&host.connections);
+        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running() == 0);
+        if retiring {
+            *connections = None;
+        }
+        retiring
+    };
     // 止めるように言ってきた接続は、止め終わるまで持っておく。切れるのが、止め終わった合図
     let _asked = loop {
         match stopped.recv_timeout(IDLE) {
-            Ok(stream) => break Some(stream),
-            Err(_) if unused() => break None,
+            Ok(stream) => {
+                retire(true);
+                break Some(stream);
+            }
+            Err(_) if retire(false) => break None,
             Err(_) => {}
         }
     };
@@ -115,6 +131,8 @@ impl Host {
         match request {
             Request::Open { screen, task, folder, size, restart } => {
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
+                // 続けて Close が来たら、これで開くシェルも止まるように、受け取った順に席を取る
+                let reserved = self.terminals.reserve(task);
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
                 thread::spawn(move || {
                     let to_app = out.clone();
@@ -129,7 +147,7 @@ impl Host {
                         });
                     };
                     let folder = || folder.ok_or(());
-                    let result = match host.terminals.open(task, folder, size, restart, Box::new(listener)) {
+                    let result = match host.terminals.open(reserved, folder, size, restart, Box::new(listener)) {
                         Ok(id) => {
                             let mut screens = lock(&screens);
                             let Some(screens) = &mut *screens else {

@@ -66,7 +66,7 @@
 
   /** 前のバージョンで開いたシェルを全部止めてから、開く。 */
   function replace() {
-    terminals.stopAll().then(
+    terminals.replaceHost().then(
       () => open(true),
       (e) => (stopped = toMessage(e)),
     );

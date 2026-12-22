@@ -5,7 +5,7 @@ mod host;
 mod launch;
 mod wire;
 
-pub use client::{Client, HostError};
+pub use client::{Client, Found, HostError};
 pub use host::serve;
 pub use launch::Launcher;
 

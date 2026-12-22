@@ -26,9 +26,9 @@ pub fn store_error(e: StoreError) -> Message {
     }
 }
 
-pub fn host_error(e: HostError<TaskError>) -> Message {
+pub fn host_error(e: HostError<Message>) -> Message {
     match e {
-        HostError::Folder(e) => task_error(e),
+        HostError::Folder(e) => e,
         HostError::Pty(e) => pty_error(e),
         HostError::OtherVersion { running } => phrases::error_terminal_version(Arg::Number(running as i64)),
         HostError::Lost(detail) => {

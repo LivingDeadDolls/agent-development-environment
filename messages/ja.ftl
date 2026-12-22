@@ -48,7 +48,7 @@ error-store-failed = データを読み書きできませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
 error-terminal-failed = ターミナルを開けませんでした
 error-terminal-lost = ターミナルを動かす裏のプロセスにつながりませんでした
-error-terminal-version = 前のバージョンの { -app } で開いたターミナルが { $count } 件動いています。このバージョンで開くには、すべて終了する必要があります。中で動いている作業も止まります
+error-terminal-version = 前のバージョンの { -app } で開いたターミナルが { $count } 件動いています。このバージョンで開いたり削除したりするには、すべて終了する必要があります。中で動いている作業も止まります
 error-terminal-stop = ターミナルを終了できませんでした
 
 menu-about = { -app } について

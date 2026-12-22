@@ -9,7 +9,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
-        mpsc::{Sender, channel},
+        mpsc::{Receiver, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
@@ -54,6 +54,14 @@ struct Link {
     screens: Arc<Screens>,
 }
 
+/// 見つけたホスト。どの版のものでも、止められる。
+pub struct Found {
+    stream: UnixStream,
+    protocol: u32,
+    /// 動いているシェルの数
+    pub running: usize,
+}
+
 pub struct Client {
     /// ソケットなどを置く所。ほかの利用者は入れない
     folder: PathBuf,
@@ -61,21 +69,22 @@ pub struct Client {
     link: Mutex<Option<Arc<Link>>>,
     /// つなぐ間だけ持つ。起動を待つことがあるので、`link` は持ったまま待たない
     connecting: Mutex<()>,
+    /// 「フォルダを引いて、起動を頼む」と「止めるのを頼む」が、入れ違わないように持つ
+    order: Mutex<()>,
     last_screen: AtomicU64,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, last_screen) = Default::default();
-        Self { folder, launcher, link, connecting, last_screen }
+        let (link, connecting, order, last_screen) = Default::default();
+        Self { folder, launcher, link, connecting, order, last_screen }
     }
 
-    /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。
-    /// `folder` を引けなくても、動いているシェルには戻れる。
+    /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
     pub fn open<E>(
         &self,
         task: TaskId,
-        folder: Result<String, E>,
+        folder: impl FnOnce() -> Result<String, E>,
         size: Size,
         restart: bool,
         listener: Listener,
@@ -83,26 +92,39 @@ impl Client {
         let lost = || HostError::Lost("the host went away".into());
         let link = self.connect(true)?.ok_or_else(lost)?;
         let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
-        let (waiting, answer) = channel();
-        lock(&link.screens).as_mut().ok_or_else(lost)?.insert(screen, Screen { listener, waiting: Some(waiting) });
-        let (folder, unknown) = match folder {
-            Ok(folder) => (Some(folder), None),
-            Err(e) => (None, Some(e)),
+        lock(&link.screens).as_mut().ok_or_else(lost)?.insert(screen, Screen { listener, waiting: None });
+        let open = |folder| link.ask(screen, &Request::Open { screen, task, folder, size, restart });
+        let result = match open(None).recv() {
+            Ok(Err(Refusal::NoFolder)) => {
+                // この間に消されたタスクは、続く close が止める
+                let order = lock(&self.order);
+                let answer = folder().map(|folder| open(Some(folder)));
+                drop(order);
+                match answer {
+                    Ok(answer) => answer.recv(),
+                    Err(e) => {
+                        link.forget(screen);
+                        return Err(HostError::Folder(e));
+                    }
+                }
+            }
+            answer => answer,
         };
-        link.send(&Request::Open { screen, task, folder, size, restart }, &[]);
-        // 切れたら、待っている相手は捨てられる
-        match (answer.recv(), unknown) {
-            (Ok(Ok(())), _) => Ok(screen),
-            (Ok(Err(Refusal::NoFolder)), Some(e)) => Err(HostError::Folder(e)),
-            (Ok(Err(Refusal::Pty(e))), _) => Err(HostError::Pty(e)),
-            (Ok(Err(Refusal::NoFolder)), None) | (Err(_), _) => Err(lost()),
+        match result {
+            Ok(Ok(())) => Ok(screen),
+            Ok(Err(Refusal::Pty(e))) => {
+                link.forget(screen);
+                Err(HostError::Pty(e))
+            }
+            // 切れると、待っている相手は捨てられる
+            Ok(Err(Refusal::NoFolder)) | Err(_) => Err(lost()),
         }
     }
 
     /// 画面を外す。シェルは止めない。
     pub fn detach(&self, screen: ListenerId, drawn: usize) {
         if let Some(link) = self.current() {
-            lock(&link.screens).as_mut().map(|s| s.remove(&screen));
+            link.forget(screen);
             link.send(&Request::Detach { screen, drawn }, &[]);
         }
     }
@@ -128,26 +150,42 @@ impl Client {
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
     pub fn close(&self, task: TaskId) {
+        let _order = lock(&self.order);
         match self.connect::<()>(false) {
             Ok(Some(link)) => link.send(&Request::Close { task }, &[]),
             Ok(None) => {}
-            // 前の版のホストのシェルは、番号では止められない。「完全に終了」で止まる
+            // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop the shell of a removed task: {e:?}"),
         }
     }
 
-    /// 動いているシェルの数。前の版のホストのものも数える。
-    pub fn running(&self) -> usize {
-        self.greet().map_or(0, |(_, hello)| hello.running as usize)
+    /// 動いているホストを見つける。いなければ None。返事が無いのは、いないのとは違うので、失敗にする。
+    pub fn find(&self) -> io::Result<Option<Found>> {
+        let greeting =
+            wire::through_short_path(&self.folder, |path| UnixStream::connect(path)).and_then(|mut stream| {
+                stream.set_read_timeout(Some(PATIENCE))?;
+                Hello::receive(&mut stream).map(|hello| (stream, hello))
+            });
+        match greeting {
+            Ok((stream, Hello { protocol, running })) => {
+                Ok(Some(Found { stream, protocol, running: running as usize }))
+            }
+            Err(e) if absent(&e) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
-    /// シェルを全部止めて、ホストを終わらせる。前の版のホストも止める。
-    pub fn stop(&self) -> io::Result<()> {
+    /// 使えるか。違う版のホストが動いていたら、失敗にする。いないのは、失敗ではない。
+    pub fn ready<E>(&self) -> Result<(), HostError<E>> {
+        self.connect(false).map(drop)
+    }
+
+    /// 違う版のホストを、シェルごと止める。もう入れ替わっていたら、何もしない。
+    pub fn replace(&self) -> io::Result<()> {
         let _connecting = lock(&self.connecting);
-        match self.greet() {
-            Ok((stream, _)) => stop(stream),
-            // いない
-            Err(_) => Ok(()),
+        match self.find()? {
+            Some(found) if found.protocol != wire::PROTOCOL => found.stop(),
+            _ => Ok(()),
         }
     }
 
@@ -171,44 +209,54 @@ impl Client {
         let start = Instant::now();
         let mut launched = None::<Instant>;
         loop {
-            match self.greet() {
-                Ok((stream, hello)) if hello.protocol == wire::PROTOCOL => {
-                    let link = Link::new(stream).map_err(lost)?;
-                    *lock(&self.link) = Some(link.clone());
-                    return Ok(Some(link));
-                }
-                Ok((_, hello)) if hello.running > 0 => {
-                    return Err(HostError::OtherVersion { running: hello.running as usize });
-                }
-                // 前の版だが、何も動いていない
-                Ok((stream, _)) => stop(stream).map_err(lost)?,
-                Err(_) if !launch => return Ok(None),
-                Err(e) if start.elapsed() > PATIENCE => return Err(lost(e)),
+            match self.find().map_err(lost)? {
+                Some(found) if found.protocol == wire::PROTOCOL => match Link::new(found.stream) {
+                    Ok(link) => {
+                        *lock(&self.link) = Some(link.clone());
+                        return Ok(Some(link));
+                    }
+                    Err(e) if absent(&e) => {}
+                    Err(e) => return Err(lost(e)),
+                },
+                Some(Found { running, .. }) if running > 0 => return Err(HostError::OtherVersion { running }),
+                // 違う版だが、何も動いていない
+                Some(found) => found.stop().map_err(lost)?,
+                None if !launch => return Ok(None),
+                None if start.elapsed() > PATIENCE => return Err(HostError::Lost("the host did not start".into())),
                 // 終わりかけのホストと入れ違うことがあるので、出てこなければ起動し直す
-                Err(_) if launched.is_none_or(|at| at.elapsed() > PATIENCE / 2) => {
+                None if launched.is_none_or(|at| at.elapsed() > PATIENCE / 2) => {
                     self.launcher.launch(&self.folder).map_err(lost)?;
                     launched = Some(Instant::now());
                 }
-                Err(_) => thread::sleep(Duration::from_millis(10)),
+                None => thread::sleep(Duration::from_millis(10)),
             }
         }
     }
+}
 
-    fn greet(&self) -> io::Result<(UnixStream, Hello)> {
-        let mut stream = wire::through_short_path(&self.folder, |path| UnixStream::connect(path))?;
-        stream.set_read_timeout(Some(PATIENCE))?;
-        let hello = Hello::receive(&mut stream)?;
-        Ok((stream, hello))
+/// ホストがいないか、終わるところ。
+fn absent(e: &io::Error) -> bool {
+    use io::ErrorKind::{BrokenPipe, ConnectionRefused, ConnectionReset, InvalidInput, NotFound, UnexpectedEof};
+    // InvalidInput: macOS は、相手がもう切った接続に時間の制限を付けると、こう返す
+    matches!(e.kind(), BrokenPipe | ConnectionRefused | ConnectionReset | InvalidInput | NotFound | UnexpectedEof)
+}
+
+impl Found {
+    /// シェルを全部止めて、ホストを終わらせる。終わるまで待つ。
+    pub fn stop(mut self) -> io::Result<()> {
+        // 書けないのは、もう終わっているとき
+        if io::Write::write_all(&mut self.stream, &[wire::STOP]).is_err() {
+            return Ok(());
+        }
+        match io::Read::read(&mut self.stream, &mut [0]) {
+            Err(e) if timed_out(&e) => Err(e),
+            _ => Ok(()),
+        }
     }
 }
 
-/// 止め終わる（切れる）まで待つ。
-fn stop(mut stream: UnixStream) -> io::Result<()> {
-    io::Write::write_all(&mut stream, &[wire::STOP])?;
-    match io::Read::read(&mut stream, &mut [0]) {
-        Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => Err(e),
-        _ => Ok(()),
-    }
+fn timed_out(e: &io::Error) -> bool {
+    matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
 
 impl Link {
@@ -237,6 +285,20 @@ impl Link {
     fn send(&self, request: &Request, body: &[u8]) {
         let _ = self.out.send(wire::frame(request, &[body]));
     }
+
+    /// 開くのを頼む。返事は、返した口に届く。
+    fn ask(&self, screen: ScreenId, request: &Request) -> Receiver<Result<(), Refusal>> {
+        let (waiting, answer) = channel();
+        if let Some(screen) = lock(&self.screens).as_mut().and_then(|s| s.get_mut(&screen)) {
+            screen.waiting = Some(waiting);
+            self.send(request, &[]);
+        }
+        answer
+    }
+
+    fn forget(&self, screen: ScreenId) {
+        lock(&self.screens).as_mut().map(|s| s.remove(&screen));
+    }
 }
 
 fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
@@ -256,12 +318,8 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
         Reply::Data { screen } => show(screen, Output::Data(body)),
         Reply::Exit { screen } => show(screen, Output::Exit),
         Reply::Opened { screen, result } => {
-            let failed = result.is_err();
             if let Some(waiting) = screens.get_mut(&screen).and_then(|s| s.waiting.take()) {
                 let _ = waiting.send(result);
-            }
-            if failed {
-                screens.remove(&screen);
             }
         }
     }

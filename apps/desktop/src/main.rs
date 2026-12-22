@@ -7,7 +7,6 @@ mod menu;
 mod quit;
 
 use app_core::Core;
-use commands::App;
 use message::Messages;
 use tauri::{Manager, webview::PageLoadEvent};
 
@@ -34,14 +33,13 @@ fn main() {
             // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
             let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
             app_core::init_log(&data);
-            app.manage(App(Core::open(&data, std::env::current_exe()?)));
+            app.manage(Core::open(&data, std::env::current_exe()?));
             Ok(())
         })
         // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
         .on_page_load(|webview, page| {
             if page.event() == PageLoadEvent::Started
-                && let Some(app) = webview.try_state::<App>()
-                && let Ok(core) = &app.0
+                && let Some(core) = webview.try_state::<Core>()
             {
                 core.detach_all_terminals();
             }
@@ -61,7 +59,7 @@ fn main() {
             commands::terminal_drawn,
             commands::write_terminal,
             commands::resize_terminal,
-            commands::stop_terminals,
+            commands::replace_terminals,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start the app");

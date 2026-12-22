@@ -34,9 +34,10 @@ host_pid() { pgrep -f "^$home/Library/Application Support/.*/terminals/terminal-
 
 stop() {
   quit
-  pkill -f "^$home/Library/Application Support/.*/terminals/terminal-host " || true
-  # 途中で止めたので、launchd に登録だけが残る
-  launchctl list | awk '$1 == "-" && $3 ~ /^terminal-host\./ { print $3 }' | xargs -n 1 launchctl remove
+  local host
+  host=$(host_pid) || return 0
+  # launchd の登録ごと止める。名前は、起動したときの環境変数にある
+  ps -Eww -o command= -p "$host" | tr ' ' '\n' | sed -n 's/^XPC_SERVICE_NAME=//p' | xargs -n 1 launchctl remove
 }
 
 quit() {

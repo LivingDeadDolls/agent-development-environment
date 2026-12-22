@@ -43,6 +43,9 @@ pub enum OpenError<E> {
     Pty(PtyError),
 }
 
+/// 開くタスクの席。取った後に `close` したら、これで開いたシェルも止まる。
+pub struct Reservation(Arc<Slot>);
+
 /// タスクごとに 1 つのターミナル。
 pub struct Terminals {
     pty: Box<dyn Pty>,
@@ -59,19 +62,22 @@ impl Terminals {
         Self { pty, slots: Mutex::default(), last_listener: AtomicU64::default() }
     }
 
+    pub fn reserve(&self, task: TaskId) -> Reservation {
+        Reservation(lock(&self.slots).entry(task).or_default().clone())
+    }
+
     /// 画面を付ける。まだシェルが無ければ `folder` で起動する。`folder` は起動するときだけ呼ぶ
     /// （保存先が読めなくても、動いているシェルには戻れるように）。
     /// 終わったシェルなら、最後の画面と終わりを知らせるだけで、`restart` のときだけ新しく起動する（見ていない間の出力を失わない）。
     pub fn open<E>(
         &self,
-        task: TaskId,
+        Reservation(slot): Reservation,
         folder: impl FnOnce() -> Result<String, E>,
         size: Size,
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, OpenError<E>> {
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
-        let slot = lock(&self.slots).entry(task).or_default().clone();
         let _starting = lock(&slot.starting);
         {
             let mut session = slot.session();
@@ -227,7 +233,7 @@ mod tests {
     fn a_reopened_screen_gets_the_earlier_output_first() {
         let (t, started) = terminals();
         let (first, seen) = screen();
-        let id = t.open(TASK, folder("/w"), SIZE, false, first).unwrap();
+        let id = t.open(t.reserve(TASK), folder("/w"), SIZE, false, first).unwrap();
         let emit = |text: &str| (started.lock().unwrap()[0].out)(text.as_bytes());
         emit("a");
         t.detach(TASK, id, 1);
@@ -235,7 +241,7 @@ mod tests {
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "a"]);
 
         let (second, seen) = screen();
-        t.open(TASK, folder("/w"), SIZE, false, second).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, second).unwrap();
         // 遅れて届いた古い画面の片付けは、新しい画面を外さない
         t.detach(TASK, id, 1);
         emit("c");
@@ -247,12 +253,12 @@ mod tests {
     fn what_a_vanished_screen_got_counts_as_seen() {
         let (t, started) = terminals();
         let (gone, seen) = screen();
-        let id = t.open(TASK, folder("/w"), SIZE, false, gone).unwrap();
+        let id = t.open(t.reserve(TASK), folder("/w"), SIZE, false, gone).unwrap();
         t.detach(TASK, id, usize::MAX);
         (started.lock().unwrap()[0].out)(b"later");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
         let (next, seen) = screen();
-        t.open(TASK, folder("/w"), SIZE, false, next).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, next).unwrap();
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|later"]);
     }
 
@@ -260,16 +266,16 @@ mod tests {
     fn a_running_shell_is_reachable_even_when_its_folder_cannot_be_looked_up() {
         let (t, _) = terminals();
         let unreadable = || Err("no database");
-        let failed = t.open(TASK, unreadable, SIZE, false, screen().0);
+        let failed = t.open(t.reserve(TASK), unreadable, SIZE, false, screen().0);
         assert_eq!(failed, Err(OpenError::Folder("no database")));
-        t.open(TASK, folder("/w"), SIZE, false, screen().0).unwrap();
-        assert!(t.open(TASK, unreadable, SIZE, false, screen().0).is_ok());
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
+        assert!(t.open(t.reserve(TASK), unreadable, SIZE, false, screen().0).is_ok());
     }
 
     #[test]
     fn typing_is_not_starved_by_a_flood_of_output() {
         let (t, started) = terminals();
-        t.open(TASK, folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let shell = started.lock().unwrap().remove(0);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopped = stop.clone();
@@ -295,7 +301,7 @@ mod tests {
     #[test]
     fn dropping_the_owner_lets_go_of_running_shells() {
         let (t, started) = terminals();
-        t.open(TASK, folder("/w"), SIZE, false, screen().0).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
         drop(t);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         // 遅れて届いた出力は捨てる
@@ -306,8 +312,8 @@ mod tests {
     fn closing_lets_go_of_the_shell_even_while_it_is_starting() {
         let (t, started) = terminals();
         let alive = |i: usize| started.lock().unwrap()[i].alive.upgrade().is_some();
-        t.open(TASK, folder("/w"), SIZE, false, screen().0).unwrap();
-        t.open(TaskId(2), folder("/w"), SIZE, false, screen().0).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
+        t.open(t.reserve(TaskId(2)), folder("/w"), SIZE, false, screen().0).unwrap();
         assert_eq!(t.running(), 2);
         t.close(TASK);
         assert!(!alive(0));
@@ -318,8 +324,12 @@ mod tests {
             t.close(TASK);
             Ok::<_, &str>("/w".into())
         };
-        t.open(TASK, closed_meanwhile, SIZE, false, screen().0).unwrap();
+        t.open(t.reserve(TASK), closed_meanwhile, SIZE, false, screen().0).unwrap();
         assert!(!alive(2));
+        let reserved = t.reserve(TASK);
+        t.close(TASK);
+        t.open(reserved, folder("/w"), SIZE, false, screen().0).unwrap();
+        assert!(!alive(3));
         t.close_all();
         assert!(!alive(1));
         assert_eq!(t.running(), 0);
@@ -329,7 +339,7 @@ mod tests {
     fn an_exited_shell_is_let_go_but_its_last_screen_stays_until_restarted() {
         let (t, started) = terminals();
         let (first, seen) = screen();
-        t.open(TASK, folder("/w"), SIZE, false, first).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, first).unwrap();
         (started.lock().unwrap()[0].out)(b"bye");
         assert!(started.lock().unwrap()[0].alive.upgrade().is_some());
         let exit = started.lock().unwrap()[0].exit.take().unwrap();
@@ -338,12 +348,12 @@ mod tests {
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
 
         let (second, seen) = screen();
-        t.open(TASK, folder("/w"), SIZE, false, second).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, false, second).unwrap();
         assert_eq!(*seen.lock().unwrap(), ["<redraw>bye|", "<exit>"]);
         assert_eq!(started.lock().unwrap().len(), 1);
 
         let (third, seen) = screen();
-        t.open(TASK, folder("/w"), SIZE, true, third).unwrap();
+        t.open(t.reserve(TASK), folder("/w"), SIZE, true, third).unwrap();
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
         assert_eq!(started.lock().unwrap().len(), 2);
     }
@@ -351,8 +361,8 @@ mod tests {
     #[test]
     fn a_missing_folder_is_an_error_and_can_be_retried() {
         let (t, _) = terminals();
-        let gone = t.open(TASK, folder("/gone"), SIZE, false, screen().0);
+        let gone = t.open(t.reserve(TASK), folder("/gone"), SIZE, false, screen().0);
         assert_eq!(gone, Err(OpenError::Pty(PtyError::FolderMissing("/gone".into()))));
-        assert!(t.open(TASK, folder("/w"), SIZE, false, screen().0).is_ok());
+        assert!(t.open(t.reserve(TASK), folder("/w"), SIZE, false, screen().0).is_ok());
     }
 }

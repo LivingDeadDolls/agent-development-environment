@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
 use adapter_sqlite::SqliteTaskRepository;
-use adapter_terminal_host::{Client, Launcher};
+use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, TaskId};
 use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Listener, ListenerId, Size};
@@ -15,47 +15,55 @@ use crate::{
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
 pub struct Core {
-    tasks: Tasks,
+    /// 保存先を開けなければ、その理由
+    tasks: Result<Tasks, Message>,
     pub(crate) terminals: Client,
 }
 
 impl Core {
     /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
-    pub fn open(data: &Path, program: PathBuf) -> Result<Self, Message> {
-        let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error)?;
+    pub fn open(data: &Path, program: PathBuf) -> Self {
+        let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error);
         let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
-        Ok(Self {
-            tasks: Tasks::new(Box::new(repository), Box::new(FolderImages)),
+        Self {
+            tasks: repository.map(|r| Tasks::new(Box::new(r), Box::new(FolderImages))),
             terminals: Client::new(data.join("terminals"), launcher),
-        })
+        }
+    }
+
+    fn tasks(&self) -> Result<&Tasks, Message> {
+        self.tasks.as_ref().map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
-        self.tasks.board().map_err(task_error)
+        self.tasks()?.board().map_err(task_error)
     }
 
     pub fn add_project(&self, path: &str) -> Result<Project, Message> {
-        self.tasks.add_project(path).map_err(task_error)
+        self.tasks()?.add_project(path).map_err(task_error)
     }
 
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, Message> {
-        self.tasks.project_image(project).map_err(task_error)
+        self.tasks()?.project_image(project).map_err(task_error)
     }
 
     pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, Message> {
-        self.tasks.add_task(project, title).map_err(task_error)
+        self.tasks()?.add_task(project, title).map_err(task_error)
     }
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
-        self.tasks.rename_task(task, title).map_err(task_error)
+        self.tasks()?.rename_task(task, title).map_err(task_error)
     }
 
+    /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
     pub fn remove_task(&self, task: TaskId) -> Result<(), Message> {
-        self.tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
+        self.terminals.ready().map_err(host_error)?;
+        self.tasks()?.remove_task(task).map(|events| self.route(events)).map_err(task_error)
     }
 
     pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
-        self.tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
+        self.terminals.ready().map_err(host_error)?;
+        self.tasks()?.remove_project(project).map(|events| self.route(events)).map_err(task_error)
     }
 
     pub fn open_terminal(
@@ -65,7 +73,8 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
-        self.terminals.open(task, self.tasks.folder(task), size, restart, listener).map_err(host_error)
+        let folder = || self.tasks()?.folder(task).map_err(task_error);
+        self.terminals.open(task, folder, size, restart, listener).map_err(host_error)
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
@@ -84,17 +93,36 @@ impl Core {
         self.terminals.write(task, data);
     }
 
-    /// 動いているターミナルの数。
-    pub fn running_terminals(&self) -> usize {
-        self.terminals.running()
+    /// 裏で動いているターミナル。無ければ None。
+    pub fn find_terminals(&self) -> Result<Option<Found>, Message> {
+        self.terminals.find().map_err(stop_error)
     }
 
-    /// 全部のターミナルを、中の作業ごと止める。
-    pub fn stop_terminals(&self) -> Result<(), Message> {
-        self.terminals.stop().map_err(stop_error)
+    /// 見つけたターミナルを全部、中の作業ごと止める。
+    pub fn stop_terminals(&self, found: Found) -> Result<(), Message> {
+        found.stop().map_err(stop_error)
+    }
+
+    /// 前の版で開いたターミナルを全部、中の作業ごと止める。
+    pub fn replace_terminals(&self) -> Result<(), Message> {
+        self.terminals.replace().map_err(stop_error)
     }
 
     pub fn resize_terminal(&self, task: TaskId, size: Size) {
         self.terminals.resize(task, size);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminals_can_be_managed_even_when_the_store_cannot_be_opened() {
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir(data.path().join("state.db")).unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into());
+        assert!(core.board().is_err());
+        assert!(core.find_terminals().unwrap().is_none());
     }
 }

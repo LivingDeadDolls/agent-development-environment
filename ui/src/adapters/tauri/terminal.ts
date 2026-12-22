@@ -39,5 +39,5 @@ export const tauriTerminals: TerminalPort = {
       detach: () => void invoke('detach_terminal', { listener, drawn }),
     };
   },
-  stopAll: () => invoke('stop_terminals'),
+  replaceHost: () => invoke('replace_terminals'),
 };
