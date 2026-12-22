@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { HTMLButtonAttributes } from 'svelte/elements';
-  import Icon, { type IconName } from './Icon.svelte';
+  import Icon from './Icon.svelte';
+  import type { IconName } from './icons.ts';
 
   /** 絵だけのボタン。label は読み上げの名前で、乗せたときの説明にもなる（別の説明を出すなら hint）。 */
   interface Props extends Omit<HTMLButtonAttributes, 'children' | 'class' | 'style' | 'title' | 'aria-label'> {

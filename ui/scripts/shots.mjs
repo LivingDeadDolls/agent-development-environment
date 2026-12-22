@@ -1,6 +1,6 @@
 // 直す前（既定は HEAD）と今の作業ツリーの画面を撮り、違う画素を数える: mise run shots [コミット]
 // 画像は target/verify/shots に残る。前の版で場面の作り方が合わないと、撮れずに失敗する。
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,6 +39,8 @@ async function shoot(tree, name) {
       const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', '--window-size=1000,640', '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
       const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: 'ignore' });
       await new Promise((done, fail) => chrome.on('close', done).on('error', fail));
+      // 時間切れで止めると、補助のプロセスが残る
+      spawnSync('pkill', ['-f', profile]);
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     }),
   );

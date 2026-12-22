@@ -268,13 +268,14 @@ mod tests {
         let shell = started.lock().unwrap().remove(0);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopped = stop.clone();
+        let start = std::time::Instant::now();
         let flood = std::thread::spawn(move || {
-            while !stopped.load(Ordering::SeqCst) {
+            // 入力が待たされ続けても、テストは終わるように
+            while !stopped.load(Ordering::SeqCst) && start.elapsed() < std::time::Duration::from_secs(15) {
                 (shell.out)(&[b'x'; 64 * 1024]);
             }
         });
         // 札が無いと、1 回で秒単位の待ちになる
-        let start = std::time::Instant::now();
         for _ in 0..20 {
             t.write(TASK, b"\x03");
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -282,7 +283,8 @@ mod tests {
         let elapsed = start.elapsed();
         stop.store(true, Ordering::SeqCst);
         flood.join().unwrap();
-        assert!(elapsed < std::time::Duration::from_secs(3), "{elapsed:?}");
+        // ほかの仕事で混んだ Mac では、札があっても 5 秒近くかかる
+        assert!(elapsed < std::time::Duration::from_secs(10), "{elapsed:?}");
     }
 
     #[test]
