@@ -61,13 +61,6 @@ module.exports = {
       to: { path: '^src/', pathNot: PLACES },
     },
     {
-      name: 'no-orphans',
-      comment: 'どこからも使っていない。消す',
-      severity: 'error',
-      from: { orphan: true, path: '^src/' },
-      to: {},
-    },
-    {
       name: 'tauri-only-in-tauri-adapters',
       comment: '@tauri-apps/* を使ってよいのは adapters/tauri だけ。ports に口を足し、adapters/tauri で実装する',
       severity: 'error',

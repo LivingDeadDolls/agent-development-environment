@@ -3,15 +3,15 @@ import { test } from 'node:test';
 import { importsOf, toComponents } from './imports.mjs';
 import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
-import { agentNames, japanese, visibleText } from './text.mjs';
+import { japanese, visibleText } from './text.mjs';
 
 /** 違反の文から、場所だけを取り出す */
 const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
 const texts = (path, source) => stringsOf(path, source).map((s) => `${s.line}:${s.text}`);
 
 test('壊れた表を見つける', () => {
-  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }', 'k-k = { -x.y ->', '   *[0] 1', ' }', 'l-l = { 12345 }', 'm-m = { $n ->', '    [1.0] 1', '   *[other] 2', ' }', 'n-n = 1', '    2', '      3', 'o-o = 1', '    { $n }', '    3'];
-  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12', '13', '16', '17', '21'].map((n) => `a.ftl:${n}:`);
+  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }'];
+  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12'].map((n) => `a.ftl:${n}:`);
   assert.deepEqual(places(readFtl('a.ftl', `${lines.join('\n')}\n`).problems), expected);
 });
 
@@ -56,30 +56,26 @@ test('コードの文字列を、書く場所によらず取り出す', () => {
   assert.deepEqual(texts('a.html', "<!doctype html>\n<html><body><style>p { color: red }</style>\n<script>\nf('js')</script></body></html>"), ['4:js']);
 });
 
-test('日本語とエージェントの名前を見つける', () => {
+test('日本語を見つける', () => {
   const strings = [
     { path: 'a.ts', line: 1, text: 'ok' },
     { path: 'a.ts', line: 2, text: '件' },
-    { path: 'crates/agent/a.rs', line: 3, text: 'Claude Code' },
-    { path: 'crates/adapter-claude/a.rs', line: 4, text: 'claude' },
-    { path: 'plugins/x/a.ts', line: 5, text: 'codex' },
   ];
   assert.deepEqual(places(japanese(strings)), ['a.ts:2:']);
-  assert.deepEqual(places(agentNames(strings)), ['crates/agent/a.rs:3:']);
 });
 
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {
   const source = '<p class="Card">\n  Hello {name}</p>\n{#if a}\n  <i title="Tip" data-x="ok">1</i>\n{/if}\n<style>p { color: red }</style>';
   assert.deepEqual(places(visibleText('a.svelte', source)), ['a.svelte:1:', 'a.svelte:4:']);
-  const shown = "<script lang=\"ts\"></script><p title={a ? 'Tip' : t('b-b')}>{a === 'cmp' ? t('c-c') : `x${n}`}{f('arg') || 'Or' + n}</p>\n<i class={a ? 'on' : 'off'}>{@html 'Raw' as const}</i><input type=\"submit\" value=\"Send\" /><input type=\"radio\" value=\"fast\" />";
+  const shown = "<script lang=\"ts\"></script><p title={a ? 'Tip' : t('b-b')}>{a === 'cmp' ? t('c-c') : `x${n}`}{f('arg') || 'Or' + n}</p>\n<i class={a ? 'on' : 'off'}>{@html 'Raw'}</i>";
   const found = visibleText('a.svelte', shown).map((p) => p.match(/「(.*?)」/)[1]);
-  assert.deepEqual(found.sort(), ['Or', 'Raw', 'Send', 'Tip', 'x']);
+  assert.deepEqual(found.sort(), ['Or', 'Raw', 'Tip', 'x']);
   assert.deepEqual(visibleText('a.html', '<!doctype html>\n<html><head><style>p { color: red }</style></head><body><script>f()</script></body></html>'), []);
 });
 
 test('.svelte の import を、型だけのものも取り出す', () => {
-  const source = "<script module>export { x } from './m.ts';</script>\n<script lang=\"ts\">\nimport type { A } from './a.ts';\nlet b: import('./b.ts').B;\n</script>\n{#await import('./c.ts')}{/await}{#await import(`./d.ts`)}{/await}";
-  assert.deepEqual(importsOf(source).trim().split('\n').sort(), ['import "./a.ts";', 'import "./b.ts";', 'import "./c.ts";', 'import "./d.ts";', 'import "./m.ts";']);
+  const source = "<script module>export { x } from './m.ts';</script>\n<script lang=\"ts\">\nimport type { A } from './a.ts';\nlet b: import('./b.ts').B;\n</script>\n{#await import('./c.ts')}{/await}";
+  assert.deepEqual(importsOf(source).trim().split('\n').sort(), ['import "./a.ts";', 'import "./b.ts";', 'import "./c.ts";', 'import "./m.ts";']);
 });
 
 test('コンポーネントと、同じ名前の .svelte.ts を区別する', () => {

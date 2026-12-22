@@ -9,9 +9,7 @@ export function importsOf(source) {
   const targets = new Set();
   const visit = (node) => {
     const target = node.source ?? node.argument;
-    // 後ろは、式を含まないテンプレート（`./a.ts`）
-    const path = target?.value ?? (target?.quasis?.length === 1 ? target.quasis[0].value.cooked : undefined);
-    if (TYPES.has(node.type) && typeof path === 'string') targets.add(path);
+    if (TYPES.has(node.type) && typeof target?.value === 'string') targets.add(target.value);
     children(node).forEach(visit);
   };
   for (const part of [ast.instance, ast.module, ast.fragment]) if (part) visit(part);

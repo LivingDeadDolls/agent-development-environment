@@ -1,12 +1,12 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub const SOURCE: &str = "brand.toml";
+use crate::repo::{File, root};
+
+const SOURCE: &str = "brand.toml";
 const TAURI_TEMPLATE: &str = "apps/desktop/tauri.conf.template.json";
 const TAURI: &str = "apps/desktop/tauri.conf.json";
 const FTL: &str = "messages/brand.ftl";
-/// 製品名が入る生成物
-pub const GENERATED: [&str; 2] = [TAURI, FTL];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,5 +37,35 @@ pub fn generate(brand: &Brand) -> Vec<(&'static str, String)> {
 }
 
 fn source(path: &str) -> String {
-    std::fs::read_to_string(crate::repo::root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+    std::fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// 製品名の直書き。
+pub fn written_elsewhere(files: &[File], name: &str) -> Vec<String> {
+    let name = name.to_lowercase();
+    let mut out = vec![];
+    for f in files.iter().filter(|f| ![SOURCE, TAURI, FTL].contains(&f.path.as_str())) {
+        for (i, line) in f.text.lines().enumerate() {
+            if line.to_lowercase().contains(&name) {
+                out.push(format!(
+                    "{}:{}: 製品名が書かれている。文言なら {{ -app }}、ほかは brand.toml から生成する",
+                    f.path,
+                    i + 1
+                ));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn name_is_reported_outside_its_source() {
+        let file = |path: &str, text: &str| File { path: path.into(), text: text.into() };
+        let files = [file("brand.toml", "Zeta"), file("messages/brand.ftl", "Zeta"), file("a.md", "x\nzeta-app")];
+        assert_eq!(written_elsewhere(&files, "Zeta").len(), 1);
+    }
 }

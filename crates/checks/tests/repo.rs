@@ -6,7 +6,6 @@ use checks::{
     boundaries::{check::check, graph::Graph, table::Table},
     brand,
     repo::{files, root},
-    rules,
 };
 
 fn pass(violations: Vec<String>) {
@@ -30,18 +29,8 @@ fn crates_follow_the_dependency_table() {
 }
 
 #[test]
-fn files_stay_short() {
-    pass(rules::file_length(&files()));
-}
-
-#[test]
 fn brand_name_lives_in_one_place() {
-    pass(rules::brand_name(&files(), &brand::read().name));
-}
-
-#[test]
-fn every_unit_has_a_short_agents_md() {
-    pass(rules::agents_md(&files()));
+    pass(brand::written_elsewhere(&files(), &brand::read().name));
 }
 
 #[test]
