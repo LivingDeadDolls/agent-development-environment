@@ -11,6 +11,8 @@
     /** 実行するボタンとやめるボタンの文字 */
     submit: string;
     cancel: string;
+    /** 元に戻せない操作の確認。Enter で誤って実行しないように、最初のフォーカスは「やめる」に置かれる */
+    danger?: boolean;
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
     run: () => Promise<string | null>;
@@ -18,7 +20,7 @@
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, cancel, disabled = false, run, onClose, children }: Props = $props();
+  let { title, submit, cancel, danger = false, disabled = false, run, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -27,7 +29,8 @@
 
   onMount(() => {
     dialog.showModal();
-    dialog.querySelector('input')?.focus();
+    // 名前を変えるときは、そのまま打てば置き換わるように
+    dialog.querySelector('input')?.select();
   });
 
   async function onsubmit(event: SubmitEvent) {
@@ -46,6 +49,7 @@
 -->
 <dialog
   bind:this={dialog}
+  class={{ danger }}
   onclose={onClose}
   oncancel={(event) => busy && event.preventDefault()}
   onpointerdown={(event) => event.target === dialog && !busy && dialog.close()}
@@ -58,7 +62,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
       <Button label={cancel} disabled={busy} onclick={() => dialog.close()} />
-      <Button label={submit} type="submit" primary disabled={disabled || busy} />
+      <Button label={submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />
     </div>
   </form>
 </dialog>
@@ -73,6 +77,10 @@
     background: var(--panel);
     box-shadow: var(--shadow-dialog);
     color: var(--fg);
+  }
+
+  .danger {
+    width: min(460px, 92vw);
   }
 
   dialog::backdrop {
@@ -100,6 +108,7 @@
   p {
     color: var(--err);
     font-size: var(--text-m);
+    user-select: text;
   }
 
   div {

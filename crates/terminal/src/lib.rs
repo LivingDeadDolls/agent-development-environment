@@ -133,6 +133,12 @@ impl Terminals {
         slots.iter().for_each(|slot| slot.session().detach_all());
     }
 
+    /// シェルを止めて、最後の画面も捨てる。起動の途中なら、起動し終わったところで止まる。
+    pub fn close(&self, task: TaskId) {
+        // シェルを持つのは slot だけなので、手放すと止まる
+        let _slot = lock(&self.slots).remove(&task);
+    }
+
     /// 画面が、付いてから合計 `bytes` バイトまで描き終えた。知らせないと、遅れているとみなして送るのをやめる。
     pub fn drawn(&self, task: TaskId, id: ListenerId, bytes: usize) {
         self.with(task, |s| s.drawn(id, bytes));
@@ -287,6 +293,24 @@ mod tests {
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         // 遅れて届いた出力は捨てる
         (started.lock().unwrap()[0].out)(b"late");
+    }
+
+    #[test]
+    fn closing_lets_go_of_the_shell_even_while_it_is_starting() {
+        let (t, started) = terminals();
+        let alive = |i: usize| started.lock().unwrap()[i].alive.upgrade().is_some();
+        t.open(TASK, folder("/w"), SIZE, false, screen().0).unwrap();
+        t.open(TaskId(2), folder("/w"), SIZE, false, screen().0).unwrap();
+        t.close(TASK);
+        assert!(!alive(0));
+        assert!(alive(1));
+
+        let closed_meanwhile = || {
+            t.close(TASK);
+            Ok::<_, &str>("/w".into())
+        };
+        t.open(TASK, closed_meanwhile, SIZE, false, screen().0).unwrap();
+        assert!(!alive(2));
     }
 
     #[test]

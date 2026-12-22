@@ -47,4 +47,27 @@ export class Workspace {
     this.board = { ...this.board, tasks: [...this.board.tasks, task] };
     return task.id;
   }
+
+  /** 失敗したら Message で reject する。下の 2 つも同じ。 */
+  async renameTask(task: number, title: string): Promise<void> {
+    const renamed = await this.#port.renameTask(task, title);
+    this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
+  }
+
+  async removeTask(task: number): Promise<void> {
+    await this.#port.removeTask(task);
+    this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
+  }
+
+  async removeProject(project: number): Promise<void> {
+    await this.#port.removeProject(project);
+    const { projects, tasks } = this.board;
+    this.#keep({ projects: projects.filter((p) => p.id !== project), tasks: tasks.filter((t) => t.project !== project) });
+  }
+
+  /** 消した後の一覧にする。開いているタスクが消えたら閉じる。 */
+  #keep(board: Board): void {
+    this.board = board;
+    if (!board.tasks.some((t) => t.id === this.task)) this.task = null;
+  }
 }

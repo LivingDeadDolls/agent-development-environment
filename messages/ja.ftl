@@ -7,6 +7,22 @@ task-new = { $project } の新しいタスク
 task-title = タスク
 task-title-example = 例: ログイン後のリダイレクトを直す
 task-create = 作成
+task-menu = { $task } のメニュー
+task-rename = 名前を変更…
+task-rename-title = タスクの名前を変更
+task-rename-submit = 変更
+task-remove = 削除…
+task-remove-title = 「{ $task }」を削除しますか？
+task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+task-remove-submit = 削除
+project-menu = { $project } のメニュー
+project-remove = 一覧から削除…
+project-remove-title = 「{ $project }」を一覧から削除しますか？
+project-remove-detail = { $count ->
+    [0] フォルダとファイルは残ります。
+   *[other] このプロジェクトのタスク { $count } 件も一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+  }
+project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
 
 terminal-input = ターミナルの入力

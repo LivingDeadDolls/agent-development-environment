@@ -53,6 +53,22 @@ pub fn add_task(app: State<App>, project: ProjectId, title: &str) -> Result<Task
     app.core()?.add_task(project, title)
 }
 
+/// 付けた名前を返す。
+#[command(async)]
+pub fn rename_task(app: State<App>, task: TaskId, title: &str) -> Result<String, Message> {
+    app.core()?.rename_task(task, title)
+}
+
+#[command(async)]
+pub fn remove_task(app: State<App>, task: TaskId) -> Result<(), Message> {
+    app.core()?.remove_task(task)
+}
+
+#[command(async)]
+pub fn remove_project(app: State<App>, project: ProjectId) -> Result<(), Message> {
+    app.core()?.remove_project(project)
+}
+
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
 /// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit" で届く。
 /// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。

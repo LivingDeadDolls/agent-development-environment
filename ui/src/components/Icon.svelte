@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = 'plus' | 'folder-plus' | 'close';
+  export type IconName = 'plus' | 'folder-plus' | 'close' | 'more';
 </script>
 
 <script lang="ts">
@@ -14,5 +14,7 @@
     <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M12 10.5v5M9.5 13h5" />
   {:else if name === 'close'}
     <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+  {:else if name === 'more'}
+    <circle cx="5.5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="18.5" cy="12" r="1" fill="currentColor" />
   {/if}
 </svg>

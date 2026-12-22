@@ -3,10 +3,27 @@
 use app_core::phrases;
 use kernel::Message;
 use message::Messages;
+use objc2_foundation::{NSDictionary, NSNumber, NSUserDefaults, ns_string};
 use tauri::{
     AppHandle, Result, Runtime,
     menu::{Menu, PredefinedMenuItem as Item, Submenu},
 };
+
+/// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。メニューを作る前に呼ぶ。
+/// 上の 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
+pub fn keep_system_items_out() {
+    let values = NSDictionary::from_slices(
+        &[
+            ns_string!("NSMenuDoesNotAutomaticallyInsertWritingToolsItems"),
+            ns_string!("NSAutoFillSystemInsertMenuEnabled"),
+            ns_string!("NSDisabledDictationMenuItem"),
+            ns_string!("NSDisabledCharacterPaletteMenuItem"),
+        ],
+        &[true, false, true, true].map(NSNumber::new_bool).each_ref().map(|n| n.as_ref()),
+    );
+    // SAFETY: 値は、設定に入れてよい型（NSNumber）だけ
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&values) };
+}
 
 pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu<R>> {
     let t = |message: Message| messages.format(&message);

@@ -2,13 +2,18 @@
   import { getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import type { Project } from '../../domain/workspace.ts';
+  import Menu from '../../components/Menu.svelte';
+  import type { Project, Task } from '../../domain/workspace.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
+  import RemoveProjectDialog from './RemoveProjectDialog.svelte';
+  import RemoveTaskDialog from './RemoveTaskDialog.svelte';
+  import RenameTaskDialog from './RenameTaskDialog.svelte';
 
   const t = getTranslate();
   const workspace = getWorkspace();
-  /** 新しいタスクを足すプロジェクト（ダイアログを開いている間） */
-  let adding = $state.raw<Project | null>(null);
+  /** 開いているダイアログと、その相手 */
+  let dialog = $state.raw<{ kind: 'new-task' | 'remove-project'; project: Project } | { kind: 'rename-task' | 'remove-task'; task: Task } | null>(null);
+  const onClose = () => (dialog = null);
 </script>
 
 <nav aria-label={t('sidebar-label')}>
@@ -23,12 +28,24 @@
       <div class="project">
         <span class="avatar" aria-hidden="true">{[...project.name][0]}</span>
         <h2 title={project.path}>{project.name}</h2>
-        <IconButton icon="plus" label={t('task-new', { project: project.name })} onclick={() => (adding = project)} />
+        <span class="more">
+          <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => (dialog = { kind: 'remove-project', project }) }]} />
+        </span>
+        <IconButton icon="plus" label={t('task-new', { project: project.name })} onclick={() => (dialog = { kind: 'new-task', project })} />
       </div>
       <ul>
         {#each workspace.board.tasks.filter((task) => task.project === project.id) as task (task.id)}
           <li>
             <button class="task" title={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
+            <span class="more">
+              <Menu
+                label={t('task-menu', { task: task.title })}
+                items={[
+                  { label: t('task-rename'), onclick: () => (dialog = { kind: 'rename-task', task }) },
+                  { label: t('task-remove'), onclick: () => (dialog = { kind: 'remove-task', task }) },
+                ]}
+              />
+            </span>
           </li>
         {/each}
       </ul>
@@ -38,7 +55,10 @@
     {/each}
   </div>
 </nav>
-{#if adding}<NewTaskDialog project={adding} onClose={() => (adding = null)} />{/if}
+{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} {onClose} />
+{:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
+{:else if dialog?.kind === 'rename-task'}<RenameTaskDialog task={dialog.task} {onClose} />
+{:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog task={dialog.task} {onClose} />{/if}
 
 <style>
   nav {
@@ -115,16 +135,40 @@
   }
 
   ul {
+    display: flow-root;
     margin: 0;
     padding: 0 0 0 var(--space-5);
     list-style: none;
   }
 
+  li {
+    position: relative;
+    margin-block-end: var(--space-1);
+  }
+
+  /* 行に乗せたときと、キーボードで来たときだけ見せる（メニューを開いている間も、フォーカスが中にある） */
+  .more {
+    opacity: 0;
+  }
+
+  .project:hover .more,
+  li:hover .more,
+  .more:focus-within {
+    opacity: 1;
+  }
+
+  li .more {
+    position: absolute;
+    inset: 0 var(--space-1) 0 auto;
+    display: grid;
+    align-items: center;
+  }
+
   .task {
+    display: block;
     overflow: hidden;
     width: 100%;
-    margin-block-end: var(--space-1);
-    padding: var(--space-2) 10px;
+    padding: var(--space-2) 30px var(--space-2) 10px;
     border: 1px solid transparent;
     border-radius: var(--radius-l);
     background: color-mix(in srgb, var(--raised) 35%, transparent);
@@ -139,7 +183,7 @@
       color 150ms;
   }
 
-  .task:hover {
+  li:hover .task {
     background: color-mix(in srgb, var(--raised) 70%, transparent);
     color: var(--fg);
   }

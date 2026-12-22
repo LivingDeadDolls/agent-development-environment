@@ -6,7 +6,7 @@
 - `domain`: 型と純粋関数。`ports`: interface。`adapters`: その実装。`app`: 組み立てと状態。`features`: 画面。
 - 文章は `t('キー')`。`t` は `getTranslate()` で受け取る。キーと差し込む値は型で確かめられる。
 - 外から届いたキーは型で確かめられないので、`Format` の形で引く。
-- 見た目の値は `src/app.css` の変数を使う。ボタン・入力欄・ダイアログは `components/` の部品を使い、足りなければ部品に足す（画面ごとに作らない）。
+- 見た目の値は `src/app.css` の変数を使う。ボタン・入力欄・ダイアログ・メニューは `components/` の部品を使い、足りなければ部品に足す（画面ごとに作らない）。
 - WebKit が最初から持つ Web ページの動き（右クリックメニュー、画面の文字の選択、入力の自動修正）は止めてある（`App.svelte`・`app.css`・`TextField.svelte`）。頼まれていない動きが出ていないか、実機でも見る。
 - 確認は `components/Dialog.svelte` で作る。`confirm()` と `alert()` は使わない（Tauri の dialog プラグインが置き換えていて、何も出さずに必ず「はい」になる）。
 - `scripts/` は画面・文言の表・文字列の検査。文字列の規則は Rust のコードにも効く。足したら `checks.test.mjs` に違反の例も足す。

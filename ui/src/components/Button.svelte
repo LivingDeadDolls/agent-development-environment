@@ -2,17 +2,18 @@
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon, { type IconName } from './Icon.svelte';
 
-  /** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つにだけ使う。wide は幅いっぱい。 */
+  /** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つにだけ使う。danger は、元に戻せない操作に使う。wide は幅いっぱい。 */
   interface Props extends Omit<HTMLButtonAttributes, 'children' | 'class' | 'style'> {
     label: string;
     icon?: IconName;
     primary?: boolean;
+    danger?: boolean;
     size?: 'normal' | 'small' | 'wide';
   }
-  let { label, icon, primary = false, size = 'normal', type = 'button', ...rest }: Props = $props();
+  let { label, icon, primary = false, danger = false, size = 'normal', type = 'button', ...rest }: Props = $props();
 </script>
 
-<button {type} class={[size, { primary }]} {...rest}>
+<button {type} class={[size, { primary, danger }]} {...rest}>
   {#if icon}<Icon name={icon} size={14} />{/if}{label}
 </button>
 
@@ -50,6 +51,14 @@
     border-color: transparent;
     background: var(--accent);
     color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .danger,
+  .danger:hover:enabled {
+    border-color: transparent;
+    background: var(--err);
+    color: var(--bg);
     font-weight: 600;
   }
 </style>

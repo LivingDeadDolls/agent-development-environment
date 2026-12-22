@@ -8,6 +8,12 @@ pub trait TaskRepository: Send + Sync {
     /// 同じパスがもうあれば、足さずにその番号を返す。
     fn add_project(&self, path: &str) -> Result<ProjectId, StoreError>;
     fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, StoreError>;
+    /// タスクが無ければ false。
+    fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
+    /// もう無ければ何もしない。
+    fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
+    /// 中のタスクも消し、消したタスクを返す。もう無ければ何もしない。
+    fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

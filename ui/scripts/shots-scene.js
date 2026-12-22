@@ -38,11 +38,20 @@ mount(App, { target: document.getElementById('app'), props: { app: { format: cre
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {
   await wait(100);
-  document.querySelector('nav button[aria-label^="web-app"]').click();
+  document.querySelector('nav button[aria-label="web-app の新しいタスク"]').click();
   await wait(100);
   const input = document.querySelector('dialog input');
   input.value = 'x';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await wait(50);
   document.querySelector('dialog form').requestSubmit();
+}
+
+// 一番下のタスクのメニュー、そこから開いた削除の確認。前の版に無ければ、何もしない
+if (scene === 'menu' || scene === 'remove') {
+  await wait(100);
+  const more = [...document.querySelectorAll('nav li .more button')].filter((b) => b.popoverTargetElement).at(-1);
+  more?.click();
+  await wait(50);
+  if (scene === 'remove') more?.popoverTargetElement.querySelector('button:last-child').click();
 }

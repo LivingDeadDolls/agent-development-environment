@@ -33,6 +33,58 @@ pub fn task_create() -> Message {
     Message { key: "task-create".into(), args: [].into() }
 }
 
+pub fn task_menu(arg_task: Arg) -> Message {
+    Message { key: "task-menu".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_rename() -> Message {
+    Message { key: "task-rename".into(), args: [].into() }
+}
+
+pub fn task_rename_title() -> Message {
+    Message { key: "task-rename-title".into(), args: [].into() }
+}
+
+pub fn task_rename_submit() -> Message {
+    Message { key: "task-rename-submit".into(), args: [].into() }
+}
+
+pub fn task_remove() -> Message {
+    Message { key: "task-remove".into(), args: [].into() }
+}
+
+pub fn task_remove_title(arg_task: Arg) -> Message {
+    Message { key: "task-remove-title".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_remove_detail() -> Message {
+    Message { key: "task-remove-detail".into(), args: [].into() }
+}
+
+pub fn task_remove_submit() -> Message {
+    Message { key: "task-remove-submit".into(), args: [].into() }
+}
+
+pub fn project_menu(arg_project: Arg) -> Message {
+    Message { key: "project-menu".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn project_remove() -> Message {
+    Message { key: "project-remove".into(), args: [].into() }
+}
+
+pub fn project_remove_title(arg_project: Arg) -> Message {
+    Message { key: "project-remove-title".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn project_remove_detail(arg_count: Arg) -> Message {
+    Message { key: "project-remove-detail".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn project_remove_submit() -> Message {
+    Message { key: "project-remove-submit".into(), args: [].into() }
+}
+
 pub fn dialog_cancel() -> Message {
     Message { key: "dialog-cancel".into(), args: [].into() }
 }

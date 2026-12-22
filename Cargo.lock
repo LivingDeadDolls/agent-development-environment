@@ -591,6 +591,7 @@ dependencies = [
  "kernel",
  "log",
  "message",
+ "objc2-foundation",
  "task",
  "tauri",
  "tauri-build",

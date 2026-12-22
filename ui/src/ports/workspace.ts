@@ -6,4 +6,10 @@ export interface WorkspacePort {
   /** フォルダを選んでもらい、一覧に足す。選ばずに閉じたら null */
   addProject(): Promise<Project | null>;
   addTask(project: number, title: string): Promise<Task>;
+  /** 付けた名前を返す（前後の空白は除かれる） */
+  renameTask(task: number, title: string): Promise<string>;
+  /** ターミナルも止める。フォルダには触らない */
+  removeTask(task: number): Promise<void>;
+  /** 中のタスクも消し、ターミナルも止める。フォルダには触らない */
+  removeProject(project: number): Promise<void>;
 }

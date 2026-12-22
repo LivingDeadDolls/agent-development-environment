@@ -11,7 +11,7 @@ use crate::errors::{pty_error, store_error, task_error};
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
 pub struct Core {
     tasks: Tasks,
-    terminals: Terminals,
+    pub(crate) terminals: Terminals,
 }
 
 impl Core {
@@ -31,6 +31,18 @@ impl Core {
 
     pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, Message> {
         self.tasks.add_task(project, title).map_err(task_error)
+    }
+
+    pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
+        self.tasks.rename_task(task, title).map_err(task_error)
+    }
+
+    pub fn remove_task(&self, task: TaskId) -> Result<(), Message> {
+        self.tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
+    }
+
+    pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
+        self.tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
     }
 
     pub fn open_terminal(

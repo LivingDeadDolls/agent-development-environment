@@ -15,7 +15,7 @@ mise run shots            # HEAD と今の作業ツリーを比べる
 mise run shots <コミット>
 ```
 
-4 場面 × ライト・ダークを撮り、違う画素の数を出す。**数だけで終わらせず、`target/verify/shots/` の画像を開いて見る。**
+6 場面 × ライト・ダークを撮り、違う画素の数を出す。**数だけで終わらせず、`target/verify/shots/` の画像を開いて見る。**
 画面や状態を足したら、`ui/scripts/shots-scene.js` と `shots.mjs` の `SCENES` に場面を足す。
 
 ## 動きを確かめる

@@ -6,7 +6,7 @@ mod repository;
 pub use model::{Board, Project, ProjectId, Task};
 pub use repository::{StoreError, TaskRepository};
 
-use kernel::TaskId;
+use kernel::{Event, TaskId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskError {
@@ -43,11 +43,25 @@ impl Tasks {
     }
 
     pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, TaskError> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(TaskError::BlankTitle);
-        }
+        let title = named(title)?;
         Ok(Task { id: self.repository.add_task(project, title)?, project, title: title.into() })
+    }
+
+    /// 付けた名前を返す（前後の空白は除く）。
+    pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, TaskError> {
+        let title = named(title)?;
+        self.repository.rename_task(task, title)?.then(|| title.into()).ok_or(TaskError::UnknownTask)
+    }
+
+    /// 一覧から消す。フォルダには触らない。
+    pub fn remove_task(&self, task: TaskId) -> Result<Vec<Event>, TaskError> {
+        self.repository.remove_task(task)?;
+        Ok(vec![Event::TaskRemoved(task)])
+    }
+
+    /// 中のタスクと一緒に、一覧から消す。フォルダには触らない。
+    pub fn remove_project(&self, project: ProjectId) -> Result<Vec<Event>, TaskError> {
+        Ok(self.repository.remove_project(project)?.into_iter().map(Event::TaskRemoved).collect())
     }
 
     /// タスクの作業フォルダ。
@@ -56,6 +70,11 @@ impl Tasks {
         let task = tasks.into_iter().find(|t| t.id == task).ok_or(TaskError::UnknownTask)?;
         projects.into_iter().find(|p| p.id == task.project).map(|p| p.path).ok_or(TaskError::UnknownTask)
     }
+}
+
+fn named(title: &str) -> Result<&str, TaskError> {
+    let title = title.trim();
+    if title.is_empty() { Err(TaskError::BlankTitle) } else { Ok(title) }
 }
 
 #[cfg(test)]
@@ -87,6 +106,23 @@ mod tests {
             let id = TaskId(tasks.len() as i64 + 1);
             tasks.push(Task { id, project, title: title.into() });
             Ok(id)
+        }
+
+        fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
+            let tasks = &mut self.0.lock().unwrap().tasks;
+            let found = tasks.iter_mut().find(|t| t.id == task);
+            Ok(found.map(|t| t.title = title.into()).is_some())
+        }
+
+        fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
+            self.0.lock().unwrap().tasks.retain(|t| t.id != task);
+            Ok(())
+        }
+
+        fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
+            let board = &mut *self.0.lock().unwrap();
+            board.projects.retain(|p| p.id != project);
+            Ok(board.tasks.extract_if(.., |t| t.project == project).map(|t| t.id).collect())
         }
     }
 
@@ -123,5 +159,33 @@ mod tests {
         // 全角の空白だけの名前も断る
         assert_eq!(t.add_task(p, " \u{3000}"), Err(TaskError::BlankTitle));
         assert_eq!(t.board().unwrap().tasks, []);
+        let task = t.add_task(p, "a").unwrap();
+        assert_eq!(t.rename_task(task.id, " "), Err(TaskError::BlankTitle));
+        assert_eq!(t.board().unwrap().tasks, [task]);
+    }
+
+    #[test]
+    fn a_renamed_task_keeps_its_place() {
+        let t = tasks();
+        let p = t.add_project("/w/web").unwrap().id;
+        let task = t.add_task(p, "a").unwrap().id;
+        t.add_task(p, "b").unwrap();
+        assert_eq!(t.rename_task(task, " c "), Ok("c".into()));
+        let titles: Vec<_> = t.board().unwrap().tasks.into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["c", "b"]);
+        assert_eq!(t.rename_task(TaskId(99), "x"), Err(TaskError::UnknownTask));
+    }
+
+    #[test]
+    fn every_task_that_goes_away_is_reported() {
+        let t = tasks();
+        let web = t.add_project("/w/web").unwrap().id;
+        let api = t.add_project("/w/api").unwrap().id;
+        let [a, b, c] = [(web, "a"), (web, "b"), (api, "c")].map(|(p, title)| t.add_task(p, title).unwrap());
+        assert_eq!(t.remove_task(a.id), Ok(vec![Event::TaskRemoved(a.id)]));
+        assert_eq!(t.remove_project(web), Ok(vec![Event::TaskRemoved(b.id)]));
+        let board = t.board().unwrap();
+        assert_eq!(board.projects.iter().map(|p| p.id).collect::<Vec<_>>(), [api]);
+        assert_eq!(board.tasks, [c]);
     }
 }

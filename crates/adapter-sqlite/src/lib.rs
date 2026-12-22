@@ -93,6 +93,25 @@ impl TaskRepository for SqliteTaskRepository {
             Ok(TaskId(tx.last_insert_rowid()))
         })
     }
+
+    fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE tasks SET title = ?2 WHERE id = ?1", (task.0, title))? > 0))
+    }
+
+    fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
+    }
+
+    fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
+        self.run(|tx| {
+            let tasks = tx
+                .prepare("DELETE FROM tasks WHERE project = ?1 RETURNING id")?
+                .query_map([project.0], |r| r.get(0).map(TaskId))?
+                .collect::<rusqlite::Result<_>>()?;
+            tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
+            Ok(tasks)
+        })
+    }
 }
 
 #[cfg(test)]
@@ -117,6 +136,29 @@ mod tests {
                 tasks: vec![Task { id: task, project: api, title: "ログインを直す".into() }],
             }
         );
+    }
+
+    #[test]
+    fn renaming_and_removing_reach_only_what_was_named() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = SqliteTaskRepository::open(&folder.path().join("state.db")).unwrap();
+        let web = db.add_project("/w/web").unwrap();
+        let api = db.add_project("/w/api").unwrap();
+        let [a, b, c, d] = [(web, "a"), (web, "b"), (web, "c"), (api, "d")].map(|(p, t)| db.add_task(p, t).unwrap());
+        assert_eq!(db.rename_task(d, "e"), Ok(true));
+        db.remove_task(a).unwrap();
+        assert_eq!(db.rename_task(a, "x"), Ok(false));
+        assert_eq!(db.remove_project(web), Ok(vec![b, c]));
+        assert_eq!(db.remove_project(web), Ok(vec![]));
+        assert_eq!(
+            db.load().unwrap(),
+            Board {
+                projects: vec![Project::new(api, "/w/api".into())],
+                tasks: vec![Task { id: d, project: api, title: "e".into() }],
+            }
+        );
+        // 消した番号は使い回さない
+        assert_ne!(db.add_project("/w/web").unwrap(), web);
     }
 
     #[test]

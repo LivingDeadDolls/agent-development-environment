@@ -9,6 +9,7 @@ use message::Messages;
 use tauri::{Manager, webview::PageLoadEvent};
 
 fn main() {
+    menu::keep_system_items_out();
     let messages = Messages::new(&app_core::message_layers());
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -21,7 +22,7 @@ fn main() {
             app.manage(App(Core::open(&data)));
             Ok(())
         })
-        // 画面が読み込み直される（右クリックの「再読み込み」、表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
+        // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
         .on_page_load(|webview, page| {
             if page.event() == PageLoadEvent::Started
                 && let Some(app) = webview.try_state::<App>()
@@ -36,6 +37,9 @@ fn main() {
             commands::board,
             commands::add_project,
             commands::add_task,
+            commands::rename_task,
+            commands::remove_task,
+            commands::remove_project,
             commands::open_terminal,
             commands::detach_terminal,
             commands::terminal_drawn,
