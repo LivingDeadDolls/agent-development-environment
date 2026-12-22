@@ -3,4 +3,6 @@ import type { HostPort } from '../../ports/host.ts';
 
 export const tauriHost: HostPort = {
   messageLayers: () => invoke('message_layers'),
+  // 記録に失敗したことを記録しようとして、繰り返さないように
+  logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
 };

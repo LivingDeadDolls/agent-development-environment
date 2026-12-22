@@ -17,6 +17,7 @@ fn main() {
             let data = app.path().app_data_dir()?;
             // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
             let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
+            app_core::init_log(&data);
             app.manage(App(Core::open(&data)));
             Ok(())
         })
@@ -31,6 +32,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::message_layers,
+            commands::log_error,
             commands::board,
             commands::add_project,
             commands::add_task,

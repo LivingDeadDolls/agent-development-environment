@@ -29,6 +29,7 @@ mise run verify shells        # シェルのプロセス。kill -HUP すると�
 mise run verify stop
 ```
 
+予期しないエラーは、データの隣の `log.txt` に残る。期待と違うときは、まずこれを見る。
 データは `target/verify/home` に置く（アプリの `HOME` をここにしている）。利用者の一覧も `.zshrc` も使わない。
 ここに `.zshrc` を置くと、シェルが開いたときに決まった処理を動かせる。終わったら消す。
 

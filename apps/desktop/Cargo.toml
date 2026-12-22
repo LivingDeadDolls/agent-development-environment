@@ -16,5 +16,6 @@ message.workspace = true
 task.workspace = true
 terminal.workspace = true
 app-core.workspace = true
+log.workspace = true
 tauri = { version = "2.13", features = ["custom-protocol"] }
 tauri-plugin-dialog = "2.9"

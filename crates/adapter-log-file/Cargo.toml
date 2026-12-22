@@ -1,0 +1,15 @@
+[package]
+name = "adapter-log-file"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+log.workspace = true
+time = { version = "0.3", features = ["formatting"] }
+
+[dev-dependencies]
+tempfile.workspace = true

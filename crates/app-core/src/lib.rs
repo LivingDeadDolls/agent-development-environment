@@ -11,7 +11,14 @@ pub mod phrases;
 
 pub use self::core::Core;
 
+use std::path::Path;
+
 use message::Layer;
+
+/// 失敗の記録を、アプリのデータを置くフォルダ `data` に残し始める。
+pub fn init_log(data: &Path) {
+    adapter_log_file::init(&data.join("log.txt"));
+}
 
 /// 引く順に並べた文言の表。
 pub fn message_layers() -> Vec<Layer> {

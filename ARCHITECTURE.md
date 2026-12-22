@@ -23,7 +23,7 @@ kernel                 ID・エラー・出来事の型だけ。ロジックな�
   plugin               plugin.toml の検証・有効化・起動と停止の状態
   ↑
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
-  adapter-sqlite  adapter-pty  adapter-config-fs  adapter-macos
+  adapter-sqlite  adapter-pty  adapter-config-fs  adapter-macos  adapter-log-file
   adapter-claude       Claude Code CLI（組み込みのエージェント）
   adapter-plugin-process   プラグインのプロセスとの標準入出力
   ↑
@@ -162,7 +162,7 @@ task-delete-confirm = { $title } を削除しますか？
 - 文を部品でつなげて作らない（語順が言語で違う）。日付と並び順は `Intl` に任せる。数は整数だけを差し込む（小数は、複数形の選び方と書式が Rust と画面でそろわない）。桁区切りは今は付けない。
 - macOS のメニューも表から作る（Tauri の既定のメニューは英語の固定）。
 - 双方向テキスト用の見えない制御文字は切る（`useIsolating: false`。入れるとコピーやターミナルの表示が崩れる）。右から左の言語を足すときに見直す。
-- ログは英語固定で、翻訳しない（検索できるようにするため）。画面には出さない。
+- ログは英語固定で、翻訳しない（検索できるようにするため）。画面には出さない。Rust は `log::error!`、画面は投げるか `reportError()`。どちらも `<データの置き場所>/log.txt` に残る。ターミナルの入出力と、利用者が入力したものは書かない。
 
 ## 5. エージェントが保守しやすくするための決まり
 

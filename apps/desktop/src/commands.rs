@@ -29,6 +29,12 @@ pub fn message_layers() -> Vec<Layer> {
     app_core::message_layers()
 }
 
+/// 画面で起きた、予期しないエラー。
+#[command(async)]
+pub fn log_error(message: &str) {
+    log::error!(target: "ui", "{message}");
+}
+
 #[command(async)]
 pub fn board(app: State<App>) -> Result<Board, Message> {
     app.core()?.board()

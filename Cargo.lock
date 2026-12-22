@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "adapter-log-file"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "tempfile",
+ "time",
+]
+
+[[package]]
 name = "adapter-pty"
 version = "0.0.0"
 dependencies = [
@@ -61,9 +70,11 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 name = "app-core"
 version = "0.0.0"
 dependencies = [
+ "adapter-log-file",
  "adapter-pty",
  "adapter-sqlite",
  "kernel",
+ "log",
  "message",
  "task",
  "terminal",
@@ -578,6 +589,7 @@ version = "0.0.0"
 dependencies = [
  "app-core",
  "kernel",
+ "log",
  "message",
  "task",
  "tauri",

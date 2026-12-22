@@ -14,10 +14,12 @@ task = { path = "crates/task" }
 terminal = { path = "crates/terminal" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
+adapter-log-file = { path = "crates/adapter-log-file" }
 app-core = { path = "crates/app-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1.2"
+log = { version = "0.4", features = ["std"] }
 tempfile = "3"
 fluent-bundle = "0.16"
 unic-langid = "0.9"

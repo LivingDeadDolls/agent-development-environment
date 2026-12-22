@@ -53,7 +53,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
     evenCellWidth(term);
     term.loadAddon(webgl);
   } catch (e) {
-    console.warn(e);
+    reportError(e);
   }
   fit.fit();
 
