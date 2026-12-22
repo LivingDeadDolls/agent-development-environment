@@ -1,14 +1,20 @@
 //! 本物の PTY でログインシェルを動かす。
 
 use std::{
+    fs::File,
     io::{Read, Write},
+    os::fd::BorrowedFd,
     path::Path,
-    sync::mpsc::{Receiver, Sender, channel, sync_channel},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, Sender, channel, sync_channel},
+    },
     thread,
     time::{Duration, Instant},
 };
 
-use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use terminal::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size};
 
 /// 出力をまとめる時間。PTY は速い出力でも 1 回に十数バイトしか読めず、そのまま画面に送ると詰まって固まる。
@@ -69,9 +75,12 @@ fn start(
 ) -> Result<Box<dyn PtyProcess>, PtyError> {
     let pair = native_pty_system().openpty(pty_size(size)).map_err(failed)?;
     let mut reader = pair.master.try_clone_reader().map_err(failed)?;
-    let mut writer = pair.master.take_writer().map_err(failed)?;
+    let mut writer = writer(&*pair.master)?;
     let mut child = pair.slave.spawn_command(command).map_err(failed)?;
     drop(pair.slave);
+    let killer = child.clone_killer();
+    let ended = Arc::new(AtomicBool::new(false));
+    let end = ended.clone();
 
     let (unread, received) = sync_channel(UNREAD);
     thread::spawn(move || {
@@ -86,6 +95,7 @@ fn start(
     thread::spawn(move || {
         deliver(received, on_output);
         let _ = child.wait();
+        end.store(true, Ordering::SeqCst);
         on_exit();
     });
 
@@ -97,7 +107,15 @@ fn start(
             }
         }
     });
-    Ok(Box::new(Shell { master: pair.master, input }))
+    Ok(Box::new(Shell { master: pair.master, input, killer, ended }))
+}
+
+/// 端末に書く口。portable-pty の `take_writer` は、閉じるときに改行を送るので使わない（打ちかけのコマンドが実行されてしまう）。
+fn writer(master: &(dyn MasterPty + Send)) -> Result<File, PtyError> {
+    let fd = master.as_raw_fd().ok_or_else(|| failed("no file descriptor"))?;
+    // SAFETY: master は、この関数の間は開いている。複製したものを持ち帰る
+    let fd = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(failed)?;
+    Ok(fd.into())
 }
 
 /// 出力をまとめて渡す。読み取りが終わったら戻る。
@@ -117,6 +135,18 @@ struct Shell {
     master: Box<dyn MasterPty + Send>,
     /// 書くのは専用のスレッド（読まないプロセスに大量に貼ると、書き込みが止まるため）
     input: Sender<Vec<u8>>,
+    killer: Box<dyn ChildKiller + Send + Sync>,
+    /// シェルが終わった。番号がほかのプロセスに使い回されうるので、もう止めない
+    ended: Arc<AtomicBool>,
+}
+
+impl Drop for Shell {
+    /// 端末が閉じたことを知らせる（SIGHUP）。シェルが終われば、読み書きのスレッドも終わる。
+    fn drop(&mut self) {
+        if !self.ended.load(Ordering::SeqCst) {
+            let _ = self.killer.kill();
+        }
+    }
 }
 
 impl PtyProcess for Shell {
@@ -188,6 +218,23 @@ mod tests {
         exit.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(seen.text().trim_end().ends_with("5000"));
         assert!(exit.recv().is_err());
+    }
+
+    #[test]
+    fn letting_go_ends_the_shell_without_running_what_was_half_typed() {
+        let folder = tempfile::tempdir().unwrap();
+        let marker = folder.path().join("marker");
+        let seen = Seen::default();
+        let (exited, exit) = channel();
+        let on_exit = Box::new(move || exited.send(()).unwrap());
+        let shell = LoginShell.spawn(folder.path(), SIZE, seen.on_output(), on_exit).unwrap();
+        shell.write(b"echo ready-$((40+2))\r");
+        seen.wait_for("ready-42");
+        shell.write(b"touch marker");
+        seen.wait_for("touch marker");
+        drop(shell);
+        exit.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(!marker.exists());
     }
 
     #[test]

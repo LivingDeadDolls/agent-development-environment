@@ -31,6 +31,11 @@ impl History {
         }
     }
 
+    /// 末尾の `bytes` は、渡したが描かれなかった。
+    pub fn unsee(&mut self, bytes: usize) {
+        self.unseen += bytes;
+    }
+
     /// まっさらな画面に続けて流すと、今の見た目になる出力。前の画面にもう渡したものと、まだどの画面にも渡していないもの。
     /// 分けるのは、後のほうにある端末への問い合わせには、まだ誰も答えていないため。
     pub fn replay(&mut self) -> (Vec<u8>, Vec<u8>) {

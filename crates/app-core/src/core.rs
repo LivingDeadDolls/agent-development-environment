@@ -38,8 +38,8 @@ impl Core {
         self.terminals.open(task, Path::new(&folder), size, listener).map_err(pty_error)
     }
 
-    pub fn detach_terminal(&self, task: TaskId, listener: ListenerId) {
-        self.terminals.detach(task, listener);
+    pub fn detach_terminal(&self, task: TaskId, listener: ListenerId, drawn: usize) {
+        self.terminals.detach(task, listener, drawn);
     }
 
     pub fn terminal_drawn(&self, task: TaskId, listener: ListenerId, bytes: usize) {

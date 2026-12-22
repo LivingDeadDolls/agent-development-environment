@@ -75,16 +75,17 @@ pub async fn open_terminal(
         .expect("open_terminal panicked")
 }
 
+/// `drawn` は、画面が付いてから描き終えたバイト数。
 #[command]
-pub fn detach_terminal(app: State<App>, task: TaskId, listener: ListenerId) -> Result<(), Message> {
-    app.core()?.detach_terminal(task, listener);
+pub fn detach_terminal(app: State<App>, task: TaskId, listener: ListenerId, drawn: usize) -> Result<(), Message> {
+    app.core()?.detach_terminal(task, listener, drawn);
     Ok(())
 }
 
-/// 画面が、付いてから合計 `bytes` バイトまで描き終えた。
+/// 画面が、付いてから合計 `drawn` バイトまで描き終えた。
 #[command]
-pub fn terminal_drawn(app: State<App>, task: TaskId, listener: ListenerId, bytes: usize) -> Result<(), Message> {
-    app.core()?.terminal_drawn(task, listener, bytes);
+pub fn terminal_drawn(app: State<App>, task: TaskId, listener: ListenerId, drawn: usize) -> Result<(), Message> {
+    app.core()?.terminal_drawn(task, listener, drawn);
     Ok(())
 }
 

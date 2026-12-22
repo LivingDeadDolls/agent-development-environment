@@ -30,6 +30,8 @@ struct Screen {
     /// 送ったバイト数と、そのうち描き終えたバイト数
     sent: usize,
     drawn: usize,
+    /// 最後の描き直しからの、この画面が初めて受け取った分のバイト数
+    fresh: usize,
     /// 描くのが遅れていて、送るのをやめている。シェルを待たせると、アプリを裏に回しただけで
     /// 中のプログラムが止まる（裏では画面がほとんど描かれない）ので、途中を飛ばす
     behind: bool,
@@ -41,6 +43,7 @@ impl Screen {
         self.behind |= self.sent.saturating_sub(self.drawn) > AHEAD;
         if !self.behind {
             self.sent += data.len();
+            self.fresh += data.len();
             (self.listener)(Output::Data(data));
         }
         !self.behind
@@ -50,6 +53,7 @@ impl Screen {
         let (seen, unseen) = history.replay();
         self.behind = false;
         self.sent += seen.len() + unseen.len();
+        self.fresh = unseen.len();
         (self.listener)(Output::Redraw { seen: &seen, unseen: &unseen });
     }
 }
@@ -74,13 +78,19 @@ impl Session {
     }
 
     pub fn attach(&mut self, id: ListenerId, listener: Listener) {
-        let mut screen = Screen { id, listener, sent: 0, drawn: 0, behind: false };
+        let mut screen = Screen { id, listener, sent: 0, drawn: 0, fresh: 0, behind: false };
         screen.redraw(&mut self.history);
         self.screens.push(screen);
     }
 
-    pub fn detach(&mut self, id: ListenerId) {
-        self.screens.retain(|s| s.id != id);
+    /// 画面を外す。`drawn` は、付いてから描き終えたバイト数。描かずに外れた分は、次の画面に渡し直す
+    /// （その中の端末への問い合わせには、まだ誰も答えていない）。
+    pub fn detach(&mut self, id: ListenerId, drawn: usize) {
+        let Some(i) = self.screens.iter().position(|s| s.id == id) else { return };
+        let screen = self.screens.remove(i);
+        if self.screens.is_empty() {
+            self.history.unsee(screen.sent.saturating_sub(drawn).min(screen.fresh));
+        }
     }
 
     pub fn output(&mut self, data: &[u8]) {
@@ -117,6 +127,36 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+
+    /// 画面を付けて `drawn` バイト描いたところで外し、描き直しで届いた分を返す。
+    fn glance(session: &mut Session, id: ListenerId, drawn: usize) -> (String, String) {
+        let seen = Arc::new(Mutex::new(None));
+        let log = seen.clone();
+        let text = |d: &[u8]| String::from_utf8(d.to_vec()).unwrap();
+        session.attach(
+            id,
+            Box::new(move |o| {
+                if let Output::Redraw { seen, unseen } = o {
+                    *log.lock().unwrap() = Some((text(seen), text(unseen)));
+                }
+            }),
+        );
+        session.detach(id, drawn);
+        seen.lock().unwrap().take().unwrap()
+    }
+
+    #[test]
+    fn what_a_screen_left_without_drawing_is_unseen_for_the_next_one() {
+        let mut session = Session::default();
+        session.output(b"ab");
+        assert_eq!(glance(&mut session, 1, 1), (String::new(), "ab".into()));
+        // 1 バイト目だけ描いて外れた
+        assert_eq!(glance(&mut session, 2, 0), ("a".into(), "b".into()));
+        // 何も描かずに外れても、前の画面が描いた分は戻さない
+        assert_eq!(glance(&mut session, 3, 2), ("a".into(), "b".into()));
+        assert_eq!(glance(&mut session, 4, 0), ("ab".into(), String::new()));
+        assert_eq!(glance(&mut session, 5, 0), ("ab".into(), String::new()));
+    }
 
     #[test]
     fn a_slow_screen_skips_the_middle_and_is_redrawn_from_the_end() {

@@ -77,7 +77,7 @@ impl Terminals {
         match started {
             Ok(process) => session.started(process),
             Err(e) => {
-                session.detach(id);
+                session.detach(id, 0);
                 return Err(e);
             }
         }
@@ -91,9 +91,9 @@ impl Terminals {
         }
     }
 
-    /// 画面を外す。シェルは止めない。
-    pub fn detach(&self, task: TaskId, id: ListenerId) {
-        self.with(task, |s| s.detach(id));
+    /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数。
+    pub fn detach(&self, task: TaskId, id: ListenerId, drawn: usize) {
+        self.with(task, |s| s.detach(id, drawn));
     }
 
     /// 画面が、付いてから合計 `bytes` バイトまで描き終えた。知らせないと、遅れているとみなして送るのをやめる。
@@ -182,14 +182,14 @@ mod tests {
         let id = t.open(TASK, Path::new("/w"), SIZE, first).unwrap();
         let emit = |text: &str| (started.lock().unwrap()[0].out)(text.as_bytes());
         emit("a");
-        t.detach(TASK, id);
+        t.detach(TASK, id, 1);
         emit("b");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "a"]);
 
         let (second, seen) = screen();
         t.open(TASK, Path::new("/w"), SIZE, second).unwrap();
         // 遅れて届いた古い画面の片付けは、新しい画面を外さない
-        t.detach(TASK, id);
+        t.detach(TASK, id, 1);
         emit("c");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>a|b", "c"]);
         assert_eq!(started.lock().unwrap().len(), 1);
