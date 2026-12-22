@@ -19,7 +19,7 @@
   let close = () => {};
 
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
-  function open() {
+  function open(restart: boolean) {
     close();
     stopped = null;
     let closed = false;
@@ -49,7 +49,7 @@
         if (!closed) stopped = message('terminal-exited');
       },
     };
-    terminals.open(task, screen.size(), sink).then(
+    terminals.open(task, screen.size(), restart, sink).then(
       (opened) => {
         if (closed) return opened.detach();
         session = opened;
@@ -65,13 +65,13 @@
   }
 
   onMount(() => {
-    open();
+    open(false);
     return () => close();
   });
 </script>
 
 <div class="panel">
-  {#if stopped}<Stopped reason={stopped} onReopen={open} />{/if}
+  {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} />{/if}
   <div class="screen" bind:this={host}></div>
 </div>
 

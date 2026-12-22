@@ -1,7 +1,7 @@
 //! 1 つのシェルと、それに付いている画面。
 
 use crate::{
-    PtyProcess,
+    PtyProcess, Size,
     history::{History, TAIL},
 };
 
@@ -83,9 +83,24 @@ impl Session {
         self.process = (!self.exited).then_some(process);
     }
 
+    /// シェルが終わっている。最後の画面は残っている。
+    pub fn exited(&self) -> bool {
+        self.exited
+    }
+
+    pub fn resize(&mut self, size: Size) {
+        self.history.resize(size);
+        if let Some(process) = &self.process {
+            process.resize(size);
+        }
+    }
+
     pub fn attach(&mut self, id: ListenerId, listener: Listener) {
         let mut screen = Screen { id, listener, sent: 0, drawn: 0, fresh: 0, behind: false };
         screen.redraw(&mut self.history);
+        if self.exited {
+            return (screen.listener)(Output::Exit);
+        }
         self.screens.push(screen);
     }
 
@@ -129,7 +144,9 @@ impl Session {
             }
             (screen.listener)(Output::Exit);
         }
-        *self = Self { exited: true, ..Self::default() };
+        self.screens.clear();
+        self.process = None;
+        self.exited = true;
     }
 }
 
@@ -194,13 +211,16 @@ mod tests {
         session.drawn(1, chunk.len());
         session.output(b"next");
         let skipped = b"skippedend".to_vec();
-        assert_eq!(seen.lock().unwrap()[2..], [("redraw", TAIL - skipped.len(), skipped), ("data", 4, vec![])]);
+        // 切った時点の画面が前に付くので、末尾より長い
+        assert!(
+            matches!(&seen.lock().unwrap()[2], ("redraw", n, unseen) if *n >= TAIL - skipped.len() && *unseen == skipped)
+        );
+        assert_eq!(seen.lock().unwrap()[3..], [("data", 4, vec![])]);
         // 遅れたまま終わっても、最後の出力は届く
         session.output(&chunk);
         session.output(b"end");
         session.exit();
         let seen = seen.lock().unwrap();
-        let last = ("redraw", TAIL - 3, b"end".to_vec());
-        assert_eq!(seen[seen.len() - 2..], [last, ("exit", 0, vec![])]);
+        assert!(matches!(&seen[seen.len() - 2..], [("redraw", _, last), ("exit", ..)] if last == b"end"));
     }
 }

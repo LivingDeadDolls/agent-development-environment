@@ -10,3 +10,4 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 serde.workspace = true
+vt100 = "0.18"

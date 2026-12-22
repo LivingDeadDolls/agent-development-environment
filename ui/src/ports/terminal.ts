@@ -25,6 +25,9 @@ export interface TerminalSession {
 }
 
 export interface TerminalPort {
-  /** タスクのシェルに画面を付ける。動いていなければ起動する。失敗したら Message で reject する */
-  open(task: number, size: TerminalSize, sink: TerminalSink): Promise<TerminalSession>;
+  /**
+   * タスクのシェルに画面を付ける。まだ無ければ起動する。終わっていたら、最後の画面と終わりが届くだけで、
+   * restart のときだけ新しく起動する。失敗したら Message で reject する
+   */
+  open(task: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
 }

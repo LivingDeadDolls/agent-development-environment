@@ -55,6 +55,7 @@ pub async fn open_terminal(
     handle: AppHandle,
     task: TaskId,
     size: Size,
+    restart: bool,
     screen: Channel,
 ) -> Result<ListenerId, Message> {
     let listener = move |output: Output| {
@@ -70,7 +71,7 @@ pub async fn open_terminal(
             let _ = screen.send(message);
         }
     };
-    spawn_blocking(move || handle.state::<App>().core()?.open_terminal(task, size, Box::new(listener)))
+    spawn_blocking(move || handle.state::<App>().core()?.open_terminal(task, size, restart, Box::new(listener)))
         .await
         .expect("open_terminal panicked")
 }

@@ -33,9 +33,15 @@ impl Core {
         self.tasks.add_task(project, title).map_err(task_error)
     }
 
-    pub fn open_terminal(&self, task: TaskId, size: Size, listener: Listener) -> Result<ListenerId, Message> {
+    pub fn open_terminal(
+        &self,
+        task: TaskId,
+        size: Size,
+        restart: bool,
+        listener: Listener,
+    ) -> Result<ListenerId, Message> {
         let folder = self.tasks.folder(task).map_err(task_error)?;
-        self.terminals.open(task, Path::new(&folder), size, listener).map_err(pty_error)
+        self.terminals.open(task, Path::new(&folder), size, restart, listener).map_err(pty_error)
     }
 
     pub fn detach_terminal(&self, task: TaskId, listener: ListenerId, drawn: usize) {

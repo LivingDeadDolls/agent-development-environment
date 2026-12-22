@@ -49,8 +49,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                 &[
                     &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
                     &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
-                    &line()?,
-                    &Item::close_window(app, Some(&t(phrases::menu_close_window())))?,
+                    // 「ウインドウを閉じる」（⌘W）は置かない。タブを閉じるつもりで押すと、アプリが終わって全部のシェルが止まる
                 ],
             )?,
         ],

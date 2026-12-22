@@ -144,7 +144,3 @@ pub fn menu_minimize() -> Message {
 pub fn menu_fullscreen() -> Message {
     Message { key: "menu-fullscreen".into(), args: [].into() }
 }
-
-pub fn menu_close_window() -> Message {
-    Message { key: "menu-close-window".into(), args: [].into() }
-}

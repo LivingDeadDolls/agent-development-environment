@@ -38,4 +38,3 @@ menu-select-all = すべてを選択
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
-menu-close-window = ウインドウを閉じる

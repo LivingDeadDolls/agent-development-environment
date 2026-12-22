@@ -35,5 +35,4 @@ export type MessageCall =
   | [key: 'menu-select-all']
   | [key: 'menu-window']
   | [key: 'menu-minimize']
-  | [key: 'menu-fullscreen']
-  | [key: 'menu-close-window'];
+  | [key: 'menu-fullscreen'];

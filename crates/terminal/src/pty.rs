@@ -3,7 +3,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 /// 端末の大きさ（文字の数）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 pub struct Size {
     pub cols: u16,
     pub rows: u16,

@@ -37,6 +37,8 @@
 <style>
   .app {
     display: flex;
+    /* ターミナルが新しい大きさに合わせ直すまでの間、はみ出した分で画面全体のスクロールバーが出ないように */
+    overflow: hidden;
     height: 100%;
   }
 

@@ -31,6 +31,9 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
     const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
     return { background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
   };
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
+  const contrast = () => (dark.matches ? 1 : 4.5);
   // shortcut: 値は決め打ち。設定（config）を作るときに外から渡す
   const term = new Terminal({
     fontFamily: "Menlo, 'Terminal CJK', monospace",
@@ -38,6 +41,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
     cursorBlink: true,
     scrollback: 5000,
     theme: theme(),
+    minimumContrastRatio: contrast(),
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -85,8 +89,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
 
   const resized = new ResizeObserver(() => fit.fit());
   resized.observe(host);
-  const dark = matchMedia('(prefers-color-scheme: dark)');
-  const recolor = () => (term.options.theme = theme());
+  const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
   dark.addEventListener('change', recolor);
 
   return {
