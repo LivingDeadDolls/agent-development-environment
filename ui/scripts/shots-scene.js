@@ -38,7 +38,7 @@ mount(App, { target: document.getElementById('app'), props: { app: { format: cre
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {
   await wait(100);
-  document.querySelector('nav button[aria-label="web-app の新しいタスク"]').click();
+  document.querySelector('nav .project > button').click();
   await wait(100);
   const input = document.querySelector('dialog input');
   input.value = 'x';

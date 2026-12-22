@@ -30,6 +30,9 @@
   }
 </script>
 
+<!-- 位置は開いたときに決めるので、「⋯」が動いたら閉じる -->
+<svelte:window onscrollcapture={({ target }) => (target as Node).contains(menu) && menu.hidePopover()} />
+
 <IconButton icon="more" {label} popovertarget={id} aria-haspopup="menu" />
 <!-- ボタンのすぐ次に置く（位置をボタンから決める） -->
 <div

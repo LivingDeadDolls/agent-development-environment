@@ -8,14 +8,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$PWD/target/verify
 pid_file=$work/pid
+home=$work/home
 
 app_pid() {
   local pid
   pid=$(cat "$pid_file" 2>/dev/null) || { echo "起動していない。先に start する" >&2; exit 1; }
-  # 番号がほかのプロセスに使い回されていたら、触らない
-  case "$(ps -o command= -p "$pid")" in
-    "$PWD"/target/release/bundle/*) echo "$pid" ;;
-    *) echo "もう終わっている。start し直す" >&2; exit 1 ;;
+  # 番号がほかのプロセスに使い回されていたり、普段のデータで開いた同じ .app だったりしたら、触らない
+  case "$(ps -Eww -o command= -p "$pid")" in
+    "$PWD"/target/release/bundle/*" HOME=$home "*) echo "$pid" ;;
+    *) echo "start で起動したものが見つからない（もう終わっている）" >&2; exit 1 ;;
   esac
 }
 
@@ -35,7 +36,7 @@ stop() {
 start() {
   stop
   mise run build
-  local app home=$work/home open_args=() app_args=()
+  local app app_args=()
   app=$(echo "$PWD"/target/release/bundle/macos/*.app)
   for word in "$@"; do
     case $word in
@@ -51,7 +52,8 @@ start() {
   cargo run -q -p app-core --example seed -- "$home/Library/Application Support/$id" "$home"/work/*
   open -g -n --env "HOME=$home" "$app" ${app_args[@]+"${app_args[@]}"}
   sleep 2
-  pgrep -nf "^$app/Contents/MacOS/" > "$pid_file"
+  pgrep -nf "^$app/Contents/MacOS/" > "$pid_file" || true
+  app_pid > /dev/null
   echo "起動した: pid $(cat "$pid_file")、データ $home"
 }
 

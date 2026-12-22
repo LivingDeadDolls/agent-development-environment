@@ -49,15 +49,18 @@ export const SHAPES = [
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
 ];
 
-const fields = (source, start, field) => {
+const fields = (source, start, field, rename = (name) => name) => {
   const body = source.match(new RegExp(`${start}\\b[^{;]*\\{([\\s\\S]*?)\\n\\}`))?.[1];
-  return body === undefined ? null : [...body.matchAll(field)].map(([, name]) => camel(name));
+  return body === undefined ? null : [...body.matchAll(field)].map(([, name]) => rename(name));
 };
 
 /** 項目の名前の食い違い。片方だけ変えると、画面では黙って undefined になる。 */
 export function compareShapes(shapes, read) {
   return shapes.flatMap(([rustPath, rustName, uiPath, uiName]) => {
-    const rust = fields(read(rustPath), `pub struct ${rustName}`, /^ {4}pub (\w+):/gm);
+    const source = read(rustPath);
+    // 引数の名前と違い、データの項目は Rust の名前のまま届く。camelCase になるのは、serde にそう書いたときだけ
+    const renamed = new RegExp(`rename_all = "camelCase"\\)\\]\\s*(#\\[.*\\]\\s*)*pub struct ${rustName}\\b`).test(source);
+    const rust = fields(source, `pub struct ${rustName}`, /^ {4}pub (\w+):/gm, renamed ? camel : undefined);
     const ui = fields(read(uiPath), `export interface ${uiName}`, /^ {2}(\w+)\??:/gm);
     const show = (names) => names?.toSorted().join(', ') ?? '見つからない';
     return rust && show(rust) === show(ui) ? [] : [`${uiPath}: ${uiName} の項目が ${rustPath} の ${rustName} と違う（画面: ${show(ui)} / Rust: ${show(rust)}）。両方を一緒に直す`];

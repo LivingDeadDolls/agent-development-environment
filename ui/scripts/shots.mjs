@@ -38,7 +38,7 @@ async function shoot(tree, name) {
       const profile = mkdtempSync(join(tmpdir(), 'shots-'));
       const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', '--window-size=1000,640', '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
       const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: 'ignore' });
-      await new Promise((done) => chrome.on('close', done));
+      await new Promise((done, fail) => chrome.on('close', done).on('error', fail));
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     }),
   );
@@ -63,6 +63,8 @@ function pixels(name) {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (existsSync(old)) run('git', 'worktree', 'remove', '--force', old);
+// target/ ごと消されると、登録だけが残っている
+run('git', 'worktree', 'prune');
 run('git', 'worktree', 'add', '-q', '--detach', old, process.argv[2] ?? 'HEAD');
 try {
   run('pnpm', '-C', join(old, 'ui'), 'install', '--frozen-lockfile', '--prefer-offline', '--silent');

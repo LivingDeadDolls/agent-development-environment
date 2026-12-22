@@ -37,8 +37,12 @@
     event.preventDefault();
     if (busy) return;
     busy = true;
-    error = await run();
-    busy = false;
+    try {
+      error = await run();
+    } finally {
+      // 投げられても、閉じられるように
+      busy = false;
+    }
     if (error === null) dialog.close();
   }
 </script>

@@ -27,12 +27,16 @@ test('画面の呼び出しと Rust のコマンドの食い違いを見つけ�
 });
 
 test('画面と Rust のデータの形の食い違いを見つける', () => {
-  const sources = {
-    'a.rs': 'pub struct A {\n    /// 説明\n    pub id: Id,\n    pub done_at: String,\n}\npub struct B {\n    pub id: Id,\n}\n',
-    'a.ts': 'export interface A {\n  id: number;\n  /** 説明 */\n  doneAt?: string;\n}\nexport interface B {\n  name: string;\n}\n',
+  const a = 'pub struct A {\n    /// 説明\n    pub id: Id,\n    pub done_at: String,\n}\n';
+  const camel = '#[derive(Serialize)]\n#[serde(rename_all = "camelCase")]\n#[derive(Debug)]\n';
+  const compare = (rust, names) => {
+    const sources = { 'a.rs': rust, 'a.ts': `export interface A {\n  /** 説明 */\n${names.map((n) => `  ${n}: string;\n`).join('')}}\n` };
+    return places(compareShapes([['a.rs', 'A', 'a.ts', 'A']], (path) => sources[path]));
   };
-  const compare = (name) => places(compareShapes([['a.rs', name, 'a.ts', name]], (path) => sources[path]));
-  assert.deepEqual([compare('A'), compare('B'), compare('C')], [[], ['a.ts:'], ['a.ts:']]);
+  // Rust の名前のまま届くので、画面で camelCase にすると undefined になる
+  assert.deepEqual([compare(a, ['id', 'done_at?']), compare(a, ['id', 'doneAt'])], [[], ['a.ts:']]);
+  assert.deepEqual([compare(camel + a, ['id', 'doneAt']), compare(camel + a, ['id', 'done_at'])], [[], ['a.ts:']]);
+  assert.deepEqual([compare(a, ['id']), compare('', ['id'])], [['a.ts:'], ['a.ts:']]);
 });
 
 test('直に書かれた見た目の値と、部品を使わない要素を見つける', () => {
