@@ -1,0 +1,8 @@
+# desktop
+
+責務: Tauri の窓口。ウインドウ・メニュー・画面からの呼び出しの中継。
+
+やらないこと: ロジック。Tauri コマンドの中身は `app-core` を呼ぶ 1 行にする。
+
+- `tauri.conf.json` は生成物。直すのは `tauri.conf.template.json`。
+- `ui/dist` を埋め込むので、先に画面のビルドが要る（`mise run` が行う）。

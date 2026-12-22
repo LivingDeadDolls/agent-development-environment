@@ -1,0 +1,53 @@
+# crate の依存の表。依存の向きを書くのはここだけ（AGENTS.md には写さない）。
+# crate を作ったら、役割と、直接依存してよい workspace の crate（uses）を足す。
+
+[roles.kernel]
+# 型だけ。何にも依存しない
+may_use = []
+forbid = ["tauri", "tokio", "rusqlite", "notify"]
+
+[roles.responsibility]
+# 互いに依存しない。I/O を持たない。プラグインの存在を知らない
+may_use = ["kernel"]
+forbid = ["tauri", "tokio", "rusqlite", "notify"]
+
+[roles.adapter]
+# 責務の port を実装する。外の世界と話すのはここだけ
+may_use = ["kernel", "responsibility"]
+forbid = ["tauri"]
+
+[roles.core]
+# 組み立て役。ロジックを持たない
+may_use = ["kernel", "responsibility", "adapter", "protocol"]
+forbid = ["tauri"]
+
+[roles.protocol]
+# 外との約束。kernel の型も使わない（内部を作り直しても外を壊さないため）
+may_use = []
+forbid = ["tauri", "tokio", "rusqlite"]
+
+[roles.app]
+# 利用者が起動するもの
+may_use = ["kernel", "responsibility", "core", "protocol"]
+
+[roles.tool]
+# 検査と生成。製品のコードに依存しない
+may_use = []
+
+[crates.kernel]
+role = "kernel"
+
+[crates.message]
+role = "responsibility"
+uses = ["kernel"]
+
+[crates.app-core]
+role = "core"
+uses = ["message"]
+
+[crates.desktop]
+role = "app"
+uses = ["kernel", "message", "app-core"]
+
+[crates.checks]
+role = "tool"

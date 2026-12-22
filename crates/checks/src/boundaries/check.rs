@@ -1,0 +1,122 @@
+use super::{graph::Graph, table::Table};
+
+/// 表とグラフを突き合わせ、違反を人が読める文で返す。空なら合格。
+pub fn check(table: &Table, graph: &Graph) -> Vec<String> {
+    let mut out = vec![];
+    for m in &graph.members {
+        if !table.crates.contains_key(m) {
+            out.push(format!("{m}: 依存の表にない。新しい crate は boundaries.toml に役割と uses を書く"));
+        }
+    }
+    for (name, entry) in &table.crates {
+        if !graph.members.contains(name) {
+            out.push(format!("{name}: 表にあるが workspace にない"));
+            continue;
+        }
+        let Some(role) = table.roles.get(&entry.role) else {
+            out.push(format!("{name}: 役割 {} が roles にない", entry.role));
+            continue;
+        };
+        let deps = graph.direct.get(name).cloned().unwrap_or_default();
+        for dep in deps.iter().filter(|d| graph.members.contains(*d)) {
+            if !entry.uses.contains(dep) {
+                out.push(format!(
+                    "{name} → {dep}: 表の uses にない依存。要らなければ消す。要るなら boundaries.toml に足す"
+                ));
+                continue;
+            }
+            let dep_role = table.crates.get(dep).map(|e| e.role.as_str()).unwrap_or("?");
+            if !role.may_use.iter().any(|r| r == dep_role) && !entry.exceptions.contains(dep) {
+                out.push(format!("{name}（{}）→ {dep}（{dep_role}）: 役割の規則で禁止。直接呼ばず、port か出来事でつなぐ（ARCHITECTURE.md §1）", entry.role));
+            }
+        }
+        for used in &entry.uses {
+            if !deps.contains(used) {
+                out.push(format!("{name}: uses の {used} は実際には使っていない。表から消す"));
+            }
+        }
+        let all = graph.transitive(name);
+        for f in role.forbid.iter().filter(|f| all.contains(*f)) {
+            out.push(format!(
+                "{name}: {f} が（推移的に）入っている。役割 {} では禁止。I/O は adapter に移す",
+                entry.role
+            ));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::*;
+
+    const TABLE: &str = r#"
+        [roles.kernel]
+        [roles.responsibility]
+        may_use = ["kernel"]
+        forbid = ["tauri"]
+        [crates.k]
+        role = "kernel"
+        [crates.a]
+        role = "responsibility"
+        uses = ["k"]
+        [crates.b]
+        role = "responsibility"
+        uses = ["k"]
+    "#;
+
+    fn graph(edges: &[(&str, &str)]) -> Graph {
+        let mut direct: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (from, to) in edges {
+            direct.entry(from.to_string()).or_default().insert(to.to_string());
+        }
+        Graph { members: ["k", "a", "b"].map(String::from).into(), direct }
+    }
+
+    #[test]
+    fn allowed_edges_pass() {
+        let t = Table::parse(TABLE).unwrap();
+        assert_eq!(check(&t, &graph(&[("a", "k"), ("b", "k")])), Vec::<String>::new());
+    }
+
+    #[test]
+    fn responsibility_crates_may_not_depend_on_each_other() {
+        let t = Table::parse(TABLE).unwrap();
+        let v = check(&t, &graph(&[("a", "k"), ("b", "k"), ("a", "b")]));
+        assert_eq!(v, ["a → b: 表の uses にない依存。要らなければ消す。要るなら boundaries.toml に足す"]);
+    }
+
+    #[test]
+    fn listing_a_forbidden_edge_in_uses_is_not_enough() {
+        let t = Table::parse(
+            &TABLE.replace("uses = [\"k\"]\n        [crates.b]", "uses = [\"k\", \"b\"]\n        [crates.b]"),
+        )
+        .unwrap();
+        let v = check(&t, &graph(&[("a", "k"), ("b", "k"), ("a", "b")]));
+        assert_eq!(
+            v,
+            [
+                "a（responsibility）→ b（responsibility）: 役割の規則で禁止。直接呼ばず、port か出来事でつなぐ（ARCHITECTURE.md §1）"
+            ]
+        );
+    }
+
+    #[test]
+    fn forbidden_external_crates_are_caught_transitively() {
+        let t = Table::parse(TABLE).unwrap();
+        let v = check(&t, &graph(&[("a", "k"), ("b", "k"), ("a", "x"), ("x", "tauri")]));
+        assert_eq!(v, ["a: tauri が（推移的に）入っている。役割 responsibility では禁止。I/O は adapter に移す"]);
+    }
+
+    #[test]
+    fn unregistered_crates_and_stale_uses_are_reported() {
+        let t = Table::parse(TABLE).unwrap();
+        let mut g = graph(&[("a", "k")]);
+        g.members.insert("new".into());
+        let v = check(&t, &g);
+        assert!(v.iter().any(|m| m.starts_with("new: 依存の表にない")), "{v:?}");
+        assert!(v.iter().any(|m| m.starts_with("b: uses の k は実際には使っていない")), "{v:?}");
+    }
+}

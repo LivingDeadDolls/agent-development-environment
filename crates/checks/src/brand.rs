@@ -1,0 +1,40 @@
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+pub const SOURCE: &str = "brand.toml";
+const TAURI_TEMPLATE: &str = "apps/desktop/tauri.conf.template.json";
+const TAURI: &str = "apps/desktop/tauri.conf.json";
+const FTL: &str = "messages/brand.ftl";
+/// 製品名が入る生成物
+pub const GENERATED: [&str; 2] = [TAURI, FTL];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brand {
+    pub name: String,
+    pub identifier: String,
+}
+
+pub fn read() -> Brand {
+    toml::from_str(&source(SOURCE)).expect("brand.toml を読めない")
+}
+
+/// 生成物のパスと中身。
+pub fn generate(brand: &Brand) -> Vec<(&'static str, String)> {
+    let plain = |c: char| c.is_alphanumeric() || c == ' ';
+    assert!(!brand.name.is_empty() && brand.name.chars().all(plain), "製品名には文字・数字・空白だけを使う");
+    let mut conf: Value = serde_json::from_str(&source(TAURI_TEMPLATE)).expect("テンプレートを読めない");
+    conf["productName"] = json!(brand.name);
+    conf["identifier"] = json!(brand.identifier);
+    for window in conf["app"]["windows"].as_array_mut().expect("windows がない") {
+        window["title"] = json!(brand.name);
+    }
+    vec![
+        (TAURI, serde_json::to_string_pretty(&conf).expect("JSON にできない") + "\n"),
+        (FTL, format!("# {SOURCE} から `mise run gen` で作る。手で直さない\n-app = {}\n", brand.name)),
+    ]
+}
+
+fn source(path: &str) -> String {
+    std::fs::read_to_string(crate::repo::root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}

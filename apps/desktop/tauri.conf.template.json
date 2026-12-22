@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "version": "0.0.0",
+  "build": { "frontendDist": "../../ui/dist" },
+  "app": {
+    "windows": [{ "width": 1280, "height": 820, "minWidth": 720, "minHeight": 480 }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+}

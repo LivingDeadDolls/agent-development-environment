@@ -1,0 +1,75 @@
+/** 画面の依存の向き（ARCHITECTURE.md §1）。comment には直し方を書く。 */
+module.exports = {
+  forbidden: [
+    {
+      name: 'tauri-only-in-tauri-adapters',
+      comment: '@tauri-apps/* を使ってよいのは adapters/tauri だけ。ports に口を足し、adapters/tauri で実装する',
+      severity: 'error',
+      from: { pathNot: '^src/adapters/tauri/' },
+      to: { path: '@tauri-apps/' },
+    },
+    {
+      name: 'domain-is-pure',
+      comment: 'domain は型と純粋関数だけ。状態や外の世界が要るなら app に置く',
+      severity: 'error',
+      from: { path: '^src/domain/' },
+      to: { path: '^src/(ports|adapters|app|features|components)/' },
+    },
+    {
+      name: 'components-are-presentational',
+      comment: 'components は見た目だけ。要る値は props で受け取る',
+      severity: 'error',
+      from: { path: '^src/components/' },
+      to: { path: '^src/(ports|adapters|app|features)/' },
+    },
+    {
+      name: 'ports-depend-only-on-domain',
+      comment: 'ports は interface だけ。使う型は domain に置く',
+      severity: 'error',
+      from: { path: '^src/ports/' },
+      to: { path: '^src/(adapters|app|features|components)/' },
+    },
+    {
+      name: 'adapters-do-not-know-ui',
+      comment: 'adapters は ports を実装するだけ。画面の都合は app に置く',
+      severity: 'error',
+      from: { path: '^src/adapters/' },
+      to: { path: '^src/(app|features|components)/' },
+    },
+    {
+      name: 'only-composition-knows-adapters',
+      comment: 'adapters を選ぶのは app/composition.ts だけ。ほかは ports の型で受け取る',
+      severity: 'error',
+      from: { path: '^src/', pathNot: ['^src/adapters/', '^src/app/composition\\.ts$'] },
+      to: { path: '^src/adapters/' },
+    },
+    {
+      name: 'features-do-not-import-each-other',
+      comment: '機能どうしはコマンドか app の状態でつなぐ',
+      severity: 'error',
+      from: { path: '^src/features/([^/]+)/' },
+      to: { path: '^src/features/', pathNot: '^src/features/$1/' },
+    },
+    {
+      name: 'no-circular',
+      comment: '循環している。共通の部分を下の層に出す（自分自身の import だけは許す）',
+      severity: 'error',
+      from: { path: '(^src/.+)' },
+      to: { circular: true, pathNot: '^$1$' },
+    },
+    {
+      name: 'resolvable',
+      comment: '読み込み先が見つからない',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: '\\.test\\.ts$' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.json' },
+    enhancedResolveOptions: { extensions: ['.ts', '.svelte', '.js', '.json'], exportsFields: ['exports'], conditionNames: ['svelte', 'import', 'browser', 'default', 'types'] },
+  },
+};

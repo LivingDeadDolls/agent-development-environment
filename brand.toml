@@ -1,0 +1,3 @@
+# 製品名を書いてよいのはこのファイルだけ。変えたら `mise run gen` で生成物を作り直す。
+name = "Karimei"
+identifier = "local.karimei.app"

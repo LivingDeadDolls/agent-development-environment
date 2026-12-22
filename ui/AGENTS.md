@@ -1,0 +1,11 @@
+# ui
+
+責務: 表示と入力。判断は core に置く。
+
+- 依存の向きは `.dependency-cruiser.cjs`。
+- `domain`: 型と純粋関数。`ports`: interface。`adapters`: その実装。`app`: 組み立てと状態。`features`: 画面。
+- 文章は `t('キー')`。`t` は `getTranslate()` で受け取る。キーと差し込む値は型で確かめられる。
+- 外から届いたキーは型で確かめられないので、`Format` の形で引く。
+- `scripts/` は画面と文言の表の検査。足したら `checks.test.mjs` に違反の例も足す。
+
+試し方: `mise run check:ui`

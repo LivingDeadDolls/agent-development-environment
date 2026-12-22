@@ -1,0 +1,65 @@
+[tools]
+rust = "stable"
+node = "26"
+pnpm = "latest"
+
+[tasks.gen]
+description = "生成物を作り直す（製品名を入れるファイル、文言のキーの型）"
+run = ["cargo run -q -p checks --bin gen-brand", "pnpm -C ui gen"]
+
+[tasks.start]
+description = "アプリを起動する"
+depends = ["build:ui"]
+run = "cargo run -p desktop"
+
+[tasks.check]
+description = "すべての検証（CI と同じもの）"
+depends = ["check:rust", "check:ui"]
+
+[tasks."build:ui"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui build"
+
+[tasks.install]
+hide = true
+run = "pnpm -C ui install --frozen-lockfile --prefer-offline"
+
+# desktop のビルドは、画面のビルド結果を埋め込む
+[tasks."check:rust"]
+hide = true
+depends = ["build:ui"]
+run = [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets --locked -- -D warnings",
+  "cargo test --workspace --locked",
+]
+
+[tasks."check:ui"]
+hide = true
+depends = ["check:ui:*"]
+
+[tasks."check:ui:test"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui test"
+
+[tasks."check:ui:types"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui check:types"
+
+[tasks."check:ui:deps"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui check:deps"
+
+[tasks."check:ui:messages"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui check:messages"
+
+[tasks."check:ui:text"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui check:text"
