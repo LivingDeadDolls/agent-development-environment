@@ -1,8 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+};
 
 use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
-use adapter_sqlite::SqliteTaskRepository;
+use adapter_sqlite::{SqliteTaskRepository, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, TaskId};
 use task::{Board, Project, ProjectId, StoreError, Task, Tasks};
@@ -19,18 +22,26 @@ pub struct Core {
     tasks: Result<Tasks, Message>,
     /// ほかのアプリが同じデータを使っている。端末ホストもそのアプリのものなので、触らない
     in_use: bool,
+    /// データを使う番。一覧を開けなくても、端末ホストは使うので、持ち続ける
+    _turn: Option<File>,
     pub(crate) terminals: Client,
 }
 
 impl Core {
     /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
     pub fn open(data: &Path, program: PathBuf) -> Self {
-        let repository = SqliteTaskRepository::open(&data.join("state.db"));
-        let in_use = repository.as_ref().is_err_and(|e| *e == StoreError::InUse);
+        let database = data.join("state.db");
+        let turn = take_turn(&database);
+        let in_use = turn.as_ref().is_err_and(|e| *e == StoreError::InUse);
+        let (turn, repository) = match turn {
+            Ok(turn) => (Some(turn), SqliteTaskRepository::open(&database)),
+            Err(e) => (None, Err(e)),
+        };
         let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
         Self {
             tasks: repository.map(|r| Tasks::new(Box::new(r), Box::new(FolderImages))).map_err(store_error),
             in_use,
+            _turn: turn,
             terminals: Client::new(data.join("terminals"), launcher),
         }
     }
@@ -154,6 +165,8 @@ mod tests {
         let core = Core::open(data.path(), "/no/such/program".into());
         assert!(core.board().is_err());
         assert!(!core.in_use && core.find_terminals().unwrap().is_none());
+        // 一覧を開けないアプリが残っている間に、別のアプリが端末ホストを使い始めない
+        assert!(Core::open(data.path(), "/no/such/program".into()).in_use);
     }
 
     #[test]

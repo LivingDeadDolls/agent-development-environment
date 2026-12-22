@@ -223,12 +223,13 @@ impl Client {
             let socket = std::fs::metadata(self.folder.join("socket"))?;
             io::Result::Ok((socket.ino(), socket.ctime(), socket.ctime_nsec()))
         };
+        // 頼んだばかりで、ホストがまだ数えていないものも入れる。ホストに聞く前に見る（後だと、聞いた後に開けたものが、どちらからも漏れる）
+        let starting = self.starting.load(Ordering::SeqCst);
         let before = identity()?;
         let mut stream = wire::through_short_path(&self.folder, |path| UnixStream::connect(path))?;
         limit(&stream, Some(PATIENCE))?;
         let Hello { protocol, running } = Hello::receive(&mut stream)?;
-        // 頼んだばかりで、ホストがまだ数えていないものも入れる
-        let running = (running as usize).max(self.starting.load(Ordering::SeqCst));
+        let running = (running as usize).max(starting);
         let found = Found { stream, identity: before, protocol, running };
         Ok((identity()? == before).then_some(found))
     }
@@ -432,5 +433,32 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
                 let _ = waiting.send(result);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    #[test]
+    fn a_shell_that_starts_while_the_host_is_being_asked_is_counted() {
+        let folder = tempfile::tempdir().unwrap();
+        let listener = wire::through_short_path(folder.path(), |path| UnixListener::bind(path)).unwrap();
+        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[] };
+        let client = Client::new(folder.path().into(), launcher);
+        client.starting.store(1, Ordering::SeqCst);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let (mut stream, _) = listener.accept().unwrap();
+                // ホストが数えた後、返事が届く前に、開き終わる
+                client.starting.store(0, Ordering::SeqCst);
+                Hello { protocol: wire::PROTOCOL, running: 0 }.send(&mut stream).unwrap();
+                // アプリが切るまで返らない。先に切ると、もう終わったホストに見える
+                io::Read::read(&mut stream, &mut [0]).unwrap();
+            });
+            assert_eq!(client.find().unwrap().unwrap().running, 1);
+        });
     }
 }

@@ -162,23 +162,39 @@ struct Shell {
     closing: Closing,
 }
 
-/// プロセスグループの中の、シェルが直に動かしたもの（パイプでつないだものは全部）。
-/// その子は含まない。スクリプトの中から、残すつもりで動かしたもの（nohup）がいるため。
-fn commands_in(group: i32) -> Vec<i32> {
+/// プロセスグループの中の、（番号, 親の番号）。
+fn members(group: i32) -> Vec<(i32, i32)> {
     let mut pids = [0i32; 256];
     // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
     unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size_of_val(&pids) as i32) };
-    let outside = |pid: i32| {
+    let with_parent = |pid: i32| {
         // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
         let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
         let size = size_of_val(&info) as i32;
         let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
-        let parent = info.pbi_ppid as i32;
-        // 親が 1 なら、もう切り離されている
-        // SAFETY: 番号を聞くだけ
-        read == size && parent > 1 && unsafe { libc::getpgid(parent) } != group
+        (read == size).then_some((pid, info.pbi_ppid as i32))
     };
-    pids.into_iter().filter(|&pid| pid > 0 && outside(pid)).collect()
+    pids.into_iter().filter(|&pid| pid > 0).filter_map(with_parent).collect()
+}
+
+/// プロセスグループの中の、シェルが直に動かしたもの（パイプでつないだものは全部）。
+/// その子は含まない。スクリプトの中から、残すつもりで動かしたもの（nohup）がいるため。
+fn commands_in(group: i32) -> Vec<i32> {
+    let members = members(group);
+    // 親が 1 なら、もう切り離されている
+    let direct = |parent: i32| parent > 1 && members.iter().all(|&(pid, _)| pid != parent);
+    members.iter().filter(|&&(_, parent)| direct(parent)).map(|&(pid, _)| pid).collect()
+}
+
+/// `pids` と、同じプロセスグループにいるその子孫。
+fn with_descendants(group: i32, mut pids: Vec<i32>) -> Vec<i32> {
+    let members = members(group);
+    let mut next = 0;
+    while let Some(&parent) = pids.get(next) {
+        pids.extend(members.iter().filter(|&&(_, p)| p == parent).map(|&(pid, _)| pid));
+        next += 1;
+    }
+    pids
 }
 
 impl Drop for Shell {
@@ -195,15 +211,19 @@ impl Drop for Shell {
         let _ = self.killer.kill();
         // SAFETY: 合図を送るだけ
         front.map(|group| unsafe { libc::killpg(group, libc::SIGHUP) });
-        // SAFETY: 合図を送るだけ。待つのは短い間なので、番号が使い回されることはない
-        let signal = move |signal| commands.iter().filter(|&&pid| unsafe { libc::kill(pid, signal) } == 0).count() > 0;
+        // SAFETY: 残っているかを見るだけ
+        let left =
+            move || commands.iter().copied().filter(|&pid| unsafe { libc::kill(pid, 0) } == 0).collect::<Vec<_>>();
         let (ended, pid) = (self.ended.clone(), self.pid);
         let waiting = thread::spawn(move || {
             let start = Instant::now();
-            // 0 は、残っているかを見るだけ
-            while !ended.load(Ordering::SeqCst) || signal(0) {
+            while !ended.load(Ordering::SeqCst) || !left().is_empty() {
                 if start.elapsed() > GRACE {
-                    signal(libc::SIGKILL);
+                    // 合図の無視は子に引き継がれるので、子も止める。合図で終わったスクリプトが残した nohup は、もう子ではない
+                    for pid in front.map(|group| with_descendants(group, left())).unwrap_or_default() {
+                        // SAFETY: 合図を送るだけ。待つのは短い間なので、番号が使い回されることはない
+                        unsafe { libc::kill(pid, libc::SIGKILL) };
+                    }
                     if let Some(pid) = pid.filter(|_| !ended.load(Ordering::SeqCst)) {
                         // SAFETY: 合図を送るだけ。まだ終わっていないので、番号は使い回されていない
                         unsafe { libc::kill(pid as i32, libc::SIGKILL) };
@@ -357,6 +377,26 @@ mod tests {
         let start = Instant::now();
         // SAFETY: 残っているかを見るだけ
         while unsafe { libc::kill(command, 0) } == 0 {
+            assert!(start.elapsed() < Duration::from_secs(5), "残っている");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn what_a_command_ignoring_the_closing_waits_for_is_ended_too() {
+        let shells = LoginShell::default();
+        let seen = Seen::default();
+        // 子は、合図の無視を引き継ぐ
+        let script = r#"set -m; sh -c 'trap "" HUP; sleep 20 & echo "[$!]"; wait; echo done'"#;
+        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
+        seen.wait_for("]");
+        let text = seen.text();
+        let child: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
+        drop(shell);
+        shells.settle();
+        let start = Instant::now();
+        // SAFETY: 残っているかを見るだけ
+        while unsafe { libc::kill(child, 0) } == 0 {
             assert!(start.elapsed() < Duration::from_secs(5), "残っている");
             thread::sleep(Duration::from_millis(20));
         }

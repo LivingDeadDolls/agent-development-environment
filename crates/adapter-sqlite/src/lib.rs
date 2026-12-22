@@ -23,29 +23,33 @@ const STEPS: &[&str] = &["
 
 pub struct SqliteTaskRepository {
     connection: Mutex<Connection>,
-    /// 持っている間、ほかのアプリには開かせない。2 つで開くと、片方が知らないタスクを、作業ごと消せてしまう
-    _turn: File,
 }
 
 fn failed(e: impl std::fmt::Display) -> StoreError {
     StoreError::Failed(e.to_string())
 }
 
+/// この DB を使う番を取る。`open` の前に取り、アプリが終わるまで持つ。ほかのアプリが持っていたら `InUse`。
+/// 2 つで開くと、片方が知らないタスクを、作業ごと消せてしまう。DB を開けなくても手放さない（端末ホストの番も兼ねる）。
+pub fn take_turn(path: &Path) -> Result<File, StoreError> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    let turn = File::create(path.with_extension("lock")).map_err(failed)?;
+    turn.try_lock().map_err(|e| match e {
+        TryLockError::WouldBlock => StoreError::InUse,
+        TryLockError::Error(e) => failed(e),
+    })?;
+    Ok(turn)
+}
+
 impl SqliteTaskRepository {
-    /// DB を開き、無ければ作る。ほかのアプリが開いていたら `InUse`。
+    /// DB を開き、無ければ作る。
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(failed)?;
-        }
-        let turn = File::create(path.with_extension("lock")).map_err(failed)?;
-        turn.try_lock().map_err(|e| match e {
-            TryLockError::WouldBlock => StoreError::InUse,
-            TryLockError::Error(e) => failed(e),
-        })?;
         let mut connection = Connection::open(path).map_err(failed)?;
         connection.pragma_update(None, "foreign_keys", true).map_err(failed)?;
         migrate(&mut connection)?;
-        Ok(Self { connection: Mutex::new(connection), _turn: turn })
+        Ok(Self { connection: Mutex::new(connection) })
     }
 
     /// 版を確かめてから、1 つのトランザクションで読み書きする。開いた後に、新しい版のアプリが表を変えていることがある。
@@ -132,7 +136,7 @@ mod tests {
     #[test]
     fn what_was_added_is_there_after_reopening() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("new/state.db");
+        let path = folder.path().join("state.db");
         let db = SqliteTaskRepository::open(&path).unwrap();
         assert_eq!(db.load().unwrap(), Board::default());
         let web = db.add_project("/w/web").unwrap();
@@ -175,11 +179,11 @@ mod tests {
     #[test]
     fn only_one_app_uses_the_same_data_at_a_time() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("state.db");
-        let first = SqliteTaskRepository::open(&path).unwrap();
-        assert_eq!(SqliteTaskRepository::open(&path).err(), Some(StoreError::InUse));
+        let path = folder.path().join("new/state.db");
+        let first = take_turn(&path).unwrap();
+        assert_eq!(take_turn(&path).err(), Some(StoreError::InUse));
         drop(first);
-        assert!(SqliteTaskRepository::open(&path).is_ok());
+        assert!(take_turn(&path).is_ok());
     }
 
     #[test]
