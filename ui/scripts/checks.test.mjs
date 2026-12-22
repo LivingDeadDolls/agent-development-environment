@@ -10,8 +10,8 @@ const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
 const texts = (path, source) => stringsOf(path, source).map((s) => `${s.line}:${s.text}`);
 
 test('壊れた表を見つける', () => {
-  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }', 'k-k = { -x.y ->', '   *[0] 1', ' }', 'l-l = { 12345 }'];
-  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12', '13', '16'].map((n) => `a.ftl:${n}:`);
+  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }', 'k-k = { -x.y ->', '   *[0] 1', ' }', 'l-l = { 12345 }', 'm-m = { $n ->', '    [1.0] 1', '   *[other] 2', ' }', 'n-n = 1', '    2', '      3', 'o-o = 1', '    { $n }', '    3'];
+  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12', '13', '16', '17', '21'].map((n) => `a.ftl:${n}:`);
   assert.deepEqual(places(readFtl('a.ftl', `${lines.join('\n')}\n`).problems), expected);
 });
 

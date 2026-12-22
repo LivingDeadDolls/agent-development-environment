@@ -9,8 +9,10 @@ pub struct File {
     pub text: String,
 }
 
+/// 場所はビルド時に埋め込まない。worktree どうしで target を共有すると、別の作業ツリーを検査してしまう。
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    let checks = std::env::var("CARGO_MANIFEST_DIR").expect("cargo run か cargo test で動かす");
+    Path::new(&checks).join("../..")
 }
 
 /// git が無視しない、文字として読めるファイルの全部（まだ add していないものも含む）。

@@ -13,7 +13,8 @@ const MAX_AGENTS_LINES: usize = 30;
 const UNITS: [&str; 3] = ["crates/", "apps/", "plugins/"];
 
 pub fn file_length(files: &[File]) -> Vec<String> {
-    let is_code = |p: &str| [".rs", ".ts", ".svelte", ".mjs", ".js"].iter().any(|e| p.ends_with(e));
+    let is_code =
+        |p: &str| [".rs", ".ts", ".svelte", ".js", ".mjs", ".cjs", ".css", ".html"].iter().any(|e| p.ends_with(e));
     files
         .iter()
         .filter(|f| is_code(&f.path) && is_handwritten_product(&f.path))
@@ -83,11 +84,12 @@ mod tests {
     #[test]
     fn long_files_are_reported_except_tests_and_generated() {
         let long = "x\n".repeat(401);
-        let files =
-            ["a.rs", "crates/a/tests/a.rs", "a/src/tests.rs", "a.test.ts", "a.gen.ts", "a.md"].map(|p| file(p, &long));
+        let files = ["a.rs", "crates/a/tests/a.rs", "a/src/tests.rs", "a.test.ts", "a.gen.ts", "a.md", "a.css"]
+            .map(|p| file(p, &long));
         let out = file_length(&files);
-        assert_eq!(out.len(), 1);
+        assert_eq!(out.len(), 2);
         assert!(out[0].starts_with("a.rs: テストを除いて 401 行"));
+        assert!(out[1].starts_with("a.css: "));
     }
 
     #[test]

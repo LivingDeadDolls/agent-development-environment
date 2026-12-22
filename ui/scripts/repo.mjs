@@ -21,7 +21,7 @@ export const uiStrings = () =>
 
 /** Rust のコードの { strings, phrases }。開発者だけが読む検査のコード（crates/checks）の文字列は除く。 */
 export function readRust() {
-  const { strings, phrases } = JSON.parse(run('cargo', ['run', '-q', '-p', 'checks', '--bin', 'read-rust']));
+  const { strings, phrases } = JSON.parse(run('cargo', ['run', '-q', '--locked', '-p', 'checks', '--bin', 'read-rust']));
   return { strings: strings.filter((s) => !s.path.startsWith('crates/checks/')), phrases };
 }
 

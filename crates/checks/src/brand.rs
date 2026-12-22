@@ -22,7 +22,8 @@ pub fn read() -> Brand {
 /// 生成物のパスと中身。
 pub fn generate(brand: &Brand) -> Vec<(&'static str, String)> {
     let plain = |c: char| c.is_alphanumeric() || c == ' ';
-    assert!(!brand.name.is_empty() && brand.name.chars().all(plain), "製品名には文字・数字・空白だけを使う");
+    let ok = !brand.name.is_empty() && brand.name.trim() == brand.name && brand.name.chars().all(plain);
+    assert!(ok, "製品名には文字・数字と、語の間の空白だけを使う");
     let mut conf: Value = serde_json::from_str(&source(TAURI_TEMPLATE)).expect("テンプレートを読めない");
     conf["productName"] = json!(brand.name);
     conf["identifier"] = json!(brand.identifier);

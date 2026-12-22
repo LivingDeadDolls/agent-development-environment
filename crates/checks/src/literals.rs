@@ -64,8 +64,37 @@ fn skip_item(tokens: &mut impl Iterator<Item = TokenTree>) -> Option<usize> {
 
 fn is_test(attribute: &TokenStream) -> bool {
     let a = attribute.to_string().replace(' ', "");
-    let all = || a.starts_with("cfg(all(") && !a.contains("not(") && a.split(['(', ')', ',']).any(|w| w == "test");
-    a == "test" || a.ends_with("::test") || a == "cfg(test)" || all()
+    match attribute.clone().into_iter().nth(1) {
+        Some(TokenTree::Group(condition)) if a.starts_with("cfg(") => !without_test(condition.stream()).can_hold,
+        _ => a == "test" || a.ends_with("::test"),
+    }
+}
+
+/// テスト以外のビルドで、条件が成り立ちうるか・成り立たないことがあるか。
+struct Outcome {
+    can_hold: bool,
+    can_fail: bool,
+}
+
+fn without_test(condition: TokenStream) -> Outcome {
+    let tokens: Vec<_> = condition.into_iter().collect();
+    let name = tokens.first().map(|t| t.to_string()).unwrap_or_default();
+    let Some(TokenTree::Group(inner)) = tokens.get(1) else {
+        // OS や feature など、`test` 以外はどちらもありうる
+        return Outcome { can_hold: tokens.len() != 1 || name != "test", can_fail: true };
+    };
+    let inner: Vec<_> = inner.stream().into_iter().collect();
+    let parts: Vec<_> = inner
+        .split(|t| is(t, ','))
+        .filter(|p| !p.is_empty())
+        .map(|p| without_test(p.iter().cloned().collect()))
+        .collect();
+    let (hold, fail) = (|o: &Outcome| o.can_hold, |o: &Outcome| o.can_fail);
+    match name.as_str() {
+        "not" => Outcome { can_hold: parts.iter().any(fail), can_fail: parts.iter().any(hold) },
+        "any" => Outcome { can_hold: parts.iter().any(hold), can_fail: parts.iter().all(fail) },
+        _ => Outcome { can_hold: parts.iter().all(hold), can_fail: parts.iter().any(fail) },
+    }
 }
 
 /// 開発者だけが読む属性か。ほかの属性（`#[error("…")]` など）の文字は、利用者に届くことがある。
@@ -103,8 +132,12 @@ mod tests {
             #[tokio::test] #[ignore] async fn c() { f("fn"); }
             #[cfg(not(test))] const Z: &str = "product";
             #[cfg(feature = "test")] const W: &str = "feature";
+            #[cfg(all(test, not(windows)))] const V: &str = "all";
+            #[cfg(any(test, all(test, unix)))] const U: &str = "any";
+            #[cfg(not(any(not(test), windows)))] const T: &str = "not";
+            #[cfg(all(unix, any(test, target_os = "macos")))] const S: &str = "mac";
         "#;
-        assert_eq!(strings(source), ["product", "test", "feature"]);
+        assert_eq!(strings(source), ["product", "test", "feature", "macos", "mac"]);
     }
 
     #[test]

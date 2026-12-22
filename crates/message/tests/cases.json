@@ -6,7 +6,7 @@
     { "locale": "en", "source": "greet = Hey { $name }\nneeds-more = { $missing }\nfunction = { NUMBER($n) }\nbroken = { \n" },
     {
       "locale": "en",
-      "source": "-app = Demo\nabout = About { -app }\ngreet = Hello { $name }\nneeds-more = Fallback\nfunction = Plain\ncount = { $n ->\n    [one] { $n } task\n   *[other] { $n } tasks\n }\n"
+      "source": "-app = Demo\nabout = About { -app }\ngreet = Hello { $name }\nneeds-more = Fallback\nfunction = Plain\ncount = { $n ->\n    [one] { $n } task\n   *[other] { $n } tasks\n }\nlines = One\n    { -app }\n\n    three\n"
     },
     { "locale": "ja", "source": "only-ja = 日本語だけ\nabout = 使われない\n" },
     { "locale": "de", "source": "plain-number = { $n }\n" }
@@ -21,6 +21,7 @@
     { "why": "負の数", "message": { "key": "count", "args": { "n": -1 } }, "text": "-1 task" },
     { "why": "桁区切りを言語で変えない", "message": { "key": "plain-number", "args": { "n": 12345 } }, "text": "12345" },
     { "why": "関数を使った文は飛ばす", "message": { "key": "function", "args": { "n": 1 } }, "text": "Plain" },
+    { "why": "複数行", "message": { "key": "lines" }, "text": "One\nDemo\n\nthree" },
     { "why": "どこにも無ければキー", "message": { "key": "nowhere" }, "text": "nowhere" },
     { "why": "壊れた文はキー", "message": { "key": "broken" }, "text": "broken" }
   ]

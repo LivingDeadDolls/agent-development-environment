@@ -23,7 +23,10 @@ fn crates_follow_the_dependency_table() {
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let graph = Graph::from_metadata(&serde_json::from_slice(&out.stdout).unwrap()).unwrap();
-    pass(check(&Table::parse(include_str!("../boundaries.toml")).unwrap(), &graph));
+    pass(check(
+        &Table::parse(&std::fs::read_to_string(root().join("crates/checks/boundaries.toml")).unwrap()).unwrap(),
+        &graph,
+    ));
 }
 
 #[test]

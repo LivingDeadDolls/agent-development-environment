@@ -29,7 +29,11 @@ function results(e) {
   return e.expression ? results(e.expression) : [];
 }
 
-const attributeText = (element, name) => element.attributes?.find((a) => a.name === name)?.value?.[0]?.data;
+function attributeText(element, name) {
+  const value = element.attributes?.find((a) => a.name === name)?.value;
+  const [part] = [value].flat();
+  return part?.data ?? part?.expression?.value;
+}
 /** `<input type="submit" value="…">` の value は、ボタンの文字として見える。 */
 const isButton = (node) => node.name === 'input' && ['submit', 'button', 'reset'].includes(attributeText(node, 'type'));
 
@@ -41,7 +45,7 @@ export function visibleText(path, source) {
   const { ast, text } = parseMarkup(source);
   const problems = [];
   const visit = (node, parent) => {
-    if (isRaw(node)) return;
+    if (isRaw(node) || node.type === 'StyleDirective') return;
     const shown = node.type === 'Text' ? [{ start: node.start, text: node.data }] : ['ExpressionTag', 'HtmlTag'].includes(node.type) ? results(node.expression) : [];
     for (const s of shown) if (LETTER.test(s.text)) problems.push(prose(path, lineOf(text, s.start), s.text));
     // 見えない属性（class など）の文字は文章ではない
