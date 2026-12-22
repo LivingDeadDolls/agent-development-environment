@@ -1,6 +1,6 @@
 /** 画面の依存の向き（ARCHITECTURE.md §1）。comment には直し方を書く。 */
 
-/** 層 → 使ってよい層。src の直下に置いてよいのは App.svelte・main.ts・app.css だけ。 */
+/** 層 → 使ってよい層。 */
 const LAYERS = {
   domain: [],
   ports: ['domain'],
@@ -19,6 +19,9 @@ const FIX = {
 };
 const COMPOSITION = '^src/app/composition\\.ts$';
 const layer = (names) => `^src/(${names.join('|')})/`;
+/** ファイルを置いてよい所。features は機能ごとのフォルダに分ける。 */
+const PLACES = [layer(Object.keys(LAYERS).filter((n) => n !== 'features')), '^src/features/[^/]+/', '^src/(App\\.svelte-component\\.ts|main\\.ts|app\\.css)$'];
+const PLACE_FIX = '層のどれかに置く（features は機能ごとのフォルダの中）。新しい層が要るなら、この表と ARCHITECTURE.md §1 に足す';
 
 module.exports = {
   forbidden: [
@@ -44,10 +47,24 @@ module.exports = {
       to: { path: layer(['adapters']) },
     },
     {
-      name: 'every-file-is-in-a-layer',
-      comment: '層のどれかに置く。新しい層が要るなら、この表と ARCHITECTURE.md §1 に足す',
+      name: 'files-that-import-are-in-a-layer',
+      comment: PLACE_FIX,
       severity: 'error',
-      from: { path: '^src/', pathNot: [layer(Object.keys(LAYERS)), '^src/(App\\.svelte(\\.ts)?|main\\.ts|app\\.css)$'] },
+      from: { path: '^src/', pathNot: PLACES },
+      to: {},
+    },
+    {
+      name: 'imported-files-are-in-a-layer',
+      comment: PLACE_FIX,
+      severity: 'error',
+      from: {},
+      to: { path: '^src/', pathNot: PLACES },
+    },
+    {
+      name: 'no-orphans',
+      comment: 'どこからも使っていない。消す',
+      severity: 'error',
+      from: { orphan: true, path: '^src/' },
       to: {},
     },
     {

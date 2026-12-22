@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { importsOf } from './imports.mjs';
+import { importsOf, toComponents } from './imports.mjs';
 import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
 import { agentNames, japanese, visibleText } from './text.mjs';
@@ -10,8 +10,8 @@ const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
 const texts = (path, source) => stringsOf(path, source).map((s) => `${s.line}:${s.text}`);
 
 test('壊れた表を見つける', () => {
-  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }'];
-  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12'].map((n) => `a.ftl:${n}:`);
+  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }', 'k-k = { -x.y ->', '   *[0] 1', ' }', 'l-l = { 12345 }'];
+  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12', '13', '16'].map((n) => `a.ftl:${n}:`);
   assert.deepEqual(places(readFtl('a.ftl', `${lines.join('\n')}\n`).problems), expected);
 });
 
@@ -40,7 +40,7 @@ test('文ごとに、画面の型と Rust の関数を作る', () => {
   const rust = rustPhrases(messages);
   assert.match(rust, /use kernel::\{Arg, Message\};/);
   assert.match(rust, /pub fn a_a\(\) -> Message \{\n    Message \{ key: "a-a"\.into\(\), args: \[\]\.into\(\) \}/);
-  assert.match(rust, /pub fn b_b\(m: Arg, n: Arg\) -> Message \{\n.*args: \[\("m"\.into\(\), m\), \("n"\.into\(\), n\)\]/);
+  assert.match(rust, /pub fn b_b\(arg_m: Arg, arg_n: Arg\) -> Message \{\n.*args: \[\("m"\.into\(\), arg_m\), \("n"\.into\(\), arg_n\)\]/);
 });
 
 test('コードの文字列を、書く場所によらず取り出す', () => {
@@ -71,13 +71,20 @@ test('日本語とエージェントの名前を見つける', () => {
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {
   const source = '<p class="Card">\n  Hello {name}</p>\n{#if a}\n  <i title="Tip" data-x="ok">1</i>\n{/if}\n<style>p { color: red }</style>';
   assert.deepEqual(places(visibleText('a.svelte', source)), ['a.svelte:1:', 'a.svelte:4:']);
-  const shown = "<p title={a ? 'Tip' : t('b-b')}>{a === 'cmp' ? t('c-c') : `x${n}`}{f('arg') || 'Or' + n}</p>\n<i class={a ? 'on' : 'off'}>{@html 'Raw'}</i>";
+  const shown = "<script lang=\"ts\"></script><p title={a ? 'Tip' : t('b-b')}>{a === 'cmp' ? t('c-c') : `x${n}`}{f('arg') || 'Or' + n}</p>\n<i class={a ? 'on' : 'off'}>{@html 'Raw' as const}</i><input type=\"submit\" value=\"Send\" /><input type=\"radio\" value=\"fast\" />";
   const found = visibleText('a.svelte', shown).map((p) => p.match(/「(.*?)」/)[1]);
-  assert.deepEqual(found.sort(), ['Or', 'Raw', 'Tip', 'x']);
+  assert.deepEqual(found.sort(), ['Or', 'Raw', 'Send', 'Tip', 'x']);
   assert.deepEqual(visibleText('a.html', '<!doctype html>\n<html><head><style>p { color: red }</style></head><body><script>f()</script></body></html>'), []);
 });
 
 test('.svelte の import を、型だけのものも取り出す', () => {
   const source = "<script module>export { x } from './m.ts';</script>\n<script lang=\"ts\">\nimport type { A } from './a.ts';\nlet b: import('./b.ts').B;\n</script>\n{#await import('./c.ts')}{/await}{#await import(`./d.ts`)}{/await}";
   assert.deepEqual(importsOf(source).trim().split('\n').sort(), ['import "./a.ts";', 'import "./b.ts";', 'import "./c.ts";', 'import "./d.ts";', 'import "./m.ts";']);
+});
+
+test('コンポーネントと、同じ名前の .svelte.ts を区別する', () => {
+  const components = new Set(['src/a/Home.svelte']);
+  const source = "import './Home.svelte';\nimport './Home.svelte.ts';\nimport './state.svelte';\nimport '../a/Home.svelte';";
+  const expected = "import './Home.svelte-component';\nimport './Home.svelte.ts';\nimport './state.svelte';\nimport '../a/Home.svelte-component';";
+  assert.equal(toComponents('src/a/x.ts', source, components), expected);
 });

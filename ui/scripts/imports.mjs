@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { children, parseMarkup } from './strings.mjs';
 
 const TYPES = new Set(['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration', 'ImportExpression', 'TSImportType']);
@@ -16,3 +17,9 @@ export function importsOf(source) {
   for (const part of [ast.instance, ast.module, ast.fragment]) if (part) visit(part);
   return [...targets].map((t) => `import ${JSON.stringify(t)};\n`).join('');
 }
+
+/** 読み込み先の `./A.svelte` を `./A.svelte-component` に変える。`./a.svelte`（a.svelte.ts の略）はそのまま。 */
+export const toComponents = (file, source, components) =>
+  source.replace(/(['"`])(\.{1,2}\/[^'"`\n]*\.svelte)\1/g, (all, quote, path) =>
+    components.has(posix.join(posix.dirname(file), path)) ? `${quote}${path}-component${quote}` : all,
+  );

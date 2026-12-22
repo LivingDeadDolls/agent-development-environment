@@ -25,8 +25,13 @@ function results(e) {
   if (e.type === 'TemplateLiteral') return [...e.quasis.map((q) => ({ start: q.start, text: q.value.cooked })), ...e.expressions.flatMap(results)];
   if (e.type === 'ConditionalExpression') return [...results(e.consequent), ...results(e.alternate)];
   if (e.type === 'LogicalExpression' || (e.type === 'BinaryExpression' && e.operator === '+')) return [...results(e.left), ...results(e.right)];
-  return [];
+  // 型だけの包み（as・satisfies・!）は外して見る
+  return e.expression ? results(e.expression) : [];
 }
+
+const attributeText = (element, name) => element.attributes?.find((a) => a.name === name)?.value?.[0]?.data;
+/** `<input type="submit" value="…">` の value は、ボタンの文字として見える。 */
+const isButton = (node) => node.name === 'input' && ['submit', 'button', 'reset'].includes(attributeText(node, 'type'));
 
 /**
  * Svelte と HTML の、画面に出る所に直に書かれた文章（英語も含む）。
@@ -35,13 +40,13 @@ function results(e) {
 export function visibleText(path, source) {
   const { ast, text } = parseMarkup(source);
   const problems = [];
-  const visit = (node) => {
+  const visit = (node, parent) => {
     if (isRaw(node)) return;
     const shown = node.type === 'Text' ? [{ start: node.start, text: node.data }] : ['ExpressionTag', 'HtmlTag'].includes(node.type) ? results(node.expression) : [];
     for (const s of shown) if (LETTER.test(s.text)) problems.push(prose(path, lineOf(text, s.start), s.text));
     // 見えない属性（class など）の文字は文章ではない
-    const hidden = node.type === 'Attribute' && !VISIBLE.has(node.name);
-    if (!hidden) children(node).forEach(visit);
+    const shows = () => VISIBLE.has(node.name) || (node.name === 'value' && isButton(parent));
+    if (node.type !== 'Attribute' || shows()) children(node).forEach((child) => visit(child, node));
   };
   visit(ast.fragment);
   return problems;

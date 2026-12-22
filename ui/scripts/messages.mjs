@@ -18,10 +18,12 @@ export function readFtl(path, source) {
     const found = scan(entry);
     // Rust の Fluent は、同じ名前の文と term を区別しない（後のものが前のものを消す）
     if (table.messages.has(name) || table.terms.has(name)) report(`${name} が 2 回ある（term の -${name} も同じ名前とみなす）。片方の名前を変える`);
+    if (found.attributes.size) report(`${name} が属性 ${[...found.attributes].join('・')} を参照している。属性は使わないので、文を分ける`);
     if (entry.attributes.length) report(`${name} に属性がある。上書きすると消えるので、別のキーに分ける`);
     if (entry.type === 'Message' && !KEY.test(name)) report(`${name} は「場所-内容」の形（英小文字と数字を - でつなぐ）でない。名前を変える`);
     const odd = [...found.args].filter((a) => !ARG.test(a));
     if (odd.length) report(`${name} の差し込む値 ${odd.join('・')} は英小文字と数字だけでない。名前を変える`);
+    if (found.numbers.size) report(`${name} に数の式 { ${[...found.numbers].join('・')} } がある。Rust と画面で書式が違うので、そのまま文字で書く`);
     if (found.functions.size) report(`${name} が関数 ${[...found.functions].join('・')} を使っている。Rust 側に無いので、値はコードで作って渡す`);
     if (found.messages.size) report(`${name} がほかの文 ${[...found.messages].join('・')} を参照している。使い回す言葉は term（-名前）にする`);
     if (entry.type === 'Term') {
@@ -37,13 +39,18 @@ export function readFtl(path, source) {
 }
 
 function scan(entry) {
-  const found = { args: new Set(), terms: new Set(), messages: new Set(), functions: new Set() };
+  const found = { args: new Set(), terms: new Set(), messages: new Set(), functions: new Set(), attributes: new Set(), numbers: new Set() };
   class Scan extends Visitor {
     visitVariableReference(n) {
       found.args.add(n.id.name);
     }
     visitTermReference(n) {
       found.terms.add(n.id.name);
+      if (n.attribute) found.attributes.add(`-${n.id.name}.${n.attribute.name}`);
+      this.genericVisit(n);
+    }
+    visitPlaceable(n) {
+      if (n.expression.type === 'NumberLiteral') found.numbers.add(n.expression.value);
       this.genericVisit(n);
     }
     visitMessageReference(n) {
@@ -105,8 +112,9 @@ export function tsCalls(messages) {
 export function rustPhrases(messages) {
   const functions = [...messages].map(([key, args]) => {
     const names = [...args].sort();
-    const values = names.map((a) => `("${a}".into(), ${a})`).join(', ');
-    return `pub fn ${phraseName(key)}(${names.map((a) => `${a}: Arg`).join(', ')}) -> Message {\n    Message { key: "${key}".into(), args: [${values}].into() }\n}\n`;
+    // 値の名前が Rust の予約語（type など）でも関数にできるように、頭に arg_ を付ける
+    const values = names.map((a) => `("${a}".into(), arg_${a})`).join(', ');
+    return `pub fn ${phraseName(key)}(${names.map((a) => `arg_${a}: Arg`).join(', ')}) -> Message {\n    Message { key: "${key}".into(), args: [${values}].into() }\n}\n`;
   });
   const imports = [...messages.values()].some((args) => args.size) ? '{Arg, Message}' : 'Message';
   return [HEADER, `use kernel::${imports};\n`, ...functions].join('\n');

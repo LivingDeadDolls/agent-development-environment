@@ -18,7 +18,8 @@ const ATTRIBUTES = /\s(?:title|aria-label|aria-description|placeholder|alt)="([^
 function untranslated(html: string): string[] {
   const attributes = [...html.matchAll(ATTRIBUTES)].map((m) => m[1]);
   const texts = html.replace(/<!--.*?-->/gs, '').split(/<[^>]*>/);
-  return [...texts, ...attributes].map((s) => s.replace(/⟦[^⟧]*⟧/g, '').trim()).filter((s) => /\p{L}/u.test(s));
+  // 描画すると記号は &lt; や &amp; になる
+  return [...texts, ...attributes].map((s) => s.replace(/⟦[^⟧]*⟧|&#?\w+;/g, '').trim()).filter((s) => /\p{L}/u.test(s));
 }
 
 test('画面の文字がすべて文言の表から来ている', async () => {
@@ -30,5 +31,5 @@ test('画面の文字がすべて文言の表から来ている', async () => {
 });
 
 test('印の無い文字と属性を見つける', () => {
-  assert.deepEqual(untranslated('<!--x--><p title="Tip">⟦a⟧ Hello</p><i alt="⟦b⟧">1</i>'), ['Hello', 'Tip']);
+  assert.deepEqual(untranslated('<!--x--><p title="Tip">⟦a⟧ Hello</p><i alt="⟦b⟧">&lt; 1 &amp;</i>'), ['Hello', 'Tip']);
 });
