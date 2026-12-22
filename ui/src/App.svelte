@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
-  import Icon from './components/Icon.svelte';
+  import IconButton from './components/IconButton.svelte';
   import type { Translate } from './domain/translate.ts';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import Terminal from './features/terminal/Terminal.svelte';
@@ -30,7 +30,7 @@
 {#if workspace.error}
   <div class="error" role="alert">
     <span>{format(workspace.error.key, workspace.error.args)}</span>
-    <button class="icon-button" aria-label={t('error-close')} onclick={() => (workspace.error = null)}><Icon name="close" size={14} /></button>
+    <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = null)} />
   </div>
 {/if}
 
@@ -56,24 +56,24 @@
     margin: 0;
     background: var(--panel);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--text-m);
   }
 
   .error {
     position: fixed;
-    bottom: 16px;
+    bottom: var(--space-4);
     left: 50%;
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     align-items: center;
     max-width: 80%;
-    padding: 6px 6px 6px 12px;
+    padding: 6px 6px 6px var(--space-3);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-m);
     background: var(--raised);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+    box-shadow: var(--shadow-float);
     color: var(--err);
-    font-size: 12px;
+    font-size: var(--text-m);
     overflow-wrap: anywhere;
     transform: translateX(-50%);
   }

@@ -74,3 +74,8 @@ run = "pnpm -C ui check:text"
 hide = true
 depends = ["install"]
 run = "pnpm -C ui check:commands"
+
+[tasks."check:ui:style"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui check:style"

@@ -16,6 +16,7 @@
   unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
 }
 
+/* 見た目の値は、ここの変数だけを使う（直に書くと検査で落ちる）。合うものが無いときは、似た値が無いことを確かめてから足す */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f6f7f9, #0f1216);
@@ -28,6 +29,29 @@
   --accent: #5eead4;
   /* 強調の色で塗った面の文字。明るい色なので、ライトでも暗い文字にする */
   --on-accent: #0f1216;
+  --scrim: rgb(0 0 0 / 0.5);
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
+  --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+
+  /* 文字の大きさ。xs: 印 / s: 入力欄の見出し / m: ボタンと知らせ / l: 本文 / xl: ダイアログの題と入力 */
+  --text-xs: 10px;
+  --text-s: 11px;
+  --text-m: 12px;
+  --text-l: 13px;
+  --text-xl: 14px;
+
+  /* 角丸。s: 小さなボタン / m: ボタンと入力欄 / l: カード / xl: ダイアログ */
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 8px;
+  --radius-xl: 12px;
+
+  /* 余白。4px 刻み。部品の中の 2px と 6px だけは直に書いてよい */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
 }
 
 html,
@@ -41,7 +65,7 @@ body {
   background: var(--bg);
   color: var(--fg);
   font:
-    13px -apple-system,
+    var(--text-l) -apple-system,
     BlinkMacSystemFont,
     'Hiragino Sans',
     sans-serif;
@@ -58,41 +82,6 @@ button {
 
 button:disabled {
   opacity: 0.4;
-}
-
-/* 絵だけのボタン */
-.icon-button {
-  display: grid;
-  flex: none;
-  place-items: center;
-  min-width: 24px;
-  min-height: 24px;
-  border-radius: 4px;
-  color: var(--muted);
-}
-
-.icon-button:hover:enabled {
-  background: var(--raised);
-  color: var(--fg);
-}
-
-/* 文字の入ったボタン */
-.button {
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.button:hover:enabled {
-  background: var(--raised);
-}
-
-.button.primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
 }
 
 /* 窓の一番上の行。信号機ボタンと同じ高さで、つかむと窓が動く（data-tauri-drag-region を付ける） */

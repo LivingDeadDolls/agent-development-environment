@@ -1,6 +1,10 @@
+<script lang="ts" module>
+  export type IconName = 'plus' | 'folder-plus' | 'close';
+</script>
+
 <script lang="ts">
   /** 線画のアイコン（24x24、線の太さ 1.6）。足すときは、使うものだけを足す。 */
-  let { name, size = 16 }: { name: 'plus' | 'folder-plus' | 'close'; size?: number } = $props();
+  let { name, size = 16 }: { name: IconName; size?: number } = $props();
 </script>
 
 <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

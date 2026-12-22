@@ -1,0 +1,110 @@
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte';
+  import Button from './Button.svelte';
+
+  /**
+   * 「やめる」か「実行する」かを選ぶダイアログ。置くと開き、閉じると onClose が呼ばれる。
+   * run は実行する中身で、失敗したら画面に出す文を返す（ダイアログは開いたまま）。成功したら閉じる。
+   */
+  interface Props {
+    title: string;
+    /** 実行するボタンとやめるボタンの文字 */
+    submit: string;
+    cancel: string;
+    /** まだ実行できない（入力が足りないなど） */
+    disabled?: boolean;
+    run: () => Promise<string | null>;
+    /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
+    onClose: () => void;
+    children: Snippet;
+  }
+  let { title, submit, cancel, disabled = false, run, onClose, children }: Props = $props();
+  const id = $props.id();
+
+  let dialog: HTMLDialogElement;
+  let error = $state<string | null>(null);
+  let busy = $state(false);
+
+  onMount(() => {
+    dialog.showModal();
+    dialog.querySelector('input')?.focus();
+  });
+
+  async function onsubmit(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    error = await run();
+    busy = false;
+    if (error === null) dialog.close();
+  }
+</script>
+
+<!--
+  外側（背景）を押しても閉じる。キーボードでは Escape で閉じる。実行中は閉じない（取り消せていないのに、取り消したように見える）。
+  click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう
+-->
+<dialog
+  bind:this={dialog}
+  onclose={onClose}
+  oncancel={(event) => busy && event.preventDefault()}
+  onpointerdown={(event) => event.target === dialog && !busy && dialog.close()}
+  aria-labelledby={id}
+>
+  <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
+  <form {onsubmit}>
+    <h2 {id}>{title}</h2>
+    {@render children()}
+    {#if error}<p role="alert">{error}</p>{/if}
+    <div>
+      <Button label={cancel} disabled={busy} onclick={() => dialog.close()} />
+      <Button label={submit} type="submit" primary disabled={disabled || busy} />
+    </div>
+  </form>
+</dialog>
+
+<style>
+  dialog {
+    box-sizing: border-box;
+    width: min(620px, 94vw);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background: var(--panel);
+    box-shadow: var(--shadow-dialog);
+    color: var(--fg);
+  }
+
+  dialog::backdrop {
+    background: var(--scrim);
+    backdrop-filter: blur(4px);
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-5);
+  }
+
+  h2,
+  p {
+    margin: 0;
+  }
+
+  h2 {
+    font-size: var(--text-xl);
+    font-weight: 600;
+  }
+
+  p {
+    color: var(--err);
+    font-size: var(--text-m);
+  }
+
+  div {
+    display: flex;
+    gap: var(--space-2);
+    justify-content: flex-end;
+  }
+</style>

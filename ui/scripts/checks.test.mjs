@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareCommands, invocations, rustCommands } from './commands.mjs';
+import { compareCommands, compareShapes, invocations, rustCommands } from './commands.mjs';
 import { importsOf, toComponents } from './imports.mjs';
 import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
+import { styleProblems } from './style.mjs';
 import { japanese, visibleText } from './text.mjs';
 
 /** 違反の文から、場所だけを取り出す */
@@ -23,6 +24,25 @@ test('画面の呼び出しと Rust のコマンドの食い違いを見つけ�
   assert.deepEqual([...rust], [['write', ['taskId', 'data']], ['board', []]]);
   const calls = invocations('a.ts', "invoke('board');\ninvoke<void>('write', { taskId, data: [1] });\ninvoke('write', { task, data });\ninvoke('helper', { x });");
   assert.deepEqual(places(compareCommands(rust, calls)), ['a.ts:3:', 'a.ts:4:']);
+});
+
+test('画面と Rust のデータの形の食い違いを見つける', () => {
+  const sources = {
+    'a.rs': 'pub struct A {\n    /// 説明\n    pub id: Id,\n    pub done_at: String,\n}\npub struct B {\n    pub id: Id,\n}\n',
+    'a.ts': 'export interface A {\n  id: number;\n  /** 説明 */\n  doneAt?: string;\n}\nexport interface B {\n  name: string;\n}\n',
+  };
+  const compare = (name) => places(compareShapes([['a.rs', name, 'a.ts', name]], (path) => sources[path]));
+  assert.deepEqual([compare('A'), compare('B'), compare('C')], [[], ['a.ts:'], ['a.ts:']]);
+});
+
+test('直に書かれた見た目の値と、部品を使わない要素を見つける', () => {
+  const ok = 'border-radius: 50%; border-radius: 0; color: inherit; font-size: var(--text-m); border: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 5%, transparent); background: none';
+  const bad = ['color: #fff', 'color: white', 'border: 1px solid rgb(0 0 0)', 'font-size: 12px', 'font: 12px system-ui', 'border-radius: 6px', 'box-shadow: 0 0 2px #000'];
+  const style = (rules) => `<p>x</p>\n<style>\n  p {\n    ${rules.join(';\n    ')};\n  }\n</style>`;
+  assert.deepEqual(styleProblems('ui/src/features/a/A.svelte', style(ok.split('; '))), []);
+  assert.deepEqual(places(styleProblems('a.svelte', style(bad))), bad.map((_, i) => `a.svelte:${i + 4}:`));
+  assert.equal(styleProblems('ui/src/features/a/A.svelte', '<dialog><input /></dialog>').length, 2);
+  assert.deepEqual(styleProblems('ui/src/components/A.svelte', '<dialog><input /></dialog>'), []);
 });
 
 test('壊れた表を見つける', () => {

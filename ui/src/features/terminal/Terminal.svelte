@@ -81,7 +81,7 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 8px;
+    padding: var(--space-2);
     background: var(--panel);
   }
 

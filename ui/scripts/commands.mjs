@@ -38,3 +38,28 @@ export function compareCommands(commands, calls) {
     return [`${path}:${line}: ${name} の引数が違う（画面: ${show(args)} / Rust: ${show(expected)}）。両方を一緒に直す`];
   });
 }
+
+/** Rust と画面に 1 つずつある、同じデータの形（[Rust のファイル, 名前, 画面のファイル, 名前]）。足したらここにも足す。 */
+export const SHAPES = [
+  ['crates/task/src/model.rs', 'Project', 'ui/src/domain/workspace.ts', 'Project'],
+  ['crates/task/src/model.rs', 'Task', 'ui/src/domain/workspace.ts', 'Task'],
+  ['crates/task/src/model.rs', 'Board', 'ui/src/domain/workspace.ts', 'Board'],
+  ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
+  ['crates/message/src/lib.rs', 'Layer', 'ui/src/domain/translate.ts', 'MessageLayer'],
+  ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
+];
+
+const fields = (source, start, field) => {
+  const body = source.match(new RegExp(`${start}\\b[^{;]*\\{([\\s\\S]*?)\\n\\}`))?.[1];
+  return body === undefined ? null : [...body.matchAll(field)].map(([, name]) => camel(name));
+};
+
+/** 項目の名前の食い違い。片方だけ変えると、画面では黙って undefined になる。 */
+export function compareShapes(shapes, read) {
+  return shapes.flatMap(([rustPath, rustName, uiPath, uiName]) => {
+    const rust = fields(read(rustPath), `pub struct ${rustName}`, /^ {4}pub (\w+):/gm);
+    const ui = fields(read(uiPath), `export interface ${uiName}`, /^ {2}(\w+)\??:/gm);
+    const show = (names) => names?.toSorted().join(', ') ?? '見つからない';
+    return rust && show(rust) === show(ui) ? [] : [`${uiPath}: ${uiName} の項目が ${rustPath} の ${rustName} と違う（画面: ${show(ui)} / Rust: ${show(rust)}）。両方を一緒に直す`];
+  });
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getFormat, getTranslate } from '../../app/context.ts';
+  import Button from '../../components/Button.svelte';
   import type { Message } from '../../domain/translate.ts';
 
   /** シェルが動いていないことを知らせる帯。 */
@@ -10,30 +11,25 @@
 
 <div role="status">
   <span>{format(reason.key, reason.args)}</span>
-  <button class="button primary" onclick={onReopen}>{t('terminal-reopen')}</button>
+  <Button label={t('terminal-reopen')} primary size="small" onclick={onReopen} />
 </div>
 
 <style>
   div {
     display: flex;
     flex: none;
-    gap: 8px;
+    gap: var(--space-2);
     align-items: center;
     margin-block-end: 6px;
     padding: 6px 10px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-m);
     background: var(--raised);
-    font-size: 12px;
+    font-size: var(--text-m);
   }
 
   span {
     flex: 1;
     overflow-wrap: anywhere;
-  }
-
-  button {
-    flex: none;
-    padding: 2px 8px;
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getTranslate, getWorkspace } from '../../app/context.ts';
-  import Icon from '../../components/Icon.svelte';
+  import Button from '../../components/Button.svelte';
+  import IconButton from '../../components/IconButton.svelte';
   import type { Project } from '../../domain/workspace.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
 
@@ -14,9 +15,7 @@
   <div class="title-row title" data-tauri-drag-region>
     <h1 data-tauri-drag-region>{t('app-name')}</h1>
     {#if workspace.board.projects.length}
-      <button class="icon-button" aria-label={t('project-add')} title={t('project-add-hint')} disabled={workspace.adding} onclick={() => workspace.addProject()}>
-        <Icon name="folder-plus" />
-      </button>
+      <IconButton icon="folder-plus" size={16} label={t('project-add')} hint={t('project-add-hint')} disabled={workspace.adding} onclick={() => workspace.addProject()} />
     {/if}
   </div>
   <div class="projects">
@@ -24,9 +23,7 @@
       <div class="project">
         <span class="avatar" aria-hidden="true">{[...project.name][0]}</span>
         <h2 title={project.path}>{project.name}</h2>
-        <button class="icon-button" aria-label={t('task-new', { project: project.name })} title={t('task-new', { project: project.name })} onclick={() => (adding = project)}>
-          <Icon name="plus" size={14} />
-        </button>
+        <IconButton icon="plus" label={t('task-new', { project: project.name })} onclick={() => (adding = project)} />
       </div>
       <ul>
         {#each workspace.board.tasks.filter((task) => task.project === project.id) as task (task.id)}
@@ -37,9 +34,7 @@
       </ul>
     {:else}
       <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
-      <button class="button first" title={t('project-add-hint')} disabled={workspace.adding} onclick={() => workspace.addProject()}>
-        <Icon name="folder-plus" size={14} />{t('project-add')}
-      </button>
+      <Button icon="folder-plus" size="wide" label={t('project-add')} title={t('project-add-hint')} disabled={workspace.adding} onclick={() => workspace.addProject()} />
     {/each}
   </div>
 </nav>
@@ -57,7 +52,7 @@
 
   /* 左は信号機ボタンの分（窓の左端から 14〜74px）を空ける */
   .title {
-    padding: 0 8px 0 76px;
+    padding: 0 var(--space-2) 0 76px;
   }
 
   h1 {
@@ -65,7 +60,7 @@
     overflow: hidden;
     margin: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--text-m);
     font-weight: 600;
     letter-spacing: 0.1em;
     text-align: center;
@@ -77,14 +72,18 @@
   .projects {
     flex: 1;
     overflow-y: auto;
-    padding: 0 8px;
+    padding: var(--space-1) var(--space-2) 0;
   }
 
   .project {
     display: flex;
     align-items: center;
-    margin: 12px 0 4px;
-    padding: 2px 4px;
+    margin: var(--space-3) 0 var(--space-1);
+    padding: 2px var(--space-1);
+  }
+
+  .project:first-child {
+    margin-block-start: var(--space-2);
   }
 
   .avatar {
@@ -94,12 +93,12 @@
     box-sizing: border-box;
     width: 20px;
     height: 20px;
-    margin-inline-end: 8px;
+    margin-inline-end: var(--space-2);
     border: 1px solid var(--line);
-    border-radius: 5px;
+    border-radius: var(--radius-s);
     background: var(--raised);
     color: var(--muted);
-    font-size: 10px;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
   }
@@ -109,7 +108,7 @@
     overflow: hidden;
     margin: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--text-m);
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -117,20 +116,20 @@
 
   ul {
     margin: 0;
-    padding: 0 0 0 20px;
+    padding: 0 0 0 var(--space-5);
     list-style: none;
   }
 
   .task {
     overflow: hidden;
     width: 100%;
-    margin-block-end: 4px;
-    padding: 8px 10px;
+    margin-block-end: var(--space-1);
+    padding: var(--space-2) 10px;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-l);
     background: color-mix(in srgb, var(--raised) 35%, transparent);
     color: color-mix(in srgb, var(--fg) 80%, transparent);
-    font-size: 13px;
+    font-size: var(--text-l);
     line-height: 1.375;
     text-align: start;
     text-overflow: ellipsis;
@@ -149,15 +148,5 @@
     border-color: var(--line);
     background: var(--raised);
     color: var(--fg);
-  }
-
-  .first {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    margin-block-start: 4px;
-    padding: 8px;
   }
 </style>
