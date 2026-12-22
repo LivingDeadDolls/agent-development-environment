@@ -133,6 +133,10 @@ pub fn terminal_reopen() -> Message {
     Message { key: "terminal-reopen".into(), args: [].into() }
 }
 
+pub fn terminal_replace() -> Message {
+    Message { key: "terminal-replace".into(), args: [].into() }
+}
+
 pub fn error_unexpected() -> Message {
     Message { key: "error-unexpected".into(), args: [].into() }
 }
@@ -165,6 +169,18 @@ pub fn error_terminal_failed() -> Message {
     Message { key: "error-terminal-failed".into(), args: [].into() }
 }
 
+pub fn error_terminal_lost() -> Message {
+    Message { key: "error-terminal-lost".into(), args: [].into() }
+}
+
+pub fn error_terminal_version(arg_count: Arg) -> Message {
+    Message { key: "error-terminal-version".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_terminal_stop() -> Message {
+    Message { key: "error-terminal-stop".into(), args: [].into() }
+}
+
 pub fn menu_about() -> Message {
     Message { key: "menu-about".into(), args: [].into() }
 }
@@ -183,6 +199,10 @@ pub fn menu_show_all() -> Message {
 
 pub fn menu_quit() -> Message {
     Message { key: "menu-quit".into(), args: [].into() }
+}
+
+pub fn menu_quit_all() -> Message {
+    Message { key: "menu-quit-all".into(), args: [].into() }
 }
 
 pub fn menu_edit() -> Message {
@@ -223,4 +243,16 @@ pub fn menu_minimize() -> Message {
 
 pub fn menu_fullscreen() -> Message {
     Message { key: "menu-fullscreen".into(), args: [].into() }
+}
+
+pub fn quit_all_title(arg_count: Arg) -> Message {
+    Message { key: "quit-all-title".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn quit_all_detail() -> Message {
+    Message { key: "quit-all-detail".into(), args: [].into() }
+}
+
+pub fn quit_all_submit() -> Message {
+    Message { key: "quit-all-submit".into(), args: [].into() }
 }

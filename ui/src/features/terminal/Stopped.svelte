@@ -1,17 +1,22 @@
 <script lang="ts">
   import { getFormat, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
+  import type { MessageCall } from '../../domain/messages.gen.ts';
   import type { Message } from '../../domain/translate.ts';
 
   /** シェルが動いていないことを知らせる帯。 */
-  let { reason, onReopen }: { reason: Message; onReopen: () => void } = $props();
+  let { reason, onReopen, onReplace }: { reason: Message; onReopen: () => void; onReplace: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
 </script>
 
 <div role="status">
   <span>{format(reason.key, reason.args)}</span>
-  <Button label={t('terminal-reopen')} primary size="small" onclick={onReopen} />
+  {#if reason.key === ('error-terminal-version' satisfies MessageCall[0])}
+    <Button label={t('terminal-replace')} danger size="small" onclick={onReplace} />
+  {:else}
+    <Button label={t('terminal-reopen')} primary size="small" onclick={onReopen} />
+  {/if}
 </div>
 
 <style>

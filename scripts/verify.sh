@@ -3,7 +3,8 @@
 #   start [fresh] [light]  .app を作り直し、本物とは別のデータで、裏で起動する（fresh: データを消してから。light: ライト表示）
 #   tty <番号> <書式>      番号番目（開いた順。1 から）のシェルの端末に、printf の書式で出力を流す
 #   shells                 動いているシェルを、開いた順に出す
-#   stop                   start で起動したものだけを終える
+#   restart                アプリだけを終えて、作り直さずに開き直す（シェルは動き続ける）
+#   stop                   start で起動したものだけを、シェルごと終える
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$PWD/target/verify
@@ -24,11 +25,21 @@ app_pid() {
 
 shells() {
   local pid
-  pid=$(app_pid)
+  pid=$(host_pid) || return 0
   pgrep -P "$pid" | sort -n || true
 }
 
+# シェルを持つ裏のプロセス。アプリを終えても残る
+host_pid() { pgrep -f "^$home/Library/Application Support/.*/terminals/terminal-host "; }
+
 stop() {
+  quit
+  pkill -f "^$home/Library/Application Support/.*/terminals/terminal-host " || true
+  # 途中で止めたので、launchd に登録だけが残る
+  launchctl list | awk '$1 == "-" && $3 ~ /^terminal-host\./ { print $3 }' | xargs -n 1 launchctl remove
+}
+
+quit() {
   [ -e "$pid_file" ] || return 0
   local pid
   if pid=$(app_pid 2>/dev/null); then kill "$pid"; fi
@@ -52,7 +63,13 @@ start() {
   local id
   id=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")
   cargo run -q -p app-core --example seed -- "$home/Library/Application Support/$id" "$home"/work/*
-  open -g -n --env "HOME=$home" "$app" ${app_args[@]+"${app_args[@]}"}
+  launch "$app" ${app_args[@]+"${app_args[@]}"}
+}
+
+launch() {
+  local app=$1
+  shift
+  open -g -n --env "HOME=$home" "$app" "$@"
   sleep 2
   pgrep -nf "^$app/Contents/MacOS/" > "$pid_file" || true
   app_pid > /dev/null
@@ -62,6 +79,12 @@ start() {
 case ${1:-} in
   start) shift; start "$@" ;;
   stop) stop ;;
+  restart)
+    app_pid > /dev/null
+    quit
+    sleep 1
+    launch "$(echo "$build"/release/bundle/macos/*.app)"
+    ;;
   shells) shells ;;
   tty)
     shell=$(shells | sed -n "${2}p")
@@ -69,5 +92,5 @@ case ${1:-} in
     # shellcheck disable=SC2059
     printf "$3" > "/dev/$(ps -o tty= -p "$shell" | tr -d ' ')"
     ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

@@ -19,7 +19,7 @@ use terminal::{ListenerId, Output, Size};
 pub struct App(pub Result<Core, Message>);
 
 impl App {
-    fn core(&self) -> Result<&Core, Message> {
+    pub fn core(&self) -> Result<&Core, Message> {
         self.0.as_ref().map_err(Clone::clone)
     }
 }
@@ -106,15 +106,15 @@ pub async fn open_terminal(
 
 /// `drawn` は、画面が付いてから描き終えたバイト数。
 #[command]
-pub fn detach_terminal(app: State<App>, task: TaskId, listener: ListenerId, drawn: usize) -> Result<(), Message> {
-    app.core()?.detach_terminal(task, listener, drawn);
+pub fn detach_terminal(app: State<App>, listener: ListenerId, drawn: usize) -> Result<(), Message> {
+    app.core()?.detach_terminal(listener, drawn);
     Ok(())
 }
 
 /// 画面が、付いてから合計 `drawn` バイトまで描き終えた。
 #[command]
-pub fn terminal_drawn(app: State<App>, task: TaskId, listener: ListenerId, drawn: usize) -> Result<(), Message> {
-    app.core()?.terminal_drawn(task, listener, drawn);
+pub fn terminal_drawn(app: State<App>, listener: ListenerId, drawn: usize) -> Result<(), Message> {
+    app.core()?.terminal_drawn(listener, drawn);
     Ok(())
 }
 
@@ -128,4 +128,10 @@ pub fn write_terminal(app: State<App>, task: TaskId, data: Vec<u8>) -> Result<()
 pub fn resize_terminal(app: State<App>, task: TaskId, size: Size) -> Result<(), Message> {
     app.core()?.resize_terminal(task, size);
     Ok(())
+}
+
+/// 全部のターミナルを、中の作業ごと止める。
+#[command(async)]
+pub fn stop_terminals(app: State<App>) -> Result<(), Message> {
+    app.core()?.stop_terminals()
 }

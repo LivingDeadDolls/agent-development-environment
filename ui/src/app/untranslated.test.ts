@@ -64,6 +64,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-exited' } }), /⟦terminal-exited⟧.*⟦terminal-reopen⟧/s);
+  assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);
 });
 
 test('印の無い文字と属性を見つける', () => {

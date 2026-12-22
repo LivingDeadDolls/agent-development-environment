@@ -122,21 +122,26 @@ impl Terminals {
         }
     }
 
-    /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数。
+    /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数（分からなければ usize::MAX）。
     pub fn detach(&self, task: TaskId, id: ListenerId, drawn: usize) {
         self.with(task, |s| s.detach(id, drawn));
     }
 
-    /// 付いている画面を全部外す（画面の側が、外すと言わずに消えたとき）。
-    pub fn detach_all(&self) {
+    /// 動いているシェルの数。
+    pub fn running(&self) -> usize {
         let slots: Vec<_> = lock(&self.slots).values().cloned().collect();
-        slots.iter().for_each(|slot| slot.session().detach_all());
+        slots.iter().filter(|slot| slot.session().process().is_some()).count()
     }
 
     /// シェルを止めて、最後の画面も捨てる。起動の途中なら、起動し終わったところで止まる。
     pub fn close(&self, task: TaskId) {
         // シェルを持つのは slot だけなので、手放すと止まる
         let _slot = lock(&self.slots).remove(&task);
+    }
+
+    /// 全部のシェルを止める。
+    pub fn close_all(&self) {
+        let _slots = std::mem::take(&mut *lock(&self.slots));
     }
 
     /// 画面が、付いてから合計 `bytes` バイトまで描き終えた。知らせないと、遅れているとみなして送るのをやめる。
@@ -239,11 +244,11 @@ mod tests {
     }
 
     #[test]
-    fn screens_that_vanished_without_a_word_are_dropped() {
+    fn what_a_vanished_screen_got_counts_as_seen() {
         let (t, started) = terminals();
         let (gone, seen) = screen();
-        t.open(TASK, folder("/w"), SIZE, false, gone).unwrap();
-        t.detach_all();
+        let id = t.open(TASK, folder("/w"), SIZE, false, gone).unwrap();
+        t.detach(TASK, id, usize::MAX);
         (started.lock().unwrap()[0].out)(b"later");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
         let (next, seen) = screen();
@@ -303,9 +308,11 @@ mod tests {
         let alive = |i: usize| started.lock().unwrap()[i].alive.upgrade().is_some();
         t.open(TASK, folder("/w"), SIZE, false, screen().0).unwrap();
         t.open(TaskId(2), folder("/w"), SIZE, false, screen().0).unwrap();
+        assert_eq!(t.running(), 2);
         t.close(TASK);
         assert!(!alive(0));
         assert!(alive(1));
+        assert_eq!(t.running(), 1);
 
         let closed_meanwhile = || {
             t.close(TASK);
@@ -313,6 +320,9 @@ mod tests {
         };
         t.open(TASK, closed_meanwhile, SIZE, false, screen().0).unwrap();
         assert!(!alive(2));
+        t.close_all();
+        assert!(!alive(1));
+        assert_eq!(t.running(), 0);
     }
 
     #[test]

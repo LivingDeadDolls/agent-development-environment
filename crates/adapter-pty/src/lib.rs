@@ -26,7 +26,7 @@ const UNREAD: usize = 4096;
 
 /// アプリから受け継ぐ環境変数。ほかは渡さない: アプリを起動した元のツールが自分の子のために入れた変数が混ざると、
 /// ターミナルの中のツールが、そのツールの中で動いていると思い込む。
-const INHERITED: &[&str] =
+pub const INHERITED: &[&str] =
     &["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "SSH_AUTH_SOCK"];
 
 pub struct LoginShell;

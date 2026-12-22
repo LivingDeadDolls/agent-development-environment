@@ -30,4 +30,6 @@ export interface TerminalPort {
    * restart のときだけ新しく起動する。失敗したら Message で reject する
    */
   open(task: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
+  /** 全部のタスクのシェルを、中の作業ごと止める。前のバージョンで開いたものも止まる。失敗したら Message で reject する */
+  stopAll(): Promise<void>;
 }

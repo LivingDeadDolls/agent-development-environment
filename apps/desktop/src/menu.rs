@@ -6,8 +6,11 @@ use message::Messages;
 use objc2_foundation::{NSDictionary, NSNumber, NSUserDefaults, ns_string};
 use tauri::{
     AppHandle, Result, Runtime,
-    menu::{Menu, PredefinedMenuItem as Item, Submenu},
+    menu::{Menu, MenuItem, PredefinedMenuItem as Item, Submenu},
 };
+
+/// 「完全に終了…」の番号。
+pub const QUIT_ALL: &str = "quit-all";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。メニューを作る前に呼ぶ。
 /// 上の 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
@@ -43,6 +46,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                     &Item::show_all(app, Some(&t(phrases::menu_show_all())))?,
                     &line()?,
                     &Item::quit(app, Some(&t(phrases::menu_quit())))?,
+                    &MenuItem::with_id(app, QUIT_ALL, t(phrases::menu_quit_all()), true, None::<&str>)?,
                 ],
             )?,
             &Submenu::with_items(
@@ -66,7 +70,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                 &[
                     &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
                     &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
-                    // 「ウインドウを閉じる」（⌘W）は置かない。タブを閉じるつもりで押すと、アプリが終わって全部のシェルが止まる
+                    // 「ウインドウを閉じる」（⌘W）は置かない。タブを閉じるつもりで押すと、アプリが終わる
                 ],
             )?,
         ],

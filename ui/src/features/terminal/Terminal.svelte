@@ -7,7 +7,7 @@
   import { createScreen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
-  /** タスクのターミナル。シェルの持ち主は core で、ここは付いて写すだけ（消えても止まらない）。 */
+  /** タスクのターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。 */
   let { task }: { task: number } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
@@ -64,6 +64,14 @@
     screen.focus();
   }
 
+  /** 前のバージョンで開いたシェルを全部止めてから、開く。 */
+  function replace() {
+    terminals.stopAll().then(
+      () => open(true),
+      (e) => (stopped = toMessage(e)),
+    );
+  }
+
   onMount(() => {
     open(false);
     return () => close();
@@ -71,7 +79,7 @@
 </script>
 
 <div class="panel">
-  {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} />{/if}
+  {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} />{/if}
   <div class="screen" bind:this={host}></div>
 </div>
 

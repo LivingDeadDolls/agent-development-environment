@@ -1,27 +1,32 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use adapter_project_image::FolderImages;
-use adapter_pty::LoginShell;
+use adapter_pty::INHERITED;
 use adapter_sqlite::SqliteTaskRepository;
+use adapter_terminal_host::{Client, Launcher};
 use kernel::{Message, TaskId};
 use task::{Board, Project, ProjectId, Task, Tasks};
-use terminal::{Listener, ListenerId, OpenError, Size, Terminals};
+use terminal::{Listener, ListenerId, Size};
 
-use crate::errors::{pty_error, store_error, task_error};
+use crate::{
+    TERMINAL_HOST,
+    errors::{host_error, stop_error, store_error, task_error},
+};
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
 pub struct Core {
     tasks: Tasks,
-    pub(crate) terminals: Terminals,
+    pub(crate) terminals: Client,
 }
 
 impl Core {
-    /// `data` は、アプリのデータを置くフォルダ。
-    pub fn open(data: &Path) -> Result<Self, Message> {
+    /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
+    pub fn open(data: &Path, program: PathBuf) -> Result<Self, Message> {
         let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error)?;
+        let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
         Ok(Self {
             tasks: Tasks::new(Box::new(repository), Box::new(FolderImages)),
-            terminals: Terminals::new(Box::new(LoginShell)),
+            terminals: Client::new(data.join("terminals"), launcher),
         })
     }
 
@@ -60,26 +65,33 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
-        self.terminals.open(task, || self.tasks.folder(task), size, restart, listener).map_err(|e| match e {
-            OpenError::Folder(e) => task_error(e),
-            OpenError::Pty(e) => pty_error(e),
-        })
+        self.terminals.open(task, self.tasks.folder(task), size, restart, listener).map_err(host_error)
     }
 
-    pub fn detach_terminal(&self, task: TaskId, listener: ListenerId, drawn: usize) {
-        self.terminals.detach(task, listener, drawn);
+    pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
+        self.terminals.detach(listener, drawn);
     }
 
     pub fn detach_all_terminals(&self) {
         self.terminals.detach_all();
     }
 
-    pub fn terminal_drawn(&self, task: TaskId, listener: ListenerId, bytes: usize) {
-        self.terminals.drawn(task, listener, bytes);
+    pub fn terminal_drawn(&self, listener: ListenerId, bytes: usize) {
+        self.terminals.drawn(listener, bytes);
     }
 
     pub fn write_terminal(&self, task: TaskId, data: &[u8]) {
         self.terminals.write(task, data);
+    }
+
+    /// 動いているターミナルの数。
+    pub fn running_terminals(&self) -> usize {
+        self.terminals.running()
+    }
+
+    /// 全部のターミナルを、中の作業ごと止める。
+    pub fn stop_terminals(&self) -> Result<(), Message> {
+        self.terminals.stop().map_err(stop_error)
     }
 
     pub fn resize_terminal(&self, task: TaskId, size: Size) {

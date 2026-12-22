@@ -37,6 +37,7 @@ terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
 terminal-exited = シェルが終了しました
 terminal-reopen = 開き直す
+terminal-replace = すべて終了して開く
 
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
@@ -46,12 +47,16 @@ error-store-newer = データが新しいバージョンの { -app } で作成�
 error-store-failed = データを読み書きできませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
 error-terminal-failed = ターミナルを開けませんでした
+error-terminal-lost = ターミナルを動かす裏のプロセスにつながりませんでした
+error-terminal-version = 前のバージョンの { -app } で開いたターミナルが { $count } 件動いています。このバージョンで開くには、すべて終了する必要があります。中で動いている作業も止まります
+error-terminal-stop = ターミナルを終了できませんでした
 
 menu-about = { -app } について
 menu-hide = { -app } を非表示
 menu-hide-others = ほかを非表示
 menu-show-all = すべてを表示
 menu-quit = { -app } を終了
+menu-quit-all = 完全に終了…
 menu-edit = 編集
 menu-undo = 取り消す
 menu-redo = やり直す
@@ -62,3 +67,7 @@ menu-select-all = すべてを選択
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
+
+quit-all-title = 動いているターミナル { $count } 件を終了しますか？
+quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。
+quit-all-submit = 完全に終了

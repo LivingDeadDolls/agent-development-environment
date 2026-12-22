@@ -26,6 +26,7 @@ mise run verify start fresh   # データを消してから
 mise run verify start light   # ライト表示で
 mise run verify tty 1 '\033[31mred\033[m\r\n'   # 1 番目に開いたシェルの端末に出力を流す
 mise run verify shells        # シェルのプロセス。kill -HUP すると、シェルが終わったときの動きになる
+mise run verify restart       # アプリだけを終えて開き直す。シェルは裏のプロセス（端末ホスト）で動き続ける
 mise run verify stop
 ```
 

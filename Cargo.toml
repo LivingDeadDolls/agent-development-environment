@@ -15,6 +15,7 @@ terminal = { path = "crates/terminal" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-project-image = { path = "crates/adapter-project-image" }
+adapter-terminal-host = { path = "crates/adapter-terminal-host" }
 adapter-log-file = { path = "crates/adapter-log-file" }
 app-core = { path = "crates/app-core" }
 serde = { version = "1", features = ["derive"] }

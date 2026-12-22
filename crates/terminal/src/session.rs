@@ -104,7 +104,8 @@ impl Session {
         self.screens.push(screen);
     }
 
-    /// 画面を外す。`drawn` は、付いてから描き終えたバイト数。描かずに外れた分は、次の画面に渡し直す
+    /// 画面を外す。`drawn` は、付いてから描き終えたバイト数（分からなければ usize::MAX。全部描いたとみなす）。
+    /// 描かずに外れた分は、次の画面に渡し直す
     /// （その中の端末への問い合わせには、まだ誰も答えていない）。
     pub fn detach(&mut self, id: ListenerId, drawn: usize) {
         let Some(i) = self.screens.iter().position(|s| s.id == id) else { return };
@@ -112,11 +113,6 @@ impl Session {
         if self.screens.is_empty() {
             self.history.unsee(screen.sent.saturating_sub(drawn).min(screen.fresh));
         }
-    }
-
-    /// 画面を全部外す。描き終えた量は分からないので、渡した分は描いたとみなす。
-    pub fn detach_all(&mut self) {
-        self.screens.clear();
     }
 
     pub fn output(&mut self, data: &[u8]) {

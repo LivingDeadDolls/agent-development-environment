@@ -1,0 +1,234 @@
+//! ホストを本物と同じように別のプロセスで動かして確かめる。
+
+use std::{
+    io::Read,
+    os::unix::net::UnixListener,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, mpsc::channel},
+    thread,
+    time::{Duration, Instant},
+};
+
+use kernel::TaskId;
+use terminal::{Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size};
+
+use crate::{
+    Client, HostError, Launcher, serve,
+    wire::{self, Hello},
+};
+
+const TASK: TaskId = TaskId(1);
+const SIZE: Size = Size { cols: 80, rows: 24 };
+
+/// 打たれたものをそのまま出すシェル。"later" は少し後に出し、"exit" で終わる。
+struct Echo;
+struct EchoProcess(Mutex<std::sync::mpsc::Sender<Vec<u8>>>);
+
+impl Pty for Echo {
+    fn spawn(&self, folder: &Path, _: Size, out: OnOutput, exit: OnExit) -> Result<Box<dyn PtyProcess>, PtyError> {
+        if folder == Path::new("/gone") {
+            return Err(PtyError::FolderMissing("/gone".into()));
+        }
+        let (input, typed) = channel::<Vec<u8>>();
+        thread::spawn(move || {
+            for data in typed.iter().take_while(|data| data != b"exit") {
+                if data == b"later" {
+                    thread::sleep(Duration::from_millis(300));
+                }
+                out(&data);
+            }
+            exit();
+        });
+        Ok(Box::new(EchoProcess(Mutex::new(input))))
+    }
+}
+
+impl PtyProcess for EchoProcess {
+    fn write(&self, data: &[u8]) {
+        let _ = self.0.lock().unwrap().send(data.to_vec());
+    }
+    fn resize(&self, _: Size) {}
+}
+
+/// ホストの本体。テストのプログラムを、この名前とフォルダを引数にして起動すると、ホストになる。
+#[test]
+fn host_process() {
+    let folder = PathBuf::from(std::env::args().next_back().unwrap());
+    if folder.join("terminal-host").exists() {
+        serve(&folder, Box::new(Echo)).unwrap();
+    }
+}
+
+fn client(folder: &Path, program: PathBuf) -> Client {
+    Client::new(folder.into(), Launcher { program, argument: "tests::host_process", environment: &["HOME"] })
+}
+
+/// ホストを置く所。終わるときに、残っているホストを止める。
+struct Place {
+    _root: tempfile::TempDir,
+    folder: PathBuf,
+}
+
+impl Place {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        // ソケットのパスの上限（103 バイト）より長くする
+        let folder = root.path().join("長い名前の<フォルダ> & ".repeat(4));
+        Self { _root: root, folder }
+    }
+
+    fn client(&self) -> Client {
+        client(&self.folder, std::env::current_exe().unwrap())
+    }
+
+    fn host_is_gone(&self) -> bool {
+        std::fs::File::open(self.folder.join("lock")).unwrap().try_lock().is_ok()
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = self.client().stop();
+    }
+}
+
+fn until(done: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(10), "timed out");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn screen() -> (Listener, Arc<Mutex<String>>) {
+    let seen = Arc::new(Mutex::new(String::new()));
+    let log = seen.clone();
+    let text = |d: &[u8]| String::from_utf8(d.to_vec()).unwrap();
+    let listener = move |o: Output| {
+        *log.lock().unwrap() += &match o {
+            Output::Redraw { seen, unseen } => format!("<{}|{}>", text(seen), text(unseen)),
+            Output::Data(d) => text(d),
+            Output::Exit => "<exit>".into(),
+        }
+    };
+    (Box::new(listener), seen)
+}
+
+fn home() -> Result<String, &'static str> {
+    Ok("/w".into())
+}
+
+#[test]
+fn the_work_goes_on_while_no_app_is_connected() {
+    let place = Place::new();
+    let first = place.client();
+    let (listener, seen) = screen();
+    first.open(TASK, home(), SIZE, false, listener).unwrap();
+    first.write(TASK, b"one");
+    until(|| *seen.lock().unwrap() == "<|>one");
+    first.write(TASK, b"later");
+    drop(first);
+    thread::sleep(Duration::from_millis(1500));
+
+    let second = place.client();
+    assert_eq!(second.running(), 1);
+    let (listener, seen) = screen();
+    // フォルダを引けなくても、動いているものには戻れる
+    let screen = second.open(TASK, Err("no database"), SIZE, false, listener).unwrap();
+    second.write(TASK, b"!");
+    until(|| *seen.lock().unwrap() == "<one|later>!");
+    second.detach(screen, usize::MAX);
+    second.write(TASK, b"unwatched");
+    second.close(TASK);
+    until(|| second.running() == 0);
+    assert_eq!(*seen.lock().unwrap(), "<one|later>!");
+}
+
+#[test]
+fn a_task_can_be_closed_before_anything_is_opened() {
+    let place = Place::new();
+    place.client().open(TASK, home(), SIZE, false, screen().0).unwrap();
+    let app = place.client();
+    app.close(TaskId(2));
+    assert_eq!(app.running(), 1);
+    app.close(TASK);
+    until(|| app.running() == 0);
+}
+
+#[test]
+fn reasons_for_not_opening_reach_the_app() {
+    let place = Place::new();
+    let broken = client(&place.folder, "/no/such/program".into());
+    assert!(matches!(broken.open(TASK, home(), SIZE, false, screen().0), Err(HostError::Lost(_))));
+    // いなければ、起動せずに済ませる
+    broken.close(TASK);
+    broken.stop().unwrap();
+    let app = place.client();
+    let open = |at: Result<&str, &'static str>| app.open(TASK, at.map(str::to_string), SIZE, false, screen().0);
+    assert_eq!(open(Ok("/gone")), Err(HostError::Pty(PtyError::FolderMissing("/gone".into()))));
+    assert_eq!(open(Err("no database")), Err(HostError::Folder("no database")));
+    assert!(open(Ok("/w")).is_ok());
+}
+
+#[test]
+fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
+    let place = Place::new();
+    let app = place.client();
+    let (listener, seen) = screen();
+    app.open(TASK, home(), SIZE, false, listener).unwrap();
+    place.client().stop().unwrap();
+    until(|| *seen.lock().unwrap() == "<|><exit>");
+    let (listener, seen) = screen();
+    app.open(TASK, home(), SIZE, false, listener).unwrap();
+    app.write(TASK, b"again");
+    until(|| *seen.lock().unwrap() == "<|>again");
+}
+
+#[test]
+fn an_unused_host_goes_away_by_itself() {
+    let place = Place::new();
+    let app = place.client();
+    app.open(TASK, home(), SIZE, false, screen().0).unwrap();
+    app.write(TASK, b"exit");
+    until(|| app.running() == 0);
+    thread::sleep(Duration::from_millis(1500));
+    assert!(!place.host_is_gone(), "アプリがつながっている間は残る");
+    drop(app);
+    until(|| place.host_is_gone());
+}
+
+#[test]
+fn only_one_host_runs_per_folder() {
+    let place = Place::new();
+    let app = place.client();
+    app.open(TASK, home(), SIZE, false, screen().0).unwrap();
+    // 2 つ目は、何もせずに戻る
+    serve(&place.folder, Box::new(Echo)).unwrap();
+    assert_eq!(app.running(), 1);
+}
+
+#[test]
+fn a_host_of_another_version_is_only_stopped_when_told_to() {
+    let place = Place::new();
+    std::fs::create_dir(&place.folder).unwrap();
+    let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let old = thread::spawn(move || {
+        let mut answers = vec![];
+        for (stream, running) in listener.incoming().zip([2, 2, 0]) {
+            let mut stream = stream.unwrap();
+            Hello { protocol: wire::PROTOCOL + 1, running }.send(&mut stream).unwrap();
+            let mut answer = vec![];
+            let _ = stream.take(1).read_to_end(&mut answer);
+            answers.push(answer);
+        }
+        answers
+    });
+    let app = place.client();
+    let open = || app.open(TASK, home(), SIZE, false, screen().0);
+    assert_eq!(open(), Err(HostError::OtherVersion { running: 2 }));
+    app.stop().unwrap();
+    // 何も動いていなければ、聞かずに入れ替える
+    open().unwrap();
+    assert_eq!(old.join().unwrap(), [vec![], vec![wire::STOP], vec![wire::STOP]]);
+    assert_eq!(app.running(), 1);
+}

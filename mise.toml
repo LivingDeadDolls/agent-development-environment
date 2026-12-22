@@ -19,7 +19,7 @@ dir = "apps/desktop"
 run = "../../ui/node_modules/.bin/tauri build"
 
 [tasks.verify]
-description = "本物とは別のデータで .app を起動して確かめる（start / tty / shells / stop）"
+description = "本物とは別のデータで .app を起動して確かめる（start / tty / shells / restart / stop）"
 run = "bash scripts/verify.sh"
 
 [tasks.shots]

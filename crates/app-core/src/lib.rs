@@ -21,6 +21,18 @@ pub fn init_log(data: &Path) {
     adapter_log_file::init(&data.join("log.txt"));
 }
 
+/// アプリの実行ファイルをこの引数で起動すると、端末ホスト（シェルを持つ裏のプロセス）になる。続く引数は、置き場所。
+pub const TERMINAL_HOST: &str = "terminal-host";
+
+/// 端末ホストとして動く。使われなくなるか、止められたら戻る。
+pub fn run_terminal_host(folder: &Path) {
+    // アプリと同じファイルに書くと、大きくなったときの入れ替えがぶつかる
+    adapter_log_file::init(&folder.join("log.txt"));
+    if let Err(e) = adapter_terminal_host::serve(folder, Box::new(adapter_pty::LoginShell)) {
+        log::error!("terminal host failed: {e}");
+    }
+}
+
 /// 引く順に並べた文言の表。
 pub fn message_layers() -> Vec<Layer> {
     // 製品名は別の表を見に行けないので、どの表にも入れる

@@ -40,6 +40,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-terminal-host"
+version = "0.0.0"
+dependencies = [
+ "kernel",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "terminal",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -83,6 +95,7 @@ dependencies = [
  "adapter-project-image",
  "adapter-pty",
  "adapter-sqlite",
+ "adapter-terminal-host",
  "kernel",
  "log",
  "message",

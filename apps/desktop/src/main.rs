@@ -1,7 +1,10 @@
 //! Tauri の窓口。組み立てと薄い中継だけを置く。
 
+use std::sync::Arc;
+
 mod commands;
 mod menu;
+mod quit;
 
 use app_core::Core;
 use commands::App;
@@ -9,17 +12,29 @@ use message::Messages;
 use tauri::{Manager, webview::PageLoadEvent};
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|a| a == app_core::TERMINAL_HOST) {
+        return app_core::run_terminal_host(args.next().unwrap_or_default().as_ref());
+    }
     menu::keep_system_items_out();
-    let messages = Messages::new(&app_core::message_layers());
+    let messages = Arc::new(Messages::new(&app_core::message_layers()));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .menu(move |app| menu::build(app, &messages))
+        .menu({
+            let messages = messages.clone();
+            move |app| menu::build(app, &messages)
+        })
+        .on_menu_event(move |app, event| {
+            if event.id() == menu::QUIT_ALL {
+                quit::all(app.clone(), messages.clone());
+            }
+        })
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
             let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
             app_core::init_log(&data);
-            app.manage(App(Core::open(&data)));
+            app.manage(App(Core::open(&data, std::env::current_exe()?)));
             Ok(())
         })
         // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
@@ -46,6 +61,7 @@ fn main() {
             commands::terminal_drawn,
             commands::write_terminal,
             commands::resize_terminal,
+            commands::stop_terminals,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start the app");

@@ -15,7 +15,7 @@ export const tauriTerminals: TerminalPort = {
       drawn += bytes;
       if (drawn - reported < REPORT) return;
       reported = drawn;
-      void opened.then((listener) => invoke('terminal_drawn', { task, listener, drawn: reported }));
+      void opened.then((listener) => invoke('terminal_drawn', { listener, drawn: reported }));
     };
     screen.onmessage = (message) => {
       if (message === 'exit') return sink.exit();
@@ -36,7 +36,8 @@ export const tauriTerminals: TerminalPort = {
     return {
       write: (data) => void invoke('write_terminal', { task, data: Array.from(data) }),
       resize: (size) => void invoke('resize_terminal', { task, size }),
-      detach: () => void invoke('detach_terminal', { task, listener, drawn }),
+      detach: () => void invoke('detach_terminal', { listener, drawn }),
     };
   },
+  stopAll: () => invoke('stop_terminals'),
 };

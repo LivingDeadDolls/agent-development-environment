@@ -1,6 +1,7 @@
 //! 責務の crate のエラーを、文言の表の文にする対応表。
 //! OS などが返した英語の説明は、画面に出さずログに残す。
 
+use adapter_terminal_host::HostError;
 use kernel::{Arg, Message};
 use task::{StoreError, TaskError};
 use terminal::PtyError;
@@ -25,7 +26,24 @@ pub fn store_error(e: StoreError) -> Message {
     }
 }
 
-pub fn pty_error(e: PtyError) -> Message {
+pub fn host_error(e: HostError<TaskError>) -> Message {
+    match e {
+        HostError::Folder(e) => task_error(e),
+        HostError::Pty(e) => pty_error(e),
+        HostError::OtherVersion { running } => phrases::error_terminal_version(Arg::Number(running as i64)),
+        HostError::Lost(detail) => {
+            log::error!("terminal host lost: {detail}");
+            phrases::error_terminal_lost()
+        }
+    }
+}
+
+pub fn stop_error(e: std::io::Error) -> Message {
+    log::error!("terminal host did not stop: {e}");
+    phrases::error_terminal_stop()
+}
+
+fn pty_error(e: PtyError) -> Message {
     match e {
         PtyError::FolderMissing(path) => phrases::error_folder_missing(Arg::Text(path)),
         PtyError::Failed(detail) => {

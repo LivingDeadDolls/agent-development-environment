@@ -25,6 +25,7 @@ kernel                 ID・エラー・出来事の型だけ。ロジックな�
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
   adapter-sqlite  adapter-pty  adapter-config-fs  adapter-macos  adapter-log-file
   adapter-project-image    一覧に出す画像を、プロジェクトのフォルダの中から探す
+  adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-claude       Claude Code CLI（組み込みのエージェント）
   adapter-plugin-process   プラグインのプロセスとの標準入出力
   ↑
@@ -41,6 +42,18 @@ desktop（Tauri） / cli
 - `protocol` に依存してよいのは core・desktop・cli・adapter-plugin-process だけ。
 - 依存の向きの元は `crates/checks/boundaries.toml`。上の図は全体像で、まだ無い crate も含む。
 - crate は、中身ができるときに作る。空の crate は置かない。port は「I/O」か「実装を実際に差し替えるもの」にだけ作る。
+
+### 端末ホスト
+
+シェルと直前の出力は、アプリではなく端末ホスト（裏のプロセス）が持つ。アプリを終えても、更新しても、落ちても、中の作業は続く。
+
+```
+アプリ（app-core の Client） ⇄ Unix ソケット（<データの置き場所>/terminals/） ⇄ 端末ホスト（Terminals ＋ adapter-pty）
+```
+
+- 実行ファイルはアプリと同じもの（引数で分かれる）。写してから launchd に起動してもらう。使われなくなったら自分で終わる。
+- 前の版のホストが動いたまま、新しい版のアプリが開かれることがある。通信の形が違うときは、勝手に止めず、利用者に選んでもらう。
+- 気をつけることは `crates/adapter-terminal-host/AGENTS.md`。
 
 ### 画面（ui/src）
 
@@ -233,12 +246,13 @@ task-delete-confirm = { $title } を削除しますか？
 2. `task`・`terminal`・タブと分割
    - 済み: フォルダを足す → タスクを作る → そのフォルダでターミナルが 1 つ開く
    - 済み: プロジェクトとタスクの削除、タスクの名前の変更（消したタスクのターミナルを止める。最初の出来事と `routes.rs`）
+   - 済み: 端末ホスト（アプリを終えても、更新しても、シェルが動き続ける）
    - 次: タブと分割（⌘W は「タブを閉じる」にする。それまで ⌘W は置かない）
 3. `agent` と `adapter-claude`
 4. `plugin` と複数アカウントのプラグイン（`[[launch]]`）。**core を 1 行も直さずに作れたら合格**
 5. worktree のプラグイン（`[workspace]`）と Diff のプラグイン（タブのページ）
 6. Codex のプラグイン（`[[agents]]`）。3 で Claude に寄った設計になっていないかが、ここで分かる
-7. CLI と自動更新
+7. CLI と自動更新（正式な署名で、更新の後もホストがフォルダを読めるかを確かめる。`.app` は一度に入れ替える）
 
 ## 8. 確かめていないこと
 
