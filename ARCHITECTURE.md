@@ -174,7 +174,7 @@ task-delete-confirm = { $title } を削除しますか？
 | エージェントを足す | `plugins/<id>/` だけ |
 | 差し込み口を足す | 責務の port ＋ 契約テスト → `protocol` → `app-core/src/slots/<口>.rs` → `plugin` の宣言の型 |
 | コマンドを足す | その責務の crate ＋ 文言の表 |
-| 言語を足す | `messages/<言語>.ftl` だけ |
+| 言語を足す | `messages/<言語>.ftl` ＋ `app-core` の表の一覧 ＋ `apps/desktop/Info.plist`（macOS が足すメニューの言語） |
 | 製品名を変える | `brand.toml` だけ |
 
 ## 6. CI で落とすもの
@@ -222,5 +222,4 @@ task-delete-confirm = { $title } を削除しますか？
 
 - iframe が増えたときのメモリ（目標は全体で 150MB 以下）と、iframe の中のキー入力を本体に渡す方法 → 5 で測る
 - リリースビルドでの iframe の隔離（確かめたのは dev ビルド、Tauri 2.13.1）→ 5 で確かめる
-- まとめる前（.app にしていない）のアプリでは、macOS が足すメニュー（Emoji & Symbols など）が英語になり、メニューバーのアプリ名も実行ファイル名になる。推測: .app にして対応する言語を Info.plist に書けば直る → 7 で確かめる
 - fluent-rs と @fluent/bundle は、最後の版が 2025 年。使う機能は形式の基本だけに留め、`message` の外に型を出さない（乗り換えられるように）

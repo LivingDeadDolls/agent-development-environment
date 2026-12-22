@@ -12,6 +12,12 @@ description = "アプリを起動する"
 depends = ["build:ui"]
 run = "cargo run -p desktop"
 
+[tasks.build]
+description = "配布用の .app を作る（target/release/bundle/macos/）"
+depends = ["build:ui"]
+dir = "apps/desktop"
+run = "../../ui/node_modules/.bin/tauri build"
+
 [tasks.check]
 description = "すべての検証（CI と同じもの）"
 depends = ["check:rust", "check:ui"]

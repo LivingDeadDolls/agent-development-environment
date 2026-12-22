@@ -19,11 +19,14 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": [
+      "app"
+    ],
     "icon": [
       "icons/icon.png"
     ]
   },
   "productName": "Karimei",
-  "identifier": "local.karimei.app"
+  "identifier": "local.karimei.desktop"
 }
