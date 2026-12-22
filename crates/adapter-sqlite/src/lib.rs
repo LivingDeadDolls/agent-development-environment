@@ -1,6 +1,10 @@
 //! 一覧を SQLite に保存する。
 
-use std::{path::Path, sync::Mutex};
+use std::{
+    fs::{File, TryLockError},
+    path::Path,
+    sync::Mutex,
+};
 
 use kernel::TaskId;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
@@ -19,6 +23,8 @@ const STEPS: &[&str] = &["
 
 pub struct SqliteTaskRepository {
     connection: Mutex<Connection>,
+    /// 持っている間、ほかのアプリには開かせない。2 つで開くと、片方が知らないタスクを、作業ごと消せてしまう
+    _turn: File,
 }
 
 fn failed(e: impl std::fmt::Display) -> StoreError {
@@ -26,15 +32,20 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
 }
 
 impl SqliteTaskRepository {
-    /// DB を開き、無ければ作る。
+    /// DB を開き、無ければ作る。ほかのアプリが開いていたら `InUse`。
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(failed)?;
         }
+        let turn = File::create(path.with_extension("lock")).map_err(failed)?;
+        turn.try_lock().map_err(|e| match e {
+            TryLockError::WouldBlock => StoreError::InUse,
+            TryLockError::Error(e) => failed(e),
+        })?;
         let mut connection = Connection::open(path).map_err(failed)?;
         connection.pragma_update(None, "foreign_keys", true).map_err(failed)?;
         migrate(&mut connection)?;
-        Ok(Self { connection: Mutex::new(connection) })
+        Ok(Self { connection: Mutex::new(connection), _turn: turn })
     }
 
     /// 版を確かめてから、1 つのトランザクションで読み書きする。開いた後に、新しい版のアプリが表を変えていることがある。
@@ -159,6 +170,16 @@ mod tests {
         );
         // 消した番号は使い回さない
         assert_ne!(db.add_project("/w/web").unwrap(), web);
+    }
+
+    #[test]
+    fn only_one_app_uses_the_same_data_at_a_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let first = SqliteTaskRepository::open(&path).unwrap();
+        assert_eq!(SqliteTaskRepository::open(&path).err(), Some(StoreError::InUse));
+        drop(first);
+        assert!(SqliteTaskRepository::open(&path).is_ok());
     }
 
     #[test]

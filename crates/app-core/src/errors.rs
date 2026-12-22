@@ -18,6 +18,7 @@ pub fn task_error(e: TaskError) -> Message {
 
 pub fn store_error(e: StoreError) -> Message {
     match e {
+        StoreError::InUse => phrases::error_store_in_use(),
         StoreError::Newer => phrases::error_store_newer(),
         StoreError::Failed(detail) => {
             log::error!("store failed: {detail}");

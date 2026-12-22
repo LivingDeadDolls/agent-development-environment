@@ -93,9 +93,9 @@ impl Session {
         self.screens.iter().any(|s| s.id == id)
     }
 
-    /// 端末への問い合わせに答える役の画面か。
+    /// 端末への問い合わせに答える役の画面か。描くのが遅れて出力を受け取っていない画面は、答えられない。
     pub fn answers(&self, id: ListenerId) -> bool {
-        self.screens.first().is_some_and(|s| s.id == id)
+        self.screens.iter().find(|s| !s.behind).is_some_and(|s| s.id == id)
     }
 
     pub fn resize(&mut self, size: Size) {
@@ -228,5 +228,18 @@ mod tests {
         session.exit();
         let seen = seen.lock().unwrap();
         assert!(matches!(&seen[seen.len() - 2..], [("redraw", _, last), ("exit", ..)] if last == b"end"));
+    }
+
+    #[test]
+    fn a_screen_that_fell_behind_does_not_have_to_answer() {
+        let mut session = Session::default();
+        session.attach(1, Box::new(|_| {}));
+        session.attach(2, Box::new(|_| {}));
+        assert!(session.answers(1) && !session.answers(2));
+        let chunk = vec![b'x'; AHEAD + 1];
+        session.output(&chunk);
+        session.drawn(2, chunk.len());
+        session.output(b"question");
+        assert!(session.answers(2) && !session.answers(1));
     }
 }

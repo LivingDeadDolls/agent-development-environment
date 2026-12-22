@@ -170,12 +170,14 @@ impl Drop for Shell {
         if self.ended.load(Ordering::SeqCst) {
             return;
         }
-        // 前面のコマンドは、シェルとは別のまとまり（プロセスグループ）で動いている
+        // 前面のコマンド。シェルとは別のまとまり（プロセスグループ）で動いていて、その番号は先頭のプロセスの番号
         let front = self.master.process_group_leader();
         let _ = self.killer.kill();
+        // SAFETY: 合図を送るだけ
+        front.map(|group| unsafe { libc::killpg(group, libc::SIGHUP) });
+        // 後で止めるのは、先頭のプロセスだけ。同じまとまりには、残すつもりで動かしたもの（nohup の子）もいる
         // SAFETY: 合図を送るだけ。待つのは短い間なので、番号が使い回されることはない
-        let signal = move |signal| front.is_some_and(|group| unsafe { libc::killpg(group, signal) } == 0);
-        signal(libc::SIGHUP);
+        let signal = move |signal| front.is_some_and(|pid| unsafe { libc::kill(pid, signal) } == 0);
         let (ended, pid) = (self.ended.clone(), self.pid);
         let waiting = thread::spawn(move || {
             let start = Instant::now();
@@ -339,5 +341,22 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(5), "残っている");
             thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn what_was_left_running_with_nohup_survives() {
+        let shells = LoginShell::default();
+        let seen = Seen::default();
+        // 前面のスクリプトの子なので、同じプロセスグループにいる
+        let script = r#"set -m; sh -c 'nohup sleep 20 </dev/null >/dev/null 2>&1 & sleep 0.5; echo "[$!]"; wait'"#;
+        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
+        seen.wait_for("]");
+        let text = seen.text();
+        let left: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
+        drop(shell);
+        shells.settle();
+        thread::sleep(Duration::from_millis(100));
+        // SAFETY: このテストが動かしたものに、残っているかを聞いて、止める
+        assert_eq!(unsafe { libc::kill(left, libc::SIGKILL) }, 0, "止まっている");
     }
 }

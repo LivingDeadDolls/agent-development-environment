@@ -153,6 +153,10 @@ pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
 }
 
+pub fn error_store_in_use() -> Message {
+    Message { key: "error-store-in-use".into(), args: [].into() }
+}
+
 pub fn error_store_newer() -> Message {
     Message { key: "error-store-newer".into(), args: [].into() }
 }

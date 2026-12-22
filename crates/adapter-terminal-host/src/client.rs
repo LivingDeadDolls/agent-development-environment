@@ -192,20 +192,28 @@ impl Client {
 
     /// 動いているホストを見つける。いなければ None。返事が無いのは、いないのとは違うので、失敗にする。
     pub fn find(&self) -> io::Result<Option<Found>> {
-        let greeting =
-            wire::through_short_path(&self.folder, |path| UnixStream::connect(path)).and_then(|mut stream| {
-                stream.set_read_timeout(Some(PATIENCE))?;
-                let hello = Hello::receive(&mut stream)?;
-                let socket = std::fs::metadata(self.folder.join("socket"))?;
-                Ok((stream, (socket.ino(), socket.ctime(), socket.ctime_nsec()), hello))
-            });
-        match greeting {
-            Ok((stream, identity, Hello { protocol, running })) => {
-                Ok(Some(Found { stream, identity, protocol, running: running as usize }))
+        loop {
+            match self.greet() {
+                Ok(Some(found)) => return Ok(Some(found)),
+                // 挨拶の間に、次のホストに入れ替わった
+                Ok(None) => {}
+                Err(e) if absent(&e) => return Ok(None),
+                Err(e) => return Err(e),
             }
-            Err(e) if absent(&e) => Ok(None),
-            Err(e) => Err(e),
         }
+    }
+
+    fn greet(&self) -> io::Result<Option<Found>> {
+        let identity = || {
+            let socket = std::fs::metadata(self.folder.join("socket"))?;
+            io::Result::Ok((socket.ino(), socket.ctime(), socket.ctime_nsec()))
+        };
+        let before = identity()?;
+        let mut stream = wire::through_short_path(&self.folder, |path| UnixStream::connect(path))?;
+        limit(&stream, Some(PATIENCE))?;
+        let Hello { protocol, running } = Hello::receive(&mut stream)?;
+        let found = Found { stream, identity: before, protocol, running: running as usize };
+        Ok((identity()? == before).then_some(found))
     }
 
     /// 使えるか。違う版のホストが動いていたら、失敗にする。いないのは、失敗ではない。
@@ -292,9 +300,16 @@ impl Client {
 
 /// ホストがいないか、終わるところ。
 fn absent(e: &io::Error) -> bool {
-    use io::ErrorKind::{BrokenPipe, ConnectionRefused, ConnectionReset, InvalidInput, NotFound, UnexpectedEof};
-    // InvalidInput: macOS は、相手がもう切った接続に時間の制限を付けると、こう返す
-    matches!(e.kind(), BrokenPipe | ConnectionRefused | ConnectionReset | InvalidInput | NotFound | UnexpectedEof)
+    use io::ErrorKind::{BrokenPipe, ConnectionRefused, ConnectionReset, NotFound, UnexpectedEof};
+    matches!(e.kind(), BrokenPipe | ConnectionRefused | ConnectionReset | NotFound | UnexpectedEof)
+}
+
+/// 読むのを待つ時間を決める。macOS は、相手がもう切っていると InvalidInput を返すので、切れたことが分かる形にする。
+fn limit(stream: &UnixStream, time: Option<Duration>) -> io::Result<()> {
+    stream.set_read_timeout(time).map_err(|e| match e.kind() {
+        io::ErrorKind::InvalidInput => io::ErrorKind::ConnectionReset.into(),
+        _ => e,
+    })
 }
 
 impl Found {
@@ -319,7 +334,7 @@ impl Link {
     fn new(mut stream: UnixStream) -> io::Result<Arc<Self>> {
         io::Write::write_all(&mut stream, &[wire::TALK])?;
         let (left_running, _) = wire::read(&mut stream)?;
-        stream.set_read_timeout(None)?;
+        limit(&stream, None)?;
         let out = wire::outbox(stream.try_clone()?);
         let screens: Arc<Screens> = Arc::new(Mutex::new(Some(HashMap::new())));
         let receiving = screens.clone();

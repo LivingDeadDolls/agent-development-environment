@@ -26,6 +26,8 @@ pub trait ProjectImages: Send + Sync {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StoreError {
+    /// ほかのアプリが使っている
+    InUse,
     /// 新しい版のアプリが書いたデータ。壊さないように、読み書きしない
     Newer,
     /// 保存先が返した、開発者向けの説明

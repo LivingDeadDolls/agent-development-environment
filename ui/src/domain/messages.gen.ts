@@ -38,6 +38,7 @@ export type MessageCall =
   | [key: 'error-close']
   | [key: 'error-task-title-blank']
   | [key: 'error-task-unknown']
+  | [key: 'error-store-in-use']
   | [key: 'error-store-newer']
   | [key: 'error-store-failed']
   | [key: 'error-folder-missing', args: { path: string | number }]
