@@ -8,6 +8,12 @@ export interface MessageLayer {
   source: string;
 }
 
+/** 人に見せる文（kernel の Message）。core のエラーもこの形で届く。 */
+export interface Message {
+  key: string;
+  args?: Record<string, string | number>;
+}
+
 /** 画面のコードが使う口。キーと差し込む値は ja.ftl から作った型で確かめる。 */
 export type Translate = (...call: MessageCall) => string;
 /** 外（core・プラグイン）から届いたキーを引く口。数は整数だけ（kernel の Arg と同じ）。 */

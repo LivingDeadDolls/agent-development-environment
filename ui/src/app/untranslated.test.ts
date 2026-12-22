@@ -8,6 +8,8 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false },
   appType: 'custom',
   logLevel: 'error',
+  // Node に任せると CommonJS 版が読まれ、名前付きの import が失敗する
+  ssr: { noExternal: [/^@xterm\//] },
 });
 after(() => vite.close());
 
@@ -25,9 +27,16 @@ function untranslated(html: string): string[] {
 test('画面の文字がすべて文言の表から来ている', async () => {
   const { render } = await vite.ssrLoadModule('svelte/server');
   const { default: App } = await vite.ssrLoadModule('/src/App.svelte');
-  const { head, body } = await render(App, { props: { t: mark } });
-  assert.match(body, /⟦home-empty⟧/);
-  assert.deepEqual(untranslated(head + body), []);
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const draw = async (state: object) => {
+    const { head, body } = await render(App, { props: { format: mark, workspace: Object.assign(new Workspace({}), state), terminals: {} } });
+    assert.deepEqual(untranslated(head + body), []);
+    return body;
+  };
+  // 名前は利用者のデータなので、文字ではなく数字にして見分ける
+  const board = { projects: [{ id: 1, name: '1', path: '/1' }], tasks: [{ id: 2, project: 1, title: '2' }] };
+  assert.match(await draw({}), /⟦sidebar-empty⟧.*⟦terminal-none⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦task-add⟧.*⟦error-task-unknown⟧/s);
 });
 
 test('印の無い文字と属性を見つける', () => {

@@ -1,12 +1,76 @@
 // messages/ja.ftl から `mise run gen` で作る。手で直さない
-use kernel::Message;
+use kernel::{Arg, Message};
 
 pub fn app_name() -> Message {
     Message { key: "app-name".into(), args: [].into() }
 }
 
-pub fn home_empty() -> Message {
-    Message { key: "home-empty".into(), args: [].into() }
+pub fn sidebar_label() -> Message {
+    Message { key: "sidebar-label".into(), args: [].into() }
+}
+
+pub fn sidebar_empty() -> Message {
+    Message { key: "sidebar-empty".into(), args: [].into() }
+}
+
+pub fn project_add() -> Message {
+    Message { key: "project-add".into(), args: [].into() }
+}
+
+pub fn task_add(arg_project: Arg) -> Message {
+    Message { key: "task-add".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn task_title() -> Message {
+    Message { key: "task-title".into(), args: [].into() }
+}
+
+pub fn terminal_input() -> Message {
+    Message { key: "terminal-input".into(), args: [].into() }
+}
+
+pub fn terminal_none() -> Message {
+    Message { key: "terminal-none".into(), args: [].into() }
+}
+
+pub fn terminal_exited() -> Message {
+    Message { key: "terminal-exited".into(), args: [].into() }
+}
+
+pub fn terminal_reopen() -> Message {
+    Message { key: "terminal-reopen".into(), args: [].into() }
+}
+
+pub fn error_unexpected() -> Message {
+    Message { key: "error-unexpected".into(), args: [].into() }
+}
+
+pub fn error_close() -> Message {
+    Message { key: "error-close".into(), args: [].into() }
+}
+
+pub fn error_task_title_blank() -> Message {
+    Message { key: "error-task-title-blank".into(), args: [].into() }
+}
+
+pub fn error_task_unknown() -> Message {
+    Message { key: "error-task-unknown".into(), args: [].into() }
+}
+
+pub fn error_store_newer() -> Message {
+    Message { key: "error-store-newer".into(), args: [].into() }
+}
+
+pub fn error_store_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-store-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_folder_missing(arg_path: Arg) -> Message {
+    Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_terminal_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-terminal-failed".into(), args: [("detail".into(), arg_detail)].into() }
 }
 
 pub fn menu_about() -> Message {

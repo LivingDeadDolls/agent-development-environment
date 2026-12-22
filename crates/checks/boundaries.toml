@@ -41,13 +41,29 @@ role = "kernel"
 role = "responsibility"
 uses = ["kernel"]
 
+[crates.task]
+role = "responsibility"
+uses = ["kernel"]
+
+[crates.terminal]
+role = "responsibility"
+uses = ["kernel"]
+
+[crates.adapter-sqlite]
+role = "adapter"
+uses = ["kernel", "task"]
+
+[crates.adapter-pty]
+role = "adapter"
+uses = ["terminal"]
+
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message"]
+uses = ["kernel", "message", "task", "terminal", "adapter-sqlite", "adapter-pty"]
 
 [crates.desktop]
 role = "app"
-uses = ["kernel", "message", "app-core"]
+uses = ["kernel", "message", "task", "terminal", "app-core"]
 
 [crates.checks]
 role = "tool"

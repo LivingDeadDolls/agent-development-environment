@@ -1,7 +1,35 @@
 :root {
   color-scheme: light dark;
+  --surface: light-dark(#fff, #1b1b1d);
+  --text: light-dark(#1d1d1f, #f0f0f2);
+  --muted: light-dark(#5f5f66, #a3a3ab);
+  --line: light-dark(#d9d9de, #38383d);
+  --selected: light-dark(#e4e8f2, #333846);
+  --danger: light-dark(#fbdcdc, #5a2424);
 }
 
 body {
   margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px system-ui;
+}
+
+button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button:hover {
+  background: var(--selected);
+}
+
+button:disabled {
+  opacity: 0.5;
 }

@@ -1,11 +1,12 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
-import { host } from './app/composition.ts';
-import { createFormat, type Translate } from './domain/translate.ts';
+import { host, terminals, workspace } from './app/composition.ts';
+import { createFormat } from './domain/translate.ts';
 import './app.css';
 
 const layers = await host.messageLayers();
-const t = createFormat(layers) as Translate;
 document.documentElement.lang = layers[0].locale;
+// 読み終える前に描くと、「プロジェクトはまだありません」が一瞬出る。失敗したら、理由を画面に出す
+await workspace.load();
 
-mount(App, { target: document.getElementById('app')!, props: { t } });
+mount(App, { target: document.getElementById('app')!, props: { format: createFormat(layers), workspace, terminals } });

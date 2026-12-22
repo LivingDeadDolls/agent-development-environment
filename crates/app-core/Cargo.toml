@@ -10,3 +10,7 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 message.workspace = true
+task.workspace = true
+terminal.workspace = true
+adapter-sqlite.workspace = true
+adapter-pty.workspace = true

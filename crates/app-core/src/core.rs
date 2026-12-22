@@ -1,0 +1,52 @@
+use std::path::Path;
+
+use adapter_pty::LoginShell;
+use adapter_sqlite::SqliteTaskRepository;
+use kernel::{Message, TaskId};
+use task::{Board, ProjectId, Tasks};
+use terminal::{Listener, ListenerId, Size, Terminals};
+
+use crate::errors::{pty_error, store_error, task_error};
+
+/// アプリにできることの全部。失敗は、人に見せる文にして返す。
+pub struct Core {
+    tasks: Tasks,
+    terminals: Terminals,
+}
+
+impl Core {
+    /// `data` は、アプリのデータを置くフォルダ。
+    pub fn open(data: &Path) -> Result<Self, Message> {
+        let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error)?;
+        Ok(Self { tasks: Tasks::new(Box::new(repository)), terminals: Terminals::new(Box::new(LoginShell)) })
+    }
+
+    pub fn board(&self) -> Result<Board, Message> {
+        self.tasks.board().map_err(task_error)
+    }
+
+    pub fn add_project(&self, path: &str) -> Result<ProjectId, Message> {
+        self.tasks.add_project(path).map_err(task_error)
+    }
+
+    pub fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, Message> {
+        self.tasks.add_task(project, title).map_err(task_error)
+    }
+
+    pub fn open_terminal(&self, task: TaskId, size: Size, listener: Listener) -> Result<ListenerId, Message> {
+        let folder = self.tasks.folder(task).map_err(task_error)?;
+        self.terminals.open(task, Path::new(&folder), size, listener).map_err(pty_error)
+    }
+
+    pub fn detach_terminal(&self, task: TaskId, listener: ListenerId) {
+        self.terminals.detach(task, listener);
+    }
+
+    pub fn write_terminal(&self, task: TaskId, data: &str) {
+        self.terminals.write(task, data.as_bytes());
+    }
+
+    pub fn resize_terminal(&self, task: TaskId, size: Size) {
+        self.terminals.resize(task, size);
+    }
+}

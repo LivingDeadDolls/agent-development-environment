@@ -1,0 +1,39 @@
+use std::path::Path;
+
+use serde::Deserialize;
+
+/// 端末の大きさ（文字の数）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Size {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+pub type OnOutput = Box<dyn Fn(&[u8]) + Send>;
+pub type OnExit = Box<dyn FnOnce() + Send>;
+
+/// 利用者のシェルを PTY で起動する口。
+pub trait Pty: Send + Sync {
+    /// `on_output` と `on_exit` は別のスレッドから呼ばれる。`on_exit` は最後の出力の後に 1 回だけ。
+    fn spawn(
+        &self,
+        folder: &Path,
+        size: Size,
+        on_output: OnOutput,
+        on_exit: OnExit,
+    ) -> Result<Box<dyn PtyProcess>, PtyError>;
+}
+
+/// 動いているシェル。どちらも待たずに戻る。終わった後に呼んだときは何もしない。
+pub trait PtyProcess: Send {
+    fn write(&self, data: &[u8]);
+    fn resize(&self, size: Size);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PtyError {
+    /// 作業フォルダが無い
+    FolderMissing(String),
+    /// OS が返した、開発者向けの説明
+    Failed(String),
+}
