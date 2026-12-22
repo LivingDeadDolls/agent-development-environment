@@ -6,7 +6,7 @@ mod menu;
 use app_core::Core;
 use commands::App;
 use message::Messages;
-use tauri::Manager;
+use tauri::{Manager, webview::PageLoadEvent};
 
 fn main() {
     let (messages, _) = Messages::new(&app_core::message_layers());
@@ -16,6 +16,15 @@ fn main() {
         .setup(|app| {
             app.manage(App(Core::open(&app.path().app_data_dir()?)));
             Ok(())
+        })
+        // 画面が読み込み直される（右クリックの「再読み込み」、表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
+        .on_page_load(|webview, page| {
+            if page.event() == PageLoadEvent::Started
+                && let Some(app) = webview.try_state::<App>()
+                && let Ok(core) = &app.0
+            {
+                core.detach_all_terminals();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::message_layers,

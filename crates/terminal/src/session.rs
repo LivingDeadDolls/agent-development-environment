@@ -1,11 +1,17 @@
 //! 1 つのシェルと、それに付いている画面。
 
-use crate::{PtyProcess, history::History};
+use crate::{
+    PtyProcess,
+    history::{History, TAIL},
+};
 
 /// 描き終えていない出力がこれを超えた画面には、送るのをやめる。
 const AHEAD: usize = 2 * 1024 * 1024;
 /// 残りがこれを下回ったら、直前までの出力から描き直してもらう。
+/// 画面が描き終えを知らせる間隔（ui/src/adapters/tauri/terminal.ts の REPORT）より大きくする。
 const CAUGHT_UP: usize = 512 * 1024;
+// 描き直した直後に、また遅れたとみなさないように
+const _: () = assert!(CAUGHT_UP + TAIL < AHEAD);
 
 /// 画面に届くもの。
 #[derive(Debug, PartialEq, Eq)]
@@ -91,6 +97,11 @@ impl Session {
         if self.screens.is_empty() {
             self.history.unsee(screen.sent.saturating_sub(drawn).min(screen.fresh));
         }
+    }
+
+    /// 画面を全部外す。描き終えた量は分からないので、渡した分は描いたとみなす。
+    pub fn detach_all(&mut self) {
+        self.screens.clear();
     }
 
     pub fn output(&mut self, data: &[u8]) {
@@ -183,16 +194,13 @@ mod tests {
         session.drawn(1, chunk.len());
         session.output(b"next");
         let skipped = b"skippedend".to_vec();
-        assert_eq!(
-            seen.lock().unwrap()[2..],
-            [("redraw", crate::history::TAIL - skipped.len(), skipped), ("data", 4, vec![])]
-        );
+        assert_eq!(seen.lock().unwrap()[2..], [("redraw", TAIL - skipped.len(), skipped), ("data", 4, vec![])]);
         // 遅れたまま終わっても、最後の出力は届く
         session.output(&chunk);
         session.output(b"end");
         session.exit();
         let seen = seen.lock().unwrap();
-        let last = ("redraw", crate::history::TAIL - 3, b"end".to_vec());
+        let last = ("redraw", TAIL - 3, b"end".to_vec());
         assert_eq!(seen[seen.len() - 2..], [last, ("exit", 0, vec![])]);
     }
 }

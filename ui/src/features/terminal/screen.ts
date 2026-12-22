@@ -27,7 +27,9 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const { backgroundColor: background, color } = getComputedStyle(host);
-    return { background, foreground: color, cursor: color };
+    // 選んだ範囲とカーソルの下の文字の既定の色は、暗い背景用。明るい背景では見えない
+    const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
+    return { background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
   };
   // shortcut: 値は決め打ち。設定（config）を作るときに外から渡す
   const term = new Terminal({
@@ -97,6 +99,8 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
       term.write(seen, () => (replaying = false));
       term.write(unseen, () => {
         redraws--;
+        // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
+        if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'));
         if (!redraws) held.splice(0).forEach((send) => send());
         drawn();
       });

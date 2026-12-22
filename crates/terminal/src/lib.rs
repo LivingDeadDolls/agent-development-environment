@@ -96,6 +96,12 @@ impl Terminals {
         self.with(task, |s| s.detach(id, drawn));
     }
 
+    /// 付いている画面を全部外す（画面の側が、外すと言わずに消えたとき）。
+    pub fn detach_all(&self) {
+        let slots: Vec<_> = lock(&self.slots).values().cloned().collect();
+        slots.iter().for_each(|slot| lock(&slot.session).detach_all());
+    }
+
     /// 画面が、付いてから合計 `bytes` バイトまで描き終えた。知らせないと、遅れているとみなして送るのをやめる。
     pub fn drawn(&self, task: TaskId, id: ListenerId, bytes: usize) {
         self.with(task, |s| s.drawn(id, bytes));
@@ -193,6 +199,19 @@ mod tests {
         emit("c");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>a|b", "c"]);
         assert_eq!(started.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn screens_that_vanished_without_a_word_are_dropped() {
+        let (t, started) = terminals();
+        let (gone, seen) = screen();
+        t.open(TASK, Path::new("/w"), SIZE, gone).unwrap();
+        t.detach_all();
+        (started.lock().unwrap()[0].out)(b"later");
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
+        let (next, seen) = screen();
+        t.open(TASK, Path::new("/w"), SIZE, next).unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|later"]);
     }
 
     #[test]

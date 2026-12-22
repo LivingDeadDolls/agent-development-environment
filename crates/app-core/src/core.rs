@@ -42,6 +42,10 @@ impl Core {
         self.terminals.detach(task, listener, drawn);
     }
 
+    pub fn detach_all_terminals(&self) {
+        self.terminals.detach_all();
+    }
+
     pub fn terminal_drawn(&self, task: TaskId, listener: ListenerId, bytes: usize) {
         self.terminals.drawn(task, listener, bytes);
     }
