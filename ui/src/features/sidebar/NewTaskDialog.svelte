@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { getFormat, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Message } from '../../domain/translate.ts';
@@ -10,9 +11,15 @@
   const workspace = getWorkspace();
 
   let dialog: HTMLDialogElement;
+  let input: HTMLInputElement;
   let title = $state('');
   let error = $state.raw<Message | null>(null);
   let busy = $state(false);
+
+  onMount(() => {
+    dialog.showModal();
+    input.focus();
+  });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -37,7 +44,6 @@
 -->
 <dialog
   bind:this={dialog}
-  {@attach (dialog) => dialog.showModal()}
   onclose={onClose}
   oncancel={(event) => busy && event.preventDefault()}
   onpointerdown={(event) => event.target === dialog && !busy && dialog.close()}
@@ -48,8 +54,7 @@
     <h2 id="new-task">{t('task-new', { project: project.name })}</h2>
     <div class="field">
       <label for="new-task-title">{t('task-title')}</label>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input id="new-task-title" bind:value={title} placeholder={t('task-title-example')} autocomplete="off" required autofocus />
+      <input bind:this={input} id="new-task-title" bind:value={title} placeholder={t('task-title-example')} autocomplete="off" required />
     </div>
     {#if error}<p role="alert">{format(error.key, error.args)}</p>{/if}
     <div class="actions">

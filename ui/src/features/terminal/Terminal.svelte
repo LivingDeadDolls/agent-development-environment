@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { getTerminals, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
-  import type { Message } from '../../domain/translate.ts';
+  import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import { createScreen } from './screen.ts';
   import Stopped from './Stopped.svelte';
@@ -46,7 +46,7 @@
         if (!closed) screen.data(bytes, drawn);
       },
       exit() {
-        if (!closed) stopped = { key: 'terminal-exited' };
+        if (!closed) stopped = message('terminal-exited');
       },
     };
     terminals.open(task, screen.size(), sink).then(

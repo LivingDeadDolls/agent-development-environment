@@ -1,14 +1,15 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
   import Icon from './components/Icon.svelte';
   import type { Translate } from './domain/translate.ts';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import Terminal from './features/terminal/Terminal.svelte';
 
-  let { app }: { app: AppContext } = $props();
-  // svelte-ignore state_referenced_locally
+  let props: { app: AppContext } = $props();
+  // 起動のときに 1 回だけ渡され、変わらない
+  const app = untrack(() => props.app);
   provideApp(app);
-  // svelte-ignore state_referenced_locally
   const { format, workspace } = app;
   const t = format as Translate;
 </script>
