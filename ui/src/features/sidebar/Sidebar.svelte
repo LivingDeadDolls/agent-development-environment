@@ -31,7 +31,7 @@
         <span class="more">
           <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => (dialog = { kind: 'remove-project', project }) }]} />
         </span>
-        <IconButton icon="plus" label={t('task-new', { project: project.name })} onclick={() => (dialog = { kind: 'new-task', project })} />
+        <IconButton icon="compose" label={t('task-new', { project: project.name })} onclick={() => (dialog = { kind: 'new-task', project })} />
       </div>
       <ul>
         {#each workspace.board.tasks.filter((task) => task.project === project.id) as task (task.id)}
