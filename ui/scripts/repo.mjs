@@ -15,11 +15,14 @@ export function files(pattern) {
     .map((path) => ({ path, text: read(path) }));
 }
 
-/** 製品のコードに書かれた文字列の全部。開発者だけが読む検査のコード（crates/checks・ui/scripts）は除く。 */
-export function productStrings() {
-  const rust = JSON.parse(run('cargo', ['run', '-q', '-p', 'checks', '--bin', 'rust-strings']));
-  const ui = files(/^(ui\/src|plugins)\/.*(?<!\.gen)\.(svelte|html|ts|js|mjs)$|^ui\/index\.html$/);
-  return [...rust.filter((s) => !s.path.startsWith('crates/checks/')), ...ui.flatMap(({ path, text }) => stringsOf(path, text))];
+/** 画面とプラグインのコードに書かれた文字列。 */
+export const uiStrings = () =>
+  files(/^(ui\/src|plugins)\/.*(?<!\.gen)\.(svelte|html|ts|js|mjs)$|^ui\/index\.html$/).flatMap(({ path, text }) => stringsOf(path, text));
+
+/** Rust のコードの { strings, phrases }。開発者だけが読む検査のコード（crates/checks）の文字列は除く。 */
+export function readRust() {
+  const { strings, phrases } = JSON.parse(run('cargo', ['run', '-q', '-p', 'checks', '--bin', 'read-rust']));
+  return { strings: strings.filter((s) => !s.path.startsWith('crates/checks/')), phrases };
 }
 
 /** 違反を出して、あれば失敗で終わる。 */

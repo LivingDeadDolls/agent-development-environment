@@ -1,6 +1,6 @@
 # checks
 
-責務: crate の依存とファイル単位の規則の検査、`brand.toml` からの生成、Rust の文字列の抽出（`rust-strings`）。
+責務: crate の依存とファイル単位の規則の検査、`brand.toml` からの生成、Rust の文字列と文言の抽出（`read-rust`）。
 
 文字列の中身と文言の表の規則は `ui/scripts/` にある（Rust と画面を同じ規則で見るため）。
 

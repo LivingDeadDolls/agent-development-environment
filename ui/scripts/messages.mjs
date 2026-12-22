@@ -1,5 +1,9 @@
 import { FluentParser, Visitor } from '@fluent/syntax';
 
+// 1 語だけのキーは、ほかの用途の文字列（アイコンの名前など）と見分けられない
+const KEY = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
+const ARG = /^[a-z][a-z0-9]*$/;
+
 /**
  * .ftl を読む。戻り値は { path, messages, terms, references, problems }。
  * messages はキー → 差し込む値の名前、terms は term の名前（`-` を除く）、references は文が使っている term。
@@ -15,10 +19,14 @@ export function readFtl(path, source) {
     // Rust の Fluent は、同じ名前の文と term を区別しない（後のものが前のものを消す）
     if (table.messages.has(name) || table.terms.has(name)) report(`${name} が 2 回ある（term の -${name} も同じ名前とみなす）。片方の名前を変える`);
     if (entry.attributes.length) report(`${name} に属性がある。上書きすると消えるので、別のキーに分ける`);
+    if (entry.type === 'Message' && !KEY.test(name)) report(`${name} は「場所-内容」の形（英小文字と数字を - でつなぐ）でない。名前を変える`);
+    const odd = [...found.args].filter((a) => !ARG.test(a));
+    if (odd.length) report(`${name} の差し込む値 ${odd.join('・')} は英小文字と数字だけでない。名前を変える`);
     if (found.functions.size) report(`${name} が関数 ${[...found.functions].join('・')} を使っている。Rust 側に無いので、値はコードで作って渡す`);
     if (found.messages.size) report(`${name} がほかの文 ${[...found.messages].join('・')} を参照している。使い回す言葉は term（-名前）にする`);
     if (entry.type === 'Term') {
       if (found.terms.size) report(`-${name} がほかの term を参照している。文の側で並べて使う`);
+      if (found.args.size) report(`-${name} が値 ${[...found.args].join('・')} を使っている。term には渡らないので、文の側に書く`);
       table.terms.add(name);
     } else {
       table.messages.set(name, found.args);
@@ -52,9 +60,9 @@ function scan(entry) {
 
 /**
  * 言語ごとの表を突き合わせる。先頭が元にする言語（日本語）。
- * brand は全部の表に足す表、strings はコードの文字列（stringsOf と rust-strings の形）。
+ * brand は全部の表に足す表。strings は画面のコードの文字列、phrases は Rust が使っている関数の名前。
  */
-export function compare([base, ...others], brand, strings) {
+export function compare([base, ...others], brand, { strings, phrases }) {
   const problems = [];
   for (const { path, messages, terms, references } of [base, ...others]) {
     for (const name of brand.terms) {
@@ -74,21 +82,34 @@ export function compare([base, ...others], brand, strings) {
     }
     for (const key of messages.keys()) if (!base.messages.has(key)) problems.push(`${path}: ${key} は ${base.path} に無い。消す`);
   }
-  // 画面の t() に無いキーを渡すと型の検査で落ちるので、ここでは Rust だけを見る
-  for (const { path, line, text, messageKey } of strings) {
-    if (messageKey && !base.messages.has(text)) problems.push(`${path}:${line}: ${text} が ${base.path} に無い。足す`);
-  }
-  // キーは変数や式で渡すこともあるので、コードのどこかに同じ文字列があれば使っているとみなす
+  // 無いキーと足りない値は、画面は型、Rust はコンパイルで落ちる。ここでは使っていないキーだけを見る。
+  // 画面のキーは変数や式で渡すこともあるので、どこかに同じ文字列があれば使っているとみなす
   const written = new Set(strings.map((s) => s.text));
-  for (const key of base.messages.keys()) if (!written.has(key)) problems.push(`${base.path}: ${key} はどこでも使っていない。消す`);
+  const called = new Set(phrases);
+  for (const key of base.messages.keys()) if (!written.has(key) && !called.has(phraseName(key))) problems.push(`${base.path}: ${key} はどこでも使っていない。消す`);
   return problems;
 }
 
-/** 画面のコードが使う型。 */
-export function keyTypes(messages) {
+const HEADER = '// messages/ja.ftl から `mise run gen` で作る。手で直さない';
+
+/** 画面の t() に渡せる引数の全部。 */
+export function tsCalls(messages) {
   const lines = [...messages].map(([key, args]) => {
-    const fields = [...args].sort().map((a) => `'${a}': string | number`);
-    return `  '${key}': ${fields.length ? `{ ${fields.join('; ')} }` : 'Record<never, never>'};`;
+    const fields = [...args].sort().map((a) => `${a}: string | number`);
+    return `  | [key: '${key}'${fields.length ? `, args: { ${fields.join('; ')} }` : ''}]`;
   });
-  return ['// messages/ja.ftl から `mise run gen` で作る。手で直さない', 'export interface MessageArgs {', ...lines, '}', ''].join('\n');
+  return `${[HEADER, 'export type MessageCall =', ...lines].join('\n')};\n`;
 }
+
+/** Rust が使う関数。1 つの文に 1 つ。 */
+export function rustPhrases(messages) {
+  const functions = [...messages].map(([key, args]) => {
+    const names = [...args].sort();
+    const values = names.map((a) => `("${a}".into(), ${a})`).join(', ');
+    return `pub fn ${phraseName(key)}(${names.map((a) => `${a}: Arg`).join(', ')}) -> Message {\n    Message { key: "${key}".into(), args: [${values}].into() }\n}\n`;
+  });
+  const imports = [...messages.values()].some((args) => args.size) ? '{Arg, Message}' : 'Message';
+  return [HEADER, `use kernel::${imports};\n`, ...functions].join('\n');
+}
+
+export const phraseName = (key) => key.replaceAll('-', '_');

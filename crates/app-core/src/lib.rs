@@ -1,5 +1,11 @@
 //! 組み立て役。責務の crate と adapter をつなぐ。ロジックは持たない。
 
+/// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
+/// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
+#[rustfmt::skip]
+#[path = "phrases.gen.rs"]
+pub mod phrases;
+
 use message::Layer;
 
 /// 引く順に並べた文言の表。

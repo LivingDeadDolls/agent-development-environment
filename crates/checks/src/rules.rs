@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     brand, literals,
-    repo::{File, is_test},
+    repo::{File, is_handwritten_product},
 };
 
 const MAX_LINES: usize = 400;
@@ -16,7 +16,7 @@ pub fn file_length(files: &[File]) -> Vec<String> {
     let is_code = |p: &str| [".rs", ".ts", ".svelte", ".mjs", ".js"].iter().any(|e| p.ends_with(e));
     files
         .iter()
-        .filter(|f| is_code(&f.path) && !is_test(&f.path) && !f.path.contains(".gen."))
+        .filter(|f| is_code(&f.path) && is_handwritten_product(&f.path))
         .map(|f| (&f.path, f.text.lines().count() - test_lines(f)))
         .filter(|(_, n)| *n > MAX_LINES)
         .map(|(path, n)| format!("{path}: テストを除いて {n} 行ある（上限 {MAX_LINES}）。責務ごとにファイルを分ける"))
@@ -83,7 +83,8 @@ mod tests {
     #[test]
     fn long_files_are_reported_except_tests_and_generated() {
         let long = "x\n".repeat(401);
-        let files = ["a.rs", "crates/a/tests/a.rs", "a.test.ts", "a.gen.ts", "a.md"].map(|p| file(p, &long));
+        let files =
+            ["a.rs", "crates/a/tests/a.rs", "a/src/tests.rs", "a.test.ts", "a.gen.ts", "a.md"].map(|p| file(p, &long));
         let out = file_length(&files);
         assert_eq!(out.len(), 1);
         assert!(out[0].starts_with("a.rs: テストを除いて 401 行"));

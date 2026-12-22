@@ -15,7 +15,7 @@ mise run build   # .app を作る（target/release/bundle/macos/）
 
 - core に機能を足す前に、プラグインで作れないかを先に考える。
 - 責務の crate は互いに依存しない。つなぐのは port か出来事で、組み立てるのは `app-core` だけ。
-- 人に見せる文章をコードに書かない。`messages/ja.ftl` に足し、Rust は `Message::new("キー")`、画面は `t('キー')`。
+- 人に見せる文章をコードに書かない。`messages/ja.ftl` に足して `mise run gen` し、Rust は `phrases::名前()`、画面は `t('キー')`。
 - 製品名を書いてよいのは `brand.toml` だけ。
 - エージェントの名前で分岐しない。
 - 検査を黙らせない。規則が合わないなら、ARCHITECTURE.md と検査を一緒に直す。

@@ -1,5 +1,6 @@
 //! macOS のメニューバー。Tauri の既定のメニューは英語の固定なので、文言の表から作る。
 
+use app_core::phrases;
 use kernel::Message;
 use message::Messages;
 use tauri::{
@@ -15,41 +16,41 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
         &[
             &Submenu::with_items(
                 app,
-                t(Message::new("app-name")),
+                t(phrases::app_name()),
                 true,
                 &[
-                    &Item::about(app, Some(&t(Message::new("menu-about"))), None)?,
+                    &Item::about(app, Some(&t(phrases::menu_about())), None)?,
                     &line()?,
-                    &Item::hide(app, Some(&t(Message::new("menu-hide"))))?,
-                    &Item::hide_others(app, Some(&t(Message::new("menu-hide-others"))))?,
-                    &Item::show_all(app, Some(&t(Message::new("menu-show-all"))))?,
+                    &Item::hide(app, Some(&t(phrases::menu_hide())))?,
+                    &Item::hide_others(app, Some(&t(phrases::menu_hide_others())))?,
+                    &Item::show_all(app, Some(&t(phrases::menu_show_all())))?,
                     &line()?,
-                    &Item::quit(app, Some(&t(Message::new("menu-quit"))))?,
+                    &Item::quit(app, Some(&t(phrases::menu_quit())))?,
                 ],
             )?,
             &Submenu::with_items(
                 app,
-                t(Message::new("menu-edit")),
+                t(phrases::menu_edit()),
                 true,
                 &[
-                    &Item::undo(app, Some(&t(Message::new("menu-undo"))))?,
-                    &Item::redo(app, Some(&t(Message::new("menu-redo"))))?,
+                    &Item::undo(app, Some(&t(phrases::menu_undo())))?,
+                    &Item::redo(app, Some(&t(phrases::menu_redo())))?,
                     &line()?,
-                    &Item::cut(app, Some(&t(Message::new("menu-cut"))))?,
-                    &Item::copy(app, Some(&t(Message::new("menu-copy"))))?,
-                    &Item::paste(app, Some(&t(Message::new("menu-paste"))))?,
-                    &Item::select_all(app, Some(&t(Message::new("menu-select-all"))))?,
+                    &Item::cut(app, Some(&t(phrases::menu_cut())))?,
+                    &Item::copy(app, Some(&t(phrases::menu_copy())))?,
+                    &Item::paste(app, Some(&t(phrases::menu_paste())))?,
+                    &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
                 ],
             )?,
             &Submenu::with_items(
                 app,
-                t(Message::new("menu-window")),
+                t(phrases::menu_window()),
                 true,
                 &[
-                    &Item::minimize(app, Some(&t(Message::new("menu-minimize"))))?,
-                    &Item::fullscreen(app, Some(&t(Message::new("menu-fullscreen"))))?,
+                    &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
+                    &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
                     &line()?,
-                    &Item::close_window(app, Some(&t(Message::new("menu-close-window"))))?,
+                    &Item::close_window(app, Some(&t(phrases::menu_close_window())))?,
                 ],
             )?,
         ],

@@ -5,32 +5,25 @@ use std::str::FromStr;
 use proc_macro2::{Delimiter, LexError, TokenStream, TokenTree};
 use syn::LitStr;
 
-/// 文字列リテラル 1 つ。
-#[derive(Debug, PartialEq, Eq)]
-pub struct Literal {
-    pub line: usize,
-    pub text: String,
-    /// `Message::new("…")` の引数か
-    pub message_key: bool,
-}
-
 #[derive(Debug, Default)]
 pub struct Source {
-    pub literals: Vec<Literal>,
+    /// 文字列リテラルと行番号
+    pub strings: Vec<(usize, String)>,
+    /// `phrases::名前` と書いて使っている文言
+    pub phrases: Vec<String>,
     /// `#[test]` と `#[cfg(test)]` の付いた項目の行数
     pub test_lines: usize,
 }
 
 pub fn read(source: &str) -> Result<Source, LexError> {
     let mut out = Source::default();
-    walk(TokenStream::from_str(source)?, false, &mut out);
+    walk(TokenStream::from_str(source)?, &mut out);
     Ok(out)
 }
 
-fn walk(tokens: TokenStream, mut message_key: bool, out: &mut Source) {
+fn walk(tokens: TokenStream, out: &mut Source) {
     let mut tokens = tokens.into_iter().peekable();
-    // `Message::new(` の直後の括弧を見分けるための、直前の 4 つの字句
-    let mut before = [const { String::new() }; 4];
+    let mut before = [const { String::new() }; 3];
     while let Some(token) = tokens.next() {
         if is(&token, '#') {
             tokens.next_if(|t| is(t, '!'));
@@ -39,23 +32,23 @@ fn walk(tokens: TokenStream, mut message_key: bool, out: &mut Source) {
                     let end = skip_item(&mut tokens).unwrap_or(attribute.span().end().line);
                     out.test_lines += end + 1 - token.span().start().line;
                 } else if !is_for_developers(&attribute.stream()) {
-                    walk(attribute.stream(), false, out);
+                    walk(attribute.stream(), out);
                 }
             }
             continue;
         }
         match &token {
-            TokenTree::Group(g) => walk(g.stream(), before == ["Message", ":", ":", "new"], out),
+            TokenTree::Group(g) => walk(g.stream(), out),
+            TokenTree::Ident(i) if before == ["phrases", ":", ":"] => out.phrases.push(i.to_string()),
             TokenTree::Literal(l) => {
                 if let Ok(lit) = syn::parse_str::<LitStr>(&l.to_string()) {
-                    out.literals.push(Literal { line: l.span().start().line, text: lit.value(), message_key });
+                    out.strings.push((l.span().start().line, lit.value()));
                 }
             }
             _ => {}
         }
-        message_key = false;
         before.rotate_left(1);
-        before[3] = token.to_string();
+        before[2] = token.to_string();
     }
 }
 
@@ -85,19 +78,20 @@ fn is_for_developers(attribute: &TokenStream) -> bool {
 mod tests {
     use super::*;
 
-    fn texts(source: &str) -> Vec<String> {
-        read(source).unwrap().literals.into_iter().map(|l| l.text).collect()
+    fn strings(source: &str) -> Vec<String> {
+        read(source).unwrap().strings.into_iter().map(|(_, text)| text).collect()
     }
 
     #[test]
-    fn finds_literals_in_code_macros_and_visible_attributes() {
+    fn finds_strings_in_code_macros_and_visible_attributes() {
         let source = r##"
             /// "doc"
             #[deprecated(note = "for developers")]
             #[error("attr")]
             fn a() { f("plain"); println!("macro {}", g(["nested"])); f(r#"raw"#); } // "comment"
         "##;
-        assert_eq!(texts(source), ["attr", "plain", "macro {}", "nested", "raw"]);
+        assert_eq!(strings(source), ["attr", "plain", "macro {}", "nested", "raw"]);
+        assert_eq!(read("\nconst A: &str = \"x\";").unwrap().strings, [(2, "x".into())]);
     }
 
     #[test]
@@ -110,7 +104,7 @@ mod tests {
             #[cfg(not(test))] const Z: &str = "product";
             #[cfg(feature = "test")] const W: &str = "feature";
         "#;
-        assert_eq!(texts(source), ["product", "test", "feature"]);
+        assert_eq!(strings(source), ["product", "test", "feature"]);
     }
 
     #[test]
@@ -119,15 +113,9 @@ mod tests {
     }
 
     #[test]
-    fn marks_message_keys_and_lines() {
-        let source = "fn a() {\n    t!(kernel::Message::new(\"key\"));\n    Other::new(\"text\");\n}";
-        let found = read(source).unwrap().literals;
-        assert_eq!(
-            found,
-            [
-                Literal { line: 2, text: "key".into(), message_key: true },
-                Literal { line: 3, text: "text".into(), message_key: false },
-            ]
-        );
+    fn finds_phrases_except_in_comments_and_tests() {
+        let source =
+            "fn a() { t!(app_core::phrases::menu_copy()); } // phrases::old()\n#[test] fn b() { phrases::c(); }";
+        assert_eq!(read(source).unwrap().phrases, ["menu_copy"]);
     }
 }

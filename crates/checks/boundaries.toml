@@ -43,7 +43,7 @@ uses = ["kernel"]
 
 [crates.app-core]
 role = "core"
-uses = ["message"]
+uses = ["kernel", "message"]
 
 [crates.desktop]
 role = "app"

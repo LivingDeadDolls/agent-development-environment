@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { importsOf } from './imports.mjs';
-import { compare, keyTypes, readFtl } from './messages.mjs';
+import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
 import { agentNames, japanese, visibleText } from './text.mjs';
 
@@ -10,39 +10,37 @@ const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
 const texts = (path, source) => stringsOf(path, source).map((s) => `${s.line}:${s.text}`);
 
 test('壊れた表を見つける', () => {
-  const lines = ['a = 1', 'b.c = 2', 'a = 3', '-a = 4', 'd = 5', '    .title = x', 'e = { a }', 'f = { NUMBER($n) }', '-g = { -a }'];
-  assert.deepEqual(places(readFtl('a.ftl', `${lines.join('\n')}\n`).problems), ['a.ftl:2:', 'a.ftl:3:', 'a.ftl:4:', 'a.ftl:5:', 'a.ftl:7:', 'a.ftl:8:', 'a.ftl:9:']);
+  const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }'];
+  const expected = ['2', '3', '4', '5', '7', '8', '9', '10', '11', '12'].map((n) => `a.ftl:${n}:`);
+  assert.deepEqual(places(readFtl('a.ftl', `${lines.join('\n')}\n`).problems), expected);
 });
 
-test('言語ごとの違い・無い参照・使い方との食い違いを見つける', () => {
-  const brand = readFtl('brand.ftl', '-app = X\n');
-  const ja = readFtl('ja.ftl', 'a = { $n }\nb = { -app }{ -none }\nc = x\n-word = y\n');
-  const en = readFtl('en.ftl', 'a = { $m }\nb = { -word }\n-word = z\nd = z\napp = w\n');
-  const strings = [
-    { path: 'x.ts', line: 1, text: 'a' },
-    { path: 'y.rs', line: 2, text: 'b', messageKey: true },
-    { path: 'y.rs', line: 3, text: 'missing', messageKey: true },
-  ];
-  const problems = compare([ja, en], brand, strings);
+test('言語ごとの違い・無い参照・使っていないキーを見つける', () => {
+  const brand = readFtl('brand.ftl', '-app-name = X\n');
+  const ja = readFtl('ja.ftl', 'a-a = { $n }\nb-b = { -app-name }{ -none }\nc-c = x\n-word = y\n');
+  const en = readFtl('en.ftl', 'a-a = { $m }\nb-b = { -word }\n-word = z\nd-d = z\napp-name = w\n');
+  const problems = compare([ja, en], brand, { strings: [{ text: 'a-a' }], phrases: ['b_b'] });
   const expected = [
-    'ja.ftl: b が参照している -none が無い',
+    'ja.ftl: b-b が参照している -none が無い',
     'ja.ftl: -word はどこでも使っていない',
-    'en.ftl: app は brand.ftl の term と同じ名前',
-    'en.ftl: a の差し込む値',
-    'en.ftl: c が無い',
-    'en.ftl: d は ja.ftl に無い',
-    'en.ftl: app は ja.ftl に無い',
-    'y.rs:3: missing が ja.ftl に無い',
-    'ja.ftl: c はどこでも使っていない',
+    'en.ftl: app-name は brand.ftl の term と同じ名前',
+    'en.ftl: a-a の差し込む値',
+    'en.ftl: c-c が無い',
+    'en.ftl: d-d は ja.ftl に無い',
+    'en.ftl: app-name は ja.ftl に無い',
+    'ja.ftl: c-c はどこでも使っていない',
   ];
   assert.equal(problems.length, expected.length, problems.join('\n'));
   problems.forEach((p, i) => assert.ok(p.startsWith(expected[i]), p));
 });
 
-test('差し込む値を型にする', () => {
-  const types = keyTypes(readFtl('a.ftl', 'a = x\nb = { $n ->\n   *[other] { $n } { $m }\n }\n').messages);
-  assert.match(types, /'a': Record<never, never>;/);
-  assert.match(types, /'b': \{ 'm': string \| number; 'n': string \| number \};/);
+test('文ごとに、画面の型と Rust の関数を作る', () => {
+  const { messages } = readFtl('a.ftl', 'a-a = x\nb-b = { $n ->\n   *[other] { $n } { $m }\n }\n');
+  assert.match(tsCalls(messages), /\| \[key: 'a-a'\]\n  \| \[key: 'b-b', args: \{ m: string \| number; n: string \| number \}\];/);
+  const rust = rustPhrases(messages);
+  assert.match(rust, /use kernel::\{Arg, Message\};/);
+  assert.match(rust, /pub fn a_a\(\) -> Message \{\n    Message \{ key: "a-a"\.into\(\), args: \[\]\.into\(\) \}/);
+  assert.match(rust, /pub fn b_b\(m: Arg, n: Arg\) -> Message \{\n.*args: \[\("m"\.into\(\), m\), \("n"\.into\(\), n\)\]/);
 });
 
 test('コードの文字列を、書く場所によらず取り出す', () => {
@@ -73,10 +71,13 @@ test('日本語とエージェントの名前を見つける', () => {
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {
   const source = '<p class="Card">\n  Hello {name}</p>\n{#if a}\n  <i title="Tip" data-x="ok">1</i>\n{/if}\n<style>p { color: red }</style>';
   assert.deepEqual(places(visibleText('a.svelte', source)), ['a.svelte:1:', 'a.svelte:4:']);
+  const shown = "<p title={a ? 'Tip' : t('b-b')}>{a === 'cmp' ? t('c-c') : `x${n}`}{f('arg') || 'Or' + n}</p>\n<i class={a ? 'on' : 'off'}>{@html 'Raw'}</i>";
+  const found = visibleText('a.svelte', shown).map((p) => p.match(/「(.*?)」/)[1]);
+  assert.deepEqual(found.sort(), ['Or', 'Raw', 'Tip', 'x']);
   assert.deepEqual(visibleText('a.html', '<!doctype html>\n<html><head><style>p { color: red }</style></head><body><script>f()</script></body></html>'), []);
 });
 
 test('.svelte の import を、型だけのものも取り出す', () => {
-  const source = "<script module>export { x } from './m.ts';</script>\n<script lang=\"ts\">\nimport type { A } from './a.ts';\nlet b: import('./b.ts').B;\n</script>\n{#await import('./c.ts')}{/await}";
-  assert.deepEqual(importsOf(source).trim().split('\n').sort(), ['import "./a.ts";', 'import "./b.ts";', 'import "./c.ts";', 'import "./m.ts";']);
+  const source = "<script module>export { x } from './m.ts';</script>\n<script lang=\"ts\">\nimport type { A } from './a.ts';\nlet b: import('./b.ts').B;\n</script>\n{#await import('./c.ts')}{/await}{#await import(`./d.ts`)}{/await}";
+  assert.deepEqual(importsOf(source).trim().split('\n').sort(), ['import "./a.ts";', 'import "./b.ts";', 'import "./c.ts";', 'import "./d.ts";', 'import "./m.ts";']);
 });

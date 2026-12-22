@@ -4,7 +4,7 @@
   import Home from './features/home/Home.svelte';
 
   let { t }: { t: Translate } = $props();
-  setTranslate((key, ...args) => t(key, ...args));
+  setTranslate((...call) => t(...call));
 </script>
 
 <Home />

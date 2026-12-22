@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "gen": "node scripts/gen-message-keys.mjs",
+    "gen": "node scripts/gen-messages.mjs",
     "test": "node --test 'src/**/*.test.ts' 'scripts/**/*.test.mjs'",
     "check:types": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:deps": "node scripts/check-deps.mjs",

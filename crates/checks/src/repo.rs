@@ -29,6 +29,11 @@ pub fn files() -> Vec<File> {
         .collect()
 }
 
-pub fn is_test(path: &str) -> bool {
-    path.contains("/tests/") || path.contains(".test.")
+/// テストと生成物を除く。Rust の単体テストを別のファイルに分けるときは `tests.rs` か `…_tests.rs` にする。
+pub fn is_handwritten_product(path: &str) -> bool {
+    let test = path.contains("/tests/")
+        || path.contains(".test.")
+        || path.ends_with("/tests.rs")
+        || path.ends_with("_tests.rs");
+    !test && !path.contains(".gen.")
 }

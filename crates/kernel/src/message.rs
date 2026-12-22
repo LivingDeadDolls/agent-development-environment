@@ -11,15 +11,10 @@ pub struct Message {
 }
 
 /// 差し込む値。文字列に入れてよいのは、タスク名やパスなど利用者のデータだけ。
+/// 数は整数だけ（小数は Rust と画面で、複数形の選び方と書式がそろわない）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Arg {
-    Number(f64),
+    Number(i64),
     Text(String),
-}
-
-impl Message {
-    pub fn new(key: &str) -> Self {
-        Self { key: key.into(), args: BTreeMap::new() }
-    }
 }

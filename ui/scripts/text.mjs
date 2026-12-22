@@ -8,7 +8,7 @@ const AGENT = /claude|codex|gemini/i;
 const KNOWS_AGENTS = /^(crates\/adapter-claude|plugins)\//;
 
 const prose = (path, line, text) =>
-  `${path}:${line}: 「${text.trim()}」が直に書かれている。messages/ja.ftl に足し、画面は t('キー')、Rust は Message::new("キー") で渡す`;
+  `${path}:${line}: 「${text.trim()}」が直に書かれている。messages/ja.ftl に足し、画面は t('キー')、Rust は phrases::名前() で呼ぶ`;
 
 /** コードの文字列に書かれた日本語。 */
 export const japanese = (strings) => strings.filter((s) => JAPANESE.test(s.text)).map((s) => prose(s.path, s.line, s.text));
@@ -19,16 +19,29 @@ export const agentNames = (strings) =>
     .filter((s) => AGENT.test(s.text) && !KNOWS_AGENTS.test(s.path))
     .map((s) => `${s.path}:${s.line}: エージェント名「${s.text}」が書かれている。名前で分岐せず、AgentAdapter の実装（adapter か plugins/）に移す`);
 
-/** Svelte と HTML の、画面に出る所に直に書かれた文章（英語も含む）。 */
+/** 式の値になりうる文字列（{ start, text }）。比較の相手や関数の引数は、値にならないので含まない。 */
+function results(e) {
+  if (e.type === 'Literal') return typeof e.value === 'string' ? [{ start: e.start, text: e.value }] : [];
+  if (e.type === 'TemplateLiteral') return [...e.quasis.map((q) => ({ start: q.start, text: q.value.cooked })), ...e.expressions.flatMap(results)];
+  if (e.type === 'ConditionalExpression') return [...results(e.consequent), ...results(e.alternate)];
+  if (e.type === 'LogicalExpression' || (e.type === 'BinaryExpression' && e.operator === '+')) return [...results(e.left), ...results(e.right)];
+  return [];
+}
+
+/**
+ * Svelte と HTML の、画面に出る所に直に書かれた文章（英語も含む）。
+ * 変数を通したものは見つからない（日本語なら japanese が、描く場面があれば untranslated.test.ts が見つける）。
+ */
 export function visibleText(path, source) {
   const { ast, text } = parseMarkup(source);
   const problems = [];
   const visit = (node) => {
     if (isRaw(node)) return;
-    if (node.type === 'Text' && LETTER.test(node.data)) problems.push(prose(path, lineOf(text, node.start), node.data));
+    const shown = node.type === 'Text' ? [{ start: node.start, text: node.data }] : ['ExpressionTag', 'HtmlTag'].includes(node.type) ? results(node.expression) : [];
+    for (const s of shown) if (LETTER.test(s.text)) problems.push(prose(path, lineOf(text, s.start), s.text));
     // 見えない属性（class など）の文字は文章ではない
     const hidden = node.type === 'Attribute' && !VISIBLE.has(node.name);
-    children(node).forEach((child) => hidden && child.type === 'Text' || visit(child));
+    if (!hidden) children(node).forEach(visit);
   };
   visit(ast.fragment);
   return problems;
