@@ -56,7 +56,7 @@ impl Log for LogFile {
         let now = OffsetDateTime::now_utc();
         let time = now.replace_nanosecond(0).unwrap_or(now).format(&Rfc3339).unwrap_or_default();
         let line = format!("{time} {} {}: {}\n", record.level(), record.target(), record.args());
-        eprint!("{line}");
+        let _ = io::stderr().write_all(line.as_bytes());
         // 書けなくても、アプリは止めない。標準エラー出力には出ている
         let _ = self.write(&line);
     }

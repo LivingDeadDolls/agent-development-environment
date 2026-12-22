@@ -63,9 +63,8 @@ function pixels(name) {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (existsSync(old)) run('git', 'worktree', 'remove', '--force', old);
-// target/ ごと消されると、登録だけが残っている
-run('git', 'worktree', 'prune');
-run('git', 'worktree', 'add', '-q', '--detach', old, process.argv[2] ?? 'HEAD');
+// f: target/ ごと消されると、登録だけが残っていて断られる
+run('git', 'worktree', 'add', '-qf', '--detach', old, process.argv[2] ?? 'HEAD');
 try {
   run('pnpm', '-C', join(old, 'ui'), 'install', '--frozen-lockfile', '--prefer-offline', '--silent');
   await shoot(old, 'before');
