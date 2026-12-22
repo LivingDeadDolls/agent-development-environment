@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use kernel::TaskId;
 
 use crate::{Board, ProjectId};
@@ -14,6 +16,12 @@ pub trait TaskRepository: Send + Sync {
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// 中のタスクも消し、消したタスクを返す。もう無ければ何もしない。
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
+}
+
+/// プロジェクトの画像の探し先。
+pub trait ProjectImages: Send + Sync {
+    /// 画像の URL。読むのは画面。
+    fn find(&self, folder: &Path) -> Option<String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,6 +5,8 @@ export interface WorkspacePort {
   board(): Promise<Board>;
   /** フォルダを選んでもらい、一覧に足す。選ばずに閉じたら null */
   addProject(): Promise<Project | null>;
+  /** 一覧に出す画像の URL。無ければ null */
+  projectImage(project: number): Promise<string | null>;
   addTask(project: number, title: string): Promise<Task>;
   /** 付けた名前を返す（前後の空白は除かれる） */
   renameTask(task: number, title: string): Promise<string>;

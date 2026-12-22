@@ -5,8 +5,28 @@ pub fn app_name() -> Message {
     Message { key: "app-name".into(), args: [].into() }
 }
 
+pub fn activity_bar_label() -> Message {
+    Message { key: "activity-bar-label".into(), args: [].into() }
+}
+
+pub fn settings_open() -> Message {
+    Message { key: "settings-open".into(), args: [].into() }
+}
+
+pub fn settings_open_hint() -> Message {
+    Message { key: "settings-open-hint".into(), args: [].into() }
+}
+
 pub fn sidebar_label() -> Message {
     Message { key: "sidebar-label".into(), args: [].into() }
+}
+
+pub fn sidebar_search() -> Message {
+    Message { key: "sidebar-search".into(), args: [].into() }
+}
+
+pub fn sidebar_search_none() -> Message {
+    Message { key: "sidebar-search-none".into(), args: [].into() }
 }
 
 pub fn project_add() -> Message {
@@ -63,6 +83,14 @@ pub fn task_remove_detail() -> Message {
 
 pub fn task_remove_submit() -> Message {
     Message { key: "task-remove-submit".into(), args: [].into() }
+}
+
+pub fn project_fold(arg_project: Arg) -> Message {
+    Message { key: "project-fold".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn project_unfold(arg_project: Arg) -> Message {
+    Message { key: "project-unfold".into(), args: [("project".into(), arg_project)].into() }
 }
 
 pub fn project_menu(arg_project: Arg) -> Message {

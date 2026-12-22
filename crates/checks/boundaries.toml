@@ -57,12 +57,16 @@ uses = ["kernel", "task"]
 role = "adapter"
 uses = ["terminal"]
 
+[crates.adapter-git]
+role = "adapter"
+uses = ["task"]
+
 [crates.adapter-log-file]
 role = "adapter"
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "terminal", "adapter-sqlite", "adapter-pty", "adapter-log-file"]
+uses = ["kernel", "message", "task", "terminal", "adapter-sqlite", "adapter-pty", "adapter-git", "adapter-log-file"]
 
 [crates.desktop]
 role = "app"

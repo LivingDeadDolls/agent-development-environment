@@ -36,6 +36,7 @@ fn main() {
             commands::log_error,
             commands::board,
             commands::add_project,
+            commands::project_image,
             commands::add_task,
             commands::rename_task,
             commands::remove_task,

@@ -24,6 +24,7 @@ kernel                 ID・エラー・出来事の型だけ。ロジックな�
   ↑
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
   adapter-sqlite  adapter-pty  adapter-config-fs  adapter-macos  adapter-log-file
+  adapter-git          フォルダの git を読む（今は、一覧に出す GitHub のアバターの URL だけ）
   adapter-claude       Claude Code CLI（組み込みのエージェント）
   adapter-plugin-process   プラグインのプロセスとの標準入出力
   ↑

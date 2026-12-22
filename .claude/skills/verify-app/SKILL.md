@@ -15,7 +15,7 @@ mise run shots            # HEAD と今の作業ツリーを比べる
 mise run shots <コミット>
 ```
 
-6 場面 × ライト・ダークを撮り、違う画素の数を出す。**数だけで終わらせず、`target/verify/shots/` の画像を開いて見る。**
+8 場面 × ライト・ダークを撮り、違う画素の数を出す。**数だけで終わらせず、`target/verify/shots/` の画像を開いて見る。**
 画面や状態を足したら、`ui/scripts/shots-scene.js` と `shots.mjs` の `SCENES` に場面を足す。
 
 ## 動きを確かめる
@@ -33,7 +33,7 @@ mise run verify stop
 データは `target/verify/home` に置く（アプリの `HOME` をここにしている）。利用者の一覧も `.zshrc` も使わない。
 ここに `.zshrc` を置くと、シェルが開いたときに決まった処理を動かせる。終わったら消す。
 
-1. `start` のたびに .app を作り直す。前のビルドのまま確かめない（`mise run check` は .app を作らない）。
+1. `start` のたびに .app を作り直す（`target/verify/build`。使っている最中かもしれない `mise run build` の .app には触らない）。前のビルドのまま確かめない（`mise run check` は .app を作らない）。
 2. 画面の操作は、画面操作の道具で、名前で指したボタンを**裏のまま**押す。
 3. 端末に出力を流すときは `tty` を使う。キーを送ると、使っている人の手元の入力を奪う。
    キーそのものを確かめるとき（日本語の変換、ショートカット）だけ、短く前に出す。

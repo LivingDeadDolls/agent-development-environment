@@ -14,5 +14,6 @@ task.workspace = true
 terminal.workspace = true
 adapter-sqlite.workspace = true
 adapter-pty.workspace = true
+adapter-git.workspace = true
 adapter-log-file.workspace = true
 log.workspace = true

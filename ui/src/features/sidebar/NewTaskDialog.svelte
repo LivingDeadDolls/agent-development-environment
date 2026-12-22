@@ -4,7 +4,8 @@
   import TextField from '../../components/TextField.svelte';
   import type { Project } from '../../domain/workspace.ts';
 
-  let { project, onClose }: { project: Project; onClose: () => void } = $props();
+  /** onCreate は、作ったタスクを開く前に呼ばれる */
+  let { project, onCreate, onClose }: { project: Project; onCreate: (project: number) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
@@ -15,7 +16,10 @@
   const run = () => attempt(async () => (created = await workspace.addTask(project.id, title)));
 
   function close() {
-    if (created !== null) workspace.task = created;
+    if (created !== null) {
+      onCreate(project.id);
+      workspace.task = created;
+    }
     onClose();
   }
 </script>

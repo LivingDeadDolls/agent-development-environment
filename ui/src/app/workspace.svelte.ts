@@ -41,6 +41,11 @@ export class Workspace {
     }
   }
 
+  /** 一覧に出す画像の URL。飾りなので、調べられなくても知らせない。 */
+  projectImage(project: number): Promise<string | null> {
+    return this.#port.projectImage(project).catch(() => null);
+  }
+
   /** タスクを一覧に足し、番号を返す。失敗したら Message で reject する。 */
   async addTask(project: number, title: string): Promise<number> {
     const task = await this.#port.addTask(project, title);

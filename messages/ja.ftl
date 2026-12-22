@@ -1,6 +1,12 @@
 app-name = { -app }
 
+activity-bar-label = アクティビティバー
+settings-open = 設定
+settings-open-hint = 設定（準備中）
+
 sidebar-label = プロジェクトとタスク
+sidebar-search = プロジェクト・タスクを検索
+sidebar-search-none = 一致するプロジェクト・タスクはありません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = { $project } の新しいタスク
@@ -15,6 +21,8 @@ task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
 task-remove-submit = 削除
+project-fold = { $project } のタスク一覧を折りたたむ
+project-unfold = { $project } のタスク一覧を展開
 project-menu = { $project } のメニュー
 project-remove = 一覧から削除…
 project-remove-title = 「{ $project }」を一覧から削除しますか？

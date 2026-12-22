@@ -13,6 +13,7 @@ message = { path = "crates/message" }
 task = { path = "crates/task" }
 terminal = { path = "crates/terminal" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
+adapter-git = { path = "crates/adapter-git" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-log-file = { path = "crates/adapter-log-file" }
 app-core = { path = "crates/app-core" }

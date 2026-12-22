@@ -1,7 +1,12 @@
 // messages/ja.ftl から `mise run gen` で作る。手で直さない
 export type MessageCall =
   | [key: 'app-name']
+  | [key: 'activity-bar-label']
+  | [key: 'settings-open']
+  | [key: 'settings-open-hint']
   | [key: 'sidebar-label']
+  | [key: 'sidebar-search']
+  | [key: 'sidebar-search-none']
   | [key: 'project-add']
   | [key: 'project-add-hint']
   | [key: 'task-new', args: { project: string | number }]
@@ -16,6 +21,8 @@ export type MessageCall =
   | [key: 'task-remove-title', args: { task: string | number }]
   | [key: 'task-remove-detail']
   | [key: 'task-remove-submit']
+  | [key: 'project-fold', args: { project: string | number }]
+  | [key: 'project-unfold', args: { project: string | number }]
   | [key: 'project-menu', args: { project: string | number }]
   | [key: 'project-remove']
   | [key: 'project-remove-title', args: { project: string | number }]

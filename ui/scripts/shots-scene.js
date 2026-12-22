@@ -20,7 +20,11 @@ const board = {
     { id: 3, project: 2, title: 'second' },
   ],
 };
-const workspace = new Workspace({ addTask: () => Promise.reject({ key: 'error-task-title-blank' }) });
+const workspace = new Workspace({
+  // 1 つ目だけ画像がある
+  projectImage: async (id) => (id === 1 ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path fill="teal" d="M0 0h2v2H0z"/><path fill="orange" d="M1 0h1v2H1z"/></svg>')}` : null),
+  addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
+});
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
 else workspace.board = board;
 if (scene === 'stopped') workspace.task = 1;
@@ -38,7 +42,7 @@ mount(App, { target: document.getElementById('app'), props: { app: { format: cre
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {
   await wait(100);
-  document.querySelector('nav .project > button').click();
+  document.querySelector('nav .project > button:last-child').click();
   await wait(100);
   const input = document.querySelector('dialog input');
   input.value = 'x';
@@ -54,4 +58,12 @@ if (scene === 'menu' || scene === 'remove') {
   more?.click();
   await wait(50);
   if (scene === 'remove') more?.popoverTargetElement.querySelector('button:last-child').click();
+}
+
+// 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない
+if (scene === 'fold') document.querySelector('nav [aria-expanded][aria-label*="折りたたむ"]')?.click();
+if (scene === 'search') {
+  const input = document.querySelector('nav input');
+  if (input) input.value = 'second';
+  input?.dispatchEvent(new Event('input', { bubbles: true }));
 }

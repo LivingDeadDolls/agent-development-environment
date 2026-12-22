@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use adapter_git::GithubAvatars;
 use adapter_pty::LoginShell;
 use adapter_sqlite::SqliteTaskRepository;
 use kernel::{Message, TaskId};
@@ -18,7 +19,10 @@ impl Core {
     /// `data` は、アプリのデータを置くフォルダ。
     pub fn open(data: &Path) -> Result<Self, Message> {
         let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error)?;
-        Ok(Self { tasks: Tasks::new(Box::new(repository)), terminals: Terminals::new(Box::new(LoginShell)) })
+        Ok(Self {
+            tasks: Tasks::new(Box::new(repository), Box::new(GithubAvatars)),
+            terminals: Terminals::new(Box::new(LoginShell)),
+        })
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -27,6 +31,10 @@ impl Core {
 
     pub fn add_project(&self, path: &str) -> Result<Project, Message> {
         self.tasks.add_project(path).map_err(task_error)
+    }
+
+    pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, Message> {
+        self.tasks.project_image(project).map_err(task_error)
     }
 
     pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, Message> {

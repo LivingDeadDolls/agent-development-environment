@@ -3,6 +3,7 @@
   import { provideApp, type AppContext } from './app/context.ts';
   import IconButton from './components/IconButton.svelte';
   import type { Translate } from './domain/translate.ts';
+  import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import Terminal from './features/terminal/Terminal.svelte';
 
@@ -18,6 +19,7 @@
 <svelte:window oncontextmenu={(event) => event.preventDefault()} />
 
 <div class="app">
+  <ActivityBar />
   <Sidebar />
   <main>
     <div class="title-row" data-tauri-drag-region></div>

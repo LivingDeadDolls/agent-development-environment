@@ -9,13 +9,15 @@ cd "$(dirname "$0")/.."
 work=$PWD/target/verify
 pid_file=$work/pid
 home=$work/home
+# mise run build の .app は、使っている最中かもしれないので、別の所に作る
+build=$work/build
 
 app_pid() {
   local pid
   pid=$(cat "$pid_file" 2>/dev/null) || { echo "起動していない。先に start する" >&2; exit 1; }
   # 番号がほかのプロセスに使い回されていたり、普段のデータで開いた同じ .app だったりしたら、触らない
   case "$(ps -Eww -o command= -p "$pid")" in
-    "$PWD"/target/release/bundle/*" HOME=$home "*) echo "$pid" ;;
+    "$build"/release/bundle/*" HOME=$home "*) echo "$pid" ;;
     *) echo "start で起動したものが見つからない（もう終わっている）" >&2; exit 1 ;;
   esac
 }
@@ -35,9 +37,9 @@ stop() {
 
 start() {
   stop
-  mise run build
+  CARGO_TARGET_DIR=$build mise run build
   local app app_args=()
-  app=$(echo "$PWD"/target/release/bundle/macos/*.app)
+  app=$(echo "$build"/release/bundle/macos/*.app)
   for word in "$@"; do
     case $word in
       fresh) rm -rf "$home" ;;

@@ -48,6 +48,12 @@ pub fn add_project(handle: AppHandle, app: State<App>) -> Result<Option<Project>
     folder.map(|f| core.add_project(&f.to_string())).transpose()
 }
 
+/// 一覧に出す画像の URL。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn project_image(handle: AppHandle, project: ProjectId) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<App>().core()?.project_image(project)).await.expect("project_image panicked")
+}
+
 #[command(async)]
 pub fn add_task(app: State<App>, project: ProjectId, title: &str) -> Result<Task, Message> {
     app.core()?.add_task(project, title)

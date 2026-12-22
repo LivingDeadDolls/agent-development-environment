@@ -4,7 +4,9 @@ mod model;
 mod repository;
 
 pub use model::{Board, Project, ProjectId, Task};
-pub use repository::{StoreError, TaskRepository};
+pub use repository::{ProjectImages, StoreError, TaskRepository};
+
+use std::path::Path;
 
 use kernel::{Event, TaskId};
 
@@ -23,11 +25,12 @@ impl From<StoreError> for TaskError {
 
 pub struct Tasks {
     repository: Box<dyn TaskRepository>,
+    images: Box<dyn ProjectImages>,
 }
 
 impl Tasks {
-    pub fn new(repository: Box<dyn TaskRepository>) -> Self {
-        Self { repository }
+    pub fn new(repository: Box<dyn TaskRepository>, images: Box<dyn ProjectImages>) -> Self {
+        Self { repository, images }
     }
 
     pub fn board(&self) -> Result<Board, TaskError> {
@@ -40,6 +43,12 @@ impl Tasks {
         let trimmed = path.trim_end_matches('/');
         let path = if trimmed.is_empty() { path } else { trimmed };
         Ok(Project::new(self.repository.add_project(path)?, path.into()))
+    }
+
+    /// 一覧に出す画像の URL。フォルダを読むので、時間がかかることがある。
+    pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, TaskError> {
+        let project = self.repository.load()?.projects.into_iter().find(|p| p.id == project);
+        Ok(project.and_then(|p| self.images.find(Path::new(&p.path))))
     }
 
     pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, TaskError> {
@@ -126,8 +135,25 @@ mod tests {
         }
     }
 
+    struct NamedAfterFolder;
+
+    impl ProjectImages for NamedAfterFolder {
+        fn find(&self, folder: &Path) -> Option<String> {
+            Some(format!("{}.png", folder.display()))
+        }
+    }
+
     fn tasks() -> Tasks {
-        Tasks::new(Box::<InMemory>::default())
+        Tasks::new(Box::<InMemory>::default(), Box::new(NamedAfterFolder))
+    }
+
+    #[test]
+    fn the_image_of_a_project_is_looked_up_in_its_folder() {
+        let t = tasks();
+        t.add_project("/w/web").unwrap();
+        let api = t.add_project("/w/api").unwrap().id;
+        assert_eq!(t.project_image(api), Ok(Some("/w/api.png".into())));
+        assert_eq!(t.project_image(ProjectId(99)), Ok(None));
     }
 
     #[test]

@@ -4,6 +4,7 @@ import type { WorkspacePort } from '../../ports/workspace.ts';
 export const tauriWorkspace: WorkspacePort = {
   board: () => invoke('board'),
   addProject: () => invoke('add_project'),
+  projectImage: (project) => invoke('project_image', { project }),
   addTask: (project, title) => invoke('add_task', { project, title }),
   renameTask: (task, title) => invoke('rename_task', { task, title }),
   removeTask: (task) => invoke('remove_task', { task }),

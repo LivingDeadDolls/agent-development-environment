@@ -3,14 +3,35 @@
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
+  import SearchField from '../../components/SearchField.svelte';
+  import { filterProjects } from '../../domain/project-filter.ts';
   import type { Project, Task } from '../../domain/workspace.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
+  import ProjectImage from './ProjectImage.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
   import RenameTaskDialog from './RenameTaskDialog.svelte';
 
   const t = getTranslate();
   const workspace = getWorkspace();
+  let query = $state('');
+  const searching = $derived(query.trim() !== '');
+  /** タスクを折りたたんでいるプロジェクト。shortcut: アプリを開き直すと全部開く。覚えてほしくなったら、一覧と一緒に保存する */
+  let folded = $state.raw<number[]>([]);
+  // 探している間は、折りたたんでいても見つかったタスクを見せる
+  const groups = $derived(filterProjects(workspace.board, query).map((g) => ({ ...g, open: searching || !folded.includes(g.project.id) })));
+  const unfold = (project: number) => (folded = folded.filter((id) => id !== project));
+
+  // 足したものが、検索や折りたたみで隠れないように
+  function addProject() {
+    query = '';
+    void workspace.addProject();
+  }
+  function reveal(project: number) {
+    query = '';
+    unfold(project);
+  }
+
   /** 開いているダイアログと、その相手 */
   let dialog = $state.raw<{ kind: 'new-task' | 'remove-project'; project: Project } | { kind: 'rename-task' | 'remove-task'; task: Task } | null>(null);
   const onClose = () => (dialog = null);
@@ -19,22 +40,32 @@
 <nav aria-label={t('sidebar-label')}>
   <div class="title-row title" data-tauri-drag-region>
     <h1 data-tauri-drag-region>{t('app-name')}</h1>
-    {#if workspace.board.projects.length}
-      <IconButton icon="folder-plus" size={16} label={t('project-add')} hint={t('project-add-hint')} disabled={workspace.adding} onclick={() => workspace.addProject()} />
-    {/if}
   </div>
+  {#if workspace.board.projects.length}
+    <div class="tools">
+      <SearchField label={t('sidebar-search')} bind:value={query} />
+      <IconButton icon="folder-plus" size={16} label={t('project-add')} hint={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+    </div>
+  {/if}
   <div class="projects">
-    {#each workspace.board.projects as project (project.id)}
+    {#each groups as { project, tasks, open } (project.id)}
       <div class="project">
-        <span class="avatar" aria-hidden="true">{[...project.name][0]}</span>
+        <ProjectImage {project} />
         <h2 title={project.path}>{project.name}</h2>
-        <span class="more">
-          <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => (dialog = { kind: 'remove-project', project }) }]} />
+        <span class={['fold', { open }]}>
+          <IconButton
+            icon="chevron-down"
+            label={open ? t('project-fold', { project: project.name }) : t('project-unfold', { project: project.name })}
+            aria-expanded={open}
+            disabled={searching}
+            onclick={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))}
+          />
         </span>
+        <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => (dialog = { kind: 'remove-project', project }) }]} />
         <IconButton icon="compose" label={t('task-new', { project: project.name })} onclick={() => (dialog = { kind: 'new-task', project })} />
       </div>
-      <ul>
-        {#each workspace.board.tasks.filter((task) => task.project === project.id) as task (task.id)}
+      <ul hidden={!open}>
+        {#each tasks as task (task.id)}
           <li>
             <button class="task" title={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
             <span class="more">
@@ -50,12 +81,16 @@
         {/each}
       </ul>
     {:else}
-      <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
-      <Button icon="folder-plus" size="wide" label={t('project-add')} title={t('project-add-hint')} disabled={workspace.adding} onclick={() => workspace.addProject()} />
+      {#if workspace.board.projects.length}
+        <p>{t('sidebar-search-none')}</p>
+      {:else}
+        <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
+        <Button icon="folder-plus" size="wide" label={t('project-add')} title={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+      {/if}
     {/each}
   </div>
 </nav>
-{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} {onClose} />
+{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} onCreate={reveal} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
 {:else if dialog?.kind === 'rename-task'}<RenameTaskDialog task={dialog.task} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog task={dialog.task} {onClose} />{/if}
@@ -70,9 +105,23 @@
     border-inline-end: 1px solid var(--line);
   }
 
-  /* 左は信号機ボタンの分（窓の左端から 14〜74px）を空ける */
+  /* 左は信号機ボタンの分（窓の左端から 14〜74px）を空ける。アクティビティバーの幅を引いた値 */
   .title {
-    padding: 0 var(--space-2) 0 76px;
+    padding: 0 var(--space-2) 0 34px;
+  }
+
+  .tools {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    padding: var(--space-1) var(--space-2) var(--space-2);
+  }
+
+  p {
+    margin: 0;
+    padding: var(--space-3) var(--space-2);
+    color: var(--muted);
+    font-size: var(--text-m);
   }
 
   h1 {
@@ -106,23 +155,6 @@
     margin-block-start: var(--space-2);
   }
 
-  .avatar {
-    display: grid;
-    flex: none;
-    place-items: center;
-    box-sizing: border-box;
-    width: 20px;
-    height: 20px;
-    margin-inline-end: var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-s);
-    background: var(--raised);
-    color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-transform: uppercase;
-  }
-
   h2 {
     flex: 1;
     overflow: hidden;
@@ -132,6 +164,18 @@
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .fold {
+    transition: rotate 150ms;
+  }
+
+  .fold:not(.open) {
+    rotate: -90deg;
+  }
+
+  ul[hidden] {
+    display: none;
   }
 
   ul {
@@ -151,7 +195,6 @@
     opacity: 0;
   }
 
-  .project:hover .more,
   li:hover .more,
   .more:focus-within {
     opacity: 1;
