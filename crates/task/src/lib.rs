@@ -35,18 +35,19 @@ impl Tasks {
     }
 
     /// フォルダを一覧に足す。もうあるフォルダなら、そのプロジェクトを返す。
-    pub fn add_project(&self, path: &str) -> Result<ProjectId, TaskError> {
+    pub fn add_project(&self, path: &str) -> Result<Project, TaskError> {
         // 末尾の / の有無だけが違うものは、同じフォルダ
         let trimmed = path.trim_end_matches('/');
-        Ok(self.repository.add_project(if trimmed.is_empty() { path } else { trimmed })?)
+        let path = if trimmed.is_empty() { path } else { trimmed };
+        Ok(Project::new(self.repository.add_project(path)?, path.into()))
     }
 
-    pub fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, TaskError> {
+    pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, TaskError> {
         let title = title.trim();
         if title.is_empty() {
             return Err(TaskError::BlankTitle);
         }
-        Ok(self.repository.add_task(project, title)?)
+        Ok(Task { id: self.repository.add_task(project, title)?, project, title: title.into() })
     }
 
     /// タスクの作業フォルダ。
@@ -107,17 +108,18 @@ mod tests {
     fn a_task_opens_in_the_folder_of_its_project() {
         let t = tasks();
         t.add_project("/w/web").unwrap();
-        let api = t.add_project("/w/api").unwrap();
+        let api = t.add_project("/w/api").unwrap().id;
         let task = t.add_task(api, "  fix login ").unwrap();
-        assert_eq!(t.board().unwrap().tasks[0].title, "fix login");
-        assert_eq!(t.folder(task).unwrap(), "/w/api");
+        assert_eq!(task.title, "fix login");
+        assert_eq!(t.board().unwrap().tasks, std::slice::from_ref(&task));
+        assert_eq!(t.folder(task.id).unwrap(), "/w/api");
         assert_eq!(t.folder(TaskId(99)), Err(TaskError::UnknownTask));
     }
 
     #[test]
     fn a_blank_title_is_refused() {
         let t = tasks();
-        let p = t.add_project("/w/web").unwrap();
+        let p = t.add_project("/w/web").unwrap().id;
         // 全角の空白だけの名前も断る
         assert_eq!(t.add_task(p, " \u{3000}"), Err(TaskError::BlankTitle));
         assert_eq!(t.board().unwrap().tasks, []);

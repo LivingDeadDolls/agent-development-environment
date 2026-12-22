@@ -1,9 +1,11 @@
 //! 画面から呼ぶコマンド。中身は `Core` を呼ぶだけ。
+//! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
+//! 入力は順番が変わると困るので付けない。
 
 use app_core::Core;
 use kernel::{Message, TaskId};
 use message::Layer;
-use task::{Board, ProjectId};
+use task::{Board, Project, ProjectId, Task};
 use tauri::{
     AppHandle, State, command,
     ipc::{Channel, InvokeResponseBody},
@@ -25,35 +27,38 @@ pub fn message_layers() -> Vec<Layer> {
     app_core::message_layers()
 }
 
-#[command]
+#[command(async)]
 pub fn board(app: State<App>) -> Result<Board, Message> {
     app.core()?.board()
 }
 
 /// フォルダを選んでもらい、一覧に足す。選ばずに閉じたら None。
-/// 閉じるまで待つので、画面を止めないように別のスレッドで動かす。
 #[command(async)]
-pub fn add_project(handle: AppHandle, app: State<App>) -> Result<Option<ProjectId>, Message> {
+pub fn add_project(handle: AppHandle, app: State<App>) -> Result<Option<Project>, Message> {
     let core = app.core()?;
     let folder = handle.dialog().file().blocking_pick_folder();
     folder.map(|f| core.add_project(&f.to_string())).transpose()
 }
 
-#[command]
-pub fn add_task(app: State<App>, project: ProjectId, title: &str) -> Result<TaskId, Message> {
+#[command(async)]
+pub fn add_task(app: State<App>, project: ProjectId, title: &str) -> Result<Task, Message> {
     app.core()?.add_task(project, title)
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
-/// シェルが終わったら null が届く。
-#[command]
+/// 直前までの出力の前には "earlier"、シェルが終わったら "exit" が届く。
+#[command(async)]
 pub fn open_terminal(app: State<App>, task: TaskId, size: Size, screen: Channel) -> Result<ListenerId, Message> {
-    let listener = move |output: Output| {
-        // 送れないのは、画面がもう無いとき
-        let _ = screen.send(match output {
-            Output::Data(data) => InvokeResponseBody::Raw(data.to_vec()),
-            Output::Exit => InvokeResponseBody::Json("null".into()),
-        });
+    // 送れないのは、画面がもう無いとき
+    let bytes = |screen: &Channel, data: &[u8]| drop(screen.send(InvokeResponseBody::Raw(data.to_vec())));
+    let mark = |screen: &Channel, json: &str| drop(screen.send(InvokeResponseBody::Json(json.into())));
+    let listener = move |output: Output| match output {
+        Output::Earlier(data) => {
+            mark(&screen, "\"earlier\"");
+            bytes(&screen, data);
+        }
+        Output::Data(data) => bytes(&screen, data),
+        Output::Exit => mark(&screen, "\"exit\""),
     };
     app.core()?.open_terminal(task, size, Box::new(listener))
 }
@@ -64,9 +69,16 @@ pub fn detach_terminal(app: State<App>, task: TaskId, listener: ListenerId) -> R
     Ok(())
 }
 
+/// 画面が、付いてから合計 `bytes` バイトまで描き終えた。
 #[command]
-pub fn write_terminal(app: State<App>, task: TaskId, data: &str) -> Result<(), Message> {
-    app.core()?.write_terminal(task, data);
+pub fn terminal_drawn(app: State<App>, task: TaskId, listener: ListenerId, bytes: usize) -> Result<(), Message> {
+    app.core()?.terminal_drawn(task, listener, bytes);
+    Ok(())
+}
+
+#[command]
+pub fn write_terminal(app: State<App>, task: TaskId, data: Vec<u8>) -> Result<(), Message> {
+    app.core()?.write_terminal(task, &data);
     Ok(())
 }
 

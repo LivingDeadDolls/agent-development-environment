@@ -9,20 +9,32 @@ pub fn sidebar_label() -> Message {
     Message { key: "sidebar-label".into(), args: [].into() }
 }
 
-pub fn sidebar_empty() -> Message {
-    Message { key: "sidebar-empty".into(), args: [].into() }
-}
-
 pub fn project_add() -> Message {
     Message { key: "project-add".into(), args: [].into() }
 }
 
-pub fn task_add(arg_project: Arg) -> Message {
-    Message { key: "task-add".into(), args: [("project".into(), arg_project)].into() }
+pub fn project_add_hint() -> Message {
+    Message { key: "project-add-hint".into(), args: [].into() }
+}
+
+pub fn task_new(arg_project: Arg) -> Message {
+    Message { key: "task-new".into(), args: [("project".into(), arg_project)].into() }
 }
 
 pub fn task_title() -> Message {
     Message { key: "task-title".into(), args: [].into() }
+}
+
+pub fn task_title_example() -> Message {
+    Message { key: "task-title-example".into(), args: [].into() }
+}
+
+pub fn task_create() -> Message {
+    Message { key: "task-create".into(), args: [].into() }
+}
+
+pub fn dialog_cancel() -> Message {
+    Message { key: "dialog-cancel".into(), args: [].into() }
 }
 
 pub fn terminal_input() -> Message {
@@ -61,16 +73,16 @@ pub fn error_store_newer() -> Message {
     Message { key: "error-store-newer".into(), args: [].into() }
 }
 
-pub fn error_store_failed(arg_detail: Arg) -> Message {
-    Message { key: "error-store-failed".into(), args: [("detail".into(), arg_detail)].into() }
+pub fn error_store_failed() -> Message {
+    Message { key: "error-store-failed".into(), args: [].into() }
 }
 
 pub fn error_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
 }
 
-pub fn error_terminal_failed(arg_detail: Arg) -> Message {
-    Message { key: "error-terminal-failed".into(), args: [("detail".into(), arg_detail)].into() }
+pub fn error_terminal_failed() -> Message {
+    Message { key: "error-terminal-failed".into(), args: [].into() }
 }
 
 pub fn menu_about() -> Message {

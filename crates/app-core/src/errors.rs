@@ -1,4 +1,5 @@
 //! 責務の crate のエラーを、文言の表の文にする対応表。
+//! OS などが返した英語の説明は、画面に出さずログに残す。
 
 use kernel::{Arg, Message};
 use task::{StoreError, TaskError};
@@ -17,13 +18,19 @@ pub fn task_error(e: TaskError) -> Message {
 pub fn store_error(e: StoreError) -> Message {
     match e {
         StoreError::Newer => phrases::error_store_newer(),
-        StoreError::Failed(detail) => phrases::error_store_failed(Arg::Text(detail)),
+        StoreError::Failed(detail) => {
+            eprintln!("store failed: {detail}");
+            phrases::error_store_failed()
+        }
     }
 }
 
 pub fn pty_error(e: PtyError) -> Message {
     match e {
         PtyError::FolderMissing(path) => phrases::error_folder_missing(Arg::Text(path)),
-        PtyError::Failed(detail) => phrases::error_terminal_failed(Arg::Text(detail)),
+        PtyError::Failed(detail) => {
+            eprintln!("terminal failed: {detail}");
+            phrases::error_terminal_failed()
+        }
     }
 }

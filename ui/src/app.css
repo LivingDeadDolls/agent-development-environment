@@ -1,35 +1,106 @@
+/*
+ * ターミナルの日本語（xterm.js は全角の文字を 2 マスに置く）。ヒラギノ角ゴ（幅 1.0em）を、Menlo の 2 マス分（1.204em）に大きくする。
+ * 1 文字ずつすき間が空かないように。値は WebKit で測った寸法から
+ */
+@font-face {
+  font-family: 'Terminal CJK';
+  src: local('HiraginoSans-W3'), local('Hiragino Sans');
+  size-adjust: 120.4%;
+  unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'Terminal CJK';
+  font-weight: bold;
+  src: local('HiraginoSans-W6');
+  size-adjust: 120.4%;
+  unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
 :root {
   color-scheme: light dark;
-  --surface: light-dark(#fff, #1b1b1d);
-  --text: light-dark(#1d1d1f, #f0f0f2);
-  --muted: light-dark(#5f5f66, #a3a3ab);
-  --line: light-dark(#d9d9de, #38383d);
-  --selected: light-dark(#e4e8f2, #333846);
-  --danger: light-dark(#fbdcdc, #5a2424);
+  --bg: light-dark(#f6f7f9, #0f1216);
+  --panel: light-dark(#ffffff, #151a20);
+  --raised: light-dark(#eef1f4, #1c232b);
+  --fg: light-dark(#1b2026, #e6edf3);
+  --muted: light-dark(#5d6874, #8b98a5);
+  --line: light-dark(#d8dee5, #26303a);
+  --err: light-dark(#dc2626, #f87171);
+  --accent: #5eead4;
+  /* 強調の色で塗った面の文字。明るい色なので、ライトでも暗い文字にする */
+  --on-accent: #0f1216;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
 }
 
 body {
-  margin: 0;
-  background: var(--surface);
-  color: var(--text);
-  font: 13px system-ui;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px -apple-system,
+    BlinkMacSystemFont,
+    'Hiragino Sans',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 button {
-  min-width: 24px;
-  min-height: 24px;
-  padding: 4px 8px;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
   background: none;
   color: inherit;
   font: inherit;
 }
 
-button:hover {
-  background: var(--selected);
+button:disabled {
+  opacity: 0.4;
 }
 
-button:disabled {
-  opacity: 0.5;
+/* 絵だけのボタン */
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.icon-button:hover:enabled {
+  background: var(--raised);
+  color: var(--fg);
+}
+
+/* 文字の入ったボタン */
+.button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.button:hover:enabled {
+  background: var(--raised);
+}
+
+.button.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* 窓の一番上の行。信号機ボタンと同じ高さで、つかむと窓が動く（data-tauri-drag-region を付ける） */
+.title-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 35px;
+  cursor: default;
+  user-select: none;
 }

@@ -11,6 +11,13 @@
         "height": 820,
         "minWidth": 720,
         "minHeight": 480,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 14,
+          "y": 20
+        },
+        "backgroundThrottling": "disabled",
         "title": "Karimei"
       }
     ],

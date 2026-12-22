@@ -24,6 +24,7 @@ fn main() {
             commands::add_task,
             commands::open_terminal,
             commands::detach_terminal,
+            commands::terminal_drawn,
             commands::write_terminal,
             commands::resize_terminal,
         ])

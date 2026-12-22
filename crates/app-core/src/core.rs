@@ -3,7 +3,7 @@ use std::path::Path;
 use adapter_pty::LoginShell;
 use adapter_sqlite::SqliteTaskRepository;
 use kernel::{Message, TaskId};
-use task::{Board, ProjectId, Tasks};
+use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Listener, ListenerId, Size, Terminals};
 
 use crate::errors::{pty_error, store_error, task_error};
@@ -25,11 +25,11 @@ impl Core {
         self.tasks.board().map_err(task_error)
     }
 
-    pub fn add_project(&self, path: &str) -> Result<ProjectId, Message> {
+    pub fn add_project(&self, path: &str) -> Result<Project, Message> {
         self.tasks.add_project(path).map_err(task_error)
     }
 
-    pub fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, Message> {
+    pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, Message> {
         self.tasks.add_task(project, title).map_err(task_error)
     }
 
@@ -42,8 +42,12 @@ impl Core {
         self.terminals.detach(task, listener);
     }
 
-    pub fn write_terminal(&self, task: TaskId, data: &str) {
-        self.terminals.write(task, data.as_bytes());
+    pub fn terminal_drawn(&self, task: TaskId, listener: ListenerId, bytes: usize) {
+        self.terminals.drawn(task, listener, bytes);
+    }
+
+    pub fn write_terminal(&self, task: TaskId, data: &[u8]) {
+        self.terminals.write(task, data);
     }
 
     pub fn resize_terminal(&self, task: TaskId, size: Size) {

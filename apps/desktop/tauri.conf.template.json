@@ -3,7 +3,18 @@
   "version": "0.0.0",
   "build": { "frontendDist": "../../ui/dist" },
   "app": {
-    "windows": [{ "width": 1280, "height": 820, "minWidth": 720, "minHeight": 480 }],
+    "windows": [
+      {
+        "width": 1280,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 480,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 14, "y": 20 },
+        "backgroundThrottling": "disabled"
+      }
+    ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
     }

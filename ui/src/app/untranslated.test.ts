@@ -35,8 +35,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   };
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1' }], tasks: [{ id: 2, project: 1, title: '2' }] };
-  assert.match(await draw({}), /⟦sidebar-empty⟧.*⟦terminal-none⟧/s);
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦task-add⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({}), /⟦project-add⟧.*⟦terminal-none⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦task-new⟧.*⟦error-task-unknown⟧/s);
 });
 
 test('印の無い文字と属性を見つける', () => {

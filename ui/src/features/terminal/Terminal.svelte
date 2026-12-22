@@ -3,7 +3,7 @@
   import { getFormat, getTerminals, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Message } from '../../domain/translate.ts';
-  import type { TerminalSession } from '../../ports/terminal.ts';
+  import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import { createScreen } from './screen.ts';
 
   /** タスクのターミナル。シェルの持ち主は core で、ここは付いて写すだけ（消えても止まらない）。 */
@@ -15,90 +15,106 @@
   let host: HTMLDivElement;
   /** シェルが動いていない理由 */
   let stopped = $state.raw<Message | null>(null);
-  let open = $state.raw(() => {});
+  /** 今の画面を片付ける */
+  let close = () => {};
+
+  /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
+  function open() {
+    close();
+    stopped = null;
+    let closed = false;
+    let session: TerminalSession | null = null;
+    /** 付くまでに打ったもの */
+    const typed: Uint8Array[] = [];
+    const screen = createScreen(host, {
+      label: t('terminal-input'),
+      onInput: (data) => (session ? session.write(data) : typed.push(data)),
+      onResize: (size) => session?.resize(size),
+    });
+
+    close = () => {
+      closed = true;
+      session?.detach();
+      screen.dispose();
+    };
+
+    const sink: TerminalSink = {
+      data(bytes, earlier, drawn) {
+        if (!closed) screen.draw(bytes, earlier, drawn);
+      },
+      exit() {
+        if (!closed) stopped = { key: 'terminal-exited' };
+      },
+    };
+    terminals.open(task, screen.size(), sink).then(
+      (opened) => {
+        if (closed) return opened.detach();
+        session = opened;
+        // 付くまでの間に大きさが変わっていることがある
+        opened.resize(screen.size());
+        typed.forEach((data) => opened.write(data));
+      },
+      (e) => {
+        if (!closed) stopped = toMessage(e);
+      },
+    );
+    screen.focus();
+  }
 
   onMount(() => {
-    const { term, dispose } = createScreen(host, t('terminal-input'));
-    let session: TerminalSession | null = null;
-    let disposed = false;
-    // 前の出力を写している間は、その中の端末への問い合わせに xterm.js が答えた分を送らない（プロンプトに打たれてしまう）
-    let replaying = false;
-    term.onData((data) => {
-      if (!replaying) session?.write(data);
-    });
-    term.onResize((size) => session?.resize(size));
-
-    open = async () => {
-      stopped = null;
-      session = null;
-      term.reset();
-      term.focus();
-      try {
-        const opened = await terminals.open(task, { cols: term.cols, rows: term.rows }, {
-          data(bytes, earlier) {
-            if (disposed) return;
-            if (earlier) replaying = true;
-            term.write(bytes, () => {
-              if (earlier) replaying = false;
-            });
-          },
-          exit() {
-            stopped = { key: 'terminal-exited' };
-          },
-        });
-        if (disposed) return opened.detach();
-        session = opened;
-        // 開いている間に大きさが変わっていることがある
-        opened.resize({ cols: term.cols, rows: term.rows });
-      } catch (e) {
-        stopped = toMessage(e);
-      }
-    };
     open();
-
-    return () => {
-      disposed = true;
-      session?.detach();
-      dispose();
-    };
+    return () => close();
   });
 </script>
 
-{#if stopped}
-  <div class="stopped" role="status">
-    <span>{format(stopped.key, stopped.args)}</span>
-    <button onclick={() => open()}>{t('terminal-reopen')}</button>
-  </div>
-{/if}
-<div class="terminal"><div class="screen" bind:this={host}></div></div>
+<div class="panel">
+  {#if stopped}
+    <div class="stopped" role="status">
+      <span>{format(stopped.key, stopped.args)}</span>
+      <button class="button primary" onclick={open}>{t('terminal-reopen')}</button>
+    </div>
+  {/if}
+  <div class="screen" bind:this={host}></div>
+</div>
 
 <style>
+  .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px;
+    background: var(--panel);
+  }
+
   .stopped {
     display: flex;
+    flex: none;
     gap: 8px;
     align-items: center;
-    justify-content: space-between;
-    padding: 4px 12px;
-    border-block-end: 1px solid var(--line);
+    margin-block-end: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--raised);
+    font-size: 12px;
+  }
+
+  .stopped span {
+    flex: 1;
     overflow-wrap: anywhere;
   }
 
   .stopped button {
     flex: none;
-    border: 1px solid var(--line);
+    padding: 2px 8px;
   }
 
-  /* 明るい画面でも、ターミナルは暗いまま（多くの CLI の色は暗い背景を前提にしている） */
-  .terminal {
+  /* 色は xterm.js の画面にも使う（screen.ts） */
+  .screen {
     flex: 1;
     min-height: 0;
-    padding: 8px;
-    color-scheme: only dark;
-    background: #1e1e1e;
-    color: #e6e6e6;
-  }
-
-  .screen {
-    height: 100%;
+    background: var(--panel);
+    color: var(--fg);
   }
 </style>

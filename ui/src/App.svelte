@@ -1,6 +1,7 @@
 <script lang="ts">
   import { setFormat, setTerminals, setTranslate, setWorkspace } from './app/context.ts';
   import type { Workspace } from './app/workspace.svelte.ts';
+  import Icon from './components/Icon.svelte';
   import type { Format, Translate } from './domain/translate.ts';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import Terminal from './features/terminal/Terminal.svelte';
@@ -19,14 +20,9 @@
 <div class="app">
   <Sidebar />
   <main>
-    {#if workspace.error}
-      <div class="error" role="alert">
-        <span>{format(workspace.error.key, workspace.error.args)}</span>
-        <button aria-label={t('error-close')} onclick={() => (workspace.error = null)}>×</button>
-      </div>
-    {/if}
+    <div class="title-row" data-tauri-drag-region></div>
     {#if workspace.task === null}
-      <p class="empty">{t('terminal-none')}</p>
+      <p>{t('terminal-none')}</p>
     {:else}
       {#key workspace.task}
         <Terminal task={workspace.task} />
@@ -34,32 +30,52 @@
     {/if}
   </main>
 </div>
+{#if workspace.error}
+  <div class="error" role="alert">
+    <span>{format(workspace.error.key, workspace.error.args)}</span>
+    <button class="icon-button" aria-label={t('error-close')} onclick={() => (workspace.error = null)}><Icon name="close" size={14} /></button>
+  </div>
+{/if}
 
 <style>
   .app {
-    display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
-    height: 100vh;
+    display: flex;
+    height: 100%;
   }
 
   main {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    min-height: 0;
+    min-width: 0;
+  }
+
+  p {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    margin: 0;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 12px;
   }
 
   .error {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
     display: flex;
     gap: 8px;
-    align-items: start;
-    justify-content: space-between;
-    padding: 8px 12px;
-    background: var(--danger);
+    align-items: center;
+    max-width: 80%;
+    padding: 6px 6px 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--raised);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+    color: var(--err);
+    font-size: 12px;
     overflow-wrap: anywhere;
-  }
-
-  .empty {
-    margin: auto;
-    color: var(--muted);
+    transform: translateX(-50%);
   }
 </style>

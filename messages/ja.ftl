@@ -1,13 +1,16 @@
 app-name = { -app }
 
 sidebar-label = プロジェクトとタスク
-sidebar-empty = プロジェクトはまだありません
-project-add = フォルダを追加
-task-add = { $project } にタスクを追加
-task-title = タスク名
+project-add = プロジェクトを追加
+project-add-hint = フォルダを選択してプロジェクトを追加
+task-new = { $project } の新しいタスク
+task-title = タスク
+task-title-example = 例: ログイン後のリダイレクトを直す
+task-create = 作成
+dialog-cancel = キャンセル
 
 terminal-input = ターミナルの入力
-terminal-none = タスクを選ぶと、ここにターミナルが開きます
+terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
 terminal-exited = シェルが終了しました
 terminal-reopen = 開き直す
 
@@ -16,9 +19,9 @@ error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
-error-store-failed = データを読み書きできませんでした: { $detail }
+error-store-failed = データを読み書きできませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
-error-terminal-failed = ターミナルを開けませんでした: { $detail }
+error-terminal-failed = ターミナルを開けませんでした
 
 menu-about = { -app } について
 menu-hide = { -app } を非表示
