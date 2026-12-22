@@ -34,6 +34,8 @@ pub fn board(core: State<Core>) -> Result<Board, Message> {
 /// フォルダを選んでもらい、一覧に足す。選ばずに閉じたら None。
 #[command(async)]
 pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Project>, Message> {
+    // 一覧を開けないなら、選んでもらう前に知らせる
+    core.board()?;
     let folder = handle.dialog().file().blocking_pick_folder();
     folder.map(|f| core.add_project(&f.to_string())).transpose()
 }

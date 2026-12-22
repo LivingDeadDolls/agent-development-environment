@@ -34,8 +34,13 @@ host_pid() { pgrep -f "^$home/Library/Application Support/.*/terminals/terminal-
 
 stop() {
   quit
-  local host
+  local host shell tty
   host=$(host_pid) || return 0
+  # 合図を無視して動いているものも残さないように、シェルの端末ごと止める（pkill -t は、この macOS では何も見つけない）
+  for shell in $(shells); do
+    tty=$(ps -o tty= -p "$shell" | tr -d ' ') || continue
+    case $tty in ttys*) ps -o pid= -t "$tty" | xargs kill -KILL || true ;; esac
+  done
   # launchd の登録ごと止める。名前は、起動したときの環境変数にある
   ps -Eww -o command= -p "$host" | tr ' ' '\n' | sed -n 's/^XPC_SERVICE_NAME=//p' | xargs -n 1 launchctl remove
 }
