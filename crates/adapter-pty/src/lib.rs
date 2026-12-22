@@ -164,9 +164,16 @@ struct Shell {
 
 /// プロセスグループの中の、（番号, 親の番号）。
 fn members(group: i32) -> Vec<(i32, i32)> {
-    let mut pids = [0i32; 256];
-    // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
-    unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size_of_val(&pids) as i32) };
+    let mut pids = vec![0i32; if cfg!(test) { 1 } else { 256 }];
+    loop {
+        // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
+        unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size_of_val(&*pids) as i32) };
+        // 最後まで埋まったら、入り切っていないかもしれない
+        if pids.last() == Some(&0) {
+            break;
+        }
+        pids = vec![0; pids.len() * 2];
+    }
     let with_parent = |pid: i32| {
         // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
         let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };

@@ -158,7 +158,8 @@ pub fn through_short_path<T>(folder: &Path, act: impl FnOnce(&Path) -> io::Resul
     let name = format!("terminals-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
     let link = std::env::temp_dir().join(name);
     let _ = std::fs::remove_file(&link);
-    std::os::unix::fs::symlink(folder, &link)?;
+    // NotFound のまま返すと、ホストがいないように見える
+    std::os::unix::fs::symlink(folder, &link).map_err(io::Error::other)?;
     let result = act(&link.join("socket"));
     let _ = std::fs::remove_file(&link);
     result

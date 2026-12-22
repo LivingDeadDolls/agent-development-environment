@@ -20,10 +20,9 @@ use crate::{
 pub struct Core {
     /// 保存先を開けなければ、その理由
     tasks: Result<Tasks, Message>,
-    /// ほかのアプリが同じデータを使っている。端末ホストもそのアプリのものなので、触らない
-    in_use: bool,
-    /// データを使う番。一覧を開けなくても、端末ホストは使うので、持ち続ける
-    _turn: Option<File>,
+    /// データを使う番。取れなければ、端末ホストもほかのアプリのものかもしれないので、触らない。
+    /// 一覧を開けなくても、端末ホストは使うので、持ち続ける
+    turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
 }
 
@@ -32,16 +31,11 @@ impl Core {
     pub fn open(data: &Path, program: PathBuf) -> Self {
         let database = data.join("state.db");
         let turn = take_turn(&database);
-        let in_use = turn.as_ref().is_err_and(|e| *e == StoreError::InUse);
-        let (turn, repository) = match turn {
-            Ok(turn) => (Some(turn), SqliteTaskRepository::open(&database)),
-            Err(e) => (None, Err(e)),
-        };
+        let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| SqliteTaskRepository::open(&database));
         let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
         Self {
             tasks: repository.map(|r| Tasks::new(Box::new(r), Box::new(FolderImages))).map_err(store_error),
-            in_use,
-            _turn: turn,
+            turn,
             terminals: Client::new(data.join("terminals"), launcher),
         }
     }
@@ -90,7 +84,7 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
-        if self.in_use {
+        if self.turn.is_err() {
             self.tasks()?;
         }
         let folder = || self.tasks()?.folder(task).map_err(task_error);
@@ -133,10 +127,11 @@ impl Core {
 
     /// 裏で動いているターミナル。無ければ None。
     pub fn find_terminals(&self) -> Result<Option<Found>, Message> {
-        if self.in_use {
-            return Ok(None);
+        match &self.turn {
+            Ok(_) => self.terminals.find().map_err(stop_error),
+            Err(StoreError::InUse) => Ok(None),
+            Err(e) => Err(store_error(e.clone())),
         }
-        self.terminals.find().map_err(stop_error)
     }
 
     /// 見つけたターミナルを全部、中の作業ごと止める。
@@ -164,9 +159,18 @@ mod tests {
         std::fs::create_dir(data.path().join("state.db")).unwrap();
         let core = Core::open(data.path(), "/no/such/program".into());
         assert!(core.board().is_err());
-        assert!(!core.in_use && core.find_terminals().unwrap().is_none());
+        assert!(core.turn.is_ok() && core.find_terminals().unwrap().is_none());
         // 一覧を開けないアプリが残っている間に、別のアプリが端末ホストを使い始めない
-        assert!(Core::open(data.path(), "/no/such/program".into()).in_use);
+        assert_eq!(Core::open(data.path(), "/no/such/program".into()).turn.err(), Some(StoreError::InUse));
+    }
+
+    #[test]
+    fn terminals_are_left_alone_when_it_is_unknown_whether_another_app_uses_them() {
+        let data = tempfile::tempdir().unwrap();
+        // 番を取るファイルを作れない
+        std::fs::create_dir(data.path().join("state.lock")).unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into());
+        assert_eq!(core.find_terminals().err().unwrap().key, "error-store-failed");
     }
 
     #[test]
@@ -174,7 +178,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let first = Core::open(data.path(), "/no/such/program".into());
         let second = Core::open(data.path(), "/no/such/program".into());
-        assert!(!first.in_use && second.in_use);
+        assert!(first.turn.is_ok() && second.turn.is_err());
         // ホストのふり。つながれたら分かる
         std::fs::create_dir(data.path().join("terminals")).unwrap();
         std::fs::write(data.path().join("terminals/socket"), "").unwrap();

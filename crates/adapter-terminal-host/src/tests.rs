@@ -58,12 +58,16 @@ impl PtyProcess for EchoProcess {
 fn host_process() {
     let folder = PathBuf::from(std::env::args().next_back().unwrap());
     if folder.join("terminal-host").exists() {
-        serve(&folder, Box::new(Echo)).unwrap();
+        serve(&folder, Box::new(Echo));
     }
 }
 
+fn launcher(program: PathBuf) -> Launcher {
+    Launcher { program, argument: "tests::host_process", environment: &["HOME"] }
+}
+
 fn client(folder: &Path, program: PathBuf) -> Client {
-    Client::new(folder.into(), Launcher { program, argument: "tests::host_process", environment: &["HOME"] })
+    Client::new(folder.into(), launcher(program))
 }
 
 /// ホストを置く所。終わるときに、残っているホストを止める。
@@ -220,8 +224,16 @@ fn only_one_host_runs_per_folder() {
     let place = Place::new();
     let app = place.client();
     app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
-    // 2 つ目は、何もせずに戻る
-    serve(&place.folder, Box::new(Echo)).unwrap();
+    // 2 つ目は、何もせずに戻り、launchd の登録も残さない
+    launcher(std::env::current_exe().unwrap()).launch(&place.folder).unwrap();
+    thread::sleep(Duration::from_secs(3));
+    let ours = format!("\tterminal-host.{}.", std::process::id());
+    until(|| {
+        let list = std::process::Command::new("/bin/launchctl").arg("list").output().unwrap().stdout;
+        // 番号が - のものは、もう終わっている
+        !String::from_utf8(list).unwrap().lines().any(|l| l.starts_with("-\t") && l.contains(&ours))
+    });
+    serve(&place.folder, Box::new(Echo));
     assert_eq!(running(&app), 1);
 }
 

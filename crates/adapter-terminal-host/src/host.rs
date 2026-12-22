@@ -35,7 +35,15 @@ struct Host {
 
 /// アプリからの接続を受ける。使われなくなるか、止めるように言われたら戻る。
 /// 同じ `folder` のホストがもう動いていたら、何もしないで戻る。
-pub fn serve(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
+pub fn serve(folder: &Path, pty: Box<dyn Pty>) {
+    // 登録を消すと、このプロセスも止められるので、先に書く
+    if let Err(e) = run(folder, pty) {
+        log::error!("terminal host failed: {e}");
+    }
+    launch::retire();
+}
+
+fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     // 持っている間だけ、ソケットを作ってよい。プロセスが終わると外れる
     let Some(_turn) = turn(&folder.join("lock"))? else { return Ok(()) };
     let _ = std::fs::remove_file(folder.join("socket"));
@@ -81,7 +89,6 @@ pub fn serve(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
         }
     };
     host.terminals.close_all();
-    launch::retire();
     Ok(())
 }
 
