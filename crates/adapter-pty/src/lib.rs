@@ -163,20 +163,30 @@ struct Shell {
 }
 
 impl Drop for Shell {
-    /// 端末が閉じたことを知らせる（SIGHUP）。無視するプログラムに置き換わっていたら、少し待ってから止める。
+    /// 端末が閉じたことを知らせる（SIGHUP）。前面のコマンドにも知らせ、無視するものは、少し待ってから止める。
+    /// 利用者が裏に回したもの（nohup など）には触らない。
     /// シェルが終われば、読み書きのスレッドも終わる。
     fn drop(&mut self) {
         if self.ended.load(Ordering::SeqCst) {
             return;
         }
+        // 前面のコマンドは、シェルとは別のまとまり（プロセスグループ）で動いている
+        let front = self.master.process_group_leader();
         let _ = self.killer.kill();
+        // SAFETY: 合図を送るだけ。待つのは短い間なので、番号が使い回されることはない
+        let signal = move |signal| front.is_some_and(|group| unsafe { libc::killpg(group, signal) } == 0);
+        signal(libc::SIGHUP);
         let (ended, pid) = (self.ended.clone(), self.pid);
         let waiting = thread::spawn(move || {
             let start = Instant::now();
-            while !ended.load(Ordering::SeqCst) {
+            // 0 は、残っているかを見るだけ
+            while !ended.load(Ordering::SeqCst) || signal(0) {
                 if start.elapsed() > GRACE {
-                    // SAFETY: 合図を送るだけ。まだ終わっていないので、番号は使い回されていない
-                    pid.map(|pid| unsafe { libc::kill(pid as i32, libc::SIGKILL) });
+                    signal(libc::SIGKILL);
+                    if let Some(pid) = pid.filter(|_| !ended.load(Ordering::SeqCst)) {
+                        // SAFETY: 合図を送るだけ。まだ終わっていないので、番号は使い回されていない
+                        unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+                    }
                     return;
                 }
                 thread::sleep(Duration::from_millis(20));
@@ -309,5 +319,25 @@ mod tests {
         drop(shell);
         shells.settle();
         exit.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
+    fn a_command_in_front_that_ignores_the_closing_is_ended_with_the_shell() {
+        let shells = LoginShell::default();
+        let seen = Seen::default();
+        // set -m: 対話シェルと同じように、前面のコマンドを別のプロセスグループで動かす
+        let script = r#"set -m; sh -c 'trap "" HUP; echo "[$$]"; while :; do sleep 1; done'"#;
+        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
+        seen.wait_for("]");
+        let text = seen.text();
+        let command: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
+        drop(shell);
+        shells.settle();
+        let start = Instant::now();
+        // SAFETY: 残っているかを見るだけ
+        while unsafe { libc::kill(command, 0) } == 0 {
+            assert!(start.elapsed() < Duration::from_secs(5), "残っている");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 }

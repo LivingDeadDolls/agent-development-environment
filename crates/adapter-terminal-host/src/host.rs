@@ -168,9 +168,9 @@ impl Host {
                     self.terminals.drawn(task, id, drawn);
                 }
             }
-            Request::Write { screen } => {
+            Request::Write { screen, reply } => {
                 if let Some((task, id)) = opened(screen) {
-                    self.terminals.write(task, id, &body);
+                    self.terminals.write(task, id, &body, reply);
                 }
             }
             Request::Resize { screen, size } => {

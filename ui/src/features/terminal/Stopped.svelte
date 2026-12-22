@@ -5,7 +5,7 @@
   import type { Message } from '../../domain/translate.ts';
 
   /** シェルが動いていないことを知らせる帯。 */
-  let { reason, onReopen, onReplace }: { reason: Message; onReopen: () => void; onReplace: () => void } = $props();
+  let { reason, replacing, onReopen, onReplace }: { reason: Message; replacing: boolean; onReopen: () => void; onReplace: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
 </script>
@@ -13,7 +13,7 @@
 <div role="status">
   <span>{format(reason.key, reason.args)}</span>
   {#if reason.key === ('error-terminal-version' satisfies MessageCall[0]) && reason.args?.count}
-    <Button label={t('terminal-replace')} danger size="small" onclick={onReplace} />
+    <Button label={t('terminal-replace')} danger size="small" disabled={replacing} onclick={onReplace} />
   {:else}
     <Button label={t('terminal-reopen')} primary size="small" onclick={onReopen} />
   {/if}

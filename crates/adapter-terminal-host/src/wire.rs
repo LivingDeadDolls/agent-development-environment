@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use terminal::{PtyError, Size};
 
 /// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// ホストが、つながった直後に送るもの。どの版でも変えない。
 pub struct Hello {
@@ -66,9 +66,10 @@ pub enum Request {
         screen: ScreenId,
         drawn: usize,
     },
-    /// 続くバイト列を打ち込む
+    /// 続くバイト列を打ち込む。`reply` は、端末が自動で答えたもの
     Write {
         screen: ScreenId,
+        reply: bool,
     },
     Resize {
         screen: ScreenId,
@@ -175,7 +176,7 @@ mod tests {
             Request::Open { screen, task, folder: Some("/w".into()), size, restart: true },
             Request::Detach { screen, drawn: 5 },
             Request::Drawn { screen, drawn: 5 },
-            Request::Write { screen },
+            Request::Write { screen, reply: true },
             Request::Resize { screen, size },
             Request::Close { task },
         ];
@@ -203,8 +204,8 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[2,[{"Open":{"screen":1,"task":2,"folder":"/w","size":{"cols":3,"rows":4},"restart":true}},"#,
-                r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1}},"#,
+                r#"[3,[{"Open":{"screen":1,"task":2,"folder":"/w","size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"task":2}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"}}},"#,
                 r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},"#,

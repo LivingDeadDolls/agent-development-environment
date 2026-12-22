@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     io,
     net::Shutdown,
-    os::unix::net::UnixStream,
+    os::unix::{fs::MetadataExt, net::UnixStream},
     path::PathBuf,
     sync::{
         Arc, Mutex, RwLock, RwLockWriteGuard, TryLockError,
@@ -55,9 +55,13 @@ struct Link {
     left_running: Vec<TaskId>,
 }
 
+/// ホストを見分けるもの。ソケットのファイルの番号と、作られた時刻（ホストは、始まるたびに作り直す）。
+type Identity = (u64, i64, i64);
+
 /// 見つけたホスト。どの版のものでも、止められる。
 pub struct Found {
     stream: UnixStream,
+    identity: Identity,
     protocol: u32,
     /// 動いているシェルの数
     pub running: usize,
@@ -72,15 +76,18 @@ pub struct Client {
     connecting: Mutex<()>,
     /// 開いている間は読み、`pause` は書く側で持つ
     opening: RwLock<()>,
-    /// 違う版で開けなかったときの、その相手。`replace` は、これだけを止める
-    refused: Mutex<Option<Found>>,
+    /// 違う版で開けなかったときの、その相手。`replace` は、これだけを止める。
+    /// 接続は持っておかない（つながっている間、ホストは自分で終われない）
+    refused: Mutex<Option<Identity>>,
+    /// `detach_all` の回数。開いている間に増えたら、その画面はもう無い
+    vanished: AtomicU64,
     last_screen: AtomicU64,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, opening, refused, last_screen) = Default::default();
-        Self { folder, launcher, link, connecting, opening, refused, last_screen }
+        let (link, connecting, opening, refused, vanished, last_screen) = Default::default();
+        Self { folder, launcher, link, connecting, opening, refused, vanished, last_screen }
     }
 
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
@@ -95,12 +102,22 @@ impl Client {
         let _opening = self.opening.read().unwrap_or_else(|e| e.into_inner());
         let lost = || HostError::Lost("the host went away".into());
         let listener = Arc::new(Mutex::new(listener));
-        // 途中で切れたら None
+        let before = self.vanished.load(Ordering::SeqCst);
+        // 途中でホストが切れたら None
         let start = || -> Result<_, HostError<E>> {
             let link = self.connect(true)?.ok_or_else(lost)?;
             let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
             let request = Request::Open { screen, task, folder: None, size, restart };
-            let answer = link.ask(screen, Some(listener.clone()), &request).recv();
+            let answer = link.ask(screen, Some(listener.clone()), &request);
+            // 頼んでから見る。この後に消えたら、`detach_all` がこの画面も外す
+            let gone = || self.vanished.load(Ordering::SeqCst) != before;
+            if gone() {
+                self.detach(screen, usize::MAX);
+            }
+            let answer = answer.recv();
+            if gone() {
+                return Err(HostError::Lost("the screen went away while opening".into()));
+            }
             Ok(answer.ok().map(|answer| (link, screen, answer)))
         };
         // つながっていたホストが、ちょうど終わるところのことがある
@@ -139,6 +156,7 @@ impl Client {
 
     /// 付いている画面を全部外す（画面の側が、外すと言わずに消えたとき）。
     pub fn detach_all(&self) {
+        self.vanished.fetch_add(1, Ordering::SeqCst);
         let Some(link) = self.current() else { return };
         let screens: Vec<_> = lock(&link.screens).iter().flat_map(HashMap::keys).copied().collect();
         screens.into_iter().for_each(|screen| self.detach(screen, usize::MAX));
@@ -148,8 +166,9 @@ impl Client {
         self.send(&Request::Drawn { screen, drawn }, &[]);
     }
 
-    pub fn write(&self, screen: ListenerId, data: &[u8]) {
-        self.send(&Request::Write { screen }, data);
+    /// `reply` は、端末が自動で答えたもの。
+    pub fn write(&self, screen: ListenerId, data: &[u8], reply: bool) {
+        self.send(&Request::Write { screen, reply }, data);
     }
 
     pub fn resize(&self, screen: ListenerId, size: Size) {
@@ -176,11 +195,13 @@ impl Client {
         let greeting =
             wire::through_short_path(&self.folder, |path| UnixStream::connect(path)).and_then(|mut stream| {
                 stream.set_read_timeout(Some(PATIENCE))?;
-                Hello::receive(&mut stream).map(|hello| (stream, hello))
+                let hello = Hello::receive(&mut stream)?;
+                let socket = std::fs::metadata(self.folder.join("socket"))?;
+                Ok((stream, (socket.ino(), socket.ctime(), socket.ctime_nsec()), hello))
             });
         match greeting {
-            Ok((stream, Hello { protocol, running })) => {
-                Ok(Some(Found { stream, protocol, running: running as usize }))
+            Ok((stream, identity, Hello { protocol, running })) => {
+                Ok(Some(Found { stream, identity, protocol, running: running as usize }))
             }
             Err(e) if absent(&e) => Ok(None),
             Err(e) => Err(e),
@@ -194,8 +215,11 @@ impl Client {
 
     /// 違う版で開けなかったホストを、シェルごと止める。その後に現れた別のホストには触らない。
     pub fn replace(&self) -> io::Result<()> {
-        let refused = lock(&self.refused).take();
-        refused.map_or(Ok(()), Found::stop)
+        let Some(refused) = lock(&self.refused).take() else { return Ok(()) };
+        match self.find()? {
+            Some(found) if found.identity == refused => found.stop(),
+            _ => Ok(()),
+        }
     }
 
     /// 開いている途中のものを待ってから、返したものを手放すまで、このアプリからは開かせない。
@@ -243,7 +267,7 @@ impl Client {
                 Some(found) if found.running > 0 || start.elapsed() > PATIENCE => {
                     let running = found.running;
                     if launch && running > 0 {
-                        *lock(&self.refused) = Some(found);
+                        *lock(&self.refused) = Some(found.identity);
                     }
                     return Err(HostError::OtherVersion { running });
                 }

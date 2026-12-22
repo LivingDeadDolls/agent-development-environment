@@ -18,7 +18,8 @@ export interface TerminalSink {
 }
 
 export interface TerminalSession {
-  write(data: Uint8Array): void;
+  /** reply は、端末が自動で答えたもの。同じシェルを 2 つの画面で見ているとき、二重に答えないように分ける */
+  write(data: Uint8Array, reply: boolean): void;
   resize(size: TerminalSize): void;
   /** 画面を外す。シェルは止めない */
   detach(): void;

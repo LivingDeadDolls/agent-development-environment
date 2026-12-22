@@ -180,9 +180,10 @@ impl Terminals {
     }
 
     /// 画面 `id` から打ち込む。終わったシェルの画面からは、その後に開き直したシェルに届かない。`resize` も同じ。
-    pub fn write(&self, task: TaskId, id: ListenerId, data: &[u8]) {
+    /// `reply` は、端末への問い合わせに自動で答えたもの。同じ出力が全部の画面に届くので、1 つの画面のものだけを受ける。
+    pub fn write(&self, task: TaskId, id: ListenerId, data: &[u8], reply: bool) {
         self.with(task, |s| {
-            if let Some(process) = s.process().filter(|_| s.has(id)) {
+            if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
                 process.write(data);
             }
         });
@@ -322,7 +323,7 @@ mod tests {
         });
         // 札が無いと、1 回で秒単位の待ちになる
         for _ in 0..20 {
-            t.write(TASK, id, b"\x03");
+            t.write(TASK, id, b"\x03", false);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         let elapsed = start.elapsed();
@@ -408,8 +409,8 @@ mod tests {
         let exit = started.lock().unwrap()[0].exit.take().unwrap();
         exit();
         let new = open(true);
-        t.write(TASK, old, b"rm");
-        t.write(TASK, new, b"ls");
+        t.write(TASK, old, b"rm", false);
+        t.write(TASK, new, b"ls", false);
         assert_eq!(*started.lock().unwrap()[1].typed.lock().unwrap(), b"ls");
     }
 
@@ -434,5 +435,18 @@ mod tests {
         t.close(TASK);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "<exit>"]);
+    }
+
+    #[test]
+    fn only_one_screen_answers_for_the_terminal() {
+        let (t, started) = terminals();
+        let open = || t.open(&t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
+        let (first, second) = (open(), open());
+        t.write(TASK, first, b"1", true);
+        t.write(TASK, second, b"2", true);
+        t.write(TASK, second, b"typed", false);
+        t.detach(TASK, first, usize::MAX);
+        t.write(TASK, second, b"3", true);
+        assert_eq!(*started.lock().unwrap()[0].typed.lock().unwrap(), b"1typed3");
     }
 }

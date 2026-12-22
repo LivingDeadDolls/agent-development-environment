@@ -107,8 +107,8 @@ pub fn terminal_drawn(core: State<Core>, listener: ListenerId, drawn: usize) {
 }
 
 #[command]
-pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>) {
-    core.write_terminal(listener, &data);
+pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, reply: bool) {
+    core.write_terminal(listener, &data, reply);
 }
 
 #[command]

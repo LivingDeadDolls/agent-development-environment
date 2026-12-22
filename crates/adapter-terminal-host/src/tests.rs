@@ -139,9 +139,9 @@ fn the_work_goes_on_while_no_app_is_connected() {
     let first = place.client();
     let (listener, seen) = new_screen();
     let screen = first.open(TASK, home, SIZE, false, listener).unwrap();
-    first.write(screen, b"one");
+    first.write(screen, b"one", false);
     shows(&seen, "<|>one");
-    first.write(screen, b"later");
+    first.write(screen, b"later", false);
     drop(first);
     thread::sleep(Duration::from_millis(1500));
 
@@ -150,10 +150,10 @@ fn the_work_goes_on_while_no_app_is_connected() {
     assert_eq!(second.left_running(), [TASK]);
     let (listener, seen) = new_screen();
     let screen = second.open::<()>(TASK, || unreachable!("もう動いている"), SIZE, false, listener).unwrap();
-    second.write(screen, b"!");
+    second.write(screen, b"!", false);
     shows(&seen, "<one|later>!");
     second.detach(screen, usize::MAX);
-    second.write(screen, b"unwatched");
+    second.write(screen, b"unwatched", false);
     second.close(&[TASK]);
     until(|| running(&second) == 0);
     assert_eq!(*seen.lock().unwrap(), "<one|later>!");
@@ -195,7 +195,7 @@ fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
     shows(&seen, "<|><exit>");
     let (listener, seen) = new_screen();
     let screen = app.open(TASK, home, SIZE, false, listener).unwrap();
-    app.write(screen, b"again");
+    app.write(screen, b"again", false);
     shows(&seen, "<|>again");
 }
 
@@ -204,7 +204,7 @@ fn an_unused_host_goes_away_by_itself() {
     let place = Place::new();
     let app = place.client();
     let screen = app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
-    app.write(screen, b"exit");
+    app.write(screen, b"exit", false);
     until(|| running(&app) == 0);
     thread::sleep(Duration::from_millis(1500));
     assert!(!place.host_is_gone(), "アプリがつながっている間は残る");
@@ -229,7 +229,7 @@ fn a_host_of_another_version_is_only_stopped_when_told_to() {
     let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
     let old = thread::spawn(move || {
         let mut answers = vec![];
-        for (stream, running) in listener.incoming().zip([2, 0]) {
+        for (stream, running) in listener.incoming().zip([2, 2, 0]) {
             let mut stream = stream.unwrap();
             Hello { protocol: wire::PROTOCOL + 1, running }.send(&mut stream).unwrap();
             let mut answer = vec![];
@@ -244,7 +244,7 @@ fn a_host_of_another_version_is_only_stopped_when_told_to() {
     app.replace().unwrap();
     // 何も動いていなければ、自分で終わるのを待って入れ替わる
     open().unwrap();
-    assert_eq!(old.join().unwrap(), [vec![wire::STOP], vec![]]);
+    assert_eq!(old.join().unwrap(), [vec![], vec![wire::STOP], vec![]]);
     assert_eq!(running(&app), 1);
 }
 
@@ -318,9 +318,10 @@ fn a_screen_that_vanished_while_opening_does_not_take_the_output() {
         home()
     };
     assert!(app.open(TASK, vanish, SIZE, false, new_screen().0).is_err());
+    assert_eq!(running(&app), 0, "つなぎ直さない");
     let (listener, seen) = new_screen();
     let screen = app.open(TASK, home, SIZE, false, listener).unwrap();
-    app.write(screen, b"hello");
+    app.write(screen, b"hello", false);
     shows(&seen, "<|>hello");
 }
 
@@ -333,4 +334,22 @@ fn a_silent_host_is_not_mistaken_for_no_host() {
     assert!(matches!(app.ready::<()>(), Err(HostError::Lost(_))));
     drop(silent);
     assert!(app.find().unwrap().is_none());
+}
+
+#[test]
+fn a_refused_host_can_still_finish_by_itself() {
+    let place = Place::new();
+    std::fs::create_dir(&place.folder).unwrap();
+    let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let app = place.client();
+    thread::scope(|scope| {
+        let old = scope.spawn(|| {
+            let (mut stream, _) = listener.accept().unwrap();
+            Hello { protocol: wire::PROTOCOL + 1, running: 1 }.send(&mut stream).unwrap();
+            // アプリが切るまで返らない。切らないと、このホストは「使われている」まま
+            stream.read(&mut [0]).unwrap()
+        });
+        assert_eq!(app.open(TASK, home, SIZE, false, new_screen().0), Err(HostError::OtherVersion { running: 1 }));
+        assert_eq!(old.join().unwrap(), 0);
+    });
 }

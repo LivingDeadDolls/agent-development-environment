@@ -25,10 +25,10 @@
     let closed = false;
     let session: TerminalSession | null = null;
     /** 付くまでに打ったもの */
-    const typed: Uint8Array[] = [];
+    const typed: [Uint8Array, boolean][] = [];
     const screen = createScreen(host, {
       label: t('terminal-input'),
-      onInput: (data) => (session ? session.write(data) : typed.push(data)),
+      onInput: (data, reply) => (session ? session.write(data, reply) : typed.push([data, reply])),
       onResize: (size) => session?.resize(size),
     });
 
@@ -55,7 +55,7 @@
         session = opened;
         // 付くまでの間に大きさが変わっていることがある
         opened.resize(screen.size());
-        typed.forEach((data) => opened.write(data));
+        typed.forEach((input) => opened.write(...input));
       },
       (e) => {
         if (!closed) stopped = toMessage(e);
@@ -64,22 +64,31 @@
     screen.focus();
   }
 
-  /** 前のバージョンで開いたシェルを全部止めてから、開く。 */
-  function replace() {
-    terminals.replaceHost().then(
-      () => open(true),
-      (e) => (stopped = toMessage(e)),
-    );
+  let mounted = true;
+  let replacing = $state(false);
+  /** 前のバージョンで開いたシェルを全部止めてから、開く。待つ間に、ほかのタスクに移っていることがある。 */
+  async function replace() {
+    replacing = true;
+    try {
+      await terminals.replaceHost();
+      if (mounted) open(true);
+    } catch (e) {
+      stopped = toMessage(e);
+    }
+    replacing = false;
   }
 
   onMount(() => {
     open(false);
-    return () => close();
+    return () => {
+      mounted = false;
+      close();
+    };
   });
 </script>
 
 <div class="panel">
-  {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} />{/if}
+  {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <div class="screen" bind:this={host}></div>
 </div>
 

@@ -89,8 +89,8 @@ impl Core {
         self.terminals.drawn(listener, bytes);
     }
 
-    pub fn write_terminal(&self, listener: ListenerId, data: &[u8]) {
-        self.terminals.write(listener, data);
+    pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        self.terminals.write(listener, data, reply);
     }
 
     /// もう一覧に無いタスクのターミナルを止める。削除の途中でアプリが落ちると、戻れないまま裏に残る。

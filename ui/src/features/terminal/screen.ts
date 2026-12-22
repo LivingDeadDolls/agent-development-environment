@@ -15,7 +15,7 @@ interface Options {
   /** 読み上げの名前 */
   label: string;
   /** 利用者が打った・貼った・マウスで操作したもの */
-  onInput(data: Uint8Array): void;
+  onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
 }
 
@@ -71,7 +71,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
   term.onData((data) => {
     const reply = REPLY.test(data);
     if (reply && replaying) return;
-    const send = () => onInput(new TextEncoder().encode(data));
+    const send = () => onInput(new TextEncoder().encode(data), reply);
     if (redraws && !reply) held.push(send);
     else send();
   });
@@ -85,7 +85,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
   // xterm.js より先に受け取る
   host.addEventListener('paste', holdPaste, true);
   // 古い形式のマウスの通知。1 文字が 1 バイト
-  term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0))));
+  term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0)), false));
   term.onResize(onResize);
 
   const resized = new ResizeObserver(() => fit.fit());
@@ -104,7 +104,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
       term.write(unseen, () => {
         redraws--;
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
-        if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'));
+        if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
         if (!redraws) held.splice(0).forEach((send) => send());
         drawn();
       });

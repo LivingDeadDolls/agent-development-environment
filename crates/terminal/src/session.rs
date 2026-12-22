@@ -93,6 +93,11 @@ impl Session {
         self.screens.iter().any(|s| s.id == id)
     }
 
+    /// 端末への問い合わせに答える役の画面か。
+    pub fn answers(&self, id: ListenerId) -> bool {
+        self.screens.first().is_some_and(|s| s.id == id)
+    }
+
     pub fn resize(&mut self, size: Size) {
         self.history.resize(size);
         if let Some(process) = &self.process {
