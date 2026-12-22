@@ -88,6 +88,11 @@ impl Session {
         self.exited
     }
 
+    /// 動いているシェルに付いている画面か。
+    pub fn has(&self, id: ListenerId) -> bool {
+        self.screens.iter().any(|s| s.id == id)
+    }
+
     pub fn resize(&mut self, size: Size) {
         self.history.resize(size);
         if let Some(process) = &self.process {

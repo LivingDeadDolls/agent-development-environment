@@ -28,7 +28,7 @@ pub const TERMINAL_HOST: &str = "terminal-host";
 pub fn run_terminal_host(folder: &Path) {
     // アプリと同じファイルに書くと、大きくなったときの入れ替えがぶつかる
     adapter_log_file::init(&folder.join("log.txt"));
-    if let Err(e) = adapter_terminal_host::serve(folder, Box::new(adapter_pty::LoginShell)) {
+    if let Err(e) = adapter_terminal_host::serve(folder, Box::<adapter_pty::LoginShell>::default()) {
         log::error!("terminal host failed: {e}");
     }
 }

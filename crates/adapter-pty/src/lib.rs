@@ -6,11 +6,11 @@ use std::{
     os::fd::BorrowedFd,
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel, sync_channel},
     },
-    thread,
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -24,12 +24,21 @@ const BATCH_MAX: usize = 256 * 1024;
 /// 読んだまま渡していない塊の数の上限。越えたら読むのを待ち、出力しているプロセスの側を待たせる。
 const UNREAD: usize = 4096;
 
+/// 端末が閉じたと知らせてから、終わるのを待つ時間。
+const GRACE: Duration = Duration::from_secs(2);
+
 /// アプリから受け継ぐ環境変数。ほかは渡さない: アプリを起動した元のツールが自分の子のために入れた変数が混ざると、
 /// ターミナルの中のツールが、そのツールの中で動いていると思い込む。
 pub const INHERITED: &[&str] =
     &["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "SSH_AUTH_SOCK"];
 
-pub struct LoginShell;
+#[derive(Default)]
+pub struct LoginShell {
+    closing: Closing,
+}
+
+/// 手放したシェルが終わるのを待っているスレッド。
+type Closing = Arc<Mutex<Vec<JoinHandle<()>>>>;
 
 impl Pty for LoginShell {
     fn spawn(
@@ -55,8 +64,17 @@ impl Pty for LoginShell {
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
-        start(command, size, on_output, on_exit)
+        start(command, size, on_output, on_exit, self.closing.clone())
     }
+
+    fn settle(&self) {
+        let closing = std::mem::take(&mut *lock(&self.closing));
+        closing.into_iter().for_each(|thread| drop(thread.join()));
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn failed(e: impl std::fmt::Display) -> PtyError {
@@ -72,6 +90,7 @@ fn start(
     size: Size,
     on_output: OnOutput,
     on_exit: OnExit,
+    closing: Closing,
 ) -> Result<Box<dyn PtyProcess>, PtyError> {
     let pair = native_pty_system().openpty(pty_size(size)).map_err(failed)?;
     let mut reader = pair.master.try_clone_reader().map_err(failed)?;
@@ -79,6 +98,7 @@ fn start(
     let mut child = pair.slave.spawn_command(command).map_err(failed)?;
     drop(pair.slave);
     let killer = child.clone_killer();
+    let pid = child.process_id();
     let ended = Arc::new(AtomicBool::new(false));
     let end = ended.clone();
 
@@ -107,7 +127,7 @@ fn start(
             }
         }
     });
-    Ok(Box::new(Shell { master: pair.master, input, killer, ended }))
+    Ok(Box::new(Shell { master: pair.master, input, killer, pid, ended, closing }))
 }
 
 /// 端末に書く口。portable-pty の `take_writer` は、閉じるときに改行を送るので使わない（打ちかけのコマンドが実行されてしまう）。
@@ -136,16 +156,35 @@ struct Shell {
     /// 書くのは専用のスレッド（読まないプロセスに大量に貼ると、書き込みが止まるため）
     input: Sender<Vec<u8>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    pid: Option<u32>,
     /// シェルが終わった。番号がほかのプロセスに使い回されうるので、もう止めない
     ended: Arc<AtomicBool>,
+    closing: Closing,
 }
 
 impl Drop for Shell {
-    /// 端末が閉じたことを知らせる（SIGHUP）。シェルが終われば、読み書きのスレッドも終わる。
+    /// 端末が閉じたことを知らせる（SIGHUP）。無視するプログラムに置き換わっていたら、少し待ってから止める。
+    /// シェルが終われば、読み書きのスレッドも終わる。
     fn drop(&mut self) {
-        if !self.ended.load(Ordering::SeqCst) {
-            let _ = self.killer.kill();
+        if self.ended.load(Ordering::SeqCst) {
+            return;
         }
+        let _ = self.killer.kill();
+        let (ended, pid) = (self.ended.clone(), self.pid);
+        let waiting = thread::spawn(move || {
+            let start = Instant::now();
+            while !ended.load(Ordering::SeqCst) {
+                if start.elapsed() > GRACE {
+                    // SAFETY: 合図を送るだけ。まだ終わっていないので、番号は使い回されていない
+                    pid.map(|pid| unsafe { libc::kill(pid as i32, libc::SIGKILL) });
+                    return;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let mut closing = lock(&self.closing);
+        closing.retain(|thread| !thread.is_finished());
+        closing.push(waiting);
     }
 }
 
@@ -161,8 +200,6 @@ impl PtyProcess for Shell {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-
     use super::*;
 
     const SIZE: Size = Size { cols: 80, rows: 24 };
@@ -200,7 +237,13 @@ mod tests {
     #[test]
     fn typed_text_reaches_the_program_and_resizing_is_visible_to_it() {
         let seen = Seen::default();
-        let shell = start(sh("read a; stty size; echo got-$a; read b"), SIZE, seen.on_output(), Box::new(|| {}));
+        let shell = start(
+            sh("read a; stty size; echo got-$a; read b"),
+            SIZE,
+            seen.on_output(),
+            Box::new(|| {}),
+            Closing::default(),
+        );
         let shell = shell.unwrap();
         shell.resize(Size { cols: 100, rows: 40 });
         shell.write("日本語\r".as_bytes());
@@ -214,7 +257,7 @@ mod tests {
         let (exited, exit) = channel();
         let script = "trap '' HUP; sleep 20 & perl -e 'use POSIX; fork and exit; setsid; sleep 20' & seq 1 5000";
         let on_exit = Box::new(move || exited.send(()).unwrap());
-        let _shell = start(sh(script), SIZE, seen.on_output(), on_exit).unwrap();
+        let _shell = start(sh(script), SIZE, seen.on_output(), on_exit, Closing::default()).unwrap();
         exit.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(seen.text().trim_end().ends_with("5000"));
         assert!(exit.recv().is_err());
@@ -227,7 +270,7 @@ mod tests {
         let seen = Seen::default();
         let (exited, exit) = channel();
         let on_exit = Box::new(move || exited.send(()).unwrap());
-        let shell = LoginShell.spawn(folder.path(), SIZE, seen.on_output(), on_exit).unwrap();
+        let shell = LoginShell::default().spawn(folder.path(), SIZE, seen.on_output(), on_exit).unwrap();
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
         shell.write(b"touch marker");
@@ -241,7 +284,7 @@ mod tests {
     fn the_login_shell_starts_in_the_folder_without_variables_of_the_launching_tool() {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
-        let shell = LoginShell.spawn(folder.path(), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        let shell = LoginShell::default().spawn(folder.path(), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         // CARGO_MANIFEST_DIR は cargo test がこのテストのために入れた変数
         shell.write(b"echo \"[$(pwd -P)][$CARGO_MANIFEST_DIR][$TERM]\"\r");
         let real = folder.path().canonicalize().unwrap();
@@ -250,7 +293,21 @@ mod tests {
 
     #[test]
     fn a_missing_folder_is_reported_instead_of_opening_the_home_folder() {
-        let gone = LoginShell.spawn(Path::new("/no/such"), SIZE, Box::new(|_| {}), Box::new(|| {}));
+        let gone = LoginShell::default().spawn(Path::new("/no/such"), SIZE, Box::new(|_| {}), Box::new(|| {}));
         assert_eq!(gone.err(), Some(PtyError::FolderMissing("/no/such".into())));
+    }
+
+    #[test]
+    fn a_program_that_ignores_the_closing_of_its_terminal_is_ended_too() {
+        let shells = LoginShell::default();
+        let seen = Seen::default();
+        let (exited, exit) = channel();
+        let on_exit = Box::new(move || exited.send(()).unwrap());
+        let script = "trap '' HUP; echo ready; while :; do sleep 1; done";
+        let shell = start(sh(script), SIZE, seen.on_output(), on_exit, shells.closing.clone()).unwrap();
+        seen.wait_for("ready");
+        drop(shell);
+        shells.settle();
+        exit.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 }

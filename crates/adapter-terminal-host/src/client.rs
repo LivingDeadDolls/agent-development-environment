@@ -23,15 +23,15 @@ use crate::{
     wire::{self, Hello, Refusal, Reply, Request, ScreenId},
 };
 
-/// ホストが起動するか、終わるのを待つ時間。
-const PATIENCE: Duration = Duration::from_secs(5);
+/// ホストが起動するか、終わるのを待つ時間。使われていないホストが自分で終わる間隔（host.rs の IDLE）より長くする。
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 8 });
 
 /// 開けなかった理由。`E` は、フォルダを引けなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostError<E> {
     Folder(E),
     Pty(PtyError),
-    /// 前の版のホストで、シェルが動いている。止めないと、この版では開けない
+    /// 違う版のホストが使われている。止めないと、この版では開けない
     OtherVersion {
         running: usize,
     },
@@ -52,6 +52,7 @@ type Screens = Mutex<Option<HashMap<ScreenId, Screen>>>;
 struct Link {
     out: Sender<Vec<u8>>,
     screens: Arc<Screens>,
+    left_running: Vec<TaskId>,
 }
 
 /// 見つけたホスト。どの版のものでも、止められる。
@@ -69,15 +70,13 @@ pub struct Client {
     link: Mutex<Option<Arc<Link>>>,
     /// つなぐ間だけ持つ。起動を待つことがあるので、`link` は持ったまま待たない
     connecting: Mutex<()>,
-    /// 「フォルダを引いて、起動を頼む」と「止めるのを頼む」が、入れ違わないように持つ
-    order: Mutex<()>,
     last_screen: AtomicU64,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, order, last_screen) = Default::default();
-        Self { folder, launcher, link, connecting, order, last_screen }
+        let (link, connecting, last_screen) = Default::default();
+        Self { folder, launcher, link, connecting, last_screen }
     }
 
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
@@ -95,25 +94,20 @@ impl Client {
         lock(&link.screens).as_mut().ok_or_else(lost)?.insert(screen, Screen { listener, waiting: None });
         let open = |folder| link.ask(screen, &Request::Open { screen, task, folder, size, restart });
         let result = match open(None).recv() {
-            Ok(Err(Refusal::NoFolder)) => {
-                // この間に消されたタスクは、続く close が止める
-                let order = lock(&self.order);
-                let answer = folder().map(|folder| open(Some(folder)));
-                drop(order);
-                match answer {
-                    Ok(answer) => answer.recv(),
-                    Err(e) => {
-                        link.forget(screen);
-                        return Err(HostError::Folder(e));
-                    }
+            // ホストはもう席を取っている。この後にタスクが消されても、続く close で止まる
+            Ok(Err(Refusal::NoFolder)) => match folder() {
+                Ok(folder) => open(Some(folder)).recv(),
+                Err(e) => {
+                    self.detach(screen, 0);
+                    return Err(HostError::Folder(e));
                 }
-            }
+            },
             answer => answer,
         };
         match result {
             Ok(Ok(())) => Ok(screen),
             Ok(Err(Refusal::Pty(e))) => {
-                link.forget(screen);
+                self.detach(screen, 0);
                 Err(HostError::Pty(e))
             }
             // 切れると、待っている相手は捨てられる
@@ -140,17 +134,21 @@ impl Client {
         self.send(&Request::Drawn { screen, drawn }, &[]);
     }
 
-    pub fn write(&self, task: TaskId, data: &[u8]) {
-        self.send(&Request::Write { task }, data);
+    pub fn write(&self, screen: ListenerId, data: &[u8]) {
+        self.send(&Request::Write { screen }, data);
     }
 
-    pub fn resize(&self, task: TaskId, size: Size) {
-        self.send(&Request::Resize { task, size }, &[]);
+    pub fn resize(&self, screen: ListenerId, size: Size) {
+        self.send(&Request::Resize { screen, size }, &[]);
+    }
+
+    /// つないだときに、もうシェルが動いていたタスク。
+    pub fn left_running(&self) -> Vec<TaskId> {
+        self.connect::<()>(false).ok().flatten().map_or_else(Vec::new, |link| link.left_running.clone())
     }
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
     pub fn close(&self, task: TaskId) {
-        let _order = lock(&self.order);
         match self.connect::<()>(false) {
             Ok(Some(link)) => link.send(&Request::Close { task }, &[]),
             Ok(None) => {}
@@ -218,9 +216,15 @@ impl Client {
                     Err(e) if absent(&e) => {}
                     Err(e) => return Err(lost(e)),
                 },
-                Some(Found { running, .. }) if running > 0 => return Err(HostError::OtherVersion { running }),
-                // 違う版だが、何も動いていない
-                Some(found) => found.stop().map_err(lost)?,
+                Some(Found { running, .. }) if running > 0 || start.elapsed() > PATIENCE => {
+                    return Err(HostError::OtherVersion { running });
+                }
+                // 違う版だが、何も動いていない。使っているアプリがいなければ、自分で終わるので待つ
+                // （止めると、この間に始まった作業まで止めてしまう）
+                Some(found) => {
+                    drop(found);
+                    thread::sleep(Duration::from_millis(100));
+                }
                 None if !launch => return Ok(None),
                 None if start.elapsed() > PATIENCE => return Err(HostError::Lost("the host did not start".into())),
                 // 終わりかけのホストと入れ違うことがあるので、出てこなければ起動し直す
@@ -261,8 +265,9 @@ fn timed_out(e: &io::Error) -> bool {
 
 impl Link {
     fn new(mut stream: UnixStream) -> io::Result<Arc<Self>> {
-        stream.set_read_timeout(None)?;
         io::Write::write_all(&mut stream, &[wire::TALK])?;
+        let (left_running, _) = wire::read(&mut stream)?;
+        stream.set_read_timeout(None)?;
         let out = wire::outbox(stream.try_clone()?);
         let screens: Arc<Screens> = Arc::new(Mutex::new(Some(HashMap::new())));
         let receiving = screens.clone();
@@ -279,7 +284,7 @@ impl Link {
             }
             let _ = stream.shutdown(Shutdown::Both);
         });
-        Ok(Arc::new(Self { out, screens }))
+        Ok(Arc::new(Self { out, screens, left_running }))
     }
 
     fn send(&self, request: &Request, body: &[u8]) {

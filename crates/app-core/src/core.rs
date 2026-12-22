@@ -89,8 +89,16 @@ impl Core {
         self.terminals.drawn(listener, bytes);
     }
 
-    pub fn write_terminal(&self, task: TaskId, data: &[u8]) {
-        self.terminals.write(task, data);
+    pub fn write_terminal(&self, listener: ListenerId, data: &[u8]) {
+        self.terminals.write(listener, data);
+    }
+
+    /// もう一覧に無いタスクのターミナルを止める。削除の途中でアプリが落ちると、戻れないまま裏に残る。
+    pub fn close_orphans(&self) {
+        // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
+        let left = self.terminals.left_running();
+        let Ok(board) = self.board() else { return };
+        left.into_iter().filter(|left| board.tasks.iter().all(|t| t.id != *left)).for_each(|t| self.terminals.close(t));
     }
 
     /// 裏で動いているターミナル。無ければ None。
@@ -108,8 +116,8 @@ impl Core {
         self.terminals.replace().map_err(stop_error)
     }
 
-    pub fn resize_terminal(&self, task: TaskId, size: Size) {
-        self.terminals.resize(task, size);
+    pub fn resize_terminal(&self, listener: ListenerId, size: Size) {
+        self.terminals.resize(listener, size);
     }
 }
 

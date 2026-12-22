@@ -24,6 +24,7 @@ dependencies = [
 name = "adapter-pty"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "portable-pty",
  "tempfile",
  "terminal",

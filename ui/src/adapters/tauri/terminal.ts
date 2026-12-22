@@ -34,8 +34,8 @@ export const tauriTerminals: TerminalPort = {
     const opened = invoke<number>('open_terminal', { task, size, restart, screen });
     const listener = await opened;
     return {
-      write: (data) => void invoke('write_terminal', { task, data: Array.from(data) }),
-      resize: (size) => void invoke('resize_terminal', { task, size }),
+      write: (data) => void invoke('write_terminal', { listener, data: Array.from(data) }),
+      resize: (size) => void invoke('resize_terminal', { listener, size }),
       detach: () => void invoke('detach_terminal', { listener, drawn }),
     };
   },

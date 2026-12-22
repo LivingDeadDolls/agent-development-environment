@@ -8,7 +8,7 @@ mod quit;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{Manager, webview::PageLoadEvent};
+use tauri::{Manager, async_runtime::spawn_blocking, webview::PageLoadEvent};
 
 fn main() {
     let mut args = std::env::args_os().skip(1);
@@ -34,6 +34,8 @@ fn main() {
             let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
             app_core::init_log(&data);
             app.manage(Core::open(&data, std::env::current_exe()?));
+            let handle = app.handle().clone();
+            spawn_blocking(move || handle.state::<Core>().close_orphans());
             Ok(())
         })
         // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える

@@ -24,19 +24,21 @@ pub fn all(app: AppHandle, messages: Arc<Messages>) {
 fn stop(app: &AppHandle, t: impl Fn(Message) -> String) -> Result<bool, Message> {
     let core = app.state::<Core>();
     let Some(found) = core.find_terminals()? else { return Ok(true) };
-    if found.running > 0 {
-        let buttons = MessageDialogButtons::OkCancelCustom(t(phrases::quit_all_submit()), t(phrases::dialog_cancel()));
-        let title = t(phrases::quit_all_title(Arg::Number(found.running as i64)));
-        let ask = app.dialog().message(t(phrases::quit_all_detail())).title(title);
-        let ask = ask.kind(MessageDialogKind::Warning).buttons(buttons);
-        // 窓を渡さないと、アプリと関係のない所に出る
-        let ask = match app.get_webview_window("main") {
-            Some(window) => ask.parent(&window),
-            None => ask,
-        };
-        if !ask.blocking_show() {
-            return Ok(false);
-        }
+    // 使われていないホストは、自分で終わる
+    if found.running == 0 {
+        return Ok(true);
+    }
+    let buttons = MessageDialogButtons::OkCancelCustom(t(phrases::quit_all_submit()), t(phrases::dialog_cancel()));
+    let title = t(phrases::quit_all_title(Arg::Number(found.running as i64)));
+    let ask = app.dialog().message(t(phrases::quit_all_detail())).title(title);
+    let ask = ask.kind(MessageDialogKind::Warning).buttons(buttons);
+    // 窓を渡さないと、アプリと関係のない所に出る
+    let ask = match app.get_webview_window("main") {
+        Some(window) => ask.parent(&window),
+        None => ask,
+    };
+    if !ask.blocking_show() {
+        return Ok(false);
     }
     core.stop_terminals(found).map(|()| true)
 }

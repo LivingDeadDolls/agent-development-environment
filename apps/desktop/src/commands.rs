@@ -107,13 +107,13 @@ pub fn terminal_drawn(core: State<Core>, listener: ListenerId, drawn: usize) {
 }
 
 #[command]
-pub fn write_terminal(core: State<Core>, task: TaskId, data: Vec<u8>) {
-    core.write_terminal(task, &data);
+pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>) {
+    core.write_terminal(listener, &data);
 }
 
 #[command]
-pub fn resize_terminal(core: State<Core>, task: TaskId, size: Size) {
-    core.resize_terminal(task, size);
+pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
+    core.resize_terminal(listener, size);
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

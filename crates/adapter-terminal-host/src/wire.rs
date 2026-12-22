@@ -15,8 +15,8 @@ use kernel::TaskId;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use terminal::{PtyError, Size};
 
-/// 下の形か意味を変えたら上げる。違う版どうしは、`Hello` より先の話をしない。
-pub const PROTOCOL: u32 = 1;
+/// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
+pub const PROTOCOL: u32 = 2;
 
 /// ホストが、つながった直後に送るもの。どの版でも変えない。
 pub struct Hello {
@@ -50,7 +50,7 @@ pub type ScreenId = u64;
 /// アプリ → ホスト。
 #[derive(Serialize, Deserialize)]
 pub enum Request {
-    /// `folder` は、アプリが引けなかったら None（もう動いているシェルには要らない）
+    /// `folder` は、最初は None（もう動いているシェルには要らない）。`NoFolder` が返ったら、同じ `screen` で送り直す
     Open {
         screen: ScreenId,
         task: TaskId,
@@ -68,10 +68,10 @@ pub enum Request {
     },
     /// 続くバイト列を打ち込む
     Write {
-        task: TaskId,
+        screen: ScreenId,
     },
     Resize {
-        task: TaskId,
+        screen: ScreenId,
         size: Size,
     },
     Close {
@@ -79,7 +79,7 @@ pub enum Request {
     },
 }
 
-/// ホスト → アプリ。
+/// ホスト → アプリ。`TALK` の後、最初の 1 件だけは、動いているシェルのタスクの一覧（`Vec<TaskId>`）。
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
     Opened {
@@ -161,4 +161,54 @@ pub fn through_short_path<T>(folder: &Path, act: impl FnOnce(&Path) -> io::Resul
     let result = act(&link.join("socket"));
     let _ = std::fs::remove_file(&link);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 落ちたら、期待する文字列を直すだけでなく、`PROTOCOL` を 1 つ上げる（前の版のホストと話せなくなるため）。
+    #[test]
+    fn the_shape_changes_only_together_with_the_protocol_number() {
+        let (screen, task, size) = (1, TaskId(2), Size { cols: 3, rows: 4 });
+        let requests = [
+            Request::Open { screen, task, folder: Some("/w".into()), size, restart: true },
+            Request::Detach { screen, drawn: 5 },
+            Request::Drawn { screen, drawn: 5 },
+            Request::Write { screen },
+            Request::Resize { screen, size },
+            Request::Close { task },
+        ];
+        let refused = |why| Reply::Opened { screen, result: Err(why) };
+        let errors = [PtyError::FolderMissing("/w".into()), PtyError::Failed("e".into())];
+        // 種類を足したら、ここで気づけるように
+        errors.iter().for_each(|e| match e {
+            PtyError::FolderMissing(_) | PtyError::Failed(_) => {}
+        });
+        let mut replies = vec![
+            Reply::Opened { screen, result: Ok(()) },
+            refused(Refusal::NoFolder),
+            Reply::Redraw { screen, seen: 6 },
+            Reply::Data { screen },
+            Reply::Exit { screen },
+        ];
+        replies.extend(errors.map(|e| refused(Refusal::Pty(e))));
+        let shape = (PROTOCOL, requests, replies, vec![task]);
+        assert_eq!(
+            serde_json::to_string(&shape).unwrap(),
+            concat!(
+                r#"[2,[{"Open":{"screen":1,"task":2,"folder":"/w","size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1}},"#,
+                r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"task":2}}],"#,
+                r#"[{"Opened":{"screen":1,"result":{"Ok":null}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"}}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},"#,
+                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}}}},"#,
+                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}}}}],[2]]"#
+            )
+        );
+        let mut hello = vec![];
+        Hello { protocol: 1, running: 2 }.send(&mut hello).unwrap();
+        assert_eq!((hello, TALK, STOP), (vec![1, 0, 0, 0, 2, 0, 0, 0], 0, 1), "どの版でも変えない");
+        assert_eq!(frame(&"h", &[b"b", b"c"]), b"\x03\0\0\0\0\0\0\0\x02\0\0\0\0\0\0\0\"h\"bc");
+    }
 }

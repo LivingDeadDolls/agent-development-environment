@@ -22,6 +22,9 @@ pub trait Pty: Send + Sync {
         on_output: OnOutput,
         on_exit: OnExit,
     ) -> Result<Box<dyn PtyProcess>, PtyError>;
+
+    /// 手放したシェルが全部終わるまで待つ。
+    fn settle(&self) {}
 }
 
 /// 動いているシェル。どちらも待たずに戻る。終わった後に呼んだときは何もしない。手放すと、端末を閉じる。

@@ -15,7 +15,7 @@ use std::{
 };
 
 use kernel::TaskId;
-use terminal::{ListenerId, OpenError, Output, Pty, Terminals};
+use terminal::{ListenerId, OpenError, Output, Pty, Reservation, Size, Terminals};
 
 use crate::{
     launch, lock,
@@ -63,7 +63,7 @@ pub fn serve(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     });
     let retire = |even_if_used| {
         let mut connections = lock(&host.connections);
-        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running() == 0);
+        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running().is_empty());
         if retiring {
             *connections = None;
         }
@@ -99,11 +99,17 @@ fn turn(path: &Path) -> io::Result<Option<File>> {
 }
 
 /// 1 つの接続に付いている画面。None は、切れた後。
-type Screens = Mutex<Option<HashMap<ScreenId, (TaskId, ListenerId)>>>;
+type Screens = Mutex<Option<HashMap<ScreenId, Screen>>>;
+
+enum Screen {
+    /// 開いている途中。中身は、フォルダが届くのを待つ間の席（その間にタスクが閉じられたら、この席で開いたシェルも止まる）
+    Opening(Option<Reservation>),
+    Open(TaskId, ListenerId),
+}
 
 impl Host {
     fn talk(self: &Arc<Self>, mut stream: UnixStream, stop: &Sender<UnixStream>) -> io::Result<()> {
-        Hello { protocol: wire::PROTOCOL, running: self.terminals.running() as u32 }.send(&mut stream)?;
+        Hello { protocol: wire::PROTOCOL, running: self.terminals.running().len() as u32 }.send(&mut stream)?;
         let mut answer = [0];
         io::Read::read_exact(&mut stream, &mut answer)?;
         if answer[0] == wire::STOP {
@@ -111,6 +117,7 @@ impl Host {
             return Ok(());
         }
         let out = wire::outbox(stream.try_clone()?);
+        let _ = out.send(wire::frame(&self.terminals.running(), &[]));
         let screens: Arc<Screens> = Arc::new(Mutex::new(Some(HashMap::new())));
         let mut stream = io::BufReader::new(stream);
         let end = loop {
@@ -120,62 +127,100 @@ impl Host {
             }
         };
         // 何も言わずに切れた画面が、どこまで描いたかは分からない
-        for (task, listener) in lock(&screens).take().into_iter().flat_map(HashMap::into_values) {
-            self.terminals.detach(task, listener, usize::MAX);
+        for screen in lock(&screens).take().into_iter().flat_map(HashMap::into_values) {
+            if let Screen::Open(task, id) = screen {
+                self.terminals.detach(task, id, usize::MAX);
+            }
         }
         Err(end)
     }
 
     fn act(self: &Arc<Self>, request: Request, body: Vec<u8>, out: &Sender<Vec<u8>>, screens: &Arc<Screens>) {
-        let screen_of = |screen| lock(screens).as_ref().and_then(|s| s.get(&screen).copied());
+        let opened = |screen| match lock(screens).as_ref()?.get(&screen)? {
+            Screen::Open(task, id) => Some((*task, *id)),
+            Screen::Opening(_) => None,
+        };
         match request {
             Request::Open { screen, task, folder, size, restart } => {
+                let seat = {
+                    let mut screens = lock(screens);
+                    let Some(screens) = &mut *screens else { return };
+                    match screens.insert(screen, Screen::Opening(None)) {
+                        Some(Screen::Opening(Some(seat))) => seat,
+                        _ => self.terminals.reserve(task),
+                    }
+                };
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
-                // 続けて Close が来たら、これで開くシェルも止まるように、受け取った順に席を取る
-                let reserved = self.terminals.reserve(task);
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
-                thread::spawn(move || {
-                    let to_app = out.clone();
-                    let listener = move |output: Output| {
-                        // 送れないのは、アプリが終わったとき
-                        let _ = to_app.send(match output {
-                            Output::Redraw { seen, unseen } => {
-                                wire::frame(&Reply::Redraw { screen, seen: seen.len() }, &[seen, unseen])
-                            }
-                            Output::Data(data) => wire::frame(&Reply::Data { screen }, &[data]),
-                            Output::Exit => wire::frame(&Reply::Exit { screen }, &[]),
-                        });
-                    };
-                    let folder = || folder.ok_or(());
-                    let result = match host.terminals.open(reserved, folder, size, restart, Box::new(listener)) {
-                        Ok(id) => {
-                            let mut screens = lock(&screens);
-                            let Some(screens) = &mut *screens else {
-                                return host.terminals.detach(task, id, usize::MAX);
-                            };
-                            screens.insert(screen, (task, id));
-                            Ok(())
-                        }
-                        Err(OpenError::Folder(())) => Err(Refusal::NoFolder),
-                        Err(OpenError::Pty(e)) => Err(Refusal::Pty(e)),
-                    };
-                    let _ = out.send(wire::frame(&Reply::Opened { screen, result }, &[]));
-                });
+                thread::spawn(move || host.open(seat, task, screen, folder, size, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
+                // 開いている途中なら、開き終わったところで外れる
                 let removed = lock(screens).as_mut().and_then(|s| s.remove(&screen));
-                if let Some((task, id)) = removed {
+                if let Some(Screen::Open(task, id)) = removed {
                     self.terminals.detach(task, id, drawn);
                 }
             }
             Request::Drawn { screen, drawn } => {
-                if let Some((task, id)) = screen_of(screen) {
+                if let Some((task, id)) = opened(screen) {
                     self.terminals.drawn(task, id, drawn);
                 }
             }
-            Request::Write { task } => self.terminals.write(task, &body),
-            Request::Resize { task, size } => self.terminals.resize(task, size),
+            Request::Write { screen } => {
+                if let Some((task, id)) = opened(screen) {
+                    self.terminals.write(task, id, &body);
+                }
+            }
+            Request::Resize { screen, size } => {
+                if let Some((task, id)) = opened(screen) {
+                    self.terminals.resize(task, id, size);
+                }
+            }
             Request::Close { task } => self.terminals.close(task),
         }
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "Request::Open の中身と、返す先")]
+    fn open(
+        &self,
+        seat: Reservation,
+        task: TaskId,
+        screen: ScreenId,
+        folder: Option<String>,
+        size: Size,
+        restart: bool,
+        out: &Sender<Vec<u8>>,
+        screens: &Screens,
+    ) {
+        let to_app = out.clone();
+        let listener = move |output: Output| {
+            // 送れないのは、アプリが終わったとき
+            let _ = to_app.send(match output {
+                Output::Redraw { seen, unseen } => {
+                    wire::frame(&Reply::Redraw { screen, seen: seen.len() }, &[seen, unseen])
+                }
+                Output::Data(data) => wire::frame(&Reply::Data { screen }, &[data]),
+                Output::Exit => wire::frame(&Reply::Exit { screen }, &[]),
+            });
+        };
+        let result = self.terminals.open(&seat, || folder.ok_or(()), size, restart, Box::new(listener));
+        let mut screens = lock(screens);
+        let entry = screens.as_mut().and_then(|s| s.get_mut(&screen));
+        let result = match (result, entry) {
+            (Ok(id), Some(entry)) => {
+                *entry = Screen::Open(task, id);
+                Ok(())
+            }
+            // 開いている間に、外されたか、切れた
+            (Ok(id), None) => return self.terminals.detach(task, id, usize::MAX),
+            (Err(OpenError::Folder(())), entry) => {
+                if let Some(entry) = entry {
+                    *entry = Screen::Opening(Some(seat));
+                }
+                Err(Refusal::NoFolder)
+            }
+            (Err(OpenError::Pty(e)), _) => Err(Refusal::Pty(e)),
+        };
+        let _ = out.send(wire::frame(&Reply::Opened { screen, result }, &[]));
     }
 }
