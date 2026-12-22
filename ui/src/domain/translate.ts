@@ -19,9 +19,9 @@ export type Format = (key: string, args?: Record<string, string | number>) => st
  * 描画のたびに同期で引くので、Rust（crates/message）と同じ処理を持つ。crates/message/tests/cases.json を共有する。
  */
 export function createFormat(layers: MessageLayer[]): Format {
-  const bundles = layers.map(({ locale, source }) => {
+  const bundles = layers.filter(({ locale }) => isLocale(locale)).map(({ locale, source }) => {
     // 制御文字を入れると、コピーした文字に見えない文字が混ざる
-    const bundle = new FluentBundle(locale, { useIsolating: false });
+    const bundle = new FluentBundle(locale, { useIsolating: false, functions: { NUMBER: unsupported, DATETIME: unsupported } });
     bundle.addResource(new FluentResource(source), { allowOverrides: true });
     return bundle;
   });
@@ -38,6 +38,25 @@ export function createFormat(layers: MessageLayer[]): Format {
   };
 }
 
-// shortcut: Rust 側が桁区切りを付けないので、こちらも付けない。大きい数を見せるときに両方へ足す
-const toVariable = (v: string | number): FluentVariable =>
-  typeof v === 'number' ? new FluentNumber(v, { useGrouping: false, maximumFractionDigits: 20 }) : v;
+/** 正しい書き方（en-US など）だけを受ける。Rust と採否をそろえるため。 */
+function isLocale(locale: string): boolean {
+  try {
+    return new Intl.Locale(locale).baseName === locale;
+  } catch {
+    return false;
+  }
+}
+
+/** Rust 側に無い関数。使った文は、値が足りないときと同じく次の表に回す。 */
+function unsupported(): never {
+  throw new Error('unsupported');
+}
+
+// shortcut: Rust 側が言語ごとの数の書式（桁区切り・小数点）を持たないので、こちらも付けない。大きい数を見せるときに両方へ足す
+class PlainNumber extends FluentNumber {
+  toString() {
+    return String(this.value);
+  }
+}
+
+const toVariable = (v: string | number): FluentVariable => (typeof v === 'number' ? new PlainNumber(v) : v);

@@ -1,20 +1,26 @@
 {
   "layers": [
-    { "locale": "en", "source": "greet = Hey { $name }\nneeds-more = { $missing }\nbroken = { \n" },
+    { "locale": "??", "source": "greet = 使われない\n" },
+    { "locale": "en_US", "source": "greet = 使われない\n" },
+    { "locale": "ja-u-ca-japanese", "source": "greet = 使われない\n" },
+    { "locale": "en", "source": "greet = Hey { $name }\nneeds-more = { $missing }\nfunction = { NUMBER($n) }\nbroken = { \n" },
     {
       "locale": "en",
-      "source": "-app = Demo\nabout = About { -app }\ngreet = Hello { $name }\nneeds-more = Fallback\ncount = { $n ->\n    [one] { $n } task\n   *[other] { $n } tasks\n }\n"
+      "source": "-app = Demo\nabout = About { -app }\ngreet = Hello { $name }\nneeds-more = Fallback\nfunction = Plain\ncount = { $n ->\n    [one] { $n } task\n   *[other] { $n } tasks\n }\n"
     },
-    { "locale": "ja", "source": "only-ja = 日本語だけ\nabout = 使われない\n" }
+    { "locale": "ja", "source": "only-ja = 日本語だけ\nabout = 使われない\n" },
+    { "locale": "de", "source": "decimal = { $n }\n" }
   ],
   "cases": [
-    { "why": "上の表が勝つ", "message": { "key": "greet", "args": { "name": "A" } }, "text": "Hey A" },
+    { "why": "上の表が勝つ。言語の書き方が正しくない表は使わない", "message": { "key": "greet", "args": { "name": "A" } }, "text": "Hey A" },
     { "why": "製品名を差し込む", "message": { "key": "about" }, "text": "About Demo" },
     { "why": "値が足りない表は飛ばす", "message": { "key": "needs-more" }, "text": "Fallback" },
     { "why": "壊れた文の無い下の表まで探す", "message": { "key": "only-ja" }, "text": "日本語だけ" },
     { "why": "単数", "message": { "key": "count", "args": { "n": 1 } }, "text": "1 task" },
     { "why": "複数。桁区切りは付けない", "message": { "key": "count", "args": { "n": 12345 } }, "text": "12345 tasks" },
     { "why": "小数を丸めない", "message": { "key": "count", "args": { "n": 0.12345 } }, "text": "0.12345 tasks" },
+    { "why": "小数点を言語で変えない", "message": { "key": "decimal", "args": { "n": 1.5 } }, "text": "1.5" },
+    { "why": "関数を使った文は飛ばす", "message": { "key": "function", "args": { "n": 1 } }, "text": "Plain" },
     { "why": "どこにも無ければキー", "message": { "key": "nowhere" }, "text": "nowhere" },
     { "why": "壊れた文はキー", "message": { "key": "broken" }, "text": "broken" }
   ]

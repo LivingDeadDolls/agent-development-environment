@@ -1,89 +1,133 @@
-use proc_macro2::{TokenStream, TokenTree};
-use syn::{
-    Attribute, ItemFn, ItemMod, LitStr, Macro,
-    visit::{self, Visit},
-};
+//! Rust のソースを字句のまま読む。コメントとテストの中は含めない。
 
-/// Rust の文字列リテラルと行番号。コメント・属性（doc など）・テストの中は含めない。
-pub fn strings(source: &str) -> syn::Result<Vec<(usize, String)>> {
-    let mut found = Found(vec![]);
-    found.visit_file(&syn::parse_file(source)?);
-    Ok(found.0)
+use std::str::FromStr;
+
+use proc_macro2::{Delimiter, LexError, TokenStream, TokenTree};
+use syn::LitStr;
+
+/// 文字列リテラル 1 つ。
+#[derive(Debug, PartialEq, Eq)]
+pub struct Literal {
+    pub line: usize,
+    pub text: String,
+    /// `Message::new("…")` の引数か
+    pub message_key: bool,
 }
 
-struct Found(Vec<(usize, String)>);
+#[derive(Debug, Default)]
+pub struct Source {
+    pub literals: Vec<Literal>,
+    /// `#[test]` と `#[cfg(test)]` の付いた項目の行数
+    pub test_lines: usize,
+}
 
-impl Found {
-    fn push(&mut self, lit: &LitStr) {
-        self.0.push((lit.span().start().line, lit.value()));
-    }
+pub fn read(source: &str) -> Result<Source, LexError> {
+    let mut out = Source::default();
+    walk(TokenStream::from_str(source)?, false, &mut out);
+    Ok(out)
+}
 
-    /// マクロの引数は構文木にならないので、字句のまま見る
-    fn tokens(&mut self, tokens: TokenStream) {
-        for t in tokens {
-            match t {
-                TokenTree::Group(g) => self.tokens(g.stream()),
-                TokenTree::Literal(l) => {
-                    if let Ok(lit) = syn::parse_str::<LitStr>(&l.to_string()) {
-                        self.0.push((l.span().start().line, lit.value()));
-                    }
+fn walk(tokens: TokenStream, mut message_key: bool, out: &mut Source) {
+    let mut tokens = tokens.into_iter().peekable();
+    // `Message::new(` の直後の括弧を見分けるための、直前の 4 つの字句
+    let mut before = [const { String::new() }; 4];
+    while let Some(token) = tokens.next() {
+        if is(&token, '#') {
+            tokens.next_if(|t| is(t, '!'));
+            if let Some(TokenTree::Group(attribute)) = tokens.next_if(|t| matches!(t, TokenTree::Group(_))) {
+                if is_test(&attribute.stream()) {
+                    let end = skip_item(&mut tokens).unwrap_or(attribute.span().end().line);
+                    out.test_lines += end + 1 - token.span().start().line;
+                } else if !is_for_developers(&attribute.stream()) {
+                    walk(attribute.stream(), false, out);
                 }
-                _ => {}
             }
+            continue;
         }
+        match &token {
+            TokenTree::Group(g) => walk(g.stream(), before == ["Message", ":", ":", "new"], out),
+            TokenTree::Literal(l) => {
+                if let Ok(lit) = syn::parse_str::<LitStr>(&l.to_string()) {
+                    out.literals.push(Literal { line: l.span().start().line, text: lit.value(), message_key });
+                }
+            }
+            _ => {}
+        }
+        message_key = false;
+        before.rotate_left(1);
+        before[3] = token.to_string();
     }
 }
 
-fn is_test(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|a| {
-        a.path().is_ident("test")
-            || (a.path().is_ident("cfg") && a.parse_args::<syn::Path>().is_ok_and(|p| p.is_ident("test")))
-    })
+fn is(token: &TokenTree, c: char) -> bool {
+    matches!(token, TokenTree::Punct(p) if p.as_char() == c)
 }
 
-impl<'a> Visit<'a> for Found {
-    fn visit_lit_str(&mut self, lit: &'a LitStr) {
-        self.push(lit);
-    }
+/// 項目の終わり（最初の `{ … }` か `;`）まで読み飛ばし、最後の行を返す。
+fn skip_item(tokens: &mut impl Iterator<Item = TokenTree>) -> Option<usize> {
+    let ends = |t: &TokenTree| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace) || is(t, ';');
+    tokens.find(ends).map(|t| t.span().end().line)
+}
 
-    fn visit_macro(&mut self, m: &'a Macro) {
-        self.tokens(m.tokens.clone());
-    }
+fn is_test(attribute: &TokenStream) -> bool {
+    let a = attribute.to_string().replace(' ', "");
+    let all = || a.starts_with("cfg(all(") && !a.contains("not(") && a.split(['(', ')', ',']).any(|w| w == "test");
+    a == "test" || a.ends_with("::test") || a == "cfg(test)" || all()
+}
 
-    fn visit_attribute(&mut self, _: &'a Attribute) {}
-
-    fn visit_item_mod(&mut self, m: &'a ItemMod) {
-        if !is_test(&m.attrs) {
-            visit::visit_item_mod(self, m);
-        }
-    }
-
-    fn visit_item_fn(&mut self, f: &'a ItemFn) {
-        if !is_test(&f.attrs) {
-            visit::visit_item_fn(self, f);
-        }
-    }
+/// 開発者だけが読む属性か。ほかの属性（`#[error("…")]` など）の文字は、利用者に届くことがある。
+fn is_for_developers(attribute: &TokenStream) -> bool {
+    let name = attribute.clone().into_iter().next().map(|t| t.to_string()).unwrap_or_default();
+    ["doc", "allow", "expect", "deprecated", "must_use"].contains(&name.as_str())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn finds_literals_in_code_and_macros_but_not_in_docs_or_tests() {
-        let source = r#"
-            /// "doc"
-            #[deprecated(note = "attr")]
-            fn a() { f("plain"); println!("macro {}", g(["nested"])); } // "comment"
-            #[test] fn b() { f("in test fn"); }
-            #[cfg(test)] mod t { const X: &str = "in test mod"; }
-        "#;
-        let texts: Vec<_> = strings(source).unwrap().into_iter().map(|(_, s)| s).collect();
-        assert_eq!(texts, ["plain", "macro {}", "nested"]);
+    fn texts(source: &str) -> Vec<String> {
+        read(source).unwrap().literals.into_iter().map(|l| l.text).collect()
     }
 
     #[test]
-    fn reports_the_line() {
-        assert_eq!(strings("\nconst A: &str = \"x\";").unwrap(), [(2, "x".into())]);
+    fn finds_literals_in_code_macros_and_visible_attributes() {
+        let source = r##"
+            /// "doc"
+            #[deprecated(note = "for developers")]
+            #[error("attr")]
+            fn a() { f("plain"); println!("macro {}", g(["nested"])); f(r#"raw"#); } // "comment"
+        "##;
+        assert_eq!(texts(source), ["attr", "plain", "macro {}", "nested", "raw"]);
+    }
+
+    #[test]
+    fn skips_test_items_of_any_kind() {
+        let source = r#"
+            #[cfg(test)] use a::b;
+            #[cfg(test)] const X: &str = "const";
+            #[cfg(all(test, unix))] mod t { const Y: &str = "mod"; }
+            #[tokio::test] #[ignore] async fn c() { f("fn"); }
+            #[cfg(not(test))] const Z: &str = "product";
+            #[cfg(feature = "test")] const W: &str = "feature";
+        "#;
+        assert_eq!(texts(source), ["product", "test", "feature"]);
+    }
+
+    #[test]
+    fn counts_test_lines() {
+        assert_eq!(read("fn a() {}\n\n#[cfg(test)]\nmod t {\n    // x\n}\n").unwrap().test_lines, 4);
+    }
+
+    #[test]
+    fn marks_message_keys_and_lines() {
+        let source = "fn a() {\n    t!(kernel::Message::new(\"key\"));\n    Other::new(\"text\");\n}";
+        let found = read(source).unwrap().literals;
+        assert_eq!(
+            found,
+            [
+                Literal { line: 2, text: "key".into(), message_key: true },
+                Literal { line: 3, text: "text".into(), message_key: false },
+            ]
+        );
     }
 }

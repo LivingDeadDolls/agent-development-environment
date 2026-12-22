@@ -1,6 +1,7 @@
-import { files, finish } from './repo.mjs';
-import { markupProse, scriptProse } from './text.mjs';
+import { files, finish, productStrings } from './repo.mjs';
+import { agentNames, japanese, visibleText } from './text.mjs';
 
-const markup = files(/\.(svelte|html)$/).flatMap(({ path, text }) => markupProse(path, text));
-const scripts = files(/^(ui\/src|plugins)\/.*\.(svelte|ts)$/).flatMap(({ path, text }) => scriptProse(path, text));
-finish([...markup, ...scripts]);
+const strings = productStrings();
+const visible = files(/\.(svelte|html)$/).flatMap(({ path, text }) => visibleText(path, text));
+// 見える属性に書いた日本語は、両方で見つかる
+finish([...new Set([...visible, ...japanese(strings), ...agentNames(strings)])]);

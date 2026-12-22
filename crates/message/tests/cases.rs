@@ -21,17 +21,10 @@ struct Case {
 fn shared_cases() {
     let shared: Shared = serde_json::from_str(include_str!("cases.json")).unwrap();
     let (messages, broken) = Messages::new(&shared.layers);
-    assert_eq!(broken, [Broken { layer: 0, kind: BrokenKind::Syntax }]);
+    let kinds = [BrokenKind::Locale, BrokenKind::Locale, BrokenKind::Locale, BrokenKind::Syntax];
+    let expected: Vec<_> = kinds.into_iter().enumerate().map(|(layer, kind)| Broken { layer, kind }).collect();
+    assert_eq!(broken, expected);
     for c in shared.cases {
         assert_eq!(messages.format(&c.message), c.text, "{}", c.why);
     }
-}
-
-#[test]
-fn unknown_locale_is_reported_and_skipped() {
-    let layers =
-        [Layer { locale: "??".into(), source: "a = x".into() }, Layer { locale: "ja".into(), source: "a = y".into() }];
-    let (messages, broken) = Messages::new(&layers);
-    assert_eq!(broken, [Broken { layer: 0, kind: BrokenKind::Locale }]);
-    assert_eq!(messages.format(&Message::new("a")), "y");
 }

@@ -37,7 +37,9 @@ impl Messages {
         let mut broken = vec![];
         let mut bundles = vec![];
         for (layer, l) in layers.iter().enumerate() {
-            let Ok(locale) = l.locale.parse::<LanguageIdentifier>() else {
+            // 正しい書き方（en-US など）だけを受ける。画面側（Intl）と採否をそろえるため
+            let Some(locale) = l.locale.parse::<LanguageIdentifier>().ok().filter(|id| id.to_string() == l.locale)
+            else {
                 broken.push(Broken { layer, kind: BrokenKind::Locale });
                 continue;
             };

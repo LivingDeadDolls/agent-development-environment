@@ -1,42 +1,33 @@
+//! ファイルの単位で見る規則。文字列の中身の規則は ui/scripts/text.mjs にある。
+
 use std::collections::BTreeSet;
 
-use crate::{brand, literals::strings, repo::File};
+use crate::{
+    brand, literals,
+    repo::{File, is_test},
+};
 
 const MAX_LINES: usize = 400;
 const MAX_AGENTS_LINES: usize = 30;
-const AGENT_NAMES: [&str; 3] = ["claude", "codex", "gemini"];
-/// エージェントの名前を知っていてよい所
-const KNOWS_AGENTS: [&str; 3] = ["crates/adapter-claude/", "plugins/", "crates/checks/"];
 /// AGENTS.md を置く単位
 const UNITS: [&str; 3] = ["crates/", "apps/", "plugins/"];
 
 pub fn file_length(files: &[File]) -> Vec<String> {
-    let code = |f: &&File| is_code(&f.path) && !is_test(&f.path) && !f.path.contains(".gen.");
+    let is_code = |p: &str| [".rs", ".ts", ".svelte", ".mjs", ".js"].iter().any(|e| p.ends_with(e));
     files
         .iter()
-        .filter(code)
-        .map(|f| (f, f.text.lines().count()))
+        .filter(|f| is_code(&f.path) && !is_test(&f.path) && !f.path.contains(".gen."))
+        .map(|f| (&f.path, f.text.lines().count() - test_lines(f)))
         .filter(|(_, n)| *n > MAX_LINES)
-        .map(|(f, n)| format!("{}: {n} 行ある（上限 {MAX_LINES}）。責務ごとにファイルを分ける", f.path))
+        .map(|(path, n)| format!("{path}: テストを除いて {n} 行ある（上限 {MAX_LINES}）。責務ごとにファイルを分ける"))
         .collect()
 }
 
-pub fn agent_names(files: &[File]) -> Vec<String> {
-    let mut out = vec![];
-    for f in files.iter().filter(|f| is_code(&f.path) && !is_test(&f.path)) {
-        if KNOWS_AGENTS.iter().any(|p| f.path.starts_with(p)) {
-            continue;
-        }
-        for (line, text) in quoted(f) {
-            if let Some(name) = AGENT_NAMES.iter().find(|n| text.to_lowercase().contains(**n)) {
-                out.push(format!(
-                    "{}:{line}: エージェント名 {name} が書かれている。名前で分岐せず、AgentAdapter の実装（adapter か plugins/）に移す",
-                    f.path
-                ));
-            }
-        }
+fn test_lines(f: &File) -> usize {
+    if !f.path.ends_with(".rs") {
+        return 0;
     }
-    out
+    literals::read(&f.text).unwrap_or_else(|e| panic!("{}: {e}", f.path)).test_lines
 }
 
 pub fn brand_name(files: &[File], name: &str) -> Vec<String> {
@@ -50,26 +41,6 @@ pub fn brand_name(files: &[File], name: &str) -> Vec<String> {
                     "{}:{}: 製品名が書かれている。文言なら {{ -app }}、ほかは brand.toml から生成する",
                     f.path,
                     i + 1
-                ));
-            }
-        }
-    }
-    out
-}
-
-/// Rust に書かれた日本語の文章（画面側は ui/scripts/check-text.mjs が見る）。
-pub fn rust_prose(files: &[File]) -> Vec<String> {
-    let mut out = vec![];
-    for f in files.iter().filter(|f| f.path.ends_with(".rs") && !is_test(&f.path)) {
-        // 検査の文は開発者だけが読む
-        if f.path.starts_with("crates/checks/") {
-            continue;
-        }
-        for (line, text) in quoted(f) {
-            if text.chars().any(is_japanese) {
-                out.push(format!(
-                    "{}:{line}: 文章が直に書かれている。messages/ja.ftl に足し、Message::new(\"キー\") で渡す",
-                    f.path
                 ));
             }
         }
@@ -101,28 +72,6 @@ pub fn agents_md(files: &[File]) -> Vec<String> {
         .collect()
 }
 
-fn is_code(path: &str) -> bool {
-    [".rs", ".ts", ".svelte", ".mjs", ".js"].iter().any(|e| path.ends_with(e))
-}
-
-fn is_test(path: &str) -> bool {
-    path.contains("/tests/") || path.contains(".test.")
-}
-
-fn is_japanese(c: char) -> bool {
-    matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ff66}'..='\u{ff9f}')
-}
-
-/// 引用符の中の文字と行番号。
-fn quoted(f: &File) -> Vec<(usize, String)> {
-    if f.path.ends_with(".rs") {
-        return strings(&f.text).unwrap_or_else(|e| panic!("{}: {e}", f.path));
-    }
-    // shortcut: TS は行ごとに引用符で区切って見るだけ（コメントの中の引用符も拾う）。誤検知が出たら構文木で見る
-    let pieces = |line: &str| line.split(['"', '\'', '`']).skip(1).step_by(2).map(String::from).collect::<Vec<_>>();
-    f.text.lines().enumerate().flat_map(|(i, l)| pieces(l).into_iter().map(move |s| (i + 1, s))).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,38 +86,20 @@ mod tests {
         let files = ["a.rs", "crates/a/tests/a.rs", "a.test.ts", "a.gen.ts", "a.md"].map(|p| file(p, &long));
         let out = file_length(&files);
         assert_eq!(out.len(), 1);
-        assert!(out[0].starts_with("a.rs: 401 行"));
+        assert!(out[0].starts_with("a.rs: テストを除いて 401 行"));
     }
 
     #[test]
-    fn agent_names_are_reported_outside_adapters() {
-        let rust = "fn a() { if name == \"claude\" {} } // codex";
-        let files = [
-            file("crates/agent/src/lib.rs", rust),
-            file("crates/adapter-claude/src/lib.rs", rust),
-            file("ui/src/a.ts", "\nif (a === 'Codex') {}"),
-        ];
-        let out = agent_names(&files);
-        assert_eq!(out.len(), 2, "{out:?}");
-        assert!(out[0].starts_with("crates/agent/src/lib.rs:1:"));
-        assert!(out[1].starts_with("ui/src/a.ts:2:"));
+    fn inline_tests_do_not_count() {
+        let text = format!("{}#[cfg(test)]\nmod tests {{\n{}}}\n", "x;\n".repeat(400), "y;\n".repeat(100));
+        assert_eq!(file_length(&[file("a.rs", &text)]), Vec::<String>::new());
+        assert_eq!(file_length(&[file("a.rs", &format!("x;\n{text}"))]).len(), 1);
     }
 
     #[test]
     fn brand_name_is_reported_outside_its_source() {
         let files = [file("brand.toml", "Zeta"), file("messages/brand.ftl", "Zeta"), file("a.md", "x\nzeta-app")];
         assert_eq!(brand_name(&files, "Zeta").len(), 1);
-    }
-
-    #[test]
-    fn japanese_in_rust_is_reported() {
-        let files = [
-            file("crates/a/src/lib.rs", "/// 説明\nfn a() -> String { format!(\"{} 件\", 1) }"),
-            file("crates/a/tests/a.rs", "const A: &str = \"日本語\";"),
-        ];
-        let out = rust_prose(&files);
-        assert_eq!(out.len(), 1, "{out:?}");
-        assert!(out[0].starts_with("crates/a/src/lib.rs:2:"));
     }
 
     #[test]

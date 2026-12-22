@@ -24,9 +24,9 @@ function untranslated(html: string): string[] {
 test('画面の文字がすべて文言の表から来ている', async () => {
   const { render } = await vite.ssrLoadModule('svelte/server');
   const { default: App } = await vite.ssrLoadModule('/src/App.svelte');
-  const { body } = await render(App, { props: { t: mark } });
+  const { head, body } = await render(App, { props: { t: mark } });
   assert.match(body, /⟦home-empty⟧/);
-  assert.deepEqual(untranslated(body), []);
+  assert.deepEqual(untranslated(head + body), []);
 });
 
 test('印の無い文字と属性を見つける', () => {

@@ -3,13 +3,13 @@ use super::{graph::Graph, table::Table};
 /// 表とグラフを突き合わせ、違反を人が読める文で返す。空なら合格。
 pub fn check(table: &Table, graph: &Graph) -> Vec<String> {
     let mut out = vec![];
-    for m in &graph.members {
+    for m in graph.members.keys() {
         if !table.crates.contains_key(m) {
             out.push(format!("{m}: 依存の表にない。新しい crate は boundaries.toml に役割と uses を書く"));
         }
     }
     for (name, entry) in &table.crates {
-        if !graph.members.contains(name) {
+        if !graph.members.contains_key(name) {
             out.push(format!("{name}: 表にあるが workspace にない"));
             continue;
         }
@@ -17,8 +17,8 @@ pub fn check(table: &Table, graph: &Graph) -> Vec<String> {
             out.push(format!("{name}: 役割 {} が roles にない", entry.role));
             continue;
         };
-        let deps = graph.direct.get(name).cloned().unwrap_or_default();
-        for dep in deps.iter().filter(|d| graph.members.contains(*d)) {
+        let deps = graph.direct_names(name);
+        for dep in deps.iter().filter(|d| graph.members.contains_key(*d)) {
             if !entry.uses.contains(dep) {
                 out.push(format!(
                     "{name} → {dep}: 表の uses にない依存。要らなければ消す。要るなら boundaries.toml に足す"
@@ -35,7 +35,7 @@ pub fn check(table: &Table, graph: &Graph) -> Vec<String> {
                 out.push(format!("{name}: uses の {used} は実際には使っていない。表から消す"));
             }
         }
-        let all = graph.transitive(name);
+        let all = graph.transitive_names(name);
         for f in role.forbid.iter().filter(|f| all.contains(*f)) {
             out.push(format!(
                 "{name}: {f} が（推移的に）入っている。役割 {} では禁止。I/O は adapter に移す",
@@ -72,7 +72,7 @@ mod tests {
         for (from, to) in edges {
             direct.entry(from.to_string()).or_default().insert(to.to_string());
         }
-        Graph { members: ["k", "a", "b"].map(String::from).into(), direct }
+        Graph { members: ["k", "a", "b"].map(|n| (n.into(), n.into())).into(), direct, ..Default::default() }
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
     fn unregistered_crates_and_stale_uses_are_reported() {
         let t = Table::parse(TABLE).unwrap();
         let mut g = graph(&[("a", "k")]);
-        g.members.insert("new".into());
+        g.members.insert("new".into(), "new".into());
         let v = check(&t, &g);
         assert!(v.iter().any(|m| m.starts_with("new: 依存の表にない")), "{v:?}");
         assert!(v.iter().any(|m| m.starts_with("b: uses の k は実際には使っていない")), "{v:?}");

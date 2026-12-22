@@ -1,81 +1,92 @@
 import { FluentParser, Visitor } from '@fluent/syntax';
 
 /**
- * .ftl を読む。戻り値は { messages: キー → { args, refs }, problems }。
- * args は差し込む値、refs は参照しているほかの文と term（`-app` の形）。
+ * .ftl を読む。戻り値は { path, messages, terms, references, problems }。
+ * messages はキー → 差し込む値の名前、terms は term の名前（`-` を除く）、references は文が使っている term。
  */
 export function readFtl(path, source) {
-  const messages = new Map();
-  const problems = [];
-  const resource = new FluentParser().parse(source);
-  const at = (node) => `${path}:${source.slice(0, node.span.start).split('\n').length}`;
-  for (const entry of resource.body) {
-    if (entry.type === 'Junk') problems.push(`${at(entry)}: 読めない。${entry.annotations.map((a) => a.message).join(' ')}`);
+  const table = { path, messages: new Map(), terms: new Set(), references: [], problems: [] };
+  for (const entry of new FluentParser().parse(source).body) {
+    const report = (text) => table.problems.push(`${path}:${source.slice(0, entry.span.start).split('\n').length}: ${text}`);
+    if (entry.type === 'Junk') report(`読めない。${entry.annotations.map((a) => a.message).join(' ')}`);
     if (entry.type !== 'Message' && entry.type !== 'Term') continue;
-    const key = (entry.type === 'Term' ? '-' : '') + entry.id.name;
-    if (messages.has(key)) problems.push(`${at(entry)}: ${key} が 2 回ある。片方を消す`);
-    if (entry.attributes.length) problems.push(`${at(entry)}: ${key} に属性がある。上書きすると消えるので、別のキーに分ける`);
-    messages.set(key, collect(entry));
+    const { name } = entry.id;
+    const found = scan(entry);
+    // Rust の Fluent は、同じ名前の文と term を区別しない（後のものが前のものを消す）
+    if (table.messages.has(name) || table.terms.has(name)) report(`${name} が 2 回ある（term の -${name} も同じ名前とみなす）。片方の名前を変える`);
+    if (entry.attributes.length) report(`${name} に属性がある。上書きすると消えるので、別のキーに分ける`);
+    if (found.functions.size) report(`${name} が関数 ${[...found.functions].join('・')} を使っている。Rust 側に無いので、値はコードで作って渡す`);
+    if (found.messages.size) report(`${name} がほかの文 ${[...found.messages].join('・')} を参照している。使い回す言葉は term（-名前）にする`);
+    if (entry.type === 'Term') {
+      if (found.terms.size) report(`-${name} がほかの term を参照している。文の側で並べて使う`);
+      table.terms.add(name);
+    } else {
+      table.messages.set(name, found.args);
+      for (const term of found.terms) table.references.push({ key: name, term });
+    }
   }
-  return { messages, problems };
+  return table;
 }
 
-function collect(entry) {
-  const args = new Set();
-  const refs = new Set();
-  class Refs extends Visitor {
+function scan(entry) {
+  const found = { args: new Set(), terms: new Set(), messages: new Set(), functions: new Set() };
+  class Scan extends Visitor {
     visitVariableReference(n) {
-      args.add(n.id.name);
-    }
-    visitMessageReference(n) {
-      refs.add(n.id.name);
+      found.args.add(n.id.name);
     }
     visitTermReference(n) {
-      refs.add(`-${n.id.name}`);
+      found.terms.add(n.id.name);
+      this.genericVisit(n);
+    }
+    visitMessageReference(n) {
+      found.messages.add(n.id.name);
+    }
+    visitFunctionReference(n) {
+      found.functions.add(n.id.name);
+      this.genericVisit(n);
     }
   }
-  new Refs().visit(entry);
-  return { args, refs };
+  new Scan().visit(entry);
+  return found;
 }
 
 /**
- * 言語ごとの表を、元にする言語（日本語）と突き合わせる。
- * tables は { path, messages }[] で、先頭が元。shared は全部の表が使える term、used はコードが使っているキー → 場所。
+ * 言語ごとの表を突き合わせる。先頭が元にする言語（日本語）。
+ * brand は全部の表に足す表、strings はコードの文字列（stringsOf と rust-strings の形）。
  */
-export function compare([base, ...others], shared, used) {
+export function compare([base, ...others], brand, strings) {
   const problems = [];
-  for (const { path, messages } of [base, ...others]) {
-    for (const [key, { refs }] of messages) {
-      for (const ref of refs) if (!messages.has(ref) && !shared.has(ref)) problems.push(`${path}: ${key} が参照している ${ref} が無い`);
+  for (const { path, messages, terms, references } of [base, ...others]) {
+    for (const name of brand.terms) {
+      if (messages.has(name) || terms.has(name)) problems.push(`${path}: ${name} は ${brand.path} の term と同じ名前。変える`);
     }
+    for (const { key, term } of references) {
+      if (!terms.has(term) && !brand.terms.has(term)) problems.push(`${path}: ${key} が参照している -${term} が無い。足す`);
+    }
+    const used = new Set(references.map((r) => r.term));
+    for (const term of terms) if (!used.has(term)) problems.push(`${path}: -${term} はどこでも使っていない。消す`);
   }
   for (const { path, messages } of others) {
-    for (const [key, { args }] of base.messages) {
+    for (const [key, args] of base.messages) {
       const other = messages.get(key);
       if (!other) problems.push(`${path}: ${key} が無い。${base.path} から訳す`);
-      else if (args.symmetricDifference(other.args).size) problems.push(`${path}: ${key} の差し込む値が ${base.path} と違う`);
+      else if (args.symmetricDifference(other).size) problems.push(`${path}: ${key} の差し込む値が ${base.path} と違う`);
     }
     for (const key of messages.keys()) if (!base.messages.has(key)) problems.push(`${path}: ${key} は ${base.path} に無い。消す`);
   }
-  for (const [key, where] of used) if (!base.messages.has(key)) problems.push(`${where}: ${key} が ${base.path} に無い。足す`);
-  for (const key of base.messages.keys()) if (!used.has(key)) problems.push(`${base.path}: ${key} はどこでも使っていない。消す`);
-  return problems;
-}
-
-const USES = [/\bt\(\s*'([^']+)'/g, /Message::new\(\s*"([^"]+)"/g];
-
-/** コードが使っているキー → 最初に見つけた場所。files は { path, text }[]。 */
-export function usedKeys(files) {
-  const used = new Map();
-  for (const { path, text } of files) {
-    for (const re of USES) for (const [, key] of text.matchAll(re)) if (!used.has(key)) used.set(key, path);
+  // 画面の t() に無いキーを渡すと型の検査で落ちるので、ここでは Rust だけを見る
+  for (const { path, line, text, messageKey } of strings) {
+    if (messageKey && !base.messages.has(text)) problems.push(`${path}:${line}: ${text} が ${base.path} に無い。足す`);
   }
-  return used;
+  // キーは変数や式で渡すこともあるので、コードのどこかに同じ文字列があれば使っているとみなす
+  const written = new Set(strings.map((s) => s.text));
+  for (const key of base.messages.keys()) if (!written.has(key)) problems.push(`${base.path}: ${key} はどこでも使っていない。消す`);
+  return problems;
 }
 
 /** 画面のコードが使う型。 */
 export function keyTypes(messages) {
-  const lines = [...messages].map(([key, { args }]) => {
+  const lines = [...messages].map(([key, args]) => {
     const fields = [...args].sort().map((a) => `'${a}': string | number`);
     return `  '${key}': ${fields.length ? `{ ${fields.join('; ')} }` : 'Record<never, never>'};`;
   });

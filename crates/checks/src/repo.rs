@@ -28,3 +28,7 @@ pub fn files() -> Vec<File> {
         .filter_map(|p| Some(File { path: p.into(), text: std::fs::read_to_string(root().join(p)).ok()? }))
         .collect()
 }
+
+pub fn is_test(path: &str) -> bool {
+    path.contains("/tests/") || path.contains(".test.")
+}

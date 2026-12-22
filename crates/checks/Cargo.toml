@@ -11,5 +11,5 @@ workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 toml.workspace = true
-syn = { version = "2", features = ["full", "visit"] }
+syn = "2"
 proc-macro2 = { version = "1", features = ["span-locations"] }

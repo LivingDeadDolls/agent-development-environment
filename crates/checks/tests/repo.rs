@@ -16,7 +16,8 @@ fn pass(violations: Vec<String>) {
 #[test]
 fn crates_follow_the_dependency_table() {
     let out = Command::new(env!("CARGO"))
-        .args(["metadata", "--format-version", "1", "--locked"])
+        // 使うときだけ有効にする（optional な）依存も見る
+        .args(["metadata", "--format-version", "1", "--locked", "--all-features"])
         .current_dir(root())
         .output()
         .unwrap();
@@ -31,18 +32,8 @@ fn files_stay_short() {
 }
 
 #[test]
-fn only_adapters_know_agent_names() {
-    pass(rules::agent_names(&files()));
-}
-
-#[test]
 fn brand_name_lives_in_one_place() {
     pass(rules::brand_name(&files(), &brand::read().name));
-}
-
-#[test]
-fn rust_has_no_prose() {
-    pass(rules::rust_prose(&files()));
 }
 
 #[test]

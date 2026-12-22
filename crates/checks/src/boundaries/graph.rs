@@ -2,55 +2,92 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-/// `cargo metadata --format-version 1` から取り出した依存のグラフ（dev-dependencies は含めない）。
+/// `cargo metadata` から取り出した依存のグラフ（dev-dependencies は含めない）。
+/// 同じ名前の別の版があるので、頂点は名前ではなく package ID で持つ。
 #[derive(Debug, Default)]
 pub struct Graph {
-    /// workspace の crate の名前
-    pub members: BTreeSet<String>,
-    /// crate の名前 → 直接の依存（normal と build）の名前
+    /// package ID → crate の名前
+    pub names: BTreeMap<String, String>,
+    /// workspace の crate の名前 → package ID
+    pub members: BTreeMap<String, String>,
+    /// package ID → 直接の依存（normal と build）の package ID
     pub direct: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Graph {
     pub fn from_metadata(meta: &Value) -> Result<Self, String> {
-        let name_of: BTreeMap<&str, &str> = meta["packages"]
-            .as_array()
-            .ok_or("packages がない")?
+        let list = |v: &Value, what: &str| v.as_array().cloned().ok_or(format!("{what} がない"));
+        let id = |v: &Value| v.as_str().map(String::from);
+        let names: BTreeMap<String, String> = list(&meta["packages"], "packages")?
             .iter()
-            .filter_map(|p| Some((p["id"].as_str()?, p["name"].as_str()?)))
+            .filter_map(|p| Some((id(&p["id"])?, id(&p["name"])?)))
             .collect();
-        let members = meta["workspace_members"]
-            .as_array()
-            .ok_or("workspace_members がない")?
+        let members = list(&meta["workspace_members"], "workspace_members")?
             .iter()
-            .filter_map(|id| name_of.get(id.as_str()?).map(|n| n.to_string()))
+            .filter_map(|m| Some((names.get(m.as_str()?)?.clone(), id(m)?)))
             .collect();
         let mut direct = BTreeMap::new();
-        for node in meta["resolve"]["nodes"].as_array().ok_or("resolve がない（--no-deps を付けない）")? {
-            let Some(name) = node["id"].as_str().and_then(|id| name_of.get(id)) else { continue };
+        for node in list(&meta["resolve"]["nodes"], "resolve（--no-deps を付けない）")? {
             let deps = node["deps"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter(|d| d["dep_kinds"].as_array().into_iter().flatten().any(|k| k["kind"].as_str() != Some("dev")))
-                .filter_map(|d| name_of.get(d["pkg"].as_str()?).map(|n| n.to_string()))
+                .filter_map(|d| id(&d["pkg"]))
                 .collect();
-            direct.insert(name.to_string(), deps);
+            direct.insert(id(&node["id"]).ok_or("node に id がない")?, deps);
         }
-        Ok(Self { members, direct })
+        Ok(Self { names, members, direct })
     }
 
-    /// 推移的な依存（自分は含まない）。
-    pub fn transitive(&self, name: &str) -> BTreeSet<String> {
+    /// workspace の crate の、直接の依存の名前。
+    pub fn direct_names(&self, member: &str) -> BTreeSet<String> {
+        self.members
+            .get(member)
+            .and_then(|id| self.direct.get(id))
+            .into_iter()
+            .flatten()
+            .map(|d| self.name(d))
+            .collect()
+    }
+
+    /// workspace の crate の、推移的な依存の名前（自分は含まない）。
+    pub fn transitive_names(&self, member: &str) -> BTreeSet<String> {
         let mut seen = BTreeSet::new();
-        let mut stack: Vec<&str> = vec![name];
-        while let Some(n) = stack.pop() {
-            for d in self.direct.get(n).into_iter().flatten() {
-                if seen.insert(d.clone()) {
-                    stack.push(d);
-                }
-            }
+        let mut stack: Vec<&String> = self.members.get(member).into_iter().collect();
+        while let Some(id) = stack.pop() {
+            stack.extend(self.direct.get(id).into_iter().flatten().filter(|d| seen.insert((*d).clone())));
         }
-        seen
+        seen.iter().map(|id| self.name(id)).collect()
+    }
+
+    fn name(&self, id: &str) -> String {
+        self.names.get(id).cloned().unwrap_or_else(|| id.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn versions_of_the_same_crate_stay_apart() {
+        let dep = |pkg: &str| json!({ "pkg": pkg, "dep_kinds": [{ "kind": null }] });
+        let package = |id: &str, name: &str| json!({ "id": id, "name": name });
+        let meta = json!({
+            "packages": [package("k", "kernel"), package("x@1", "x"), package("x@2", "x"), package("t", "tokio")],
+            "workspace_members": ["k"],
+            "resolve": { "nodes": [
+                { "id": "k", "deps": [dep("x@1")] },
+                { "id": "x@1", "deps": [dep("t")] },
+                { "id": "x@2", "deps": [] },
+                { "id": "t", "deps": [] },
+            ] },
+        });
+        let graph = Graph::from_metadata(&meta).unwrap();
+        assert_eq!(graph.direct_names("kernel"), ["x".into()].into());
+        assert_eq!(graph.transitive_names("kernel"), ["tokio".into(), "x".into()].into());
     }
 }
