@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
   import IconButton from './components/IconButton.svelte';
+  import type { MessageCall } from './domain/messages.gen.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
@@ -13,17 +14,23 @@
   provideApp(app);
   const { format, workspace } = app;
   const t = format as Translate;
+  // 一覧は、描く前に 1 回だけ読む（main.ts）
+  const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
 </script>
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
 <svelte:window oncontextmenu={(event) => event.preventDefault()} />
 
 <div class="app">
-  <ActivityBar />
-  <Sidebar />
+  {#if !inUse}
+    <ActivityBar />
+    <Sidebar />
+  {/if}
   <main>
     <div class="title-row" data-tauri-drag-region></div>
-    {#if workspace.task === null}
+    {#if inUse}
+      <p role="alert">{t('error-store-in-use')}</p>
+    {:else if workspace.task === null}
       <p>{t('terminal-none')}</p>
     {:else}
       {#key workspace.task}
@@ -32,7 +39,7 @@
     {/if}
   </main>
 </div>
-{#if workspace.error}
+{#if workspace.error && !inUse}
   <div class="error" role="alert">
     <span>{format(workspace.error.key, workspace.error.args)}</span>
     <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = null)} />

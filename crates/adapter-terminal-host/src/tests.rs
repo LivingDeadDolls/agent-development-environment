@@ -29,6 +29,9 @@ impl Pty for Echo {
         if folder == Path::new("/gone") {
             return Err(PtyError::FolderMissing("/gone".into()));
         }
+        if folder == Path::new("/unreachable") {
+            thread::sleep(Duration::from_secs(60));
+        }
         let (input, typed) = channel::<Vec<u8>>();
         thread::spawn(move || {
             for data in typed.iter().take_while(|data| data != b"exit") {
@@ -293,6 +296,24 @@ fn nothing_opens_between_pausing_and_stopping() {
         late.join().unwrap().unwrap();
         assert_eq!(running(app), 2);
     });
+}
+
+#[test]
+fn a_folder_that_never_answers_does_not_keep_the_others_from_being_stopped() {
+    let place = Place::new();
+    let app = place.client();
+    app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    thread::scope(|scope| {
+        let stuck = scope.spawn(|| {
+            let unreachable = || Ok::<_, &str>("/unreachable".into());
+            app.open(TaskId(2), unreachable, SIZE, false, new_screen().0)
+        });
+        until(|| running(&app) == 2);
+        let _paused = app.pause().unwrap();
+        app.find().unwrap().unwrap().stop().unwrap();
+        assert!(matches!(stuck.join().unwrap(), Err(HostError::Lost(_))));
+    });
+    assert_eq!(running(&app), 0);
 }
 
 #[test]

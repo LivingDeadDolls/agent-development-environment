@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, RwLock, RwLockWriteGuard, TryLockError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
     thread,
@@ -74,8 +74,10 @@ pub struct Client {
     link: Mutex<Option<Arc<Link>>>,
     /// つなぐ間だけ持つ。起動を待つことがあるので、`link` は持ったまま待たない
     connecting: Mutex<()>,
-    /// 開いている間は読み、`pause` は書く側で持つ
+    /// 開くのを頼む間は読み、`pause` は書く側で持つ。返事を待つ間は持たない（つながらないフォルダでは、長く待つ）
     opening: RwLock<()>,
+    /// 起動を頼んで、返事を待っている数
+    starting: AtomicUsize,
     /// 違う版で開けなかったときの、その相手。`replace` は、これだけを止める。
     /// 接続は持っておかない（つながっている間、ホストは自分で終われない）
     refused: Mutex<Option<Identity>>,
@@ -86,8 +88,8 @@ pub struct Client {
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, opening, refused, vanished, last_screen) = Default::default();
-        Self { folder, launcher, link, connecting, opening, refused, vanished, last_screen }
+        let (link, connecting, opening, starting, refused, vanished, last_screen) = Default::default();
+        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen }
     }
 
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
@@ -99,16 +101,18 @@ impl Client {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, HostError<E>> {
-        let _opening = self.opening.read().unwrap_or_else(|e| e.into_inner());
+        let opening = || self.opening.read().unwrap_or_else(|e| e.into_inner());
         let lost = || HostError::Lost("the host went away".into());
         let listener = Arc::new(Mutex::new(listener));
         let before = self.vanished.load(Ordering::SeqCst);
         // 途中でホストが切れたら None
         let start = || -> Result<_, HostError<E>> {
+            let asking = opening();
             let link = self.connect(true)?.ok_or_else(lost)?;
             let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
             let request = Request::Open { screen, task, folder: None, size, restart };
             let answer = link.ask(screen, Some(listener.clone()), &request);
+            drop(asking);
             // 頼んでから見る。この後に消えたら、`detach_all` がこの画面も外す
             let gone = || self.vanished.load(Ordering::SeqCst) != before;
             if gone() {
@@ -126,13 +130,23 @@ impl Client {
         let open = |folder| link.ask(screen, None, &Request::Open { screen, task, folder, size, restart });
         let result = match answer {
             // ホストはもう席を取っている。この後にタスクが消されても、続く close で止まる
-            Err(Refusal::NoFolder) => match folder() {
-                Ok(folder) => open(Some(folder)).recv(),
-                Err(e) => {
-                    self.detach(screen, 0);
-                    return Err(HostError::Folder(e));
+            Err(Refusal::NoFolder) => {
+                let asking = opening();
+                match folder() {
+                    Ok(folder) => {
+                        self.starting.fetch_add(1, Ordering::SeqCst);
+                        let answer = open(Some(folder));
+                        drop(asking);
+                        let answer = answer.recv();
+                        self.starting.fetch_sub(1, Ordering::SeqCst);
+                        answer
+                    }
+                    Err(e) => {
+                        self.detach(screen, 0);
+                        return Err(HostError::Folder(e));
+                    }
                 }
-            },
+            }
             answer => Ok(answer),
         };
         match result {
@@ -213,7 +227,9 @@ impl Client {
         let mut stream = wire::through_short_path(&self.folder, |path| UnixStream::connect(path))?;
         limit(&stream, Some(PATIENCE))?;
         let Hello { protocol, running } = Hello::receive(&mut stream)?;
-        let found = Found { stream, identity: before, protocol, running: running as usize };
+        // 頼んだばかりで、ホストがまだ数えていないものも入れる
+        let running = (running as usize).max(self.starting.load(Ordering::SeqCst));
+        let found = Found { stream, identity: before, protocol, running };
         Ok((identity()? == before).then_some(found))
     }
 
@@ -231,15 +247,17 @@ impl Client {
         }
     }
 
-    /// 開いている途中のものを待ってから、返したものを手放すまで、このアプリからは開かせない。
+    /// 返したものを手放すまで、このアプリからは、新しく開くのを頼ませない。もう頼んだものは、`Found::running` に入る。
     pub fn pause(&self) -> io::Result<RwLockWriteGuard<'_, ()>> {
         let start = Instant::now();
         loop {
             match self.opening.try_write() {
                 Ok(paused) => return Ok(paused),
                 Err(TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
-                Err(TryLockError::WouldBlock) if start.elapsed() < PATIENCE => thread::sleep(Duration::from_millis(10)),
-                Err(TryLockError::WouldBlock) => return Err(io::Error::other("a terminal is still opening")),
+                Err(TryLockError::WouldBlock) if start.elapsed() < 2 * PATIENCE => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(TryLockError::WouldBlock) => return Err(io::Error::other("still asking for a terminal")),
             }
         }
     }

@@ -183,7 +183,7 @@ fn commands_in(group: i32) -> Vec<i32> {
 
 impl Drop for Shell {
     /// 端末が閉じたことを知らせる（SIGHUP）。前面のコマンドにも知らせ、無視するものは、少し待ってから止める。
-    /// 残すつもりで動かしたもの（nohup・disown）には触らない。& だけのものは、シェルが自分で止める。
+    /// 裏に回して残すつもりのもの（nohup・disown）には触らない。& だけのものは、シェルが自分で止める。
     /// シェルが終われば、読み書きのスレッドも終わる。
     fn drop(&mut self) {
         if self.ended.load(Ordering::SeqCst) {

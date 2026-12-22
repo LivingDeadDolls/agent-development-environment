@@ -61,13 +61,15 @@ impl Core {
 
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
     pub fn remove_task(&self, task: TaskId) -> Result<(), Message> {
+        let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
-        self.tasks()?.remove_task(task).map(|events| self.route(events)).map_err(task_error)
+        tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
     }
 
     pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
+        let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
-        self.tasks()?.remove_project(project).map(|events| self.route(events)).map_err(task_error)
+        tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
     }
 
     pub fn open_terminal(
@@ -77,6 +79,9 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
+        if self.in_use {
+            self.tasks()?;
+        }
         let folder = || self.tasks()?.folder(task).map_err(task_error);
         self.terminals.open(task, folder, size, restart, listener).map_err(host_error)
     }
@@ -110,7 +115,7 @@ impl Core {
         true
     }
 
-    /// 返したものを手放すまで、新しいターミナルを開かせない。開いている途中のものは待つ。
+    /// 返したものを手放すまで、新しいターミナルを開かせない。
     pub fn pause_terminals(&self) -> Result<impl Sized + '_, Message> {
         self.terminals.pause().map_err(stop_error)
     }
@@ -163,6 +168,10 @@ mod tests {
         assert!(first.find_terminals().is_err());
         assert!(second.find_terminals().unwrap().is_none());
         assert!(second.close_orphans());
+        let size = Size { cols: 80, rows: 24 };
+        let refused = second.open_terminal(TaskId(1), size, false, Box::new(|_| {}));
+        assert_eq!(refused.unwrap_err().key, "error-store-in-use");
+        assert_eq!(second.remove_task(TaskId(1)).unwrap_err().key, "error-store-in-use");
         assert!(!first.close_orphans(), "確かめられなければ、後でやり直す");
     }
 }

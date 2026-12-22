@@ -93,9 +93,10 @@ impl Session {
         self.screens.iter().any(|s| s.id == id)
     }
 
-    /// 端末への問い合わせに答える役の画面か。描くのが遅れて出力を受け取っていない画面は、答えられない。
+    /// 端末への問い合わせに答える役の画面か。描くのが遅れて出力を受け取っていない画面より、受け取っている画面を先にする。
+    /// どれも遅れていれば、最初の画面（遅れる前に届いた問い合わせに、これから答える）。
     pub fn answers(&self, id: ListenerId) -> bool {
-        self.screens.iter().find(|s| !s.behind).is_some_and(|s| s.id == id)
+        self.screens.iter().find(|s| !s.behind).or(self.screens.first()).is_some_and(|s| s.id == id)
     }
 
     pub fn resize(&mut self, size: Size) {
@@ -241,5 +242,7 @@ mod tests {
         session.drawn(2, chunk.len());
         session.output(b"question");
         assert!(session.answers(2) && !session.answers(1));
+        session.detach(2, usize::MAX);
+        assert!(session.answers(1), "1 つだけなら、遅れていても答える");
     }
 }
