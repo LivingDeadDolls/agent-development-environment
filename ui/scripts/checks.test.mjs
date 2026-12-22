@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { compareCommands, invocations, rustCommands } from './commands.mjs';
 import { importsOf, toComponents } from './imports.mjs';
 import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
@@ -8,6 +9,21 @@ import { japanese, visibleText } from './text.mjs';
 /** 違反の文から、場所だけを取り出す */
 const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
 const texts = (path, source) => stringsOf(path, source).map((s) => `${s.line}:${s.text}`);
+
+test('画面の呼び出しと Rust のコマンドの食い違いを見つける', () => {
+  const rust = rustCommands(`
+    #[command]
+    pub fn write(app: State<App>, task_id: TaskId, data: Vec<u8>) -> Result<(), Message> {}
+    #[command(async)]
+    pub async fn board(
+        handle: AppHandle,
+    ) -> Result<Board, Message> {}
+    pub fn helper(x: u8) {}
+  `);
+  assert.deepEqual([...rust], [['write', ['taskId', 'data']], ['board', []]]);
+  const calls = invocations('a.ts', "invoke('board');\ninvoke<void>('write', { taskId, data: [1] });\ninvoke('write', { task, data });\ninvoke('helper', { x });");
+  assert.deepEqual(places(compareCommands(rust, calls)), ['a.ts:3:', 'a.ts:4:']);
+});
 
 test('壊れた表を見つける', () => {
   const lines = ['a-a = 1', 'b.c = 2', 'a-a = 3', '-a-a = 4', 'd-d = 5', '    .title = x', 'e-e = { a-a }', 'f-f = { NUMBER($n) }', '-g = { -a-a }', '-h = { $n }', 'word = i', 'j-j = { $fooBar }'];

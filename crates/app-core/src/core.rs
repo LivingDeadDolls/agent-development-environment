@@ -4,7 +4,7 @@ use adapter_pty::LoginShell;
 use adapter_sqlite::SqliteTaskRepository;
 use kernel::{Message, TaskId};
 use task::{Board, Project, ProjectId, Task, Tasks};
-use terminal::{Listener, ListenerId, Size, Terminals};
+use terminal::{Listener, ListenerId, OpenError, Size, Terminals};
 
 use crate::errors::{pty_error, store_error, task_error};
 
@@ -40,8 +40,10 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
-        let folder = self.tasks.folder(task).map_err(task_error)?;
-        self.terminals.open(task, Path::new(&folder), size, restart, listener).map_err(pty_error)
+        self.terminals.open(task, || self.tasks.folder(task), size, restart, listener).map_err(|e| match e {
+            OpenError::Folder(e) => task_error(e),
+            OpenError::Pty(e) => pty_error(e),
+        })
     }
 
     pub fn detach_terminal(&self, task: TaskId, listener: ListenerId, drawn: usize) {

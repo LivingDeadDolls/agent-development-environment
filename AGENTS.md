@@ -7,7 +7,7 @@
 ```sh
 mise run check   # すべての検証。CI も同じもの。落ちたら、出た文に直し方が書いてある
 mise run gen     # brand.toml か messages/ja.ftl を変えたら
-mise run start   # アプリを起動する
+mise run start   # アプリを起動する（開発用。一覧は .app とは別に持つ）
 mise run build   # .app を作る（target/release/bundle/macos/）
 ```
 

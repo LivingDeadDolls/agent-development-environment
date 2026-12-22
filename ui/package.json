@@ -10,7 +10,8 @@
     "check:types": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:deps": "node scripts/check-deps.mjs",
     "check:messages": "node scripts/check-messages.mjs",
-    "check:text": "node scripts/check-text.mjs"
+    "check:text": "node scripts/check-text.mjs",
+    "check:commands": "node scripts/check-commands.mjs"
   },
   "dependencies": {
     "@fluent/bundle": "^0.19.1",

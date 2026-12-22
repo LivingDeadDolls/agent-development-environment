@@ -14,7 +14,10 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .menu(move |app| menu::build(app, &messages))
         .setup(|app| {
-            app.manage(App(Core::open(&app.path().app_data_dir()?)));
+            let data = app.path().app_data_dir()?;
+            // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
+            let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
+            app.manage(App(Core::open(&data)));
             Ok(())
         })
         // 画面が読み込み直される（右クリックの「再読み込み」、表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える

@@ -15,7 +15,7 @@ pub struct History {
     tail: VecDeque<u8>,
     size: Size,
     /// 捨てた出力を描き終えた時点の画面。変わった所だけを描くプログラムは、捨てた所で描いたものをもう描かない。
-    /// shortcut: 全画面のプログラムが動いている間は、その裏のふつうの画面と、スクロールの範囲の指定は戻らない
+    // shortcut: 全画面のプログラムが動いている間は、その裏のふつうの画面と、スクロールの範囲の指定は戻らない
     cut: Option<vt100::Parser>,
     /// 捨てた出力の中で切り替わったモード（`cut` が扱わないものもある）
     modes: Modes,
@@ -29,19 +29,24 @@ impl History {
         self.unseen = if seen { 0 } else { self.unseen + data.len() };
         self.tail.extend(data);
         let over = self.tail.len().saturating_sub(TAIL);
-        let mut dropped = vec![];
+        let mut dropped = 0;
+        let mut drawn = vec![];
         // 制御シーケンスと文字の途中では切らない（残りが文字として出てしまう）
-        while dropped.len() < over
+        while dropped < over
             || !self.modes.sequence.is_empty()
-            || (!dropped.is_empty() && matches!(self.tail.front(), Some(0x80..=0xbf)))
+            || (dropped > 0 && matches!(self.tail.front(), Some(0x80..=0xbf)))
         {
             let Some(byte) = self.tail.pop_front() else { break };
+            dropped += 1;
+            match self.modes.line(byte) {
+                Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
+                None => drawn.push(byte),
+            }
             self.modes.read(byte);
-            dropped.push(byte);
         }
-        if !dropped.is_empty() {
+        if dropped > 0 {
             let (rows, cols) = cells(self.size);
-            self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0)).process(&dropped);
+            self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0)).process(&drawn);
         }
     }
 
@@ -69,6 +74,9 @@ impl History {
         if let Some(cut) = &self.cut {
             out.extend(cut.screen().contents_formatted().bytes());
         }
+        if self.modes.lines {
+            out.extend(b"\x1b(0");
+        }
         out.extend(&self.tail);
         let unseen = out.split_off(out.len() - std::mem::take(&mut self.unseen).min(self.tail.len()));
         (out, unseen)
@@ -88,9 +96,20 @@ struct Modes {
     changed: Vec<(u16, u8)>,
     /// 読みかけの制御シーケンス
     sequence: Vec<u8>,
+    /// 英字を罫線として描いている（`ESC ( 0` から `ESC ( B` まで）
+    lines: bool,
 }
 
+/// 罫線の文字集合で、0x60（`）から 0x7e（~）までが表す文字。
+const LINES: &str = "◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·";
+
 impl Modes {
+    /// 罫線として描く文字。vt100 はこの文字集合を知らないので、渡す前に置き換える。
+    fn line(&self, byte: u8) -> Option<char> {
+        let shown = self.lines && self.sequence.is_empty();
+        shown.then(|| LINES.chars().nth(byte.checked_sub(0x60)?.into())).flatten()
+    }
+
     fn read(&mut self, byte: u8) {
         // タイトルやリンク（ESC ]）など、中に文字列を持つもの。BEL か ESC \ か、取り消し（CAN・SUB）まで続く
         let text = matches!(self.sequence.get(1), Some(b']' | b'P' | b'_' | b'^' | b'X'));
@@ -102,13 +121,15 @@ impl Modes {
                     self.sequence.clear();
                 }
             }
-            (1, b'[' | b']' | b'P' | b'_' | b'^' | b'X') | (2..64, 0x20..=0x3f) => self.sequence.push(byte),
+            (1, b'[' | b']' | b'P' | b'_' | b'^' | b'X') | (1..64, 0x20..=0x2f) => self.sequence.push(byte),
+            (2..64, 0x30..=0x3f) if self.sequence[1] == b'[' => self.sequence.push(byte),
             (_, last) => {
                 let sequence = std::mem::take(&mut self.sequence);
                 match (sequence.strip_prefix(b"\x1b[?"), last) {
                     (Some(numbers), b'h' | b'l') => self.switch(numbers, last),
                     // 端末の初期化（reset コマンドなど）
-                    (_, b'c') if sequence.len() == 1 => self.changed.clear(),
+                    (_, b'c') if sequence.len() == 1 => *self = Self::default(),
+                    _ if sequence == b"\x1b(" => self.lines = last == b'0',
                     _ => {}
                 }
             }
@@ -174,6 +195,15 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_drawn_with_the_line_character_set_stays_a_frame() {
+        let log = "\x1b[3;1H.".repeat(TAIL / 4).into_bytes();
+        let shown = shown(&replay(&[b"\x1b[H\x1b(0lqqk\x1b(B ok\r\n\x1b(0x\x1b(B", &log])).0;
+        assert!(shown.contains("┌──┐ ok") && shown.contains('│'), "{shown:?}");
+        // 罫線を描いている途中で切れたら、続きも罫線になる
+        assert!(replay(&[b"\x1b(0", &[b'q'; TAIL + 9]]).windows(4).any(|w| w == b"\x1b(0q"));
+    }
+
+    #[test]
     fn modes_switched_in_the_dropped_part_are_restored() {
         let log = [b'x'; TAIL];
         // 塊の境目で切れた切り替え、まとめての切り替え、後から切ったもの
@@ -186,7 +216,7 @@ mod tests {
     #[test]
     fn the_cut_never_falls_inside_a_sequence_or_a_character() {
         // 上限ちょうどで切ると、途中になる長さをずらしながら試す
-        for start in ["\x1b[?2004h", "\x1b]0;title\x07", "\x1b]0;title\x1b\\", "日本語"] {
+        for start in ["\x1b[?2004h", "\x1b]0;title\x07", "\x1b]0;title\x1b\\", "\x1b(B", "\x1b(0", "日本語"] {
             for kept in 1..start.len() {
                 let history = history(&[start.as_bytes(), &vec![b'x'; TAIL - kept]]);
                 let rest: Vec<u8> = history.tail.iter().copied().take_while(|b| *b != b'x').collect();

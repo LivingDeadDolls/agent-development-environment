@@ -69,3 +69,8 @@ run = "pnpm -C ui check:messages"
 hide = true
 depends = ["install"]
 run = "pnpm -C ui check:text"
+
+[tasks."check:ui:commands"]
+hide = true
+depends = ["install"]
+run = "pnpm -C ui check:commands"
