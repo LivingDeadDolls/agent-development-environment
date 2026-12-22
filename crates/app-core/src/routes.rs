@@ -6,10 +6,12 @@ use crate::Core;
 
 impl Core {
     pub(crate) fn route(&self, events: Vec<Event>) {
+        let mut removed = vec![];
         for event in events {
             match event {
-                Event::TaskRemoved(task) => self.terminals.close(task),
+                Event::TaskRemoved(task) => removed.push(task),
             }
         }
+        self.terminals.close(&removed);
     }
 }

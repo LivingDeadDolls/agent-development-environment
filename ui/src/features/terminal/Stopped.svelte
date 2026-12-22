@@ -12,7 +12,7 @@
 
 <div role="status">
   <span>{format(reason.key, reason.args)}</span>
-  {#if reason.key === ('error-terminal-version' satisfies MessageCall[0])}
+  {#if reason.key === ('error-terminal-version' satisfies MessageCall[0]) && reason.args?.count}
     <Button label={t('terminal-replace')} danger size="small" onclick={onReplace} />
   {:else}
     <Button label={t('terminal-reopen')} primary size="small" onclick={onReopen} />

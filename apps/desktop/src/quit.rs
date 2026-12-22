@@ -23,11 +23,12 @@ pub fn all(app: AppHandle, messages: Arc<Messages>) {
 /// やめたら false。
 fn stop(app: &AppHandle, t: impl Fn(Message) -> String) -> Result<bool, Message> {
     let core = app.state::<Core>();
-    let Some(found) = core.find_terminals()? else { return Ok(true) };
+    let paused = core.pause_terminals()?;
     // 使われていないホストは、自分で終わる
-    if found.running == 0 {
+    let Some(found) = core.find_terminals()?.filter(|found| found.running > 0) else {
+        std::mem::forget(paused);
         return Ok(true);
-    }
+    };
     let buttons = MessageDialogButtons::OkCancelCustom(t(phrases::quit_all_submit()), t(phrases::dialog_cancel()));
     let title = t(phrases::quit_all_title(Arg::Number(found.running as i64)));
     let ask = app.dialog().message(t(phrases::quit_all_detail())).title(title);
@@ -40,5 +41,8 @@ fn stop(app: &AppHandle, t: impl Fn(Message) -> String) -> Result<bool, Message>
     if !ask.blocking_show() {
         return Ok(false);
     }
-    core.stop_terminals(found).map(|()| true)
+    core.stop_terminals(found)?;
+    // 終わるまでの間に、待っていたものが開かないように、止めたままにする
+    std::mem::forget(paused);
+    Ok(true)
 }

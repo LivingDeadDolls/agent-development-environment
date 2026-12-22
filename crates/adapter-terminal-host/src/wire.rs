@@ -181,10 +181,6 @@ mod tests {
         ];
         let refused = |why| Reply::Opened { screen, result: Err(why) };
         let errors = [PtyError::FolderMissing("/w".into()), PtyError::Failed("e".into())];
-        // 種類を足したら、ここで気づけるように
-        errors.iter().for_each(|e| match e {
-            PtyError::FolderMissing(_) | PtyError::Failed(_) => {}
-        });
         let mut replies = vec![
             Reply::Opened { screen, result: Ok(()) },
             refused(Refusal::NoFolder),
@@ -193,6 +189,16 @@ mod tests {
             Reply::Exit { screen },
         ];
         replies.extend(errors.map(|e| refused(Refusal::Pty(e))));
+        // 種類を足すと、ここがコンパイルできなくなる。上の例にも足して、`PROTOCOL` を上げる
+        requests.iter().for_each(|r| match r {
+            Request::Open { .. } | Request::Detach { .. } | Request::Drawn { .. } => {}
+            Request::Write { .. } | Request::Resize { .. } | Request::Close { .. } => {}
+        });
+        replies.iter().for_each(|r| match r {
+            Reply::Redraw { .. } | Reply::Data { .. } | Reply::Exit { .. } => {}
+            Reply::Opened { result: Ok(()) | Err(Refusal::NoFolder), .. } => {}
+            Reply::Opened { result: Err(Refusal::Pty(PtyError::FolderMissing(_) | PtyError::Failed(_))), .. } => {}
+        });
         let shape = (PROTOCOL, requests, replies, vec![task]);
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),

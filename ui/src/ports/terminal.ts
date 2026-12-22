@@ -30,6 +30,6 @@ export interface TerminalPort {
    * restart のときだけ新しく起動する。失敗したら Message で reject する
    */
   open(task: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
-  /** 前のバージョンで開いたシェルを全部、中の作業ごと止める。もう入れ替わっていたら何もしない。失敗したら Message で reject する */
+  /** 前のバージョンのために開けなかったとき、その相手を、中の作業ごと止める。失敗したら Message で reject する */
   replaceHost(): Promise<void>;
 }

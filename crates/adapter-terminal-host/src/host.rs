@@ -141,6 +141,8 @@ impl Host {
             Screen::Opening(_) => None,
         };
         match request {
+            // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
+            Request::Open { .. } if lock(&self.connections).is_none() => {}
             Request::Open { screen, task, folder, size, restart } => {
                 let seat = {
                     let mut screens = lock(screens);

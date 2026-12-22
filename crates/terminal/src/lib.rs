@@ -12,8 +12,9 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex, MutexGuard,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use kernel::TaskId;
@@ -27,12 +28,20 @@ struct Slot {
     /// 順番が回らず、画面全体が秒単位で固まる
     turn: Mutex<()>,
     session: Mutex<Session>,
+    /// 閉じられた。起動の途中だったシェルは、起動し終わったところで止める
+    closed: AtomicBool,
 }
 
 impl Slot {
     fn session(&self) -> MutexGuard<'_, Session> {
         let _turn = lock(&self.turn);
         lock(&self.session)
+    }
+
+    /// シェルを止めて、付いている画面に終わりを知らせる。
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.session().exit();
     }
 }
 
@@ -112,7 +121,12 @@ impl Terminals {
         );
         let mut session = slot.session();
         match started {
-            Ok(process) => session.started(process),
+            Ok(process) => {
+                session.started(process);
+                if slot.closed.load(Ordering::SeqCst) {
+                    session.exit();
+                }
+            }
             Err(e) => {
                 session.detach(id, 0);
                 return Err(OpenError::Pty(e));
@@ -142,14 +156,21 @@ impl Terminals {
 
     /// シェルを止めて、最後の画面も捨てる。起動の途中なら、起動し終わったところで止まる。
     pub fn close(&self, task: TaskId) {
-        // シェルを持つのは slot だけなので、手放すと止まる
-        let _slot = lock(&self.slots).remove(&task);
+        let slot = lock(&self.slots).remove(&task);
+        if let Some(slot) = slot {
+            slot.close();
+        }
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。
     pub fn close_all(&self) {
         let slots = std::mem::take(&mut *lock(&self.slots));
-        drop(slots);
+        slots.values().for_each(|slot| slot.close());
+        // 起動の途中のものは、起動し終わって止まるまで待つ。フォルダにつながらないなど、長く待つものは諦める（まだシェルは無い）
+        let start = Instant::now();
+        while slots.values().any(|slot| slot.starting.try_lock().is_err()) && start.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         self.pty.settle();
     }
 
@@ -342,8 +363,7 @@ mod tests {
         let reserved = t.reserve(TASK);
         t.close(TASK);
         t.open(&reserved, folder("/w"), SIZE, false, screen().0).unwrap();
-        drop(reserved);
-        assert!(!alive(3));
+        assert_eq!(started.lock().unwrap().len(), 3, "閉じた席では、起動もしない");
         t.close_all();
         assert!(!alive(1));
         assert_eq!(t.running(), []);
@@ -402,5 +422,17 @@ mod tests {
         };
         t.open(&t.reserve(TASK), starting, SIZE, false, screen().0).unwrap_err();
         assert_eq!(t.running(), []);
+    }
+
+    #[test]
+    fn closing_tells_every_screen_and_does_not_wait_for_the_output_to_be_handled() {
+        let (t, started) = terminals();
+        let (listener, seen) = screen();
+        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, listener).unwrap();
+        // 出力を処理している間は、別の所も席を持っている
+        let _handling = t.reserve(TASK);
+        t.close(TASK);
+        assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "<exit>"]);
     }
 }

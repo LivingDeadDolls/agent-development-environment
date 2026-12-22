@@ -102,6 +102,15 @@ fn until(done: impl Fn() -> bool) {
     }
 }
 
+/// 画面が、ちょうどこの内容になるまで待つ。
+fn shows(seen: &Mutex<String>, text: &str) {
+    let start = Instant::now();
+    while *seen.lock().unwrap() != text {
+        assert!(start.elapsed() < Duration::from_secs(10), "{text:?} にならない: {:?}", seen.lock().unwrap());
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn new_screen() -> (Listener, Arc<Mutex<String>>) {
     let seen = Arc::new(Mutex::new(String::new()));
     let log = seen.clone();
@@ -131,7 +140,7 @@ fn the_work_goes_on_while_no_app_is_connected() {
     let (listener, seen) = new_screen();
     let screen = first.open(TASK, home, SIZE, false, listener).unwrap();
     first.write(screen, b"one");
-    until(|| *seen.lock().unwrap() == "<|>one");
+    shows(&seen, "<|>one");
     first.write(screen, b"later");
     drop(first);
     thread::sleep(Duration::from_millis(1500));
@@ -142,10 +151,10 @@ fn the_work_goes_on_while_no_app_is_connected() {
     let (listener, seen) = new_screen();
     let screen = second.open::<()>(TASK, || unreachable!("もう動いている"), SIZE, false, listener).unwrap();
     second.write(screen, b"!");
-    until(|| *seen.lock().unwrap() == "<one|later>!");
+    shows(&seen, "<one|later>!");
     second.detach(screen, usize::MAX);
     second.write(screen, b"unwatched");
-    second.close(TASK);
+    second.close(&[TASK]);
     until(|| running(&second) == 0);
     assert_eq!(*seen.lock().unwrap(), "<one|later>!");
 }
@@ -155,9 +164,9 @@ fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(TASK, home, SIZE, false, new_screen().0).unwrap();
     let app = place.client();
-    app.close(TaskId(2));
+    app.close(&[TaskId(2)]);
     assert_eq!(running(&app), 1);
-    app.close(TASK);
+    app.close(&[TASK]);
     until(|| running(&app) == 0);
 }
 
@@ -167,7 +176,7 @@ fn reasons_for_not_opening_reach_the_app() {
     let broken = client(&place.folder, "/no/such/program".into());
     assert!(matches!(broken.open(TASK, home, SIZE, false, new_screen().0), Err(HostError::Lost(_))));
     // いなければ、起動せずに済ませる
-    broken.close(TASK);
+    broken.close(&[TASK]);
     assert!(broken.find().unwrap().is_none());
     let app = place.client();
     let open = |at: Result<&str, &'static str>| app.open(TASK, || at.map(str::to_string), SIZE, false, new_screen().0);
@@ -183,11 +192,11 @@ fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
     let (listener, seen) = new_screen();
     app.open(TASK, home, SIZE, false, listener).unwrap();
     place.client().find().unwrap().unwrap().stop().unwrap();
-    until(|| *seen.lock().unwrap() == "<|><exit>");
+    shows(&seen, "<|><exit>");
     let (listener, seen) = new_screen();
     let screen = app.open(TASK, home, SIZE, false, listener).unwrap();
     app.write(screen, b"again");
-    until(|| *seen.lock().unwrap() == "<|>again");
+    shows(&seen, "<|>again");
 }
 
 #[test]
@@ -220,7 +229,7 @@ fn a_host_of_another_version_is_only_stopped_when_told_to() {
     let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
     let old = thread::spawn(move || {
         let mut answers = vec![];
-        for (stream, running) in listener.incoming().zip([2, 2, 0]) {
+        for (stream, running) in listener.incoming().zip([2, 0]) {
             let mut stream = stream.unwrap();
             Hello { protocol: wire::PROTOCOL + 1, running }.send(&mut stream).unwrap();
             let mut answer = vec![];
@@ -235,17 +244,55 @@ fn a_host_of_another_version_is_only_stopped_when_told_to() {
     app.replace().unwrap();
     // 何も動いていなければ、自分で終わるのを待って入れ替わる
     open().unwrap();
-    assert_eq!(old.join().unwrap(), [vec![], vec![wire::STOP], vec![]]);
+    assert_eq!(old.join().unwrap(), [vec![wire::STOP], vec![]]);
     assert_eq!(running(&app), 1);
 }
 
 #[test]
-fn only_a_host_of_another_version_is_replaced() {
+fn only_the_host_that_was_refused_is_replaced() {
+    let place = Place::new();
+    std::fs::create_dir(&place.folder).unwrap();
+    let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let app = place.client();
+    let refused = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        Hello { protocol: wire::PROTOCOL + 1, running: 1 }.send(&mut stream).unwrap();
+        stream
+    });
+    assert_eq!(app.open(TASK, home, SIZE, false, new_screen().0), Err(HostError::OtherVersion { running: 1 }));
+    refused.join().unwrap();
+    // 断られた相手はもう終わり、別のアプリが次のホストで作業を始めている
+    let other = place.client();
+    other.open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    app.replace().unwrap();
+    assert_eq!(running(&other), 1);
+}
+
+#[test]
+fn nothing_opens_between_pausing_and_stopping() {
     let place = Place::new();
     let app = place.client();
-    app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
-    app.replace().unwrap();
-    assert_eq!(running(&app), 1);
+    let (began, begin) = channel();
+    thread::scope(|scope| {
+        let app = &app;
+        scope.spawn(move || {
+            let folder = || {
+                began.send(()).unwrap();
+                thread::sleep(Duration::from_millis(300));
+                home()
+            };
+            app.open(TASK, folder, SIZE, false, new_screen().0).unwrap();
+        });
+        begin.recv().unwrap();
+        let paused = app.pause().unwrap();
+        assert_eq!(running(app), 1, "開いている途中だったものも数える");
+        let late = scope.spawn(|| app.open(TaskId(2), home, SIZE, false, new_screen().0));
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(running(app), 1);
+        drop(paused);
+        late.join().unwrap().unwrap();
+        assert_eq!(running(app), 2);
+    });
 }
 
 #[test]
@@ -254,7 +301,7 @@ fn a_task_removed_by_any_app_while_its_shell_is_starting_leaves_nothing_behind()
     let (app, other) = (place.client(), place.client());
     let folder = || {
         // フォルダを引いた直後に、別のアプリで消される
-        other.close(TASK);
+        other.close(&[TASK]);
         thread::sleep(Duration::from_millis(100));
         home()
     };
@@ -274,7 +321,7 @@ fn a_screen_that_vanished_while_opening_does_not_take_the_output() {
     let (listener, seen) = new_screen();
     let screen = app.open(TASK, home, SIZE, false, listener).unwrap();
     app.write(screen, b"hello");
-    until(|| *seen.lock().unwrap() == "<|>hello");
+    shows(&seen, "<|>hello");
 }
 
 #[test]

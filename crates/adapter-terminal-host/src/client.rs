@@ -7,7 +7,7 @@ use std::{
     os::unix::net::UnixStream,
     path::PathBuf,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, RwLock, RwLockWriteGuard, TryLockError,
         atomic::{AtomicU64, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
@@ -40,7 +40,7 @@ pub enum HostError<E> {
 }
 
 struct Screen {
-    listener: Listener,
+    listener: Arc<Mutex<Listener>>,
     /// 開けたかの返事を待っている相手
     waiting: Option<Sender<Result<(), Refusal>>>,
 }
@@ -70,13 +70,17 @@ pub struct Client {
     link: Mutex<Option<Arc<Link>>>,
     /// つなぐ間だけ持つ。起動を待つことがあるので、`link` は持ったまま待たない
     connecting: Mutex<()>,
+    /// 開いている間は読み、`pause` は書く側で持つ
+    opening: RwLock<()>,
+    /// 違う版で開けなかったときの、その相手。`replace` は、これだけを止める
+    refused: Mutex<Option<Found>>,
     last_screen: AtomicU64,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, last_screen) = Default::default();
-        Self { folder, launcher, link, connecting, last_screen }
+        let (link, connecting, opening, refused, last_screen) = Default::default();
+        Self { folder, launcher, link, connecting, opening, refused, last_screen }
     }
 
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
@@ -88,21 +92,31 @@ impl Client {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, HostError<E>> {
+        let _opening = self.opening.read().unwrap_or_else(|e| e.into_inner());
         let lost = || HostError::Lost("the host went away".into());
-        let link = self.connect(true)?.ok_or_else(lost)?;
-        let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
-        lock(&link.screens).as_mut().ok_or_else(lost)?.insert(screen, Screen { listener, waiting: None });
-        let open = |folder| link.ask(screen, &Request::Open { screen, task, folder, size, restart });
-        let result = match open(None).recv() {
+        let listener = Arc::new(Mutex::new(listener));
+        // 途中で切れたら None
+        let start = || -> Result<_, HostError<E>> {
+            let link = self.connect(true)?.ok_or_else(lost)?;
+            let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
+            let request = Request::Open { screen, task, folder: None, size, restart };
+            let answer = link.ask(screen, Some(listener.clone()), &request).recv();
+            Ok(answer.ok().map(|answer| (link, screen, answer)))
+        };
+        // つながっていたホストが、ちょうど終わるところのことがある
+        let first = start()?;
+        let (link, screen, answer) = if first.is_some() { first } else { start()? }.ok_or_else(lost)?;
+        let open = |folder| link.ask(screen, None, &Request::Open { screen, task, folder, size, restart });
+        let result = match answer {
             // ホストはもう席を取っている。この後にタスクが消されても、続く close で止まる
-            Ok(Err(Refusal::NoFolder)) => match folder() {
+            Err(Refusal::NoFolder) => match folder() {
                 Ok(folder) => open(Some(folder)).recv(),
                 Err(e) => {
                     self.detach(screen, 0);
                     return Err(HostError::Folder(e));
                 }
             },
-            answer => answer,
+            answer => Ok(answer),
         };
         match result {
             Ok(Ok(())) => Ok(screen),
@@ -148,9 +162,9 @@ impl Client {
     }
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
-    pub fn close(&self, task: TaskId) {
+    pub fn close(&self, tasks: &[TaskId]) {
         match self.connect::<()>(false) {
-            Ok(Some(link)) => link.send(&Request::Close { task }, &[]),
+            Ok(Some(link)) => tasks.iter().for_each(|&task| link.send(&Request::Close { task }, &[])),
             Ok(None) => {}
             // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop the shell of a removed task: {e:?}"),
@@ -178,12 +192,22 @@ impl Client {
         self.connect(false).map(drop)
     }
 
-    /// 違う版のホストを、シェルごと止める。もう入れ替わっていたら、何もしない。
+    /// 違う版で開けなかったホストを、シェルごと止める。その後に現れた別のホストには触らない。
     pub fn replace(&self) -> io::Result<()> {
-        let _connecting = lock(&self.connecting);
-        match self.find()? {
-            Some(found) if found.protocol != wire::PROTOCOL => found.stop(),
-            _ => Ok(()),
+        let refused = lock(&self.refused).take();
+        refused.map_or(Ok(()), Found::stop)
+    }
+
+    /// 開いている途中のものを待ってから、返したものを手放すまで、このアプリからは開かせない。
+    pub fn pause(&self) -> io::Result<RwLockWriteGuard<'_, ()>> {
+        let start = Instant::now();
+        loop {
+            match self.opening.try_write() {
+                Ok(paused) => return Ok(paused),
+                Err(TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
+                Err(TryLockError::WouldBlock) if start.elapsed() < PATIENCE => thread::sleep(Duration::from_millis(10)),
+                Err(TryLockError::WouldBlock) => return Err(io::Error::other("a terminal is still opening")),
+            }
         }
     }
 
@@ -216,7 +240,11 @@ impl Client {
                     Err(e) if absent(&e) => {}
                     Err(e) => return Err(lost(e)),
                 },
-                Some(Found { running, .. }) if running > 0 || start.elapsed() > PATIENCE => {
+                Some(found) if found.running > 0 || start.elapsed() > PATIENCE => {
+                    let running = found.running;
+                    if launch && running > 0 {
+                        *lock(&self.refused) = Some(found);
+                    }
                     return Err(HostError::OtherVersion { running });
                 }
                 // 違う版だが、何も動いていない。使っているアプリがいなければ、自分で終わるので待つ
@@ -279,7 +307,7 @@ impl Link {
             // ホストが終わったので、シェルも全部終わっている
             for (_, screen) in lock(&receiving).take().into_iter().flatten() {
                 if screen.waiting.is_none() {
-                    (screen.listener)(Output::Exit);
+                    lock(&screen.listener)(Output::Exit);
                 }
             }
             let _ = stream.shutdown(Shutdown::Both);
@@ -291,13 +319,26 @@ impl Link {
         let _ = self.out.send(wire::frame(request, &[body]));
     }
 
-    /// 開くのを頼む。返事は、返した口に届く。
-    fn ask(&self, screen: ScreenId, request: &Request) -> Receiver<Result<(), Refusal>> {
+    /// 開くのを頼む。返事は、返した口に届く。切れていたら、口は捨てられる。
+    /// `listener` は、最初に頼むときに渡す。2 度目からは、その間に外された画面なら頼まない。
+    fn ask(
+        &self,
+        screen: ScreenId,
+        listener: Option<Arc<Mutex<Listener>>>,
+        request: &Request,
+    ) -> Receiver<Result<(), Refusal>> {
         let (waiting, answer) = channel();
-        if let Some(screen) = lock(&self.screens).as_mut().and_then(|s| s.get_mut(&screen)) {
+        let mut screens = lock(&self.screens);
+        let Some(screens) = &mut *screens else { return answer };
+        if let Some(listener) = listener {
+            // 返事を待つ印と一緒に入れる。別々にすると、間に切れたときに、開いていない画面に終わりを知らせてしまう
+            screens.insert(screen, Screen { listener, waiting: Some(waiting) });
+        } else if let Some(screen) = screens.get_mut(&screen) {
             screen.waiting = Some(waiting);
-            self.send(request, &[]);
+        } else {
+            return answer;
         }
+        self.send(request, &[]);
         answer
     }
 
@@ -312,7 +353,7 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
     // 外した後に届いたものは捨てる
     let show = |screen, output: Output| {
         if let Some(screen) = screens.get(&screen) {
-            (screen.listener)(output);
+            lock(&screen.listener)(output);
         }
     };
     match reply {
@@ -321,7 +362,13 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
             show(screen, Output::Redraw { seen, unseen });
         }
         Reply::Data { screen } => show(screen, Output::Data(body)),
-        Reply::Exit { screen } => show(screen, Output::Exit),
+        Reply::Exit { screen } => {
+            show(screen, Output::Exit);
+            // ホストが続けて切れても、2 度は知らせない。開いている途中（もう終わっていたシェル）なら、返事を待つ
+            if screens.get(&screen).is_some_and(|s| s.waiting.is_none()) {
+                screens.remove(&screen);
+            }
+        }
         Reply::Opened { screen, result } => {
             if let Some(waiting) = screens.get_mut(&screen).and_then(|s| s.waiting.take()) {
                 let _ = waiting.send(result);

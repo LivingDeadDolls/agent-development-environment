@@ -98,7 +98,13 @@ impl Core {
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
         let left = self.terminals.left_running();
         let Ok(board) = self.board() else { return };
-        left.into_iter().filter(|left| board.tasks.iter().all(|t| t.id != *left)).for_each(|t| self.terminals.close(t));
+        let orphans: Vec<_> = left.into_iter().filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
+        self.terminals.close(&orphans);
+    }
+
+    /// 返したものを手放すまで、新しいターミナルを開かせない。開いている途中のものは待つ。
+    pub fn pause_terminals(&self) -> Result<impl Sized + '_, Message> {
+        self.terminals.pause().map_err(stop_error)
     }
 
     /// 裏で動いているターミナル。無ければ None。
