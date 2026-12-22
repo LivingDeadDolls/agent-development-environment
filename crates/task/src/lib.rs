@@ -4,11 +4,11 @@ mod model;
 mod repository;
 
 pub use model::{Board, Project, ProjectId, Task};
-pub use repository::{ProjectImages, StoreError, TaskRepository};
+pub use repository::{ProjectImages, TaskRepository};
 
 use std::path::Path;
 
-use kernel::{Event, TaskId};
+use kernel::{Event, StoreError, TaskId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskError {

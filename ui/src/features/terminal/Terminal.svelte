@@ -7,8 +7,8 @@
   import { createScreen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
-  /** タスクのターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。 */
-  let { task }: { task: number } = $props();
+  /** タブの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。 */
+  let { task, tab, focused }: { task: number; tab: number; focused: boolean } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
 
@@ -17,6 +17,8 @@
   let stopped = $state.raw<Message | null>(null);
   /** 今の画面を片付ける */
   let close = () => {};
+  /** 今の画面に、キーボードを向ける */
+  let focus = () => {};
 
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
   function open(restart: boolean) {
@@ -32,6 +34,7 @@
       onResize: (size) => session?.resize(size),
     });
 
+    focus = screen.focus;
     close = () => {
       closed = true;
       session?.detach();
@@ -49,7 +52,7 @@
         if (!closed) stopped = message('terminal-exited');
       },
     };
-    terminals.open(task, screen.size(), restart, sink).then(
+    terminals.open(task, tab, screen.size(), restart, sink).then(
       (opened) => {
         if (closed) return opened.detach();
         session = opened;
@@ -61,7 +64,7 @@
         if (!closed) stopped = toMessage(e);
       },
     );
-    screen.focus();
+    if (focused) screen.focus();
   }
 
   let mounted = true;
@@ -77,6 +80,11 @@
     }
     replacing = false;
   }
+
+  // ほかの区画を閉じた・選んだときも、使う区画に付いていく
+  $effect(() => {
+    if (focused) focus();
+  });
 
   onMount(() => {
     open(false);

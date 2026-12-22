@@ -11,6 +11,7 @@ publish = false
 kernel = { path = "crates/kernel" }
 message = { path = "crates/message" }
 task = { path = "crates/task" }
+layout = { path = "crates/layout" }
 terminal = { path = "crates/terminal" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }

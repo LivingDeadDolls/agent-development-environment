@@ -254,6 +254,11 @@ impl PtyProcess for Shell {
     fn resize(&self, size: Size) {
         let _ = self.master.resize(pty_size(size));
     }
+
+    fn busy(&self) -> bool {
+        let front = self.master.process_group_leader();
+        !self.ended.load(Ordering::SeqCst) && front.is_some() && front != self.pid.map(|pid| pid as i32)
+    }
 }
 
 #[cfg(test)]
@@ -347,6 +352,27 @@ mod tests {
         shell.write(b"echo \"[$(pwd -P)][$CARGO_MANIFEST_DIR][$TERM]\"\r");
         let real = folder.path().canonicalize().unwrap();
         seen.wait_for(&format!("[{}][][xterm-256color]", real.display()));
+    }
+
+    #[test]
+    fn it_is_busy_only_while_a_command_is_in_front() {
+        let folder = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        let shell = LoginShell::default().spawn(folder.path(), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        let until = |busy: bool| {
+            let start = Instant::now();
+            while shell.busy() != busy {
+                assert!(start.elapsed() < Duration::from_secs(10), "{busy} にならない: {:?}", seen.text());
+                thread::sleep(Duration::from_millis(20));
+            }
+        };
+        shell.write(b"echo ready-$((40+2))\r");
+        seen.wait_for("ready-42");
+        until(false);
+        shell.write(b"cat\r");
+        until(true);
+        shell.write(b"\x03");
+        until(false);
     }
 
     #[test]

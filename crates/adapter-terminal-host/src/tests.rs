@@ -10,14 +10,15 @@ use std::{
 };
 
 use kernel::TaskId;
-use terminal::{Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size};
+use terminal::{Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size, TerminalId};
 
 use crate::{
     Client, HostError, Launcher, serve,
     wire::{self, Hello},
 };
 
-const TASK: TaskId = TaskId(1);
+const FIRST: TerminalId = TerminalId { task: TaskId(1), number: 1 };
+const SECOND: TerminalId = TerminalId { task: TaskId(2), number: 1 };
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
 /// 打たれたものをそのまま出すシェル。"later" は少し後に出し、"exit" で終わる。
@@ -51,6 +52,9 @@ impl PtyProcess for EchoProcess {
         let _ = self.0.lock().unwrap().send(data.to_vec());
     }
     fn resize(&self, _: Size) {}
+    fn busy(&self) -> bool {
+        true
+    }
 }
 
 /// ホストの本体。テストのプログラムを、この名前とフォルダを引数にして起動すると、ホストになる。
@@ -145,7 +149,7 @@ fn the_work_goes_on_while_no_app_is_connected() {
     let place = Place::new();
     let first = place.client();
     let (listener, seen) = new_screen();
-    let screen = first.open(TASK, home, SIZE, false, listener).unwrap();
+    let screen = first.open(FIRST, home, SIZE, false, listener).unwrap();
     first.write(screen, b"one", false);
     shows(&seen, "<|>one");
     first.write(screen, b"later", false);
@@ -154,14 +158,14 @@ fn the_work_goes_on_while_no_app_is_connected() {
 
     let second = place.client();
     assert_eq!(running(&second), 1);
-    assert_eq!(second.left_running(), Ok(vec![TASK]));
+    assert_eq!(second.left_running(), Ok(vec![FIRST]));
     let (listener, seen) = new_screen();
-    let screen = second.open::<()>(TASK, || unreachable!("もう動いている"), SIZE, false, listener).unwrap();
+    let screen = second.open::<()>(FIRST, || unreachable!("もう動いている"), SIZE, false, listener).unwrap();
     second.write(screen, b"!", false);
     shows(&seen, "<one|later>!");
     second.detach(screen, usize::MAX);
     second.write(screen, b"unwatched", false);
-    second.close(&[TASK]);
+    second.close(FIRST);
     until(|| running(&second) == 0);
     assert_eq!(*seen.lock().unwrap(), "<one|later>!");
 }
@@ -169,24 +173,40 @@ fn the_work_goes_on_while_no_app_is_connected() {
 #[test]
 fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
-    place.client().open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     let app = place.client();
-    app.close(&[TaskId(2)]);
+    app.close(SECOND);
     assert_eq!(running(&app), 1);
-    app.close(&[TASK]);
+    app.close(FIRST);
     until(|| running(&app) == 0);
+}
+
+#[test]
+fn a_removed_task_takes_all_its_terminals_and_busy_ones_can_be_asked_about() {
+    let place = Place::new();
+    let app = place.client();
+    assert_eq!(app.busy::<()>(FIRST), Ok(false), "ホストがいない");
+    let another = TerminalId { number: 2, ..FIRST };
+    for id in [FIRST, another, SECOND] {
+        app.open(id, home, SIZE, false, new_screen().0).unwrap();
+    }
+    assert_eq!(app.busy::<()>(another), Ok(true));
+    assert_eq!(app.busy::<()>(TerminalId { number: 9, ..FIRST }), Ok(false));
+    app.close_tasks(&[TaskId(1)]);
+    until(|| running(&app) == 1);
+    assert_eq!(app.busy::<()>(another), Ok(false));
 }
 
 #[test]
 fn reasons_for_not_opening_reach_the_app() {
     let place = Place::new();
     let broken = client(&place.folder, "/no/such/program".into());
-    assert!(matches!(broken.open(TASK, home, SIZE, false, new_screen().0), Err(HostError::Lost(_))));
+    assert!(matches!(broken.open(FIRST, home, SIZE, false, new_screen().0), Err(HostError::Lost(_))));
     // いなければ、起動せずに済ませる
-    broken.close(&[TASK]);
+    broken.close(FIRST);
     assert!(broken.find().unwrap().is_none());
     let app = place.client();
-    let open = |at: Result<&str, &'static str>| app.open(TASK, || at.map(str::to_string), SIZE, false, new_screen().0);
+    let open = |at: Result<&str, &'static str>| app.open(FIRST, || at.map(str::to_string), SIZE, false, new_screen().0);
     assert_eq!(open(Ok("/gone")), Err(HostError::Pty(PtyError::FolderMissing("/gone".into()))));
     assert_eq!(open(Err("no database")), Err(HostError::Folder("no database")));
     assert!(open(Ok("/w")).is_ok());
@@ -197,11 +217,11 @@ fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
     let place = Place::new();
     let app = place.client();
     let (listener, seen) = new_screen();
-    app.open(TASK, home, SIZE, false, listener).unwrap();
+    app.open(FIRST, home, SIZE, false, listener).unwrap();
     place.client().find().unwrap().unwrap().stop().unwrap();
     shows(&seen, "<|><exit>");
     let (listener, seen) = new_screen();
-    let screen = app.open(TASK, home, SIZE, false, listener).unwrap();
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
     app.write(screen, b"again", false);
     shows(&seen, "<|>again");
 }
@@ -210,7 +230,7 @@ fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
 fn an_unused_host_goes_away_by_itself() {
     let place = Place::new();
     let app = place.client();
-    let screen = app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    let screen = app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     app.write(screen, b"exit", false);
     until(|| running(&app) == 0);
     thread::sleep(Duration::from_millis(1500));
@@ -223,7 +243,7 @@ fn an_unused_host_goes_away_by_itself() {
 fn only_one_host_runs_per_folder() {
     let place = Place::new();
     let app = place.client();
-    app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     // 2 つ目は、何もせずに戻り、launchd の登録も残さない
     launcher(std::env::current_exe().unwrap()).launch(&place.folder).unwrap();
     thread::sleep(Duration::from_secs(3));
@@ -254,7 +274,7 @@ fn a_host_of_another_version_is_only_stopped_when_told_to() {
         answers
     });
     let app = place.client();
-    let open = || app.open(TASK, home, SIZE, false, new_screen().0);
+    let open = || app.open(FIRST, home, SIZE, false, new_screen().0);
     assert_eq!(open(), Err(HostError::OtherVersion { running: 2 }));
     app.replace().unwrap();
     // 何も動いていなければ、自分で終わるのを待って入れ替わる
@@ -274,11 +294,11 @@ fn only_the_host_that_was_refused_is_replaced() {
         Hello { protocol: wire::PROTOCOL + 1, running: 1 }.send(&mut stream).unwrap();
         stream
     });
-    assert_eq!(app.open(TASK, home, SIZE, false, new_screen().0), Err(HostError::OtherVersion { running: 1 }));
+    assert_eq!(app.open(FIRST, home, SIZE, false, new_screen().0), Err(HostError::OtherVersion { running: 1 }));
     refused.join().unwrap();
     // 断られた相手はもう終わり、別のアプリが次のホストで作業を始めている
     let other = place.client();
-    other.open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    other.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     app.replace().unwrap();
     assert_eq!(running(&other), 1);
 }
@@ -296,12 +316,12 @@ fn nothing_opens_between_pausing_and_stopping() {
                 thread::sleep(Duration::from_millis(300));
                 home()
             };
-            app.open(TASK, folder, SIZE, false, new_screen().0).unwrap();
+            app.open(FIRST, folder, SIZE, false, new_screen().0).unwrap();
         });
         begin.recv().unwrap();
         let paused = app.pause().unwrap();
         assert_eq!(running(app), 1, "開いている途中だったものも数える");
-        let late = scope.spawn(|| app.open(TaskId(2), home, SIZE, false, new_screen().0));
+        let late = scope.spawn(|| app.open(SECOND, home, SIZE, false, new_screen().0));
         thread::sleep(Duration::from_millis(200));
         assert_eq!(running(app), 1);
         drop(paused);
@@ -314,11 +334,11 @@ fn nothing_opens_between_pausing_and_stopping() {
 fn a_folder_that_never_answers_does_not_keep_the_others_from_being_stopped() {
     let place = Place::new();
     let app = place.client();
-    app.open(TASK, home, SIZE, false, new_screen().0).unwrap();
+    app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     thread::scope(|scope| {
         let stuck = scope.spawn(|| {
             let unreachable = || Ok::<_, &str>("/unreachable".into());
-            app.open(TaskId(2), unreachable, SIZE, false, new_screen().0)
+            app.open(SECOND, unreachable, SIZE, false, new_screen().0)
         });
         until(|| running(&app) == 2);
         let _paused = app.pause().unwrap();
@@ -334,11 +354,11 @@ fn a_task_removed_by_any_app_while_its_shell_is_starting_leaves_nothing_behind()
     let (app, other) = (place.client(), place.client());
     let folder = || {
         // フォルダを引いた直後に、別のアプリで消される
-        other.close(&[TASK]);
+        other.close(FIRST);
         thread::sleep(Duration::from_millis(100));
         home()
     };
-    app.open(TASK, folder, SIZE, false, new_screen().0).unwrap();
+    app.open(FIRST, folder, SIZE, false, new_screen().0).unwrap();
     until(|| running(&app) == 0);
 }
 
@@ -350,10 +370,10 @@ fn a_screen_that_vanished_while_opening_does_not_take_the_output() {
         app.detach_all();
         home()
     };
-    assert!(app.open(TASK, vanish, SIZE, false, new_screen().0).is_err());
+    assert!(app.open(FIRST, vanish, SIZE, false, new_screen().0).is_err());
     assert_eq!(running(&app), 0, "つなぎ直さない");
     let (listener, seen) = new_screen();
-    let screen = app.open(TASK, home, SIZE, false, listener).unwrap();
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
     app.write(screen, b"hello", false);
     shows(&seen, "<|>hello");
 }
@@ -382,7 +402,7 @@ fn a_refused_host_can_still_finish_by_itself() {
             // アプリが切るまで返らない。切らないと、このホストは「使われている」まま
             stream.read(&mut [0]).unwrap()
         });
-        assert_eq!(app.open(TASK, home, SIZE, false, new_screen().0), Err(HostError::OtherVersion { running: 1 }));
+        assert_eq!(app.open(FIRST, home, SIZE, false, new_screen().0), Err(HostError::OtherVersion { running: 1 }));
         assert_eq!(old.join().unwrap(), 0);
     });
 }

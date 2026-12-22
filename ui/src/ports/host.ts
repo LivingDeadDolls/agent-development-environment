@@ -1,9 +1,14 @@
 import type { MessageLayer } from '../domain/translate.ts';
 
+/** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
+export type MenuCommand = 'tab-new' | 'tab-close';
+
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
   /** 引く順に並んだ文言の表（1 つ以上） */
   messageLayers(): Promise<MessageLayer[]>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */
   logError(message: string): Promise<void>;
+  /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */
+  onMenu(act: (command: MenuCommand) => void): () => void;
 }

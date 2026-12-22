@@ -11,6 +11,7 @@ workspace = true
 kernel.workspace = true
 message.workspace = true
 task.workspace = true
+layout.workspace = true
 terminal.workspace = true
 adapter-sqlite.workspace = true
 adapter-pty.workspace = true

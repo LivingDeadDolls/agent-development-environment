@@ -12,6 +12,6 @@ impl Core {
                 Event::TaskRemoved(task) => removed.push(task),
             }
         }
-        self.terminals.close(&removed);
+        self.terminals.close_tasks(&removed);
     }
 }

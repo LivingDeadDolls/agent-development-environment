@@ -1,0 +1,339 @@
+use serde::{Deserialize, Serialize};
+
+/// 1 つのタスクの並び。番号は、タブ・区画・分割で重ならない。消した番号は使い回さない（前のタブの中身を引き継がないように）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Layout {
+    /// 無ければ、タブが 1 つも無い
+    pub root: Option<Node>,
+    /// 今使っている区画。キーボードの操作の相手
+    pub focused: Option<u32>,
+    last: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Node {
+    Pane(Pane),
+    Split(Split),
+}
+
+/// タブの並んだ区画。空にはならない。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pane {
+    pub id: u32,
+    pub tabs: Vec<Tab>,
+    /// 前に出ているタブ
+    pub active: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Split {
+    pub id: u32,
+    pub direction: Direction,
+    /// 1 つ目の割合
+    pub ratio: f64,
+    pub children: Box<[Node; 2]>,
+}
+
+/// 2 つ目を置く側。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    Right,
+    Down,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tab {
+    pub id: u32,
+    /// 中身の種類
+    pub kind: String,
+    /// 同じ種類の中での番号（名前に付ける）。空いている一番小さいもの
+    pub number: u32,
+}
+
+/// 区画を小さくできる限り。タブ列のボタンが隠れない程度に残す。
+const SMALLEST: f64 = 0.1;
+
+impl Layout {
+    /// 前に出ているタブの次に足し、前に出す。`pane` が無ければ、今使っている区画に足す。
+    pub fn add(&mut self, pane: Option<u32>, kind: &str) {
+        let tab = self.tab(kind);
+        let Some(pane) = pane.or(self.focused).and_then(|id| self.pane_mut(id)) else {
+            // 区画が消えた直後に押された。残っている区画に足す
+            let left = self.root.as_mut().map(Node::first);
+            let id = match left {
+                Some(pane) => pane.put(tab),
+                None => {
+                    let pane = self.pane(tab);
+                    let id = pane.id;
+                    self.root = Some(Node::Pane(pane));
+                    id
+                }
+            };
+            self.focused = Some(id);
+            return;
+        };
+        self.focused = Some(pane.put(tab));
+    }
+
+    /// 区画を 2 つに分け、2 つ目に新しいタブを開く。
+    pub fn split(&mut self, pane: u32, direction: Direction, kind: &str) {
+        if self.pane_mut(pane).is_none() {
+            return;
+        }
+        let tab = self.tab(kind);
+        let second = self.pane(tab);
+        self.focused = Some(second.id);
+        let id = self.number();
+        let root = self.root.take();
+        let mut second = Some(second);
+        self.root = root.and_then(|root| {
+            root.map(&mut |first| match second.take_if(|_| first.id == pane) {
+                Some(second) => Some(split(id, direction, first, second)),
+                None => Some(Node::Pane(first)),
+            })
+        });
+    }
+
+    /// タブを閉じる。区画の最後のタブなら、区画も消す。
+    pub fn close(&mut self, tab: u32) {
+        let Some(pane) = self.pane_of(tab) else { return };
+        let at = pane.tabs.iter().position(|t| t.id == tab).unwrap_or_default();
+        pane.tabs.remove(at);
+        let id = pane.id;
+        // 右隣、無ければ左隣
+        let next = pane.tabs.get(at).or(pane.tabs.last()).map(|t| t.id);
+        match next {
+            Some(next) if pane.active == tab => pane.active = next,
+            Some(_) => {}
+            None => {
+                self.root = self.root.take().and_then(|root| root.without(id));
+                if self.focused == Some(id) {
+                    self.focused = self.root.as_mut().map(|root| root.first().id);
+                }
+            }
+        }
+    }
+
+    /// タブを前に出し、その区画を使う。
+    pub fn select(&mut self, tab: u32) {
+        let Some(pane) = self.pane_of(tab) else { return };
+        pane.active = tab;
+        self.focused = Some(pane.id);
+    }
+
+    /// 同じ区画の中で、`index` 番目に動かす。
+    pub fn move_tab(&mut self, tab: u32, index: usize) {
+        let Some(pane) = self.pane_of(tab) else { return };
+        let at = pane.tabs.iter().position(|t| t.id == tab).unwrap_or_default();
+        let tab = pane.tabs.remove(at);
+        pane.tabs.insert(index.min(pane.tabs.len()), tab);
+    }
+
+    /// 分割の境目を動かす。`ratio` は 1 つ目の割合。
+    pub fn resize(&mut self, split: u32, ratio: f64) {
+        if let Some(split) = self.root.as_mut().and_then(|root| root.split_mut(split)) {
+            // 数でないもの（0 で割ったなど）は、clamp も通り抜ける
+            split.ratio = if ratio.is_finite() { ratio.clamp(SMALLEST, 1.0 - SMALLEST) } else { split.ratio };
+        }
+    }
+
+    pub fn tabs(&self) -> Vec<&Tab> {
+        let mut tabs = vec![];
+        if let Some(root) = &self.root {
+            root.collect(&mut tabs);
+        }
+        tabs
+    }
+
+    fn number(&mut self) -> u32 {
+        self.last += 1;
+        self.last
+    }
+
+    fn tab(&mut self, kind: &str) -> Tab {
+        let taken: Vec<_> = self.tabs().into_iter().filter(|t| t.kind == kind).map(|t| t.number).collect();
+        let number = (1..).find(|n| !taken.contains(n)).unwrap_or_default();
+        Tab { id: self.number(), kind: kind.into(), number }
+    }
+
+    fn pane(&mut self, tab: Tab) -> Pane {
+        Pane { id: self.number(), active: tab.id, tabs: vec![tab] }
+    }
+
+    fn pane_mut(&mut self, id: u32) -> Option<&mut Pane> {
+        self.root.as_mut()?.find(&|pane| pane.id == id)
+    }
+
+    fn pane_of(&mut self, tab: u32) -> Option<&mut Pane> {
+        self.root.as_mut()?.find(&|pane| pane.tabs.iter().any(|t| t.id == tab))
+    }
+}
+
+fn split(id: u32, direction: Direction, first: Pane, second: Pane) -> Node {
+    Node::Split(Split { id, direction, ratio: 0.5, children: Box::new([Node::Pane(first), Node::Pane(second)]) })
+}
+
+impl Pane {
+    /// 前に出ているタブの次に足し、前に出す。区画の番号を返す。
+    fn put(&mut self, tab: Tab) -> u32 {
+        let at = self.tabs.iter().position(|t| t.id == self.active).map_or(self.tabs.len(), |at| at + 1);
+        self.active = tab.id;
+        self.tabs.insert(at, tab);
+        self.id
+    }
+}
+
+impl Node {
+    fn find(&mut self, matches: &dyn Fn(&Pane) -> bool) -> Option<&mut Pane> {
+        match self {
+            Self::Pane(pane) => matches(pane).then_some(pane),
+            Self::Split(split) => split.children.iter_mut().find_map(|child| child.find(matches)),
+        }
+    }
+
+    fn first(&mut self) -> &mut Pane {
+        match self {
+            Self::Pane(pane) => pane,
+            Self::Split(split) => split.children[0].first(),
+        }
+    }
+
+    fn split_mut(&mut self, id: u32) -> Option<&mut Split> {
+        match self {
+            Self::Pane(_) => None,
+            Self::Split(split) => {
+                if split.id == id {
+                    Some(split)
+                } else {
+                    split.children.iter_mut().find_map(|child| child.split_mut(id))
+                }
+            }
+        }
+    }
+
+    fn collect<'a>(&'a self, tabs: &mut Vec<&'a Tab>) {
+        match self {
+            Self::Pane(pane) => tabs.extend(&pane.tabs),
+            Self::Split(split) => split.children.iter().for_each(|child| child.collect(tabs)),
+        }
+    }
+
+    fn without(self, id: u32) -> Option<Self> {
+        self.map(&mut |pane| (pane.id != id).then_some(Self::Pane(pane)))
+    }
+
+    /// 区画を 1 つずつ置き換える。None にしたものは消え、分割の相手がその場所を占める。
+    fn map(self, act: &mut dyn FnMut(Pane) -> Option<Self>) -> Option<Self> {
+        match self {
+            Self::Pane(pane) => act(pane),
+            Self::Split(Split { id, direction, ratio, children }) => {
+                let [first, second] = *children;
+                match (first.map(act), second.map(act)) {
+                    (Some(first), Some(second)) => {
+                        Some(Self::Split(Split { id, direction, ratio, children: Box::new([first, second]) }))
+                    }
+                    (first, second) => first.or(second),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `[1* 2 | 3*]` のように書く。* は前に出ているタブ、! は使っている区画。
+    fn show(layout: &Layout) -> String {
+        fn text(node: &Node, focused: Option<u32>) -> String {
+            match node {
+                Node::Pane(pane) => {
+                    let tabs =
+                        pane.tabs.iter().map(|t| format!("{}{}", t.id, if t.id == pane.active { "*" } else { "" }));
+                    let mark = if focused == Some(pane.id) { "!" } else { "" };
+                    format!("[{}]{mark}", tabs.collect::<Vec<_>>().join(" "))
+                }
+                Node::Split(split) => {
+                    let between = if split.direction == Direction::Right { "|" } else { "/" };
+                    let [first, second] = &*split.children;
+                    format!("({} {between} {})", text(first, focused), text(second, focused))
+                }
+            }
+        }
+        layout.root.as_ref().map_or("-".into(), |root| text(root, layout.focused))
+    }
+
+    fn pane_of(layout: &mut Layout, tab: u32) -> u32 {
+        layout.pane_of(tab).unwrap().id
+    }
+
+    #[test]
+    fn tabs_open_next_to_the_one_in_front_and_closing_moves_to_a_neighbor() {
+        let mut l = Layout::default();
+        l.add(None, "t");
+        assert_eq!(show(&l), "[1*]!");
+        l.add(None, "t");
+        l.select(1);
+        l.add(None, "t");
+        assert_eq!(show(&l), "[1 4* 3]!");
+        l.close(4);
+        assert_eq!(show(&l), "[1 3*]!");
+        l.close(3);
+        l.close(3);
+        assert_eq!(show(&l), "[1*]!");
+        l.close(1);
+        assert_eq!((show(&l).as_str(), l.focused), ("-", None));
+        l.add(Some(99), "t");
+        assert_eq!(show(&l), "[5*]!", "番号は使い回さない");
+    }
+
+    #[test]
+    fn splitting_and_closing_the_last_tab_gives_the_space_back() {
+        let mut l = Layout::default();
+        l.add(None, "t");
+        let first = pane_of(&mut l, 1);
+        l.split(first, Direction::Right, "t");
+        assert_eq!(show(&l), "([1*] | [3*]!)");
+        l.split(first, Direction::Down, "t");
+        assert_eq!(show(&l), "(([1*] / [6*]!) | [3*])");
+        l.split(99, Direction::Down, "t");
+        l.close(1);
+        assert_eq!(show(&l), "([6*]! | [3*])");
+        l.close(6);
+        assert_eq!(show(&l), "[3*]!");
+    }
+
+    #[test]
+    fn a_tab_moves_within_its_pane_and_a_border_keeps_both_sides_visible() {
+        let mut l = Layout::default();
+        (0..3).for_each(|_| l.add(None, "t"));
+        assert_eq!(show(&l), "[1 3 4*]!");
+        l.move_tab(4, 0);
+        assert_eq!(show(&l), "[4* 1 3]!");
+        l.move_tab(4, 99);
+        assert_eq!(show(&l), "[1 3 4*]!");
+        let pane = pane_of(&mut l, 1);
+        l.split(pane, Direction::Right, "t");
+        let Some(Node::Split(split)) = &l.root else { panic!() };
+        let id = split.id;
+        let mut ratio = |to| {
+            l.resize(id, to);
+            l.root.as_mut().unwrap().split_mut(id).unwrap().ratio
+        };
+        assert_eq!([0.3, -1.0, f64::NAN, 2.0].map(&mut ratio), [0.3, 0.1, 0.1, 0.9]);
+    }
+
+    #[test]
+    fn tabs_of_the_same_kind_take_the_smallest_free_number() {
+        let mut l = Layout::default();
+        l.add(None, "t");
+        l.add(None, "d");
+        l.add(None, "t");
+        l.close(1);
+        l.add(None, "t");
+        let numbers: Vec<_> = l.tabs().iter().map(|t| (t.kind.as_str(), t.number)).collect();
+        assert_eq!(numbers, [("d", 1), ("t", 2), ("t", 1)]);
+    }
+}

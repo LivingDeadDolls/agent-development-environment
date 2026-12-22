@@ -117,6 +117,42 @@ pub fn dialog_cancel() -> Message {
     Message { key: "dialog-cancel".into(), args: [].into() }
 }
 
+pub fn tab_new() -> Message {
+    Message { key: "tab-new".into(), args: [].into() }
+}
+
+pub fn tab_terminal(arg_number: Arg) -> Message {
+    Message { key: "tab-terminal".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn tab_close(arg_tab: Arg) -> Message {
+    Message { key: "tab-close".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn tab_close_title(arg_tab: Arg) -> Message {
+    Message { key: "tab-close-title".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn tab_close_detail() -> Message {
+    Message { key: "tab-close-detail".into(), args: [].into() }
+}
+
+pub fn tab_close_submit() -> Message {
+    Message { key: "tab-close-submit".into(), args: [].into() }
+}
+
+pub fn tab_none() -> Message {
+    Message { key: "tab-none".into(), args: [].into() }
+}
+
+pub fn pane_split_right() -> Message {
+    Message { key: "pane-split-right".into(), args: [].into() }
+}
+
+pub fn pane_split_down() -> Message {
+    Message { key: "pane-split-down".into(), args: [].into() }
+}
+
 pub fn terminal_input() -> Message {
     Message { key: "terminal-input".into(), args: [].into() }
 }
@@ -207,6 +243,18 @@ pub fn menu_quit() -> Message {
 
 pub fn menu_quit_all() -> Message {
     Message { key: "menu-quit-all".into(), args: [].into() }
+}
+
+pub fn menu_file() -> Message {
+    Message { key: "menu-file".into(), args: [].into() }
+}
+
+pub fn menu_tab_new() -> Message {
+    Message { key: "menu-tab-new".into(), args: [].into() }
+}
+
+pub fn menu_tab_close() -> Message {
+    Message { key: "menu-tab-close".into(), args: [].into() }
 }
 
 pub fn menu_edit() -> Message {

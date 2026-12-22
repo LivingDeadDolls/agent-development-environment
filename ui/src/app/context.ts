@@ -1,6 +1,9 @@
 import { createContext } from 'svelte';
 import type { Format, Translate } from '../domain/translate.ts';
+import type { HostPort } from '../ports/host.ts';
+import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
+import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
@@ -9,7 +12,9 @@ export interface AppContext {
   /** 外から届いた文（Message）を引く口 */
   format: Format;
   workspace: Workspace;
+  layouts: LayoutPort;
   terminals: TerminalPort;
+  host: Pick<HostPort, 'onMenu'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -19,6 +24,13 @@ export const getTranslate = () => getApp().format as Translate;
 export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
 export const getTerminals = () => getApp().terminals;
+export const getHost = () => getApp().host;
+
+/** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
+export function getOpenTabs(): (task: number) => Tabs {
+  const { layouts, workspace } = getApp();
+  return (task) => new Tabs(task, layouts, (error) => (workspace.error = error));
+}
 
 /** 実行して、失敗したら画面に出す文を返す口（Dialog の run に渡す）。 */
 export function getAttempt(): (act: () => Promise<unknown>) => Promise<string | null> {

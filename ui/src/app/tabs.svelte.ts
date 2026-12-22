@@ -1,0 +1,75 @@
+import { panes, resized, type Direction, type Layout, type Tab } from '../domain/layout.ts';
+import type { Message } from '../domain/translate.ts';
+import type { LayoutPort } from '../ports/layout.ts';
+import { toMessage } from './to-message.ts';
+
+/** 1 つのタスクの、タブと分割。 */
+export class Tabs {
+  /** 読み終えるまで null */
+  layout = $state.raw<Layout | null>(null);
+  /** 閉じてよいかを確かめているタブ */
+  closing = $state.raw<Tab | null>(null);
+  readonly #task: number;
+  readonly #port: LayoutPort;
+  readonly #fail: (error: Message) => void;
+  /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
+  #turn: Promise<unknown> = Promise.resolve();
+
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void) {
+    this.#task = task;
+    this.#port = port;
+    this.#fail = fail;
+  }
+
+  load = () => this.#change((port, task) => port.layout(task));
+  add = (pane: number | null = null) => this.#change((port, task) => port.addTab(task, pane));
+  split = (pane: number, direction: Direction) => this.#change((port, task) => port.splitPane(task, pane, direction));
+  select = (tab: number) => this.#change((port, task) => port.selectTab(task, tab));
+  move = (tab: number, index: number) => this.#change((port, task) => port.moveTab(task, tab, index));
+
+  /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。 */
+  async close(tab: Tab): Promise<void> {
+    try {
+      if (await this.#port.tabBusy(this.#task, tab.id)) this.closing = tab;
+      else await this.#closeNow(tab);
+    } catch (e) {
+      this.#fail(toMessage(e));
+    }
+  }
+
+  /** 確かめているタブを閉じる。 */
+  closeAsked = async (): Promise<void> => {
+    if (this.closing) await this.#closeNow(this.closing);
+  };
+
+  #closeNow = (tab: Tab) => this.#change((port, task) => port.closeTab(task, tab.id));
+
+  /** 今使っている区画の、前に出ているタブを閉じる。 */
+  closeFocused(): void {
+    const tab = this.focusedTab;
+    if (tab) void this.close(tab);
+  }
+
+  get focusedTab(): Tab | undefined {
+    const pane = this.layout && panes(this.layout.root).find((p) => p.id === this.layout?.focused);
+    return pane?.tabs.find((t) => t.id === pane.active);
+  }
+
+  /** 境目を動かしている間は画面だけを変え、放したら保存する。 */
+  drag(split: number, ratio: number): void {
+    if (this.layout) this.layout = { ...this.layout, root: resized(this.layout.root, split, ratio) };
+  }
+  drop = (split: number, ratio: number) => this.#change((port, task) => port.resizeSplit(task, split, ratio));
+
+  #change(act: (port: LayoutPort, task: number) => Promise<Layout>): Promise<void> {
+    const done = this.#turn.then(async () => {
+      try {
+        this.layout = await act(this.#port, this.#task);
+      } catch (e) {
+        this.#fail(toMessage(e));
+      }
+    });
+    this.#turn = done;
+    return done;
+  }
+}

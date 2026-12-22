@@ -27,7 +27,6 @@ const workspace = new Workspace({
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
 else workspace.board = board;
-if (scene === 'stopped') workspace.task = 1;
 
 const terminals = {
   async open(...args) {
@@ -37,7 +36,27 @@ const terminals = {
     return { write() {}, resize() {}, detach() {} };
   },
 };
-mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, terminals } } });
+const tab = (id, number) => ({ id, kind: 'terminal', number });
+const pane = (id, ...tabs) => ({ pane: { id, tabs, active: tabs[0].id } });
+const layout = {
+  stopped: { root: pane(1, tab(2, 1)), focused: 1 },
+  split: {
+    root: { split: { id: 9, direction: 'right', ratio: 0.6, children: [pane(1, tab(2, 1), tab(3, 2)), { split: { id: 8, direction: 'down', ratio: 0.5, children: [pane(4, tab(5, 3)), pane(6, tab(7, 4))] } }] } },
+    focused: 1,
+  },
+  'no-tabs': { root: null, focused: null },
+  'close-tab': { root: pane(1, tab(2, 1)), focused: 1 },
+}[scene];
+if (layout) workspace.task = 1;
+const layouts = { layout: async () => layout, tabBusy: async () => true };
+const host = { onMenu: () => () => {} };
+mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, layouts, terminals, host } } });
+
+// 動いている途中のタブを閉じる確認
+if (scene === 'close-tab') {
+  await wait(100);
+  document.querySelector('.close')?.click();
+}
 
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {

@@ -4,6 +4,7 @@
 
 use app_core::Core;
 use kernel::{Message, TaskId};
+use layout::{Direction, Layout};
 use message::Layer;
 use task::{Board, Project, ProjectId, Task};
 use tauri::{
@@ -13,7 +14,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_dialog::DialogExt;
-use terminal::{ListenerId, Output, Size};
+use terminal::{ListenerId, Output, Size, TerminalId};
 
 #[command]
 pub fn message_layers() -> Vec<Layer> {
@@ -67,6 +68,48 @@ pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Messa
     core.remove_project(project)
 }
 
+/// タスクの、タブと分割の並び。変えるコマンドは、変えた後の並びを返す。
+#[command(async)]
+pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
+    core.layout(task)
+}
+
+#[command(async)]
+pub fn add_tab(core: State<Core>, task: TaskId, pane: Option<u32>) -> Result<Layout, Message> {
+    core.add_tab(task, pane)
+}
+
+#[command(async)]
+pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, direction: Direction) -> Result<Layout, Message> {
+    core.split_pane(task, pane, direction)
+}
+
+#[command(async)]
+pub fn close_tab(core: State<Core>, task: TaskId, tab: u32) -> Result<Layout, Message> {
+    core.close_tab(task, tab)
+}
+
+#[command(async)]
+pub fn select_tab(core: State<Core>, task: TaskId, tab: u32) -> Result<Layout, Message> {
+    core.select_tab(task, tab)
+}
+
+#[command(async)]
+pub fn move_tab(core: State<Core>, task: TaskId, tab: u32, index: usize) -> Result<Layout, Message> {
+    core.move_tab(task, tab, index)
+}
+
+#[command(async)]
+pub fn resize_split(core: State<Core>, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
+    core.resize_split(task, split, ratio)
+}
+
+/// タブの中で、何かが動いている途中か（閉じる前に確かめる）。
+#[command(async)]
+pub fn tab_busy(core: State<Core>, task: TaskId, tab: u32) -> Result<bool, Message> {
+    core.tab_busy(task, tab)
+}
+
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
 /// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit" で届く。
 /// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。
@@ -74,6 +117,7 @@ pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Messa
 pub async fn open_terminal(
     handle: AppHandle,
     task: TaskId,
+    tab: u32,
     size: Size,
     restart: bool,
     screen: Channel,
@@ -91,7 +135,8 @@ pub async fn open_terminal(
             let _ = screen.send(message);
         }
     };
-    spawn_blocking(move || handle.state::<Core>().open_terminal(task, size, restart, Box::new(listener)))
+    let terminal = TerminalId { task, number: tab };
+    spawn_blocking(move || handle.state::<Core>().open_terminal(terminal, size, restart, Box::new(listener)))
         .await
         .expect("open_terminal panicked")
 }

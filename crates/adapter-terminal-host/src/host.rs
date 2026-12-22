@@ -14,8 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use kernel::TaskId;
-use terminal::{ListenerId, OpenError, Output, Pty, Reservation, Size, Terminals};
+use terminal::{ListenerId, OpenError, Output, Pty, Reservation, Size, TerminalId, Terminals};
 
 use crate::{
     launch, lock,
@@ -109,9 +108,9 @@ fn turn(path: &Path) -> io::Result<Option<File>> {
 type Screens = Mutex<Option<HashMap<ScreenId, Screen>>>;
 
 enum Screen {
-    /// 開いている途中。中身は、フォルダが届くのを待つ間の席（その間にタスクが閉じられたら、この席で開いたシェルも止まる）
+    /// 開いている途中。中身は、フォルダが届くのを待つ間の席（その間に閉じられたら、この席で開いたシェルも止まる）
     Opening(Option<Reservation>),
-    Open(TaskId, ListenerId),
+    Open(TerminalId, ListenerId),
 }
 
 impl Host {
@@ -135,8 +134,8 @@ impl Host {
         };
         // 何も言わずに切れた画面が、どこまで描いたかは分からない
         for screen in lock(&screens).take().into_iter().flat_map(HashMap::into_values) {
-            if let Screen::Open(task, id) = screen {
-                self.terminals.detach(task, id, usize::MAX);
+            if let Screen::Open(terminal, id) = screen {
+                self.terminals.detach(terminal, id, usize::MAX);
             }
         }
         Err(end)
@@ -144,48 +143,53 @@ impl Host {
 
     fn act(self: &Arc<Self>, request: Request, body: Vec<u8>, out: &Sender<Vec<u8>>, screens: &Arc<Screens>) {
         let opened = |screen| match lock(screens).as_ref()?.get(&screen)? {
-            Screen::Open(task, id) => Some((*task, *id)),
+            Screen::Open(terminal, id) => Some((*terminal, *id)),
             Screen::Opening(_) => None,
         };
         match request {
             // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
             Request::Open { .. } if lock(&self.connections).is_none() => {}
-            Request::Open { screen, task, folder, size, restart } => {
+            Request::Open { screen, terminal, folder, size, restart } => {
                 let seat = {
                     let mut screens = lock(screens);
                     let Some(screens) = &mut *screens else { return };
                     match screens.insert(screen, Screen::Opening(None)) {
                         Some(Screen::Opening(Some(seat))) => seat,
-                        _ => self.terminals.reserve(task),
+                        _ => self.terminals.reserve(terminal),
                     }
                 };
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
-                thread::spawn(move || host.open(seat, task, screen, folder, size, restart, &out, &screens));
+                thread::spawn(move || host.open(seat, terminal, screen, folder, size, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
                 // 開いている途中なら、開き終わったところで外れる
                 let removed = lock(screens).as_mut().and_then(|s| s.remove(&screen));
-                if let Some(Screen::Open(task, id)) = removed {
-                    self.terminals.detach(task, id, drawn);
+                if let Some(Screen::Open(terminal, id)) = removed {
+                    self.terminals.detach(terminal, id, drawn);
                 }
             }
             Request::Drawn { screen, drawn } => {
-                if let Some((task, id)) = opened(screen) {
-                    self.terminals.drawn(task, id, drawn);
+                if let Some((terminal, id)) = opened(screen) {
+                    self.terminals.drawn(terminal, id, drawn);
                 }
             }
             Request::Write { screen, reply } => {
-                if let Some((task, id)) = opened(screen) {
-                    self.terminals.write(task, id, &body, reply);
+                if let Some((terminal, id)) = opened(screen) {
+                    self.terminals.write(terminal, id, &body, reply);
                 }
             }
             Request::Resize { screen, size } => {
-                if let Some((task, id)) = opened(screen) {
-                    self.terminals.resize(task, id, size);
+                if let Some((terminal, id)) = opened(screen) {
+                    self.terminals.resize(terminal, id, size);
                 }
             }
-            Request::Close { task } => self.terminals.close(task),
+            Request::Close { terminal } => self.terminals.close(terminal),
+            Request::CloseTask { task } => self.terminals.close_task(task),
+            Request::Busy { terminal } => {
+                let busy = self.terminals.busy(terminal);
+                let _ = out.send(wire::frame(&Reply::Busy { terminal, busy }, &[]));
+            }
         }
     }
 
@@ -193,7 +197,7 @@ impl Host {
     fn open(
         &self,
         seat: Reservation,
-        task: TaskId,
+        terminal: TerminalId,
         screen: ScreenId,
         folder: Option<String>,
         size: Size,
@@ -217,11 +221,11 @@ impl Host {
         let entry = screens.as_mut().and_then(|s| s.get_mut(&screen));
         let result = match (result, entry) {
             (Ok(id), Some(entry)) => {
-                *entry = Screen::Open(task, id);
+                *entry = Screen::Open(terminal, id);
                 Ok(())
             }
             // 開いている間に、外されたか、切れた
-            (Ok(id), None) => return self.terminals.detach(task, id, usize::MAX),
+            (Ok(id), None) => return self.terminals.detach(terminal, id, usize::MAX),
             (Err(OpenError::Folder(())), entry) => {
                 if let Some(entry) = entry {
                     *entry = Screen::Opening(Some(seat));

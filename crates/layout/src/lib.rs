@@ -1,0 +1,87 @@
+//! タスクごとの、タブと分割の並び。
+
+mod model;
+
+pub use model::{Direction, Layout, Node, Pane, Split, Tab};
+
+use std::sync::Mutex;
+
+use kernel::{StoreError, TaskId};
+
+/// 並びの保存先。
+pub trait LayoutRepository: Send + Sync {
+    /// まだ保存していなければ None。
+    fn load(&self, task: TaskId) -> Result<Option<Layout>, StoreError>;
+    /// もう無いタスクなら、何もしない。
+    fn save(&self, task: TaskId, layout: &Layout) -> Result<(), StoreError>;
+}
+
+pub struct Layouts {
+    repository: Box<dyn LayoutRepository>,
+    /// 初めて開いたタスクに置くタブの種類
+    first: &'static str,
+    /// 読んでから保存するまでの間に、ほかの変更が割り込まないように
+    turn: Mutex<()>,
+}
+
+impl Layouts {
+    pub fn new(repository: Box<dyn LayoutRepository>, first: &'static str) -> Self {
+        Self { repository, first, turn: Mutex::default() }
+    }
+
+    pub fn get(&self, task: TaskId) -> Result<Layout, StoreError> {
+        self.change(task, |_| {})
+    }
+
+    /// 並びを変えて保存し、変えた後の並びを返す。
+    pub fn change(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, StoreError> {
+        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
+        let saved = self.repository.load(task)?;
+        let mut layout = saved.clone().unwrap_or_else(|| {
+            let mut layout = Layout::default();
+            layout.add(None, self.first);
+            layout
+        });
+        act(&mut layout);
+        if saved.as_ref() != Some(&layout) {
+            self.repository.save(task, &layout)?;
+        }
+        Ok(layout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeMap, sync::Arc};
+
+    use super::*;
+
+    #[derive(Clone, Default)]
+    struct Memory(Arc<Mutex<(BTreeMap<TaskId, Layout>, usize)>>);
+
+    impl LayoutRepository for Memory {
+        fn load(&self, task: TaskId) -> Result<Option<Layout>, StoreError> {
+            Ok(self.0.lock().unwrap().0.get(&task).cloned())
+        }
+        fn save(&self, task: TaskId, layout: &Layout) -> Result<(), StoreError> {
+            let mut saved = self.0.lock().unwrap();
+            saved.0.insert(task, layout.clone());
+            saved.1 += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_new_task_starts_with_one_tab_and_an_emptied_one_stays_empty() {
+        let memory = Memory::default();
+        let layouts = Layouts::new(Box::new(memory.clone()), "terminal");
+        let first = layouts.get(TaskId(1)).unwrap();
+        assert_eq!(first.tabs().len(), 1);
+        assert_eq!(layouts.get(TaskId(1)).unwrap(), first);
+        assert_eq!(memory.0.lock().unwrap().1, 1, "変わらなければ、書かない");
+        let id = first.tabs()[0].id;
+        layouts.change(TaskId(1), |l| l.close(id)).unwrap();
+        assert_eq!(layouts.get(TaskId(1)).unwrap().root, None);
+        assert_eq!(layouts.get(TaskId(2)).unwrap().tabs().len(), 1);
+    }
+}

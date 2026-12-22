@@ -2,8 +2,8 @@
 //! OS などが返した英語の説明は、画面に出さずログに残す。
 
 use adapter_terminal_host::HostError;
-use kernel::{Arg, Message};
-use task::{StoreError, TaskError};
+use kernel::{Arg, Message, StoreError};
+use task::TaskError;
 use terminal::PtyError;
 
 use crate::phrases;

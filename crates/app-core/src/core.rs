@@ -5,21 +5,31 @@ use std::{
 
 use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
-use adapter_sqlite::{SqliteTaskRepository, take_turn};
+use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
-use kernel::{Message, TaskId};
-use task::{Board, Project, ProjectId, StoreError, Task, Tasks};
-use terminal::{Listener, ListenerId, Size};
+use kernel::{Message, StoreError, TaskId};
+use layout::{Direction, Layout, Layouts};
+use task::{Board, Project, ProjectId, Task, Tasks};
+use terminal::{Listener, ListenerId, Size, TerminalId};
 
 use crate::{
     TERMINAL_HOST,
     errors::{host_error, stop_error, store_error, task_error},
 };
 
+/// ターミナルのタブの種類。中身の番号には、タブの番号を使う。
+const TERMINAL: &str = "terminal";
+
+/// 保存先を開けたときに使えるもの。
+struct Saved {
+    tasks: Tasks,
+    layouts: Layouts,
+}
+
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
 pub struct Core {
     /// 保存先を開けなければ、その理由
-    tasks: Result<Tasks, Message>,
+    saved: Result<Saved, Message>,
     /// データを使う番。取れなければ、端末ホストもほかのアプリのものかもしれないので、触らない。
     /// 一覧を開けなくても、端末ホストは使うので、持ち続ける
     turn: Result<File, StoreError>,
@@ -31,17 +41,24 @@ impl Core {
     pub fn open(data: &Path, program: PathBuf) -> Self {
         let database = data.join("state.db");
         let turn = take_turn(&database);
-        let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| SqliteTaskRepository::open(&database));
+        let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| Database::open(&database));
         let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
         Self {
-            tasks: repository.map(|r| Tasks::new(Box::new(r), Box::new(FolderImages))).map_err(store_error),
+            saved: repository.map_err(store_error).map(|r| Saved {
+                tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),
+                layouts: Layouts::new(Box::new(r), TERMINAL),
+            }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
         }
     }
 
     fn tasks(&self) -> Result<&Tasks, Message> {
-        self.tasks.as_ref().map_err(Clone::clone)
+        self.saved.as_ref().map(|saved| &saved.tasks).map_err(Clone::clone)
+    }
+
+    fn layouts(&self) -> Result<&Layouts, Message> {
+        self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -77,9 +94,51 @@ impl Core {
         tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
     }
 
+    pub fn layout(&self, task: TaskId) -> Result<Layout, Message> {
+        self.layouts()?.get(task).map_err(store_error)
+    }
+
+    fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
+        self.layouts()?.change(task, act).map_err(store_error)
+    }
+
+    /// `pane` が無ければ、今使っている区画に足す。
+    pub fn add_tab(&self, task: TaskId, pane: Option<u32>) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.add(pane, TERMINAL))
+    }
+
+    pub fn split_pane(&self, task: TaskId, pane: u32, direction: Direction) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.split(pane, direction, TERMINAL))
+    }
+
+    /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
+    pub fn close_tab(&self, task: TaskId, tab: u32) -> Result<Layout, Message> {
+        let layouts = self.layouts()?;
+        self.terminals.ready().map_err(host_error)?;
+        self.terminals.close(TerminalId { task, number: tab });
+        layouts.change(task, |l| l.close(tab)).map_err(store_error)
+    }
+
+    pub fn select_tab(&self, task: TaskId, tab: u32) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.select(tab))
+    }
+
+    pub fn move_tab(&self, task: TaskId, tab: u32, index: usize) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.move_tab(tab, index))
+    }
+
+    pub fn resize_split(&self, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.resize(split, ratio))
+    }
+
+    /// タブの中で、何かが動いている途中か。
+    pub fn tab_busy(&self, task: TaskId, tab: u32) -> Result<bool, Message> {
+        self.terminals.busy(TerminalId { task, number: tab }).map_err(host_error)
+    }
+
     pub fn open_terminal(
         &self,
-        task: TaskId,
+        terminal: TerminalId,
         size: Size,
         restart: bool,
         listener: Listener,
@@ -87,8 +146,8 @@ impl Core {
         if self.turn.is_err() {
             self.tasks()?;
         }
-        let folder = || self.tasks()?.folder(task).map_err(task_error);
-        self.terminals.open(task, folder, size, restart, listener).map_err(host_error)
+        let folder = || self.tasks()?.folder(terminal.task).map_err(task_error);
+        self.terminals.open(terminal, folder, size, restart, listener).map_err(host_error)
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
@@ -110,13 +169,14 @@ impl Core {
     /// もう一覧に無いタスクのターミナルを止める。削除の途中でアプリが落ちると、戻れないまま裏に残る。
     /// 確かめられなかったら false。
     pub fn close_orphans(&self) -> bool {
-        if self.tasks.is_err() {
+        if self.saved.is_err() {
             return true;
         }
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
         let (Ok(left), Ok(board)) = (self.terminals.left_running(), self.board()) else { return false };
-        let orphans: Vec<_> = left.into_iter().filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
-        self.terminals.close(&orphans);
+        let left = left.into_iter().map(|terminal| terminal.task);
+        let orphans: Vec<_> = left.filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
+        self.terminals.close_tasks(&orphans);
         true
     }
 
@@ -186,7 +246,7 @@ mod tests {
         assert!(second.find_terminals().unwrap().is_none());
         assert!(second.close_orphans());
         let size = Size { cols: 80, rows: 24 };
-        let refused = second.open_terminal(TaskId(1), size, false, Box::new(|_| {}));
+        let refused = second.open_terminal(TerminalId { task: TaskId(1), number: 1 }, size, false, Box::new(|_| {}));
         assert_eq!(refused.unwrap_err().key, "error-store-in-use");
         assert_eq!(second.remove_task(TaskId(1)).unwrap_err().key, "error-store-in-use");
         assert!(!first.close_orphans(), "確かめられなければ、後でやり直す");

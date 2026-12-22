@@ -27,10 +27,12 @@ pub trait Pty: Send + Sync {
     fn settle(&self) {}
 }
 
-/// 動いているシェル。どちらも待たずに戻る。終わった後に呼んだときは何もしない。手放すと、端末を閉じる。
+/// 動いているシェル。どれも待たずに戻る。終わった後に呼んだときは何もしない。手放すと、端末を閉じる。
 pub trait PtyProcess: Send {
     fn write(&self, data: &[u8]);
     fn resize(&self, size: Size);
+    /// 前面でコマンドが動いている（プロンプトで待っていない）。
+    fn busy(&self) -> bool;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

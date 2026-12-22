@@ -18,7 +18,16 @@ use std::{
 };
 
 use kernel::TaskId;
+use serde::{Deserialize, Serialize};
 use session::Session;
+
+/// ターミナルの番号。1 つのタスクに、いくつでも持てる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct TerminalId {
+    pub task: TaskId,
+    /// タスクの中での番号。決めるのは呼ぶ側
+    pub number: u32,
+}
 
 #[derive(Default)]
 struct Slot {
@@ -52,13 +61,12 @@ pub enum OpenError<E> {
     Pty(PtyError),
 }
 
-/// 開くタスクの席。取った後に `close` したら、これで開いたシェルも止まる。
+/// 開くターミナルの席。取った後に `close` したら、これで開いたシェルも止まる。
 pub struct Reservation(Arc<Slot>);
 
-/// タスクごとに 1 つのターミナル。
 pub struct Terminals {
     pty: Box<dyn Pty>,
-    slots: Mutex<BTreeMap<TaskId, Arc<Slot>>>,
+    slots: Mutex<BTreeMap<TerminalId, Arc<Slot>>>,
     last_listener: AtomicU64,
 }
 
@@ -71,8 +79,8 @@ impl Terminals {
         Self { pty, slots: Mutex::default(), last_listener: AtomicU64::default() }
     }
 
-    pub fn reserve(&self, task: TaskId) -> Reservation {
-        Reservation(lock(&self.slots).entry(task).or_default().clone())
+    pub fn reserve(&self, terminal: TerminalId) -> Reservation {
+        Reservation(lock(&self.slots).entry(terminal).or_default().clone())
     }
 
     /// 画面を付ける。まだシェルが無ければ `folder` で起動する。`folder` は起動するときだけ呼ぶ
@@ -135,31 +143,43 @@ impl Terminals {
         Ok(id)
     }
 
-    fn with(&self, task: TaskId, act: impl FnOnce(&mut Session)) {
-        let slot = lock(&self.slots).get(&task).cloned();
+    fn with(&self, terminal: TerminalId, act: impl FnOnce(&mut Session)) {
+        let slot = lock(&self.slots).get(&terminal).cloned();
         if let Some(slot) = slot {
             act(&mut slot.session());
         }
     }
 
     /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数（分からなければ usize::MAX）。
-    pub fn detach(&self, task: TaskId, id: ListenerId, drawn: usize) {
-        self.with(task, |s| s.detach(id, drawn));
+    pub fn detach(&self, terminal: TerminalId, id: ListenerId, drawn: usize) {
+        self.with(terminal, |s| s.detach(id, drawn));
     }
 
-    /// シェルが動いているか、起動の途中のタスク。
-    pub fn running(&self) -> Vec<TaskId> {
-        let slots: Vec<_> = lock(&self.slots).iter().map(|(task, slot)| (*task, slot.clone())).collect();
+    /// シェルが動いているか、起動の途中のもの。
+    pub fn running(&self) -> Vec<TerminalId> {
+        let slots: Vec<_> = lock(&self.slots).iter().map(|(id, slot)| (*id, slot.clone())).collect();
         let running = |slot: &Slot| slot.starting.try_lock().is_err() || slot.session().process().is_some();
-        slots.into_iter().filter(|(_, slot)| running(slot)).map(|(task, _)| task).collect()
+        slots.into_iter().filter(|(_, slot)| running(slot)).map(|(id, _)| id).collect()
     }
 
     /// シェルを止めて、最後の画面も捨てる。起動の途中なら、起動し終わったところで止まる。
-    pub fn close(&self, task: TaskId) {
-        let slot = lock(&self.slots).remove(&task);
+    pub fn close(&self, terminal: TerminalId) {
+        let slot = lock(&self.slots).remove(&terminal);
         if let Some(slot) = slot {
             slot.close();
         }
+    }
+
+    /// タスクのシェルを全部止める。
+    pub fn close_task(&self, task: TaskId) {
+        let closed: Vec<_> = lock(&self.slots).extract_if(.., |id, _| id.task == task).collect();
+        closed.iter().for_each(|(_, slot)| slot.close());
+    }
+
+    /// シェルの中で、前面のコマンドが動いている。
+    pub fn busy(&self, terminal: TerminalId) -> bool {
+        let slot = lock(&self.slots).get(&terminal).cloned();
+        slot.is_some_and(|slot| slot.session().process().is_some_and(PtyProcess::busy))
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。
@@ -175,22 +195,22 @@ impl Terminals {
     }
 
     /// 画面が、付いてから合計 `bytes` バイトまで描き終えた。知らせないと、遅れているとみなして送るのをやめる。
-    pub fn drawn(&self, task: TaskId, id: ListenerId, bytes: usize) {
-        self.with(task, |s| s.drawn(id, bytes));
+    pub fn drawn(&self, terminal: TerminalId, id: ListenerId, bytes: usize) {
+        self.with(terminal, |s| s.drawn(id, bytes));
     }
 
     /// 画面 `id` から打ち込む。終わったシェルの画面からは、その後に開き直したシェルに届かない。`resize` も同じ。
     /// `reply` は、端末への問い合わせに自動で答えたもの。同じ出力が全部の画面に届くので、1 つの画面のものだけを受ける。
-    pub fn write(&self, task: TaskId, id: ListenerId, data: &[u8], reply: bool) {
-        self.with(task, |s| {
+    pub fn write(&self, terminal: TerminalId, id: ListenerId, data: &[u8], reply: bool) {
+        self.with(terminal, |s| {
             if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
                 process.write(data);
             }
         });
     }
 
-    pub fn resize(&self, task: TaskId, id: ListenerId, size: Size) {
-        self.with(task, |s| {
+    pub fn resize(&self, terminal: TerminalId, id: ListenerId, size: Size) {
+        self.with(terminal, |s| {
             if s.has(id) {
                 s.resize(size);
             }
@@ -202,7 +222,8 @@ impl Terminals {
 mod tests {
     use super::*;
 
-    const TASK: TaskId = TaskId(1);
+    const FIRST: TerminalId = TerminalId { task: TaskId(1), number: 1 };
+    const OTHER: TerminalId = TerminalId { task: TaskId(2), number: 1 };
     const SIZE: Size = Size { cols: 80, rows: 24 };
 
     fn folder(path: &str) -> impl FnOnce() -> Result<String, &'static str> {
@@ -242,6 +263,9 @@ mod tests {
             self.typed.lock().unwrap().extend(data);
         }
         fn resize(&self, _: Size) {}
+        fn busy(&self) -> bool {
+            self.typed.lock().unwrap().starts_with(b"busy")
+        }
     }
 
     fn terminals() -> (Terminals, Started) {
@@ -268,17 +292,17 @@ mod tests {
     fn a_reopened_screen_gets_the_earlier_output_first() {
         let (t, started) = terminals();
         let (first, seen) = screen();
-        let id = t.open(&t.reserve(TASK), folder("/w"), SIZE, false, first).unwrap();
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, first).unwrap();
         let emit = |text: &str| (started.lock().unwrap()[0].out)(text.as_bytes());
         emit("a");
-        t.detach(TASK, id, 1);
+        t.detach(FIRST, id, 1);
         emit("b");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "a"]);
 
         let (second, seen) = screen();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, second).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, second).unwrap();
         // 遅れて届いた古い画面の片付けは、新しい画面を外さない
-        t.detach(TASK, id, 1);
+        t.detach(FIRST, id, 1);
         emit("c");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>a|b", "c"]);
         assert_eq!(started.lock().unwrap().len(), 1);
@@ -288,12 +312,12 @@ mod tests {
     fn what_a_vanished_screen_got_counts_as_seen() {
         let (t, started) = terminals();
         let (gone, seen) = screen();
-        let id = t.open(&t.reserve(TASK), folder("/w"), SIZE, false, gone).unwrap();
-        t.detach(TASK, id, usize::MAX);
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, gone).unwrap();
+        t.detach(FIRST, id, usize::MAX);
         (started.lock().unwrap()[0].out)(b"later");
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
         let (next, seen) = screen();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, next).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, next).unwrap();
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|later"]);
     }
 
@@ -301,16 +325,16 @@ mod tests {
     fn a_running_shell_is_reachable_even_when_its_folder_cannot_be_looked_up() {
         let (t, _) = terminals();
         let unreadable = || Err("no database");
-        let failed = t.open(&t.reserve(TASK), unreadable, SIZE, false, screen().0);
+        let failed = t.open(&t.reserve(FIRST), unreadable, SIZE, false, screen().0);
         assert_eq!(failed, Err(OpenError::Folder("no database")));
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
-        assert!(t.open(&t.reserve(TASK), unreadable, SIZE, false, screen().0).is_ok());
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, screen().0).unwrap();
+        assert!(t.open(&t.reserve(FIRST), unreadable, SIZE, false, screen().0).is_ok());
     }
 
     #[test]
     fn typing_is_not_starved_by_a_flood_of_output() {
         let (t, started) = terminals();
-        let id = t.open(&t.reserve(TASK), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let shell = started.lock().unwrap().remove(0);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopped = stop.clone();
@@ -323,7 +347,7 @@ mod tests {
         });
         // 札が無いと、1 回で秒単位の待ちになる
         for _ in 0..20 {
-            t.write(TASK, id, b"\x03", false);
+            t.write(FIRST, id, b"\x03", false);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         let elapsed = start.elapsed();
@@ -336,7 +360,7 @@ mod tests {
     #[test]
     fn dropping_the_owner_lets_go_of_running_shells() {
         let (t, started) = terminals();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, screen().0).unwrap();
         drop(t);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         // 遅れて届いた出力は捨てる
@@ -347,22 +371,22 @@ mod tests {
     fn closing_lets_go_of_the_shell_even_while_it_is_starting() {
         let (t, started) = terminals();
         let alive = |i: usize| started.lock().unwrap()[i].alive.upgrade().is_some();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
-        t.open(&t.reserve(TaskId(2)), folder("/w"), SIZE, false, screen().0).unwrap();
-        assert_eq!(t.running(), [TASK, TaskId(2)]);
-        t.close(TASK);
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, screen().0).unwrap();
+        t.open(&t.reserve(OTHER), folder("/w"), SIZE, false, screen().0).unwrap();
+        assert_eq!(t.running(), [FIRST, OTHER]);
+        t.close(FIRST);
         assert!(!alive(0));
         assert!(alive(1));
-        assert_eq!(t.running(), [TaskId(2)]);
+        assert_eq!(t.running(), [OTHER]);
 
         let closed_meanwhile = || {
-            t.close(TASK);
+            t.close(FIRST);
             Ok::<_, &str>("/w".into())
         };
-        t.open(&t.reserve(TASK), closed_meanwhile, SIZE, false, screen().0).unwrap();
+        t.open(&t.reserve(FIRST), closed_meanwhile, SIZE, false, screen().0).unwrap();
         assert!(!alive(2));
-        let reserved = t.reserve(TASK);
-        t.close(TASK);
+        let reserved = t.reserve(FIRST);
+        t.close(FIRST);
         t.open(&reserved, folder("/w"), SIZE, false, screen().0).unwrap();
         assert_eq!(started.lock().unwrap().len(), 3, "閉じた席では、起動もしない");
         t.close_all();
@@ -371,10 +395,26 @@ mod tests {
     }
 
     #[test]
+    fn a_task_has_many_terminals_that_close_one_by_one_or_together() {
+        let (t, _) = terminals();
+        let second = TerminalId { number: 2, ..FIRST };
+        let open = |id| t.open(&t.reserve(id), folder("/w"), SIZE, false, screen().0).unwrap();
+        let screens = [FIRST, second, OTHER].map(open);
+        t.write(second, screens[1], b"busy", false);
+        assert_eq!([FIRST, second, OTHER].map(|id| t.busy(id)), [false, true, false]);
+        t.close(second);
+        assert_eq!(t.running(), [FIRST, OTHER]);
+        assert!(!t.busy(second));
+        open(second);
+        t.close_task(TaskId(1));
+        assert_eq!(t.running(), [OTHER]);
+    }
+
+    #[test]
     fn an_exited_shell_is_let_go_but_its_last_screen_stays_until_restarted() {
         let (t, started) = terminals();
         let (first, seen) = screen();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, first).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, first).unwrap();
         (started.lock().unwrap()[0].out)(b"bye");
         assert!(started.lock().unwrap()[0].alive.upgrade().is_some());
         let exit = started.lock().unwrap()[0].exit.take().unwrap();
@@ -383,12 +423,12 @@ mod tests {
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
 
         let (second, seen) = screen();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, second).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, second).unwrap();
         assert_eq!(*seen.lock().unwrap(), ["<redraw>bye|", "<exit>"]);
         assert_eq!(started.lock().unwrap().len(), 1);
 
         let (third, seen) = screen();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, true, third).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, true, third).unwrap();
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
         assert_eq!(started.lock().unwrap().len(), 2);
     }
@@ -396,21 +436,21 @@ mod tests {
     #[test]
     fn a_missing_folder_is_an_error_and_can_be_retried() {
         let (t, _) = terminals();
-        let gone = t.open(&t.reserve(TASK), folder("/gone"), SIZE, false, screen().0);
+        let gone = t.open(&t.reserve(FIRST), folder("/gone"), SIZE, false, screen().0);
         assert_eq!(gone, Err(OpenError::Pty(PtyError::FolderMissing("/gone".into()))));
-        assert!(t.open(&t.reserve(TASK), folder("/w"), SIZE, false, screen().0).is_ok());
+        assert!(t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, screen().0).is_ok());
     }
 
     #[test]
     fn a_screen_of_the_exited_shell_cannot_type_into_the_next_one() {
         let (t, started) = terminals();
-        let open = |restart| t.open(&t.reserve(TASK), folder("/w"), SIZE, restart, screen().0).unwrap();
+        let open = |restart| t.open(&t.reserve(FIRST), folder("/w"), SIZE, restart, screen().0).unwrap();
         let old = open(false);
         let exit = started.lock().unwrap()[0].exit.take().unwrap();
         exit();
         let new = open(true);
-        t.write(TASK, old, b"rm", false);
-        t.write(TASK, new, b"ls", false);
+        t.write(FIRST, old, b"rm", false);
+        t.write(FIRST, new, b"ls", false);
         assert_eq!(*started.lock().unwrap()[1].typed.lock().unwrap(), b"ls");
     }
 
@@ -418,10 +458,10 @@ mod tests {
     fn a_shell_that_is_still_starting_counts_as_running() {
         let (t, _) = terminals();
         let starting = || {
-            assert_eq!(t.running(), [TASK]);
+            assert_eq!(t.running(), [FIRST]);
             Err("stop here")
         };
-        t.open(&t.reserve(TASK), starting, SIZE, false, screen().0).unwrap_err();
+        t.open(&t.reserve(FIRST), starting, SIZE, false, screen().0).unwrap_err();
         assert_eq!(t.running(), []);
     }
 
@@ -429,10 +469,10 @@ mod tests {
     fn closing_tells_every_screen_and_does_not_wait_for_the_output_to_be_handled() {
         let (t, started) = terminals();
         let (listener, seen) = screen();
-        t.open(&t.reserve(TASK), folder("/w"), SIZE, false, listener).unwrap();
+        t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, listener).unwrap();
         // 出力を処理している間は、別の所も席を持っている
-        let _handling = t.reserve(TASK);
-        t.close(TASK);
+        let _handling = t.reserve(FIRST);
+        t.close(FIRST);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "<exit>"]);
     }
@@ -440,13 +480,13 @@ mod tests {
     #[test]
     fn only_one_screen_answers_for_the_terminal() {
         let (t, started) = terminals();
-        let open = || t.open(&t.reserve(TASK), folder("/w"), SIZE, false, screen().0).unwrap();
+        let open = || t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, screen().0).unwrap();
         let (first, second) = (open(), open());
-        t.write(TASK, first, b"1", true);
-        t.write(TASK, second, b"2", true);
-        t.write(TASK, second, b"typed", false);
-        t.detach(TASK, first, usize::MAX);
-        t.write(TASK, second, b"3", true);
+        t.write(FIRST, first, b"1", true);
+        t.write(FIRST, second, b"2", true);
+        t.write(FIRST, second, b"typed", false);
+        t.detach(FIRST, first, usize::MAX);
+        t.write(FIRST, second, b"3", true);
         assert_eq!(*started.lock().unwrap()[0].typed.lock().unwrap(), b"1typed3");
     }
 }

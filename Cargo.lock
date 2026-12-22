@@ -35,7 +35,9 @@ name = "adapter-sqlite"
 version = "0.0.0"
 dependencies = [
  "kernel",
+ "layout",
  "rusqlite",
+ "serde_json",
  "task",
  "tempfile",
 ]
@@ -98,6 +100,7 @@ dependencies = [
  "adapter-sqlite",
  "adapter-terminal-host",
  "kernel",
+ "layout",
  "log",
  "message",
  "task",
@@ -614,6 +617,7 @@ version = "0.0.0"
 dependencies = [
  "app-core",
  "kernel",
+ "layout",
  "log",
  "message",
  "objc2-foundation",
@@ -1735,6 +1739,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
 dependencies = [
  "bitflags 2.13.2",
+ "serde",
+]
+
+[[package]]
+name = "layout"
+version = "0.0.0"
+dependencies = [
+ "kernel",
  "serde",
 ]
 

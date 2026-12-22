@@ -8,7 +8,7 @@ mod quit;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{Manager, webview::PageLoadEvent};
+use tauri::{Emitter, Manager, webview::PageLoadEvent};
 
 fn main() {
     let mut args = std::env::args_os().skip(1);
@@ -26,6 +26,9 @@ fn main() {
         .on_menu_event(move |app, event| {
             if event.id() == menu::QUIT_ALL {
                 quit::all(app.clone(), messages.clone());
+            } else if menu::FOR_SCREEN.contains(&event.id().as_ref()) {
+                // 送れないのは、画面がまだ無いとき
+                let _ = app.emit("menu", event.id().as_ref());
             }
         })
         .setup(|app| {
@@ -61,6 +64,14 @@ fn main() {
             commands::rename_task,
             commands::remove_task,
             commands::remove_project,
+            commands::layout,
+            commands::add_tab,
+            commands::split_pane,
+            commands::close_tab,
+            commands::select_tab,
+            commands::move_tab,
+            commands::resize_split,
+            commands::tab_busy,
             commands::open_terminal,
             commands::detach_terminal,
             commands::terminal_drawn,

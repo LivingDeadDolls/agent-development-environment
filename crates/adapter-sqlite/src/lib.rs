@@ -1,29 +1,36 @@
-//! 一覧を SQLite に保存する。
+//! 一覧と並びを SQLite に保存する。
+
+mod layouts;
+mod tasks;
 
 use std::{
     fs::{File, TryLockError},
     path::Path,
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
-use kernel::TaskId;
+use kernel::StoreError;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
-use task::{Board, Project, ProjectId, StoreError, Task, TaskRepository};
 
 /// 表を今の形にする手順。`PRAGMA user_version` は、済んだ手順の数。
 /// AUTOINCREMENT は、消した番号を使い回さないため。
-const STEPS: &[&str] = &["
+const STEPS: &[&str] = &[
+    "
     CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE);
     CREATE TABLE tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         project INTEGER NOT NULL REFERENCES projects(id),
         title TEXT NOT NULL
     );
-"];
+",
+    "
+    CREATE TABLE layouts (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL);
+",
+];
 
-pub struct SqliteTaskRepository {
-    connection: Mutex<Connection>,
-}
+/// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
+#[derive(Clone)]
+pub struct Database(Arc<Mutex<Connection>>);
 
 fn failed(e: impl std::fmt::Display) -> StoreError {
     StoreError::Failed(e.to_string())
@@ -43,18 +50,18 @@ pub fn take_turn(path: &Path) -> Result<File, StoreError> {
     Ok(turn)
 }
 
-impl SqliteTaskRepository {
+impl Database {
     /// DB を開き、無ければ作る。
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         let mut connection = Connection::open(path).map_err(failed)?;
         connection.pragma_update(None, "foreign_keys", true).map_err(failed)?;
         migrate(&mut connection)?;
-        Ok(Self { connection: Mutex::new(connection) })
+        Ok(Self(Arc::new(Mutex::new(connection))))
     }
 
     /// 版を確かめてから、1 つのトランザクションで読み書きする。開いた後に、新しい版のアプリが表を変えていることがある。
     fn run<T>(&self, act: impl FnOnce(&Transaction) -> rusqlite::Result<T>) -> Result<T, StoreError> {
-        let mut connection = self.connection.lock().unwrap_or_else(|e| e.into_inner());
+        let mut connection = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
         if version(&tx)? != STEPS.len() {
             return Err(StoreError::Newer);
@@ -80,72 +87,66 @@ fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     tx.commit().map_err(failed)
 }
 
-impl TaskRepository for SqliteTaskRepository {
-    fn load(&self) -> Result<Board, StoreError> {
-        self.run(|tx| {
-            let projects = tx
-                .prepare("SELECT id, path FROM projects ORDER BY id")?
-                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let tasks = tx
-                .prepare("SELECT id, project, title FROM tasks ORDER BY id")?
-                .query_map([], |r| Ok(Task { id: TaskId(r.get(0)?), project: ProjectId(r.get(1)?), title: r.get(2)? }))?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(Board { projects, tasks })
-        })
-    }
-
-    fn add_project(&self, path: &str) -> Result<ProjectId, StoreError> {
-        self.run(|tx| {
-            tx.execute("INSERT INTO projects (path) VALUES (?1) ON CONFLICT (path) DO NOTHING", [path])?;
-            tx.query_row("SELECT id FROM projects WHERE path = ?1", [path], |r| r.get(0)).map(ProjectId)
-        })
-    }
-
-    fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, StoreError> {
-        self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title) VALUES (?1, ?2)", (project.0, title))?;
-            Ok(TaskId(tx.last_insert_rowid()))
-        })
-    }
-
-    fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
-        self.run(|tx| Ok(tx.execute("UPDATE tasks SET title = ?2 WHERE id = ?1", (task.0, title))? > 0))
-    }
-
-    fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
-        self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
-    }
-
-    fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
-        self.run(|tx| {
-            let tasks = tx
-                .prepare("DELETE FROM tasks WHERE project = ?1 RETURNING id")?
-                .query_map([project.0], |r| r.get(0).map(TaskId))?
-                .collect::<rusqlite::Result<_>>()?;
-            tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
-            Ok(tasks)
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use kernel::TaskId;
+    use layout::{Layout, LayoutRepository};
+    use task::{Board, Project, Task, TaskRepository};
+
     use super::*;
+
+    fn board(db: &Database) -> Result<Board, StoreError> {
+        TaskRepository::load(db)
+    }
+
+    #[test]
+    fn a_layout_is_kept_until_its_task_is_removed() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let [a, b] = ["a", "b"].map(|title| db.add_task(project, title).unwrap());
+        assert_eq!(LayoutRepository::load(&db, a), Ok(None));
+        let mut layout = Layout::default();
+        for tabs in [1, 2] {
+            layout.add(None, "terminal");
+            db.save(a, &layout).unwrap();
+            assert_eq!(LayoutRepository::load(&db, a).unwrap().unwrap().tabs().len(), tabs);
+        }
+        db.save(b, &layout).unwrap();
+        db.remove_task(a).unwrap();
+        assert_eq!(LayoutRepository::load(&db, a), Ok(None));
+        // 消した後に届いた保存は、残さない
+        db.save(a, &layout).unwrap();
+        assert_eq!(LayoutRepository::load(&db, a), Ok(None));
+        assert_eq!(LayoutRepository::load(&db, b), Ok(Some(layout)));
+        db.remove_project(project).unwrap();
+        assert_eq!(LayoutRepository::load(&db, TaskId(b.0)), Ok(None));
+    }
+
+    #[test]
+    fn data_from_before_layouts_is_carried_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(STEPS[0]).unwrap();
+        old.execute_batch("INSERT INTO projects (path) VALUES ('/w/web'); PRAGMA user_version = 1;").unwrap();
+        drop(old);
+        assert_eq!(board(&Database::open(&path).unwrap()).unwrap().projects.len(), 1);
+    }
 
     #[test]
     fn what_was_added_is_there_after_reopening() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("state.db");
-        let db = SqliteTaskRepository::open(&path).unwrap();
-        assert_eq!(db.load().unwrap(), Board::default());
+        let db = Database::open(&path).unwrap();
+        assert_eq!(board(&db).unwrap(), Board::default());
         let web = db.add_project("/w/web").unwrap();
         let api = db.add_project("/w/api").unwrap();
         assert_eq!(db.add_project("/w/web").unwrap(), web);
         let task = db.add_task(api, "ログインを直す").unwrap();
         drop(db);
         assert_eq!(
-            SqliteTaskRepository::open(&path).unwrap().load().unwrap(),
+            board(&Database::open(&path).unwrap()).unwrap(),
             Board {
                 projects: vec![Project::new(web, "/w/web".into()), Project::new(api, "/w/api".into())],
                 tasks: vec![Task { id: task, project: api, title: "ログインを直す".into() }],
@@ -156,7 +157,7 @@ mod tests {
     #[test]
     fn renaming_and_removing_reach_only_what_was_named() {
         let folder = tempfile::tempdir().unwrap();
-        let db = SqliteTaskRepository::open(&folder.path().join("state.db")).unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
         let web = db.add_project("/w/web").unwrap();
         let api = db.add_project("/w/api").unwrap();
         let [a, b, c, d] = [(web, "a"), (web, "b"), (web, "c"), (api, "d")].map(|(p, t)| db.add_task(p, t).unwrap());
@@ -166,7 +167,7 @@ mod tests {
         assert_eq!(db.remove_project(web), Ok(vec![b, c]));
         assert_eq!(db.remove_project(web), Ok(vec![]));
         assert_eq!(
-            db.load().unwrap(),
+            board(&db).unwrap(),
             Board {
                 projects: vec![Project::new(api, "/w/api".into())],
                 tasks: vec![Task { id: d, project: api, title: "e".into() }],
@@ -191,7 +192,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("state.db");
         Connection::open(&path).unwrap().pragma_update(None, "user_version", 99).unwrap();
-        assert_eq!(SqliteTaskRepository::open(&path).err(), Some(StoreError::Newer));
+        assert_eq!(Database::open(&path).err(), Some(StoreError::Newer));
         let version: i64 = Connection::open(&path).unwrap().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(version, 99);
     }
@@ -200,10 +201,10 @@ mod tests {
     fn a_newer_app_changing_the_tables_later_stops_this_one() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("state.db");
-        let db = SqliteTaskRepository::open(&path).unwrap();
+        let db = Database::open(&path).unwrap();
         let web = db.add_project("/w/web").unwrap();
         Connection::open(&path).unwrap().pragma_update(None, "user_version", 99).unwrap();
-        assert_eq!(db.load(), Err(StoreError::Newer));
+        assert_eq!(board(&db), Err(StoreError::Newer));
         assert_eq!(db.add_task(web, "a"), Err(StoreError::Newer));
     }
 }

@@ -27,10 +27,10 @@ export interface TerminalSession {
 
 export interface TerminalPort {
   /**
-   * タスクのシェルに画面を付ける。まだ無ければ起動する。終わっていたら、最後の画面と終わりが届くだけで、
+   * タブのシェルに画面を付ける。まだ無ければ起動する。終わっていたら、最後の画面と終わりが届くだけで、
    * restart のときだけ新しく起動する。失敗したら Message で reject する
    */
-  open(task: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
+  open(task: number, tab: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
   /** 前のバージョンのために開けなかったとき、その相手を、中の作業ごと止める。失敗したら Message で reject する */
   replaceHost(): Promise<void>;
 }

@@ -9,7 +9,9 @@ workspace = true
 
 [dependencies]
 kernel.workspace = true
+layout.workspace = true
 task.workspace = true
+serde_json.workspace = true
 rusqlite = { version = "0.44", features = ["bundled"] }
 
 [dev-dependencies]

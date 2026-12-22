@@ -1,0 +1,55 @@
+//! プロジェクトとタスクの一覧。
+
+use kernel::{StoreError, TaskId};
+use task::{Board, Project, ProjectId, Task, TaskRepository};
+
+use crate::Database;
+
+impl TaskRepository for Database {
+    fn load(&self) -> Result<Board, StoreError> {
+        self.run(|tx| {
+            let projects = tx
+                .prepare("SELECT id, path FROM projects ORDER BY id")?
+                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let tasks = tx
+                .prepare("SELECT id, project, title FROM tasks ORDER BY id")?
+                .query_map([], |r| Ok(Task { id: TaskId(r.get(0)?), project: ProjectId(r.get(1)?), title: r.get(2)? }))?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(Board { projects, tasks })
+        })
+    }
+
+    fn add_project(&self, path: &str) -> Result<ProjectId, StoreError> {
+        self.run(|tx| {
+            tx.execute("INSERT INTO projects (path) VALUES (?1) ON CONFLICT (path) DO NOTHING", [path])?;
+            tx.query_row("SELECT id FROM projects WHERE path = ?1", [path], |r| r.get(0)).map(ProjectId)
+        })
+    }
+
+    fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, StoreError> {
+        self.run(|tx| {
+            tx.execute("INSERT INTO tasks (project, title) VALUES (?1, ?2)", (project.0, title))?;
+            Ok(TaskId(tx.last_insert_rowid()))
+        })
+    }
+
+    fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE tasks SET title = ?2 WHERE id = ?1", (task.0, title))? > 0))
+    }
+
+    fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
+    }
+
+    fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
+        self.run(|tx| {
+            let tasks = tx
+                .prepare("DELETE FROM tasks WHERE project = ?1 RETURNING id")?
+                .query_map([project.0], |r| r.get(0).map(TaskId))?
+                .collect::<rusqlite::Result<_>>()?;
+            tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
+            Ok(tasks)
+        })
+    }
+}

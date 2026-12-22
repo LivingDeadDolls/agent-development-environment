@@ -8,7 +8,7 @@ export class Workspace {
   board = $state.raw<Board>({ projects: [], tasks: [] });
   /** 開いているタスク */
   task = $state<number | null>(null);
-  /** 一覧の読み込みか、プロジェクトの追加の失敗 */
+  /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加、タブの操作） */
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
   adding = $state(false);

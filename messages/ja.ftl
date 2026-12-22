@@ -33,6 +33,19 @@ project-remove-detail = { $count ->
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
 
+tab-new = 新しいターミナル
+tab-terminal = { $number ->
+    [1] ターミナル
+   *[other] ターミナル { $number }
+  }
+tab-close = { $tab } を閉じる
+tab-close-title = 「{ $tab }」を閉じますか？
+tab-close-detail = 中で動いているコマンドも終了します。
+tab-close-submit = 閉じる
+tab-none = タブがありません。「+」でターミナルを開けます
+pane-split-right = 右に分割
+pane-split-down = 下に分割
+
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
 terminal-exited = シェルが終了しました
@@ -61,6 +74,9 @@ menu-hide-others = ほかを非表示
 menu-show-all = すべてを表示
 menu-quit = { -app } を終了
 menu-quit-all = 完全に終了…
+menu-file = ファイル
+menu-tab-new = 新しいタブ
+menu-tab-close = タブを閉じる
 menu-edit = 編集
 menu-undo = 取り消す
 menu-redo = やり直す

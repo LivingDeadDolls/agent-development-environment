@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use kernel::TaskId;
+use kernel::{StoreError, TaskId};
 
 use crate::{Board, ProjectId};
 
@@ -22,14 +22,4 @@ pub trait TaskRepository: Send + Sync {
 pub trait ProjectImages: Send + Sync {
     /// 画像の URL（data: で、中身ごと）。
     fn find(&self, folder: &Path) -> Option<String>;
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StoreError {
-    /// ほかのアプリが使っている
-    InUse,
-    /// 新しい版のアプリが書いたデータ。壊さないように、読み書きしない
-    Newer,
-    /// 保存先が返した、開発者向けの説明
-    Failed(String),
 }

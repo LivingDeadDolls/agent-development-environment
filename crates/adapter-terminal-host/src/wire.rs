@@ -13,10 +13,10 @@ use std::{
 
 use kernel::TaskId;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use terminal::{PtyError, Size};
+use terminal::{PtyError, Size, TerminalId};
 
 /// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// ホストが、つながった直後に送るもの。どの版でも変えない。
 pub struct Hello {
@@ -53,7 +53,7 @@ pub enum Request {
     /// `folder` は、最初は None（もう動いているシェルには要らない）。`NoFolder` が返ったら、同じ `screen` で送り直す
     Open {
         screen: ScreenId,
-        task: TaskId,
+        terminal: TerminalId,
         folder: Option<String>,
         size: Size,
         restart: bool,
@@ -76,11 +76,18 @@ pub enum Request {
         size: Size,
     },
     Close {
+        terminal: TerminalId,
+    },
+    CloseTask {
         task: TaskId,
+    },
+    /// `Reply::Busy` が返る
+    Busy {
+        terminal: TerminalId,
     },
 }
 
-/// ホスト → アプリ。`TALK` の後、最初の 1 件だけは、動いているシェルのタスクの一覧（`Vec<TaskId>`）。
+/// ホスト → アプリ。`TALK` の後、最初の 1 件だけは、動いているシェルの一覧（`Vec<TerminalId>`）。
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
     Opened {
@@ -97,6 +104,10 @@ pub enum Reply {
     },
     Exit {
         screen: ScreenId,
+    },
+    Busy {
+        terminal: TerminalId,
+        busy: bool,
     },
 }
 
@@ -173,13 +184,16 @@ mod tests {
     #[test]
     fn the_shape_changes_only_together_with_the_protocol_number() {
         let (screen, task, size) = (1, TaskId(2), Size { cols: 3, rows: 4 });
+        let terminal = TerminalId { task, number: 7 };
         let requests = [
-            Request::Open { screen, task, folder: Some("/w".into()), size, restart: true },
+            Request::Open { screen, terminal, folder: Some("/w".into()), size, restart: true },
             Request::Detach { screen, drawn: 5 },
             Request::Drawn { screen, drawn: 5 },
             Request::Write { screen, reply: true },
             Request::Resize { screen, size },
-            Request::Close { task },
+            Request::Close { terminal },
+            Request::CloseTask { task },
+            Request::Busy { terminal },
         ];
         let refused = |why| Reply::Opened { screen, result: Err(why) };
         let errors = [PtyError::FolderMissing("/w".into()), PtyError::Failed("e".into())];
@@ -189,29 +203,32 @@ mod tests {
             Reply::Redraw { screen, seen: 6 },
             Reply::Data { screen },
             Reply::Exit { screen },
+            Reply::Busy { terminal, busy: true },
         ];
         replies.extend(errors.map(|e| refused(Refusal::Pty(e))));
         // 種類を足すと、ここがコンパイルできなくなる。上の例にも足して、`PROTOCOL` を上げる
         requests.iter().for_each(|r| match r {
             Request::Open { .. } | Request::Detach { .. } | Request::Drawn { .. } => {}
             Request::Write { .. } | Request::Resize { .. } | Request::Close { .. } => {}
+            Request::CloseTask { .. } | Request::Busy { .. } => {}
         });
         replies.iter().for_each(|r| match r {
-            Reply::Redraw { .. } | Reply::Data { .. } | Reply::Exit { .. } => {}
+            Reply::Redraw { .. } | Reply::Data { .. } | Reply::Exit { .. } | Reply::Busy { .. } => {}
             Reply::Opened { result: Ok(()) | Err(Refusal::NoFolder), .. } => {}
             Reply::Opened { result: Err(Refusal::Pty(PtyError::FolderMissing(_) | PtyError::Failed(_))), .. } => {}
         });
-        let shape = (PROTOCOL, requests, replies, vec![task]);
+        let shape = (PROTOCOL, requests, replies, vec![terminal]);
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[3,[{"Open":{"screen":1,"task":2,"folder":"/w","size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
-                r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"task":2}}],"#,
+                r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
+                r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7}}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"}}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}}}},"#,
-                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}}}}],[2]]"#
+                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}}}}],[{"task":2,"number":7}]]"#
             )
         );
         let mut hello = vec![];

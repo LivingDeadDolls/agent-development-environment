@@ -47,7 +47,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: App } = await vite.ssrLoadModule('/src/App.svelte');
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
-  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({}), state), terminals: {} });
+  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({}), state), layouts: {}, terminals: {}, host: {} });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -64,6 +64,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
+  const tab = { id: 3, kind: 'x', number: 1 };
+  const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
+  const pane = { task: 2, pane: { id: 4, tabs: [tab], active: 3 }, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, tabs: {}, focused: false };
+  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-new⟧.*⟦pane-split-right⟧.*⟦pane-split-down⟧/s);
+  assert.match(await drawPart('/src/features/tabs/NoTabs.svelte', {}), /⟦tab-new⟧.*⟦tab-none⟧/s);
+  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1' }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-exited' } }), /⟦terminal-exited⟧.*⟦terminal-reopen⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);
 });

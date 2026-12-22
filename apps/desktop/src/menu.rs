@@ -11,6 +11,10 @@ use tauri::{
 
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
+/// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
+pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE];
+const TAB_NEW: &str = "tab-new";
+const TAB_CLOSE: &str = "tab-close";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。メニューを作る前に呼ぶ。
 /// 上の 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
@@ -51,6 +55,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
             )?,
             &Submenu::with_items(
                 app,
+                t(phrases::menu_file()),
+                true,
+                &[
+                    &MenuItem::with_id(app, TAB_NEW, t(phrases::menu_tab_new()), true, Some("Cmd+T"))?,
+                    &MenuItem::with_id(app, TAB_CLOSE, t(phrases::menu_tab_close()), true, Some("Cmd+W"))?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
                 t(phrases::menu_edit()),
                 true,
                 &[
@@ -70,7 +83,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                 &[
                     &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
                     &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
-                    // 「ウインドウを閉じる」（⌘W）は置かない。タブを閉じるつもりで押すと、アプリが終わる
                 ],
             )?,
         ],

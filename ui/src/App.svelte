@@ -6,6 +6,8 @@
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
+  import TabArea from './features/tabs/TabArea.svelte';
+  import type { TabKind } from './features/tabs/kind.ts';
   import Terminal from './features/terminal/Terminal.svelte';
 
   let props: { app: AppContext } = $props();
@@ -14,6 +16,10 @@
   provideApp(app);
   const { format, workspace } = app;
   const t = format as Translate;
+  /** タブの種類と、その中身 */
+  const kinds: Record<string, TabKind> = {
+    terminal: { view: Terminal, icon: 'terminal', title: (number) => t('tab-terminal', { number }) },
+  };
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
 </script>
@@ -27,15 +33,17 @@
     <Sidebar />
   {/if}
   <main>
-    <div class="title-row" data-tauri-drag-region></div>
-    {#if inUse}
-      <p role="alert">{t('error-store-in-use')}</p>
-    {:else if workspace.task === null}
-      <p>{t('terminal-none')}</p>
-    {:else}
+    {#if workspace.task !== null}
       {#key workspace.task}
-        <Terminal task={workspace.task} />
+        <TabArea task={workspace.task} {kinds} />
       {/key}
+    {:else}
+      <div class="title-row" data-tauri-drag-region></div>
+      {#if inUse}
+        <p role="alert">{t('error-store-in-use')}</p>
+      {:else}
+        <p>{t('terminal-none')}</p>
+      {/if}
     {/if}
   </main>
 </div>

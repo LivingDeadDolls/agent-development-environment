@@ -3,7 +3,9 @@
 mod event;
 mod id;
 mod message;
+mod store;
 
 pub use event::Event;
 pub use id::TaskId;
 pub use message::{Arg, Message};
+pub use store::StoreError;

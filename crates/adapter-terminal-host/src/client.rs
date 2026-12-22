@@ -1,7 +1,7 @@
 //! アプリ側。ホストにつなぎ、いなければ起動する。
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     io,
     net::Shutdown,
     os::unix::{fs::MetadataExt, net::UnixStream},
@@ -9,14 +9,14 @@ use std::{
     sync::{
         Arc, Mutex, RwLock, RwLockWriteGuard, TryLockError,
         atomic::{AtomicU64, AtomicUsize, Ordering},
-        mpsc::{Receiver, Sender, channel},
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
 };
 
 use kernel::TaskId;
-use terminal::{Listener, ListenerId, Output, PtyError, Size};
+use terminal::{Listener, ListenerId, Output, PtyError, Size, TerminalId};
 
 use crate::{
     Launcher, lock,
@@ -52,8 +52,12 @@ type Screens = Mutex<Option<HashMap<ScreenId, Screen>>>;
 struct Link {
     out: Sender<Vec<u8>>,
     screens: Arc<Screens>,
-    left_running: Vec<TaskId>,
+    asked: Arc<Asked>,
+    left_running: Vec<TerminalId>,
 }
+
+/// 動いているかを聞いて、返事を待っている相手。切れたら空になる。
+type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<bool>>>>;
 
 /// ホストを見分けるもの。ソケットのファイルの番号と、作られた時刻（ホストは、始まるたびに作り直す）。
 type Identity = (u64, i64, i64);
@@ -95,7 +99,7 @@ impl Client {
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
     pub fn open<E>(
         &self,
-        task: TaskId,
+        terminal: TerminalId,
         folder: impl FnOnce() -> Result<String, E>,
         size: Size,
         restart: bool,
@@ -110,7 +114,7 @@ impl Client {
             let asking = opening();
             let link = self.connect(true)?.ok_or_else(lost)?;
             let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
-            let request = Request::Open { screen, task, folder: None, size, restart };
+            let request = Request::Open { screen, terminal, folder: None, size, restart };
             let answer = link.ask(screen, Some(listener.clone()), &request);
             drop(asking);
             // 頼んでから見る。この後に消えたら、`detach_all` がこの画面も外す
@@ -127,9 +131,9 @@ impl Client {
         // つながっていたホストが、ちょうど終わるところのことがある
         let first = start()?;
         let (link, screen, answer) = if first.is_some() { first } else { start()? }.ok_or_else(lost)?;
-        let open = |folder| link.ask(screen, None, &Request::Open { screen, task, folder, size, restart });
+        let open = |folder| link.ask(screen, None, &Request::Open { screen, terminal, folder, size, restart });
         let result = match answer {
-            // ホストはもう席を取っている。この後にタスクが消されても、続く close で止まる
+            // ホストはもう席を取っている。この後に閉じられても、続く close で止まる
             Err(Refusal::NoFolder) => {
                 let asking = opening();
                 match folder() {
@@ -189,19 +193,46 @@ impl Client {
         self.send(&Request::Resize { screen, size }, &[]);
     }
 
-    /// つないだときに、もうシェルが動いていたタスク。
-    pub fn left_running(&self) -> Result<Vec<TaskId>, HostError<()>> {
+    /// つないだときに、もう動いていたシェル。
+    pub fn left_running(&self) -> Result<Vec<TerminalId>, HostError<()>> {
         let link = self.connect(false)?;
         Ok(link.map_or_else(Vec::new, |link| link.left_running.clone()))
     }
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
-    pub fn close(&self, tasks: &[TaskId]) {
+    pub fn close(&self, terminal: TerminalId) {
+        self.request(&[Request::Close { terminal }]);
+    }
+
+    /// タスクのシェルを全部止める。
+    pub fn close_tasks(&self, tasks: &[TaskId]) {
+        self.request(&tasks.iter().map(|&task| Request::CloseTask { task }).collect::<Vec<_>>());
+    }
+
+    fn request(&self, requests: &[Request]) {
         match self.connect::<()>(false) {
-            Ok(Some(link)) => tasks.iter().for_each(|&task| link.send(&Request::Close { task }, &[])),
+            Ok(Some(link)) => requests.iter().for_each(|request| link.send(request, &[])),
             Ok(None) => {}
             // 先に `ready` で確かめているので、ふつうは来ない
-            Err(e) => log::error!("could not stop the shell of a removed task: {e:?}"),
+            Err(e) => log::error!("could not stop a shell: {e:?}"),
+        }
+    }
+
+    /// シェルの中で、前面のコマンドが動いている。ホストがいなければ、何も動いていない。
+    pub fn busy<E>(&self, terminal: TerminalId) -> Result<bool, HostError<E>> {
+        let Some(link) = self.connect(false)? else { return Ok(false) };
+        let (waiting, answer) = channel();
+        lock(&link.asked).entry(terminal).or_default().push(waiting);
+        link.send(&Request::Busy { terminal }, &[]);
+        // 聞く前に切れていたら、返事は来ない
+        if lock(&link.screens).is_none() {
+            return Ok(false);
+        }
+        match answer.recv_timeout(PATIENCE) {
+            Ok(busy) => Ok(busy),
+            // 切れたので、シェルも終わっている
+            Err(RecvTimeoutError::Disconnected) => Ok(false),
+            Err(RecvTimeoutError::Timeout) => Err(HostError::Lost("the host does not answer".into())),
         }
     }
 
@@ -357,11 +388,20 @@ impl Link {
         limit(&stream, None)?;
         let out = wire::outbox(stream.try_clone()?);
         let screens: Arc<Screens> = Arc::new(Mutex::new(Some(HashMap::new())));
-        let receiving = screens.clone();
+        let asked = Arc::new(Asked::default());
+        let (receiving, answered) = (screens.clone(), asked.clone());
         thread::spawn(move || {
             let mut reader = io::BufReader::new(&stream);
             while let Ok((reply, body)) = wire::read(&mut reader) {
-                receive(&receiving, reply, &body);
+                match reply {
+                    Reply::Busy { terminal, busy } => {
+                        let waiting = lock(&answered).remove(&terminal).unwrap_or_default();
+                        for asker in waiting {
+                            let _ = asker.send(busy);
+                        }
+                    }
+                    reply => receive(&receiving, reply, &body),
+                }
             }
             // ホストが終わったので、シェルも全部終わっている
             for (_, screen) in lock(&receiving).take().into_iter().flatten() {
@@ -369,9 +409,10 @@ impl Link {
                     lock(&screen.listener)(Output::Exit);
                 }
             }
+            lock(&answered).clear();
             let _ = stream.shutdown(Shutdown::Both);
         });
-        Ok(Arc::new(Self { out, screens, left_running }))
+        Ok(Arc::new(Self { out, screens, asked, left_running }))
     }
 
     fn send(&self, request: &Request, body: &[u8]) {
@@ -428,6 +469,7 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
                 screens.remove(&screen);
             }
         }
+        Reply::Busy { .. } => {}
         Reply::Opened { screen, result } => {
             if let Some(waiting) = screens.get_mut(&screen).and_then(|s| s.waiting.take()) {
                 let _ = waiting.send(result);
