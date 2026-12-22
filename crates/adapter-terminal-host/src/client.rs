@@ -176,8 +176,9 @@ impl Client {
     }
 
     /// つないだときに、もうシェルが動いていたタスク。
-    pub fn left_running(&self) -> Vec<TaskId> {
-        self.connect::<()>(false).ok().flatten().map_or_else(Vec::new, |link| link.left_running.clone())
+    pub fn left_running(&self) -> Result<Vec<TaskId>, HostError<()>> {
+        let link = self.connect(false)?;
+        Ok(link.map_or_else(Vec::new, |link| link.left_running.clone()))
     }
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。

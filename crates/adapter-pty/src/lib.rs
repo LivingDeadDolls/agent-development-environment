@@ -162,22 +162,41 @@ struct Shell {
     closing: Closing,
 }
 
+/// プロセスグループの中の、シェルが直に動かしたもの（パイプでつないだものは全部）。
+/// その子は含まない。スクリプトの中から、残すつもりで動かしたもの（nohup）がいるため。
+fn commands_in(group: i32) -> Vec<i32> {
+    let mut pids = [0i32; 256];
+    // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
+    unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size_of_val(&pids) as i32) };
+    let outside = |pid: i32| {
+        // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
+        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+        let size = size_of_val(&info) as i32;
+        let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+        let parent = info.pbi_ppid as i32;
+        // 親が 1 なら、もう切り離されている
+        // SAFETY: 番号を聞くだけ
+        read == size && parent > 1 && unsafe { libc::getpgid(parent) } != group
+    };
+    pids.into_iter().filter(|&pid| pid > 0 && outside(pid)).collect()
+}
+
 impl Drop for Shell {
     /// 端末が閉じたことを知らせる（SIGHUP）。前面のコマンドにも知らせ、無視するものは、少し待ってから止める。
-    /// 利用者が裏に回したもの（nohup など）には触らない。
+    /// 残すつもりで動かしたもの（nohup・disown）には触らない。& だけのものは、シェルが自分で止める。
     /// シェルが終われば、読み書きのスレッドも終わる。
     fn drop(&mut self) {
         if self.ended.load(Ordering::SeqCst) {
             return;
         }
-        // 前面のコマンド。シェルとは別のまとまり（プロセスグループ）で動いていて、その番号は先頭のプロセスの番号
+        // 前面のコマンド。シェルとは別のまとまり（プロセスグループ）で動いている。合図の前に調べる（親が終わると、つながりが消える）
         let front = self.master.process_group_leader();
+        let commands = front.map(commands_in).unwrap_or_default();
         let _ = self.killer.kill();
         // SAFETY: 合図を送るだけ
         front.map(|group| unsafe { libc::killpg(group, libc::SIGHUP) });
-        // 後で止めるのは、先頭のプロセスだけ。同じまとまりには、残すつもりで動かしたもの（nohup の子）もいる
         // SAFETY: 合図を送るだけ。待つのは短い間なので、番号が使い回されることはない
-        let signal = move |signal| front.is_some_and(|pid| unsafe { libc::kill(pid, signal) } == 0);
+        let signal = move |signal| commands.iter().filter(|&&pid| unsafe { libc::kill(pid, signal) } == 0).count() > 0;
         let (ended, pid) = (self.ended.clone(), self.pid);
         let waiting = thread::spawn(move || {
             let start = Instant::now();
@@ -358,5 +377,25 @@ mod tests {
         thread::sleep(Duration::from_millis(100));
         // SAFETY: このテストが動かしたものに、残っているかを聞いて、止める
         assert_eq!(unsafe { libc::kill(left, libc::SIGKILL) }, 0, "止まっている");
+    }
+
+    #[test]
+    fn every_part_of_a_pipeline_in_front_is_ended() {
+        let shells = LoginShell::default();
+        let seen = Seen::default();
+        // 先頭（sleep）は合図で終わり、後ろだけが無視する
+        let script = r#"set -m; sleep 20 | sh -c 'trap "" HUP; echo "[$$]"; while :; do sleep 1; done'"#;
+        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
+        seen.wait_for("]");
+        let text = seen.text();
+        let last: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
+        drop(shell);
+        shells.settle();
+        let start = Instant::now();
+        // SAFETY: 残っているかを見るだけ
+        while unsafe { libc::kill(last, 0) } == 0 {
+            assert!(start.elapsed() < Duration::from_secs(5), "残っている");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 }

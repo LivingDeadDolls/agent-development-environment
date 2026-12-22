@@ -5,7 +5,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::SqliteTaskRepository;
 use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, TaskId};
-use task::{Board, Project, ProjectId, Task, Tasks};
+use task::{Board, Project, ProjectId, StoreError, Task, Tasks};
 use terminal::{Listener, ListenerId, Size};
 
 use crate::{
@@ -17,16 +17,20 @@ use crate::{
 pub struct Core {
     /// 保存先を開けなければ、その理由
     tasks: Result<Tasks, Message>,
+    /// ほかのアプリが同じデータを使っている。端末ホストもそのアプリのものなので、触らない
+    in_use: bool,
     pub(crate) terminals: Client,
 }
 
 impl Core {
     /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
     pub fn open(data: &Path, program: PathBuf) -> Self {
-        let repository = SqliteTaskRepository::open(&data.join("state.db")).map_err(store_error);
+        let repository = SqliteTaskRepository::open(&data.join("state.db"));
+        let in_use = repository.as_ref().is_err_and(|e| *e == StoreError::InUse);
         let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
         Self {
-            tasks: repository.map(|r| Tasks::new(Box::new(r), Box::new(FolderImages))),
+            tasks: repository.map(|r| Tasks::new(Box::new(r), Box::new(FolderImages))).map_err(store_error),
+            in_use,
             terminals: Client::new(data.join("terminals"), launcher),
         }
     }
@@ -94,12 +98,16 @@ impl Core {
     }
 
     /// もう一覧に無いタスクのターミナルを止める。削除の途中でアプリが落ちると、戻れないまま裏に残る。
-    pub fn close_orphans(&self) {
+    /// 確かめられなかったら false。
+    pub fn close_orphans(&self) -> bool {
+        if self.tasks.is_err() {
+            return true;
+        }
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
-        let left = self.terminals.left_running();
-        let Ok(board) = self.board() else { return };
+        let (Ok(left), Ok(board)) = (self.terminals.left_running(), self.board()) else { return false };
         let orphans: Vec<_> = left.into_iter().filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
         self.terminals.close(&orphans);
+        true
     }
 
     /// 返したものを手放すまで、新しいターミナルを開かせない。開いている途中のものは待つ。
@@ -109,6 +117,9 @@ impl Core {
 
     /// 裏で動いているターミナル。無ければ None。
     pub fn find_terminals(&self) -> Result<Option<Found>, Message> {
+        if self.in_use {
+            return Ok(None);
+        }
         self.terminals.find().map_err(stop_error)
     }
 
@@ -137,6 +148,21 @@ mod tests {
         std::fs::create_dir(data.path().join("state.db")).unwrap();
         let core = Core::open(data.path(), "/no/such/program".into());
         assert!(core.board().is_err());
-        assert!(core.find_terminals().unwrap().is_none());
+        assert!(!core.in_use && core.find_terminals().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_second_app_leaves_the_terminals_of_the_first_alone() {
+        let data = tempfile::tempdir().unwrap();
+        let first = Core::open(data.path(), "/no/such/program".into());
+        let second = Core::open(data.path(), "/no/such/program".into());
+        assert!(!first.in_use && second.in_use);
+        // ホストのふり。つながれたら分かる
+        std::fs::create_dir(data.path().join("terminals")).unwrap();
+        std::fs::write(data.path().join("terminals/socket"), "").unwrap();
+        assert!(first.find_terminals().is_err());
+        assert!(second.find_terminals().unwrap().is_none());
+        assert!(second.close_orphans());
+        assert!(!first.close_orphans(), "確かめられなければ、後でやり直す");
     }
 }

@@ -147,7 +147,7 @@ fn the_work_goes_on_while_no_app_is_connected() {
 
     let second = place.client();
     assert_eq!(running(&second), 1);
-    assert_eq!(second.left_running(), [TASK]);
+    assert_eq!(second.left_running(), Ok(vec![TASK]));
     let (listener, seen) = new_screen();
     let screen = second.open::<()>(TASK, || unreachable!("もう動いている"), SIZE, false, listener).unwrap();
     second.write(screen, b"!", false);
