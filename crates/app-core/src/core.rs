@@ -9,7 +9,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, StoreError, TaskId};
-use layout::{Direction, Layout, Layouts};
+use layout::{Direction, Layout, Layouts, Side};
 use open::Links;
 use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Listener, ListenerId, Size, TerminalId};
@@ -133,6 +133,15 @@ impl Core {
 
     pub fn move_tab(&self, task: TaskId, tab: u32, index: usize) -> Result<Layout, Message> {
         self.arrange(task, |l| l.move_tab(tab, index))
+    }
+
+    /// タブを、別の区画へ動かす。`side` があれば、`pane` をその側に分けて置く。中のシェルは動き続ける。
+    pub fn move_tab_to(&self, task: TaskId, tab: u32, pane: u32, side: Option<Side>) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.move_to(tab, pane, side))
+    }
+
+    pub fn equalize_panes(&self, task: TaskId) -> Result<Layout, Message> {
+        self.arrange(task, Layout::equalize)
     }
 
     pub fn resize_split(&self, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {

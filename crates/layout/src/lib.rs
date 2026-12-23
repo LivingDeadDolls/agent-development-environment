@@ -2,7 +2,7 @@
 
 mod model;
 
-pub use model::{Direction, Layout, Node, Pane, Split, Tab};
+pub use model::{Direction, Layout, Node, Pane, Side, Split, Tab};
 
 use std::sync::Mutex;
 

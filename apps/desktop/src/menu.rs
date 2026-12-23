@@ -12,9 +12,11 @@ use tauri::{
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
 /// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
-pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE];
+pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE, PANE_ZOOM, PANE_EQUALIZE];
 const TAB_NEW: &str = "tab-new";
 const TAB_CLOSE: &str = "tab-close";
+const PANE_ZOOM: &str = "pane-zoom";
+const PANE_EQUALIZE: &str = "pane-equalize";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。メニューを作る前に呼ぶ。
 /// 上の 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
@@ -74,6 +76,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                     &Item::copy(app, Some(&t(phrases::menu_copy())))?,
                     &Item::paste(app, Some(&t(phrases::menu_paste())))?,
                     &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                t(phrases::menu_pane()),
+                true,
+                &[
+                    &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
+                    &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
                 ],
             )?,
             &Submenu::with_items(

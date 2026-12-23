@@ -153,6 +153,14 @@ pub fn pane_split_down() -> Message {
     Message { key: "pane-split-down".into(), args: [].into() }
 }
 
+pub fn pane_zoom() -> Message {
+    Message { key: "pane-zoom".into(), args: [].into() }
+}
+
+pub fn pane_unzoom() -> Message {
+    Message { key: "pane-unzoom".into(), args: [].into() }
+}
+
 pub fn terminal_input() -> Message {
     Message { key: "terminal-input".into(), args: [].into() }
 }
@@ -291,6 +299,18 @@ pub fn menu_paste() -> Message {
 
 pub fn menu_select_all() -> Message {
     Message { key: "menu-select-all".into(), args: [].into() }
+}
+
+pub fn menu_pane() -> Message {
+    Message { key: "menu-pane".into(), args: [].into() }
+}
+
+pub fn menu_pane_zoom() -> Message {
+    Message { key: "menu-pane-zoom".into(), args: [].into() }
+}
+
+pub fn menu_pane_equalize() -> Message {
+    Message { key: "menu-pane-equalize".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

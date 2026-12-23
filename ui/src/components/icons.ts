@@ -5,6 +5,8 @@
  */
 export const icons = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  collapse: 'M4 14h6v6M20 10h-6V4M10 14l-6 6M14 10l6-6',
+  expand: 'M14 4h6v6M10 20H4v-6M20 4l-6 6M4 20l6-6',
   'chevron-down': 'M6 9l6 6 6-6',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   compose: 'M12.5 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6.5M18 3.9a1.7 1.7 0 0 1 2.4 2.4l-8.6 8.6-3.2.8.8-3.2z',

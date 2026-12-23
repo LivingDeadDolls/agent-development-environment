@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, resized, type LayoutNode } from './layout.ts';
+import { arrange, half, type LayoutNode, resized, sideAt } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, tabs: [], active: 0 } });
@@ -28,4 +28,12 @@ test('入れ子の分割を、すき間なく並べる', () => {
     arrange(resized(root, 3, 0.1)).panes.map(({ at }) => at.height),
     [1, 0.1, 0.9],
   );
+});
+
+test('端に落とすとその側に分け、真ん中ならその区画に入れる', () => {
+  assert.deepEqual([[0.1, 0.5], [0.9, 0.5], [0.5, 0.1], [0.5, 0.95], [0.5, 0.5], [0.2, 0.1]].map(([x, y]) => sideAt(x, y)), ['left', 'right', 'up', 'down', null, 'up']);
+  const at = { x: 0.5, y: 0, width: 0.5, height: 1 };
+  assert.deepEqual(half(at, 'right'), { x: 0.75, y: 0, width: 0.25, height: 1 });
+  assert.deepEqual(half(at, 'down'), { x: 0.5, y: 0.5, width: 0.5, height: 0.5 });
+  assert.deepEqual(half(at, null), at);
 });

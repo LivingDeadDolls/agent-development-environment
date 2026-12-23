@@ -1,4 +1,4 @@
-import type { Direction, Layout } from '../domain/layout.ts';
+import type { Direction, Layout, Side } from '../domain/layout.ts';
 
 /** タブと分割。変える口は、変えた後の並びを返す。失敗したら Message で reject する。 */
 export interface LayoutPort {
@@ -12,6 +12,10 @@ export interface LayoutPort {
   selectTab(task: number, tab: number): Promise<Layout>;
   /** 同じ区画の中で、index 番目に動かす */
   moveTab(task: number, tab: number, index: number): Promise<Layout>;
+  /** 別の区画へ動かす。side があれば、pane をその側に分けて置く */
+  moveTabTo(task: number, tab: number, pane: number, side: Side | null): Promise<Layout>;
+  /** 並んだ区画の大きさをそろえる */
+  equalizePanes(task: number): Promise<Layout>;
   resizeSplit(task: number, split: number, ratio: number): Promise<Layout>;
   /** タブの中で、何かが動いている途中か */
   tabBusy(task: number, tab: number): Promise<boolean>;

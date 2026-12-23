@@ -1,4 +1,4 @@
-import { panes, resized, type Direction, type Layout, type Tab } from '../domain/layout.ts';
+import { panes, resized, type Direction, type Layout, type Side, type Tab } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { toMessage } from './to-message.ts';
@@ -7,6 +7,10 @@ import { toMessage } from './to-message.ts';
 export class Tabs {
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
+  /** 一時的に広げている区画。ほかの区画に移るか、分割が無くなると戻る */
+  zoomed = $state<number | null>(null);
+  /** ドラッグしているタブを、落とす所 */
+  dropAt = $state.raw<{ pane: number; side: Side | null } | null>(null);
   /** 閉じてよいかを確かめているタブ */
   closing = $state.raw<Tab | null>(null);
   readonly #task: number;
@@ -26,6 +30,25 @@ export class Tabs {
   split = (pane: number, direction: Direction) => this.#change((port, task) => port.splitPane(task, pane, direction));
   select = (tab: number) => this.#change((port, task) => port.selectTab(task, tab));
   move = (tab: number, index: number) => this.#change((port, task) => port.moveTab(task, tab, index));
+
+  moveTo = (tab: number, pane: number, side: Side | null) => this.#change((port, task) => port.moveTabTo(task, tab, pane, side));
+  equalize = () => this.#change((port, task) => port.equalizePanes(task));
+
+  /** 広げる。もう広げていれば、元に戻す。 */
+  async zoom(pane = this.layout?.focused ?? null): Promise<void> {
+    if (pane === this.zoomed) this.zoomed = null;
+    else {
+      const front = this.layout && panes(this.layout.root).find((p) => p.id === pane)?.active;
+      if (front && pane !== this.layout?.focused) await this.select(front);
+      this.zoomed = pane;
+      this.#settle();
+    }
+  }
+
+  #settle(): void {
+    const { layout } = this;
+    if (this.zoomed !== layout?.focused || panes(layout?.root ?? null).length < 2) this.zoomed = null;
+  }
 
   /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。 */
   async close(tab: Tab): Promise<void> {
@@ -71,6 +94,7 @@ export class Tabs {
     const done = this.#turn.then(async () => {
       try {
         this.layout = await act(this.#port, this.#task);
+        this.#settle();
       } catch (e) {
         this.#fail(toMessage(e));
       }

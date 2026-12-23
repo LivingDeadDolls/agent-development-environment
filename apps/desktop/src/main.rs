@@ -71,6 +71,8 @@ fn main() {
             commands::close_tab,
             commands::select_tab,
             commands::move_tab,
+            commands::move_tab_to,
+            commands::equalize_panes,
             commands::resize_split,
             commands::tab_busy,
             commands::find_files,

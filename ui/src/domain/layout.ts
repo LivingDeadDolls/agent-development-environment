@@ -26,6 +26,9 @@ export interface Split {
 /** 2 つ目を置く側 */
 export type Direction = 'right' | 'down';
 
+/** 区画のどの側か */
+export type Side = 'left' | 'right' | 'up' | 'down';
+
 export interface Tab {
   id: number;
   /** 中身の種類 */
@@ -82,4 +85,23 @@ export function resized(root: LayoutNode | null, split: number, ratio: number): 
     return { split: { ...node.split, ratio: node.split.id === split ? ratio : node.split.ratio, children: [move(first), move(second)] } };
   };
   return root && move(root);
+}
+
+/** 端からこの割合までに落とすと、その側に分ける */
+const EDGE = 0.25;
+
+/** 区画の中の点（左上を 0、右下を 1 とする）に落としたときの側。真ん中なら null。 */
+export function sideAt(x: number, y: number): Side | null {
+  const [nearest, side] = ([[x, 'left'], [1 - x, 'right'], [y, 'up'], [1 - y, 'down']] as [number, Side][]).reduce((a, b) => (b[0] < a[0] ? b : a));
+  return nearest < EDGE ? side : null;
+}
+
+/** 落としたときに占める所。 */
+export function half(at: Rect, side: Side | null): Rect {
+  const [width, height] = [at.width / 2, at.height / 2];
+  if (side === 'left') return { ...at, width };
+  if (side === 'right') return { ...at, x: at.x + width, width };
+  if (side === 'up') return { ...at, height };
+  if (side === 'down') return { ...at, y: at.y + height, height };
+  return at;
 }

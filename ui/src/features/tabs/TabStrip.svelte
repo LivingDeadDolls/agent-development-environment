@@ -3,10 +3,10 @@
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Icon from '../../components/Icon.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
-  import type { Pane, Tab } from '../../domain/layout.ts';
+  import { sideAt, type Pane, type Tab } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
-  /** タブの並び。ドラッグで並べ替える。 */
+  /** タブの並び。ドラッグで並べ替え、ほかの区画や、区画の端へも動かす。 */
   let { pane, kinds, tabs }: { pane: Pane; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
   const title = (tab: Tab) => kinds[tab.kind].title(tab.number);
@@ -17,7 +17,25 @@
     () => pane.tabs.map((tab) => tab.id),
     () => strip.children,
     (tab, index) => void tabs.move(tab, index),
+    { over, drop: (tab) => tabs.dropAt && void tabs.moveTo(tab, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
   );
+
+  /** 区画の中身の上なら、真ん中か端かで落とす所を決める。タブ列の上なら、自分の列は並べ替え、ほかの列はそこへ入れる。 */
+  function over({ clientX, clientY }: PointerEvent): boolean {
+    const under = document.elementFromPoint(clientX, clientY);
+    const target = under?.closest<HTMLElement>('[data-pane]');
+    const id = Number(target?.dataset.pane);
+    const row = !!under?.closest('.title-row');
+    if (id === pane.id && row) {
+      tabs.dropAt = null;
+      return false;
+    }
+    const { left, top, width, height } = (target ?? strip).getBoundingClientRect();
+    const side = row ? null : sideAt((clientX - left) / width, (clientY - top) / height);
+    // 動かないのと同じになる所には、印を出さない
+    tabs.dropAt = target && !(id === pane.id && (side === null || pane.tabs.length === 1)) ? { pane: id, side } : null;
+    return true;
+  }
 
   const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 </script>
@@ -31,9 +49,6 @@
       role="presentation"
       {@attach tab.id === pane.active && reveal}
       onpointerdown={(event) => reorder.press(event, tab.id)}
-      onpointermove={reorder.move}
-      onpointerup={reorder.release}
-      onpointercancel={reorder.cancel}
       onclickcapture={reorder.swallow}
     >
       <button type="button" role="tab" aria-selected={tab.id === pane.active} onclick={() => tabs.select(tab.id)}>

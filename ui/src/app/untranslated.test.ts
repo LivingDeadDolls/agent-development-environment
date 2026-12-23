@@ -66,8 +66,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
   const tab = { id: 3, kind: 'x', number: 1 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
-  const pane = { task: 2, pane: { id: 4, tabs: [tab], active: 3 }, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, tabs: {}, focused: false };
-  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-new⟧.*⟦pane-split-right⟧.*⟦pane-split-down⟧/s);
+  const pane = { task: 2, pane: { id: 4, tabs: [tab], active: 3 }, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, tabs: { zoomed: null }, focused: false, divided: true };
+  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-new⟧.*⟦pane-zoom⟧.*⟦pane-split-right⟧.*⟦pane-split-down⟧/s);
   assert.match(await drawPart('/src/features/tabs/NoTabs.svelte', {}), /⟦tab-new⟧.*⟦tab-none⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1' }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-lost' } }), /⟦terminal-lost⟧.*⟦terminal-reopen⟧/s);

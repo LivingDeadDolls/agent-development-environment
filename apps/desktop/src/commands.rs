@@ -4,7 +4,7 @@
 
 use app_core::Core;
 use kernel::{Message, TaskId};
-use layout::{Direction, Layout};
+use layout::{Direction, Layout, Side};
 use message::Layer;
 use task::{Board, Project, ProjectId, Task};
 use tauri::{
@@ -103,6 +103,22 @@ pub fn select_tab(core: State<Core>, task: TaskId, tab: u32) -> Result<Layout, M
 #[command(async)]
 pub fn move_tab(core: State<Core>, task: TaskId, tab: u32, index: usize) -> Result<Layout, Message> {
     core.move_tab(task, tab, index)
+}
+
+#[command(async)]
+pub fn move_tab_to(
+    core: State<Core>,
+    task: TaskId,
+    tab: u32,
+    pane: u32,
+    side: Option<Side>,
+) -> Result<Layout, Message> {
+    core.move_tab_to(task, tab, pane, side)
+}
+
+#[command(async)]
+pub fn equalize_panes(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
+    core.equalize_panes(task)
 }
 
 #[command(async)]

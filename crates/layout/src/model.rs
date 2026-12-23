@@ -44,6 +44,16 @@ pub enum Direction {
     Down,
 }
 
+/// 区画のどの側か。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tab {
     pub id: u32,
@@ -81,24 +91,62 @@ impl Layout {
             return;
         }
         let tab = self.tab(kind);
-        let second = self.pane(tab);
-        self.focused = Some(second.id);
+        let side = if direction == Direction::Right { Side::Right } else { Side::Down };
+        self.put_beside(pane, side, tab);
+    }
+
+    /// 区画を 2 つに分け、`side` の側に、`tab` だけの区画を置く。
+    fn put_beside(&mut self, pane: u32, side: Side, tab: Tab) {
+        let new = self.pane(tab);
+        self.focused = Some(new.id);
         let id = self.number();
         let root = self.root.take();
-        let mut second = Some(second);
+        let mut new = Some(new);
         self.root = root.and_then(|root| {
-            root.map(&mut |first| match second.take_if(|_| first.id == pane) {
-                Some(second) => Some(split(id, direction, first, second)),
-                None => Some(Node::Pane(first)),
+            root.map(&mut |old| match new.take_if(|_| old.id == pane) {
+                Some(new) => Some(match side {
+                    Side::Left => split(id, Direction::Right, new, old),
+                    Side::Right => split(id, Direction::Right, old, new),
+                    Side::Up => split(id, Direction::Down, new, old),
+                    Side::Down => split(id, Direction::Down, old, new),
+                }),
+                None => Some(Node::Pane(old)),
             })
         });
     }
 
+    /// タブを、別の区画へ動かす。`side` があれば、`pane` をその側に分けて置く。無ければ、`pane` のタブに加える。
+    pub fn move_to(&mut self, tab: u32, pane: u32, side: Option<Side>) {
+        if self.pane_mut(pane).is_none() {
+            return;
+        }
+        // 自分の区画へ入れる・1 つしか無い区画を自分で分けるのは、動かないのと同じ
+        if self.pane_of(tab).is_none_or(|from| from.id == pane && (side.is_none() || from.tabs.len() == 1)) {
+            return;
+        }
+        let Some(tab) = self.take(tab) else { return };
+        match side {
+            Some(side) => self.put_beside(pane, side, tab),
+            None => self.focused = self.pane_mut(pane).map(|pane| pane.put(tab)),
+        }
+    }
+
+    /// 並んだ区画の大きさをそろえる。
+    pub fn equalize(&mut self) {
+        if let Some(root) = &mut self.root {
+            root.equalize();
+        }
+    }
+
     /// タブを閉じる。区画の最後のタブなら、区画も消す。
     pub fn close(&mut self, tab: u32) {
-        let Some(pane) = self.pane_of(tab) else { return };
-        let at = pane.tabs.iter().position(|t| t.id == tab).unwrap_or_default();
-        pane.tabs.remove(at);
+        self.take(tab);
+    }
+
+    fn take(&mut self, tab: u32) -> Option<Tab> {
+        let pane = self.pane_of(tab)?;
+        let at = pane.tabs.iter().position(|t| t.id == tab)?;
+        let taken = pane.tabs.remove(at);
         let id = pane.id;
         // 右隣、無ければ左隣
         let next = pane.tabs.get(at).or(pane.tabs.last()).map(|t| t.id);
@@ -112,6 +160,7 @@ impl Layout {
                 }
             }
         }
+        Some(taken)
     }
 
     /// タブを前に出し、その区画を使う。
@@ -215,6 +264,24 @@ impl Node {
         match self {
             Self::Pane(pane) => tabs.extend(&pane.tabs),
             Self::Split(split) => split.children.iter().for_each(|child| child.collect(tabs)),
+        }
+    }
+
+    /// `direction` に並んでいる区画の数。
+    fn along(&self, direction: Direction) -> f64 {
+        match self {
+            Self::Split(split) if split.direction == direction => {
+                split.children.iter().map(|c| c.along(direction)).sum()
+            }
+            _ => 1.0,
+        }
+    }
+
+    fn equalize(&mut self) {
+        if let Self::Split(split) = self {
+            let [first, second] = split.children.each_ref().map(|child| child.along(split.direction));
+            split.ratio = first / (first + second);
+            split.children.iter_mut().for_each(Self::equalize);
         }
     }
 
@@ -333,6 +400,51 @@ mod tests {
         assert_eq!(show(&l), "([1*]! | [3*])");
         l.add(None, "t");
         assert_eq!(show(&l), "([1 6*]! | [3*])");
+    }
+
+    #[test]
+    fn a_tab_moves_into_another_pane_or_beside_it() {
+        let mut l = Layout::default();
+        l.add(None, "t");
+        l.add(None, "t");
+        let first = pane_of(&mut l, 1);
+        l.split(first, Direction::Right, "t");
+        assert_eq!(show(&l), "([1 3*] | [4*]!)");
+        let second = pane_of(&mut l, 4);
+        // 動かないもの
+        for (tab, pane, side) in [(4, second, Some(Side::Up)), (1, first, None), (1, 99, None), (99, first, None)] {
+            l.move_to(tab, pane, side);
+            assert_eq!(show(&l), "([1 3*] | [4*]!)");
+        }
+        l.move_to(1, second, None);
+        assert_eq!(show(&l), "([3*] | [4 1*]!)");
+        l.move_to(1, second, Some(Side::Up));
+        assert_eq!(show(&l), "([3*] | ([1*]! / [4*]))");
+        // 最後の 1 つが出ていった区画は、消える
+        l.move_to(3, second, Some(Side::Left));
+        assert_eq!(show(&l), "([1*] / ([3*]! | [4*]))");
+        let third = pane_of(&mut l, 3);
+        l.move_to(1, third, None);
+        assert_eq!(show(&l), "([3 1*]! | [4*])");
+    }
+
+    #[test]
+    fn panes_in_a_row_get_the_same_size() {
+        let mut l = Layout::default();
+        l.add(None, "t");
+        let first = pane_of(&mut l, 1);
+        l.split(first, Direction::Right, "t");
+        l.split(first, Direction::Right, "t");
+        l.split(first, Direction::Down, "t");
+        l.equalize();
+        fn ratios(node: &Node) -> Vec<f64> {
+            match node {
+                Node::Pane(_) => vec![],
+                Node::Split(split) => [vec![split.ratio], split.children.iter().flat_map(ratios).collect()].concat(),
+            }
+        }
+        // ((a / b) | c) | d: 横は 3 つで 3 分の 1 ずつ、縦は 2 つで半分ずつ
+        assert_eq!(ratios(l.root.as_ref().unwrap()), [2.0 / 3.0, 0.5, 0.5]);
     }
 
     #[test]

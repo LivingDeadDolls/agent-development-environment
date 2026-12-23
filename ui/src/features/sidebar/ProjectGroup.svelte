@@ -28,9 +28,6 @@
   <div class="project">
     <h2
       onpointerdown={(event) => !searching && reorder.press(event, project.id)}
-      onpointermove={reorder.move}
-      onpointerup={reorder.release}
-      onpointercancel={reorder.cancel}
       onclickcapture={reorder.swallow}
     >
       <button aria-current={workspace.project === project.id && workspace.task === null} onclick={() => (workspace.project = project.id)}>

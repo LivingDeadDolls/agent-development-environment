@@ -1,7 +1,7 @@
 import type { MessageLayer } from '../domain/translate.ts';
 
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
-export type MenuCommand = 'tab-new' | 'tab-close';
+export type MenuCommand = 'tab-new' | 'tab-close' | 'pane-zoom' | 'pane-equalize';
 
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
