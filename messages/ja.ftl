@@ -16,7 +16,6 @@ settings-group-more = 拡張
 settings-group-project = プロジェクト
 settings-scope = 設定の対象
 settings-scope-all = すべてのプロジェクト
-settings-per-project = プロジェクトごとに変更可
 settings-inherit-value = 全体と同じ（{ $value }）
 settings-none = 指定なし
 settings-on = オン

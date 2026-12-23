@@ -17,7 +17,6 @@ export type MessageCall =
   | [key: 'settings-group-project']
   | [key: 'settings-scope']
   | [key: 'settings-scope-all']
-  | [key: 'settings-per-project']
   | [key: 'settings-inherit-value', args: { value: string | number }]
   | [key: 'settings-none']
   | [key: 'settings-on']

@@ -26,8 +26,8 @@
 </script>
 
 <Section {title}>
-  {#each settings as { key, title: label, detail, choices, value, own, project: perProject } (key)}
-    <Row {label} {detail} tag={project === null && perProject ? t('settings-per-project') : undefined}>
+  {#each settings as { key, title: label, detail, choices, value, own } (key)}
+    <Row {label} {detail}>
       {#if choices.length || (project !== null && typeof value === 'boolean')}
         <SelectField
           inline

@@ -15,26 +15,24 @@ title = "Claude Code（会話を再開）"
 run = "./resume.sh"
 menu = "tab-new"
 
+# 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない
 [[settings]]
 key = "model"
 title = "モデル"
-detail = "opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。"
 default = ""
+choices = ["", "fable", "opus", "sonnet", "haiku", "opusplan"]
 project = true
 
-# 値は、claude の引数と同じ
 [[settings]]
 key = "permission_mode"
 title = "権限モード"
-detail = "manual は操作の前に確認、acceptEdits はファイルの編集を自動で承認、plan は計画だけ、auto は安全かを自動で判断、bypassPermissions は確認なしです。"
 default = ""
-choices = ["", "manual", "acceptEdits", "plan", "auto", "bypassPermissions"]
+choices = ["", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"]
 project = true
 
 [[settings]]
 key = "effort"
 title = "effort レベル"
-detail = "高いほど、時間をかけて深く考えます。使えるレベルは、モデルによって違います。"
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
 project = true

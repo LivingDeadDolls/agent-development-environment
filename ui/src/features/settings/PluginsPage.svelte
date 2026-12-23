@@ -38,10 +38,8 @@
     top.scrollIntoView({ block: 'end' });
   }
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
-  const groups = $derived([
-    { title: t('settings-section-plugins'), some: shown.filter(({ builtin }) => !builtin) },
-    { title: t('settings-section-plugins-builtin'), some: shown.filter(({ builtin }) => builtin) },
-  ]);
+  const installed = $derived(shown.filter(({ builtin }) => !builtin));
+  const bundled = $derived(shown.filter(({ builtin }) => builtin));
   /** プロジェクトごとに変えられる設定を持つ、有効なもの */
   const changeable = $derived(
     shown.filter(({ enabled }) => enabled).map((plugin) => ({ plugin, settings: plugin.settings.filter((setting) => setting.project) })).filter(({ settings }) => settings.length),
@@ -50,6 +48,15 @@
 
 {#snippet toggle({ id, name, enabled, problem }: Plugin)}
   <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
+{/snippet}
+
+{#snippet item(plugin: Plugin)}
+  <div class="item">
+    <!-- 行のどこを押しても開く。tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
+    <button type="button" tabindex="0" onclick={() => void show(plugin.id)}><PluginSummary {plugin} /></button>
+    {@render toggle(plugin)}
+    <Icon name="chevron-right" size={14} />
+  </div>
 {/snippet}
 
 <div bind:this={top}></div>
@@ -80,23 +87,17 @@
     </Row>
   </Section>
 {:else}
-  {#each groups.filter(({ some }) => some.length) as { title, some } (title)}
-    <Section {title}>
-      {#each some as plugin (plugin.id)}
-        <div class="item">
-          <!-- 行のどこを押しても開く。tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-          <button type="button" tabindex="0" onclick={() => void show(plugin.id)}><PluginSummary {plugin} /></button>
-          {@render toggle(plugin)}
-          <Icon name="chevron-right" size={14} />
-        </div>
-      {/each}
-    </Section>
-  {/each}
-  <Section>
+  <Section title={t('settings-section-plugins')}>
+    {#each installed as plugin (plugin.id)}{@render item(plugin)}{/each}
     <Row label={t('settings-plugin-add')} detail={t('settings-plugin-add-detail')}>
       <Button label={t('settings-plugin-folder')} size="small" onclick={() => void act(() => plugins.port.openFolder(null))} />
     </Row>
   </Section>
+  {#if bundled.length}
+    <Section title={t('settings-section-plugins-builtin')}>
+      {#each bundled as plugin (plugin.id)}{@render item(plugin)}{/each}
+    </Section>
+  {/if}
 {/if}
 
 <style>

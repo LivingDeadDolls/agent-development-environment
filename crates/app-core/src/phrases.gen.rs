@@ -69,10 +69,6 @@ pub fn settings_scope_all() -> Message {
     Message { key: "settings-scope-all".into(), args: [].into() }
 }
 
-pub fn settings_per_project() -> Message {
-    Message { key: "settings-per-project".into(), args: [].into() }
-}
-
 pub fn settings_inherit_value(arg_value: Arg) -> Message {
     Message { key: "settings-inherit-value".into(), args: [("value".into(), arg_value)].into() }
 }
