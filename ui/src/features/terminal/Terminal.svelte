@@ -69,7 +69,8 @@
       links: {
         findFiles: (texts) => terminals.findFiles(task, texts),
         open: (target) => void terminals.openLink(task, target).catch((e) => (workspace.error = toMessage(e))),
-        onHover: (target) => (link = target),
+        // 並びを逆にする見えない文字は、行き先を偽れるので除く
+        onHover: (target) => (link = target?.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '') ?? null),
       },
       onFound: (count, index) => (found = { count, index }),
     });

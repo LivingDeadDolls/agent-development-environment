@@ -47,11 +47,23 @@
   $effect(() => {
     if (called !== before) untrack(() => void tabs.refocus());
   });
+  /**
+   * 次のタブ・前のタブ。メニューにもあるが、このキーは WebKit からメニューへ戻らない。
+   * ターミナルにも渡さない（Tab と Shift+Tab として送られ、Claude Code では許可の仕方が変わる）
+   */
+  function onkeydowncapture(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || !event.ctrlKey || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void tabs.step(event.shiftKey ? -1 : 1);
+  }
   onMount(() => {
     return host.onMenu((command) => {
       // ダイアログを出している間は、後ろのタブを動かさない
       if (document.querySelector('dialog[open]')) return;
       if (command === 'tab-new') void tabs.add();
+      else if (command === 'tab-next') void tabs.step(1);
+      else if (command === 'tab-previous') void tabs.step(-1);
       else if (command === 'pane-close') void tabs.closeFocused();
       else if (command === 'pane-zoom') tabs.zoom();
       else if (command === 'pane-equalize') void tabs.equalize();
@@ -59,6 +71,7 @@
   });
 </script>
 
+<svelte:window {onkeydowncapture} />
 <TabStrip {task} {kinds} {tabs} />
 <div class="area" bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->

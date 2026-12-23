@@ -272,6 +272,8 @@ export type MessageCall =
   | [key: 'menu-window']
   | [key: 'menu-minimize']
   | [key: 'menu-fullscreen']
+  | [key: 'menu-tab-next']
+  | [key: 'menu-tab-previous']
   | [key: 'menu-terminals']
   | [key: 'quit-all-title', args: { count: string | number }]
   | [key: 'quit-all-detail']

@@ -107,6 +107,13 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
   click('menuitem', 'その他を閉じる');
   await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 1));
   cli(['tab', 'open', '--task', 1]);
+  // 隣のタブへ。ターミナルには届かない
+  const [first, second] = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  await wait(500);
+  key('tab', 'ctrl');
+  await until(() => assert.equal(front(1), second));
+  key('tab', 'ctrl', 'shift');
+  await until(() => assert.equal(front(1), first));
 });
 
 test('ターミナルの中を検索する', async () => {

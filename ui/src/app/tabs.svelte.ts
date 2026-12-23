@@ -69,6 +69,13 @@ export class Tabs {
     return this.layout?.groups.find((group) => group.id === this.layout?.active);
   }
 
+  /** タブ列で隣のタブに移る。端の次は、反対の端。 */
+  async step(by: 1 | -1): Promise<void> {
+    const all = this.#all;
+    const at = all.findIndex(({ id }) => id === this.front?.focused);
+    if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
+  }
+
   /** 今使っているペインを広げる。もう広げていれば、元に戻す。 */
   zoom(): void {
     this.zoomed = this.zoomed === null ? (this.front?.focused ?? null) : null;

@@ -345,6 +345,8 @@ menu-pane-equalize = 分割の大きさをそろえる
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
+menu-tab-next = 次のタブ
+menu-tab-previous = 前のタブ
 menu-terminals = 動いているターミナル…
 
 quit-all-title = 動いているターミナル { $count } 件を終了しますか？

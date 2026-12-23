@@ -30,7 +30,7 @@ pub struct History {
     sizes: VecDeque<(usize, Size)>,
     /// 捨てた出力を描き終えた時点の画面。変わった所だけを描くプログラムは、捨てた所で描いたものをもう描かない。
     // shortcut: 全画面のプログラムが動いている間は、その裏のふつうの画面と、スクロールの範囲の指定は戻らない
-    cut: Option<vt100::Parser>,
+    cut: Option<Screen>,
     /// 捨てた出力の中で変わった端末の設定（`cut` が扱わないものもある）
     settings: Settings,
     /// 末尾のうち、まだどの画面にも渡していないバイト数
@@ -60,7 +60,7 @@ impl History {
                 self.sizes.pop_front();
                 if let Some(cut) = &mut self.cut {
                     let (rows, cols) = cells(size);
-                    cut.set_size(rows, cols);
+                    cut.parser.screen_mut().set_size(rows, cols);
                 }
             }
             dropped += 1;
@@ -78,11 +78,11 @@ impl History {
     /// 捨てた出力を `cut` に描く。
     fn draw(&mut self, drawn: &[u8]) {
         let (rows, cols) = cells(self.sizes.front().map_or(Size::default(), |&(_, size)| size));
-        let cut = self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0));
+        let cut = self.cut.get_or_insert_with(|| Screen::new(rows, cols, 0));
         // vt100 は、出力の並びによっては panic する（行の右端の絵文字に異体字セレクタが続いた後など）。そのままだと、
         // このシェルの出力を読む者がいなくなり、中のプログラムごと止まる。捨てた所の画面をあきらめて、続ける
         if catch_unwind(AssertUnwindSafe(|| cut.process(drawn))).is_err() {
-            self.cut = Some(vt100::Parser::new(rows, cols, 0));
+            self.cut = Some(Screen::new(rows, cols, 0));
         }
     }
 
@@ -128,7 +128,7 @@ impl History {
             out.extend(sequence);
         }
         if let Some(cut) = &self.cut {
-            out.extend(cut.screen().contents_formatted().bytes());
+            out.extend(cut.parser.screen().contents_formatted().bytes());
         }
         if self.settings.lines {
             out.extend(b"\x1b(0");
@@ -160,6 +160,58 @@ impl History {
     }
 }
 
+/// 出力を描いた画面。
+struct Screen {
+    parser: vt100::Parser,
+    /// 読みかけの制御シーケンス
+    held: Vec<u8>,
+}
+
+impl Screen {
+    fn new(rows: NonZeroU16, cols: NonZeroU16, scrollback: usize) -> Self {
+        Self { parser: vt100::Parser::new(rows, cols, scrollback), held: vec![] }
+    }
+
+    /// vt100 は、直前の文字の繰り返し（b）やスクロール（S・T）、行の挿入と削除（L・M）を、書いてある回数だけ行う。
+    /// 数十 KB の出力で何秒もかかり、その間は、ほかのターミナルの入力も止まるので、画面の大きさを超える分は抑えて渡す。
+    fn process(&mut self, bytes: &[u8]) {
+        let mut tamed = Vec::with_capacity(bytes.len());
+        for &byte in bytes {
+            match (self.held.len(), byte) {
+                (_, 0x1b) => {
+                    tamed.append(&mut self.held);
+                    self.held.push(byte);
+                }
+                (0, _) => tamed.push(byte),
+                (1, b'[') => self.held.push(byte),
+                (2.., 0x20..=0x3f) => {
+                    if self.held.len() < TEXT {
+                        self.held.push(byte);
+                    }
+                }
+                // 途中の改行などは、そこで行われ、制御シーケンスは続く。CAN と SUB は、取り消し
+                (2.., ..0x20) => {
+                    tamed.push(byte);
+                    if matches!(byte, 0x18 | 0x1a) {
+                        self.held.clear();
+                    }
+                }
+                (_, last) => {
+                    let count = self.held.get(2..).unwrap_or_default().split(|b| *b == b';').next().unwrap_or_default();
+                    let digits = count.iter().skip_while(|b| **b == b'0').count();
+                    if b"bSTLM".contains(&last) && digits > 3 && count.iter().all(u8::is_ascii_digit) {
+                        tamed.extend(b"\x1b[1000");
+                        self.held.clear();
+                    }
+                    tamed.append(&mut self.held);
+                    tamed.push(last);
+                }
+            }
+        }
+        self.parser.process(&tamed);
+    }
+}
+
 /// `replay` の出力を、今の大きさが `size` の端末に描いたときの文字。色などは落とす。`lines` があれば、流れて消えた分も含めた、
 /// 最後のその行数（`FARTHEST` まで）。無ければ、画面に出ている分だけ。
 pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
@@ -176,7 +228,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let key = mark(output).map(|(_, key, _)| key);
     let new = |size| {
         let (rows, cols) = cells(size);
-        vt100::Parser::new(rows, cols, lines.unwrap_or_default())
+        Screen::new(rows, cols, lines.unwrap_or_default())
     };
     let mut at = size;
     let mut terminal = new(at);
@@ -187,7 +239,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
             && Some(&found) == key.as_ref()
         {
             let (rows, cols) = cells(size);
-            terminal.screen_mut().set_size(rows, cols);
+            terminal.parser.screen_mut().set_size(rows, cols);
             (at, rest) = (size, &rest[length..]);
             continue;
         }
@@ -207,7 +259,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
         }
         rest = &rest[next..];
     }
-    let screen = terminal.screen_mut();
+    let screen = terminal.parser.screen_mut();
     let (rows, cols) = screen.size();
     let (height, mut above) = (usize::from(rows.get()), screen.scrollback_len());
     let mut shown = vec![String::new()];
@@ -428,6 +480,26 @@ mod tests {
                 assert!(["", "語", "本語"].map(str::as_bytes).contains(&&*rest), "{start:?} の残り {kept}: {rest:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_huge_count_does_not_keep_everything_waiting() {
+        let (rows, cols) = cells(Size { cols: 80, rows: 24 });
+        let shown = |parts: &[&[u8]]| {
+            let mut screen = Screen::new(rows, cols, 0);
+            parts.iter().for_each(|part| screen.process(part));
+            screen.parser.screen().contents()
+        };
+        // ふつうの回数はそのまま。分かれて届いても同じ
+        assert_eq!(shown(&[b"a\x1b[3", b"b\x1b[31mc\x1b[1;2Hz"]), "azaac");
+        let start = std::time::Instant::now();
+        // 途中に改行や、余分な 0 が入っていても
+        for count in
+            ["\x1b[65535b", "\x1b[655\n35b", "\x1b[00000065535b", "\x1b[65535;1b", "\x1b[65535S", "\x1b[65535L"]
+        {
+            shown(&[format!("x{count}").repeat(2000).as_bytes()]);
+        }
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
     }
 
     #[test]

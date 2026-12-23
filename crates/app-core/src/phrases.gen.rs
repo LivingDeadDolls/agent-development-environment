@@ -1089,6 +1089,14 @@ pub fn menu_fullscreen() -> Message {
     Message { key: "menu-fullscreen".into(), args: [].into() }
 }
 
+pub fn menu_tab_next() -> Message {
+    Message { key: "menu-tab-next".into(), args: [].into() }
+}
+
+pub fn menu_tab_previous() -> Message {
+    Message { key: "menu-tab-previous".into(), args: [].into() }
+}
+
 pub fn menu_terminals() -> Message {
     Message { key: "menu-terminals".into(), args: [].into() }
 }

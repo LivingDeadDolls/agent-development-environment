@@ -10,6 +10,7 @@ import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installComposition } from './composition.ts';
 import { installLinks, type LinkActions } from './links.ts';
+import { speedUpSearch } from './search.ts';
 
 /** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
@@ -85,9 +86,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const stopComposition = installComposition(term);
   const search = new SearchAddon();
   term.loadAddon(search);
+  speedUpSearch(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
   /** xterm.js とは違うものを送るキー */
-  const replaced = ({ key, code, shiftKey, ctrlKey, altKey }: KeyboardEvent): string | null => {
+  const replaced = ({ key, code, shiftKey, ctrlKey, altKey, metaKey }: KeyboardEvent): string | null => {
+    // 行頭まで消す・行頭・行末。ほかの端末と同じ
+    if (metaKey) return shiftKey || ctrlKey || altKey ? null : ({ Backspace: '\x15', ArrowLeft: '\x01', ArrowRight: '\x05' }[key] ?? null);
     // 単語の移動。macOS の端末の決まりで、シェルはこれだけを受け付ける
     if (altKey) return ctrlKey || shiftKey ? null : ({ ArrowLeft: '\x1bb', ArrowRight: '\x1bf' }[key] ?? null);
     // xterm.js はキーの場所で決めるので、日本語配列では届かない
@@ -96,23 +100,45 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (key === 'Enter' && shiftKey && config.shift_enter_newline) return '\n';
     // 日本語配列の ¥ のキー。英語配列の Option+Y の ¥ は変えない
     if (key === '¥' && code === 'IntlYen' && config.yen_as_backslash) return '\\';
+    // 1 回のキーに、何文字も入れて送る道具がある（音声入力など）。xterm.js は、先頭の 1 文字だけを送る
+    if (key.length > 1 && key !== 'Dead' && /^(Key|Digit|Space)/.test(code)) return key;
     return null;
   };
   term.attachCustomKeyEventHandler((event) => {
     // 変換中に ⌘ だけを押すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
     if (event.key === 'Meta') return false;
+    const scroll = event.metaKey && { Home: () => term.scrollToTop(), End: () => term.scrollToBottom(), PageUp: () => term.scrollPages(-1), PageDown: () => term.scrollPages(1) }[event.key];
+    if (scroll) {
+      event.preventDefault();
+      if (event.type === 'keydown') scroll();
+      return false;
+    }
     // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
     if (event.metaKey && event.key === 'Enter') return false;
     // ダイアログを Esc で閉じると、WebKit は続きの keypress を、フォーカスの戻った先（ここ）に送る。
     // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
     if (event.type === 'keypress' && event.key === 'Escape') return false;
     // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
-    if (event.metaKey || event.isComposing || event.keyCode === 229) return true;
+    if (event.isComposing || event.keyCode === 229) return true;
     const sent = replaced(event);
     if (sent === null) return true;
     // 止めないと、入力欄に改行などが入り、変換の位置がずれる
     event.preventDefault();
     if (event.type === 'keydown') term.input(sent);
+    return false;
+  });
+  /** まだ送っていない、ホイールの動き（px） */
+  let wheel = 0;
+  // 遡れる出力の無い全画面のプログラム（less など）には、動いた行の数だけ矢印を送る。xterm.js は、いくつ動いても 1 つしか送らない
+  term.attachCustomWheelEventHandler((event) => {
+    if (term.buffer.active.type !== 'alternate' || term.modes.mouseTrackingMode !== 'none' || event.shiftKey || !event.deltaY) return true;
+    event.preventDefault();
+    if (Math.sign(wheel) !== Math.sign(event.deltaY)) wheel = 0;
+    wheel += event.deltaY;
+    const height = term.element!.querySelector('.xterm-screen')!.clientHeight / term.rows;
+    const lines = Math.trunc(wheel / height);
+    wheel -= lines * height;
+    if (lines) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${lines < 0 ? 'A' : 'B'}`.repeat(Math.abs(lines)));
     return false;
   });
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
@@ -240,7 +266,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const refit = () => {
     if (redrawing()) return;
     if (devicePixelRatio !== ratio) rebuild(fonts(config));
+    const { baseY, cursorY, viewportY } = term.buffer.active;
+    // さかのぼって読んでいる途中なら、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）
+    const top = viewportY < baseY ? term.registerMarker(viewportY - baseY - cursorY) : undefined;
     fit.fit();
+    if (top && top.line >= 0) term.scrollToLine(top.line);
+    top?.dispose();
     fitted = { cols: term.cols, rows: term.rows };
   };
   term.parser.registerOscHandler(RESIZED, (data) => {

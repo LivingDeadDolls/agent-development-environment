@@ -25,9 +25,9 @@
   --fg: light-dark(#1b2026, #e6edf3);
   --muted: light-dark(#5d6874, #8b98a5);
   --line: light-dark(#d8dee5, #26303a);
-  --err: light-dark(#dc2626, #f87171);
+  --err: light-dark(#b91c1c, #f87171);
   /* 利用者の答えを待っているもの、終わったもの */
-  --warn: light-dark(#d97706, #fbbf24);
+  --warn: light-dark(#b45309, #fbbf24);
   --done: light-dark(#0f766e, #5eead4);
   --accent: #5eead4;
   /* キーボードのある所の枠と線。--accent は、ライトでは背景に紛れる */

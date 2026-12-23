@@ -18,6 +18,8 @@ export const SHORTCUTS = [
   ['menu-pane-close', '⌘W'],
   ['menu-find', '⌘F'],
   ['menu-pane-zoom', '⇧⌘↩'],
+  ['menu-tab-next', '⌃⇥'],
+  ['menu-tab-previous', '⌃⇧⇥'],
 ] as const;
 
 /** 分類の中身。 */

@@ -45,7 +45,7 @@ fn main() {
         }
         _ => {}
     }
-    menu::keep_system_items_out();
+    menu::set_system_defaults();
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
