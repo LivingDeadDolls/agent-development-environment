@@ -84,7 +84,7 @@
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
     </Section>
     <Section title={t('settings-section-cli')}>
-      <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><Button label={t('settings-cli-install')} size="small" disabled /></Row>
+      <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
     </Section>
     <!-- 配布先と署名が決まるまで、見た目だけ。確かめには行かない -->
     <Section title={t('settings-section-update')}>

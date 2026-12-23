@@ -1,19 +1,17 @@
 //! アプリと端末ホストの間の通信の形。
 
 use std::{
+    collections::BTreeMap,
     io::{self, Read, Write},
     os::unix::net::UnixStream,
-    path::Path,
-    sync::{
-        atomic::{AtomicU32, Ordering},
-        mpsc::{Sender, channel},
-    },
+    sync::mpsc::{Sender, channel},
     thread,
 };
 
 use kernel::TaskId;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use terminal::{PtyError, Size, TerminalId};
+pub use unix_socket::through_short_path;
 
 /// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
 /// 上げると、利用者は動いているシェルを全部終わらせることになる。無くても困らない項目を足すだけなら、`#[serde(default)]` を
@@ -60,6 +58,12 @@ pub enum Request {
         /// `Start::shell`。前の版のホストは読み飛ばし、ログインシェルを起動する
         #[serde(default)]
         shell: String,
+        /// `Start::env`。前の版のホストは読み飛ばす
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+        /// 動いているシェルの大きさを、`size` に変えない（画面ではなく、CLI が付くとき）。前の版のホストは読み飛ばして、変える
+        #[serde(default)]
+        keep: bool,
         size: Size,
         restart: bool,
     },
@@ -98,6 +102,9 @@ pub enum Reply {
     Opened {
         screen: ScreenId,
         result: Result<(), Refusal>,
+        /// 付いた後の、シェルの大きさ
+        #[serde(default)]
+        size: Option<Size>,
     },
     /// 続くバイト列の、`seen` バイトまでが `Output::Redraw` の seen、残りが unseen
     Redraw {
@@ -170,20 +177,6 @@ pub fn outbox(mut stream: UnixStream) -> Sender<Vec<u8>> {
     sender
 }
 
-/// ソケットのパスは 103 バイトまでなので、短い名前のリンクを通して使う。
-pub fn through_short_path<T>(folder: &Path, act: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
-    static COUNT: AtomicU32 = AtomicU32::new(0);
-    // macOS の一時フォルダは、ほかの利用者が書けない
-    let name = format!("terminals-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
-    let link = std::env::temp_dir().join(name);
-    let _ = std::fs::remove_file(&link);
-    // NotFound のまま返すと、ホストがいないように見える
-    std::os::unix::fs::symlink(folder, &link).map_err(io::Error::other)?;
-    let result = act(&link.join("socket"));
-    let _ = std::fs::remove_file(&link);
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,8 +187,18 @@ mod tests {
     fn the_shape_changes_only_together_with_the_protocol_number() {
         let (screen, task, size) = (1, TaskId(2), Size { cols: 3, rows: 4 });
         let terminal = TerminalId { task, number: 7 };
+        let env = [("A".into(), "b".into())].into();
         let requests = [
-            Request::Open { screen, terminal, folder: Some("/w".into()), shell: "/s".into(), size, restart: true },
+            Request::Open {
+                screen,
+                terminal,
+                folder: Some("/w".into()),
+                shell: "/s".into(),
+                env,
+                keep: true,
+                size,
+                restart: true,
+            },
             Request::Detach { screen, drawn: 5 },
             Request::Drawn { screen, drawn: 5 },
             Request::Write { screen, reply: true },
@@ -204,10 +207,10 @@ mod tests {
             Request::CloseTask { task },
             Request::Busy { terminal },
         ];
-        let refused = |why| Reply::Opened { screen, result: Err(why) };
+        let refused = |why| Reply::Opened { screen, result: Err(why), size: None };
         let errors = [PtyError::FolderMissing("/w".into()), PtyError::Failed("e".into())];
         let mut replies = vec![
-            Reply::Opened { screen, result: Ok(()) },
+            Reply::Opened { screen, result: Ok(()), size: Some(size) },
             refused(Refusal::NoFolder),
             Reply::Redraw { screen, seen: 6 },
             Reply::Data { screen },
@@ -230,14 +233,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","env":{"A":"b"},"keep":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7}}}],"#,
-                r#"[{"Opened":{"screen":1,"result":{"Ok":null}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"}}},"#,
+                r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
                 r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c"}},"#,
-                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}}}},"#,
-                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}}}}],[{"task":2,"number":7}]]"#
+                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
+                r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
             )
         );
         let mut hello = vec![];
@@ -253,7 +256,10 @@ mod tests {
         let Reply::Busy { busy, command, .. } = serde_json::from_str(busy).unwrap() else { panic!() };
         assert_eq!((busy, command), (true, None));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
-        let Request::Open { shell, .. } = serde_json::from_str(open).unwrap() else { panic!() };
-        assert_eq!(shell, "");
+        let Request::Open { shell, env, keep, .. } = serde_json::from_str(open).unwrap() else { panic!() };
+        assert_eq!((shell.as_str(), env.len(), keep), ("", 0, false));
+        let opened = r#"{"Opened":{"screen":1,"result":{"Ok":null}}}"#;
+        let Reply::Opened { size, .. } = serde_json::from_str(opened).unwrap() else { panic!() };
+        assert_eq!(size, None);
     }
 }

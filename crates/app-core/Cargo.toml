@@ -22,8 +22,10 @@ adapter-terminal-host.workspace = true
 adapter-project-image.workspace = true
 adapter-log-file.workspace = true
 adapter-config-fs.workspace = true
+adapter-control-socket.workspace = true
 log.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -11,9 +11,14 @@ forbid = ["tauri", "tokio", "rusqlite", "notify"]
 may_use = ["kernel"]
 forbid = ["tauri", "tokio", "rusqlite", "notify"]
 
+[roles.library]
+# 複数の adapter が使う、小さな道具。製品のことは知らない
+may_use = []
+forbid = ["tauri", "tokio", "rusqlite"]
+
 [roles.adapter]
 # 責務の port を実装する。外の世界と話すのはここだけ
-may_use = ["kernel", "responsibility"]
+may_use = ["kernel", "responsibility", "library"]
 forbid = ["tauri"]
 
 [roles.core]
@@ -27,8 +32,8 @@ may_use = []
 forbid = ["tauri", "tokio", "rusqlite"]
 
 [roles.app]
-# 利用者が起動するもの
-may_use = ["kernel", "responsibility", "core", "protocol"]
+# 利用者が起動するもの。CLI は、アプリと同じ実行ファイルに入れる
+may_use = ["kernel", "responsibility", "core", "protocol", "app"]
 
 [roles.tool]
 # 検査と生成。製品のコードに依存しない
@@ -72,9 +77,16 @@ uses = ["kernel", "task", "layout"]
 role = "adapter"
 uses = ["terminal"]
 
+[crates.unix-socket]
+role = "library"
+
+[crates.adapter-control-socket]
+role = "adapter"
+uses = ["kernel", "unix-socket"]
+
 [crates.adapter-terminal-host]
 role = "adapter"
-uses = ["kernel", "terminal"]
+uses = ["kernel", "terminal", "unix-socket"]
 
 [crates.adapter-project-image]
 role = "adapter"
@@ -89,11 +101,15 @@ uses = ["kernel", "config"]
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-project-image", "adapter-log-file", "adapter-config-fs"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-project-image", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
+
+[crates.cli]
+role = "app"
+uses = ["kernel", "message", "app-core"]
 
 [crates.desktop]
 role = "app"
-uses = ["kernel", "message", "task", "layout", "terminal", "config", "app-core"]
+uses = ["kernel", "message", "task", "layout", "terminal", "config", "app-core", "cli"]
 
 [crates.checks]
 role = "tool"

@@ -13,6 +13,8 @@ export interface HostPort {
   logError(message: string): Promise<void>;
   /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */
   onMenu(act: (command: MenuCommand) => void): () => void;
+  /** 画面の外（CLI など）から並びが変わったタスクを受け取る。返した口で外す */
+  onChange(act: (task: number) => void): () => void;
   /** クリップボードに文字を入れる */
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */

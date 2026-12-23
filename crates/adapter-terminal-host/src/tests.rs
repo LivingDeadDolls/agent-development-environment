@@ -179,6 +179,30 @@ fn the_work_goes_on_while_no_app_is_connected() {
 }
 
 #[test]
+fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
+    let place = Place::new();
+    let app = place.client();
+    let size = Size { cols: 91, rows: 7 };
+    // 起動していなければ、起動する
+    let (screen, started) = app.join(SECOND, home, new_screen().0).unwrap();
+    assert_eq!(started, SIZE);
+    app.write(screen, b"behind", false);
+    app.detach(screen, 0);
+    let screen = app.open(FIRST, home, size, false, new_screen().0).unwrap();
+    app.write(screen, b"one", false);
+    until(|| {
+        let (listener, seen) = new_screen();
+        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), listener).unwrap();
+        app.detach(joined, 0);
+        assert_eq!(now, size);
+        seen.lock().unwrap().contains("one")
+    });
+    let (listener, seen) = new_screen();
+    app.open(SECOND, home, SIZE, false, listener).unwrap();
+    shows(&seen, "<|behind>");
+}
+
+#[test]
 fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();

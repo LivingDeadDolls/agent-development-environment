@@ -5,6 +5,10 @@ pub fn app_name() -> Message {
     Message { key: "app-name".into(), args: [].into() }
 }
 
+pub fn command_name() -> Message {
+    Message { key: "command-name".into(), args: [].into() }
+}
+
 pub fn activity_bar_label() -> Message {
     Message { key: "activity-bar-label".into(), args: [].into() }
 }
@@ -205,8 +209,8 @@ pub fn settings_cli_detail() -> Message {
     Message { key: "settings-cli-detail".into(), args: [].into() }
 }
 
-pub fn settings_cli_install() -> Message {
-    Message { key: "settings-cli-install".into(), args: [].into() }
+pub fn settings_cli_help() -> Message {
+    Message { key: "settings-cli-help".into(), args: [].into() }
 }
 
 pub fn settings_project_name() -> Message {
@@ -735,6 +739,30 @@ pub fn terminal_reopen() -> Message {
 
 pub fn terminal_replace() -> Message {
     Message { key: "terminal-replace".into(), args: [].into() }
+}
+
+pub fn cli_not_running() -> Message {
+    Message { key: "cli-not-running".into(), args: [].into() }
+}
+
+pub fn cli_usage(arg_name: Arg) -> Message {
+    Message { key: "cli-usage".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_command_unknown(arg_command: Arg) -> Message {
+    Message { key: "error-command-unknown".into(), args: [("command".into(), arg_command)].into() }
+}
+
+pub fn error_command_arguments(arg_command: Arg) -> Message {
+    Message { key: "error-command-arguments".into(), args: [("command".into(), arg_command)].into() }
+}
+
+pub fn error_tab_unknown(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-unknown".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_ended(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
 pub fn error_unexpected() -> Message {

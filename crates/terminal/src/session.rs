@@ -101,6 +101,10 @@ impl Session {
         self.screens.iter().find(|s| !s.behind).or(self.screens.first()).is_some_and(|s| s.id == id)
     }
 
+    pub fn size(&self) -> Option<Size> {
+        self.history.size()
+    }
+
     pub fn resize(&mut self, size: Size) {
         self.history.resize(size);
         if let Some(process) = &self.process {

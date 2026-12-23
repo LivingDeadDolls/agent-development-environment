@@ -13,8 +13,15 @@ use tauri::{Emitter, Manager, webview::PageLoadEvent};
 
 fn main() {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|a| a == app_core::TERMINAL_HOST) {
-        return app_core::run_terminal_host(args.next().unwrap_or_default().as_ref());
+    match args.next() {
+        Some(a) if a == app_core::TERMINAL_HOST => {
+            return app_core::run_terminal_host(args.next().unwrap_or_default().as_ref());
+        }
+        Some(a) if a == app_core::CLI => {
+            let words: Vec<_> = args.map(|a| a.to_string_lossy().into_owned()).collect();
+            std::process::exit(cli::run(&words));
+        }
+        _ => {}
     }
     menu::keep_system_items_out();
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
@@ -38,6 +45,12 @@ fn main() {
             let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
             app_core::init_log(&data);
             app.manage(Core::open(&data, std::env::current_exe()?));
+            let (outside, screen) = (app.handle().clone(), app.handle().clone());
+            app.state::<Core>().serve(
+                move |id, args| outside.state::<Core>().run(id, args),
+                // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
+                move |task| drop(screen.emit("changed", task)),
+            );
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 handle.state::<Core>().renew_terminals();

@@ -149,7 +149,7 @@ impl Host {
         match request {
             // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
             Request::Open { .. } if lock(&self.connections).is_none() => {}
-            Request::Open { screen, terminal, folder, shell, size, restart } => {
+            Request::Open { screen, terminal, folder, shell, env, keep, size, restart } => {
                 let seat = {
                     let mut screens = lock(screens);
                     let Some(screens) = &mut *screens else { return };
@@ -160,7 +160,8 @@ impl Host {
                 };
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
-                let start = folder.map(|folder| Start { folder, shell });
+                let start = folder.map(|folder| Start { folder, shell, env });
+                let size = if keep { self.terminals.size(terminal).unwrap_or(size) } else { size };
                 thread::spawn(move || host.open(seat, terminal, screen, start, size, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
@@ -237,6 +238,6 @@ impl Host {
             }
             (Err(OpenError::Pty(e)), _) => Err(Refusal::Pty(e)),
         };
-        let _ = out.send(wire::frame(&Reply::Opened { screen, result }, &[]));
+        let _ = out.send(wire::frame(&Reply::Opened { screen, result, size: self.terminals.size(terminal) }, &[]));
     }
 }

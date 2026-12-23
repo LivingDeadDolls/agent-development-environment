@@ -1,4 +1,5 @@
 app-name = { -app }
+command-name = { -command }
 
 activity-bar-label = アクティビティバー
 settings-open = 設定
@@ -48,9 +49,9 @@ settings-confirm-close-detail = コマンドを実行しているタブを閉じ
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
-settings-cli = コマンドをインストール
-settings-cli-detail = ターミナルのコマンドで、タスクやタブを操作できるようになります。まだ使えません。
-settings-cli-install = インストール
+settings-cli = コマンドで操作
+settings-cli-detail = このアプリのターミナルで、タブを開く・文字を送る・画面を読むなどができます。右のコマンドで使い方が出ます。
+settings-cli-help = { -command } help
 settings-project-name = 表示名
 settings-project-name-detail = サイドバーに出す名前です。
 settings-project-name-default = フォルダの名前
@@ -200,6 +201,27 @@ terminal-lost = ターミナルを動かす裏のプロセスが終了しまし�
 terminal-reopen = 開き直す
 terminal-replace = すべて終了して開く
 
+cli-not-running = { -app } が起動していません
+cli-usage =
+    使い方: { $name } <対象> <操作> [引数]
+
+    project list                      プロジェクトの一覧
+    task list                         タスクの一覧
+    tab list [--task 番号]            タブの一覧（番号、前に出ているか、動いているコマンド）
+    tab open [--task 番号]            タブを開き、その番号を出す
+    tab split [タブ] [--side 向き]    タブを分割して開き、その番号を出す。向きは right・left・up・down
+    tab focus <タブ>                  タブを前に出す
+    tab send <タブ> <文字> [--enter]  文字を打ち込む。--enter を付けると、続けて Enter を押す
+    tab read [タブ] [--lines 行数]    画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+
+    <タブ> は「3.7」のような番号です。[タブ] と --task は、省略すると今いるタブとタスクになります。
+    開いたタブは後ろで開きます。前に出すには tab focus を使います。
+    --json を付けると、結果を JSON で出します。
+
+error-command-unknown = コマンドが見つかりません: { $command }
+error-command-arguments = コマンドの引数が正しくありません: { $command }
+error-tab-unknown = タブが見つかりません: { $tab }
+error-tab-ended = タブのシェルはもう終了しています: { $tab }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください

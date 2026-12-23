@@ -26,8 +26,8 @@
   };
   /** 出している画面（動いているターミナルの一覧か、設定） */
   let shown = $state<'terminals' | 'settings' | null>(null);
-  /** 一覧から止めた回数 */
-  let stopped = $state(0);
+  /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
+  let changes = $state(0);
   /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
   async function closeShown() {
     const at = document.activeElement;
@@ -40,6 +40,7 @@
       if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
     }),
   );
+  onMount(() => app.host.onChange((task) => void (task === workspace.task && changes++)));
   $effect(() => void document.documentElement.classList.toggle('animated', settings.config.appearance.animation));
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
@@ -57,7 +58,7 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} changes={stopped} covered={shown !== null} />
+        <TabArea task={workspace.task} {kinds} {changes} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>
@@ -70,7 +71,7 @@
   </main>
 </div>
 <Tooltip />
-{#if shown === 'terminals'}<RunningDialog onStop={() => stopped++} onClose={closeShown} />{/if}
+{#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
 {#if workspace.error && !inUse}
   <div class="error" role="alert">

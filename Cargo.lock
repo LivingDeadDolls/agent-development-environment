@@ -12,6 +12,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-control-socket"
+version = "0.0.0"
+dependencies = [
+ "kernel",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unix-socket",
+]
+
+[[package]]
 name = "adapter-log-file"
 version = "0.0.0"
 dependencies = [
@@ -69,6 +80,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "terminal",
+ "unix-socket",
 ]
 
 [[package]]
@@ -112,6 +124,7 @@ name = "app-core"
 version = "0.0.0"
 dependencies = [
  "adapter-config-fs",
+ "adapter-control-socket",
  "adapter-log-file",
  "adapter-macos",
  "adapter-project-image",
@@ -125,6 +138,7 @@ dependencies = [
  "message",
  "open",
  "serde",
+ "serde_json",
  "task",
  "tempfile",
  "terminal",
@@ -413,6 +427,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cli"
+version = "0.0.0"
+dependencies = [
+ "app-core",
+ "kernel",
+ "message",
+ "serde_json",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -647,6 +671,7 @@ name = "desktop"
 version = "0.0.0"
 dependencies = [
  "app-core",
+ "cli",
  "config",
  "kernel",
  "layout",
@@ -3838,6 +3863,13 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "unix-socket"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "url"

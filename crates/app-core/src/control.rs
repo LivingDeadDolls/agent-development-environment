@@ -1,0 +1,117 @@
+//! アプリの外とのつなぎ。外からの頼みを受けて、commands.rs の表のことをする。
+
+use std::{
+    collections::BTreeMap,
+    io,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use kernel::{Message, TaskId};
+use message::Messages;
+use serde_json::Value;
+use terminal::TerminalId;
+
+use crate::{CLI, Core, commands, message_layers, phrases};
+
+/// 中のターミナルに渡す環境変数。今いるタブの名前。
+pub const TAB: &str = "TASK_TAB";
+/// アプリの受け口のフォルダ。
+pub const SOCKET: &str = "TASK_SOCKET";
+/// CLI の場所。スクリプトが、製品名を知らなくても呼べるように。
+const COMMAND: &str = "TASK_CLI";
+
+/// 外からの頼みを受ける所。
+pub(crate) struct Control {
+    socket: PathBuf,
+    /// CLI を置くフォルダ
+    bin: PathBuf,
+}
+
+impl Control {
+    pub fn new(data: &Path) -> Self {
+        Self { socket: data.join("control"), bin: data.join("bin") }
+    }
+
+    /// 中のターミナルに足す環境変数。
+    pub fn env(&self, terminal: TerminalId) -> BTreeMap<String, String> {
+        let text = |path: &Path| path.display().to_string();
+        let mut path = text(&self.bin);
+        if let Ok(rest) = std::env::var("PATH") {
+            path = format!("{path}:{rest}");
+        }
+        let values = [
+            (TAB, commands::name(terminal)),
+            (SOCKET, text(&self.socket)),
+            (COMMAND, text(&self.bin.join(command_name()))),
+            ("PATH", path),
+        ];
+        values.map(|(name, value)| (name.into(), value)).into()
+    }
+
+    /// CLI を置く。中身は、アプリの実行ファイルを引数付きで呼ぶだけ。
+    fn install(&self, program: &Path) -> io::Result<()> {
+        let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', r"'\''"));
+        let (program, socket) = (quote(program), quote(&self.socket));
+        std::fs::create_dir_all(&self.bin)?;
+        // 動いている最中に読まれることがあるので、書き終えてから名前を付け替える
+        let new = self.bin.join(".new");
+        std::fs::write(&new, format!("#!/bin/sh\n{SOCKET}=${{{SOCKET}:-{socket}}} exec {program} {CLI} \"$@\"\n"))?;
+        std::fs::set_permissions(&new, PermissionsExt::from_mode(0o755))?;
+        std::fs::rename(&new, self.bin.join(command_name()))
+    }
+}
+
+/// CLI の名前。
+pub fn command_name() -> String {
+    Messages::new(&message_layers()).format(&phrases::command_name())
+}
+
+impl Core {
+    /// 外からの頼みを受け始める。組み立てが終わってから 1 回だけ呼ぶ。`run` は、`Core::run` を呼ぶもの。
+    /// `changed` は、並びを変えたタスクを、画面に知らせるもの。
+    pub fn serve(
+        &self,
+        run: impl Fn(&str, Value) -> Result<Value, Message> + Send + Sync + 'static,
+        changed: impl Fn(TaskId) + Send + Sync + 'static,
+    ) {
+        // データの番を取れていなければ、受け口も、先に開いたアプリのもの
+        if self.turn.is_err() {
+            return;
+        }
+        let _ = self.changed.set(Box::new(changed));
+        let Control { socket, .. } = &self.control;
+        let ready = self.control.install(&self.program);
+        if let Err(e) = ready.and_then(|()| adapter_control_socket::serve(socket, Arc::new(run))) {
+            log::error!("cannot take requests from outside: {e}");
+        }
+    }
+}
+
+/// 動いているアプリに、1 つ頼む（CLI から呼ぶ）。アプリが動いていなければ None。`socket` は、環境変数 `SOCKET` の値。
+pub fn ask_app(socket: &Path, id: &str, args: Value) -> Option<Result<Value, Message>> {
+    adapter_control_socket::call(socket, id, args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_installed_command_passes_its_arguments_and_the_place_of_the_socket() {
+        let root = tempfile::tempdir().unwrap();
+        let control = Control::new(&root.path().join("it's here"));
+        control.install(Path::new("/bin/echo")).unwrap();
+        // 引数を並べて出すだけの、アプリのふり
+        let program = root.path().join("a 'b'");
+        std::fs::write(&program, format!("#!/bin/sh\nprintf '%s|' \"${SOCKET}\" \"$@\"")).unwrap();
+        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+        control.install(&program).unwrap();
+        let env = control.env(TerminalId { task: TaskId(3), number: 7 });
+        assert_eq!(env[TAB], "3.7");
+        assert!(env["PATH"].starts_with(&format!("{}:", control.bin.display())));
+        let out = std::process::Command::new(&env[COMMAND]).args(["a b", "c"]).env_remove(SOCKET).output().unwrap();
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}|{CLI}|a b|c|", control.socket.display()));
+    }
+}

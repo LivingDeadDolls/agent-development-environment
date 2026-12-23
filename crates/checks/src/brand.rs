@@ -32,7 +32,14 @@ pub fn generate(brand: &Brand) -> Vec<(&'static str, String)> {
     }
     vec![
         (TAURI, serde_json::to_string_pretty(&conf).expect("JSON にできない") + "\n"),
-        (FTL, format!("# {SOURCE} から `mise run gen` で作る。手で直さない\n-app = {}\n", brand.name)),
+        (
+            FTL,
+            format!(
+                "# {SOURCE} から `mise run gen` で作る。手で直さない\n-app = {}\n-command = {}\n",
+                brand.name,
+                brand.name.to_lowercase().replace(' ', "-")
+            ),
+        ),
     ]
 }
 

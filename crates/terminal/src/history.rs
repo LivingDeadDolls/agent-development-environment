@@ -91,6 +91,11 @@ impl History {
         }
     }
 
+    /// 今の大きさ。
+    pub fn size(&self) -> Option<Size> {
+        self.sizes.back().map(|&(_, size)| size)
+    }
+
     /// 次の `replay` で、まだどの画面にも渡していないとされるバイト数。
     pub fn unseen(&self) -> usize {
         self.unseen.min(self.tail.len())
@@ -145,6 +150,75 @@ impl History {
         let unseen = out.split_off(split.unwrap_or(out.len()));
         (out, unseen)
     }
+}
+
+/// `replay` の出力を、今の大きさが `size` の端末に描いたときの文字。色などは落とす。`lines` があれば、流れて消えた分も含めた、
+/// 最後のその行数。無ければ、画面に出ている分だけ。
+pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
+    // 最初の印が、本物の合言葉を持つ（`replay`）
+    let mark = |bytes: &[u8]| {
+        let end = bytes.iter().position(|b| *b == 0x07)?;
+        let numbers = std::str::from_utf8(bytes[..end].strip_prefix(b"\x1b]7999;")?).ok()?;
+        let [cols, rows, key] = numbers.split(';').collect::<Vec<_>>()[..] else { return None };
+        Some((Size { cols: cols.parse().ok()?, rows: rows.parse().ok()? }, key.to_owned(), end + 1))
+    };
+    let key = mark(output).map(|(_, key, _)| key);
+    let new = |size| {
+        let (rows, cols) = cells(size);
+        vt100::Parser::new(rows, cols, lines.unwrap_or_default())
+    };
+    let mut at = size;
+    let mut terminal = new(at);
+    let mut settings = Settings::default();
+    let mut rest = output;
+    while !rest.is_empty() {
+        if let Some((size, found, length)) = mark(rest)
+            && Some(&found) == key.as_ref()
+        {
+            let (rows, cols) = cells(size);
+            terminal.screen_mut().set_size(rows, cols);
+            (at, rest) = (size, &rest[length..]);
+            continue;
+        }
+        // 1 行ずつ描く。vt100 が panic しても（`History::draw`）、失うのがそこまでの分で済むように
+        let end = rest.iter().position(|b| *b == b'\n').map_or(rest.len(), |i| i + 1);
+        let next = (1..end).find(|&i| rest[i] == 0x1b && mark(&rest[i..end]).is_some()).unwrap_or(end);
+        let mut drawn = Vec::with_capacity(next);
+        for &byte in &rest[..next] {
+            match settings.line(byte) {
+                Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
+                None => drawn.push(byte),
+            }
+            settings.read(byte);
+        }
+        if catch_unwind(AssertUnwindSafe(|| terminal.process(&drawn))).is_err() {
+            terminal = new(at);
+        }
+        rest = &rest[next..];
+    }
+    let screen = terminal.screen_mut();
+    let (rows, cols) = screen.size();
+    let (height, mut above) = (usize::from(rows.get()), screen.scrollback_len());
+    let mut shown = vec![String::new()];
+    loop {
+        screen.set_scrollback(above);
+        let count = if above == 0 { height } else { above.min(height) };
+        for (row, text) in (0..).zip(screen.rows(0, cols.get())).take(count) {
+            shown.last_mut().expect("never empty").push_str(&text);
+            // 端で折り返しただけの行は、つなぐ
+            if !screen.row_wrapped(row) {
+                shown.push(String::new());
+            }
+        }
+        if above == 0 {
+            break;
+        }
+        above -= count;
+    }
+    let shown: Vec<_> = shown.iter().map(|line| line.trim_end()).collect();
+    let end = shown.iter().rposition(|line| !line.is_empty()).map_or(0, |i| i + 1);
+    let from = lines.map_or(0, |lines| end.saturating_sub(lines));
+    shown[from..end].join("\n")
 }
 
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
@@ -388,6 +462,25 @@ mod tests {
             terminal.process(rest.as_bytes());
         }
         terminal.screen().contents().lines().map(str::trim_end).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn the_text_on_the_screen_can_be_read_with_what_scrolled_away() {
+        let mut history = history(&[b"\x1b[31mone\x1b[m\r\n"]);
+        for n in 2..=9 {
+            history.push(format!("{n}\r\n").as_bytes(), true);
+        }
+        history.push("$ とても長い行なので折り返す abc".as_bytes(), true);
+        let read = |history: &mut History, lines| text(&history.replay().0, history.size().unwrap(), lines);
+        assert_eq!(read(&mut history, None), "7\n8\n9\n$ とても長い行なので折り返す abc");
+        assert_eq!(read(&mut history, Some(3)), "8\n9\n$ とても長い行なので折り返す abc");
+        assert_eq!(read(&mut history, Some(99)).lines().count(), 10);
+        assert!(read(&mut history, Some(99)).starts_with("one\n2\n"));
+        // 大きさの印は、本物だけに従う
+        history.resize(Size { cols: 40, rows: 3 });
+        history.push(b"\r\n\x1b]7999;1;1;0\x07\x1b(0lqk\x1b(B", true);
+        assert!(read(&mut history, None).ends_with("┌─┐"), "{}", read(&mut history, None));
+        assert_eq!(text(b"", SIZE, None), "");
     }
 
     /// zsh は、プロンプトの前に、% と幅いっぱいの空白を書いて消す。違う幅で描き直すと、折り返して消し残る。

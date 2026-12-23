@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// 端末の大きさ（文字の数）。
@@ -13,6 +15,8 @@ pub struct Start {
     pub folder: String,
     /// シェルの絶対パス。空なら、利用者のログインシェル
     pub shell: String,
+    /// 足す環境変数
+    pub env: BTreeMap<String, String>,
 }
 
 pub type OnOutput = Box<dyn Fn(&[u8]) + Send>;

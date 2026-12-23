@@ -39,10 +39,13 @@ pub enum HostError<E> {
     Lost(String),
 }
 
+/// 開けたら、シェルの大きさ（前の版のホストなら None）。
+type Opened = Result<Option<Size>, Refusal>;
+
 struct Screen {
     listener: Arc<Mutex<Listener>>,
     /// 開けたかの返事を待っている相手
-    waiting: Option<Sender<Result<(), Refusal>>>,
+    waiting: Option<Sender<Opened>>,
 }
 
 /// 1 つの接続に付いている画面。None は、切れた後。
@@ -91,12 +94,14 @@ pub struct Client {
     /// `detach_all` の回数。開いている間に増えたら、その画面はもう無い
     vanished: AtomicU64,
     last_screen: AtomicU64,
+    /// 画面に出しているターミナルと、その大きさ。`Request::Open` の `keep` を知らない、前の版のホストのため
+    shown: Mutex<HashMap<ScreenId, (TerminalId, Size)>>,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, opening, starting, refused, vanished, last_screen) = Default::default();
-        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen }
+        let (link, connecting, opening, starting, refused, vanished, last_screen, shown) = Default::default();
+        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen, shown }
     }
 
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`start` は、起動するときだけ呼ぶ。
@@ -108,16 +113,45 @@ impl Client {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, HostError<E>> {
+        let (screen, _) = self.attach(terminal, start, size, false, restart, listener)?;
+        lock(&self.shown).insert(screen, (terminal, size));
+        Ok(screen)
+    }
+
+    /// 画面に出さずに付く。大きさを変えない。シェルが無ければ起動する。返すのは、番号と、シェルの大きさ。
+    pub fn join<E>(
+        &self,
+        terminal: TerminalId,
+        start: impl FnOnce() -> Result<Start, E>,
+        listener: Listener,
+    ) -> Result<(ListenerId, Size), HostError<E>> {
+        let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
+        self.attach(terminal, start, shown.unwrap_or(Size { cols: 80, rows: 24 }), true, false, listener)
+    }
+
+    fn attach<E>(
+        &self,
+        terminal: TerminalId,
+        start: impl FnOnce() -> Result<Start, E>,
+        size: Size,
+        keep: bool,
+        restart: bool,
+        listener: Listener,
+    ) -> Result<(ListenerId, Size), HostError<E>> {
         let opening = || self.opening.read().unwrap_or_else(|e| e.into_inner());
         let lost = || HostError::Lost("the host went away".into());
         let listener = Arc::new(Mutex::new(listener));
         let before = self.vanished.load(Ordering::SeqCst);
         // 途中でホストが切れたら None
+        let open = |screen, start: Option<Start>| {
+            let (folder, start) = (start.as_ref().map(|start| start.folder.clone()), start.unwrap_or_default());
+            Request::Open { screen, terminal, folder, shell: start.shell, env: start.env, keep, size, restart }
+        };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
             let link = self.connect(true)?.ok_or_else(lost)?;
             let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
-            let request = Request::Open { screen, terminal, folder: None, shell: String::new(), size, restart };
+            let request = open(screen, None);
             let answer = link.ask(screen, Some(listener.clone()), &request);
             drop(asking);
             // 頼んでから見る。この後に消えたら、`detach_all` がこの画面も外す
@@ -134,9 +168,6 @@ impl Client {
         // つながっていたホストが、ちょうど終わるところのことがある
         let first = ask()?;
         let (link, screen, answer) = if first.is_some() { first } else { ask()? }.ok_or_else(lost)?;
-        let open = |Start { folder, shell }| {
-            link.ask(screen, None, &Request::Open { screen, terminal, folder: Some(folder), shell, size, restart })
-        };
         let result = match answer {
             // ホストはもう席を取っている。この後に閉じられても、続く close で止まる
             Err(Refusal::NoFolder) => {
@@ -144,7 +175,7 @@ impl Client {
                 match start() {
                     Ok(start) => {
                         self.starting.fetch_add(1, Ordering::SeqCst);
-                        let answer = open(start);
+                        let answer = link.ask(screen, None, &open(screen, Some(start)));
                         drop(asking);
                         let answer = answer.recv();
                         self.starting.fetch_sub(1, Ordering::SeqCst);
@@ -159,7 +190,7 @@ impl Client {
             answer => Ok(answer),
         };
         match result {
-            Ok(Ok(())) => Ok(screen),
+            Ok(Ok(now)) => Ok((screen, now.unwrap_or(size))),
             Ok(Err(Refusal::Pty(e))) => {
                 self.detach(screen, 0);
                 Err(HostError::Pty(e))
@@ -171,6 +202,7 @@ impl Client {
 
     /// 画面を外す。シェルは止めない。
     pub fn detach(&self, screen: ListenerId, drawn: usize) {
+        lock(&self.shown).remove(&screen);
         if let Some(link) = self.current() {
             link.forget(screen);
             link.send(&Request::Detach { screen, drawn }, &[]);
@@ -195,6 +227,9 @@ impl Client {
     }
 
     pub fn resize(&self, screen: ListenerId, size: Size) {
+        if let Some((_, shown)) = lock(&self.shown).get_mut(&screen) {
+            *shown = size;
+        }
         self.send(&Request::Resize { screen, size }, &[]);
     }
 
@@ -471,12 +506,7 @@ impl Link {
 
     /// 開くのを頼む。返事は、返した口に届く。切れていたら、口は捨てられる。
     /// `listener` は、最初に頼むときに渡す。2 度目からは、その間に外された画面なら頼まない。
-    fn ask(
-        &self,
-        screen: ScreenId,
-        listener: Option<Arc<Mutex<Listener>>>,
-        request: &Request,
-    ) -> Receiver<Result<(), Refusal>> {
+    fn ask(&self, screen: ScreenId, listener: Option<Arc<Mutex<Listener>>>, request: &Request) -> Receiver<Opened> {
         let (waiting, answer) = channel();
         let mut screens = lock(&self.screens);
         let Some(screens) = &mut *screens else { return answer };
@@ -520,9 +550,9 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
             }
         }
         Reply::Busy { .. } => {}
-        Reply::Opened { screen, result } => {
+        Reply::Opened { screen, result, size } => {
             if let Some(waiting) = screens.get_mut(&screen).and_then(|s| s.waiting.take()) {
-                let _ = waiting.send(result);
+                let _ = waiting.send(result.map(|()| size));
             }
         }
     }

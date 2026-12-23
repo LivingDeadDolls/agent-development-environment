@@ -45,7 +45,7 @@ type Closing = Arc<Mutex<Vec<JoinHandle<()>>>>;
 impl Pty for LoginShell {
     fn spawn(
         &self,
-        Start { folder, shell }: &Start,
+        Start { folder, shell, env }: &Start,
         size: Size,
         on_output: OnOutput,
         on_exit: OnExit,
@@ -70,6 +70,7 @@ impl Pty for LoginShell {
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
+        env.iter().for_each(|(name, value)| command.env(name, value));
         start(command, size, on_output, on_exit, self.closing.clone())
     }
 
@@ -382,10 +383,11 @@ mod tests {
     fn the_chosen_shell_starts_as_a_login_shell() {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
-        let start = Start { shell: "/bin/ksh".into(), ..at(folder.path()) };
+        let env = [("TASK_X".into(), "a b".into())].into();
+        let start = Start { shell: "/bin/ksh".into(), env, ..at(folder.path()) };
         let shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
-        shell.write(b"echo \"[$0][$SHELL]\"\r");
-        seen.wait_for("[-ksh][/bin/ksh]");
+        shell.write(b"echo \"[$0][$SHELL][$TASK_X]\"\r");
+        seen.wait_for("[-ksh][/bin/ksh][a b]");
     }
 
     #[test]

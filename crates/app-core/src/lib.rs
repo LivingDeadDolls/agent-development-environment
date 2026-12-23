@@ -1,5 +1,7 @@
 //! 組み立て役。責務の crate と adapter をつなぐ。ロジックは持たない。
 
+mod commands;
+mod control;
 mod core;
 mod errors;
 mod routes;
@@ -11,6 +13,8 @@ mod routes;
 pub mod phrases;
 
 pub use self::core::{Core, LoadedConfig, Running};
+pub use commands::{COMMANDS, Command};
+pub use control::{SOCKET, TAB, ask_app, command_name};
 
 use std::path::Path;
 
@@ -23,6 +27,9 @@ pub fn init_log(data: &Path) {
 
 /// アプリの実行ファイルをこの引数で起動すると、端末ホスト（シェルを持つ裏のプロセス）になる。続く引数は、置き場所。
 pub const TERMINAL_HOST: &str = "terminal-host";
+
+/// アプリの実行ファイルをこの引数で起動すると、CLI になる。続く引数は、CLI の引数。
+pub const CLI: &str = "cli";
 
 /// 端末ホストとして動く。使われなくなるか、止められたら戻る。
 pub fn run_terminal_host(folder: &Path) {

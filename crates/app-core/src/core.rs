@@ -1,6 +1,7 @@
 use std::{
     fs::File,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
 use adapter_config_fs::TomlFile;
@@ -15,16 +16,17 @@ use layout::{Layout, Layouts, Side};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
-use terminal::{Listener, ListenerId, Size, Start, TerminalId};
+use terminal::{Listener, ListenerId, Output, Size, Start, TerminalId};
 
 use crate::{
     TERMINAL_HOST,
+    control::Control,
     errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
     phrases,
 };
 
 /// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
-const TERMINAL: &str = "terminal";
+pub(crate) const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
 #[derive(Debug, Serialize)]
@@ -58,11 +60,26 @@ pub struct Core {
     saved: Result<Saved, Message>,
     /// データを使う番。取れなければ、端末ホストもほかのアプリのものかもしれないので、触らない。
     /// 一覧を開けなくても、端末ホストは使うので、持ち続ける
-    turn: Result<File, StoreError>,
+    pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     links: Links,
     settings: Settings,
     settings_path: PathBuf,
+    /// このアプリの実行ファイル
+    pub(crate) program: PathBuf,
+    pub(crate) control: Control,
+    /// 外からの頼みで並びを変えたタスクを、画面に知らせるもの
+    pub(crate) changed: OnceLock<Box<dyn Fn(TaskId) + Send + Sync>>,
+}
+
+/// 画面に出さずに付いたターミナル。
+pub(crate) struct Joined {
+    pub listener: ListenerId,
+    pub size: Size,
+    /// 直前までの出力
+    pub output: Vec<u8>,
+    /// シェルは、もう終わっている
+    pub ended: bool,
 }
 
 impl Core {
@@ -72,7 +89,7 @@ impl Core {
         let turn = take_turn(&database);
         let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| Database::open(&database));
         let settings_path = data.join("config.toml");
-        let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
+        let launcher = Launcher { program: program.clone(), argument: TERMINAL_HOST, environment: INHERITED };
         Self {
             saved: repository.map_err(store_error).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),
@@ -83,6 +100,9 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
+            program,
+            control: Control::new(data),
+            changed: OnceLock::new(),
         }
     }
 
@@ -105,7 +125,7 @@ impl Core {
         self.links.open(Path::new("/"), &self.settings_path.to_string_lossy()).map_err(open_error)
     }
 
-    fn tasks(&self) -> Result<&Tasks, Message> {
+    pub(crate) fn tasks(&self) -> Result<&Tasks, Message> {
         self.saved.as_ref().map(|saved| &saved.tasks).map_err(Clone::clone)
     }
 
@@ -159,7 +179,7 @@ impl Core {
         self.layouts()?.get(task).map_err(store_error)
     }
 
-    fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
+    pub(crate) fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
         self.layouts()?.change(task, act).map_err(store_error)
     }
 
@@ -286,16 +306,36 @@ impl Core {
         if self.turn.is_err() {
             self.tasks()?;
         }
-        let start = || {
-            let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
-            let shell = self.load_config().config.terminal.shell;
-            // 渡すと、portable-pty は黙ってログインシェルを起動する
-            if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
-                return Err(phrases::error_shell_missing(Arg::Text(shell)));
+        self.terminals.open(terminal, || self.start(terminal), size, restart, listener).map_err(host_error)
+    }
+
+    fn start(&self, terminal: TerminalId) -> Result<Start, Message> {
+        let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
+        let shell = self.load_config().config.terminal.shell;
+        // 渡すと、portable-pty は黙ってログインシェルを起動する
+        if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
+            return Err(phrases::error_shell_missing(Arg::Text(shell)));
+        }
+        Ok(Start { folder, shell, env: self.control.env(terminal) })
+    }
+
+    /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
+    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let heard = Arc::new(Mutex::new((vec![], false)));
+        let hear = heard.clone();
+        let listener = move |output: Output| {
+            let (all, ended) = &mut *hear.lock().unwrap_or_else(PoisonError::into_inner);
+            match output {
+                Output::Redraw { seen, unseen } => *all = [seen, unseen].concat(),
+                Output::Data(_) => {}
+                Output::Exit | Output::Lost => *ended = true,
             }
-            Ok(Start { folder, shell })
         };
-        self.terminals.open(terminal, start, size, restart, listener).map_err(host_error)
+        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
+        let (listener, size) = joined.map_err(host_error)?;
+        // 直前までの出力は、開けたという返事より先に届いている
+        let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
+        Ok(Joined { listener, size, output, ended })
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {

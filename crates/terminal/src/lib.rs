@@ -4,6 +4,7 @@ mod history;
 mod pty;
 mod session;
 
+pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use session::{Listener, ListenerId, Output};
 
@@ -152,6 +153,12 @@ impl Terminals {
     /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数（分からなければ usize::MAX）。
     pub fn detach(&self, terminal: TerminalId, id: ListenerId, drawn: usize) {
         self.with(terminal, |s| s.detach(id, drawn));
+    }
+
+    /// 端末の大きさ。まだ何も起動していなければ None。
+    pub fn size(&self, terminal: TerminalId) -> Option<Size> {
+        let slot = lock(&self.slots).get(&terminal).cloned();
+        slot.and_then(|slot| slot.session().size())
     }
 
     /// シェルが動いているか、起動の途中のもの。

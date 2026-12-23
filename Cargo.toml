@@ -20,9 +20,12 @@ adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-project-image = { path = "crates/adapter-project-image" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
+adapter-control-socket = { path = "crates/adapter-control-socket" }
 adapter-config-fs = { path = "crates/adapter-config-fs" }
 adapter-log-file = { path = "crates/adapter-log-file" }
+unix-socket = { path = "crates/unix-socket" }
 app-core = { path = "crates/app-core" }
+cli = { path = "apps/cli" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1.2"

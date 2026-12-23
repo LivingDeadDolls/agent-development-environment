@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 terminal.workspace = true
+unix-socket.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
