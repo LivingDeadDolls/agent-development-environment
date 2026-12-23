@@ -7,8 +7,6 @@ pub use model::{
 };
 pub use toml::Value;
 
-use std::sync::Mutex;
-
 use kernel::StoreError;
 use toml_edit::{DocumentMut, Item, Table, TableLike, TomlError};
 
@@ -21,13 +19,11 @@ pub trait ConfigFile: Send + Sync {
 
 pub struct Settings {
     file: Box<dyn ConfigFile>,
-    /// 読んでから書くまでの間に、ほかの変更が割り込まないように
-    turn: Mutex<()>,
 }
 
 impl Settings {
     pub fn new(file: Box<dyn ConfigFile>) -> Self {
-        Self { file, turn: Mutex::default() }
+        Self { file }
     }
 
     pub fn get(&self) -> Result<Config, StoreError> {
@@ -35,8 +31,8 @@ impl Settings {
     }
 
     /// 保存して、使える値に直したものを返す。今のファイルを読めないときは、書かない（手で書いたものを消さない）。
+    /// 読んでから書くまでの間に、ほかの変更が割り込まないようにするのは、呼ぶ側。
     pub fn save(&self, config: Config) -> Result<Config, StoreError> {
-        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
         let config = config.checked();
         let before = self.file.read()?;
         let after = rewrite(&before, &config).map_err(failed)?;
@@ -114,7 +110,7 @@ fn merge(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use super::*;
 

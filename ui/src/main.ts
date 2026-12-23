@@ -10,7 +10,6 @@ const layers = await host.messageLayers();
 document.documentElement.lang = layers[0].locale;
 // 読み終える前に描くと、「プロジェクトはまだありません」が一瞬出る。失敗したら、理由を画面に出す
 await Promise.all([workspace.load(), settings.load()]);
-workspace.error ??= settings.error;
 // 待たない。遅れても、メニューが後から出るだけ
 void plugins.load();
 

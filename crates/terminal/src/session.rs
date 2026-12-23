@@ -14,6 +14,10 @@ const CAUGHT_UP: usize = 512 * 1024;
 // 描き直した直後に、また遅れたとみなさないように
 const _: () = assert!(CAUGHT_UP + TAIL < AHEAD);
 
+/// 端末の種類の問い合わせ（DA1）と、xterm.js と同じ答え。
+const IDENTIFY: [&[u8]; 2] = [b"\x1b[c", b"\x1b[0c"];
+const IDENTITY: &[u8] = b"\x1b[?1;2c";
+
 /// 画面に届くもの。
 #[derive(Debug, PartialEq, Eq)]
 pub enum Output<'a> {
@@ -88,11 +92,11 @@ impl Session {
 
     pub fn front(&mut self, seen: bool) -> Front {
         let Some(process) = &self.process else { return Front::default() };
-        let busy = process.busy();
+        let (busy, stopped) = (process.busy(), process.stopped());
         // 何も言わずに終わったプログラムの「作業中」を残さない
         self.status.status.take_if(|status| if status.is_result() { seen } else { !busy });
         let message = self.status.message.clone().filter(|_| self.status.status.is_some());
-        Front { busy, command: process.command(), status: self.status.status, message }
+        Front { busy: busy || stopped, command: process.command(), status: self.status.status, message }
     }
 
     /// 起動したシェルを持つ。もう終わっていれば、すぐ手放す。
@@ -193,6 +197,16 @@ impl Session {
             seen |= screen.send(data);
         }
         self.history.push(data, seen);
+        // 画面が無い間は、代わりに答える。答えが無いと 10 秒待つシェル（fish）がある。ほかの問い合わせの後に送り、これが返れば
+        // 終わりとみなすものなので、それより前の分にも、もう答えない
+        // shortcut: 2 回に分かれて届いたら気づかない。そのときは、次に開いた画面が答える
+        if self.screens.is_empty()
+            && let Some(process) = &self.process
+            && IDENTIFY.iter().any(|ask| data.windows(ask.len()).any(|part| part == *ask))
+        {
+            process.write(IDENTITY);
+            self.history.seen();
+        }
     }
 
     /// 画面が、付いてから `drawn` バイトまで描き終えた。
@@ -289,9 +303,11 @@ mod tests {
 
     #[test]
     fn a_question_of_a_command_that_already_ended_is_not_answered() {
-        struct Named(Arc<Mutex<Option<String>>>);
+        struct Named(Arc<Mutex<Option<String>>>, Arc<Mutex<Vec<u8>>>);
         impl PtyProcess for Named {
-            fn write(&self, _: &[u8]) {}
+            fn write(&self, data: &[u8]) {
+                self.1.lock().unwrap().extend(data);
+            }
             fn resize(&self, _: Size) {}
             fn busy(&self) -> bool {
                 self.command().is_some()
@@ -300,22 +316,26 @@ mod tests {
                 self.0.lock().unwrap().clone()
             }
         }
-        let front = Arc::new(Mutex::new(None));
+        let (front, typed) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(vec![])));
         let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
         let mut session = Session::default();
-        session.started(Box::new(Named(front.clone())));
+        session.started(Box::new(Named(front.clone(), typed.clone())));
         // まだ動いていれば、答える
         set(Some("ask"));
         session.output(b"\x1b[6n");
         assert_eq!(glance(&mut session, 1, 0), (String::new(), "\x1b[6n".into()));
         // 終わった後の、シェルの問い合わせには答える
         set(None);
-        session.output(b"$ \x1b[c");
-        assert_eq!(glance(&mut session, 2, 0), ("\x1b[6n".into(), "$ \x1b[c".into()));
+        session.output(b"$ \x1b[6n");
+        assert_eq!(glance(&mut session, 2, 0), ("\x1b[6n".into(), "$ \x1b[6n".into()));
         set(Some("ask"));
         session.output(b"\x1b[5n");
         set(None);
         assert_eq!(glance(&mut session, 3, 0).1, "");
+        // 画面が無くても答える。画面は、もう答えない
+        session.output(b"\x1b]11;?\x07\x1b[0c");
+        assert_eq!(*typed.lock().unwrap(), IDENTITY);
+        assert_eq!(glance(&mut session, 4, 0).1, "");
     }
 
     #[test]

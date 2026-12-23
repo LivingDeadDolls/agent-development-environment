@@ -63,6 +63,8 @@
     document.documentElement.classList.toggle('animated', animation);
     document.documentElement.classList.toggle('symbols', status_marks === 'symbol');
   });
+  /** 設定ファイルの間違いは、直すと消える */
+  const error = $derived(workspace.error ?? settings.error);
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
 </script>
@@ -95,10 +97,10 @@
 <Notices />
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
-{#if workspace.error && !inUse}
+{#if error && !inUse}
   <div class="error" role="alert">
-    <span>{format(workspace.error.key, workspace.error.args)}</span>
-    <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = null)} />
+    <span>{format(error.key, error.args)}</span>
+    <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = settings.error = null)} />
   </div>
 {/if}
 
@@ -128,6 +130,13 @@
     background: var(--panel);
     color: var(--muted);
     font-size: var(--text-m);
+  }
+
+  /* プログラムの出力が、そのまま入ることがある */
+  .error span {
+    overflow-y: auto;
+    max-height: 40vh;
+    white-space: pre-wrap;
   }
 
   .error {

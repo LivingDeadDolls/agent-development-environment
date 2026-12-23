@@ -36,7 +36,7 @@ pub struct TerminalId {
 /// シェルの中で、前面にあるもの。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Front {
-    /// コマンドが動いている（プロンプトで待っていない）
+    /// コマンドが動いているか、途中で止めてある（Ctrl-Z）
     pub busy: bool,
     /// そのコマンドの名前。動いていないか、分からなければ None
     #[serde(default)]

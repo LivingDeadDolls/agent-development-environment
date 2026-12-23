@@ -38,6 +38,13 @@ pub fn run(words: &[String]) -> i32 {
         eprintln!("{usage}");
         return MISUSED;
     };
+    let request = match request {
+        Ok(request) => request,
+        Err(e) => {
+            eprintln!("{}", say(e));
+            return MISUSED;
+        }
+    };
     match ask_app(socket, &request.id, Value::Object(request.args)) {
         Some(Ok(value)) => {
             show(&request.id, &value, request.json);
@@ -107,7 +114,7 @@ mod tests {
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
             let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
-            let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id);
+            let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
             let done = core.run(&request.id, Value::Object(request.args));
             let refused = done.as_ref().err().map(|e| e.key.as_str());
             assert_ne!(refused, Some("error-command-arguments"), "{}", command.id);

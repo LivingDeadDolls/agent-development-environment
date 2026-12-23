@@ -1,5 +1,5 @@
 //! 責務の crate のエラーを、文言の表の文にする対応表。
-//! OS などが返した英語の説明は、画面に出さずログに残す。
+//! OS などが返した英語の説明は、画面に出さずログに残す（利用者が書いたファイルの間違いを除く）。
 
 use std::path::Path;
 
@@ -32,7 +32,9 @@ pub fn store_error(e: StoreError) -> Message {
 
 pub fn settings_error(e: StoreError, path: &Path) -> Message {
     log::error!("settings failed: {e:?}");
-    phrases::error_settings(Arg::Text(path.display().to_string()))
+    let detail = if let StoreError::Failed(detail) = e { detail } else { String::new() };
+    // 直すのは利用者なので、どの行の何が違うかも見せる
+    phrases::error_settings(Arg::Text(path.display().to_string()), Arg::Text(detail.trim_end().into()))
 }
 
 pub fn host_error(e: HostError<Message>) -> Message {

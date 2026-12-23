@@ -50,7 +50,7 @@ mise run verify stop
 1. `start` のたびに .app を作り直す（`target/verify/build`。使っている最中かもしれない `mise run build` の .app には触らない）。前のビルドのまま確かめない（`mise run check` は .app を作らない）。
 2. 画面の操作は、画面操作の道具で、名前で指したボタンを**裏のまま**押す。
    ターミナルに打つ・画面の文字を読むのは、CLI のほうが確か（`target/verify/home/Library/Application Support/*/bin/` のコマンド。`help` で使い方）。
-   プラグインを試すときも、本物のエージェントは起動しない。`target/verify/home/.zshrc` で、引数を出すだけの偽物に PATH を通す。
+   プラグインを試すときも、本物のエージェントは起動しない。引数を出すだけの偽物を作り、その絶対パスを `config set plugins.claude.command` に入れる（`.zshrc` で PATH を通すだけでは、設定の選択肢を調べるときに本物が動く）。
    環境変数 `TASK_SOCKET` があると、そちらのアプリに頼んでしまうので、先に消す。
 3. 端末に出力を流すときは `tty` を使う。キーを送ると、使っている人の手元の入力を奪う。
    キーそのものを確かめるとき（日本語の変換、ショートカット）だけ、短く前に出す。

@@ -214,14 +214,16 @@ fn members(group: i32) -> Vec<(i32, i32)> {
         }
         pids = vec![0; pids.len() * 2];
     }
-    let with_parent = |pid: i32| {
-        // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
-        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-        let size = size_of_val(&info) as i32;
-        let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
-        (read == size).then_some((pid, info.pbi_ppid as i32))
-    };
+    let with_parent = |pid: i32| Some((pid, info(pid)?.pbi_ppid as i32));
     pids.into_iter().filter(|&pid| pid > 0).filter_map(with_parent).collect()
+}
+
+fn info(pid: i32) -> Option<libc::proc_bsdinfo> {
+    // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = size_of_val(&info) as i32;
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (read == size).then_some(info)
 }
 
 /// プロセスグループの中の、シェルが直に動かしたもの（パイプでつないだものは全部）。
@@ -305,6 +307,15 @@ impl PtyProcess for Shell {
 
     fn busy(&self) -> bool {
         self.front().is_some()
+    }
+
+    // shortcut: 裏で動いているもの（&）は数えない。プロンプトの部品が残す子と見分けられず、閉じるたびに確かめることになる
+    fn stopped(&self) -> bool {
+        let Some(shell) = self.pid.filter(|_| !self.ended.load(Ordering::SeqCst)) else { return false };
+        let mut pids = [0i32; 256];
+        // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
+        unsafe { libc::proc_listchildpids(shell as i32, pids.as_mut_ptr().cast(), size_of_val(&pids) as i32) };
+        pids.iter().take_while(|&&pid| pid > 0).any(|&pid| info(pid).is_some_and(|i| i.pbi_status == libc::SSTOP))
     }
 
     fn command(&self) -> Option<String> {
@@ -447,6 +458,15 @@ mod tests {
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
         until(false);
+        // Ctrl-Z で止めると、前面ではなくなる
+        shell.write(b"sleep 30\r");
+        until(true);
+        assert!(!shell.stopped());
+        shell.write(b"\x1a");
+        until(false);
+        assert!(shell.stopped());
+        shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
+        seen.wait_for("gone-42");
         assert_eq!(shell.command(), None);
         shell.write(b"cat\r");
         until(true);

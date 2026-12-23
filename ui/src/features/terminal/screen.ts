@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
@@ -69,19 +70,28 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     rightClickSelectsWord: false,
     theme: theme(),
     minimumContrastRatio: contrast(),
-    // 検索の印（decoration）に要る
+    // 検索の印（decoration）と、文字の幅の表に要る
     allowProposedApi: true,
+    // 幅が決まっていない文字（①など）を、1 ますに収める。隣の文字に重なって読めない
+    rescaleOverlappingGlyphs: true,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  // 絵文字を 2 ますで数える。既定の古い表では 1 ますで、シェルや macOS の数え方とずれる
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = '11';
   term.open(host);
   installLinks(term, links);
   const stopComposition = installComposition(term);
   const search = new SearchAddon();
   term.loadAddon(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
-  /** 設定によって、違うものを送るキー */
-  const replaced = ({ key, code, shiftKey }: KeyboardEvent): string | null => {
+  /** xterm.js とは違うものを送るキー */
+  const replaced = ({ key, code, shiftKey, ctrlKey, altKey }: KeyboardEvent): string | null => {
+    // 単語の移動。macOS の端末の決まりで、シェルはこれだけを受け付ける
+    if (altKey) return ctrlKey || shiftKey ? null : ({ ArrowLeft: '\x1bb', ArrowRight: '\x1bf' }[key] ?? null);
+    // xterm.js はキーの場所で決めるので、日本語配列では届かない
+    if (ctrlKey) return { '@': '\x00', '^': '\x1e', _: '\x1f' }[key] ?? null;
     // 改行（LF）。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
     if (key === 'Enter' && shiftKey && config.shift_enter_newline) return '\n';
     // 日本語配列の ¥ のキー。英語配列の Option+Y の ¥ は変えない
@@ -97,7 +107,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
     if (event.type === 'keypress' && event.key === 'Escape') return false;
     // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
-    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.keyCode === 229) return true;
+    if (event.metaKey || event.isComposing || event.keyCode === 229) return true;
     const sent = replaced(event);
     if (sent === null) return true;
     // 止めないと、入力欄に改行などが入り、変換の位置がずれる
@@ -199,7 +209,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   };
   const copySelected = ({ button, altKey, shiftKey }: MouseEvent) => {
     if (button !== 0) return;
-    if (!shiftKey) rectangle = altKey;
+    // 中のプログラムがマウスを使っている間は、Option を押しながらのドラッグで選ぶ（四角ではない）。ほかに選ぶ方法が無い
+    const taken = term.modes.mouseTrackingMode !== 'none';
+    term.options.macOptionClickForcesSelection = taken;
+    if (!shiftKey) rectangle = altKey && !taken;
     if (!config.copy_on_select) return;
     // 選び終わるのは、xterm.js が離したことを受け取った後
     addEventListener('mouseup', () => setTimeout(() => term.hasSelection() && clipboard.copy(selected())), { once: true });

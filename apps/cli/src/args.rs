@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use app_core::COMMANDS;
+use app_core::{COMMANDS, phrases};
+use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
@@ -30,8 +31,8 @@ pub struct Request {
     pub json: bool,
 }
 
-/// 書き方が違えば None。
-pub fn parse(words: &[String], here: Here) -> Option<Request> {
+/// 書き方が違えば None。今いる所が分からなければ、その理由。
+pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     let Here { folder: here, tab, task } = here;
     let task = task.and_then(|task| task.parse::<i64>().ok());
     let [first, second, rest @ ..] = words else { return None };
@@ -41,7 +42,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Request> {
             [args] => serde_json::from_str(args).ok()?,
             _ => return None,
         };
-        return Some(Request { id: second.clone(), args, json: true });
+        return Some(Ok(Request { id: second.clone(), args, json: true }));
     }
     let id = format!("{first}.{second}");
     if !COMMANDS.iter().any(|c| c.id.split('.').next() == Some(first)) {
@@ -49,7 +50,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Request> {
         let mut args = Map::from_iter([("args".into(), json!(rest)), ("folder".into(), json!(here))]);
         args.extend(tab.map(|tab| ("tab".into(), json!(tab))));
         args.extend(task.map(|task| ("task".into(), json!(task))));
-        return Some(Request { id, args, json: false });
+        return Some(Ok(Request { id, args, json: false }));
     }
     let words = COMMANDS.iter().find(|c| c.id == id)?.words;
     let (mut args, mut json) = (Map::new(), false);
@@ -79,12 +80,14 @@ pub fn parse(words: &[String], here: Here) -> Option<Request> {
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
     }
     if THIS_TAB.contains(&id.as_str()) && !args.contains_key("tab") {
-        args.insert("tab".into(), json!(tab?));
+        let Some(tab) = tab else { return Some(Err(phrases::cli_no_tab())) };
+        args.insert("tab".into(), json!(tab));
     }
     if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") {
-        args.insert("task".into(), json!(task?));
+        let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
+        args.insert("task".into(), json!(task));
     }
-    words.iter().all(|name| args.contains_key(*name)).then_some(Request { id, args, json })
+    words.iter().all(|name| args.contains_key(*name)).then_some(Ok(Request { id, args, json }))
 }
 
 #[cfg(test)]
@@ -94,6 +97,7 @@ mod tests {
     fn parse(line: &str) -> Option<(String, Value)> {
         let words: Vec<_> = line.split(' ').map(|w| w.replace('_', " ")).collect();
         super::parse(&words, Here { folder: Path::new("/w/web"), tab: Some("3.7"), task: Some("3") })
+            .and_then(Result::ok)
             .map(|r| (r.id, Value::Object(r.args)))
     }
 
@@ -134,8 +138,10 @@ mod tests {
             assert_eq!(parse(wrong), None, "{wrong}");
         }
         let outside = Here { folder: Path::new("/w"), tab: None, task: None };
-        assert_eq!(super::parse(&["tab".into(), "read".into()], outside), None, "アプリの外のターミナル");
-        let plugin = super::parse(&["x".into(), "go".into()], outside).unwrap();
+        // アプリの外のターミナルでは、足りないものを知らせる
+        assert_eq!(super::parse(&["tab".into(), "read".into()], outside), Some(Err(phrases::cli_no_tab())));
+        assert_eq!(super::parse(&["tab".into(), "open".into()], outside), Some(Err(phrases::cli_no_task())));
+        let plugin = super::parse(&["x".into(), "go".into()], outside).unwrap().unwrap();
         assert_eq!(Value::Object(plugin.args), json!({ "args": [], "folder": "/w" }));
     }
 }

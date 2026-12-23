@@ -32,6 +32,7 @@ project = true                    # プロジェクトごとに変えられる
 ```sh
 #!/bin/sh
 # plugins/hello/say.sh
+set -eu
 # 打つ文字はシェルに読まれるので、値は囲み、制御文字は除く
 quote() { printf "'%s'" "$(printf %s "$1" | tr -d '\000-\037\177' | sed "s/['\\\\]/'\\\\&'/g")"; }
 tab=$("$TASK_CLI" tab open)
@@ -45,7 +46,7 @@ tab=$("$TASK_CLI" tab open)
 |---|---|
 | 引数 | `hello say a b` の `a b` が、そのまま渡る |
 | `TASK_CLI` | アプリを操作するコマンド。できることは `"$TASK_CLI" help` |
-| `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスクになる |
+| `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスクになる。アプリの外から呼ぶときは `TASK_ID=3 … hello say` のように渡す |
 | `TASK_PLUGIN_DATA` | プラグインが、覚えておきたいものを置くフォルダ |
 | `PLUGIN_<項目>` | 設定の値（項目の名前は大文字）。プロジェクトごとの値があれば、そちら |
 | 今いるフォルダ | CLI なら呼んだフォルダ、画面ならタスクのフォルダ |

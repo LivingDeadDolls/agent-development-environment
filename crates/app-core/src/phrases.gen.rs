@@ -861,6 +861,14 @@ pub fn cli_usage(arg_name: Arg) -> Message {
     Message { key: "cli-usage".into(), args: [("name".into(), arg_name)].into() }
 }
 
+pub fn cli_no_task() -> Message {
+    Message { key: "cli-no-task".into(), args: [].into() }
+}
+
+pub fn cli_no_tab() -> Message {
+    Message { key: "cli-no-tab".into(), args: [].into() }
+}
+
 pub fn cli_plugins() -> Message {
     Message { key: "cli-plugins".into(), args: [].into() }
 }
@@ -949,8 +957,8 @@ pub fn error_store_newer() -> Message {
     Message { key: "error-store-newer".into(), args: [].into() }
 }
 
-pub fn error_settings(arg_path: Arg) -> Message {
-    Message { key: "error-settings".into(), args: [("path".into(), arg_path)].into() }
+pub fn error_settings(arg_detail: Arg, arg_path: Arg) -> Message {
+    Message { key: "error-settings".into(), args: [("detail".into(), arg_detail), ("path".into(), arg_path)].into() }
 }
 
 pub fn error_store_failed() -> Message {

@@ -281,6 +281,8 @@ cli-usage =
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。
 
+cli-no-task = どのタスクか分かりません。--task で番号を指定してください
+cli-no-tab = どのタブか分かりません。番号を指定してください
 cli-plugins = プラグインのコマンド:
 
 error-plugin-unknown = プラグインが見つかりません: { $plugin }
@@ -304,7 +306,9 @@ error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
-error-settings = 設定ファイルを読み書きできませんでした。書き方の間違いがないか確認してください: { $path }
+error-settings =
+    設定ファイルを読み書きできませんでした。書き方の間違いがないか確認してください: { $path }
+    { $detail }
 error-store-failed = データを読み書きできませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
