@@ -45,7 +45,7 @@ test('直に書かれた見た目の値と、部品を使わない要素を見�
   const style = (rules) => `<p>x</p>\n<style>\n  p {\n    ${rules.join(';\n    ')};\n  }\n</style>`;
   assert.deepEqual(styleProblems('ui/src/features/a/A.svelte', style(ok.split('; '))), []);
   assert.deepEqual(places(styleProblems('a.svelte', style(bad))), bad.map((_, i) => `a.svelte:${i + 4}:`));
-  assert.equal(styleProblems('ui/src/features/a/A.svelte', '<dialog><input /><svg></svg></dialog>').length, 3);
+  assert.equal(styleProblems('ui/src/features/a/A.svelte', '<dialog><input /><select></select><svg></svg></dialog>').length, 4);
   assert.deepEqual(styleProblems('ui/src/components/A.svelte', '<dialog><input /><svg></svg></dialog>'), []);
   assert.deepEqual(places(styleProblems('a.svelte', '<Dialog title={x} />\n<p title={x}>1</p>')), ['a.svelte:2:']);
 });

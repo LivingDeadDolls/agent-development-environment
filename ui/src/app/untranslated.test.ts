@@ -59,9 +59,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const board = { projects: [{ id: 1, name: '1', path: '/1' }], tasks: [{ id: 2, project: 1, title: '2' }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-none⟧/s);
-  assert.match(await draw({ board }), /⟦task-new-nowhere⟧/);
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-rename⟧.*⟦error-task-unknown⟧/s);
-  assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-create⟧/);
+  assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-project⟧.*⟦task-create⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);

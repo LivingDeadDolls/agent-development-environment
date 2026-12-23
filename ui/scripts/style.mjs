@@ -8,7 +8,7 @@ const RULES = [
   { property: /radius$/, value: /[1-9]\d*(px|r?em)\b/, name: '角丸' },
 ];
 /** 部品の中だけで使う要素 */
-const PARTS = { dialog: 'Dialog', input: 'TextField', svg: 'Icon' };
+const PARTS = { dialog: 'Dialog', input: 'TextField', select: 'SelectField', svg: 'Icon' };
 
 /** 部品の CSS に直に書かれた値と、部品を使わずに書かれた要素。 */
 export function styleProblems(path, source) {

@@ -62,7 +62,7 @@ if (scene === 'close-tab') {
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {
   await wait(100);
-  document.querySelector('nav button[aria-label="web-app の新しいタスク"]').click();
+  document.querySelector('nav button[aria-label*="新しいタスク"]').click();
   await wait(100);
   const input = document.querySelector('dialog input');
   input.value = 'x';

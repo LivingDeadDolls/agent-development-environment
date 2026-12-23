@@ -33,12 +33,12 @@ pub fn project_add_hint() -> Message {
     Message { key: "project-add-hint".into(), args: [].into() }
 }
 
-pub fn task_new(arg_project: Arg) -> Message {
-    Message { key: "task-new".into(), args: [("project".into(), arg_project)].into() }
+pub fn task_new() -> Message {
+    Message { key: "task-new".into(), args: [].into() }
 }
 
-pub fn task_new_nowhere() -> Message {
-    Message { key: "task-new-nowhere".into(), args: [].into() }
+pub fn task_project() -> Message {
+    Message { key: "task-project".into(), args: [].into() }
 }
 
 pub fn task_title() -> Message {
