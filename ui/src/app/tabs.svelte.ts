@@ -11,7 +11,7 @@ export class Tabs {
   layout = $state.raw<Layout | null>(null);
   /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
-  /** ドラッグしているグループを、落とす所 */
+  /** ドラッグしているものを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
   /** 閉じてよいかを確かめているペインと、閉じる操作 */
   closing = $state.raw<{ panes: Pane[]; run: () => Promise<void> } | null>(null);
@@ -34,6 +34,8 @@ export class Tabs {
   split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
   merge = (group: number, pane: number, side: Side) => this.#change((port, task) => port.mergeGroup(task, group, pane, side));
   place = (pane: number, side: Side) => this.#change((port, task) => port.placePane(task, pane, side));
+  placeBeside = (pane: number, to: number, side: Side) => this.#change((port, task) => port.placePaneBeside(task, pane, to, side));
+  movePane = (pane: number, index: number) => this.#change((port, task) => port.movePane(task, pane, index));
   detach = (pane: number) => this.#change((port, task) => port.detachPane(task, pane));
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));

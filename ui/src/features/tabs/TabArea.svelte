@@ -16,12 +16,14 @@
   const arranged = $derived(front ? arrange(front.root) : { panes: [], borders: [] });
 
   const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
-  /** グループを落とす所の印 */
+  /** ドラッグしているものを落とす所の印 */
   const drop = $derived.by(() => {
     const { dropAt, zoomed } = tabs;
     const target = arranged.panes.find(({ pane }) => pane.id === dropAt?.pane);
     return dropAt && target && half(zoomed ? WHOLE : target.at, dropAt.side);
   });
+  /** 番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
+  const drawn = $derived(arranged.panes.toSorted((a, b) => a.pane.id - b.pane.id));
   const percent = (part: number) => `${part * 100}%`;
 
   let area = $state<HTMLDivElement>();
@@ -48,7 +50,7 @@
 <TabStrip {kinds} {tabs} />
 <div class="area" bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
-  {#each arranged.panes as { pane, at } (pane.id)}
+  {#each drawn as { pane, at } (pane.id)}
     <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={front?.focused === pane.id && !tabs.closing && !covered} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}

@@ -10,13 +10,31 @@ interface Outside {
   leave(): void;
 }
 
+/** ドラッグしているものと、放したときの場所（自分を除いた並びでの番号。並びの外なら null） */
+export type Dragging = { id: number; index: number | null } | null;
+
+/** 入る場所の印。ids は、並びの全部。 */
+export function marks(dragging: Dragging, ids: number[], id: number) {
+  const others = ids.filter((other) => other !== dragging?.id);
+  return {
+    dragged: dragging?.id === id,
+    before: !!dragging && dragging.index !== null && others[dragging.index] === id,
+    after: !!dragging && dragging.index !== null && dragging.index >= others.length && others.at(-1) === id,
+  };
+}
+
+/** `at` で放したときに入る番号。others は、自分を除いた並び。 */
+export function slotAt(axis: 'x' | 'y', others: Element[], at: number): number {
+  const middles = others.map((el) => el.getBoundingClientRect()).map((r) => (axis === 'x' ? r.left + r.width / 2 : r.top + r.height / 2));
+  return middles.filter((middle) => middle < at).length;
+}
+
 /**
  * 並んだもののドラッグでの並べ替え。つかむ要素の onpointerdown に press、onclickcapture に swallow を付ける。
  * 入る場所の印は、項目の要素に `class={classes(id)}` で付ける。
  */
 export class Reorder {
-  /** ドラッグしているものと、放したときの場所（自分を除いた並びでの番号。並びの外なら null） */
-  dragging = $state.raw<{ id: number; index: number | null } | null>(null);
+  dragging = $state.raw<Dragging>(null);
   readonly #axis: 'x' | 'y';
   readonly #ids: () => number[];
   readonly #elements: () => Iterable<Element>;
@@ -42,13 +60,7 @@ export class Reorder {
   }
 
   classes(id: number) {
-    const { dragging } = this;
-    const others = this.#ids().filter((other) => other !== dragging?.id);
-    return {
-      dragged: dragging?.id === id,
-      before: !!dragging && dragging.index !== null && others[dragging.index] === id,
-      after: !!dragging && dragging.index !== null && dragging.index >= others.length && others.at(-1) === id,
-    };
+    return marks(this.dragging, this.#ids(), id);
   }
 
   press(event: PointerEvent, id: number) {
@@ -84,9 +96,8 @@ export class Reorder {
     }
     const at = this.#axis === 'x' ? event.clientX : event.clientY;
     const ids = this.#ids();
-    const others = [...this.#elements()].filter((_, i) => ids[i] !== id).map((el) => el.getBoundingClientRect());
-    const middles = others.map((r) => (this.#axis === 'x' ? r.left + r.width / 2 : r.top + r.height / 2));
-    this.dragging = { id, index: middles.filter((middle) => middle < at).length };
+    const others = [...this.#elements()].filter((_, i) => ids[i] !== id);
+    this.dragging = { id, index: slotAt(this.#axis, others, at) };
   };
 
   release = () => {

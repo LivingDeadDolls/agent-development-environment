@@ -113,14 +113,39 @@ impl Layout {
 
     /// ペインを、グループの中の `side` の端へ動かす。同じ向きに並んでいるものとは、同じ大きさにする。
     pub fn place(&mut self, pane: u32, side: Side) {
+        self.rearrange(pane, |rest, id, moved| rest.beside(side, id, moved));
+    }
+
+    /// ペインを、同じグループの `to` の `side` の側へ動かす。
+    pub fn place_beside(&mut self, pane: u32, to: u32, side: Side) {
+        if pane != to && self.group_of(pane).is_some_and(|group| group.has(to)) {
+            self.rearrange(pane, |mut rest, id, moved| {
+                rest.put_beside(to, side, id, moved);
+                rest
+            });
+        }
+    }
+
+    /// 分割の形はそのままで、グループの中の `index` 番目に動かす。間のペインは、1 つずつずれる。
+    pub fn move_pane(&mut self, pane: u32, index: usize) {
+        let Some(group) = self.group_of(pane) else { return };
+        let mut order: Vec<_> = group.panes().into_iter().cloned().collect();
+        let at = order.iter().position(|p| p.id == pane).unwrap_or_default();
+        let moved = order.remove(at);
+        order.insert(index.min(order.len()), moved);
+        group.root.fill(&mut order.into_iter());
+        self.focus(pane);
+    }
+
+    /// グループの中から取り出し、残りと合わせて組み直す。分割していなければ、何もしない。
+    fn rearrange(&mut self, pane: u32, build: impl FnOnce(Node, u32, Node) -> Node) {
         let Some(at) = self.groups.iter().position(|g| g.panes().len() > 1 && g.has(pane)) else { return };
-        let id = self.number();
-        let Group { id: group, root, .. } = self.groups.remove(at);
+        let split = self.number();
+        let Group { id, root, .. } = self.groups.remove(at);
         let mut taken = None;
         if let (Some(rest), Some(moved)) = (root.without(pane, &mut taken), taken) {
-            let root = rest.beside(side, id, Node::Pane(moved));
-            self.groups.insert(at, Group { id: group, root, focused: pane });
-            self.active = Some(group);
+            self.groups.insert(at, Group { id, root: build(rest, split, Node::Pane(moved)), focused: pane });
+            self.active = Some(id);
         }
     }
 
@@ -270,6 +295,18 @@ impl Node {
         match self {
             Self::Pane(pane) => panes.push(pane),
             Self::Split(split) => split.children.iter().for_each(|child| child.collect(panes)),
+        }
+    }
+
+    /// 画面の順に、中身を入れ替える。
+    fn fill(&mut self, panes: &mut impl Iterator<Item = Pane>) {
+        match self {
+            Self::Pane(pane) => {
+                if let Some(next) = panes.next() {
+                    *pane = next;
+                }
+            }
+            Self::Split(split) => split.children.iter_mut().for_each(|child| child.fill(panes)),
         }
     }
 
@@ -438,6 +475,30 @@ pub(crate) mod tests {
         l.place(7, Side::Up);
         assert_eq!(show(&l), "[(7! / (5 | 1))]* [3]");
         assert_eq!(ratios(&l.groups[0].root)[0], 0.5);
+    }
+
+    #[test]
+    fn a_pane_moves_beside_another_or_changes_places_in_its_group() {
+        let mut l = layout(2);
+        l.split(1, Side::Right, "t");
+        l.split(5, Side::Down, "t");
+        l.focus(3);
+        let before = "[(1 | (5 / 7!))] [3]*";
+        // 動かないもの: 自分の隣、別のグループ、無いもの
+        for (pane, to) in [(1, 1), (1, 3), (1, 99), (99, 1), (3, 3)] {
+            l.place_beside(pane, to, Side::Left);
+            assert_eq!(show(&l), before);
+        }
+        l.place_beside(1, 7, Side::Right);
+        assert_eq!(show(&l), "[(5 / (7 | 1!))]* [3]");
+        l.move_pane(1, 0);
+        assert_eq!(show(&l), "[(1! / (5 | 7))]* [3]");
+        l.move_pane(5, 99);
+        assert_eq!(show(&l), "[(1 / (7 | 5!))]* [3]");
+        l.move_pane(99, 0);
+        l.move_pane(3, 5);
+        assert_eq!(show(&l), "[(1 / (7 | 5!))] [3]*", "1 つだけのグループでは、順は変わらない");
+        assert_eq!(l.panes().iter().map(|p| p.number).collect::<Vec<_>>(), [1, 4, 3, 2]);
     }
 
     #[test]

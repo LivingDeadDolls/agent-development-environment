@@ -142,6 +142,15 @@ impl Core {
         self.arrange(task, |l| l.place(pane, side))
     }
 
+    /// ペインを、同じグループの `to` の `side` の側へ動かす。
+    pub fn place_pane_beside(&self, task: TaskId, pane: u32, to: u32, side: Side) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.place_beside(pane, to, side))
+    }
+
+    pub fn move_pane(&self, task: TaskId, pane: u32, index: usize) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.move_pane(pane, index))
+    }
+
     pub fn detach_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         self.arrange(task, |l| l.detach(pane))
     }

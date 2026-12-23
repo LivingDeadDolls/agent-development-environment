@@ -101,6 +101,16 @@ pub fn place_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Res
 }
 
 #[command(async)]
+pub fn place_pane_beside(core: State<Core>, task: TaskId, pane: u32, to: u32, side: Side) -> Result<Layout, Message> {
+    core.place_pane_beside(task, pane, to, side)
+}
+
+#[command(async)]
+pub fn move_pane(core: State<Core>, task: TaskId, pane: u32, index: usize) -> Result<Layout, Message> {
+    core.move_pane(task, pane, index)
+}
+
+#[command(async)]
 pub fn detach_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
     core.detach_pane(task, pane)
 }

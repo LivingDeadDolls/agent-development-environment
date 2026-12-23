@@ -5,18 +5,19 @@
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
-  import { Reorder } from '../../components/reorder.svelte.ts';
+  import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
   /**
    * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
-   * ドラッグで動くのはグループごと。並べ替えるか、ほかのタブに重ねるか見えているペインの端へ落として、そのグループに加える。
+   * ドラッグで、並べ替える・ほかのタブに重ねるか見えているペインの端へ落としてグループにする・グループの中の表示位置を変える。
    */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
+  const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
   /** 1 つずつのタブに出すもの */
   const tabsOf = (group: Group) =>
     panesOf(group).map((pane) => ({
@@ -27,35 +28,67 @@
     }));
 
   let row: HTMLDivElement;
+  /** つかんだタブ */
+  let held = 0;
+  /** グループの中で動かしているタブ。グループごと動かしているときは null */
+  let inside = $state.raw<Dragging>(null);
   const reorder = new Reorder(
     'x',
     () => groups.map((group) => group.id),
     () => row.querySelectorAll('.group'),
     (group, index) => void tabs.move(group, index),
-    { over, drop: (group) => tabs.dropAt && void tabs.merge(group, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
+    { over, drop, leave },
   );
 
-  /** タブ列の上なら、並べ替え。ほかのタブの真ん中に重ねたら、その右に並べる。ペインの上なら、端のときだけ、そこへ落とせる。 */
-  function over({ clientX, clientY }: PointerEvent, group: number): boolean {
+  /**
+   * タブ列の上なら、並べ替え。ほかのグループのタブの真ん中に重ねたら、その右に並べる。ペインの上なら、端のときだけ、そこへ落とせる。
+   * 分割したグループのタブは、枠の中と、そのグループのペインの上にいる間は、1 つだけで動く。
+   */
+  function over({ clientX, clientY }: PointerEvent, id: number): boolean {
+    leave();
     const under = document.elementFromPoint(clientX, clientY);
-    const target = under?.closest<HTMLElement>('[data-pane]');
-    tabs.dropAt = null;
+    const frame = row.querySelector<HTMLElement>(`[data-group="${id}"]`);
+    const alone = !!frame && groups.some((group) => group.id === id && divided(group));
+    const inRow = row.contains(under);
+    if (alone && inRow) {
+      const { left, right } = frame.getBoundingClientRect();
+      if (left <= clientX && clientX <= right) {
+        const others = [...frame.querySelectorAll<HTMLElement>('.tab')].filter((el) => Number(el.dataset.tab) !== held);
+        inside = { id: held, index: slotAt('x', others, clientX) };
+        return true;
+      }
+    }
     const tab = under?.closest<HTMLElement>('[data-tab]');
-    const joined = groups.find(({ id }) => id === Number(tab?.dataset.group));
-    if (tab && joined && joined.id !== group) {
+    if (tab && !frame?.contains(tab)) {
       const { left, width } = tab.getBoundingClientRect();
       if (sideAt((clientX - left) / width, 0.5) === null) {
         tabs.dropAt = { pane: Number(tab.dataset.tab), side: 'right' };
         return true;
       }
     }
-    // 見えているペインは、前に出ているグループのもの。自分自身には落とせない
-    if (target && group !== tabs.layout?.active) {
+    const target = under?.closest<HTMLElement>('[data-pane]');
+    // 見えているペインは、前に出ているグループのもの
+    const own = id === tabs.layout?.active;
+    if (target && own && alone) inside = { id: held, index: null };
+    // 自分自身の隣には落とせない
+    if (target && (own ? alone && Number(target.dataset.pane) !== held : true)) {
       const { left, top, width, height } = target.getBoundingClientRect();
       const side = sideAt((clientX - left) / width, (clientY - top) / height);
       if (side) tabs.dropAt = { pane: Number(target.dataset.pane), side };
     }
-    return !row.contains(under);
+    return !inRow;
+  }
+
+  function drop(group: number) {
+    const { dropAt } = tabs;
+    if (inside && inside.index !== null) void tabs.movePane(inside.id, inside.index);
+    else if (inside && dropAt) void tabs.placeBeside(inside.id, dropAt.pane, dropAt.side);
+    else if (dropAt) void tabs.merge(group, dropAt.pane, dropAt.side);
+  }
+
+  function leave() {
+    tabs.dropAt = null;
+    inside = null;
   }
 
   const sides = (act: (side: Side) => void): MenuItem[] => [
@@ -85,15 +118,16 @@
   <div class="strip" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()}>
     {#each groups as group (group.id)}
       <div
-        class={['group', { framed: divided(group), front: group.id === tabs.layout?.active }, reorder.classes(group.id)]}
+        class={['group', { framed: divided(group), front: group.id === tabs.layout?.active }, !inside && reorder.classes(group.id)]}
         role="presentation"
+        data-group={group.id}
         onpointerdown={(event) => reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
         {#each tabsOf(group) as { pane, title, icon, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
-            <div class={['tab', { active, target: tabs.dropAt?.pane === pane.id }]} role="presentation" data-tab={pane.id} data-group={group.id} {@attach active && reveal}>
+            <div class={['tab', { active, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
               <button type="button" role="tab" aria-selected={active} onclick={() => tabs.focus(pane.id)}>
                 <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
               </button>
@@ -159,6 +193,7 @@
   }
 
   .tab {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -195,7 +230,7 @@
     opacity: 0.4;
   }
 
-  /* ドラッグしたグループが入る場所 */
+  /* ドラッグしたものが入る場所 */
   .before::before,
   .after::after {
     position: absolute;

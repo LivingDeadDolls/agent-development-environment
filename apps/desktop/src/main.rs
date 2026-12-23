@@ -70,6 +70,8 @@ fn main() {
             commands::split_pane,
             commands::merge_group,
             commands::place_pane,
+            commands::place_pane_beside,
+            commands::move_pane,
             commands::detach_pane,
             commands::close_group,
             commands::close_pane,

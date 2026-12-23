@@ -11,6 +11,10 @@ export interface LayoutPort {
   mergeGroup(task: number, group: number, pane: number, side: Side): Promise<Layout>;
   /** ペインを、グループの中の side の端へ動かす */
   placePane(task: number, pane: number, side: Side): Promise<Layout>;
+  /** ペインを、同じグループの to の side の側へ動かす */
+  placePaneBeside(task: number, pane: number, to: number, side: Side): Promise<Layout>;
+  /** 分割の形はそのままで、グループの中の index 番目に動かす */
+  movePane(task: number, pane: number, index: number): Promise<Layout>;
   /** ペインを、すぐ右の新しいグループにする */
   detachPane(task: number, pane: number): Promise<Layout>;
   /** 中のシェルを全部止める。止められないものがあれば、それを残して失敗する */
