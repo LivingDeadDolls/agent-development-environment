@@ -13,7 +13,8 @@ use crate::Size;
 pub const TAIL: usize = 1024 * 1024;
 /// それより前の出力から、流れて消えた行だけを文字にして残す上限（バイトと、画面が遡れる既定の行数）。
 /// 同じ行を描き直し続けるプログラム（作業中の印を出すエージェントなど）は、数分で `TAIL` を使い切る。
-// shortcut: これより前の行は、画面を開き直すと遡れない。困ったら上限を設定にする
+// shortcut: これより前の行は、画面を開き直すと遡れない。困ったら上限を設定にする。幅を狭めたときに画面にあった行は、
+// 右側が切れる（vt100 は折り返し直さない）
 pub const FLOWED: usize = 400 * 1024;
 const FLOWED_LINES: usize = 5000;
 /// 覚える設定の数の上限（モードが 30 ほどと、256 色の配色。でたらめな番号を大量に含む出力で遅くならないように）
@@ -64,7 +65,7 @@ impl History {
                 self.sizes.pop_front();
                 if let Some(cut) = &mut self.cut {
                     let (rows, cols) = cells(size);
-                    cut.parser.set_size(rows, cols);
+                    cut.set_size(rows, cols);
                 }
             }
             dropped += 1;
@@ -85,8 +86,10 @@ impl History {
         let cut = self.cut.get_or_insert_with(|| Screen::new(rows, cols, 0));
         // vt100 は、出力の並びによっては panic する（行の右端の絵文字に異体字セレクタが続いた後など）。そのままだと、
         // このシェルの出力を読む者がいなくなり、中のプログラムごと止まる。捨てた所の画面をあきらめて、続ける
-        if catch_unwind(AssertUnwindSafe(|| cut.process(drawn))).is_err() {
-            self.cut = Some(Screen::new(rows, cols, 0));
+        if catch_unwind(AssertUnwindSafe(|| cut.process_quickly(drawn))).is_err() {
+            let flowed = std::mem::take(cut.parser.callbacks_mut());
+            *cut = Screen::new(rows, cols, 0);
+            *cut.parser.callbacks_mut() = flowed;
         }
     }
 
@@ -130,7 +133,7 @@ impl History {
         let mut out = first.filter(|_| self.sizes.len() > 1).map_or_else(Vec::new, |(_, size)| resized(size, key));
         if let Some(cut) = &self.cut {
             let flowed = cut.parser.callbacks();
-            for line in flowed.lines.iter().chain([&flowed.line].into_iter().filter(|line| !line.is_empty())) {
+            for line in flowed.lines.iter().chain(flowed.started.then_some(&flowed.line)) {
                 out.extend(line.bytes());
                 out.extend(b"\x1b[m\r\n");
             }
@@ -180,13 +183,20 @@ struct Flowed {
     lines: VecDeque<String>,
     /// その合計のバイト数
     size: usize,
-    /// 折り返しが続いている途中の行
+    /// 折り返しが続いている途中の行。空の行もあるので、始まっているかを別に持つ
     line: String,
+    started: bool,
     state: vt100::capture::BasicFormattedCaptureState,
+    /// 高さを広げたときに、vt100 が上に足した空の行の数。流れてきても、出力ではない
+    padding: usize,
+    /// どうせ上限で消える行なので、文字にしない
+    quiet: bool,
 }
 
 impl Flowed {
     fn finish(&mut self) {
+        self.started = false;
+        self.line.shrink_to_fit();
         self.size += self.line.len();
         self.lines.push_back(std::mem::take(&mut self.line));
         while self.size > FLOWED || self.lines.len() > FLOWED_LINES {
@@ -198,12 +208,22 @@ impl Flowed {
 impl vt100::Callbacks for Flowed {
     fn on_scroll(&mut self, row: vt100::capture::RowContents<'_>, alternate_screen: bool) {
         // 全画面のプログラムの表示は、もともと遡れない
-        if alternate_screen {
+        if alternate_screen || self.quiet {
             return;
         }
+        let before = (self.padding > 0).then(|| self.state.clone());
         let end = self.line.len();
         // 文字列に書くので、失敗しない
         let _ = row.write_formatted_basic(&mut self.line, &mut self.state);
+        if let Some(before) = before {
+            if self.line[end..].trim_start_matches('\n').is_empty() {
+                self.padding -= 1;
+                self.line.truncate(end);
+                self.state = before;
+                return;
+            }
+            self.padding = 0;
+        }
         // 前の行が折り返していなければ、改行から始まる
         if self.line[end..].starts_with('\n') {
             let next = self.line.split_off(end);
@@ -217,6 +237,7 @@ impl vt100::Callbacks for Flowed {
                 self.line.push_str(&next[1..]);
             }
         }
+        self.started = true;
         // 改行の無い出力が、いつまでも続くことがある
         if self.line.len() > FLOWED / 8 {
             self.finish();
@@ -238,6 +259,35 @@ impl Screen {
         Self { parser, held: vec![] }
     }
 
+    fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
+        let row = |screen: &Self| screen.parser.screen().cursor_position().0;
+        let before = row(self);
+        self.parser.set_size(rows, cols);
+        let added = row(self).saturating_sub(before);
+        self.parser.callbacks_mut().padding += usize::from(added);
+    }
+
+    /// 短い行が大量に続く所（`yes` など）は、流れた行として残るものだけを文字にする。全部をすると、何倍も遅い。
+    fn process_quickly(&mut self, bytes: &[u8]) {
+        // ESC より後ろなら、改行のたびに、必ず 1 行ずつ流れる（流れない設定なら、どの行も残らないので、同じこと）
+        let plain = bytes.iter().rposition(|b| *b == 0x1b).unwrap_or(0);
+        let kept = FLOWED_LINES + usize::from(self.parser.screen().size().0.get());
+        let quiet = bytes[plain..].iter().rposition({
+            let mut lines = 0;
+            move |b| {
+                lines += usize::from(*b == b'\n');
+                lines > kept
+            }
+        });
+        let (first, rest) = bytes.split_at(plain);
+        let (skipped, last) = rest.split_at(quiet.unwrap_or(0));
+        self.process(first);
+        self.parser.callbacks_mut().quiet = true;
+        self.process(skipped);
+        self.parser.callbacks_mut().quiet = false;
+        self.process(last);
+    }
+
     /// vt100 は、直前の文字の繰り返し（b）を、書いてある回数だけ行う。数十 KB の出力で何秒もかかり、その間は、
     /// ほかのターミナルの入力も止まるので、抑えて渡す。
     fn process(&mut self, bytes: &[u8]) {
@@ -255,7 +305,10 @@ impl Screen {
                     tamed.append(&mut self.held);
                     tamed.push(byte);
                     self.parser.process(&std::mem::take(&mut tamed));
-                    *self.parser.callbacks_mut() = Flowed::default();
+                    // 全画面の表示の中で消しても、裏の行は残る
+                    if byte == b'c' || !self.parser.screen().alternate_screen() {
+                        *self.parser.callbacks_mut() = Flowed::default();
+                    }
                 }
                 (2.., 0x20..=0x3f) => {
                     if self.held.len() < TEXT {
@@ -314,7 +367,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
             && Some(&found) == key.as_ref()
         {
             let (rows, cols) = cells(size);
-            terminal.parser.set_size(rows, cols);
+            terminal.set_size(rows, cols);
             (at, rest) = (size, &rest[length..]);
             continue;
         }
@@ -579,6 +632,65 @@ mod tests {
         log.push(b"\x1b[H\x1b[2J\x1b[3J", true);
         log.push("\x1b[?1049hfull\r\n".repeat(TAIL / 8).as_bytes(), true);
         assert!(!read(&mut log).contains("line 1") && !read(&mut log).contains("full\nfull\nfull\nfull\nfull\nfull"));
+    }
+
+    /// `chunks` の後に、同じ行の描き直しで全部を捨てさせてから、遡れる行を読む。
+    fn flowed(log: &mut History) -> Vec<String> {
+        log.push("\r\x1b[2K* working".repeat(TAIL / 8).as_bytes(), true);
+        let size = log.size().unwrap();
+        text(&log.replay().0, size, Some(FARTHEST)).lines().map(str::to_owned).collect()
+    }
+
+    fn numbered(lines: std::ops::RangeInclusive<usize>) -> String {
+        lines.map(|n| format!("{n}\r\n")).collect()
+    }
+
+    #[test]
+    fn making_the_screen_higher_adds_no_blank_lines() {
+        let mut log = history(&[numbered(1..=20).as_bytes()]);
+        for (rows, lines) in [(3, 21..=30), (12, 31..=60), (4, 61..=62), (9, 63..=90)] {
+            log.resize(Size { rows, ..SIZE });
+            log.push(numbered(lines).as_bytes(), true);
+        }
+        let expected: Vec<_> = (1..=90).map(|n| n.to_string()).chain(["* working".into()]).collect();
+        assert_eq!(flowed(&mut log), expected);
+    }
+
+    #[test]
+    fn what_a_program_does_on_the_whole_screen_does_not_erase_the_lines_behind() {
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[?1049h\x1b[2J\x1b[3J\x1b[Hfull\x1b[?1049l"]);
+        assert_eq!(flowed(&mut log)[..10], (1..=10).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn blank_lines_and_output_vt100_cannot_take_do_not_lose_lines() {
+        // 最後に流れた行が空
+        let mut log = history(&[b"a\r\n\r\nb\r\nc\r\nd\r\ne\r\nf"]);
+        assert_eq!(flowed(&mut log)[..4], ["a", "", "b", "c"]);
+        let breaking = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H";
+        let mut log = history(&[numbered(1..=20).as_bytes(), breaking.as_bytes()]);
+        assert_eq!(flowed(&mut log)[..10], (1..=10).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_flood_of_short_lines_keeps_the_last_ones_without_a_gap() {
+        let last = |log: &mut History| {
+            let shown = flowed(log);
+            shown[..shown.len() - 1].to_vec()
+        };
+        let mut log = history(&[b"\x1b[mfirst\r\n", numbered(1..=300_000).as_bytes()]);
+        let shown = last(&mut log);
+        assert!(shown.len() >= FLOWED_LINES);
+        let from: usize = shown[0].parse().unwrap();
+        assert_eq!(shown, (from..=300_000).map(|n| n.to_string()).collect::<Vec<_>>());
+        // 上の 1 行を固定して流すと、どの行も遡れない。前のものも消えない
+        let mut log = history(&[
+            numbered(1..=20).as_bytes(),
+            b"\x1b[2;5r\x1b[5;1H",
+            numbered(1..=300_000).as_bytes(),
+            b"\x1b[r\x1b[5;1H",
+        ]);
+        assert_eq!(last(&mut log)[..10], (1..=10).map(|n| n.to_string()).collect::<Vec<_>>());
     }
 
     #[test]
