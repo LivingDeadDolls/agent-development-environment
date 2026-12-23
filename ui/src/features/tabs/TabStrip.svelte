@@ -50,10 +50,12 @@
   .strip {
     display: flex;
     flex: 0 1 auto;
+    gap: var(--space-1);
+    align-items: center;
     align-self: stretch;
     min-width: 0;
-    /* 右の「+」との間 */
-    margin-inline-end: var(--space-2);
+    margin-inline-end: var(--space-1);
+    padding-inline: var(--space-1);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -63,20 +65,24 @@
     display: flex;
     flex: none;
     align-items: center;
+    /* 右の「+」（IconButton）と同じ高さと角丸 */
+    height: 24px;
     padding-inline-end: var(--space-1);
-    border-inline-end: 1px solid var(--line);
+    border-radius: var(--radius-s);
     color: var(--muted);
     font-size: var(--text-s);
     white-space: nowrap;
   }
 
-  .tab:hover,
-  .active {
+  .tab:hover {
+    background: color-mix(in srgb, var(--raised) 40%, transparent);
     color: var(--fg);
   }
 
-  .active {
+  .active,
+  .active:hover {
     background: var(--raised);
+    color: var(--fg);
   }
 
   .dragged {
@@ -94,11 +100,11 @@
   }
 
   .before::before {
-    inset-inline-start: 0;
+    inset-inline-start: -3px;
   }
 
   .after::after {
-    inset-inline-end: 0;
+    inset-inline-end: -3px;
   }
 
   [role='tab'] {
