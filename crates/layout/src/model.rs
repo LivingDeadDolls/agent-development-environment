@@ -85,13 +85,12 @@ impl Layout {
         self.focused = Some(pane.put(tab));
     }
 
-    /// 区画を 2 つに分け、2 つ目に新しいタブを開く。
-    pub fn split(&mut self, pane: u32, direction: Direction, kind: &str) {
+    /// 区画を 2 つに分け、`side` の側に新しいタブを開く。
+    pub fn split(&mut self, pane: u32, side: Side, kind: &str) {
         if self.pane_mut(pane).is_none() {
             return;
         }
         let tab = self.tab(kind);
-        let side = if direction == Direction::Right { Side::Right } else { Side::Down };
         self.put_beside(pane, side, tab);
     }
 
@@ -359,15 +358,19 @@ mod tests {
         let mut l = Layout::default();
         l.add(None, "t");
         let first = pane_of(&mut l, 1);
-        l.split(first, Direction::Right, "t");
+        l.split(first, Side::Right, "t");
         assert_eq!(show(&l), "([1*] | [3*]!)");
-        l.split(first, Direction::Down, "t");
+        l.split(first, Side::Down, "t");
         assert_eq!(show(&l), "(([1*] / [6*]!) | [3*])");
-        l.split(99, Direction::Down, "t");
+        l.split(99, Side::Down, "t");
         l.close(1);
         assert_eq!(show(&l), "([6*]! | [3*])");
         l.close(6);
         assert_eq!(show(&l), "[3*]!");
+        let last = pane_of(&mut l, 3);
+        l.split(last, Side::Left, "t");
+        l.split(last, Side::Up, "t");
+        assert_eq!(show(&l), "([9*] | ([12*]! / [3*]))");
     }
 
     #[test]
@@ -380,7 +383,7 @@ mod tests {
         l.move_tab(4, 99);
         assert_eq!(show(&l), "[1 3 4*]!");
         let pane = pane_of(&mut l, 1);
-        l.split(pane, Direction::Right, "t");
+        l.split(pane, Side::Right, "t");
         let Some(Node::Split(split)) = &l.root else { panic!() };
         let id = split.id;
         let mut ratio = |to| {
@@ -408,7 +411,7 @@ mod tests {
         l.add(None, "t");
         l.add(None, "t");
         let first = pane_of(&mut l, 1);
-        l.split(first, Direction::Right, "t");
+        l.split(first, Side::Right, "t");
         assert_eq!(show(&l), "([1 3*] | [4*]!)");
         let second = pane_of(&mut l, 4);
         // 動かないもの
@@ -433,9 +436,9 @@ mod tests {
         let mut l = Layout::default();
         l.add(None, "t");
         let first = pane_of(&mut l, 1);
-        l.split(first, Direction::Right, "t");
-        l.split(first, Direction::Right, "t");
-        l.split(first, Direction::Down, "t");
+        l.split(first, Side::Right, "t");
+        l.split(first, Side::Right, "t");
+        l.split(first, Side::Down, "t");
         l.equalize();
         fn ratios(node: &Node) -> Vec<f64> {
             match node {

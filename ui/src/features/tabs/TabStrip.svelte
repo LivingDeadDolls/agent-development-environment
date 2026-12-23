@@ -1,9 +1,11 @@
 <script lang="ts">
   import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import ContextMenu from '../../components/ContextMenu.svelte';
   import Icon from '../../components/Icon.svelte';
+  import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
-  import { sideAt, type Pane, type Tab } from '../../domain/layout.ts';
+  import { sideAt, type Pane, type Side, type Tab } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
   /** タブの並び。ドラッグで並べ替え、ほかの区画や、区画の端へも動かす。 */
@@ -15,7 +17,7 @@
   const reorder = new Reorder(
     'x',
     () => pane.tabs.map((tab) => tab.id),
-    () => strip.children,
+    () => strip.querySelectorAll('.tab'),
     (tab, index) => void tabs.move(tab, index),
     { over, drop: (tab) => tabs.dropAt && void tabs.moveTo(tab, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
   );
@@ -37,27 +39,41 @@
     return true;
   }
 
+  const sides = (act: (side: Side) => void): MenuItem[] => [
+    { label: t('side-right'), icon: 'arrow-right', onclick: () => act('right') },
+    { label: t('side-left'), icon: 'arrow-left', onclick: () => act('left') },
+    { label: t('side-down'), icon: 'arrow-down', onclick: () => act('down') },
+    { label: t('side-up'), icon: 'arrow-up', onclick: () => act('up') },
+  ];
+  /** 「タブを分割」は、そのタブを新しい区画へ移す（1 つしか無いなら、移しても変わらない）。「ターミナルを分割」は、新しいターミナルを隣に開く */
+  const menu = (tab: Tab): MenuItem[] => [
+    { label: t('tab-split'), icon: 'split-right', disabled: pane.tabs.length === 1, submenu: sides((side) => tabs.moveTo(tab.id, pane.id, side)) },
+    { label: t('tab-split-terminal'), icon: 'terminal', submenu: sides((side) => tabs.split(pane.id, side)) },
+  ];
+
   const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 </script>
 
 <!-- 押しても、ターミナルからキーボードを奪わない -->
 <div class="strip" role="tablist" tabindex="-1" bind:this={strip} onmousedown={(event) => event.preventDefault()}>
   {#each pane.tabs as tab (tab.id)}
-    <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
-    <div
-      class={['tab', { active: tab.id === pane.active }, reorder.classes(tab.id)]}
-      role="presentation"
-      {@attach tab.id === pane.active && reveal}
-      onpointerdown={(event) => reorder.press(event, tab.id)}
-      onclickcapture={reorder.swallow}
-    >
-      <button type="button" role="tab" aria-selected={tab.id === pane.active} onclick={() => tabs.select(tab.id)}>
-        <Icon name={kinds[tab.kind].icon} size={13} />{title(tab)}
-      </button>
-      <button type="button" class="close" aria-label={t('tab-close', { tab: title(tab) })} data-tooltip={t('tab-close', { tab: title(tab) })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.close(tab)}>
-        <Icon name="close" size={12} />
-      </button>
-    </div>
+    <ContextMenu label={t('tab-menu', { tab: title(tab) })} items={menu(tab)}>
+      <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
+      <div
+        class={['tab', { active: tab.id === pane.active }, reorder.classes(tab.id)]}
+        role="presentation"
+        {@attach tab.id === pane.active && reveal}
+        onpointerdown={(event) => reorder.press(event, tab.id)}
+        onclickcapture={reorder.swallow}
+      >
+        <button type="button" role="tab" aria-selected={tab.id === pane.active} onclick={() => tabs.select(tab.id)}>
+          <Icon name={kinds[tab.kind].icon} size={13} />{title(tab)}
+        </button>
+        <button type="button" class="close" aria-label={t('tab-close', { tab: title(tab) })} data-tooltip={t('tab-close', { tab: title(tab) })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.close(tab)}>
+          <Icon name="close" size={12} />
+        </button>
+      </div>
+    </ContextMenu>
   {/each}
 </div>
 

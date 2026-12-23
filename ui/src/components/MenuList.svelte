@@ -4,7 +4,10 @@
   export interface MenuItem {
     label: string;
     icon?: IconName;
-    onclick: () => void;
+    onclick?: () => void;
+    disabled?: boolean;
+    /** 横に開く一覧 */
+    submenu?: MenuItem[];
     /** 選ぶ欄で、今選んでいるもの */
     selected?: boolean;
   }
@@ -13,18 +16,29 @@
 <script lang="ts">
   import { findTyped } from '../domain/find-typed.ts';
   import Icon from './Icon.svelte';
+  import MenuList from './MenuList.svelte';
 
   /**
    * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置くか、openAt で開く。外を押すか Escape で閉じる。
    * choice は、1 つを選ぶ欄の一覧。ボタンの真下に同じ幅で開き、打った文字で始まる行へ移れる。
+   * beside は、行の横に開く一覧（submenu）。選んだら、done で親ごと閉じる。
    */
-  let { id, label, items, choice = false }: { id: string; label: string; items: MenuItem[]; choice?: boolean } = $props();
+  interface Props {
+    id: string;
+    label: string;
+    items: MenuItem[];
+    choice?: boolean;
+    beside?: boolean;
+    done?: () => void;
+  }
+  let { id, label, items, choice = false, beside = false, done = () => list.hidePopover() }: Props = $props();
 
   let list: HTMLDivElement;
   let at = $state({ x: 0, y: 0, width: 0, height: 0 });
   /** 続けて打った文字。間が空いたら、打ち直しとみなす */
   let typed = '';
   let timer = 0;
+  let hover = 0;
 
   /** openAt で開いた場所。無ければ、ボタンの下に出す */
   let point: DOMRect | null = null;
@@ -34,18 +48,50 @@
     list.showPopover();
   }
 
+  const first = (of: Element) => of.querySelector<HTMLElement>(':scope > button:enabled');
+
   function place() {
     const from = point ?? list.previousElementSibling?.getBoundingClientRect();
-    if (from) at = { x: from.left, y: from.bottom, width: from.width, height: from.height };
+    if (!from) return;
+    const parent = beside && list.parentElement?.getBoundingClientRect();
+    at = parent ? { x: parent.right, y: from.top, width: parent.width, height: 0 } : { x: from.left, y: from.bottom, width: from.width, height: from.height };
+  }
+
+  /** 乗せた行だけを明るくし（フォーカスも移す）、その横の一覧を開き、ほかの行のものは閉じる。少し待つのは、開いた一覧へ斜めに動かす間に、通った行のものに変わらないように */
+  function onpointerover({ target }: PointerEvent) {
+    clearTimeout(hover);
+    const row = (target as Element).closest('button');
+    if (!row || row.parentElement !== list) return;
+    row.focus();
+    hover = window.setTimeout(() => (row.popoverTargetElement ? row.click() : list.querySelector<HTMLElement>(':scope > :popover-open')?.hidePopover()), 200);
+  }
+
+  function ontoggle({ newState }: ToggleEvent) {
+    // マウスで開いた横の一覧は、まだどの行も選んでいない
+    if (newState !== 'open' || (beside && list.previousElementSibling?.matches(':hover'))) return;
+    (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? first(list))?.focus();
+  }
+
+  function onbeforetoggle({ newState }: ToggleEvent) {
+    if (newState === 'open') return place();
+    clearTimeout(hover);
+    // 横の一覧だけを閉じるときは、ブラウザがフォーカスを戻さない。親の行に戻す
+    if (beside && list.contains(document.activeElement)) (list.previousElementSibling as HTMLElement).focus();
   }
 
   function onkeydown(event: KeyboardEvent) {
-    const buttons = [...list.querySelectorAll('button')];
+    // 横に開いた一覧が受け取ったもの
+    if (event.defaultPrevented) return;
+    const buttons = [...list.querySelectorAll<HTMLButtonElement>(':scope > button:enabled')];
     const now = buttons.findIndex((b) => b === document.activeElement);
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     let next = -1;
     if (step) next = (now + step + buttons.length) % buttons.length;
-    else if (event.key === 'Escape') list.hidePopover();
+    else if (event.key === 'Escape' || (beside && event.key === 'ArrowLeft')) list.hidePopover();
+    else if (event.key === 'ArrowRight' && buttons[now]?.popoverTargetElement) {
+      buttons[now].click();
+      first(buttons[now].popoverTargetElement)?.focus();
+    }
     // 空白は、名前の途中で打ったときだけ文字とみなす（最初なら、その行を選ぶ）
     else if (choice && event.key.length === 1 && !event.metaKey && !event.ctrlKey && (event.key !== ' ' || typed)) {
       typed += event.key;
@@ -69,7 +115,7 @@
 <div
   bind:this={list}
   {id}
-  class={{ choice }}
+  class={{ choice, beside }}
   popover="auto"
   role={choice ? 'listbox' : 'menu'}
   tabindex="-1"
@@ -78,24 +124,32 @@
   style:--y="{at.y}px"
   style:--width="{at.width}px"
   style:--height="{at.height}px"
-  onbeforetoggle={(event) => event.newState === 'open' && place()}
-  ontoggle={(event) => event.newState === 'open' && (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector('button'))?.focus()}
+  {onbeforetoggle}
+  {ontoggle}
   {onkeydown}
+  {onpointerover}
 >
-  {#each items as { label, icon, onclick, selected }}
+  {#each items as { label, icon, onclick, selected, disabled, submenu }, i}
     <button
       type="button"
+      {disabled}
+      popovertarget={submenu && `${id}-${i}`}
+      popovertargetaction="show"
+      aria-haspopup={submenu && 'menu'}
       role={choice ? 'option' : 'menuitem'}
       aria-selected={choice ? !!selected : undefined}
       onclick={() => {
-        list.hidePopover();
-        onclick();
+        if (submenu) return;
+        done();
+        onclick?.();
       }}
     >
       {#if icon}<Icon name={icon} size={14} />{/if}
       <span>{label}</span>
       {#if selected}<Icon name="check" size={12} />{/if}
+      {#if submenu}<Icon name="chevron-right" size={12} />{/if}
     </button>
+    {#if submenu}<MenuList id={`${id}-${i}`} {label} items={submenu} beside {done} />{/if}
   {/each}
 </div>
 
@@ -126,6 +180,14 @@
     translate: 0 max(-100% - var(--height) - 2 * var(--gap), min(0px, (100vh - 100% - var(--y) - 2 * var(--gap)) * 9999));
   }
 
+  .beside {
+    /* 1 つ目の行を、親の行とそろえる（余白と枠線の分だけ上へ） */
+    top: calc(var(--y) - var(--space-1) - 1px);
+    min-width: 128px;
+    /* 右に収まらないときだけ、親の左に出す（.choice と同じ計算） */
+    translate: max(-100% - var(--width), min(0px, (100vw - 100% - var(--x) - var(--gap)) * 9999)) min(0px, 100vh - 100% - var(--y) - var(--gap));
+  }
+
   button {
     display: flex;
     gap: var(--space-2);
@@ -149,7 +211,9 @@
     color: var(--muted);
   }
 
-  button:hover,
+  /* 横の一覧を開いている行 */
+  button:has(+ :global(:popover-open)),
+  button:hover:enabled,
   button:focus-visible {
     background: var(--raised);
   }

@@ -84,11 +84,13 @@ if (scene === 'menu' || scene === 'remove') {
   if (scene === 'remove') row.querySelector('[role="menu"] button:last-child').click();
 }
 
-// タブのメニュー
+// タブのメニューと、横に開く一覧。前の版に無ければ、メニューだけ
 if (scene === 'tab-menu') {
   await wait(100);
   const { left, top } = document.querySelector('.tab').getBoundingClientRect();
   document.querySelector('.tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 40, clientY: top + 12 }));
+  await wait(50);
+  document.querySelector('[role="menu"]:popover-open button[popovertarget]')?.click();
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない

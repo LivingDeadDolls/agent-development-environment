@@ -9,7 +9,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, StoreError, TaskId};
-use layout::{Direction, Layout, Layouts, Side};
+use layout::{Layout, Layouts, Side};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
@@ -127,8 +127,8 @@ impl Core {
         self.arrange(task, |l| l.add(pane, TERMINAL))
     }
 
-    pub fn split_pane(&self, task: TaskId, pane: u32, direction: Direction) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.split(pane, direction, TERMINAL))
+    pub fn split_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.split(pane, side, TERMINAL))
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。

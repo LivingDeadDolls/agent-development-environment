@@ -40,13 +40,17 @@ tab-terminal = { $number ->
    *[other] Terminal { $number }
   }
 tab-close = { $tab } を閉じる
-tab-menu = タブのメニュー
+tab-menu = { $tab } のメニュー
+tab-split = タブを分割
+tab-split-terminal = ターミナルを分割
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = 中で動いているコマンドも終了します。
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」でターミナルを開けます
-pane-split-right = 右に分割
-pane-split-down = 下に分割
+side-right = 右
+side-left = 左
+side-down = 下
+side-up = 上
 pane-zoom = この区画だけを広げる
 pane-unzoom = 元の大きさに戻す
 

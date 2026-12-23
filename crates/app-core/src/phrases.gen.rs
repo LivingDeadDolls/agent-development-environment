@@ -133,8 +133,16 @@ pub fn tab_close(arg_tab: Arg) -> Message {
     Message { key: "tab-close".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
-pub fn tab_menu() -> Message {
-    Message { key: "tab-menu".into(), args: [].into() }
+pub fn tab_menu(arg_tab: Arg) -> Message {
+    Message { key: "tab-menu".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn tab_split() -> Message {
+    Message { key: "tab-split".into(), args: [].into() }
+}
+
+pub fn tab_split_terminal() -> Message {
+    Message { key: "tab-split-terminal".into(), args: [].into() }
 }
 
 pub fn tab_close_title(arg_tab: Arg) -> Message {
@@ -153,12 +161,20 @@ pub fn tab_none() -> Message {
     Message { key: "tab-none".into(), args: [].into() }
 }
 
-pub fn pane_split_right() -> Message {
-    Message { key: "pane-split-right".into(), args: [].into() }
+pub fn side_right() -> Message {
+    Message { key: "side-right".into(), args: [].into() }
 }
 
-pub fn pane_split_down() -> Message {
-    Message { key: "pane-split-down".into(), args: [].into() }
+pub fn side_left() -> Message {
+    Message { key: "side-left".into(), args: [].into() }
+}
+
+pub fn side_down() -> Message {
+    Message { key: "side-down".into(), args: [].into() }
+}
+
+pub fn side_up() -> Message {
+    Message { key: "side-up".into(), args: [].into() }
 }
 
 pub fn pane_zoom() -> Message {

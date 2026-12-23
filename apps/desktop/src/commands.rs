@@ -4,7 +4,7 @@
 
 use app_core::{Core, Running};
 use kernel::{Message, TaskId};
-use layout::{Direction, Layout, Side};
+use layout::{Layout, Side};
 use message::Layer;
 use task::{Board, Project, ProjectId, Task};
 use tauri::{
@@ -86,8 +86,8 @@ pub fn add_tab(core: State<Core>, task: TaskId, pane: Option<u32>) -> Result<Lay
 }
 
 #[command(async)]
-pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, direction: Direction) -> Result<Layout, Message> {
-    core.split_pane(task, pane, direction)
+pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
+    core.split_pane(task, pane, side)
 }
 
 #[command(async)]

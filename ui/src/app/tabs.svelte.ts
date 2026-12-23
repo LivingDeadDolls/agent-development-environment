@@ -1,4 +1,4 @@
-import { panes, resized, type Direction, type Layout, type Side, type Tab } from '../domain/layout.ts';
+import { panes, resized, type Layout, type Side, type Tab } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { toMessage } from './to-message.ts';
@@ -27,7 +27,7 @@ export class Tabs {
 
   load = () => this.#change((port, task) => port.layout(task));
   add = (pane: number | null = null) => this.#change((port, task) => port.addTab(task, pane));
-  split = (pane: number, direction: Direction) => this.#change((port, task) => port.splitPane(task, pane, direction));
+  split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
   select = (tab: number) => this.#change((port, task) => port.selectTab(task, tab));
   move = (tab: number, index: number) => this.#change((port, task) => port.moveTab(task, tab, index));
 
