@@ -172,8 +172,8 @@ impl Screen {
         Self { parser: vt100::Parser::new(rows, cols, scrollback), held: vec![] }
     }
 
-    /// vt100 は、直前の文字の繰り返し（b）やスクロール（S・T）、行の挿入と削除（L・M）を、書いてある回数だけ行う。
-    /// 数十 KB の出力で何秒もかかり、その間は、ほかのターミナルの入力も止まるので、画面の大きさを超える分は抑えて渡す。
+    /// vt100 は、直前の文字の繰り返し（b）を、書いてある回数だけ行う。数十 KB の出力で何秒もかかり、その間は、
+    /// ほかのターミナルの入力も止まるので、抑えて渡す。
     fn process(&mut self, bytes: &[u8]) {
         let mut tamed = Vec::with_capacity(bytes.len());
         for &byte in bytes {
@@ -196,10 +196,12 @@ impl Screen {
                         self.held.clear();
                     }
                 }
+                (2.., 0x7f..) => {}
                 (_, last) => {
-                    let count = self.held.get(2..).unwrap_or_default().split(|b| *b == b';').next().unwrap_or_default();
+                    let count =
+                        self.held.get(2..).unwrap_or_default().split(|b| b";:".contains(b)).next().unwrap_or_default();
                     let digits = count.iter().skip_while(|b| **b == b'0').count();
-                    if b"bSTLM".contains(&last) && digits > 3 && count.iter().all(u8::is_ascii_digit) {
+                    if last == b'b' && digits > 3 && count.iter().all(u8::is_ascii_digit) {
                         tamed.extend(b"\x1b[1000");
                         self.held.clear();
                     }
@@ -495,7 +497,7 @@ mod tests {
         let start = std::time::Instant::now();
         // 途中に改行や、余分な 0 が入っていても
         for count in
-            ["\x1b[65535b", "\x1b[655\n35b", "\x1b[00000065535b", "\x1b[65535;1b", "\x1b[65535S", "\x1b[65535L"]
+            ["\x1b[65535b", "\x1b[655\n35b", "\x1b[00000065535b", "\x1b[65535;1b", "\x1b[65535:1b", "\x1b[65535\x7fb"]
         {
             shown(&[format!("x{count}").repeat(2000).as_bytes()]);
         }

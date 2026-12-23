@@ -4,6 +4,7 @@ interface Engine {
   _lineCache: { getLineFromCache(row: number): [text: string, offsets: number[]] | undefined };
   find(...args: unknown[]): unknown;
   findNextWithSelection(...args: unknown[]): unknown;
+  findPreviousWithSelection(...args: unknown[]): unknown;
   _findInLine(term: string, at: { startRow: number; startCol: number }, options?: object, reverse?: boolean): unknown;
   _bufferColsToStringOffset(row: number, cols: number): number;
 }
@@ -18,7 +19,7 @@ export function speedUpSearch(addon: object): void {
   const { _findInLine: findInLine, _bufferColsToStringOffset: toOffset } = engine;
   /** 探し始めの行。折り返しの途中からでも、必ず探す */
   let first = false;
-  for (const name of ['find', 'findNextWithSelection'] as const) {
+  for (const name of ['find', 'findNextWithSelection', 'findPreviousWithSelection'] as const) {
     const find = engine[name];
     engine[name] = (...args) => {
       first = true;

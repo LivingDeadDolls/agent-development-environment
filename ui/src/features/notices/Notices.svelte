@@ -26,10 +26,13 @@
   const fade = (notice: Notice) => () => {
     $effect(() => {
       if (held) return;
-      // ダイアログの後ろでは、読めず、押せない
-      const end = () => (document.querySelector('dialog[open]') ? (timer = setTimeout(end, STAY)) : drop(notice));
-      let timer = setTimeout(end, STAY);
-      return () => clearTimeout(timer);
+      let left = STAY;
+      const timer = setInterval(() => {
+        // ダイアログの後ろでは、読めず、押せない。閉じてから数え直す
+        left = document.querySelector('dialog[open]') ? STAY : left - 1000;
+        if (left <= 0) drop(notice);
+      }, 1000);
+      return () => clearInterval(timer);
     });
   };
 

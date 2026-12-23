@@ -32,13 +32,16 @@ test('折り返した行・全角・何行もの中から、部品と同じも�
           const [slow, fast] = engines.map((engine) => engine.find(term, row, col));
           assert.deepEqual(fast, slow, `${cols} 桁 ${term} ${row}:${col}`);
           const around = engines.flatMap((engine) =>
-            ['findNextWithSelection', 'findPreviousWithSelection'].map((name) => {
+            ['findNextWithSelection', 'findPreviousWithSelection'].flatMap((name) =>
+              // 同じ語の続きと、打っている途中で語が伸びたとき
+              [term, term.slice(0, -1)].map((before) => {
               // 画面に付けていないと選べないので、選んであるふりをする
               Object.assign(terminal, { getSelectionPosition: () => ({ start: { x: col, y: row }, end: { x: col + 1, y: row } }), clearSelection() {} });
-              return engine[name](term, {}, term);
-            }),
+              return engine[name](term, {}, before);
+              }),
+            ),
           );
-          assert.deepEqual(around.slice(2), around.slice(0, 2), `${cols} 桁 ${term} ${row}:${col} から前後`);
+          assert.deepEqual(around.slice(4), around.slice(0, 4), `${cols} 桁 ${term} ${row}:${col} から前後`);
         }
     terminal.dispose();
   }

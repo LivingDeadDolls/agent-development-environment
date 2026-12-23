@@ -239,6 +239,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     // 中のプログラムがマウスを使っている間は、Option を押しながらのドラッグで選ぶ（四角ではない）。ほかに選ぶ方法が無い
     const taken = term.modes.mouseTrackingMode !== 'none';
     term.options.macOptionClickForcesSelection = taken;
+    // 押しただけでカーソルへ矢印を送る動きも、一緒に起きてしまう
+    term.options.altClickMovesCursor = !taken;
     if (!shiftKey) rectangle = altKey && !taken;
     if (!config.copy_on_select) return;
     // 選び終わるのは、xterm.js が離したことを受け取った後
@@ -264,15 +266,27 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const redrawing = () => redraws > 0 && !first;
   /** 要素に合わせた大きさ */
   let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
+  /** さかのぼって読んでいる途中で大きさを変えても、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）。 */
+  const keepReading = (resize: () => void) => {
+    const { cols, rows } = term;
+    const { active } = term.buffer;
+    let line = active.viewportY;
+    // 折り返しの途中の行の印は、幅を広げると消える
+    while (active.getLine(line)?.isWrapped) line--;
+    const top = active.viewportY < active.baseY ? term.registerMarker(line - active.baseY - active.cursorY) : undefined;
+    resize();
+    if (top && top.line >= 0 && (term.cols !== cols || term.rows !== rows)) {
+      // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
+      const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
+      viewport._sync();
+      viewport.scrollToLine(top.line, true);
+    }
+    top?.dispose();
+  };
   const refit = () => {
     if (redrawing()) return;
     if (devicePixelRatio !== ratio) rebuild(fonts(config));
-    const { baseY, cursorY, viewportY } = term.buffer.active;
-    // さかのぼって読んでいる途中なら、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）
-    const top = viewportY < baseY ? term.registerMarker(viewportY - baseY - cursorY) : undefined;
-    fit.fit();
-    if (top && top.line >= 0) term.scrollToLine(top.line);
-    top?.dispose();
+    keepReading(() => fit.fit());
     fitted = { cols: term.cols, rows: term.rows };
   };
   term.parser.registerOscHandler(RESIZED, (data) => {
