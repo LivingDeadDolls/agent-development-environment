@@ -57,7 +57,7 @@ const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' },
 const commands = scene === 'split' ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null) };
 const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', zoom: 100, animation: false, dim_unused: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {}, reload: async () => {} };
-const host = { onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {} };
+const host = { version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, layouts, terminals, host } } });
 
 // 設定の画面。前の版では押せないので、何も起きない

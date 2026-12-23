@@ -1,9 +1,11 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { HostPort, MenuCommand } from '../../ports/host.ts';
 
 export const tauriHost: HostPort = {
   messageLayers: () => invoke('message_layers'),
+  version: getVersion,
   // 記録に失敗したことを記録しようとして、繰り返さないように
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => void invoke('copy_text', { text }),

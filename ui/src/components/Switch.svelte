@@ -1,10 +1,10 @@
 <script lang="ts">
   /** オンとオフを切り替えるスイッチ。label は読み上げの名前。 */
-  let { label, checked, onchange }: { label: string; checked: boolean; onchange: (checked: boolean) => void } = $props();
+  let { label, checked, disabled = false, onchange }: { label: string; checked: boolean; disabled?: boolean; onchange?: (checked: boolean) => void } = $props();
 </script>
 
 <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-<button type="button" role="switch" tabindex="0" aria-checked={checked} aria-label={label} onclick={() => onchange(!checked)}><span></span></button>
+<button type="button" role="switch" tabindex="0" aria-checked={checked} aria-label={label} {disabled} onclick={() => onchange?.(!checked)}><span></span></button>
 
 <style>
   button {

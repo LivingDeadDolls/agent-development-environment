@@ -49,7 +49,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: {}, terminal }, error: { key: 'error-settings' } };
-  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, layouts: {}, terminals: {}, host: {} });
+  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, layouts: {}, terminals: {}, host: { version: async () => '1' } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -68,7 +68,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { page });
-  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-confirm-close⟧.*⟦settings-file⟧`, 's'));
+  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });

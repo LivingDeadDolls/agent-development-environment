@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "data-tauri-drag-region を付けた行で、窓を動かす・ダブルクリックで広げるのに要るものと、メニューで選ばれた操作を受け取るのに要るもの",
+  "description": "data-tauri-drag-region を付けた行で、窓を動かす・ダブルクリックで広げるのに要るものと、メニューで選ばれた操作を受け取るのに要るものと、アプリの版",
   "windows": [
     "main"
   ],
   "permissions": [
+    "core:app:allow-version",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "core:event:allow-listen",

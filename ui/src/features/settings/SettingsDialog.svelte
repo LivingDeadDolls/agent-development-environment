@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getFormat, getSettings, getTranslate } from '../../app/context.ts';
+  import { getFormat, getHost, getSettings, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
@@ -14,6 +14,7 @@
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
+  const version = getHost().version();
   const { general, appearance, terminal } = $derived(settings.config);
   const setGeneral = (change: Partial<GeneralConfig>) => settings.set('general', change);
   const setAppearance = (change: Partial<AppearanceConfig>) => settings.set('appearance', change);
@@ -45,11 +46,25 @@
 >
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
   {#if page === 'general'}
+    <!-- 2 つ目の言語ができたら、選んだものを設定に保存する -->
+    <Section title={t('settings-section-language')}>
+      <Row label={t('settings-language')} detail={t('settings-language-detail')}>
+        <SelectField inline label={t('settings-language')} value="ja" options={[{ value: 'ja', label: t('settings-language-ja') }]} />
+      </Row>
+    </Section>
     <Section title={t('settings-section-confirm')}>
       {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }), t('settings-confirm-close-detail'))}
     </Section>
     <Section title={t('settings-section-file')}>
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
+    </Section>
+    <!-- 配布先と署名が決まるまで、見た目だけ。確かめには行かない -->
+    <Section title={t('settings-section-update')}>
+      <Row label={t('settings-version')} detail={t('settings-update-detail')}>
+        <span>{#await version then version}{version}{/await}</span>
+        <Button label={t('settings-update-check')} size="small" disabled />
+      </Row>
+      <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')}><Switch label={t('settings-update-auto')} checked={false} disabled /></Row>
     </Section>
   {:else if page === 'appearance'}
     <Section>
@@ -113,6 +128,12 @@
 </PagesDialog>
 
 <style>
+  span {
+    margin-inline-end: var(--space-3);
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+
   p {
     margin: 0 0 var(--space-4);
     color: var(--err);

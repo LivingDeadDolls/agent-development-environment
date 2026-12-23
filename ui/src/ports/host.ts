@@ -7,6 +7,8 @@ export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'find' | 'pane
 export interface HostPort {
   /** 引く順に並んだ文言の表（1 つ以上） */
   messageLayers(): Promise<MessageLayer[]>;
+  /** アプリの版 */
+  version(): Promise<string>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */
   logError(message: string): Promise<void>;
   /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */

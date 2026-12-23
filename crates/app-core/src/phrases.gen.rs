@@ -33,12 +33,20 @@ pub fn settings_page_terminal() -> Message {
     Message { key: "settings-page-terminal".into(), args: [].into() }
 }
 
+pub fn settings_section_language() -> Message {
+    Message { key: "settings-section-language".into(), args: [].into() }
+}
+
 pub fn settings_section_confirm() -> Message {
     Message { key: "settings-section-confirm".into(), args: [].into() }
 }
 
 pub fn settings_section_file() -> Message {
     Message { key: "settings-section-file".into(), args: [].into() }
+}
+
+pub fn settings_section_update() -> Message {
+    Message { key: "settings-section-update".into(), args: [].into() }
 }
 
 pub fn settings_section_start() -> Message {
@@ -71,6 +79,38 @@ pub fn settings_unit_times() -> Message {
 
 pub fn settings_unit_lines() -> Message {
     Message { key: "settings-unit-lines".into(), args: [].into() }
+}
+
+pub fn settings_language() -> Message {
+    Message { key: "settings-language".into(), args: [].into() }
+}
+
+pub fn settings_language_detail() -> Message {
+    Message { key: "settings-language-detail".into(), args: [].into() }
+}
+
+pub fn settings_language_ja() -> Message {
+    Message { key: "settings-language-ja".into(), args: [].into() }
+}
+
+pub fn settings_version() -> Message {
+    Message { key: "settings-version".into(), args: [].into() }
+}
+
+pub fn settings_update_detail() -> Message {
+    Message { key: "settings-update-detail".into(), args: [].into() }
+}
+
+pub fn settings_update_check() -> Message {
+    Message { key: "settings-update-check".into(), args: [].into() }
+}
+
+pub fn settings_update_auto() -> Message {
+    Message { key: "settings-update-auto".into(), args: [].into() }
+}
+
+pub fn settings_update_auto_detail() -> Message {
+    Message { key: "settings-update-auto-detail".into(), args: [].into() }
 }
 
 pub fn settings_confirm_close() -> Message {

@@ -16,7 +16,7 @@ export interface AppContext {
   settings: Settings;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'onMenu' | 'onDrop' | 'copy' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'onMenu' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
