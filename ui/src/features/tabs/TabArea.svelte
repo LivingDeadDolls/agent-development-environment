@@ -29,8 +29,9 @@
 </script>
 
 <div class="area" bind:this={area}>
+  <!-- 確認を出している間は、どこにも向けない。閉じた後に向け直すと、消えたタブではなく、次のタブに打てる -->
   {#each arranged.panes as { pane, at } (pane.id)}
-    <PaneView {task} {pane} {at} {kinds} {tabs} focused={tabs.layout?.focused === pane.id} />
+    <PaneView {task} {pane} {at} {kinds} {tabs} focused={tabs.layout?.focused === pane.id && !tabs.closing} />
   {/each}
   {#each arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />

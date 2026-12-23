@@ -115,7 +115,10 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
       host.removeEventListener('paste', holdPaste, true);
       resized.disconnect();
       dark.removeEventListener('change', recolor);
+      // 使えるのは同時に十数個まで。放っておくと、タブを何度も切り替えたときに、見えている画面の分が先に失われる
+      const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
       term.dispose();
+      contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
     },
   };
 }

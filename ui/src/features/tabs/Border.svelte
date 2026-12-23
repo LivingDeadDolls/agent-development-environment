@@ -7,13 +7,15 @@
   const sideways = $derived(split.direction === 'right');
   let dragging = $state(false);
 
-  /** core と同じ範囲に収める（放したときに、跳ねて戻らないように） */
-  const LIMIT = 0.1;
+  /** 狭めたほうに残す大きさ（px）。タブ列のボタンが見える程度 */
+  const LEAST = 100;
   function onpointermove(event: PointerEvent) {
     if (!dragging || !area) return;
     const all = area.getBoundingClientRect();
-    const ratio = sideways ? ((event.clientX - all.left) / all.width - at.x) / at.width : ((event.clientY - all.top) / all.height - at.y) / at.height;
-    tabs.drag(split.id, Math.min(1 - LIMIT, Math.max(LIMIT, ratio)));
+    const [size, from] = sideways ? [all.width * at.width, event.clientX - all.left - all.width * at.x] : [all.height * at.height, event.clientY - all.top - all.height * at.y];
+    // 両方に残せないほど狭ければ、真ん中
+    const least = Math.min(LEAST, size / 2);
+    tabs.drag(split.id, Math.min(size - least, Math.max(least, from)) / size);
   }
 
   function drop() {

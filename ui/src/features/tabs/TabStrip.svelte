@@ -22,6 +22,8 @@
   const after = $derived(dragging && dragging.index >= others.length ? others.at(-1)?.id : null);
 
   function onpointermove(event: PointerEvent) {
+    // タブの外で放すと、放したことが届かない
+    if (!(event.buttons & 1)) return cancel();
     if (!pressed || (!dragging && Math.abs(event.clientX - pressed.x) < DRAG)) return;
     const { tab } = pressed;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -42,7 +44,8 @@
   const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 </script>
 
-<div class="strip" role="tablist" bind:this={strip}>
+<!-- 押しても、ターミナルからキーボードを奪わない -->
+<div class="strip" role="tablist" tabindex="-1" bind:this={strip} onmousedown={(event) => event.preventDefault()}>
   {#each pane.tabs as tab (tab.id)}
     <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
     <div

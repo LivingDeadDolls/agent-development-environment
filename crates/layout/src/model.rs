@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// 1 つのタスクの並び。番号は、タブ・区画・分割で重ならない。消した番号は使い回さない（前のタブの中身を引き継がないように）。
+/// この形のまま保存する。項目を足すときは `#[serde(default)]` を付ける。付けないと、前に保存したタスクが開けなくなる。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     /// 無ければ、タブが 1 つも無い
@@ -51,9 +52,6 @@ pub struct Tab {
     /// 同じ種類の中での番号（名前に付ける）。空いている一番小さいもの
     pub number: u32,
 }
-
-/// 区画を小さくできる限り。タブ列のボタンが隠れない程度に残す。
-const SMALLEST: f64 = 0.1;
 
 impl Layout {
     /// 前に出ているタブの次に足し、前に出す。`pane` が無ければ、今使っている区画に足す。
@@ -134,8 +132,8 @@ impl Layout {
     /// 分割の境目を動かす。`ratio` は 1 つ目の割合。
     pub fn resize(&mut self, split: u32, ratio: f64) {
         if let Some(split) = self.root.as_mut().and_then(|root| root.split_mut(split)) {
-            // 数でないもの（0 で割ったなど）は、clamp も通り抜ける
-            split.ratio = if ratio.is_finite() { ratio.clamp(SMALLEST, 1.0 - SMALLEST) } else { split.ratio };
+            // 数でないもの（0 で割ったなど）は、clamp も通り抜ける。どこまで狭めてよいかは、大きさを知っている画面が決める
+            split.ratio = if ratio.is_finite() { ratio.clamp(0.0, 1.0) } else { split.ratio };
         }
     }
 
@@ -306,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tab_moves_within_its_pane_and_a_border_keeps_both_sides_visible() {
+    fn a_tab_moves_within_its_pane_and_a_border_stays_inside() {
         let mut l = Layout::default();
         (0..3).for_each(|_| l.add(None, "t"));
         assert_eq!(show(&l), "[1 3 4*]!");
@@ -322,7 +320,19 @@ mod tests {
             l.resize(id, to);
             l.root.as_mut().unwrap().split_mut(id).unwrap().ratio
         };
-        assert_eq!([0.3, -1.0, f64::NAN, 2.0].map(&mut ratio), [0.3, 0.1, 0.1, 0.9]);
+        assert_eq!([0.3, -1.0, f64::NAN, 2.0].map(&mut ratio), [0.3, 0.0, 0.0, 1.0]);
+    }
+
+    /// 落ちたら、期待する文字列を直すのではなく、前の形も読めるようにする（利用者の手元に、この形で残っている）。
+    #[test]
+    fn layouts_saved_by_earlier_versions_can_still_be_read() {
+        let saved = r#"{"root":{"split":{"id":5,"direction":"right","ratio":0.6,"children":[
+            {"pane":{"id":2,"tabs":[{"id":1,"kind":"terminal","number":1}],"active":1}},
+            {"pane":{"id":4,"tabs":[{"id":3,"kind":"terminal","number":2}],"active":3}}]}},"focused":2,"last":5}"#;
+        let mut l: Layout = serde_json::from_str(saved).unwrap();
+        assert_eq!(show(&l), "([1*]! | [3*])");
+        l.add(None, "t");
+        assert_eq!(show(&l), "([1 6*]! | [3*])");
     }
 
     #[test]
