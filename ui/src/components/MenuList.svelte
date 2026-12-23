@@ -23,9 +23,9 @@
   let typed = '';
   let timer = 0;
 
-  function place(event: ToggleEvent) {
+  function place() {
     const button = list.previousElementSibling?.getBoundingClientRect();
-    if (event.newState === 'open' && button) at = { x: button.left, y: button.bottom, width: button.width, height: button.height };
+    if (button) at = { x: button.left, y: button.bottom, width: button.width, height: button.height };
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -52,8 +52,8 @@
   }
 </script>
 
-<!-- 位置は開いたときに決めるので、ボタンが動いたら閉じる -->
-<svelte:window onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && list.hidePopover()} />
+<!-- 位置は開いたときに決めるので、スクロールでボタンが動いたら閉じる -->
+<svelte:window onresize={place} onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && list.hidePopover()} />
 
 <div
   bind:this={list}
@@ -67,7 +67,7 @@
   style:--y="{at.y}px"
   style:--width="{at.width}px"
   style:--height="{at.height}px"
-  onbeforetoggle={place}
+  onbeforetoggle={(event) => event.newState === 'open' && place()}
   ontoggle={(event) => event.newState === 'open' && (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector('button'))?.focus()}
   {onkeydown}
 >
