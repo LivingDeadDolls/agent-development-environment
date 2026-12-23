@@ -48,7 +48,8 @@
     }
     if (error === null) return dialog.close();
     await tick();
-    at?.focus();
+    // 待つ間に入力欄へ移っていたら、そのまま打てるように
+    if (!dialog.contains(document.activeElement)) at?.focus();
   }
 </script>
 

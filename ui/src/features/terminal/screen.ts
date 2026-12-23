@@ -254,22 +254,25 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   /** さかのぼって読んでいる途中で大きさを変えても、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）。 */
   const keepReading = (resize: () => void) => {
     const { cols, rows } = term;
-    const { active } = term.buffer;
-    let line = active.viewportY;
-    // 折り返しの途中の行の印は、幅を広げると消える
-    while (active.getLine(line)?.isWrapped) line--;
+    const { viewportY, baseY } = term.buffer.active;
+    /** 出力の行（折り返しは数えない）で、カーソルの行から `back` 行さかのぼった所。xterm.js の印（marker）は、遡れる行がいっぱいだとずれる */
+    const find = (stop: (y: number, back: number) => boolean) => {
+      const { active } = term.buffer;
+      let y = active.baseY + active.cursorY;
+      for (let back = 0; y > 0; y--) if (!active.getLine(y)?.isWrapped && stop(y, back++)) break;
+      return y;
+    };
+    let lines = 0;
+    const line = find((y, back) => ((lines = back), y <= viewportY));
     /** 折り返しの先頭から、何文字目を読んでいるか */
-    const inside = kept?.at === active.viewportY ? kept.inside : (active.viewportY - line) * cols;
-    const top = active.viewportY < active.baseY ? term.registerMarker(line - active.baseY - active.cursorY) : undefined;
+    const inside = kept?.at === viewportY ? kept.inside : (viewportY - line) * cols;
     resize();
-    if (top && top.line >= 0 && (term.cols !== cols || term.rows !== rows)) {
-      // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
-      const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
-      viewport._sync();
-      kept = { at: top.line + Math.floor(inside / term.cols), inside };
-      viewport.scrollToLine(kept.at, true);
-    }
-    top?.dispose();
+    if (viewportY >= baseY || (term.cols === cols && term.rows === rows)) return;
+    // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
+    const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
+    viewport._sync();
+    kept = { at: find((_, back) => back === lines) + Math.floor(inside / term.cols), inside };
+    viewport.scrollToLine(kept.at, true);
   };
   const refit = () => {
     if (redrawing()) return;

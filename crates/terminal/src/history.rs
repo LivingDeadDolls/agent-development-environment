@@ -14,7 +14,8 @@ pub const TAIL: usize = 1024 * 1024;
 /// それより前の出力から、流れて消えた行だけを文字にして残す上限（バイトと、画面が遡れる既定の行数）。
 /// 同じ行を描き直し続けるプログラム（作業中の印を出すエージェントなど）は、数分で `TAIL` を使い切る。
 // shortcut: これより前の行は、画面を開き直すと遡れない。困ったら上限を設定にする。幅を狭めたときに画面にあった行は、
-// 右側が切れる（vt100 は折り返し直さない）
+// 右側が切れる（vt100 は折り返し直さない）。幅を広げたときに折り返していた行と、行の端に入りきらない全角の文字で
+// 折り返した行と、捨てる境目の行は、そこで改行される
 pub const FLOWED: usize = 400 * 1024;
 const FLOWED_LINES: usize = 5000;
 /// 覚える設定の数の上限（モードが 30 ほどと、256 色の配色。でたらめな番号を大量に含む出力で遅くならないように）
@@ -89,7 +90,7 @@ impl History {
         if catch_unwind(AssertUnwindSafe(|| cut.process_quickly(drawn))).is_err() {
             let flowed = std::mem::take(cut.parser.callbacks_mut());
             *cut = Screen::new(rows, cols, 0);
-            *cut.parser.callbacks_mut() = flowed;
+            *cut.parser.callbacks_mut() = Flowed { above: 0, padding: 0, ..flowed };
         }
     }
 
@@ -137,14 +138,17 @@ impl History {
                 out.extend(line.bytes());
                 out.extend(b"\x1b[m\r\n");
             }
-            // 全部を画面の上へ流してから、続きを描く
-            out.extend(b"\n".repeat(cut.parser.screen().size().0.get().into()).iter().skip(1));
+            // 全部を画面の上へ流してから、続きを描く。上に足された空の行の所には、流れた行の最後を残す
+            out.extend(b"\n".repeat(cut.parser.screen().size().0.get().into()).iter().skip(1 + cut.blank()));
         }
         for (_, sequence) in &self.settings.changed {
             out.extend(sequence);
         }
         if let Some(cut) = &self.cut {
-            out.extend(cut.parser.screen().contents_formatted().bytes());
+            let contents = cut.parser.screen().contents_formatted();
+            // 最初に画面を消すところを除く
+            let contents = if cut.blank() > 0 { contents.replacen("\x1b[J", "", 1) } else { contents };
+            out.extend(contents.bytes());
         }
         if self.settings.lines {
             out.extend(b"\x1b(0");
@@ -187,7 +191,9 @@ struct Flowed {
     line: String,
     started: bool,
     state: vt100::capture::BasicFormattedCaptureState,
-    /// 高さを広げたときに、vt100 が上に足した空の行の数。流れてきても、出力ではない
+    /// 高さを広げたときに、画面に戻るはずの、上へ流れた行の数
+    above: usize,
+    /// そのうち、vt100 が持っていないので、代わりに上に足した空の行の数。流れてきても、出力ではない
     padding: usize,
     /// どうせ上限で消える行なので、文字にしない
     quiet: bool,
@@ -208,7 +214,11 @@ impl Flowed {
 impl vt100::Callbacks for Flowed {
     fn on_scroll(&mut self, row: vt100::capture::RowContents<'_>, alternate_screen: bool) {
         // 全画面のプログラムの表示は、もともと遡れない
-        if alternate_screen || self.quiet {
+        if alternate_screen {
+            return;
+        }
+        self.above += 1;
+        if self.quiet {
             return;
         }
         let before = (self.padding > 0).then(|| self.state.clone());
@@ -260,11 +270,23 @@ impl Screen {
     }
 
     fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
-        let row = |screen: &Self| screen.parser.screen().cursor_position().0;
-        let before = row(self);
+        let added = usize::from(rows.get().saturating_sub(self.parser.screen().size().0.get()));
         self.parser.set_size(rows, cols);
-        let added = row(self).saturating_sub(before);
-        self.parser.callbacks_mut().padding += usize::from(added);
+        let flowed = self.parser.callbacks_mut();
+        let back = added.min(flowed.above);
+        flowed.above -= back;
+        flowed.padding += back;
+    }
+
+    /// 上に足された空の行のうち、まだ画面の一番上に残っている数。
+    fn blank(&self) -> usize {
+        let screen = self.parser.screen();
+        if screen.alternate_screen() {
+            return 0;
+        }
+        let empty = screen.rows(0, screen.size().1.get()).take_while(|row| row.trim().is_empty()).count();
+        // カーソルのある行は、これから使う
+        self.parser.callbacks().padding.min(empty).min(screen.cursor_position().0.into())
     }
 
     /// 短い行が大量に続く所（`yes` など）は、流れた行として残るものだけを文字にする。全部をすると、何倍も遅い。
@@ -654,6 +676,34 @@ mod tests {
         }
         let expected: Vec<_> = (1..=90).map(|n| n.to_string()).chain(["* working".into()]).collect();
         assert_eq!(flowed(&mut log), expected);
+    }
+
+    #[test]
+    fn making_the_screen_higher_adds_no_blank_lines_in_a_full_screen_program_or_before_much_is_printed() {
+        let high = Size { rows: 12, ..SIZE };
+        // 全画面の表示の間に広げた
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[?1049hfull"]);
+        log.resize(high);
+        log.push(b"\x1b[?1049l", true);
+        log.push(numbered(21..=60).as_bytes(), true);
+        let expected = |last: usize| (1..=last).map(|n| n.to_string()).chain(["* working".into()]).collect::<Vec<_>>();
+        assert_eq!(flowed(&mut log), expected(60));
+        // 広げた分だけの行が、まだ流れていない
+        for more in 21..=30 {
+            let mut log = history(&[numbered(1..=20).as_bytes()]);
+            log.resize(high);
+            log.push(numbered(21..=more).as_bytes(), true);
+            assert_eq!(flowed(&mut log), expected(more));
+        }
+        // 画面を消した後の空きには、前の行を出さない
+        let mut log = history(&[numbered(1..=20).as_bytes()]);
+        log.resize(high);
+        log.push(b"\x1b[H\x1b[2Jtop\r\n", true);
+        assert!(flowed(&mut log).ends_with(&["top".into(), "* working".into()]));
+        let (rows, cols) = cells(high);
+        let mut shown = vt100::Parser::new(rows, cols, 0);
+        shown.process(&log.replay().0);
+        assert!(shown.screen().contents().starts_with("top\n"));
     }
 
     #[test]
