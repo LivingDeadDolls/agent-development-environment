@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
   import IconButton from './components/IconButton.svelte';
+  import Tooltip from './components/Tooltip.svelte';
   import type { MessageCall } from './domain/messages.gen.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
@@ -47,6 +48,7 @@
     {/if}
   </main>
 </div>
+<Tooltip />
 {#if workspace.error && !inUse}
   <div class="error" role="alert">
     <span>{format(workspace.error.key, workspace.error.args)}</span>

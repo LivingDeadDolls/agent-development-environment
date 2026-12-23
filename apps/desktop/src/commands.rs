@@ -41,6 +41,12 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
     folder.map(|f| core.add_project(&f.to_string())).transpose()
 }
 
+/// プロジェクトを並べ替え、変えた後の一覧を返す。
+#[command(async)]
+pub fn move_project(core: State<Core>, project: ProjectId, index: usize) -> Result<Board, Message> {
+    core.move_project(project, index)
+}
+
 /// 一覧に出す画像の URL。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
 #[command]
 pub async fn project_image(handle: AppHandle, project: ProjectId) -> Result<Option<String>, Message> {

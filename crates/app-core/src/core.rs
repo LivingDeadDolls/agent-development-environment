@@ -69,6 +69,10 @@ impl Core {
         self.tasks()?.add_project(path).map_err(task_error)
     }
 
+    pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {
+        self.tasks()?.move_project(project, index).map_err(task_error)
+    }
+
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, Message> {
         self.tasks()?.project_image(project).map_err(task_error)
     }

@@ -3,17 +3,16 @@
   import Icon from './Icon.svelte';
   import type { IconName } from './icons.ts';
 
-  /** 絵だけのボタン。label は読み上げの名前で、乗せたときの説明にもなる（別の説明を出すなら hint）。 */
+  /** 絵だけのボタン。label は読み上げの名前で、乗せたときの説明にもなる。 */
   interface Props extends Omit<HTMLButtonAttributes, 'children' | 'class' | 'style' | 'title' | 'aria-label'> {
     icon: IconName;
     label: string;
-    hint?: string;
     size?: number;
   }
-  let { icon, label, hint = label, size = 14, ...rest }: Props = $props();
+  let { icon, label, size = 14, ...rest }: Props = $props();
 </script>
 
-<button type="button" aria-label={label} title={hint} {...rest}><Icon name={icon} {size} /></button>
+<button type="button" aria-label={label} data-tooltip={label} {...rest}><Icon name={icon} {size} /></button>
 
 <style>
   button {

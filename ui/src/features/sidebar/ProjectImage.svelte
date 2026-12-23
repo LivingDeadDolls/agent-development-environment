@@ -30,7 +30,7 @@
 </script>
 
 <span class={{ letter: !src }} aria-hidden="true">
-  {#if src}<img {src} alt="" onload={(event) => fill(event.currentTarget as HTMLImageElement)} onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
+  {#if src}<img {src} alt="" draggable="false" onload={(event) => fill(event.currentTarget as HTMLImageElement)} onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
 </span>
 
 <style>

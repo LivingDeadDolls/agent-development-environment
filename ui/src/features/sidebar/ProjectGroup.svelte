@@ -2,6 +2,7 @@
   import { getTranslate, getWorkspace } from '../../app/context.ts';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
+  import type { Reorder } from '../../components/reorder.svelte.ts';
   import type { Project, Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
   import ProjectImage from './ProjectImage.svelte';
@@ -12,20 +13,27 @@
     project: Project;
     tasks: Task[];
     open: boolean;
-    /** 折りたためるか */
-    foldable: boolean;
+    /** 絞り込んでいる間は、折りたたみも並べ替えもできない */
+    searching: boolean;
+    reorder: Reorder;
     onToggle: () => void;
     onDialog: (dialog: SidebarDialog) => void;
   }
-  let { project, tasks, open, foldable, onToggle, onDialog }: Props = $props();
+  let { project, tasks, open, searching, reorder, onToggle, onDialog }: Props = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
 </script>
 
-<section class={{ current: workspace.project === project.id }}>
+<section class={[{ current: workspace.project === project.id }, reorder.classes(project.id)]}>
   <div class="project">
-    <h2>
-      <button title={project.path} aria-current={workspace.project === project.id && workspace.task === null} onclick={() => (workspace.project = project.id)}>
+    <h2
+      onpointerdown={(event) => !searching && reorder.press(event, project.id)}
+      onpointermove={reorder.move}
+      onpointerup={reorder.release}
+      onpointercancel={reorder.cancel}
+      onclickcapture={reorder.swallow}
+    >
+      <button aria-current={workspace.project === project.id && workspace.task === null} onclick={() => (workspace.project = project.id)}>
         <ProjectImage {project} /><span class="name">{project.name}</span>
       </button>
     </h2>
@@ -34,7 +42,7 @@
         icon="chevron-down"
         label={open ? t('project-fold', { project: project.name }) : t('project-unfold', { project: project.name })}
         aria-expanded={open}
-        disabled={!foldable}
+        disabled={searching}
         onclick={onToggle}
       />
     </span>
@@ -50,8 +58,8 @@
 <style>
   /* 中のすき間は、タスクの側（TaskRow）だけが持つ。タスクが無いときに開いても閉じても、高さが変わらないように */
   section {
+    position: relative;
     margin-block-end: var(--space-2);
-    padding: var(--space-1);
     border-radius: var(--radius-l);
   }
 
@@ -62,6 +70,34 @@
   .project {
     display: flex;
     align-items: center;
+    padding: var(--space-1);
+    border-radius: inherit;
+  }
+
+  section:not(.current) .project:hover {
+    background: color-mix(in srgb, var(--raised) 40%, transparent);
+  }
+
+  .dragged {
+    opacity: 0.4;
+  }
+
+  /* ドラッグしたプロジェクトが入る場所 */
+  .before::before,
+  .after::after {
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    background: var(--accent);
+    content: '';
+  }
+
+  .before::before {
+    top: calc(-1 * var(--space-1));
+  }
+
+  .after::after {
+    bottom: calc(-1 * var(--space-1));
   }
 
   h2 {
@@ -80,7 +116,6 @@
     text-align: start;
   }
 
-  h2 button:hover,
   h2 button[aria-current='true'] {
     color: var(--fg);
   }
@@ -105,7 +140,7 @@
 
   ul {
     margin: 0;
-    padding: 0;
+    padding: 0 var(--space-1);
     list-style: none;
   }
 </style>

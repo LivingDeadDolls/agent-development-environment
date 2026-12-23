@@ -13,10 +13,6 @@ pub fn settings_open() -> Message {
     Message { key: "settings-open".into(), args: [].into() }
 }
 
-pub fn settings_open_hint() -> Message {
-    Message { key: "settings-open-hint".into(), args: [].into() }
-}
-
 pub fn sidebar_label() -> Message {
     Message { key: "sidebar-label".into(), args: [].into() }
 }

@@ -33,7 +33,7 @@ after(() => vite.close());
 
 /** 文言の表から来た文に付ける印。印の無い文字が画面に残っていたら、直書きか、文言を通していない値。 */
 const mark = (key: string) => `⟦${key}⟧`;
-const ATTRIBUTES = /\s(?:title|aria-label|aria-description|placeholder|alt)="([^"]*)"/g;
+const ATTRIBUTES = /\s(?:title|data-tooltip|aria-label|aria-description|placeholder|alt)="([^"]*)"/g;
 
 function untranslated(html: string): string[] {
   const attributes = [...html.matchAll(ATTRIBUTES)].map((m) => m[1]);
@@ -60,7 +60,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-none⟧/s);
   assert.match(await draw({ board }), /⟦task-new-nowhere⟧/);
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-rename⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-rename⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-create⟧/);
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);

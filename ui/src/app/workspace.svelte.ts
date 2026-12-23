@@ -10,7 +10,7 @@ export class Workspace {
   task = $state<number | null>(null);
   /** タスクを開かずに選んだプロジェクト */
   #picked = $state<number | null>(null);
-  /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加、タブの操作） */
+  /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加と並べ替え、タブの操作） */
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
   adding = $state(false);
@@ -49,6 +49,15 @@ export class Workspace {
       this.error = toMessage(e);
     } finally {
       this.adding = false;
+    }
+  }
+
+  /** index は、自分を除いた並びでの場所。 */
+  async moveProject(project: number, index: number): Promise<void> {
+    try {
+      this.board = await this.#port.moveProject(project, index);
+    } catch (e) {
+      this.error = toMessage(e);
     }
   }
 

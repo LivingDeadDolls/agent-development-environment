@@ -10,7 +10,7 @@
   <div class="title-row" data-tauri-drag-region></div>
   <div class="items" data-tauri-drag-region>
     <!-- 設定の画面ができるまでは押せない -->
-    <IconButton icon="gear" size={16} label={t('settings-open')} hint={t('settings-open-hint')} disabled />
+    <IconButton icon="gear" size={16} label={t('settings-open')} disabled />
   </div>
 </nav>
 

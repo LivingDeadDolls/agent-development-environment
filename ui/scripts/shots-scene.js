@@ -87,3 +87,9 @@ if (scene === 'search') {
   if (input) input.value = 'second';
   input?.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+// 乗せたときの説明
+if (scene === 'tooltip') {
+  await wait(100);
+  document.querySelector('nav button[aria-label*="プロジェクトを追加"]')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+}

@@ -1,7 +1,7 @@
 import { children, isRaw, lineOf, parseMarkup } from './strings.mjs';
 
 /** 画面に出る属性。後半は components/ の部品が受け取るもの */
-const VISIBLE = new Set(['title', 'aria-label', 'aria-description', 'placeholder', 'alt', 'label', 'hint', 'submit', 'cancel']);
+const VISIBLE = new Set(['title', 'data-tooltip', 'aria-label', 'aria-description', 'placeholder', 'alt', 'label', 'hint', 'submit', 'cancel']);
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const LETTER = /\p{L}/u;
 

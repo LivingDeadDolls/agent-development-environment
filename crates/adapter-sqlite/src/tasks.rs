@@ -9,7 +9,7 @@ impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
             let projects = tx
-                .prepare("SELECT id, path FROM projects ORDER BY id")?
+                .prepare("SELECT id, path FROM projects ORDER BY position IS NULL, position, id")?
                 .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             let tasks = tx
@@ -40,6 +40,13 @@ impl TaskRepository for Database {
 
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
+    }
+
+    fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError> {
+        self.run(|tx| {
+            let mut place = tx.prepare("UPDATE projects SET position = ?2 WHERE id = ?1")?;
+            order.iter().zip(0i64..).try_for_each(|(project, i)| place.execute((project.0, i)).map(drop))
+        })
     }
 
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {

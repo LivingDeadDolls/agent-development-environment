@@ -1,8 +1,7 @@
 app-name = { -app }
 
 activity-bar-label = アクティビティバー
-settings-open = 設定
-settings-open-hint = 設定（準備中）
+settings-open = 設定（準備中）
 
 sidebar-label = プロジェクトとタスク
 sidebar-search = プロジェクト・タスクを検索

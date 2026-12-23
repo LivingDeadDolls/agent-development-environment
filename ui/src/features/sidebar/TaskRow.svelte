@@ -10,7 +10,7 @@
 </script>
 
 <li>
-  <button class="task" title={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
+  <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
   <span class="more">
     <Menu
       label={t('task-menu', { task: task.title })}
@@ -25,7 +25,7 @@
 <style>
   li {
     position: relative;
-    padding-block-start: var(--space-1);
+    padding-block-end: var(--space-1);
   }
 
   /* 行に乗せたときと、キーボードで来たときだけ見せる（メニューを開いている間も、フォーカスが中にある） */
@@ -40,7 +40,7 @@
 
   li .more {
     position: absolute;
-    inset: var(--space-1) 0 0 auto;
+    inset: 0 0 var(--space-1) auto;
     display: grid;
     align-items: center;
   }

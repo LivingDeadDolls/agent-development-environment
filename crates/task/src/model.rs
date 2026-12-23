@@ -27,7 +27,7 @@ pub struct Task {
     pub title: String,
 }
 
-/// 一覧の全部。どちらも足した順。
+/// 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Board {
     pub projects: Vec<Project>,

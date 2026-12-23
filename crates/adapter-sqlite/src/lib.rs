@@ -13,7 +13,7 @@ use kernel::StoreError;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 /// 表を今の形にする手順。`PRAGMA user_version` は、済んだ手順の数。
-/// AUTOINCREMENT は、消した番号を使い回さないため。
+/// AUTOINCREMENT は、消した番号を使い回さないため。projects.position は、並べ替えた後に足したものでは NULL。
 const STEPS: &[&str] = &[
     "
     CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE);
@@ -26,6 +26,7 @@ const STEPS: &[&str] = &[
     "
     CREATE TABLE layouts (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL);
 ",
+    "ALTER TABLE projects ADD COLUMN position INTEGER",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -152,6 +153,20 @@ mod tests {
                 tasks: vec![Task { id: task, project: api, title: "ログインを直す".into() }],
             }
         );
+    }
+
+    #[test]
+    fn projects_keep_their_order_and_new_ones_come_last() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let [a, b] = ["/a", "/b"].map(|path| db.add_project(path).unwrap());
+        db.order_projects(&[b, a]).unwrap();
+        let [c, d] = ["/c", "/d"].map(|path| db.add_project(path).unwrap());
+        drop(db);
+        let order: Vec<_> =
+            board(&Database::open(&path).unwrap()).unwrap().projects.into_iter().map(|p| p.id).collect();
+        assert_eq!(order, [b, a, c, d]);
     }
 
     #[test]

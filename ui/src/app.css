@@ -29,6 +29,10 @@
   --accent: #5eead4;
   /* 強調の色で塗った面の文字。明るい色なので、ライトでも暗い文字にする */
   --on-accent: #0f1216;
+  /* 乗せたときの説明。ライトでも暗くする */
+  --tip: #151a20;
+  --tip-line: #26303a;
+  --on-tip: #e6edf3;
   --scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
@@ -52,6 +56,14 @@
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
+}
+
+/* アニメーションは全部止めている（端末の部品のものも）。設定で切り替えられるようにするときは、この規則を外せるようにする */
+*,
+*::before,
+*::after {
+  transition: none !important;
+  animation: none !important;
 }
 
 html,

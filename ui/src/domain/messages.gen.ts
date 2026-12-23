@@ -3,7 +3,6 @@ export type MessageCall =
   | [key: 'app-name']
   | [key: 'activity-bar-label']
   | [key: 'settings-open']
-  | [key: 'settings-open-hint']
   | [key: 'sidebar-label']
   | [key: 'sidebar-search']
   | [key: 'sidebar-search-none']

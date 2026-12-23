@@ -38,7 +38,6 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
   const term = new Terminal({
     fontFamily: "Menlo, 'Terminal CJK', monospace",
     fontSize: 12,
-    cursorBlink: true,
     scrollback: 5000,
     rightClickSelectsWord: false,
     theme: theme(),

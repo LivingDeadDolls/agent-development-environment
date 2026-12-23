@@ -45,6 +45,17 @@ impl Tasks {
         Ok(Project::new(self.repository.add_project(path)?, path.into()))
     }
 
+    /// プロジェクトを並べ替え、変えた後の一覧を返す。`index` は、自分を除いた並びでの場所。
+    pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, TaskError> {
+        let mut order: Vec<_> = self.repository.load()?.projects.into_iter().map(|p| p.id).collect();
+        if let Some(from) = order.iter().position(|p| *p == project) {
+            order.remove(from);
+            order.insert(index.min(order.len()), project);
+            self.repository.order_projects(&order)?;
+        }
+        self.board()
+    }
+
     /// 一覧に出す画像の URL。フォルダを読むので、時間がかかることがある。
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, TaskError> {
         let project = self.repository.load()?.projects.into_iter().find(|p| p.id == project);
@@ -128,6 +139,12 @@ mod tests {
             Ok(())
         }
 
+        fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError> {
+            let place = |p: &Project| order.iter().position(|id| *id == p.id).unwrap_or(order.len());
+            self.0.lock().unwrap().projects.sort_by_key(place);
+            Ok(())
+        }
+
         fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
             let board = &mut *self.0.lock().unwrap();
             board.projects.retain(|p| p.id != project);
@@ -164,6 +181,19 @@ mod tests {
         assert_ne!(t.add_project("/").unwrap(), a);
         let paths: Vec<_> = t.board().unwrap().projects.into_iter().map(|p| (p.name, p.path)).collect();
         assert_eq!(paths, [("web".into(), "/w/web".into()), ("/".into(), "/".to_string())]);
+    }
+
+    #[test]
+    fn a_project_moves_to_the_place_counted_without_itself() {
+        let t = tasks();
+        let [a, b, c] = ["/a", "/b", "/c"].map(|path| t.add_project(path).unwrap().id);
+        let moved = |project, index| {
+            t.move_project(project, index).unwrap().projects.into_iter().map(|p| p.id).collect::<Vec<_>>()
+        };
+        assert_eq!(moved(c, 0), [c, a, b]);
+        assert_eq!(moved(c, 1), [a, c, b]);
+        assert_eq!(moved(a, 99), [c, b, a]);
+        assert_eq!(moved(ProjectId(99), 0), [c, b, a], "もう無いもの");
     }
 
     #[test]

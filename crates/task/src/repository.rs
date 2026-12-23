@@ -14,6 +14,8 @@ pub trait TaskRepository: Send + Sync {
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
     /// もう無ければ何もしない。
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
+    /// 一覧に出す順を覚える。`order` に無いものは、その後に足した順で出す。
+    fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError>;
     /// 中のタスクも消し、消したタスクを返す。もう無ければ何もしない。
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
 }

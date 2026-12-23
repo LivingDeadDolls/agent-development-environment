@@ -10,7 +10,7 @@ export interface Task {
   title: string;
 }
 
-/** 一覧の全部。どちらも足した順。 */
+/** 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。 */
 export interface Board {
   projects: Project[];
   tasks: Task[];

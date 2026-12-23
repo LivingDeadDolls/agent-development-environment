@@ -2,6 +2,7 @@
   import { getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
+  import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
   import { filterProjects } from '../../domain/project-filter.ts';
   import type { SidebarDialog } from './dialog.ts';
@@ -22,6 +23,14 @@
   // 探している間は、折りたたんでいても見つかったタスクを見せる
   const groups = $derived(filterProjects(workspace.board, query).map((g) => ({ ...g, open: searching || !folded.includes(g.project.id) })));
   const unfold = (project: number) => (folded = folded.filter((id) => id !== project));
+
+  let list: HTMLDivElement;
+  const reorder = new Reorder(
+    'y',
+    () => groups.map((g) => g.project.id),
+    () => list.children,
+    (project, index) => void workspace.moveProject(project, index),
+  );
 
   // 足したものが、検索や折りたたみで隠れないように
   function addProject() {
@@ -44,7 +53,7 @@
   {#if workspace.board.projects.length}
     <div class="tools">
       <SearchField label={t('sidebar-search')} bind:value={query} />
-      <IconButton icon="folder-plus" size={16} label={t('project-add')} hint={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+      <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
       <IconButton
         icon="compose"
         size={16}
@@ -54,15 +63,15 @@
       />
     </div>
   {/if}
-  <div class="projects">
+  <div class="projects" bind:this={list}>
     {#each groups as { project, tasks, open } (project.id)}
-      <ProjectGroup {project} {tasks} {open} foldable={!searching} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
+      <ProjectGroup {project} {tasks} {open} {searching} {reorder} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
     {:else}
       {#if workspace.board.projects.length}
         <p>{t('sidebar-search-none')}</p>
       {:else}
         <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
-        <Button icon="folder-plus" size="wide" label={t('project-add')} title={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+        <Button icon="folder-plus" size="wide" label={t('project-add')} data-tooltip={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
       {/if}
     {/each}
   </div>

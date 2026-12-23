@@ -2,6 +2,7 @@
   import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Icon from '../../components/Icon.svelte';
+  import { Reorder } from '../../components/reorder.svelte.ts';
   import type { Pane, Tab } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
@@ -10,36 +11,13 @@
   const t = getTranslate();
   const title = (tab: Tab) => kinds[tab.kind].title(tab.number);
 
-  /** これだけ動いたら、押したのではなくドラッグ */
-  const DRAG = 4;
   let strip: HTMLDivElement;
-  let pressed: { tab: number; x: number } | null = null;
-  /** ドラッグしているタブと、放したときの場所（自分を除いた並びでの番号） */
-  let dragging = $state.raw<{ tab: number; index: number } | null>(null);
-  const others = $derived(pane.tabs.filter((tab) => tab.id !== dragging?.tab));
-  /** 入る場所の印。その右に入るタブと、いちばん右に入るときの最後のタブ */
-  const before = $derived(dragging && others[dragging.index]?.id);
-  const after = $derived(dragging && dragging.index >= others.length ? others.at(-1)?.id : null);
-
-  function onpointermove(event: PointerEvent) {
-    // タブの外で放すと、放したことが届かない
-    if (!(event.buttons & 1)) return cancel();
-    if (!pressed || (!dragging && Math.abs(event.clientX - pressed.x) < DRAG)) return;
-    const { tab } = pressed;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    const middles = [...strip.children].filter((_, i) => pane.tabs[i]?.id !== tab).map((el) => el.getBoundingClientRect()).map((r) => r.left + r.width / 2);
-    dragging = { tab, index: middles.filter((x) => x < event.clientX).length };
-  }
-
-  function onpointerup() {
-    if (dragging) void tabs.move(dragging.tab, dragging.index);
-    cancel();
-  }
-
-  function cancel() {
-    pressed = null;
-    dragging = null;
-  }
+  const reorder = new Reorder(
+    'x',
+    () => pane.tabs.map((tab) => tab.id),
+    () => strip.children,
+    (tab, index) => void tabs.move(tab, index),
+  );
 
   const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 </script>
@@ -49,18 +27,19 @@
   {#each pane.tabs as tab (tab.id)}
     <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
     <div
-      class={['tab', { active: tab.id === pane.active, dragged: dragging?.tab === tab.id, before: before === tab.id, after: after === tab.id }]}
+      class={['tab', { active: tab.id === pane.active }, reorder.classes(tab.id)]}
       role="presentation"
       {@attach tab.id === pane.active && reveal}
-      onpointerdown={(event) => event.button === 0 && (pressed = { tab: tab.id, x: event.clientX })}
-      {onpointermove}
-      {onpointerup}
-      onpointercancel={cancel}
+      onpointerdown={(event) => reorder.press(event, tab.id)}
+      onpointermove={reorder.move}
+      onpointerup={reorder.release}
+      onpointercancel={reorder.cancel}
+      onclickcapture={reorder.swallow}
     >
-      <button type="button" role="tab" aria-selected={tab.id === pane.active} title={title(tab)} onclick={() => tabs.select(tab.id)}>
+      <button type="button" role="tab" aria-selected={tab.id === pane.active} onclick={() => tabs.select(tab.id)}>
         <Icon name={kinds[tab.kind].icon} size={13} />{title(tab)}
       </button>
-      <button type="button" class="close" aria-label={t('tab-close', { tab: title(tab) })} title={t('tab-close', { tab: title(tab) })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.close(tab)}>
+      <button type="button" class="close" aria-label={t('tab-close', { tab: title(tab) })} data-tooltip={t('tab-close', { tab: title(tab) })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.close(tab)}>
         <Icon name="close" size={12} />
       </button>
     </div>

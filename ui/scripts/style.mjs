@@ -22,6 +22,10 @@ export function styleProblems(path, source) {
     if (node.type === 'RegularElement' && PARTS[node.name] && !path.includes('/components/')) {
       problems.push(`${path}:${lineOf(text, node.start)}: <${node.name}> が直に書かれている。components/${PARTS[node.name]}.svelte を使う`);
     }
+    if (node.type === 'RegularElement') {
+      const title = node.attributes.find((a) => a.type === 'Attribute' && a.name === 'title');
+      if (title) problems.push(`${path}:${lineOf(text, title.start)}: title を付けると、macOS 標準の説明が出る。data-tooltip を使う（components/Tooltip.svelte）`);
+    }
     children(node).forEach(visit);
   };
   visit(ast.fragment);
