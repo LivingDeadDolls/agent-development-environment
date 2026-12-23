@@ -53,11 +53,17 @@
     unfold(project);
   }
 
+  /** 押しても、使っているターミナルからキーボードを奪わない */
+  function onmousedown(event: MouseEvent) {
+    if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+  }
+
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
 </script>
 
-<nav aria-label={t('sidebar-label')}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<nav aria-label={t('sidebar-label')} {onmousedown}>
   <div class="title-row title" data-tauri-drag-region>
     <h1 data-tauri-drag-region>{t('app-name')}</h1>
   </div>

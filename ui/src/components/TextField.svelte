@@ -40,6 +40,6 @@
   }
 
   input:focus {
-    border-color: var(--accent);
+    border-color: var(--focus);
   }
 </style>

@@ -42,7 +42,14 @@
       onStop(task);
       all = all?.filter((other) => other.task !== task || other.pane !== pane) ?? null;
     });
-  const end = single((terminal: Running) => void (terminal.busy ? (asking = terminal) : stop(terminal)));
+  // 一覧を出した後で、動き始めていることがある
+  const end = single(
+    (terminal: Running) =>
+      void attempt(async () => {
+        if (await layouts.panesBusy(terminal.task, [terminal.pane])) asking = terminal;
+        else await stop(terminal);
+      }),
+  );
   const stopAsked = async () => {
     if (asking) await stop(asking);
   };

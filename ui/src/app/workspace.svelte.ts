@@ -9,6 +9,8 @@ export class Workspace {
   #task = $state<number | null>(null);
   /** タスクを開かずに選んだプロジェクト */
   #picked = $state<number | null>(null);
+  /** 開いているタスクを、もう一度選んだ回数。ターミナルにキーボードを向け直す */
+  again = $state(0);
   /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加と並べ替え、タブの操作） */
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
@@ -36,6 +38,12 @@ export class Workspace {
   set project(project: number | null) {
     this.task = null;
     this.#picked = project;
+  }
+
+  /** 利用者がタスクを押して選ぶ。 */
+  pick(task: number): void {
+    if (task === this.#task) this.again++;
+    else this.task = task;
   }
 
   /** 一覧を読み、最後に開いていたタスクを開く。 */

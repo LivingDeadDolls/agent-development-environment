@@ -30,6 +30,8 @@
   --warn: light-dark(#d97706, #fbbf24);
   --done: light-dark(#0f766e, #5eead4);
   --accent: #5eead4;
+  /* キーボードのある所の枠と線。--accent は、ライトでは背景に紛れる */
+  --focus: light-dark(#0f766e, #5eead4);
   /* 強調の色で塗った面の文字。明るい色なので、ライトでも暗い文字にする */
   --on-accent: #0f1216;
   /* 乗せたときの説明。ライトでも暗くする */

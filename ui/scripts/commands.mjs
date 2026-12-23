@@ -39,7 +39,7 @@ export function compareCommands(commands, calls) {
   });
 }
 
-/** Rust と画面に 1 つずつある、同じデータの形（[Rust のファイル, 名前, 画面のファイル, 名前]）。足したらここにも足す。 */
+/** Rust と画面に 1 つずつある、同じデータの形（[Rust のファイル, 名前, 画面のファイル, 名前, 画面が使わない項目…]）。足したらここにも足す。 */
 export const SHAPES = [
   ['crates/task/src/model.rs', 'Project', 'ui/src/domain/workspace.ts', 'Project'],
   ['crates/task/src/model.rs', 'Task', 'ui/src/domain/workspace.ts', 'Task'],
@@ -56,6 +56,7 @@ export const SHAPES = [
   ['crates/config/src/model.rs', 'Terminal', 'ui/src/domain/config.ts', 'TerminalConfig'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Layer', 'ui/src/domain/translate.ts', 'MessageLayer'],
+  ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
 ];
 
@@ -66,11 +67,11 @@ const fields = (source, start, field, rename = (name) => name) => {
 
 /** 項目の名前の食い違い。片方だけ変えると、画面では黙って undefined になる。 */
 export function compareShapes(shapes, read) {
-  return shapes.flatMap(([rustPath, rustName, uiPath, uiName]) => {
+  return shapes.flatMap(([rustPath, rustName, uiPath, uiName, ...unused]) => {
     const source = read(rustPath);
     // 引数の名前と違い、データの項目は Rust の名前のまま届く。camelCase になるのは、serde にそう書いたときだけ
     const renamed = new RegExp(`rename_all = "camelCase"\\)\\]\\s*(#\\[.*\\]\\s*)*pub struct ${rustName}\\b`).test(source);
-    const rust = fields(source, `pub struct ${rustName}`, /^ {4}pub (\w+):/gm, renamed ? camel : undefined);
+    const rust = fields(source, `pub struct ${rustName}`, /^ {4}pub (\w+):/gm, renamed ? camel : undefined)?.filter((name) => !unused.includes(name));
     const ui = fields(read(uiPath), `export interface ${uiName}`, /^ {2}(\w+)\??:/gm);
     const show = (names) => names?.toSorted().join(', ') ?? '見つからない';
     return rust && show(rust) === show(ui) ? [] : [`${uiPath}: ${uiName} の項目が ${rustPath} の ${rustName} と違う（画面: ${show(ui)} / Rust: ${show(rust)}）。両方を一緒に直す`];

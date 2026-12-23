@@ -43,11 +43,13 @@ const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 const RESIZED = 7999;
 /** 印として受け取る桁と行の上限。中のプログラムも同じものを出力できるので、大きすぎる画面を作らせない */
 const LARGEST = 1000;
+/** 描画を失ったときに、すぐ作り直してよい間隔（ms）。見えている画面だけで上限を超えていると、作り直すたびにほかの画面が失われる */
+const RETRY = 10_000;
 
 // shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
 const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, lineHeight: line_height });
-/** 描画を作り直さずに変えられるもの */
-const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback });
+/** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
+const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
@@ -87,6 +89,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     return null;
   };
   term.attachCustomKeyEventHandler((event) => {
+    // 変換中に ⌘ だけを押すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
+    if (event.key === 'Meta') return false;
     // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
     if (event.metaKey && event.key === 'Enter') return false;
     // ダイアログを Esc で閉じると、WebKit は続きの keypress を、フォーカスの戻った先（ここ）に送る。
@@ -130,6 +134,14 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     webgl = accelerate();
     ratio = devicePixelRatio;
   };
+  // WebKit は、手放した WebGL も数に残していて、増えると、見えている画面のものまで捨てる。xterm.js に任せると、3 秒真っ白の後、標準の描画になる
+  let lost = -RETRY;
+  const restore = () => {
+    if (performance.now() - lost < RETRY) return;
+    lost = performance.now();
+    rebuild(fonts(config));
+  };
+  host.addEventListener('webglcontextlost', restore, true);
   fit.fit();
 
   /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
@@ -223,6 +235,13 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
     return true;
   });
+  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し）は、xterm.js がその数だけ繰り返し、画面全体が固まる
+  for (const final of 'STLMb') term.parser.registerCsiHandler({ final }, ([count]) => Number(count) > LARGEST);
+  // 右下の隅での「ここまでを消す」は、xterm.js が例外を出し、続きを何も描かなくなる
+  term.parser.registerCsiHandler({ final: 'J' }, ([kind]) => {
+    const { baseY, cursorX, cursorY, length } = term.buffer.active;
+    return kind === 1 && cursorX >= term.cols - 1 && baseY + cursorY + 1 >= length;
+  });
   // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
   term.parser.registerOscHandler(52, (data) => {
     const encoded = data.slice(data.indexOf(';') + 1);
@@ -237,6 +256,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   });
   term.onResize((size) => void (redrawing() || onResize(size)));
 
+  /** 文字の途中で切れて届いても、つなげて読む（xterm.js に任せると、「。」などが消えることがある） */
+  let decoder = new TextDecoder();
+  const read = (bytes: Uint8Array) => decoder.decode(bytes, { stream: true });
+
   const resized = new ResizeObserver(refit);
   resized.observe(host);
   const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
@@ -248,13 +271,14 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     redraw(seen, unseen, drawn) {
       if (!first) redraws++;
       first = false;
+      decoder = new TextDecoder();
       // 端末の初期化（ESC c）。まだ描いていない出力の後に効くよう、出力として流す
       term.write('\x1bc', () => {
         replaying = true;
         key = /^\x1b\]7999;\d+;\d+;(\d+)\x07/.exec(new TextDecoder().decode(seen.subarray(0, 64)))?.[1];
       });
-      term.write(seen, () => (replaying = false));
-      term.write(unseen, () => {
+      term.write(read(seen), () => (replaying = false));
+      term.write(read(unseen), () => {
         redraws--;
         refit();
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
@@ -263,7 +287,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
         drawn();
       });
     },
-    data: (bytes, drawn) => term.write(bytes, drawn),
+    data: (bytes, drawn) => term.write(read(bytes), drawn),
     focus: () => term.focus(),
     configure(next) {
       const font = fonts(next);
@@ -299,6 +323,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       else search.findNext(text, { decorations });
     },
     dispose() {
+      host.removeEventListener('webglcontextlost', restore, true);
       host.removeEventListener('paste', paste, true);
       host.removeEventListener('contextmenu', noMenu, true);
       host.removeEventListener('mousedown', endMarks, true);

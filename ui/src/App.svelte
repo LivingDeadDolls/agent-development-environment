@@ -74,7 +74,7 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} {changes} covered={shown !== null} />
+        <TabArea task={workspace.task} {kinds} {changes} again={workspace.again} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>

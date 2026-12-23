@@ -23,17 +23,12 @@ forbid = ["tauri"]
 
 [roles.core]
 # 組み立て役。ロジックを持たない
-may_use = ["kernel", "responsibility", "adapter", "protocol"]
+may_use = ["kernel", "responsibility", "adapter"]
 forbid = ["tauri"]
-
-[roles.protocol]
-# 外との約束。kernel の型も使わない（内部を作り直しても外を壊さないため）
-may_use = []
-forbid = ["tauri", "tokio", "rusqlite"]
 
 [roles.app]
 # 利用者が起動するもの。CLI は、アプリと同じ実行ファイルに入れる
-may_use = ["kernel", "responsibility", "core", "protocol", "app"]
+may_use = ["kernel", "responsibility", "core", "app"]
 
 [roles.tool]
 # 検査と生成。製品のコードに依存しない

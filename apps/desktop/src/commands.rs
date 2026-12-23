@@ -55,10 +55,10 @@ pub fn load_config(app: AppHandle, core: State<Core>) -> LoadedConfig {
     loaded
 }
 
-/// 使える値に直したものを返す。
+/// `change` は `{ 分類: { 項目: 値 } }`。使える値に直した、設定の全部を返す。
 #[command(async)]
-pub fn save_config(app: AppHandle, core: State<Core>, config: Config) -> Result<Config, Message> {
-    core.save_config(config).inspect(|config| apply(&app, config))
+pub fn change_config(app: AppHandle, core: State<Core>, change: Value) -> Result<Config, Message> {
+    core.change_config(change).inspect(|config| apply(&app, config))
 }
 
 #[command(async)]
@@ -181,11 +181,6 @@ pub fn move_pane(core: State<Core>, task: TaskId, pane: u32, index: usize) -> Re
 #[command(async)]
 pub fn detach_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
     core.detach_pane(task, pane)
-}
-
-#[command(async)]
-pub fn close_group(core: State<Core>, task: TaskId, group: u32) -> Result<Layout, Message> {
-    core.close_group(task, group)
 }
 
 #[command(async)]

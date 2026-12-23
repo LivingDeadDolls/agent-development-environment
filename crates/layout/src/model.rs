@@ -196,12 +196,6 @@ impl Layout {
         self.groups.iter().flat_map(Group::panes).collect()
     }
 
-    /// グループのペインの番号。無いグループなら空。
-    pub fn panes_in(&self, group: u32) -> Vec<u32> {
-        let group = self.groups.iter().find(|g| g.id == group);
-        group.map_or_else(Vec::new, |g| g.panes().iter().map(|pane| pane.id).collect())
-    }
-
     fn take(&mut self, pane: u32) -> Option<Pane> {
         let at = self.groups.iter().position(|g| g.has(pane))?;
         let Group { id, root, focused } = self.groups.remove(at);
@@ -549,7 +543,6 @@ pub(crate) mod tests {
         l.move_group(99, 0);
         l.focus(99);
         assert_eq!(show(&l), "[5]* [3] [(1! | 7)]");
-        assert_eq!((l.panes_in(first), l.panes_in(99)), (vec![1, 7], vec![]));
         l.close(5);
         l.close(3);
         assert_eq!(show(&l), "[(1! | 7)]*");

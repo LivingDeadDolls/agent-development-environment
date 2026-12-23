@@ -205,6 +205,7 @@ find-older = 上へ
 find-newer = 下へ
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = ターミナルを動かす裏のプロセスが終了しました
+terminal-ended = シェルが終了しました
 terminal-reopen = 開き直す
 terminal-replace = すべて終了して開く
 

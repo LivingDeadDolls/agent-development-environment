@@ -761,6 +761,10 @@ pub fn terminal_lost() -> Message {
     Message { key: "terminal-lost".into(), args: [].into() }
 }
 
+pub fn terminal_ended() -> Message {
+    Message { key: "terminal-ended".into(), args: [].into() }
+}
+
 pub fn terminal_reopen() -> Message {
     Message { key: "terminal-reopen".into(), args: [].into() }
 }

@@ -125,7 +125,7 @@ impl Core {
     }
 
     /// 使える値に直したものを返す。
-    pub fn save_config(&self, config: Config) -> Result<Config, Message> {
+    pub(crate) fn save_config(&self, config: Config) -> Result<Config, Message> {
         self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
     }
 
@@ -223,11 +223,6 @@ impl Core {
 
     pub fn detach_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         self.arrange(task, |l| l.detach(pane))
-    }
-
-    pub fn close_group(&self, task: TaskId, group: u32) -> Result<Layout, Message> {
-        let panes = self.layout(task)?.panes_in(group);
-        self.close(task, &panes)
     }
 
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {

@@ -100,20 +100,25 @@ export class Tabs {
       if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
     });
 
-  closeGroup = (group: Group): Promise<void> => this.#ask(panesOf(group), () => this.#change((port, task) => port.closeGroup(task, group.id)));
+  closeGroup = (group: Group): Promise<void> => this.#closeAll(panesOf(group));
 
   closePane = (pane: Pane): Promise<void> => this.#ask([pane], () => this.#closeNow(pane.id));
 
-  /** このペインを残して、ほかのペインを全部閉じる。並びは、閉じ終わってから 1 度だけ変える。 */
-  closeOthers(pane: Pane): Promise<void> {
-    const others = () => this.#all.filter(({ id }) => id !== pane.id);
+  /** このペインを残して、ほかのペインを全部閉じる。 */
+  closeOthers = (pane: Pane): Promise<void> =>
+    this.#closeAll(
+      this.#all.filter(({ id }) => id !== pane.id),
+      true,
+    );
+
+  /** 並びは、閉じ終わってから 1 度だけ変える。確かめている間に開いたものは閉じない。終わったものを閉じても、何も起きない。 */
+  #closeAll(panes: Pane[], others = false): Promise<void> {
     const run = () =>
       this.#change(async (port, task) => {
-        // 確かめている間に終わったものは、もう無い
-        for (const { id } of others()) await port.closePane(task, id);
+        for (const { id } of panes) await port.closePane(task, id);
         return port.layout(task);
       });
-    return this.#ask(others(), run, true);
+    return this.#ask(panes, run, others);
   }
 
   /** 今使っているペインを閉じる。 */

@@ -14,7 +14,8 @@
   let { label, icon, primary = false, danger = false, size = 'normal', type = 'button', ...rest }: Props = $props();
 </script>
 
-<button {type} class={[size, { primary, danger }]} {...rest}>
+<!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
+<button {type} tabindex={0} class={[size, { primary, danger }]} {...rest}>
   {#if icon}<Icon name={icon} size={14} />{/if}{label}
 </button>
 

@@ -10,6 +10,12 @@
   let { task, status, onDialog }: { task: Task; status: Status | null; onDialog: (dialog: SidebarDialog) => void } = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
+
+  function pick() {
+    // 検索欄で探して押したときも、続きはターミナルに打つ（TabArea は、打っている途中の入力欄を残す）
+    (document.activeElement as HTMLElement | null)?.blur();
+    workspace.pick(task.id);
+  }
 </script>
 
 <li>
@@ -20,7 +26,7 @@
       { label: t('task-remove'), onclick: () => onDialog({ kind: 'remove-task', task }) },
     ]}
   >
-    <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{/if}{task.title}</button>
+    <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={pick}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{/if}{task.title}</button>
   </ContextMenu>
 </li>
 

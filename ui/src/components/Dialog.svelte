@@ -109,6 +109,8 @@
   }
 
   h2 {
+    /* 空白の無い長い名前（URL など） */
+    overflow-wrap: anywhere;
     font-size: var(--text-xl);
     font-weight: 600;
   }

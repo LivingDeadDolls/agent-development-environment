@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
   import { arrange, half } from '../../domain/layout.ts';
   import Border from './Border.svelte';
@@ -8,8 +8,8 @@
   import PaneView from './PaneView.svelte';
   import TabStrip from './TabStrip.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。covered は、上にダイアログを出している間。 */
-  let { task, kinds, changes, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; covered: boolean } = $props();
+  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。again が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
+  let { task, kinds, changes, again, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; again: number; covered: boolean } = $props();
   const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
   const front = $derived(tabs.front);
@@ -34,7 +34,18 @@
   const host = getHost();
   $effect(() => {
     void changes;
-    void tabs.load();
+    void reload();
+  });
+  /** 外からの操作で使うペインが替わっても、サイドバーの検索欄などで打っている続きが、ターミナルに入らないようにする */
+  async function reload() {
+    const at = document.activeElement;
+    await tabs.load();
+    await tick();
+    if (at instanceof HTMLInputElement && at.isConnected && !area?.contains(at)) at.focus();
+  }
+  const before = untrack(() => again);
+  $effect(() => {
+    if (again !== before) untrack(() => tabs.front && void tabs.pick(tabs.front.focused));
   });
   onMount(() => {
     return host.onMenu((command) => {

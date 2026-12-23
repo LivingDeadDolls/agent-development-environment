@@ -34,7 +34,9 @@
     plugins,
   ] as const;
   const inProject = [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: t('settings-soon') }, plugins] as const;
-  const pages = $derived(chosen ? [...inProject] : [...everywhere]);
+  // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
+  const scoped = $derived(!!chosen);
+  const pages = $derived(scoped ? [...inProject] : [...everywhere]);
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
   function choose(id: number | null) {
     project = id;
@@ -84,7 +86,7 @@
       {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }), t('settings-confirm-close-detail'))}
     </Section>
     <Section title={t('settings-section-file')}>
-      <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" tabindex={0} onclick={settings.open} /></Row>
+      <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
     </Section>
     <Section title={t('settings-section-cli')}>
       <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>

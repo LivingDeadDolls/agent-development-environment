@@ -43,6 +43,22 @@ struct Reset {
 }
 
 impl Core {
+    /// 標準の項目を、`{ 分類: { 項目: 値 } }` で変える。全部を受け取って保存すると、同時に外から変えたものを戻してしまう。
+    pub fn change_config(&self, change: Value) -> Result<Config, Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = json!(self.config_now()?);
+        for (section, items) in change.as_object().into_iter().flatten() {
+            for (item, value) in items.as_object().into_iter().flatten() {
+                all[section][item] = value.clone();
+            }
+        }
+        let config = serde_json::from_value(all).map_err(|e| {
+            log::error!("bad change of settings: {e}");
+            phrases::error_unexpected()
+        })?;
+        self.save_config(config)
+    }
+
     pub(super) fn config_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "list" => {

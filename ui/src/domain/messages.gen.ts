@@ -190,6 +190,7 @@ export type MessageCall =
   | [key: 'find-newer']
   | [key: 'terminal-link', args: { link: string | number }]
   | [key: 'terminal-lost']
+  | [key: 'terminal-ended']
   | [key: 'terminal-reopen']
   | [key: 'terminal-replace']
   | [key: 'cli-not-running']

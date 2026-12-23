@@ -18,6 +18,9 @@
   const appHost = getHost();
   const settings = getSettings();
 
+  /** 開いてからこれより早く、何も打たないうちに終わったシェルは、起動に失敗したとみなす（ms） */
+  const SOON = 5000;
+
   const { padding } = $derived(settings.config.terminal);
 
   let host: HTMLDivElement;
@@ -50,11 +53,18 @@
     let session: TerminalSession | null = null;
     /** 付くまでに打ったもの */
     const typed: [Uint8Array, boolean][] = [];
+    const opened = performance.now();
+    /** 利用者が打った */
+    let used = false;
     const screen = createScreen(host, {
       label: t('terminal-input'),
       config: settings.config.terminal,
       clipboard: appHost,
-      onInput: (data, reply) => (session ? session.write(data, reply) : typed.push([data, reply])),
+      onInput: (data, reply) => {
+        used ||= !reply;
+        if (session) session.write(data, reply);
+        else typed.push([data, reply]);
+      },
       onResize: (size) => session?.resize(size),
       links: {
         findFiles: (texts) => terminals.findFiles(task, texts),
@@ -82,19 +92,22 @@
         if (!closed) screen.data(bytes, drawn);
       },
       exit() {
-        if (!closed) onExit();
+        if (closed) return;
+        // 閉じると、次のタブが前に出てまた終わり、全部のタブが消える。理由の出力も読めない
+        if (!used && performance.now() - opened < SOON) stopped = message('terminal-ended');
+        else onExit();
       },
       lost() {
         if (!closed) stopped = message('terminal-lost');
       },
     };
     terminals.open(task, pane, screen.size(), restart, sink).then(
-      (opened) => {
-        if (closed) return opened.detach();
-        session = opened;
+      (joined) => {
+        if (closed) return joined.detach();
+        session = joined;
         // 付くまでの間に大きさが変わっていることがある
-        opened.resize(screen.size());
-        typed.forEach((input) => opened.write(...input));
+        joined.resize(screen.size());
+        typed.forEach((input) => joined.write(...input));
       },
       (e) => {
         if (!closed) stopped = toMessage(e);
