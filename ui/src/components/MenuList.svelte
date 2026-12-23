@@ -1,0 +1,139 @@
+<script lang="ts" module>
+  export interface MenuItem {
+    label: string;
+    onclick: () => void;
+    /** 選ぶ欄で、今選んでいるもの */
+    selected?: boolean;
+  }
+</script>
+
+<script lang="ts">
+  import { findTyped } from '../domain/find-typed.ts';
+  import Icon from './Icon.svelte';
+
+  /**
+   * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置く。外を押すか Escape で閉じる。
+   * choice は、1 つを選ぶ欄の一覧。ボタンの真下に同じ幅で開き、打った文字で始まる行へ移れる。
+   */
+  let { id, label, items, choice = false }: { id: string; label: string; items: MenuItem[]; choice?: boolean } = $props();
+
+  let list: HTMLDivElement;
+  let at = $state({ x: 0, y: 0, width: 0, height: 0 });
+  /** 続けて打った文字。間が空いたら、打ち直しとみなす */
+  let typed = '';
+  let timer = 0;
+
+  function place(event: ToggleEvent) {
+    const button = list.previousElementSibling?.getBoundingClientRect();
+    if (event.newState === 'open' && button) at = { x: button.left, y: button.bottom, width: button.width, height: button.height };
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    const buttons = [...list.querySelectorAll('button')];
+    const now = buttons.findIndex((b) => b === document.activeElement);
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    let next = -1;
+    if (step) next = (now + step + buttons.length) % buttons.length;
+    else if (event.key === 'Escape') list.hidePopover();
+    // 空白は、名前の途中で打ったときだけ文字とみなす（最初なら、その行を選ぶ）
+    else if (choice && event.key.length === 1 && !event.metaKey && !event.ctrlKey && (event.key !== ' ' || typed)) {
+      typed += event.key;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (typed = ''), 700);
+      next = findTyped(
+        items.map((item) => item.label),
+        typed,
+        now,
+      );
+    } else return;
+    // Escape で、下にあるダイアログまで閉じないように
+    event.preventDefault();
+    buttons[next]?.focus();
+  }
+</script>
+
+<!-- 位置は開いたときに決めるので、ボタンが動いたら閉じる -->
+<svelte:window onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && list.hidePopover()} />
+
+<div
+  bind:this={list}
+  {id}
+  class={{ choice }}
+  popover="auto"
+  role={choice ? 'listbox' : 'menu'}
+  tabindex="-1"
+  aria-label={label}
+  style:--x="{at.x}px"
+  style:--y="{at.y}px"
+  style:--width="{at.width}px"
+  style:--height="{at.height}px"
+  onbeforetoggle={place}
+  ontoggle={(event) => event.newState === 'open' && (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector('button'))?.focus()}
+  {onkeydown}
+>
+  {#each items as { label, onclick, selected }}
+    <button
+      type="button"
+      role={choice ? 'option' : 'menuitem'}
+      aria-selected={choice ? !!selected : undefined}
+      onclick={() => {
+        list.hidePopover();
+        onclick();
+      }}
+    >
+      <span>{label}</span>
+      {#if selected}<Icon name="check" size={12} />{/if}
+    </button>
+  {/each}
+</div>
+
+<style>
+  div {
+    --gap: var(--space-1);
+    top: calc(var(--y) + var(--gap));
+    left: var(--x);
+    box-sizing: border-box;
+    min-width: 224px;
+    margin: 0;
+    padding: var(--space-1) 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--panel);
+    box-shadow: var(--shadow-float);
+    color: var(--fg);
+    /* 窓の下にはみ出す分だけ、上にずらす（100% は自分の高さ） */
+    translate: 0 min(0px, calc(100vh - 100% - var(--y) - 2 * var(--gap)));
+  }
+
+  .choice {
+    width: var(--width);
+    min-width: 0;
+    max-height: calc(max(100vh - var(--y), var(--y) - var(--height)) - 2 * var(--gap));
+    overflow-y: auto;
+    /* 下に収まらないときだけ、ボタンの上に出す（はみ出す量に大きな数を掛けて、0 か、上に出す量のどちらかにする） */
+    translate: 0 max(-100% - var(--height) - 2 * var(--gap), min(0px, (100vh - 100% - var(--y) - 2 * var(--gap)) * 9999));
+  }
+
+  button {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px var(--space-3);
+    outline: none;
+    font-size: var(--text-m);
+    text-align: start;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  button:hover,
+  button:focus-visible {
+    background: var(--raised);
+  }
+</style>

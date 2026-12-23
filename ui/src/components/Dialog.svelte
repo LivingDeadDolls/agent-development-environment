@@ -49,6 +49,7 @@
 
 <!--
   外側（背景）を押しても閉じる。キーボードでは Escape で閉じる。実行中は閉じない（取り消せていないのに、取り消したように見える）。
+  中の一覧（MenuList）を開いているときは、その一覧だけが閉じる。
   click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう
 -->
 <dialog
@@ -56,7 +57,7 @@
   class={{ danger }}
   onclose={onClose}
   oncancel={(event) => busy && event.preventDefault()}
-  onpointerdown={(event) => event.target === dialog && !busy && dialog.close()}
+  onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && dialog.close()}
   aria-labelledby={id}
 >
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->

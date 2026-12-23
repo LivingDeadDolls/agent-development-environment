@@ -1,21 +1,26 @@
 <script lang="ts" generics="T">
   import Icon from './Icon.svelte';
+  import MenuList from './MenuList.svelte';
 
   /** 見出しの付いた、1 つを選ぶ欄。 */
   let { label, value = $bindable(), options }: { label: string; value: T; options: { value: T; label: string }[] } = $props();
   const id = $props.id();
+
+  function onkeydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    (event.currentTarget.popoverTargetElement as HTMLElement).showPopover();
+  }
 </script>
 
 <div>
-  <label for={id}>{label}</label>
-  <span>
-    <select {id} bind:value>
-      {#each options as option (option.value)}
-        <option value={option.value}>{option.label}</option>
-      {/each}
-    </select>
+  <span id="{id}-label">{label}</span>
+  <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
+  <button type="button" id="{id}-button" tabindex="0" popovertarget={id} aria-haspopup="listbox" aria-labelledby="{id}-label {id}-button" {onkeydown}>
+    <span class="value">{options.find((option) => option.value === value)?.label}</span>
     <Icon name="chevron-down" size={14} />
-  </span>
+  </button>
+  <MenuList {id} {label} choice items={options.map((option) => ({ label: option.label, selected: option.value === value, onclick: () => (value = option.value) }))} />
 </div>
 
 <style>
@@ -25,42 +30,34 @@
     gap: 6px;
   }
 
-  label {
+  span {
     color: var(--muted);
     font-size: var(--text-s);
   }
 
-  span {
-    display: grid;
+  button {
+    display: flex;
+    gap: var(--space-2);
     align-items: center;
-    color: var(--muted);
-  }
-
-  span > :global(*) {
-    grid-area: 1 / 1;
-  }
-
-  span > :global(svg) {
-    justify-self: end;
-    margin-inline-end: var(--space-3);
-    pointer-events: none;
-  }
-
-  select {
-    min-width: 0;
-    padding: 6px 34px 6px var(--space-3);
+    justify-content: space-between;
+    padding: 6px var(--space-3);
     border: 1px solid var(--line);
     border-radius: var(--radius-m);
     outline: none;
-    appearance: none;
     background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-xl);
-    text-overflow: ellipsis;
+    color: var(--muted);
+    text-align: start;
   }
 
-  select:focus {
+  button:focus {
     border-color: var(--accent);
+  }
+
+  .value {
+    overflow: hidden;
+    color: var(--fg);
+    font-size: var(--text-xl);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

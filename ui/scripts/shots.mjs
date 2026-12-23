@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { root } from './repo.mjs';
 
-const SCENES = ['empty', 'list', 'stopped', 'split', 'no-tabs', 'close-tab', 'dialog', 'menu', 'remove', 'fold', 'search', 'tooltip'];
+const SCENES = ['empty', 'list', 'stopped', 'split', 'no-tabs', 'close-tab', 'dialog', 'menu', 'remove', 'fold', 'search', 'tooltip', 'select'];
 const MODES = { dark: 0, light: 1 };
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const out = join(root, 'target/verify/shots');

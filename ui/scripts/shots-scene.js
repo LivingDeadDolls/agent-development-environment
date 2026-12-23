@@ -93,3 +93,11 @@ if (scene === 'tooltip') {
   await wait(100);
   document.querySelector('nav button[aria-label*="プロジェクトを追加"]')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
 }
+
+// 新しいタスクのダイアログで、作る先の一覧を開く
+if (scene === 'select') {
+  await wait(100);
+  document.querySelector('nav button[aria-label*="新しいタスク"]').click();
+  await wait(50);
+  document.querySelector('dialog [aria-haspopup="listbox"]')?.click();
+}
