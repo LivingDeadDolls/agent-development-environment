@@ -242,8 +242,8 @@ impl Client {
         match self.find().map_err(lost)? {
             None => Ok(vec![]),
             // 動いているものは、つないだときに届く。そのためだけに、もう 1 本つなぐ
-            Some(found) if found.protocol == wire::PROTOCOL => match Link::new(found.stream) {
-                Ok(link) => Ok(link.left_running.clone()),
+            Some(mut found) if found.protocol == wire::PROTOCOL => match talk(&mut found.stream) {
+                Ok(running) => Ok(running),
                 Err(e) if absent(&e) => Ok(vec![]),
                 Err(e) => Err(lost(e)),
             },
@@ -468,10 +468,15 @@ fn timed_out(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
 
+/// 話し始める。返るのは、動いているシェル。
+fn talk(stream: &mut UnixStream) -> io::Result<Vec<TerminalId>> {
+    io::Write::write_all(stream, &[wire::TALK])?;
+    wire::read(stream).map(|(running, _)| running)
+}
+
 impl Link {
     fn new(mut stream: UnixStream) -> io::Result<Arc<Self>> {
-        io::Write::write_all(&mut stream, &[wire::TALK])?;
-        let (left_running, _) = wire::read(&mut stream)?;
+        let left_running = talk(&mut stream)?;
         limit(&stream, None)?;
         let out = wire::outbox(stream.try_clone()?);
         let screens: Arc<Screens> = Arc::new(Mutex::new(Some(HashMap::new())));

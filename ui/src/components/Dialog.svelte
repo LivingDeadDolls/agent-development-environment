@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import Button from './Button.svelte';
 
   /**
@@ -38,13 +38,17 @@
     event.preventDefault();
     if (busy || !run) return;
     busy = true;
+    // 押せなくしたボタンからは、キーボードが外れる
+    const at = document.activeElement as HTMLElement | null;
     try {
       error = await run();
     } finally {
       // 投げられても、閉じられるように
       busy = false;
     }
-    if (error === null) dialog.close();
+    if (error === null) return dialog.close();
+    await tick();
+    at?.focus();
   }
 </script>
 
@@ -54,11 +58,12 @@
   click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう。
   mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため
 -->
+<!-- cancel で止めると、2 回目の Escape では届かずに閉じる -->
+<svelte:window onkeydowncapture={(event) => busy && event.key === 'Escape' && event.preventDefault()} />
 <dialog
   bind:this={dialog}
   class={{ danger }}
   onclose={onClose}
-  oncancel={(event) => busy && event.preventDefault()}
   onmousedown={(event) => event.target === dialog && event.preventDefault()}
   onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && dialog.close()}
   aria-labelledby={id}

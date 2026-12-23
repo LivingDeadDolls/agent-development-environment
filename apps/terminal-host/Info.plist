@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 許可を尋ねる画面に出る、理由 -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、ほかのアプリを操作します。</string>
+</dict>
+</plist>

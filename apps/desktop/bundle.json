@@ -1,1 +1,6 @@
-{ "bundle": { "externalBin": ["../../target/terminal-host/terminal-host"] } }
+{
+  "bundle": {
+    "externalBin": ["../../target/terminal-host/terminal-host"],
+    "macOS": { "entitlements": "entitlements.plist" }
+  }
+}

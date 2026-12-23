@@ -249,6 +249,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const redrawing = () => redraws > 0 && !first;
   /** 要素に合わせた大きさ */
   let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
+  /** 前に合わせたときの、一番上の行の番号と、折り返しの先頭から何文字目か。窓の端のドラッグでは何度も合わせるので、切り捨てをためない */
+  let kept: { at: number; inside: number } | undefined;
   /** さかのぼって読んでいる途中で大きさを変えても、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）。 */
   const keepReading = (resize: () => void) => {
     const { cols, rows } = term;
@@ -257,14 +259,15 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     // 折り返しの途中の行の印は、幅を広げると消える
     while (active.getLine(line)?.isWrapped) line--;
     /** 折り返しの先頭から、何文字目を読んでいるか */
-    const inside = (active.viewportY - line) * cols;
+    const inside = kept?.at === active.viewportY ? kept.inside : (active.viewportY - line) * cols;
     const top = active.viewportY < active.baseY ? term.registerMarker(line - active.baseY - active.cursorY) : undefined;
     resize();
     if (top && top.line >= 0 && (term.cols !== cols || term.rows !== rows)) {
       // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
       const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
       viewport._sync();
-      viewport.scrollToLine(top.line + Math.floor(inside / term.cols), true);
+      kept = { at: top.line + Math.floor(inside / term.cols), inside };
+      viewport.scrollToLine(kept.at, true);
     }
     top?.dispose();
   };
