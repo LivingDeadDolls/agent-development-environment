@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getTranslate } from '../../app/context.ts';
+  import { getPlugins, getTranslate } from '../../app/context.ts';
   import { statusLabel } from '../../app/status-label.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import { single } from '../../components/clicks.ts';
@@ -10,17 +10,20 @@
   /** タブが入りきらないときに出す、開いているタブの数。押すと、タブの一覧を出す。 */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
+  const plugins = getPlugins();
   const id = $props.id();
   const close = single((pane: Pane) => void tabs.closePane(pane));
   const items = $derived.by(() => {
     const { groups, active } = tabs.layout ?? { groups: [], active: null };
     return groups.flatMap((group, g): MenuItem[] =>
       panesOf(group).map((pane, p) => {
-        const title = kinds[pane.kind].title(tabs.label(pane));
+        const label = tabs.label(pane);
+        const title = kinds[pane.kind].title(label);
+        const image = plugins.iconOf(label.command);
         const status = tabs.status(pane);
         return {
           label: title,
-          icon: status ? { status, label: statusLabel(t, status) } : kinds[pane.kind].icon,
+          icon: status ? { status, label: statusLabel(t, status) } : image ? { image } : kinds[pane.kind].icon,
           selected: group.id === active && pane.id === group.focused,
           // 分割したグループの前後
           lined: g > 0 && p === 0 && ('split' in group.root || 'split' in groups[g - 1].root),

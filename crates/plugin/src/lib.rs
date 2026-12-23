@@ -17,6 +17,9 @@ pub struct Manifest {
     pub author: String,
     #[serde(default)]
     pub detail: String,
+    /// このコマンドが動いているタブに、プラグインのアイコンを出す
+    #[serde(default)]
+    pub programs: Vec<String>,
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]

@@ -50,7 +50,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: {}, terminal }, error: { key: 'error-settings' } };
-  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [], openers: [{ plugin: '1', command: '2', title: '3' }] }, layouts: {}, terminals: {}, host: { version: async () => '1' } });
+  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [], iconOf: () => null, openers: [{ plugin: '1', command: '2', title: '3' }] }, layouts: {}, terminals: {}, host: { version: async () => '1' } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);

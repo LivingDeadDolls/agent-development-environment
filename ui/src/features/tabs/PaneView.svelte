@@ -2,10 +2,10 @@
   import { tick } from 'svelte';
   import { getSettings, getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
-  import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
+  import TabIcon from './TabIcon.svelte';
 
   /** 1 つのペイン。 */
   let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
@@ -53,7 +53,7 @@
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>
-      <Icon name={kinds[pane.kind].icon} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>
+      <TabIcon icon={kinds[pane.kind].icon} command={tabs.label(pane).command} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}

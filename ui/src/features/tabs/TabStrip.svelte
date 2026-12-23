@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
-  import { statusLabel } from '../../app/status-label.ts';
+  import { getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import { single } from '../../components/clicks.ts';
@@ -9,10 +8,10 @@
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
-  import StatusMark from '../../components/StatusMark.svelte';
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
+  import TabIcon from './TabIcon.svelte';
   import TabList from './TabList.svelte';
 
   /**
@@ -22,6 +21,9 @@
   let { task, kinds, tabs }: { task: number; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
   const plugins = getPlugins();
+  const settings = getSettings();
+  /** アイコンだけにする */
+  const bare = $derived(!settings.config.appearance.tab_names);
   const workspace = getWorkspace();
   const openers = $derived(
     plugins.openers.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : ('plug' as const), onclick: () => void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e))) })),
@@ -34,6 +36,7 @@
     panesOf(group).map((pane) => ({
       pane,
       title: kinds[pane.kind].title(tabs.label(pane)),
+      command: tabs.label(pane).command,
       icon: kinds[pane.kind].icon,
       status: tabs.status(pane),
       active: group.id === tabs.layout?.active && pane.id === group.focused,
@@ -199,14 +202,15 @@
         onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
-        {#each tabsOf(group) as { pane, title, icon, status, active } (pane.id)}
+        {#each tabsOf(group) as { pane, title, command, icon, status, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
-            <div class={['tab', { active, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
-              <button type="button" role="tab" aria-selected={active} onclick={() => tabs.pick(pane.id)}>
-                {#if status}<StatusMark {status} label={statusLabel(t, status)} />{:else}<Icon name={icon} size={13} />{/if}<span class="name" data-tooltip={title}>{title}</span>
+            <div class={['tab', { active, bare, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
+              <button type="button" role="tab" aria-selected={active} data-tooltip={bare ? title : undefined} onclick={() => tabs.pick(pane.id)}>
+                <TabIcon {icon} {command} {status} corner={bare} size={bare ? 16 : 13} /><span class="name" data-tooltip={title}>{title}</span>
               </button>
-              <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={(event) => close(event, pane)}>
+              <!-- アイコンだけのときは、押し間違えないように、右クリックのメニューと ⌘W で閉じる -->
+              <button type="button" class="close" hidden={bare} aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={(event) => close(event, pane)}>
                 <Icon name="close" size={12} />
               </button>
             </div>
@@ -331,7 +335,22 @@
     white-space: nowrap;
   }
 
-  .close {
+  .bare {
+    padding: 0;
+  }
+
+  .bare [role='tab'] {
+    padding-inline: var(--space-2);
+  }
+
+  /* 読み上げには残す */
+  .bare .name {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+
+  .close:not([hidden]) {
     display: grid;
     place-items: center;
     width: 16px;

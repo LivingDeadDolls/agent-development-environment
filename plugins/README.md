@@ -6,10 +6,11 @@
 ```toml
 # plugins/hello/plugin.toml
 id = "hello"                      # フォルダと同じ名前。英小文字・数字・ハイフン
-name = "あいさつ"                 # 画面に出す名前（ここから下の 4 つは省略できる）
+name = "あいさつ"                 # 画面に出す名前（ここから下の 5 つは省略できる）
 version = "1.0.0"
 author = "example"
 detail = "新しいタブであいさつします。"
+programs = ["hello"]              # このコマンドが動いているタブに、アイコンを出す
 
 [[commands]]                      # CLI の `hello say` と、画面のメニューから呼べる
 id = "say"

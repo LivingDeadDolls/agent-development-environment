@@ -13,6 +13,8 @@ export interface Plugin {
   enabled: boolean;
   /** 宣言を読めない理由（プラグインを書く人向けの説明） */
   problem: string | null;
+  /** このコマンドが動いているタブに、アイコンを出す */
+  programs: string[];
   commands: PluginCommand[];
   settings: PluginSetting[];
 }

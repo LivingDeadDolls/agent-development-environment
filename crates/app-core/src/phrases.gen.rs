@@ -333,6 +333,14 @@ pub fn settings_animation_detail() -> Message {
     Message { key: "settings-animation-detail".into(), args: [].into() }
 }
 
+pub fn settings_tab_names() -> Message {
+    Message { key: "settings-tab-names".into(), args: [].into() }
+}
+
+pub fn settings_tab_names_detail() -> Message {
+    Message { key: "settings-tab-names-detail".into(), args: [].into() }
+}
+
 pub fn settings_dim() -> Message {
     Message { key: "settings-dim".into(), args: [].into() }
 }

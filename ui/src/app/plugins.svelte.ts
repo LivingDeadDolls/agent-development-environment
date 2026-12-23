@@ -16,9 +16,15 @@ export class Plugins {
     this.all = await this.port.list(null);
   }
 
+  get #usable(): Plugin[] {
+    return this.all.filter(({ enabled, problem }) => enabled && !problem);
+  }
+
+  /** そのコマンドが動いているタブに出すアイコン。 */
+  iconOf = (command: string | null): string | null => this.#usable.find(({ programs }) => command !== null && programs.includes(command))?.icon ?? null;
+
   /** 「+」の隣に並べるコマンド。 */
   get openers(): { plugin: string; command: string; title: string; icon: string | null }[] {
-    const usable = this.all.filter(({ enabled, problem }) => enabled && !problem);
-    return usable.flatMap(({ id, icon, commands }) => commands.filter(({ menu }) => menu === 'tab-new').map((command) => ({ plugin: id, command: command.id, title: command.title, icon })));
+    return this.#usable.flatMap(({ id, icon, commands }) => commands.filter(({ menu }) => menu === 'tab-new').map((command) => ({ plugin: id, command: command.id, title: command.title, icon })));
   }
 }

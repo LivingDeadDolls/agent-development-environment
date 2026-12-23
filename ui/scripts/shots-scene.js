@@ -45,6 +45,7 @@ const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, 
 const layout = {
   stopped: { groups: [single(1)], active: 101 },
   split: { groups: [split, single(2), pair], active: 100 },
+  icons: { groups: [split, single(2), pair], active: 100 },
   status: { groups: [split, single(2), pair], active: 100 },
   zoom: { groups: [split, single(2)], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
@@ -56,14 +57,14 @@ const layout = {
 if (layout) workspace.task = 1;
 if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
-const commands = ['split', 'status'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
-const layouts = { statuses: async () => (scene === 'status' ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : []), running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, status: scene === 'status' ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null })) };
-const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', zoom: 100, animation: false, dim_unused: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {}, reload: async () => {} };
+const commands = ['split', 'status', 'icons'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
+const layouts = { statuses: async () => (scene === 'status' ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : []), running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, status: ['status', 'icons'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null })) };
+const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons' }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {}, reload: async () => {} };
 const model = { key: 'model', title: 'モデル', detail: 'opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', choices: [], project: true, value: 'opus', own: null };
 const claude = { id: 'claude', builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: 'Claude Code を新しいタブで開きます。', enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new' }], settings: [model, { ...model, key: 'mode', title: '権限モード', detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }] };
 const memo = { id: 'memo', version: '0.3.0', author: 'example', name: 'メモ', detail: '思いついたことを、1 つのファイルに書き足します。', enabled: false, problem: null, commands: [], settings: [] };
 const broken = { id: 'mine', version: '', author: '', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [] };
-const plugins = { all: [], choices: {}, openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, memo, broken] } };
+const plugins = { all: [], choices: {}, iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, memo, broken] } };
 const host = { version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, plugins, layouts, terminals, host } } });
 

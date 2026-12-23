@@ -68,6 +68,8 @@ pub struct Appearance {
     pub animation: bool,
     /// 分割しているとき、使っていないペインを暗くする
     pub dim_unused: bool,
+    /// タブに名前を出す。出さなければ、アイコンだけ
+    pub tab_names: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -109,7 +111,7 @@ impl Default for General {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { theme: Theme::System, zoom: 100, animation: false, dim_unused: true }
+        Self { theme: Theme::System, zoom: 100, animation: false, dim_unused: true, tab_names: true }
     }
 }
 

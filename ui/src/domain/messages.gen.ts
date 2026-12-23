@@ -83,6 +83,8 @@ export type MessageCall =
   | [key: 'settings-zoom-detail']
   | [key: 'settings-animation']
   | [key: 'settings-animation-detail']
+  | [key: 'settings-tab-names']
+  | [key: 'settings-tab-names-detail']
   | [key: 'settings-dim']
   | [key: 'settings-dim-detail']
   | [key: 'settings-shell']

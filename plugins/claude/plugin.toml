@@ -2,6 +2,7 @@ id = "claude"
 name = "Claude Code"
 version = "1.0.0"
 detail = "Claude Code をタブで開きます。"
+programs = ["claude"]
 
 [[commands]]
 id = "start"

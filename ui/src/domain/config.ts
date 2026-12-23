@@ -19,6 +19,7 @@ export interface AppearanceConfig {
   zoom: number;
   animation: boolean;
   dim_unused: boolean;
+  tab_names: boolean;
 }
 
 export interface TerminalConfig {

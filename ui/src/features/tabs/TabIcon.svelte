@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { getPlugins, getTranslate } from '../../app/context.ts';
+  import { statusLabel } from '../../app/status-label.ts';
+  import Icon from '../../components/Icon.svelte';
+  import type { IconName } from '../../components/icons.ts';
+  import StatusMark from '../../components/StatusMark.svelte';
+  import type { Status } from '../../domain/layout.ts';
+
+  /** タブのアイコン。動いているコマンドのものがあれば、それを出す。状態は、アイコンの代わりに出すか、corner なら隅に重ねる（名前が無いとき、何が動いているか分かるように）。 */
+  interface Props {
+    icon: IconName;
+    command: string | null;
+    status?: Status | null;
+    corner?: boolean;
+    size?: number;
+  }
+  let { icon, command, status = null, corner = false, size = 13 }: Props = $props();
+  const t = getTranslate();
+  const plugins = getPlugins();
+  const image = $derived(plugins.iconOf(command));
+</script>
+
+{#if status && !corner}
+  <StatusMark {status} label={statusLabel(t, status)} {size} />
+{:else}
+  <span>
+    {#if image}<img src={image} alt="" width={size} height={size} />{:else}<Icon name={icon} {size} />{/if}
+    {#if status}<i><StatusMark {status} label={statusLabel(t, status)} size={9} /></i>{/if}
+  </span>
+{/if}
+
+<style>
+  span {
+    position: relative;
+    display: grid;
+    flex: none;
+  }
+
+  i {
+    position: absolute;
+    inset-block-end: -3px;
+    inset-inline-end: -5px;
+    border-radius: 50%;
+    background: var(--bg);
+    outline: 1.5px solid var(--bg);
+  }
+</style>
