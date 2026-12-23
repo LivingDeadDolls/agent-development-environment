@@ -12,6 +12,7 @@ const paths = (text: string, ...files: string[]) =>
 test('URL の終わりを見分ける', () => {
   assert.deepEqual(urls('see https://a.example/x?q=1#y.'), ['https://a.example/x?q=1#y']);
   assert.deepEqual(urls('(http://a.example/b_(c)) [x](https://b.example/), 「https://c.example/」を開く'), ['http://a.example/b_(c)', 'https://b.example/', 'https://c.example/']);
+  assert.deepEqual(urls('http://localhost:5173を開いてください https://ja.example/wiki/東京'), ['http://localhost:5173', 'https://ja.example/wiki/東京']);
   assert.deepEqual(urls('ftp://a.example file.rs'), []);
 });
 

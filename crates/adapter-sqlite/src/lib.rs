@@ -55,8 +55,7 @@ impl Database {
     /// DB を開き、無ければ作る。
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         let mut connection = Connection::open(path).map_err(failed)?;
-        connection.pragma_update(None, "foreign_keys", true).map_err(failed)?;
-        migrate(&mut connection)?;
+        migrate(&mut connection, STEPS)?;
         Ok(Self(Arc::new(Mutex::new(connection))))
     }
 
@@ -78,14 +77,19 @@ fn version(tx: &Transaction) -> Result<usize, StoreError> {
     tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0)).map(|v| v as usize).map_err(failed)
 }
 
-fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
+fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), StoreError> {
+    // 手順の間は、外部キーを切る（最初から入っている）。表を作り直す手順の DROP TABLE で、その表を指す行（layouts）が
+    // 連動して消えないように。トランザクションの中では切り替えられないので、外で切って、終わったら入れる。
+    // 手順の中で行を消すときは、連動して消えないので、指す側も自分で消す
+    connection.pragma_update(None, "foreign_keys", false).map_err(failed)?;
     // 版を読む前にロックを取る（同時に起動した 2 つのアプリが、同じ手順を 2 回当てないように）
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
-    for step in STEPS.get(version(&tx)?..).ok_or(StoreError::Newer)? {
+    for step in steps.get(version(&tx)?..).ok_or(StoreError::Newer)? {
         tx.execute_batch(step).map_err(failed)?;
     }
-    tx.pragma_update(None, "user_version", STEPS.len() as u32).map_err(failed)?;
-    tx.commit().map_err(failed)
+    tx.pragma_update(None, "user_version", steps.len() as u32).map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    connection.pragma_update(None, "foreign_keys", true).map_err(failed)
 }
 
 #[cfg(test)]
@@ -133,6 +137,27 @@ mod tests {
         old.execute_batch("INSERT INTO projects (path) VALUES ('/w/web'); PRAGMA user_version = 1;").unwrap();
         drop(old);
         assert_eq!(board(&Database::open(&path).unwrap()).unwrap().projects.len(), 1);
+    }
+
+    #[test]
+    fn rebuilding_a_table_keeps_the_rows_that_point_to_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        db.save(db.add_task(project, "a").unwrap(), &Layout::default()).unwrap();
+        drop(db);
+        // 列の制約は ALTER TABLE で変えられないので、変えるときは表を作り直す
+        let rebuild = "
+            CREATE TABLE new (id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL);
+            INSERT INTO new SELECT * FROM tasks;
+            DROP TABLE tasks;
+            ALTER TABLE new RENAME TO tasks;
+        ";
+        let mut connection = Connection::open(&path).unwrap();
+        migrate(&mut connection, &[STEPS, &[rebuild][..]].concat()).unwrap();
+        let layouts: i64 = connection.query_row("SELECT count(*) FROM layouts", [], |r| r.get(0)).unwrap();
+        assert_eq!(layouts, 1);
     }
 
     #[test]

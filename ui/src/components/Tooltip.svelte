@@ -24,6 +24,8 @@
     if (!over?.isConnected || !text) return;
     // 名前などの文字そのものは、途中で切れているときだけ出す
     if (over.textContent.trim() === text && over.scrollWidth <= over.clientWidth) return;
+    // メニューや一覧を開いている間は出さない（開いたものに重なる）
+    if (document.querySelector('[popover="auto"]:popover-open')) return;
     const { left, width, top, bottom } = over.getBoundingClientRect();
     const above = bottom + ROOM > innerHeight;
     shown = { text, x: left + width / 2, y: above ? top : bottom, above };
@@ -35,15 +37,17 @@
     clearTimeout(timer);
     tip.hidePopover();
   }
-</script>
 
-<svelte:window {onpointerover} onpointerdown={hide} onkeydown={hide} onblur={hide} onscrollcapture={hide} />
-<svelte:document
-  onpointerleave={() => {
+  /** 窓の外へ出たとき（次に乗る要素が無い）。document の pointerleave では受けない: WebKit は要素にしか知らせない */
+  function onpointerout(event: PointerEvent) {
+    if (event.relatedTarget) return;
     hide();
     over = null;
-  }}
-/>
+  }
+</script>
+
+<!-- 押したこと・打ったことは capture で受ける。途中の要素が伝わりを止めても（タブの閉じるボタン、xterm.js）、説明を消す -->
+<svelte:window {onpointerover} {onpointerout} onpointerdowncapture={hide} onkeydowncapture={hide} onblur={hide} onscrollcapture={hide} />
 
 <div bind:this={tip} popover="manual" role="tooltip" class={{ above: shown.above }} style:--x="{shown.x}px" style:--y="{shown.y}px">{shown.text}</div>
 

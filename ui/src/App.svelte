@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
   import { terminalTitle } from './app/terminal-title.ts';
   import IconButton from './components/IconButton.svelte';
@@ -27,6 +27,13 @@
   let listing = $state(false);
   /** 一覧から止めた回数 */
   let stopped = $state(0);
+  /** 一覧を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
+  async function closeList() {
+    const at = document.activeElement;
+    listing = false;
+    await tick();
+    if (at instanceof HTMLElement && at.isConnected) at.focus();
+  }
   onMount(() => app.host.onMenu((command) => (listing ||= command === 'terminals' && !inUse && !document.querySelector('dialog[open]'))));
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
@@ -43,7 +50,7 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} changes={stopped} />
+        <TabArea task={workspace.task} {kinds} changes={stopped} covered={listing} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>
@@ -56,7 +63,7 @@
   </main>
 </div>
 <Tooltip />
-{#if listing}<RunningDialog onStop={() => stopped++} onClose={() => (listing = false)} />{/if}
+{#if listing}<RunningDialog onStop={() => stopped++} onClose={closeList} />{/if}
 {#if workspace.error && !inUse}
   <div class="error" role="alert">
     <span>{format(workspace.error.key, workspace.error.args)}</span>
@@ -67,9 +74,12 @@
 <style>
   .app {
     display: flex;
-    /* ターミナルが新しい大きさに合わせ直すまでの間、はみ出した分で画面全体のスクロールバーが出ないように */
-    overflow: hidden;
+    /* ターミナルが新しい大きさに合わせ直すまでの間、はみ出した分で画面全体のスクロールバーが出ないように。 */
+    /* hidden ではなく clip: hidden だと、はみ出したタブを見える所へ送る処理（scrollIntoView）が、画面全体を横にずらす */
+    overflow: clip;
     height: 100%;
+    /* 中の重なり順（xterm.js の透明な canvas は z-index: 2）を、ここで閉じる。外に漏れると、下のエラーの「×」が押せない */
+    isolation: isolate;
   }
 
   main {

@@ -1,6 +1,10 @@
 //! 後から付いた画面を、同じ見た目にするための記録。
 
-use std::{collections::VecDeque, num::NonZeroU16};
+use std::{
+    collections::VecDeque,
+    num::NonZeroU16,
+    panic::{AssertUnwindSafe, catch_unwind},
+};
 
 use crate::Size;
 
@@ -48,7 +52,12 @@ impl History {
         }
         if dropped > 0 {
             let (rows, cols) = cells(self.size);
-            self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0)).process(&drawn);
+            let cut = self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0));
+            // vt100 は、出力の並びによっては panic する（行の右端の絵文字に異体字セレクタが続いた後など）。そのままだと、
+            // このシェルの出力を読む者がいなくなり、中のプログラムごと止まる。捨てた所の画面をあきらめて、続ける
+            if catch_unwind(AssertUnwindSafe(|| cut.process(&drawn))).is_err() {
+                self.cut = Some(vt100::Parser::new(rows, cols, 0));
+            }
         }
     }
 
@@ -190,6 +199,14 @@ mod tests {
 
     fn replay(chunks: &[&[u8]]) -> Vec<u8> {
         history(chunks).replay().0
+    }
+
+    #[test]
+    fn output_that_vt100_cannot_take_does_not_stop_the_terminal() {
+        // 右下の隅の「⚠️」（異体字セレクタ付き）の後、1 行上がったその行の右端に書く。vt100 0.18.1 は、ここで panic する
+        let breaking = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H".as_bytes();
+        let replayed = replay(&[breaking, &vec![b'y'; TAIL + 1], b"after"]);
+        assert!(replayed.ends_with(b"after"));
     }
 
     /// 出力を端末に流したときの見た目と、入力の受け方。

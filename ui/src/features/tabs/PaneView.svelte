@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import IconButton from '../../components/IconButton.svelte';
@@ -24,6 +25,17 @@
   /** 窓の上の端にあるタブ列だけ、空いている所をつかむと窓が動く */
   const grip = $derived(at.y === 0 ? { 'data-tauri-drag-region': true } : {});
   const percent = (part: number) => `${part * 100}%`;
+
+  /**
+   * 中身が自分で終わったタブを閉じる。キーボードは、今ある所に残す（次に前に出る中身が取るので、
+   * 検索欄などで打っている続きが、そのターミナルに入ってしまう）。終わった中身にあったなら、次の中身に移る。
+   */
+  async function exited(tab: number) {
+    const at = document.activeElement;
+    await tabs.exited(tab);
+    await tick();
+    if (at instanceof HTMLElement && at.isConnected) at.focus();
+  }
   const zoomed = $derived(tabs.zoomed === pane.id);
 </script>
 
@@ -34,7 +46,7 @@
   style:top={percent(at.y)}
   style:width={percent(at.width)}
   style:height={percent(at.height)}
-  onfocusin={() => !focused && tabs.select(pane.active)}
+  onfocusin={({ target }) => !focused && !(target as Element).closest('[popover]') && tabs.select(pane.active)}
 >
   <div class="title-row" {...grip}>
     <TabStrip {pane} {kinds} {tabs} />
@@ -42,9 +54,10 @@
     <div class="gap" {...grip}></div>
     {#if divided}<IconButton icon={zoomed ? 'collapse' : 'expand'} label={zoomed ? t('pane-unzoom') : t('pane-zoom')} onclick={() => tabs.zoom(pane.id)} />{/if}
   </div>
-  {#key active.id}
-    <View {task} tab={active.id} {focused} onExit={() => tabs.exited(active.id)} />
-  {/key}
+  <!-- 番号は、中身ごとに決めておく（onExit が遅れて呼ばれても、そのとき前に出ている別のタブを閉じないように） -->
+  {#each [active.id] as tab (tab)}
+    <View {task} {tab} {focused} onExit={() => exited(tab)} />
+  {/each}
 </section>
 
 <style>
@@ -55,6 +68,8 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
+    /* 中身の重なり順を、区画の中で閉じる（低い区画からはみ出した xterm.js の透明な canvas が、下の区画のボタンを覆う） */
+    isolation: isolate;
   }
 
   /* ほかの区画を広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */

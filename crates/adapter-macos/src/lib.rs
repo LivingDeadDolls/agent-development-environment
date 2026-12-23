@@ -7,26 +7,47 @@ use open::{Kind, System};
 /// 実行する印（x）が無くても、既定のアプリで開くと、何かを動かす・設定を変える・別の所へつなぐもの。
 const RUNS: &[&str] = &[
     "action",
+    "afploc",
     "app",
     "applescript",
+    "caction",
+    "cdr",
+    "class",
     "command",
     "configprofile",
+    "definition",
     "dmg",
     "fileloc",
+    "ftploc",
+    "img",
     "inetloc",
+    "ipa",
+    "iso",
     "jar",
     "jnlp",
+    "mailloc",
     "mobileconfig",
     "mpkg",
+    "networkconnect",
+    "osax",
     "pkg",
     "prefpane",
+    "provisionprofile",
+    "rdp",
+    "saver",
     "scpt",
     "scptd",
     "service",
     "shortcut",
+    "sparsebundle",
+    "sparseimage",
+    "term",
     "terminal",
+    "toast",
     "tool",
+    "udif",
     "url",
+    "vncloc",
     "webloc",
     "workflow",
 ];
@@ -47,7 +68,7 @@ impl System for MacOs {
         if !info.is_file() {
             return None;
         }
-        let runs = named || info.permissions().mode() & 0o111 != 0;
+        let runs = named || is_alias(&path) || info.permissions().mode() & 0o111 != 0;
         Some(if !runs {
             Kind::File
         } else if is_text(&path) {
@@ -68,6 +89,14 @@ impl System for MacOs {
     fn reveal(&self, path: &Path) -> Result<(), String> {
         run([OsStr::new("-R"), path.as_os_str()])
     }
+}
+
+/// Finder のエイリアス。ふつうのファイルなので、リンクのようにはたどれず、開くと指す先（アプリかもしれない）が開く。
+/// shortcut: 今の Finder が作る形（先頭が bookmark の印）だけを見る。古い形のものが問題になったら、Finder の属性を読む
+fn is_alias(path: &Path) -> bool {
+    let mut head = vec![];
+    let read = File::open(path).and_then(|file| file.take(12).read_to_end(&mut head));
+    read.is_ok() && head == *b"book\0\0\0\0mark"
 }
 
 fn is_text(path: &Path) -> bool {
@@ -91,9 +120,16 @@ mod tests {
     fn what_could_run_is_told_apart() {
         let root = tempfile::tempdir().unwrap();
         let at = |name: &str| root.path().join(name);
-        for (name, text) in
-            [("a.rs", "x"), ("b.COMMAND", "x"), ("c.webloc", "x"), ("d.sh", "x"), ("e", "\0"), ("f.jar", "\0")]
-        {
+        for (name, text) in [
+            ("a.rs", "x"),
+            ("b.COMMAND", "x"),
+            ("c.webloc", "x"),
+            ("d.sh", "x"),
+            ("e", "\0"),
+            ("f.jar", "\0"),
+            ("g.term", "x"),
+            ("h.txt", "book\0\0\0\0mark\0\0\0\0"),
+        ] {
             write(at(name), text).unwrap();
         }
         for name in ["d.sh", "e"] {
@@ -112,6 +148,9 @@ mod tests {
             ("d.sh", Some(Kind::Script)),
             ("e", Some(Kind::Program)),
             ("f.jar", Some(Kind::Program)),
+            ("g.term", Some(Kind::Script)),
+            // 安全な名前の、エイリアス
+            ("h.txt", Some(Kind::Program)),
             ("folder", Some(Kind::Folder)),
             ("X.app", Some(Kind::Program)),
             ("plug", Some(Kind::Program)),

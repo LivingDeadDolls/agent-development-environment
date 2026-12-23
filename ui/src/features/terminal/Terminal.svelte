@@ -90,7 +90,8 @@
         if (!closed) stopped = toMessage(e);
       },
     );
-    if (focused) screen.focus();
+    // 開き直したときは、使っていない区画でも向ける（押したボタンにはフォーカスが入らず、区画が切り替わらない）
+    if (focused || restart) screen.focus();
   }
 
   let mounted = true;
@@ -107,9 +108,9 @@
     replacing = false;
   }
 
-  // ほかの区画を閉じた・選んだときも、使う区画に付いていく
+  // ほかの区画を閉じた・選んだときも、使う区画に付いていく。もうこの中にあるなら奪わない（検索欄を押して選んだとき）
   $effect(() => {
-    if (focused) focus();
+    if (focused && !host.parentElement?.contains(document.activeElement)) focus();
   });
 
   function endFind() {
@@ -124,8 +125,11 @@
     // 落ちた所がこの画面の上のときだけ（ダイアログを出している間は、ダイアログの上）
     const stopDrops = appHost.onDrop((paths, x, y) => {
       if (!host.contains(document.elementFromPoint(x, y))) return;
+      // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く。空の貼り付けは送らない
+      const text = droppedText(paths);
+      if (!text) return;
       focus();
-      paste(droppedText(paths));
+      paste(text);
     });
     const stopMenu = appHost.onMenu((command) => {
       if (command !== 'find' || !focused || document.querySelector('dialog[open]')) return;

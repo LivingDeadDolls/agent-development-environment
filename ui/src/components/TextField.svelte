@@ -2,7 +2,7 @@
   import type { HTMLInputAttributes } from 'svelte/elements';
 
   /** 見出しの付いた 1 行の入力欄。 */
-  interface Props extends Omit<HTMLInputAttributes, 'id' | 'class' | 'style'> {
+  interface Props extends Omit<HTMLInputAttributes, 'id' | 'class' | 'style' | 'title'> {
     label: string;
     value: string;
   }

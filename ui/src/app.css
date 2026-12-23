@@ -76,6 +76,11 @@ body,
   margin: 0;
 }
 
+/* スクロールの端で、画面全体がゴムのように動かないように（動くと、開いているメニューも閉じる） */
+html {
+  overscroll-behavior: none;
+}
+
 body {
   background: var(--bg);
   color: var(--fg);
@@ -107,9 +112,9 @@ button:disabled {
   opacity: 0.4;
 }
 
-/* 並べ替えのドラッグ中（components/reorder.svelte.ts） */
-.dragging,
-.dragging * {
+/* 並べ替えのドラッグ中（components/reorder.svelte.ts）。html に限る（部品が自分に付ける同じ名前の class には効かせない） */
+html.dragging,
+html.dragging * {
   cursor: grabbing !important;
 }
 

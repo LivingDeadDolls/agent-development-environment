@@ -58,7 +58,16 @@ export class Reorder {
     addEventListener('pointermove', this.move);
     addEventListener('pointerup', this.release);
     addEventListener('pointercancel', this.cancel);
+    addEventListener('keydown', this.escape, true);
   }
+
+  /** ドラッグ中の Esc は、やめる。先に受けて、下には渡さない（ターミナルに届くと、中のエージェントが中断と受け取る） */
+  escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !this.dragging) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancel();
+  };
 
   move = (event: PointerEvent) => {
     // 外で放すと、放したことが届かない
@@ -98,6 +107,7 @@ export class Reorder {
     removeEventListener('pointermove', this.move);
     removeEventListener('pointerup', this.release);
     removeEventListener('pointercancel', this.cancel);
+    removeEventListener('keydown', this.escape, true);
   };
 
   /** 元の場所の近くで放すと、押したことにもなる */

@@ -28,6 +28,8 @@ function readLine(term: Terminal, y: number) {
       const cell = line.getCell(x);
       // 全角の文字の右半分
       if (!cell?.getWidth()) continue;
+      // 全角の文字が収まらずに空いた、右端の 1 ます（空白として読むと、日本語の入ったパスや URL がそこで切れる）
+      if (!cell.getChars() && x === line.length - 1 && buffer.getLine(row)?.isWrapped && buffer.getLine(row)?.getCell(0)?.getWidth() === 2) continue;
       const chars = cell.getChars() || ' ';
       text += chars;
       for (let i = 0; i < chars.length; i++) cells.push({ y: row, left: x + 1, right: x + cell.getWidth() });

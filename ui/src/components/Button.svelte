@@ -4,7 +4,7 @@
   import type { IconName } from './icons.ts';
 
   /** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つにだけ使う。danger は、元に戻せない操作に使う。wide は幅いっぱい。 */
-  interface Props extends Omit<HTMLButtonAttributes, 'children' | 'class' | 'style'> {
+  interface Props extends Omit<HTMLButtonAttributes, 'children' | 'class' | 'style' | 'title'> {
     label: string;
     icon?: IconName;
     primary?: boolean;

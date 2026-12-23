@@ -52,10 +52,11 @@
   {#if all?.length}
     <ul>
       {#each all as terminal (`${terminal.task}.${terminal.tab}`)}
+        <!-- ダブルクリックの 2 回目は受けない（1 回目で行が消え、同じ所に来た次のターミナルが止まる） -->
         <li>
           <span class="name"><b>{title(terminal)}</b>{place(terminal)}</span>
           <span class={{ busy: terminal.busy }}>{terminal.busy ? t('running-busy') : t('running-idle')}</span>
-          <Button label={t('running-stop')} size="small" onclick={() => (terminal.busy ? (asking = terminal) : stop(terminal))} />
+          <Button label={t('running-stop')} size="small" onclick={({ detail }) => detail < 2 && (terminal.busy ? (asking = terminal) : stop(terminal))} />
         </li>
       {/each}
     </ul>

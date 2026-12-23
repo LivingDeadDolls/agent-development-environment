@@ -25,9 +25,16 @@
   }
   onMount(focus);
 
+  /** ボタンで前後に移る。キーボードは欄に戻す（WebKit は、押したボタンにフォーカスを入れず、欄から外すだけ） */
+  function step(direction: 'older' | 'newer') {
+    onFind(text, direction);
+    bar.querySelector('input')?.focus();
+  }
+
   function onkeydown(event: KeyboardEvent) {
-    // 日本語の変換を確定する Enter や、やめる Escape では動かさない
-    if (event.isComposing) return;
+    // 日本語の変換を確定する Enter や、やめる Escape では動かさない（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）。
+    // ⌘ を押しながらのキーは、メニューのもの
+    if (event.isComposing || event.keyCode === 229 || event.metaKey) return;
     if (event.key === 'Escape') onClose();
     else if (event.key === 'Enter') onFind(text, event.shiftKey ? 'newer' : 'older');
     else return;
@@ -40,8 +47,8 @@
   <span role="status">
     {#if !text}{:else if !found.count}{t('find-none')}{:else if found.index}{t('find-count', found)}{:else}{t('find-many', { count: found.count })}{/if}
   </span>
-  <IconButton icon="arrow-up" label={t('find-older')} disabled={!any} onclick={() => onFind(text, 'older')} />
-  <IconButton icon="arrow-down" label={t('find-newer')} disabled={!any} onclick={() => onFind(text, 'newer')} />
+  <IconButton icon="arrow-up" label={t('find-older')} disabled={!any} onclick={() => step('older')} />
+  <IconButton icon="arrow-down" label={t('find-newer')} disabled={!any} onclick={() => step('newer')} />
   <IconButton icon="close" label={t('dialog-close')} onclick={onClose} />
 </div>
 

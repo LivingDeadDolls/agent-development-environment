@@ -38,6 +38,10 @@
   let typed = '';
   let timer = 0;
   let hover = 0;
+  /** 最後にマウスが動いた場所。窓全体で覚える（一覧をキーで開いたとき、止まっているマウスの下に行が現れる） */
+  let spot = '';
+  /** 開く前にフォーカスのあった所 */
+  let before: Element | null = null;
 
   /** openAt で開いた場所。無ければ、ボタンの下に出す */
   let point: DOMRect | null = null;
@@ -57,7 +61,9 @@
   }
 
   /** 乗せた行だけを明るくし（フォーカスも移す）、その横の一覧を開き、ほかの行のものは閉じる。少し待つのは、開いた一覧へ斜めに動かす間に、通った行のものに変わらないように */
-  function onpointerover({ target }: PointerEvent) {
+  function onpointerover({ target, clientX, clientY }: PointerEvent) {
+    // キーで一覧が送られたときも、WebKit は止まっているマウスの下に来た行を知らせる。動いていなければ、キーで選んだ行を奪わない
+    if (spot === `${clientX},${clientY}`) return;
     clearTimeout(hover);
     const row = (target as Element).closest('button');
     if (!row || row.parentElement !== list) return;
@@ -72,13 +78,22 @@
   }
 
   function onbeforetoggle({ newState }: ToggleEvent) {
-    if (newState === 'open') return place();
+    if (newState === 'open') {
+      before = document.activeElement;
+      return place();
+    }
     clearTimeout(hover);
-    // 横の一覧だけを閉じるときは、ブラウザがフォーカスを戻さない。親の行に戻す
-    if (beside && list.contains(document.activeElement)) (list.previousElementSibling as HTMLElement).focus();
+    // 外を押して閉じたときと、横の一覧だけを閉じるときは、ブラウザがフォーカスを戻さない。開く前の所（横の一覧は、親の行）に戻す
+    if (list.contains(document.activeElement)) ((beside ? list.previousElementSibling : before) as HTMLElement | null)?.focus();
   }
 
   function onkeydown(event: KeyboardEvent) {
+    // Tab は、閉じてから次へ進む（フォーカスは開く前にあった所に戻り、そこから移る）。開いたままだと、下の欄に重なる。
+    // 選ぶ欄でないメニューは、閉じるだけ（進むと、戻った先のターミナルからも外れる）
+    if (event.key === 'Tab') {
+      if (!choice) event.preventDefault();
+      return list.hidePopover();
+    }
     // 横に開いた一覧が受け取ったもの
     if (event.defaultPrevented) return;
     const buttons = [...list.querySelectorAll<HTMLButtonElement>(':scope > button')];
@@ -109,7 +124,7 @@
 </script>
 
 <!-- 位置は開いたときに決めるので、スクロールでボタンが動いたら閉じる -->
-<svelte:window onresize={place} onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && list.hidePopover()} />
+<svelte:window onpointermove={({ clientX, clientY }) => (spot = `${clientX},${clientY}`)} onresize={place} onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && list.hidePopover()} />
 
 <div
   bind:this={list}

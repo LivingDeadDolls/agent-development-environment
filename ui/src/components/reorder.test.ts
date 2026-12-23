@@ -44,6 +44,13 @@ for (const axis of ['x', 'y'] as const) {
     send('pointermove', at(260, 0));
     send('pointerup', {});
     assert.equal(drops.length, 1);
+
+    // 途中の Esc でやめた
+    reorder.press(at(10), 1);
+    send('pointermove', at(260));
+    send('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    send('pointerup', {});
+    assert.equal(drops.length, 1);
   });
 }
 

@@ -23,6 +23,8 @@
   div {
     display: flex;
     flex: none;
+    /* 狭い区画では、ボタンを文の上に回す（文が 1 文字の幅まで細くなり、ボタンが区画の外に出る） */
+    flex-wrap: wrap-reverse;
     gap: var(--space-2);
     align-items: center;
     margin-block-end: 6px;
@@ -34,7 +36,7 @@
   }
 
   span {
-    flex: 1;
+    flex: 1 1 160px;
     overflow-wrap: anywhere;
     user-select: text;
   }

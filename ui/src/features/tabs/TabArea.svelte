@@ -8,8 +8,8 @@
   import NoTabs from './NoTabs.svelte';
   import PaneView from './PaneView.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。 */
-  let { task, kinds, changes }: { task: number; kinds: Record<string, TabKind>; changes: number } = $props();
+  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。covered は、上にダイアログを出している間。 */
+  let { task, kinds, changes, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; covered: boolean } = $props();
   const tabs = untrack(() => getOpenTabs()(task));
   const arranged = $derived(arrange(tabs.layout?.root ?? null));
   const title = (tab: Tab) => kinds[tab.kind].title(tabs.label(tab));
@@ -45,9 +45,9 @@
 </script>
 
 <div class="area" bind:this={area}>
-  <!-- 確認を出している間は、どこにも向けない。閉じた後に向け直すと、消えたタブではなく、次のタブに打てる -->
+  <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたタブではなく、次のタブに打てる -->
   {#each arranged.panes as { pane, at } (pane.id)}
-    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={tabs.layout?.focused === pane.id && !tabs.closing} divided={arranged.panes.length > 1} />
+    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={tabs.layout?.focused === pane.id && !tabs.closing && !covered} divided={arranged.panes.length > 1} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />

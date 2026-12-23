@@ -7,10 +7,16 @@
   const id = $props.id();
   let list: MenuList;
   let pressed = false;
+  /** 押してから、離してメニューを開くまでの間 */
+  let opening = false;
 
   function open({ clientX, clientY }: MouseEvent) {
-    const show = () => list.openAt(clientX, clientY);
+    const show = () => {
+      opening = false;
+      list.openAt(clientX, clientY);
+    };
     // 押している間に開くと、離したときに「外を押した」とみなされて閉じる。キーボードや読み上げからは、押さずに届く
+    opening = pressed;
     if (pressed) addEventListener('pointerup', () => setTimeout(show), { once: true });
     else show();
   }
@@ -18,8 +24,11 @@
 
 <svelte:window onpointerupcapture={() => (pressed = false)} onpointercancelcapture={() => (pressed = false)} />
 
-<!-- capture: 中の要素が伝わりを止めても（タブの閉じるボタン）、押していることが分かるように。Ctrl+クリックは右クリックなので、続けて届く click を中身に渡さない -->
-<div role="presentation" onpointerdowncapture={() => (pressed = true)} oncontextmenu={open} onclickcapture={(event) => event.ctrlKey && event.stopPropagation()}>
+<!--
+  pointerdown は capture で受ける（中の要素が伝わりを止めても、押していることが分かるように）。
+  click は、メニューを開く途中のものを中身に渡さない（Ctrl+クリックでは、WebKit が contextmenu の後に click も出す）
+-->
+<div role="presentation" onpointerdowncapture={() => (pressed = true)} oncontextmenu={open} onclickcapture={(event) => opening && event.stopPropagation()}>
   {@render children()}
 </div>
 <MenuList bind:this={list} {id} {label} {items} />

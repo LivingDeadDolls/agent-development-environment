@@ -66,7 +66,13 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   // Shift+Enter は、改行（LF）を送る。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
   // shortcut: 好みが分かれるので、設定を作るときに切り替えられるようにする
   term.attachCustomKeyEventHandler((event) => {
-    if (event.key !== 'Enter' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return true;
+    // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
+    if (event.metaKey && event.key === 'Enter') return false;
+    // ダイアログを Esc で閉じると、WebKit は続きの keypress を、フォーカスの戻った先（ここ）に送る。
+    // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
+    if (event.type === 'keypress' && event.key === 'Escape') return false;
+    // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
+    if (event.key !== 'Enter' || !event.shiftKey || event.ctrlKey || event.altKey || event.isComposing || event.keyCode === 229) return true;
     // 止めないと、入力欄に改行が入り、変換の位置がずれる
     event.preventDefault();
     if (event.type === 'keydown') term.input('\n');
@@ -100,15 +106,31 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
     if (redraws && !reply) held.push(send);
     else send();
   });
-  const holdPaste = (event: ClipboardEvent) => {
-    if (!redraws) return;
+  const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const text = event.clipboardData?.getData('text/plain');
-    if (text) held.push(() => term.paste(text));
+    // タブと改行のほかの制御文字は除く。ESC は「貼り付けの終わり」の印（ESC [ 201 ~）を作れ、Ctrl-C は zsh の貼り付けを
+    // 打ち切る。どちらも、その続きが打ったものとして実行される。
+    // 文字が無くても送る（画像だけを貼ったとき、空の貼り付けを合図にクリップボードの画像を読む CLI がある）
+    const text = (event.clipboardData?.getData('text/plain') ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+    if (redraws) held.push(() => term.paste(text));
+    else term.paste(text);
+  };
+  // 右クリックは xterm.js に渡さない。選んだ文字を入力欄に入れるので、次の日本語の変換が、その文字数だけ欠ける
+  const noMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  // 画面を押したら、検索の印を消す。残すと、出力のたびに探し直して、自分で選んだ範囲が見つかった所に置き換わる。
+  // 空の出力は、もう仕掛けてある探し直し（出力の 200 ミリ秒後）を取り消すため
+  const endMarks = () => {
+    search.clearDecorations();
+    term.write('');
   };
   // xterm.js より先に受け取る
-  host.addEventListener('paste', holdPaste, true);
+  host.addEventListener('paste', paste, true);
+  host.addEventListener('contextmenu', noMenu, true);
+  host.addEventListener('mousedown', endMarks, true);
   // 古い形式のマウスの通知。1 文字が 1 バイト
   term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0)), false));
   term.onResize(onResize);
@@ -162,7 +184,9 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
       else search.findNext(text, { decorations });
     },
     dispose() {
-      host.removeEventListener('paste', holdPaste, true);
+      host.removeEventListener('paste', paste, true);
+      host.removeEventListener('contextmenu', noMenu, true);
+      host.removeEventListener('mousedown', endMarks, true);
       resized.disconnect();
       dark.removeEventListener('change', recolor);
       stopComposition();

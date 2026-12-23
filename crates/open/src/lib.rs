@@ -64,7 +64,9 @@ impl Links {
         } else {
             let (path, kind) = self.look(folder, link).ok_or(OpenError::Unknown)?;
             match kind {
-                Kind::Folder | Kind::File => self.system.open(&path.to_string_lossy()),
+                Kind::Folder => self.system.open(&path.to_string_lossy()),
+                // 開くアプリが決まっていない種類（.svelte など）は、文字として開く
+                Kind::File => self.system.open(&path.to_string_lossy()).or_else(|_| self.system.edit(&path)),
                 Kind::Script => self.system.edit(&path),
                 Kind::Program => self.system.reveal(&path),
             }
@@ -111,13 +113,17 @@ mod tests {
         fn kind(&self, path: &Path) -> Option<Kind> {
             match path.to_str()? {
                 "/w/src" => Some(Kind::Folder),
-                "/w/src/a.rs" | "/h/メモ 1.md" => Some(Kind::File),
+                "/w/src/a.rs" | "/w/a.svelte" | "/h/メモ 1.md" => Some(Kind::File),
                 "/w/run.sh" => Some(Kind::Script),
                 "/w/X.app" => Some(Kind::Program),
                 _ => None,
             }
         }
         fn open(&self, what: &str) -> Result<(), String> {
+            // 開くアプリが決まっていない種類
+            if what.ends_with(".svelte") {
+                return Err("no application".into());
+            }
             self.did(format!("open {what}"))
         }
         fn edit(&self, path: &Path) -> Result<(), String> {
@@ -136,6 +142,7 @@ mod tests {
             links.open(Path::new("/w"), link).unwrap();
         }
         links.open(Path::new("/w"), "file://mac.local/h/%E3%83%A1%E3%83%A2%201.md").unwrap();
+        links.open(Path::new("/w"), "a.svelte").unwrap();
         assert_eq!(
             *system.0.lock().unwrap(),
             [
@@ -147,6 +154,7 @@ mod tests {
                 "open /h/メモ 1.md",
                 "open HTTPS://a.example/?q=1",
                 "open /h/メモ 1.md",
+                "edit /w/a.svelte",
             ]
         );
     }
