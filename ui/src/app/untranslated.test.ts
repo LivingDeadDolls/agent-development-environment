@@ -70,7 +70,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }) };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs }),
-    /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦group-close⟧.*⟦tab-new⟧/s,
+    /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧/s,
   );
   const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, focused: true };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-title⟧.*⟦pane-zoom⟧/s);
@@ -79,6 +79,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);
+  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2, others: true }), /⟦pane-close-others-title⟧/);
   assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-lost' } }), /⟦terminal-lost⟧.*⟦terminal-reopen⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);

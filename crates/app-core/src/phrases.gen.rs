@@ -201,6 +201,14 @@ pub fn pane_close() -> Message {
     Message { key: "pane-close".into(), args: [].into() }
 }
 
+pub fn pane_close_others() -> Message {
+    Message { key: "pane-close-others".into(), args: [].into() }
+}
+
+pub fn pane_close_others_title() -> Message {
+    Message { key: "pane-close-others-title".into(), args: [].into() }
+}
+
 pub fn pane_zoom() -> Message {
     Message { key: "pane-zoom".into(), args: [].into() }
 }

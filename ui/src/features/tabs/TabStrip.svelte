@@ -124,10 +124,11 @@
       ? ([
           { label: t('pane-place'), icon: 'move', submenu: sides((side) => tabs.place(pane.id, side)) },
           { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
-          { label: t('pane-close'), icon: 'close', onclick: () => tabs.closePane(pane) },
-          { label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) },
         ] satisfies MenuItem[])
       : []),
+    { label: t('pane-close'), icon: 'close', lined: true, onclick: () => tabs.closePane(pane) },
+    ...(groups.length > 1 || divided(group) ? [{ label: t('pane-close-others'), icon: 'close', onclick: () => tabs.closeOthers(pane) } satisfies MenuItem] : []),
+    ...(divided(group) ? [{ label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) } satisfies MenuItem] : []),
   ];
 
   const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });

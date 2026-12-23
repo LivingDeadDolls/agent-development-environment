@@ -15,8 +15,8 @@ export class Tabs {
   pointed = $state<number | null>(null);
   /** ドラッグしているものを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
-  /** 閉じてよいかを確かめているペインと、閉じる操作 */
-  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void> } | null>(null);
+  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき */
+  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean } | null>(null);
   /** 確かめ終わって、閉じている途中 */
   #closingNow = false;
   readonly #task: number;
@@ -91,6 +91,18 @@ export class Tabs {
 
   closePane = (pane: Pane): Promise<void> => this.#ask([pane], () => this.#closeNow(pane.id));
 
+  /** このペインを残して、ほかのペインを全部閉じる。並びは、閉じ終わってから 1 度だけ変える。 */
+  closeOthers(pane: Pane): Promise<void> {
+    const others = () => this.#all.filter(({ id }) => id !== pane.id);
+    const run = () =>
+      this.#change(async (port, task) => {
+        // 確かめている間に終わったものは、もう無い
+        for (const { id } of others()) await port.closePane(task, id);
+        return port.layout(task);
+      });
+    return this.#ask(others(), run, true);
+  }
+
   /** 今使っているペインを閉じる。 */
   async closeFocused(): Promise<void> {
     const { front } = this;
@@ -99,13 +111,13 @@ export class Tabs {
   }
 
   /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。 */
-  async #ask(panes: Pane[], run: () => Promise<void>): Promise<void> {
+  async #ask(panes: Pane[], run: () => Promise<void>, others = false): Promise<void> {
     try {
       const busy = await this.#port.panesBusy(
         this.#task,
         panes.map(({ id }) => id),
       );
-      if (busy) this.closing = { panes, run };
+      if (busy) this.closing = { panes, run, others };
       else await run();
     } catch (e) {
       this.#fail(toMessage(e));

@@ -52,7 +52,7 @@ group-close-title = タブグループを閉じますか？
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = { $count ->
     [1] 中で動いているコマンドも終了します。
-   *[other] このグループのターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
+   *[other] ターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
   }
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」でターミナルを開けます
@@ -62,7 +62,9 @@ side-down = 下
 side-up = 上
 pane-place = 表示位置を変更
 pane-detach = グループから外す
-pane-close = タブを閉じる
+pane-close = 閉じる
+pane-close-others = その他を閉じる
+pane-close-others-title = その他のタブを閉じますか？
 pane-zoom = このタブだけを広げる
 pane-unzoom = 元の大きさに戻す
 

@@ -65,7 +65,7 @@
   {/if}
 </div>
 {#if tabs.closing}
-  <CloseTabDialog title={kinds[tabs.closing.panes[0].kind].title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
+  <CloseTabDialog title={kinds[tabs.closing.panes[0].kind].title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 
 <style>

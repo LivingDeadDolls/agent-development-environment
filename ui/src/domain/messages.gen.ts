@@ -50,6 +50,8 @@ export type MessageCall =
   | [key: 'pane-place']
   | [key: 'pane-detach']
   | [key: 'pane-close']
+  | [key: 'pane-close-others']
+  | [key: 'pane-close-others-title']
   | [key: 'pane-zoom']
   | [key: 'pane-unzoom']
   | [key: 'running-title']
