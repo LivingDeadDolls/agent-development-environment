@@ -161,8 +161,7 @@ impl Host {
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
                 let start = folder.map(|folder| Start { folder, shell, env });
-                let size = if keep { self.terminals.size(terminal).unwrap_or(size) } else { size };
-                thread::spawn(move || host.open(seat, terminal, screen, start, size, restart, &out, &screens));
+                thread::spawn(move || host.open(seat, terminal, screen, start, size, keep, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
                 // 開いている途中なら、開き終わったところで外れる
@@ -203,6 +202,7 @@ impl Host {
         screen: ScreenId,
         start: Option<Start>,
         size: Size,
+        keep: bool,
         restart: bool,
         out: &Sender<Vec<u8>>,
         screens: &Screens,
@@ -220,7 +220,12 @@ impl Host {
                 Output::Lost => return,
             });
         };
-        let result = self.terminals.open(&seat, || start.ok_or(()), size, restart, Box::new(listener));
+        let start = || start.ok_or(());
+        let result = if keep {
+            self.terminals.glance(&seat, start, size, Box::new(listener))
+        } else {
+            self.terminals.open(&seat, start, size, restart, Box::new(listener))
+        };
         let mut screens = lock(screens);
         let entry = screens.as_mut().and_then(|s| s.get_mut(&screen));
         let result = match (result, entry) {

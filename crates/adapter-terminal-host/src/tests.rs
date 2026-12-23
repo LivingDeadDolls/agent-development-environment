@@ -203,6 +203,27 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
 }
 
 #[test]
+fn joining_does_not_undo_a_resize_made_meanwhile() {
+    let place = Place::new();
+    let app = place.client();
+    let screen = app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
+    let join = || {
+        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), new_screen().0).unwrap();
+        app.detach(joined, 0);
+        now
+    };
+    for n in 0..500 {
+        let size = Size { cols: 40 + n % 100, rows: 10 + n % 30 };
+        thread::scope(|scope| {
+            scope.spawn(join);
+            thread::sleep(Duration::from_micros((n * 7 % 300).into()));
+            app.resize(screen, size);
+        });
+        assert_eq!(join(), size);
+    }
+}
+
+#[test]
 fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();

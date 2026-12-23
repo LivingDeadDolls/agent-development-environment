@@ -33,7 +33,7 @@ project = true                    # プロジェクトごとに変えられる
 #!/bin/sh
 # plugins/hello/say.sh
 # 打つ文字はシェルに読まれるので、値は囲み、制御文字は除く
-quote() { printf "'%s'" "$(printf %s "$1" | tr -d '\000-\037\177' | sed "s/'/'\\\\''/g")"; }
+quote() { printf "'%s'" "$(printf %s "$1" | tr -d '\000-\037\177' | sed "s/['\\\\]/'\\\\&'/g")"; }
 tab=$("$TASK_CLI" tab open)
 "$TASK_CLI" tab send "$tab" "echo $(quote "$PLUGIN_WORD")" --enter
 "$TASK_CLI" tab focus "$tab"

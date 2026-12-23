@@ -55,6 +55,10 @@ impl Reader {
             }
             self.held.push(*byte);
             let Some(body) = self.held.strip_prefix(START) else {
+                // 端末の初期化（RIS）
+                if self.held == b"\x1bc" {
+                    self.status = None;
+                }
                 if !START.starts_with(&self.held) {
                     self.held = if *byte == ESC { vec![ESC] } else { vec![] };
                 }
@@ -76,7 +80,8 @@ impl Reader {
 /// 1 件の中身。知らない状態と、一部の作業（`id` があるもの。サブエージェントなど）は読まない。
 fn read(body: &[u8]) -> Option<Option<Status>> {
     let body = std::str::from_utf8(body).ok()?;
-    let pairs = || body.split(':').filter_map(|pair| pair.split_once('='));
+    let pairs =
+        || body.split(':').filter_map(|pair| pair.split_once('=')).map(|(key, value)| (key.trim(), value.trim()));
     if pairs().any(|(key, _)| key == "id") {
         return None;
     }
@@ -124,6 +129,16 @@ mod tests {
         }
         // 途中で別のシーケンスが始まった
         reader.read(b"\x1b]7501;state=err\x1b[0m\x1b]7501;state=idle\x07");
+        assert_eq!(reader.status, None);
+    }
+
+    #[test]
+    fn spaces_are_ignored_and_a_reset_clears_the_status() {
+        let mut reader = Reader::default();
+        reader.read(b"\x1b]7501; state = done : app = x\x07");
+        assert_eq!(reader.status, Some(Status::Done));
+        reader.read(b"\x1b");
+        reader.read(b"c");
         assert_eq!(reader.status, None);
     }
 }

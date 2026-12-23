@@ -19,7 +19,7 @@ use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST,
+    Change, TERMINAL_HOST, commands,
     control::Control,
     errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
     phrases,
@@ -333,6 +333,10 @@ impl Core {
 
     fn start(&self, terminal: TerminalId) -> Result<Start, Message> {
         let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
+        // 使おうとしている間に閉じられたタブのシェルは、どこからも見えないまま残る
+        if self.layout(terminal.task)?.panes().iter().all(|pane| pane.id != terminal.number) {
+            return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
+        }
         let shell = self.load_config().config.terminal.shell;
         // 渡すと、portable-pty は黙ってログインシェルを起動する
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
@@ -452,6 +456,17 @@ mod tests {
         std::fs::create_dir(data.path().join("state.lock")).unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         assert_eq!(core.find_terminals().err().unwrap().key, "error-store-failed");
+    }
+
+    #[test]
+    fn a_shell_is_not_started_for_a_closed_tab() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a").unwrap().id;
+        let start = |number| core.start(TerminalId { task, number }).map(|_| ()).map_err(|e| e.key);
+        let pane = core.layout(task).unwrap().panes()[0].id;
+        assert_eq!((start(pane), start(pane + 1)), (Ok(()), Err("error-tab-unknown".into())));
     }
 
     #[test]

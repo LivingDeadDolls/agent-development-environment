@@ -78,6 +78,10 @@ impl System for MacOs {
         })
     }
 
+    fn exists(&self, path: &Path) -> bool {
+        path.metadata().is_ok_and(|info| info.is_dir() || info.is_file())
+    }
+
     fn open(&self, what: &str) -> Result<(), String> {
         run([what])
     }
@@ -159,7 +163,9 @@ mod tests {
         ];
         for (name, kind) in expected {
             assert_eq!(MacOs.kind(&at(name)), kind, "{name}");
+            assert_eq!(MacOs.exists(&at(name)), kind.is_some(), "{name}");
         }
         assert_eq!(MacOs.kind(Path::new("/dev/null")), None);
+        assert!(!MacOs.exists(Path::new("/dev/null")));
     }
 }

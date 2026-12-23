@@ -17,6 +17,9 @@ const SETTINGS: usize = 320;
 /// 覚える制御シーケンスの長さの上限。これより長い文字列（タイトルなど）は、途中であることだけを覚える。
 const TEXT: usize = 64;
 
+/// `text` で遡れる行数の上限。vt100 は、短い行も画面の幅いっぱいの量のメモリで持つ
+const FARTHEST: usize = 10_000;
+
 #[derive(Default)]
 pub struct History {
     tail: VecDeque<u8>,
@@ -101,6 +104,11 @@ impl History {
         self.unseen.min(self.tail.len())
     }
 
+    /// ここまでの分は、もう画面に渡したことにする。
+    pub fn seen(&mut self) {
+        self.unseen = 0;
+    }
+
     /// 末尾の `bytes` は、渡したが描かれなかった。
     pub fn unsee(&mut self, bytes: usize) {
         self.unseen += bytes;
@@ -153,8 +161,9 @@ impl History {
 }
 
 /// `replay` の出力を、今の大きさが `size` の端末に描いたときの文字。色などは落とす。`lines` があれば、流れて消えた分も含めた、
-/// 最後のその行数。無ければ、画面に出ている分だけ。
+/// 最後のその行数（`FARTHEST` まで）。無ければ、画面に出ている分だけ。
 pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
+    let lines = lines.map(|lines| lines.min(FARTHEST));
     // 最初の印が、本物の合言葉を持つ（`replay`）
     let mark = |bytes: &[u8]| {
         // 印でないものを、末尾まで探さない（改行の無い描画が続くと、制御シーケンスの数だけ繰り返す）

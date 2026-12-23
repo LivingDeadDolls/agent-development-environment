@@ -107,6 +107,7 @@ fn start(
     let pair = native_pty_system().openpty(pty_size(size)).map_err(failed)?;
     let mut reader = pair.master.try_clone_reader().map_err(failed)?;
     let mut writer = writer(&*pair.master)?;
+    erase_whole_characters(&writer);
     let mut child = pair.slave.spawn_command(command).map_err(failed)?;
     drop(pair.slave);
     let killer = child.clone_killer();
@@ -157,6 +158,16 @@ fn writer(master: &(dyn MasterPty + Send)) -> Result<File, PtyError> {
     // SAFETY: master は、この関数の間は開いている。複製したものを持ち帰る
     let fd = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(failed)?;
     Ok(fd.into())
+}
+
+/// 行の編集をしないプログラム（cat など）での Backspace が、UTF-8 の 1 バイトではなく 1 文字を消すようにする。
+fn erase_whole_characters(terminal: &File) {
+    // SAFETY: 0 で埋めてよい型で、開いている端末を読み書きする
+    let mut state: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(terminal.as_raw_fd(), &mut state) } == 0 {
+        state.c_iflag |= libc::IUTF8;
+        unsafe { libc::tcsetattr(terminal.as_raw_fd(), libc::TCSANOW, &state) };
+    }
 }
 
 /// 中のプログラムが、打たれたものを 1 文字ずつ受け取っている（シェルなら、行の編集をしている）。
@@ -359,6 +370,15 @@ mod tests {
         shell.write("日本語\r".as_bytes());
         seen.wait_for("got-日本語");
         seen.wait_for("40 100");
+    }
+
+    #[test]
+    fn erasing_removes_a_whole_character_even_without_line_editing() {
+        let seen = Seen::default();
+        let script = sh("read a; printf %s \"$a\" | wc -c");
+        let shell = start(script, SIZE, seen.on_output(), Box::new(|| {}), Closing::default()).unwrap();
+        shell.write("aあ\x7fb\r".as_bytes());
+        seen.wait_for(" 2\r\n");
     }
 
     #[test]

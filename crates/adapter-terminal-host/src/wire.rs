@@ -61,7 +61,7 @@ pub enum Request {
         /// `Start::env`。前の版のホストは読み飛ばす
         #[serde(default)]
         env: BTreeMap<String, String>,
-        /// 動いているシェルの大きさを、`size` に変えない（画面ではなく、CLI が付くとき）。前の版のホストは読み飛ばして、変える
+        /// 画面ではなく、CLI が付く。動いているシェルの大きさを変えず、続きの出力も届かない。前の版のホストは読み飛ばして、画面として扱う
         #[serde(default)]
         keep: bool,
         size: Size,

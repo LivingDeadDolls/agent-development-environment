@@ -109,13 +109,39 @@ impl Terminals {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, OpenError<E>> {
+        self.join(slot, start, size, listener, restart, false)
+    }
+
+    /// 画面を付けずに、直前までの出力だけを受け取る。`size` は、シェルを起動するときだけ使う。使い終えたら `detach` する。
+    pub fn glance<E>(
+        &self,
+        Reservation(slot): &Reservation,
+        start: impl FnOnce() -> Result<Start, E>,
+        size: Size,
+        listener: Listener,
+    ) -> Result<ListenerId, OpenError<E>> {
+        self.join(slot, start, size, listener, false, true)
+    }
+
+    fn join<E>(
+        &self,
+        slot: &Arc<Slot>,
+        start: impl FnOnce() -> Result<Start, E>,
+        size: Size,
+        listener: Listener,
+        restart: bool,
+        glance: bool,
+    ) -> Result<ListenerId, OpenError<E>> {
+        let attach = if glance { Session::glance } else { Session::attach };
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
         let _starting = lock(&slot.starting);
         {
             let mut session = slot.session();
             if session.process().is_some() || (session.exited() && !restart) {
-                session.resize(size);
-                session.attach(id, listener);
+                if !glance {
+                    session.resize(size);
+                }
+                attach(&mut session, id, listener);
                 return Ok(id);
             }
         }
@@ -124,7 +150,7 @@ impl Terminals {
             let mut session = slot.session();
             *session = Session::default();
             session.resize(size);
-            session.attach(id, listener);
+            attach(&mut session, id, listener);
         }
         // 弱い参照で持つ。強いと、シェルとセッションが互いを持ち合い、セッションを手放してもシェルが残る
         let (out, end) = (Arc::downgrade(slot), Arc::downgrade(slot));

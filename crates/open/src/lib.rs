@@ -17,6 +17,8 @@ pub enum Kind {
 pub trait System: Send + Sync {
     /// 無ければ None。リンクは、たどった先を見る。
     fn kind(&self, path: &Path) -> Option<Kind>;
+    /// `kind` があるか。中身は読まない（クラウドにだけあるファイルを、ダウンロードさせない）。
+    fn exists(&self, path: &Path) -> bool;
     /// 既定のアプリで開く。`what` は URL か絶対パス。
     fn open(&self, what: &str) -> Result<(), String>;
     /// 文字を編集するアプリで開く。
@@ -44,17 +46,15 @@ impl Links {
 
     /// 出力に書かれた `text` が指す、本当にあるもの。相対パスは `folder` から見る。
     pub fn find(&self, folder: &Path, text: &str) -> Option<PathBuf> {
-        self.look(folder, text).map(|(path, _)| path)
+        self.path(folder, text).filter(|path| self.system.exists(path))
     }
 
-    fn look(&self, folder: &Path, text: &str) -> Option<(PathBuf, Kind)> {
-        let path = match (file_url(text), text.strip_prefix("~/")) {
+    fn path(&self, folder: &Path, text: &str) -> Option<PathBuf> {
+        Some(match (file_url(text), text.strip_prefix("~/")) {
             (Some(path), _) => path,
             (None, Some(rest)) => self.home.join(rest),
             (None, None) => folder.join(text),
-        };
-        let kind = self.system.kind(&path)?;
-        Some((path, kind))
+        })
     }
 
     pub fn open(&self, folder: &Path, link: &str) -> Result<(), OpenError> {
@@ -62,8 +62,8 @@ impl Links {
         let opened = if matches!(scheme.as_deref(), Some("http" | "https")) && !link.contains(char::is_control) {
             self.system.open(link)
         } else {
-            let (path, kind) = self.look(folder, link).ok_or(OpenError::Unknown)?;
-            match kind {
+            let path = self.path(folder, link).ok_or(OpenError::Unknown)?;
+            match self.system.kind(&path).ok_or(OpenError::Unknown)? {
                 Kind::Folder => self.system.open(&path.to_string_lossy()),
                 // 開くアプリが決まっていない種類（.svelte など）は、文字として開く
                 Kind::File => self.system.open(&path.to_string_lossy()).or_else(|_| self.system.edit(&path)),
@@ -118,6 +118,9 @@ mod tests {
                 "/w/X.app" => Some(Kind::Program),
                 _ => None,
             }
+        }
+        fn exists(&self, path: &Path) -> bool {
+            self.kind(path).is_some()
         }
         fn open(&self, what: &str) -> Result<(), String> {
             // 開くアプリが決まっていない種類

@@ -87,7 +87,15 @@ fn merge(
                 merge(written, old, inner, usual);
             }
         } else if let Some(new) = new.filter(|_| text(new) != text(usual)) {
-            written.insert(key, new.clone());
+            match written.get_mut(key).and_then(Item::as_value_mut).zip(new.as_value()) {
+                // 前の行と右に書いてあるコメントは残す
+                Some((old, new)) => {
+                    let around = old.decor().clone();
+                    *old = new.clone();
+                    *old.decor_mut() = around;
+                }
+                None => drop(written.insert(key, new.clone())),
+            }
         } else {
             // 表は、中の知らない項目を残して、知っているものだけを消す
             let tables = old.and_then(Item::as_table_like).zip(written.get_mut(key).and_then(Item::as_table_like_mut));
@@ -151,6 +159,17 @@ mod tests {
         config.appearance.animation = true;
         settings.save(config).unwrap();
         assert_eq!(file.read().unwrap(), format!("{text}\n[appearance]\nanimation = true\n"));
+    }
+
+    #[test]
+    fn comments_on_a_changed_item_are_kept() {
+        let text = "[plugins]\n# mine\nenabled = [\"x\"] # all\n\n[terminal]\n# why\nfont_size = 14 # as is\n";
+        let (settings, file) = settings(text);
+        let mut config = settings.get().unwrap();
+        config.terminal.font_size = 15;
+        config.plugins.enabled.push("y".into());
+        settings.save(config).unwrap();
+        assert_eq!(file.read().unwrap(), text.replace("14", "15").replace("[\"x\"]", "[\"x\", \"y\"]"));
     }
 
     #[test]

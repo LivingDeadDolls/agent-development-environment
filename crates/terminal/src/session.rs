@@ -75,6 +75,10 @@ pub struct Session {
     history: History,
     status: Reader,
     screens: Vec<Screen>,
+    /// 付いたときに直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）。打ち込める
+    glances: Vec<ListenerId>,
+    /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
+    asker: Option<String>,
 }
 
 impl Session {
@@ -102,7 +106,7 @@ impl Session {
 
     /// 動いているシェルに付いている画面か。
     pub fn has(&self, id: ListenerId) -> bool {
-        self.screens.iter().any(|s| s.id == id)
+        self.screens.iter().any(|s| s.id == id) || self.glances.contains(&id)
     }
 
     /// 端末への問い合わせに答える役の画面か。描くのが遅れて出力を受け取っていない画面より、受け取っている画面を先にする。
@@ -122,7 +126,36 @@ impl Session {
         }
     }
 
+    /// 画面として数えずに付く。数えると、端末への問い合わせが、答えない相手に渡ったことになる。
+    pub fn glance(&mut self, id: ListenerId, listener: Listener) {
+        let left = self.history.unseen();
+        let (seen, unseen) = self.history.replay();
+        self.history.unsee(left);
+        listener(Output::Redraw { seen: &seen, unseen: &unseen });
+        if self.exited {
+            return listener(Output::Exit);
+        }
+        self.glances.push(id);
+    }
+
+    fn command(&self) -> Option<String> {
+        self.process.as_ref().and_then(|process| process.command())
+    }
+
+    /// 画面が無い間に問い合わせたコマンドが、もう終わっていれば、答えない（答えると、プロンプトに打ち込まれる）。
+    // shortcut: シェル自身（組み込みのコマンドを含む）の問い合わせは、見分けられないので答える
+    fn forget_ended_asker(&mut self) {
+        let now = self.command();
+        if self.asker.is_some() && now != self.asker {
+            self.history.seen();
+        }
+        self.asker = now;
+    }
+
     pub fn attach(&mut self, id: ListenerId, listener: Listener) {
+        if self.screens.is_empty() {
+            self.forget_ended_asker();
+        }
         let mut screen = Screen { id, listener, sent: 0, drawn: 0, fresh: 0, behind: false };
         screen.redraw(&mut self.history);
         if self.exited {
@@ -135,9 +168,11 @@ impl Session {
     /// 描かずに外れた分は、次の画面に渡し直す
     /// （その中の端末への問い合わせには、まだ誰も答えていない）。
     pub fn detach(&mut self, id: ListenerId, drawn: usize) {
+        self.glances.retain(|glance| *glance != id);
         let Some(i) = self.screens.iter().position(|s| s.id == id) else { return };
         let screen = self.screens.remove(i);
         if self.screens.is_empty() {
+            self.asker = self.command();
             self.history.unsee(screen.sent.saturating_sub(drawn).min(screen.fresh));
         }
     }
@@ -148,6 +183,9 @@ impl Session {
             && let Some(process) = &self.process
         {
             process.write(ANSWER);
+        }
+        if self.screens.is_empty() {
+            self.forget_ended_asker();
         }
         let mut seen = false;
         for screen in &mut self.screens {
@@ -174,6 +212,7 @@ impl Session {
             (screen.listener)(Output::Exit);
         }
         self.screens.clear();
+        self.glances.clear();
         self.process = None;
         self.exited = true;
     }
@@ -213,6 +252,69 @@ mod tests {
         assert_eq!(glance(&mut session, 3, 2), ("a".into(), "b".into()));
         assert_eq!(glance(&mut session, 4, 0), ("ab".into(), String::new()));
         assert_eq!(glance(&mut session, 5, 0), ("ab".into(), String::new()));
+    }
+
+    #[test]
+    fn a_glance_leaves_the_questions_to_the_screens() {
+        let log = Arc::new(Mutex::new(vec![]));
+        let screen = || -> Listener {
+            let log = log.clone();
+            Box::new(move |o| {
+                if let Output::Redraw { unseen, .. } = o {
+                    log.lock().unwrap().push(unseen.to_vec());
+                }
+            })
+        };
+        let last = || log.lock().unwrap().pop().unwrap();
+        let mut session = Session::default();
+        session.output(b"\x1b[c");
+        session.glance(1, screen());
+        assert_eq!(last(), b"\x1b[c");
+        assert!(session.has(1) && !session.answers(1));
+        session.output(b"\x1b[6n");
+        session.attach(2, screen());
+        assert_eq!(last(), b"\x1b[c\x1b[6n");
+        session.detach(1, 0);
+        assert!(!session.has(1) && session.answers(2));
+        // 遅れている画面が、まだ受け取っていない問い合わせ
+        let flood = vec![b'x'; AHEAD + 1];
+        session.output(&flood);
+        session.output(b"\x1b[5n");
+        session.glance(3, Box::new(|_| {}));
+        session.detach(3, 0);
+        session.drawn(2, flood.len() + 7);
+        assert_eq!(last(), b"\x1b[5n");
+    }
+
+    #[test]
+    fn a_question_of_a_command_that_already_ended_is_not_answered() {
+        struct Named(Arc<Mutex<Option<String>>>);
+        impl PtyProcess for Named {
+            fn write(&self, _: &[u8]) {}
+            fn resize(&self, _: Size) {}
+            fn busy(&self) -> bool {
+                self.command().is_some()
+            }
+            fn command(&self) -> Option<String> {
+                self.0.lock().unwrap().clone()
+            }
+        }
+        let front = Arc::new(Mutex::new(None));
+        let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
+        let mut session = Session::default();
+        session.started(Box::new(Named(front.clone())));
+        // まだ動いていれば、答える
+        set(Some("ask"));
+        session.output(b"\x1b[6n");
+        assert_eq!(glance(&mut session, 1, 0), (String::new(), "\x1b[6n".into()));
+        // 終わった後の、シェルの問い合わせには答える
+        set(None);
+        session.output(b"$ \x1b[c");
+        assert_eq!(glance(&mut session, 2, 0), ("\x1b[6n".into(), "$ \x1b[c".into()));
+        set(Some("ask"));
+        session.output(b"\x1b[5n");
+        set(None);
+        assert_eq!(glance(&mut session, 3, 0).1, "");
     }
 
     #[test]
