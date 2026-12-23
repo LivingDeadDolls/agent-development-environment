@@ -19,7 +19,11 @@ const TEXT: usize = 64;
 #[derive(Default)]
 pub struct History {
     tail: VecDeque<u8>,
-    size: Size,
+    /// 今までに受け取ったバイト数
+    received: usize,
+    /// 端末の大きさと、それが何バイト目からのものか。先頭は、`tail` の先頭での大きさ。
+    /// 幅いっぱいに書いて消すもの（zsh のプロンプトの前の %）などは、同じ幅で描き直さないと、消し残る
+    sizes: VecDeque<(usize, Size)>,
     /// 捨てた出力を描き終えた時点の画面。変わった所だけを描くプログラムは、捨てた所で描いたものをもう描かない。
     // shortcut: 全画面のプログラムが動いている間は、その裏のふつうの画面と、スクロールの範囲の指定は戻らない
     cut: Option<vt100::Parser>,
@@ -33,6 +37,7 @@ impl History {
     /// `seen` は、どれかの画面に渡したか。
     pub fn push(&mut self, data: &[u8], seen: bool) {
         self.unseen = if seen { 0 } else { self.unseen + data.len() };
+        self.received += data.len();
         self.tail.extend(data);
         let over = self.tail.len().saturating_sub(TAIL);
         let mut dropped = 0;
@@ -42,7 +47,18 @@ impl History {
             || !self.settings.sequence.is_empty()
             || (dropped > 0 && matches!(self.tail.front(), Some(0x80..=0xbf)))
         {
+            let at = self.received - self.tail.len();
             let Some(byte) = self.tail.pop_front() else { break };
+            if let Some(&(from, size)) = self.sizes.get(1)
+                && from <= at
+            {
+                self.draw(&std::mem::take(&mut drawn));
+                self.sizes.pop_front();
+                if let Some(cut) = &mut self.cut {
+                    let (rows, cols) = cells(size);
+                    cut.set_size(rows, cols);
+                }
+            }
             dropped += 1;
             match self.settings.line(byte) {
                 Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
@@ -51,22 +67,32 @@ impl History {
             self.settings.read(byte);
         }
         if dropped > 0 {
-            let (rows, cols) = cells(self.size);
-            let cut = self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0));
-            // vt100 は、出力の並びによっては panic する（行の右端の絵文字に異体字セレクタが続いた後など）。そのままだと、
-            // このシェルの出力を読む者がいなくなり、中のプログラムごと止まる。捨てた所の画面をあきらめて、続ける
-            if catch_unwind(AssertUnwindSafe(|| cut.process(&drawn))).is_err() {
-                self.cut = Some(vt100::Parser::new(rows, cols, 0));
-            }
+            self.draw(&drawn);
+        }
+    }
+
+    /// 捨てた出力を `cut` に描く。
+    fn draw(&mut self, drawn: &[u8]) {
+        let (rows, cols) = cells(self.sizes.front().map_or(Size::default(), |&(_, size)| size));
+        let cut = self.cut.get_or_insert_with(|| vt100::Parser::new(rows, cols, 0));
+        // vt100 は、出力の並びによっては panic する（行の右端の絵文字に異体字セレクタが続いた後など）。そのままだと、
+        // このシェルの出力を読む者がいなくなり、中のプログラムごと止まる。捨てた所の画面をあきらめて、続ける
+        if catch_unwind(AssertUnwindSafe(|| cut.process(drawn))).is_err() {
+            self.cut = Some(vt100::Parser::new(rows, cols, 0));
         }
     }
 
     pub fn resize(&mut self, size: Size) {
-        self.size = size;
-        if let Some(cut) = &mut self.cut {
-            let (rows, cols) = cells(size);
-            cut.set_size(rows, cols);
+        // 何も出力しないうちに変わったものは、最後の大きさだけでよい
+        self.sizes.pop_back_if(|(from, _)| *from == self.received);
+        if self.sizes.back().is_none_or(|(_, last)| *last != size) {
+            self.sizes.push_back((self.received, size));
         }
+    }
+
+    /// 次の `replay` で、まだどの画面にも渡していないとされるバイト数。
+    pub fn unseen(&self) -> usize {
+        self.unseen.min(self.tail.len())
     }
 
     /// 末尾の `bytes` は、渡したが描かれなかった。
@@ -76,8 +102,12 @@ impl History {
 
     /// まっさらな画面に続けて流すと、今の見た目になる出力。前の画面にもう渡したものと、まだどの画面にも渡していないもの。
     /// 分けるのは、後のほうにある端末への問い合わせには、まだ誰も答えていないため。
+    /// 途中で大きさが変わった所には、`resized` の印が入る。
     pub fn replay(&mut self) -> (Vec<u8>, Vec<u8>) {
-        let mut out = vec![];
+        let mut sizes = self.sizes.iter().copied().peekable();
+        let first = sizes.next();
+        // 変わっていなければ、付いた画面と同じ大きさ
+        let mut out = first.filter(|_| self.sizes.len() > 1).map_or_else(Vec::new, |(_, size)| resized(size));
         for (_, sequence) in &self.settings.changed {
             out.extend(sequence);
         }
@@ -87,10 +117,37 @@ impl History {
         if self.settings.lines {
             out.extend(b"\x1b(0");
         }
-        out.extend(&self.tail);
-        let unseen = out.split_off(out.len() - std::mem::take(&mut self.unseen).min(self.tail.len()));
+        let start = self.received - self.tail.len();
+        let seen = self.received - self.unseen();
+        let mut split = None;
+        // 制御シーケンスと文字の途中に印を入れると、壊れて文字として出てしまう
+        let mut reader = Settings::default();
+        let bytes = self.tail.iter().copied().map(Some).chain([None]);
+        for (at, byte) in (start..).zip(bytes) {
+            let whole = reader.sequence.is_empty() && !matches!(byte, Some(0x80..=0xbf));
+            while whole && let Some((_, size)) = sizes.next_if(|(from, _)| *from <= at) {
+                out.extend(resized(size));
+            }
+            if at == seen {
+                split = Some(out.len());
+            }
+            if let Some(byte) = byte {
+                out.push(byte);
+                if sizes.peek().is_some() {
+                    reader.read(byte);
+                }
+            }
+        }
+        self.unseen = 0;
+        let unseen = out.split_off(split.unwrap_or(out.len()));
         (out, unseen)
     }
+}
+
+/// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
+/// 知らない端末は、何もせずに読み飛ばす。
+fn resized(Size { cols, rows }: Size) -> Vec<u8> {
+    format!("\x1b]7999;{cols};{rows}\x07").into_bytes()
 }
 
 fn cells(size: Size) -> (NonZeroU16, NonZeroU16) {
@@ -308,6 +365,60 @@ mod tests {
             }
         }
         history.replay();
+    }
+
+    /// 印に合わせて大きさを変える端末に流したときの見た目（行末の空白は除く）。
+    fn shown_with_sizes(output: &[u8]) -> String {
+        let (rows, cols) = cells(SIZE);
+        let mut terminal = vt100::Parser::new(rows, cols, 0);
+        let output = String::from_utf8(output.to_vec()).unwrap();
+        for part in output.split("\x1b]7999;") {
+            let mut rest = part;
+            if let Some((size, after)) = part.split_once('\x07')
+                && let Some((cols, rows)) = size.split_once(';')
+                && let (Ok(cols), Ok(rows)) = (cols.parse(), rows.parse())
+            {
+                let (rows, cols) = cells(Size { cols, rows });
+                terminal.screen_mut().set_size(rows, cols);
+                rest = after;
+            }
+            terminal.process(rest.as_bytes());
+        }
+        terminal.screen().contents().lines().map(str::trim_end).collect::<Vec<_>>().join("\n")
+    }
+
+    /// zsh は、プロンプトの前に、% と幅いっぱいの空白を書いて消す。違う幅で描き直すと、折り返して消し残る。
+    #[test]
+    fn what_was_drawn_for_another_width_is_replayed_at_that_width() {
+        let prompt = |cols: usize| format!("%{}\r \r$ ", " ".repeat(cols - 1)).into_bytes();
+        let narrow = Size { cols: 8, rows: 5 };
+        let mut history = history(&[&prompt(20)]);
+        history.resize(narrow);
+        assert_eq!(shown_with_sizes(&history.replay().0), "$");
+        history.push(&[b"ls\r\n", &*prompt(8)].concat(), true);
+        history.resize(Size { cols: 12, rows: 5 });
+        assert_eq!(shown_with_sizes(&history.replay().0), "$ ls\n$");
+        // 大きさの変わる前の出力を捨てても、捨てた分は、その時の幅で描く
+        let lines = b"x\r\n".repeat(TAIL / 3 - 8);
+        history.push(&[&*lines, &prompt(12)].concat(), true);
+        history.resize(narrow);
+        assert!(!shown_with_sizes(&history.replay().0).contains('%'));
+    }
+
+    #[test]
+    fn a_change_of_size_is_marked_once_and_never_inside_a_sequence_or_a_character() {
+        let sized = |cols, rows| resized(Size { cols, rows });
+        let mut history = history(&[b"a\x1b[3"]);
+        history.resize(Size { cols: 9, rows: 5 });
+        history.resize(Size { cols: 8, rows: 5 });
+        // 途中のまま終わっているなら、続きが届くので入れない
+        assert_eq!(history.replay().0, [&*sized(20, 5), b"a\x1b[3"].concat());
+        history.push(b"1mb\xe8", false);
+        history.resize(SIZE);
+        history.push(b"\xaa\x9ec", false);
+        let (seen, unseen) = history.replay();
+        assert_eq!(seen, [&*sized(20, 5), b"a\x1b[3"].concat());
+        assert_eq!(unseen, [b"1m", &*sized(8, 5), b"b\xe8\xaa\x9e", &sized(20, 5), b"c"].concat());
     }
 
     #[test]

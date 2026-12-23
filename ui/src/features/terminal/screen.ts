@@ -32,6 +32,11 @@ interface Options {
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
 const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 
+/** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 BEL`。crates/terminal/src/history.rs と同じ） */
+const RESIZED = 7999;
+/** 印として受け取る桁と行の上限。中のプログラムも同じものを出力できるので、大きすぎる画面を作らせない */
+const LARGEST = 1000;
+
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, onInput, onResize, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
@@ -133,15 +138,30 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   host.addEventListener('mousedown', endMarks, true);
   // 古い形式のマウスの通知。1 文字が 1 バイト
   term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0)), false));
-  term.onResize(onResize);
 
-  const resized = new ResizeObserver(() => fit.fit());
+  /** 描き直しの間、端末は、その出力をしたときの大きさにしておく。違う幅で描くと、幅いっぱいに書いて消すものが消し残る */
+  const redrawing = () => redraws > 0 && !first;
+  /** 要素に合わせた大きさ */
+  let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
+  const refit = () => {
+    if (redrawing()) return;
+    fit.fit();
+    fitted = { cols: term.cols, rows: term.rows };
+  };
+  term.parser.registerOscHandler(RESIZED, (data) => {
+    const [cols, rows] = data.split(';').map(Number);
+    if (redrawing() && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
+    return true;
+  });
+  term.onResize((size) => void (redrawing() || onResize(size)));
+
+  const resized = new ResizeObserver(refit);
   resized.observe(host);
   const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
   dark.addEventListener('change', recolor);
 
   return {
-    size: () => ({ cols: term.cols, rows: term.rows }),
+    size: () => fitted,
     paste: (text) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text)),
     redraw(seen, unseen, drawn) {
       if (!first) redraws++;
@@ -151,6 +171,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
       term.write(seen, () => (replaying = false));
       term.write(unseen, () => {
         redraws--;
+        refit();
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
         if (!redraws) held.splice(0).forEach((send) => send());

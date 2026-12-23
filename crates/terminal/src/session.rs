@@ -58,10 +58,10 @@ impl Screen {
     }
 
     fn redraw(&mut self, history: &mut History) {
+        self.fresh = history.unseen();
         let (seen, unseen) = history.replay();
         self.behind = false;
         self.sent += seen.len() + unseen.len();
-        self.fresh = unseen.len();
         (self.listener)(Output::Redraw { seen: &seen, unseen: &unseen });
     }
 }
