@@ -8,6 +8,7 @@
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
+  import TabList from './TabList.svelte';
 
   /**
    * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
@@ -28,6 +29,20 @@
     }));
 
   let row: HTMLDivElement;
+  let strip: HTMLDivElement;
+  /** タブが入りきらない */
+  let crowded = $state(false);
+  const measure = () => (crowded = strip.scrollWidth > strip.clientWidth + 1);
+  $effect(() => {
+    // 名前が変わると、並びの大きさは同じでも、中身の幅が変わる
+    void groups.map(tabsOf);
+    measure();
+  });
+  $effect(() => {
+    const resized = new ResizeObserver(measure);
+    resized.observe(strip);
+    return () => resized.disconnect();
+  });
   /** つかんだタブ */
   let held = 0;
   /** グループの中で動かしているタブ。グループごと動かしているときは null */
@@ -122,6 +137,7 @@
 <div class="title-row" data-tauri-drag-region bind:this={row}>
   <!-- 押しても、ターミナルからキーボードを奪わない -->
   <div
+    bind:this={strip}
     class="strip"
     role="tablist"
     tabindex="-1"
@@ -155,6 +171,7 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
+  {#if crowded}<TabList {kinds} {tabs} />{/if}
   <div class="gap" data-tauri-drag-region></div>
   {#if tabs.front && divided(tabs.front)}
     <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={() => tabs.zoom()} />

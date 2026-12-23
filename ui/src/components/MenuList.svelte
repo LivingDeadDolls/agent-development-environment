@@ -7,8 +7,12 @@
     onclick?: () => void;
     /** 横に開く一覧 */
     submenu?: MenuItem[];
-    /** 選ぶ欄で、今選んでいるもの */
+    /** 今選んでいるもの */
     selected?: boolean;
+    /** 行の右端の「×」。押しても、一覧は開いたまま */
+    close?: { label: string; onclick: () => void };
+    /** 上に区切りの線を引く */
+    lined?: boolean;
   }
 </script>
 
@@ -51,7 +55,7 @@
     list.showPopover();
   }
 
-  const first = (of: Element) => of.querySelector<HTMLElement>(':scope > button');
+  const rows = (of: Element) => [...of.querySelectorAll<HTMLButtonElement>(':scope > button:not(.close)')];
 
   function place() {
     const from = point ?? list.previousElementSibling?.getBoundingClientRect();
@@ -66,7 +70,7 @@
     if (spot === `${clientX},${clientY}`) return;
     clearTimeout(hover);
     const row = (target as Element).closest('button');
-    if (!row || row.parentElement !== list) return;
+    if (!row || !rows(list).includes(row)) return;
     row.focus();
     hover = window.setTimeout(() => (row.popoverTargetElement ? row.click() : list.querySelector<HTMLElement>(':scope > :popover-open')?.hidePopover()), 200);
   }
@@ -74,7 +78,7 @@
   function ontoggle({ newState }: ToggleEvent) {
     // マウスで開いた横の一覧は、まだどの行も選んでいない
     if (newState !== 'open' || (beside && list.previousElementSibling?.matches(':hover'))) return;
-    (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? first(list))?.focus();
+    (list.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]') ?? rows(list)[0])?.focus();
   }
 
   function onbeforetoggle({ newState }: ToggleEvent) {
@@ -96,7 +100,7 @@
     }
     // 横に開いた一覧が受け取ったもの
     if (event.defaultPrevented) return;
-    const buttons = [...list.querySelectorAll<HTMLButtonElement>(':scope > button')];
+    const buttons = rows(list);
     const now = buttons.findIndex((b) => b === document.activeElement);
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     let next = -1;
@@ -104,7 +108,7 @@
     else if (event.key === 'Escape' || (beside && event.key === 'ArrowLeft')) list.hidePopover();
     else if (event.key === 'ArrowRight' && buttons[now]?.popoverTargetElement) {
       buttons[now].click();
-      first(buttons[now].popoverTargetElement)?.focus();
+      rows(buttons[now].popoverTargetElement)[0]?.focus();
     }
     // 空白は、名前の途中で打ったときだけ文字とみなす（最初なら、その行を選ぶ）
     else if (choice && event.key.length === 1 && !event.metaKey && !event.ctrlKey && (event.key !== ' ' || typed)) {
@@ -143,14 +147,16 @@
   {onkeydown}
   {onpointerover}
 >
-  {#each items as { label, icon, onclick, selected, submenu }, i}
+  {#each items as { label, icon, onclick, selected, submenu, close, lined }, i}
     <button
       type="button"
+      class={{ closable: close, lined }}
       popovertarget={submenu && `${id}-${i}`}
       popovertargetaction="show"
       aria-haspopup={submenu && 'menu'}
       role={choice ? 'option' : 'menuitem'}
       aria-selected={choice ? !!selected : undefined}
+      aria-current={!choice && selected ? 'true' : undefined}
       onclick={() => {
         if (submenu) return;
         done();
@@ -162,6 +168,22 @@
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}
     </button>
+    {#if close}
+      <!-- 押した行は消えるので、フォーカスを一覧に移しておく（閉じたときに、開く前の所へ戻せるように） -->
+      <button
+        type="button"
+        class="close"
+        tabindex="-1"
+        aria-label={close.label}
+        data-tooltip={close.label}
+        onclick={() => {
+          list.focus();
+          close.onclick();
+        }}
+      >
+        <Icon name="close" size={12} />
+      </button>
+    {/if}
     {#if submenu}<MenuList id={`${id}-${i}`} {label} items={submenu} beside {done} />{/if}
   {/each}
 </div>
@@ -173,7 +195,10 @@
     left: var(--x);
     box-sizing: border-box;
     min-width: 224px;
+    max-height: calc(100vh - 3 * var(--gap));
+    overflow-y: auto;
     margin: 0;
+    outline: none;
     padding: var(--space-1) 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-m);
@@ -188,7 +213,6 @@
     width: var(--width);
     min-width: 0;
     max-height: calc(max(100vh - var(--y), var(--y) - var(--height)) - 2 * var(--gap));
-    overflow-y: auto;
     /* 下に収まらないときだけ、ボタンの上に出す（はみ出す量に大きな数を掛けて、0 か、上に出す量のどちらかにする） */
     translate: 0 max(-100% - var(--height) - 2 * var(--gap), min(0px, (100vh - 100% - var(--y) - 2 * var(--gap)) * 9999));
   }
@@ -219,15 +243,43 @@
     white-space: nowrap;
   }
 
+  .lined {
+    border-block-start: 1px solid var(--line);
+  }
+
+  .closable {
+    padding-inline-end: 32px;
+  }
+
+  /* すぐ上の行の、右端に重ねる */
+  .close {
+    position: absolute;
+    display: grid;
+    inset-inline-end: var(--space-2);
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-block-start: -23px;
+    padding: 0;
+    border-radius: var(--radius-s);
+    color: var(--muted);
+  }
+
+  .close:hover {
+    background: var(--line);
+    color: var(--fg);
+  }
+
   /* 行の頭のアイコン */
-  button > :global(svg:first-child) {
+  button:not(.close) > :global(svg:first-child) {
     color: var(--muted);
   }
 
   /* 横の一覧を開いている行 */
   button:has(+ :global(:popover-open)),
-  button:hover,
-  button:focus-visible {
+  button:not(.close):hover,
+  button:focus-visible,
+  button:has(+ .close:hover) {
     background: var(--raised);
   }
 </style>

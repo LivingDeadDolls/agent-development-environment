@@ -73,6 +73,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s,
   );
   assert.match(await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
+  assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kinds, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);

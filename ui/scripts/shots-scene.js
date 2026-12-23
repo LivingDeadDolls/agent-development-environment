@@ -45,6 +45,7 @@ const layout = {
   stopped: { groups: [single(1)], active: 101 },
   split: { groups: [split, single(2), pair], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
+  'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
 }[scene];
@@ -91,6 +92,12 @@ if (scene === 'tab-menu') {
   document.querySelector('.tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 40, clientY: top + 12 }));
   await wait(50);
   document.querySelector('[role="menu"]:popover-open button[popovertarget]')?.click();
+}
+
+// 入りきらないタブの一覧。前の版に無ければ、何もしない
+if (scene === 'tab-list') {
+  await wait(200);
+  document.querySelector('[aria-label^="開いているタブ"]')?.click();
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない

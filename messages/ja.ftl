@@ -44,6 +44,7 @@ tab-command = { $number ->
    *[other] { $command } { $number }
   }
 tab-close = { $tab } を閉じる
+tab-list = 開いているタブ（{ $count }）
 tab-menu = { $tab } のメニュー
 tab-split = タブを分割
 group-close = タブグループを閉じる

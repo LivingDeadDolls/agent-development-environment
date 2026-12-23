@@ -34,6 +34,7 @@ export type MessageCall =
   | [key: 'tab-terminal', args: { number: string | number }]
   | [key: 'tab-command', args: { command: string | number; number: string | number }]
   | [key: 'tab-close', args: { tab: string | number }]
+  | [key: 'tab-list', args: { count: string | number }]
   | [key: 'tab-menu', args: { tab: string | number }]
   | [key: 'tab-split']
   | [key: 'group-close']

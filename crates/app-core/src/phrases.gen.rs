@@ -137,6 +137,10 @@ pub fn tab_close(arg_tab: Arg) -> Message {
     Message { key: "tab-close".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn tab_list(arg_count: Arg) -> Message {
+    Message { key: "tab-list".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn tab_menu(arg_tab: Arg) -> Message {
     Message { key: "tab-menu".into(), args: [("tab".into(), arg_tab)].into() }
 }
