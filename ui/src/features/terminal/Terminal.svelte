@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
+  import type { TerminalConfig } from '../../domain/config.ts';
   import { droppedText } from '../../domain/shell-path.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
@@ -15,6 +16,7 @@
   const terminals = getTerminals();
   const workspace = getWorkspace();
   const appHost = getHost();
+  const settings = getSettings();
 
   let host: HTMLDivElement;
   /** シェルが動いていない理由 */
@@ -33,6 +35,9 @@
   /** 今の画面に、貼り付けとして打ち込む */
   let paste = (_: string) => {};
 
+  /** 今の画面を、設定に合わせ直す */
+  let configure = (_: TerminalConfig) => {};
+
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
   function open(restart: boolean) {
     close();
@@ -45,6 +50,8 @@
     const typed: [Uint8Array, boolean][] = [];
     const screen = createScreen(host, {
       label: t('terminal-input'),
+      config: settings.config.terminal,
+      clipboard: appHost,
       onInput: (data, reply) => (session ? session.write(data, reply) : typed.push([data, reply])),
       onResize: (size) => session?.resize(size),
       links: {
@@ -58,6 +65,7 @@
     focus = screen.focus;
     paste = screen.paste;
     find = screen.find;
+    configure = screen.configure;
     close = () => {
       closed = true;
       session?.detach();
@@ -112,6 +120,8 @@
   $effect(() => {
     if (focused && !host.parentElement?.contains(document.activeElement)) focus();
   });
+
+  $effect(() => configure(settings.config.terminal));
 
   function endFind() {
     finding = false;

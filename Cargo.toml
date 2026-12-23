@@ -14,11 +14,13 @@ task = { path = "crates/task" }
 layout = { path = "crates/layout" }
 terminal = { path = "crates/terminal" }
 open = { path = "crates/open" }
+config = { path = "crates/config" }
 adapter-macos = { path = "crates/adapter-macos" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-project-image = { path = "crates/adapter-project-image" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
+adapter-config-fs = { path = "crates/adapter-config-fs" }
 adapter-log-file = { path = "crates/adapter-log-file" }
 app-core = { path = "crates/app-core" }
 serde = { version = "1", features = ["derive"] }

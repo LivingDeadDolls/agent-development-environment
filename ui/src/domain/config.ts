@@ -1,0 +1,31 @@
+import type { Message } from './translate.ts';
+
+/** 設定。項目の説明と既定の値は crates/config/src/model.rs。 */
+export interface Config {
+  appearance: AppearanceConfig;
+  terminal: TerminalConfig;
+}
+
+export interface AppearanceConfig {
+  animation: boolean;
+  dim_unused: boolean;
+}
+
+export interface TerminalConfig {
+  font: string;
+  font_size: number;
+  shift_enter_newline: boolean;
+  option_as_alt: boolean;
+  yen_as_backslash: boolean;
+  copy_on_select: boolean;
+  paste_on_right_click: boolean;
+  paste_on_middle_click: boolean;
+  trim_indent_on_copy: boolean;
+  program_can_copy: boolean;
+}
+
+/** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */
+export interface LoadedConfig {
+  config: Config;
+  error: Message | null;
+}

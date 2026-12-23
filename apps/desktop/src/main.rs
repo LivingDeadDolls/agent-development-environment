@@ -2,6 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
+mod clipboard;
 mod commands;
 mod menu;
 mod quit;
@@ -58,6 +59,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::message_layers,
             commands::log_error,
+            commands::load_config,
+            commands::save_config,
+            commands::copy_text,
+            commands::paste_clipboard,
             commands::board,
             commands::add_project,
             commands::move_project,

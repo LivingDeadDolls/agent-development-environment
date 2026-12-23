@@ -1,0 +1,57 @@
+<script lang="ts">
+  import type { HTMLInputAttributes } from 'svelte/elements';
+
+  /** 行の右端に置く、小さな入力欄。label は読み上げの名前。打ち終えると commit が呼ばれ、終わったら、そのときの value に合わせ直す（直されることがある）。 */
+  interface Props extends Omit<HTMLInputAttributes, 'class' | 'style' | 'title' | 'aria-label' | 'value' | 'onchange'> {
+    label: string;
+    value: string | number;
+    unit?: string;
+    commit: (text: string) => Promise<void>;
+  }
+  let { label, value, unit, commit, type = 'text', ...rest }: Props = $props();
+
+  async function onchange({ currentTarget: input }: Event & { currentTarget: HTMLInputElement }) {
+    await commit(input.value);
+    input.value = String(value);
+  }
+</script>
+
+<!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
+<input {type} aria-label={label} {value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
+{#if unit}<span>{unit}</span>{/if}
+
+<style>
+  input {
+    box-sizing: border-box;
+    width: 200px;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    outline: none;
+    background: var(--bg);
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-m);
+  }
+
+  /* 入力済みに見えないように（WebKit の既定は、文字とほとんど同じ明るさ） */
+  input::placeholder {
+    color: var(--muted);
+    opacity: 0.7;
+  }
+
+  [type='number'] {
+    width: 72px;
+    text-align: end;
+  }
+
+  input:focus {
+    border-color: var(--accent);
+  }
+
+  span {
+    margin-inline-start: 6px;
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+</style>

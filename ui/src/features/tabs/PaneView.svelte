@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { getTranslate } from '../../app/context.ts';
+  import { getSettings, getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -10,6 +10,7 @@
   /** 1 つのペイン。 */
   let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
   const t = getTranslate();
+  const settings = getSettings();
   const View = $derived(kinds[pane.kind].view);
   const divided = $derived(!!tabs.front && 'split' in tabs.front.root);
   /** 分割して並べている */
@@ -42,7 +43,7 @@
 </script>
 
 <section
-  class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used }}
+  class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
   style:top={percent(at.y)}

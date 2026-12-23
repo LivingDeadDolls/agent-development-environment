@@ -3,6 +3,9 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
+import type { TerminalConfig } from '../../domain/config.ts';
+import { trimIndent } from '../../domain/trim-indent.ts';
+import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installComposition } from './composition.ts';
 import { installLinks, type LinkActions } from './links.ts';
@@ -15,12 +18,16 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   focus(): void;
   /** 出力の中を探し、見つかった所に移る。older は上（古いほう）へ、newer は下へ。空文字なら、印を消す */
   find(text: string, direction: 'older' | 'newer'): void;
+  /** 設定が変わった */
+  configure(config: TerminalConfig): void;
   dispose(): void;
 }
 
 interface Options {
   /** 読み上げの名前 */
   label: string;
+  config: TerminalConfig;
+  clipboard: Pick<HostPort, 'copy' | 'paste'>;
   /** 利用者が打った・貼った・マウスで操作したもの */
   onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
@@ -37,8 +44,11 @@ const RESIZED = 7999;
 /** 印として受け取る桁と行の上限。中のプログラムも同じものを出力できるので、大きすぎる画面を作らせない */
 const LARGEST = 1000;
 
+// shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
+const fonts = ({ font, font_size }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size });
+
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, onInput, onResize, links, onFound }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const { backgroundColor: background, color } = getComputedStyle(host);
@@ -49,10 +59,9 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   const dark = matchMedia('(prefers-color-scheme: dark)');
   // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
   const contrast = () => (dark.matches ? 1 : 4.5);
-  // shortcut: 値は決め打ち。設定（config）を作るときに外から渡す
   const term = new Terminal({
-    fontFamily: "Menlo, 'Terminal CJK', monospace",
-    fontSize: 12,
+    ...fonts(config),
+    macOptionIsMeta: config.option_as_alt,
     scrollback: 5000,
     rightClickSelectsWord: false,
     theme: theme(),
@@ -68,8 +77,14 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   const search = new SearchAddon();
   term.loadAddon(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
-  // Shift+Enter は、改行（LF）を送る。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
-  // shortcut: 好みが分かれるので、設定を作るときに切り替えられるようにする
+  /** 設定によって、違うものを送るキー */
+  const replaced = ({ key, code, shiftKey }: KeyboardEvent): string | null => {
+    // 改行（LF）。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
+    if (key === 'Enter' && shiftKey && config.shift_enter_newline) return '\n';
+    // 日本語配列の ¥ のキー。英語配列の Option+Y の ¥ は変えない
+    if (key === '¥' && code === 'IntlYen' && config.yen_as_backslash) return '\\';
+    return null;
+  };
   term.attachCustomKeyEventHandler((event) => {
     // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
     if (event.metaKey && event.key === 'Enter') return false;
@@ -77,21 +92,34 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
     // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
     if (event.type === 'keypress' && event.key === 'Escape') return false;
     // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
-    if (event.key !== 'Enter' || !event.shiftKey || event.ctrlKey || event.altKey || event.isComposing || event.keyCode === 229) return true;
-    // 止めないと、入力欄に改行が入り、変換の位置がずれる
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.keyCode === 229) return true;
+    const sent = replaced(event);
+    if (sent === null) return true;
+    // 止めないと、入力欄に改行などが入り、変換の位置がずれる
     event.preventDefault();
-    if (event.type === 'keydown') term.input('\n');
+    if (event.type === 'keydown') term.input(sent);
     return false;
   });
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
-  try {
-    const webgl = new WebglAddon();
-    webgl.onContextLoss(() => webgl.dispose());
-    evenCellWidth(term);
-    term.loadAddon(webgl);
-  } catch (e) {
-    reportError(e);
-  }
+  const accelerate = () => {
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      evenCellWidth(term);
+      term.loadAddon(webgl);
+      return webgl;
+    } catch (e) {
+      reportError(e);
+      return null;
+    }
+  };
+  /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
+  const release = (end: () => void) => {
+    const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
+    end();
+    contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
+  };
+  let webgl = accelerate();
   fit.fit();
 
   /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
@@ -125,6 +153,28 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   const noMenu = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    if (config.paste_on_right_click) pasteByMouse();
+  };
+  /** 中のプログラムがマウスを使っている間は、任せる */
+  const pasteByMouse = () => {
+    if (term.modes.mouseTrackingMode !== 'none') return;
+    term.focus();
+    clipboard.paste();
+  };
+  const selected = () => (config.trim_indent_on_copy ? trimIndent(term.getSelection(), term.getSelectionPosition()?.start.x ?? 0) : term.getSelection());
+  const copy = (event: ClipboardEvent) => {
+    if (!config.trim_indent_on_copy || !term.hasSelection()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.clipboardData?.setData('text/plain', selected());
+  };
+  const mouseup = ({ button }: MouseEvent) => {
+    if (button === 1 && config.paste_on_middle_click) pasteByMouse();
+  };
+  const copySelected = ({ button }: MouseEvent) => {
+    if (button !== 0 || !config.copy_on_select) return;
+    // 選び終わるのは、xterm.js が離したことを受け取った後
+    addEventListener('mouseup', () => setTimeout(() => term.hasSelection() && clipboard.copy(selected())), { once: true });
   };
   // 画面を押したら、検索の印を消す。残すと、出力のたびに探し直して、自分で選んだ範囲が見つかった所に置き換わる。
   // 空の出力は、もう仕掛けてある探し直し（出力の 200 ミリ秒後）を取り消すため
@@ -136,6 +186,9 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   host.addEventListener('paste', paste, true);
   host.addEventListener('contextmenu', noMenu, true);
   host.addEventListener('mousedown', endMarks, true);
+  host.addEventListener('mousedown', copySelected, true);
+  host.addEventListener('mouseup', mouseup, true);
+  host.addEventListener('copy', copy, true);
   // 古い形式のマウスの通知。1 文字が 1 バイト
   term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0)), false));
 
@@ -151,6 +204,18 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   term.parser.registerOscHandler(RESIZED, (data) => {
     const [cols, rows] = data.split(';').map(Number);
     if (redrawing() && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
+    return true;
+  });
+  // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
+  term.parser.registerOscHandler(52, (data) => {
+    const encoded = data.slice(data.indexOf(';') + 1);
+    if (config.program_can_copy && !replaying && encoded !== '?') {
+      try {
+        clipboard.copy(new TextDecoder().decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))));
+      } catch {
+        // base64 として読めないもの。プログラムの出力なので、知らせない
+      }
+    }
     return true;
   });
   term.onResize((size) => void (redrawing() || onResize(size)));
@@ -180,6 +245,18 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
     },
     data: (bytes, drawn) => term.write(bytes, drawn),
     focus: () => term.focus(),
+    configure(next) {
+      const { fontFamily, fontSize } = fonts(next);
+      const redraw = fontFamily !== term.options.fontFamily || fontSize !== term.options.fontSize;
+      config = next;
+      term.options.macOptionIsMeta = next.option_as_alt;
+      if (!redraw) return;
+      // WebGL を付けたまま字間を変えると、描画が止まる
+      release(() => webgl?.dispose());
+      term.options = { letterSpacing: 0, fontFamily, fontSize };
+      webgl = accelerate();
+      refit();
+    },
     find(text, direction) {
       if (!text) {
         search.clearDecorations();
@@ -208,13 +285,13 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
       host.removeEventListener('paste', paste, true);
       host.removeEventListener('contextmenu', noMenu, true);
       host.removeEventListener('mousedown', endMarks, true);
+      host.removeEventListener('mousedown', copySelected, true);
+      host.removeEventListener('mouseup', mouseup, true);
+      host.removeEventListener('copy', copy, true);
       resized.disconnect();
       dark.removeEventListener('change', recolor);
       stopComposition();
-      // 使えるのは同時に十数個まで。放っておくと、タブを何度も切り替えたときに、見えている画面の分が先に失われる
-      const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
-      term.dispose();
-      contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
+      release(() => term.dispose());
     },
   };
 }

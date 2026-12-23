@@ -1,6 +1,8 @@
 //! 責務の crate のエラーを、文言の表の文にする対応表。
 //! OS などが返した英語の説明は、画面に出さずログに残す。
 
+use std::path::Path;
+
 use adapter_terminal_host::HostError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
@@ -26,6 +28,11 @@ pub fn store_error(e: StoreError) -> Message {
             phrases::error_store_failed()
         }
     }
+}
+
+pub fn settings_error(e: StoreError, path: &Path) -> Message {
+    log::error!("settings failed: {e:?}");
+    phrases::error_settings(Arg::Text(path.display().to_string()))
 }
 
 pub fn host_error(e: HostError<Message>) -> Message {

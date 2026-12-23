@@ -7,6 +7,7 @@
   import type { MessageCall } from './domain/messages.gen.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
   import TabArea from './features/tabs/TabArea.svelte';
@@ -17,24 +18,29 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, workspace } = app;
+  const { format, workspace, settings } = app;
   const t = format as Translate;
   /** タブの種類と、その中身 */
   const kinds: Record<string, TabKind> = {
     terminal: { view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) },
   };
-  /** 動いているターミナルの一覧を出している */
-  let listing = $state(false);
+  /** 出している画面（動いているターミナルの一覧か、設定） */
+  let shown = $state<'terminals' | 'settings' | null>(null);
   /** 一覧から止めた回数 */
   let stopped = $state(0);
-  /** 一覧を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
-  async function closeList() {
+  /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
+  async function closeShown() {
     const at = document.activeElement;
-    listing = false;
+    shown = null;
     await tick();
     if (at instanceof HTMLElement && at.isConnected) at.focus();
   }
-  onMount(() => app.host.onMenu((command) => (listing ||= command === 'terminals' && !inUse && !document.querySelector('dialog[open]'))));
+  onMount(() =>
+    app.host.onMenu((command) => {
+      if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
+    }),
+  );
+  $effect(() => void document.documentElement.classList.toggle('animated', settings.config.appearance.animation));
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
 </script>
@@ -44,13 +50,13 @@
 
 <div class="app">
   {#if !inUse}
-    <ActivityBar />
+    <ActivityBar onSettings={() => (shown = 'settings')} />
     <Sidebar />
   {/if}
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} changes={stopped} covered={listing} />
+        <TabArea task={workspace.task} {kinds} changes={stopped} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>
@@ -63,7 +69,8 @@
   </main>
 </div>
 <Tooltip />
-{#if listing}<RunningDialog onStop={() => stopped++} onClose={closeList} />{/if}
+{#if shown === 'terminals'}<RunningDialog onStop={() => stopped++} onClose={closeShown} />{/if}
+{#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
 {#if workspace.error && !inUse}
   <div class="error" role="alert">
     <span>{format(workspace.error.key, workspace.error.args)}</span>

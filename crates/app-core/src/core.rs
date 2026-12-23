@@ -3,11 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use adapter_config_fs::TomlFile;
 use adapter_macos::MacOs;
 use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use config::{Config, Settings};
 use kernel::{Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Side};
 use open::Links;
@@ -17,7 +19,7 @@ use terminal::{Listener, ListenerId, Size, TerminalId};
 
 use crate::{
     TERMINAL_HOST,
-    errors::{host_error, open_error, stop_error, store_error, task_error},
+    errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
 };
 
 /// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
@@ -36,6 +38,13 @@ pub struct Running {
     pub command: Option<String>,
 }
 
+/// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
+#[derive(Debug, Serialize)]
+pub struct LoadedConfig {
+    pub config: Config,
+    pub error: Option<Message>,
+}
+
 /// 保存先を開けたときに使えるもの。
 struct Saved {
     tasks: Tasks,
@@ -51,6 +60,8 @@ pub struct Core {
     turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     links: Links,
+    settings: Settings,
+    settings_path: PathBuf,
 }
 
 impl Core {
@@ -59,6 +70,7 @@ impl Core {
         let database = data.join("state.db");
         let turn = take_turn(&database);
         let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| Database::open(&database));
+        let settings_path = data.join("config.toml");
         let launcher = Launcher { program, argument: TERMINAL_HOST, environment: INHERITED };
         Self {
             saved: repository.map_err(store_error).map(|r| Saved {
@@ -68,7 +80,21 @@ impl Core {
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
+            settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
+            settings_path,
         }
+    }
+
+    pub fn load_config(&self) -> LoadedConfig {
+        match self.settings.get() {
+            Ok(config) => LoadedConfig { config, error: None },
+            Err(e) => LoadedConfig { config: Config::default(), error: Some(settings_error(e, &self.settings_path)) },
+        }
+    }
+
+    /// 使える値に直したものを返す。
+    pub fn save_config(&self, config: Config) -> Result<Config, Message> {
+        self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
     }
 
     fn tasks(&self) -> Result<&Tasks, Message> {

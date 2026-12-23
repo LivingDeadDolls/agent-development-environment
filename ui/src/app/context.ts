@@ -3,6 +3,7 @@ import type { Format, Translate } from '../domain/translate.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
+import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
 import type { Workspace } from './workspace.svelte.ts';
@@ -12,9 +13,10 @@ export interface AppContext {
   /** 外から届いた文（Message）を引く口 */
   format: Format;
   workspace: Workspace;
+  settings: Settings;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'onMenu' | 'onDrop'>;
+  host: Pick<HostPort, 'onMenu' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -23,6 +25,7 @@ export { provideApp };
 export const getTranslate = () => getApp().format as Translate;
 export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
+export const getSettings = () => getApp().settings;
 export const getTerminals = () => getApp().terminals;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;

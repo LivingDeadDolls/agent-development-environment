@@ -56,6 +56,10 @@ uses = ["kernel"]
 [crates.open]
 role = "responsibility"
 
+[crates.config]
+role = "responsibility"
+uses = ["kernel"]
+
 [crates.adapter-macos]
 role = "adapter"
 uses = ["open"]
@@ -79,13 +83,17 @@ uses = ["task"]
 [crates.adapter-log-file]
 role = "adapter"
 
+[crates.adapter-config-fs]
+role = "adapter"
+uses = ["kernel", "config"]
+
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-project-image", "adapter-log-file"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-project-image", "adapter-log-file", "adapter-config-fs"]
 
 [crates.desktop]
 role = "app"
-uses = ["kernel", "message", "task", "layout", "terminal", "app-core"]
+uses = ["kernel", "message", "task", "layout", "terminal", "config", "app-core"]
 
 [crates.checks]
 role = "tool"

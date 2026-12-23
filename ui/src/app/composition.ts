@@ -1,3 +1,4 @@
+import { tauriConfig } from '../adapters/tauri/config.ts';
 import { tauriHost } from '../adapters/tauri/host.ts';
 import { tauriLayout } from '../adapters/tauri/layout.ts';
 import { tauriTerminals } from '../adapters/tauri/terminal.ts';
@@ -5,6 +6,7 @@ import { tauriWorkspace } from '../adapters/tauri/workspace.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
+import { Settings } from './settings.svelte.ts';
 import { Workspace } from './workspace.svelte.ts';
 
 /** ports の実装を選ぶ、ただ 1 つの場所。 */
@@ -12,3 +14,4 @@ export const host: HostPort = tauriHost;
 export const layouts: LayoutPort = tauriLayout;
 export const terminals: TerminalPort = tauriTerminals;
 export const workspace = new Workspace(tauriWorkspace);
+export const settings = new Settings(tauriConfig);

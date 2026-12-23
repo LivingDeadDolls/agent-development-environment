@@ -6,6 +6,8 @@ export const tauriHost: HostPort = {
   messageLayers: () => invoke('message_layers'),
   // 記録に失敗したことを記録しようとして、繰り返さないように
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
+  copy: (text) => void invoke('copy_text', { text }),
+  paste: () => void invoke('paste_clipboard'),
   onMenu(act) {
     const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());

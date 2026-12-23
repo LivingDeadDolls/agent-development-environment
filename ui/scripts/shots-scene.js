@@ -55,8 +55,17 @@ if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
 const commands = scene === 'split' ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null) };
+const settings = { config: { appearance: { animation: false, dim_unused: true }, terminal: { font: '', font_size: 12, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {} };
 const host = { onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, layouts, terminals, host } } });
+
+// 設定の画面。前の版では押せないので、何も起きない
+if (scene.startsWith('settings')) {
+  await wait(100);
+  document.querySelector('[aria-label^="設定"]').click();
+  await wait(50);
+  if (scene === 'settings-terminal') [...document.querySelectorAll('dialog nav button')].at(-1)?.click();
+}
 
 // 動いている途中のタブを閉じる確認
 if (scene === 'close-tab') {

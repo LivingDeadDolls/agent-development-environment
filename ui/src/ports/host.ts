@@ -1,7 +1,7 @@
 import type { MessageLayer } from '../domain/translate.ts';
 
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
-export type MenuCommand = 'tab-new' | 'pane-close' | 'find' | 'pane-zoom' | 'pane-equalize' | 'terminals';
+export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'find' | 'pane-zoom' | 'pane-equalize' | 'terminals';
 
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
@@ -11,6 +11,10 @@ export interface HostPort {
   logError(message: string): Promise<void>;
   /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */
   onMenu(act: (command: MenuCommand) => void): () => void;
+  /** クリップボードに文字を入れる */
+  copy(text: string): void;
+  /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
+  paste(): void;
   /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */
   onDrop(act: (paths: string[], x: number, y: number) => void): () => void;
 }

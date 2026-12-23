@@ -14,12 +14,14 @@ task.workspace = true
 layout.workspace = true
 terminal.workspace = true
 open.workspace = true
+config.workspace = true
 adapter-macos.workspace = true
 adapter-sqlite.workspace = true
 adapter-pty.workspace = true
 adapter-terminal-host.workspace = true
 adapter-project-image.workspace = true
 adapter-log-file.workspace = true
+adapter-config-fs.workspace = true
 log.workspace = true
 serde.workspace = true
 

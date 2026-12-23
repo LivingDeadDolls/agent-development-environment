@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { root } from './repo.mjs';
 
-const SCENES = ['empty', 'list', 'stopped', 'split', 'zoom', 'no-tabs', 'close-tab', 'dialog', 'menu', 'tab-menu', 'tab-list', 'remove', 'fold', 'search', 'tooltip', 'select', 'running'];
+const SCENES = ['empty', 'list', 'stopped', 'split', 'zoom', 'no-tabs', 'close-tab', 'dialog', 'menu', 'tab-menu', 'tab-list', 'remove', 'fold', 'search', 'tooltip', 'select', 'running', 'settings', 'settings-terminal'];
 const MODES = { dark: 0, light: 1 };
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const out = join(root, 'target/verify/shots');
@@ -33,8 +33,9 @@ async function shoot(tree, name) {
   await server.listen();
   const { port } = server.httpServer.address();
   const shots = SCENES.flatMap((scene) => Object.entries(MODES).map(([mode, value]) => ({ scene, mode, value })));
-  await Promise.all(
-    shots.map(async ({ scene, mode, value }) => {
+  const shootNext = async () => {
+    for (let shot = shots.pop(); shot; shot = shots.pop()) {
+      const { scene, mode, value } = shot;
       const profile = mkdtempSync(join(tmpdir(), 'shots-'));
       const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', '--window-size=1000,640', '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
       const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: 'ignore' });
@@ -42,8 +43,10 @@ async function shoot(tree, name) {
       // 時間切れで止めると、補助のプロセスが残る
       spawnSync('pkill', ['-f', profile]);
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-    }),
-  );
+    }
+  };
+  // 全部を一度に開くと、CPU が足りず、描き終わらないうちに撮ってしまう
+  await Promise.all(Array.from({ length: 8 }, shootNext));
   await server.close();
 }
 

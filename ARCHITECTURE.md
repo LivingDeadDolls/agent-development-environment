@@ -24,7 +24,8 @@ kernel                 ID・エラー・出来事の型だけ。ロジックな�
   plugin               plugin.toml の検証・有効化・起動と停止の状態
   ↑
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
-  adapter-sqlite  adapter-pty  adapter-config-fs  adapter-macos  adapter-log-file
+  adapter-sqlite  adapter-pty  adapter-macos  adapter-log-file
+  adapter-config-fs        設定ファイル（`<データの置き場所>/config.toml`）
   adapter-project-image    一覧に出す画像を、プロジェクトのフォルダの中から探す
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-claude       Claude Code CLI（組み込みのエージェント）
@@ -202,6 +203,7 @@ task-delete-confirm = { $title } を削除しますか？
 | エージェントを足す | `plugins/<id>/` だけ |
 | 差し込み口を足す | 責務の port ＋ 契約テスト → `protocol` → `app-core/src/slots/<口>.rs` → `plugin` の宣言の型 |
 | コマンドを足す | その責務の crate ＋ 文言の表 |
+| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `app-core` の表の一覧 ＋ `apps/desktop/Info.plist`（macOS が足すメニューの言語） |
 | 製品名を変える | `brand.toml` だけ |
 

@@ -13,6 +13,126 @@ pub fn settings_open() -> Message {
     Message { key: "settings-open".into(), args: [].into() }
 }
 
+pub fn settings_title() -> Message {
+    Message { key: "settings-title".into(), args: [].into() }
+}
+
+pub fn settings_pages() -> Message {
+    Message { key: "settings-pages".into(), args: [].into() }
+}
+
+pub fn settings_page_appearance() -> Message {
+    Message { key: "settings-page-appearance".into(), args: [].into() }
+}
+
+pub fn settings_page_terminal() -> Message {
+    Message { key: "settings-page-terminal".into(), args: [].into() }
+}
+
+pub fn settings_section_text() -> Message {
+    Message { key: "settings-section-text".into(), args: [].into() }
+}
+
+pub fn settings_section_keys() -> Message {
+    Message { key: "settings-section-keys".into(), args: [].into() }
+}
+
+pub fn settings_section_copy() -> Message {
+    Message { key: "settings-section-copy".into(), args: [].into() }
+}
+
+pub fn settings_animation() -> Message {
+    Message { key: "settings-animation".into(), args: [].into() }
+}
+
+pub fn settings_animation_detail() -> Message {
+    Message { key: "settings-animation-detail".into(), args: [].into() }
+}
+
+pub fn settings_dim() -> Message {
+    Message { key: "settings-dim".into(), args: [].into() }
+}
+
+pub fn settings_dim_detail() -> Message {
+    Message { key: "settings-dim-detail".into(), args: [].into() }
+}
+
+pub fn settings_font() -> Message {
+    Message { key: "settings-font".into(), args: [].into() }
+}
+
+pub fn settings_font_detail() -> Message {
+    Message { key: "settings-font-detail".into(), args: [].into() }
+}
+
+pub fn settings_font_default() -> Message {
+    Message { key: "settings-font-default".into(), args: [].into() }
+}
+
+pub fn settings_font_size() -> Message {
+    Message { key: "settings-font-size".into(), args: [].into() }
+}
+
+pub fn settings_font_unit() -> Message {
+    Message { key: "settings-font-unit".into(), args: [].into() }
+}
+
+pub fn settings_shift_enter() -> Message {
+    Message { key: "settings-shift-enter".into(), args: [].into() }
+}
+
+pub fn settings_shift_enter_detail() -> Message {
+    Message { key: "settings-shift-enter-detail".into(), args: [].into() }
+}
+
+pub fn settings_option() -> Message {
+    Message { key: "settings-option".into(), args: [].into() }
+}
+
+pub fn settings_option_detail() -> Message {
+    Message { key: "settings-option-detail".into(), args: [].into() }
+}
+
+pub fn settings_yen() -> Message {
+    Message { key: "settings-yen".into(), args: [].into() }
+}
+
+pub fn settings_yen_detail() -> Message {
+    Message { key: "settings-yen-detail".into(), args: [].into() }
+}
+
+pub fn settings_copy_select() -> Message {
+    Message { key: "settings-copy-select".into(), args: [].into() }
+}
+
+pub fn settings_copy_select_detail() -> Message {
+    Message { key: "settings-copy-select-detail".into(), args: [].into() }
+}
+
+pub fn settings_paste_right() -> Message {
+    Message { key: "settings-paste-right".into(), args: [].into() }
+}
+
+pub fn settings_paste_middle() -> Message {
+    Message { key: "settings-paste-middle".into(), args: [].into() }
+}
+
+pub fn settings_trim() -> Message {
+    Message { key: "settings-trim".into(), args: [].into() }
+}
+
+pub fn settings_trim_detail() -> Message {
+    Message { key: "settings-trim-detail".into(), args: [].into() }
+}
+
+pub fn settings_program_copy() -> Message {
+    Message { key: "settings-program-copy".into(), args: [].into() }
+}
+
+pub fn settings_program_copy_detail() -> Message {
+    Message { key: "settings-program-copy-detail".into(), args: [].into() }
+}
+
 pub fn sidebar_label() -> Message {
     Message { key: "sidebar-label".into(), args: [].into() }
 }
@@ -313,6 +433,10 @@ pub fn error_store_newer() -> Message {
     Message { key: "error-store-newer".into(), args: [].into() }
 }
 
+pub fn error_settings(arg_path: Arg) -> Message {
+    Message { key: "error-settings".into(), args: [("path".into(), arg_path)].into() }
+}
+
 pub fn error_store_failed() -> Message {
     Message { key: "error-store-failed".into(), args: [].into() }
 }
@@ -343,6 +467,10 @@ pub fn error_terminal_stop() -> Message {
 
 pub fn menu_about() -> Message {
     Message { key: "menu-about".into(), args: [].into() }
+}
+
+pub fn menu_settings() -> Message {
+    Message { key: "menu-settings".into(), args: [].into() }
 }
 
 pub fn menu_hide() -> Message {

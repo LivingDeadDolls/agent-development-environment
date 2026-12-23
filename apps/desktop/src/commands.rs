@@ -2,7 +2,8 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, Running};
+use app_core::{Core, LoadedConfig, Running};
+use config::Config;
 use kernel::{Message, TaskId};
 use layout::{Layout, Side};
 use message::Layer;
@@ -16,6 +17,8 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{ListenerId, Output, Size, TerminalId};
 
+use crate::clipboard;
+
 #[command]
 pub fn message_layers() -> Vec<Layer> {
     app_core::message_layers()
@@ -25,6 +28,29 @@ pub fn message_layers() -> Vec<Layer> {
 #[command(async)]
 pub fn log_error(message: &str) {
     log::error!(target: "ui", "{message}");
+}
+
+#[command(async)]
+pub fn load_config(core: State<Core>) -> LoadedConfig {
+    core.load_config()
+}
+
+/// 使える値に直したものを返す。
+#[command(async)]
+pub fn save_config(core: State<Core>, config: Config) -> Result<Config, Message> {
+    core.save_config(config)
+}
+
+/// クリップボードに文字を入れる。
+#[command]
+pub fn copy_text(text: &str) {
+    clipboard::copy(text);
+}
+
+/// 今フォーカスのある所に、クリップボードの中身を貼り付ける。
+#[command]
+pub fn paste_clipboard() {
+    clipboard::paste();
 }
 
 #[command(async)]
