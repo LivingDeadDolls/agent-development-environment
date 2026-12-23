@@ -71,7 +71,8 @@ impl Reader {
                 }
                 self.held.clear();
             } else if self.held.len() >= LIMIT {
-                self.held.clear();
+                // 最後が ESC なら、次の報告の始まりかもしれない
+                self.held = if *byte == ESC { vec![ESC] } else { vec![] };
             }
         }
     }
@@ -79,7 +80,8 @@ impl Reader {
 
 /// 1 件の中身。知らない状態と、一部の作業（`id` があるもの。サブエージェントなど）は読まない。
 fn read(body: &[u8]) -> Option<Option<Status>> {
-    let body = std::str::from_utf8(body).ok()?;
+    // 壊れた文字があっても、ほかの項目は読む
+    let body = String::from_utf8_lossy(body);
     let pairs =
         || body.split(':').filter_map(|pair| pair.split_once('=')).map(|(key, value)| (key.trim(), value.trim()));
     if pairs().any(|(key, _)| key == "id") {
@@ -130,6 +132,21 @@ mod tests {
         // 途中で別のシーケンスが始まった
         reader.read(b"\x1b]7501;state=err\x1b[0m\x1b]7501;state=idle\x07");
         assert_eq!(reader.status, None);
+    }
+
+    #[test]
+    fn a_broken_or_endless_report_does_not_hide_the_next_state() {
+        for length in LIMIT - 3..LIMIT + 3 {
+            let mut output = b"\x1b]7501;state=error:msg=".to_vec();
+            output.resize(length, b'a');
+            output.extend(b"\x1b]7501;state=working\x07");
+            let mut reader = Reader::default();
+            reader.read(&output);
+            assert_eq!(reader.status, Some(Status::Working), "{length}");
+        }
+        let mut reader = Reader::default();
+        reader.read(b"\x1b]7501;state=done:foo=\xff\x07");
+        assert_eq!(reader.status, Some(Status::Done));
     }
 
     #[test]
