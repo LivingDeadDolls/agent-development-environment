@@ -3,7 +3,12 @@ export interface Plugin {
   id: string;
   /** 画像の URL */
   icon: string | null;
+  /** アプリに組み込みのもの */
+  builtin: boolean;
   name: string;
+  /** 宣言に無ければ空 */
+  version: string;
+  author: string;
   detail: string;
   enabled: boolean;
   /** 宣言を読めない理由（プラグインを書く人向けの説明） */

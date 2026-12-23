@@ -30,7 +30,10 @@ settings-section-confirm = 確認
 settings-section-file = 設定ファイル
 settings-section-cli = コマンドライン
 settings-section-update = アップデート
-settings-section-plugins = 入っているプラグイン
+settings-section-plugins = インストール済み
+settings-section-plugins-builtin = 組み込み
+settings-section-plugin-settings = 設定
+settings-section-plugin-commands = コマンド
 settings-section-start = 起動
 settings-section-text = 文字と表示
 settings-section-keys = キー入力
@@ -62,10 +65,17 @@ settings-project-icon = アイコン
 settings-project-icon-detail = サイドバーに出す画像のパスです。
 settings-project-icon-default = フォルダの中から探す
 settings-plugin-add = プラグインを追加
-settings-plugin-add-detail = 自分で作ったものや、もらったものをフォルダに置くと、ここに出ます。オンにすると、書かれたスクリプトが動きます。
+settings-plugin-add-detail = プラグインをフォルダに入れると、ここに表示されます。有効にすると中のスクリプトが実行されるので、信頼できるものだけを使ってください。
 settings-plugin-folder = フォルダを開く
 settings-plugin-problem = plugin.toml に間違いがあります: { $problem }
-settings-plugins-none = このプロジェクトだけに変えられる項目を持つ、オンのプラグインはありません。
+settings-plugins-none = プロジェクトごとに変更できる設定を持つ、有効なプラグインはありません。
+settings-plugin-back = プラグインの一覧に戻る
+settings-plugin-version = バージョン { $version }
+settings-plugin-author = 作者: { $author }
+settings-plugin-command = { -command } { $plugin } { $command }
+settings-plugin-command-menu = タブの「＋」の右にあるメニューからも実行できます。
+settings-plugin-files = プラグインのファイル
+settings-plugin-files-detail = 変更したいときは、このフォルダを、プラグインを追加するフォルダにコピーして編集してください。コピーした方が使われます。
 settings-theme = テーマ
 settings-theme-system = システムに合わせる
 settings-theme-light = ライト
@@ -228,9 +238,9 @@ cli-usage =
     config reset <項目> [--project 番号]
                                         設定を元に戻す
 
-    plugin list                         プラグインの一覧（名前、オンか、画面の名前）
-    plugin enable <名前>                プラグインをオンにする
-    plugin disable <名前>               プラグインをオフにする
+    plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
+    plugin enable <名前>                プラグインを有効にする
+    plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
 
 
@@ -240,12 +250,13 @@ cli-usage =
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
+    「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。
 
 cli-plugins = プラグインのコマンド:
 
 error-plugin-unknown = プラグインが見つかりません: { $plugin }
-error-plugin-off = プラグイン「{ $plugin }」はオフです。設定の「プラグイン」でオンにすると使えます
+error-plugin-off = プラグイン「{ $plugin }」は無効です。設定の「プラグイン」で有効にすると使えます
 error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }
 error-plugin-failed = { $command } でエラーが発生しました: { $detail }
 error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }

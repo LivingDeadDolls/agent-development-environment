@@ -129,6 +129,18 @@ pub fn settings_section_plugins() -> Message {
     Message { key: "settings-section-plugins".into(), args: [].into() }
 }
 
+pub fn settings_section_plugins_builtin() -> Message {
+    Message { key: "settings-section-plugins-builtin".into(), args: [].into() }
+}
+
+pub fn settings_section_plugin_settings() -> Message {
+    Message { key: "settings-section-plugin-settings".into(), args: [].into() }
+}
+
+pub fn settings_section_plugin_commands() -> Message {
+    Message { key: "settings-section-plugin-commands".into(), args: [].into() }
+}
+
 pub fn settings_section_start() -> Message {
     Message { key: "settings-section-start".into(), args: [].into() }
 }
@@ -267,6 +279,34 @@ pub fn settings_plugin_problem(arg_problem: Arg) -> Message {
 
 pub fn settings_plugins_none() -> Message {
     Message { key: "settings-plugins-none".into(), args: [].into() }
+}
+
+pub fn settings_plugin_back() -> Message {
+    Message { key: "settings-plugin-back".into(), args: [].into() }
+}
+
+pub fn settings_plugin_version(arg_version: Arg) -> Message {
+    Message { key: "settings-plugin-version".into(), args: [("version".into(), arg_version)].into() }
+}
+
+pub fn settings_plugin_author(arg_author: Arg) -> Message {
+    Message { key: "settings-plugin-author".into(), args: [("author".into(), arg_author)].into() }
+}
+
+pub fn settings_plugin_command(arg_command: Arg, arg_plugin: Arg) -> Message {
+    Message { key: "settings-plugin-command".into(), args: [("command".into(), arg_command), ("plugin".into(), arg_plugin)].into() }
+}
+
+pub fn settings_plugin_command_menu() -> Message {
+    Message { key: "settings-plugin-command-menu".into(), args: [].into() }
+}
+
+pub fn settings_plugin_files() -> Message {
+    Message { key: "settings-plugin-files".into(), args: [].into() }
+}
+
+pub fn settings_plugin_files_detail() -> Message {
+    Message { key: "settings-plugin-files-detail".into(), args: [].into() }
 }
 
 pub fn settings_theme() -> Message {

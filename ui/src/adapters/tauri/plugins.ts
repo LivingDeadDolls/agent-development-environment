@@ -11,5 +11,5 @@ export const tauriPlugins: PluginPort = {
   set: (plugin, key, value, project) => run('config.set', { key: `plugins.${plugin}.${key}`, value, project }),
   reset: (plugin, key, project) => run('config.reset', { key: `plugins.${plugin}.${key}`, project }),
   run: (plugin, command, task) => run(`${plugin}.${command}`, { task }),
-  openFolder: () => invoke('open_plugins'),
+  openFolder: (plugin) => invoke('open_plugins', { plugin }),
 };

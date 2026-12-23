@@ -57,7 +57,7 @@ pub const COMMANDS: &[Command] = &[
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
-    list("plugin.list", &["id", "enabled", "name", "problem"]),
+    list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
@@ -298,6 +298,8 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let manifest = r#"
             id = "hi"
+            version = "1.2"
+            author = "example"
             commands = [{ id = "say", title = "Say", run = "say.sh", menu = "tab-new" }]
             [[settings]]
             key = "word"
@@ -338,6 +340,8 @@ mod tests {
         assert_eq!(say(json!({ "task": task })), Ok(format!("yo you true {task}").into()));
         assert_eq!(say(json!({ "tab": format!("{task}.1") })), Ok(format!("yo you true {task} {task}.1").into()));
         let listed = run("plugin.list", json!({ "project": project })).unwrap();
+        let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
+        assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
         assert_eq!(
             run("config.list", json!({ "project": project })),

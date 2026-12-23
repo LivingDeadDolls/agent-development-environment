@@ -10,6 +10,6 @@ export interface PluginPort {
   reset(plugin: string, key: string, project: number | null): Promise<void>;
   /** プラグインのコマンドを、そのタスクで動かす。終わるまで待つ */
   run(plugin: string, command: string, task: number): Promise<void>;
-  /** プラグインを置くフォルダを Finder で開く */
-  openFolder(): Promise<void>;
+  /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */
+  openFolder(plugin: string | null): Promise<void>;
 }

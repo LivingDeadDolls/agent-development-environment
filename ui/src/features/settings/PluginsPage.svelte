@@ -1,20 +1,25 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
-  import SelectField from '../../components/SelectField.svelte';
+  import Icon from '../../components/Icon.svelte';
   import Switch from '../../components/Switch.svelte';
-  import ValueField from '../../components/ValueField.svelte';
-  import type { Plugin, SettingValue } from '../../domain/plugin.ts';
+  import type { Plugin } from '../../domain/plugin.ts';
+  import PluginSettings from './PluginSettings.svelte';
+  import PluginSummary from './PluginSummary.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  /** プラグインのオンとオフと、宣言された設定。project は、設定の対象（null なら、すべてのプロジェクト）。 */
+  /** プラグインの一覧と、選んだものの詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
   let { project }: { project: number | null } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const plugins = getPlugins();
   let shown = $state.raw<Plugin[]>([]);
   let error = $state<string | null>(null);
+  /** 詳細を開いているもの */
+  let opened = $state<string | null>(null);
+  const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
 
   $effect(() => {
     // 変わったら（CLI から変えたときも）、対象のプロジェクトの値で読み直す
@@ -25,61 +30,74 @@
     });
   });
 
+  let top: HTMLElement;
+  /** 詳細か、一覧（null）を、先頭から見せる */
+  async function show(id: string | null) {
+    opened = id;
+    await tick();
+    top.scrollIntoView({ block: 'end' });
+  }
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
-  const set = (plugin: Plugin, key: string, value: SettingValue | null) =>
-    act(() => (value === null ? plugins.port.reset(plugin.id, key, project) : plugins.port.set(plugin.id, key, value, project)));
-  /** 対象で変えられる設定を持つ、オンのもの */
+  const groups = $derived([
+    { title: t('settings-section-plugins'), some: shown.filter(({ builtin }) => !builtin) },
+    { title: t('settings-section-plugins-builtin'), some: shown.filter(({ builtin }) => builtin) },
+  ]);
+  /** プロジェクトごとに変えられる設定を持つ、有効なもの */
   const changeable = $derived(
-    shown.filter(({ enabled }) => enabled).map((plugin) => ({ plugin, settings: plugin.settings.filter((setting) => project === null || setting.project) })).filter(({ settings }) => settings.length),
+    shown.filter(({ enabled }) => enabled).map((plugin) => ({ plugin, settings: plugin.settings.filter((setting) => setting.project) })).filter(({ settings }) => settings.length),
   );
-  const onOff = (on: SettingValue) => (on === true ? t('settings-on') : on === false ? t('settings-off') : String(on));
-  /** プロジェクトの側で、全体の設定と同じにする選択肢 */
-  const inherit = (value: SettingValue) => ({ value: null, label: t('settings-inherit-value', { value: onOff(value) || t('settings-none') }) });
 </script>
 
+{#snippet toggle({ id, name, enabled, problem }: Plugin)}
+  <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
+{/snippet}
+
+<div bind:this={top}></div>
 {#if error}<p role="alert">{error}</p>{/if}
 
-{#if project === null}
-  <Section title={t('settings-section-plugins')}>
-    {#each shown as { id, name, detail, enabled, problem } (id)}
-      <Row label={name} detail={problem ? t('settings-plugin-problem', { problem }) : detail}>
-        <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
-      </Row>
-    {/each}
+{#if project !== null}
+  {#each changeable as { plugin, settings } (plugin.id)}
+    <PluginSettings title={plugin.name} {plugin} {settings} {project} {act} />
+  {:else}
+    <p class="none">{t('settings-plugins-none')}</p>
+  {/each}
+{:else if detailed}
+  <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" onclick={() => void show(null)} /></div>
+  <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
+  {#if detailed.settings.length}
+    <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} settings={detailed.settings} {project} {act} />
+  {/if}
+  {#if detailed.commands.length}
+    <Section title={t('settings-section-plugin-commands')}>
+      {#each detailed.commands as { id, title, menu } (id)}
+        <Row label={title} detail={menu ? t('settings-plugin-command-menu') : undefined}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
+      {/each}
+    </Section>
+  {/if}
+  <Section>
+    <Row label={t('settings-plugin-files')} detail={detailed.builtin ? t('settings-plugin-files-detail') : undefined}>
+      <Button label={t('settings-plugin-folder')} size="small" onclick={() => void act(() => plugins.port.openFolder(detailed.id))} />
+    </Row>
+  </Section>
+{:else}
+  {#each groups.filter(({ some }) => some.length) as { title, some } (title)}
+    <Section {title}>
+      {#each some as plugin (plugin.id)}
+        <div class="item">
+          <!-- 行のどこを押しても開く。tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
+          <button type="button" tabindex="0" onclick={() => void show(plugin.id)}><PluginSummary {plugin} /></button>
+          {@render toggle(plugin)}
+          <Icon name="chevron-right" size={14} />
+        </div>
+      {/each}
+    </Section>
+  {/each}
+  <Section>
     <Row label={t('settings-plugin-add')} detail={t('settings-plugin-add-detail')}>
-      <Button label={t('settings-plugin-folder')} size="small" onclick={() => void act(plugins.port.openFolder)} />
+      <Button label={t('settings-plugin-folder')} size="small" onclick={() => void act(() => plugins.port.openFolder(null))} />
     </Row>
   </Section>
 {/if}
-
-{#each changeable as { plugin, settings } (plugin.id)}
-  <Section title={plugin.name}>
-    {#each settings as { key, title: label, detail, choices, value, own, project: perProject } (key)}
-      <Row {label} {detail} tag={project === null && perProject ? t('settings-per-project') : undefined}>
-        {#if choices.length || (project !== null && typeof value === 'boolean')}
-          <SelectField
-            inline
-            {label}
-            bind:value={() => (project === null ? value : own), (chosen) => void set(plugin, key, chosen)}
-            options={[...(project === null ? [] : [inherit(value)]), ...(choices.length ? choices : [true, false]).map((one) => ({ value: one, label: onOff(one) || t('settings-none') }))]}
-          />
-        {:else if typeof value === 'boolean'}
-          <Switch {label} checked={value} onchange={(on) => void set(plugin, key, on)} />
-        {:else}
-          <ValueField
-            {label}
-            type={typeof value === 'number' ? 'number' : 'text'}
-            value={String((project === null ? value : own) ?? '')}
-            placeholder={project === null ? undefined : inherit(value).label}
-            commit={(text) => set(plugin, key, text === '' ? null : text)}
-          />
-        {/if}
-      </Row>
-    {/each}
-  </Section>
-{:else}
-  {#if project !== null}<p class="none">{t('settings-plugins-none')}</p>{/if}
-{/each}
 
 <style>
   p {
@@ -92,5 +110,60 @@
 
   p.none {
     color: var(--muted);
+  }
+
+  .item {
+    position: relative;
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+    color: var(--muted);
+  }
+
+  .item:hover {
+    background: color-mix(in srgb, var(--raised) 50%, transparent);
+  }
+
+  .item > button {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    color: var(--fg);
+    text-align: start;
+  }
+
+  .item > button::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
+  .item > button:focus-visible {
+    outline: none;
+  }
+
+  .item > button:focus-visible::after {
+    border-radius: var(--radius-l);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* 行を押す範囲より前に出す */
+  .item > :global([role='switch']) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .back {
+    display: flex;
+    margin-block-end: var(--space-4);
+  }
+
+  .head {
+    display: flex;
+    gap: var(--space-4);
+    align-items: center;
+    margin-block-end: var(--space-5);
   }
 </style>

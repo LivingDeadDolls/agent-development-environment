@@ -21,6 +21,12 @@
   let { title, label, close, pages, page = $bindable(), onClose, tools, children }: Props = $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
+  let scroll: HTMLElement;
+  // 分類（と、その並び）が変わったら、先頭から見せる
+  $effect(() => {
+    void [page, pages];
+    scroll.scrollTop = 0;
+  });
   onMount(() => {
     dialog.showModal();
     // 最初の分類に、キーボードの枠が付いて見えないように
@@ -44,7 +50,7 @@
         {@render tools?.()}
         <IconButton icon="close" size={16} label={close} onclick={() => dialog.close()} />
       </header>
-      <div class="scroll">
+      <div class="scroll" bind:this={scroll}>
         <div class="content">
           <h3>{pages.find((one) => one.id === page)?.label}</h3>
           {@render children()}

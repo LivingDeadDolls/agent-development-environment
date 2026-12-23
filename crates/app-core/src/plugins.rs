@@ -12,6 +12,8 @@ use crate::{COMMANDS, Core, errors::open_error, phrases};
 pub(crate) struct Installed {
     pub id: String,
     pub folder: PathBuf,
+    /// アプリに組み込みのもの（利用者が入れたものではない）
+    pub builtin: bool,
     /// 読めなければ、その理由
     pub manifest: Result<Manifest, String>,
 }
@@ -28,7 +30,8 @@ impl Core {
         let reserved = reserved();
         let read = |(id, found): (String, adapter_plugin_folder::Found)| {
             let manifest = found.manifest.and_then(|text| plugin::read(&text, &id, &reserved));
-            Installed { id, folder: found.folder, manifest }
+            let builtin = found.folder.starts_with(&self.plugin_folders[0]);
+            Installed { id, folder: found.folder, builtin, manifest }
         };
         adapter_plugin_folder::find(&self.plugin_folders).into_iter().map(read).collect()
     }
@@ -37,14 +40,17 @@ impl Core {
         self.installed().into_iter().find(|plugin| plugin.id == id)
     }
 
-    /// 利用者がプラグインを置くフォルダを、Finder で開く。まだ無ければ作る。
-    pub fn open_plugins(&self) -> Result<(), Message> {
-        let [_, own] = &self.plugin_folders;
-        std::fs::create_dir_all(own).map_err(|e| {
+    /// プラグインのフォルダを、Finder で開く。None なら、利用者がプラグインを置く所（まだ無ければ作る）。
+    pub fn open_plugins(&self, plugin: Option<&str>) -> Result<(), Message> {
+        let folder = match plugin {
+            Some(id) => self.plugin(id).ok_or_else(|| phrases::error_plugin_unknown(Arg::Text(id.into())))?.folder,
+            None => self.plugin_folders[1].clone(),
+        };
+        std::fs::create_dir_all(&folder).map_err(|e| {
             log::error!("cannot make the folder of plugins: {e}");
-            phrases::error_folder_missing(Arg::Text(own.display().to_string()))
+            phrases::error_folder_missing(Arg::Text(folder.display().to_string()))
         })?;
-        self.links.open(Path::new("/"), &own.to_string_lossy()).map_err(open_error)
+        self.links.open(Path::new("/"), &folder.to_string_lossy()).map_err(open_error)
     }
 }
 

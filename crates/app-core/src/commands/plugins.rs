@@ -52,13 +52,13 @@ impl Core {
                 let List { project, icons } = ask.read()?;
                 let project = project.map(|project| self.project_path(project)).transpose()?;
                 let config = self.load_config().config;
-                let one = |Installed { id, folder, manifest }: Installed| {
+                let one = |Installed { id, folder, builtin, manifest }: Installed| {
                     let icon = icons.then(|| adapter_plugin_folder::icon(&folder)).flatten();
                     let enabled = config.plugins.enabled.contains(&id);
-                    let Manifest { name, detail, commands, settings, .. } = match manifest {
+                    let Manifest { name, version, author, detail, commands, settings, .. } = match manifest {
                         Ok(manifest) => manifest,
                         Err(problem) => {
-                            return json!({ "id": id, "icon": icon, "name": id, "detail": "", "enabled": enabled, "problem": problem, "commands": [], "settings": [] });
+                            return json!({ "id": id, "icon": icon, "builtin": builtin, "name": id, "version": "", "author": "", "detail": "", "enabled": enabled, "problem": problem, "commands": [], "settings": [] });
                         }
                     };
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
@@ -71,7 +71,7 @@ impl Core {
                     };
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "icon": icon, "name": name, "detail": detail, "enabled": enabled, "problem": null, "commands": commands, "settings": settings })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": null, "commands": commands, "settings": settings })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }

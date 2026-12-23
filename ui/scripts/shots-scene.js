@@ -58,10 +58,11 @@ const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' },
 const commands = scene === 'split' ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null) };
 const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', zoom: 100, animation: false, dim_unused: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {}, reload: async () => {} };
-const model = { key: 'model', title: 'モデル', detail: 'opus や sonnet など。空欄なら、Claude Code の設定のままです。', choices: [], project: true, value: 'opus', own: null };
-const claude = { id: 'claude', name: 'Claude Code', detail: 'Claude Code をタブで起動・再開します。', enabled: true, problem: null, commands: [], settings: [model, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }] };
-const broken = { id: 'mine', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [] };
-const plugins = { all: [], openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, broken] } };
+const model = { key: 'model', title: 'モデル', detail: 'opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', choices: [], project: true, value: 'opus', own: null };
+const claude = { id: 'claude', builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: 'Claude Code を新しいタブで開きます。', enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new' }], settings: [model, { ...model, key: 'mode', title: '権限モード', detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }] };
+const memo = { id: 'memo', version: '0.3.0', author: 'example', name: 'メモ', detail: '思いついたことを、1 つのファイルに書き足します。', enabled: false, problem: null, commands: [], settings: [] };
+const broken = { id: 'mine', version: '', author: '', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [] };
+const plugins = { all: [], openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, memo, broken] } };
 const host = { version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, plugins, layouts, terminals, host } } });
 
@@ -71,7 +72,7 @@ if (scene.startsWith('settings')) {
   document.querySelector('[aria-label^="設定"]').click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { appearance: '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', plugins: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
+  const page = { appearance: '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', plugins: 'プラグイン', plugin: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -80,6 +81,8 @@ if (scene.startsWith('settings')) {
   }
   if (page) [...document.querySelectorAll('dialog nav button')].find((button) => button.textContent.trim().startsWith(page))?.click();
   await wait(50);
+  // 一覧から詳細を開く。前の版に無ければ、何もしない
+  if (scene === 'settings-plugin') [...document.querySelectorAll('.item > button')].find((button) => button.textContent.includes('Claude'))?.click();
   if (scene === 'settings-terminal-end') document.querySelector('dialog .scroll')?.scrollTo(0, 9999);
 }
 

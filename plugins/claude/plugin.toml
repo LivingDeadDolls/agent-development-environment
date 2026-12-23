@@ -1,6 +1,7 @@
 id = "claude"
 name = "Claude Code"
-detail = "Claude Code をタブで起動・再開します。"
+version = "1.0.0"
+detail = "Claude Code を新しいタブで開きます。過去の会話の再開、権限モードなどの起動時の設定、通知に対応しています。"
 
 [[commands]]
 id = "start"
@@ -10,13 +11,57 @@ menu = "tab-new"
 
 [[commands]]
 id = "resume"
-title = "Claude Code（前回の続き）"
+title = "Claude Code（会話を再開）"
 run = "./resume.sh"
 menu = "tab-new"
 
 [[settings]]
 key = "model"
 title = "モデル"
-detail = "opus や sonnet など。空欄なら、Claude Code の設定のままです。"
+detail = "opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。"
 default = ""
 project = true
+
+# 値は、claude の引数と同じ
+[[settings]]
+key = "permission_mode"
+title = "権限モード"
+detail = "manual は操作の前に確認、acceptEdits はファイルの編集を自動で承認、plan は計画だけ、auto は安全かを自動で判断、bypassPermissions は確認なしです。"
+default = ""
+choices = ["", "manual", "acceptEdits", "plan", "auto", "bypassPermissions"]
+project = true
+
+[[settings]]
+key = "effort"
+title = "effort レベル"
+detail = "高いほど、時間をかけて深く考えます。使えるレベルは、モデルによって違います。"
+default = ""
+choices = ["", "low", "medium", "high", "xhigh", "max"]
+project = true
+
+[[settings]]
+key = "notify"
+title = "通知"
+detail = "ほかのアプリを使っている間に、応答が完了したときや、確認が必要なときに通知します。次に開く Claude Code から反映されます。"
+default = false
+project = true
+
+[[settings]]
+key = "args"
+title = "追加の引数"
+detail = "claude コマンドに追加する引数です。例: --add-dir ../docs"
+default = ""
+project = true
+
+[[settings]]
+key = "config_dir"
+title = "設定ディレクトリ"
+detail = "CLAUDE_CONFIG_DIR に使うフォルダです。アカウントや設定を分けたいときに指定します。"
+default = ""
+project = true
+
+[[settings]]
+key = "command"
+title = "実行ファイルのパス"
+detail = "空欄なら、ターミナルで claude と入力したときと同じものを使います。"
+default = ""

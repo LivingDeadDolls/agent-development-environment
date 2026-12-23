@@ -12,6 +12,10 @@ pub struct Manifest {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
     pub detail: String,
     #[serde(default)]
     pub commands: Vec<Command>,
@@ -47,7 +51,7 @@ pub struct Setting {
     #[serde(default)]
     pub detail: String,
     pub default: Value,
-    /// 文字の項目で、この中から選ぶ
+    /// 文字の項目で、この中から選ぶ。空の文字は「指定なし」
     #[serde(default)]
     pub choices: Vec<String>,
     /// プロジェクトごとに変えられる

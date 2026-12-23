@@ -67,8 +67,8 @@ pub fn open_config(core: State<Core>) -> Result<(), Message> {
 }
 
 #[command(async)]
-pub fn open_plugins(core: State<Core>) -> Result<(), Message> {
-    core.open_plugins()
+pub fn open_plugins(core: State<Core>, plugin: Option<String>) -> Result<(), Message> {
+    core.open_plugins(plugin.as_deref())
 }
 
 /// CLI と同じ名前と引数で頼む。プラグインのスクリプトは長くかかることがあるので、ほかのコマンドと分け合わないスレッドで動かす。
