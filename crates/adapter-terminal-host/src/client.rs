@@ -19,7 +19,7 @@ use kernel::TaskId;
 use terminal::{Listener, ListenerId, Output, PtyError, Size, TerminalId};
 
 use crate::{
-    Launcher, lock,
+    Launcher, launch, lock,
     wire::{self, Hello, Refusal, Reply, Request, ScreenId},
 };
 
@@ -301,6 +301,21 @@ impl Client {
     /// 使えるか。違う版のホストが動いていたら、失敗にする。いないのは、失敗ではない。
     pub fn ready<E>(&self) -> Result<(), HostError<E>> {
         self.connect(false).map(drop)
+    }
+
+    /// 前の版のホストが残っていて、どのシェルも何も動かしていなければ、止める。次に開くと、今の版で起動する。
+    /// 前の版のままだと、アプリを更新しても、ホストの側の直しが効かない。アプリを開いた直後の、まだ何もつないでいない間に呼ぶ。
+    pub fn renew(&self) -> io::Result<()> {
+        let _paused = self.pause()?;
+        if self.current().is_some() {
+            return Ok(());
+        }
+        match self.find()? {
+            Some(found) if !self.launcher.current(&self.folder)? && launch::idle(&self.folder, found.running)? => {
+                found.stop()
+            }
+            _ => Ok(()),
+        }
     }
 
     /// 違う版で開けなかったホストを、シェルごと止める。その後に現れた別のホストには触らない。

@@ -306,6 +306,26 @@ fn a_host_of_another_version_is_only_stopped_when_told_to() {
 }
 
 #[test]
+fn a_host_left_by_an_earlier_app_is_renewed_only_when_nothing_would_be_lost() {
+    let place = Place::new();
+    let app = place.client();
+    app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
+    let another = place.folder.with_file_name("another");
+    std::fs::write(&another, "another build").unwrap();
+    let (same, updated) = (place.client(), client(&place.folder, another));
+    same.renew().unwrap();
+    // このテストのシェルはプロセスではないので、何かが動いているかを確かめられない
+    updated.renew().unwrap();
+    assert_eq!(running(&app), 1);
+    app.close::<()>(FIRST).unwrap();
+    same.renew().unwrap();
+    assert!(app.find().unwrap().is_some(), "同じ版");
+    app.renew().unwrap();
+    updated.renew().unwrap();
+    assert!(app.find().unwrap().is_none());
+}
+
+#[test]
 fn only_the_host_that_was_refused_is_replaced() {
     let place = Place::new();
     std::fs::create_dir(&place.folder).unwrap();

@@ -265,6 +265,15 @@ impl Core {
         self.terminals.write(listener, data, reply);
     }
 
+    /// 前の版の端末ホストを、中で何も動いていなければ、今の版に入れ替える。
+    pub fn renew_terminals(&self) {
+        if self.turn.is_ok()
+            && let Err(e) = self.terminals.renew()
+        {
+            log::error!("could not renew the terminal host: {e}");
+        }
+    }
+
     /// もう一覧に無いタスクのターミナルを止める。削除の途中でアプリが落ちると、戻れないまま裏に残る。
     /// 確かめられなかったら false。
     pub fn close_orphans(&self) -> bool {

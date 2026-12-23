@@ -39,6 +39,7 @@ fn main() {
             app.manage(Core::open(&data, std::env::current_exe()?));
             let handle = app.handle().clone();
             std::thread::spawn(move || {
+                handle.state::<Core>().renew_terminals();
                 // 前の版のホストが動いている間などは、確かめられない
                 while !handle.state::<Core>().close_orphans() {
                     std::thread::sleep(Duration::from_secs(60));

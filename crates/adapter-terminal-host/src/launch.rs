@@ -49,6 +49,11 @@ impl Launcher {
         Err(io::Error::other(format!("launchctl: {}", String::from_utf8_lossy(&output.stderr).trim())))
     }
 
+    /// `folder` のホストが、今の実行ファイルから起動したものか。
+    pub fn current(&self, folder: &Path) -> io::Result<bool> {
+        Ok(fs::read(folder.join("terminal-host"))? == fs::read(&self.program)?)
+    }
+
     /// launchd に渡す設定。
     fn job(&self, label: &str, program: &Path, folder: &Path) -> String {
         let text = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
@@ -77,6 +82,28 @@ impl Launcher {
     }
 }
 
+/// `folder` のホストの `running` 個のシェルが、どれも何も動かしていないか。前の版のホストにも効くように、OS に聞く。
+/// 裏に回したもの（`&`）も、動いているとみなす。数が合わないなど、確かめられなければ false。
+pub fn idle(folder: &Path, running: usize) -> io::Result<bool> {
+    let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,command="]).output()?;
+    Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running))
+}
+
+fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
+    let program = format!("{} ", program.display());
+    let read = |line: &str| {
+        let (pid, rest) = line.trim_start().split_once(' ')?;
+        let (parent, command) = rest.trim_start().split_once(' ')?;
+        Some((pid.to_owned(), parent.to_owned(), command.starts_with(&program)))
+    };
+    let all: Vec<_> = processes.lines().filter_map(read).collect();
+    let children = |of: &str| all.iter().filter(|(_, parent, _)| parent == of).collect::<Vec<_>>();
+    let hosts: Vec<_> = all.iter().filter(|(.., host)| *host).collect();
+    let [(host, ..)] = hosts[..] else { return false };
+    let shells = children(host);
+    shells.len() == running && shells.iter().all(|(shell, ..)| children(shell).is_empty())
+}
+
 /// 終わるホストが、launchd に残る自分の登録を消す。
 pub fn retire() {
     if let Ok(label) = std::env::var("XPC_SERVICE_NAME")
@@ -85,5 +112,23 @@ pub fn retire() {
         let quiet = || Stdio::null();
         // 待たずに終わると、launchd が一緒に止めてしまう。待つ間に、自分も止められる
         let _ = Command::new("/bin/launchctl").arg("remove").arg(label).stdout(quiet()).stderr(quiet()).status();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shells_are_idle_only_when_none_of_them_has_a_child() {
+        let host = "  10     1 /a b/terminal-host terminal-host /a b\n   7     1 /other/terminal-host x\n";
+        let idle = |more: &str, running| all_idle(&format!("{host}{more}"), Path::new("/a b/terminal-host"), running);
+        assert!(idle("", 0));
+        assert!(idle("  11    10 -zsh\n  12    10 -zsh\n  13     7 vim\n", 2));
+        // 前面か、裏に回したもの
+        assert!(!idle("  11    10 -zsh\n  12    10 -zsh\n  20    12 claude --flag\n", 2));
+        // 起動の途中など、数が合わない
+        assert!(!idle("  11    10 -zsh\n", 2));
+        assert!(!all_idle("", Path::new("/a b/terminal-host"), 0), "ホストが見つからない");
     }
 }
