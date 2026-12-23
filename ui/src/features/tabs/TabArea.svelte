@@ -48,7 +48,7 @@
   });
 </script>
 
-<TabStrip {kinds} {tabs} />
+<TabStrip {task} {kinds} {tabs} />
 <div class="area" bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
   {#each drawn as { pane, at } (pane.id)}

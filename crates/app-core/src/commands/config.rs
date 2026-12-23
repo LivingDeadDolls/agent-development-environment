@@ -1,62 +1,167 @@
-//! 設定。
+//! 設定。標準の項目は `<分類>.<項目>`、プラグインのものは `plugins.<プラグイン>.<項目>`。
 
 use config::Config;
 use kernel::{Arg, Message};
+use plugin::Setting;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use task::ProjectId;
 
-use super::{Ask, Change, Nothing};
-use crate::{Core, phrases};
+use super::{Ask, Change, DONE};
+use crate::{
+    Core, phrases,
+    plugins::{own, put, shared},
+};
+
+/// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
+const SECTIONS: &[&str] = &["general", "appearance", "terminal"];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct List {
+    /// このプロジェクトで変えられるものと、その値
+    project: Option<ProjectId>,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Set {
-    /// 分類と項目（`terminal.font_size` など）
     key: String,
     /// 文字で渡すと、項目に合わせて数やオン・オフとして読む
     value: Value,
+    /// このプロジェクトだけの値にする
+    project: Option<ProjectId>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reset {
+    key: String,
+    project: Option<ProjectId>,
 }
 
 impl Core {
     pub(super) fn config_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "list" => {
-                let Nothing {} = ask.read()?;
-                let all = json!(self.config_now()?);
-                let sections = all.as_object().into_iter().flatten();
-                let items = sections.flat_map(|(section, items)| {
-                    let one = move |(item, value)| json!({ "key": format!("{section}.{item}"), "value": value });
-                    items.as_object().into_iter().flatten().map(one)
-                });
-                Ok(items.collect())
+                let List { project } = ask.read()?;
+                let config = self.config_now()?;
+                let project = project.map(|project| self.project_path(project)).transpose()?;
+                let mut all = vec![];
+                if project.is_none() {
+                    let values = json!(config);
+                    for section in SECTIONS {
+                        let items = values[section].as_object().into_iter().flatten();
+                        all.extend(items.map(|(item, v)| json!({ "key": format!("{section}.{item}"), "value": v })));
+                    }
+                }
+                for plugin in self.installed() {
+                    let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
+                    for setting in settings.iter().filter(|setting| project.is_none() || setting.project) {
+                        let own = project.as_ref().and_then(|path| own(&config, path, &plugin.id, setting));
+                        let value = own.unwrap_or_else(|| shared(&config, &plugin.id, setting));
+                        all.push(json!({ "key": format!("plugins.{}.{}", plugin.id, setting.key), "value": value }));
+                    }
+                }
+                Ok(all.into())
             }
             "set" => {
-                let Set { key, value } = ask.read()?;
-                let at = format!("/{}", key.replacen('.', "/", 1));
-                let mut all = json!(self.config_now()?);
-                let item = all.pointer_mut(&at).filter(|item| !item.is_object());
-                let item = item.ok_or_else(|| phrases::error_config_unknown(Arg::Text(key.clone())))?;
-                let wrong = || {
-                    let shown = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-                    phrases::error_config_value(Arg::Text(key.clone()), Arg::Text(shown))
-                };
-                *item = match value.as_str() {
-                    Some(text) if !item.is_string() => serde_json::from_str(text).map_err(|_| wrong())?,
-                    _ => value.clone(),
-                };
-                let changed: Config = serde_json::from_value(all).map_err(|_| wrong())?;
-                let saved = json!(self.save_config(changed)?);
+                let Set { key, value, project } = ask.read()?;
+                match key.strip_prefix("plugins.") {
+                    Some(name) => self.set_plugin(&key, name, value, project),
+                    None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
+                    None => self.set_standard(&key, value),
+                }
+            }
+            "reset" => {
+                let Reset { key, project } = ask.read()?;
+                let mut config = self.config_now()?;
+                if let Some(name) = key.strip_prefix("plugins.") {
+                    let (plugin, setting) = self.plugin_setting(&key, name)?;
+                    let project = self.changeable(&key, &setting, project)?;
+                    put(&mut config, project.as_deref(), &plugin, &setting.key, None);
+                } else if project.is_some() {
+                    return Err(phrases::error_config_shared(Arg::Text(key)));
+                } else {
+                    let usual = json!(Config::default()).pointer(&pointer(&key)).cloned();
+                    return self.set_standard(&key, usual.unwrap_or_default()).map(drop).and(DONE);
+                }
+                self.save_config(config)?;
                 self.tell(Change::Config);
-                // 範囲の外の値は、直されている
-                Ok(saved.pointer(&at).cloned().unwrap_or_default())
+                DONE
             }
             _ => ask.unknown(),
         }
     }
 
+    fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
+        let mut all = json!(self.config_now()?);
+        let known = key.split_once('.').is_some_and(|(section, _)| SECTIONS.contains(&section));
+        let item = all.pointer_mut(&pointer(key)).filter(|item| known && !item.is_object());
+        let item = item.ok_or_else(|| unknown(key))?;
+        let is_text = item.is_string();
+        *item = typed(&value, is_text).ok_or_else(|| wrong(key, &value))?;
+        let changed: Config = serde_json::from_value(all).map_err(|_| wrong(key, &value))?;
+        let saved = json!(self.save_config(changed)?);
+        self.tell(Change::Config);
+        // 範囲の外の値は、直されている
+        Ok(saved.pointer(&pointer(key)).cloned().unwrap_or_default())
+    }
+
+    fn set_plugin(&self, key: &str, name: &str, value: Value, project: Option<ProjectId>) -> Result<Value, Message> {
+        let mut config = self.config_now()?;
+        let (plugin, setting) = self.plugin_setting(key, name)?;
+        let project = self.changeable(key, &setting, project)?;
+        let read = typed(&value, setting.default.is_str()).and_then(|value| serde_json::from_value(value).ok());
+        let read: config::Value = read.filter(|v| setting.accepts(v)).ok_or_else(|| wrong(key, &value))?;
+        // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
+        let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
+        put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(json!(read))
+    }
+
+    /// `<プラグイン>.<項目>` の指す項目。
+    fn plugin_setting(&self, key: &str, name: &str) -> Result<(String, Setting), Message> {
+        let (plugin, item) = name.split_once('.').ok_or_else(|| unknown(key))?;
+        let manifest = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok());
+        let setting = manifest.and_then(|manifest| manifest.settings.into_iter().find(|s| s.key == item));
+        setting.map(|setting| (plugin.into(), setting)).ok_or_else(|| unknown(key))
+    }
+
+    /// 値を持つプロジェクトのパス（全体なら None）。プロジェクトごとに変えられない項目なら失敗。
+    fn changeable(&self, key: &str, setting: &Setting, project: Option<ProjectId>) -> Result<Option<String>, Message> {
+        match project {
+            Some(_) if !setting.project => Err(phrases::error_config_shared(Arg::Text(key.into()))),
+            project => project.map(|project| self.project_path(project)).transpose(),
+        }
+    }
+
     /// 今の設定。ファイルを読めなければ失敗（既定の値を土台に保存すると、手で書いたものを失う）。
-    fn config_now(&self) -> Result<Config, Message> {
+    pub(super) fn config_now(&self) -> Result<Config, Message> {
         let loaded = self.load_config();
         loaded.error.map_or(Ok(loaded.config), Err)
     }
+}
+
+fn pointer(key: &str) -> String {
+    format!("/{}", key.replacen('.', "/", 1))
+}
+
+/// 文字で渡された値を、項目の種類に合わせる。
+fn typed(value: &Value, text: bool) -> Option<Value> {
+    match value.as_str() {
+        Some(value) if !text => serde_json::from_str(value).ok(),
+        _ => Some(value.clone()),
+    }
+}
+
+fn unknown(key: &str) -> Message {
+    phrases::error_config_unknown(Arg::Text(key.into()))
+}
+
+fn wrong(key: &str, value: &Value) -> Message {
+    let shown = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+    phrases::error_config_value(Arg::Text(key.into()), Arg::Text(shown))
 }

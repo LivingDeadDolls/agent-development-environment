@@ -7,6 +7,7 @@ use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Layout, Side};
 use message::Layer;
+use serde_json::Value;
 use task::{Board, Project, ProjectId, Task};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
@@ -63,6 +64,17 @@ pub fn save_config(app: AppHandle, core: State<Core>, config: Config) -> Result<
 #[command(async)]
 pub fn open_config(core: State<Core>) -> Result<(), Message> {
     core.open_config()
+}
+
+#[command(async)]
+pub fn open_plugins(core: State<Core>) -> Result<(), Message> {
+    core.open_plugins()
+}
+
+/// CLI と同じ名前と引数で頼む。プラグインのスクリプトは長くかかることがあるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<Value, Message> {
+    spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
 }
 
 /// クリップボードに文字を入れる。

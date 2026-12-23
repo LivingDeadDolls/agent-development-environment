@@ -1,0 +1,15 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { Plugin } from '../../domain/plugin.ts';
+import type { PluginPort } from '../../ports/plugins.ts';
+
+/** CLI と同じ名前と引数で頼む（crates/app-core/src/commands.rs）。 */
+const run = <T = void>(id: string, args: object) => invoke<T>('run_command', { id, args });
+
+export const tauriPlugins: PluginPort = {
+  list: (project) => run<Plugin[]>('plugin.list', { project }),
+  enable: (plugin, on) => run(on ? 'plugin.enable' : 'plugin.disable', { plugin }),
+  set: (plugin, key, value, project) => run('config.set', { key: `plugins.${plugin}.${key}`, value, project }),
+  reset: (plugin, key, project) => run('config.reset', { key: `plugins.${plugin}.${key}`, project }),
+  run: (plugin, command, task) => run(`${plugin}.${command}`, { task }),
+  openFolder: () => invoke('open_plugins'),
+};

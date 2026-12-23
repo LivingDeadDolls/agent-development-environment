@@ -40,6 +40,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-plugin-folder"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-project-image"
 version = "0.0.0"
 dependencies = [
@@ -127,6 +134,7 @@ dependencies = [
  "adapter-control-socket",
  "adapter-log-file",
  "adapter-macos",
+ "adapter-plugin-folder",
  "adapter-project-image",
  "adapter-pty",
  "adapter-sqlite",
@@ -137,6 +145,7 @@ dependencies = [
  "log",
  "message",
  "open",
+ "plugin",
  "serde",
  "serde_json",
  "task",
@@ -461,6 +470,7 @@ version = "0.0.0"
 dependencies = [
  "kernel",
  "serde",
+ "toml",
  "toml_edit",
 ]
 
@@ -680,6 +690,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "serde_json",
  "task",
  "tauri",
  "tauri-build",
@@ -2467,6 +2478,14 @@ dependencies = [
  "quick-xml",
  "serde",
  "time",
+]
+
+[[package]]
+name = "plugin"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "toml",
 ]
 
 [[package]]

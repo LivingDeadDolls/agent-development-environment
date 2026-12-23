@@ -73,8 +73,20 @@ pub fn settings_per_project() -> Message {
     Message { key: "settings-per-project".into(), args: [].into() }
 }
 
-pub fn settings_inherit() -> Message {
-    Message { key: "settings-inherit".into(), args: [].into() }
+pub fn settings_inherit_value(arg_value: Arg) -> Message {
+    Message { key: "settings-inherit-value".into(), args: [("value".into(), arg_value)].into() }
+}
+
+pub fn settings_none() -> Message {
+    Message { key: "settings-none".into(), args: [].into() }
+}
+
+pub fn settings_on() -> Message {
+    Message { key: "settings-on".into(), args: [].into() }
+}
+
+pub fn settings_off() -> Message {
+    Message { key: "settings-off".into(), args: [].into() }
 }
 
 pub fn settings_soon() -> Message {
@@ -237,46 +249,6 @@ pub fn settings_project_icon_default() -> Message {
     Message { key: "settings-project-icon-default".into(), args: [].into() }
 }
 
-pub fn settings_plugin_claude() -> Message {
-    Message { key: "settings-plugin-claude".into(), args: [].into() }
-}
-
-pub fn settings_plugin_claude_detail() -> Message {
-    Message { key: "settings-plugin-claude-detail".into(), args: [].into() }
-}
-
-pub fn settings_plugin_accounts() -> Message {
-    Message { key: "settings-plugin-accounts".into(), args: [].into() }
-}
-
-pub fn settings_plugin_accounts_detail() -> Message {
-    Message { key: "settings-plugin-accounts-detail".into(), args: [].into() }
-}
-
-pub fn settings_plugin_worktree() -> Message {
-    Message { key: "settings-plugin-worktree".into(), args: [].into() }
-}
-
-pub fn settings_plugin_worktree_detail() -> Message {
-    Message { key: "settings-plugin-worktree-detail".into(), args: [].into() }
-}
-
-pub fn settings_plugin_diff() -> Message {
-    Message { key: "settings-plugin-diff".into(), args: [].into() }
-}
-
-pub fn settings_plugin_diff_detail() -> Message {
-    Message { key: "settings-plugin-diff-detail".into(), args: [].into() }
-}
-
-pub fn settings_plugin_codex() -> Message {
-    Message { key: "settings-plugin-codex".into(), args: [].into() }
-}
-
-pub fn settings_plugin_codex_detail() -> Message {
-    Message { key: "settings-plugin-codex-detail".into(), args: [].into() }
-}
-
 pub fn settings_plugin_add() -> Message {
     Message { key: "settings-plugin-add".into(), args: [].into() }
 }
@@ -289,16 +261,12 @@ pub fn settings_plugin_folder() -> Message {
     Message { key: "settings-plugin-folder".into(), args: [].into() }
 }
 
-pub fn settings_account() -> Message {
-    Message { key: "settings-account".into(), args: [].into() }
+pub fn settings_plugin_problem(arg_problem: Arg) -> Message {
+    Message { key: "settings-plugin-problem".into(), args: [("problem".into(), arg_problem)].into() }
 }
 
-pub fn settings_account_detail() -> Message {
-    Message { key: "settings-account-detail".into(), args: [].into() }
-}
-
-pub fn settings_account_usual() -> Message {
-    Message { key: "settings-account-usual".into(), args: [].into() }
+pub fn settings_plugins_none() -> Message {
+    Message { key: "settings-plugins-none".into(), args: [].into() }
 }
 
 pub fn settings_theme() -> Message {
@@ -577,6 +545,10 @@ pub fn tab_new() -> Message {
     Message { key: "tab-new".into(), args: [].into() }
 }
 
+pub fn tab_new_other() -> Message {
+    Message { key: "tab-new-other".into(), args: [].into() }
+}
+
 pub fn tab_terminal(arg_number: Arg) -> Message {
     Message { key: "tab-terminal".into(), args: [("number".into(), arg_number)].into() }
 }
@@ -747,6 +719,30 @@ pub fn cli_not_running() -> Message {
 
 pub fn cli_usage(arg_name: Arg) -> Message {
     Message { key: "cli-usage".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn cli_plugins() -> Message {
+    Message { key: "cli-plugins".into(), args: [].into() }
+}
+
+pub fn error_plugin_unknown(arg_plugin: Arg) -> Message {
+    Message { key: "error-plugin-unknown".into(), args: [("plugin".into(), arg_plugin)].into() }
+}
+
+pub fn error_plugin_off(arg_plugin: Arg) -> Message {
+    Message { key: "error-plugin-off".into(), args: [("plugin".into(), arg_plugin)].into() }
+}
+
+pub fn error_plugin_broken(arg_detail: Arg, arg_plugin: Arg) -> Message {
+    Message { key: "error-plugin-broken".into(), args: [("detail".into(), arg_detail), ("plugin".into(), arg_plugin)].into() }
+}
+
+pub fn error_plugin_failed(arg_command: Arg, arg_detail: Arg) -> Message {
+    Message { key: "error-plugin-failed".into(), args: [("command".into(), arg_command), ("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_config_shared(arg_key: Arg) -> Message {
+    Message { key: "error-config-shared".into(), args: [("key".into(), arg_key)].into() }
 }
 
 pub fn error_command_unknown(arg_command: Arg) -> Message {

@@ -1,0 +1,147 @@
+//! プラグインの宣言（`plugin.toml`）。
+
+use serde::{Deserialize, Serialize};
+pub use toml::Value;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// フォルダの名前と同じ。CLI では、コマンドの 1 つ目の語になる
+    pub id: String,
+    /// 画面に出す名前。無ければ `id`
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub commands: Vec<Command>,
+    #[serde(default)]
+    pub settings: Vec<Setting>,
+}
+
+/// できること 1 つ。画面からも CLI からも、同じ名前（`<プラグイン>.<id>`）で呼ぶ。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    pub id: String,
+    pub title: String,
+    /// 動かすファイル（プラグインのフォルダから見たパス）
+    pub run: String,
+    /// 画面で並べる所。無ければ、CLI とほかのプラグインからだけ呼べる
+    pub menu: Option<Menu>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Menu {
+    /// タブ列の「+」の隣
+    TabNew,
+}
+
+/// 設定の項目 1 つ。値の種類（文字・整数・オンとオフ）は、`default` で決まる。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    pub key: String,
+    pub title: String,
+    #[serde(default)]
+    pub detail: String,
+    pub default: Value,
+    /// 文字の項目で、この中から選ぶ
+    #[serde(default)]
+    pub choices: Vec<String>,
+    /// プロジェクトごとに変えられる
+    #[serde(default)]
+    pub project: bool,
+}
+
+impl Setting {
+    /// 使える値か。
+    pub fn accepts(&self, value: &Value) -> bool {
+        let chosen = |text: &str| self.choices.is_empty() || self.choices.iter().any(|choice| choice == text);
+        self.default.same_type(value) && value.as_str().is_none_or(chosen)
+    }
+}
+
+/// 宣言を読む。`folder` は、置いてあるフォルダの名前。`reserved` は、プラグインに使わせない名前。
+pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, String> {
+    let mut manifest: Manifest = toml::from_str(text).map_err(|e| e.to_string())?;
+    let word = |text: &str| {
+        text.starts_with(|c: char| c.is_ascii_lowercase())
+            && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    };
+    let Manifest { id, name, commands, settings, .. } = &mut manifest;
+    if !word(id) || reserved.contains(&id.as_str()) {
+        return Err(format!("id {id:?} cannot be used"));
+    }
+    if id != folder {
+        return Err(format!("id {id:?} must be the name of the folder ({folder:?})"));
+    }
+    if name.is_empty() {
+        name.clone_from(id);
+    }
+    for (i, command) in commands.iter().enumerate() {
+        if !word(&command.id) || commands[..i].iter().any(|other| other.id == command.id) {
+            return Err(format!("command id {:?} cannot be used", command.id));
+        }
+    }
+    for (i, setting) in settings.iter().enumerate() {
+        let key = &setting.key;
+        // 環境変数の名前にもなる
+        if !word(&key.replace('_', "-")) || key.contains('-') || settings[..i].iter().any(|other| other.key == *key) {
+            return Err(format!("setting key {key:?} cannot be used"));
+        }
+        if !(setting.default.is_str() || setting.default.is_integer() || setting.default.is_bool())
+            || !setting.accepts(&setting.default)
+        {
+            return Err(format!(
+                "default of setting {key:?} must be text, an integer or a boolean, and one of its choices"
+            ));
+        }
+    }
+    Ok(manifest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FULL: &str = r#"
+        id = "x-1"
+        [[commands]]
+        id = "start"
+        title = "Start"
+        run = "./start.sh"
+        menu = "tab-new"
+        [[settings]]
+        key = "model_name"
+        title = "Model"
+        default = "a"
+        choices = ["a", "b"]
+        project = true
+    "#;
+
+    #[test]
+    fn a_manifest_is_read_with_its_defaults() {
+        let manifest = read(FULL, "x-1", &[]).unwrap();
+        assert_eq!((manifest.name.as_str(), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
+        let model = &manifest.settings[0];
+        let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
+        assert_eq!(accepted, [true, false, false]);
+    }
+
+    #[test]
+    fn what_would_not_work_is_refused_with_a_reason() {
+        let refused = |from: &str, to: &str| {
+            assert!(FULL.contains(from), "{from}");
+            read(&FULL.replace(from, to), "x-1", &["tab"]).unwrap_err()
+        };
+        assert!(refused("x-1", "tab").contains("cannot be used"));
+        assert!(refused("x-1", "y").contains("name of the folder"));
+        assert!(refused("menu =", "menue =").contains("menue"));
+        assert!(refused("\"start\"", "\"a b\"").contains("command id"));
+        assert!(refused("model_name", "model-name").contains("setting key"));
+        assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
+        assert!(refused("\"a\"\n", "1.5\n").contains("default"));
+    }
+}

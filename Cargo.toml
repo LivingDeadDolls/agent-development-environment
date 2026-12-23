@@ -20,6 +20,8 @@ adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-project-image = { path = "crates/adapter-project-image" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
+plugin = { path = "crates/plugin" }
+adapter-plugin-folder = { path = "crates/adapter-plugin-folder" }
 adapter-control-socket = { path = "crates/adapter-control-socket" }
 adapter-config-fs = { path = "crates/adapter-config-fs" }
 adapter-log-file = { path = "crates/adapter-log-file" }

@@ -4,6 +4,7 @@ mod commands;
 mod control;
 mod core;
 mod errors;
+mod plugins;
 mod routes;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
@@ -14,7 +15,7 @@ pub mod phrases;
 
 pub use self::core::{Core, LoadedConfig, Running};
 pub use commands::{COMMANDS, Change, Command};
-pub use control::{SOCKET, TAB, ask_app, command_name};
+pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 
 use std::path::Path;
 

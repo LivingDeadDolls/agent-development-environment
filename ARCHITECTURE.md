@@ -19,10 +19,9 @@ kernel                 ID・エラー・出来事の型だけ。ロジックな�
   layout               タスクごとの、タブと分割の並び
   terminal             ターミナルのセッション
   open                 ファイルを開く先の選び方
-  config               設定の合成・検証・JSON Schema
-  command              コマンドの登録と実行
+  config               設定の形と、設定ファイルの書き換え
   message              文言の引き方（言語・上書き・予備の順）
-  plugin               plugin.toml の検証・有効化・起動と停止の状態
+  plugin               プラグインの宣言（plugin.toml）の形と検証
   ↑
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
   adapter-sqlite  adapter-pty  adapter-macos  adapter-log-file
@@ -30,20 +29,16 @@ adapter（責務の port を実装する。外の世界と話すのはここだ�
   adapter-project-image    一覧に出す画像を、プロジェクトのフォルダの中から探す
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-control-socket   動いているアプリに、外（CLI など）からの頼みを届ける
-  adapter-plugin-process   プラグインのプロセスとの標準入出力
+  adapter-plugin-folder    プラグインのフォルダを見つけ、中のスクリプトを動かす
   ↑
 core（crate は app-core） 組み立てと、出来事の配り先の対応表。ロジックなし
-  slots/               差し込み口 1 つにつき 1 ファイル。責務の port を「プラグインのコマンドを呼ぶ」形で実装する
-  ↑
-protocol               外との約束（JSON-RPC の型）。kernel の型は使わず、自分の型を持つ
+  commands/            外から頼めること。対象 1 つにつき 1 ファイル。返す形は、内の型をそのまま出さない
   ↑
 desktop（Tauri） / cli
 ```
 
-- **責務の crate はプラグインの存在を知らない。** `task` が知っているのは `WorkspaceProvider` という port だけで、中身がフォルダそのものか、worktree のプラグインかは知らない。つなぐのは `app-core/src/slots/` だけ。
-- **protocol は kernel の型を外に出さない。** core の中で自分の型に詰め替える。内部を作り直してもプラグインは壊れない。
-- `protocol` に依存してよいのは core・desktop・cli・adapter-plugin-process だけ。
-- 依存の向きの元は `crates/checks/boundaries.toml`。上の図は全体像で、まだ無い crate も含む。
+- **責務の crate はプラグインの存在を知らない。** つなぐのは app-core だけ。
+- 依存の向きの元は `crates/checks/boundaries.toml`。
 - crate は、中身ができるときに作る。空の crate は置かない。port は「I/O」か「実装を実際に差し替えるもの」にだけ作る。
 
 ### 端末ホスト
@@ -82,7 +77,7 @@ components/  見た目だけの部品
 CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット（<データの置き場所>/control/） → Core::run(名前, 引数)
 ```
 
-- 頼めることは、`app-core/src/commands.rs` の表にある名前だけ。CLI もプラグインも、同じ名前と同じ引数で頼む。
+- 頼めることは、`app-core/src/commands.rs` の表にある名前と、プラグインのコマンドだけ。CLI もプラグインも、同じ名前と同じ引数で頼む。
 - ソケットは JSON-RPC 2.0 で、1 行に 1 件。CLI を通さず、どの言語からでも直に話せる。版が 0 の間は互換を約束しない。
 - アプリは、起動するたびに CLI を `<データの置き場所>/bin/` に置く。中のターミナルでは PATH に入っている。
 - 中のターミナルには、環境変数 `TASK_TAB`（今いるタブ。`<タスク>.<ペイン>`）・`TASK_SOCKET`（どのアプリか）・`TASK_CLI`（CLI の場所。スクリプトが、製品名を知らずに呼べる）を渡す。
@@ -98,86 +93,43 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | I 分離 | port と差し込み口は用途ごとに分ける。プラグインは使う口だけを宣言する。「何でもできる host」を渡さない |
 | D 依存逆転 | port は使う側の crate に置く。実装を知ってよいのは core（画面は `app/composition.ts`）だけ |
 
-## 3. プラグイン（決め直す）
+## 3. プラグイン
 
-**プラグインは、CLI（§1）でアプリを操作する。** どの言語でも、シェルスクリプト 1 つでも作れるように。下の案は、プラグインのプロセスとアプリが双方向に話す形にしていたときのもの。§7 の 4 で、宣言（`plugin.toml`）と、出来事を受け取る・画面を出すのに要る口だけを残して決め直す。
-
-プロジェクトごとの設定は、アプリの `config.toml` にまとめる（プロジェクトのフォルダにファイルを増やさない）。
-
-置き場所は `<データの置き場所>/plugins/<id>/plugin.toml`。設定の `plugins.enabled` に書いたら信頼する（権限の仕組みは作らない）。並びが適用順になる。
-
-```toml
-id = "accounts"              # 英小文字・数字・ハイフン
-api = 0                      # 0 の間は互換を約束しない
-process = ["./accounts"]     # 無ければ、宣言とページだけのプラグイン
-# start = "always"           # 定期実行など、常駐が要るときだけ
-events = ["agent.state"]
-settings = "settings.schema.json"   # 値は設定の [plugins.accounts]
-messages = "messages"        # messages/ja.ftl など
-
-[[commands]]
-id = "accounts.prepare"
-
-[[launch]]
-agents = ["claude"]
-command = "accounts.prepare"
-```
-
-### 差し込み口
-
-どの口も「宣言 ＋ core が呼ぶコマンドの ID」。
-
-| 口 | 実装する port | 渡す → 返す | 複数あるとき | 失敗・時間切れ |
-|---|---|---|---|---|
-| `[[commands]]` | command の Handler | 引数 → JSON | ID は重ならない | エラーを返す |
-| `[[agents]]` | agent の `AgentAdapter` | 計画 → `{argv, env}` | id は重ならない | 起動しない |
-| `[[launch]]` | agent の `LaunchStep` | 計画 → 直した計画 | 順に重ねる | 起動しない（5 秒） |
-| `[[permission]]` | agent の `PermissionDecider` | ツール・入力 → allow / deny / ask | deny > ask > allow | ask（2 秒） |
-| `[workspace]` | task の `WorkspaceProvider` | プロジェクト・タスク → パス | 設定で 1 つ選ぶ | タスクを作らない・消さない（時間制限なし。中止できる） |
-| `[[openers]]` | open の `FileOpener` | パス・行 → なし | glob に最初に合ったもの | エラーを表示する |
-| `[[views]]` place = "tab" | 画面の `TabKind` | HTML のページ | id は重ならない | タブの中にエラー |
-| `[[views]]` place = "sidebar" | 画面の `SidebarSection` | なし → 行のデータ | 順に並べる | 欄の中にエラー |
-| `events` | 出来事の受け手 | 一方通行 | 全員に配る | 捨てる（再送しない） |
-
-秒数は最初の値で、実際に使って直す。
-
-後から足す口（決定済み。最初は作らない）: 重ねて出す画面、キーの表、macOS の通知、テーマ。
-
-アイコンは、名前と線の座標（`<path>` の d）の表で持つ（`ui/src/components/icons.ts`）。プラグインの宣言にアイコンの欄を足すのは最初のプラグインを作るとき、セットの差し替えはテーマを作るとき。どちらも SVG や HTML は受け取らず、同じ形の表を重ねる。
-
-### エージェントの起動（決め直す）
-
-下の流れと、上の表の `[[agents]]`・`[[launch]]`・`[[permission]]` は、`agent` を core の責務にしていたときの案。標準をターミナルまでにしたので、置き場所を §7 の 6 で決め直す。守るのは、エージェントを足すのに core を直さないことと、起動の計画をほかのプラグイン（アカウントなど）が直せること。
+**プラグインのコマンドは、標準のコマンドと同じ。** `plugin.toml` に書くと、CLI（`<プラグイン> <操作>`）・画面のメニュー・ほかのプラグインから、同じ名前で呼べる。スクリプトは、CLI（§1）でアプリを操作する。どの言語でも、シェルスクリプト 1 つでも作れる。書き方は [plugins/README.md](plugins/README.md)。
 
 ```
-計画 {task, agent, cwd, prompt, model, effort, mode, resume, mcp, env}
-  → LaunchStep を順に（どのエージェントかを知らなくてよい言葉で直す）
-  → AgentAdapter が argv と env にする（CLI ごとの引数を知るのはここだけ）
-  → core が 1 か所で引用符を付けてターミナルへ
+画面・CLI・ほかのプラグイン → Core::run("claude.start", 引数) → plugins/claude/start.sh → CLI → Core::run("tab.open", …)
 ```
 
-- 新規・再開・分岐・復元のすべてが、必ずこの道を通る。
-- エージェントの id はただの文字列。Claude Code も `AgentAdapter` の 1 つでしかない。
-- 状態はターミナルではなくエージェントのセッションに持たせる（`agent.report` → `agent.state`）。
+- 置き場所は `<データの置き場所>/plugins/<id>/`。付属のものは `.app` の中にあり、同じ名前なら利用者のものを使う（写して、好きに変えられるように）。
+- オンにした（設定の `plugins.enabled` に書いた）ものだけが動く。オンにしたら信頼する（権限の仕組みは作らない）。
+- 宣言は、聞かれるたびに読む。直したら、開き直さなくても使える。知らない項目は断る（打ち間違いに気づけるように）。
+- 引数はそのままスクリプトに渡る。標準出力が結果、終了コードが成否、標準エラー出力が失敗の理由。
+- 設定は `[[settings]]` に書くと、設定の画面と `config set plugins.<id>.<項目>` に並ぶ。値は `config.toml` の `[plugins.<id>]`、プロジェクトごとの値は `[projects."<フォルダ>".plugins.<id>]`。プロジェクトのフォルダにはファイルを増やさない。
+- 標準のコマンドの 1 つ目の語（`tab` など）は、プラグインの名前に使えない。標準のコマンドを足すと、同じ名前のプラグインが動かなくなるので気をつける。
 
-### 通信
+### これから足す口
 
-- JSON-RPC 2.0。プロセスは標準入出力に 1 行 1 件、ページは postMessage。CLI も同じ形。
-- 版は最初の `initialize` で 1 回だけ確かめる。同じ版の中では足すだけ（知らない項目は無視する）。
-- 型の元は `protocol` crate。JSON Schema を書き出し、TS の型を生成する。手で 2 か所に書かない。
-- 落ちたら次に必要なときに起動し直す。1 分に 3 回落ちたら止めて知らせる。
-- 終了するときは `app.quitting` を送り、最大 2 秒待つ。
+形は同じ（宣言に、いつ・どこで動かすかを足す）。要るプラグインを作るときに、1 つずつ足す。
 
-### ページ
+| 口 | すること |
+|---|---|
+| 出来事 | 「コマンドが終わった」などのときに、コマンドを動かす |
+| 作業場所 | タスクを作る・消すときに、フォルダを用意する・片付ける（`task` の port にする） |
+| 開く先 | リンクのファイルを、決めたアプリで開く（`open` の port にする） |
+| 画面 | タブかサイドバーに、HTML のページか行のデータを出す |
+| 重ねて出す画面、キーの表、macOS の通知、テーマ、アイコン | |
 
-- `plugin://<id>/` から配り、`sandbox="allow-scripts allow-same-origin"` の iframe に入れる。Tauri の API にも親の画面にも触れない（実機で確認済み）。
+HTML のページを足すときに守ること（実機で確認済み）:
+
+- `plugin://<id>/` から配り、`sandbox="allow-scripts allow-same-origin"` の iframe に入れる。Tauri の API にも親の画面にも触れない。
 - **`plugin://` と本体のオリジンは必ず別にする。** 同じにすると、この sandbox の指定では iframe が親に触れる。
 - 色は CSS 変数、言語と文言の表は core が渡す。
-- 映像など重いデータは、ページから自分のプロセスの localhost へ直接つなぐ。
+- アイコンは、名前と線の座標（`<path>` の d）の表（`ui/src/components/icons.ts`）と同じ形で受け取る。SVG や HTML は受け取らない。
 
 ### 同梱のプラグイン
 
-同じリポジトリの `plugins/<id>/` に置く。**使ってよいのは公開の API だけ**（core の crate にも ui/src にも依存しない）。API を直すときは同じコミットでプラグインも直す。
+同じリポジトリの `plugins/<id>/` に置く。**使ってよいのは CLI だけ**（core の crate にも ui/src にも依存しない）。CLI を直すときは同じコミットでプラグインも直す。
 
 ## 4. i18n
 
@@ -220,7 +172,7 @@ task-delete-confirm = { $title } を削除しますか？
 | 変更 | 触る場所 |
 |---|---|
 | エージェントを足す | `plugins/<id>/` だけ |
-| 差し込み口を足す | 責務の port ＋ 契約テスト → `protocol` → `app-core/src/slots/<口>.rs` → `plugin` の宣言の型 |
+| プラグインの口を足す | `plugin` の宣言の型 → 呼ぶ所（画面のメニューなど） → `plugins/README.md` |
 | コマンドを足す | その責務の crate ＋ 文言の表 |
 | 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | 言語を足す | `messages/<言語>.ftl` ＋ `app-core` の表の一覧 ＋ `apps/desktop/Info.plist`（macOS が足すメニューの言語） |
@@ -248,12 +200,12 @@ task-delete-confirm = { $title } を削除しますか？
 
 | 規則 | 検査 | いつ |
 |---|---|---|
-| エージェント名での分岐がない | `plugins/` 以外の文字列に `claude` などがあれば落とす | 最初のエージェントのプラグイン（§7 の 6） |
+| エージェント名での分岐がない | `plugins/` 以外の文字列に `claude` などがあれば落とす | §7 の 6 が揃うとき |
 | 契約テストの漏れ | port の実装の一覧と、契約テストを呼んでいる一覧の突き合わせ | 1 つの port に 2 つ目の実装ができたとき |
-| プラグインが公開の API だけを使う | 依存の検査に `plugins/` を足す | 最初のプラグイン（§7 の 4） |
+| プラグインが CLI だけを使う | 依存の検査に `plugins/` を足す | Rust で書いた最初のプラグイン |
 | 文言が Rust と画面で同じ | 下の注 | 2 つ目の言語か、利用者の上書きを入れるとき |
 | プラグインの文言のキーの接頭辞 | 文言の検査に `plugins/*/messages/` を足す | 同上 |
-| protocol の互換 | 固定した JSON の例が読めなくなったら落とす | `api = 1` にするとき |
+| CLI の互換 | 固定した例が通らなくなったら落とす | 外の人にプラグインを作ってもらうとき |
 
 注（文言が Rust と画面で同じ）: 今は日本語の表だけなので、次の違いは起きない。2 つ目の言語か上書きを入れるときに、先に解決する。
 - 言語の書き方の別名（`iw`・`en-UK` など）の採否が、Rust と `Intl` で違う。
@@ -278,9 +230,9 @@ task-delete-confirm = { $title } を削除しますか？
    - 済み: タブと分割（⌘T で新しいタブ、⌘W で使っているペインを閉じる。並びはタスクごとに保存する）
    - 済み: 設定の画面（プラグイン・プロジェクトごとの設定は見た目だけ）
 3. CLI（済み: プロジェクト・タスク・タブ・設定の一覧と変更、文字を送る、画面を読む）
-4. `plugin`（プラグインの仕組み）と、最初のプラグイン
-5. worktree のプラグイン（`[workspace]`）と Diff のプラグイン（タブのページ）
-6. エージェントのプラグイン（Claude Code、Codex、複数アカウント）。**core を 1 行も直さずに作れたら合格**
+4. プラグインの仕組みと、最初のプラグイン（済み: コマンド、メニュー、設定。Claude Code の起動と再開）
+5. worktree のプラグイン（作業場所の口）と Diff のプラグイン（画面の口）
+6. ほかのエージェントのプラグイン（Codex、複数アカウント）。**core を 1 行も直さずに作れたら合格**
 7. 自動更新（正式な署名で、更新の後もホストがフォルダを読めるかを確かめる。`.app` は一度に入れ替える）
 
 ## 8. 確かめていないこと

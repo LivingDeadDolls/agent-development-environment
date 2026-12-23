@@ -47,6 +47,7 @@ const layout = {
   split: { groups: [split, single(2), pair], active: 100 },
   zoom: { groups: [split, single(2)], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
+  'plugin-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
@@ -57,8 +58,12 @@ const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' },
 const commands = scene === 'split' ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null) };
 const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', zoom: 100, animation: false, dim_unused: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {}, reload: async () => {} };
+const model = { key: 'model', title: 'モデル', detail: 'opus や sonnet など。空欄なら、Claude Code の設定のままです。', choices: [], project: true, value: 'opus', own: null };
+const claude = { id: 'claude', name: 'Claude Code', detail: 'Claude Code をタブで起動・再開します。', enabled: true, problem: null, commands: [], settings: [model, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }] };
+const broken = { id: 'mine', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [] };
+const plugins = { all: [], openers: scene === 'plugin-menu' ? [{ title: 'Claude Code を起動' }, { title: 'Claude Code を続きから再開' }] : [], port: { list: async () => [claude, broken] } };
 const host = { version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, plugins, layouts, terminals, host } } });
 
 // 設定の画面。前の版では押せないので、何も起きない
 if (scene.startsWith('settings')) {
@@ -113,6 +118,12 @@ if (scene === 'tab-menu') {
   document.querySelector('.tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 40, clientY: top + 12 }));
   await wait(50);
   document.querySelector('[role="menu"]:popover-open button[popovertarget]')?.click();
+}
+
+// 「+」の隣の、プラグインのメニュー
+if (scene === 'plugin-menu') {
+  await wait(100);
+  document.querySelector('[aria-label="プラグインで開く"]')?.click();
 }
 
 // 1 つのペインだけを広げる

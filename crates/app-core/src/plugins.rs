@@ -1,0 +1,84 @@
+//! 置いてあるプラグインと、その設定の値。
+
+use std::path::{Path, PathBuf};
+
+use config::{Config, PluginSettings, Value};
+use kernel::{Arg, Message};
+use plugin::{Manifest, Setting};
+
+use crate::{COMMANDS, Core, errors::open_error, phrases};
+
+/// 置いてあるプラグイン。
+pub(crate) struct Installed {
+    pub id: String,
+    pub folder: PathBuf,
+    /// 読めなければ、その理由
+    pub manifest: Result<Manifest, String>,
+}
+
+/// プラグインに使わせない名前（標準のコマンドの 1 つ目の語と、CLI と設定で別の意味のあるもの）。
+fn reserved() -> Vec<&'static str> {
+    let first = COMMANDS.iter().filter_map(|command| command.id.split('.').next());
+    first.chain(["run", "help", "enabled"]).collect()
+}
+
+impl Core {
+    /// 名前の順。聞かれるたびにフォルダを読む（置いたり直したりしたら、すぐ使えるように）。
+    pub(crate) fn installed(&self) -> Vec<Installed> {
+        let reserved = reserved();
+        let read = |(id, found): (String, adapter_plugin_folder::Found)| {
+            let manifest = found.manifest.and_then(|text| plugin::read(&text, &id, &reserved));
+            Installed { id, folder: found.folder, manifest }
+        };
+        adapter_plugin_folder::find(&self.plugin_folders).into_iter().map(read).collect()
+    }
+
+    pub(crate) fn plugin(&self, id: &str) -> Option<Installed> {
+        self.installed().into_iter().find(|plugin| plugin.id == id)
+    }
+
+    /// 利用者がプラグインを置くフォルダを、Finder で開く。まだ無ければ作る。
+    pub fn open_plugins(&self) -> Result<(), Message> {
+        let [_, own] = &self.plugin_folders;
+        std::fs::create_dir_all(own).map_err(|e| {
+            log::error!("cannot make the folder of plugins: {e}");
+            phrases::error_folder_missing(Arg::Text(own.display().to_string()))
+        })?;
+        self.links.open(Path::new("/"), &own.to_string_lossy()).map_err(open_error)
+    }
+}
+
+fn stored<'a>(settings: &'a PluginSettings, plugin: &str, setting: &Setting) -> Option<&'a Value> {
+    // 手で書いた、使えない値は、無いものとみなす
+    settings.get(plugin)?.get(&setting.key).filter(|value| setting.accepts(value))
+}
+
+/// 全体の設定の値。
+pub(crate) fn shared(config: &Config, plugin: &str, setting: &Setting) -> Value {
+    stored(&config.plugins.settings, plugin, setting).unwrap_or(&setting.default).clone()
+}
+
+/// プロジェクト（フォルダのパス）だけの値。決めていなければ None。
+pub(crate) fn own(config: &Config, project: &str, plugin: &str, setting: &Setting) -> Option<Value> {
+    let settings = &config.projects.get(project).filter(|_| setting.project)?.plugins;
+    stored(settings, plugin, setting).cloned()
+}
+
+/// 値を変える。None なら消す（既定か、全体の設定に戻る）。空になった入れ物も消す。
+pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, key: &str, value: Option<Value>) {
+    let change = |settings: &mut PluginSettings| {
+        let items = settings.entry(plugin.into()).or_default();
+        match value {
+            Some(value) => drop(items.insert(key.into(), value)),
+            None => drop(items.remove(key)),
+        }
+        settings.retain(|_, items| !items.is_empty());
+    };
+    match project {
+        None => change(&mut config.plugins.settings),
+        Some(path) => {
+            change(&mut config.projects.entry(path.into()).or_default().plugins);
+            config.projects.retain(|_, project| !project.plugins.is_empty());
+        }
+    }
+}

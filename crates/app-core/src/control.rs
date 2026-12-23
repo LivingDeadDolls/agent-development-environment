@@ -8,7 +8,8 @@ use std::{
     sync::Arc,
 };
 
-use kernel::Message;
+use adapter_pty::INHERITED;
+use kernel::{Message, TaskId};
 use message::Messages;
 use serde_json::Value;
 use terminal::TerminalId;
@@ -17,6 +18,8 @@ use crate::{CLI, Change, Core, commands, message_layers, phrases};
 
 /// 中のターミナルに渡す環境変数。今いるタブの名前。
 pub const TAB: &str = "TASK_TAB";
+/// 今いるタスクの番号。
+pub const TASK: &str = "TASK_ID";
 /// アプリの受け口のフォルダ。
 pub const SOCKET: &str = "TASK_SOCKET";
 /// CLI の場所。スクリプトが、製品名を知らなくても呼べるように。
@@ -35,7 +38,7 @@ impl Control {
     }
 
     /// 中のターミナルに足す環境変数。
-    pub fn env(&self, terminal: TerminalId) -> BTreeMap<String, String> {
+    pub fn terminal_env(&self, terminal: TerminalId) -> BTreeMap<String, String> {
         let text = |path: &Path| path.display().to_string();
         let mut path = text(&self.bin);
         if let Ok(rest) = std::env::var("PATH") {
@@ -43,11 +46,28 @@ impl Control {
         }
         let values = [
             (TAB, commands::name(terminal)),
+            (TASK, terminal.task.0.to_string()),
             (SOCKET, text(&self.socket)),
             (COMMAND, text(&self.bin.join(command_name()))),
             ("PATH", path),
         ];
         values.map(|(name, value)| (name.into(), value)).into()
+    }
+
+    /// プラグインのスクリプトに渡す環境変数の全部。`task` と `tab` は、呼んだ所。
+    pub fn env(&self, task: Option<TaskId>, tab: Option<TerminalId>) -> BTreeMap<String, String> {
+        let inherited = INHERITED.iter().filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)));
+        let mut env: BTreeMap<_, _> = inherited.collect();
+        env.extend(self.terminal_env(tab.unwrap_or(TerminalId { task: TaskId(0), number: 0 })));
+        env.remove(TAB).filter(|_| tab.is_some()).map(|tab| env.insert(TAB.into(), tab));
+        env.remove(TASK);
+        env.extend(task.map(|task| (TASK.into(), task.0.to_string())));
+        // shortcut: Finder から開いたアプリの PATH には、Homebrew が無い。.zshrc などで足した場所は入らないので、
+        // 要るスクリプトは、タブを開いて中で動かす。困ったら、ログインシェルに PATH を聞く
+        if let Some(path) = env.get_mut("PATH") {
+            path.push_str(":/opt/homebrew/bin:/usr/local/bin");
+        }
+        env
     }
 
     /// CLI を置く。中身は、アプリの実行ファイルを引数付きで呼ぶだけ。
@@ -96,8 +116,6 @@ pub fn ask_app(socket: &Path, id: &str, args: Value) -> Option<Result<Value, Mes
 
 #[cfg(test)]
 mod tests {
-    use kernel::TaskId;
-
     use super::*;
 
     #[test]
@@ -110,8 +128,13 @@ mod tests {
         std::fs::write(&program, format!("#!/bin/sh\nprintf '%s|' \"${SOCKET}\" \"$@\"")).unwrap();
         std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
         control.install(&program).unwrap();
-        let env = control.env(TerminalId { task: TaskId(3), number: 7 });
-        assert_eq!(env[TAB], "3.7");
+        let tab = TerminalId { task: TaskId(3), number: 7 };
+        let env = control.terminal_env(tab);
+        assert_eq!((env[TAB].as_str(), env[TASK].as_str()), ("3.7", "3"));
+        let script = control.env(Some(TaskId(3)), None);
+        assert_eq!((script.get(TAB), script[TASK].as_str()), (None, "3"));
+        assert_eq!(control.env(None, None).get(TASK), None);
+        assert_eq!(control.env(Some(TaskId(3)), Some(tab))[TAB], "3.7");
         assert!(env["PATH"].starts_with(&format!("{}:", control.bin.display())));
         let out = std::process::Command::new(&env[COMMAND]).args(["a b", "c"]).env_remove(SOCKET).output().unwrap();
         assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}|{CLI}|a b|c|", control.socket.display()));

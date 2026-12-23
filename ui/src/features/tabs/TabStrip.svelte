@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { getTranslate } from '../../app/context.ts';
+  import { getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import { single } from '../../components/clicks.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
+  import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
@@ -15,8 +17,13 @@
    * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
    * ドラッグで、並べ替える・ほかのタブに重ねるか見えているペインの端へ落としてグループにする・グループの中の表示位置を変える。
    */
-  let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
+  let { task, kinds, tabs }: { task: number; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
+  const plugins = getPlugins();
+  const workspace = getWorkspace();
+  const openers = $derived(
+    plugins.openers.map(({ plugin, command, title }) => ({ label: title, onclick: () => void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e))) })),
+  );
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
@@ -36,7 +43,7 @@
   const measure = () => {
     const now = strip.scrollWidth > strip.clientWidth + 1;
     // 一覧ごと消える前に閉じて、フォーカスを戻す
-    if (!now) row.querySelector<HTMLElement>(':scope > :popover-open')?.hidePopover();
+    if (crowded && !now) row.querySelector<HTMLElement>(':scope > :popover-open')?.hidePopover();
     crowded = now;
   };
   $effect(() => {
@@ -206,6 +213,7 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
+  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />{/if}
   {#if crowded}<TabList {kinds} {tabs} />{/if}
 </div>
 

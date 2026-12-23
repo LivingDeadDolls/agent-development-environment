@@ -1,0 +1,15 @@
+import type { Plugin, SettingValue } from '../domain/plugin.ts';
+
+/** プラグイン。失敗したら Message で reject する。 */
+export interface PluginPort {
+  /** project は、設定の値を聞くプロジェクト */
+  list(project: number | null): Promise<Plugin[]>;
+  enable(plugin: string, on: boolean): Promise<void>;
+  /** project が null なら、全体の設定 */
+  set(plugin: string, key: string, value: SettingValue, project: number | null): Promise<void>;
+  reset(plugin: string, key: string, project: number | null): Promise<void>;
+  /** プラグインのコマンドを、そのタスクで動かす。終わるまで待つ */
+  run(plugin: string, command: string, task: number): Promise<void>;
+  /** プラグインを置くフォルダを Finder で開く */
+  openFolder(): Promise<void>;
+}

@@ -1,8 +1,10 @@
 //! アプリの外（CLI・プラグイン）から頼めることの表。名前と引数だけを決め、することは `Core` に任せる。
+//! プラグインのコマンドも、同じ口から呼ぶ（`<プラグイン>.<コマンド>`）。画面のメニューも、ここを通る。
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
 mod config;
+mod plugins;
 mod tabs;
 
 use kernel::{Arg, Message, TaskId};
@@ -54,6 +56,11 @@ pub const COMMANDS: &[Command] = &[
     act("tab.close", &["tab"]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
+    act("config.reset", &["key"]),
+    list("plugin.list", &["id", "enabled", "name", "problem"]),
+    act("plugin.enable", &["plugin"]),
+    act("plugin.disable", &["plugin"]),
+    list("command.list", &["command", "title"]),
 ];
 
 /// 外からの頼みで変わったもの。画面が読み直す。
@@ -114,6 +121,9 @@ impl Core {
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
+            Some(("plugin", action)) => self.plugin_command(action, ask),
+            Some(("command", action)) => self.command_list(action, ask),
+            Some((plugin, action)) => self.call_plugin(plugin, action, ask),
             _ => ask.unknown(),
         }
     }
@@ -143,7 +153,7 @@ mod tests {
 
     /// 端末ホストを起動できないアプリと、画面に知らせたことの記録。
     fn core(data: &tempfile::TempDir) -> (Core, Arc<Mutex<Vec<Change>>>) {
-        let core = Core::open(data.path(), "/no/such/program".into());
+        let core = Core::open(data.path(), "/no/such/program".into(), data.path().join("bundled"));
         let told = Arc::new(Mutex::new(vec![]));
         let log = told.clone();
         let _ = core.changed.set(Box::new(move |change| log.lock().unwrap().push(change)));
@@ -276,5 +286,83 @@ mod tests {
         assert!(all.as_array().unwrap().contains(&json!({ "key": "terminal.font_size", "value": 32 })));
         std::fs::write(data.path().join("config.toml"), "[terminal").unwrap();
         assert_eq!(set("terminal.font_size", json!(12)).unwrap_err().key, "error-settings");
+    }
+
+    #[test]
+    fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r#"
+            id = "hi"
+            commands = [{ id = "say", title = "Say", run = "say.sh", menu = "tab-new" }]
+            [[settings]]
+            key = "word"
+            title = "Word"
+            default = "hello"
+            project = true
+            [[settings]]
+            key = "loud"
+            title = "Loud"
+            default = false
+        "#;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
+        std::fs::write(folder.join("say.sh"), script).unwrap();
+        std::fs::set_permissions(folder.join("say.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let say = |more: Value| {
+            let mut args = json!({ "args": ["you"] });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            core.run("hi.say", args)
+        };
+        assert_eq!(say(json!({})).unwrap_err().key, "error-plugin-off");
+        assert_eq!(run("command.list", Value::Null), Ok(json!([])));
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
+        assert_eq!(say(json!({})), Ok(json!("hello you false")));
+        assert_eq!(key("hi.fly", Value::Null), "error-command-unknown");
+        let failed = run("hi.say", Value::Null).unwrap_err();
+        assert_eq!((failed.key.as_str(), &failed.args["detail"]), ("error-plugin-failed", &Arg::Text("why".into())));
+
+        // 設定。プロジェクトだけの値が、全体の値より先
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = run("task.add", json!({ "title": "a", "project": project })).unwrap();
+        let word = |value: &str| json!({ "key": "plugins.hi.word", "value": value });
+        assert_eq!(run("config.set", word("hey")), Ok(json!("hey")));
+        run("config.set", json!({ "key": "plugins.hi.word", "value": "yo", "project": project })).unwrap();
+        run("config.set", json!({ "key": "plugins.hi.loud", "value": "true" })).unwrap();
+        assert_eq!(say(json!({})), Ok(json!("hey you true")));
+        assert_eq!(say(json!({ "task": task })), Ok(format!("yo you true {task}").into()));
+        assert_eq!(say(json!({ "tab": format!("{task}.1") })), Ok(format!("yo you true {task} {task}.1").into()));
+        let listed = run("plugin.list", json!({ "project": project })).unwrap();
+        assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
+        assert_eq!(
+            run("config.list", json!({ "project": project })),
+            Ok(json!([{ "key": "plugins.hi.word", "value": "yo" }]))
+        );
+        run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
+        run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
+        assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));
+        assert_eq!(
+            key("config.set", json!({ "key": "plugins.hi.loud", "value": "true", "project": project })),
+            "error-config-shared"
+        );
+        assert_eq!(key("config.set", json!({ "key": "plugins.hi.loud", "value": "loud" })), "error-config-value");
+        assert_eq!(key("config.set", json!({ "key": "plugins.hi.typo", "value": "x" })), "error-config-unknown");
+        assert_eq!(key("config.set", json!({ "key": "plugins.enabled", "value": "[]" })), "error-config-unknown");
+
+        // 書き間違えたら、理由が分かり、動かない
+        std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();
+        let broken = say(json!({})).unwrap_err();
+        assert_eq!((broken.key.as_str(), &broken.args["plugin"]), ("error-plugin-broken", &Arg::Text("hi".into())));
+        assert_eq!(key("plugin.enable", json!({ "plugin": "hi" })), "error-plugin-broken");
+        assert!(run("plugin.list", Value::Null).unwrap()[0]["problem"].as_str().unwrap().contains("folder"));
+        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["enabled"], false);
+        assert_eq!(key("plugin.enable", json!({ "plugin": "typo" })), "error-plugin-unknown");
+        assert!(told.lock().unwrap().contains(&Change::Config));
     }
 }

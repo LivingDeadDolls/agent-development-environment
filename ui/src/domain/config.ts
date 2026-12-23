@@ -5,6 +5,9 @@ export interface Config {
   general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
+  /** プラグインの設定。変えるのは PluginPort で、ここでは、そのまま保存に回すだけ */
+  plugins: object;
+  projects: object;
 }
 
 export interface GeneralConfig {

@@ -9,7 +9,7 @@ use kernel::Message;
 fn main() -> Result<(), Message> {
     let mut args = std::env::args().skip(1);
     let data = args.next().expect("usage: seed <data folder> <project folder>...");
-    let core = Core::open(Path::new(&data), "".into());
+    let core = Core::open(Path::new(&data), "".into(), "".into());
     if core.board()?.projects.is_empty() {
         for folder in args {
             let project = core.add_project(&folder)?;

@@ -17,7 +17,10 @@ settings-group-project = プロジェクト
 settings-scope = 設定の対象
 settings-scope-all = すべてのプロジェクト
 settings-per-project = プロジェクトごとに変更可
-settings-inherit = 全体の設定と同じ
+settings-inherit-value = 全体と同じ（{ $value }）
+settings-none = 指定なし
+settings-on = オン
+settings-off = オフ
 settings-soon = 準備中
 settings-soon-note = この画面はまだ使えません。機能ができると、変更できるようになります。
 settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
@@ -27,7 +30,7 @@ settings-section-confirm = 確認
 settings-section-file = 設定ファイル
 settings-section-cli = コマンドライン
 settings-section-update = アップデート
-settings-section-plugins = 付属のプラグイン
+settings-section-plugins = 入っているプラグイン
 settings-section-start = 起動
 settings-section-text = 文字と表示
 settings-section-keys = キー入力
@@ -58,22 +61,11 @@ settings-project-name-default = フォルダの名前
 settings-project-icon = アイコン
 settings-project-icon-detail = サイドバーに出す画像のパスです。
 settings-project-icon-default = フォルダの中から探す
-settings-plugin-claude = Claude Code
-settings-plugin-claude-detail = Claude Code をタブで起動・再開します。
-settings-plugin-accounts = アカウント
-settings-plugin-accounts-detail = Claude Code や Codex のアカウントを、プロジェクトごとに使い分けます。
-settings-plugin-worktree = 作業フォルダ（worktree）
-settings-plugin-worktree-detail = タスクごとに専用のフォルダを作り、タスクを削除すると片付けます。
-settings-plugin-diff = 差分
-settings-plugin-diff-detail = 変更した内容をタブで見られます。
-settings-plugin-codex = Codex
-settings-plugin-codex-detail = Codex をタブで起動・再開します。
 settings-plugin-add = プラグインを追加
-settings-plugin-add-detail = プラグインのフォルダに置くと、ここに出ます。
+settings-plugin-add-detail = 自分で作ったものや、もらったものをフォルダに置くと、ここに出ます。オンにすると、書かれたスクリプトが動きます。
 settings-plugin-folder = フォルダを開く
-settings-account = 使うアカウント
-settings-account-detail = アカウントのプラグインをオンにすると選べます。
-settings-account-usual = いつものログイン
+settings-plugin-problem = plugin.toml に間違いがあります: { $problem }
+settings-plugins-none = このプロジェクトだけに変えられる項目を持つ、オンのプラグインはありません。
 settings-theme = テーマ
 settings-theme-system = システムに合わせる
 settings-theme-light = ライト
@@ -148,6 +140,7 @@ dialog-cancel = キャンセル
 dialog-close = 閉じる
 
 tab-new = 新しいターミナル
+tab-new-other = プラグインで開く
 tab-terminal = { $number ->
     [1] Terminal
    *[other] Terminal { $number }
@@ -229,16 +222,33 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
-    config list                         設定の一覧
-    config set <項目> <値>              設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
+    config list [--project 番号]        設定の一覧
+    config set <項目> <値> [--project 番号]
+                                        設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
+    config reset <項目> [--project 番号]
+                                        設定を元に戻す
+
+    plugin list                         プラグインの一覧（名前、オンか、画面の名前）
+    plugin enable <名前>                プラグインをオンにする
+    plugin disable <名前>               プラグインをオフにする
+    <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
+
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
     省略すると、[タブ] と tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     --json を付けると、結果を JSON で出します。
 
+cli-plugins = プラグインのコマンド:
+
+error-plugin-unknown = プラグインが見つかりません: { $plugin }
+error-plugin-off = プラグイン「{ $plugin }」はオフです。設定の「プラグイン」でオンにすると使えます
+error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }
+error-plugin-failed = { $command } でエラーが発生しました: { $detail }
+error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }

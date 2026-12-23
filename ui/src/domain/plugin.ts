@@ -1,0 +1,34 @@
+/** 置いてあるプラグイン。形は、CLI の plugin.list と同じ（crates/app-core/src/commands/plugins.rs）。 */
+export interface Plugin {
+  id: string;
+  name: string;
+  detail: string;
+  enabled: boolean;
+  /** 宣言を読めない理由（プラグインを書く人向けの説明） */
+  problem: string | null;
+  commands: PluginCommand[];
+  settings: PluginSetting[];
+}
+
+export interface PluginCommand {
+  id: string;
+  title: string;
+  /** 画面で並べる所 */
+  menu: 'tab-new' | null;
+}
+
+export type SettingValue = string | number | boolean;
+
+export interface PluginSetting {
+  key: string;
+  title: string;
+  detail: string;
+  /** 空でなければ、この中から選ぶ */
+  choices: string[];
+  /** プロジェクトごとに変えられる */
+  project: boolean;
+  /** 全体の設定の値 */
+  value: SettingValue;
+  /** 聞いたプロジェクトだけの値。決めていなければ null */
+  own: SettingValue | null;
+}

@@ -1,0 +1,83 @@
+//! プラグインのフォルダを見つけ、中のスクリプトを動かす。
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+/// 宣言のファイル。
+const MANIFEST: &str = "plugin.toml";
+
+/// 見つけたプラグイン。
+#[derive(Debug)]
+pub struct Found {
+    pub folder: PathBuf,
+    /// 宣言の中身。読めなければ、開発者向けの説明
+    pub manifest: Result<String, String>,
+}
+
+/// `places` の中のプラグイン（フォルダの名前 → 中身）。同じ名前なら、後の場所のものを使う。
+pub fn find(places: &[PathBuf]) -> BTreeMap<String, Found> {
+    let mut all = BTreeMap::new();
+    for place in places {
+        // まだ無い場所は、空とみなす
+        for entry in std::fs::read_dir(place).into_iter().flatten().flatten() {
+            let folder = entry.path();
+            if folder.join(MANIFEST).exists() {
+                let manifest = std::fs::read_to_string(folder.join(MANIFEST)).map_err(|e| e.to_string());
+                all.insert(entry.file_name().to_string_lossy().into_owned(), Found { folder, manifest });
+            }
+        }
+    }
+    all
+}
+
+/// スクリプトを動かして、終わるまで待つ。返すのは標準出力。失敗したら、標準エラー出力か、動かせなかった理由。
+pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
+    let mut command = Command::new(program);
+    command.args(args).current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
+    let output = command.output().map_err(|e| format!("{}: {e}", program.display()))?;
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_owned();
+    if output.status.success() {
+        return Ok(text(&output.stdout));
+    }
+    let said = text(&output.stderr);
+    Err(if said.is_empty() { output.status.to_string() } else { said })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn the_users_own_folder_wins_over_the_bundled_one() {
+        let root = tempfile::tempdir().unwrap();
+        let places = ["bundled", "own", "missing"].map(|name| root.path().join(name));
+        for (place, id, text) in [(0, "a", "1"), (0, "b", "2"), (1, "b", "3")] {
+            let folder = places[place].join(id);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(MANIFEST), text).unwrap();
+        }
+        std::fs::create_dir_all(places[1].join("not-a-plugin")).unwrap();
+        let found: Vec<_> = find(&places).into_iter().map(|(id, found)| (id, found.manifest.unwrap())).collect();
+        assert_eq!(found, [("a".into(), "1".into()), ("b".into(), "3".into())]);
+    }
+
+    #[test]
+    fn a_script_gets_its_arguments_and_only_the_given_variables() {
+        let root = tempfile::tempdir().unwrap();
+        let script = root.path().join("s.sh");
+        let body = "#!/bin/sh\n[ \"$1\" = bad ] && { echo no >&2; exit 3; }\n[ \"$1\" = quiet ] && exit 3\necho \"$1|$X|$CARGO_MANIFEST_DIR|$(pwd -P)\"\n";
+        std::fs::write(&script, body).unwrap();
+        let env = [("X".to_owned(), "y".to_owned()), ("PATH".into(), "/usr/bin:/bin".into())].into();
+        let go = |arg: &str| run(&script, &[arg.into()], root.path(), &env);
+        assert!(go("a").unwrap_err().contains("s.sh"), "実行する印が無い");
+        std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+        assert_eq!(go("a b"), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
+        assert_eq!(go("bad"), Err("no".into()));
+        assert!(go("quiet").unwrap_err().contains('3'));
+    }
+}

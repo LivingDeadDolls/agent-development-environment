@@ -8,10 +8,11 @@
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
+  import PluginsPage from './PluginsPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'plugins' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -21,8 +22,7 @@
   const { general, appearance, terminal } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
-  const soon = t('settings-soon');
-  const plugins = { id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more'), mark: soon } as const;
+  const plugins = { id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more') } as const;
   const everywhere = [
     { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
     { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
@@ -30,7 +30,7 @@
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
   ] as const;
-  const inProject = [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: soon }, plugins] as const;
+  const inProject = [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: t('settings-soon') }, plugins] as const;
   const pages = $derived(chosen ? [...inProject] : [...everywhere]);
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
   function choose(id: number | null) {
@@ -154,8 +154,12 @@
     </Section>
   {:else}
     {#if chosen}<p class="note">{t('settings-project-note', { project: chosen.name })}</p>{/if}
-    <p class="note">{page === 'shortcuts' ? t('settings-shortcuts-note') : t('settings-soon-note')}</p>
-    <PlannedPageView sections={planned(t, page, !!chosen)} />
+    {#if page === 'plugins'}
+      <PluginsPage project={chosen?.id ?? null} />
+    {:else}
+      <p class="note">{page === 'shortcuts' ? t('settings-shortcuts-note') : t('settings-soon-note')}</p>
+      <PlannedPageView rows={planned(t, page)} />
+    {/if}
   {/if}
 </PagesDialog>
 

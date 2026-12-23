@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import type { Translate } from '../../domain/translate.ts';
-import { planned, SHORTCUTS } from './planned.ts';
+import { SHORTCUTS } from './planned.ts';
 
 test('ショートカットの一覧は、メニューのキーと同じ', () => {
   const menu = readFileSync(new URL('../../../../apps/desktop/src/menu.rs', import.meta.url), 'utf8');
@@ -13,11 +12,4 @@ test('ショートカットの一覧は、メニューのキーと同じ', () =>
   });
   assert.ok(found.length > 0);
   assert.deepEqual(found, SHORTCUTS);
-});
-
-test('プロジェクトの設定には、そこで変えられる項目だけが並び、初めは全体と同じ値になる', () => {
-  const t = ((key: string) => key) as Translate;
-  assert.deepEqual(planned(t, 'shortcuts', true), []);
-  const sections = planned(t, 'plugins', true).map(({ rows }) => rows.map(({ label, choice }) => [label, choice]));
-  assert.deepEqual(sections, [[['settings-account', 'settings-inherit']]]);
 });

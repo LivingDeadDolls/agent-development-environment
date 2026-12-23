@@ -35,7 +35,12 @@
     ],
     "icon": [
       "icons/icon.png"
-    ]
+    ],
+    "macOS": {
+      "files": {
+        "Resources/plugins": "../../plugins"
+      }
+    }
   },
   "productName": "Karimei",
   "identifier": "local.karimei.desktop"

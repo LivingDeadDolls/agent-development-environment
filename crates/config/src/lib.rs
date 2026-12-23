@@ -2,12 +2,13 @@
 
 mod model;
 
-pub use model::{Appearance, Config, Cursor, General, Terminal, Theme};
+pub use model::{Appearance, Config, Cursor, General, PluginSettings, Plugins, Project, Terminal, Theme};
+pub use toml::Value;
 
 use std::sync::Mutex;
 
 use kernel::StoreError;
-use toml_edit::{DocumentMut, Item, TomlError, table};
+use toml_edit::{DocumentMut, Item, Table, TableLike, TomlError};
 
 /// 設定ファイル。
 pub trait ConfigFile: Send + Sync {
@@ -57,22 +58,40 @@ fn rewrite(text: &str, config: &Config) -> Result<String, Box<dyn std::error::Er
     let mut document: DocumentMut = text.parse().map_err(|e: TomlError| e.to_string())?;
     let [before, after, default] =
         [&parse(text)?, config, &Config::default()].map(toml_edit::ser::to_document).map(Result::unwrap_or_default);
-    for (section, items) in after.iter() {
-        for (key, item) in items.as_table_like().into_iter().flat_map(|items| items.iter()) {
-            let same = |other: &DocumentMut| other[section][key].to_string() == item.to_string();
-            if same(&before) {
-                continue;
+    merge(document.as_table_mut(), Some(before.as_table()), after.as_table(), Some(default.as_table()));
+    Ok(document.to_string())
+}
+
+fn merge(
+    written: &mut dyn TableLike,
+    before: Option<&dyn TableLike>,
+    after: &dyn TableLike,
+    default: Option<&dyn TableLike>,
+) {
+    let text = |item: Option<&Item>| item.map(Item::to_string);
+    let gone = before.into_iter().flat_map(|t| t.iter()).filter(|(key, _)| after.get(key).is_none());
+    let keys: Vec<_> = after.iter().chain(gone).map(|(key, _)| key.to_owned()).collect();
+    for key in &keys {
+        let (old, new) = (before.and_then(|t| t.get(key)), after.get(key));
+        let usual = default.and_then(|t| t.get(key));
+        if text(old) == text(new) {
+            continue;
+        }
+        if let Some(inner) = new.and_then(Item::as_table_like) {
+            let mut table = Table::new();
+            // 中に表しか無い表の見出しは、書かない
+            table.set_implicit(true);
+            let written = written.entry(key).or_insert(Item::Table(table));
+            if let Some(written) = written.as_table_like_mut() {
+                let [old, usual] = [old, usual].map(|item| item.and_then(Item::as_table_like));
+                merge(written, old, inner, usual);
             }
-            let written = document.entry(section).or_insert_with(table);
-            let Some(written) = written.as_table_like_mut() else { continue };
-            if same(&default) {
-                written.remove(key);
-            } else {
-                written.insert(key, Item::clone(item));
-            }
+        } else if let Some(new) = new.filter(|_| text(new) != text(usual)) {
+            written.insert(key, new.clone());
+        } else {
+            written.remove(key);
         }
     }
-    Ok(document.to_string())
 }
 
 #[cfg(test)]
@@ -136,6 +155,26 @@ mod tests {
         settings.save(config).unwrap();
         let written = "[terminal]\nline_height = 1.2\ncursor = \"bar\"\n\n[appearance]\ntheme = \"dark\"\n";
         assert_eq!(file.read().unwrap(), written);
+    }
+
+    #[test]
+    fn settings_of_plugins_are_kept_apart_and_only_the_changed_one_is_rewritten() {
+        let text = "[plugins]\nenabled = [\"x\"]\n\n[plugins.x]\n# why\na = 1 # as is\nb = \"c\"\n";
+        let (settings, file) = settings(text);
+        let mut config = settings.get().unwrap();
+        assert_eq!((config.plugins.enabled.as_slice(), config.plugins.settings.len()), (&["x".to_owned()][..], 1));
+        config.plugins.settings.get_mut("x").unwrap().insert("b".into(), true.into());
+        let own = Project { plugins: [("x".into(), [("a".into(), 2.into())].into())].into() };
+        config.projects.insert("/w/web".into(), own);
+        settings.save(config.clone()).unwrap();
+        let added = "\n[projects.\"/w/web\".plugins.x]\na = 2\n";
+        assert_eq!(file.read().unwrap(), text.replace("\"c\"", "true") + added);
+        assert_eq!(settings.get().unwrap(), config);
+        config.projects.clear();
+        config.plugins.settings.clear();
+        config.plugins.enabled.clear();
+        settings.save(config.clone()).unwrap();
+        assert_eq!(settings.get().unwrap(), Config::default());
     }
 
     #[test]

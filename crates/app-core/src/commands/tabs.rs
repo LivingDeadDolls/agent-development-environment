@@ -1,5 +1,7 @@
 //! タブと、中のターミナル。
 
+use std::time::{Duration, Instant};
+
 use kernel::{Arg, Message, TaskId};
 use layout::{Layout, Side};
 use serde::Deserialize;
@@ -115,7 +117,14 @@ impl Core {
             "send" => {
                 let Send { tab, text, enter } = ask.read()?;
                 let terminal = self.tab(&tab)?;
-                let joined = self.join_terminal(terminal)?;
+                let mut joined = self.join_terminal(terminal)?;
+                // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
+                let start = Instant::now();
+                while joined.output.is_empty() && !joined.ended && start.elapsed() < Duration::from_secs(3) {
+                    self.terminals.detach(joined.listener, 0);
+                    std::thread::sleep(Duration::from_millis(50));
+                    joined = self.join_terminal(terminal)?;
+                }
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
@@ -181,7 +190,7 @@ impl Core {
     }
 
     /// 名前の指すタブ。もう無ければ失敗。
-    fn tab(&self, name: &str) -> Result<TerminalId, Message> {
+    pub(super) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
         let (task, number) = name.split_once('.').ok_or_else(unknown)?;
         let (task, number) = task.parse().ok().zip(number.parse().ok()).ok_or_else(unknown)?;

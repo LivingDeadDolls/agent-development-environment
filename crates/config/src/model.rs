@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+use toml::Value;
 
 /// 設定の全部。書いていない項目は、既定の値になる。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -7,6 +10,27 @@ pub struct Config {
     pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
+    pub plugins: Plugins,
+    /// プロジェクトごとの設定（フォルダの絶対パス → 値）
+    pub projects: BTreeMap<String, Project>,
+}
+
+/// プラグインの設定の値（プラグイン → 項目 → 値）。使える値かは、宣言を知っている側が確かめる。
+pub type PluginSettings = BTreeMap<String, BTreeMap<String, Value>>;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Plugins {
+    /// オンにしたもの
+    pub enabled: Vec<String>,
+    #[serde(flatten)]
+    pub settings: PluginSettings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Project {
+    pub plugins: PluginSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,0 +1,48 @@
+# プラグインの作り方
+
+フォルダを 1 つ作り、`plugin.toml` とスクリプトを入れるだけ。設定の「プラグイン」にある「フォルダを開く」で開くフォルダに置き、オンにすると使える。
+付属のもの（このフォルダの中）を、同じ名前で写して直すと、そちらが使われる。
+
+```toml
+# plugins/hello/plugin.toml
+id = "hello"                      # フォルダと同じ名前。英小文字・数字・ハイフン
+name = "あいさつ"                 # 画面に出す名前（省略できる）
+detail = "新しいタブであいさつします。"
+
+[[commands]]                      # CLI の `hello say` と、画面のメニューから呼べる
+id = "say"
+title = "あいさつする"
+run = "./say.sh"                  # 実行できるファイル（chmod +x）。どの言語でもよい
+menu = "tab-new"                  # 「+」の隣のメニューに出す（省略できる）
+
+[[settings]]                      # 設定の画面と `config set plugins.hello.word …` に出る
+key = "word"
+title = "言葉"
+default = "こんにちは"            # 文字・整数・true / false。値の種類は、ここで決まる
+# choices = ["こんにちは", "やあ"]  # この中から選ぶ
+project = true                    # プロジェクトごとに変えられる
+```
+
+```sh
+#!/bin/sh
+# plugins/hello/say.sh
+tab=$("$TASK_CLI" tab open)
+"$TASK_CLI" tab send "$tab" "echo $PLUGIN_WORD" --enter
+"$TASK_CLI" tab focus "$tab"
+```
+
+## スクリプトに渡るもの
+
+| | |
+|---|---|
+| 引数 | `hello say a b` の `a b` が、そのまま渡る |
+| `TASK_CLI` | アプリを操作するコマンド。できることは `"$TASK_CLI" help` |
+| `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスクになる |
+| `PLUGIN_<項目>` | 設定の値（項目の名前は大文字）。プロジェクトごとの値があれば、そちら |
+| 今いるフォルダ | CLI なら呼んだフォルダ、画面ならタスクのフォルダ |
+
+標準出力が結果になり、終了コードが 0 でなければ失敗。標準エラー出力が、失敗の理由として出る。
+
+- 利用者のターミナルに打つ文字は、シェルに読まれる。外から来た文字を混ぜるなら、引用符で囲む（`claude/open.sh` の `quote`）。
+- `.zshrc` などで足した PATH は、スクリプトには無い。そこにあるコマンドは、タブを開いて中で動かす。
+- ほかのプラグインも `"$TASK_CLI" <プラグイン> <操作>` で呼べる。

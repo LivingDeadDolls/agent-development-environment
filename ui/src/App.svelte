@@ -18,7 +18,7 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, workspace, settings } = app;
+  const { format, workspace, settings, plugins } = app;
   const t = format as Translate;
   /** タブの種類と、その中身 */
   const kinds: Record<string, TabKind> = {
@@ -40,9 +40,14 @@
       if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
     }),
   );
+  /** 設定ファイルとプラグインのフォルダを読み直す */
+  function reload() {
+    void settings.reload();
+    void plugins.load();
+  }
   onMount(() =>
     app.host.onChange((change) => {
-      if (change.kind === 'config') void settings.reload();
+      if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
@@ -58,8 +63,8 @@
 </script>
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
-<!-- 戻ってきたときは、設定ファイルが直接書き換えられていることがある -->
-<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={() => void settings.reload()} />
+<!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
+<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
 
 <div class="app">
   {#if !inUse}

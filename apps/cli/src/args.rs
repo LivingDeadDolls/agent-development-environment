@@ -14,6 +14,14 @@ const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
 const THIS_TASK: &[&str] = &["tab.open", "tab.equalize"];
 
+/// 呼んだ所。`tab` は今いるタブの名前（`<タスク>.<ペイン>`）、`task` は今いるタスクの番号。
+#[derive(Clone, Copy)]
+pub struct Here<'a> {
+    pub folder: &'a Path,
+    pub tab: Option<&'a str>,
+    pub task: Option<&'a str>,
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Request {
     pub id: String,
@@ -22,8 +30,10 @@ pub struct Request {
     pub json: bool,
 }
 
-/// `here` は今いるフォルダ、`tab` は今いるタブの名前（`<タスク>.<ペイン>`）。書き方が違えば None。
-pub fn parse(words: &[String], here: &Path, tab: Option<&str>) -> Option<Request> {
+/// 書き方が違えば None。
+pub fn parse(words: &[String], here: Here) -> Option<Request> {
+    let Here { folder: here, tab, task } = here;
+    let task = task.and_then(|task| task.parse::<i64>().ok());
     let [first, second, rest @ ..] = words else { return None };
     if first == "run" {
         let args = match rest {
@@ -34,6 +44,13 @@ pub fn parse(words: &[String], here: &Path, tab: Option<&str>) -> Option<Request
         return Some(Request { id: second.clone(), args, json: true });
     }
     let id = format!("{first}.{second}");
+    if !COMMANDS.iter().any(|c| c.id.split('.').next() == Some(first)) {
+        // プラグインのコマンド。引数は、そのままスクリプトに渡る
+        let mut args = Map::from_iter([("args".into(), json!(rest)), ("folder".into(), json!(here))]);
+        args.extend(tab.map(|tab| ("tab".into(), json!(tab))));
+        args.extend(task.map(|task| ("task".into(), json!(task))));
+        return Some(Request { id, args, json: false });
+    }
     let words = COMMANDS.iter().find(|c| c.id == id)?.words;
     let (mut args, mut json) = (Map::new(), false);
     let (mut names, mut rest) = (words.iter(), rest.iter());
@@ -65,7 +82,7 @@ pub fn parse(words: &[String], here: &Path, tab: Option<&str>) -> Option<Request
         args.insert("tab".into(), json!(tab?));
     }
     if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") {
-        args.insert("task".into(), json!(tab?.split_once('.')?.0.parse::<i64>().ok()?));
+        args.insert("task".into(), json!(task?));
     }
     words.iter().all(|name| args.contains_key(*name)).then_some(Request { id, args, json })
 }
@@ -76,7 +93,8 @@ mod tests {
 
     fn parse(line: &str) -> Option<(String, Value)> {
         let words: Vec<_> = line.split(' ').map(|w| w.replace('_', " ")).collect();
-        super::parse(&words, Path::new("/w/web"), Some("3.7")).map(|r| (r.id, Value::Object(r.args)))
+        super::parse(&words, Here { folder: Path::new("/w/web"), tab: Some("3.7"), task: Some("3") })
+            .map(|r| (r.id, Value::Object(r.args)))
     }
 
     #[test]
@@ -97,6 +115,9 @@ mod tests {
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
+        let called = json!({ "args": ["--json", "a b"], "folder": "/w/web", "tab": "3.7", "task": 3 });
+        ok("claude start --json a_b", "claude.start", called);
+        ok("config reset terminal.font --project 2", "config.reset", json!({ "key": "terminal.font", "project": 2 }));
         ok("run a.b {\"x\":1}", "a.b", json!({ "x": 1 }));
         for wrong in [
             "task add",
@@ -112,6 +133,9 @@ mod tests {
         ] {
             assert_eq!(parse(wrong), None, "{wrong}");
         }
-        assert_eq!(super::parse(&["tab".into(), "read".into()], Path::new("/"), None), None, "アプリの外のターミナル");
+        let outside = Here { folder: Path::new("/w"), tab: None, task: None };
+        assert_eq!(super::parse(&["tab".into(), "read".into()], outside), None, "アプリの外のターミナル");
+        let plugin = super::parse(&["x".into(), "go".into()], outside).unwrap();
+        assert_eq!(Value::Object(plugin.args), json!({ "args": [], "folder": "/w" }));
     }
 }

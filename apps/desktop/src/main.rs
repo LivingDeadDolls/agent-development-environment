@@ -44,7 +44,13 @@ fn main() {
             // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
             let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
             app_core::init_log(&data);
-            app.manage(Core::open(&data, std::env::current_exe()?));
+            // 開発用の起動では、リポジトリのものを使う
+            let bundled = if cfg!(debug_assertions) {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
+            } else {
+                app.path().resource_dir()?.join("plugins")
+            };
+            app.manage(Core::open(&data, std::env::current_exe()?, bundled));
             let (outside, screen) = (app.handle().clone(), app.handle().clone());
             app.state::<Core>().serve(
                 move |id, args| outside.state::<Core>().run(id, args),
@@ -75,6 +81,8 @@ fn main() {
             commands::load_config,
             commands::save_config,
             commands::open_config,
+            commands::open_plugins,
+            commands::run_command,
             commands::copy_text,
             commands::paste_clipboard,
             commands::board,

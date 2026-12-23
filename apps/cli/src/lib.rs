@@ -5,6 +5,7 @@ mod args;
 use std::{io::Write, path::Path};
 
 use app_core::{COMMANDS, ask_app, phrases};
+use args::Here;
 use kernel::{Arg, Message};
 use message::Messages;
 use serde_json::Value;
@@ -17,19 +18,27 @@ const NOT_RUNNING: i32 = 3;
 pub fn run(words: &[String]) -> i32 {
     let messages = Messages::new(&app_core::message_layers());
     let say = |message: Message| messages.format(&message);
-    let tab = std::env::var(app_core::TAB).ok();
-    let here = std::env::current_dir().unwrap_or_default();
-    let Some(request) = args::parse(words, &here, tab.as_deref()) else {
+    let [tab, task] = [app_core::TAB, app_core::TASK].map(|name| std::env::var(name).ok());
+    let folder = std::env::current_dir().unwrap_or_default();
+    let here = Here { folder: &folder, tab: tab.as_deref(), task: task.as_deref() };
+    let socket = std::env::var_os(app_core::SOCKET).unwrap_or_default();
+    let socket = Path::new(&socket);
+    let Some(request) = args::parse(words, here) else {
         let usage = say(phrases::cli_usage(Arg::Text(app_core::command_name())));
         if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
             print(&usage);
+            // 動いていなければ、プラグインのものは分からない
+            let plugins = ask_app(socket, "command.list", Value::Null).and_then(Result::ok);
+            if let Some(plugins) = plugins.filter(|plugins| plugins != &Value::Array(vec![])) {
+                print(&format!("\n{}", say(phrases::cli_plugins())));
+                show("command.list", &plugins, false);
+            }
             return 0;
         }
         eprintln!("{usage}");
         return MISUSED;
     };
-    let socket = std::env::var_os(app_core::SOCKET).unwrap_or_default();
-    match ask_app(Path::new(&socket), &request.id, Value::Object(request.args)) {
+    match ask_app(socket, &request.id, Value::Object(request.args)) {
         Some(Ok(value)) => {
             show(&request.id, &value, request.json);
             0

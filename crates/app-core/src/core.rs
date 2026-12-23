@@ -62,12 +62,14 @@ pub struct Core {
     /// 一覧を開けなくても、端末ホストは使うので、持ち続ける
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
-    links: Links,
+    pub(crate) links: Links,
     settings: Settings,
     settings_path: PathBuf,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
+    /// プラグインの置き場所（付属のものと、利用者のもの）
+    pub(crate) plugin_folders: [PathBuf; 2],
     /// 外からの頼みで変わったものを、画面に知らせるもの
     pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
@@ -84,7 +86,8 @@ pub(crate) struct Joined {
 
 impl Core {
     /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
-    pub fn open(data: &Path, program: PathBuf) -> Self {
+    /// `bundled` は、付属のプラグインのフォルダ。
+    pub fn open(data: &Path, program: PathBuf, bundled: PathBuf) -> Self {
         let database = data.join("state.db");
         let turn = take_turn(&database);
         let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| Database::open(&database));
@@ -102,6 +105,7 @@ impl Core {
             settings_path,
             program,
             control: Control::new(data),
+            plugin_folders: [bundled, data.join("plugins")],
             changed: OnceLock::new(),
         }
     }
@@ -316,7 +320,7 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        Ok(Start { folder, shell, env: self.control.env(terminal) })
+        Ok(Start { folder, shell, env: self.control.terminal_env(terminal) })
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
@@ -416,11 +420,11 @@ mod tests {
     fn terminals_can_be_managed_even_when_the_store_cannot_be_opened() {
         let data = tempfile::tempdir().unwrap();
         std::fs::create_dir(data.path().join("state.db")).unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into());
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         assert!(core.board().is_err());
         assert!(core.turn.is_ok() && core.find_terminals().unwrap().is_none());
         // 一覧を開けないアプリが残っている間に、別のアプリが端末ホストを使い始めない
-        assert_eq!(Core::open(data.path(), "/no/such/program".into()).turn.err(), Some(StoreError::InUse));
+        assert_eq!(Core::open(data.path(), "/no/such/program".into(), "".into()).turn.err(), Some(StoreError::InUse));
     }
 
     #[test]
@@ -428,15 +432,15 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         // 番を取るファイルを作れない
         std::fs::create_dir(data.path().join("state.lock")).unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into());
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         assert_eq!(core.find_terminals().err().unwrap().key, "error-store-failed");
     }
 
     #[test]
     fn a_second_app_leaves_the_terminals_of_the_first_alone() {
         let data = tempfile::tempdir().unwrap();
-        let first = Core::open(data.path(), "/no/such/program".into());
-        let second = Core::open(data.path(), "/no/such/program".into());
+        let first = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let second = Core::open(data.path(), "/no/such/program".into(), "".into());
         assert!(first.turn.is_ok() && second.turn.is_err());
         // ホストのふり。つながれたら分かる
         std::fs::create_dir(data.path().join("terminals")).unwrap();
