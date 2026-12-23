@@ -45,6 +45,7 @@ const layout = {
     root: { split: { id: 9, direction: 'right', ratio: 0.6, children: [pane(1, tab(2, 1), tab(3, 2)), { split: { id: 8, direction: 'down', ratio: 0.5, children: [pane(4, tab(5, 3)), pane(6, tab(7, 4))] } }] } },
     focused: 1,
   },
+  'tab-menu': { root: pane(1, tab(2, 1), tab(3, 2)), focused: 1 },
   'no-tabs': { root: null, focused: null },
   'close-tab': { root: pane(1, tab(2, 1)), focused: 1 },
 }[scene];
@@ -81,6 +82,13 @@ if (scene === 'menu' || scene === 'remove') {
   row.querySelector('.task').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 100, clientY: top + 20 }));
   await wait(50);
   if (scene === 'remove') row.querySelector('[role="menu"] button:last-child').click();
+}
+
+// タブのメニュー
+if (scene === 'tab-menu') {
+  await wait(100);
+  const { left, top } = document.querySelector('.tab').getBoundingClientRect();
+  document.querySelector('.tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 40, clientY: top + 12 }));
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない

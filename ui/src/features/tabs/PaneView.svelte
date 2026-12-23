@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import ContextMenu from '../../components/ContextMenu.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
@@ -37,12 +38,18 @@
   onfocusin={() => !focused && tabs.select(pane.active)}
 >
   <div class="title-row" {...grip}>
-    <TabStrip {pane} {kinds} {tabs} />
+    <ContextMenu
+      label={t('tab-menu')}
+      items={[
+        { label: t('pane-split-right'), icon: 'split-right', onclick: () => tabs.split(pane.id, 'right') },
+        { label: t('pane-split-down'), icon: 'split-down', onclick: () => tabs.split(pane.id, 'down') },
+      ]}
+    >
+      <TabStrip {pane} {kinds} {tabs} />
+    </ContextMenu>
     <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add(pane.id)} />
     <div class="gap" {...grip}></div>
     {#if divided}<IconButton icon={zoomed ? 'collapse' : 'expand'} label={zoomed ? t('pane-unzoom') : t('pane-zoom')} onclick={() => tabs.zoom(pane.id)} />{/if}
-    <IconButton icon="split-right" label={t('pane-split-right')} onclick={() => tabs.split(pane.id, 'right')} />
-    <IconButton icon="split-down" label={t('pane-split-down')} onclick={() => tabs.split(pane.id, 'down')} />
   </div>
   {#key active.id}
     <View {task} tab={active.id} {focused} onExit={() => tabs.exited(active.id)} />

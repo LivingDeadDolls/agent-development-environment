@@ -18,7 +18,8 @@
 
 <svelte:window onpointerupcapture={() => (pressed = false)} onpointercancelcapture={() => (pressed = false)} />
 
-<div role="presentation" onpointerdown={() => (pressed = true)} oncontextmenu={open}>
+<!-- capture: 中の要素が伝わりを止めても（タブの閉じるボタン）、押していることが分かるように。Ctrl+クリックは右クリックなので、続けて届く click を中身に渡さない -->
+<div role="presentation" onpointerdowncapture={() => (pressed = true)} oncontextmenu={open} onclickcapture={(event) => event.ctrlKey && event.stopPropagation()}>
   {@render children()}
 </div>
 <MenuList bind:this={list} {id} {label} {items} />

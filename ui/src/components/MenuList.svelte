@@ -1,6 +1,9 @@
 <script lang="ts" module>
+  import type { IconName } from './icons.ts';
+
   export interface MenuItem {
     label: string;
+    icon?: IconName;
     onclick: () => void;
     /** 選ぶ欄で、今選んでいるもの */
     selected?: boolean;
@@ -79,7 +82,7 @@
   ontoggle={(event) => event.newState === 'open' && (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector('button'))?.focus()}
   {onkeydown}
 >
-  {#each items as { label, onclick, selected }}
+  {#each items as { label, icon, onclick, selected }}
     <button
       type="button"
       role={choice ? 'option' : 'menuitem'}
@@ -89,6 +92,7 @@
         onclick();
       }}
     >
+      {#if icon}<Icon name={icon} size={14} />{/if}
       <span>{label}</span>
       {#if selected}<Icon name="check" size={12} />{/if}
     </button>
@@ -126,7 +130,6 @@
     display: flex;
     gap: var(--space-2);
     align-items: center;
-    justify-content: space-between;
     width: 100%;
     padding: 6px var(--space-3);
     outline: none;
@@ -135,9 +138,15 @@
   }
 
   span {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* 行の頭のアイコン */
+  button > :global(svg:first-child) {
+    color: var(--muted);
   }
 
   button:hover,
