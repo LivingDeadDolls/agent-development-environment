@@ -11,6 +11,8 @@ export class Tabs {
   layout = $state.raw<Layout | null>(null);
   /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
+  /** マウスを乗せているタブ */
+  pointed = $state<number | null>(null);
   /** ドラッグしているものを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
   /** 閉じてよいかを確かめているペインと、閉じる操作 */

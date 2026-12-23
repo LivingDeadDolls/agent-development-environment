@@ -16,11 +16,12 @@
   const arranged = $derived(front ? arrange(front.root) : { panes: [], borders: [] });
 
   const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
-  /** ドラッグしているものを落とす所の印 */
-  const drop = $derived.by(() => {
-    const { dropAt, zoomed } = tabs;
+  /** 印を付ける所。ドラッグしているものを落とす所か、乗せているタブのペイン（分割しているとき） */
+  const lit = $derived.by(() => {
+    const { dropAt, zoomed, pointed } = tabs;
+    if (!dropAt) return arranged.panes.length > 1 && zoomed === null ? arranged.panes.find(({ pane }) => pane.id === pointed)?.at : undefined;
     const target = arranged.panes.find(({ pane }) => pane.id === dropAt?.pane);
-    return dropAt && target && half(zoomed ? WHOLE : target.at, dropAt.side);
+    return target && half(zoomed ? WHOLE : target.at, dropAt.side);
   });
   /** 番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
   const drawn = $derived(arranged.panes.toSorted((a, b) => a.pane.id - b.pane.id));
@@ -56,8 +57,8 @@
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />
   {/each}
-  {#if drop}
-    <div class="drop" style:left={percent(drop.x)} style:top={percent(drop.y)} style:width={percent(drop.width)} style:height={percent(drop.height)}></div>
+  {#if lit}
+    <div class="lit" style:left={percent(lit.x)} style:top={percent(lit.y)} style:width={percent(lit.width)} style:height={percent(lit.height)}></div>
   {/if}
   {#if tabs.layout && !front}
     <p>{t('tab-none')}</p>
@@ -86,7 +87,7 @@
     font-size: var(--text-m);
   }
 
-  .drop {
+  .lit {
     position: absolute;
     /* 端末の canvas と、境目より上 */
     z-index: 4;

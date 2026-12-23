@@ -7,6 +7,9 @@
   /** 1 つのペイン。 */
   let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
   const View = $derived(kinds[pane.kind].view);
+  /** 分割して並べている */
+  const beside = $derived(!!tabs.front && 'split' in tabs.front.root && tabs.zoomed === null);
+  const used = $derived(tabs.front?.focused === pane.id);
   const percent = (part: number) => `${part * 100}%`;
 
   /**
@@ -22,7 +25,7 @@
 </script>
 
 <section
-  class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id }}
+  class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used }}
   data-pane={pane.id}
   style:left={percent(at.x)}
   style:top={percent(at.y)}
@@ -48,6 +51,22 @@
   /* ほかのペインを広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */
   .covered {
     visibility: hidden;
+  }
+
+  /* 並べているうち、今使っているもの（打ったものが届く先） */
+  .used::before {
+    position: absolute;
+    inset: 0 0 auto;
+    /* xterm.js の透明な canvas（z-index: 2）より上 */
+    z-index: 3;
+    height: 2px;
+    background: var(--accent);
+    pointer-events: none;
+    content: '';
+  }
+
+  .idle > :global(*) {
+    opacity: 0.6;
   }
 
   /* 境目の線。ペインの側に引く（境目の部品は、つかむ所だけを受け持つ） */

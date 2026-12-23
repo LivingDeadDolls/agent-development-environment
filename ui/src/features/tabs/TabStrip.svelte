@@ -79,6 +79,12 @@
     return !inRow;
   }
 
+  /** 乗せたタブのペインに印を出す（TabArea）。押している間と、押した後は出さない */
+  function point({ target, buttons }: PointerEvent) {
+    const tab = (target as Element).closest<HTMLElement>('[data-tab]');
+    tabs.pointed = tab && !buttons ? Number(tab.dataset.tab) : null;
+  }
+
   function drop(group: number) {
     const { dropAt } = tabs;
     if (inside && inside.index !== null) void tabs.movePane(inside.id, inside.index);
@@ -115,7 +121,15 @@
 <!-- 空いている所をつかむと、窓が動く -->
 <div class="title-row" data-tauri-drag-region bind:this={row}>
   <!-- 押しても、ターミナルからキーボードを奪わない -->
-  <div class="strip" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()}>
+  <div
+    class="strip"
+    role="tablist"
+    tabindex="-1"
+    onmousedown={(event) => event.preventDefault()}
+    onpointerover={point}
+    onpointerdown={() => (tabs.pointed = null)}
+    onpointerleave={() => (tabs.pointed = null)}
+  >
     {#each groups as group (group.id)}
       <div
         class={['group', { framed: divided(group), front: group.id === tabs.layout?.active }, !inside && reorder.classes(group.id)]}
