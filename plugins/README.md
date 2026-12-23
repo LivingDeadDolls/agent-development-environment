@@ -33,10 +33,8 @@ project = true                    # プロジェクトごとに変えられる
 #!/bin/sh
 # plugins/hello/say.sh
 set -eu
-# 打つ文字はシェルに読まれるので、値は囲み、制御文字は除く
-quote() { printf "'%s'" "$(printf %s "$1" | tr -d '\000-\037\177' | sed "s/['\\\\]/'\\\\&'/g")"; }
 tab=$("$TASK_CLI" tab open)
-"$TASK_CLI" tab send "$tab" "echo $(quote "$PLUGIN_WORD")" --enter
+"$TASK_CLI" tab send "$tab" "echo $("$TASK_CLI" quote "$PLUGIN_WORD")" --enter
 "$TASK_CLI" tab focus "$tab"
 ```
 
@@ -53,7 +51,7 @@ tab=$("$TASK_CLI" tab open)
 
 標準出力が結果になり、終了コードが 0 でなければ失敗。標準エラー出力が、失敗の理由として出る。
 
-- 利用者のターミナルに打つ文字は、シェルに読まれる。設定の値や外から来た文字を混ぜるなら、引用符で囲み、制御文字を除く（上の `quote`。Ctrl-C は、囲んでいても行を打ち切る）。
+- 利用者のターミナルに打つ文字は、シェルに読まれる。設定の値や外から来た文字を混ぜるなら、`"$TASK_CLI" quote <文字>…` で囲む（制御文字も除く。Ctrl-C は、囲んでいても行を打ち切る）。
 - 裏に残すもの（`&`）は、出力を切る（`>/dev/null 2>&1 &`）。つないだままだと、それが終わるまで呼び出しが戻らない。
 - `.zshrc` などで足した PATH は、スクリプトには無い。そこにあるコマンドは、タブを開いて中で動かす。
 - ほかのプラグインも `"$TASK_CLI" <プラグイン> <操作>` で呼べる。

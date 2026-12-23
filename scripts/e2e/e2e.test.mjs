@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, data, gone, home, key, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, cli, click, data, gone, key, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -291,5 +291,4 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
-  assert.ok(home);
 });

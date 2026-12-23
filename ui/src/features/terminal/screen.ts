@@ -5,6 +5,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalConfig } from '../../domain/config.ts';
+import { pastedText, replacedKey } from '../../domain/terminal-input.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
@@ -103,22 +104,6 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   term.loadAddon(search);
   speedUpSearch(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
-  /** xterm.js とは違うものを送るキー */
-  const replaced = ({ key, code, shiftKey, ctrlKey, altKey, metaKey }: KeyboardEvent): string | null => {
-    // 行頭まで消す・行頭・行末。ほかの端末と同じ
-    if (metaKey) return shiftKey || ctrlKey || altKey ? null : ({ Backspace: '\x15', ArrowLeft: '\x01', ArrowRight: '\x05' }[key] ?? null);
-    // 単語の移動。macOS の端末の決まりで、シェルはこれだけを受け付ける
-    if (altKey) return ctrlKey || shiftKey ? null : ({ ArrowLeft: '\x1bb', ArrowRight: '\x1bf' }[key] ?? null);
-    // xterm.js はキーの場所で決めるので、日本語配列では届かない
-    if (ctrlKey) return { '@': '\x00', '^': '\x1e', _: '\x1f' }[key] ?? null;
-    // 改行（LF）。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
-    if (key === 'Enter' && shiftKey && config.shift_enter_newline) return '\n';
-    // 日本語配列の ¥ のキー。英語配列の Option+Y の ¥ は変えない
-    if (key === '¥' && code === 'IntlYen' && config.yen_as_backslash) return '\\';
-    // 1 回のキーに、何文字も入れて送る道具がある（音声入力など）。xterm.js は、先頭の 1 文字だけを送る
-    if (key.length > 1 && key !== 'Dead' && /^(Key|Digit|Space)/.test(code)) return key;
-    return null;
-  };
   term.attachCustomKeyEventHandler((event) => {
     // 変換中に ⌘ だけを押すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
     if (event.key === 'Meta') return false;
@@ -135,7 +120,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (event.type === 'keypress' && event.key === 'Escape') return false;
     // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
     if (event.isComposing || event.keyCode === 229) return true;
-    const sent = replaced(event);
+    const sent = replacedKey(event, config);
     if (sent === null) return true;
     // 止めないと、入力欄に改行などが入り、変換の位置がずれる
     event.preventDefault();
@@ -203,10 +188,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    // タブと改行のほかの制御文字は除く。ESC は「貼り付けの終わり」の印（ESC [ 201 ~）を作れ、Ctrl-C は zsh の貼り付けを
-    // 打ち切る。どちらも、その続きが打ったものとして実行される。
     // 文字が無くても送る（画像だけを貼ったとき、空の貼り付けを合図にクリップボードの画像を読む CLI がある）
-    const text = (event.clipboardData?.getData('text/plain') ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+    const text = pastedText(event.clipboardData?.getData('text/plain') ?? '');
     if (redraws) held.push(() => term.paste(text));
     else term.paste(text);
   };

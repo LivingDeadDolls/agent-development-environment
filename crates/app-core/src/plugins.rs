@@ -21,7 +21,7 @@ pub(crate) struct Installed {
 /// プラグインに使わせない名前（標準のコマンドの 1 つ目の語と、CLI と設定で別の意味のあるもの）。
 fn reserved() -> Vec<&'static str> {
     let first = COMMANDS.iter().filter_map(|command| command.id.split('.').next());
-    first.chain(["run", "help", "enabled"]).collect()
+    first.chain(["run", "help", "enabled", crate::QUOTE]).collect()
 }
 
 impl Core {

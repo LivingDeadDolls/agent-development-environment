@@ -179,7 +179,7 @@ task-delete-confirm = { $title } を削除しますか？
 | コマンドを足す | その責務の crate ＋ 文言の表 |
 | 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | 言語を足す | `messages/<言語>.ftl` ＋ `app-core` の表の一覧 ＋ `apps/desktop/Info.plist`（macOS が足すメニューの言語） |
-| 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/ja.ftl` の `cli-usage` |
+| 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/ja.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |
 | 製品名を変える | `brand.toml` だけ |
 
 ## 6. CI で落とすもの

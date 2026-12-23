@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running};
+use app_core::{Core, LoadedConfig, Running, TERMINAL};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Layout, Side};
@@ -150,37 +150,40 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 
 #[command(async)]
 pub fn add_group(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
-    core.add_group(task)
+    core.arrange(task, |l| l.add(TERMINAL))
 }
 
 #[command(async)]
 pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-    core.split_pane(task, pane, side)
+    core.arrange(task, |l| l.split(pane, side, TERMINAL))
 }
 
+/// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
 #[command(async)]
 pub fn merge_group(core: State<Core>, task: TaskId, group: u32, pane: u32, side: Side) -> Result<Layout, Message> {
-    core.merge_group(task, group, pane, side)
+    core.arrange(task, |l| l.merge(group, pane, side))
 }
 
+/// ペインを、グループの中の `side` の端へ動かす。
 #[command(async)]
 pub fn place_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-    core.place_pane(task, pane, side)
+    core.arrange(task, |l| l.place(pane, side))
 }
 
+/// ペインを、同じグループの `to` の `side` の側へ動かす。
 #[command(async)]
 pub fn place_pane_beside(core: State<Core>, task: TaskId, pane: u32, to: u32, side: Side) -> Result<Layout, Message> {
-    core.place_pane_beside(task, pane, to, side)
+    core.arrange(task, |l| l.place_beside(pane, to, side))
 }
 
 #[command(async)]
 pub fn move_pane(core: State<Core>, task: TaskId, pane: u32, index: usize) -> Result<Layout, Message> {
-    core.move_pane(task, pane, index)
+    core.arrange(task, |l| l.move_pane(pane, index))
 }
 
 #[command(async)]
 pub fn detach_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
-    core.detach_pane(task, pane)
+    core.arrange(task, |l| l.detach(pane))
 }
 
 #[command(async)]
@@ -190,22 +193,23 @@ pub fn close_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, 
 
 #[command(async)]
 pub fn focus_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
-    core.focus_pane(task, pane)
+    core.arrange(task, |l| l.focus(pane))
 }
 
 #[command(async)]
 pub fn move_group(core: State<Core>, task: TaskId, group: u32, index: usize) -> Result<Layout, Message> {
-    core.move_group(task, group, index)
+    core.arrange(task, |l| l.move_group(group, index))
 }
 
+/// 前に出ているグループの、並んだペインの大きさをそろえる。
 #[command(async)]
 pub fn equalize_panes(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
-    core.equalize_panes(task)
+    core.arrange(task, Layout::equalize)
 }
 
 #[command(async)]
 pub fn resize_split(core: State<Core>, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
-    core.resize_split(task, split, ratio)
+    core.arrange(task, |l| l.resize(split, ratio))
 }
 
 /// 動いているターミナルの全部。

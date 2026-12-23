@@ -14,7 +14,7 @@ mod routes;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::{Core, LoadedConfig, Running};
+pub use self::core::{Core, LoadedConfig, Running, TERMINAL};
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 pub use notices::Notice;
@@ -33,6 +33,9 @@ pub const TERMINAL_HOST: &str = "terminal-host";
 
 /// アプリの実行ファイルをこの引数で起動すると、CLI になる。続く引数は、CLI の引数。
 pub const CLI: &str = "cli";
+
+/// CLI だけで答える操作。打ち込む文字にする。
+pub const QUOTE: &str = "quote";
 
 /// 端末ホストとして動く。使われなくなるか、止められたら戻る。
 pub fn run_terminal_host(folder: &Path) {

@@ -12,7 +12,7 @@ use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Settings};
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts, Side};
+use layout::{Layout, Layouts};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
-pub(crate) const TERMINAL: &str = "terminal";
+pub const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
 #[derive(Debug, Serialize)]
@@ -193,39 +193,9 @@ impl Core {
         self.layouts()?.get(task).map_err(store_error)
     }
 
-    pub(crate) fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
+    /// 並びを変えて保存し、変えた後のものを返す。
+    pub fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
         self.layouts()?.change(task, act).map_err(store_error)
-    }
-
-    pub fn add_group(&self, task: TaskId) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.add(TERMINAL))
-    }
-
-    pub fn split_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.split(pane, side, TERMINAL))
-    }
-
-    /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
-    pub fn merge_group(&self, task: TaskId, group: u32, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.merge(group, pane, side))
-    }
-
-    /// ペインを、グループの中の `side` の端へ動かす。
-    pub fn place_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.place(pane, side))
-    }
-
-    /// ペインを、同じグループの `to` の `side` の側へ動かす。
-    pub fn place_pane_beside(&self, task: TaskId, pane: u32, to: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.place_beside(pane, to, side))
-    }
-
-    pub fn move_pane(&self, task: TaskId, pane: u32, index: usize) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.move_pane(pane, index))
-    }
-
-    pub fn detach_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.detach(pane))
     }
 
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
@@ -242,23 +212,6 @@ impl Core {
         let stopped = panes.iter().take_while(|pane| stop(pane).map_err(|e| failed = Some(e)).is_ok()).count();
         let layout = self.arrange(task, |l| panes[..stopped].iter().for_each(|pane| l.close(*pane)))?;
         failed.map_or(Ok(layout), Err)
-    }
-
-    pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.focus(pane))
-    }
-
-    pub fn move_group(&self, task: TaskId, group: u32, index: usize) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.move_group(group, index))
-    }
-
-    /// 前に出ているグループの、並んだペインの大きさをそろえる。
-    pub fn equalize_panes(&self, task: TaskId) -> Result<Layout, Message> {
-        self.arrange(task, Layout::equalize)
-    }
-
-    pub fn resize_split(&self, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.resize(split, ratio))
     }
 
     /// 動いているターミナルの全部。一覧の順に並べる。

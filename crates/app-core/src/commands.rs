@@ -243,9 +243,9 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a").unwrap().id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
-        core.add_group(task).unwrap();
+        core.arrange(task, |l| l.add(crate::TERMINAL)).unwrap();
         let [a, b] = ids(&core)[..] else { panic!() };
-        core.focus_pane(task, a).unwrap();
+        core.arrange(task, |l| l.focus(a)).unwrap();
         let tab = |number: u32| format!("{}.{number}", task.0);
         let run = |id: &str, args: Value| core.run(id, args).unwrap();
         let groups = || core.layout(task).unwrap().groups.len();

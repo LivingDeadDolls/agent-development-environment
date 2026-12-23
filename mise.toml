@@ -33,7 +33,8 @@ run = "node ui/scripts/shots.mjs"
 
 [tasks.check]
 description = "すべての検証（CI と同じもの）"
-depends = ["check:rust", "check:ui"]
+# depends だと、1 つ落ちたときに、ほかの検査が途中で止められて、落ちたように見える
+run = "mise run --continue-on-error check:rust ::: check:ui"
 
 [tasks."build:ui"]
 hide = true
