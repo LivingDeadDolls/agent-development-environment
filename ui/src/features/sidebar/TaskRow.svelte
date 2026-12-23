@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getTranslate, getWorkspace } from '../../app/context.ts';
-  import Menu from '../../components/Menu.svelte';
+  import ContextMenu from '../../components/ContextMenu.svelte';
   import type { Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
 
@@ -10,39 +10,20 @@
 </script>
 
 <li>
-  <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
-  <span class="more">
-    <Menu
-      label={t('task-menu', { task: task.title })}
-      items={[
-        { label: t('task-rename'), onclick: () => onDialog({ kind: 'rename-task', task }) },
-        { label: t('task-remove'), onclick: () => onDialog({ kind: 'remove-task', task }) },
-      ]}
-    />
-  </span>
+  <ContextMenu
+    label={t('task-menu', { task: task.title })}
+    items={[
+      { label: t('task-rename'), onclick: () => onDialog({ kind: 'rename-task', task }) },
+      { label: t('task-remove'), onclick: () => onDialog({ kind: 'remove-task', task }) },
+    ]}
+  >
+    <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
+  </ContextMenu>
 </li>
 
 <style>
   li {
-    position: relative;
     padding-block-end: var(--space-1);
-  }
-
-  /* 行に乗せたときと、キーボードで来たときだけ見せる（メニューを開いている間も、フォーカスが中にある） */
-  .more {
-    opacity: 0;
-  }
-
-  li:hover .more,
-  .more:focus-within {
-    opacity: 1;
-  }
-
-  li .more {
-    position: absolute;
-    inset: 0 0 var(--space-1) auto;
-    display: grid;
-    align-items: center;
   }
 
   .task {
@@ -50,7 +31,7 @@
     overflow: hidden;
     width: 100%;
     /* 左は、プロジェクトの名前と同じ位置から（画像 20px とすき間 8px。枠線の 1px を引く） */
-    padding: var(--space-2) 30px var(--space-2) 27px;
+    padding: var(--space-2) 10px var(--space-2) 27px;
     border: 1px solid transparent;
     border-radius: var(--radius-l);
     background: color-mix(in srgb, var(--raised) 35%, transparent);

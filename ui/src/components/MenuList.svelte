@@ -12,7 +12,7 @@
   import Icon from './Icon.svelte';
 
   /**
-   * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置く。外を押すか Escape で閉じる。
+   * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置くか、openAt で開く。外を押すか Escape で閉じる。
    * choice は、1 つを選ぶ欄の一覧。ボタンの真下に同じ幅で開き、打った文字で始まる行へ移れる。
    */
   let { id, label, items, choice = false }: { id: string; label: string; items: MenuItem[]; choice?: boolean } = $props();
@@ -23,9 +23,17 @@
   let typed = '';
   let timer = 0;
 
+  /** openAt で開いた場所。無ければ、ボタンの下に出す */
+  let point: DOMRect | null = null;
+
+  export function openAt(x: number, y: number) {
+    point = new DOMRect(x, y);
+    list.showPopover();
+  }
+
   function place() {
-    const button = list.previousElementSibling?.getBoundingClientRect();
-    if (button) at = { x: button.left, y: button.bottom, width: button.width, height: button.height };
+    const from = point ?? list.previousElementSibling?.getBoundingClientRect();
+    if (from) at = { x: from.left, y: from.bottom, width: from.width, height: from.height };
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -101,8 +109,8 @@
     background: var(--panel);
     box-shadow: var(--shadow-float);
     color: var(--fg);
-    /* 窓の下にはみ出す分だけ、上にずらす（100% は自分の高さ） */
-    translate: 0 min(0px, calc(100vh - 100% - var(--y) - 2 * var(--gap)));
+    /* 窓の右と下にはみ出す分だけ、内側にずらす（100% は自分の大きさ） */
+    translate: min(0px, 100vw - 100% - var(--x) - var(--gap)) min(0px, 100vh - 100% - var(--y) - 2 * var(--gap));
   }
 
   .choice {

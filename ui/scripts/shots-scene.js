@@ -72,13 +72,14 @@ if (scene === 'dialog') {
   document.querySelector('dialog form').requestSubmit();
 }
 
-// 一番下のタスクのメニュー、そこから開いた削除の確認。前の版に無ければ、何もしない
+// 一番下のタスクのメニュー、そこから開いた削除の確認
 if (scene === 'menu' || scene === 'remove') {
   await wait(100);
-  const more = [...document.querySelectorAll('nav li .more button')].filter((b) => b.popoverTargetElement).at(-1);
-  more?.click();
+  const row = [...document.querySelectorAll('nav li')].at(-1);
+  const { left, top } = row.getBoundingClientRect();
+  row.querySelector('.task').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 100, clientY: top + 20 }));
   await wait(50);
-  if (scene === 'remove') more?.popoverTargetElement.querySelector('button:last-child').click();
+  if (scene === 'remove') row.querySelector('[role="menu"] button:last-child').click();
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない
