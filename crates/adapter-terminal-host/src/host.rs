@@ -65,10 +65,12 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
                 break Some(stream);
             }
             Err(_) if retire(false) => break None,
-            // データごと消された。もうどこからもつなげない
+            // データごと消された。つながっているアプリがいなくなれば、もうどこからもつなげない
             Err(_) if !folder.exists() => {
-                retire(true);
-                break None;
+                if *lock(&host.connections) == Some(0) {
+                    retire(true);
+                    break None;
+                }
             }
             // ソケットだけが消されると、つなげず、次のホストも起動できず、中の作業が見えないまま残る
             Err(_) if !folder.join("socket").exists() => listen(folder, &host, &stop)?,

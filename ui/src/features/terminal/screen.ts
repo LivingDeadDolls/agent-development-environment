@@ -256,13 +256,15 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     let line = active.viewportY;
     // 折り返しの途中の行の印は、幅を広げると消える
     while (active.getLine(line)?.isWrapped) line--;
+    /** 折り返しの先頭から、何文字目を読んでいるか */
+    const inside = (active.viewportY - line) * cols;
     const top = active.viewportY < active.baseY ? term.registerMarker(line - active.baseY - active.cursorY) : undefined;
     resize();
     if (top && top.line >= 0 && (term.cols !== cols || term.rows !== rows)) {
       // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
       const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
       viewport._sync();
-      viewport.scrollToLine(top.line, true);
+      viewport.scrollToLine(top.line + Math.floor(inside / term.cols), true);
     }
     top?.dispose();
   };

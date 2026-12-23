@@ -64,7 +64,7 @@ pub struct Core {
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     pub(crate) links: Links,
-    settings: Settings,
+    pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 設定を読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
@@ -431,6 +431,23 @@ mod tests {
         let start = |number| core.start(TerminalId { task, number }).map(|_| ()).map_err(|e| e.key);
         let pane = core.layout(task).unwrap().panes()[0].id;
         assert_eq!((start(pane), start(pane + 1)), (Ok(()), Err("error-tab-unknown".into())));
+    }
+
+    #[test]
+    fn a_task_that_cannot_be_read_does_not_hide_the_others() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [broken, fine] = ["a", "b"].map(|title| core.add_task(project.id, title).unwrap().id);
+        for task in [broken, fine] {
+            core.arrange(task, |l| l.add(TERMINAL)).unwrap();
+        }
+        let cut = format!("UPDATE layouts SET data = '{{' WHERE task = {}", broken.0);
+        let edited = std::process::Command::new("/usr/bin/sqlite3").arg(data.path().join("state.db")).arg(cut).status();
+        assert!(edited.unwrap().success());
+        assert!(core.layout(broken).is_err());
+        let seen = core.fronts().unwrap();
+        assert!(!seen.is_empty() && seen.iter().all(|(id, _)| id.task == fine));
     }
 
     #[test]

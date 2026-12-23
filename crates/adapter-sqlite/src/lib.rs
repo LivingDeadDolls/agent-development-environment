@@ -149,6 +149,21 @@ mod tests {
     }
 
     #[test]
+    fn opening_writes_nothing_when_there_is_nothing_to_change() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        Database::open(&path).unwrap();
+        // 番号は、ほかの接続が書くと変わる
+        let other = Connection::open(&path).unwrap();
+        let version = || other.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0)).unwrap();
+        let before = version();
+        let db = Database::open(&path).unwrap();
+        assert_eq!(version(), before);
+        db.add_project("/w/web").unwrap();
+        assert_ne!(version(), before);
+    }
+
+    #[test]
     fn rebuilding_a_table_keeps_the_rows_that_point_to_it() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("state.db");

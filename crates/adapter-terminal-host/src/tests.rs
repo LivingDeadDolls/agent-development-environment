@@ -235,6 +235,22 @@ fn a_removed_socket_comes_back_with_the_shells() {
 }
 
 #[test]
+fn a_removed_folder_does_not_stop_what_an_app_is_using() {
+    let place = Place::new();
+    let app = place.client();
+    let (listener, seen) = new_screen();
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
+    let lock = std::fs::File::open(place.folder.join("lock")).unwrap();
+    std::fs::remove_dir_all(&place.folder).unwrap();
+    // ホストが見に来る間隔（1 秒）より長く待つ
+    thread::sleep(Duration::from_millis(2500));
+    app.write(screen, b"still", false);
+    shows(&seen, "<|>still");
+    drop(app);
+    until(|| lock.try_lock().is_ok());
+}
+
+#[test]
 fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();

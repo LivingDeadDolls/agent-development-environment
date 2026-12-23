@@ -120,10 +120,11 @@ impl Core {
 
     /// 設定ファイルを読めない間は、最後に読めたもの。既定に戻すと、切ってあるもの（内容など）まで出してしまう。
     fn notifications(&self) -> Notifications {
-        let loaded = self.load_config();
+        // 1 秒ごとに読むので、失敗を記録しない（ほかの記録が押し流される）。画面と CLI が知らせる
+        let loaded = self.settings.get();
         let mut last = self.notices.config.lock().unwrap_or_else(PoisonError::into_inner);
-        if loaded.error.is_none() {
-            *last = Some(loaded.config.notifications);
+        if let Ok(config) = loaded {
+            *last = Some(config.notifications);
         }
         last.clone().unwrap_or(Notifications { content: false, ..Notifications::default() })
     }
