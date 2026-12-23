@@ -65,8 +65,15 @@ if (scene.startsWith('settings')) {
   await wait(100);
   document.querySelector('[aria-label^="設定"]').click();
   await wait(50);
-  const page = { 'settings-appearance': -2, 'settings-terminal': -1, 'settings-terminal-end': -1 }[scene];
-  if (page) [...document.querySelectorAll('dialog nav button')].at(page)?.click();
+  // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
+  const page = { appearance: '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', agents: 'エージェント', approval: '承認', mcp: 'MCP', notifications: '通知', plugins: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
+  if (scene.startsWith('settings-project')) {
+    document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
+    await wait(50);
+    [...document.querySelectorAll('dialog header [role="option"]')].at(1)?.click();
+    await wait(50);
+  }
+  if (page) [...document.querySelectorAll('dialog nav button')].find((button) => button.textContent.trim().startsWith(page))?.click();
   await wait(50);
   if (scene === 'settings-terminal-end') document.querySelector('dialog .scroll')?.scrollTo(0, 9999);
 }

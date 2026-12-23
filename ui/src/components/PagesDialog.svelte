@@ -10,12 +10,15 @@
     /** 分類の列の、読み上げの名前 */
     label: string;
     close: string;
-    pages: { id: P; label: string; icon: IconName }[];
+    /** group は、並べる見出し。続く分類が同じ見出しなら、まとめて 1 つ出す。mark は、名前の右の小さな印 */
+    pages: { id: P; label: string; icon: IconName; group: string; mark?: string }[];
     page: P;
     onClose: () => void;
+    /** 右上の、閉じるボタンの左に置くもの */
+    tools?: Snippet;
     children: Snippet;
   }
-  let { title, label, close, pages, page = $bindable(), onClose, children }: Props = $props();
+  let { title, label, close, pages, page = $bindable(), onClose, tools, children }: Props = $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
   onMount(() => {
@@ -30,13 +33,17 @@
   <div class="frame">
     <nav aria-label={label}>
       <h2 {id}>{title}</h2>
-      {#each pages as one (one.id)}
+      {#each pages as one, i (one.id)}
+        {#if one.group !== pages[i - 1]?.group}<h3 class="group">{one.group}</h3>{/if}
         <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-        <button type="button" tabindex="0" aria-current={one.id === page ? 'page' : undefined} onclick={() => (page = one.id)}><Icon name={one.icon} size={15} />{one.label}</button>
+        <button type="button" tabindex="0" aria-current={one.id === page ? 'page' : undefined} onclick={() => (page = one.id)}><Icon name={one.icon} size={15} />{one.label}{#if one.mark}<small>{one.mark}</small>{/if}</button>
       {/each}
     </nav>
     <div class="page">
-      <header><IconButton icon="close" size={16} label={close} onclick={() => dialog.close()} /></header>
+      <header>
+        {@render tools?.()}
+        <IconButton icon="close" size={16} label={close} onclick={() => dialog.close()} />
+      </header>
       <div class="scroll">
         <div class="content">
           <h3>{pages.find((one) => one.id === page)?.label}</h3>
@@ -77,6 +84,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    overflow-y: auto;
     padding: var(--space-2);
     border-inline-end: 1px solid var(--line);
     background: var(--bg);
@@ -93,7 +101,26 @@
     font-size: var(--text-xl);
   }
 
+  .group {
+    margin: 0;
+    padding: var(--space-3) var(--space-2) var(--space-1);
+    color: var(--muted);
+    font-size: var(--text-s);
+    font-weight: normal;
+  }
+
+  h2 + .group {
+    padding-block-start: 0;
+  }
+
+  small {
+    margin-inline-start: auto;
+    font-size: var(--text-xs);
+    opacity: 0.7;
+  }
+
   nav button {
+    flex: none;
     display: flex;
     gap: var(--space-2);
     align-items: center;
@@ -128,6 +155,8 @@
   header {
     display: flex;
     flex: none;
+    gap: var(--space-2);
+    align-items: center;
     justify-content: flex-end;
     padding: var(--space-2);
   }
@@ -144,7 +173,7 @@
     padding: 0 var(--space-5) var(--space-5);
   }
 
-  h3 {
+  .content > h3 {
     margin-block-end: var(--space-5);
     font-size: var(--text-2xl);
   }

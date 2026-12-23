@@ -3,7 +3,7 @@
   import MenuList from './MenuList.svelte';
 
   /** 見出しの付いた、1 つを選ぶ欄。inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。 */
-  let { label, value = $bindable(), options, inline = false }: { label: string; value: T; options: { value: T; label: string }[]; inline?: boolean } = $props();
+  let { label, value = $bindable(), options, inline = false, disabled = false }: { label: string; value: T; options: { value: T; label: string }[]; inline?: boolean; disabled?: boolean } = $props();
   const id = $props.id();
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
@@ -16,7 +16,7 @@
 <div class={{ inline }}>
   <span id="{id}-label" hidden={inline}>{label}</span>
   <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-  <button type="button" id="{id}-button" tabindex="0" popovertarget={id} aria-haspopup="listbox" aria-labelledby="{id}-label {id}-button" {onkeydown}>
+  <button type="button" id="{id}-button" {disabled} tabindex="0" popovertarget={id} aria-haspopup="listbox" aria-labelledby="{id}-label {id}-button" {onkeydown}>
     <span class="value">{options.find((option) => option.value === value)?.label}</span>
     <Icon name="chevron-down" size={14} />
   </button>

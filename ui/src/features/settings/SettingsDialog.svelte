@@ -1,21 +1,50 @@
 <script lang="ts">
-  import { getFormat, getHost, getSettings, getTranslate } from '../../app/context.ts';
+  import { getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
+  import { planned, type PlannedPage } from './planned.ts';
+  import PlannedPageView from './PlannedPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  /** 設定の画面。変えたものは、すぐに保存して反映する。 */
-  let { page = 'general', onClose }: { page?: 'general' | 'appearance' | 'terminal'; onClose: () => void } = $props();
+  type Page = 'general' | 'appearance' | 'terminal' | PlannedPage;
+  /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
+  let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
   const version = getHost().version();
   const { general, appearance, terminal } = $derived(settings.config);
+  const projects = $derived(getWorkspace().board.projects);
+  const chosen = $derived(projects.find(({ id }) => id === project));
+  const soon = t('settings-soon');
+  const everywhere = [
+    { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
+    { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
+    { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal', group: t('settings-group-app') },
+    { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
+  ] as const;
+  const shared = [
+    { id: 'agents', label: t('settings-page-agents'), icon: 'bot', group: t('settings-group-agents'), mark: soon },
+    { id: 'approval', label: t('settings-page-approval'), icon: 'shield', group: t('settings-group-agents'), mark: soon },
+    { id: 'mcp', label: t('settings-page-mcp'), icon: 'link', group: t('settings-group-agents'), mark: soon },
+    { id: 'notifications', label: t('settings-page-notifications'), icon: 'bell', group: t('settings-group-agents'), mark: soon },
+    { id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more'), mark: soon },
+  ] as const;
+  const pages = $derived(
+    chosen
+      ? [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: soon } as const, ...shared.filter(({ id }) => planned(t, id, true).length)]
+      : [...everywhere, ...shared],
+  );
+  /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
+  function choose(id: number | null) {
+    project = id;
+    if (!pages.some((one) => one.id === page)) page = pages[0].id;
+  }
   const setGeneral = (change: Partial<GeneralConfig>) => settings.set('general', change);
   const setAppearance = (change: Partial<AppearanceConfig>) => settings.set('appearance', change);
   const setTerminal = (change: Partial<TerminalConfig>) => settings.set('terminal', change);
@@ -36,14 +65,18 @@
   title={t('settings-title')}
   label={t('settings-pages')}
   close={t('dialog-close')}
-  pages={[
-    { id: 'general', label: t('settings-page-general'), icon: 'sliders' },
-    { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye' },
-    { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal' },
-  ]}
+  {pages}
   bind:page
   {onClose}
 >
+  {#snippet tools()}
+    <SelectField
+      inline
+      label={t('settings-scope')}
+      bind:value={() => chosen?.id ?? null, choose}
+      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map(({ id, name }) => ({ value: id, label: name }))]}
+    />
+  {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
   {#if page === 'general'}
     <!-- 2 つ目の言語ができたら、選んだものを設定に保存する -->
@@ -57,6 +90,9 @@
     </Section>
     <Section title={t('settings-section-file')}>
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
+    </Section>
+    <Section title={t('settings-section-cli')}>
+      <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><Button label={t('settings-cli-install')} size="small" disabled /></Row>
     </Section>
     <!-- 配布先と署名が決まるまで、見た目だけ。確かめには行かない -->
     <Section title={t('settings-section-update')}>
@@ -84,7 +120,7 @@
       {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
       {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
     </Section>
-  {:else}
+  {:else if page === 'terminal'}
     <Section title={t('settings-section-start')}>
       <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
         <ValueField label={t('settings-shell')} value={terminal.shell} placeholder={t('settings-shell-default')} commit={(shell) => setTerminal({ shell })} />
@@ -124,6 +160,10 @@
       {@render toggle(t('settings-trim'), terminal.trim_indent_on_copy, (on) => setTerminal({ trim_indent_on_copy: on }), t('settings-trim-detail'))}
       {@render toggle(t('settings-program-copy'), terminal.program_can_copy, (on) => setTerminal({ program_can_copy: on }), t('settings-program-copy-detail'))}
     </Section>
+  {:else}
+    {#if chosen}<p class="note">{t('settings-project-note', { project: chosen.name })}</p>{/if}
+    <p class="note">{page === 'shortcuts' ? t('settings-shortcuts-note') : t('settings-soon-note')}</p>
+    <PlannedPageView sections={planned(t, page, !!chosen)} />
   {/if}
 </PagesDialog>
 
@@ -140,5 +180,11 @@
     font-size: var(--text-m);
     overflow-wrap: anywhere;
     user-select: text;
+  }
+
+  p.note {
+    margin-block-end: var(--space-3);
+    color: var(--muted);
+    line-height: 1.5;
   }
 </style>

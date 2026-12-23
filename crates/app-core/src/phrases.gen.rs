@@ -33,6 +33,82 @@ pub fn settings_page_terminal() -> Message {
     Message { key: "settings-page-terminal".into(), args: [].into() }
 }
 
+pub fn settings_page_shortcuts() -> Message {
+    Message { key: "settings-page-shortcuts".into(), args: [].into() }
+}
+
+pub fn settings_page_agents() -> Message {
+    Message { key: "settings-page-agents".into(), args: [].into() }
+}
+
+pub fn settings_page_approval() -> Message {
+    Message { key: "settings-page-approval".into(), args: [].into() }
+}
+
+pub fn settings_page_mcp() -> Message {
+    Message { key: "settings-page-mcp".into(), args: [].into() }
+}
+
+pub fn settings_page_notifications() -> Message {
+    Message { key: "settings-page-notifications".into(), args: [].into() }
+}
+
+pub fn settings_page_plugins() -> Message {
+    Message { key: "settings-page-plugins".into(), args: [].into() }
+}
+
+pub fn settings_page_project() -> Message {
+    Message { key: "settings-page-project".into(), args: [].into() }
+}
+
+pub fn settings_group_app() -> Message {
+    Message { key: "settings-group-app".into(), args: [].into() }
+}
+
+pub fn settings_group_agents() -> Message {
+    Message { key: "settings-group-agents".into(), args: [].into() }
+}
+
+pub fn settings_group_more() -> Message {
+    Message { key: "settings-group-more".into(), args: [].into() }
+}
+
+pub fn settings_group_project() -> Message {
+    Message { key: "settings-group-project".into(), args: [].into() }
+}
+
+pub fn settings_scope() -> Message {
+    Message { key: "settings-scope".into(), args: [].into() }
+}
+
+pub fn settings_scope_all() -> Message {
+    Message { key: "settings-scope-all".into(), args: [].into() }
+}
+
+pub fn settings_per_project() -> Message {
+    Message { key: "settings-per-project".into(), args: [].into() }
+}
+
+pub fn settings_inherit() -> Message {
+    Message { key: "settings-inherit".into(), args: [].into() }
+}
+
+pub fn settings_soon() -> Message {
+    Message { key: "settings-soon".into(), args: [].into() }
+}
+
+pub fn settings_soon_note() -> Message {
+    Message { key: "settings-soon-note".into(), args: [].into() }
+}
+
+pub fn settings_shortcuts_note() -> Message {
+    Message { key: "settings-shortcuts-note".into(), args: [].into() }
+}
+
+pub fn settings_project_note(arg_project: Arg) -> Message {
+    Message { key: "settings-project-note".into(), args: [("project".into(), arg_project)].into() }
+}
+
 pub fn settings_section_language() -> Message {
     Message { key: "settings-section-language".into(), args: [].into() }
 }
@@ -45,8 +121,32 @@ pub fn settings_section_file() -> Message {
     Message { key: "settings-section-file".into(), args: [].into() }
 }
 
+pub fn settings_section_cli() -> Message {
+    Message { key: "settings-section-cli".into(), args: [].into() }
+}
+
 pub fn settings_section_update() -> Message {
     Message { key: "settings-section-update".into(), args: [].into() }
+}
+
+pub fn settings_section_agents() -> Message {
+    Message { key: "settings-section-agents".into(), args: [].into() }
+}
+
+pub fn settings_section_behavior() -> Message {
+    Message { key: "settings-section-behavior".into(), args: [].into() }
+}
+
+pub fn settings_section_notify_when() -> Message {
+    Message { key: "settings-section-notify-when".into(), args: [].into() }
+}
+
+pub fn settings_section_notify_how() -> Message {
+    Message { key: "settings-section-notify-how".into(), args: [].into() }
+}
+
+pub fn settings_section_plugins() -> Message {
+    Message { key: "settings-section-plugins".into(), args: [].into() }
 }
 
 pub fn settings_section_start() -> Message {
@@ -131,6 +231,210 @@ pub fn settings_file_detail() -> Message {
 
 pub fn settings_file_open() -> Message {
     Message { key: "settings-file-open".into(), args: [].into() }
+}
+
+pub fn settings_cli() -> Message {
+    Message { key: "settings-cli".into(), args: [].into() }
+}
+
+pub fn settings_cli_detail() -> Message {
+    Message { key: "settings-cli-detail".into(), args: [].into() }
+}
+
+pub fn settings_cli_install() -> Message {
+    Message { key: "settings-cli-install".into(), args: [].into() }
+}
+
+pub fn settings_add() -> Message {
+    Message { key: "settings-add".into(), args: [].into() }
+}
+
+pub fn settings_project_name() -> Message {
+    Message { key: "settings-project-name".into(), args: [].into() }
+}
+
+pub fn settings_project_name_detail() -> Message {
+    Message { key: "settings-project-name-detail".into(), args: [].into() }
+}
+
+pub fn settings_project_name_default() -> Message {
+    Message { key: "settings-project-name-default".into(), args: [].into() }
+}
+
+pub fn settings_project_icon() -> Message {
+    Message { key: "settings-project-icon".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_detail() -> Message {
+    Message { key: "settings-project-icon-detail".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_default() -> Message {
+    Message { key: "settings-project-icon-default".into(), args: [].into() }
+}
+
+pub fn settings_agent() -> Message {
+    Message { key: "settings-agent".into(), args: [].into() }
+}
+
+pub fn settings_agent_detail() -> Message {
+    Message { key: "settings-agent-detail".into(), args: [].into() }
+}
+
+pub fn settings_agent_claude() -> Message {
+    Message { key: "settings-agent-claude".into(), args: [].into() }
+}
+
+pub fn settings_agent_claude_detail() -> Message {
+    Message { key: "settings-agent-claude-detail".into(), args: [].into() }
+}
+
+pub fn settings_agent_more() -> Message {
+    Message { key: "settings-agent-more".into(), args: [].into() }
+}
+
+pub fn settings_agent_more_detail() -> Message {
+    Message { key: "settings-agent-more-detail".into(), args: [].into() }
+}
+
+pub fn settings_agent_decides() -> Message {
+    Message { key: "settings-agent-decides".into(), args: [].into() }
+}
+
+pub fn settings_model() -> Message {
+    Message { key: "settings-model".into(), args: [].into() }
+}
+
+pub fn settings_effort() -> Message {
+    Message { key: "settings-effort".into(), args: [].into() }
+}
+
+pub fn settings_effort_detail() -> Message {
+    Message { key: "settings-effort-detail".into(), args: [].into() }
+}
+
+pub fn settings_awake() -> Message {
+    Message { key: "settings-awake".into(), args: [].into() }
+}
+
+pub fn settings_awake_detail() -> Message {
+    Message { key: "settings-awake-detail".into(), args: [].into() }
+}
+
+pub fn settings_approval() -> Message {
+    Message { key: "settings-approval".into(), args: [].into() }
+}
+
+pub fn settings_approval_detail() -> Message {
+    Message { key: "settings-approval-detail".into(), args: [].into() }
+}
+
+pub fn settings_approval_ask() -> Message {
+    Message { key: "settings-approval-ask".into(), args: [].into() }
+}
+
+pub fn settings_approval_rules() -> Message {
+    Message { key: "settings-approval-rules".into(), args: [].into() }
+}
+
+pub fn settings_approval_rules_detail() -> Message {
+    Message { key: "settings-approval-rules-detail".into(), args: [].into() }
+}
+
+pub fn settings_mcp() -> Message {
+    Message { key: "settings-mcp".into(), args: [].into() }
+}
+
+pub fn settings_mcp_detail() -> Message {
+    Message { key: "settings-mcp-detail".into(), args: [].into() }
+}
+
+pub fn settings_notify() -> Message {
+    Message { key: "settings-notify".into(), args: [].into() }
+}
+
+pub fn settings_notify_approval() -> Message {
+    Message { key: "settings-notify-approval".into(), args: [].into() }
+}
+
+pub fn settings_notify_done() -> Message {
+    Message { key: "settings-notify-done".into(), args: [].into() }
+}
+
+pub fn settings_notify_error() -> Message {
+    Message { key: "settings-notify-error".into(), args: [].into() }
+}
+
+pub fn settings_notify_focused() -> Message {
+    Message { key: "settings-notify-focused".into(), args: [].into() }
+}
+
+pub fn settings_notify_sound() -> Message {
+    Message { key: "settings-notify-sound".into(), args: [].into() }
+}
+
+pub fn settings_notify_sound_none() -> Message {
+    Message { key: "settings-notify-sound-none".into(), args: [].into() }
+}
+
+pub fn settings_notify_badge() -> Message {
+    Message { key: "settings-notify-badge".into(), args: [].into() }
+}
+
+pub fn settings_plugin_accounts() -> Message {
+    Message { key: "settings-plugin-accounts".into(), args: [].into() }
+}
+
+pub fn settings_plugin_accounts_detail() -> Message {
+    Message { key: "settings-plugin-accounts-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_worktree() -> Message {
+    Message { key: "settings-plugin-worktree".into(), args: [].into() }
+}
+
+pub fn settings_plugin_worktree_detail() -> Message {
+    Message { key: "settings-plugin-worktree-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_diff() -> Message {
+    Message { key: "settings-plugin-diff".into(), args: [].into() }
+}
+
+pub fn settings_plugin_diff_detail() -> Message {
+    Message { key: "settings-plugin-diff-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_codex() -> Message {
+    Message { key: "settings-plugin-codex".into(), args: [].into() }
+}
+
+pub fn settings_plugin_codex_detail() -> Message {
+    Message { key: "settings-plugin-codex-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_add() -> Message {
+    Message { key: "settings-plugin-add".into(), args: [].into() }
+}
+
+pub fn settings_plugin_add_detail() -> Message {
+    Message { key: "settings-plugin-add-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_folder() -> Message {
+    Message { key: "settings-plugin-folder".into(), args: [].into() }
+}
+
+pub fn settings_account() -> Message {
+    Message { key: "settings-account".into(), args: [].into() }
+}
+
+pub fn settings_account_detail() -> Message {
+    Message { key: "settings-account-detail".into(), args: [].into() }
+}
+
+pub fn settings_account_usual() -> Message {
+    Message { key: "settings-account-usual".into(), args: [].into() }
 }
 
 pub fn settings_theme() -> Message {

@@ -45,6 +45,10 @@
     text-align: end;
   }
 
+  input:disabled {
+    opacity: 0.4;
+  }
+
   input:focus {
     border-color: var(--accent);
   }
