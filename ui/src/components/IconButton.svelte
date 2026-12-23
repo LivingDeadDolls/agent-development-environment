@@ -12,7 +12,8 @@
   let { icon, label, size = 14, ...rest }: Props = $props();
 </script>
 
-<button type="button" aria-label={label} data-tooltip={label} {...rest}><Icon name={icon} {size} /></button>
+<!-- 押しても、使っていた所からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す） -->
+<button type="button" aria-label={label} data-tooltip={label} onmousedown={(event) => event.preventDefault()} {...rest}><Icon name={icon} {size} /></button>
 
 <style>
   button {

@@ -29,6 +29,11 @@ pub fn connect(folder: &Path) -> io::Result<UnixStream> {
 
 /// ソケットのパスは 103 バイトまでなので、短い名前のリンクを通して使う。
 pub fn through_short_path<T>(folder: &Path, act: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+    // 長くなければ、そのまま使う。TMPDIR が無い・長い・書けない所（隔離された環境など）からも、つなげるように
+    let path = folder.join(NAME);
+    if path.as_os_str().len() <= 103 {
+        return act(&path);
+    }
     static COUNT: AtomicU32 = AtomicU32::new(0);
     // macOS の一時フォルダは、ほかの利用者が書けない
     let name = format!("socket-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));

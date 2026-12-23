@@ -157,8 +157,10 @@ impl History {
 pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     // 最初の印が、本物の合言葉を持つ（`replay`）
     let mark = |bytes: &[u8]| {
-        let end = bytes.iter().position(|b| *b == 0x07)?;
-        let numbers = std::str::from_utf8(bytes[..end].strip_prefix(b"\x1b]7999;")?).ok()?;
+        // 印でないものを、末尾まで探さない（改行の無い描画が続くと、制御シーケンスの数だけ繰り返す）
+        let length = bytes.strip_prefix(b"\x1b]7999;")?.iter().take(TEXT).position(|b| *b == 0x07)?;
+        let end = b"\x1b]7999;".len() + length;
+        let numbers = std::str::from_utf8(&bytes[end - length..end]).ok()?;
         let [cols, rows, key] = numbers.split(';').collect::<Vec<_>>()[..] else { return None };
         Some((Size { cols: cols.parse().ok()?, rows: rows.parse().ok()? }, key.to_owned(), end + 1))
     };

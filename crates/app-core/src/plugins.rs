@@ -84,7 +84,7 @@ pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, key:
         None => change(&mut config.plugins.settings),
         Some(path) => {
             change(&mut config.projects.entry(path.into()).or_default().plugins);
-            config.projects.retain(|_, project| !project.plugins.is_empty());
+            config.projects.retain(|_, project| *project != config::Project::default());
         }
     }
 }

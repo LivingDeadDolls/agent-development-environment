@@ -5,7 +5,7 @@ mod name;
 use std::{
     fs::File,
     io::{Read, Write},
-    os::fd::BorrowedFd,
+    os::fd::{AsRawFd, BorrowedFd},
     path::Path,
     sync::{
         Arc, Mutex, MutexGuard,
@@ -25,6 +25,11 @@ const BATCH: Duration = Duration::from_millis(8);
 const BATCH_MAX: usize = 256 * 1024;
 /// 読んだまま渡していない塊の数の上限。越えたら読むのを待ち、出力しているプロセスの側を待たせる。
 const UNREAD: usize = 4096;
+
+/// 行の編集をしていない端末が、1 行に受け取る上限（MAX_CANON）。
+const LINE: usize = 1024;
+/// 起動したばかりのシェルが、行の編集を始めるのを待つ時間。
+const READY: Duration = Duration::from_secs(10);
 
 /// 端末が閉じたと知らせてから、終わるのを待つ時間。
 const GRACE: Duration = Duration::from_secs(2);
@@ -128,7 +133,14 @@ fn start(
 
     let (input, typed) = channel::<Vec<u8>>();
     thread::spawn(move || {
+        let started = Instant::now();
+        let mut ready = false;
         for data in typed {
+            // 行の編集を始める前の端末は、1 行を 1024 バイトまでしか受け取らず、残りを捨てる（終わりの Enter も）
+            while data.len() >= LINE && !ready && started.elapsed() < READY {
+                ready = edits(&writer);
+                thread::sleep(Duration::from_millis(20));
+            }
             if writer.write_all(&data).and_then(|()| writer.flush()).is_err() {
                 break;
             }
@@ -143,6 +155,14 @@ fn writer(master: &(dyn MasterPty + Send)) -> Result<File, PtyError> {
     // SAFETY: master は、この関数の間は開いている。複製したものを持ち帰る
     let fd = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().map_err(failed)?;
     Ok(fd.into())
+}
+
+/// 中のプログラムが、打たれたものを 1 文字ずつ受け取っている（シェルなら、行の編集をしている）。
+fn edits(terminal: &File) -> bool {
+    // SAFETY: 0 で埋めてよい型で、開いている端末から読む
+    let mut state: libc::termios = unsafe { std::mem::zeroed() };
+    let read = unsafe { libc::tcgetattr(terminal.as_raw_fd(), &mut state) };
+    read == 0 && state.c_lflag & libc::ICANON == 0
 }
 
 /// 出力をまとめて渡す。読み取りが終わったら戻る。

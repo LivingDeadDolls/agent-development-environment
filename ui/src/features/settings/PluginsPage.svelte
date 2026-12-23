@@ -69,7 +69,7 @@
     <p class="none">{t('settings-plugins-none')}</p>
   {/each}
 {:else if detailed}
-  <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" onclick={() => void show(null)} /></div>
+  <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" tabindex={0} onclick={() => void show(null)} /></div>
   <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
   {#if detailed.settings.length}
     <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} settings={detailed.settings} {project} {act} />
@@ -83,14 +83,14 @@
   {/if}
   <Section>
     <Row label={t('settings-plugin-files')} detail={detailed.builtin ? t('settings-plugin-files-detail') : undefined}>
-      <Button label={t('settings-plugin-folder')} size="small" onclick={() => void act(() => plugins.port.openFolder(detailed.id))} />
+      <Button label={t('settings-plugin-folder')} size="small" tabindex={0} onclick={() => void act(() => plugins.port.openFolder(detailed.id))} />
     </Row>
   </Section>
 {:else}
   <Section title={t('settings-section-plugins')}>
     {#each installed as plugin (plugin.id)}{@render item(plugin)}{/each}
     <Row label={t('settings-plugin-add')} detail={t('settings-plugin-add-detail')}>
-      <Button label={t('settings-plugin-folder')} size="small" onclick={() => void act(() => plugins.port.openFolder(null))} />
+      <Button label={t('settings-plugin-folder')} size="small" tabindex={0} onclick={() => void act(() => plugins.port.openFolder(null))} />
     </Row>
   </Section>
   {#if bundled.length}
@@ -107,6 +107,15 @@
     font-size: var(--text-m);
     overflow-wrap: anywhere;
     user-select: text;
+  }
+
+  /* 下へ送っていても、失敗が見えるように */
+  [role='alert'] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: var(--space-2);
+    background: var(--panel);
   }
 
   p.none {

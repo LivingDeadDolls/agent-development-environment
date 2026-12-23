@@ -16,14 +16,16 @@
 <style>
   .row {
     display: flex;
-    gap: var(--space-4);
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
     align-items: center;
     padding: var(--space-3) var(--space-4);
   }
 
   .text {
-    flex: 1;
+    flex: 1 1 96px;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .control {

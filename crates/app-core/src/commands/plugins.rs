@@ -1,6 +1,6 @@
 //! プラグインの一覧と、オンとオフ。プラグインのコマンドの呼び出し。
 
-use std::path::Path;
+use std::{path::Path, sync::PoisonError};
 
 use kernel::{Arg, Message, TaskId};
 use plugin::Manifest;
@@ -102,6 +102,7 @@ impl Core {
     }
 
     fn switch(&self, plugin: &str, on: bool) -> Result<Value, Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut config = self.config_now()?;
         let enabled = &mut config.plugins.enabled;
         enabled.retain(|id| id != plugin);
@@ -116,7 +117,7 @@ impl Core {
     /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。
     pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
-        let config = self.load_config().config;
+        let config = self.config_now()?;
         if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
@@ -138,6 +139,9 @@ impl Core {
             (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
         }));
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
+        if !cwd.is_dir() {
+            return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
+        }
         let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
         let said = said.map_err(|problem| {
             log::error!("the plugin command {name} failed");

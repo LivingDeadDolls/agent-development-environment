@@ -89,7 +89,15 @@ fn merge(
         } else if let Some(new) = new.filter(|_| text(new) != text(usual)) {
             written.insert(key, new.clone());
         } else {
-            written.remove(key);
+            // 表は、中の知らない項目を残して、知っているものだけを消す
+            let tables = old.and_then(Item::as_table_like).zip(written.get_mut(key).and_then(Item::as_table_like_mut));
+            let left = tables.is_some_and(|(old, written)| {
+                merge(written, Some(old), &Table::new(), None);
+                !written.is_empty()
+            });
+            if !left {
+                written.remove(key);
+            }
         }
     }
 }

@@ -444,6 +444,7 @@ dependencies = [
  "kernel",
  "message",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

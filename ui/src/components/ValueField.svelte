@@ -9,15 +9,20 @@
     commit: (text: string) => Promise<void>;
   }
   let { label, value, unit, commit, type = 'text', ...rest }: Props = $props();
+  /** 保存を待っている数。待つ間に変えた続きを、前の値に戻さない */
+  let waiting = $state(0);
+  let typed = $state('');
 
   async function onchange({ currentTarget: input }: Event & { currentTarget: HTMLInputElement }) {
-    await commit(input.value);
-    input.value = String(value);
+    waiting++;
+    typed = input.value;
+    await commit(typed);
+    if (!--waiting) input.value = String(value);
   }
 </script>
 
 <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
-<input {type} aria-label={label} {value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
+<input {type} aria-label={label} value={waiting ? typed : value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
 {#if unit}<span>{unit}</span>{/if}
 
 <style>
@@ -41,8 +46,12 @@
   }
 
   [type='number'] {
-    width: 72px;
     text-align: end;
+  }
+
+  /* placeholder は文なので、狭いと読めない */
+  [type='number']:not([placeholder]) {
+    width: 72px;
   }
 
   input:disabled {

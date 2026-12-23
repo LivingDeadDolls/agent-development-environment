@@ -27,6 +27,8 @@ export function installComposition(term: Terminal): () => void {
   const tail = document.createElement('canvas');
   tail.className = 'composition-tail';
   tail.hidden = true;
+  // 先に決めておく。使う前に、ほかが別の種類（webgl2）で開くと、2d では使えなくなる
+  const context = tail.getContext('2d');
   view.after(tail);
   /** 写したますが空きか */
   let blanks: boolean[] = [];
@@ -78,7 +80,6 @@ export function installComposition(term: Terminal): () => void {
     const { cursorX, cursorY, baseY, viewportY } = term.buffer.active;
     const line = term.buffer.active.getLine(baseY + cursorY);
     const { width, height } = cell();
-    const context = tail.getContext('2d');
     blanks = [];
     if (source && line && context && baseY === viewportY && cursorX < term.cols) {
       const ratio = source.width / screen!.clientWidth;

@@ -10,8 +10,7 @@
 <nav aria-label={t('activity-bar-label')}>
   <div class="title-row" data-tauri-drag-region></div>
   <div class="items" data-tauri-drag-region>
-    <!-- 押しても、使っていた所からキーボードを奪わない（閉じたときに、そこへ戻る） -->
-    <IconButton icon="gear" size={16} label={t('settings-open')} onmousedown={(event) => event.preventDefault()} onclick={onSettings} />
+    <IconButton icon="gear" size={16} label={t('settings-open')} onclick={onSettings} />
   </div>
 </nav>
 

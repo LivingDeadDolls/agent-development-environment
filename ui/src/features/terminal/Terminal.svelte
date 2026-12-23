@@ -159,6 +159,9 @@
   });
 </script>
 
+<!-- ダイアログを出している間に使うペインが替わると、閉じたときに、フォーカスの戻る所が無い -->
+<svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && focus()} />
+
 <!-- 下は、1 行に足りない高さの余りが余白になる -->
 <div class="panel" style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}

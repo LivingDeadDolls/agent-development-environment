@@ -1,5 +1,7 @@
 //! 設定。標準の項目は `<分類>.<項目>`、プラグインのものは `plugins.<プラグイン>.<項目>`。
 
+use std::sync::PoisonError;
+
 use config::Config;
 use kernel::{Arg, Message};
 use plugin::Setting;
@@ -66,6 +68,7 @@ impl Core {
                 Ok(all.into())
             }
             "set" => {
+                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Set { key, value, project } = ask.read()?;
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
@@ -74,6 +77,7 @@ impl Core {
                 }
             }
             "reset" => {
+                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {

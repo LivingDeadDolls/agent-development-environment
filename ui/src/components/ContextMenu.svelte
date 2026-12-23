@@ -28,7 +28,7 @@
   pointerdown は capture で受ける（中の要素が伝わりを止めても、押していることが分かるように）。
   click は、メニューを開く途中のものを中身に渡さない（Ctrl+クリックでは、WebKit が contextmenu の後に click も出す）
 -->
-<div role="presentation" onpointerdowncapture={() => (pressed = true)} oncontextmenu={open} onclickcapture={(event) => opening && event.stopPropagation()}>
+<div role="presentation" onmousedown={(event) => (event.button === 2 || event.ctrlKey) && event.preventDefault()} onpointerdowncapture={() => (pressed = true)} oncontextmenu={open} onclickcapture={(event) => opening && event.stopPropagation()}>
   {@render children()}
 </div>
 <MenuList bind:this={list} {id} {label} {items} />

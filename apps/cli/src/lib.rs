@@ -87,6 +87,34 @@ mod tests {
 
     use super::*;
 
+    /// 表の語と列は、文字で書いてあるだけ。引数と結果の名前や、数で渡すもの（args.rs の NUMBERS）と食い違うと、CLI からだけ動かない。
+    #[test]
+    fn the_table_matches_what_each_command_takes_and_returns() {
+        for command in COMMANDS {
+            let data = tempfile::tempdir().unwrap();
+            let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+            let core = app_core::Core::open(data.path(), "/no/such/program".into(), bundled);
+            core.run("project.add", json!({ "folder": data.path() })).unwrap();
+            core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
+            core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
+            let sample = |name: &&str| match *name {
+                "tab" | "to" => "1.1",
+                "side" => "left",
+                "folder" => "/",
+                _ => "1",
+            };
+            let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
+            let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
+            let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id);
+            let done = core.run(&request.id, Value::Object(request.args));
+            let refused = done.as_ref().err().map(|e| e.key.as_str());
+            assert_ne!(refused, Some("error-command-arguments"), "{}", command.id);
+            for column in command.columns {
+                assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
+            }
+        }
+    }
+
     #[test]
     fn one_item_is_one_line_whatever_its_name_is() {
         let row = json!({ "title": "a\tb\nc\u{1b}", "id": 1, "folder": null });

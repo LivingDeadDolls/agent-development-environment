@@ -100,12 +100,12 @@ impl Core {
             "open" => {
                 let OfTask { task } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                self.open_behind(task, |l| l.add(TERMINAL))
+                self.open_behind(task, "", |l| l.add(TERMINAL))
             }
             "split" => {
                 let Split { tab, side } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
-                self.open_behind(task, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
+                self.open_behind(task, &tab, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
             }
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
@@ -128,8 +128,14 @@ impl Core {
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
-                let text = text + if enter { "\r" } else { "" };
                 self.terminals.write(joined.listener, text.as_bytes(), false);
+                if enter {
+                    // 文字と一緒に届くと、貼り付けとみなして、Enter を改行にするプログラムがある
+                    if !text.is_empty() {
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    self.terminals.write(joined.listener, b"\r", false);
+                }
                 // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
                 self.terminals.detach(joined.listener, 0);
                 // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
@@ -213,14 +219,17 @@ impl Core {
         Ok(panes.iter().zip(commands).map(one).collect())
     }
 
-    /// 新しいタブを開いて、シェルを起動する。
-    fn open_behind(&self, task: TaskId, open: impl FnOnce(&mut Layout)) -> Result<Value, Message> {
-        let mut new = 0;
+    /// 新しいタブを開いて、シェルを起動する。`from` は、分けるタブの名前。
+    fn open_behind(&self, task: TaskId, from: &str, open: impl FnOnce(&mut Layout)) -> Result<Value, Message> {
+        let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
+        let mut added = None;
         self.arrange(task, |layout| {
+            let last = newest(layout);
             keeping_front(layout, open);
-            // 番号は増えていくだけなので、一番大きいものが、今足したもの
-            new = layout.panes().iter().map(|pane| pane.id).max().unwrap_or_default();
+            // 番号は増えていくだけなので、一番大きいものが、今足したもの。分けるタブがその間に閉じられたら、足されていない
+            added = newest(layout).filter(|_| newest(layout) != last);
         })?;
+        let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
         let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
         if opened.is_err() {
@@ -253,4 +262,21 @@ fn focused(layout: &Layout) -> Option<u32> {
 
 fn group_of(layout: &Layout, pane: u32) -> Option<u32> {
     layout.groups.iter().find(|group| group.panes().iter().any(|p| p.id == pane)).map(|group| group.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tab_that_vanished_while_being_split_is_not_answered_with_another() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a").unwrap().id;
+        // tab() で確かめた後に、99 が閉じられた
+        let got = core.open_behind(task, "1.99", |l| l.split(99, Side::Right, TERMINAL)).unwrap_err().key;
+        let left = core.layout(task).unwrap().panes().len();
+        assert_eq!((got.as_str(), left), ("error-tab-unknown", 1));
+    }
 }

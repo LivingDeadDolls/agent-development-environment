@@ -65,6 +65,8 @@ pub struct Core {
     pub(crate) links: Links,
     settings: Settings,
     settings_path: PathBuf,
+    /// 設定を読んで、変えて、書き終えるまで持つ
+    pub(crate) changing: Mutex<()>,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -103,6 +105,7 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
+            changing: Mutex::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],

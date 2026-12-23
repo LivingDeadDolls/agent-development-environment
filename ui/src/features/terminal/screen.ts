@@ -121,6 +121,15 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
   };
   let webgl = accelerate();
+  /** 描画を作ったときの、画素の比。画面の拡大率でも変わる */
+  let ratio = devicePixelRatio;
+  /** 描画を作り直す。WebGL を付けたまま字間を変えると、描画が止まる */
+  const rebuild = (font: ReturnType<typeof fonts>) => {
+    release(() => webgl?.dispose());
+    term.options = { letterSpacing: 0, ...font };
+    webgl = accelerate();
+    ratio = devicePixelRatio;
+  };
   fit.fit();
 
   /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
@@ -164,7 +173,9 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     term.focus();
     clipboard.paste();
   };
-  const selected = () => (config.trim_indent_on_copy ? trimIndent(term.getSelection(), term.getSelectionPosition()?.start.x ?? 0) : term.getSelection());
+  /** 四角く選んでいる（Option を押しながらのドラッグ）。どの行も同じ桁から始まる */
+  let rectangle = false;
+  const selected = () => (config.trim_indent_on_copy ? trimIndent(term.getSelection(), rectangle ? 0 : (term.getSelectionPosition()?.start.x ?? 0)) : term.getSelection());
   const copy = (event: ClipboardEvent) => {
     if (!config.trim_indent_on_copy || !term.hasSelection()) return;
     event.preventDefault();
@@ -174,8 +185,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const mouseup = ({ button }: MouseEvent) => {
     if (button === 1 && config.paste_on_middle_click) pasteByMouse();
   };
-  const copySelected = ({ button }: MouseEvent) => {
-    if (button !== 0 || !config.copy_on_select) return;
+  const copySelected = ({ button, altKey, shiftKey }: MouseEvent) => {
+    if (button !== 0) return;
+    if (!shiftKey) rectangle = altKey;
+    if (!config.copy_on_select) return;
     // 選び終わるのは、xterm.js が離したことを受け取った後
     addEventListener('mouseup', () => setTimeout(() => term.hasSelection() && clipboard.copy(selected())), { once: true });
   };
@@ -201,6 +214,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
   const refit = () => {
     if (redrawing()) return;
+    if (devicePixelRatio !== ratio) rebuild(fonts(config));
     fit.fit();
     fitted = { cols: term.cols, rows: term.rows };
   };
@@ -253,14 +267,11 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     focus: () => term.focus(),
     configure(next) {
       const font = fonts(next);
-      const redraw = font.fontFamily !== term.options.fontFamily || font.fontSize !== term.options.fontSize || font.lineHeight !== term.options.lineHeight;
+      const redraw = Object.entries(font).some(([name, value]) => term.options[name as keyof typeof font] !== value);
       config = next;
       term.options = options(next);
       if (!redraw) return;
-      // WebGL を付けたまま字間を変えると、描画が止まる
-      release(() => webgl?.dispose());
-      term.options = { letterSpacing: 0, ...font };
-      webgl = accelerate();
+      rebuild(font);
       refit();
     },
     find(text, direction) {

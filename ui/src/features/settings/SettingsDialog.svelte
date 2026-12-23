@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
@@ -19,6 +20,8 @@
   const format = getFormat();
   const settings = getSettings();
   const version = getHost().version();
+  // 中のターミナルで設定ファイルを直したときは、窓に戻ってこないので、読み直されていない
+  onMount(() => void settings.reload());
   const { general, appearance, terminal } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
@@ -81,7 +84,7 @@
       {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }), t('settings-confirm-close-detail'))}
     </Section>
     <Section title={t('settings-section-file')}>
-      <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
+      <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" tabindex={0} onclick={settings.open} /></Row>
     </Section>
     <Section title={t('settings-section-cli')}>
       <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
@@ -176,6 +179,15 @@
     font-size: var(--text-m);
     overflow-wrap: anywhere;
     user-select: text;
+  }
+
+  /* 下へ送っていても、保存の失敗が見えるように */
+  [role='alert'] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: var(--space-2);
+    background: var(--panel);
   }
 
   p.note {

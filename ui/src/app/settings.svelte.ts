@@ -35,7 +35,10 @@ export class Settings {
 
   set<S extends keyof Config>(section: S, change: Partial<Config[S]>): Promise<void> {
     return this.#queue(async () => {
-      this.config = await this.#port.save({ ...this.config, [section]: { ...this.config[section], ...change } });
+      // 窓を離れずに（中のターミナルで）ファイルが直されていることがある。読めなければ、保存も失敗して理由が出る
+      const { config, error } = await this.#port.load();
+      const now = error ? this.config : config;
+      this.config = await this.#port.save({ ...now, [section]: { ...now[section], ...change } });
       this.error = null;
     });
   }

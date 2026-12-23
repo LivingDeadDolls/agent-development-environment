@@ -27,15 +27,24 @@
     void [page, pages];
     scroll.scrollTop = 0;
   });
+  let opened = 0;
   onMount(() => {
     dialog.showModal();
+    opened = performance.now();
     // 最初の分類に、キーボードの枠が付いて見えないように
     dialog.focus();
   });
 </script>
 
-<!-- 外側（背景）を押しても閉じる。click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう -->
-<dialog bind:this={dialog} tabindex="-1" onclose={onClose} onpointerdown={(event) => event.target === dialog && dialog.close()} aria-labelledby={id}>
+<!-- 外側（背景）を押しても閉じる。click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう。
+     開くボタンのダブルクリックの 2 回目と、開いている一覧を閉じるだけの押し下げでは、閉じない -->
+<dialog
+  bind:this={dialog}
+  tabindex="-1"
+  onclose={onClose}
+  onpointerdown={(event) => event.target === dialog && event.timeStamp - opened > 250 && !dialog.querySelector(':popover-open') && dialog.close()}
+  aria-labelledby={id}
+>
   <div class="frame">
     <nav aria-label={label}>
       <h2 {id}>{title}</h2>
@@ -82,7 +91,7 @@
 
   .frame {
     display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-columns: min(200px, 35%) minmax(0, 1fr);
     height: 100%;
   }
 
