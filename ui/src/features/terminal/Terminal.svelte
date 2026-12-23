@@ -155,7 +155,8 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: var(--space-2);
+    /* 下は、1 行に足りない高さの余りが余白になる */
+    padding: var(--space-2) var(--space-2) 0;
     background: var(--panel);
   }
 
