@@ -169,7 +169,7 @@ fn the_work_goes_on_while_no_app_is_connected() {
     shows(&seen, "<one|later>!");
     second.detach(screen, usize::MAX);
     second.write(screen, b"unwatched", false);
-    second.close(FIRST);
+    second.close::<()>(FIRST).unwrap();
     until(|| running(&second) == 0);
     assert_eq!(*seen.lock().unwrap(), "<one|later>!");
 }
@@ -179,9 +179,9 @@ fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     let app = place.client();
-    app.close(SECOND);
+    app.close::<()>(SECOND).unwrap();
     assert_eq!(running(&app), 1);
-    app.close(FIRST);
+    app.close::<()>(FIRST).unwrap();
     until(|| running(&app) == 0);
 }
 
@@ -211,7 +211,7 @@ fn reasons_for_not_opening_reach_the_app() {
     let broken = client(&place.folder, "/no/such/program".into());
     assert!(matches!(broken.open(FIRST, home, SIZE, false, new_screen().0), Err(HostError::Lost(_))));
     // いなければ、起動せずに済ませる
-    broken.close(FIRST);
+    broken.close::<()>(FIRST).unwrap();
     assert!(broken.find().unwrap().is_none());
     let app = place.client();
     let open = |at: Result<&str, &'static str>| app.open(FIRST, || at.map(str::to_string), SIZE, false, new_screen().0);
@@ -376,7 +376,7 @@ fn a_task_removed_by_any_app_while_its_shell_is_starting_leaves_nothing_behind()
     let (app, other) = (place.client(), place.client());
     let folder = || {
         // フォルダを引いた直後に、別のアプリで消される
-        other.close(FIRST);
+        other.close::<()>(FIRST).unwrap();
         thread::sleep(Duration::from_millis(100));
         home()
     };

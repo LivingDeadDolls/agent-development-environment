@@ -8,7 +8,7 @@
   import { labelOf, type Running } from '../../domain/layout.ts';
   import CloseTabDialog from './CloseTabDialog.svelte';
 
-  /** 動いているターミナルの一覧。止めると、そのタブも閉じる。onStop は、止めたタスクを知らせる。 */
+  /** 動いているターミナルの一覧。止めると、その区画も閉じる。onStop は、止めたタスクを知らせる。 */
   let { onStop, onClose }: { onStop: (task: number) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const layouts = getLayouts();
@@ -35,11 +35,11 @@
     }
   }
   const load = () => attempt(async () => void (all = await layouts.running()));
-  const stop = ({ task, tab }: Running) =>
+  const stop = ({ task, pane }: Running) =>
     attempt(async () => {
-      await layouts.closeTab(task, tab);
+      await layouts.closePane(task, pane);
       onStop(task);
-      all = all?.filter((other) => other.task !== task || other.tab !== tab) ?? null;
+      all = all?.filter((other) => other.task !== task || other.pane !== pane) ?? null;
     });
   const stopAsked = async () => {
     if (asking) await stop(asking);
@@ -51,7 +51,7 @@
 <Dialog title={t('running-title')} cancel={t('dialog-close')} {onClose}>
   {#if all?.length}
     <ul>
-      {#each all as terminal (`${terminal.task}.${terminal.tab}`)}
+      {#each all as terminal (`${terminal.task}.${terminal.pane}`)}
         <!-- ダブルクリックの 2 回目は受けない（1 回目で行が消え、同じ所に来た次のターミナルが止まる） -->
         <li>
           <span class="name"><b>{title(terminal)}</b>{place(terminal)}</span>
@@ -65,7 +65,7 @@
   {/if}
 </Dialog>
 {#if asking}
-  <CloseTabDialog title={title(asking)} run={stopAsked} onClose={() => (asking = null)} />
+  <CloseTabDialog title={title(asking)} count={1} run={stopAsked} onClose={() => (asking = null)} />
 {/if}
 
 <style>

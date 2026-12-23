@@ -3,83 +3,114 @@
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import Icon from '../../components/Icon.svelte';
+  import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
-  import { sideAt, type Pane, type Tab } from '../../domain/layout.ts';
-  import type { TabKind } from './kind.ts';
+  import { panesOf, sideAt, type Group } from '../../domain/layout.ts';
+  import { titleOf, type TabKind } from './kind.ts';
 
-  /** タブの並び。ドラッグで並べ替え、ほかの区画や、区画の端へも動かす。 */
-  let { pane, kinds, tabs }: { pane: Pane; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
+  /** タブ列。1 つのタブが、1 つのグループ。ドラッグで並べ替え、見えている区画の端へ落とすと、そのグループに加わる。 */
+  let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
-  const title = (tab: Tab) => kinds[tab.kind].title(tabs.label(tab));
-
-  let strip: HTMLDivElement;
-  const reorder = new Reorder(
-    'x',
-    () => pane.tabs.map((tab) => tab.id),
-    () => strip.querySelectorAll('.tab'),
-    (tab, index) => void tabs.move(tab, index),
-    { over, drop: (tab) => tabs.dropAt && void tabs.moveTo(tab, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
+  const groups = $derived(tabs.layout?.groups ?? []);
+  const divided = (group: Group) => 'split' in group.root;
+  /** 1 つずつのタブに出すもの */
+  const shown = $derived(
+    groups.map((group) => {
+      const panes = panesOf(group);
+      return { group, title: titleOf(panes, kinds, tabs), icon: kinds[panes[0].kind].icon, active: group.id === tabs.layout?.active };
+    }),
   );
 
-  /** 区画の中身の上なら、真ん中か端かで落とす所を決める。タブ列の上なら、自分の列は並べ替え、ほかの列はそこへ入れる。 */
-  function over({ clientX, clientY }: PointerEvent): boolean {
+  let row: HTMLDivElement;
+  const reorder = new Reorder(
+    'x',
+    () => groups.map((group) => group.id),
+    () => row.querySelectorAll('.tab'),
+    (group, index) => void tabs.move(group, index),
+    { over, drop: (group) => tabs.dropAt && void tabs.merge(group, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
+  );
+
+  /** タブ列の上なら、並べ替え。区画の上なら、端のときだけ、そこへ落とせる。 */
+  function over({ clientX, clientY }: PointerEvent, group: number): boolean {
     const under = document.elementFromPoint(clientX, clientY);
     const target = under?.closest<HTMLElement>('[data-pane]');
-    const id = Number(target?.dataset.pane);
-    const row = !!under?.closest('.title-row');
-    if (id === pane.id && row) {
-      tabs.dropAt = null;
-      return false;
+    tabs.dropAt = null;
+    // 見えている区画は、前に出ているグループのもの。自分自身には落とせない
+    if (target && group !== tabs.layout?.active) {
+      const { left, top, width, height } = target.getBoundingClientRect();
+      const side = sideAt((clientX - left) / width, (clientY - top) / height);
+      if (side) tabs.dropAt = { pane: Number(target.dataset.pane), side };
     }
-    const { left, top, width, height } = (target ?? strip).getBoundingClientRect();
-    const side = row ? null : sideAt((clientX - left) / width, (clientY - top) / height);
-    // 動かないのと同じになる所には、印を出さない
-    tabs.dropAt = target && !(id === pane.id && (side === null || pane.tabs.length === 1)) ? { pane: id, side } : null;
-    return true;
+    return !row.contains(under);
   }
 
-  /** 今のタブは残し、選んだ側に新しいターミナルを開く */
-  const menu: MenuItem[] = [
+  /** 対象は、グループで最後に使っていた区画 */
+  const menu = (group: Group): MenuItem[] => [
     {
       label: t('tab-split'),
       icon: 'split-right',
       submenu: [
-        { label: t('side-right'), icon: 'panel-right', onclick: () => tabs.split(pane.id, 'right') },
-        { label: t('side-left'), icon: 'panel-left', onclick: () => tabs.split(pane.id, 'left') },
-        { label: t('side-down'), icon: 'panel-down', onclick: () => tabs.split(pane.id, 'down') },
-        { label: t('side-up'), icon: 'panel-up', onclick: () => tabs.split(pane.id, 'up') },
+        { label: t('side-right'), icon: 'panel-right', onclick: () => tabs.split(group.id, 'right') },
+        { label: t('side-left'), icon: 'panel-left', onclick: () => tabs.split(group.id, 'left') },
+        { label: t('side-down'), icon: 'panel-down', onclick: () => tabs.split(group.id, 'down') },
+        { label: t('side-up'), icon: 'panel-up', onclick: () => tabs.split(group.id, 'up') },
       ],
     },
+    ...(divided(group)
+      ? ([
+          { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(group.focused) },
+          { label: t('pane-close'), icon: 'close', onclick: () => tabs.closeFocused(group) },
+        ] satisfies MenuItem[])
+      : []),
   ];
 
   const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 </script>
 
-<!-- 押しても、ターミナルからキーボードを奪わない -->
-<div class="strip" role="tablist" tabindex="-1" bind:this={strip} onmousedown={(event) => event.preventDefault()}>
-  {#each pane.tabs as tab (tab.id)}
-    <ContextMenu label={t('tab-menu', { tab: title(tab) })} items={menu}>
-      <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
-      <div
-        class={['tab', { active: tab.id === pane.active }, reorder.classes(tab.id)]}
-        role="presentation"
-        {@attach tab.id === pane.active && reveal}
-        onpointerdown={(event) => reorder.press(event, tab.id)}
-        onclickcapture={reorder.swallow}
-      >
-        <button type="button" role="tab" aria-selected={tab.id === pane.active} onclick={() => tabs.select(tab.id)}>
-          <Icon name={kinds[tab.kind].icon} size={13} />{title(tab)}
-        </button>
-        <button type="button" class="close" aria-label={t('tab-close', { tab: title(tab) })} data-tooltip={t('tab-close', { tab: title(tab) })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.close(tab)}>
-          <Icon name="close" size={12} />
-        </button>
-      </div>
-    </ContextMenu>
-  {/each}
+<!-- 空いている所をつかむと、窓が動く -->
+<div class="title-row" data-tauri-drag-region bind:this={row}>
+  <!-- 押しても、ターミナルからキーボードを奪わない -->
+  <div class="strip" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()}>
+    {#each shown as { group, title, icon, active } (group.id)}
+      <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group)}>
+        <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
+        <div
+          class={['tab', { active }, reorder.classes(group.id)]}
+          role="presentation"
+          {@attach active && reveal}
+          onpointerdown={(event) => reorder.press(event, group.id)}
+          onclickcapture={reorder.swallow}
+        >
+          <button type="button" role="tab" aria-selected={active} onclick={() => tabs.select(group.id)}>
+            <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
+          </button>
+          <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.closeGroup(group)}>
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      </ContextMenu>
+    {/each}
+  </div>
+  <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
+  <div class="gap" data-tauri-drag-region></div>
+  {#if tabs.front && divided(tabs.front)}
+    <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={() => tabs.zoom()} />
+  {/if}
 </div>
 
 <style>
+  .title-row {
+    min-width: 0;
+    padding-inline-end: var(--space-1);
+    background: var(--bg);
+  }
+
+  .gap {
+    flex: 1;
+    align-self: stretch;
+  }
+
   .strip {
     display: flex;
     flex: 0 1 auto;
@@ -104,7 +135,6 @@
     border-radius: var(--radius-s);
     color: var(--muted);
     font-size: var(--text-s);
-    white-space: nowrap;
   }
 
   .tab:hover {
@@ -146,6 +176,13 @@
     align-items: center;
     align-self: stretch;
     padding-inline: var(--space-2) var(--space-1);
+  }
+
+  .name {
+    overflow: hidden;
+    max-width: 200px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .close {

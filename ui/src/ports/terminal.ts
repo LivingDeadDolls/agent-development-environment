@@ -32,7 +32,7 @@ export interface TerminalPort {
    * タブのシェルに画面を付ける。まだ無ければ起動する。終わっていたら、最後の画面と終わりが届くだけで、
    * restart のときだけ新しく起動する。失敗したら Message で reject する
    */
-  open(task: number, tab: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
+  open(task: number, pane: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
   /** 出力に書かれたもののうち、本当にあるファイルかフォルダ。相対パスは、タスクのフォルダから見る */
   findFiles(task: number, texts: string[]): Promise<boolean[]>;
   /** 出力にあるリンク（URL かファイルのパス）を開く。失敗したら Message で reject する */

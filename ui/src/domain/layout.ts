@@ -1,18 +1,28 @@
 /** 1 つのタスクの、タブと分割の並び。変えるのは core で、画面は届いた並びを描く。 */
 export interface Layout {
-  root: LayoutNode | null;
-  /** 今使っている区画 */
-  focused: number | null;
+  /** タブ列。1 つのタブが、1 つのグループ */
+  groups: Group[];
+  /** 前に出ているグループ。タブが 1 つも無いときだけ null */
+  active: number | null;
+}
+
+/** 1 つのタブで見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ */
+export interface Group {
+  id: number;
+  root: LayoutNode;
+  /** 最後に使っていた区画 */
+  focused: number;
 }
 
 export type LayoutNode = { pane: Pane } | { split: Split };
 
-/** タブの並んだ区画。空にはならない */
+/** 中身を 1 つ見せる区画。番号は、中のターミナルの番号でもある */
 export interface Pane {
   id: number;
-  tabs: Tab[];
-  /** 前に出ているタブ */
-  active: number;
+  /** 中身の種類 */
+  kind: string;
+  /** タスクの中の、同じ種類の中での番号 */
+  number: number;
 }
 
 export interface Split {
@@ -29,19 +39,11 @@ export type Direction = 'right' | 'down';
 /** 区画のどの側か */
 export type Side = 'left' | 'right' | 'up' | 'down';
 
-export interface Tab {
-  id: number;
-  /** 中身の種類 */
-  kind: string;
-  /** 同じ種類の中での番号 */
-  number: number;
-}
-
 /** 動いているターミナル */
 export interface Running {
   task: number;
-  tab: number;
-  /** タブの名前に付ける番号 */
+  pane: number;
+  /** 名前に付ける番号 */
   number: number;
   /** 中でコマンドが動いている */
   busy: boolean;
@@ -49,12 +51,12 @@ export interface Running {
   command: string | null;
 }
 
-/** タブの名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
+/** 区画の名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
 export type Label = Pick<Running, 'number' | 'command'>;
 
-/** tabs は、同じタスクのタブの全部。 */
-export function labelOf({ number, command }: Label, tabs: Label[]): Label {
-  const before = tabs.filter((other) => other.command === command && other.number < number);
+/** panes は、同じタスクの区画の全部。 */
+export function labelOf({ number, command }: Label, panes: Label[]): Label {
+  const before = panes.filter((other) => other.command === command && other.number < number);
   return { number: command ? before.length + 1 : number, command };
 }
 
@@ -76,8 +78,7 @@ export interface Arranged {
  * 区画と境目の位置を、入れ子でない一覧にする。入れ子のまま描くと、分割するたびに区画の親が変わって
  * 中の画面が作り直される（ターミナルが一瞬消える）。
  */
-export function arrange(root: LayoutNode | null, at: Rect = { x: 0, y: 0, width: 1, height: 1 }): Arranged {
-  if (!root) return { panes: [], borders: [] };
+export function arrange(root: LayoutNode, at: Rect = { x: 0, y: 0, width: 1, height: 1 }): Arranged {
   if ('pane' in root) return { panes: [{ pane: root.pane, at }], borders: [] };
   const { split } = root;
   const { direction, ratio, children } = split;
@@ -96,16 +97,14 @@ export function arrange(root: LayoutNode | null, at: Rect = { x: 0, y: 0, width:
   return { panes: [...a.panes, ...b.panes], borders: [{ split, at }, ...a.borders, ...b.borders] };
 }
 
-export const panes = (root: LayoutNode | null): Pane[] => arrange(root).panes.map(({ pane }) => pane);
+/** グループの区画。画面の順 */
+export const panesOf = (group: Group): Pane[] => arrange(group.root).panes.map(({ pane }) => pane);
 
 /** 1 つの境目だけを動かした並び。 */
-export function resized(root: LayoutNode | null, split: number, ratio: number): LayoutNode | null {
-  const move = (node: LayoutNode): LayoutNode => {
-    if ('pane' in node) return node;
-    const [first, second] = node.split.children;
-    return { split: { ...node.split, ratio: node.split.id === split ? ratio : node.split.ratio, children: [move(first), move(second)] } };
-  };
-  return root && move(root);
+export function resized(root: LayoutNode, split: number, ratio: number): LayoutNode {
+  if ('pane' in root) return root;
+  const [first, second] = root.split.children;
+  return { split: { ...root.split, ratio: root.split.id === split ? ratio : root.split.ratio, children: [resized(first, split, ratio), resized(second, split, ratio)] } };
 }
 
 /** 端からこの割合までに落とすと、その側に分ける */
@@ -118,11 +117,10 @@ export function sideAt(x: number, y: number): Side | null {
 }
 
 /** 落としたときに占める所。 */
-export function half(at: Rect, side: Side | null): Rect {
+export function half(at: Rect, side: Side): Rect {
   const [width, height] = [at.width / 2, at.height / 2];
   if (side === 'left') return { ...at, width };
   if (side === 'right') return { ...at, x: at.x + width, width };
   if (side === 'up') return { ...at, height };
-  if (side === 'down') return { ...at, y: at.y + height, height };
-  return at;
+  return { ...at, y: at.y + height, height };
 }

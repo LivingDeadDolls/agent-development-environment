@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, half, labelOf, type LayoutNode, resized, sideAt } from './layout.ts';
+import { arrange, half, labelOf, type LayoutNode, panesOf, resized, sideAt } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
-  const pane = (id: number): LayoutNode => ({ pane: { id, tabs: [], active: 0 } });
+  const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
   const root: LayoutNode = {
     split: { id: 1, direction: 'right', ratio: 0.25, children: [pane(2), { split: { id: 3, direction: 'down', ratio: 0.5, children: [pane(4), pane(5)] } }] },
   };
@@ -23,30 +23,32 @@ test('入れ子の分割を、すき間なく並べる', () => {
       [3, 0.25, 0.75],
     ],
   );
-  assert.deepEqual(arrange(null), { panes: [], borders: [] });
+  assert.deepEqual(
+    panesOf({ id: 9, root, focused: 2 }).map(({ id }) => id),
+    [2, 4, 5],
+  );
   assert.deepEqual(
     arrange(resized(root, 3, 0.1)).panes.map(({ at }) => at.height),
     [1, 0.1, 0.9],
   );
 });
 
-test('端に落とすとその側に分け、真ん中ならその区画に入れる', () => {
+test('端に落とすとその側に分け、真ん中には落とせない', () => {
   assert.deepEqual([[0.1, 0.5], [0.9, 0.5], [0.5, 0.1], [0.5, 0.95], [0.5, 0.5], [0.2, 0.1]].map(([x, y]) => sideAt(x, y)), ['left', 'right', 'up', 'down', null, 'up']);
   const at = { x: 0.5, y: 0, width: 0.5, height: 1 };
   assert.deepEqual(half(at, 'right'), { x: 0.75, y: 0, width: 0.25, height: 1 });
   assert.deepEqual(half(at, 'down'), { x: 0.5, y: 0.5, width: 0.5, height: 0.5 });
-  assert.deepEqual(half(at, null), at);
 });
 
-test('同じコマンドが動いているタブは、その中での番号で見分ける', () => {
-  const tabs = [
+test('同じコマンドが動いている区画は、その中での番号で見分ける', () => {
+  const panes = [
     { number: 3, command: 'claude' },
     { number: 1, command: 'claude' },
     { number: 2, command: null },
     { number: 4, command: 'vim' },
   ];
   assert.deepEqual(
-    tabs.map((tab) => labelOf(tab, tabs).number),
+    panes.map((pane) => labelOf(pane, panes).number),
     [2, 1, 2, 1],
   );
 });

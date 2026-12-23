@@ -1,20 +1,22 @@
-import { labelOf, panes, resized, type Label, type Layout, type Side, type Tab } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, type Group, type Label, type Layout, type Pane, type Side } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { toMessage } from './to-message.ts';
 
-/** 1 つのタスクの、タブと分割。 */
+/** 1 つのタスクの、タブと分割。1 つのタブが、分割した区画のまとまり（グループ）1 つ。 */
 export class Tabs {
-  /** 動いているコマンドの名前（タブの番号 → 名前） */
+  /** 動いているコマンドの名前（区画の番号 → 名前） */
   #commands = $state.raw<Record<number, string | null>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
   /** 一時的に広げている区画。ほかの区画に移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
   /** ドラッグしているタブを、落とす所 */
-  dropAt = $state.raw<{ pane: number; side: Side | null } | null>(null);
-  /** 閉じてよいかを確かめているタブ */
-  closing = $state.raw<Tab | null>(null);
+  dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
+  /** 閉じてよいかを確かめている区画と、閉じる操作 */
+  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void> } | null>(null);
+  /** 確かめ終わって、閉じている途中 */
+  #closingNow = false;
   readonly #task: number;
   readonly #port: LayoutPort;
   readonly #fail: (error: Message) => void;
@@ -28,38 +30,39 @@ export class Tabs {
   }
 
   load = () => this.#change((port, task) => port.layout(task));
-  add = (pane: number | null = null) => this.#change((port, task) => port.addTab(task, pane));
-  split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
-  select = (tab: number) => this.#change((port, task) => port.selectTab(task, tab));
-  move = (tab: number, index: number) => this.#change((port, task) => port.moveTab(task, tab, index));
-
-  moveTo = (tab: number, pane: number, side: Side | null) => this.#change((port, task) => port.moveTabTo(task, tab, pane, side));
+  add = () => this.#change((port, task) => port.addGroup(task));
+  split = (group: number, side: Side) => this.#change((port, task) => port.splitGroup(task, group, side));
+  merge = (group: number, pane: number, side: Side) => this.#change((port, task) => port.mergeGroup(task, group, pane, side));
+  detach = (pane: number) => this.#change((port, task) => port.detachPane(task, pane));
+  select = (group: number) => this.#change((port, task) => port.selectGroup(task, group));
+  focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
+  move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));
   equalize = () => this.#change((port, task) => port.equalizePanes(task));
 
-  /** 広げる。もう広げていれば、元に戻す。 */
-  async zoom(pane = this.layout?.focused ?? null): Promise<void> {
-    if (pane === this.zoomed) this.zoomed = null;
-    else {
-      const front = this.layout && panes(this.layout.root).find((p) => p.id === pane)?.active;
-      if (front && pane !== this.layout?.focused) await this.select(front);
-      this.zoomed = pane;
-      this.#settle();
-    }
+  /** 前に出ているグループ。 */
+  get front(): Group | undefined {
+    return this.layout?.groups.find((group) => group.id === this.layout?.active);
+  }
+
+  /** 今使っている区画を広げる。もう広げていれば、元に戻す。 */
+  zoom(): void {
+    this.zoomed = this.zoomed === null ? (this.front?.focused ?? null) : null;
+    this.#settle();
   }
 
   #settle(): void {
-    const { layout } = this;
-    if (this.zoomed !== layout?.focused || panes(layout?.root ?? null).length < 2) this.zoomed = null;
+    const { front } = this;
+    if (!front || this.zoomed !== front.focused || 'pane' in front.root) this.zoomed = null;
   }
 
-  get #all(): Tab[] {
-    return panes(this.layout?.root ?? null).flatMap((pane) => pane.tabs);
+  get #all(): Pane[] {
+    return this.layout?.groups.flatMap(panesOf) ?? [];
   }
 
-  /** タブの名前の元。 */
-  label(tab: Tab): Label {
-    const label = ({ id, number }: Tab) => ({ number, command: this.#commands[id] ?? null });
-    return labelOf(label(tab), this.#all.map(label));
+  /** 区画の名前の元。 */
+  label(pane: Pane): Label {
+    const label = ({ id, number }: Pane) => ({ number, command: this.#commands[id] ?? null });
+    return labelOf(label(pane), this.#all.map(label));
   }
 
   /** 動いているコマンドの名前を、窓が見えている間、1 秒ごとに読む。返した口で止める。 */
@@ -67,10 +70,10 @@ export class Tabs {
     let timer = 0;
     let watching = true;
     const read = async () => {
-      const tabs = this.#all.map((tab) => tab.id);
+      const panes = this.#all.map((pane) => pane.id);
       // 名前が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
-      const names = document.hidden ? null : await this.#port.tabCommands(this.#task, tabs).catch(() => null);
-      if (names) this.#commands = Object.fromEntries(tabs.map((tab, i) => [tab, names[i]]));
+      const names = document.hidden ? null : await this.#port.paneCommands(this.#task, panes).catch(() => null);
+      if (names) this.#commands = Object.fromEntries(panes.map((pane, i) => [pane, names[i]]));
       if (watching) timer = window.setTimeout(read, 1000);
     };
     void read();
@@ -80,43 +83,51 @@ export class Tabs {
     };
   }
 
+  closeGroup = (group: Group): Promise<void> => this.#ask(panesOf(group), () => this.#change((port, task) => port.closeGroup(task, group.id)));
+
+  /** グループで最後に使っていた区画を閉じる。 */
+  async closeFocused(group = this.front): Promise<void> {
+    const pane = group && panesOf(group).find(({ id }) => id === group.focused);
+    if (pane) await this.#ask([pane], () => this.#closePane(pane.id));
+  }
+
   /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。 */
-  async close(tab: Tab): Promise<void> {
+  async #ask(panes: Pane[], run: () => Promise<void>): Promise<void> {
     try {
-      if (await this.#port.tabBusy(this.#task, tab.id)) this.closing = tab;
-      else await this.#closeNow(tab.id);
+      const busy = await this.#port.panesBusy(
+        this.#task,
+        panes.map(({ id }) => id),
+      );
+      if (busy) this.closing = { panes, run };
+      else await run();
     } catch (e) {
       this.#fail(toMessage(e));
     }
   }
 
-  /** 確かめているタブを閉じる。 */
+  /** 確かめているものを閉じる。 */
   closeAsked = async (): Promise<void> => {
-    if (this.closing) await this.#closeNow(this.closing.id);
+    this.#closingNow = true;
+    await this.closing?.run();
+    this.#closingNow = false;
   };
 
-  /** 中身が自分で終わったタブを、確かめずに閉じる。 */
-  async exited(tab: number): Promise<void> {
-    if (this.closing?.id === tab) this.closing = null;
-    await this.#closeNow(tab);
+  /** 中身が自分で終わった区画を、確かめずに閉じる。 */
+  async exited(pane: number): Promise<void> {
+    // 確かめている間に終わったものは、もう数えない。閉じている途中のダイアログは、自分で閉じる
+    if (this.closing && !this.#closingNow) {
+      const panes = this.closing.panes.filter(({ id }) => id !== pane);
+      this.closing = panes.length ? { ...this.closing, panes } : null;
+    }
+    await this.#closePane(pane);
   }
 
-  #closeNow = (tab: number) => this.#change((port, task) => port.closeTab(task, tab));
-
-  /** 今使っている区画の、前に出ているタブを閉じる。 */
-  closeFocused(): void {
-    const tab = this.focusedTab;
-    if (tab) void this.close(tab);
-  }
-
-  get focusedTab(): Tab | undefined {
-    const pane = this.layout && panes(this.layout.root).find((p) => p.id === this.layout?.focused);
-    return pane?.tabs.find((t) => t.id === pane.active);
-  }
+  #closePane = (pane: number) => this.#change((port, task) => port.closePane(task, pane));
 
   /** 境目を動かしている間は画面だけを変え、放したら保存する。 */
   drag(split: number, ratio: number): void {
-    if (this.layout) this.layout = { ...this.layout, root: resized(this.layout.root, split, ratio) };
+    const { layout, front } = this;
+    if (layout && front) this.layout = { ...layout, groups: layout.groups.map((group) => (group === front ? { ...group, root: resized(group.root, split, ratio) } : group)) };
   }
   drop = (split: number, ratio: number) => this.#change((port, task) => port.resizeSplit(task, split, ratio));
 
@@ -124,10 +135,12 @@ export class Tabs {
     const done = this.#turn.then(async () => {
       try {
         this.layout = await act(this.#port, this.#task);
-        this.#settle();
       } catch (e) {
         this.#fail(toMessage(e));
+        // 途中まで変わっていることがある（一部だけ閉じたなど）
+        this.layout = await this.#port.layout(this.#task).catch(() => this.layout);
       }
+      this.#settle();
     });
     this.#turn = done;
     return done;

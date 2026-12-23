@@ -1,18 +1,19 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { getHost, getOpenTabs } from '../../app/context.ts';
-  import { arrange, half, type Tab } from '../../domain/layout.ts';
+  import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
+  import { arrange, half } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
-  import type { TabKind } from './kind.ts';
-  import NoTabs from './NoTabs.svelte';
+  import { titleOf, type TabKind } from './kind.ts';
   import PaneView from './PaneView.svelte';
+  import TabStrip from './TabStrip.svelte';
 
   /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。covered は、上にダイアログを出している間。 */
   let { task, kinds, changes, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; covered: boolean } = $props();
+  const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
-  const arranged = $derived(arrange(tabs.layout?.root ?? null));
-  const title = (tab: Tab) => kinds[tab.kind].title(tabs.label(tab));
+  const front = $derived(tabs.front);
+  const arranged = $derived(front ? arrange(front.root) : { panes: [], borders: [] });
 
   const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
   /** タブを落とす所の印 */
@@ -37,17 +38,18 @@
       // ダイアログを出している間は、後ろのタブを動かさない
       if (document.querySelector('dialog[open]')) return;
       if (command === 'tab-new') void tabs.add();
-      else if (command === 'tab-close') tabs.closeFocused();
-      else if (command === 'pane-zoom') void tabs.zoom();
+      else if (command === 'pane-close') void tabs.closeFocused();
+      else if (command === 'pane-zoom') tabs.zoom();
       else if (command === 'pane-equalize') void tabs.equalize();
     });
   });
 </script>
 
+<TabStrip {kinds} {tabs} />
 <div class="area" bind:this={area}>
-  <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたタブではなく、次のタブに打てる -->
+  <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えた区画ではなく、次に使う区画に打てる -->
   {#each arranged.panes as { pane, at } (pane.id)}
-    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={tabs.layout?.focused === pane.id && !tabs.closing && !covered} divided={arranged.panes.length > 1} />
+    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={front?.focused === pane.id && !tabs.closing && !covered} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />
@@ -55,12 +57,12 @@
   {#if drop}
     <div class="drop" style:left={percent(drop.x)} style:top={percent(drop.y)} style:width={percent(drop.width)} style:height={percent(drop.height)}></div>
   {/if}
-  {#if tabs.layout && !tabs.layout.root}
-    <NoTabs onAdd={() => tabs.add()} />
+  {#if tabs.layout && !front}
+    <p>{t('tab-none')}</p>
   {/if}
 </div>
 {#if tabs.closing}
-  <CloseTabDialog title={title(tabs.closing)} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
+  <CloseTabDialog title={titleOf(tabs.closing.panes, kinds, tabs)} count={tabs.closing.panes.length} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 
 <style>
@@ -71,6 +73,15 @@
     flex-direction: column;
     min-height: 0;
     background: var(--panel);
+  }
+
+  p {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-m);
   }
 
   .drop {

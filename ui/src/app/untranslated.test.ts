@@ -64,13 +64,17 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
-  const tab = { id: 3, kind: 'x', number: 1 };
+  const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
+  const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
-  const pane = { task: 2, pane: { id: 4, tabs: [tab], active: 3 }, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, tabs: { zoomed: null, label: () => ({ number: 1, command: null }) }, focused: false, divided: true };
-  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s);
-  assert.match(await drawPart('/src/features/tabs/NoTabs.svelte', {}), /⟦tab-new⟧.*⟦tab-none⟧/s);
+  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }) };
+  assert.match(
+    await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs }),
+    /⟦tab-title⟧ \| ⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s,
+  );
+  assert.match(await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
-  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1' }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
+  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-lost' } }), /⟦terminal-lost⟧.*⟦terminal-reopen⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);

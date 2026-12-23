@@ -149,8 +149,8 @@ pub fn tab_close_title(arg_tab: Arg) -> Message {
     Message { key: "tab-close-title".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
-pub fn tab_close_detail() -> Message {
-    Message { key: "tab-close-detail".into(), args: [].into() }
+pub fn tab_close_detail(arg_count: Arg) -> Message {
+    Message { key: "tab-close-detail".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn tab_close_submit() -> Message {
@@ -175,6 +175,14 @@ pub fn side_down() -> Message {
 
 pub fn side_up() -> Message {
     Message { key: "side-up".into(), args: [].into() }
+}
+
+pub fn pane_detach() -> Message {
+    Message { key: "pane-detach".into(), args: [].into() }
+}
+
+pub fn pane_close() -> Message {
+    Message { key: "pane-close".into(), args: [].into() }
 }
 
 pub fn pane_zoom() -> Message {
@@ -341,8 +349,8 @@ pub fn menu_tab_new() -> Message {
     Message { key: "menu-tab-new".into(), args: [].into() }
 }
 
-pub fn menu_tab_close() -> Message {
-    Message { key: "menu-tab-close".into(), args: [].into() }
+pub fn menu_pane_close() -> Message {
+    Message { key: "menu-pane-close".into(), args: [].into() }
 }
 
 pub fn menu_edit() -> Message {

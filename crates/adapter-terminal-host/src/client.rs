@@ -218,8 +218,11 @@ impl Client {
     }
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
-    pub fn close(&self, terminal: TerminalId) {
-        self.request(&[Request::Close { terminal }]);
+    pub fn close<E>(&self, terminal: TerminalId) -> Result<(), HostError<E>> {
+        let Some(link) = self.connect(false)? else { return Ok(()) };
+        link.send(&Request::Close { terminal }, &[]);
+        // 同じ接続で頼んだことは、順に行われる。後から聞いたことに返事が来たら、もう止めている
+        Self::ask_front(&link, terminal).map(drop)
     }
 
     /// タスクのシェルを全部止める。
@@ -530,6 +533,19 @@ mod tests {
         assert_eq!(hear.recv(), Ok((1, true)));
         drop(host);
         assert_eq!(hear.recv(), Ok((2, false)));
+    }
+
+    /// 止めたことにすると、区画だけが消えて、戻れないシェルが残る。
+    #[test]
+    fn a_host_that_does_not_answer_has_not_closed_the_shell() {
+        let (app, mut host) = UnixStream::pair().unwrap();
+        io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
+        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[] };
+        let client = Client::new("/no/such".into(), launcher);
+        *lock(&client.link) = Some(Link::new(app).unwrap());
+        let closed = client.close::<()>(TerminalId { task: TaskId(1), number: 1 });
+        assert!(matches!(closed, Err(HostError::Lost(_))));
+        drop(host);
     }
 
     #[test]

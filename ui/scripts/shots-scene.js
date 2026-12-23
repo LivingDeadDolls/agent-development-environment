@@ -37,23 +37,21 @@ const terminals = {
     return { write() {}, resize() {}, detach() {} };
   },
 };
-const tab = (id, number) => ({ id, kind: 'terminal', number });
-const pane = (id, ...tabs) => ({ pane: { id, tabs, active: tabs[0].id } });
+const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
+const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
+const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6, children: [pane(1), { split: { id: 98, direction: 'down', ratio: 0.5, children: [pane(3), pane(4)] } }] } }, focused: 1 };
 const layout = {
-  stopped: { root: pane(1, tab(2, 1)), focused: 1 },
-  split: {
-    root: { split: { id: 9, direction: 'right', ratio: 0.6, children: [pane(1, tab(2, 1), tab(3, 2)), { split: { id: 8, direction: 'down', ratio: 0.5, children: [pane(4, tab(5, 3)), pane(6, tab(7, 4))] } }] } },
-    focused: 1,
-  },
-  'tab-menu': { root: pane(1, tab(2, 1), tab(3, 2)), focused: 1 },
-  'no-tabs': { root: null, focused: null },
-  'close-tab': { root: pane(1, tab(2, 1)), focused: 1 },
+  stopped: { groups: [single(1)], active: 101 },
+  split: { groups: [split, single(2), single(5)], active: 100 },
+  'tab-menu': { groups: [split, single(2)], active: 100 },
+  'no-tabs': { groups: [], active: null },
+  'close-tab': { groups: [split, single(2)], active: 100 },
 }[scene];
 if (layout) workspace.task = 1;
 if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
-const running = [{ task: 1, tab: 2, number: 1, busy: true, command: 'claude' }, { task: 2, tab: 3, number: 2, busy: false, command: null }];
-const commands = scene === 'split' ? { 3: 'claude', 7: 'claude' } : {};
-const layouts = { running: async () => running, layout: async () => layout, tabBusy: async () => true, tabCommands: async (_, tabs) => tabs.map((tab) => commands[tab] ?? null) };
+const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
+const commands = scene === 'split' ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
+const layouts = { running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null) };
 const host = { onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, layouts, terminals, host } } });
 

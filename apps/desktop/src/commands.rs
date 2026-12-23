@@ -81,39 +81,48 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 }
 
 #[command(async)]
-pub fn add_tab(core: State<Core>, task: TaskId, pane: Option<u32>) -> Result<Layout, Message> {
-    core.add_tab(task, pane)
+pub fn add_group(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
+    core.add_group(task)
 }
 
 #[command(async)]
-pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-    core.split_pane(task, pane, side)
+pub fn split_group(core: State<Core>, task: TaskId, group: u32, side: Side) -> Result<Layout, Message> {
+    core.split_group(task, group, side)
 }
 
 #[command(async)]
-pub fn close_tab(core: State<Core>, task: TaskId, tab: u32) -> Result<Layout, Message> {
-    core.close_tab(task, tab)
+pub fn merge_group(core: State<Core>, task: TaskId, group: u32, pane: u32, side: Side) -> Result<Layout, Message> {
+    core.merge_group(task, group, pane, side)
 }
 
 #[command(async)]
-pub fn select_tab(core: State<Core>, task: TaskId, tab: u32) -> Result<Layout, Message> {
-    core.select_tab(task, tab)
+pub fn detach_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
+    core.detach_pane(task, pane)
 }
 
 #[command(async)]
-pub fn move_tab(core: State<Core>, task: TaskId, tab: u32, index: usize) -> Result<Layout, Message> {
-    core.move_tab(task, tab, index)
+pub fn close_group(core: State<Core>, task: TaskId, group: u32) -> Result<Layout, Message> {
+    core.close_group(task, group)
 }
 
 #[command(async)]
-pub fn move_tab_to(
-    core: State<Core>,
-    task: TaskId,
-    tab: u32,
-    pane: u32,
-    side: Option<Side>,
-) -> Result<Layout, Message> {
-    core.move_tab_to(task, tab, pane, side)
+pub fn close_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
+    core.close_pane(task, pane)
+}
+
+#[command(async)]
+pub fn select_group(core: State<Core>, task: TaskId, group: u32) -> Result<Layout, Message> {
+    core.select_group(task, group)
+}
+
+#[command(async)]
+pub fn focus_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
+    core.focus_pane(task, pane)
+}
+
+#[command(async)]
+pub fn move_group(core: State<Core>, task: TaskId, group: u32, index: usize) -> Result<Layout, Message> {
+    core.move_group(task, group, index)
 }
 
 #[command(async)]
@@ -132,16 +141,16 @@ pub fn running(core: State<Core>) -> Result<Vec<Running>, Message> {
     core.running()
 }
 
-/// タブの中で、何かが動いている途中か（閉じる前に確かめる）。
+/// 区画のどれかの中で、何かが動いている途中か（閉じる前に確かめる）。
 #[command(async)]
-pub fn tab_busy(core: State<Core>, task: TaskId, tab: u32) -> Result<bool, Message> {
-    core.tab_busy(task, tab)
+pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bool, Message> {
+    core.panes_busy(task, &panes)
 }
 
-/// それぞれのタブの中で動いているコマンドの名前（タブの名前に出す）。
+/// それぞれの区画の中で動いているコマンドの名前（タブの名前に出す）。
 #[command(async)]
-pub fn tab_commands(core: State<Core>, task: TaskId, tabs: Vec<u32>) -> Vec<Option<String>> {
-    core.tab_commands(task, &tabs)
+pub fn pane_commands(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Vec<Option<String>> {
+    core.pane_commands(task, &panes)
 }
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
@@ -163,7 +172,7 @@ pub async fn open_link(handle: AppHandle, task: TaskId, link: String) -> Result<
 pub async fn open_terminal(
     handle: AppHandle,
     task: TaskId,
-    tab: u32,
+    pane: u32,
     size: Size,
     restart: bool,
     screen: Channel,
@@ -182,7 +191,7 @@ pub async fn open_terminal(
             let _ = screen.send(message);
         }
     };
-    let terminal = TerminalId { task, number: tab };
+    let terminal = TerminalId { task, number: pane };
     spawn_blocking(move || handle.state::<Core>().open_terminal(terminal, size, restart, Box::new(listener)))
         .await
         .expect("open_terminal panicked")

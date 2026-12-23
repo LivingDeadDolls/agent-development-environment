@@ -20,15 +20,15 @@ use crate::{
     errors::{host_error, open_error, stop_error, store_error, task_error},
 };
 
-/// ターミナルのタブの種類。中身の番号には、タブの番号を使う。
+/// ターミナルの区画の種類。中身の番号には、区画の番号を使う。
 const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
 #[derive(Debug, Serialize)]
 pub struct Running {
     pub task: TaskId,
-    pub tab: u32,
-    /// タブの名前に付ける番号
+    pub pane: u32,
+    /// 名前に付ける番号
     pub number: u32,
     /// 中でコマンドが動いている
     pub busy: bool,
@@ -124,36 +124,55 @@ impl Core {
         self.layouts()?.change(task, act).map_err(store_error)
     }
 
-    /// `pane` が無ければ、今使っている区画に足す。
-    pub fn add_tab(&self, task: TaskId, pane: Option<u32>) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.add(pane, TERMINAL))
+    pub fn add_group(&self, task: TaskId) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.add(TERMINAL))
     }
 
-    pub fn split_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.split(pane, side, TERMINAL))
+    pub fn split_group(&self, task: TaskId, group: u32, side: Side) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.split(group, side, TERMINAL))
+    }
+
+    /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
+    pub fn merge_group(&self, task: TaskId, group: u32, pane: u32, side: Side) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.merge(group, pane, side))
+    }
+
+    pub fn detach_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.detach(pane))
+    }
+
+    pub fn close_group(&self, task: TaskId, group: u32) -> Result<Layout, Message> {
+        let panes = self.layout(task)?.panes_in(group);
+        self.close(task, &panes)
+    }
+
+    pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
+        self.close(task, &[pane])
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
-    pub fn close_tab(&self, task: TaskId, tab: u32) -> Result<Layout, Message> {
-        let layouts = self.layouts()?;
-        self.terminals.ready().map_err(host_error)?;
-        self.terminals.close(TerminalId { task, number: tab });
-        layouts.change(task, |l| l.close(tab)).map_err(store_error)
+    /// 止められないものがあれば、そこでやめる。止めたものだけが消える。
+    fn close(&self, task: TaskId, panes: &[u32]) -> Result<Layout, Message> {
+        let stop = |pane: &u32| self.terminals.close(TerminalId { task, number: *pane }).map_err(host_error);
+        let mut failed = None;
+        let stopped = panes.iter().take_while(|pane| stop(pane).map_err(|e| failed = Some(e)).is_ok()).count();
+        let layout = self.arrange(task, |l| panes[..stopped].iter().for_each(|pane| l.close(*pane)))?;
+        failed.map_or(Ok(layout), Err)
     }
 
-    pub fn select_tab(&self, task: TaskId, tab: u32) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.select(tab))
+    pub fn select_group(&self, task: TaskId, group: u32) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.select(group))
     }
 
-    pub fn move_tab(&self, task: TaskId, tab: u32, index: usize) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.move_tab(tab, index))
+    pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.focus(pane))
     }
 
-    /// タブを、別の区画へ動かす。`side` があれば、`pane` をその側に分けて置く。中のシェルは動き続ける。
-    pub fn move_tab_to(&self, task: TaskId, tab: u32, pane: u32, side: Option<Side>) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.move_to(tab, pane, side))
+    pub fn move_group(&self, task: TaskId, group: u32, index: usize) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.move_group(group, index))
     }
 
+    /// 前に出ているグループの、並んだ区画の大きさをそろえる。
     pub fn equalize_panes(&self, task: TaskId) -> Result<Layout, Message> {
         self.arrange(task, Layout::equalize)
     }
@@ -167,25 +186,30 @@ impl Core {
         let running = self.terminals.running().map_err(host_error)?;
         let mut all = vec![];
         for task in self.board()?.tasks.into_iter().filter(|t| running.iter().any(|r| r.task == t.id)) {
-            for tab in self.layout(task.id)?.tabs() {
-                let terminal = TerminalId { task: task.id, number: tab.id };
+            for pane in self.layout(task.id)?.panes() {
+                let terminal = TerminalId { task: task.id, number: pane.id };
                 if running.contains(&terminal) {
                     let (busy, command) = self.terminals.front(terminal).map_err(host_error)?;
-                    all.push(Running { task: task.id, tab: tab.id, number: tab.number, busy, command });
+                    all.push(Running { task: task.id, pane: pane.id, number: pane.number, busy, command });
                 }
             }
         }
         Ok(all)
     }
 
-    /// タブの中で、何かが動いている途中か。
-    pub fn tab_busy(&self, task: TaskId, tab: u32) -> Result<bool, Message> {
-        self.terminals.front(TerminalId { task, number: tab }).map(|(busy, _)| busy).map_err(host_error)
+    /// 区画のどれかの中で、何かが動いている途中か。
+    pub fn panes_busy(&self, task: TaskId, panes: &[u32]) -> Result<bool, Message> {
+        for &number in panes {
+            if self.terminals.front(TerminalId { task, number }).map_err(host_error)?.0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
-    /// それぞれのタブの中で動いているコマンドの名前。動いていないか、分からなければ None。
-    pub fn tab_commands(&self, task: TaskId, tabs: &[u32]) -> Vec<Option<String>> {
-        self.terminals.commands(&tabs.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>())
+    /// それぞれの区画の中で動いているコマンドの名前。動いていないか、分からなければ None。
+    pub fn pane_commands(&self, task: TaskId, panes: &[u32]) -> Vec<Option<String>> {
+        self.terminals.commands(&panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>())
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

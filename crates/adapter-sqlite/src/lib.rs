@@ -27,6 +27,9 @@ const STEPS: &[&str] = &[
     CREATE TABLE layouts (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL);
 ",
     "ALTER TABLE projects ADD COLUMN position INTEGER",
+    // 表は変わらず、layouts.data の形が変わった（読むときに直す。`layout` の saved.rs）。前の版は、新しい形を空の並びと読んで
+    // 上書きするので、開かせない
+    "",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -113,9 +116,9 @@ mod tests {
         assert_eq!(LayoutRepository::load(&db, a), Ok(None));
         let mut layout = Layout::default();
         for tabs in [1, 2] {
-            layout.add(None, "terminal");
+            layout.add("terminal");
             db.save(a, &layout).unwrap();
-            assert_eq!(LayoutRepository::load(&db, a).unwrap().unwrap().tabs().len(), tabs);
+            assert_eq!(LayoutRepository::load(&db, a).unwrap().unwrap().panes().len(), tabs);
         }
         db.save(b, &layout).unwrap();
         db.remove_task(a).unwrap();
@@ -158,6 +161,31 @@ mod tests {
         migrate(&mut connection, &[STEPS, &[rebuild][..]].concat()).unwrap();
         let layouts: i64 = connection.query_row("SELECT count(*) FROM layouts", [], |r| r.get(0)).unwrap();
         assert_eq!(layouts, 1);
+    }
+
+    #[test]
+    fn layouts_from_before_groups_are_read_and_an_older_app_is_kept_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let mut old = Connection::open(&path).unwrap();
+        let before = &STEPS[..3];
+        migrate(&mut old, before).unwrap();
+        let tab = |id| format!(r#"{{"id":{id},"kind":"terminal","number":{id}}}"#);
+        let pane = format!(r#"{{"pane":{{"id":9,"tabs":[{},{}],"active":2}}}}"#, tab(1), tab(2));
+        let broken = r#"{"focused":null,"last":9}"#.to_owned();
+        old.execute("INSERT INTO projects (path) VALUES ('/w/web')", []).unwrap();
+        for (task, data) in [(1, format!(r#"{{"root":{pane},"focused":9,"last":9}}"#)), (2, broken.clone())] {
+            old.execute("INSERT INTO tasks (id, project, title) VALUES (?1, 1, 'a')", [task]).unwrap();
+            old.execute("INSERT INTO layouts VALUES (?1, ?2)", (task, data)).unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let layout = LayoutRepository::load(&db, TaskId(1)).unwrap().unwrap();
+        assert_eq!(layout.panes().iter().map(|pane| pane.id).collect::<Vec<_>>(), [1, 2]);
+        assert!(matches!(LayoutRepository::load(&db, TaskId(2)), Err(StoreError::Failed(_))));
+        // 読めないものは、そのまま残る
+        let kept: String = old.query_row("SELECT data FROM layouts WHERE task = 2", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept, broken);
+        assert_eq!(migrate(&mut old, before), Err(StoreError::Newer));
     }
 
     #[test]

@@ -1,8 +1,9 @@
 //! タスクごとの、タブと分割の並び。
 
 mod model;
+mod saved;
 
-pub use model::{Direction, Layout, Node, Pane, Side, Split, Tab};
+pub use model::{Direction, Group, Layout, Node, Pane, Side, Split};
 
 use std::sync::Mutex;
 
@@ -18,7 +19,7 @@ pub trait LayoutRepository: Send + Sync {
 
 pub struct Layouts {
     repository: Box<dyn LayoutRepository>,
-    /// 初めて開いたタスクに置くタブの種類
+    /// 初めて開いたタスクに置く区画の種類
     first: &'static str,
     /// 読んでから保存するまでの間に、ほかの変更が割り込まないように
     turn: Mutex<()>,
@@ -39,7 +40,7 @@ impl Layouts {
         let saved = self.repository.load(task)?;
         let mut layout = saved.clone().unwrap_or_else(|| {
             let mut layout = Layout::default();
-            layout.add(None, self.first);
+            layout.add(self.first);
             layout
         });
         act(&mut layout);
@@ -76,12 +77,12 @@ mod tests {
         let memory = Memory::default();
         let layouts = Layouts::new(Box::new(memory.clone()), "terminal");
         let first = layouts.get(TaskId(1)).unwrap();
-        assert_eq!(first.tabs().len(), 1);
+        assert_eq!(first.panes().len(), 1);
         assert_eq!(layouts.get(TaskId(1)).unwrap(), first);
         assert_eq!(memory.0.lock().unwrap().1, 1, "変わらなければ、書かない");
-        let id = first.tabs()[0].id;
+        let id = first.panes()[0].id;
         layouts.change(TaskId(1), |l| l.close(id)).unwrap();
-        assert_eq!(layouts.get(TaskId(1)).unwrap().root, None);
-        assert_eq!(layouts.get(TaskId(2)).unwrap().tabs().len(), 1);
+        assert_eq!(layouts.get(TaskId(1)).unwrap().groups, []);
+        assert_eq!(layouts.get(TaskId(2)).unwrap().panes().len(), 1);
     }
 }

@@ -5,7 +5,7 @@ import type { TerminalPort } from '../../ports/terminal.ts';
 const REPORT = 256 * 1024;
 
 export const tauriTerminals: TerminalPort = {
-  async open(task, tab, size, restart, sink) {
+  async open(task, pane, size, restart, sink) {
     // 出力は生のバイトで届く。描き直しは 'redraw' の後の 2 つ
     const screen = new Channel<ArrayBuffer | 'redraw' | 'exit' | 'lost'>();
     let redraw: Uint8Array[] | null = null;
@@ -31,7 +31,7 @@ export const tauriTerminals: TerminalPort = {
       redraw = null;
       sink.redraw(seen, unseen, report(seen.length + unseen.length));
     };
-    const opened = invoke<number>('open_terminal', { task, tab, size, restart, screen });
+    const opened = invoke<number>('open_terminal', { task, pane, size, restart, screen });
     const listener = await opened;
     return {
       write: (data, reply) => void invoke('write_terminal', { listener, data: Array.from(data), reply }),

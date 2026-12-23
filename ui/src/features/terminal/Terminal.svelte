@@ -9,8 +9,8 @@
   import { createScreen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
-  /** タブの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。onExit は、シェルが自分で終わったとき。 */
-  let { task, tab, focused, onExit }: { task: number; tab: number; focused: boolean; onExit: () => void } = $props();
+  /** 区画の中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。onExit は、シェルが自分で終わったとき。 */
+  let { task, pane, focused, onExit }: { task: number; pane: number; focused: boolean; onExit: () => void } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
   const workspace = getWorkspace();
@@ -78,7 +78,7 @@
         if (!closed) stopped = message('terminal-lost');
       },
     };
-    terminals.open(task, tab, screen.size(), restart, sink).then(
+    terminals.open(task, pane, screen.size(), restart, sink).then(
       (opened) => {
         if (closed) return opened.detach();
         session = opened;
