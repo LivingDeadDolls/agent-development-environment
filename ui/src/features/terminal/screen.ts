@@ -4,6 +4,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
+import { installComposition } from './composition.ts';
 import { installLinks, type LinkActions } from './links.ts';
 
 /** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
@@ -58,6 +59,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
   term.loadAddon(fit);
   term.open(host);
   installLinks(term, links);
+  const stopComposition = installComposition(term);
   const search = new SearchAddon();
   term.loadAddon(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
@@ -163,6 +165,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
       host.removeEventListener('paste', holdPaste, true);
       resized.disconnect();
       dark.removeEventListener('change', recolor);
+      stopComposition();
       // 使えるのは同時に十数個まで。放っておくと、タブを何度も切り替えたときに、見えている画面の分が先に失われる
       const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
       term.dispose();

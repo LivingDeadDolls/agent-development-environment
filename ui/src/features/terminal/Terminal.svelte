@@ -167,6 +167,28 @@
     color: var(--fg);
   }
 
+  /* 変換中の文字（xterm.js の既定は黒地に白）と、その右へずらした文字（composition.ts） */
+  .screen :global(.composition-view) {
+    background: var(--panel);
+    color: var(--fg);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .screen :global(.composition-tail) {
+    position: absolute;
+    z-index: 1;
+  }
+
+  .screen :global(.composition-tail[hidden]) {
+    display: none;
+  }
+
+  .screen :global(.clause) {
+    background: color-mix(in srgb, var(--fg) 30%, transparent);
+    text-decoration: underline 2px;
+  }
+
   /* ブラウザと同じ、左下の隅 */
   .link {
     position: absolute;
