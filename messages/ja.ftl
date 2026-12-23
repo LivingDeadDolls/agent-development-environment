@@ -46,10 +46,12 @@ tab-command = { $number ->
 tab-close = { $tab } を閉じる
 tab-menu = { $tab } のメニュー
 tab-split = タブを分割
+group-close = タブグループを閉じる
+group-close-title = タブグループを閉じますか？
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = { $count ->
     [1] 中で動いているコマンドも終了します。
-   *[other] このタブのターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
+   *[other] このグループのターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
   }
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」でターミナルを開けます

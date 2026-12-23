@@ -86,8 +86,8 @@ pub fn add_group(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 }
 
 #[command(async)]
-pub fn split_group(core: State<Core>, task: TaskId, group: u32, side: Side) -> Result<Layout, Message> {
-    core.split_group(task, group, side)
+pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
+    core.split_pane(task, pane, side)
 }
 
 #[command(async)]
@@ -108,11 +108,6 @@ pub fn close_group(core: State<Core>, task: TaskId, group: u32) -> Result<Layout
 #[command(async)]
 pub fn close_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
     core.close_pane(task, pane)
-}
-
-#[command(async)]
-pub fn select_group(core: State<Core>, task: TaskId, group: u32) -> Result<Layout, Message> {
-    core.select_group(task, group)
 }
 
 #[command(async)]

@@ -5,8 +5,8 @@ export interface LayoutPort {
   layout(task: number): Promise<Layout>;
   /** 前に出ているグループの次に、ターミナル 1 つのグループを足し、前に出す */
   addGroup(task: number): Promise<Layout>;
-  /** グループで最後に使っていた区画を分け、side の側にターミナルを開く */
-  splitGroup(task: number, group: number, side: Side): Promise<Layout>;
+  /** 区画を分け、side の側にターミナルを開く */
+  splitPane(task: number, pane: number, side: Side): Promise<Layout>;
   /** 別のグループの pane の side の側に、中の分割を保ったまま入れる */
   mergeGroup(task: number, group: number, pane: number, side: Side): Promise<Layout>;
   /** 区画を、すぐ右の新しいグループにする */
@@ -15,7 +15,7 @@ export interface LayoutPort {
   closeGroup(task: number, group: number): Promise<Layout>;
   /** 中のシェルも止める */
   closePane(task: number, pane: number): Promise<Layout>;
-  selectGroup(task: number, group: number): Promise<Layout>;
+  /** 区画を使う。そのグループを前に出す */
   focusPane(task: number, pane: number): Promise<Layout>;
   /** index 番目に動かす */
   moveGroup(task: number, group: number, index: number): Promise<Layout>;

@@ -70,11 +70,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }) };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs }),
-    /⟦tab-title⟧ \| ⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s,
+    /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s,
   );
   assert.match(await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
-  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
+  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
+  assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);
   assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-lost' } }), /⟦terminal-lost⟧.*⟦terminal-reopen⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);

@@ -40,9 +40,10 @@ const terminals = {
 const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
 const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6, children: [pane(1), { split: { id: 98, direction: 'down', ratio: 0.5, children: [pane(3), pane(4)] } }] } }, focused: 1 };
+const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, children: [pane(5), pane(6)] } }, focused: 5 };
 const layout = {
   stopped: { groups: [single(1)], active: 101 },
-  split: { groups: [split, single(2), single(5)], active: 100 },
+  split: { groups: [split, single(2), pair], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },

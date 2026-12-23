@@ -7,14 +7,14 @@ use crate::saved::Saved;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Saved")]
 pub struct Layout {
-    /// タブ列。1 つのタブが、1 つのグループ
+    /// タブ列の順
     pub groups: Vec<Group>,
     /// 前に出ているグループ。タブが 1 つも無いときだけ None
     pub active: Option<u32>,
     pub(crate) last: u32,
 }
 
-/// 1 つのタブで見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ。
+/// 一緒に見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub id: u32,
@@ -75,14 +75,17 @@ impl Layout {
         self.insert(at, pane);
     }
 
-    /// グループで最後に使っていた区画を 2 つに分け、`side` の側に新しい区画を開く。そのグループを前に出す。
-    pub fn split(&mut self, group: u32, side: Side, kind: &str) {
-        let Some(at) = self.position(group) else { return };
+    /// 区画を 2 つに分け、`side` の側に新しい区画を開く。
+    pub fn split(&mut self, pane: u32, side: Side, kind: &str) {
+        if self.group_of(pane).is_none() {
+            return;
+        }
         let (new, id) = (self.pane(kind), self.number());
-        let group = &mut self.groups[at];
-        let beside = std::mem::replace(&mut group.focused, new.id);
-        group.root.put_beside(beside, side, id, Node::Pane(new));
-        self.active = Some(group.id);
+        if let Some(group) = self.group_of(pane) {
+            group.focused = new.id;
+            group.root.put_beside(pane, side, id, Node::Pane(new));
+            self.active = Some(group.id);
+        }
     }
 
     /// グループを、別のグループの `pane` の `side` の側に、中の分割を保ったまま入れる。入れた先を前に出す。
@@ -113,14 +116,7 @@ impl Layout {
         self.take(pane);
     }
 
-    /// グループを前に出す。使う区画は、最後に使っていたもの。
-    pub fn select(&mut self, group: u32) {
-        if self.position(group).is_some() {
-            self.active = Some(group);
-        }
-    }
-
-    /// 区画を使う。
+    /// 区画を使う。そのグループを前に出す。
     pub fn focus(&mut self, pane: u32) {
         if let Some(group) = self.group_of(pane) {
             group.focused = pane;
@@ -340,8 +336,7 @@ pub(crate) mod tests {
     fn groups_open_next_to_the_one_in_front_and_closing_moves_to_a_neighbor() {
         let mut l = layout(2);
         assert_eq!(show(&l), "[1] [3]*");
-        let first = group_of(&mut l, 1);
-        l.select(first);
+        l.focus(1);
         l.add("t");
         assert_eq!(show(&l), "[1] [5]* [3]");
         l.close(5);
@@ -359,15 +354,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn splitting_uses_the_pane_used_last_and_closing_gives_the_space_back() {
+    fn a_split_pane_shares_its_space_and_closing_gives_it_back() {
         let mut l = layout(2);
-        let first = group_of(&mut l, 1);
-        l.split(first, Side::Right, "t");
+        l.split(1, Side::Right, "t");
         assert_eq!(show(&l), "[(1 | 5!)]* [3]");
-        l.split(first, Side::Up, "t");
+        l.split(5, Side::Up, "t");
         assert_eq!(show(&l), "[(1 | (7! / 5))]* [3]");
-        l.focus(1);
-        l.split(first, Side::Left, "t");
+        l.split(1, Side::Left, "t");
         l.split(99, Side::Down, "t");
         assert_eq!(show(&l), "[((9! | 1) | (7 / 5))]* [3]");
         l.focus(3);
@@ -375,8 +368,7 @@ pub(crate) mod tests {
         assert_eq!(show(&l), "[((9! | 1) | 5)] [3]*");
         l.close(9);
         assert_eq!(show(&l), "[(1! | 5)] [3]*");
-        l.select(first);
-        l.split(first, Side::Down, "t");
+        l.split(1, Side::Down, "t");
         l.close(1);
         l.close(5);
         assert_eq!(show(&l), "[11]* [3]");
@@ -386,9 +378,9 @@ pub(crate) mod tests {
     fn a_group_goes_beside_a_pane_of_another_with_its_splits() {
         let mut l = layout(3);
         let [a, b, c] = [1, 3, 5].map(|pane| group_of(&mut l, pane));
-        l.split(b, Side::Down, "t");
+        l.split(3, Side::Down, "t");
         l.focus(3);
-        l.select(c);
+        l.focus(5);
         assert_eq!(show(&l), "[1] [(3! / 7)] [5]*");
         // 動かないもの
         for (group, pane) in [(b, 3), (c, 5), (99, 1), (a, 99)] {
@@ -404,11 +396,10 @@ pub(crate) mod tests {
     #[test]
     fn a_pane_becomes_its_own_group_on_the_right() {
         let mut l = layout(2);
-        let first = group_of(&mut l, 1);
         l.detach(1);
         l.detach(99);
         assert_eq!(show(&l), "[1] [3]*", "分割していない");
-        l.split(first, Side::Right, "t");
+        l.split(1, Side::Right, "t");
         l.detach(5);
         assert_eq!(show(&l), "[1] [5]* [3]");
         assert_eq!(l.panes().iter().map(|p| p.number).collect::<Vec<_>>(), [1, 3, 2]);
@@ -418,19 +409,19 @@ pub(crate) mod tests {
     fn groups_change_places_and_remember_the_pane_used_last() {
         let mut l = layout(3);
         let [first, last] = [1, 5].map(|pane| group_of(&mut l, pane));
-        l.split(first, Side::Right, "t");
+        l.split(1, Side::Right, "t");
         l.focus(1);
         l.move_group(last, 0);
         assert_eq!(show(&l), "[5] [(1! | 7)]* [3]");
-        l.select(last);
+        l.focus(5);
         l.move_group(first, 99);
         l.move_group(99, 0);
-        l.select(99);
         l.focus(99);
         assert_eq!(show(&l), "[5]* [3] [(1! | 7)]");
-        l.select(first);
-        assert_eq!(show(&l), "[5] [3] [(1! | 7)]*");
         assert_eq!((l.panes_in(first), l.panes_in(99)), (vec![1, 7], vec![]));
+        l.close(5);
+        l.close(3);
+        assert_eq!(show(&l), "[(1! | 7)]*");
     }
 
     fn ratios(node: &Node) -> Vec<f64> {
@@ -443,19 +434,16 @@ pub(crate) mod tests {
     #[test]
     fn a_border_stays_inside_and_only_the_group_in_front_is_evened_out() {
         let mut l = layout(2);
-        let [a, b] = [1, 3].map(|pane| group_of(&mut l, pane));
-        l.split(a, Side::Right, "t");
+        l.split(1, Side::Right, "t");
         let Node::Split(Split { id, .. }) = l.groups[0].root else { panic!() };
         let mut ratio = |to| {
             l.resize(id, to);
             ratios(&l.groups[0].root)[0]
         };
         assert_eq!([-1.0, f64::NAN, 2.0, 0.3].map(&mut ratio), [0.0, 0.0, 1.0, 0.3]);
-        l.split(b, Side::Right, "t");
-        l.focus(3);
-        l.split(b, Side::Right, "t");
-        l.focus(3);
-        l.split(b, Side::Down, "t");
+        l.split(3, Side::Right, "t");
+        l.split(3, Side::Right, "t");
+        l.split(3, Side::Down, "t");
         l.equalize();
         // ((a / b) | c) | d: 横は 3 つで 3 分の 1 ずつ、縦は 2 つで半分ずつ
         assert_eq!(ratios(&l.groups[1].root), [2.0 / 3.0, 0.5, 0.5]);
@@ -469,7 +457,7 @@ pub(crate) mod tests {
         l.add("d");
         l.add("t");
         l.close(1);
-        l.split(l.active.unwrap(), Side::Right, "t");
+        l.split(5, Side::Right, "t");
         let numbers: Vec<_> = l.panes().iter().map(|p| (p.kind.as_str(), p.number)).collect();
         assert_eq!(numbers, [("d", 1), ("t", 2), ("t", 1)]);
     }

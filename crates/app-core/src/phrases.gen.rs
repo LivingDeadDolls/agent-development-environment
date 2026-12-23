@@ -145,6 +145,14 @@ pub fn tab_split() -> Message {
     Message { key: "tab-split".into(), args: [].into() }
 }
 
+pub fn group_close() -> Message {
+    Message { key: "group-close".into(), args: [].into() }
+}
+
+pub fn group_close_title() -> Message {
+    Message { key: "group-close-title".into(), args: [].into() }
+}
+
 pub fn tab_close_title(arg_tab: Arg) -> Message {
     Message { key: "tab-close-title".into(), args: [("tab".into(), arg_tab)].into() }
 }

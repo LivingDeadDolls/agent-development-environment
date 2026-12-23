@@ -4,7 +4,7 @@
   import { arrange, half } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
-  import { titleOf, type TabKind } from './kind.ts';
+  import type { TabKind } from './kind.ts';
   import PaneView from './PaneView.svelte';
   import TabStrip from './TabStrip.svelte';
 
@@ -16,7 +16,7 @@
   const arranged = $derived(front ? arrange(front.root) : { panes: [], borders: [] });
 
   const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
-  /** タブを落とす所の印 */
+  /** グループを落とす所の印 */
   const drop = $derived.by(() => {
     const { dropAt, zoomed } = tabs;
     const target = arranged.panes.find(({ pane }) => pane.id === dropAt?.pane);
@@ -62,7 +62,7 @@
   {/if}
 </div>
 {#if tabs.closing}
-  <CloseTabDialog title={titleOf(tabs.closing.panes, kinds, tabs)} count={tabs.closing.panes.length} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
+  <CloseTabDialog title={kinds[tabs.closing.panes[0].kind].title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 
 <style>

@@ -6,27 +6,31 @@
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
-  import { panesOf, sideAt, type Group } from '../../domain/layout.ts';
-  import { titleOf, type TabKind } from './kind.ts';
+  import { panesOf, sideAt, type Group, type Pane } from '../../domain/layout.ts';
+  import type { TabKind } from './kind.ts';
 
-  /** タブ列。1 つのタブが、1 つのグループ。ドラッグで並べ替え、見えている区画の端へ落とすと、そのグループに加わる。 */
+  /**
+   * タブ列。区画 1 つがタブ 1 つで、一緒に見せる区画（グループ）は枠で囲む。
+   * ドラッグで動くのはグループごと。並べ替えるか、見えている区画の端へ落として、そのグループに加える。
+   */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   /** 1 つずつのタブに出すもの */
-  const shown = $derived(
-    groups.map((group) => {
-      const panes = panesOf(group);
-      return { group, title: titleOf(panes, kinds, tabs), icon: kinds[panes[0].kind].icon, active: group.id === tabs.layout?.active };
-    }),
-  );
+  const tabsOf = (group: Group) =>
+    panesOf(group).map((pane) => ({
+      pane,
+      title: kinds[pane.kind].title(tabs.label(pane)),
+      icon: kinds[pane.kind].icon,
+      active: group.id === tabs.layout?.active && pane.id === group.focused,
+    }));
 
   let row: HTMLDivElement;
   const reorder = new Reorder(
     'x',
     () => groups.map((group) => group.id),
-    () => row.querySelectorAll('.tab'),
+    () => row.querySelectorAll('.group'),
     (group, index) => void tabs.move(group, index),
     { over, drop: (group) => tabs.dropAt && void tabs.merge(group, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
   );
@@ -45,22 +49,22 @@
     return !row.contains(under);
   }
 
-  /** 対象は、グループで最後に使っていた区画 */
-  const menu = (group: Group): MenuItem[] => [
+  const menu = (group: Group, pane: Pane): MenuItem[] => [
     {
       label: t('tab-split'),
       icon: 'split-right',
       submenu: [
-        { label: t('side-right'), icon: 'panel-right', onclick: () => tabs.split(group.id, 'right') },
-        { label: t('side-left'), icon: 'panel-left', onclick: () => tabs.split(group.id, 'left') },
-        { label: t('side-down'), icon: 'panel-down', onclick: () => tabs.split(group.id, 'down') },
-        { label: t('side-up'), icon: 'panel-up', onclick: () => tabs.split(group.id, 'up') },
+        { label: t('side-right'), icon: 'panel-right', onclick: () => tabs.split(pane.id, 'right') },
+        { label: t('side-left'), icon: 'panel-left', onclick: () => tabs.split(pane.id, 'left') },
+        { label: t('side-down'), icon: 'panel-down', onclick: () => tabs.split(pane.id, 'down') },
+        { label: t('side-up'), icon: 'panel-up', onclick: () => tabs.split(pane.id, 'up') },
       ],
     },
     ...(divided(group)
       ? ([
-          { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(group.focused) },
-          { label: t('pane-close'), icon: 'close', onclick: () => tabs.closeFocused(group) },
+          { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
+          { label: t('pane-close'), icon: 'close', onclick: () => tabs.closePane(pane) },
+          { label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) },
         ] satisfies MenuItem[])
       : []),
   ];
@@ -72,24 +76,27 @@
 <div class="title-row" data-tauri-drag-region bind:this={row}>
   <!-- 押しても、ターミナルからキーボードを奪わない -->
   <div class="strip" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()}>
-    {#each shown as { group, title, icon, active } (group.id)}
-      <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group)}>
-        <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
-        <div
-          class={['tab', { active }, reorder.classes(group.id)]}
-          role="presentation"
-          {@attach active && reveal}
-          onpointerdown={(event) => reorder.press(event, group.id)}
-          onclickcapture={reorder.swallow}
-        >
-          <button type="button" role="tab" aria-selected={active} onclick={() => tabs.select(group.id)}>
-            <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
-          </button>
-          <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.closeGroup(group)}>
-            <Icon name="close" size={12} />
-          </button>
-        </div>
-      </ContextMenu>
+    {#each groups as group (group.id)}
+      <div
+        class={['group', { framed: divided(group), front: group.id === tabs.layout?.active }, reorder.classes(group.id)]}
+        role="presentation"
+        onpointerdown={(event) => reorder.press(event, group.id)}
+        onclickcapture={reorder.swallow}
+      >
+        {#each tabsOf(group) as { pane, title, icon, active } (pane.id)}
+          <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
+            <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
+            <div class={['tab', { active }]} role="presentation" {@attach active && reveal}>
+              <button type="button" role="tab" aria-selected={active} onclick={() => tabs.focus(pane.id)}>
+                <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
+              </button>
+              <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.closePane(pane)}>
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          </ContextMenu>
+        {/each}
+      </div>
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
@@ -124,13 +131,30 @@
     scrollbar-width: none;
   }
 
-  .tab {
+  .group {
     position: relative;
     display: flex;
     flex: none;
-    align-items: center;
-    /* 右の「+」（IconButton）と同じ高さと角丸 */
+    gap: 2px;
+    box-sizing: border-box;
+    /* 右の「+」（IconButton）と同じ高さ */
     height: 24px;
+  }
+
+  .framed {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+  }
+
+  .framed.front {
+    border-color: color-mix(in srgb, var(--fg) 15%, var(--line));
+    background: var(--raised);
+  }
+
+  .tab {
+    display: flex;
+    flex: none;
+    align-items: center;
     padding-inline-end: var(--space-1);
     border-radius: var(--radius-s);
     color: var(--muted);
@@ -148,11 +172,17 @@
     color: var(--fg);
   }
 
+  /* 枠の中は、もう .active と同じ色で塗ってある */
+  .framed .active,
+  .framed .active:hover {
+    background: color-mix(in srgb, var(--fg) 12%, var(--raised));
+  }
+
   .dragged {
     opacity: 0.4;
   }
 
-  /* ドラッグしたタブが入る場所 */
+  /* ドラッグしたグループが入る場所 */
   .before::before,
   .after::after {
     position: absolute;

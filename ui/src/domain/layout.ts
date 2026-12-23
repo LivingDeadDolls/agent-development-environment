@@ -1,12 +1,12 @@
 /** 1 つのタスクの、タブと分割の並び。変えるのは core で、画面は届いた並びを描く。 */
 export interface Layout {
-  /** タブ列。1 つのタブが、1 つのグループ */
+  /** タブ列の順 */
   groups: Group[];
   /** 前に出ているグループ。タブが 1 つも無いときだけ null */
   active: number | null;
 }
 
-/** 1 つのタブで見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ */
+/** 一緒に見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ */
 export interface Group {
   id: number;
   root: LayoutNode;

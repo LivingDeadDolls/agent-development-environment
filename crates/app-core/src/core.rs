@@ -128,8 +128,8 @@ impl Core {
         self.arrange(task, |l| l.add(TERMINAL))
     }
 
-    pub fn split_group(&self, task: TaskId, group: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.split(group, side, TERMINAL))
+    pub fn split_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.split(pane, side, TERMINAL))
     }
 
     /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
@@ -158,10 +158,6 @@ impl Core {
         let stopped = panes.iter().take_while(|pane| stop(pane).map_err(|e| failed = Some(e)).is_ok()).count();
         let layout = self.arrange(task, |l| panes[..stopped].iter().for_each(|pane| l.close(*pane)))?;
         failed.map_or(Ok(layout), Err)
-    }
-
-    pub fn select_group(&self, task: TaskId, group: u32) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.select(group))
     }
 
     pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
