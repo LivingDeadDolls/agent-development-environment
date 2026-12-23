@@ -278,6 +278,11 @@ impl Client {
         self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false))
     }
 
+    /// ホストが動いていれば、つなぐ。いなくても、起動はしない。つながっていれば true。
+    pub fn reach(&self) -> bool {
+        self.connect::<()>(false).is_ok_and(|link| link.is_some())
+    }
+
     /// それぞれのシェルの中で、何が動いているか。`seen` は、利用者が見ているもの。何度も聞かれるので、つながっていなければ、つなぎに行かない。
     pub fn fronts(&self, terminals: &[TerminalId], seen: &[TerminalId]) -> Vec<Front> {
         let ask = |link: Arc<Link>| {

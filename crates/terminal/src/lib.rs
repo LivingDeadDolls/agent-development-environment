@@ -4,11 +4,13 @@ mod history;
 mod pty;
 mod session;
 mod status;
+mod watch;
 
 pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use session::{Listener, ListenerId, Output};
 pub use status::Status;
+pub use watch::{News, Said, Watch};
 
 use std::{
     collections::BTreeMap,
@@ -42,6 +44,9 @@ pub struct Front {
     /// プログラムが知らせた状態
     #[serde(default)]
     pub status: Option<Status>,
+    /// その状態の説明（何の確認を待っているかなど）
+    #[serde(default)]
+    pub message: Option<String>,
 }
 
 #[derive(Default)]

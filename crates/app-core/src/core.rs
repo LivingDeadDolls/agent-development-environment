@@ -22,6 +22,7 @@ use crate::{
     Change, TERMINAL_HOST,
     control::Control,
     errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
+    notices::Notices,
     phrases,
 };
 
@@ -67,6 +68,7 @@ pub struct Core {
     settings_path: PathBuf,
     /// 設定を読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
+    pub(crate) notices: Notices,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -106,6 +108,7 @@ impl Core {
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             changing: Mutex::default(),
+            notices: Notices::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
@@ -288,17 +291,25 @@ impl Core {
     /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
+        if !seen.is_empty() {
+            self.notices.looked(ids(seen));
+        }
         self.terminals.fronts(&ids(panes), &ids(seen))
     }
 
     /// 状態を知らせているペインの、タスクと状態。
     pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
+        Ok(self.fronts()?.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+    }
+
+    /// 全部のペインと、その中で前面にあるもの。
+    pub(crate) fn fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
         let mut ids = vec![];
         for task in self.board()?.tasks {
             ids.extend(self.layout(task.id)?.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
         }
         let fronts = self.terminals.fronts(&ids, &[]);
-        Ok(ids.iter().zip(fronts).filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        Ok(ids.into_iter().zip(fronts).collect())
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

@@ -237,6 +237,12 @@ pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
     core.statuses()
 }
 
+/// 通知の許可を変える、システム設定の画面を開く。
+#[command]
+pub fn open_notice_settings(core: State<Core>) {
+    core.open_notice_settings();
+}
+
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
 #[command]
 pub async fn find_files(handle: AppHandle, task: TaskId, texts: Vec<String>) -> Result<Vec<bool>, Message> {

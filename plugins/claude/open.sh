@@ -29,8 +29,6 @@ command=claude
 option --model "$PLUGIN_MODEL"
 option --permission-mode "$PLUGIN_PERMISSION_MODE"
 option --effort "$PLUGIN_EFFORT"
-# 利用者の ~/.claude には書かず、このセッションだけにフックを足す
-[ "$PLUGIN_NOTIFY" = false ] || option --plugin-dir "$(cd "$(dirname "$0")" && pwd)/notify"
 for word in "$@"; do command="$command $(quote "$word")"; done
 
 tab=$("$TASK_CLI" tab open)

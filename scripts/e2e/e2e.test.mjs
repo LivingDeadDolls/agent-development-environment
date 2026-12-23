@@ -1,0 +1,288 @@
+// アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, test as run } from 'node:test';
+import { act, asked, cli, click, data, gone, home, key, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+
+/** 落ちたら、そのときの画面を残す。 */
+const test = (name, body) =>
+  run(name, async () => {
+    try {
+      await body();
+    } catch (e) {
+      shot(`落ちた-${name.slice(0, 20)}`);
+      throw e;
+    }
+  });
+const config = () => readFileSync(join(data(), 'config.toml'), 'utf8');
+const read = (tab) => cli(['tab', 'read', tab]);
+const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
+const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
+const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', status));
+const settings = async (page) => {
+  key(',', 'cmd');
+  await sees('設定の分類');
+  click('button', page);
+};
+const close = () => key('escape');
+
+before(async () => {
+  prepare();
+  cli(['config', 'set', 'plugins.claude.command', '~/bin/claude']);
+  await sees('web-app');
+});
+after(() => shot('最後'));
+
+test('ターミナルに打つと動き、名前が変わる', async () => {
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  await reads('1.1', '%');
+  type('echo hi');
+  key('return');
+  await reads('1.1', '\nhi');
+  cli(['tab', 'send', '1.1', '--enter', 'sleep 30']);
+  await sees('sleep');
+  // 動いているものは、確かめてから閉じる
+  click('button', 'sleep を閉じる');
+  await sees('「sleep」を閉じますか？');
+  click('button', 'キャンセル');
+  await gone('「sleep」を閉じますか？');
+  key('c', 'ctrl');
+  await sees('Terminal');
+});
+
+test('タスクを作り、名前を変え、探し、消す', async () => {
+  click('button', '新しいタスク');
+  await sees('作成');
+  type('fix login');
+  key('return');
+  await gone('作成');
+  await until(() => assert.equal(rows('task', 'list').length, 5));
+  menu('AXButton', 'fix login');
+  click('menuitem', '名前を変更…');
+  await sees('タスクの名前を変更');
+  key('a', 'cmd');
+  type('done');
+  key('return');
+  await until(() => assert.deepEqual(rows('task', 'list').map(([, , title]) => title).includes('done'), true));
+  click('textfield', 'プロジェクト・タスクを検索');
+  type('don');
+  await gone('second');
+  await sees('done');
+  key('escape');
+  await sees('second');
+  menu('AXButton', 'done');
+  click('menuitem', '削除…');
+  await sees('「done」を削除しますか？');
+  act({ click: { role: 'button', name: '削除' } });
+  await until(() => assert.equal(rows('task', 'list').length, 4));
+});
+
+test('プロジェクトを折りたたみ、広げる', async () => {
+  click('button', 'web-app のタスク一覧を折りたたむ');
+  await sees('web-app のタスク一覧を展開');
+  click('button', 'web-app のタスク一覧を展開');
+  await sees('web-app のタスク一覧を折りたたむ');
+});
+
+test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  key('t', 'cmd');
+  await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 2));
+  menu('AXRadioButton', 'Terminal 2');
+  await sees('タブを分割');
+  click('menuitem', 'タブを分割');
+  click('menuitem', '右');
+  await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 3));
+  await sees('このタブだけを広げる');
+  act({ click: { role: 'button', name: 'このタブだけを広げる', nth: 0 } });
+  await sees('元の大きさに戻す');
+  act({ click: { role: 'button', name: '元の大きさに戻す', nth: 0 } });
+  menu('AXRadioButton', 'Terminal 3');
+  click('menuitem', 'グループから外す');
+  await gone('このタブだけを広げる');
+  menu('AXRadioButton', 'Terminal 3');
+  click('menuitem', 'その他を閉じる');
+  await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 1));
+  cli(['tab', 'open', '--task', 1]);
+});
+
+test('ターミナルの中を検索する', async () => {
+  const tab = front(1);
+  cli(['tab', 'send', tab, '--enter', 'echo find-me']);
+  await reads(tab, '\nfind-me');
+  click('textfield', 'ターミナルの入力');
+  key('f', 'cmd');
+  await sees('ターミナルを検索');
+  type('find');
+  await sees('/ 2');
+  key('escape');
+  await gone('ターミナルを検索');
+});
+
+test('設定の画面は、どの分類も開き、変えたものが保存されて反映される', async () => {
+  for (const [page, item] of [['一般', 'コマンドで操作'], ['表示', '画面の拡大率'], ['ターミナル', 'さかのぼれる行数'], ['通知', 'ほかのアプリを使っているとき'], ['ショートカット', '新しいタブ'], ['プラグイン', 'プラグインを追加']]) {
+    await settings(page);
+    await sees(item);
+    close();
+    await gone('設定の分類');
+  }
+  await settings('表示');
+  click('popupbutton', '作業の印');
+  click('statictext', '記号');
+  await until(() => assert.match(config(), /status_marks = "symbol"/));
+  click('checkbox', 'タブに名前を表示');
+  await until(() => assert.match(config(), /tab_names = false/));
+  shot('設定');
+  cli(['config', 'reset', 'appearance.tab_names']);
+  cli(['config', 'reset', 'appearance.status_marks']);
+  close();
+  await gone('設定の分類');
+});
+
+test('プラグインを有効にし、メニューから開くと、設定した引数が付く', async () => {
+  await settings('プラグイン');
+  click('checkbox', 'Claude Code');
+  await until(() => assert.match(config(), /enabled = \["claude"\]/));
+  click('button', 'Claude Code バージョン');
+  click('popupbutton', 'モデル');
+  await sees('Opus 9.1');
+  click('statictext', 'Haiku 9');
+  await until(() => assert.match(config(), /model = "haiku"/));
+  // effort は、選んだモデルで使えるものだけ
+  await until(() => assert.deepEqual(rows('plugin', 'choices', 'claude', 'effort').map(([value]) => value), ['', 'low']));
+  close();
+  await gone('設定の分類');
+  cli(['task', 'open', 2]);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Claude Code');
+  await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
+  await reads(front(2), '引数: --model|haiku');
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Claude Code（会話を再開）');
+  await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
+  await reads(front(2), '引数: --model|haiku|--resume');
+});
+
+test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {
+  const before = asked();
+  cli(['plugin', 'choices', 'claude', 'model']);
+  assert.equal(asked(), before);
+  setVersion('2');
+  assert.match(cli(['plugin', 'choices', 'claude', 'model']), /Opus 9\.1/);
+  assert.equal(asked(), before + 1);
+});
+
+test('作業の状態が、タブとサイドバーに出て、見ると消える', async () => {
+  const [, first, second] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  cli(['tab', 'focus', second]);
+  say(first, 'working');
+  await has(first, 'working');
+  await sees('作業中 claude');
+  say(first, 'blocked', 'ok?');
+  await sees('確認待ち claude');
+  cli(['task', 'open', 1]);
+  await sees('確認待ちsecond');
+  // 折りたたむと、プロジェクトの側に出る
+  click('button', 'web-app のタスク一覧を折りたたむ');
+  await sees('web-app 確認待ち');
+  click('button', 'web-app のタスク一覧を展開');
+  say(first, 'done');
+  await sees('完了second');
+  cli(['tab', 'focus', first]);
+  key('shift');
+  await has(first, '');
+  // 何も言わずに終わったものの「作業中」は残らない
+  say(first, 'working');
+  await has(first, 'working');
+  key('c', 'ctrl');
+  await has(first, '');
+  cli(['tab', 'send', first, '--enter', '~/bin/claude']);
+  await reads(first, '引数:');
+});
+
+test('別のタスクの確認待ちは、アプリの中で知らせ、押すとそこへ移る', async () => {
+  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  cli(['task', 'open', 1]);
+  key('shift');
+  await wait(1500);
+  say(tab, 'blocked', 'run ls');
+  await sees('run ls');
+  shot('アプリ内通知');
+  click('button', '開く');
+  await until(() => assert.equal(front(2), tab));
+  await gone('run ls');
+  // 見ているタブのことは、知らせない
+  await wait(1500);
+  say(tab, 'blocked', 'again');
+  await wait(3500);
+  assert.ok(!screen('again').includes('AXStaticText = "again"'), '見ているタブのことを知らせた');
+});
+
+test('通知の種類と内容は、設定で変わる', async () => {
+  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  const notice = async (state, message) => {
+    say(tab, 'idle');
+    cli(['task', 'open', 1]);
+    key('shift');
+    await wait(1500);
+    say(tab, state, message);
+    await wait(3500);
+    return screen();
+  };
+  cli(['config', 'set', 'notifications.content', 'false']);
+  const hidden = await notice('blocked', 'secret');
+  assert.ok(hidden.includes('web-app ・ second') && !hidden.includes('secret'));
+  click('button', 'エラーを閉じる');
+  cli(['config', 'set', 'notifications.blocked', 'false']);
+  assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
+  assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
+  click('button', 'エラーを閉じる');
+  cli(['config', 'set', 'notifications.active', 'off']);
+  assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
+  for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);
+  say(tab, 'idle');
+});
+
+test('入りきらないタブは、状態の印と一緒に一覧に出る', async () => {
+  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  cli(['config', 'set', 'appearance.status_marks', 'symbol']);
+  say(tab, 'blocked');
+  for (let i = 0; i < 12; i++) cli(['tab', 'open', '--task', 2]);
+  cli(['task', 'open', 2]);
+  await sees('開いているタブ（15）');
+  shot('記号');
+  click('popupbutton', '開いているタブ');
+  await sees('確認待ち claude');
+  key('escape');
+  for (const [extra] of rows('tab', 'list', '--task', 2).slice(3)) cli(['tab', 'close', extra, '--force']);
+  await gone('開いているタブ（');
+  cli(['config', 'reset', 'appearance.status_marks']);
+  say(tab, 'idle');
+});
+
+test('アプリを開き直しても、動いているものと並びが残る', async () => {
+  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  say(tab, 'working');
+  await has(tab, 'working');
+  const tabs = rows('tab', 'list').map(([name]) => name);
+  restart();
+  await sees('web-app');
+  await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
+  cli(['tab', 'focus', tab]);
+  await has(tab, 'working');
+  await reads(tab, '引数:');
+});
+
+test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
+  cli(['config', 'set', 'terminal.font_size', 15]);
+  assert.match(config(), /font_size = 15/);
+  await settings('ターミナル');
+  await sees('"文字の大きさ" = "15"');
+  close();
+  cli(['config', 'reset', 'terminal.font_size']);
+  assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
+  assert.ok(home);
+});

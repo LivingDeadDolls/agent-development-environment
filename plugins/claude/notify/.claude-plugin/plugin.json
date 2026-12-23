@@ -1,5 +1,0 @@
-{
-  "name": "notify",
-  "description": "応答が完了したときや、確認が必要なときに、macOS の通知を出します",
-  "version": "1.0.0"
-}

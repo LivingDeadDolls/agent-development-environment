@@ -18,6 +18,10 @@ depends = ["build:ui"]
 dir = "apps/desktop"
 run = "../../ui/node_modules/.bin/tauri build"
 
+[tasks.e2e]
+description = "試験用のアプリを作り、各機能を画面と CLI から一通り操作して確かめる（cua-driver が要る）"
+run = ["bash scripts/verify.sh start fresh", "node --test --test-reporter=spec scripts/e2e/e2e.test.mjs", "bash scripts/verify.sh stop"]
+
 [tasks.verify]
 description = "本物とは別のデータで .app を起動して確かめる（start / tty / shells / restart / stop）"
 run = "bash scripts/verify.sh"

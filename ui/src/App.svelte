@@ -7,6 +7,7 @@
   import type { MessageCall } from './domain/messages.gen.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import Notices from './features/notices/Notices.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -57,7 +58,11 @@
       }
     }),
   );
-  $effect(() => void document.documentElement.classList.toggle('animated', settings.config.appearance.animation));
+  $effect(() => {
+    const { animation, status_marks } = settings.config.appearance;
+    document.documentElement.classList.toggle('animated', animation);
+    document.documentElement.classList.toggle('symbols', status_marks === 'symbol');
+  });
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
 </script>
@@ -87,6 +92,7 @@
   </main>
 </div>
 <Tooltip />
+<Notices />
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
 {#if workspace.error && !inUse}

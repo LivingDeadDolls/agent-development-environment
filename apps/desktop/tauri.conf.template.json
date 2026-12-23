@@ -20,5 +20,5 @@
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
-  "bundle": { "active": true, "targets": ["app"], "icon": ["icons/icon.png"], "macOS": { "files": { "Resources/plugins": "../../plugins" } } }
+  "bundle": { "active": true, "targets": ["app"], "icon": ["icons/icon.png"], "macOS": { "signingIdentity": "-", "files": { "Resources/plugins": "../../plugins" } } }
 }

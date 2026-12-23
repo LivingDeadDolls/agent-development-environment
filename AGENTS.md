@@ -10,6 +10,7 @@ mise run gen     # brand.toml か messages/ja.ftl を変えたら
 mise run start   # アプリを起動する（開発用。一覧は .app とは別に持つ）
 mise run build   # .app を作る（target/release/bundle/macos/）
 mise run shots   # 直す前後の見た目を撮って比べる
+mise run e2e     # 各機能を、画面と CLI から一通り操作して確かめる（2 分ほど。cua-driver が要る）
 mise run verify start   # 本物とは別のデータで .app を起動する
 ```
 

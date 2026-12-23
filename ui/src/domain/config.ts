@@ -5,6 +5,7 @@ export interface Config {
   general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
+  notifications: NotificationsConfig;
   /** プラグインの設定。変えるのは PluginPort で、ここでは、そのまま保存に回すだけ */
   plugins: object;
   projects: object;
@@ -20,6 +21,18 @@ export interface AppearanceConfig {
   animation: boolean;
   dim_unused: boolean;
   tab_names: boolean;
+  status_marks: 'dot' | 'symbol';
+}
+
+export interface NotificationsConfig {
+  blocked: boolean;
+  done: boolean;
+  error: boolean;
+  active: 'app' | 'system' | 'both' | 'off';
+  inactive: 'system' | 'off';
+  sound: boolean;
+  content: boolean;
+  badge: boolean;
 }
 
 export interface TerminalConfig {

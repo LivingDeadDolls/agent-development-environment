@@ -2,7 +2,9 @@
 
 mod model;
 
-pub use model::{Appearance, Config, Cursor, General, PluginSettings, Plugins, Project, Terminal, Theme};
+pub use model::{
+    Active, Appearance, Config, Cursor, General, Inactive, PluginSettings, Plugins, Project, Terminal, Theme,
+};
 pub use toml::Value;
 
 use std::sync::Mutex;

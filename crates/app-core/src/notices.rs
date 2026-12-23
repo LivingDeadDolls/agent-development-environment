@@ -1,0 +1,132 @@
+//! 中のプログラムの状態の知らせ。いつ知らせるかは `terminal::Watch`、どこに出すかは設定で決まる。
+
+use std::{
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
+
+use adapter_macos::notice;
+use config::{Active, Inactive};
+use kernel::{Arg, Message};
+use message::Messages;
+use serde::Serialize;
+use terminal::{News, Said, Status, TerminalId, Watch};
+
+use crate::{Core, commands, message_layers, phrases};
+
+/// 画面が、見ているペインを知らせてくる間隔（1 秒）より長くする。
+const LOOKING: Duration = Duration::from_millis(2500);
+
+/// アプリの中に出す知らせ 1 件。
+#[derive(Debug, Clone, Serialize)]
+pub struct Notice {
+    /// タブの名前（CLI の `tab focus` に渡せる）
+    pub tab: String,
+    pub status: Status,
+    pub project: String,
+    pub task: String,
+    /// プログラムの説明か、コマンドの名前
+    pub detail: String,
+}
+
+#[derive(Default)]
+pub(crate) struct Notices {
+    watch: Mutex<Watch>,
+    /// 利用者が最後に見ていたペインと、その時刻
+    looking: Mutex<Option<(Instant, Vec<TerminalId>)>>,
+}
+
+impl Notices {
+    pub fn looked(&self, at: Vec<TerminalId>) {
+        *self.looking.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), at));
+    }
+
+    fn seen(&self) -> Vec<TerminalId> {
+        let looking = self.looking.lock().unwrap_or_else(PoisonError::into_inner);
+        looking.iter().filter(|(when, _)| when.elapsed() < LOOKING).flat_map(|(_, at)| at.clone()).collect()
+    }
+}
+
+impl Core {
+    /// 1 秒ごとに呼ぶ。`active` は、アプリを使っているか。`screen` は、アプリの中に出すもの。返すのは、Dock に出す件数。
+    pub fn watch(&self, active: bool, screen: impl Fn(Notice)) -> Result<usize, Message> {
+        // つながる前は、前から出ていた状態と、今変わった状態を見分けられない
+        if !self.terminals.reach() {
+            return Ok(0);
+        }
+        let mut fronts = self.fronts()?;
+        fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
+        let said = |front: &terminal::Front| -> Option<Said> { Some((front.status?, front.message.clone())) };
+        let now = fronts.iter().filter_map(|(id, front)| Some((*id, said(front)?)));
+        let seen = if active { self.notices.seen() } else { vec![] };
+        let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
+        notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
+        if fronts.is_empty() {
+            return Ok(0);
+        }
+        let config = self.load_config().config.notifications;
+        let text = |message: Message| Messages::new(&message_layers()).format(&message);
+        for (id, front) in fronts.iter().filter(|(id, _)| new.contains(id)) {
+            let Some(status) = front.status else { continue };
+            let (wanted, title) = match status {
+                Status::Blocked => (config.blocked, phrases::tab_blocked()),
+                Status::Done => (config.done, phrases::tab_done()),
+                Status::Error => (config.error, phrases::tab_error()),
+                Status::Working => continue,
+            };
+            if !wanted {
+                continue;
+            }
+            let board = self.board()?;
+            let Some(task) = board.tasks.into_iter().find(|task| task.id == id.task) else { continue };
+            let project = board.projects.into_iter().find(|project| project.id == task.project);
+            let message = front.message.clone().filter(|_| config.content);
+            let notice = Notice {
+                tab: commands::name(*id),
+                status,
+                project: project.map(|project| project.name).unwrap_or_default(),
+                task: task.title,
+                detail: message.or(front.command.clone()).unwrap_or_default(),
+            };
+            let (inside, outside) = match (active, config.active, config.inactive) {
+                (true, Active::App, _) => (true, false),
+                (true, Active::Both, _) => (true, true),
+                (true, Active::System, _) | (false, _, Inactive::System) => (false, true),
+                (true, Active::Off, _) | (false, _, Inactive::Off) => (false, false),
+            };
+            if outside {
+                notice::show(&notice::Notice {
+                    id: &notice.tab,
+                    title: &text(title),
+                    subtitle: &text(phrases::notice_place(
+                        Arg::Text(notice.project.clone()),
+                        Arg::Text(notice.task.clone()),
+                    )),
+                    body: &notice.detail,
+                    sound: config.sound,
+                });
+            } else if inside && config.sound {
+                notice::chime();
+            }
+            if inside {
+                screen(notice);
+            }
+        }
+        Ok(if config.badge { fronts.len() } else { 0 })
+    }
+
+    /// macOS の通知が押されたときにすることを決める。渡るのは、タブの名前。メインスレッドで、1 回だけ呼ぶ。
+    pub fn on_notice_opened(&self, act: impl Fn(String) + 'static) {
+        notice::on_open(act);
+    }
+
+    /// Dock のアイコンに件数を出す前に呼ぶ。
+    pub fn allow_badge(&self) {
+        notice::ask(|| {});
+    }
+
+    /// 通知の許可を変える、システム設定の画面を開く。
+    pub fn open_notice_settings(&self) {
+        notice::open_settings();
+    }
+}

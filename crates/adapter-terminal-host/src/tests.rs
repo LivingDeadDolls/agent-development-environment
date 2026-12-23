@@ -218,7 +218,7 @@ fn a_removed_task_takes_all_its_terminals_and_busy_ones_can_be_asked_about() {
     let place = Place::new();
     let app = place.client();
     let idle = Front::default();
-    let echo = Front { busy: true, command: Some("echo".into()), status: None };
+    let echo = Front { busy: true, command: Some("echo".into()), ..Front::default() };
     assert_eq!((app.front::<()>(FIRST), app.running::<()>()), (Ok(idle.clone()), Ok(vec![])), "ホストがいない");
     let another = TerminalId { number: 2, ..FIRST };
     let unknown = TerminalId { number: 9, ..FIRST };
