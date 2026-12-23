@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { labelOf, panesOf, resized, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
@@ -56,6 +57,13 @@ export class Tabs {
     this.picking = false;
   }
 
+  /** 使っているペインに、キーボードを向け直す。 */
+  async refocus(): Promise<void> {
+    this.picking = true;
+    await tick();
+    this.picking = false;
+  }
+
   /** 前に出ているグループ。 */
   get front(): Group | undefined {
     return this.layout?.groups.find((group) => group.id === this.layout?.active);
@@ -85,9 +93,9 @@ export class Tabs {
   /** ペインの中のプログラムが知らせた状態。 */
   status = (pane: Pane): Status | null => this.#fronts[pane.id]?.status ?? null;
 
-  /** 利用者が見ているペイン。 */
+  /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {
-    if (!this.front || !document.hasFocus()) return [];
+    if (!this.front || !document.hasFocus() || document.querySelector('dialog[open]')) return [];
     return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
   }
 

@@ -27,7 +27,7 @@
   const workspace = getWorkspace();
   function open(plugin: string, command: string) {
     // 開いたタブは外からの変更として届くので、検索欄に残っていると、続きがそこに入る（TabArea の reload）
-    (document.activeElement as HTMLElement | null)?.blur();
+    workspace.toTerminal();
     void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e)));
   }
   const openers = $derived(plugins.openers.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : ('plug' as const), onclick: () => open(plugin, command) })));

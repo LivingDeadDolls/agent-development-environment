@@ -12,9 +12,8 @@
   const workspace = getWorkspace();
 
   function pick() {
-    // 検索欄で探して押したときも、続きはターミナルに打つ（TabArea は、打っている途中の入力欄を残す）
-    (document.activeElement as HTMLElement | null)?.blur();
-    workspace.pick(task.id);
+    workspace.toTerminal();
+    workspace.task = task.id;
   }
 </script>
 

@@ -235,11 +235,11 @@ test('通知の種類と内容は、設定で変わる', async () => {
   cli(['config', 'set', 'notifications.content', 'false']);
   const hidden = await notice('blocked', 'secret');
   assert.ok(hidden.includes('web-app ・ second') && !hidden.includes('secret'));
-  click('button', 'エラーを閉じる');
+  click('button', '閉じる');
   cli(['config', 'set', 'notifications.blocked', 'false']);
   assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
   assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
-  click('button', 'エラーを閉じる');
+  click('button', '閉じる');
   cli(['config', 'set', 'notifications.active', 'off']);
   assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
   for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);

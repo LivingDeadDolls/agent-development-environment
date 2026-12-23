@@ -58,6 +58,16 @@
       }
     }),
   );
+  // macOS の通知を押した。タブは、外からの変更として届く
+  onMount(() =>
+    app.host.onNoticeOpened(async () => {
+      // 設定の打ちかけの欄を保存させてから、閉じる
+      (document.activeElement as HTMLElement | null)?.blur();
+      shown = null;
+      await tick();
+      workspace.toTerminal();
+    }),
+  );
   $effect(() => {
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);
@@ -81,7 +91,7 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} {changes} again={workspace.again} covered={shown !== null} />
+        <TabArea task={workspace.task} {kinds} {changes} called={workspace.called} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>

@@ -6,7 +6,7 @@ use std::{
 };
 
 use adapter_macos::notice;
-use config::{Active, Inactive};
+use config::{Active, Inactive, Notifications};
 use kernel::{Arg, Message};
 use message::Messages;
 use serde::Serialize;
@@ -34,6 +34,8 @@ pub(crate) struct Notices {
     watch: Mutex<Watch>,
     /// 利用者が最後に見ていたペインと、その時刻
     looking: Mutex<Option<(Instant, Vec<TerminalId>)>>,
+    /// 最後に読めた設定
+    config: Mutex<Option<Notifications>>,
 }
 
 impl Notices {
@@ -64,7 +66,7 @@ impl Core {
         if fronts.is_empty() {
             return Ok(0);
         }
-        let config = self.load_config().config.notifications;
+        let config = self.notifications();
         let text = |message: Message| Messages::new(&message_layers()).format(&message);
         for (id, front) in fronts.iter().filter(|(id, _)| new.contains(id)) {
             let Some(status) = front.status else { continue };
@@ -115,6 +117,16 @@ impl Core {
         Ok(if config.badge { fronts.len() } else { 0 })
     }
 
+    /// 設定ファイルを読めない間は、最後に読めたもの。既定に戻すと、切ってあるもの（内容など）まで出してしまう。
+    fn notifications(&self) -> Notifications {
+        let loaded = self.load_config();
+        let mut last = self.notices.config.lock().unwrap_or_else(PoisonError::into_inner);
+        if loaded.error.is_none() {
+            *last = Some(loaded.config.notifications);
+        }
+        last.clone().unwrap_or(Notifications { content: false, ..Notifications::default() })
+    }
+
     /// macOS の通知が押されたときにすることを決める。渡るのは、タブの名前。メインスレッドで、1 回だけ呼ぶ。
     pub fn on_notice_opened(&self, act: impl Fn(String) + 'static) {
         notice::on_open(act);
@@ -128,5 +140,26 @@ impl Core {
     /// 通知の許可を変える、システム設定の画面を開く。
     pub fn open_notice_settings(&self) {
         notice::open_settings();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_turned_off_stays_off_while_the_settings_are_broken() {
+        let data = tempfile::tempdir().unwrap();
+        let write = |text: &str| std::fs::write(data.path().join("config.toml"), text).unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        write("[terminal");
+        assert!(!core.notifications().content, "まだ 1 度も読めていない");
+        write("");
+        assert!(core.notifications().content);
+        write("[notifications]\ndone = false\ncontent = false\n");
+        let off = core.notifications();
+        assert!(!off.done && !off.content);
+        write("[terminal");
+        assert_eq!(core.notifications(), off);
     }
 }

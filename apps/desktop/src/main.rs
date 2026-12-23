@@ -81,6 +81,8 @@ fn main() {
             );
             let opening = app.handle().clone();
             app.state::<Core>().on_notice_opened(move |tab| {
+                // 送れないのは、画面がまだ無いとき
+                let _ = opening.emit("notice-opened", ());
                 // もう閉じたタブなら、アプリが前に出るだけ
                 let _ = opening.state::<Core>().run("tab.focus", serde_json::json!({ "tab": tab }));
             });

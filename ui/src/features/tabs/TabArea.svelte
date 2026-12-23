@@ -8,8 +8,8 @@
   import PaneView from './PaneView.svelte';
   import TabStrip from './TabStrip.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。again が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
-  let { task, kinds, changes, again, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; again: number; covered: boolean } = $props();
+  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
+  let { task, kinds, changes, called, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; called: number; covered: boolean } = $props();
   const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
   const front = $derived(tabs.front);
@@ -43,9 +43,9 @@
     await tick();
     if (at instanceof HTMLInputElement && at.isConnected && !area?.contains(at)) at.focus();
   }
-  const before = untrack(() => again);
+  const before = untrack(() => called);
   $effect(() => {
-    if (again !== before) untrack(() => tabs.front && void tabs.pick(tabs.front.focused));
+    if (called !== before) untrack(() => void tabs.refocus());
   });
   onMount(() => {
     return host.onMenu((command) => {

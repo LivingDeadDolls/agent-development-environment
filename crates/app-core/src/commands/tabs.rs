@@ -113,6 +113,8 @@ impl Core {
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
                 self.focus_pane(task, number)?;
+                // 画面がまだ読み込まれていなければ、これで開く
+                self.open_task(task)?;
                 self.tell(Change::Layout { task });
                 self.tell(Change::Show { task });
                 DONE

@@ -250,8 +250,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   });
   // 引数を直してから、xterm.js に任せる。公開の registerCsiHandler は写ししか渡さないので、内部の口を使う
   const { _core: core } = term as unknown as { _core: { registerCsiHandler(id: { prefix?: string; final: string }, act: (args: { params: Int32Array }) => boolean): void } };
-  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し）は、その数だけ繰り返し、画面全体が固まる
-  for (const final of 'STLMb') core.registerCsiHandler({ final }, ({ params }) => ((params[0] = Math.min(params[0]!, LARGEST)), false));
+  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し、タブの移動）は、その数だけ繰り返し、画面全体が固まる
+  for (const final of 'STLMbIZ') core.registerCsiHandler({ final }, ({ params }) => ((params[0] = Math.min(params[0]!, LARGEST)), false));
   // 右下の隅での「ここまでを消す」（1）は、例外が出て続きを描かなくなることがある。同じ意味の「全部を消す」（2）にする
   for (const prefix of [undefined, '?'])
     core.registerCsiHandler({ prefix, final: 'J' }, ({ params }) => {

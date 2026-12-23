@@ -122,6 +122,8 @@ impl Core {
             "open" => {
                 let OfTask { task } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
+                // 画面がまだ読み込まれていなければ、これで開く
+                self.open_task(task)?;
                 self.tell(Change::Show { task });
                 DONE
             }
