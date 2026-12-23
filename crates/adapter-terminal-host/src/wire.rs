@@ -57,6 +57,9 @@ pub enum Request {
         screen: ScreenId,
         terminal: TerminalId,
         folder: Option<String>,
+        /// `Start::shell`。前の版のホストは読み飛ばし、ログインシェルを起動する
+        #[serde(default)]
+        shell: String,
         size: Size,
         restart: bool,
     },
@@ -192,7 +195,7 @@ mod tests {
         let (screen, task, size) = (1, TaskId(2), Size { cols: 3, rows: 4 });
         let terminal = TerminalId { task, number: 7 };
         let requests = [
-            Request::Open { screen, terminal, folder: Some("/w".into()), size, restart: true },
+            Request::Open { screen, terminal, folder: Some("/w".into()), shell: "/s".into(), size, restart: true },
             Request::Detach { screen, drawn: 5 },
             Request::Drawn { screen, drawn: 5 },
             Request::Write { screen, reply: true },
@@ -227,7 +230,7 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7}}}],"#,
@@ -243,11 +246,14 @@ mod tests {
         assert_eq!(frame(&"h", &[b"b", b"c"]), b"\x03\0\0\0\0\0\0\0\x02\0\0\0\0\0\0\0\"h\"bc");
     }
 
-    /// 同じ `PROTOCOL` のまま項目を足した、その前の形。更新した後も動いているホストから届く。
+    /// 同じ `PROTOCOL` のまま項目を足した、その前の形。更新した後も動いているホストや、前の版のアプリから届く。
     #[test]
-    fn replies_of_a_running_host_from_before_an_addition_can_still_be_read() {
+    fn what_was_sent_from_before_an_addition_can_still_be_read() {
         let busy = r#"{"Busy":{"terminal":{"task":2,"number":7},"busy":true}}"#;
         let Reply::Busy { busy, command, .. } = serde_json::from_str(busy).unwrap() else { panic!() };
         assert_eq!((busy, command), (true, None));
+        let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
+        let Request::Open { shell, .. } = serde_json::from_str(open).unwrap() else { panic!() };
+        assert_eq!(shell, "");
     }
 }

@@ -16,7 +16,7 @@ use std::{
 };
 
 use kernel::TaskId;
-use terminal::{Listener, ListenerId, Output, PtyError, Size, TerminalId};
+use terminal::{Listener, ListenerId, Output, PtyError, Size, Start, TerminalId};
 
 use crate::{
     Launcher, launch, lock,
@@ -99,11 +99,11 @@ impl Client {
         Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen }
     }
 
-    /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`folder` は、起動するときだけ呼ぶ。
+    /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`start` は、起動するときだけ呼ぶ。
     pub fn open<E>(
         &self,
         terminal: TerminalId,
-        folder: impl FnOnce() -> Result<String, E>,
+        start: impl FnOnce() -> Result<Start, E>,
         size: Size,
         restart: bool,
         listener: Listener,
@@ -113,11 +113,11 @@ impl Client {
         let listener = Arc::new(Mutex::new(listener));
         let before = self.vanished.load(Ordering::SeqCst);
         // 途中でホストが切れたら None
-        let start = || -> Result<_, HostError<E>> {
+        let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
             let link = self.connect(true)?.ok_or_else(lost)?;
             let screen = self.last_screen.fetch_add(1, Ordering::Relaxed);
-            let request = Request::Open { screen, terminal, folder: None, size, restart };
+            let request = Request::Open { screen, terminal, folder: None, shell: String::new(), size, restart };
             let answer = link.ask(screen, Some(listener.clone()), &request);
             drop(asking);
             // 頼んでから見る。この後に消えたら、`detach_all` がこの画面も外す
@@ -132,17 +132,19 @@ impl Client {
             Ok(answer.ok().map(|answer| (link, screen, answer)))
         };
         // つながっていたホストが、ちょうど終わるところのことがある
-        let first = start()?;
-        let (link, screen, answer) = if first.is_some() { first } else { start()? }.ok_or_else(lost)?;
-        let open = |folder| link.ask(screen, None, &Request::Open { screen, terminal, folder, size, restart });
+        let first = ask()?;
+        let (link, screen, answer) = if first.is_some() { first } else { ask()? }.ok_or_else(lost)?;
+        let open = |Start { folder, shell }| {
+            link.ask(screen, None, &Request::Open { screen, terminal, folder: Some(folder), shell, size, restart })
+        };
         let result = match answer {
             // ホストはもう席を取っている。この後に閉じられても、続く close で止まる
             Err(Refusal::NoFolder) => {
                 let asking = opening();
-                match folder() {
-                    Ok(folder) => {
+                match start() {
+                    Ok(start) => {
                         self.starting.fetch_add(1, Ordering::SeqCst);
-                        let answer = open(Some(folder));
+                        let answer = open(start);
                         drop(asking);
                         let answer = answer.recv();
                         self.starting.fetch_sub(1, Ordering::SeqCst);

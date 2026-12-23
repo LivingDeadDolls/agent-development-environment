@@ -45,7 +45,9 @@ const RESIZED = 7999;
 const LARGEST = 1000;
 
 // shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
-const fonts = ({ font, font_size }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size });
+const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, lineHeight: line_height });
+/** 描画を作り直さずに変えられるもの */
+const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback });
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
@@ -61,8 +63,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const contrast = () => (dark.matches ? 1 : 4.5);
   const term = new Terminal({
     ...fonts(config),
-    macOptionIsMeta: config.option_as_alt,
-    scrollback: 5000,
+    ...options(config),
     rightClickSelectsWord: false,
     theme: theme(),
     minimumContrastRatio: contrast(),
@@ -251,14 +252,14 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     data: (bytes, drawn) => term.write(bytes, drawn),
     focus: () => term.focus(),
     configure(next) {
-      const { fontFamily, fontSize } = fonts(next);
-      const redraw = fontFamily !== term.options.fontFamily || fontSize !== term.options.fontSize;
+      const font = fonts(next);
+      const redraw = font.fontFamily !== term.options.fontFamily || font.fontSize !== term.options.fontSize || font.lineHeight !== term.options.lineHeight;
       config = next;
-      term.options.macOptionIsMeta = next.option_as_alt;
+      term.options = options(next);
       if (!redraw) return;
       // WebGL を付けたまま字間を変えると、描画が止まる
       release(() => webgl?.dispose());
-      term.options = { letterSpacing: 0, fontFamily, fontSize };
+      term.options = { letterSpacing: 0, ...font };
       webgl = accelerate();
       refit();
     },

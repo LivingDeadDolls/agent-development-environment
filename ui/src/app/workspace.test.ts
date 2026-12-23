@@ -9,18 +9,23 @@ after(() => vite.close());
 
 test('選んでいるプロジェクトは、開いているタスクに付いていき、タスクを消しても残る', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
-  const workspace = new Workspace({ removeTask: async () => {}, removeProject: async () => {} });
-  workspace.board = {
+  const opened: number[] = [];
+  const board = {
+    opened: 3,
     projects: [1, 2].map((id) => ({ id, name: `${id}`, path: `/${id}` })),
     tasks: [
       { id: 3, project: 1, title: 'a' },
       { id: 4, project: 2, title: 'b' },
     ],
   };
+  const workspace = new Workspace({ board: async () => board, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
   assert.equal(workspace.project, null);
+  await workspace.load();
+  assert.deepEqual([workspace.task, workspace.project], [3, 1], '最後に開いていたタスク');
   workspace.project = 1;
   workspace.task = 4;
   assert.equal(workspace.project, 2);
+  assert.deepEqual(opened, [4], '開いたタスクだけを覚える');
   await workspace.removeTask(4);
   assert.deepEqual([workspace.task, workspace.project], [null, 2]);
   await workspace.removeTask(3);
@@ -41,9 +46,9 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
     active: 10,
   };
   const closed: number[] = [];
-  let busy = true;
+  let [busy, confirm] = [true, true];
   const port = { layout: async () => layout, panesBusy: async () => busy, closePane: async (_: number, id: number) => void closed.push(id) };
-  const tabs = new Tabs(1, port, assert.fail);
+  const tabs = new Tabs(1, port, assert.fail, () => confirm);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
   assert.deepEqual([closed, tabs.closing.panes.map(({ id }: { id: number }) => id), tabs.closing.others], [[], [1, 3], true]);
@@ -52,4 +57,25 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   busy = false;
   await tabs.closeOthers(pane(3).pane);
   assert.deepEqual(closed, [1, 3, 1, 2]);
+  [busy, confirm] = [true, false];
+  await tabs.closePane(pane(3).pane);
+  assert.deepEqual(closed, [1, 3, 1, 2, 3], '設定で、確かめずに閉じる');
+});
+
+test('設定ファイルの直接の書き換えは、次に変えるときに戻さず、読めない間は今の設定のままにする', async () => {
+  const { Settings } = await vite.ssrLoadModule('/src/app/settings.svelte.ts');
+  const config = (zoom: number, theme = 'system') => ({ appearance: { zoom, theme } });
+  let loaded: object = { config: config(100), error: null };
+  const saved: object[] = [];
+  const settings = new Settings({ load: async () => loaded, save: async (next: object) => (saved.push(next), next), open: async () => Promise.reject({ key: 'error-link' }) });
+  await settings.load();
+  loaded = { config: config(150), error: null };
+  await settings.reload();
+  await settings.set('appearance', { theme: 'dark' });
+  assert.deepEqual(saved, [config(150, 'dark')]);
+  loaded = { config: config(100), error: { key: 'error-settings' } };
+  await settings.reload();
+  assert.deepEqual([settings.config, settings.error.key], [config(150, 'dark'), 'error-settings']);
+  await settings.open();
+  assert.equal(settings.error.key, 'error-link', '失敗しても、続きを受け付ける');
 });

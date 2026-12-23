@@ -4,12 +4,11 @@ mod history;
 mod pty;
 mod session;
 
-pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size};
+pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use session::{Listener, ListenerId, Output};
 
 use std::{
     collections::BTreeMap,
-    path::Path,
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -83,13 +82,13 @@ impl Terminals {
         Reservation(lock(&self.slots).entry(terminal).or_default().clone())
     }
 
-    /// 画面を付ける。まだシェルが無ければ `folder` で起動する。`folder` は起動するときだけ呼ぶ
+    /// 画面を付ける。まだシェルが無ければ `start` で起動する。`start` は起動するときだけ呼ぶ
     /// （保存先が読めなくても、動いているシェルには戻れるように）。
     /// 終わったシェルなら、最後の画面と終わりを知らせるだけで、`restart` のときだけ新しく起動する（見ていない間の出力を失わない）。
     pub fn open<E>(
         &self,
         Reservation(slot): &Reservation,
-        folder: impl FnOnce() -> Result<String, E>,
+        start: impl FnOnce() -> Result<Start, E>,
         size: Size,
         restart: bool,
         listener: Listener,
@@ -104,7 +103,7 @@ impl Terminals {
                 return Ok(id);
             }
         }
-        let folder = folder().map_err(OpenError::Folder)?;
+        let start = start().map_err(OpenError::Folder)?;
         {
             let mut session = slot.session();
             *session = Session::default();
@@ -114,7 +113,7 @@ impl Terminals {
         // 弱い参照で持つ。強いと、シェルとセッションが互いを持ち合い、セッションを手放してもシェルが残る
         let (out, end) = (Arc::downgrade(slot), Arc::downgrade(slot));
         let started = self.pty.spawn(
-            Path::new(&folder),
+            &start,
             size,
             Box::new(move |data| {
                 if let Some(slot) = out.upgrade() {
@@ -227,8 +226,8 @@ mod tests {
     const OTHER: TerminalId = TerminalId { task: TaskId(2), number: 1 };
     const SIZE: Size = Size { cols: 80, rows: 24 };
 
-    fn folder(path: &str) -> impl FnOnce() -> Result<String, &'static str> {
-        move || Ok(path.into())
+    fn folder(path: &str) -> impl FnOnce() -> Result<Start, &'static str> {
+        move || Ok(Start { folder: path.into(), ..Start::default() })
     }
 
     /// 起動したシェル 1 つの、出力と終わりを起こす口と、手放されたかを見る口。
@@ -248,8 +247,8 @@ mod tests {
     }
 
     impl Pty for FakePty {
-        fn spawn(&self, folder: &Path, _: Size, out: OnOutput, exit: OnExit) -> Result<Box<dyn PtyProcess>, PtyError> {
-            if folder == Path::new("/gone") {
+        fn spawn(&self, start: &Start, _: Size, out: OnOutput, exit: OnExit) -> Result<Box<dyn PtyProcess>, PtyError> {
+            if start.folder == "/gone" {
                 return Err(PtyError::FolderMissing("/gone".into()));
             }
             let (alive, typed) = (Arc::new(()), Arc::default());
@@ -385,7 +384,7 @@ mod tests {
 
         let closed_meanwhile = || {
             t.close(FIRST);
-            Ok::<_, &str>("/w".into())
+            Ok::<_, &str>(Start { folder: "/w".into(), ..Start::default() })
         };
         t.open(&t.reserve(FIRST), closed_meanwhile, SIZE, false, screen().0).unwrap();
         assert!(!alive(2));

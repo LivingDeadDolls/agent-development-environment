@@ -12,6 +12,8 @@ pub trait TaskRepository: Send + Sync {
     fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, StoreError>;
     /// タスクが無ければ false。
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
+    /// 最後に開いたタスクとして覚える。もう無ければ、何も覚えていないことになる。
+    fn open_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// もう無ければ何もしない。
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// 一覧に出す順を覚える。`order` に無いものは、その後に足した順で出す。

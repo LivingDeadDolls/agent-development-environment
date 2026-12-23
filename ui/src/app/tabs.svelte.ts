@@ -24,13 +24,16 @@ export class Tabs {
   readonly #task: number;
   readonly #port: LayoutPort;
   readonly #fail: (error: Message) => void;
+  /** 動いているものを閉じる前に、確かめるか */
+  readonly #confirms: () => boolean;
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
+    this.#confirms = confirms;
   }
 
   load = () => this.#change((port, task) => port.layout(task));
@@ -119,13 +122,11 @@ export class Tabs {
     if (pane) await this.closePane(pane);
   }
 
-  /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。 */
+  /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。設定で、確かめずに閉じる。 */
   async #ask(panes: Pane[], run: () => Promise<void>, others = false): Promise<void> {
     try {
-      const busy = await this.#port.panesBusy(
-        this.#task,
-        panes.map(({ id }) => id),
-      );
+      const ids = panes.map(({ id }) => id);
+      const busy = this.#confirms() && (await this.#port.panesBusy(this.#task, ids));
       if (busy) this.closing = { panes, run, others };
       else await run();
     } catch (e) {

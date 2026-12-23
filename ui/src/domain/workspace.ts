@@ -14,4 +14,6 @@ export interface Task {
 export interface Board {
   projects: Project[];
   tasks: Task[];
+  /** 最後に開いたタスク。起動したときにだけ見る */
+  opened: number | null;
 }

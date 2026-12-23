@@ -32,8 +32,13 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace } = getApp();
-  return (task) => new Tabs(task, layouts, (error) => (workspace.error = error));
+  const { layouts, workspace, settings } = getApp();
+  return (task) => new Tabs(
+      task,
+      layouts,
+      (error) => (workspace.error = error),
+      () => settings.config.general.confirm_close,
+    );
 }
 
 /** 実行して、失敗したら画面に出す文を返す口（Dialog の run に渡す）。 */

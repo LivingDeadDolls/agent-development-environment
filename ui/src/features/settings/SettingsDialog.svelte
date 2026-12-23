@@ -1,21 +1,31 @@
 <script lang="ts">
   import { getFormat, getSettings, getTranslate } from '../../app/context.ts';
+  import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
+  import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
-  import type { AppearanceConfig, TerminalConfig } from '../../domain/config.ts';
+  import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
   /** 設定の画面。変えたものは、すぐに保存して反映する。 */
-  let { page = 'appearance', onClose }: { page?: 'appearance' | 'terminal'; onClose: () => void } = $props();
+  let { page = 'general', onClose }: { page?: 'general' | 'appearance' | 'terminal'; onClose: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
-  const { appearance, terminal } = $derived(settings.config);
+  const { general, appearance, terminal } = $derived(settings.config);
+  const setGeneral = (change: Partial<GeneralConfig>) => settings.set('general', change);
   const setAppearance = (change: Partial<AppearanceConfig>) => settings.set('appearance', change);
   const setTerminal = (change: Partial<TerminalConfig>) => settings.set('terminal', change);
 </script>
+
+{#snippet number(label: string, value: number, unit: string, min: number, max: number, commit: (value: number) => Promise<void>, detail?: string, step = 1)}
+  <Row {label} {detail}>
+    <!-- 空欄は 0 ではなく、元の値に戻す -->
+    <ValueField {label} type="number" {min} {max} {step} {unit} {value} commit={(text) => commit(text ? (step < 1 ? Number(text) : Math.round(Number(text))) : value)} />
+  </Row>
+{/snippet}
 
 {#snippet toggle(label: string, checked: boolean, onchange: (on: boolean) => void, detail?: string)}
   <Row {label} {detail}><Switch {label} {checked} {onchange} /></Row>
@@ -26,6 +36,7 @@
   label={t('settings-pages')}
   close={t('dialog-close')}
   pages={[
+    { id: 'general', label: t('settings-page-general'), icon: 'sliders' },
     { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye' },
     { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal' },
   ]}
@@ -33,19 +44,58 @@
   {onClose}
 >
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
-  {#if page === 'appearance'}
+  {#if page === 'general'}
+    <Section title={t('settings-section-confirm')}>
+      {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }), t('settings-confirm-close-detail'))}
+    </Section>
+    <Section title={t('settings-section-file')}>
+      <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
+    </Section>
+  {:else if page === 'appearance'}
     <Section>
+      <Row label={t('settings-theme')}>
+        <SelectField
+          inline
+          label={t('settings-theme')}
+          bind:value={() => appearance.theme, (theme) => void setAppearance({ theme })}
+          options={[
+            { value: 'system', label: t('settings-theme-system') },
+            { value: 'light', label: t('settings-theme-light') },
+            { value: 'dark', label: t('settings-theme-dark') },
+          ]}
+        />
+      </Row>
+      {@render number(t('settings-zoom'), appearance.zoom, t('settings-unit-percent'), 50, 200, (zoom) => setAppearance({ zoom }), t('settings-zoom-detail'), 10)}
       {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
       {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
     </Section>
   {:else}
+    <Section title={t('settings-section-start')}>
+      <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
+        <ValueField label={t('settings-shell')} value={terminal.shell} placeholder={t('settings-shell-default')} commit={(shell) => setTerminal({ shell })} />
+      </Row>
+    </Section>
     <Section title={t('settings-section-text')}>
       <Row label={t('settings-font')} detail={t('settings-font-detail')}>
         <ValueField label={t('settings-font')} value={terminal.font} placeholder={t('settings-font-default')} commit={(font) => setTerminal({ font })} />
       </Row>
-      <Row label={t('settings-font-size')}>
-        <ValueField label={t('settings-font-size')} type="number" min="8" max="32" unit={t('settings-font-unit')} value={terminal.font_size} commit={(text) => setTerminal({ font_size: Math.round(Number(text)) || terminal.font_size })} />
+      {@render number(t('settings-font-size'), terminal.font_size, t('settings-unit-px'), 8, 32, (font_size) => setTerminal({ font_size }))}
+      {@render number(t('settings-line-height'), terminal.line_height, t('settings-unit-times'), 1, 2, (line_height) => setTerminal({ line_height }), undefined, 0.1)}
+      {@render number(t('settings-padding'), terminal.padding, t('settings-unit-px'), 0, 40, (padding) => setTerminal({ padding }), t('settings-padding-detail'))}
+      <Row label={t('settings-cursor')}>
+        <SelectField
+          inline
+          label={t('settings-cursor')}
+          bind:value={() => terminal.cursor, (cursor) => void setTerminal({ cursor })}
+          options={[
+            { value: 'block', label: t('settings-cursor-block') },
+            { value: 'bar', label: t('settings-cursor-bar') },
+            { value: 'underline', label: t('settings-cursor-underline') },
+          ]}
+        />
       </Row>
+      {@render toggle(t('settings-cursor-blink'), terminal.cursor_blink, (cursor_blink) => setTerminal({ cursor_blink }))}
+      {@render number(t('settings-scrollback'), terminal.scrollback, t('settings-unit-lines'), 0, 100000, (scrollback) => setTerminal({ scrollback }), t('settings-scrollback-detail'), 1000)}
     </Section>
     <Section title={t('settings-section-keys')}>
       {@render toggle(t('settings-shift-enter'), terminal.shift_enter_newline, (on) => setTerminal({ shift_enter_newline: on }), t('settings-shift-enter-detail'))}

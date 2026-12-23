@@ -33,7 +33,7 @@ export function installComposition(term: Terminal): () => void {
   /** 入力欄の中で、変換が始まった位置。入力欄には、前に打った文字も残っている */
   let start = 0;
   let composing = false;
-  const { cursorStyle } = term.options;
+  let { cursorStyle } = term.options;
 
   const cell = () => ({ width: screen.clientWidth / term.cols, height: screen.clientHeight / term.rows });
 
@@ -115,6 +115,7 @@ export function installComposition(term: Terminal): () => void {
     () => {
       composing = true;
       // 塗りつぶしのカーソルは、右へずらした文字の先頭に重なって読みにくい
+      cursorStyle = term.options.cursorStyle;
       term.options.cursorStyle = 'bar';
       start = textarea.value.length;
       redraw();

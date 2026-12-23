@@ -8,6 +8,7 @@ export const tauriWorkspace: WorkspacePort = {
   projectImage: (project) => invoke('project_image', { project }),
   addTask: (project, title) => invoke('add_task', { project, title }),
   renameTask: (task, title) => invoke('rename_task', { task, title }),
+  openTask: (task) => invoke('open_task', { task }),
   removeTask: (task) => invoke('remove_task', { task }),
   removeProject: (project) => invoke('remove_project', { project }),
 };

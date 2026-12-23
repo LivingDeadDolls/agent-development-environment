@@ -10,7 +10,7 @@ use std::{
 };
 
 use kernel::TaskId;
-use terminal::{Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size, TerminalId};
+use terminal::{Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size, Start, TerminalId};
 
 use crate::{
     Client, HostError, Launcher, serve,
@@ -26,11 +26,11 @@ struct Echo;
 struct EchoProcess(Mutex<std::sync::mpsc::Sender<Vec<u8>>>);
 
 impl Pty for Echo {
-    fn spawn(&self, folder: &Path, _: Size, out: OnOutput, exit: OnExit) -> Result<Box<dyn PtyProcess>, PtyError> {
-        if folder == Path::new("/gone") {
+    fn spawn(&self, start: &Start, _: Size, out: OnOutput, exit: OnExit) -> Result<Box<dyn PtyProcess>, PtyError> {
+        if start.folder == "/gone" {
             return Err(PtyError::FolderMissing("/gone".into()));
         }
-        if folder == Path::new("/unreachable") {
+        if start.folder == "/unreachable" {
             thread::sleep(Duration::from_secs(60));
         }
         let (input, typed) = channel::<Vec<u8>>();
@@ -144,8 +144,12 @@ fn running(client: &Client) -> usize {
     client.find().unwrap().map_or(0, |host| host.running)
 }
 
-fn home() -> Result<String, &'static str> {
-    Ok("/w".into())
+fn at(folder: &str) -> Start {
+    Start { folder: folder.into(), ..Start::default() }
+}
+
+fn home() -> Result<Start, &'static str> {
+    Ok(at("/w"))
 }
 
 #[test]
@@ -214,7 +218,7 @@ fn reasons_for_not_opening_reach_the_app() {
     broken.close::<()>(FIRST).unwrap();
     assert!(broken.find().unwrap().is_none());
     let app = place.client();
-    let open = |at: Result<&str, &'static str>| app.open(FIRST, || at.map(str::to_string), SIZE, false, new_screen().0);
+    let open = |folder: Result<&str, &'static str>| app.open(FIRST, || folder.map(at), SIZE, false, new_screen().0);
     assert_eq!(open(Ok("/gone")), Err(HostError::Pty(PtyError::FolderMissing("/gone".into()))));
     assert_eq!(open(Err("no database")), Err(HostError::Folder("no database")));
     assert!(open(Ok("/w")).is_ok());
@@ -379,7 +383,7 @@ fn a_folder_that_never_answers_does_not_keep_the_others_from_being_stopped() {
     app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     thread::scope(|scope| {
         let stuck = scope.spawn(|| {
-            let unreachable = || Ok::<_, &str>("/unreachable".into());
+            let unreachable = || Ok::<_, &str>(at("/unreachable"));
             app.open(SECOND, unreachable, SIZE, false, new_screen().0)
         });
         until(|| running(&app) == 2);

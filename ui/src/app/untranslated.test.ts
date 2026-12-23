@@ -48,8 +48,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
-  const settings = { config: { appearance: {}, terminal }, error: { key: 'error-settings' } };
-  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({}), state), settings, layouts: {}, terminals: {}, host: {} });
+  const settings = { config: { general: {}, appearance: {}, terminal }, error: { key: 'error-settings' } };
+  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, layouts: {}, terminals: {}, host: {} });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -66,10 +66,11 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
-  const pages = /⟦settings-title⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
+  const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { page });
-  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
-  assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
+  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-confirm-close⟧.*⟦settings-file⟧`, 's'));
+  assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
+  assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };

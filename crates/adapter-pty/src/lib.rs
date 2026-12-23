@@ -17,7 +17,7 @@ use std::{
 };
 
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
-use terminal::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size};
+use terminal::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 
 /// 出力をまとめる時間。PTY は速い出力でも 1 回に十数バイトしか読めず、そのまま画面に送ると詰まって固まる。
 const BATCH: Duration = Duration::from_millis(8);
@@ -45,14 +45,14 @@ type Closing = Arc<Mutex<Vec<JoinHandle<()>>>>;
 impl Pty for LoginShell {
     fn spawn(
         &self,
-        folder: &Path,
+        Start { folder, shell }: &Start,
         size: Size,
         on_output: OnOutput,
         on_exit: OnExit,
     ) -> Result<Box<dyn PtyProcess>, PtyError> {
         // 無いフォルダを渡すと、portable-pty は黙ってホームで開く
-        if !folder.is_dir() {
-            return Err(PtyError::FolderMissing(folder.display().to_string()));
+        if !Path::new(folder).is_dir() {
+            return Err(PtyError::FolderMissing(folder.clone()));
         }
         let mut command = CommandBuilder::new_default_prog();
         command.cwd(folder);
@@ -63,6 +63,10 @@ impl Pty for LoginShell {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
             }
+        }
+        // portable-pty は、この変数のシェルを、ログインシェルとして起動する
+        if !shell.is_empty() {
+            command.env("SHELL", shell);
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
@@ -306,6 +310,10 @@ mod tests {
         }
     }
 
+    fn at(folder: &Path) -> Start {
+        Start { folder: folder.to_str().unwrap().into(), ..Start::default() }
+    }
+
     /// 利用者のシェルの設定を読まない、素の sh。
     fn sh(script: &str) -> CommandBuilder {
         let mut command = CommandBuilder::new("/bin/sh");
@@ -349,7 +357,7 @@ mod tests {
         let seen = Seen::default();
         let (exited, exit) = channel();
         let on_exit = Box::new(move || exited.send(()).unwrap());
-        let shell = LoginShell::default().spawn(folder.path(), SIZE, seen.on_output(), on_exit).unwrap();
+        let shell = LoginShell::default().spawn(&at(folder.path()), SIZE, seen.on_output(), on_exit).unwrap();
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
         shell.write(b"touch marker");
@@ -363,7 +371,7 @@ mod tests {
     fn the_login_shell_starts_in_the_folder_without_variables_of_the_launching_tool() {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
-        let shell = LoginShell::default().spawn(folder.path(), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        let shell = LoginShell::default().spawn(&at(folder.path()), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         // CARGO_MANIFEST_DIR は cargo test がこのテストのために入れた変数
         shell.write(b"echo \"[$(pwd -P)][$CARGO_MANIFEST_DIR][$TERM]\"\r");
         let real = folder.path().canonicalize().unwrap();
@@ -371,10 +379,20 @@ mod tests {
     }
 
     #[test]
+    fn the_chosen_shell_starts_as_a_login_shell() {
+        let folder = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        let start = Start { shell: "/bin/ksh".into(), ..at(folder.path()) };
+        let shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        shell.write(b"echo \"[$0][$SHELL]\"\r");
+        seen.wait_for("[-ksh][/bin/ksh]");
+    }
+
+    #[test]
     fn it_is_busy_only_while_a_command_is_in_front() {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
-        let shell = LoginShell::default().spawn(folder.path(), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        let shell = LoginShell::default().spawn(&at(folder.path()), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         let until = |busy: bool| {
             let start = Instant::now();
             while shell.busy() != busy {
@@ -400,7 +418,7 @@ mod tests {
 
     #[test]
     fn a_missing_folder_is_reported_instead_of_opening_the_home_folder() {
-        let gone = LoginShell::default().spawn(Path::new("/no/such"), SIZE, Box::new(|_| {}), Box::new(|| {}));
+        let gone = LoginShell::default().spawn(&at(Path::new("/no/such")), SIZE, Box::new(|_| {}), Box::new(|| {}));
         assert_eq!(gone.err(), Some(PtyError::FolderMissing("/no/such".into())));
     }
 

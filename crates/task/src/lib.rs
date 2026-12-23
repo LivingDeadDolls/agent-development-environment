@@ -73,6 +73,11 @@ impl Tasks {
         self.repository.rename_task(task, title)?.then(|| title.into()).ok_or(TaskError::UnknownTask)
     }
 
+    /// 最後に開いたタスクとして覚える（`Board::opened`）。
+    pub fn open_task(&self, task: TaskId) -> Result<(), TaskError> {
+        Ok(self.repository.open_task(task)?)
+    }
+
     /// 一覧から消す。フォルダには触らない。
     pub fn remove_task(&self, task: TaskId) -> Result<Vec<Event>, TaskError> {
         self.repository.remove_task(task)?;
@@ -86,7 +91,7 @@ impl Tasks {
 
     /// タスクの作業フォルダ。
     pub fn folder(&self, task: TaskId) -> Result<String, TaskError> {
-        let Board { projects, tasks } = self.repository.load()?;
+        let Board { projects, tasks, .. } = self.repository.load()?;
         let task = tasks.into_iter().find(|t| t.id == task).ok_or(TaskError::UnknownTask)?;
         projects.into_iter().find(|p| p.id == task.project).map(|p| p.path).ok_or(TaskError::UnknownTask)
     }
@@ -132,6 +137,12 @@ mod tests {
             let tasks = &mut self.0.lock().unwrap().tasks;
             let found = tasks.iter_mut().find(|t| t.id == task);
             Ok(found.map(|t| t.title = title.into()).is_some())
+        }
+
+        fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
+            let board = &mut *self.0.lock().unwrap();
+            board.opened = board.tasks.iter().map(|t| t.id).find(|id| *id == task);
+            Ok(())
         }
 
         fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {

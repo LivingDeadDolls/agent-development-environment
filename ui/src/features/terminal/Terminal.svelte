@@ -18,6 +18,8 @@
   const appHost = getHost();
   const settings = getSettings();
 
+  const { padding } = $derived(settings.config.terminal);
+
   let host: HTMLDivElement;
   /** シェルが動いていない理由 */
   let stopped = $state.raw<Message | null>(null);
@@ -134,7 +136,9 @@
     open(false);
     // 落ちた所がこの画面の上のときだけ（ダイアログを出している間は、ダイアログの上）
     const stopDrops = appHost.onDrop((paths, x, y) => {
-      if (!host.contains(document.elementFromPoint(x, y))) return;
+      // 落ちた所は、拡大する前の px で届く
+      const zoom = settings.config.appearance.zoom / 100;
+      if (!host.contains(document.elementFromPoint(x / zoom, y / zoom))) return;
       // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く。空の貼り付けは送らない
       const text = droppedText(paths);
       if (!text) return;
@@ -155,7 +159,8 @@
   });
 </script>
 
-<div class="panel">
+<!-- 下は、1 行に足りない高さの余りが余白になる -->
+<div class="panel" style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <div class="screen" bind:this={host}></div>
   {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction) => find(text, direction)} onClose={endFind} />{/if}
@@ -169,8 +174,6 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    /* 下は、1 行に足りない高さの余りが余白になる */
-    padding: var(--space-2) var(--space-2) 0;
     background: var(--panel);
   }
 

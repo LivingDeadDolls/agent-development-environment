@@ -4,13 +4,42 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct General {
+    /// コマンドが動いているタブを閉じる前に、確かめる
+    pub confirm_close: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// macOS の外観に合わせる
+    System,
+    Light,
+    Dark,
+}
+
+/// 名前は xterm.js と同じ。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cursor {
+    Block,
+    Bar,
+    Underline,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Appearance {
+    pub theme: Theme,
+    /// 画面全体の拡大率（%）
+    pub zoom: i64,
     /// ボタンの色などを、なめらかに変える
     pub animation: bool,
     /// 分割しているとき、使っていないペインを暗くする
@@ -20,10 +49,20 @@ pub struct Appearance {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Terminal {
+    /// 新しく開くターミナルのシェルの、絶対パス。空なら、ログインシェル
+    pub shell: String,
     /// フォントの名前。空なら、アプリの既定のもの
     pub font: String,
     /// 文字の大きさ（px）
     pub font_size: i64,
+    /// 行の高さ（文字の高さの何倍か）
+    pub line_height: f64,
+    /// 文字と枠の間（px）
+    pub padding: i64,
+    pub cursor: Cursor,
+    pub cursor_blink: bool,
+    /// さかのぼれる行数
+    pub scrollback: i64,
     /// Shift+Enter で、送信せずに改行を送る
     pub shift_enter_newline: bool,
     pub option_as_alt: bool,
@@ -38,20 +77,29 @@ pub struct Terminal {
     pub program_can_copy: bool,
 }
 
-/// 文字の大きさの範囲。
-const FONT_SIZES: std::ops::RangeInclusive<i64> = 8..=32;
+impl Default for General {
+    fn default() -> Self {
+        Self { confirm_close: true }
+    }
+}
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { animation: false, dim_unused: true }
+        Self { theme: Theme::System, zoom: 100, animation: false, dim_unused: true }
     }
 }
 
 impl Default for Terminal {
     fn default() -> Self {
         Self {
+            shell: String::new(),
             font: String::new(),
             font_size: 12,
+            line_height: 1.0,
+            padding: 8,
+            cursor: Cursor::Block,
+            cursor_blink: false,
+            scrollback: 5000,
             shift_enter_newline: true,
             option_as_alt: false,
             yen_as_backslash: true,
@@ -67,8 +115,14 @@ impl Default for Terminal {
 impl Config {
     /// 使える値に直す。
     pub fn checked(mut self) -> Self {
+        self.appearance.zoom = self.appearance.zoom.clamp(50, 200);
         let terminal = &mut self.terminal;
-        terminal.font_size = terminal.font_size.clamp(*FONT_SIZES.start(), *FONT_SIZES.end());
+        terminal.shell = terminal.shell.trim().into();
+        terminal.font_size = terminal.font_size.clamp(8, 32);
+        // TOML には nan も書ける
+        terminal.line_height = if terminal.line_height.is_nan() { 1.0 } else { terminal.line_height.clamp(1.0, 2.0) };
+        terminal.padding = terminal.padding.clamp(0, 40);
+        terminal.scrollback = terminal.scrollback.clamp(0, 100_000);
         // 画面では、引用符で囲んで CSS に入れる
         terminal.font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
         terminal.font = terminal.font.trim().into();

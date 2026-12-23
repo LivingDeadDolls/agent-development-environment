@@ -2,18 +2,31 @@ import type { Message } from './translate.ts';
 
 /** 設定。項目の説明と既定の値は crates/config/src/model.rs。 */
 export interface Config {
+  general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
 }
 
+export interface GeneralConfig {
+  confirm_close: boolean;
+}
+
 export interface AppearanceConfig {
+  theme: 'system' | 'light' | 'dark';
+  zoom: number;
   animation: boolean;
   dim_unused: boolean;
 }
 
 export interface TerminalConfig {
+  shell: string;
   font: string;
   font_size: number;
+  line_height: number;
+  padding: number;
+  cursor: 'block' | 'bar' | 'underline';
+  cursor_blink: boolean;
+  scrollback: number;
   shift_enter_newline: boolean;
   option_as_alt: boolean;
   yen_as_backslash: boolean;

@@ -21,12 +21,28 @@ pub fn settings_pages() -> Message {
     Message { key: "settings-pages".into(), args: [].into() }
 }
 
+pub fn settings_page_general() -> Message {
+    Message { key: "settings-page-general".into(), args: [].into() }
+}
+
 pub fn settings_page_appearance() -> Message {
     Message { key: "settings-page-appearance".into(), args: [].into() }
 }
 
 pub fn settings_page_terminal() -> Message {
     Message { key: "settings-page-terminal".into(), args: [].into() }
+}
+
+pub fn settings_section_confirm() -> Message {
+    Message { key: "settings-section-confirm".into(), args: [].into() }
+}
+
+pub fn settings_section_file() -> Message {
+    Message { key: "settings-section-file".into(), args: [].into() }
+}
+
+pub fn settings_section_start() -> Message {
+    Message { key: "settings-section-start".into(), args: [].into() }
 }
 
 pub fn settings_section_text() -> Message {
@@ -39,6 +55,66 @@ pub fn settings_section_keys() -> Message {
 
 pub fn settings_section_copy() -> Message {
     Message { key: "settings-section-copy".into(), args: [].into() }
+}
+
+pub fn settings_unit_px() -> Message {
+    Message { key: "settings-unit-px".into(), args: [].into() }
+}
+
+pub fn settings_unit_percent() -> Message {
+    Message { key: "settings-unit-percent".into(), args: [].into() }
+}
+
+pub fn settings_unit_times() -> Message {
+    Message { key: "settings-unit-times".into(), args: [].into() }
+}
+
+pub fn settings_unit_lines() -> Message {
+    Message { key: "settings-unit-lines".into(), args: [].into() }
+}
+
+pub fn settings_confirm_close() -> Message {
+    Message { key: "settings-confirm-close".into(), args: [].into() }
+}
+
+pub fn settings_confirm_close_detail() -> Message {
+    Message { key: "settings-confirm-close-detail".into(), args: [].into() }
+}
+
+pub fn settings_file() -> Message {
+    Message { key: "settings-file".into(), args: [].into() }
+}
+
+pub fn settings_file_detail() -> Message {
+    Message { key: "settings-file-detail".into(), args: [].into() }
+}
+
+pub fn settings_file_open() -> Message {
+    Message { key: "settings-file-open".into(), args: [].into() }
+}
+
+pub fn settings_theme() -> Message {
+    Message { key: "settings-theme".into(), args: [].into() }
+}
+
+pub fn settings_theme_system() -> Message {
+    Message { key: "settings-theme-system".into(), args: [].into() }
+}
+
+pub fn settings_theme_light() -> Message {
+    Message { key: "settings-theme-light".into(), args: [].into() }
+}
+
+pub fn settings_theme_dark() -> Message {
+    Message { key: "settings-theme-dark".into(), args: [].into() }
+}
+
+pub fn settings_zoom() -> Message {
+    Message { key: "settings-zoom".into(), args: [].into() }
+}
+
+pub fn settings_zoom_detail() -> Message {
+    Message { key: "settings-zoom-detail".into(), args: [].into() }
 }
 
 pub fn settings_animation() -> Message {
@@ -57,6 +133,18 @@ pub fn settings_dim_detail() -> Message {
     Message { key: "settings-dim-detail".into(), args: [].into() }
 }
 
+pub fn settings_shell() -> Message {
+    Message { key: "settings-shell".into(), args: [].into() }
+}
+
+pub fn settings_shell_detail() -> Message {
+    Message { key: "settings-shell-detail".into(), args: [].into() }
+}
+
+pub fn settings_shell_default() -> Message {
+    Message { key: "settings-shell-default".into(), args: [].into() }
+}
+
 pub fn settings_font() -> Message {
     Message { key: "settings-font".into(), args: [].into() }
 }
@@ -73,8 +161,44 @@ pub fn settings_font_size() -> Message {
     Message { key: "settings-font-size".into(), args: [].into() }
 }
 
-pub fn settings_font_unit() -> Message {
-    Message { key: "settings-font-unit".into(), args: [].into() }
+pub fn settings_line_height() -> Message {
+    Message { key: "settings-line-height".into(), args: [].into() }
+}
+
+pub fn settings_padding() -> Message {
+    Message { key: "settings-padding".into(), args: [].into() }
+}
+
+pub fn settings_padding_detail() -> Message {
+    Message { key: "settings-padding-detail".into(), args: [].into() }
+}
+
+pub fn settings_cursor() -> Message {
+    Message { key: "settings-cursor".into(), args: [].into() }
+}
+
+pub fn settings_cursor_block() -> Message {
+    Message { key: "settings-cursor-block".into(), args: [].into() }
+}
+
+pub fn settings_cursor_bar() -> Message {
+    Message { key: "settings-cursor-bar".into(), args: [].into() }
+}
+
+pub fn settings_cursor_underline() -> Message {
+    Message { key: "settings-cursor-underline".into(), args: [].into() }
+}
+
+pub fn settings_cursor_blink() -> Message {
+    Message { key: "settings-cursor-blink".into(), args: [].into() }
+}
+
+pub fn settings_scrollback() -> Message {
+    Message { key: "settings-scrollback".into(), args: [].into() }
+}
+
+pub fn settings_scrollback_detail() -> Message {
+    Message { key: "settings-scrollback-detail".into(), args: [].into() }
 }
 
 pub fn settings_shift_enter() -> Message {
@@ -447,6 +571,10 @@ pub fn error_folder_missing(arg_path: Arg) -> Message {
 
 pub fn error_link() -> Message {
     Message { key: "error-link".into(), args: [].into() }
+}
+
+pub fn error_shell_missing(arg_path: Arg) -> Message {
+    Message { key: "error-shell-missing".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_terminal_failed() -> Message {

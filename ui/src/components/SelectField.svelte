@@ -2,8 +2,8 @@
   import Icon from './Icon.svelte';
   import MenuList from './MenuList.svelte';
 
-  /** 見出しの付いた、1 つを選ぶ欄。 */
-  let { label, value = $bindable(), options }: { label: string; value: T; options: { value: T; label: string }[] } = $props();
+  /** 見出しの付いた、1 つを選ぶ欄。inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。 */
+  let { label, value = $bindable(), options, inline = false }: { label: string; value: T; options: { value: T; label: string }[]; inline?: boolean } = $props();
   const id = $props.id();
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
@@ -13,8 +13,8 @@
   }
 </script>
 
-<div>
-  <span id="{id}-label">{label}</span>
+<div class={{ inline }}>
+  <span id="{id}-label" hidden={inline}>{label}</span>
   <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
   <button type="button" id="{id}-button" tabindex="0" popovertarget={id} aria-haspopup="listbox" aria-labelledby="{id}-label {id}-button" {onkeydown}>
     <span class="value">{options.find((option) => option.value === value)?.label}</span>
@@ -51,6 +51,17 @@
 
   button:focus {
     border-color: var(--accent);
+  }
+
+  /* ValueField とそろえる */
+  .inline button {
+    box-sizing: border-box;
+    width: 200px;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .inline .value {
+    font-size: var(--text-m);
   }
 
   .value {

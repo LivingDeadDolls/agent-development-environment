@@ -12,6 +12,8 @@ export interface WorkspacePort {
   addTask(project: number, title: string): Promise<Task>;
   /** 付けた名前を返す（前後の空白は除かれる） */
   renameTask(task: number, title: string): Promise<string>;
+  /** 次に起動したときに開くタスクとして覚える */
+  openTask(task: number): Promise<void>;
   /** ターミナルも止める。フォルダには触らない */
   removeTask(task: number): Promise<void>;
   /** 中のタスクも消し、ターミナルも止める。フォルダには触らない */

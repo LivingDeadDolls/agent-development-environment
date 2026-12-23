@@ -2,7 +2,7 @@
 
 mod model;
 
-pub use model::{Appearance, Config, Terminal};
+pub use model::{Appearance, Config, Cursor, General, Terminal, Theme};
 
 use std::sync::Mutex;
 
@@ -127,6 +127,18 @@ mod tests {
     }
 
     #[test]
+    fn choices_are_written_by_name() {
+        let (settings, file) = settings("[terminal]\nline_height = 1\n");
+        let mut config = settings.get().unwrap();
+        config.appearance.theme = Theme::Dark;
+        config.terminal.cursor = Cursor::Bar;
+        config.terminal.line_height = 1.2;
+        settings.save(config).unwrap();
+        let written = "[terminal]\nline_height = 1.2\ncursor = \"bar\"\n\n[appearance]\ntheme = \"dark\"\n";
+        assert_eq!(file.read().unwrap(), written);
+    }
+
+    #[test]
     fn a_broken_file_is_not_overwritten() {
         for broken in ["[terminal", "[terminal]\nfont_size = \"big\"\n", "terminal = 1\n"] {
             let (settings, file) = settings(broken);
@@ -143,5 +155,9 @@ mod tests {
         assert_eq!((config.terminal.font_size, config.terminal.font.as_str()), (32, "a; b"));
         let small = Config { terminal: Terminal { font_size: 0, ..config.terminal }, ..config };
         assert_eq!(settings.save(small).unwrap().terminal.font_size, 8);
+        let text = "[appearance]\nzoom = 1\n[terminal]\nline_height = nan\npadding = -1\nscrollback = 9999999\nshell = \" /bin/sh \"\n";
+        let Config { appearance, terminal, .. } = self::settings(text).0.get().unwrap();
+        assert_eq!((appearance.zoom, terminal.line_height, terminal.padding), (50, 1.0, 0));
+        assert_eq!((terminal.scrollback, terminal.shell.as_str()), (100_000, "/bin/sh"));
     }
 }

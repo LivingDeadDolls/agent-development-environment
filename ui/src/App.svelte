@@ -46,7 +46,8 @@
 </script>
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
-<svelte:window oncontextmenu={(event) => event.preventDefault()} />
+<!-- 戻ってきたときは、設定ファイルが直接書き換えられていることがある -->
+<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={() => void settings.reload()} />
 
 <div class="app">
   {#if !inUse}

@@ -32,4 +32,6 @@ pub struct Task {
 pub struct Board {
     pub projects: Vec<Project>,
     pub tasks: Vec<Task>,
+    /// 最後に開いたタスク
+    pub opened: Option<TaskId>,
 }

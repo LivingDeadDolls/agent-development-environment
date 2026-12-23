@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use terminal::{ListenerId, OpenError, Output, Pty, Reservation, Size, TerminalId, Terminals};
+use terminal::{ListenerId, OpenError, Output, Pty, Reservation, Size, Start, TerminalId, Terminals};
 
 use crate::{
     launch, lock,
@@ -149,7 +149,7 @@ impl Host {
         match request {
             // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
             Request::Open { .. } if lock(&self.connections).is_none() => {}
-            Request::Open { screen, terminal, folder, size, restart } => {
+            Request::Open { screen, terminal, folder, shell, size, restart } => {
                 let seat = {
                     let mut screens = lock(screens);
                     let Some(screens) = &mut *screens else { return };
@@ -160,7 +160,8 @@ impl Host {
                 };
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
-                thread::spawn(move || host.open(seat, terminal, screen, folder, size, restart, &out, &screens));
+                let start = folder.map(|folder| Start { folder, shell });
+                thread::spawn(move || host.open(seat, terminal, screen, start, size, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
                 // 開いている途中なら、開き終わったところで外れる
@@ -199,7 +200,7 @@ impl Host {
         seat: Reservation,
         terminal: TerminalId,
         screen: ScreenId,
-        folder: Option<String>,
+        start: Option<Start>,
         size: Size,
         restart: bool,
         out: &Sender<Vec<u8>>,
@@ -218,7 +219,7 @@ impl Host {
                 Output::Lost => return,
             });
         };
-        let result = self.terminals.open(&seat, || folder.ok_or(()), size, restart, Box::new(listener));
+        let result = self.terminals.open(&seat, || start.ok_or(()), size, restart, Box::new(listener));
         let mut screens = lock(screens);
         let entry = screens.as_mut().and_then(|s| s.get_mut(&screen));
         let result = match (result, entry) {

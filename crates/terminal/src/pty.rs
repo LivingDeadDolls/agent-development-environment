@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use serde::{Deserialize, Serialize};
 
 /// 端末の大きさ（文字の数）。
@@ -7,6 +5,14 @@ use serde::{Deserialize, Serialize};
 pub struct Size {
     pub cols: u16,
     pub rows: u16,
+}
+
+/// シェルの起動に要るもの。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Start {
+    pub folder: String,
+    /// シェルの絶対パス。空なら、利用者のログインシェル
+    pub shell: String,
 }
 
 pub type OnOutput = Box<dyn Fn(&[u8]) + Send>;
@@ -17,7 +23,7 @@ pub trait Pty: Send + Sync {
     /// `on_output` と `on_exit` は別のスレッドから呼ばれる。`on_exit` は最後の出力の後に 1 回だけ。
     fn spawn(
         &self,
-        folder: &Path,
+        start: &Start,
         size: Size,
         on_output: OnOutput,
         on_exit: OnExit,

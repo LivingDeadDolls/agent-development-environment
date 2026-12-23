@@ -30,6 +30,8 @@ const STEPS: &[&str] = &[
     // 表は変わらず、layouts.data の形が変わった（読むときに直す。`layout` の saved.rs）。前の版は、新しい形を空の並びと読んで
     // 上書きするので、開かせない
     "",
+    // 最後に開いたタスクだけが 1
+    "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -153,7 +155,7 @@ mod tests {
         // 列の制約は ALTER TABLE で変えられないので、変えるときは表を作り直す
         let rebuild = "
             CREATE TABLE new (id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER NOT NULL REFERENCES projects(id), title TEXT NOT NULL);
-            INSERT INTO new SELECT * FROM tasks;
+            INSERT INTO new SELECT id, project, title FROM tasks;
             DROP TABLE tasks;
             ALTER TABLE new RENAME TO tasks;
         ";
@@ -204,6 +206,7 @@ mod tests {
             Board {
                 projects: vec![Project::new(web, "/w/web".into()), Project::new(api, "/w/api".into())],
                 tasks: vec![Task { id: task, project: api, title: "ログインを直す".into() }],
+                opened: None,
             }
         );
     }
@@ -239,10 +242,25 @@ mod tests {
             Board {
                 projects: vec![Project::new(api, "/w/api".into())],
                 tasks: vec![Task { id: d, project: api, title: "e".into() }],
+                opened: None,
             }
         );
         // 消した番号は使い回さない
         assert_ne!(db.add_project("/w/web").unwrap(), web);
+    }
+
+    #[test]
+    fn the_last_opened_task_is_remembered_until_it_is_removed() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let [a, b] = ["a", "b"].map(|title| db.add_task(project, title).unwrap());
+        for task in [a, b, b] {
+            db.open_task(task).unwrap();
+            assert_eq!(board(&db).unwrap().opened, Some(task));
+        }
+        db.remove_task(b).unwrap();
+        assert_eq!(board(&db).unwrap().opened, None);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! プロジェクトとタスクの一覧。
 
 use kernel::{StoreError, TaskId};
+use rusqlite::OptionalExtension;
 use task::{Board, Project, ProjectId, Task, TaskRepository};
 
 use crate::Database;
@@ -16,7 +17,8 @@ impl TaskRepository for Database {
                 .prepare("SELECT id, project, title FROM tasks ORDER BY id")?
                 .query_map([], |r| Ok(Task { id: TaskId(r.get(0)?), project: ProjectId(r.get(1)?), title: r.get(2)? }))?
                 .collect::<rusqlite::Result<_>>()?;
-            Ok(Board { projects, tasks })
+            let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
+            Ok(Board { projects, tasks, opened })
         })
     }
 
@@ -36,6 +38,10 @@ impl TaskRepository for Database {
 
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
         self.run(|tx| Ok(tx.execute("UPDATE tasks SET title = ?2 WHERE id = ?1", (task.0, title))? > 0))
+    }
+
+    fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("UPDATE tasks SET opened = (id = ?1) WHERE opened OR id = ?1", [task.0]).map(drop))
     }
 
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {

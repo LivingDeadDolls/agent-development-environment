@@ -21,15 +21,27 @@ export class Settings {
     ({ config: this.config, error: this.error } = await this.#port.load());
   }
 
-  set<S extends keyof Config>(section: S, change: Partial<Config[S]>): Promise<void> {
-    this.#turn = this.#turn.then(async () => {
-      try {
-        this.config = await this.#port.save({ ...this.config, [section]: { ...this.config[section], ...change } });
-        this.error = null;
-      } catch (e) {
-        this.error = toMessage(e);
-      }
+  /** 設定ファイルが直接書き換えられていたら、合わせる。読めなければ、今の設定のままにする。 */
+  reload(): Promise<void> {
+    return this.#queue(async () => {
+      const { config, error } = await this.#port.load();
+      this.error = error;
+      if (!error) this.config = config;
     });
+  }
+
+  /** 設定ファイルを開く。 */
+  open = (): Promise<void> => this.#queue(() => this.#port.open());
+
+  set<S extends keyof Config>(section: S, change: Partial<Config[S]>): Promise<void> {
+    return this.#queue(async () => {
+      this.config = await this.#port.save({ ...this.config, [section]: { ...this.config[section], ...change } });
+      this.error = null;
+    });
+  }
+
+  #queue(act: () => Promise<void>): Promise<void> {
+    this.#turn = this.#turn.then(act).catch((e) => void (this.error = toMessage(e)));
     return this.#turn;
   }
 }

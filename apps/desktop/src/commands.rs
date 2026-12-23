@@ -3,13 +3,13 @@
 //! 入力は順番が変わると困るので付けない。
 
 use app_core::{Core, LoadedConfig, Running};
-use config::Config;
+use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Layout, Side};
 use message::Layer;
 use task::{Board, Project, ProjectId, Task};
 use tauri::{
-    AppHandle, Manager, State,
+    AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
     ipc::{Channel, InvokeResponseBody},
@@ -30,15 +30,39 @@ pub fn log_error(message: &str) {
     log::error!(target: "ui", "{message}");
 }
 
+/// 画面の外のもの（窓・メニュー・ダイアログ）にも及ぶ設定を反映する。画面の CSS も、この外観に付いてくる。
+pub fn apply(app: &AppHandle, config: &Config) {
+    app.set_theme(match config.appearance.theme {
+        Theme::System => None,
+        Theme::Light => Some(Appearance::Light),
+        Theme::Dark => Some(Appearance::Dark),
+    });
+    if let Some(window) = app.get_webview_window("main")
+        && let Err(e) = window.set_zoom(config.appearance.zoom as f64 / 100.0)
+    {
+        log::error!("could not zoom: {e}");
+    }
+}
+
 #[command(async)]
-pub fn load_config(core: State<Core>) -> LoadedConfig {
-    core.load_config()
+pub fn load_config(app: AppHandle, core: State<Core>) -> LoadedConfig {
+    let loaded = core.load_config();
+    // 読めなかったら、今のままにする（手で直している途中のことがある）
+    if loaded.error.is_none() {
+        apply(&app, &loaded.config);
+    }
+    loaded
 }
 
 /// 使える値に直したものを返す。
 #[command(async)]
-pub fn save_config(core: State<Core>, config: Config) -> Result<Config, Message> {
-    core.save_config(config)
+pub fn save_config(app: AppHandle, core: State<Core>, config: Config) -> Result<Config, Message> {
+    core.save_config(config).inspect(|config| apply(&app, config))
+}
+
+#[command(async)]
+pub fn open_config(core: State<Core>) -> Result<(), Message> {
+    core.open_config()
 }
 
 /// クリップボードに文字を入れる。
@@ -88,6 +112,12 @@ pub fn add_task(core: State<Core>, project: ProjectId, title: &str) -> Result<Ta
 #[command(async)]
 pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
     core.rename_task(task, title)
+}
+
+/// 次に起動したときに開くタスクとして覚える。
+#[command(async)]
+pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
+    core.open_task(task)
 }
 
 #[command(async)]

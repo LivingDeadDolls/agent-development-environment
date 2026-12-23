@@ -10,16 +10,17 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Settings};
-use kernel::{Message, StoreError, TaskId};
+use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Side};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
-use terminal::{Listener, ListenerId, Size, TerminalId};
+use terminal::{Listener, ListenerId, Size, Start, TerminalId};
 
 use crate::{
     TERMINAL_HOST,
     errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
+    phrases,
 };
 
 /// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
@@ -97,6 +98,13 @@ impl Core {
         self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
     }
 
+    /// 設定ファイルを、文字を編集するアプリで開く。まだ無ければ、空のものを作る。
+    pub fn open_config(&self) -> Result<(), Message> {
+        let failed = |e: std::io::Error| settings_error(StoreError::Failed(e.to_string()), &self.settings_path);
+        File::options().append(true).create(true).open(&self.settings_path).map_err(failed)?;
+        self.links.open(Path::new("/"), &self.settings_path.to_string_lossy()).map_err(open_error)
+    }
+
     fn tasks(&self) -> Result<&Tasks, Message> {
         self.saved.as_ref().map(|saved| &saved.tasks).map_err(Clone::clone)
     }
@@ -127,6 +135,11 @@ impl Core {
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
         self.tasks()?.rename_task(task, title).map_err(task_error)
+    }
+
+    /// 次に起動したときに開くタスクとして覚える。
+    pub fn open_task(&self, task: TaskId) -> Result<(), Message> {
+        self.tasks()?.open_task(task).map_err(task_error)
     }
 
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
@@ -273,8 +286,16 @@ impl Core {
         if self.turn.is_err() {
             self.tasks()?;
         }
-        let folder = || self.tasks()?.folder(terminal.task).map_err(task_error);
-        self.terminals.open(terminal, folder, size, restart, listener).map_err(host_error)
+        let start = || {
+            let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
+            let shell = self.load_config().config.terminal.shell;
+            // 渡すと、portable-pty は黙ってログインシェルを起動する
+            if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
+                return Err(phrases::error_shell_missing(Arg::Text(shell)));
+            }
+            Ok(Start { folder, shell })
+        };
+        self.terminals.open(terminal, start, size, restart, listener).map_err(host_error)
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
