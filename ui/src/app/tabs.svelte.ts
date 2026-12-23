@@ -31,7 +31,7 @@ export class Tabs {
   async close(tab: Tab): Promise<void> {
     try {
       if (await this.#port.tabBusy(this.#task, tab.id)) this.closing = tab;
-      else await this.#closeNow(tab);
+      else await this.#closeNow(tab.id);
     } catch (e) {
       this.#fail(toMessage(e));
     }
@@ -39,10 +39,16 @@ export class Tabs {
 
   /** 確かめているタブを閉じる。 */
   closeAsked = async (): Promise<void> => {
-    if (this.closing) await this.#closeNow(this.closing);
+    if (this.closing) await this.#closeNow(this.closing.id);
   };
 
-  #closeNow = (tab: Tab) => this.#change((port, task) => port.closeTab(task, tab.id));
+  /** 中身が自分で終わったタブを、確かめずに閉じる。 */
+  async exited(tab: number): Promise<void> {
+    if (this.closing?.id === tab) this.closing = null;
+    await this.#closeNow(tab);
+  }
+
+  #closeNow = (tab: number) => this.#change((port, task) => port.closeTab(task, tab));
 
   /** 今使っている区画の、前に出ているタブを閉じる。 */
   closeFocused(): void {

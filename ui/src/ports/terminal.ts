@@ -15,6 +15,8 @@ export interface TerminalSink {
   data(bytes: Uint8Array, drawn: () => void): void;
   /** シェルが終わった */
   exit(): void;
+  /** シェルを持つ裏のプロセスごと無くなった */
+  lost(): void;
 }
 
 export interface TerminalSession {

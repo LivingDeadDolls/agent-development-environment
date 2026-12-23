@@ -7,7 +7,7 @@ const REPORT = 256 * 1024;
 export const tauriTerminals: TerminalPort = {
   async open(task, tab, size, restart, sink) {
     // 出力は生のバイトで届く。描き直しは 'redraw' の後の 2 つ
-    const screen = new Channel<ArrayBuffer | 'redraw' | 'exit'>();
+    const screen = new Channel<ArrayBuffer | 'redraw' | 'exit' | 'lost'>();
     let redraw: Uint8Array[] | null = null;
     let drawn = 0;
     let reported = 0;
@@ -18,7 +18,7 @@ export const tauriTerminals: TerminalPort = {
       void opened.then((listener) => invoke('terminal_drawn', { listener, drawn: reported }));
     };
     screen.onmessage = (message) => {
-      if (message === 'exit') return sink.exit();
+      if (message === 'exit' || message === 'lost') return sink[message]();
       if (message === 'redraw') {
         redraw = [];
         return;

@@ -32,7 +32,8 @@ const terminals = {
   async open(...args) {
     const sink = args.at(-1);
     sink.redraw(new TextEncoder().encode('$ echo 日本語 \x1b[31mred \x1b[33myellow \x1b[37mwhite\x1b[m'), new Uint8Array(), () => {});
-    sink.exit();
+    // 前の版には lost が無い
+    (sink.lost ?? sink.exit)();
     return { write() {}, resize() {}, detach() {} };
   },
 };

@@ -40,7 +40,7 @@ export type MessageCall =
   | [key: 'pane-split-down']
   | [key: 'terminal-input']
   | [key: 'terminal-none']
-  | [key: 'terminal-exited']
+  | [key: 'terminal-lost']
   | [key: 'terminal-reopen']
   | [key: 'terminal-replace']
   | [key: 'error-unexpected']

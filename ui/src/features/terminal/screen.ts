@@ -5,7 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 
 /** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
-export interface Screen extends Omit<TerminalSink, 'exit'> {
+export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   size(): TerminalSize;
   focus(): void;
   dispose(): void;

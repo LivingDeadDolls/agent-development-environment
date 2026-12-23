@@ -23,6 +23,8 @@ pub enum Output<'a> {
     Data(&'a [u8]),
     /// シェルが終わった。この後は何も届かない
     Exit,
+    /// シェルを持つプロセスごと無くなった。送るのは `adapter-terminal-host` だけ。この後は何も届かない
+    Lost,
 }
 
 pub type Listener = Box<dyn Fn(Output) + Send>;
@@ -204,7 +206,7 @@ mod tests {
                 log.lock().unwrap().push(match o {
                     Output::Redraw { seen, unseen } => ("redraw", seen.len(), unseen.to_vec()),
                     Output::Data(d) => ("data", d.len(), vec![]),
-                    Output::Exit => ("exit", 0, vec![]),
+                    Output::Exit | Output::Lost => ("exit", 0, vec![]),
                 });
             }),
         );

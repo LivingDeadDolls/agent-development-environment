@@ -117,7 +117,7 @@ pub fn tab_busy(core: State<Core>, task: TaskId, tab: u32) -> Result<bool, Messa
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
-/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit" で届く。
+/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit"、シェルを持つプロセスごと無くなったことは "lost" で届く。
 /// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。
 #[command]
 pub async fn open_terminal(
@@ -135,6 +135,7 @@ pub async fn open_terminal(
             Output::Redraw { seen, unseen } => vec![mark("\"redraw\""), bytes(seen), bytes(unseen)],
             Output::Data(data) => vec![bytes(data)],
             Output::Exit => vec![mark("\"exit\"")],
+            Output::Lost => vec![mark("\"lost\"")],
         };
         for message in messages {
             // 送れないのは、画面がもう無いとき

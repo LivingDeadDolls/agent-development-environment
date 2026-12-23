@@ -214,6 +214,8 @@ impl Host {
                 }
                 Output::Data(data) => wire::frame(&Reply::Data { screen }, &[data]),
                 Output::Exit => wire::frame(&Reply::Exit { screen }, &[]),
+                // つながりが切れたことで、アプリが自分で気づくもの
+                Output::Lost => return,
             });
         };
         let result = self.terminals.open(&seat, || folder.ok_or(()), size, restart, Box::new(listener));

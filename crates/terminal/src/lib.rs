@@ -282,7 +282,7 @@ mod tests {
             log.lock().unwrap().push(match o {
                 Output::Redraw { seen, unseen } => format!("<redraw>{}|{}", text(seen), text(unseen)),
                 Output::Data(d) => text(d),
-                Output::Exit => "<exit>".into(),
+                Output::Exit | Output::Lost => "<exit>".into(),
             });
         };
         (Box::new(listener), seen)

@@ -200,6 +200,8 @@ impl Core {
 
     /// 見つけたターミナルを全部、中の作業ごと止める。
     pub fn stop_terminals(&self, found: Found) -> Result<(), Message> {
+        // 画面に終わりを知らせない。知らせると、シェルが自分で終わったとみなして、タブを全部閉じてしまう
+        self.terminals.detach_all();
         found.stop().map_err(stop_error)
     }
 

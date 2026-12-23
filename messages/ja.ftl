@@ -48,7 +48,7 @@ pane-split-down = 下に分割
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
-terminal-exited = シェルが終了しました
+terminal-lost = ターミナルを動かす裏のプロセスが終了しました
 terminal-reopen = 開き直す
 terminal-replace = すべて終了して開く
 

@@ -40,7 +40,7 @@
     <IconButton icon="split-down" label={t('pane-split-down')} onclick={() => tabs.split(pane.id, 'down')} />
   </div>
   {#key active.id}
-    <View {task} tab={active.id} {focused} />
+    <View {task} tab={active.id} {focused} onExit={() => tabs.exited(active.id)} />
   {/key}
 </section>
 

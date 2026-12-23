@@ -406,7 +406,7 @@ impl Link {
             // ホストが終わったので、シェルも全部終わっている
             for (_, screen) in lock(&receiving).take().into_iter().flatten() {
                 if screen.waiting.is_none() {
-                    lock(&screen.listener)(Output::Exit);
+                    lock(&screen.listener)(Output::Lost);
                 }
             }
             lock(&answered).clear();
@@ -483,6 +483,24 @@ mod tests {
     use std::os::unix::net::UnixListener;
 
     use super::*;
+
+    /// 取り違えると、ホストが落ちただけで、タブの並びが全部消える。
+    #[test]
+    fn a_host_that_vanished_is_not_taken_for_a_shell_that_exited() {
+        let (app, mut host) = UnixStream::pair().unwrap();
+        io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
+        let link = Link::new(app).unwrap();
+        let (heard, hear) = channel();
+        for (screen, heard) in [(1, heard.clone()), (2, heard)] {
+            let listener: Listener = Box::new(move |o| heard.send((screen, o == Output::Exit)).unwrap());
+            let screen_of = Screen { listener: Arc::new(Mutex::new(listener)), waiting: None };
+            lock(&link.screens).as_mut().unwrap().insert(screen, screen_of);
+        }
+        io::Write::write_all(&mut host, &wire::frame(&Reply::Exit { screen: 1 }, &[])).unwrap();
+        assert_eq!(hear.recv(), Ok((1, true)));
+        drop(host);
+        assert_eq!(hear.recv(), Ok((2, false)));
+    }
 
     #[test]
     fn a_shell_that_starts_while_the_host_is_being_asked_is_counted() {

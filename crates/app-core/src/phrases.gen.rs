@@ -161,8 +161,8 @@ pub fn terminal_none() -> Message {
     Message { key: "terminal-none".into(), args: [].into() }
 }
 
-pub fn terminal_exited() -> Message {
-    Message { key: "terminal-exited".into(), args: [].into() }
+pub fn terminal_lost() -> Message {
+    Message { key: "terminal-lost".into(), args: [].into() }
 }
 
 pub fn terminal_reopen() -> Message {

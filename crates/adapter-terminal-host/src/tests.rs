@@ -131,6 +131,7 @@ fn new_screen() -> (Listener, Arc<Mutex<String>>) {
             Output::Redraw { seen, unseen } => format!("<{}|{}>", text(seen), text(unseen)),
             Output::Data(d) => text(d),
             Output::Exit => "<exit>".into(),
+            Output::Lost => "<lost>".into(),
         }
     };
     (Box::new(listener), seen)
@@ -224,6 +225,20 @@ fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
     let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
     app.write(screen, b"again", false);
     shows(&seen, "<|>again");
+}
+
+#[test]
+fn screens_taken_off_before_stopping_do_not_hear_the_end() {
+    let place = Place::new();
+    let app = place.client();
+    let (listener, seen) = new_screen();
+    app.open(FIRST, home, SIZE, false, listener).unwrap();
+    app.detach_all();
+    app.find().unwrap().unwrap().stop().unwrap();
+    until(|| place.host_is_gone());
+    // 切れたことが届くのを待つ
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(*seen.lock().unwrap(), "<|>");
 }
 
 #[test]
