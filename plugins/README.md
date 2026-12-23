@@ -23,6 +23,8 @@ default = "こんにちは"            # 文字・整数・true / false。値の
 project = true                    # プロジェクトごとに変えられる
 ```
 
+`icon.svg`（か `icon.png`・`icon.webp`、256 KB まで）を入れると、メニューなどに出る。
+
 ```sh
 #!/bin/sh
 # plugins/hello/say.sh

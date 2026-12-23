@@ -22,7 +22,7 @@
   const plugins = getPlugins();
   const workspace = getWorkspace();
   const openers = $derived(
-    plugins.openers.map(({ plugin, command, title }) => ({ label: title, onclick: () => void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e))) })),
+    plugins.openers.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : ('plug' as const), onclick: () => void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e))) })),
   );
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;

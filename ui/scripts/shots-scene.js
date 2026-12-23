@@ -61,7 +61,7 @@ const settings = { config: { general: { confirm_close: true }, appearance: { the
 const model = { key: 'model', title: 'モデル', detail: 'opus や sonnet など。空欄なら、Claude Code の設定のままです。', choices: [], project: true, value: 'opus', own: null };
 const claude = { id: 'claude', name: 'Claude Code', detail: 'Claude Code をタブで起動・再開します。', enabled: true, problem: null, commands: [], settings: [model, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }] };
 const broken = { id: 'mine', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [] };
-const plugins = { all: [], openers: scene === 'plugin-menu' ? [{ title: 'Claude Code を起動' }, { title: 'Claude Code を続きから再開' }] : [], port: { list: async () => [claude, broken] } };
+const plugins = { all: [], openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, broken] } };
 const host = { version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, plugins, layouts, terminals, host } } });
 

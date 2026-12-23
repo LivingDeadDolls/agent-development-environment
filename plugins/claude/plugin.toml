@@ -4,13 +4,13 @@ detail = "Claude Code をタブで起動・再開します。"
 
 [[commands]]
 id = "start"
-title = "Claude Code を起動"
+title = "Claude Code"
 run = "./start.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "resume"
-title = "Claude Code を続きから再開"
+title = "Claude Code（前回の続き）"
 run = "./resume.sh"
 menu = "tab-new"
 

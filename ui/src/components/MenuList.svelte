@@ -3,7 +3,8 @@
 
   export interface MenuItem {
     label: string;
-    icon?: IconName;
+    /** 表のアイコンか、画像の URL */
+    icon?: IconName | { image: string };
     onclick?: () => void;
     /** 横に開く一覧 */
     submenu?: MenuItem[];
@@ -164,7 +165,7 @@
         onclick?.();
       }}
     >
-      {#if icon}<Icon name={icon} size={14} />{/if}
+      {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" />{/if}
       <span>{label}</span>
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}

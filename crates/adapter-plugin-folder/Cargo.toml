@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "0.23"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,6 +1,8 @@
 /** 置いてあるプラグイン。形は、CLI の plugin.list と同じ（crates/app-core/src/commands/plugins.rs）。 */
 export interface Plugin {
   id: string;
+  /** 画像の URL */
+  icon: string | null;
   name: string;
   detail: string;
   enabled: boolean;

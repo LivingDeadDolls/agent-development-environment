@@ -6,7 +6,7 @@ import type { PluginPort } from '../../ports/plugins.ts';
 const run = <T = void>(id: string, args: object) => invoke<T>('run_command', { id, args });
 
 export const tauriPlugins: PluginPort = {
-  list: (project) => run<Plugin[]>('plugin.list', { project }),
+  list: (project) => run<Plugin[]>('plugin.list', { project, icons: true }),
   enable: (plugin, on) => run(on ? 'plugin.enable' : 'plugin.disable', { plugin }),
   set: (plugin, key, value, project) => run('config.set', { key: `plugins.${plugin}.${key}`, value, project }),
   reset: (plugin, key, project) => run('config.reset', { key: `plugins.${plugin}.${key}`, project }),

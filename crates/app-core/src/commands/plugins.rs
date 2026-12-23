@@ -21,6 +21,9 @@ use crate::{
 struct List {
     /// 設定の値を、このプロジェクトのものにする
     project: Option<ProjectId>,
+    /// アイコンも、画像の URL で返す（画面が使う。長いので、CLI には出さない）
+    #[serde(default)]
+    icons: bool,
 }
 
 #[derive(Deserialize)]
@@ -46,15 +49,16 @@ impl Core {
     pub(super) fn plugin_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "list" => {
-                let List { project } = ask.read()?;
+                let List { project, icons } = ask.read()?;
                 let project = project.map(|project| self.project_path(project)).transpose()?;
                 let config = self.load_config().config;
-                let one = |Installed { id, manifest, .. }: Installed| {
+                let one = |Installed { id, folder, manifest }: Installed| {
+                    let icon = icons.then(|| adapter_plugin_folder::icon(&folder)).flatten();
                     let enabled = config.plugins.enabled.contains(&id);
                     let Manifest { name, detail, commands, settings, .. } = match manifest {
                         Ok(manifest) => manifest,
                         Err(problem) => {
-                            return json!({ "id": id, "name": id, "detail": "", "enabled": enabled, "problem": problem, "commands": [], "settings": [] });
+                            return json!({ "id": id, "icon": icon, "name": id, "detail": "", "enabled": enabled, "problem": problem, "commands": [], "settings": [] });
                         }
                     };
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
@@ -67,7 +71,7 @@ impl Core {
                     };
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "name": name, "detail": detail, "enabled": enabled, "problem": null, "commands": commands, "settings": settings })
+                    json!({ "id": id, "icon": icon, "name": name, "detail": detail, "enabled": enabled, "problem": null, "commands": commands, "settings": settings })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }

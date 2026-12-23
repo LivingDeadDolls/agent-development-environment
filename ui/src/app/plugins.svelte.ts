@@ -15,8 +15,8 @@ export class Plugins {
   }
 
   /** 「+」の隣に並べるコマンド。 */
-  get openers(): { plugin: string; command: string; title: string }[] {
+  get openers(): { plugin: string; command: string; title: string; icon: string | null }[] {
     const usable = this.all.filter(({ enabled, problem }) => enabled && !problem);
-    return usable.flatMap(({ id, commands }) => commands.filter(({ menu }) => menu === 'tab-new').map((command) => ({ plugin: id, command: command.id, title: command.title })));
+    return usable.flatMap(({ id, icon, commands }) => commands.filter(({ menu }) => menu === 'tab-new').map((command) => ({ plugin: id, command: command.id, title: command.title, icon })));
   }
 }
