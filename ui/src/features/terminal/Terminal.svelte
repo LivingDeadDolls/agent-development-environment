@@ -173,6 +173,8 @@
     color: var(--fg);
     text-decoration: underline;
     text-underline-offset: 2px;
+    /* 既定の nowrap は、端の空白を詰める */
+    white-space: pre;
   }
 
   .screen :global(.composition-tail) {

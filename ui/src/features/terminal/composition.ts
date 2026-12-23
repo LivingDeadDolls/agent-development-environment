@@ -1,6 +1,17 @@
 import type { Terminal } from '@xterm/xterm';
 import { pushedCells } from '../../domain/pushed-cells.ts';
 
+const segmenter = new Intl.Segmenter();
+
+/** 見た目の 1 文字ずつに分ける。 */
+const letters = (text: string) =>
+  Array.from(segmenter.segment(text), ({ segment }) => {
+    const span = document.createElement('span');
+    span.className = 'letter';
+    span.textContent = segment;
+    return span;
+  });
+
 /**
  * 変換中（IME）の表示を補う。xterm.js は、変換中の文字をカーソルの上に重ねるだけなので、右側の文字が隠れ、
  * どの文節を変換しているかも分からない。変換した文字を送るところには触らない。
@@ -31,8 +42,24 @@ export function installComposition(term: Terminal): () => void {
     const text = view!.textContent;
     const clause = document.createElement('span');
     clause.className = 'clause';
-    clause.textContent = text.slice(from, to);
-    view!.replaceChildren(text.slice(0, from), clause, text.slice(to));
+    clause.append(...letters(text.slice(from, to)));
+    view!.replaceChildren(...letters(text.slice(0, from)), clause, ...letters(text.slice(to)));
+    align();
+  }
+
+  /**
+   * 字送りを、確定した後のます目に合わせる。ます目は画素に合わせて切り捨てた幅なので、文字の本来の幅で並べると、
+   * 1 文字ごとに右へずれていく。
+   * shortcut: ますの数は xterm.js の内部に聞く。聞けないときは、本来の幅のまま並ぶ
+   */
+  function align() {
+    const { unicodeService } = (term as unknown as { _core: { unicodeService?: { getStringCellWidth(text: string): number } } })._core;
+    if (!unicodeService) return;
+    const { width } = cell();
+    const spans = [...view!.querySelectorAll<HTMLElement>('.letter')];
+    // 測り終えてから変える。交互にすると、1 文字ごとに配置の計算が走る
+    const natural = spans.map((span) => span.getBoundingClientRect().width);
+    spans.forEach((span, i) => (span.style.letterSpacing = `${unicodeService.getStringCellWidth(span.textContent) * width - natural[i]!}px`));
   }
 
   function place() {
