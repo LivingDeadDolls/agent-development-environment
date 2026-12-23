@@ -51,8 +51,9 @@ const layout = {
 }[scene];
 if (layout) workspace.task = 1;
 if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
-const running = [{ task: 1, tab: 2, number: 1, busy: true }, { task: 2, tab: 3, number: 2, busy: false }];
-const layouts = { running: async () => running, layout: async () => layout, tabBusy: async () => true };
+const running = [{ task: 1, tab: 2, number: 1, busy: true, command: 'claude' }, { task: 2, tab: 3, number: 2, busy: false, command: null }];
+const commands = scene === 'split' ? { 3: 'claude', 7: 'claude' } : {};
+const layouts = { running: async () => running, layout: async () => layout, tabBusy: async () => true, tabCommands: async (_, tabs) => tabs.map((tab) => commands[tab] ?? null) };
 const host = { onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, layouts, terminals, host } } });
 

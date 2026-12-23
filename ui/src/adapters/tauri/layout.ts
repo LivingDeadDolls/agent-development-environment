@@ -13,4 +13,5 @@ export const tauriLayout: LayoutPort = {
   resizeSplit: (task, split, ratio) => invoke('resize_split', { task, split, ratio }),
   running: () => invoke('running'),
   tabBusy: (task, tab) => invoke('tab_busy', { task, tab }),
+  tabCommands: (task, tabs) => invoke('tab_commands', { task, tabs }),
 };

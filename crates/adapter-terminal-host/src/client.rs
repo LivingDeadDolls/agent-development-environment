@@ -57,7 +57,10 @@ struct Link {
 }
 
 /// 動いているかを聞いて、返事を待っている相手。切れたら空になる。
-type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<bool>>>>;
+type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<Front>>>>;
+
+/// シェルの中で、前面のコマンドが動いているか。動いていれば、その名前も（分からなければ None）。
+type Front = (bool, Option<String>);
 
 /// ホストを見分けるもの。ソケットのファイルの番号と、作られた時刻（ホストは、始まるたびに作り直す）。
 type Identity = (u64, i64, i64);
@@ -233,20 +236,32 @@ impl Client {
         }
     }
 
-    /// シェルの中で、前面のコマンドが動いている。ホストがいなければ、何も動いていない。
-    pub fn busy<E>(&self, terminal: TerminalId) -> Result<bool, HostError<E>> {
-        let Some(link) = self.connect(false)? else { return Ok(false) };
+    /// シェルの中で、何が動いているか。ホストがいなければ、何も動いていない。
+    pub fn front<E>(&self, terminal: TerminalId) -> Result<Front, HostError<E>> {
+        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal))
+    }
+
+    /// それぞれのシェルの中で動いているコマンドの名前。何度も聞かれるので、つながっていなければ、つなぎに行かない。
+    pub fn commands(&self, terminals: &[TerminalId]) -> Vec<Option<String>> {
+        let ask = |link: Arc<Link>| {
+            let ask = |&terminal| Self::ask_front::<()>(&link, terminal).map(|(_, command)| command);
+            terminals.iter().map(ask).collect::<Result<_, _>>().ok()
+        };
+        self.current().and_then(ask).unwrap_or_else(|| vec![None; terminals.len()])
+    }
+
+    fn ask_front<E>(link: &Link, terminal: TerminalId) -> Result<Front, HostError<E>> {
         let (waiting, answer) = channel();
         lock(&link.asked).entry(terminal).or_default().push(waiting);
         link.send(&Request::Busy { terminal }, &[]);
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {
-            return Ok(false);
+            return Ok(Front::default());
         }
         match answer.recv_timeout(PATIENCE) {
-            Ok(busy) => Ok(busy),
+            Ok(front) => Ok(front),
             // 切れたので、シェルも終わっている
-            Err(RecvTimeoutError::Disconnected) => Ok(false),
+            Err(RecvTimeoutError::Disconnected) => Ok(Front::default()),
             Err(RecvTimeoutError::Timeout) => Err(HostError::Lost("the host does not answer".into())),
         }
     }
@@ -409,10 +424,10 @@ impl Link {
             let mut reader = io::BufReader::new(&stream);
             while let Ok((reply, body)) = wire::read(&mut reader) {
                 match reply {
-                    Reply::Busy { terminal, busy } => {
+                    Reply::Busy { terminal, busy, command } => {
                         let waiting = lock(&answered).remove(&terminal).unwrap_or_default();
                         for asker in waiting {
-                            let _ = asker.send(busy);
+                            let _ = asker.send((busy, command.clone()));
                         }
                     }
                     reply => receive(&receiving, reply, &body),

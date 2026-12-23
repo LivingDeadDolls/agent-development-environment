@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { terminalTitle } from '../../app/terminal-title.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
-  import type { Running } from '../../domain/layout.ts';
+  import { labelOf, type Running } from '../../domain/layout.ts';
   import CloseTabDialog from './CloseTabDialog.svelte';
 
   /** 動いているターミナルの一覧。止めると、そのタブも閉じる。onStop は、止めたタスクを知らせる。 */
@@ -18,7 +19,7 @@
   /** 止めてよいかを確かめているもの */
   let asking = $state.raw<Running | null>(null);
 
-  const title = ({ number }: Running) => t('tab-terminal', { number });
+  const title = (terminal: Running) => terminalTitle(t, labelOf(terminal, all?.filter((other) => other.task === terminal.task) ?? []));
   function place({ task }: Running): string {
     const found = workspace.board.tasks.find((other) => other.id === task);
     const project = workspace.board.projects.find((other) => other.id === found?.project);

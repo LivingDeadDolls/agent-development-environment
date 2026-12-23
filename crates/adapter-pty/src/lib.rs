@@ -1,5 +1,7 @@
 //! 本物の PTY でログインシェルを動かす。
 
+mod name;
+
 use std::{
     fs::File,
     io::{Read, Write},
@@ -204,6 +206,14 @@ fn with_descendants(group: i32, mut pids: Vec<i32>) -> Vec<i32> {
     pids
 }
 
+impl Shell {
+    /// 前面のコマンドのプロセスグループ。シェルが待っているときは None。
+    fn front(&self) -> Option<i32> {
+        let front = self.master.process_group_leader();
+        front.filter(|&front| !self.ended.load(Ordering::SeqCst) && Some(front) != self.pid.map(|pid| pid as i32))
+    }
+}
+
 impl Drop for Shell {
     /// 端末が閉じたことを知らせる（SIGHUP）。前面のコマンドにも知らせ、無視するものは、少し待ってから止める。
     /// 裏に回して残すつもりのもの（nohup・disown）には触らない。& だけのものは、シェルが自分で止める。
@@ -256,8 +266,14 @@ impl PtyProcess for Shell {
     }
 
     fn busy(&self) -> bool {
-        let front = self.master.process_group_leader();
-        !self.ended.load(Ordering::SeqCst) && front.is_some() && front != self.pid.map(|pid| pid as i32)
+        self.front().is_some()
+    }
+
+    fn command(&self) -> Option<String> {
+        let front = self.front()?;
+        // パイプの先頭は、先に終わっていることがある
+        let members = members(front).into_iter().map(|(pid, _)| pid);
+        std::iter::once(front).chain(members).find_map(name::command_name)
     }
 }
 
@@ -369,8 +385,15 @@ mod tests {
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
         until(false);
+        assert_eq!(shell.command(), None);
         shell.write(b"cat\r");
         until(true);
+        let start = Instant::now();
+        // 起動した直後は、まだシェルの名前
+        while shell.command().as_deref() != Some("cat") {
+            assert!(start.elapsed() < Duration::from_secs(10), "{:?}", shell.command());
+            thread::sleep(Duration::from_millis(20));
+        }
         shell.write(b"\x03");
         until(false);
     }

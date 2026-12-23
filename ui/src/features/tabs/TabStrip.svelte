@@ -11,7 +11,7 @@
   /** タブの並び。ドラッグで並べ替え、ほかの区画や、区画の端へも動かす。 */
   let { pane, kinds, tabs }: { pane: Pane; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
-  const title = (tab: Tab) => kinds[tab.kind].title(tab.number);
+  const title = (tab: Tab) => kinds[tab.kind].title(tabs.label(tab));
 
   let strip: HTMLDivElement;
   const reorder = new Reorder(

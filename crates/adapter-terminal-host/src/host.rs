@@ -187,8 +187,8 @@ impl Host {
             Request::Close { terminal } => self.terminals.close(terminal),
             Request::CloseTask { task } => self.terminals.close_task(task),
             Request::Busy { terminal } => {
-                let busy = self.terminals.busy(terminal);
-                let _ = out.send(wire::frame(&Reply::Busy { terminal, busy }, &[]));
+                let (busy, command) = self.terminals.front(terminal);
+                let _ = out.send(wire::frame(&Reply::Busy { terminal, busy, command }, &[]));
             }
         }
     }

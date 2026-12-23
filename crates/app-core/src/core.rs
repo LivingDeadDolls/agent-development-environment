@@ -32,6 +32,8 @@ pub struct Running {
     pub number: u32,
     /// 中でコマンドが動いている
     pub busy: bool,
+    /// そのコマンドの名前
+    pub command: Option<String>,
 }
 
 /// 保存先を開けたときに使えるもの。
@@ -168,8 +170,8 @@ impl Core {
             for tab in self.layout(task.id)?.tabs() {
                 let terminal = TerminalId { task: task.id, number: tab.id };
                 if running.contains(&terminal) {
-                    let busy = self.terminals.busy(terminal).map_err(host_error)?;
-                    all.push(Running { task: task.id, tab: tab.id, number: tab.number, busy });
+                    let (busy, command) = self.terminals.front(terminal).map_err(host_error)?;
+                    all.push(Running { task: task.id, tab: tab.id, number: tab.number, busy, command });
                 }
             }
         }
@@ -178,7 +180,12 @@ impl Core {
 
     /// タブの中で、何かが動いている途中か。
     pub fn tab_busy(&self, task: TaskId, tab: u32) -> Result<bool, Message> {
-        self.terminals.busy(TerminalId { task, number: tab }).map_err(host_error)
+        self.terminals.front(TerminalId { task, number: tab }).map(|(busy, _)| busy).map_err(host_error)
+    }
+
+    /// それぞれのタブの中で動いているコマンドの名前。動いていないか、分からなければ None。
+    pub fn tab_commands(&self, task: TaskId, tabs: &[u32]) -> Vec<Option<String>> {
+        self.terminals.commands(&tabs.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>())
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

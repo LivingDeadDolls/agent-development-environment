@@ -12,7 +12,7 @@
   let { task, kinds, changes }: { task: number; kinds: Record<string, TabKind>; changes: number } = $props();
   const tabs = untrack(() => getOpenTabs()(task));
   const arranged = $derived(arrange(tabs.layout?.root ?? null));
-  const title = (tab: Tab) => kinds[tab.kind].title(tab.number);
+  const title = (tab: Tab) => kinds[tab.kind].title(tabs.label(tab));
 
   const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
   /** タブを落とす所の印 */
@@ -24,6 +24,8 @@
   const percent = (part: number) => `${part * 100}%`;
 
   let area = $state<HTMLDivElement>();
+
+  onMount(() => tabs.watchCommands());
 
   const host = getHost();
   $effect(() => {

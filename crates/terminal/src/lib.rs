@@ -176,10 +176,11 @@ impl Terminals {
         closed.iter().for_each(|(_, slot)| slot.close());
     }
 
-    /// シェルの中で、前面のコマンドが動いている。
-    pub fn busy(&self, terminal: TerminalId) -> bool {
+    /// シェルの中で、前面のコマンドが動いているか。動いていれば、その名前も（分からなければ None）。
+    pub fn front(&self, terminal: TerminalId) -> (bool, Option<String>) {
         let slot = lock(&self.slots).get(&terminal).cloned();
-        slot.is_some_and(|slot| slot.session().process().is_some_and(PtyProcess::busy))
+        let front = slot.and_then(|slot| slot.session().process().map(|p| (p.busy(), p.command())));
+        front.unwrap_or_default()
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。
@@ -265,6 +266,9 @@ mod tests {
         fn resize(&self, _: Size) {}
         fn busy(&self) -> bool {
             self.typed.lock().unwrap().starts_with(b"busy")
+        }
+        fn command(&self) -> Option<String> {
+            self.busy().then(|| "busy".into())
         }
     }
 
@@ -401,10 +405,11 @@ mod tests {
         let open = |id| t.open(&t.reserve(id), folder("/w"), SIZE, false, screen().0).unwrap();
         let screens = [FIRST, second, OTHER].map(open);
         t.write(second, screens[1], b"busy", false);
-        assert_eq!([FIRST, second, OTHER].map(|id| t.busy(id)), [false, true, false]);
+        assert_eq!([FIRST, second, OTHER].map(|id| t.front(id).0), [false, true, false]);
+        assert_eq!(t.front(second).1.as_deref(), Some("busy"));
         t.close(second);
         assert_eq!(t.running(), [FIRST, OTHER]);
-        assert!(!t.busy(second));
+        assert_eq!(t.front(second), (false, None));
         open(second);
         t.close_task(TaskId(1));
         assert_eq!(t.running(), [OTHER]);

@@ -1,10 +1,12 @@
-import { panes, resized, type Layout, type Side, type Tab } from '../domain/layout.ts';
+import { labelOf, panes, resized, type Label, type Layout, type Side, type Tab } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { toMessage } from './to-message.ts';
 
 /** 1 つのタスクの、タブと分割。 */
 export class Tabs {
+  /** 動いているコマンドの名前（タブの番号 → 名前） */
+  #commands = $state.raw<Record<number, string | null>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
   /** 一時的に広げている区画。ほかの区画に移るか、分割が無くなると戻る */
@@ -48,6 +50,34 @@ export class Tabs {
   #settle(): void {
     const { layout } = this;
     if (this.zoomed !== layout?.focused || panes(layout?.root ?? null).length < 2) this.zoomed = null;
+  }
+
+  get #all(): Tab[] {
+    return panes(this.layout?.root ?? null).flatMap((pane) => pane.tabs);
+  }
+
+  /** タブの名前の元。 */
+  label(tab: Tab): Label {
+    const label = ({ id, number }: Tab) => ({ number, command: this.#commands[id] ?? null });
+    return labelOf(label(tab), this.#all.map(label));
+  }
+
+  /** 動いているコマンドの名前を、窓が見えている間、1 秒ごとに読む。返した口で止める。 */
+  watchCommands(): () => void {
+    let timer = 0;
+    let watching = true;
+    const read = async () => {
+      const tabs = this.#all.map((tab) => tab.id);
+      // 名前が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
+      const names = document.hidden ? null : await this.#port.tabCommands(this.#task, tabs).catch(() => null);
+      if (names) this.#commands = Object.fromEntries(tabs.map((tab, i) => [tab, names[i]]));
+      if (watching) timer = window.setTimeout(read, 1000);
+    };
+    void read();
+    return () => {
+      watching = false;
+      clearTimeout(timer);
+    };
   }
 
   /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。 */

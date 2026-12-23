@@ -45,6 +45,17 @@ export interface Running {
   number: number;
   /** 中でコマンドが動いている */
   busy: boolean;
+  /** そのコマンドの名前 */
+  command: string | null;
+}
+
+/** タブの名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
+export type Label = Pick<Running, 'number' | 'command'>;
+
+/** tabs は、同じタスクのタブの全部。 */
+export function labelOf({ number, command }: Label, tabs: Label[]): Label {
+  const before = tabs.filter((other) => other.command === command && other.number < number);
+  return { number: command ? before.length + 1 : number, command };
 }
 
 /** 全体を 1 とした位置と大きさ */

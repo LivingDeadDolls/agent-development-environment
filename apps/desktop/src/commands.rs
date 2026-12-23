@@ -138,6 +138,12 @@ pub fn tab_busy(core: State<Core>, task: TaskId, tab: u32) -> Result<bool, Messa
     core.tab_busy(task, tab)
 }
 
+/// それぞれのタブの中で動いているコマンドの名前（タブの名前に出す）。
+#[command(async)]
+pub fn tab_commands(core: State<Core>, task: TaskId, tabs: Vec<u32>) -> Vec<Option<String>> {
+    core.tab_commands(task, &tabs)
+}
+
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
 #[command]
 pub async fn find_files(handle: AppHandle, task: TaskId, texts: Vec<String>) -> Result<Vec<bool>, Message> {

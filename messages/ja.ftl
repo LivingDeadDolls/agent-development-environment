@@ -39,6 +39,10 @@ tab-terminal = { $number ->
     [1] Terminal
    *[other] Terminal { $number }
   }
+tab-command = { $number ->
+    [1] { $command }
+   *[other] { $command } { $number }
+  }
 tab-close = { $tab } を閉じる
 tab-menu = { $tab } のメニュー
 tab-split = タブを分割

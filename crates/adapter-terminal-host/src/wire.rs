@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use terminal::{PtyError, Size, TerminalId};
 
 /// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
+/// 上げると、利用者は動いているシェルを全部終わらせることになる。無くても困らない項目を足すだけなら、`#[serde(default)]` を
+/// 付けて、上げない（前の版は知らない項目を読み飛ばし、前の版から届かなければ既定の値になる）。
 pub const PROTOCOL: u32 = 4;
 
 /// ホストが、つながった直後に送るもの。どの版でも変えない。
@@ -108,6 +110,9 @@ pub enum Reply {
     Busy {
         terminal: TerminalId,
         busy: bool,
+        /// 動いているコマンドの名前
+        #[serde(default)]
+        command: Option<String>,
     },
 }
 
@@ -181,6 +186,7 @@ mod tests {
     use super::*;
 
     /// 落ちたら、期待する文字列を直すだけでなく、`PROTOCOL` を 1 つ上げる（前の版のホストと話せなくなるため）。
+    /// 上げなくてよいのは、`PROTOCOL` の説明にある足し方だけ。そのときは、下の「前の版の形」のテストにも足す。
     #[test]
     fn the_shape_changes_only_together_with_the_protocol_number() {
         let (screen, task, size) = (1, TaskId(2), Size { cols: 3, rows: 4 });
@@ -203,7 +209,7 @@ mod tests {
             Reply::Redraw { screen, seen: 6 },
             Reply::Data { screen },
             Reply::Exit { screen },
-            Reply::Busy { terminal, busy: true },
+            Reply::Busy { terminal, busy: true, command: Some("c".into()) },
         ];
         replies.extend(errors.map(|e| refused(Refusal::Pty(e))));
         // 種類を足すと、ここがコンパイルできなくなる。上の例にも足して、`PROTOCOL` を上げる
@@ -226,7 +232,7 @@ mod tests {
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7}}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"}}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c"}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}}}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}}}}],[{"task":2,"number":7}]]"#
             )
@@ -235,5 +241,13 @@ mod tests {
         Hello { protocol: 1, running: 2 }.send(&mut hello).unwrap();
         assert_eq!((hello, TALK, STOP), (vec![1, 0, 0, 0, 2, 0, 0, 0], 0, 1), "どの版でも変えない");
         assert_eq!(frame(&"h", &[b"b", b"c"]), b"\x03\0\0\0\0\0\0\0\x02\0\0\0\0\0\0\0\"h\"bc");
+    }
+
+    /// 同じ `PROTOCOL` のまま項目を足した、その前の形。更新した後も動いているホストから届く。
+    #[test]
+    fn replies_of_a_running_host_from_before_an_addition_can_still_be_read() {
+        let busy = r#"{"Busy":{"terminal":{"task":2,"number":7},"busy":true}}"#;
+        let Reply::Busy { busy, command, .. } = serde_json::from_str(busy).unwrap() else { panic!() };
+        assert_eq!((busy, command), (true, None));
     }
 }

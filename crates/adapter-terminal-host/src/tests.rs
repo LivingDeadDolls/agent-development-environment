@@ -55,6 +55,9 @@ impl PtyProcess for EchoProcess {
     fn busy(&self) -> bool {
         true
     }
+    fn command(&self) -> Option<String> {
+        Some("echo".into())
+    }
 }
 
 /// ホストの本体。テストのプログラムを、この名前とフォルダを引数にして起動すると、ホストになる。
@@ -186,17 +189,20 @@ fn a_task_can_be_closed_before_anything_is_opened() {
 fn a_removed_task_takes_all_its_terminals_and_busy_ones_can_be_asked_about() {
     let place = Place::new();
     let app = place.client();
-    assert_eq!((app.busy::<()>(FIRST), app.running::<()>()), (Ok(false), Ok(vec![])), "ホストがいない");
+    assert_eq!((app.front::<()>(FIRST), app.running::<()>()), (Ok((false, None)), Ok(vec![])), "ホストがいない");
     let another = TerminalId { number: 2, ..FIRST };
+    let unknown = TerminalId { number: 9, ..FIRST };
+    assert_eq!(app.commands(&[FIRST, another]), [None, None]);
     for id in [FIRST, another, SECOND] {
         app.open(id, home, SIZE, false, new_screen().0).unwrap();
     }
     assert_eq!(app.running::<()>(), Ok(vec![FIRST, another, SECOND]));
-    assert_eq!(app.busy::<()>(another), Ok(true));
-    assert_eq!(app.busy::<()>(TerminalId { number: 9, ..FIRST }), Ok(false));
+    assert_eq!(app.front::<()>(another), Ok((true, Some("echo".into()))));
+    assert_eq!(app.front::<()>(unknown), Ok((false, None)));
+    assert_eq!(app.commands(&[unknown, another]), [None, Some("echo".into())]);
     app.close_tasks(&[TaskId(1)]);
     until(|| app.running::<()>() == Ok(vec![SECOND]));
-    assert_eq!(app.busy::<()>(another), Ok(false));
+    assert_eq!(app.front::<()>(another), Ok((false, None)));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
+  import { terminalTitle } from './app/terminal-title.ts';
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import type { MessageCall } from './domain/messages.gen.ts';
@@ -20,7 +21,7 @@
   const t = format as Translate;
   /** タブの種類と、その中身 */
   const kinds: Record<string, TabKind> = {
-    terminal: { view: Terminal, icon: 'terminal', title: (number) => t('tab-terminal', { number }) },
+    terminal: { view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) },
   };
   /** 動いているターミナルの一覧を出している */
   let listing = $state(false);

@@ -129,6 +129,10 @@ pub fn tab_terminal(arg_number: Arg) -> Message {
     Message { key: "tab-terminal".into(), args: [("number".into(), arg_number)].into() }
 }
 
+pub fn tab_command(arg_command: Arg, arg_number: Arg) -> Message {
+    Message { key: "tab-command".into(), args: [("command".into(), arg_command), ("number".into(), arg_number)].into() }
+}
+
 pub fn tab_close(arg_tab: Arg) -> Message {
     Message { key: "tab-close".into(), args: [("tab".into(), arg_tab)].into() }
 }

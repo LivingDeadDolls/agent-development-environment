@@ -21,4 +21,6 @@ export interface LayoutPort {
   running(): Promise<Running[]>;
   /** タブの中で、何かが動いている途中か */
   tabBusy(task: number, tab: number): Promise<boolean>;
+  /** それぞれのタブの中で動いているコマンドの名前。動いていないか、分からなければ null */
+  tabCommands(task: number, tabs: number[]): Promise<(string | null)[]>;
 }

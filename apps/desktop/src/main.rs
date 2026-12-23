@@ -76,6 +76,7 @@ fn main() {
             commands::resize_split,
             commands::running,
             commands::tab_busy,
+            commands::tab_commands,
             commands::find_files,
             commands::open_link,
             commands::open_terminal,

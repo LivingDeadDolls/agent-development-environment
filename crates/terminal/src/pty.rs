@@ -33,6 +33,8 @@ pub trait PtyProcess: Send {
     fn resize(&self, size: Size);
     /// 前面でコマンドが動いている（プロンプトで待っていない）。
     fn busy(&self) -> bool;
+    /// そのコマンドの名前。動いていないか、分からなければ None。
+    fn command(&self) -> Option<String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
