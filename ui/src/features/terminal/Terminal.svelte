@@ -185,7 +185,7 @@
   }
 
   .screen :global(.clause) {
-    background: color-mix(in srgb, var(--fg) 14%, transparent);
+    background: color-mix(in srgb, currentcolor 14%, transparent);
     text-decoration: underline 2px;
   }
 

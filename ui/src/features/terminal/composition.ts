@@ -22,6 +22,7 @@ export function installComposition(term: Terminal): () => void {
   /** 入力欄の中で、変換が始まった位置。入力欄には、前に打った文字も残っている */
   let start = 0;
   let composing = false;
+  const { cursorStyle } = term.options;
 
   const cell = () => ({ width: screen.clientWidth / term.cols, height: screen.clientHeight / term.rows });
 
@@ -64,9 +65,16 @@ export function installComposition(term: Terminal): () => void {
         // 幅 0 は、全角の文字の右半分
         blanks.push(!!found?.getWidth() && !found.getChars().trim());
       }
-      // 色の付いた入力欄では、その色に合わせる。カーソルのますは塗られているので、右隣の隅を見る
-      const [r, g, b] = context.getImageData(Math.round(width * ratio) + 1, 1, 1, 1).data;
-      view!.style.backgroundColor = cursorX + 1 < term.cols ? `rgb(${r} ${g} ${b})` : '';
+      // 色の付いた入力欄では、その色に合わせる。カーソルのますは塗られていることがあるので、同じ色の右隣から取る
+      const here = line.getCell(cursorX);
+      const next = cursorX + (here?.getWidth() || 1);
+      const beside = line.getCell(next);
+      const same = here?.isInverse() || (here?.getBgColorMode() === beside?.getBgColorMode() && here?.getBgColor() === beside?.getBgColor());
+      const colored = same && beside && !beside.isBgDefault() && !beside.isInverse();
+      const [r, g, b] = context.getImageData(Math.round((next - cursorX) * width * ratio) + 1, 1, 1, 1).data;
+      view!.style.backgroundColor = colored ? `rgb(${r} ${g} ${b})` : '';
+      // 0.299・0.587・0.114 は、色の明るさの重み
+      view!.style.color = colored ? (0.299 * r + 0.587 * g + 0.114 * b < 128 ? 'white' : 'black') : '';
     }
     place();
   }
@@ -79,6 +87,8 @@ export function installComposition(term: Terminal): () => void {
     'compositionstart',
     () => {
       composing = true;
+      // 塗りつぶしのカーソルは、右へずらした文字の先頭に重なって読みにくい
+      term.options.cursorStyle = 'bar';
       start = textarea.value.length;
       redraw();
     },
@@ -97,6 +107,7 @@ export function installComposition(term: Terminal): () => void {
     'compositionend',
     () => {
       composing = false;
+      term.options.cursorStyle = cursorStyle;
       tail.hidden = true;
     },
     { signal },
