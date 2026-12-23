@@ -34,7 +34,7 @@ pub fn settings_error(e: StoreError, path: &Path) -> Message {
     log::error!("settings failed: {e:?}");
     let detail = if let StoreError::Failed(detail) = e { detail } else { String::new() };
     // 直すのは利用者なので、どの行の何が違うかも見せる
-    phrases::error_settings(Arg::Text(path.display().to_string()), Arg::Text(detail.trim_end().into()))
+    phrases::error_settings(Arg::Text(detail.trim_end().into()), Arg::Text(path.display().to_string()))
 }
 
 pub fn host_error(e: HostError<Message>) -> Message {

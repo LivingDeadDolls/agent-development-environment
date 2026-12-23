@@ -224,6 +224,17 @@ fn joining_does_not_undo_a_resize_made_meanwhile() {
 }
 
 #[test]
+fn a_removed_socket_comes_back_with_the_shells() {
+    let place = Place::new();
+    let app = place.client();
+    app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
+    drop(app);
+    std::fs::remove_file(place.folder.join("socket")).unwrap();
+    let app = place.client();
+    until(|| running(&app) == 1);
+}
+
+#[test]
 fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();

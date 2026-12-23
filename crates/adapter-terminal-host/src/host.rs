@@ -46,10 +46,43 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     // 持っている間だけ、ソケットを作ってよい。プロセスが終わると外れる
     let Some(_turn) = turn(&folder.join("lock"))? else { return Ok(()) };
     let _ = std::fs::remove_file(folder.join("socket"));
-    let listener = wire::through_short_path(folder, |path| UnixListener::bind(path))?;
     let host = Arc::new(Host { terminals: Terminals::new(pty), connections: Mutex::new(Some(0)) });
     let (stop, stopped) = channel();
-    let accepting = host.clone();
+    listen(folder, &host, &stop)?;
+    let retire = |even_if_used| {
+        let mut connections = lock(&host.connections);
+        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running().is_empty());
+        if retiring {
+            *connections = None;
+        }
+        retiring
+    };
+    // 止めるように言ってきた接続は、止め終わるまで持っておく。切れるのが、止め終わった合図
+    let _asked = loop {
+        match stopped.recv_timeout(IDLE) {
+            Ok(stream) => {
+                retire(true);
+                break Some(stream);
+            }
+            Err(_) if retire(false) => break None,
+            // データごと消された。もうどこからもつなげない
+            Err(_) if !folder.exists() => {
+                retire(true);
+                break None;
+            }
+            // ソケットだけが消されると、つなげず、次のホストも起動できず、中の作業が見えないまま残る
+            Err(_) if !folder.join("socket").exists() => listen(folder, &host, &stop)?,
+            Err(_) => {}
+        }
+    };
+    host.terminals.close_all();
+    Ok(())
+}
+
+/// アプリからの接続を受け始める。
+fn listen(folder: &Path, host: &Arc<Host>, stop: &Sender<UnixStream>) -> io::Result<()> {
+    let listener = wire::through_short_path(folder, |path| UnixListener::bind(path))?;
+    let (accepting, stop) = (host.clone(), stop.clone());
     thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else { continue };
@@ -68,26 +101,6 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
             });
         }
     });
-    let retire = |even_if_used| {
-        let mut connections = lock(&host.connections);
-        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running().is_empty());
-        if retiring {
-            *connections = None;
-        }
-        retiring
-    };
-    // 止めるように言ってきた接続は、止め終わるまで持っておく。切れるのが、止め終わった合図
-    let _asked = loop {
-        match stopped.recv_timeout(IDLE) {
-            Ok(stream) => {
-                retire(true);
-                break Some(stream);
-            }
-            Err(_) if retire(false) => break None,
-            Err(_) => {}
-        }
-    };
-    host.terminals.close_all();
     Ok(())
 }
 

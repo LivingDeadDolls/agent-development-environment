@@ -289,7 +289,11 @@ mod tests {
         let all = core.run("config.list", Value::Null).unwrap();
         assert!(all.as_array().unwrap().contains(&json!({ "key": "terminal.font_size", "value": 32 })));
         std::fs::write(data.path().join("config.toml"), "[terminal").unwrap();
-        assert_eq!(set("terminal.font_size", json!(12)).unwrap_err().key, "error-settings");
+        let Message { key, args } = set("terminal.font_size", json!(12)).unwrap_err();
+        assert_eq!(key, "error-settings");
+        // どちらも文字なので、取り違えてもコンパイルは通る
+        let shown = |name: &str| if let Arg::Text(text) = &args[name] { text.clone() } else { String::new() };
+        assert!(shown("path").ends_with("config.toml") && shown("detail").contains("line 1"), "{args:?}");
     }
 
     #[test]

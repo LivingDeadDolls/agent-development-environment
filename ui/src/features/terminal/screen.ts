@@ -81,6 +81,21 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   // 絵文字を 2 ますで数える。既定の古い表では 1 ますで、シェルや macOS の数え方とずれる
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = '11';
+  // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
+  const accelerate = () => {
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      evenCellWidth(term);
+      term.loadAddon(webgl);
+      return webgl;
+    } catch (e) {
+      reportError(e);
+      return null;
+    }
+  };
+  // 画面に付けるより先に読み込む。後にすると、xterm.js が標準の描画を先に作り、そのたびに WebKit のメモリが増える
+  let webgl = accelerate();
   term.open(host);
   installLinks(term, links);
   const stopComposition = installComposition(term);
@@ -141,26 +156,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (lines) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${lines < 0 ? 'A' : 'B'}`.repeat(Math.abs(lines)));
     return false;
   });
-  // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
-  const accelerate = () => {
-    try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
-      evenCellWidth(term);
-      term.loadAddon(webgl);
-      return webgl;
-    } catch (e) {
-      reportError(e);
-      return null;
-    }
-  };
   /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
   const release = (end: () => void) => {
     const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
     end();
     contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
   };
-  let webgl = accelerate();
   /** 描画を作ったときの、画素の比。画面の拡大率でも変わる */
   let ratio = devicePixelRatio;
   /** 描画を作り直す。WebGL を付けたまま字間を変えると、描画が止まる */
@@ -389,9 +390,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
  * WebGL の描画は、ます目の幅を「文字の幅 × 画素の比」の切り捨てで決める。幅が奇数だと、半分や 4 分の 1 のブロック文字の
  * 境目が 0.5 画素に来てにじみ、すき間の線に見える。奇数なら字間を 1 画素足して偶数にする。
  * WebGL を読み込む前に呼ぶ（読み込んだ後に字間を変えると描画が止まる）。
- * shortcut: xterm.js の内部を読み、開いたときに 1 回だけ決める。画素の比が違う画面へ移してすき間が出たら見直す
+ * shortcut: 開いたときに 1 回だけ決める。画素の比が違う画面へ移してすき間が出たら見直す
  */
 function evenCellWidth(term: Terminal): void {
-  const width = (term as unknown as { _core?: { _charSizeService?: { width?: number } } })._core?._charSizeService?.width;
-  if (width && Math.floor(width * devicePixelRatio) % 2 === 1) term.options.letterSpacing = 1;
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+  // xterm.js と同じ測り方
+  context.font = `${term.options.fontSize}px ${term.options.fontFamily}`;
+  const { width } = context.measureText('W');
+  if (Math.floor(width * devicePixelRatio) % 2 === 1) term.options.letterSpacing = 1;
 }

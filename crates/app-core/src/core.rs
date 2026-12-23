@@ -305,7 +305,9 @@ impl Core {
     pub(crate) fn fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
         let mut ids = vec![];
         for task in self.board()?.tasks {
-            ids.extend(self.layout(task.id)?.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
+            // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
+            let Ok(layout) = self.layout(task.id) else { continue };
+            ids.extend(layout.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
         }
         let fronts = self.terminals.fronts(&ids, &[]);
         Ok(ids.into_iter().zip(fronts).collect())

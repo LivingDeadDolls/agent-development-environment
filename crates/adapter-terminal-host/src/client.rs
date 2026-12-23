@@ -491,6 +491,7 @@ impl Link {
                 }
             }
             // ホストが終わったので、シェルも全部終わっている
+            log::warn!("the terminal host went away");
             for (_, screen) in lock(&receiving).take().into_iter().flatten() {
                 if screen.waiting.is_none() {
                     lock(&screen.listener)(Output::Lost);

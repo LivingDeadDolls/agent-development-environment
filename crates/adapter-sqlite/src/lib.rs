@@ -89,10 +89,14 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), StoreError
     connection.pragma_update(None, "foreign_keys", false).map_err(failed)?;
     // 版を読む前にロックを取る（同時に起動した 2 つのアプリが、同じ手順を 2 回当てないように）
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
-    for step in steps.get(version(&tx)?..).ok_or(StoreError::Newer)? {
+    let left = steps.get(version(&tx)?..).ok_or(StoreError::Newer)?;
+    for step in left {
         tx.execute_batch(step).map_err(failed)?;
     }
-    tx.pragma_update(None, "user_version", steps.len() as u32).map_err(failed)?;
+    // 要らないときは書かない。ディスクがいっぱいでも、開けるように
+    if !left.is_empty() {
+        tx.pragma_update(None, "user_version", steps.len() as u32).map_err(failed)?;
+    }
     tx.commit().map_err(failed)?;
     connection.pragma_update(None, "foreign_keys", true).map_err(failed)
 }
