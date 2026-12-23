@@ -76,8 +76,8 @@
   {/if}
   {#if detailed.commands.length}
     <Section title={t('settings-section-plugin-commands')}>
-      {#each detailed.commands as { id, title, menu } (id)}
-        <Row label={title} detail={menu ? t('settings-plugin-command-menu') : undefined}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
+      {#each detailed.commands as { id, title } (id)}
+        <Row label={title}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
       {/each}
     </Section>
   {/if}

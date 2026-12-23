@@ -1,7 +1,7 @@
 id = "claude"
 name = "Claude Code"
 version = "1.0.0"
-detail = "Claude Code を新しいタブで開きます。過去の会話の再開、権限モードなどの起動時の設定、通知に対応しています。"
+detail = "Claude Code をタブで開きます。"
 
 [[commands]]
 id = "start"
@@ -40,26 +40,26 @@ project = true
 [[settings]]
 key = "notify"
 title = "通知"
-detail = "ほかのアプリを使っている間に、応答が完了したときや、確認が必要なときに通知します。次に開く Claude Code から反映されます。"
+detail = "ほかのアプリを使っている間に、完了や確認待ちを知らせます。"
 default = false
 project = true
 
 [[settings]]
 key = "args"
 title = "追加の引数"
-detail = "claude コマンドに追加する引数です。例: --add-dir ../docs"
+detail = "例: --add-dir ../docs"
 default = ""
 project = true
 
 [[settings]]
 key = "config_dir"
 title = "設定ディレクトリ"
-detail = "CLAUDE_CONFIG_DIR に使うフォルダです。アカウントや設定を分けたいときに指定します。"
+detail = "CLAUDE_CONFIG_DIR に使うフォルダです。"
 default = ""
 project = true
 
 [[settings]]
 key = "command"
 title = "実行ファイルのパス"
-detail = "空欄なら、ターミナルで claude と入力したときと同じものを使います。"
+detail = "空欄なら、ターミナルの claude を使います。"
 default = ""
