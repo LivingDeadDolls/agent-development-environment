@@ -16,7 +16,13 @@ run = "cargo run -p desktop"
 description = "配布用の .app を作る（target/release/bundle/macos/）"
 depends = ["build:ui"]
 dir = "apps/desktop"
-run = "../../ui/node_modules/.bin/tauri build"
+# 端末ホストを先に作る。Tauri は、名前の後ろに CPU の種類が付いたファイルを .app に入れ、それだけで署名する
+run = [
+  "cargo build --release --locked -p terminal-host",
+  "mkdir -p ../../target/terminal-host",
+  "cp \"${CARGO_TARGET_DIR:-../../target}/release/terminal-host\" \"../../target/terminal-host/terminal-host-$(rustc --print host-tuple)\"",
+  "../../ui/node_modules/.bin/tauri build --config bundle.json",
+]
 
 [tasks.e2e]
 description = "試験用のアプリを作り、各機能を画面と CLI から一通り操作して確かめる（cua-driver が要る）"

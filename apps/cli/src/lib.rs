@@ -41,13 +41,13 @@ pub fn run(words: &[String]) -> i32 {
             }
             return 0;
         }
-        eprintln!("{usage}");
+        complain(&usage);
         return MISUSED;
     };
     let request = match request {
         Ok(request) => request,
         Err(e) => {
-            eprintln!("{}", say(e));
+            complain(&say(e));
             return MISUSED;
         }
     };
@@ -57,11 +57,11 @@ pub fn run(words: &[String]) -> i32 {
             0
         }
         Some(Err(e)) => {
-            eprintln!("{}", say(e));
+            complain(&say(e));
             REFUSED
         }
         None => {
-            eprintln!("{}", say(phrases::cli_not_running()));
+            complain(&say(phrases::cli_not_running()));
             NOT_RUNNING
         }
     }
@@ -108,6 +108,10 @@ fn line(row: &Value, columns: &[&str]) -> String {
 /// 読む側が先に閉じても（head など）、落ちないように。
 fn print(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
+}
+
+fn complain(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{text}");
 }
 
 #[cfg(test)]

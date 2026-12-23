@@ -112,5 +112,9 @@ uses = ["kernel", "message", "app-core"]
 role = "app"
 uses = ["kernel", "message", "task", "layout", "terminal", "config", "app-core", "cli"]
 
+[crates.terminal-host]
+role = "app"
+uses = ["app-core"]
+
 [crates.checks]
 role = "tool"

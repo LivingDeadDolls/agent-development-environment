@@ -92,14 +92,17 @@ pub(crate) struct Joined {
 }
 
 impl Core {
-    /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
+    /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（隣に端末ホストのものが無ければ、端末ホストとしても動く）。
     /// `bundled` は、付属のプラグインのフォルダ。
     pub fn open(data: &Path, program: PathBuf, bundled: PathBuf) -> Self {
         let database = data.join("state.db");
         let turn = take_turn(&database);
         let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| Database::open(&database));
         let settings_path = data.join("config.toml");
-        let launcher = Launcher { program: program.clone(), argument: TERMINAL_HOST, environment: INHERITED };
+        // 開発用の起動では、一緒に作り直されないので使わない
+        let host = program.with_file_name("terminal-host");
+        let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
+        let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED };
         Self {
             saved: repository.map_err(store_error).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),

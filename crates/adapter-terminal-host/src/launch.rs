@@ -85,7 +85,7 @@ impl Launcher {
 /// `folder` のホストの `running` 個のシェルが、どれも何も動かしていないか。前の版のホストにも効くように、OS に聞く。
 /// 裏に回したもの（`&`）も、動いているとみなす。数が合わないなど、確かめられなければ false。
 pub fn idle(folder: &Path, running: usize) -> io::Result<bool> {
-    let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,command="]).output()?;
+    let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,tty=,command="]).output()?;
     Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running))
 }
 
@@ -93,16 +93,21 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
     let program = format!("{} ", program.display());
     let read = |line: &str| {
         let (pid, rest) = line.trim_start().split_once(' ')?;
-        let (parent, command) = rest.trim_start().split_once(' ')?;
+        let (parent, rest) = rest.trim_start().split_once(' ')?;
+        let (terminal, command) = rest.trim_start().split_once(' ')?;
+        let command = command.trim_start();
         // ログインシェルとして起動したものは、名前が - で始まる。exec で置き換わると、変わる
-        Some((pid.to_owned(), parent.to_owned(), command.starts_with(&program), command.starts_with('-')))
+        let who = (pid.to_owned(), parent.to_owned(), terminal.to_owned());
+        Some((who, command.starts_with(&program), command.starts_with('-')))
     };
     let all: Vec<_> = processes.lines().filter_map(read).collect();
-    let children = |of: &str| all.iter().filter(|(_, parent, ..)| parent == of).collect::<Vec<_>>();
-    let hosts: Vec<_> = all.iter().filter(|(_, _, host, _)| *host).collect();
-    let [(host, ..)] = hosts[..] else { return false };
+    let children = |of: &str| all.iter().filter(|((_, parent, _), ..)| parent == of).collect::<Vec<_>>();
+    let hosts: Vec<_> = all.iter().filter(|(_, host, _)| *host).collect();
+    let [((host, ..), ..)] = hosts[..] else { return false };
     let shells = children(host);
-    shells.len() == running && shells.iter().all(|(shell, .., login)| *login && children(shell).is_empty())
+    // 別の端末にいる子は、プロンプトの部品（zsh-async など）がずっと置いているもの
+    let waiting = |shell: &str, at: &str| children(shell).iter().all(|((.., terminal), ..)| terminal != at);
+    shells.len() == running && shells.iter().all(|((shell, _, at), _, login)| *login && waiting(shell, at))
 }
 
 /// 終わるホストが、launchd に残る自分の登録を消す。
@@ -122,16 +127,19 @@ mod tests {
 
     #[test]
     fn shells_are_idle_only_when_none_of_them_has_a_child() {
-        let host = "  10     1 /a b/terminal-host terminal-host /a b\n   7     1 /other/terminal-host x\n";
+        let host =
+            "  10     1 ??       /a b/terminal-host terminal-host /a b\n   7     1 ??       /other/terminal-host x\n";
         let idle = |more: &str, running| all_idle(&format!("{host}{more}"), Path::new("/a b/terminal-host"), running);
         assert!(idle("", 0));
-        assert!(idle("  11    10 -zsh\n  12    10 -zsh\n  13     7 vim\n", 2));
+        assert!(idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  13     7 ttys003  vim\n", 2));
         // 前面か、裏に回したもの
-        assert!(!idle("  11    10 -zsh\n  12    10 -zsh\n  20    12 claude --flag\n", 2));
+        assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  20    12 ttys002  claude --flag\n", 2));
         // シェルと置き換わったもの（exec）
-        assert!(!idle("  11    10 -zsh\n  12    10 claude\n", 2));
+        assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  claude\n", 2));
         // 起動の途中など、数が合わない
-        assert!(!idle("  11    10 -zsh\n", 2));
+        assert!(!idle("  11    10 ttys001  -zsh\n", 2));
+        // プロンプトの部品が、別の端末で動かしているもの
+        assert!(idle("  11    10 ttys001  -zsh\n  21    11 ttys009  -zsh\n", 1));
         assert!(!all_idle("", Path::new("/a b/terminal-host"), 0), "ホストが見つからない");
     }
 }
