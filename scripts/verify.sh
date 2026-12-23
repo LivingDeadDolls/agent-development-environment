@@ -54,7 +54,8 @@ quit() {
 
 start() {
   stop
-  CARGO_TARGET_DIR=$build mise run build
+  # 普段のアプリと ID を分ける。同じだと、通知の許可などを分け合ってしまう
+  CARGO_TARGET_DIR=$build mise run build --config '{"identifier":"local.verify.desktop"}'
   local app app_args=()
   app=$(echo "$build"/release/bundle/macos/*.app)
   for word in "$@"; do

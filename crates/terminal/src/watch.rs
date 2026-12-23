@@ -1,0 +1,87 @@
+//! 中のプログラムの状態の変化を、いつ利用者に知らせるか。
+
+use std::collections::BTreeMap;
+
+use crate::{Status, TerminalId};
+
+/// 状態と、その説明。
+pub type Said = (Status, Option<String>);
+
+#[derive(Default)]
+pub struct Watch {
+    /// 前に見たものと、もう知らせたか（知らせなくてよいと決めたか）。まだ 1 度も見ていなければ None
+    known: Option<BTreeMap<TerminalId, (Said, bool)>>,
+}
+
+/// 前に見たときからの違い。
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct News {
+    /// 知らせるもの
+    pub new: Vec<TerminalId>,
+    /// 知らせたが、もう古いもの
+    pub gone: Vec<TerminalId>,
+}
+
+impl Watch {
+    /// 続けて呼ぶ。`now` は、利用者を待っているか、結果の出たもの。`seen` は、利用者が見ているもの。
+    /// 続けて 2 回同じだったものだけを知らせる（作業の途中で、一瞬だけ「完了」になるプログラムがある）。
+    pub fn step(&mut self, now: impl IntoIterator<Item = (TerminalId, Said)>, seen: &[TerminalId]) -> News {
+        let before = self.known.take();
+        let mut news = News::default();
+        let mut known = BTreeMap::new();
+        for (id, said) in now {
+            let same = before.as_ref().and_then(|before| before.get(&id)).filter(|(last, _)| *last == said);
+            // アプリを開く前から出ていたものは、知らせない
+            let mut told = before.is_none() || seen.contains(&id) || same.is_some_and(|(_, told)| *told);
+            if !told && same.is_some() {
+                news.new.push(id);
+                told = true;
+            }
+            known.insert(id, (said, told));
+        }
+        let gone = |(id, (said, told)): (TerminalId, (Said, bool))| {
+            (told && known.get(&id).is_none_or(|(now, _)| *now != said)).then_some(id)
+        };
+        news.gone = before.into_iter().flatten().filter_map(gone).collect();
+        self.known = Some(known);
+        news
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kernel::TaskId;
+
+    use super::*;
+
+    const A: TerminalId = TerminalId { task: TaskId(1), number: 1 };
+    const B: TerminalId = TerminalId { task: TaskId(1), number: 2 };
+
+    #[test]
+    fn a_change_is_told_once_after_it_has_settled() {
+        let mut watch = Watch::default();
+        let blocked = |text: &str| (A, (Status::Blocked, Some(text.to_owned())));
+        let done = |id| (id, (Status::Done, None));
+        let told = |new: &[TerminalId], gone: &[TerminalId]| News { new: new.into(), gone: gone.into() };
+        assert_eq!(watch.step([done(B)], &[]), told(&[], &[]), "開く前からのもの");
+        assert_eq!(watch.step([done(B), blocked("x")], &[]), told(&[], &[]));
+        assert_eq!(watch.step([done(B), blocked("x")], &[]), told(&[A], &[]));
+        assert_eq!(watch.step([blocked("x")], &[]), told(&[], &[B]));
+        // 答えた後の、次の確認
+        assert_eq!(watch.step([blocked("y")], &[]), told(&[], &[A]));
+        assert_eq!(watch.step([blocked("y")], &[]), told(&[A], &[]));
+        // 一瞬だけの完了
+        assert_eq!(watch.step([done(A)], &[]), told(&[], &[A]));
+        assert_eq!(watch.step([], &[]), told(&[], &[]));
+    }
+
+    #[test]
+    fn what_the_user_is_looking_at_is_not_told_even_after_looking_away() {
+        let mut watch = Watch::default();
+        watch.step([], &[]);
+        let now = || [(A, (Status::Blocked, None))];
+        for seen in [&[A][..], &[A], &[], &[]] {
+            assert_eq!(watch.step(now(), seen).new, []);
+        }
+    }
+}

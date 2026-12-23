@@ -1,6 +1,7 @@
 //! 中のプログラムが端末に知らせる、自分の状態（OSC 7501、Program Status Protocol）。
 //! 仕様: <https://www.superlogical.com/rex/docs/build/program-status>
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 
 const ESC: u8 = 0x1b;
@@ -36,6 +37,8 @@ pub struct Reader {
     /// 読みかけの制御シーケンス。`START` で始まるかもしれない間だけ持つ
     held: Vec<u8>,
     pub status: Option<Status>,
+    /// その説明
+    pub message: Option<String>,
 }
 
 impl Reader {
@@ -57,7 +60,7 @@ impl Reader {
             let Some(body) = self.held.strip_prefix(START) else {
                 // 端末の初期化（RIS）
                 if self.held == b"\x1bc" {
-                    self.status = None;
+                    (self.status, self.message) = (None, None);
                 }
                 if !START.starts_with(&self.held) {
                     self.held = if *byte == ESC { vec![ESC] } else { vec![] };
@@ -66,8 +69,8 @@ impl Reader {
             };
             if let Some(body) = body.strip_suffix(b"\x07").or(body.strip_suffix(b"\x1b\\")) {
                 asked |= body == b"?";
-                if let Some(status) = read(body) {
-                    self.status = status;
+                if let Some((status, message)) = read(body) {
+                    (self.status, self.message) = (status, message);
                 }
                 self.held.clear();
             } else if self.held.len() >= LIMIT {
@@ -79,7 +82,7 @@ impl Reader {
 }
 
 /// 1 件の中身。知らない状態と、一部の作業（`id` があるもの。サブエージェントなど）は読まない。
-fn read(body: &[u8]) -> Option<Option<Status>> {
+fn read(body: &[u8]) -> Option<(Option<Status>, Option<String>)> {
     // 壊れた文字があっても、ほかの項目は読む
     let body = String::from_utf8_lossy(body);
     let pairs =
@@ -87,14 +90,25 @@ fn read(body: &[u8]) -> Option<Option<Status>> {
     if pairs().any(|(key, _)| key == "id") {
         return None;
     }
-    match pairs().rfind(|(key, _)| *key == "state")?.1 {
-        "idle" | "clear" => Some(None),
-        "working" => Some(Some(Status::Working)),
-        "blocked" => Some(Some(Status::Blocked)),
-        "done" => Some(Some(Status::Done)),
-        "error" => Some(Some(Status::Error)),
-        _ => None,
-    }
+    let last = |name: &str| Some(pairs().rfind(|(key, _)| *key == name)?.1);
+    let status = match last("state")? {
+        "idle" | "clear" => None,
+        "working" => Some(Status::Working),
+        "blocked" => Some(Status::Blocked),
+        "done" => Some(Status::Done),
+        "error" => Some(Status::Error),
+        _ => return None,
+    };
+    Some((status, last("msg").and_then(message)))
+}
+
+/// 利用者に見せる説明。制御文字の入ったものは使わない。並びを逆にするなど、見た目を変える文字は除く。
+fn message(encoded: &str) -> Option<String> {
+    let text = String::from_utf8(STANDARD.decode(encoded).ok()?).ok()?;
+    let hidden =
+        |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let shown: String = text.chars().filter(|c| !hidden(*c)).collect();
+    (!shown.trim().is_empty() && !shown.contains(char::is_control)).then_some(shown)
 }
 
 #[cfg(test)]
@@ -109,6 +123,17 @@ mod tests {
             assert!(!reader.read(&output[..cut]) && !reader.read(&output[cut..]));
             assert_eq!((reader.status, reader.held.len()), (Some(Status::Blocked), 0), "{cut}");
         }
+    }
+
+    #[test]
+    fn a_message_is_shown_only_when_it_is_plain_text() {
+        let mut reader = Reader::default();
+        for (text, shown) in [("許可: \u{202e}ls", Some("許可: ls")), ("a\x1b[2J", None), (" ", None)] {
+            reader.read(format!("\x1b]7501;state=blocked:msg={}\x07", STANDARD.encode(text)).as_bytes());
+            assert_eq!((reader.status, reader.message.as_deref()), (Some(Status::Blocked), shown));
+        }
+        reader.read(b"\x1b]7501;state=error:msg=%%%\x07");
+        assert_eq!((reader.status, reader.message), (Some(Status::Error), None));
     }
 
     #[test]

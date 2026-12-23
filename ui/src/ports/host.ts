@@ -1,3 +1,4 @@
+import type { Status } from '../domain/layout.ts';
 import type { MessageLayer } from '../domain/translate.ts';
 
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
@@ -5,6 +6,17 @@ export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'find' | 'pane
 
 /** 画面の外（CLI など）からの頼みで変わったもの。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
 export type Change = { kind: 'board' } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
+
+/** 中のプログラムの状態の知らせ。形は crates/app-core/src/notices.rs の Notice */
+export interface Notice {
+  /** タブの名前（showTab に渡す） */
+  tab: string;
+  status: Status;
+  project: string;
+  task: string;
+  /** 空のことがある */
+  detail: string;
+}
 
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
@@ -18,6 +30,12 @@ export interface HostPort {
   onMenu(act: (command: MenuCommand) => void): () => void;
   /** 画面の外から変わったものを受け取る。返した口で外す */
   onChange(act: (change: Change) => void): () => void;
+  /** アプリの中に出す知らせを受け取る。返した口で外す */
+  onNotice(act: (notice: Notice) => void): () => void;
+  /** 知らせのタブを画面に出す。もう無ければ Message で reject する */
+  showTab(tab: string): Promise<void>;
+  /** 通知の許可を変える、システム設定の画面を開く */
+  openNoticeSettings(): void;
   /** クリップボードに文字を入れる */
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */

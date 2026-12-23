@@ -10,6 +10,7 @@ pub struct Config {
     pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
+    pub notifications: Notifications,
     pub plugins: Plugins,
     /// プロジェクトごとの設定（フォルダの絶対パス → 値）
     pub projects: BTreeMap<String, Project>,
@@ -70,6 +71,53 @@ pub struct Appearance {
     pub dim_unused: bool,
     /// タブに名前を出す。出さなければ、アイコンだけ
     pub tab_names: bool,
+    /// 作業の状態の印
+    pub status_marks: Marks,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Marks {
+    /// 色だけで見分ける
+    Dot,
+    /// 形でも見分ける
+    Symbol,
+}
+
+/// アプリを使っているときの、知らせの出し方。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Active {
+    /// アプリの中
+    App,
+    /// macOS の通知
+    System,
+    Both,
+    Off,
+}
+
+/// ほかのアプリを使っているときの、知らせの出し方。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Inactive {
+    System,
+    Off,
+}
+
+/// 中のプログラムの状態の知らせ。見ているタブのことは、いつも知らせない。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notifications {
+    pub blocked: bool,
+    pub done: bool,
+    pub error: bool,
+    pub active: Active,
+    pub inactive: Inactive,
+    pub sound: bool,
+    /// プログラムが付けた説明を出す
+    pub content: bool,
+    /// 利用者を待っているものと、結果の出たものの数を、Dock のアイコンに出す
+    pub badge: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -111,7 +159,29 @@ impl Default for General {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { theme: Theme::System, zoom: 100, animation: false, dim_unused: true, tab_names: true }
+        Self {
+            theme: Theme::System,
+            zoom: 100,
+            animation: false,
+            dim_unused: true,
+            tab_names: true,
+            status_marks: Marks::Dot,
+        }
+    }
+}
+
+impl Default for Notifications {
+    fn default() -> Self {
+        Self {
+            blocked: true,
+            done: true,
+            error: true,
+            active: Active::App,
+            inactive: Inactive::System,
+            sound: false,
+            content: true,
+            badge: false,
+        }
     }
 }
 

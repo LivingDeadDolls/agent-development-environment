@@ -1,5 +1,7 @@
 //! macOS に頼むこと。
 
+pub mod notice;
+
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 use open::{Kind, System};

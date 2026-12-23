@@ -41,6 +41,10 @@ pub fn settings_page_shortcuts() -> Message {
     Message { key: "settings-page-shortcuts".into(), args: [].into() }
 }
 
+pub fn settings_page_notifications() -> Message {
+    Message { key: "settings-page-notifications".into(), args: [].into() }
+}
+
 pub fn settings_page_plugins() -> Message {
     Message { key: "settings-page-plugins".into(), args: [].into() }
 }
@@ -301,6 +305,62 @@ pub fn settings_plugin_files_detail() -> Message {
     Message { key: "settings-plugin-files-detail".into(), args: [].into() }
 }
 
+pub fn settings_section_notice_what() -> Message {
+    Message { key: "settings-section-notice-what".into(), args: [].into() }
+}
+
+pub fn settings_section_notice_how() -> Message {
+    Message { key: "settings-section-notice-how".into(), args: [].into() }
+}
+
+pub fn settings_notice_active() -> Message {
+    Message { key: "settings-notice-active".into(), args: [].into() }
+}
+
+pub fn settings_notice_inactive() -> Message {
+    Message { key: "settings-notice-inactive".into(), args: [].into() }
+}
+
+pub fn settings_notice_in_app() -> Message {
+    Message { key: "settings-notice-in-app".into(), args: [].into() }
+}
+
+pub fn settings_notice_system() -> Message {
+    Message { key: "settings-notice-system".into(), args: [].into() }
+}
+
+pub fn settings_notice_both() -> Message {
+    Message { key: "settings-notice-both".into(), args: [].into() }
+}
+
+pub fn settings_notice_off() -> Message {
+    Message { key: "settings-notice-off".into(), args: [].into() }
+}
+
+pub fn settings_notice_sound() -> Message {
+    Message { key: "settings-notice-sound".into(), args: [].into() }
+}
+
+pub fn settings_notice_content() -> Message {
+    Message { key: "settings-notice-content".into(), args: [].into() }
+}
+
+pub fn settings_notice_content_detail() -> Message {
+    Message { key: "settings-notice-content-detail".into(), args: [].into() }
+}
+
+pub fn settings_notice_badge() -> Message {
+    Message { key: "settings-notice-badge".into(), args: [].into() }
+}
+
+pub fn settings_notice_allow() -> Message {
+    Message { key: "settings-notice-allow".into(), args: [].into() }
+}
+
+pub fn settings_notice_allow_open() -> Message {
+    Message { key: "settings-notice-allow-open".into(), args: [].into() }
+}
+
 pub fn settings_theme() -> Message {
     Message { key: "settings-theme".into(), args: [].into() }
 }
@@ -331,6 +391,18 @@ pub fn settings_animation() -> Message {
 
 pub fn settings_animation_detail() -> Message {
     Message { key: "settings-animation-detail".into(), args: [].into() }
+}
+
+pub fn settings_marks() -> Message {
+    Message { key: "settings-marks".into(), args: [].into() }
+}
+
+pub fn settings_marks_dot() -> Message {
+    Message { key: "settings-marks-dot".into(), args: [].into() }
+}
+
+pub fn settings_marks_symbol() -> Message {
+    Message { key: "settings-marks-symbol".into(), args: [].into() }
 }
 
 pub fn settings_tab_names() -> Message {
@@ -603,6 +675,14 @@ pub fn tab_close(arg_tab: Arg) -> Message {
 
 pub fn tab_list(arg_count: Arg) -> Message {
     Message { key: "tab-list".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn notice_place(arg_project: Arg, arg_task: Arg) -> Message {
+    Message { key: "notice-place".into(), args: [("project".into(), arg_project), ("task".into(), arg_task)].into() }
+}
+
+pub fn notice_open() -> Message {
+    Message { key: "notice-open".into(), args: [].into() }
 }
 
 pub fn tab_working() -> Message {

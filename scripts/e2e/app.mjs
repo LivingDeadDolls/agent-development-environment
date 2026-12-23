@@ -1,0 +1,125 @@
+// 通しのテストの道具。scripts/verify.sh で起動した試験用のアプリを、画面（cua-driver）と CLI の両方から操作する。
+// 前に出さずに裏で操作するので、本物のマウスとキーボードは動かない。
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const work = join(root, 'target/verify');
+export const home = join(work, 'home');
+const output = join(work, 'e2e');
+mkdirSync(output, { recursive: true });
+
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** 条件が成り立つまで待つ。成り立たなければ、最後の失敗で落とす。 */
+export async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      return await check();
+    } catch (e) {
+      if (Date.now() > end) throw e;
+      await wait(250);
+    }
+  }
+}
+
+const pid = () => Number(readFileSync(join(work, 'pid'), 'utf8'));
+export const data = () => globSync(join(home, 'Library/Application Support/*/state.db')).map(dirname)[0];
+
+// 今いるターミナルのアプリではなく、試験用のものに頼む
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASK_')));
+/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from は、呼んだ所にするタスク。 */
+export function cli(words, { cwd = home, from } = {}) {
+  const [program] = globSync(join(data(), 'bin/*'));
+  try {
+    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
+  } catch (e) {
+    throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
+  }
+}
+/** 一覧を、列の配列で。 */
+export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t'));
+/** タブの状態（working など。無ければ空）。 */
+export const statusOf = (tab) => rows('tab', 'list').find(([name]) => name === tab)?.[3];
+
+function driver(tool, args) {
+  // 操作に失敗すると、結果を出してから、終了コード 1 で終わる
+  const { stdout, stderr } = spawnSync('cua-driver', ['call', tool, JSON.stringify({ session: 'e2e', ...args })], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.ok(stdout.startsWith('{'), `cua-driver ${tool}: ${stderr || stdout}`);
+  return JSON.parse(stdout);
+}
+let window;
+const target = () => {
+  if (window?.pid !== pid()) window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  return window;
+};
+
+/** 画面にあるもの。1 行に 1 つで、「[番号] 種類 "名前"」。query を含む行と、その親だけにできる。 */
+export const screen = (query) => driver('get_window_state', { ...target(), include_screenshot: false, max_elements: 2000, timeout_ms: 5000, ...(query && { query }) }).tree_markdown;
+export const sees = (text) => until(() => assert.ok(screen(text).includes(text), `画面に「${text}」が無い\n${screen()}`));
+export const gone = (text) => until(() => assert.ok(!screen(text).includes(text), `画面に「${text}」が残っている`));
+
+/** 画面を順に操作する。{ click: { role, name } }・{ press_key: { key, modifiers } } など（cua-driver の run_steps）。 */
+export function act(...steps) {
+  const { steps: done, failed_step: failed } = driver('run_steps', { ...target(), delay_ms: 250, steps });
+  if (failed !== null) assert.fail(`操作できない: ${JSON.stringify(steps[failed])}\n${done.at(-1).message}\n${screen()}`);
+}
+export const click = (role, name, more) => act({ click: { role, name, ...more } });
+/** マウスで右クリックする。role は AXButton など。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。 */
+export function menu(role, name) {
+  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: join(output, 'menu.png') });
+  const found = state.elements.find((one) => one.role === role && one.label === name);
+  assert.ok(found, `「${name}」が無い\n${screen()}`);
+  const [{ frame: window }, { frame }] = [state.elements[0], found];
+  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round(at * (state.screenshot_scale ?? 1)));
+  act({ right_click: { x, y } });
+}
+export const key = (key, ...modifiers) => act({ press_key: { key, modifiers } });
+/** 使っている所に、1 文字ずつ打つ。 */
+export const type = (text) => act(...[...text].map((letter) => ({ press_key: letter === ' ' ? { key: 'space' } : { key: letter } })));
+
+/** アプリだけを終えて、開き直す。 */
+export const restart = () => execFileSync('bash', [join(root, 'scripts/verify.sh'), 'restart'], { stdio: 'pipe' });
+
+/** 画面の写しを残す。落ちたときに見る。 */
+export function shot(name) {
+  driver('get_window_state', { ...target(), include_accessibility_tree: false, screenshot_out_file: join(output, `${name}.png`) });
+}
+
+/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。 */
+export function prepare() {
+  const bin = join(home, 'bin');
+  mkdirSync(join(bin, 'fake'), { recursive: true });
+  writeFileSync(join(home, '.zshrc'), `PS1='%1~ %# '\nPATH=${bin}:$PATH\n`);
+  const models = ['default', 'opus', 'haiku'].map((value) => ({ value, resolvedModel: `claude-${value === 'haiku' ? 'haiku-9' : 'opus-9-1'}`, supportedEffortLevels: value === 'haiku' ? ['low'] : ['low', 'high'] }));
+  const answer = JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models } } });
+  // タブの名前は、動いている実行ファイルの名前になる
+  copyFileSync('/bin/zsh', join(bin, 'fake/claude'));
+  // 写したものは、署名し直さないと macOS に止められる
+  execFileSync('codesign', ['--force', '--sign', '-', join(bin, 'fake/claude')], { stdio: 'pipe' });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec ${bin}/fake/claude ${bin}/fake/run.zsh "$@"\n`);
+  writeFileSync(
+    join(bin, 'fake/run.zsh'),
+    `case "$*" in
+  --version) cat ${bin}/version; exit ;;
+  *stream-json*) echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
+esac
+say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }
+echo "引数: \${(j:|:)@}"
+while read -r state message; do
+  [ "$state" = quit ] && exit
+  say "$state" "$message"
+done
+`,
+  );
+  chmodSync(join(bin, 'claude'), 0o755);
+  setVersion('1');
+}
+export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
+/** claude に一覧を聞いた回数。 */
+export const asked = () => (existsSync(join(home, 'bin/asked')) ? readFileSync(join(home, 'bin/asked'), 'utf8').trim().split('\n').length : 0);
+/** 偽の claude のタブに、状態を知らせさせる。 */
+export const say = (tab, state, message = '') => cli(['tab', 'send', tab, '--enter', '--', `${state} ${message}`]);

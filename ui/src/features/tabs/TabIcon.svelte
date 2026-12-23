@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getPlugins, getTranslate } from '../../app/context.ts';
+  import { getPlugins, getSettings, getTranslate } from '../../app/context.ts';
   import { statusLabel } from '../../app/status-label.ts';
   import Icon from '../../components/Icon.svelte';
   import type { IconName } from '../../components/icons.ts';
@@ -17,6 +17,7 @@
   let { icon, command, status = null, corner = false, size = 13 }: Props = $props();
   const t = getTranslate();
   const plugins = getPlugins();
+  const settings = getSettings();
   const image = $derived(plugins.iconOf(command));
 </script>
 
@@ -25,7 +26,7 @@
 {:else}
   <span>
     {#if image}<img src={image} alt="" width={size} height={size} />{:else}<Icon name={icon} {size} />{/if}
-    {#if status}<i><StatusMark {status} label={statusLabel(t, status)} size={9} /></i>{/if}
+    {#if status}<i><StatusMark {status} label={statusLabel(t, status)} size={settings.config.appearance.status_marks === 'symbol' ? 11 : 9} /></i>{/if}
   </span>
 {/if}
 

@@ -5,13 +5,14 @@ export interface Config {
   general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
+  notifications: NotificationsConfig;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
   projects: object;
 }
 
 /** 標準の設定のうち、変える項目だけ。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal']?: Partial<Config[S]> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications']?: Partial<Config[S]> };
 
 export interface GeneralConfig {
   confirm_close: boolean;
@@ -23,6 +24,18 @@ export interface AppearanceConfig {
   animation: boolean;
   dim_unused: boolean;
   tab_names: boolean;
+  status_marks: 'dot' | 'symbol';
+}
+
+export interface NotificationsConfig {
+  blocked: boolean;
+  done: boolean;
+  error: boolean;
+  active: 'app' | 'system' | 'both' | 'off';
+  inactive: 'system' | 'off';
+  sound: boolean;
+  content: boolean;
+  badge: boolean;
 }
 
 export interface TerminalConfig {

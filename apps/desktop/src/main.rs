@@ -9,7 +9,29 @@ mod quit;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{Emitter, Manager, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Manager, webview::PageLoadEvent};
+
+/// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
+fn watch(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut badge = 0;
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let windows = app.webview_windows();
+            let active = windows.values().any(|window| window.is_focused().unwrap_or(false));
+            // 一覧を読めないことは、画面が知らせる
+            let count = app.state::<Core>().watch(active, |notice| drop(app.emit("notice", notice))).unwrap_or(0);
+            if std::mem::replace(&mut badge, count) != count {
+                if count > 0 {
+                    app.state::<Core>().allow_badge();
+                }
+                for window in windows.values() {
+                    let _ = window.set_badge_count(i64::try_from(count).ok().filter(|count| *count > 0));
+                }
+            }
+        }
+    });
+}
 
 fn main() {
     let mut args = std::env::args_os().skip(1);
@@ -57,9 +79,16 @@ fn main() {
                 // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
                 move |change| drop(screen.emit("changed", change)),
             );
+            let opening = app.handle().clone();
+            app.state::<Core>().on_notice_opened(move |tab| {
+                // もう閉じたタブなら、アプリが前に出るだけ
+                let _ = opening.state::<Core>().run("tab.focus", serde_json::json!({ "tab": tab }));
+            });
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 handle.state::<Core>().renew_terminals();
+                // 前の版のホストを入れ替えた後に、つなぐ
+                watch(handle.clone());
                 // 前の版のホストが動いている間などは、確かめられない
                 while !handle.state::<Core>().close_orphans() {
                     std::thread::sleep(Duration::from_secs(60));
@@ -111,6 +140,7 @@ fn main() {
             commands::panes_busy,
             commands::pane_fronts,
             commands::statuses,
+            commands::open_notice_settings,
             commands::find_files,
             commands::open_link,
             commands::open_terminal,

@@ -1,7 +1,7 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { Change, HostPort, MenuCommand } from '../../ports/host.ts';
+import type { Change, HostPort, MenuCommand, Notice } from '../../ports/host.ts';
 
 export const tauriHost: HostPort = {
   messageLayers: () => invoke('message_layers'),
@@ -18,6 +18,12 @@ export const tauriHost: HostPort = {
     const listening = listen<Change>('changed', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
   },
+  onNotice(act) {
+    const listening = listen<Notice>('notice', ({ payload }) => act(payload));
+    return () => void listening.then((stop) => stop());
+  },
+  showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
+  openNoticeSettings: () => void invoke('open_notice_settings'),
   onDrop(act) {
     // 位置は、macOS では CSS の px と同じ単位で届く（型の名前は物理の画素だが、wry は変換していない）
     const listening = listen<{ paths: string[]; position: { x: number; y: number } }>('tauri://drag-drop', ({ payload }) => act(payload.paths, payload.position.x, payload.position.y));

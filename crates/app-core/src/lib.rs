@@ -4,6 +4,7 @@ mod commands;
 mod control;
 mod core;
 mod errors;
+mod notices;
 mod plugins;
 mod routes;
 
@@ -16,6 +17,7 @@ pub mod phrases;
 pub use self::core::{Core, LoadedConfig, Running};
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
+pub use notices::Notice;
 
 use std::path::Path;
 

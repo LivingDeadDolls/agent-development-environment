@@ -7,13 +7,14 @@
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
+  import NotificationsPage from './NotificationsPage.svelte';
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'plugins' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -30,6 +31,7 @@
     { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
     { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
     { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal', group: t('settings-group-app') },
+    { id: 'notifications', label: t('settings-page-notifications'), icon: 'bell', group: t('settings-group-app') },
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
   ] as const;
@@ -115,9 +117,22 @@
       </Row>
       {@render number(t('settings-zoom'), appearance.zoom, t('settings-unit-percent'), 50, 200, (zoom) => setAppearance({ zoom }), t('settings-zoom-detail'), 10)}
       {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
+      <Row label={t('settings-marks')}>
+        <SelectField
+          inline
+          label={t('settings-marks')}
+          bind:value={() => appearance.status_marks, (status_marks) => void setAppearance({ status_marks })}
+          options={[
+            { value: 'dot', label: t('settings-marks-dot') },
+            { value: 'symbol', label: t('settings-marks-symbol') },
+          ]}
+        />
+      </Row>
       {@render toggle(t('settings-tab-names'), appearance.tab_names, (tab_names) => setAppearance({ tab_names }), t('settings-tab-names-detail'))}
       {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
     </Section>
+  {:else if page === 'notifications'}
+    <NotificationsPage />
   {:else if page === 'terminal'}
     <Section title={t('settings-section-start')}>
       <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>

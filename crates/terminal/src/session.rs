@@ -91,7 +91,8 @@ impl Session {
         let busy = process.busy();
         // 何も言わずに終わったプログラムの「作業中」を残さない
         self.status.status.take_if(|status| if status.is_result() { seen } else { !busy });
-        Front { busy, command: process.command(), status: self.status.status }
+        let message = self.status.message.clone().filter(|_| self.status.status.is_some());
+        Front { busy, command: process.command(), status: self.status.status, message }
     }
 
     /// 起動したシェルを持つ。もう終わっていれば、すぐ手放す。

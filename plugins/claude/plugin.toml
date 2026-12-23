@@ -42,13 +42,6 @@ choices_run = "./choices.sh"
 project = true
 
 [[settings]]
-key = "notify"
-title = "通知"
-detail = "ほかのアプリを使っている間に、完了や確認待ちを知らせます。"
-default = false
-project = true
-
-[[settings]]
 key = "args"
 title = "追加の引数"
 detail = "例: --add-dir ../docs"

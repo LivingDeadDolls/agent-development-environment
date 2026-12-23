@@ -37,6 +37,7 @@
       "icons/icon.png"
     ],
     "macOS": {
+      "signingIdentity": "-",
       "files": {
         "Resources/plugins": "../../plugins"
       }
