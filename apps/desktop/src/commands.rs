@@ -16,7 +16,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_dialog::DialogExt;
-use terminal::{Front, ListenerId, Output, Size, TerminalId};
+use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
 use crate::clipboard;
 
@@ -229,6 +229,12 @@ pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bo
 #[command(async)]
 pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u32>) -> Vec<Front> {
     core.pane_fronts(task, &panes, &seen)
+}
+
+/// 状態を知らせているペインの、タスクと状態（サイドバーに出す）。
+#[command(async)]
+pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
+    core.statuses()
 }
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。

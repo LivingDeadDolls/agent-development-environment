@@ -111,6 +111,7 @@ fn main() {
             commands::running,
             commands::panes_busy,
             commands::pane_fronts,
+            commands::statuses,
             commands::find_files,
             commands::open_link,
             commands::open_terminal,

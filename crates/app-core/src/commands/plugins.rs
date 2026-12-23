@@ -17,6 +17,9 @@ use crate::{
     plugins::{Installed, own, shared},
 };
 
+/// プラグインが、覚えておきたいものを置くフォルダ。
+const PLUGIN_DATA: &str = "TASK_PLUGIN_DATA";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct List {
@@ -110,7 +113,7 @@ impl Core {
         let script = setting.choices_run.as_ref().filter(|_| config.plugins.enabled.contains(&id));
         let said = script.and_then(|script| {
             let mut env = self.control.env(None, None);
-            env.extend(values(&config, project.as_deref(), &id, &settings));
+            env.extend(self.given(&config, project.as_deref(), &id, &settings));
             let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);
             said.inspect_err(|e| log::warn!("cannot ask for the choices of plugins.{id}.{key}: {e}")).ok()
         });
@@ -165,7 +168,7 @@ impl Core {
         let task = tab.map(|tab| tab.task).or(task);
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
         let mut env = self.control.env(task, tab);
-        env.extend(values(&config, place.as_deref(), id, &manifest.settings));
+        env.extend(self.given(&config, place.as_deref(), id, &manifest.settings));
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -177,19 +180,29 @@ impl Core {
         })?;
         if said.is_empty() { DONE } else { Ok(said.into()) }
     }
-}
 
-/// スクリプトに渡す、設定の値。
-fn values(config: &Config, project: Option<&str>, plugin: &str, settings: &[Setting]) -> BTreeMap<String, String> {
-    let one = |setting: &Setting| {
-        let own = project.and_then(|path| own(config, path, plugin, setting));
-        let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
-            config::Value::String(text) => text,
-            other => other.to_string(),
+    /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダ。
+    fn given(
+        &self,
+        config: &Config,
+        project: Option<&str>,
+        plugin: &str,
+        settings: &[Setting],
+    ) -> BTreeMap<String, String> {
+        let one = |setting: &Setting| {
+            let own = project.and_then(|path| own(config, path, plugin, setting));
+            let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
+                config::Value::String(text) => text,
+                other => other.to_string(),
+            };
+            (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
         };
-        (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
-    };
-    settings.iter().map(one).collect()
+        let data = self.plugin_folders[1].with_file_name("plugin-data").join(plugin);
+        if let Err(e) = std::fs::create_dir_all(&data) {
+            log::error!("cannot make the data folder of the plugin {plugin}: {e}");
+        }
+        settings.iter().map(one).chain([(PLUGIN_DATA.into(), data.display().to_string())]).collect()
+    }
 }
 
 fn unknown(plugin: &str) -> Message {

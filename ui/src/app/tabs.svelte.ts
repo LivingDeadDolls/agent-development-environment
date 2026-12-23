@@ -1,6 +1,7 @@
 import { labelOf, panesOf, resized, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
+import { everySecond } from './every-second.ts';
 import { toMessage } from './to-message.ts';
 
 /** 1 つのタスクの、タブと分割。ペイン 1 つがタブ 1 つで、一緒に見せるペインのまとまりがグループ。 */
@@ -90,23 +91,14 @@ export class Tabs {
     return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
   }
 
-  /** ペインの中で前面にあるものを、窓が見えている間、1 秒ごとに読む。返した口で止める。 */
-  watchFronts(): () => void {
-    let timer = 0;
-    let watching = true;
-    const read = async () => {
+  /** ペインの中で前面にあるものを、読み続ける。返した口で止める。 */
+  watchFronts = (): (() => void) =>
+    everySecond(async () => {
       const panes = this.#all.map((pane) => pane.id);
       // 名前と印が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
-      const fronts = document.hidden ? null : await this.#port.paneFronts(this.#task, panes, this.#seen).catch(() => null);
+      const fronts = await this.#port.paneFronts(this.#task, panes, this.#seen).catch(() => null);
       if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
-      if (watching) timer = window.setTimeout(read, 1000);
-    };
-    void read();
-    return () => {
-      watching = false;
-      clearTimeout(timer);
-    };
-  }
+    });
 
   closeGroup = (group: Group): Promise<void> => this.#ask(panesOf(group), () => this.#change((port, task) => port.closeGroup(task, group.id)));
 

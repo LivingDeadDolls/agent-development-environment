@@ -16,7 +16,7 @@ use layout::{Layout, Layouts, Side};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
-use terminal::{Front, Listener, ListenerId, Output, Size, Start, TerminalId};
+use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
     Change, TERMINAL_HOST,
@@ -289,6 +289,16 @@ impl Core {
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
         self.terminals.fronts(&ids(panes), &ids(seen))
+    }
+
+    /// 状態を知らせているペインの、タスクと状態。
+    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
+        let mut ids = vec![];
+        for task in self.board()?.tasks {
+            ids.extend(self.layout(task.id)?.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
+        }
+        let fronts = self.terminals.fronts(&ids, &[]);
+        Ok(ids.iter().zip(fronts).filter_map(|(id, front)| Some((id.task, front.status?))).collect())
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

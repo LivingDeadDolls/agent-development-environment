@@ -1,11 +1,11 @@
 <script lang="ts">
   import { getTranslate } from '../../app/context.ts';
+  import { statusLabel } from '../../app/status-label.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import { single } from '../../components/clicks.ts';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
   import { panesOf, type Pane } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
-  import { statusLabel } from './status-label.ts';
 
   /** タブが入りきらないときに出す、開いているタブの数。押すと、タブの一覧を出す。 */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();

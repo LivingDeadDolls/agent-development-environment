@@ -1,8 +1,11 @@
 <script lang="ts">
   import { getTranslate, getWorkspace } from '../../app/context.ts';
+  import { statusLabel } from '../../app/status-label.ts';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
   import type { Reorder } from '../../components/reorder.svelte.ts';
+  import StatusMark from '../../components/StatusMark.svelte';
+  import type { Status } from '../../domain/layout.ts';
   import type { Project, Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
   import ProjectImage from './ProjectImage.svelte';
@@ -16,12 +19,16 @@
     /** 絞り込んでいる間は、折りたたみも並べ替えもできない */
     searching: boolean;
     reorder: Reorder;
+    /** タスクをまとめた状態 */
+    statusOf: (tasks: number[]) => Status | null;
     onToggle: () => void;
     onDialog: (dialog: SidebarDialog) => void;
   }
-  let { project, tasks, open, searching, reorder, onToggle, onDialog }: Props = $props();
+  let { project, tasks, open, searching, reorder, statusOf, onToggle, onDialog }: Props = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
+  /** 折りたたむとタスクの印が見えないので、まとめて出す */
+  const hidden = $derived(open ? null : statusOf(tasks.map(({ id }) => id)));
 </script>
 
 <section class={[{ current: workspace.project === project.id }, reorder.classes(project.id)]}>
@@ -31,7 +38,7 @@
       onclickcapture={reorder.swallow}
     >
       <button aria-current={workspace.project === project.id && workspace.task === null} onclick={() => (workspace.project = project.id)}>
-        <ProjectImage {project} /><span class="name">{project.name}</span>
+        <ProjectImage {project} /><span class="name">{project.name}</span>{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
       </button>
     </h2>
     <span class={['fold', { open }]}>
@@ -47,7 +54,7 @@
   </div>
   <ul hidden={!open}>
     {#each tasks as task (task.id)}
-      <TaskRow {task} {onDialog} />
+      <TaskRow {task} status={statusOf([task.id])} {onDialog} />
     {/each}
   </ul>
 </section>
@@ -121,6 +128,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .name + :global([role='img']) {
+    margin-inline-start: 6px;
   }
 
   .fold {

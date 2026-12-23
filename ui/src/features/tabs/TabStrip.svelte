@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { statusLabel } from '../../app/status-label.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import { single } from '../../components/clicks.ts';
@@ -12,7 +13,6 @@
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
-  import { statusLabel } from './status-label.ts';
   import TabList from './TabList.svelte';
 
   /**

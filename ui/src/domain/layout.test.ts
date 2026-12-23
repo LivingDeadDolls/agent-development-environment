@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, half, labelOf, type LayoutNode, panesOf, resized, sideAt } from './layout.ts';
+import { arrange, mostUrgent, half, labelOf, type LayoutNode, panesOf, resized, sideAt } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
@@ -51,4 +51,8 @@ test('同じコマンドが動いているペインは、その中での番号�
     panes.map((pane) => labelOf(pane, panes).number),
     [2, 1, 2, 1],
   );
+});
+
+test('まとめた印は、利用者を待っているものを先に見せる', () => {
+  assert.deepEqual([mostUrgent(['done', 'working', 'blocked', 'error']), mostUrgent(['done', 'working']), mostUrgent([])], ['blocked', 'working', null]);
 });

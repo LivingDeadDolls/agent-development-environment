@@ -1,10 +1,13 @@
 <script lang="ts">
   import { getTranslate, getWorkspace } from '../../app/context.ts';
+  import { statusLabel } from '../../app/status-label.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
+  import StatusMark from '../../components/StatusMark.svelte';
+  import type { Status } from '../../domain/layout.ts';
   import type { Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
 
-  let { task, onDialog }: { task: Task; onDialog: (dialog: SidebarDialog) => void } = $props();
+  let { task, status, onDialog }: { task: Task; status: Status | null; onDialog: (dialog: SidebarDialog) => void } = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
 </script>
@@ -17,7 +20,7 @@
       { label: t('task-remove'), onclick: () => onDialog({ kind: 'remove-task', task }) },
     ]}
   >
-    <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{task.title}</button>
+    <button class="task" data-tooltip={task.title} aria-current={workspace.task === task.id} onclick={() => (workspace.task = task.id)}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{/if}{task.title}</button>
   </ContextMenu>
 </li>
 
@@ -27,6 +30,7 @@
   }
 
   .task {
+    position: relative;
     display: block;
     overflow: hidden;
     width: 100%;
@@ -44,6 +48,15 @@
     transition:
       background-color 150ms,
       color 150ms;
+  }
+
+  /* 名前の位置をずらさないように、左の余白に出す */
+  .status {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 7px;
+    display: grid;
+    align-items: center;
   }
 
   li:hover .task {

@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount } from 'svelte';
+  import { getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { everySecond } from '../../app/every-second.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
+  import { mostUrgent, type Status } from '../../domain/layout.ts';
   import { filterProjects } from '../../domain/project-filter.ts';
   import type { SidebarDialog } from './dialog.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
@@ -23,6 +26,14 @@
   // 探している間は、折りたたんでいても見つかったタスクを見せる
   const groups = $derived(filterProjects(workspace.board, query).map((g) => ({ ...g, open: searching || !folded.includes(g.project.id) })));
   const unfold = (project: number) => (folded = folded.filter((id) => id !== project));
+
+  const layouts = getLayouts();
+  let statuses = $state.raw<[number, Status][]>([]);
+  // 印が出ないだけなので、失敗は知らせない
+  onMount(() => everySecond(async () => void (statuses = await layouts.statuses().catch(() => []))));
+  /** タスクのどれかの中の状態。開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
+  const statusOf = (tasks: number[]) =>
+    mostUrgent(statuses.filter(([task, status]) => tasks.includes(task) && (task !== workspace.task || status === 'working' || status === 'blocked')).map(([, status]) => status));
 
   let list: HTMLDivElement;
   const reorder = new Reorder(
@@ -59,7 +70,7 @@
   {/if}
   <div class="projects" bind:this={list}>
     {#each groups as { project, tasks, open } (project.id)}
-      <ProjectGroup {project} {tasks} {open} {searching} {reorder} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
+      <ProjectGroup {project} {tasks} {open} {searching} {reorder} {statusOf} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
     {:else}
       {#if workspace.board.projects.length}
         <p>{t('sidebar-search-none')}</p>

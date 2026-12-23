@@ -372,11 +372,13 @@ mod tests {
         let tones = || run("plugin.choices", json!({ "plugin": "hi", "key": "tone" }));
         let [unset, low] = ["", "low"].map(|value| json!({ "value": value, "title": value }));
         assert_eq!(tones(), Ok(json!([unset, low])));
-        let script = "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\"\n";
+        let script =
+            "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\" | tee \"$TASK_PLUGIN_DATA/last\"\n";
         std::fs::write(folder.join("tones.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let [tone, mid] = [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t }));
         assert_eq!(tones(), Ok(json!([unset, tone, mid])));
+        assert!(data.path().join("plugin-data/hi/last").exists());
         assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
         run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
