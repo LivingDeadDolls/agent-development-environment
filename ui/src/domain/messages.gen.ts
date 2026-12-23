@@ -35,7 +35,6 @@ export type MessageCall =
   | [key: 'tab-close', args: { tab: string | number }]
   | [key: 'tab-menu', args: { tab: string | number }]
   | [key: 'tab-split']
-  | [key: 'tab-split-terminal']
   | [key: 'tab-close-title', args: { tab: string | number }]
   | [key: 'tab-close-detail']
   | [key: 'tab-close-submit']

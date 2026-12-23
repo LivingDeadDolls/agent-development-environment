@@ -5,7 +5,6 @@
     label: string;
     icon?: IconName;
     onclick?: () => void;
-    disabled?: boolean;
     /** 横に開く一覧 */
     submenu?: MenuItem[];
     /** 選ぶ欄で、今選んでいるもの */
@@ -48,7 +47,7 @@
     list.showPopover();
   }
 
-  const first = (of: Element) => of.querySelector<HTMLElement>(':scope > button:enabled');
+  const first = (of: Element) => of.querySelector<HTMLElement>(':scope > button');
 
   function place() {
     const from = point ?? list.previousElementSibling?.getBoundingClientRect();
@@ -82,7 +81,7 @@
   function onkeydown(event: KeyboardEvent) {
     // 横に開いた一覧が受け取ったもの
     if (event.defaultPrevented) return;
-    const buttons = [...list.querySelectorAll<HTMLButtonElement>(':scope > button:enabled')];
+    const buttons = [...list.querySelectorAll<HTMLButtonElement>(':scope > button')];
     const now = buttons.findIndex((b) => b === document.activeElement);
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     let next = -1;
@@ -129,10 +128,9 @@
   {onkeydown}
   {onpointerover}
 >
-  {#each items as { label, icon, onclick, selected, disabled, submenu }, i}
+  {#each items as { label, icon, onclick, selected, submenu }, i}
     <button
       type="button"
-      {disabled}
       popovertarget={submenu && `${id}-${i}`}
       popovertargetaction="show"
       aria-haspopup={submenu && 'menu'}
@@ -213,7 +211,7 @@
 
   /* 横の一覧を開いている行 */
   button:has(+ :global(:popover-open)),
-  button:hover:enabled,
+  button:hover,
   button:focus-visible {
     background: var(--raised);
   }

@@ -42,7 +42,6 @@ tab-terminal = { $number ->
 tab-close = { $tab } を閉じる
 tab-menu = { $tab } のメニュー
 tab-split = タブを分割
-tab-split-terminal = ターミナルを分割
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = 中で動いているコマンドも終了します。
 tab-close-submit = 閉じる

@@ -67,7 +67,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const tab = { id: 3, kind: 'x', number: 1 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
   const pane = { task: 2, pane: { id: 4, tabs: [tab], active: 3 }, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, tabs: { zoomed: null }, focused: false, divided: true };
-  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦tab-split-terminal⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s);
+  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦tab-new⟧.*⟦pane-zoom⟧/s);
   assert.match(await drawPart('/src/features/tabs/NoTabs.svelte', {}), /⟦tab-new⟧.*⟦tab-none⟧/s);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1' }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
