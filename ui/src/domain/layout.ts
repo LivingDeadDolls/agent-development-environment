@@ -37,6 +37,16 @@ export interface Tab {
   number: number;
 }
 
+/** 動いているターミナル */
+export interface Running {
+  task: number;
+  tab: number;
+  /** タブの名前に付ける番号 */
+  number: number;
+  /** 中でコマンドが動いている */
+  busy: boolean;
+}
+
 /** 全体を 1 とした位置と大きさ */
 export interface Rect {
   x: number;

@@ -48,6 +48,7 @@ export const SHAPES = [
   ['crates/layout/src/model.rs', 'Pane', 'ui/src/domain/layout.ts', 'Pane'],
   ['crates/layout/src/model.rs', 'Split', 'ui/src/domain/layout.ts', 'Split'],
   ['crates/layout/src/model.rs', 'Tab', 'ui/src/domain/layout.ts', 'Tab'],
+  ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Layer', 'ui/src/domain/translate.ts', 'MessageLayer'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],

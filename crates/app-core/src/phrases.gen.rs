@@ -117,6 +117,10 @@ pub fn dialog_cancel() -> Message {
     Message { key: "dialog-cancel".into(), args: [].into() }
 }
 
+pub fn dialog_close() -> Message {
+    Message { key: "dialog-close".into(), args: [].into() }
+}
+
 pub fn tab_new() -> Message {
     Message { key: "tab-new".into(), args: [].into() }
 }
@@ -159,6 +163,30 @@ pub fn pane_zoom() -> Message {
 
 pub fn pane_unzoom() -> Message {
     Message { key: "pane-unzoom".into(), args: [].into() }
+}
+
+pub fn running_title() -> Message {
+    Message { key: "running-title".into(), args: [].into() }
+}
+
+pub fn running_none() -> Message {
+    Message { key: "running-none".into(), args: [].into() }
+}
+
+pub fn running_place(arg_project: Arg, arg_task: Arg) -> Message {
+    Message { key: "running-place".into(), args: [("project".into(), arg_project), ("task".into(), arg_task)].into() }
+}
+
+pub fn running_busy() -> Message {
+    Message { key: "running-busy".into(), args: [].into() }
+}
+
+pub fn running_idle() -> Message {
+    Message { key: "running-idle".into(), args: [].into() }
+}
+
+pub fn running_stop() -> Message {
+    Message { key: "running-stop".into(), args: [].into() }
 }
 
 pub fn terminal_input() -> Message {
@@ -323,6 +351,10 @@ pub fn menu_minimize() -> Message {
 
 pub fn menu_fullscreen() -> Message {
     Message { key: "menu-fullscreen".into(), args: [].into() }
+}
+
+pub fn menu_terminals() -> Message {
+    Message { key: "menu-terminals".into(), args: [].into() }
 }
 
 pub fn quit_all_title(arg_count: Arg) -> Message {

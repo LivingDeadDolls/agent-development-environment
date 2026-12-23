@@ -5,17 +5,18 @@
   /**
    * 「やめる」か「実行する」かを選ぶダイアログ。置くと開き、閉じると onClose が呼ばれる。
    * run は実行する中身で、失敗したら画面に出す文を返す（ダイアログは開いたまま）。成功したら閉じる。
+   * 見せるだけなら submit と run を渡さない。
    */
   interface Props {
     title: string;
     /** 実行するボタンとやめるボタンの文字 */
-    submit: string;
+    submit?: string;
     cancel: string;
     /** 元に戻せない操作の確認。Enter で誤って実行しないように、最初のフォーカスは「やめる」に置かれる */
     danger?: boolean;
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
-    run: () => Promise<string | null>;
+    run?: () => Promise<string | null>;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
     children: Snippet;
@@ -35,7 +36,7 @@
 
   async function onsubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !run) return;
     busy = true;
     try {
       error = await run();
@@ -67,7 +68,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
       <Button label={cancel} disabled={busy} onclick={() => dialog.close()} />
-      <Button label={submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />
+      {#if submit}<Button label={submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
     </div>
   </form>
 </dialog>

@@ -74,6 +74,7 @@ fn main() {
             commands::move_tab_to,
             commands::equalize_panes,
             commands::resize_split,
+            commands::running,
             commands::tab_busy,
             commands::find_files,
             commands::open_link,

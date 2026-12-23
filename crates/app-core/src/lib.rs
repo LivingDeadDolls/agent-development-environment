@@ -10,7 +10,7 @@ mod routes;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::Core;
+pub use self::core::{Core, Running};
 
 use std::path::Path;
 

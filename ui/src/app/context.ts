@@ -24,6 +24,7 @@ export const getTranslate = () => getApp().format as Translate;
 export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
 export const getTerminals = () => getApp().terminals;
+export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */

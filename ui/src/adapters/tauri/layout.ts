@@ -11,5 +11,6 @@ export const tauriLayout: LayoutPort = {
   moveTabTo: (task, tab, pane, side) => invoke('move_tab_to', { task, tab, pane, side }),
   equalizePanes: (task) => invoke('equalize_panes', { task }),
   resizeSplit: (task, split, ratio) => invoke('resize_split', { task, split, ratio }),
+  running: () => invoke('running'),
   tabBusy: (task, tab) => invoke('tab_busy', { task, tab }),
 };

@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::Core;
+use app_core::{Core, Running};
 use kernel::{Message, TaskId};
 use layout::{Direction, Layout, Side};
 use message::Layer;
@@ -124,6 +124,12 @@ pub fn equalize_panes(core: State<Core>, task: TaskId) -> Result<Layout, Message
 #[command(async)]
 pub fn resize_split(core: State<Core>, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
     core.resize_split(task, split, ratio)
+}
+
+/// 動いているターミナルの全部。
+#[command(async)]
+pub fn running(core: State<Core>) -> Result<Vec<Running>, Message> {
+    core.running()
 }
 
 /// タブの中で、何かが動いている途中か（閉じる前に確かめる）。

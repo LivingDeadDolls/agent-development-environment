@@ -12,11 +12,12 @@ use tauri::{
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
 /// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
-pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE, PANE_ZOOM, PANE_EQUALIZE];
+pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE, PANE_ZOOM, PANE_EQUALIZE, TERMINALS];
 const TAB_NEW: &str = "tab-new";
 const TAB_CLOSE: &str = "tab-close";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
+const TERMINALS: &str = "terminals";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。メニューを作る前に呼ぶ。
 /// 上の 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
@@ -94,6 +95,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                 &[
                     &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
                     &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
+                    &line()?,
+                    &MenuItem::with_id(app, TERMINALS, t(phrases::menu_terminals()), true, None::<&str>)?,
                 ],
             )?,
         ],

@@ -1,4 +1,4 @@
-import type { Direction, Layout, Side } from '../domain/layout.ts';
+import type { Direction, Layout, Running, Side } from '../domain/layout.ts';
 
 /** タブと分割。変える口は、変えた後の並びを返す。失敗したら Message で reject する。 */
 export interface LayoutPort {
@@ -17,6 +17,8 @@ export interface LayoutPort {
   /** 並んだ区画の大きさをそろえる */
   equalizePanes(task: number): Promise<Layout>;
   resizeSplit(task: number, split: number, ratio: number): Promise<Layout>;
+  /** 動いているターミナルの全部。サイドバーの順 */
+  running(): Promise<Running[]>;
   /** タブの中で、何かが動いている途中か */
   tabBusy(task: number, tab: number): Promise<boolean>;
 }

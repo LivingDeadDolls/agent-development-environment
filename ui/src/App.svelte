@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
@@ -7,6 +7,7 @@
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
+  import RunningDialog from './features/tabs/RunningDialog.svelte';
   import TabArea from './features/tabs/TabArea.svelte';
   import type { TabKind } from './features/tabs/kind.ts';
   import Terminal from './features/terminal/Terminal.svelte';
@@ -21,6 +22,11 @@
   const kinds: Record<string, TabKind> = {
     terminal: { view: Terminal, icon: 'terminal', title: (number) => t('tab-terminal', { number }) },
   };
+  /** 動いているターミナルの一覧を出している */
+  let listing = $state(false);
+  /** 一覧から止めた回数 */
+  let stopped = $state(0);
+  onMount(() => app.host.onMenu((command) => (listing ||= command === 'terminals' && !inUse && !document.querySelector('dialog[open]'))));
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
 </script>
@@ -36,7 +42,7 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} />
+        <TabArea task={workspace.task} {kinds} changes={stopped} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>
@@ -49,6 +55,7 @@
   </main>
 </div>
 <Tooltip />
+{#if listing}<RunningDialog onStop={() => stopped++} onClose={() => (listing = false)} />{/if}
 {#if workspace.error && !inUse}
   <div class="error" role="alert">
     <span>{format(workspace.error.key, workspace.error.args)}</span>

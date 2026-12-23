@@ -69,6 +69,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pane = { task: 2, pane: { id: 4, tabs: [tab], active: 3 }, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, tabs: { zoomed: null }, focused: false, divided: true };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', pane), /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-new⟧.*⟦pane-zoom⟧.*⟦pane-split-right⟧.*⟦pane-split-down⟧/s);
   assert.match(await drawPart('/src/features/tabs/NoTabs.svelte', {}), /⟦tab-new⟧.*⟦tab-none⟧/s);
+  assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1' }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-lost' } }), /⟦terminal-lost⟧.*⟦terminal-reopen⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);

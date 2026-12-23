@@ -32,6 +32,7 @@ project-remove-detail = { $count ->
   }
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
+dialog-close = 閉じる
 
 tab-new = 新しいターミナル
 tab-terminal = { $number ->
@@ -47,6 +48,13 @@ pane-split-right = 右に分割
 pane-split-down = 下に分割
 pane-zoom = この区画だけを広げる
 pane-unzoom = 元の大きさに戻す
+
+running-title = 動いているターミナル
+running-none = 動いているターミナルはありません
+running-place = { $project } / { $task }
+running-busy = コマンドを実行中
+running-idle = 入力待ち
+running-stop = 終了
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
@@ -94,6 +102,7 @@ menu-pane-equalize = 大きさをそろえる
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
+menu-terminals = 動いているターミナル…
 
 quit-all-title = 動いているターミナル { $count } 件を終了しますか？
 quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。

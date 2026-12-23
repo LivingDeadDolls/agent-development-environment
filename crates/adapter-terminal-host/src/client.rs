@@ -199,6 +199,21 @@ impl Client {
         Ok(link.map_or_else(Vec::new, |link| link.left_running.clone()))
     }
 
+    /// 今動いているシェル。
+    pub fn running<E>(&self) -> Result<Vec<TerminalId>, HostError<E>> {
+        let lost = |e: io::Error| HostError::Lost(e.to_string());
+        match self.find().map_err(lost)? {
+            None => Ok(vec![]),
+            // 動いているものは、つないだときに届く。そのためだけに、もう 1 本つなぐ
+            Some(found) if found.protocol == wire::PROTOCOL => match Link::new(found.stream) {
+                Ok(link) => Ok(link.left_running.clone()),
+                Err(e) if absent(&e) => Ok(vec![]),
+                Err(e) => Err(lost(e)),
+            },
+            Some(found) => Err(HostError::OtherVersion { running: found.running }),
+        }
+    }
+
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
     pub fn close(&self, terminal: TerminalId) {
         self.request(&[Request::Close { terminal }]);

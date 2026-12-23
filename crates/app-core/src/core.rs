@@ -11,6 +11,7 @@ use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, StoreError, TaskId};
 use layout::{Direction, Layout, Layouts, Side};
 use open::Links;
+use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Listener, ListenerId, Size, TerminalId};
 
@@ -21,6 +22,17 @@ use crate::{
 
 /// ターミナルのタブの種類。中身の番号には、タブの番号を使う。
 const TERMINAL: &str = "terminal";
+
+/// 動いているターミナル。
+#[derive(Debug, Serialize)]
+pub struct Running {
+    pub task: TaskId,
+    pub tab: u32,
+    /// タブの名前に付ける番号
+    pub number: u32,
+    /// 中でコマンドが動いている
+    pub busy: bool,
+}
 
 /// 保存先を開けたときに使えるもの。
 struct Saved {
@@ -146,6 +158,22 @@ impl Core {
 
     pub fn resize_split(&self, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
         self.arrange(task, |l| l.resize(split, ratio))
+    }
+
+    /// 動いているターミナルの全部。一覧の順に並べる。
+    pub fn running(&self) -> Result<Vec<Running>, Message> {
+        let running = self.terminals.running().map_err(host_error)?;
+        let mut all = vec![];
+        for task in self.board()?.tasks.into_iter().filter(|t| running.iter().any(|r| r.task == t.id)) {
+            for tab in self.layout(task.id)?.tabs() {
+                let terminal = TerminalId { task: task.id, number: tab.id };
+                if running.contains(&terminal) {
+                    let busy = self.terminals.busy(terminal).map_err(host_error)?;
+                    all.push(Running { task: task.id, tab: tab.id, number: tab.number, busy });
+                }
+            }
+        }
+        Ok(all)
     }
 
     /// タブの中で、何かが動いている途中か。

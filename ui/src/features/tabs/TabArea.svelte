@@ -8,8 +8,8 @@
   import NoTabs from './NoTabs.svelte';
   import PaneView from './PaneView.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。 */
-  let { task, kinds }: { task: number; kinds: Record<string, TabKind> } = $props();
+  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。 */
+  let { task, kinds, changes }: { task: number; kinds: Record<string, TabKind>; changes: number } = $props();
   const tabs = untrack(() => getOpenTabs()(task));
   const arranged = $derived(arrange(tabs.layout?.root ?? null));
   const title = (tab: Tab) => kinds[tab.kind].title(tab.number);
@@ -26,8 +26,11 @@
   let area = $state<HTMLDivElement>();
 
   const host = getHost();
-  onMount(() => {
+  $effect(() => {
+    void changes;
     void tabs.load();
+  });
+  onMount(() => {
     return host.onMenu((command) => {
       // ダイアログを出している間は、後ろのタブを動かさない
       if (document.querySelector('dialog[open]')) return;
