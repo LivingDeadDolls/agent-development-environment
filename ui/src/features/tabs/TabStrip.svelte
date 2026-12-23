@@ -6,12 +6,12 @@
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
-  import { panesOf, sideAt, type Group, type Pane } from '../../domain/layout.ts';
+  import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
   /**
    * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
-   * ドラッグで動くのはグループごと。並べ替えるか、見えているペインの端へ落として、そのグループに加える。
+   * ドラッグで動くのはグループごと。並べ替えるか、ほかのタブに重ねるか見えているペインの端へ落として、そのグループに加える。
    */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
@@ -35,11 +35,20 @@
     { over, drop: (group) => tabs.dropAt && void tabs.merge(group, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
   );
 
-  /** タブ列の上なら、並べ替え。ペインの上なら、端のときだけ、そこへ落とせる。 */
+  /** タブ列の上なら、並べ替え。ほかのタブの真ん中に重ねたら、その右に並べる。ペインの上なら、端のときだけ、そこへ落とせる。 */
   function over({ clientX, clientY }: PointerEvent, group: number): boolean {
     const under = document.elementFromPoint(clientX, clientY);
     const target = under?.closest<HTMLElement>('[data-pane]');
     tabs.dropAt = null;
+    const tab = under?.closest<HTMLElement>('[data-tab]');
+    const joined = groups.find(({ id }) => id === Number(tab?.dataset.group));
+    if (tab && joined && joined.id !== group) {
+      const { left, width } = tab.getBoundingClientRect();
+      if (sideAt((clientX - left) / width, 0.5) === null) {
+        tabs.dropAt = { pane: Number(tab.dataset.tab), side: 'right' };
+        return true;
+      }
+    }
     // 見えているペインは、前に出ているグループのもの。自分自身には落とせない
     if (target && group !== tabs.layout?.active) {
       const { left, top, width, height } = target.getBoundingClientRect();
@@ -49,19 +58,17 @@
     return !row.contains(under);
   }
 
+  const sides = (act: (side: Side) => void): MenuItem[] => [
+    { label: t('side-right'), icon: 'panel-right', onclick: () => act('right') },
+    { label: t('side-left'), icon: 'panel-left', onclick: () => act('left') },
+    { label: t('side-down'), icon: 'panel-down', onclick: () => act('down') },
+    { label: t('side-up'), icon: 'panel-up', onclick: () => act('up') },
+  ];
   const menu = (group: Group, pane: Pane): MenuItem[] => [
-    {
-      label: t('tab-split'),
-      icon: 'split-right',
-      submenu: [
-        { label: t('side-right'), icon: 'panel-right', onclick: () => tabs.split(pane.id, 'right') },
-        { label: t('side-left'), icon: 'panel-left', onclick: () => tabs.split(pane.id, 'left') },
-        { label: t('side-down'), icon: 'panel-down', onclick: () => tabs.split(pane.id, 'down') },
-        { label: t('side-up'), icon: 'panel-up', onclick: () => tabs.split(pane.id, 'up') },
-      ],
-    },
+    { label: t('tab-split'), icon: 'split-right', submenu: sides((side) => tabs.split(pane.id, side)) },
     ...(divided(group)
       ? ([
+          { label: t('pane-place'), icon: 'move', submenu: sides((side) => tabs.place(pane.id, side)) },
           { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
           { label: t('pane-close'), icon: 'close', onclick: () => tabs.closePane(pane) },
           { label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) },
@@ -86,7 +93,7 @@
         {#each tabsOf(group) as { pane, title, icon, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
-            <div class={['tab', { active }]} role="presentation" {@attach active && reveal}>
+            <div class={['tab', { active, target: tabs.dropAt?.pane === pane.id }]} role="presentation" data-tab={pane.id} data-group={group.id} {@attach active && reveal}>
               <button type="button" role="tab" aria-selected={active} onclick={() => tabs.focus(pane.id)}>
                 <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
               </button>
@@ -176,6 +183,12 @@
   .framed .active,
   .framed .active:hover {
     background: color-mix(in srgb, var(--fg) 12%, var(--raised));
+  }
+
+  /* ここで放すと、このタブと同じグループになる */
+  .target {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
   }
 
   .dragged {

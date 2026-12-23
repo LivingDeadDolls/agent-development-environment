@@ -137,6 +137,11 @@ impl Core {
         self.arrange(task, |l| l.merge(group, pane, side))
     }
 
+    /// ペインを、グループの中の `side` の端へ動かす。
+    pub fn place_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.place(pane, side))
+    }
+
     pub fn detach_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         self.arrange(task, |l| l.detach(pane))
     }

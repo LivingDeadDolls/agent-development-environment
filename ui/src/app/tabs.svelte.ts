@@ -33,6 +33,7 @@ export class Tabs {
   add = () => this.#change((port, task) => port.addGroup(task));
   split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
   merge = (group: number, pane: number, side: Side) => this.#change((port, task) => port.mergeGroup(task, group, pane, side));
+  place = (pane: number, side: Side) => this.#change((port, task) => port.placePane(task, pane, side));
   detach = (pane: number) => this.#change((port, task) => port.detachPane(task, pane));
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));

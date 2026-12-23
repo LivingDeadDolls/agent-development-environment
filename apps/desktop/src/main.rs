@@ -69,6 +69,7 @@ fn main() {
             commands::add_group,
             commands::split_pane,
             commands::merge_group,
+            commands::place_pane,
             commands::detach_pane,
             commands::close_group,
             commands::close_pane,

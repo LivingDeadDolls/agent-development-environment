@@ -111,6 +111,19 @@ impl Layout {
         }
     }
 
+    /// ペインを、グループの中の `side` の端へ動かす。同じ向きに並んでいるものとは、同じ大きさにする。
+    pub fn place(&mut self, pane: u32, side: Side) {
+        let Some(at) = self.groups.iter().position(|g| g.panes().len() > 1 && g.has(pane)) else { return };
+        let id = self.number();
+        let Group { id: group, root, .. } = self.groups.remove(at);
+        let mut taken = None;
+        if let (Some(rest), Some(moved)) = (root.without(pane, &mut taken), taken) {
+            let root = rest.beside(side, id, Node::Pane(moved));
+            self.groups.insert(at, Group { id: group, root, focused: pane });
+            self.active = Some(group);
+        }
+    }
+
     /// ペインを閉じる。分割の相手が、その場所を占める。最後のペインならグループも消え、右隣、無ければ左隣を前に出す。
     pub fn close(&mut self, pane: u32) {
         self.take(pane);
@@ -212,12 +225,17 @@ impl Node {
     /// `pane` を 2 つに分け、`side` の側に `new` を置く。`id` は、分割の番号。
     fn put_beside(&mut self, pane: u32, side: Side, id: u32, new: Self) {
         let Some(old) = self.find(pane) else { return };
-        let direction = if matches!(side, Side::Left | Side::Right) { Direction::Right } else { Direction::Down };
         // 置き換えるまでの間だけの、仮のもの
         let hole = Self::Pane(Pane { id: 0, kind: String::new(), number: 0 });
-        let beside = std::mem::replace(old, hole);
-        let children = if matches!(side, Side::Left | Side::Up) { [new, beside] } else { [beside, new] };
-        *old = Self::Split(Split { id, direction, ratio: 0.5, children: Box::new(children) });
+        *old = std::mem::replace(old, hole).beside(side, id, new);
+    }
+
+    /// `side` の側に `new` を並べた分割。`id` は、分割の番号。
+    fn beside(self, side: Side, id: u32, new: Self) -> Self {
+        let direction = if matches!(side, Side::Left | Side::Right) { Direction::Right } else { Direction::Down };
+        let children = if matches!(side, Side::Left | Side::Up) { [new, self] } else { [self, new] };
+        let [first, second] = children.each_ref().map(|child| child.along(direction));
+        Self::Split(Split { id, direction, ratio: first / (first + second), children: Box::new(children) })
     }
 
     fn find(&mut self, pane: u32) -> Option<&mut Self> {
@@ -403,6 +421,23 @@ pub(crate) mod tests {
         l.detach(5);
         assert_eq!(show(&l), "[1] [5]* [3]");
         assert_eq!(l.panes().iter().map(|p| p.number).collect::<Vec<_>>(), [1, 3, 2]);
+    }
+
+    #[test]
+    fn a_pane_moves_to_an_edge_of_its_group() {
+        let mut l = layout(2);
+        l.place(1, Side::Left);
+        assert_eq!(show(&l), "[1] [3]*", "分割していない");
+        l.split(1, Side::Right, "t");
+        l.split(5, Side::Right, "t");
+        l.focus(3);
+        assert_eq!(show(&l), "[(1 | (5 | 7!))] [3]*");
+        l.place(1, Side::Right);
+        assert_eq!(show(&l), "[((5 | 7) | 1!)]* [3]");
+        assert_eq!(ratios(&l.groups[0].root), [2.0 / 3.0, 0.5], "3 つとも同じ幅");
+        l.place(7, Side::Up);
+        assert_eq!(show(&l), "[(7! / (5 | 1))]* [3]");
+        assert_eq!(ratios(&l.groups[0].root)[0], 0.5);
     }
 
     #[test]

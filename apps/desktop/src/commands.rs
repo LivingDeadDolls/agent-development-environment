@@ -96,6 +96,11 @@ pub fn merge_group(core: State<Core>, task: TaskId, group: u32, pane: u32, side:
 }
 
 #[command(async)]
+pub fn place_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
+    core.place_pane(task, pane, side)
+}
+
+#[command(async)]
 pub fn detach_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
     core.detach_pane(task, pane)
 }

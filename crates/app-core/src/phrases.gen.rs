@@ -185,6 +185,10 @@ pub fn side_up() -> Message {
     Message { key: "side-up".into(), args: [].into() }
 }
 
+pub fn pane_place() -> Message {
+    Message { key: "pane-place".into(), args: [].into() }
+}
+
 pub fn pane_detach() -> Message {
     Message { key: "pane-detach".into(), args: [].into() }
 }

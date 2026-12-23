@@ -59,6 +59,7 @@ side-right = 右
 side-left = 左
 side-down = 下
 side-up = 上
+pane-place = 表示位置を変更
 pane-detach = グループから外す
 pane-close = タブを閉じる
 pane-zoom = このタブだけを広げる

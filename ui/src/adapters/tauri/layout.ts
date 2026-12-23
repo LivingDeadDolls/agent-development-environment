@@ -6,6 +6,7 @@ export const tauriLayout: LayoutPort = {
   addGroup: (task) => invoke('add_group', { task }),
   splitPane: (task, pane, side) => invoke('split_pane', { task, pane, side }),
   mergeGroup: (task, group, pane, side) => invoke('merge_group', { task, group, pane, side }),
+  placePane: (task, pane, side) => invoke('place_pane', { task, pane, side }),
   detachPane: (task, pane) => invoke('detach_pane', { task, pane }),
   closeGroup: (task, group) => invoke('close_group', { task, group }),
   closePane: (task, pane) => invoke('close_pane', { task, pane }),

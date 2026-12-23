@@ -46,6 +46,7 @@ export type MessageCall =
   | [key: 'side-left']
   | [key: 'side-down']
   | [key: 'side-up']
+  | [key: 'pane-place']
   | [key: 'pane-detach']
   | [key: 'pane-close']
   | [key: 'pane-zoom']
