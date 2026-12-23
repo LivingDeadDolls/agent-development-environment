@@ -104,6 +104,12 @@ button:disabled {
   opacity: 0.4;
 }
 
+/* 並べ替えのドラッグ中（components/reorder.svelte.ts） */
+.dragging,
+.dragging * {
+  cursor: grabbing !important;
+}
+
 /* 窓の一番上の行。信号機ボタンと同じ高さで、つかむと窓が動く（data-tauri-drag-region を付ける） */
 .title-row {
   display: flex;

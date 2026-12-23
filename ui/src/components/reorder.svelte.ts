@@ -15,12 +15,18 @@ export class Reorder {
   #pressed: { id: number; at: number } | null = null;
   #dropped = false;
 
-  /** elements は、ids と同じ順の要素 */
+  /** 部品を作るときに呼ぶ。elements は、ids と同じ順の要素 */
   constructor(axis: 'x' | 'y', ids: () => number[], elements: () => Iterable<Element>, drop: (id: number, index: number) => void) {
     this.#axis = axis;
     this.#ids = ids;
     this.#elements = elements;
     this.#drop = drop;
+    // どこの上でもカーソルを変えるため、画面全体に印を付ける（app.css）。途中で画面から消えても、印は外れる
+    $effect(() => {
+      if (!this.dragging) return;
+      document.documentElement.classList.add('dragging');
+      return () => document.documentElement.classList.remove('dragging');
+    });
   }
 
   #at = (event: PointerEvent) => (this.#axis === 'x' ? event.clientX : event.clientY);
