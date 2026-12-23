@@ -41,6 +41,10 @@ pub fn task_new(arg_project: Arg) -> Message {
     Message { key: "task-new".into(), args: [("project".into(), arg_project)].into() }
 }
 
+pub fn task_new_nowhere() -> Message {
+    Message { key: "task-new-nowhere".into(), args: [].into() }
+}
+
 pub fn task_title() -> Message {
     Message { key: "task-title".into(), args: [].into() }
 }

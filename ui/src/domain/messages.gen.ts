@@ -10,6 +10,7 @@ export type MessageCall =
   | [key: 'project-add']
   | [key: 'project-add-hint']
   | [key: 'task-new', args: { project: string | number }]
+  | [key: 'task-new-nowhere']
   | [key: 'task-title']
   | [key: 'task-title-example']
   | [key: 'task-create']

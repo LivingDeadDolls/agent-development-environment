@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getTranslate } from '../../app/context.ts';
+  import { getTranslate, getWorkspace } from '../../app/context.ts';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
   import type { Project, Task } from '../../domain/workspace.ts';
@@ -19,48 +19,74 @@
   }
   let { project, tasks, open, foldable, onToggle, onDialog }: Props = $props();
   const t = getTranslate();
+  const workspace = getWorkspace();
 </script>
 
-<div class="project">
-  <ProjectImage {project} />
-  <h2 title={project.path}>{project.name}</h2>
-  <span class={['fold', { open }]}>
-    <IconButton
-      icon="chevron-down"
-      label={open ? t('project-fold', { project: project.name }) : t('project-unfold', { project: project.name })}
-      aria-expanded={open}
-      disabled={!foldable}
-      onclick={onToggle}
-    />
-  </span>
-  <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => onDialog({ kind: 'remove-project', project }) }]} />
-  <IconButton icon="compose" label={t('task-new', { project: project.name })} onclick={() => onDialog({ kind: 'new-task', project })} />
-</div>
-<ul hidden={!open}>
-  {#each tasks as task (task.id)}
-    <TaskRow {task} {onDialog} />
-  {/each}
-</ul>
+<section class={{ current: workspace.project === project.id }}>
+  <div class="project">
+    <h2>
+      <button title={project.path} aria-current={workspace.project === project.id && workspace.task === null} onclick={() => (workspace.project = project.id)}>
+        <ProjectImage {project} /><span class="name">{project.name}</span>
+      </button>
+    </h2>
+    <span class={['fold', { open }]}>
+      <IconButton
+        icon="chevron-down"
+        label={open ? t('project-fold', { project: project.name }) : t('project-unfold', { project: project.name })}
+        aria-expanded={open}
+        disabled={!foldable}
+        onclick={onToggle}
+      />
+    </span>
+    <Menu label={t('project-menu', { project: project.name })} items={[{ label: t('project-remove'), onclick: () => onDialog({ kind: 'remove-project', project }) }]} />
+  </div>
+  <ul hidden={!open}>
+    {#each tasks as task (task.id)}
+      <TaskRow {task} {onDialog} />
+    {/each}
+  </ul>
+</section>
 
 <style>
+  /* 中のすき間は、タスクの側（TaskRow）だけが持つ。タスクが無いときに開いても閉じても、高さが変わらないように */
+  section {
+    margin-block-end: var(--space-2);
+    padding: var(--space-1);
+    border-radius: var(--radius-l);
+  }
+
+  .current {
+    background: color-mix(in srgb, var(--raised) 50%, transparent);
+  }
+
   .project {
     display: flex;
     align-items: center;
-    margin: var(--space-3) 0 var(--space-1);
-    padding: 2px var(--space-1);
-  }
-
-  .project:first-child {
-    margin-block-start: var(--space-2);
   }
 
   h2 {
     flex: 1;
-    overflow: hidden;
+    min-width: 0;
     margin: 0;
-    color: var(--muted);
     font-size: var(--text-m);
     font-weight: 600;
+  }
+
+  h2 button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    color: var(--muted);
+    text-align: start;
+  }
+
+  h2 button:hover,
+  h2 button[aria-current='true'] {
+    color: var(--fg);
+  }
+
+  .name {
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -78,9 +104,8 @@
   }
 
   ul {
-    display: flow-root;
     margin: 0;
-    padding: 0 0 0 var(--space-5);
+    padding: 0;
     list-style: none;
   }
 </style>

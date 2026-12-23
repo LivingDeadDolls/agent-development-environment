@@ -10,6 +10,7 @@ sidebar-search-none = 一致するプロジェクト・タスクはありませ�
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = { $project } の新しいタスク
+task-new-nowhere = 新しいタスク（先にプロジェクトを選択してください）
 task-title = タスク
 task-title-example = 例: ログイン後のリダイレクトを直す
 task-create = 作成
@@ -35,8 +36,8 @@ dialog-cancel = キャンセル
 
 tab-new = 新しいターミナル
 tab-terminal = { $number ->
-    [1] ターミナル
-   *[other] ターミナル { $number }
+    [1] Terminal
+   *[other] Terminal { $number }
   }
 tab-close = { $tab } を閉じる
 tab-close-title = 「{ $tab }」を閉じますか？

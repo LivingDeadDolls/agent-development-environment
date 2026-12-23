@@ -17,6 +17,8 @@
   const searching = $derived(query.trim() !== '');
   /** タスクを折りたたんでいるプロジェクト。shortcut: アプリを開き直すと全部開く。覚えてほしくなったら、一覧と一緒に保存する */
   let folded = $state.raw<number[]>([]);
+  /** 新しいタスクを足す先 */
+  const current = $derived(workspace.board.projects.find((p) => p.id === workspace.project));
   // 探している間は、折りたたんでいても見つかったタスクを見せる
   const groups = $derived(filterProjects(workspace.board, query).map((g) => ({ ...g, open: searching || !folded.includes(g.project.id) })));
   const unfold = (project: number) => (folded = folded.filter((id) => id !== project));
@@ -43,6 +45,13 @@
     <div class="tools">
       <SearchField label={t('sidebar-search')} bind:value={query} />
       <IconButton icon="folder-plus" size={16} label={t('project-add')} hint={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+      <IconButton
+        icon="compose"
+        size={16}
+        label={current ? t('task-new', { project: current.name }) : t('task-new-nowhere')}
+        disabled={!current}
+        onclick={() => current && (dialog = { kind: 'new-task', project: current })}
+      />
     </div>
   {/if}
   <div class="projects">

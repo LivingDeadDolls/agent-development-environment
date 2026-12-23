@@ -25,7 +25,7 @@
 <style>
   li {
     position: relative;
-    margin-block-end: var(--space-1);
+    padding-block-start: var(--space-1);
   }
 
   /* 行に乗せたときと、キーボードで来たときだけ見せる（メニューを開いている間も、フォーカスが中にある） */
@@ -40,7 +40,7 @@
 
   li .more {
     position: absolute;
-    inset: 0 var(--space-1) 0 auto;
+    inset: var(--space-1) 0 0 auto;
     display: grid;
     align-items: center;
   }
@@ -49,7 +49,8 @@
     display: block;
     overflow: hidden;
     width: 100%;
-    padding: var(--space-2) 30px var(--space-2) 10px;
+    /* 左は、プロジェクトの名前と同じ位置から（画像 20px とすき間 8px。枠線の 1px を引く） */
+    padding: var(--space-2) 30px var(--space-2) 27px;
     border: 1px solid transparent;
     border-radius: var(--radius-l);
     background: color-mix(in srgb, var(--raised) 35%, transparent);

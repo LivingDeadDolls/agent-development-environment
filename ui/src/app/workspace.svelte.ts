@@ -3,11 +3,13 @@ import type { Board } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { toMessage } from './to-message.ts';
 
-/** 一覧と、開いているタスク。 */
+/** 一覧と、選んでいるもの。 */
 export class Workspace {
   board = $state.raw<Board>({ projects: [], tasks: [] });
   /** 開いているタスク */
   task = $state<number | null>(null);
+  /** タスクを開かずに選んだプロジェクト */
+  #picked = $state<number | null>(null);
   /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加、タブの操作） */
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
@@ -16,6 +18,15 @@ export class Workspace {
 
   constructor(port: WorkspacePort) {
     this.#port = port;
+  }
+
+  /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、タスクは閉じる（ターミナルは動き続ける）。 */
+  get project(): number | null {
+    return this.board.tasks.find((t) => t.id === this.task)?.project ?? this.#picked;
+  }
+  set project(project: number | null) {
+    this.task = null;
+    this.#picked = project;
   }
 
   async load(): Promise<void> {
@@ -70,9 +81,10 @@ export class Workspace {
     this.#keep({ projects: projects.filter((p) => p.id !== project), tasks: tasks.filter((t) => t.project !== project) });
   }
 
-  /** 消した後の一覧にする。開いているタスクが消えたら閉じる。 */
+  /** 消した後の一覧にする。開いているタスクが消えたら閉じ、プロジェクトは選んだままにする。 */
   #keep(board: Board): void {
+    const { project } = this;
     this.board = board;
-    if (!board.tasks.some((t) => t.id === this.task)) this.task = null;
+    if (!board.tasks.some((t) => t.id === this.task)) this.project = board.projects.some((p) => p.id === project) ? project : null;
   }
 }

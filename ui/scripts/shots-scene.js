@@ -48,6 +48,7 @@ const layout = {
   'close-tab': { root: pane(1, tab(2, 1)), focused: 1 },
 }[scene];
 if (layout) workspace.task = 1;
+if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const layouts = { layout: async () => layout, tabBusy: async () => true };
 const host = { onMenu: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, layouts, terminals, host } } });
@@ -61,7 +62,7 @@ if (scene === 'close-tab') {
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {
   await wait(100);
-  document.querySelector('nav .project > button:last-child').click();
+  document.querySelector('nav button[aria-label="web-app の新しいタスク"]').click();
   await wait(100);
   const input = document.querySelector('dialog input');
   input.value = 'x';
