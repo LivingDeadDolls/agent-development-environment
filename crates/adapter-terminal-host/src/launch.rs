@@ -94,14 +94,15 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
     let read = |line: &str| {
         let (pid, rest) = line.trim_start().split_once(' ')?;
         let (parent, command) = rest.trim_start().split_once(' ')?;
-        Some((pid.to_owned(), parent.to_owned(), command.starts_with(&program)))
+        // ログインシェルとして起動したものは、名前が - で始まる。exec で置き換わると、変わる
+        Some((pid.to_owned(), parent.to_owned(), command.starts_with(&program), command.starts_with('-')))
     };
     let all: Vec<_> = processes.lines().filter_map(read).collect();
-    let children = |of: &str| all.iter().filter(|(_, parent, _)| parent == of).collect::<Vec<_>>();
-    let hosts: Vec<_> = all.iter().filter(|(.., host)| *host).collect();
+    let children = |of: &str| all.iter().filter(|(_, parent, ..)| parent == of).collect::<Vec<_>>();
+    let hosts: Vec<_> = all.iter().filter(|(_, _, host, _)| *host).collect();
     let [(host, ..)] = hosts[..] else { return false };
     let shells = children(host);
-    shells.len() == running && shells.iter().all(|(shell, ..)| children(shell).is_empty())
+    shells.len() == running && shells.iter().all(|(shell, .., login)| *login && children(shell).is_empty())
 }
 
 /// 終わるホストが、launchd に残る自分の登録を消す。
@@ -127,6 +128,8 @@ mod tests {
         assert!(idle("  11    10 -zsh\n  12    10 -zsh\n  13     7 vim\n", 2));
         // 前面か、裏に回したもの
         assert!(!idle("  11    10 -zsh\n  12    10 -zsh\n  20    12 claude --flag\n", 2));
+        // シェルと置き換わったもの（exec）
+        assert!(!idle("  11    10 -zsh\n  12    10 claude\n", 2));
         // 起動の途中など、数が合わない
         assert!(!idle("  11    10 -zsh\n", 2));
         assert!(!all_idle("", Path::new("/a b/terminal-host"), 0), "ホストが見つからない");

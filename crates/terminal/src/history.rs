@@ -2,6 +2,7 @@
 
 use std::{
     collections::VecDeque,
+    hash::{BuildHasher, Hasher, RandomState},
     num::NonZeroU16,
     panic::{AssertUnwindSafe, catch_unwind},
 };
@@ -104,10 +105,12 @@ impl History {
     /// 分けるのは、後のほうにある端末への問い合わせには、まだ誰も答えていないため。
     /// 途中で大きさが変わった所には、`resized` の印が入る。
     pub fn replay(&mut self) -> (Vec<u8>, Vec<u8>) {
+        // 中のプログラムが同じ印を出しても、当てられない合言葉。画面は、最初の印と違うものを読み飛ばす
+        let key = RandomState::new().build_hasher().finish();
         let mut sizes = self.sizes.iter().copied().peekable();
         let first = sizes.next();
         // 変わっていなければ、付いた画面と同じ大きさ
-        let mut out = first.filter(|_| self.sizes.len() > 1).map_or_else(Vec::new, |(_, size)| resized(size));
+        let mut out = first.filter(|_| self.sizes.len() > 1).map_or_else(Vec::new, |(_, size)| resized(size, key));
         for (_, sequence) in &self.settings.changed {
             out.extend(sequence);
         }
@@ -126,7 +129,7 @@ impl History {
         for (at, byte) in (start..).zip(bytes) {
             let whole = reader.sequence.is_empty() && !matches!(byte, Some(0x80..=0xbf));
             while whole && let Some((_, size)) = sizes.next_if(|(from, _)| *from <= at) {
-                out.extend(resized(size));
+                out.extend(resized(size, key));
             }
             if at == seen {
                 split = Some(out.len());
@@ -146,8 +149,8 @@ impl History {
 
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
 /// 知らない端末は、何もせずに読み飛ばす。
-fn resized(Size { cols, rows }: Size) -> Vec<u8> {
-    format!("\x1b]7999;{cols};{rows}\x07").into_bytes()
+fn resized(Size { cols, rows }: Size, key: u64) -> Vec<u8> {
+    format!("\x1b]7999;{cols};{rows};{key}\x07").into_bytes()
 }
 
 fn cells(size: Size) -> (NonZeroU16, NonZeroU16) {
@@ -375,7 +378,7 @@ mod tests {
         for part in output.split("\x1b]7999;") {
             let mut rest = part;
             if let Some((size, after)) = part.split_once('\x07')
-                && let Some((cols, rows)) = size.split_once(';')
+                && let [cols, rows, _] = size.split(';').collect::<Vec<_>>()[..]
                 && let (Ok(cols), Ok(rows)) = (cols.parse(), rows.parse())
             {
                 let (rows, cols) = cells(Size { cols, rows });
@@ -407,16 +410,25 @@ mod tests {
 
     #[test]
     fn a_change_of_size_is_marked_once_and_never_inside_a_sequence_or_a_character() {
-        let sized = |cols, rows| resized(Size { cols, rows });
+        let sized = |cols, rows| resized(Size { cols, rows }, 0);
         let mut history = history(&[b"a\x1b[3"]);
+        // 合言葉は毎回違うので、0 に置き換えて比べる
+        let without_key = |out: Vec<u8>, key: &str| String::from_utf8(out).unwrap().replace(key, ";0\x07").into_bytes();
+        let key =
+            |out: &[u8]| format!(";{}\x07", std::str::from_utf8(out).unwrap().split(['\x07', ';']).nth(3).unwrap());
         history.resize(Size { cols: 9, rows: 5 });
         history.resize(Size { cols: 8, rows: 5 });
         // 途中のまま終わっているなら、続きが届くので入れない
-        assert_eq!(history.replay().0, [&*sized(20, 5), b"a\x1b[3"].concat());
+        let first = history.replay().0;
+        let old = key(&first);
+        assert_eq!(without_key(first, &old), [&*sized(20, 5), b"a\x1b[3"].concat());
         history.push(b"1mb\xe8", false);
         history.resize(SIZE);
         history.push(b"\xaa\x9ec", false);
         let (seen, unseen) = history.replay();
+        let new = key(&seen);
+        assert_ne!(new, old, "中のプログラムが当てられない");
+        let (seen, unseen) = (without_key(seen, &new), without_key(unseen, &new));
         assert_eq!(seen, [&*sized(20, 5), b"a\x1b[3"].concat());
         assert_eq!(unseen, [b"1m", &*sized(8, 5), b"b\xe8\xaa\x9e", &sized(20, 5), b"c"].concat());
     }

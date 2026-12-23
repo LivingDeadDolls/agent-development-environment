@@ -17,6 +17,8 @@ export class Tabs {
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
   /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき */
   closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean } | null>(null);
+  /** タブを押して選んでいる途中 */
+  picking = $state(false);
   /** 確かめ終わって、閉じている途中 */
   #closingNow = false;
   readonly #task: number;
@@ -42,6 +44,13 @@ export class Tabs {
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));
   equalize = () => this.#change((port, task) => port.equalizePanes(task));
+
+  /** タブを押して選ぶ。もう使っているペインでも、キーボードを向け直す（サイドバーの検索欄から戻るとき）。 */
+  async pick(pane: number): Promise<void> {
+    this.picking = true;
+    await this.focus(pane);
+    this.picking = false;
+  }
 
   /** 前に出ているグループ。 */
   get front(): Group | undefined {

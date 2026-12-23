@@ -52,7 +52,7 @@
 <div class="area" bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
   {#each drawn as { pane, at } (pane.id)}
-    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={front?.focused === pane.id && !tabs.closing && !covered} />
+    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />

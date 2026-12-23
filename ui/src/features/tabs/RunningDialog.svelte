@@ -4,6 +4,7 @@
   import { terminalTitle } from '../../app/terminal-title.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
+  import { single } from '../../components/clicks.ts';
   import Dialog from '../../components/Dialog.svelte';
   import { labelOf, type Running } from '../../domain/layout.ts';
   import CloseTabDialog from './CloseTabDialog.svelte';
@@ -41,6 +42,7 @@
       onStop(task);
       all = all?.filter((other) => other.task !== task || other.pane !== pane) ?? null;
     });
+  const end = single((terminal: Running) => void (terminal.busy ? (asking = terminal) : stop(terminal)));
   const stopAsked = async () => {
     if (asking) await stop(asking);
   };
@@ -52,11 +54,10 @@
   {#if all?.length}
     <ul>
       {#each all as terminal (`${terminal.task}.${terminal.pane}`)}
-        <!-- ダブルクリックの 2 回目は受けない（1 回目で行が消え、同じ所に来た次のターミナルが止まる） -->
         <li>
           <span class="name"><b>{title(terminal)}</b>{place(terminal)}</span>
           <span class={{ busy: terminal.busy }}>{terminal.busy ? t('running-busy') : t('running-idle')}</span>
-          <Button label={t('running-stop')} size="small" onclick={({ detail }) => detail < 2 && (terminal.busy ? (asking = terminal) : stop(terminal))} />
+          <Button label={t('running-stop')} size="small" onclick={(event) => end(event, terminal)} />
         </li>
       {/each}
     </ul>

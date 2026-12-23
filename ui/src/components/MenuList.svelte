@@ -10,7 +10,7 @@
     /** 今選んでいるもの */
     selected?: boolean;
     /** 行の右端の「×」。押しても、一覧は開いたまま */
-    close?: { label: string; onclick: () => void };
+    close?: { label: string; onclick: (event: MouseEvent) => void };
     /** 上に区切りの線を引く */
     lined?: boolean;
   }
@@ -44,7 +44,7 @@
   let hover = 0;
   /** 最後にマウスが動いた場所。窓全体で覚える（一覧をキーで開いたとき、止まっているマウスの下に行が現れる） */
   let spot = '';
-  /** 開く前にフォーカスのあった所 */
+  /** 開く前にフォーカスのあった所。開いている間にそこが消えて（一覧からタブを閉じたとき）、ほかの所から戻って来たら、そこに替える */
   let before: Element | null = null;
 
   /** openAt で開いた場所。無ければ、ボタンの下に出す */
@@ -145,6 +145,7 @@
   {onbeforetoggle}
   {ontoggle}
   {onkeydown}
+  onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
   {#each items as { label, icon, onclick, selected, submenu, close, lined }, i}
@@ -176,9 +177,9 @@
         tabindex="-1"
         aria-label={close.label}
         data-tooltip={close.label}
-        onclick={() => {
+        onclick={(event) => {
           list.focus();
-          close.onclick();
+          close.onclick(event);
         }}
       >
         <Icon name="close" size={12} />

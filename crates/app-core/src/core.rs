@@ -193,6 +193,8 @@ impl Core {
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
     /// 止められないものがあれば、そこでやめる。止めたものだけが消える。
     fn close(&self, task: TaskId, panes: &[u32]) -> Result<Layout, Message> {
+        // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
+        self.layouts()?;
         let stop = |pane: &u32| self.terminals.close(TerminalId { task, number: *pane }).map_err(host_error);
         let mut failed = None;
         let stopped = panes.iter().take_while(|pane| stop(pane).map_err(|e| failed = Some(e)).is_ok()).count();

@@ -1,14 +1,16 @@
 <script lang="ts">
   import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import { single } from '../../components/clicks.ts';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
-  import { panesOf } from '../../domain/layout.ts';
+  import { panesOf, type Pane } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
   /** タブが入りきらないときに出す、開いているタブの数。押すと、タブの一覧を出す。 */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
   const id = $props.id();
+  const close = single((pane: Pane) => void tabs.closePane(pane));
   const items = $derived.by(() => {
     const { groups, active } = tabs.layout ?? { groups: [], active: null };
     return groups.flatMap((group, g): MenuItem[] =>
@@ -20,8 +22,8 @@
           selected: group.id === active && pane.id === group.focused,
           // 分割したグループの前後
           lined: g > 0 && p === 0 && ('split' in group.root || 'split' in groups[g - 1].root),
-          onclick: () => void tabs.focus(pane.id),
-          close: { label: t('tab-close', { tab: title }), onclick: () => void tabs.closePane(pane) },
+          onclick: () => void tabs.pick(pane.id),
+          close: { label: t('tab-close', { tab: title }), onclick: (event) => close(event, pane) },
         };
       }),
     );
@@ -29,7 +31,8 @@
   const label = $derived(t('tab-list', { count: items.length }));
 </script>
 
-<button type="button" aria-label={label} data-tooltip={label} popovertarget={id} aria-haspopup="menu"><span>{items.length}</span></button>
+<!-- 押しても、ターミナルからキーボードを奪わない（閉じたときに、そこへ戻す） -->
+<button type="button" aria-label={label} data-tooltip={label} popovertarget={id} aria-haspopup="menu" onmousedown={(event) => event.preventDefault()}><span>{items.length}</span></button>
 <MenuList {id} {label} {items} />
 
 <style>

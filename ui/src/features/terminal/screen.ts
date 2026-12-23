@@ -124,6 +124,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
 
   /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
   let replaying = false;
+  /** 描き直しの最初にある、大きさの印の合言葉。違うものは、中のプログラムが出したもの（何百回も大きさを変えさせて、画面を固められる） */
+  let key: string | undefined;
   /** 描き終えていない描き直しの数。最初の 1 つは、付いたときに必ず届く */
   let redraws = 1;
   let first = true;
@@ -203,7 +205,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   };
   term.parser.registerOscHandler(RESIZED, (data) => {
     const [cols, rows] = data.split(';').map(Number);
-    if (redrawing() && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
+    if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
     return true;
   });
   // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
@@ -232,7 +234,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       if (!first) redraws++;
       first = false;
       // 端末の初期化（ESC c）。まだ描いていない出力の後に効くよう、出力として流す
-      term.write('\x1bc', () => (replaying = true));
+      term.write('\x1bc', () => {
+        replaying = true;
+        key = /^\x1b\]7999;\d+;\d+;(\d+)\x07/.exec(new TextDecoder().decode(seen.subarray(0, 64)))?.[1];
+      });
       term.write(seen, () => (replaying = false));
       term.write(unseen, () => {
         redraws--;

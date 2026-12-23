@@ -64,7 +64,7 @@ export class Reorder {
   }
 
   press(event: PointerEvent, id: number) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || event.ctrlKey) return;
     this.#pressed = { id, x: event.clientX, y: event.clientY, on: event.currentTarget as HTMLElement };
     // 窓で受ける。つかんだ要素で受けると、素早く動かしたときに、最初の動きがもう要素の外で、始まらない
     addEventListener('pointermove', this.move);

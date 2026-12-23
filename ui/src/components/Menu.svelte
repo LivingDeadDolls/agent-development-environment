@@ -7,5 +7,6 @@
   const id = $props.id();
 </script>
 
-<IconButton icon="more" {label} popovertarget={id} aria-haspopup="menu" />
+<!-- 押しても、使っていた所からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す。閉じたときに戻す先が無くなる） -->
+<IconButton icon="more" {label} popovertarget={id} aria-haspopup="menu" onmousedown={(event) => event.preventDefault()} />
 <MenuList {id} {label} {items} />

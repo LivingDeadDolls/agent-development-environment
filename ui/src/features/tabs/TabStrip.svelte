@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import { single } from '../../components/clicks.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -32,7 +33,12 @@
   let strip: HTMLDivElement;
   /** タブが入りきらない */
   let crowded = $state(false);
-  const measure = () => (crowded = strip.scrollWidth > strip.clientWidth + 1);
+  const measure = () => {
+    const now = strip.scrollWidth > strip.clientWidth + 1;
+    // 一覧ごと消える前に閉じて、フォーカスを戻す
+    if (!now) row.querySelector<HTMLElement>(':scope > :popover-open')?.hidePopover();
+    crowded = now;
+  };
   $effect(() => {
     // 名前が変わると、並びの大きさは同じでも、中身の幅が変わる
     void groups.map(tabsOf);
@@ -94,8 +100,12 @@
     return !inRow;
   }
 
+  /** 最後にマウスが動いた場所 */
+  let spot = '';
   /** 乗せたタブのペインに印を出す（TabArea）。押している間と、押した後は出さない */
-  function point({ target, buttons }: PointerEvent) {
+  function point({ target, buttons, clientX, clientY }: PointerEvent) {
+    // 幅が変わったり列が送られたりすると、WebKit は、止まっているマウスの下に来たタブも知らせる
+    if (spot === `${clientX},${clientY}`) return;
     const tab = (target as Element).closest<HTMLElement>('[data-tab]');
     tabs.pointed = tab && !buttons ? Number(tab.dataset.tab) : null;
   }
@@ -131,8 +141,31 @@
     ...(divided(group) ? [{ label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) } satisfies MenuItem] : []),
   ];
 
-  const reveal = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  /** 名前が後から届くと、幅が変わって、見える所から外れる */
+  const titles = $derived(groups.flatMap(tabsOf).map(({ title }) => title).join('\n'));
+  /** 前に出ているタブを、手で送って見えなくした。その間は、名前や並びが変わっても、列を戻さない */
+  let away = false;
+  const reveal = (el: HTMLElement) => {
+    const show = () => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    away = false;
+    show();
+    $effect(() => {
+      // 数のボタンが出入りすると、列の幅が変わる
+      void [titles, crowded];
+      // 窓を広げて全部入ったときなど、送らなくても、また見えていることがある
+      away &&= hidden();
+      if (!away) show();
+    });
+  };
+  const hidden = () => {
+    const [tab, box] = [strip.querySelector('.active'), strip].map((el) => el?.getBoundingClientRect());
+    return !!tab && !!box && (tab.left < box.left - 1 || tab.right > box.right + 1);
+  };
+
+  const close = single((pane: Pane) => void tabs.closePane(pane));
 </script>
+
+<svelte:window onpointermove={({ clientX, clientY }) => (spot = `${clientX},${clientY}`)} />
 
 <!-- 空いている所をつかむと、窓が動く -->
 <div class="title-row" data-tauri-drag-region bind:this={row}>
@@ -143,6 +176,7 @@
     role="tablist"
     tabindex="-1"
     onmousedown={(event) => event.preventDefault()}
+    onscroll={() => (away = hidden())}
     onpointerover={point}
     onpointerdown={() => (tabs.pointed = null)}
     onpointerleave={() => (tabs.pointed = null)}
@@ -152,17 +186,17 @@
         class={['group', { framed: divided(group), front: group.id === tabs.layout?.active }, !inside && reorder.classes(group.id)]}
         role="presentation"
         data-group={group.id}
-        onpointerdown={(event) => reorder.press(event, group.id)}
+        onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
         {#each tabsOf(group) as { pane, title, icon, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
             <div class={['tab', { active, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
-              <button type="button" role="tab" aria-selected={active} onclick={() => tabs.focus(pane.id)}>
+              <button type="button" role="tab" aria-selected={active} onclick={() => tabs.pick(pane.id)}>
                 <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
               </button>
-              <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={() => tabs.closePane(pane)}>
+              <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={(event) => close(event, pane)}>
                 <Icon name="close" size={12} />
               </button>
             </div>
