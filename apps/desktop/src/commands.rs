@@ -16,7 +16,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_dialog::DialogExt;
-use terminal::{ListenerId, Output, Size, TerminalId};
+use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::clipboard;
 
@@ -225,10 +225,10 @@ pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bo
     core.panes_busy(task, &panes)
 }
 
-/// それぞれのペインの中で動いているコマンドの名前（タブの名前に出す）。
+/// それぞれのペインの中で動いているコマンドと、その状態（タブに出す）。`seen` は、利用者が見ているペイン。
 #[command(async)]
-pub fn pane_commands(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Vec<Option<String>> {
-    core.pane_commands(task, &panes)
+pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u32>) -> Vec<Front> {
+    core.pane_fronts(task, &panes, &seen)
 }
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。

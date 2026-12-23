@@ -101,6 +101,8 @@ mod tests {
                 "tab" | "to" => "1.1",
                 "side" => "left",
                 "folder" => "/",
+                "plugin" => "claude",
+                "key" => "permission_mode",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);

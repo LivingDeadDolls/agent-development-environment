@@ -78,10 +78,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
-  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }) };
+  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), status: () => 'done' };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs }),
-    /⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧/s,
+    /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧/s,
   );
   const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, focused: true };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-title⟧.*⟦pane-zoom⟧/s);

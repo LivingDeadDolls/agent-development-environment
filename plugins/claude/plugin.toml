@@ -15,12 +15,14 @@ title = "Claude Code（会話を再開）"
 run = "./resume.sh"
 menu = "tab-new"
 
-# 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない
+# 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない。
+# モデルと effort は、入っている claude に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
 key = "model"
 title = "モデル"
 default = ""
 choices = ["", "fable", "opus", "sonnet", "haiku", "opusplan"]
+choices_run = "./choices.sh"
 project = true
 
 [[settings]]
@@ -35,6 +37,7 @@ key = "effort"
 title = "effort レベル"
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
+choices_run = "./choices.sh"
 project = true
 
 [[settings]]

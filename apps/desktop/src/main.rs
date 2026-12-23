@@ -110,7 +110,7 @@ fn main() {
             commands::resize_split,
             commands::running,
             commands::panes_busy,
-            commands::pane_commands,
+            commands::pane_fronts,
             commands::find_files,
             commands::open_link,
             commands::open_terminal,

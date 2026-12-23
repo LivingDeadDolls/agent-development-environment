@@ -16,7 +16,7 @@ use std::{
 };
 
 use kernel::TaskId;
-use terminal::{Listener, ListenerId, Output, PtyError, Size, Start, TerminalId};
+use terminal::{Front, Listener, ListenerId, Output, PtyError, Size, Start, TerminalId};
 
 use crate::{
     Launcher, launch, lock,
@@ -61,9 +61,6 @@ struct Link {
 
 /// 動いているかを聞いて、返事を待っている相手。切れたら空になる。
 type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<Front>>>>;
-
-/// シェルの中で、前面のコマンドが動いているか。動いていれば、その名前も（分からなければ None）。
-type Front = (bool, Option<String>);
 
 /// ホストを見分けるもの。ソケットのファイルの番号と、作られた時刻（ホストは、始まるたびに作り直す）。
 type Identity = (u64, i64, i64);
@@ -259,7 +256,7 @@ impl Client {
         let Some(link) = self.connect(false)? else { return Ok(()) };
         link.send(&Request::Close { terminal }, &[]);
         // 同じ接続で頼んだことは、順に行われる。後から聞いたことに返事が来たら、もう止めている
-        Self::ask_front(&link, terminal).map(drop)
+        Self::ask_front(&link, terminal, false).map(drop)
     }
 
     /// タスクのシェルを全部止める。
@@ -278,22 +275,22 @@ impl Client {
 
     /// シェルの中で、何が動いているか。ホストがいなければ、何も動いていない。
     pub fn front<E>(&self, terminal: TerminalId) -> Result<Front, HostError<E>> {
-        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal))
+        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false))
     }
 
-    /// それぞれのシェルの中で動いているコマンドの名前。何度も聞かれるので、つながっていなければ、つなぎに行かない。
-    pub fn commands(&self, terminals: &[TerminalId]) -> Vec<Option<String>> {
+    /// それぞれのシェルの中で、何が動いているか。`seen` は、利用者が見ているもの。何度も聞かれるので、つながっていなければ、つなぎに行かない。
+    pub fn fronts(&self, terminals: &[TerminalId], seen: &[TerminalId]) -> Vec<Front> {
         let ask = |link: Arc<Link>| {
-            let ask = |&terminal| Self::ask_front::<()>(&link, terminal).map(|(_, command)| command);
+            let ask = |id: &TerminalId| Self::ask_front::<()>(&link, *id, seen.contains(id));
             terminals.iter().map(ask).collect::<Result<_, _>>().ok()
         };
-        self.current().and_then(ask).unwrap_or_else(|| vec![None; terminals.len()])
+        self.current().and_then(ask).unwrap_or_else(|| vec![Front::default(); terminals.len()])
     }
 
-    fn ask_front<E>(link: &Link, terminal: TerminalId) -> Result<Front, HostError<E>> {
+    fn ask_front<E>(link: &Link, terminal: TerminalId, seen: bool) -> Result<Front, HostError<E>> {
         let (waiting, answer) = channel();
         lock(&link.asked).entry(terminal).or_default().push(waiting);
-        link.send(&Request::Busy { terminal }, &[]);
+        link.send(&Request::Busy { terminal, seen }, &[]);
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {
             return Ok(Front::default());
@@ -479,10 +476,10 @@ impl Link {
             let mut reader = io::BufReader::new(&stream);
             while let Ok((reply, body)) = wire::read(&mut reader) {
                 match reply {
-                    Reply::Busy { terminal, busy, command } => {
+                    Reply::Busy { terminal, front } => {
                         let waiting = lock(&answered).remove(&terminal).unwrap_or_default();
                         for asker in waiting {
-                            let _ = asker.send((busy, command.clone()));
+                            let _ = asker.send(front.clone());
                         }
                     }
                     reply => receive(&receiving, reply, &body),

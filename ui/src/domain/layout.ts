@@ -54,6 +54,16 @@ export interface Running {
 /** ペインの名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
 export type Label = Pick<Running, 'number' | 'command'>;
 
+/** プログラムが知らせた状態。blocked は、利用者の答えを待っている */
+export type Status = 'working' | 'blocked' | 'done' | 'error';
+
+/** ペインの中で、前面にあるもの */
+export interface Front {
+  /** 動いていないか、分からなければ null */
+  command: string | null;
+  status: Status | null;
+}
+
 /** panes は、同じタスクのペインの全部。 */
 export function labelOf({ number, command }: Label, panes: Label[]): Label {
   const before = panes.filter((other) => other.command === command && other.number < number);

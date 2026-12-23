@@ -16,7 +16,7 @@ use layout::{Layout, Layouts, Side};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
-use terminal::{Listener, ListenerId, Output, Size, Start, TerminalId};
+use terminal::{Front, Listener, ListenerId, Output, Size, Start, TerminalId};
 
 use crate::{
     Change, TERMINAL_HOST,
@@ -267,7 +267,7 @@ impl Core {
             for pane in self.layout(task.id)?.panes() {
                 let terminal = TerminalId { task: task.id, number: pane.id };
                 if running.contains(&terminal) {
-                    let (busy, command) = self.terminals.front(terminal).map_err(host_error)?;
+                    let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
                     all.push(Running { task: task.id, pane: pane.id, number: pane.number, busy, command });
                 }
             }
@@ -278,16 +278,17 @@ impl Core {
     /// ペインのどれかの中で、何かが動いている途中か。
     pub fn panes_busy(&self, task: TaskId, panes: &[u32]) -> Result<bool, Message> {
         for &number in panes {
-            if self.terminals.front(TerminalId { task, number }).map_err(host_error)?.0 {
+            if self.terminals.front(TerminalId { task, number }).map_err(host_error)?.busy {
                 return Ok(true);
             }
         }
         Ok(false)
     }
 
-    /// それぞれのペインの中で動いているコマンドの名前。動いていないか、分からなければ None。
-    pub fn pane_commands(&self, task: TaskId, panes: &[u32]) -> Vec<Option<String>> {
-        self.terminals.commands(&panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>())
+    /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
+    pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
+        let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
+        self.terminals.fronts(&ids(panes), &ids(seen))
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

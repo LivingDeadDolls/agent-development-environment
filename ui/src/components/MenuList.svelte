@@ -1,10 +1,11 @@
 <script lang="ts" module>
+  import type { Status } from '../domain/layout.ts';
   import type { IconName } from './icons.ts';
 
   export interface MenuItem {
     label: string;
-    /** 表のアイコンか、画像の URL */
-    icon?: IconName | { image: string };
+    /** 表のアイコンか、画像の URL か、プログラムの状態 */
+    icon?: IconName | { image: string } | { status: Status; label: string };
     onclick?: () => void;
     /** 横に開く一覧 */
     submenu?: MenuItem[];
@@ -21,6 +22,7 @@
   import { findTyped } from '../domain/find-typed.ts';
   import Icon from './Icon.svelte';
   import MenuList from './MenuList.svelte';
+  import StatusMark from './StatusMark.svelte';
 
   /**
    * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置くか、openAt で開く。外を押すか Escape で閉じる。
@@ -165,8 +167,8 @@
         onclick?.();
       }}
     >
-      {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" />{/if}
-      <span>{label}</span>
+      {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" />{/if}
+      <span class="label">{label}</span>
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}
     </button>
@@ -238,7 +240,7 @@
     text-align: start;
   }
 
-  span {
+  .label {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;

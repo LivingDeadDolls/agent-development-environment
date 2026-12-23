@@ -1,8 +1,9 @@
 //! 1 つのシェルと、それに付いている画面。
 
 use crate::{
-    PtyProcess, Size,
+    Front, PtyProcess, Size,
     history::{History, TAIL},
+    status::{ANSWER, Reader},
 };
 
 /// 描き終えていない出力がこれを超えた画面には、送るのをやめる。
@@ -72,12 +73,21 @@ pub struct Session {
     process: Option<Box<dyn PtyProcess>>,
     exited: bool,
     history: History,
+    status: Reader,
     screens: Vec<Screen>,
 }
 
 impl Session {
     pub fn process(&self) -> Option<&dyn PtyProcess> {
         self.process.as_deref()
+    }
+
+    pub fn front(&mut self, seen: bool) -> Front {
+        let Some(process) = &self.process else { return Front::default() };
+        let busy = process.busy();
+        // 何も言わずに終わったプログラムの「作業中」を残さない
+        self.status.status.take_if(|status| if status.is_result() { seen } else { !busy });
+        Front { busy, command: process.command(), status: self.status.status }
     }
 
     /// 起動したシェルを持つ。もう終わっていれば、すぐ手放す。
@@ -133,6 +143,12 @@ impl Session {
     }
 
     pub fn output(&mut self, data: &[u8]) {
+        // 画面が無くても答える。画面より先に答えるのは、ほかの問い合わせの答えが先に届くと、対応していないとみなされるため
+        if self.status.read(data)
+            && let Some(process) = &self.process
+        {
+            process.write(ANSWER);
+        }
         let mut seen = false;
         for screen in &mut self.screens {
             seen |= screen.send(data);

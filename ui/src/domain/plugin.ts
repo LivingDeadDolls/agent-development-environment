@@ -26,12 +26,20 @@ export interface PluginCommand {
 
 export type SettingValue = string | number | boolean;
 
+/** 選択肢 1 つ */
+export interface PluginChoice {
+  value: string;
+  title: string;
+}
+
 export interface PluginSetting {
   key: string;
   title: string;
   detail: string;
   /** 空でなければ、この中から選ぶ */
   choices: string[];
+  /** 選択肢を、プラグインに聞ける（PluginPort.choices） */
+  asks: boolean;
   /** プロジェクトごとに変えられる */
   project: boolean;
   /** 全体の設定の値 */

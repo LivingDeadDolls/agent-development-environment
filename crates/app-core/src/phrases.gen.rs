@@ -597,6 +597,22 @@ pub fn tab_list(arg_count: Arg) -> Message {
     Message { key: "tab-list".into(), args: [("count".into(), arg_count)].into() }
 }
 
+pub fn tab_working() -> Message {
+    Message { key: "tab-working".into(), args: [].into() }
+}
+
+pub fn tab_blocked() -> Message {
+    Message { key: "tab-blocked".into(), args: [].into() }
+}
+
+pub fn tab_done() -> Message {
+    Message { key: "tab-done".into(), args: [].into() }
+}
+
+pub fn tab_error() -> Message {
+    Message { key: "tab-error".into(), args: [].into() }
+}
+
 pub fn tab_menu(arg_tab: Arg) -> Message {
     Message { key: "tab-menu".into(), args: [("tab".into(), arg_tab)].into() }
 }

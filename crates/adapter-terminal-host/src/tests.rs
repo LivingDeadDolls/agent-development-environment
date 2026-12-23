@@ -10,7 +10,7 @@ use std::{
 };
 
 use kernel::TaskId;
-use terminal::{Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size, Start, TerminalId};
+use terminal::{Front, Listener, OnExit, OnOutput, Output, Pty, PtyError, PtyProcess, Size, Start, TerminalId};
 
 use crate::{
     Client, HostError, Launcher, serve,
@@ -217,20 +217,22 @@ fn a_task_can_be_closed_before_anything_is_opened() {
 fn a_removed_task_takes_all_its_terminals_and_busy_ones_can_be_asked_about() {
     let place = Place::new();
     let app = place.client();
-    assert_eq!((app.front::<()>(FIRST), app.running::<()>()), (Ok((false, None)), Ok(vec![])), "ホストがいない");
+    let idle = Front::default();
+    let echo = Front { busy: true, command: Some("echo".into()), status: None };
+    assert_eq!((app.front::<()>(FIRST), app.running::<()>()), (Ok(idle.clone()), Ok(vec![])), "ホストがいない");
     let another = TerminalId { number: 2, ..FIRST };
     let unknown = TerminalId { number: 9, ..FIRST };
-    assert_eq!(app.commands(&[FIRST, another]), [None, None]);
+    assert_eq!(app.fronts(&[FIRST, another], &[]), [idle.clone(), idle.clone()]);
     for id in [FIRST, another, SECOND] {
         app.open(id, home, SIZE, false, new_screen().0).unwrap();
     }
     assert_eq!(app.running::<()>(), Ok(vec![FIRST, another, SECOND]));
-    assert_eq!(app.front::<()>(another), Ok((true, Some("echo".into()))));
-    assert_eq!(app.front::<()>(unknown), Ok((false, None)));
-    assert_eq!(app.commands(&[unknown, another]), [None, Some("echo".into())]);
+    assert_eq!(app.front::<()>(another), Ok(echo.clone()));
+    assert_eq!(app.front::<()>(unknown), Ok(idle.clone()));
+    assert_eq!(app.fronts(&[unknown, another], &[]), [idle.clone(), echo]);
     app.close_tasks(&[TaskId(1)]);
     until(|| app.running::<()>() == Ok(vec![SECOND]));
-    assert_eq!(app.front::<()>(another), Ok((false, None)));
+    assert_eq!(app.front::<()>(another), Ok(idle));
 }
 
 #[test]

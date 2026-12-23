@@ -54,15 +54,18 @@ pub struct Setting {
     /// 文字の項目で、この中から選ぶ。空の文字は「指定なし」
     #[serde(default)]
     pub choices: Vec<String>,
+    /// 選択肢を調べて出すファイル（プラグインのフォルダから見たパス）。調べられなければ `choices` を使う
+    pub choices_run: Option<String>,
     /// プロジェクトごとに変えられる
     #[serde(default)]
     pub project: bool,
 }
 
 impl Setting {
-    /// 使える値か。
+    /// 使える値か。選択肢を調べるものは、いつ何が選べるか分からないので、どの文字でもよい。
     pub fn accepts(&self, value: &Value) -> bool {
-        let chosen = |text: &str| self.choices.is_empty() || self.choices.iter().any(|choice| choice == text);
+        let open = self.choices.is_empty() || self.choices_run.is_some();
+        let chosen = |text: &str| open || self.choices.iter().any(|choice| choice == text);
         self.default.same_type(value) && value.as_str().is_none_or(chosen)
     }
 }
@@ -132,6 +135,8 @@ mod tests {
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
+        let found = read(&format!("{FULL}choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
+        assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
     }
 
     #[test]

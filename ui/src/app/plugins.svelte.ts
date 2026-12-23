@@ -1,9 +1,11 @@
-import type { Plugin } from '../domain/plugin.ts';
+import type { Plugin, PluginChoice } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** 置いてあるプラグイン。 */
 export class Plugins {
   all = $state.raw<Plugin[]>([]);
+  /** 最後に聞いた選択肢（設定の名前 → 選択肢）。次に開いたとき、聞き終わるまで出しておく */
+  readonly choices = $state<Record<string, PluginChoice[]>>({});
   readonly port: PluginPort;
 
   constructor(port: PluginPort) {

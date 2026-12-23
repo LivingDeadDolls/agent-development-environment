@@ -1,4 +1,4 @@
-import type { Layout, Running, Side } from '../domain/layout.ts';
+import type { Front, Layout, Running, Side } from '../domain/layout.ts';
 
 /** タブと分割。変える口は、変えた後の並びを返す。失敗したら Message で reject する。 */
 export interface LayoutPort {
@@ -32,6 +32,6 @@ export interface LayoutPort {
   running(): Promise<Running[]>;
   /** ペインのどれかの中で、何かが動いている途中か */
   panesBusy(task: number, panes: number[]): Promise<boolean>;
-  /** それぞれのペインの中で動いているコマンドの名前。動いていないか、分からなければ null */
-  paneCommands(task: number, panes: number[]): Promise<(string | null)[]>;
+  /** それぞれのペインの中で、前面にあるもの。seen は、利用者が見ているペイン（作業の結果は、見たら消える） */
+  paneFronts(task: number, panes: number[], seen: number[]): Promise<Front[]>;
 }

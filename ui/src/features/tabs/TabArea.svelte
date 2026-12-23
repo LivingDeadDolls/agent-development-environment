@@ -29,7 +29,7 @@
 
   let area = $state<HTMLDivElement>();
 
-  onMount(() => tabs.watchCommands());
+  onMount(() => tabs.watchFronts());
 
   const host = getHost();
   $effect(() => {

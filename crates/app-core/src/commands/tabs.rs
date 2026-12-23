@@ -6,7 +6,7 @@ use kernel::{Arg, Message, TaskId};
 use layout::{Layout, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use terminal::TerminalId;
+use terminal::{Front, TerminalId};
 
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
@@ -211,12 +211,12 @@ impl Core {
         let layout = self.layout(task)?;
         let front = focused(&layout);
         let panes: Vec<_> = layout.panes().iter().map(|pane| pane.id).collect();
-        let commands = self.pane_commands(task, &panes);
-        let one = |(number, command): (&u32, Option<String>)| {
+        let fronts = self.pane_fronts(task, &panes, &[]);
+        let one = |(number, now): (&u32, Front)| {
             let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": command })
+            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status })
         };
-        Ok(panes.iter().zip(commands).map(one).collect())
+        Ok(panes.iter().zip(fronts).map(one).collect())
     }
 
     /// 新しいタブを開いて、シェルを起動する。`from` は、分けるタブの名前。

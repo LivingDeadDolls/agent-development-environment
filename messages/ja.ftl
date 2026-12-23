@@ -159,6 +159,10 @@ tab-command = { $number ->
   }
 tab-close = { $tab } を閉じる
 tab-list = 開いているタブ（{ $count }）
+tab-working = 作業中
+tab-blocked = 確認待ち
+tab-done = 完了
+tab-error = エラー
 tab-menu = { $tab } のメニュー
 tab-split = タブを分割
 group-close = タブグループを閉じる
@@ -217,7 +221,8 @@ cli-usage =
     task open <番号>                    タスクを画面に出す
     task remove <番号> [--force]        タスクを削除
 
-    tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド）
+    tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
+                                        状態: working・blocked・done・error）
     tab open [--task 番号]              タブを開き、その番号を出す
     tab split [タブ] [--side 向き]      タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
@@ -237,6 +242,7 @@ cli-usage =
                                         設定を元に戻す
 
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
+    plugin choices <名前> <項目>        設定の選択肢（値、表示名）
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす

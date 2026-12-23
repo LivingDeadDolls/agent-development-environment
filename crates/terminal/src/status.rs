@@ -1,0 +1,129 @@
+//! 中のプログラムが端末に知らせる、自分の状態（OSC 7501、Program Status Protocol）。
+//! 仕様: <https://www.superlogical.com/rex/docs/build/program-status>
+
+use serde::{Deserialize, Serialize};
+
+const ESC: u8 = 0x1b;
+const START: &[u8] = b"\x1b]7501;";
+/// 1 件の長さの上限（仕様の値）。
+const LIMIT: usize = 4096;
+
+/// 問い合わせ（`?`）への答え。これが返らないと、何も知らせないプログラムがある。
+/// 状態を並べるのは、端末が打ち返した答えを、問い合わせと取り違えないため。
+pub const ANSWER: &[u8] = b"\x1b]7501;?:states=idle,working,done,blocked,error\x1b\\";
+
+/// 待っているだけ（idle）なら、状態は無い。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Working,
+    /// 利用者の答えを待っている
+    Blocked,
+    Done,
+    Error,
+}
+
+impl Status {
+    /// 結果なので、プログラムが終わっても、利用者が見るまで残す。
+    pub fn is_result(self) -> bool {
+        matches!(self, Self::Done | Self::Error)
+    }
+}
+
+/// 出力の中から、状態を読む。出力はどこで切れて届いてもよい。
+#[derive(Default)]
+pub struct Reader {
+    /// 読みかけの制御シーケンス。`START` で始まるかもしれない間だけ持つ
+    held: Vec<u8>,
+    pub status: Option<Status>,
+}
+
+impl Reader {
+    /// 問い合わせがあれば true。
+    pub fn read(&mut self, mut data: &[u8]) -> bool {
+        let mut asked = false;
+        loop {
+            if self.held.is_empty() {
+                let Some(at) = data.iter().position(|b| *b == ESC) else { return asked };
+                data = &data[at..];
+            }
+            let [byte, rest @ ..] = data else { return asked };
+            data = rest;
+            // 中身の中の ESC は、終わり（ESC \）か、次のシーケンスの始まり
+            if self.held.len() > 1 && self.held.last() == Some(&ESC) && *byte != b'\\' {
+                self.held = vec![ESC];
+            }
+            self.held.push(*byte);
+            let Some(body) = self.held.strip_prefix(START) else {
+                if !START.starts_with(&self.held) {
+                    self.held = if *byte == ESC { vec![ESC] } else { vec![] };
+                }
+                continue;
+            };
+            if let Some(body) = body.strip_suffix(b"\x07").or(body.strip_suffix(b"\x1b\\")) {
+                asked |= body == b"?";
+                if let Some(status) = read(body) {
+                    self.status = status;
+                }
+                self.held.clear();
+            } else if self.held.len() >= LIMIT {
+                self.held.clear();
+            }
+        }
+    }
+}
+
+/// 1 件の中身。知らない状態と、一部の作業（`id` があるもの。サブエージェントなど）は読まない。
+fn read(body: &[u8]) -> Option<Option<Status>> {
+    let body = std::str::from_utf8(body).ok()?;
+    let pairs = || body.split(':').filter_map(|pair| pair.split_once('='));
+    if pairs().any(|(key, _)| key == "id") {
+        return None;
+    }
+    match pairs().rfind(|(key, _)| *key == "state")?.1 {
+        "idle" | "clear" => Some(None),
+        "working" => Some(Some(Status::Working)),
+        "blocked" => Some(Some(Status::Blocked)),
+        "done" => Some(Some(Status::Done)),
+        "error" => Some(Some(Status::Error)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_status_is_read_wherever_the_output_is_cut() {
+        let output = b"a\x1b[31mb\x1b]0;title\x07\x1b]7501;state=working:app=x\x1b\\c\x1b]7501;state=blocked:kind=permission:msg=YQ==\x07d";
+        for cut in 0..=output.len() {
+            let mut reader = Reader::default();
+            assert!(!reader.read(&output[..cut]) && !reader.read(&output[cut..]));
+            assert_eq!((reader.status, reader.held.len()), (Some(Status::Blocked), 0), "{cut}");
+        }
+    }
+
+    #[test]
+    fn a_question_is_told_apart_from_its_echoed_answer() {
+        let mut reader = Reader::default();
+        assert!(!reader.read(b"\x1b]7501;"));
+        assert!(reader.read(b"?\x1b\\"));
+        assert!(!reader.read(ANSWER));
+        assert_eq!(reader.status, None);
+    }
+
+    #[test]
+    fn what_is_not_the_status_of_the_program_itself_changes_nothing() {
+        let mut reader = Reader::default();
+        reader.read(b"\x1b]7501;state=done\x07");
+        let long = format!("\x1b]7501;state=error:msg={}\x07", "a".repeat(LIMIT));
+        for other in ["state=working:id=agent/1", "state=dancing", "progress=3", &long[START.len()..long.len() - 1]] {
+            reader.read(format!("\x1b]7501;{other}\x07").as_bytes());
+            assert_eq!(reader.status, Some(Status::Done), "{}", &other[..12.min(other.len())]);
+        }
+        // 途中で別のシーケンスが始まった
+        reader.read(b"\x1b]7501;state=err\x1b[0m\x1b]7501;state=idle\x07");
+        assert_eq!(reader.status, None);
+    }
+}

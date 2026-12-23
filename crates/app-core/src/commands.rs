@@ -42,7 +42,7 @@ pub const COMMANDS: &[Command] = &[
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
     act("task.remove", &["task"]),
-    list("tab.list", &["tab", "front", "command"]),
+    list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
     act("tab.split", &["tab"]),
     act("tab.focus", &["tab"]),
@@ -58,6 +58,7 @@ pub const COMMANDS: &[Command] = &[
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
+    Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
@@ -221,7 +222,7 @@ mod tests {
         let task = core.add_task(project.id, "a").unwrap().id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -258,7 +259,10 @@ mod tests {
         run("tab.detach", json!({ "tab": tab(b) }));
         run("tab.move", json!({ "tab": tab(b), "place": 1 }));
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
-        assert_eq!(run("tab.list", Value::Null)[1], json!({ "tab": tab(a), "front": true, "command": null }));
+        assert_eq!(
+            run("tab.list", Value::Null)[1],
+            json!({ "tab": tab(a), "front": true, "command": null, "status": null })
+        );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
     }
@@ -310,6 +314,12 @@ mod tests {
             key = "loud"
             title = "Loud"
             default = false
+            [[settings]]
+            key = "tone"
+            title = "Tone"
+            default = ""
+            choices = ["", "low"]
+            choices_run = "tones.sh"
         "#;
         std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
         let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
@@ -357,6 +367,21 @@ mod tests {
         assert_eq!(key("config.set", json!({ "key": "plugins.hi.loud", "value": "loud" })), "error-config-value");
         assert_eq!(key("config.set", json!({ "key": "plugins.hi.typo", "value": "x" })), "error-config-unknown");
         assert_eq!(key("config.set", json!({ "key": "plugins.enabled", "value": "[]" })), "error-config-unknown");
+
+        // 選択肢は、スクリプトに聞く。聞けなければ、宣言に書いてあるもの
+        let tones = || run("plugin.choices", json!({ "plugin": "hi", "key": "tone" }));
+        let [unset, low] = ["", "low"].map(|value| json!({ "value": value, "title": value }));
+        assert_eq!(tones(), Ok(json!([unset, low])));
+        let script = "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\"\n";
+        std::fs::write(folder.join("tones.sh"), script).unwrap();
+        std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let [tone, mid] = [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t }));
+        assert_eq!(tones(), Ok(json!([unset, tone, mid])));
+        assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
+        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
 
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();

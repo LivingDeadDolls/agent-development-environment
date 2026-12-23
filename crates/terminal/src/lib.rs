@@ -3,10 +3,12 @@
 mod history;
 mod pty;
 mod session;
+mod status;
 
 pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use session::{Listener, ListenerId, Output};
+pub use status::Status;
 
 use std::{
     collections::BTreeMap,
@@ -27,6 +29,19 @@ pub struct TerminalId {
     pub task: TaskId,
     /// タスクの中での番号。決めるのは呼ぶ側
     pub number: u32,
+}
+
+/// シェルの中で、前面にあるもの。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Front {
+    /// コマンドが動いている（プロンプトで待っていない）
+    pub busy: bool,
+    /// そのコマンドの名前。動いていないか、分からなければ None
+    #[serde(default)]
+    pub command: Option<String>,
+    /// プログラムが知らせた状態
+    #[serde(default)]
+    pub status: Option<Status>,
 }
 
 #[derive(Default)]
@@ -182,11 +197,10 @@ impl Terminals {
         closed.iter().for_each(|(_, slot)| slot.close());
     }
 
-    /// シェルの中で、前面のコマンドが動いているか。動いていれば、その名前も（分からなければ None）。
-    pub fn front(&self, terminal: TerminalId) -> (bool, Option<String>) {
+    /// `seen` は、利用者がこのターミナルを見ているか。見たら、作業の結果（完了・エラー）は消える。
+    pub fn front(&self, terminal: TerminalId, seen: bool) -> Front {
         let slot = lock(&self.slots).get(&terminal).cloned();
-        let front = slot.and_then(|slot| slot.session().process().map(|p| (p.busy(), p.command())));
-        front.unwrap_or_default()
+        slot.map(|slot| slot.session().front(seen)).unwrap_or_default()
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。
@@ -319,6 +333,26 @@ mod tests {
     }
 
     #[test]
+    fn a_status_lasts_while_its_program_runs_and_a_result_until_it_is_seen() {
+        let (t, started) = terminals();
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, screen().0).unwrap();
+        let emit = |text: &str| (started.lock().unwrap()[0].out)(text.as_bytes());
+        let status = |seen| t.front(FIRST, seen).status;
+        emit("\x1b]7501;?\x07");
+        let typed = started.lock().unwrap()[0].typed.clone();
+        assert_eq!(std::mem::take(&mut *typed.lock().unwrap()), status::ANSWER);
+
+        t.write(FIRST, id, b"busy", false);
+        emit("\x1b]7501;state=working\x07");
+        assert_eq!([status(true), status(false)], [Some(Status::Working); 2]);
+        // 何も言わずに終わって、プロンプトに戻った
+        typed.lock().unwrap().clear();
+        assert_eq!(status(false), None);
+        emit("\x1b]7501;state=done\x07");
+        assert_eq!([false, false, true, false].map(status), [Some(Status::Done), Some(Status::Done), None, None]);
+    }
+
+    #[test]
     fn what_a_vanished_screen_got_counts_as_seen() {
         let (t, started) = terminals();
         let (gone, seen) = screen();
@@ -411,11 +445,11 @@ mod tests {
         let open = |id| t.open(&t.reserve(id), folder("/w"), SIZE, false, screen().0).unwrap();
         let screens = [FIRST, second, OTHER].map(open);
         t.write(second, screens[1], b"busy", false);
-        assert_eq!([FIRST, second, OTHER].map(|id| t.front(id).0), [false, true, false]);
-        assert_eq!(t.front(second).1.as_deref(), Some("busy"));
+        assert_eq!([FIRST, second, OTHER].map(|id| t.front(id, false).busy), [false, true, false]);
+        assert_eq!(t.front(second, false).command.as_deref(), Some("busy"));
         t.close(second);
         assert_eq!(t.running(), [FIRST, OTHER]);
-        assert_eq!(t.front(second), (false, None));
+        assert_eq!(t.front(second, false), Front::default());
         open(second);
         t.close_task(TaskId(1));
         assert_eq!(t.running(), [OTHER]);

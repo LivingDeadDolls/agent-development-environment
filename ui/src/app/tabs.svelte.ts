@@ -1,12 +1,12 @@
-import { labelOf, panesOf, resized, type Group, type Label, type Layout, type Pane, type Side } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { toMessage } from './to-message.ts';
 
 /** 1 つのタスクの、タブと分割。ペイン 1 つがタブ 1 つで、一緒に見せるペインのまとまりがグループ。 */
 export class Tabs {
-  /** 動いているコマンドの名前（ペインの番号 → 名前） */
-  #commands = $state.raw<Record<number, string | null>>({});
+  /** ペインの番号 → 中で前面にあるもの */
+  #fronts = $state.raw<Record<number, Front>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
   /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
@@ -77,19 +77,28 @@ export class Tabs {
 
   /** ペインの名前の元。 */
   label(pane: Pane): Label {
-    const label = ({ id, number }: Pane) => ({ number, command: this.#commands[id] ?? null });
+    const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null });
     return labelOf(label(pane), this.#all.map(label));
   }
 
-  /** 動いているコマンドの名前を、窓が見えている間、1 秒ごとに読む。返した口で止める。 */
-  watchCommands(): () => void {
+  /** ペインの中のプログラムが知らせた状態。 */
+  status = (pane: Pane): Status | null => this.#fronts[pane.id]?.status ?? null;
+
+  /** 利用者が見ているペイン。 */
+  get #seen(): number[] {
+    if (!this.front || !document.hasFocus()) return [];
+    return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
+  }
+
+  /** ペインの中で前面にあるものを、窓が見えている間、1 秒ごとに読む。返した口で止める。 */
+  watchFronts(): () => void {
     let timer = 0;
     let watching = true;
     const read = async () => {
       const panes = this.#all.map((pane) => pane.id);
-      // 名前が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
-      const names = document.hidden ? null : await this.#port.paneCommands(this.#task, panes).catch(() => null);
-      if (names) this.#commands = Object.fromEntries(panes.map((pane, i) => [pane, names[i]]));
+      // 名前と印が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
+      const fronts = document.hidden ? null : await this.#port.paneFronts(this.#task, panes, this.#seen).catch(() => null);
+      if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
       if (watching) timer = window.setTimeout(read, 1000);
     };
     void read();

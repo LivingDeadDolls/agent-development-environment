@@ -1,9 +1,10 @@
 //! プラグインの一覧と、オンとオフ。プラグインのコマンドの呼び出し。
 
-use std::{path::Path, sync::PoisonError};
+use std::{collections::BTreeMap, path::Path, sync::PoisonError};
 
+use config::Config;
 use kernel::{Arg, Message, TaskId};
-use plugin::Manifest;
+use plugin::{Manifest, Setting};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
@@ -30,6 +31,14 @@ struct List {
 #[serde(deny_unknown_fields)]
 struct OfPlugin {
     plugin: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Choices {
+    plugin: String,
+    key: String,
+    project: Option<ProjectId>,
 }
 
 /// プラグインのコマンドに渡すもの。どれも、無くてもよい。
@@ -64,7 +73,7 @@ impl Core {
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
                     let setting = |s: plugin::Setting| {
                         json!({
-                            "key": s.key, "title": s.title, "detail": s.detail, "choices": s.choices, "project": s.project,
+                            "key": s.key, "title": s.title, "detail": s.detail, "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
                             "value": shared(&config, &id, &s),
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })
@@ -75,6 +84,7 @@ impl Core {
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
+            "choices" => self.choices(ask),
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;
                 let Installed { manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
@@ -85,6 +95,31 @@ impl Core {
             "disable" => self.switch(&ask.read::<OfPlugin>()?.plugin, false),
             _ => ask.unknown(),
         }
+    }
+
+    /// 設定の選択肢。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名`）。聞けなければ、宣言に書いてあるもの。
+    fn choices(&self, ask: Ask) -> Result<Value, Message> {
+        let Choices { plugin: id, key, project } = ask.read()?;
+        let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
+        let settings = manifest.map_err(|problem| broken(&id, problem))?.settings;
+        let unknown_key = || phrases::error_config_unknown(Arg::Text(format!("plugins.{id}.{key}")));
+        let setting = settings.iter().find(|setting| setting.key == key).ok_or_else(unknown_key)?;
+        let config = self.config_now()?;
+        let project = project.map(|project| self.project_path(project)).transpose()?;
+        // 有効にしていないプラグインのスクリプトは、動かさない
+        let script = setting.choices_run.as_ref().filter(|_| config.plugins.enabled.contains(&id));
+        let said = script.and_then(|script| {
+            let mut env = self.control.env(None, None);
+            env.extend(values(&config, project.as_deref(), &id, &settings));
+            let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);
+            said.inspect_err(|e| log::warn!("cannot ask for the choices of plugins.{id}.{key}: {e}")).ok()
+        });
+        let choice = |line: &str| {
+            let (value, title) = line.split_once('\t').unwrap_or((line, line));
+            json!({ "value": value, "title": title })
+        };
+        let unset = setting.choices.iter().filter(|value| said.is_none() || value.is_empty());
+        Ok(unset.map(String::as_str).chain(said.iter().flat_map(|said| said.lines())).map(choice).collect())
     }
 
     /// 今使える、プラグインのコマンド。
@@ -130,14 +165,7 @@ impl Core {
         let task = tab.map(|tab| tab.task).or(task);
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
         let mut env = self.control.env(task, tab);
-        env.extend(manifest.settings.iter().map(|setting| {
-            let own = place.as_ref().and_then(|path| own(&config, path, id, setting));
-            let value = match own.unwrap_or_else(|| shared(&config, id, setting)) {
-                config::Value::String(text) => text,
-                other => other.to_string(),
-            };
-            (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
-        }));
+        env.extend(values(&config, place.as_deref(), id, &manifest.settings));
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -149,6 +177,19 @@ impl Core {
         })?;
         if said.is_empty() { DONE } else { Ok(said.into()) }
     }
+}
+
+/// スクリプトに渡す、設定の値。
+fn values(config: &Config, project: Option<&str>, plugin: &str, settings: &[Setting]) -> BTreeMap<String, String> {
+    let one = |setting: &Setting| {
+        let own = project.and_then(|path| own(config, path, plugin, setting));
+        let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
+            config::Value::String(text) => text,
+            other => other.to_string(),
+        };
+        (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
+    };
+    settings.iter().map(one).collect()
 }
 
 fn unknown(plugin: &str) -> Message {

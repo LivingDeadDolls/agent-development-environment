@@ -8,9 +8,11 @@
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
+  import StatusMark from '../../components/StatusMark.svelte';
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
+  import { statusLabel } from './status-label.ts';
   import TabList from './TabList.svelte';
 
   /**
@@ -33,6 +35,7 @@
       pane,
       title: kinds[pane.kind].title(tabs.label(pane)),
       icon: kinds[pane.kind].icon,
+      status: tabs.status(pane),
       active: group.id === tabs.layout?.active && pane.id === group.focused,
     }));
 
@@ -196,12 +199,12 @@
         onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
-        {#each tabsOf(group) as { pane, title, icon, active } (pane.id)}
+        {#each tabsOf(group) as { pane, title, icon, status, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
             <div class={['tab', { active, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
               <button type="button" role="tab" aria-selected={active} onclick={() => tabs.pick(pane.id)}>
-                <Icon name={icon} size={13} /><span class="name" data-tooltip={title}>{title}</span>
+                {#if status}<StatusMark {status} label={statusLabel(t, status)} />{:else}<Icon name={icon} size={13} />{/if}<span class="name" data-tooltip={title}>{title}</span>
               </button>
               <button type="button" class="close" aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={(event) => close(event, pane)}>
                 <Icon name="close" size={12} />
