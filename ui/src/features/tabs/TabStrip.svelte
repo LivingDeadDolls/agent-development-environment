@@ -52,6 +52,8 @@
     flex: 0 1 auto;
     align-self: stretch;
     min-width: 0;
+    /* 右の「+」との間 */
+    margin-inline-end: var(--space-2);
     overflow-x: auto;
     scrollbar-width: none;
   }
