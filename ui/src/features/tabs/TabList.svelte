@@ -33,13 +33,13 @@
 <MenuList {id} {label} {items} />
 
 <style>
-  /* 「+」（IconButton）と同じ大きさ */
+  /* 高さは「+」（IconButton）と同じ。幅は、桁が増えても四角の周りが詰まらないように、余白で決める */
   button {
     display: grid;
     flex: none;
     place-items: center;
-    min-width: 24px;
     height: 24px;
+    padding-inline: var(--space-1);
     border-radius: var(--radius-s);
     color: var(--muted);
   }

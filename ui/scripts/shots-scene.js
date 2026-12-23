@@ -44,6 +44,7 @@ const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, 
 const layout = {
   stopped: { groups: [single(1)], active: 101 },
   split: { groups: [split, single(2), pair], active: 100 },
+  zoom: { groups: [split, single(2)], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   'no-tabs': { groups: [], active: null },
@@ -92,6 +93,12 @@ if (scene === 'tab-menu') {
   document.querySelector('.tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 40, clientY: top + 12 }));
   await wait(50);
   document.querySelector('[role="menu"]:popover-open button[popovertarget]')?.click();
+}
+
+// 1 つのペインだけを広げる
+if (scene === 'zoom') {
+  await wait(100);
+  document.querySelector('[aria-label="このタブだけを広げる"]')?.click();
 }
 
 // 入りきらないタブの一覧。前の版に無ければ、何もしない

@@ -1,14 +1,19 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import Icon from '../../components/Icon.svelte';
+  import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
   /** 1 つのペイン。 */
   let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
+  const t = getTranslate();
   const View = $derived(kinds[pane.kind].view);
+  const divided = $derived(!!tabs.front && 'split' in tabs.front.root);
   /** 分割して並べている */
-  const beside = $derived(!!tabs.front && 'split' in tabs.front.root && tabs.zoomed === null);
+  const beside = $derived(divided && tabs.zoomed === null);
   const used = $derived(tabs.front?.focused === pane.id);
   const percent = (part: number) => `${part * 100}%`;
 
@@ -22,6 +27,18 @@
     await tick();
     if (at instanceof HTMLElement && at.isConnected) at.focus();
   }
+
+  /** 見出しを押しても、ターミナルからキーボードを奪わない */
+  function press(event: MouseEvent) {
+    event.preventDefault();
+    if (!used) void tabs.focus(pane.id);
+  }
+
+  /** 広げられるのは、使っているペインだけ */
+  async function zoom() {
+    if (!used) await tabs.focus(pane.id);
+    if (used) tabs.zoom();
+  }
 </script>
 
 <section
@@ -33,6 +50,12 @@
   style:height={percent(at.height)}
   onfocusin={() => !focused && tabs.focus(pane.id)}
 >
+  {#if divided}
+    <div class="head" role="presentation" onmousedown={press}>
+      <Icon name={kinds[pane.kind].icon} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>
+      <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
+    </div>
+  {/if}
   <View {task} pane={pane.id} {focused} onExit={exited} />
 </section>
 
@@ -46,6 +69,26 @@
     min-height: 0;
     /* 中身の重なり順を、ペインの中で閉じる（低いペインからはみ出した xterm.js の透明な canvas が、下のペインのボタンを覆う） */
     isolation: isolate;
+  }
+
+  /* 左は、ターミナルの文字とそろえる */
+  .head {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+    align-items: center;
+    height: 24px;
+    padding-inline: var(--space-2) var(--space-1);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: var(--text-s);
+  }
+
+  .name {
+    overflow: hidden;
+    flex: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* ほかのペインを広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */

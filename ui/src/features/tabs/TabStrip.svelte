@@ -172,22 +172,14 @@
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
   {#if crowded}<TabList {kinds} {tabs} />{/if}
-  <div class="gap" data-tauri-drag-region></div>
-  {#if tabs.front && divided(tabs.front)}
-    <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={() => tabs.zoom()} />
-  {/if}
 </div>
 
 <style>
   .title-row {
+    gap: var(--space-1);
     min-width: 0;
-    padding-inline-end: var(--space-1);
+    padding-inline-end: var(--space-2);
     background: var(--bg);
-  }
-
-  .gap {
-    flex: 1;
-    align-self: stretch;
   }
 
   .strip {
@@ -197,7 +189,6 @@
     align-items: center;
     align-self: stretch;
     min-width: 0;
-    margin-inline-end: var(--space-1);
     padding-inline: var(--space-1);
     overflow-x: auto;
     scrollbar-width: none;
