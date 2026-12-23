@@ -136,10 +136,12 @@ fn start(
         let started = Instant::now();
         let mut ready = false;
         for data in typed {
+            // 短いものを打つときにも見る。一度始めていれば、後で動かしたもの（cat など）に貼るときは待たない
+            ready = ready || edits(&writer);
             // 行の編集を始める前の端末は、1 行を 1024 バイトまでしか受け取らず、残りを捨てる（終わりの Enter も）
             while data.len() >= LINE && !ready && started.elapsed() < READY {
-                ready = edits(&writer);
                 thread::sleep(Duration::from_millis(20));
+                ready = edits(&writer);
             }
             if writer.write_all(&data).and_then(|()| writer.flush()).is_err() {
                 break;

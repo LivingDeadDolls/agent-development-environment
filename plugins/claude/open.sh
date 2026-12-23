@@ -14,7 +14,7 @@ quote() {
 # 囲むと ~ が効かないので、先に直す
 path() {
   case $1 in
-    "~/"*) quote "$HOME/${1#??}" ;;
+    "~" | "~/"*) quote "$HOME${1#?}" ;;
     *) quote "$1" ;;
   esac
 }

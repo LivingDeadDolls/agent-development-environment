@@ -27,6 +27,12 @@
     void [page, pages];
     scroll.scrollTop = 0;
   });
+  /** 閉じる前に、打ちかけの欄を保存させる。開く前にキーボードの行き先が無かったときは、閉じるだけでは change が出ない */
+  const leave = () => (document.activeElement as HTMLElement | null)?.blur();
+  function shut() {
+    leave();
+    dialog.close();
+  }
   let opened = 0;
   onMount(() => {
     dialog.showModal();
@@ -37,12 +43,15 @@
 </script>
 
 <!-- 外側（背景）を押しても閉じる。click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう。
-     開くボタンのダブルクリックの 2 回目と、開いている一覧を閉じるだけの押し下げでは、閉じない -->
+     開くボタンのダブルクリックの 2 回目と、開いている一覧を閉じるだけの押し下げでは、閉じない。
+     mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため -->
 <dialog
   bind:this={dialog}
   tabindex="-1"
   onclose={onClose}
-  onpointerdown={(event) => event.target === dialog && event.timeStamp - opened > 250 && !dialog.querySelector(':popover-open') && dialog.close()}
+  oncancel={leave}
+  onmousedown={(event) => event.target === dialog && event.preventDefault()}
+  onpointerdown={(event) => event.target === dialog && event.timeStamp - opened > 250 && !dialog.querySelector(':popover-open') && shut()}
   aria-labelledby={id}
 >
   <div class="frame">
@@ -57,7 +66,7 @@
     <div class="page">
       <header>
         {@render tools?.()}
-        <IconButton icon="close" size={16} label={close} onclick={() => dialog.close()} />
+        <IconButton icon="close" size={16} label={close} onclick={shut} />
       </header>
       <div class="scroll" bind:this={scroll}>
         <div class="content">

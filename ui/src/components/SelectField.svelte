@@ -53,10 +53,15 @@
     border-color: var(--accent);
   }
 
+  .inline {
+    min-width: 0;
+  }
+
   /* ValueField とそろえる */
   .inline button {
     box-sizing: border-box;
     width: 200px;
+    max-width: 100%;
     padding: var(--space-1) var(--space-2);
   }
 

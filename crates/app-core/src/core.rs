@@ -67,6 +67,9 @@ pub struct Core {
     settings_path: PathBuf,
     /// 設定を読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
+    /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
+    // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
+    pub(crate) typing: Mutex<()>,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -106,6 +109,7 @@ impl Core {
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             changing: Mutex::default(),
+            typing: Mutex::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
