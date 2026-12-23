@@ -39,9 +39,16 @@ pub struct Reader {
     pub status: Option<Status>,
     /// その説明
     pub message: Option<String>,
+    /// どちらかが変わった回数。すぐに元と同じ状態へ戻っても、別のことだと分かるように
+    pub changes: u32,
 }
 
 impl Reader {
+    fn change(&mut self, status: Option<Status>, message: Option<String>) {
+        self.changes += u32::from(self.status != status || self.message != message);
+        (self.status, self.message) = (status, message);
+    }
+
     /// 問い合わせがあれば true。
     pub fn read(&mut self, mut data: &[u8]) -> bool {
         let mut asked = false;
@@ -60,7 +67,7 @@ impl Reader {
             let Some(body) = self.held.strip_prefix(START) else {
                 // 端末の初期化（RIS）
                 if self.held == b"\x1bc" {
-                    (self.status, self.message) = (None, None);
+                    self.change(None, None);
                 }
                 if !START.starts_with(&self.held) {
                     self.held = if *byte == ESC { vec![ESC] } else { vec![] };
@@ -70,7 +77,7 @@ impl Reader {
             if let Some(body) = body.strip_suffix(b"\x07").or(body.strip_suffix(b"\x1b\\")) {
                 asked |= body == b"?";
                 if let Some((status, message)) = read(body) {
-                    (self.status, self.message) = (status, message);
+                    self.change(status, message);
                 }
                 self.held.clear();
             } else if self.held.len() >= LIMIT {

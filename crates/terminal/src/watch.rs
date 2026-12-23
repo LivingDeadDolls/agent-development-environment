@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::{Status, TerminalId};
 
-/// 状態と、その説明。
-pub type Said = (Status, Option<String>);
+/// 状態と、その説明と、それまでに変わった回数。
+pub type Said = (Status, Option<String>, u32);
 
 #[derive(Default)]
 pub struct Watch {
@@ -60,8 +60,8 @@ mod tests {
     #[test]
     fn a_change_is_told_once_after_it_has_settled() {
         let mut watch = Watch::default();
-        let blocked = |text: &str| (A, (Status::Blocked, Some(text.to_owned())));
-        let done = |id| (id, (Status::Done, None));
+        let blocked = |text: &str| (A, (Status::Blocked, Some(text.to_owned()), 0));
+        let done = |id| (id, (Status::Done, None, 0));
         let told = |new: &[TerminalId], gone: &[TerminalId]| News { new: new.into(), gone: gone.into() };
         assert_eq!(watch.step([done(B)], &[]), told(&[], &[]), "開く前からのもの");
         assert_eq!(watch.step([done(B), blocked("x")], &[]), told(&[], &[]));
@@ -79,9 +79,11 @@ mod tests {
     fn what_the_user_is_looking_at_is_not_told_even_after_looking_away() {
         let mut watch = Watch::default();
         watch.step([], &[]);
-        let now = || [(A, (Status::Blocked, None))];
+        let now = |changes| [(A, (Status::Blocked, None, changes))];
         for seen in [&[A][..], &[A], &[], &[]] {
-            assert_eq!(watch.step(now(), seen).new, []);
+            assert_eq!(watch.step(now(1), seen).new, []);
         }
+        // 答えた後すぐに、同じ確認をもう一度求めた（間の「作業中」は、見に来る間に過ぎた）
+        assert_eq!([watch.step(now(3), &[]).new, watch.step(now(3), &[]).new], [vec![], vec![A]]);
     }
 }

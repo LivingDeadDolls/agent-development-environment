@@ -25,5 +25,6 @@ option --effort "$PLUGIN_EFFORT"
 
 tab=$("$TASK_CLI" tab open)
 "$TASK_CLI" tab send "$tab" "$command" --enter
-"$TASK_CLI" tab focus "$tab"
+# 画面のメニューから開いたときだけ、前に出す。ほかのエージェントが呼んだときに替えると、打っている続きが新しいタブに入る
+[ -n "${TASK_TAB-}" ] || "$TASK_CLI" tab focus "$tab"
 echo "$tab"

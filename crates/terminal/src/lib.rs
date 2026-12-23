@@ -47,6 +47,9 @@ pub struct Front {
     /// その状態の説明（何の確認を待っているかなど）
     #[serde(default)]
     pub message: Option<String>,
+    /// 状態か説明が変わった回数。前の版のホストからは 0
+    #[serde(default)]
+    pub changes: u32,
 }
 
 #[derive(Default)]

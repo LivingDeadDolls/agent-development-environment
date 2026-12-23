@@ -227,6 +227,7 @@ pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bo
 /// それぞれのペインの中で動いているコマンドと、その状態（タブに出す）。`seen` は、利用者が見ているペイン。
 #[command(async)]
 pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u32>) -> Vec<Front> {
+    core.looking(task, &seen);
     core.pane_fronts(task, &panes, &seen)
 }
 

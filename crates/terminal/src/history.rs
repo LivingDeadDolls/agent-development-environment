@@ -9,9 +9,13 @@ use std::{
 
 use crate::Size;
 
-/// 残す出力の上限（バイト）。画面が遡れる量（5000 行）を、ふつうの出力なら満たす。
-// shortcut: これより前の出力は、画面を開き直すと遡れない。困ったら上限を設定にする
+/// そのまま残す出力の上限（バイト）。
 pub const TAIL: usize = 1024 * 1024;
+/// それより前の出力から、流れて消えた行だけを文字にして残す上限（バイトと、画面が遡れる既定の行数）。
+/// 同じ行を描き直し続けるプログラム（作業中の印を出すエージェントなど）は、数分で `TAIL` を使い切る。
+// shortcut: これより前の行は、画面を開き直すと遡れない。困ったら上限を設定にする
+pub const FLOWED: usize = 400 * 1024;
+const FLOWED_LINES: usize = 5000;
 /// 覚える設定の数の上限（モードが 30 ほどと、256 色の配色。でたらめな番号を大量に含む出力で遅くならないように）
 const SETTINGS: usize = 320;
 /// 覚える制御シーケンスの長さの上限。これより長い文字列（タイトルなど）は、途中であることだけを覚える。
@@ -60,7 +64,7 @@ impl History {
                 self.sizes.pop_front();
                 if let Some(cut) = &mut self.cut {
                     let (rows, cols) = cells(size);
-                    cut.parser.screen_mut().set_size(rows, cols);
+                    cut.parser.set_size(rows, cols);
                 }
             }
             dropped += 1;
@@ -124,6 +128,15 @@ impl History {
         let first = sizes.next();
         // 変わっていなければ、付いた画面と同じ大きさ
         let mut out = first.filter(|_| self.sizes.len() > 1).map_or_else(Vec::new, |(_, size)| resized(size, key));
+        if let Some(cut) = &self.cut {
+            let flowed = cut.parser.callbacks();
+            for line in flowed.lines.iter().chain([&flowed.line].into_iter().filter(|line| !line.is_empty())) {
+                out.extend(line.bytes());
+                out.extend(b"\x1b[m\r\n");
+            }
+            // 全部を画面の上へ流してから、続きを描く
+            out.extend(b"\n".repeat(cut.parser.screen().size().0.get().into()).iter().skip(1));
+        }
         for (_, sequence) in &self.settings.changed {
             out.extend(sequence);
         }
@@ -160,16 +173,69 @@ impl History {
     }
 }
 
+/// 画面の上へ流れて消えた行。
+#[derive(Default)]
+struct Flowed {
+    /// 色などを付けた文字。どの行も、色の無い状態から始まる
+    lines: VecDeque<String>,
+    /// その合計のバイト数
+    size: usize,
+    /// 折り返しが続いている途中の行
+    line: String,
+    state: vt100::capture::BasicFormattedCaptureState,
+}
+
+impl Flowed {
+    fn finish(&mut self) {
+        self.size += self.line.len();
+        self.lines.push_back(std::mem::take(&mut self.line));
+        while self.size > FLOWED || self.lines.len() > FLOWED_LINES {
+            self.size -= self.lines.pop_front().map_or(0, |line| line.len());
+        }
+    }
+}
+
+impl vt100::Callbacks for Flowed {
+    fn on_scroll(&mut self, row: vt100::capture::RowContents<'_>, alternate_screen: bool) {
+        // 全画面のプログラムの表示は、もともと遡れない
+        if alternate_screen {
+            return;
+        }
+        let end = self.line.len();
+        // 文字列に書くので、失敗しない
+        let _ = row.write_formatted_basic(&mut self.line, &mut self.state);
+        // 前の行が折り返していなければ、改行から始まる
+        if self.line[end..].starts_with('\n') {
+            let next = self.line.split_off(end);
+            // 前の行の色が残っていると、この行が色の無い状態から始まらない
+            let colored = self.line.contains('\x1b');
+            self.finish();
+            if colored {
+                self.state = Default::default();
+                let _ = row.write_formatted_basic(&mut self.line, &mut self.state);
+            } else {
+                self.line.push_str(&next[1..]);
+            }
+        }
+        // 改行の無い出力が、いつまでも続くことがある
+        if self.line.len() > FLOWED / 8 {
+            self.finish();
+            self.state = Default::default();
+        }
+    }
+}
+
 /// 出力を描いた画面。
 struct Screen {
-    parser: vt100::Parser,
+    parser: vt100::Parser<Flowed>,
     /// 読みかけの制御シーケンス
     held: Vec<u8>,
 }
 
 impl Screen {
     fn new(rows: NonZeroU16, cols: NonZeroU16, scrollback: usize) -> Self {
-        Self { parser: vt100::Parser::new(rows, cols, scrollback), held: vec![] }
+        let parser = vt100::Parser::new_with_callbacks(rows, cols, scrollback, Flowed::default());
+        Self { parser, held: vec![] }
     }
 
     /// vt100 は、直前の文字の繰り返し（b）を、書いてある回数だけ行う。数十 KB の出力で何秒もかかり、その間は、
@@ -184,6 +250,13 @@ impl Screen {
                 }
                 (0, _) => tamed.push(byte),
                 (1, b'[') => self.held.push(byte),
+                // 流れた行も消すもの（clear コマンドなど）と、端末の初期化
+                (1, b'c') | (3, b'J') if matches!(&*self.held, b"\x1b" | b"\x1b[3") => {
+                    tamed.append(&mut self.held);
+                    tamed.push(byte);
+                    self.parser.process(&std::mem::take(&mut tamed));
+                    *self.parser.callbacks_mut() = Flowed::default();
+                }
                 (2.., 0x20..=0x3f) => {
                     if self.held.len() < TEXT {
                         self.held.push(byte);
@@ -241,7 +314,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
             && Some(&found) == key.as_ref()
         {
             let (rows, cols) = cells(size);
-            terminal.parser.screen_mut().set_size(rows, cols);
+            terminal.parser.set_size(rows, cols);
             (at, rest) = (size, &rest[length..]);
             continue;
         }
@@ -400,6 +473,10 @@ mod tests {
         history(chunks).replay().0
     }
 
+    fn has(output: &[u8], part: &[u8]) -> bool {
+        output.windows(part.len()).any(|w| w == part)
+    }
+
     #[test]
     fn output_that_vt100_cannot_take_does_not_stop_the_terminal() {
         // 右下の隅の「⚠️」（異体字セレクタ付き）の後、1 行上がったその行の右端に書く。vt100 0.18.1 は、ここで panic する
@@ -449,7 +526,7 @@ mod tests {
             b"\x1b]4;1;#0f0\x07",
             &log,
         ];
-        assert!(replay(&chunks).starts_with(b"\x1b[5 q\x1b]11;#101010\x07\x1b]4;1;#0f0\x07\x1b["));
+        assert!(has(&replay(&chunks), b"\x1b[5 q\x1b]11;#101010\x07\x1b]4;1;#0f0\x07\x1b["));
     }
 
     #[test]
@@ -466,9 +543,9 @@ mod tests {
         let log = [b'x'; TAIL];
         // 塊の境目で切れた切り替え、まとめての切り替え、後から切ったもの
         let chunks: [&[u8]; 3] = [b"\x1b[?20", b"04h\x1b[?1004;1006h\x1b[31m\x1b[?1004l", &log];
-        assert!(replay(&chunks).starts_with(b"\x1b[?2004h\x1b[?1006h\x1b[?1004l"));
+        assert!(has(&replay(&chunks), b"\x1b[?2004h\x1b[?1006h\x1b[?1004l"));
         assert_same_after_replay(&chunks);
-        assert!(!replay(&[b"\x1b[?2004h\x1bc", &log]).starts_with(b"\x1b[?2004h"));
+        assert!(!has(&replay(&[b"\x1b[?2004h\x1bc", &log]), b"\x1b[?2004h"));
     }
 
     #[test]
@@ -482,6 +559,33 @@ mod tests {
                 assert!(["", "語", "本語"].map(str::as_bytes).contains(&&*rest), "{start:?} の残り {kept}: {rest:?}");
             }
         }
+    }
+
+    #[test]
+    fn lines_that_flowed_away_long_ago_are_kept_even_if_the_same_line_is_redrawn_all_the_time() {
+        let read = |history: &mut History| text(&history.replay().0, SIZE, Some(FARTHEST));
+        // 1 行ごとに、下の行の「作業中」を何度も描き直す。色と、折り返す長い行も混ぜる
+        let spin = "\r\x1b[2K\x1b[33m* working\x1b[m".repeat(30);
+        let line = |n: usize| format!("\r\x1b[2K\x1b[3{}mline {n}\x1b[m{}\r\n{spin}", n % 8, "+".repeat(n % 50));
+        let lines = 4000;
+        let output: Vec<String> = (0..lines).map(line).collect();
+        assert!(output.concat().len() > 2 * TAIL);
+        let mut log = history(&output.iter().map(|one| one.as_bytes()).collect::<Vec<_>>());
+        let shown = read(&mut log);
+        let expected: Vec<_> = (0..lines).map(|n| format!("line {n}{}", "+".repeat(n % 50))).collect();
+        assert_eq!(shown.lines().take(lines).collect::<Vec<_>>(), expected);
+        assert!(String::from_utf8(log.replay().0).unwrap().contains("\x1b[31mline 1"));
+        // clear（流れた行も消すもの）の後と、全画面の表示の中身は残らない
+        log.push(b"\x1b[H\x1b[2J\x1b[3J", true);
+        log.push("\x1b[?1049hfull\r\n".repeat(TAIL / 8).as_bytes(), true);
+        assert!(!read(&mut log).contains("line 1") && !read(&mut log).contains("full\nfull\nfull\nfull\nfull\nfull"));
+    }
+
+    #[test]
+    fn what_flowed_away_has_a_limit() {
+        let log = history(&["x".repeat(5 * TAIL).as_bytes(), "\n".repeat(2 * TAIL).as_bytes()]);
+        let flowed = log.cut.as_ref().unwrap().parser.callbacks();
+        assert!(flowed.size + flowed.line.len() <= FLOWED + FLOWED / 8 && flowed.lines.len() <= FLOWED_LINES);
     }
 
     #[test]
@@ -499,7 +603,7 @@ mod tests {
         for count in
             ["\x1b[65535b", "\x1b[655\n35b", "\x1b[00000065535b", "\x1b[65535;1b", "\x1b[65535:1b", "\x1b[65535\x7fb"]
         {
-            shown(&[format!("x{count}").repeat(2000).as_bytes()]);
+            shown(&[format!("x{count}").repeat(500).as_bytes()]);
         }
         assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
     }

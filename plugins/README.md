@@ -35,7 +35,8 @@ project = true                    # プロジェクトごとに変えられる
 set -eu
 tab=$("$TASK_CLI" tab open)
 "$TASK_CLI" tab send "$tab" "echo $("$TASK_CLI" quote "$PLUGIN_WORD")" --enter
-"$TASK_CLI" tab focus "$tab"
+# 中のターミナルから呼ばれたときは、使っているタブを前に出したままにする
+[ -n "${TASK_TAB-}" ] || "$TASK_CLI" tab focus "$tab"
 ```
 
 ## スクリプトに渡るもの

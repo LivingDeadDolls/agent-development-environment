@@ -58,7 +58,8 @@ impl Core {
         }
         let mut fronts = self.fronts()?;
         fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
-        let said = |front: &terminal::Front| -> Option<Said> { Some((front.status?, front.message.clone())) };
+        let said =
+            |front: &terminal::Front| -> Option<Said> { Some((front.status?, front.message.clone(), front.changes)) };
         let now = fronts.iter().filter_map(|(id, front)| Some((*id, said(front)?)));
         let seen = if active { self.notices.seen() } else { vec![] };
         let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);

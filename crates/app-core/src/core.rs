@@ -246,10 +246,12 @@ impl Core {
     /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
-        if !seen.is_empty() {
-            self.notices.looked(ids(seen));
-        }
         self.terminals.fronts(&ids(panes), &ids(seen))
+    }
+
+    /// 利用者が今見ているペイン。離れたら、空で呼ぶ（離れた後のことは、知らせる）。
+    pub fn looking(&self, task: TaskId, panes: &[u32]) {
+        self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
     /// 状態を知らせているペインの、タスクと状態。

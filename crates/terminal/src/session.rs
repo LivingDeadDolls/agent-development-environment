@@ -2,7 +2,7 @@
 
 use crate::{
     Front, PtyProcess, Size,
-    history::{History, TAIL},
+    history::{FLOWED, History, TAIL},
     status::{ANSWER, Reader},
 };
 
@@ -12,7 +12,7 @@ const AHEAD: usize = 2 * 1024 * 1024;
 /// 画面が描き終えを知らせる間隔（ui/src/adapters/tauri/terminal.ts の REPORT）より大きくする。
 const CAUGHT_UP: usize = 512 * 1024;
 // 描き直した直後に、また遅れたとみなさないように
-const _: () = assert!(CAUGHT_UP + TAIL < AHEAD);
+const _: () = assert!(CAUGHT_UP + TAIL + FLOWED + FLOWED / 8 < AHEAD);
 
 /// 端末の種類の問い合わせ（DA1）と、xterm.js と同じ答え。
 const IDENTIFY: [&[u8]; 2] = [b"\x1b[c", b"\x1b[0c"];
@@ -96,7 +96,13 @@ impl Session {
         // 何も言わずに終わったプログラムの「作業中」を残さない
         self.status.status.take_if(|status| if status.is_result() { seen } else { !busy });
         let message = self.status.message.clone().filter(|_| self.status.status.is_some());
-        Front { busy: busy || stopped, command: process.command(), status: self.status.status, message }
+        Front {
+            busy: busy || stopped,
+            command: process.command(),
+            changes: self.status.changes,
+            status: self.status.status,
+            message,
+        }
     }
 
     /// 起動したシェルを持つ。もう終わっていれば、すぐ手放す。
