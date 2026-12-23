@@ -67,6 +67,13 @@ pub enum Side {
     Down,
 }
 
+impl Side {
+    /// この側に分けたときに、並ぶ向き。
+    fn direction(self) -> Direction {
+        if matches!(self, Self::Left | Self::Right) { Direction::Right } else { Direction::Down }
+    }
+}
+
 impl Layout {
     /// 前に出ているグループの次に、分割の無いグループを足し、前に出す。
     pub fn add(&mut self, kind: &str) {
@@ -75,7 +82,7 @@ impl Layout {
         self.insert(at, pane);
     }
 
-    /// ペインを 2 つに分け、`side` の側に新しいペインを開く。
+    /// ペインを 2 つに分け、`side` の側に新しいペインを開く。同じ向きに並んでいるものは、同じ大きさにする。
     pub fn split(&mut self, pane: u32, side: Side, kind: &str) {
         if self.group_of(pane).is_none() {
             return;
@@ -253,14 +260,42 @@ impl Node {
         // 置き換えるまでの間だけの、仮のもの
         let hole = Self::Pane(Pane { id: 0, kind: String::new(), number: 0 });
         *old = std::mem::replace(old, hole).beside(side, id, new);
+        self.level_around(pane, side.direction());
     }
 
     /// `side` の側に `new` を並べた分割。`id` は、分割の番号。
     fn beside(self, side: Side, id: u32, new: Self) -> Self {
-        let direction = if matches!(side, Side::Left | Side::Right) { Direction::Right } else { Direction::Down };
         let children = if matches!(side, Side::Left | Side::Up) { [new, self] } else { [self, new] };
-        let [first, second] = children.each_ref().map(|child| child.along(direction));
-        Self::Split(Split { id, direction, ratio: first / (first + second), children: Box::new(children) })
+        let direction = side.direction();
+        let mut split = Self::Split(Split { id, direction, ratio: 0.5, children: Box::new(children) });
+        split.level(direction);
+        split
+    }
+
+    /// `pane` と `direction` に切れ目なく並んでいるものを、同じ大きさにする。返すのは、並びがここまで続いているか。
+    fn level_around(&mut self, pane: u32, direction: Direction) -> bool {
+        match self {
+            Self::Pane(found) => found.id == pane,
+            Self::Split(split) => {
+                let inside = split.children.iter_mut().any(|child| child.level_around(pane, direction));
+                let level = inside && split.direction == direction;
+                if level {
+                    self.level(direction);
+                }
+                level
+            }
+        }
+    }
+
+    /// ここから `direction` に切れ目なく並んでいるものを、同じ大きさにする。
+    fn level(&mut self, direction: Direction) {
+        if let Self::Split(split) = self
+            && split.direction == direction
+        {
+            let [first, second] = split.children.each_ref().map(|child| child.along(direction));
+            split.ratio = first / (first + second);
+            split.children.iter_mut().for_each(|child| child.level(direction));
+        }
     }
 
     fn find(&mut self, pane: u32) -> Option<&mut Self> {
@@ -520,11 +555,43 @@ pub(crate) mod tests {
         assert_eq!(show(&l), "[(1! | 7)]*");
     }
 
+    impl Group {
+        fn splits(&self) -> Vec<u32> {
+            fn ids(node: &Node) -> Vec<u32> {
+                match node {
+                    Node::Pane(_) => vec![],
+                    Node::Split(split) => [vec![split.id], split.children.iter().flat_map(ids).collect()].concat(),
+                }
+            }
+            ids(&self.root)
+        }
+    }
+
     fn ratios(node: &Node) -> Vec<f64> {
         match node {
             Node::Pane(_) => vec![],
             Node::Split(split) => [vec![split.ratio], split.children.iter().flat_map(ratios).collect()].concat(),
         }
+    }
+
+    #[test]
+    fn what_is_in_the_same_row_gets_the_same_size_when_split() {
+        let mut l = layout(1);
+        // 分けた右をさらに分ける。1 | (3 | (5 | 7))
+        for pane in [1, 3, 5] {
+            l.split(pane, Side::Right, "t");
+        }
+        assert_eq!(show(&l), "[(1 | (3 | (5 | 7!)))]*");
+        assert_eq!(ratios(&l.groups[0].root), [1.0 / 4.0, 1.0 / 3.0, 0.5]);
+        // 縦に分けても、横の並びは変わらない。その中を横に分けたら、その中だけ
+        let outer = l.groups[0].splits()[0];
+        l.resize(outer, 0.4);
+        l.split(3, Side::Down, "t");
+        l.split(3, Side::Right, "t");
+        assert_eq!(show(&l), "[(1 | (((3 | 11!) / 9) | (5 | 7)))]*");
+        assert_eq!(ratios(&l.groups[0].root), [0.4, 1.0 / 3.0, 0.5, 0.5, 0.5]);
+        l.split(7, Side::Left, "t");
+        assert_eq!(ratios(&l.groups[0].root)[..2], [1.0 / 5.0, 1.0 / 4.0]);
     }
 
     #[test]
@@ -540,6 +607,9 @@ pub(crate) mod tests {
         l.split(3, Side::Right, "t");
         l.split(3, Side::Right, "t");
         l.split(3, Side::Down, "t");
+        for split in l.groups[1].splits() {
+            l.resize(split, 0.9);
+        }
         l.equalize();
         // ((a / b) | c) | d: 横は 3 つで 3 分の 1 ずつ、縦は 2 つで半分ずつ
         assert_eq!(ratios(&l.groups[1].root), [2.0 / 3.0, 0.5, 0.5]);
