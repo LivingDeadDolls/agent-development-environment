@@ -13,6 +13,8 @@ message = { path = "crates/message" }
 task = { path = "crates/task" }
 layout = { path = "crates/layout" }
 terminal = { path = "crates/terminal" }
+open = { path = "crates/open" }
+adapter-macos = { path = "crates/adapter-macos" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-project-image = { path = "crates/adapter-project-image" }

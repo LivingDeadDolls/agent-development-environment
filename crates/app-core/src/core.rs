@@ -3,18 +3,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use adapter_macos::MacOs;
 use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use kernel::{Message, StoreError, TaskId};
 use layout::{Direction, Layout, Layouts};
+use open::Links;
 use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Listener, ListenerId, Size, TerminalId};
 
 use crate::{
     TERMINAL_HOST,
-    errors::{host_error, stop_error, store_error, task_error},
+    errors::{host_error, open_error, stop_error, store_error, task_error},
 };
 
 /// ターミナルのタブの種類。中身の番号には、タブの番号を使う。
@@ -34,6 +36,7 @@ pub struct Core {
     /// 一覧を開けなくても、端末ホストは使うので、持ち続ける
     turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
+    links: Links,
 }
 
 impl Core {
@@ -50,6 +53,7 @@ impl Core {
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
+            links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
         }
     }
 
@@ -138,6 +142,19 @@ impl Core {
     /// タブの中で、何かが動いている途中か。
     pub fn tab_busy(&self, task: TaskId, tab: u32) -> Result<bool, Message> {
         self.terminals.busy(TerminalId { task, number: tab }).map_err(host_error)
+    }
+
+    /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
+    // shortcut: 相対パスは、タスクのフォルダから見る。シェルの中で cd した先のものは見つからない。困ったら、端末ホストに今のフォルダを聞く
+    pub fn find_files(&self, task: TaskId, texts: &[String]) -> Result<Vec<bool>, Message> {
+        let folder = self.tasks()?.folder(task).map_err(task_error)?;
+        Ok(texts.iter().map(|text| self.links.find(Path::new(&folder), text).is_some()).collect())
+    }
+
+    /// 出力にあるリンク（URL かファイルのパス）を開く。
+    pub fn open_link(&self, task: TaskId, link: &str) -> Result<(), Message> {
+        let folder = self.tasks()?.folder(task).map_err(task_error)?;
+        self.links.open(Path::new(&folder), link).map_err(open_error)
     }
 
     pub fn open_terminal(

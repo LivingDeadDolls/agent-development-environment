@@ -10,4 +10,9 @@ export const tauriHost: HostPort = {
     const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
   },
+  onDrop(act) {
+    // 位置は、macOS では CSS の px と同じ単位で届く（型の名前は物理の画素だが、wry は変換していない）
+    const listening = listen<{ paths: string[]; position: { x: number; y: number } }>('tauri://drag-drop', ({ payload }) => act(payload.paths, payload.position.x, payload.position.y));
+    return () => void listening.then((stop) => stop());
+  },
 };

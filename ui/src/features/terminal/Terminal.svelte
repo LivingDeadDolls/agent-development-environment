@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getTerminals, getTranslate } from '../../app/context.ts';
+  import { getHost, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
+  import { droppedText } from '../../domain/shell-path.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import { createScreen } from './screen.ts';
@@ -11,19 +12,26 @@
   let { task, tab, focused, onExit }: { task: number; tab: number; focused: boolean; onExit: () => void } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
+  const workspace = getWorkspace();
+  const appHost = getHost();
 
   let host: HTMLDivElement;
   /** シェルが動いていない理由 */
   let stopped = $state.raw<Message | null>(null);
+  /** 乗せているリンクの行き先 */
+  let link = $state<string | null>(null);
   /** 今の画面を片付ける */
   let close = () => {};
   /** 今の画面に、キーボードを向ける */
   let focus = () => {};
+  /** 今の画面に、貼り付けとして打ち込む */
+  let paste = (_: string) => {};
 
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
   function open(restart: boolean) {
     close();
     stopped = null;
+    link = null;
     let closed = false;
     let session: TerminalSession | null = null;
     /** 付くまでに打ったもの */
@@ -32,9 +40,15 @@
       label: t('terminal-input'),
       onInput: (data, reply) => (session ? session.write(data, reply) : typed.push([data, reply])),
       onResize: (size) => session?.resize(size),
+      links: {
+        findFiles: (texts) => terminals.findFiles(task, texts),
+        open: (target) => void terminals.openLink(task, target).catch((e) => (workspace.error = toMessage(e))),
+        onHover: (target) => (link = target),
+      },
     });
 
     focus = screen.focus;
+    paste = screen.paste;
     close = () => {
       closed = true;
       session?.detach();
@@ -91,7 +105,14 @@
 
   onMount(() => {
     open(false);
+    // 落ちた所がこの画面の上のときだけ（ダイアログを出している間は、ダイアログの上）
+    const stopDrops = appHost.onDrop((paths, x, y) => {
+      if (!host.contains(document.elementFromPoint(x, y))) return;
+      focus();
+      paste(droppedText(paths));
+    });
     return () => {
+      stopDrops();
       mounted = false;
       close();
     };
@@ -101,10 +122,12 @@
 <div class="panel">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <div class="screen" bind:this={host}></div>
+  {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
 </div>
 
 <style>
   .panel {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -119,5 +142,26 @@
     min-height: 0;
     background: var(--panel);
     color: var(--fg);
+  }
+
+  /* ブラウザと同じ、左下の隅 */
+  .link {
+    position: absolute;
+    bottom: var(--space-1);
+    left: var(--space-1);
+    /* xterm.js の透明な canvas（z-index: 2）より上 */
+    z-index: 3;
+    overflow: hidden;
+    box-sizing: border-box;
+    max-width: calc(100% - 2 * var(--space-1));
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    background: var(--raised);
+    color: var(--fg);
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
   }
 </style>

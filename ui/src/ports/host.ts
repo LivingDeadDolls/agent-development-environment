@@ -11,4 +11,6 @@ export interface HostPort {
   logError(message: string): Promise<void>;
   /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */
   onMenu(act: (command: MenuCommand) => void): () => void;
+  /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */
+  onDrop(act: (paths: string[], x: number, y: number) => void): () => void;
 }

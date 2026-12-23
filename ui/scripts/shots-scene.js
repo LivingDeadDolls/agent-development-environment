@@ -51,7 +51,7 @@ const layout = {
 if (layout) workspace.task = 1;
 if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const layouts = { layout: async () => layout, tabBusy: async () => true };
-const host = { onMenu: () => () => {} };
+const host = { onMenu: () => () => {}, onDrop: () => () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, layouts, terminals, host } } });
 
 // 動いている途中のタブを閉じる確認

@@ -1,0 +1,126 @@
+//! macOS に頼むこと。
+
+use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+use open::{Kind, System};
+
+/// 実行する印（x）が無くても、既定のアプリで開くと、何かを動かす・設定を変える・別の所へつなぐもの。
+const RUNS: &[&str] = &[
+    "action",
+    "app",
+    "applescript",
+    "command",
+    "configprofile",
+    "dmg",
+    "fileloc",
+    "inetloc",
+    "jar",
+    "jnlp",
+    "mobileconfig",
+    "mpkg",
+    "pkg",
+    "prefpane",
+    "scpt",
+    "scptd",
+    "service",
+    "shortcut",
+    "terminal",
+    "tool",
+    "url",
+    "webloc",
+    "workflow",
+];
+
+pub struct MacOs;
+
+impl System for MacOs {
+    fn kind(&self, path: &Path) -> Option<Kind> {
+        let path = path.canonicalize().ok()?;
+        let info = path.metadata().ok()?;
+        let extension = path.extension().map(|e| e.to_ascii_lowercase());
+        let named = extension.is_some_and(|e| RUNS.iter().any(|r| e == *r));
+        if info.is_dir() {
+            // フォルダの形をしたアプリやプラグインは、拡張子が違っても中の作りが同じ
+            return Some(if named || path.join("Contents/Info.plist").exists() { Kind::Program } else { Kind::Folder });
+        }
+        // パイプなどは、読むと終わらない
+        if !info.is_file() {
+            return None;
+        }
+        let runs = named || info.permissions().mode() & 0o111 != 0;
+        Some(if !runs {
+            Kind::File
+        } else if is_text(&path) {
+            Kind::Script
+        } else {
+            Kind::Program
+        })
+    }
+
+    fn open(&self, what: &str) -> Result<(), String> {
+        run([what])
+    }
+
+    fn edit(&self, path: &Path) -> Result<(), String> {
+        run([OsStr::new("-t"), path.as_os_str()])
+    }
+
+    fn reveal(&self, path: &Path) -> Result<(), String> {
+        run([OsStr::new("-R"), path.as_os_str()])
+    }
+}
+
+fn is_text(path: &Path) -> bool {
+    let mut head = vec![];
+    let read = File::open(path).and_then(|file| file.take(4096).read_to_end(&mut head));
+    read.is_ok() && !head.contains(&0)
+}
+
+fn run<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) -> Result<(), String> {
+    let output = Command::new("/usr/bin/open").args(args).output().map_err(|e| e.to_string())?;
+    if output.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stderr).trim().into()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{Permissions, create_dir_all, set_permissions, write};
+
+    use super::*;
+
+    #[test]
+    fn what_could_run_is_told_apart() {
+        let root = tempfile::tempdir().unwrap();
+        let at = |name: &str| root.path().join(name);
+        for (name, text) in
+            [("a.rs", "x"), ("b.COMMAND", "x"), ("c.webloc", "x"), ("d.sh", "x"), ("e", "\0"), ("f.jar", "\0")]
+        {
+            write(at(name), text).unwrap();
+        }
+        for name in ["d.sh", "e"] {
+            set_permissions(at(name), Permissions::from_mode(0o755)).unwrap();
+        }
+        for name in ["folder", "X.app", "plug/Contents"] {
+            create_dir_all(at(name)).unwrap();
+        }
+        write(at("plug/Contents/Info.plist"), "x").unwrap();
+        // 安全な名前のリンクの先が、アプリ
+        std::os::unix::fs::symlink(at("X.app"), at("readme.txt")).unwrap();
+        let expected = [
+            ("a.rs", Some(Kind::File)),
+            ("b.COMMAND", Some(Kind::Script)),
+            ("c.webloc", Some(Kind::Script)),
+            ("d.sh", Some(Kind::Script)),
+            ("e", Some(Kind::Program)),
+            ("f.jar", Some(Kind::Program)),
+            ("folder", Some(Kind::Folder)),
+            ("X.app", Some(Kind::Program)),
+            ("plug", Some(Kind::Program)),
+            ("readme.txt", Some(Kind::Program)),
+            ("none", None),
+        ];
+        for (name, kind) in expected {
+            assert_eq!(MacOs.kind(&at(name)), kind, "{name}");
+        }
+        assert_eq!(MacOs.kind(Path::new("/dev/null")), None);
+    }
+}

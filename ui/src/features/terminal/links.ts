@@ -1,0 +1,61 @@
+import type { IBufferRange, IDisposable, ILink, Terminal } from '@xterm/xterm';
+import { findPaths, findUrls, longest, type FoundLink } from '../../domain/links.ts';
+
+/** リンクを扱う側。 */
+export interface LinkActions {
+  /** 書かれたもののうち、本当にあるファイルかフォルダ */
+  findFiles(texts: string[]): Promise<boolean[]>;
+  open(link: string): void;
+  /** リンクに乗せた・離れた（null） */
+  onHover(link: string | null): void;
+}
+
+/** 折り返した行を、これだけまではつなげて読む（1 行が何万文字もある出力で、遅くならないように） */
+const ROWS = 20;
+
+/** 折り返しをつないだ 1 行と、それぞれの文字（UTF-16 の 1 単位ごと）のある所。 */
+function readLine(term: Terminal, y: number) {
+  const buffer = term.buffer.active;
+  let first = y;
+  while (first > 1 && y - first < ROWS && buffer.getLine(first - 1)?.isWrapped) first--;
+  let text = '';
+  /** 1 から数えた、文字の左端と右端 */
+  const cells: { y: number; left: number; right: number }[] = [];
+  for (let row = first; row - y < ROWS; row++) {
+    const line = buffer.getLine(row - 1);
+    if (!line || (row > first && !line.isWrapped)) break;
+    for (let x = 0; x < line.length; x++) {
+      const cell = line.getCell(x);
+      // 全角の文字の右半分
+      if (!cell?.getWidth()) continue;
+      const chars = cell.getChars() || ' ';
+      text += chars;
+      for (let i = 0; i < chars.length; i++) cells.push({ y: row, left: x + 1, right: x + cell.getWidth() });
+    }
+  }
+  return { text, cells };
+}
+
+/** 出力の中の URL とファイルのパスを、⌘ を押しながらのクリックで開けるようにする。 */
+export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkActions): IDisposable {
+  const activate = (event: MouseEvent, link: string) => {
+    if (event.metaKey) open(link);
+  };
+  const hover = (_: MouseEvent, link: string) => onHover(link);
+  const leave = () => onHover(null);
+  // 出力が付けたリンク（OSC 8）。見えている文字と行き先が違うことがあるので、乗せたときに行き先を見せる
+  term.options.linkHandler = { activate, hover, leave, allowNonHttpProtocols: true };
+  return term.registerLinkProvider({
+    async provideLinks(y, callback) {
+      const { text, cells } = readLine(term, y);
+      const paths = findPaths(text);
+      const there = paths.length ? await findFiles(paths.map(({ target }) => target)).catch(() => []) : [];
+      const links = [...findUrls(text), ...longest(paths.filter((_, i) => there[i]))].map(({ start, end, target }: FoundLink): ILink => {
+        const [from, to] = [cells[start], cells[end - 1]];
+        const range: IBufferRange = { start: { x: from.left, y: from.y }, end: { x: to.right, y: to.y } };
+        return { range, text: target, activate, hover, leave };
+      });
+      callback(links.filter(({ range }) => range.start.y <= y && range.end.y >= y));
+    },
+  });
+}

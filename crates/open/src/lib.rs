@@ -1,0 +1,167 @@
+//! 出力にあるリンクの開き方。
+
+use std::path::{Path, PathBuf};
+
+/// 開く先の種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Folder,
+    File,
+    /// 既定のアプリで開くと実行される（設定を変える、別の所へつなぐものも）が、中身は文字なので読める
+    Script,
+    /// 既定のアプリで開くと実行されるもの
+    Program,
+}
+
+/// 開くことと、ファイルを調べること。失敗は、開発者向けの説明。
+pub trait System: Send + Sync {
+    /// 無ければ None。リンクは、たどった先を見る。
+    fn kind(&self, path: &Path) -> Option<Kind>;
+    /// 既定のアプリで開く。`what` は URL か絶対パス。
+    fn open(&self, what: &str) -> Result<(), String>;
+    /// 文字を編集するアプリで開く。
+    fn edit(&self, path: &Path) -> Result<(), String>;
+    /// Finder で場所を示す。
+    fn reveal(&self, path: &Path) -> Result<(), String>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    /// 開かない種類の URL か、もう無いファイル
+    Unknown,
+    Failed(String),
+}
+
+pub struct Links {
+    system: Box<dyn System>,
+    home: PathBuf,
+}
+
+impl Links {
+    pub fn new(system: Box<dyn System>, home: PathBuf) -> Self {
+        Self { system, home }
+    }
+
+    /// 出力に書かれた `text` が指す、本当にあるもの。相対パスは `folder` から見る。
+    pub fn find(&self, folder: &Path, text: &str) -> Option<PathBuf> {
+        self.look(folder, text).map(|(path, _)| path)
+    }
+
+    fn look(&self, folder: &Path, text: &str) -> Option<(PathBuf, Kind)> {
+        let path = match (file_url(text), text.strip_prefix("~/")) {
+            (Some(path), _) => path,
+            (None, Some(rest)) => self.home.join(rest),
+            (None, None) => folder.join(text),
+        };
+        let kind = self.system.kind(&path)?;
+        Some((path, kind))
+    }
+
+    pub fn open(&self, folder: &Path, link: &str) -> Result<(), OpenError> {
+        let scheme = link.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
+        let opened = if matches!(scheme.as_deref(), Some("http" | "https")) && !link.contains(char::is_control) {
+            self.system.open(link)
+        } else {
+            let (path, kind) = self.look(folder, link).ok_or(OpenError::Unknown)?;
+            match kind {
+                Kind::Folder | Kind::File => self.system.open(&path.to_string_lossy()),
+                Kind::Script => self.system.edit(&path),
+                Kind::Program => self.system.reveal(&path),
+            }
+        };
+        opened.map_err(OpenError::Failed)
+    }
+}
+
+/// `file://<ホスト>/<パス>` のパス。ホストは見ない（この Mac に同じパスがあるときだけ開く）。
+fn file_url(url: &str) -> Option<PathBuf> {
+    let (_, path) = url.strip_prefix("file://")?.split_once('/')?;
+    let mut bytes = vec![b'/'];
+    let mut rest = path.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(match byte {
+            b'%' => {
+                let mut digit = || char::from(rest.next()?).to_digit(16);
+                (digit()? * 16 + digit()?) as u8
+            }
+            byte => byte,
+        });
+    }
+    String::from_utf8(bytes).ok().map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    /// 名前で種類が決まる、1 つのフォルダ `/w` と、ホーム `/h`。
+    #[derive(Clone, Default)]
+    struct Fake(Arc<Mutex<Vec<String>>>);
+
+    impl Fake {
+        fn did(&self, what: String) -> Result<(), String> {
+            self.0.lock().unwrap().push(what);
+            Ok(())
+        }
+    }
+
+    impl System for Fake {
+        fn kind(&self, path: &Path) -> Option<Kind> {
+            match path.to_str()? {
+                "/w/src" => Some(Kind::Folder),
+                "/w/src/a.rs" | "/h/メモ 1.md" => Some(Kind::File),
+                "/w/run.sh" => Some(Kind::Script),
+                "/w/X.app" => Some(Kind::Program),
+                _ => None,
+            }
+        }
+        fn open(&self, what: &str) -> Result<(), String> {
+            self.did(format!("open {what}"))
+        }
+        fn edit(&self, path: &Path) -> Result<(), String> {
+            self.did(format!("edit {}", path.display()))
+        }
+        fn reveal(&self, path: &Path) -> Result<(), String> {
+            self.did(format!("reveal {}", path.display()))
+        }
+    }
+
+    #[test]
+    fn what_could_run_is_shown_instead_of_opened() {
+        let system = Fake::default();
+        let links = Links::new(Box::new(system.clone()), "/h".into());
+        for link in ["src", "src/a.rs", "/w/src/a.rs", "run.sh", "X.app", "~/メモ 1.md", "HTTPS://a.example/?q=1"] {
+            links.open(Path::new("/w"), link).unwrap();
+        }
+        links.open(Path::new("/w"), "file://mac.local/h/%E3%83%A1%E3%83%A2%201.md").unwrap();
+        assert_eq!(
+            *system.0.lock().unwrap(),
+            [
+                "open /w/src",
+                "open /w/src/a.rs",
+                "open /w/src/a.rs",
+                "edit /w/run.sh",
+                "reveal /w/X.app",
+                "open /h/メモ 1.md",
+                "open HTTPS://a.example/?q=1",
+                "open /h/メモ 1.md",
+            ]
+        );
+    }
+
+    #[test]
+    fn other_schemes_and_missing_files_are_refused() {
+        let system = Fake::default();
+        let links = Links::new(Box::new(system.clone()), "/h".into());
+        for link in
+            ["javascript:1", "x-app://a", "ssh://a", "file:///w/none", "file:///%zz", "none.rs", "http://a\u{1b}b"]
+        {
+            assert_eq!(links.open(Path::new("/w"), link), Err(OpenError::Unknown), "{link}");
+        }
+        assert_eq!(*system.0.lock().unwrap(), Vec::<String>::new());
+        assert_eq!(links.find(Path::new("/w"), "src/a.rs"), Some("/w/src/a.rs".into()));
+        assert_eq!(links.find(Path::new("/w"), "none.rs"), None);
+    }
+}

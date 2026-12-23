@@ -12,6 +12,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-macos"
+version = "0.0.0"
+dependencies = [
+ "open",
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-project-image"
 version = "0.0.0"
 dependencies = [
@@ -95,6 +103,7 @@ name = "app-core"
 version = "0.0.0"
 dependencies = [
  "adapter-log-file",
+ "adapter-macos",
  "adapter-project-image",
  "adapter-pty",
  "adapter-sqlite",
@@ -103,6 +112,7 @@ dependencies = [
  "layout",
  "log",
  "message",
+ "open",
  "task",
  "tempfile",
  "terminal",
@@ -2242,6 +2252,10 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "open"
+version = "0.0.0"
 
 [[package]]
 name = "option-ext"

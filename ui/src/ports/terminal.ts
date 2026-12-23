@@ -33,6 +33,10 @@ export interface TerminalPort {
    * restart のときだけ新しく起動する。失敗したら Message で reject する
    */
   open(task: number, tab: number, size: TerminalSize, restart: boolean, sink: TerminalSink): Promise<TerminalSession>;
+  /** 出力に書かれたもののうち、本当にあるファイルかフォルダ。相対パスは、タスクのフォルダから見る */
+  findFiles(task: number, texts: string[]): Promise<boolean[]>;
+  /** 出力にあるリンク（URL かファイルのパス）を開く。失敗したら Message で reject する */
+  openLink(task: number, link: string): Promise<void>;
   /** 前のバージョンのために開けなかったとき、その相手を、中の作業ごと止める。失敗したら Message で reject する */
   replaceHost(): Promise<void>;
 }

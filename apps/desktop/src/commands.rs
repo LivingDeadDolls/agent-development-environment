@@ -116,6 +116,18 @@ pub fn tab_busy(core: State<Core>, task: TaskId, tab: u32) -> Result<bool, Messa
     core.tab_busy(task, tab)
 }
 
+/// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
+#[command]
+pub async fn find_files(handle: AppHandle, task: TaskId, texts: Vec<String>) -> Result<Vec<bool>, Message> {
+    spawn_blocking(move || handle.state::<Core>().find_files(task, &texts)).await.expect("find_files panicked")
+}
+
+/// 出力にあるリンク（URL かファイルのパス）を開く。
+#[command]
+pub async fn open_link(handle: AppHandle, task: TaskId, link: String) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().open_link(task, &link)).await.expect("open_link panicked")
+}
+
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
 /// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit"、シェルを持つプロセスごと無くなったことは "lost" で届く。
 /// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。

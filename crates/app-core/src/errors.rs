@@ -3,6 +3,7 @@
 
 use adapter_terminal_host::HostError;
 use kernel::{Arg, Message, StoreError};
+use open::OpenError;
 use task::TaskError;
 use terminal::PtyError;
 
@@ -42,6 +43,13 @@ pub fn host_error(e: HostError<Message>) -> Message {
 pub fn stop_error(e: std::io::Error) -> Message {
     log::error!("terminal host did not stop: {e}");
     phrases::error_terminal_stop()
+}
+
+pub fn open_error(e: OpenError) -> Message {
+    if let OpenError::Failed(detail) = e {
+        log::error!("open failed: {detail}");
+    }
+    phrases::error_link()
 }
 
 fn pty_error(e: PtyError) -> Message {

@@ -161,6 +161,10 @@ pub fn terminal_none() -> Message {
     Message { key: "terminal-none".into(), args: [].into() }
 }
 
+pub fn terminal_link(arg_link: Arg) -> Message {
+    Message { key: "terminal-link".into(), args: [("link".into(), arg_link)].into() }
+}
+
 pub fn terminal_lost() -> Message {
     Message { key: "terminal-lost".into(), args: [].into() }
 }
@@ -203,6 +207,10 @@ pub fn error_store_failed() -> Message {
 
 pub fn error_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_link() -> Message {
+    Message { key: "error-link".into(), args: [].into() }
 }
 
 pub fn error_terminal_failed() -> Message {

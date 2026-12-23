@@ -73,6 +73,8 @@ fn main() {
             commands::move_tab,
             commands::resize_split,
             commands::tab_busy,
+            commands::find_files,
+            commands::open_link,
             commands::open_terminal,
             commands::detach_terminal,
             commands::terminal_drawn,

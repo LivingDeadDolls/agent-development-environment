@@ -3,10 +3,13 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
+import { installLinks, type LinkActions } from './links.ts';
 
 /** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   size(): TerminalSize;
+  /** 貼り付けとして打ち込む */
+  paste(text: string): void;
   focus(): void;
   dispose(): void;
 }
@@ -17,13 +20,14 @@ interface Options {
   /** 利用者が打った・貼った・マウスで操作したもの */
   onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
+  links: LinkActions;
 }
 
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
 const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, onInput, onResize }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, onInput, onResize, links }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const { backgroundColor: background, color } = getComputedStyle(host);
@@ -46,6 +50,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(host);
+  installLinks(term, links);
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
   try {
     const webgl = new WebglAddon();
@@ -94,6 +99,7 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize }: Op
 
   return {
     size: () => ({ cols: term.cols, rows: term.rows }),
+    paste: (text) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text)),
     redraw(seen, unseen, drawn) {
       if (!first) redraws++;
       first = false;

@@ -48,6 +48,7 @@ pane-split-down = 下に分割
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
+terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = ターミナルを動かす裏のプロセスが終了しました
 terminal-reopen = 開き直す
 terminal-replace = すべて終了して開く
@@ -60,6 +61,7 @@ error-store-in-use = { -app } がもう 1 つ開いています。そちらを�
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
 error-store-failed = データを読み書きできませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
+error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-terminal-failed = ターミナルを開けませんでした
 error-terminal-lost = ターミナルを動かす裏のプロセスにつながりませんでした
 error-terminal-version = { $count ->
