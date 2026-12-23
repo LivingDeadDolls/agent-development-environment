@@ -17,16 +17,7 @@ test('ショートカットの一覧は、メニューのキーと同じ', () =>
 
 test('プロジェクトの設定には、そこで変えられる項目だけが並び、初めは全体と同じ値になる', () => {
   const t = ((key: string) => key) as Translate;
-  assert.deepEqual(planned(t, 'notifications', true), []);
-  const [section, ...rest] = planned(t, 'agents', true);
-  assert.deepEqual(rest, []);
-  assert.deepEqual(
-    section.rows.map(({ label, choice }) => [label, choice]),
-    [
-      ['settings-agent', 'settings-inherit'],
-      ['settings-model', 'settings-inherit'],
-      ['settings-effort', 'settings-inherit'],
-    ],
-  );
-  assert.equal(planned(t, 'approval', true)[0].rows[1].choice, undefined);
+  assert.deepEqual(planned(t, 'shortcuts', true), []);
+  const sections = planned(t, 'plugins', true).map(({ rows }) => rows.map(({ label, choice }) => [label, choice]));
+  assert.deepEqual(sections, [[['settings-account', 'settings-inherit']]]);
 });

@@ -22,24 +22,16 @@
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
   const soon = t('settings-soon');
+  const plugins = { id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more'), mark: soon } as const;
   const everywhere = [
     { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
     { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
     { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal', group: t('settings-group-app') },
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
+    plugins,
   ] as const;
-  const shared = [
-    { id: 'agents', label: t('settings-page-agents'), icon: 'bot', group: t('settings-group-agents'), mark: soon },
-    { id: 'approval', label: t('settings-page-approval'), icon: 'shield', group: t('settings-group-agents'), mark: soon },
-    { id: 'mcp', label: t('settings-page-mcp'), icon: 'link', group: t('settings-group-agents'), mark: soon },
-    { id: 'notifications', label: t('settings-page-notifications'), icon: 'bell', group: t('settings-group-agents'), mark: soon },
-    { id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more'), mark: soon },
-  ] as const;
-  const pages = $derived(
-    chosen
-      ? [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: soon } as const, ...shared.filter(({ id }) => planned(t, id, true).length)]
-      : [...everywhere, ...shared],
-  );
+  const inProject = [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: soon }, plugins] as const;
+  const pages = $derived(chosen ? [...inProject] : [...everywhere]);
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
   function choose(id: number | null) {
     project = id;

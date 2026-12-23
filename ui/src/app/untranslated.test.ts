@@ -72,7 +72,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
-  for (const [page, item] of Object.entries({ shortcuts: 'menu-settings', agents: 'settings-agent', approval: 'settings-approval-rules', mcp: 'settings-mcp', notifications: 'settings-notify', plugins: 'settings-plugin-add' })) {
+  for (const [page, item] of Object.entries({ shortcuts: 'menu-settings', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });

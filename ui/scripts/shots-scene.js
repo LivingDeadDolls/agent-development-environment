@@ -66,7 +66,7 @@ if (scene.startsWith('settings')) {
   document.querySelector('[aria-label^="設定"]').click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { appearance: '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', agents: 'エージェント', approval: '承認', mcp: 'MCP', notifications: '通知', plugins: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
+  const page = { appearance: '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', plugins: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
