@@ -1,0 +1,155 @@
+//! プロジェクトとタスク。
+
+use std::path::Path;
+
+use kernel::{Arg, Message, TaskId};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use task::{Project, ProjectId, Task};
+
+use super::{Ask, Change, DONE, Nothing, OfTask};
+use crate::{Core, errors::task_error, phrases};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Add {
+    /// 絶対パス
+    folder: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Move {
+    project: ProjectId,
+    /// 上から何番目か（1 から）
+    place: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Remove {
+    project: ProjectId,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddTask {
+    title: String,
+    project: Option<ProjectId>,
+    /// `project` の代わりに、プロジェクトの中のフォルダ
+    #[serde(default)]
+    folder: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rename {
+    task: TaskId,
+    title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemoveTask {
+    task: TaskId,
+    #[serde(default)]
+    force: bool,
+}
+
+impl Core {
+    pub(super) fn project_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+        match action {
+            "list" => {
+                let Nothing {} = ask.read()?;
+                let one = |p: Project| json!({ "id": p.id, "name": p.name, "path": p.path });
+                Ok(self.board()?.projects.into_iter().map(one).collect())
+            }
+            "add" => {
+                let Add { folder } = ask.read()?;
+                if !(Path::new(&folder).is_absolute() && Path::new(&folder).is_dir()) {
+                    return Err(phrases::error_folder_missing(Arg::Text(folder)));
+                }
+                let added = self.add_project(&folder)?;
+                self.tell(Change::Board);
+                Ok(json!(added.id))
+            }
+            "move" => {
+                let Move { project, place } = ask.read()?;
+                self.known(project)?;
+                self.move_project(project, place.saturating_sub(1))?;
+                self.tell(Change::Board);
+                DONE
+            }
+            "remove" => {
+                let Remove { project, force } = ask.read()?;
+                self.known(project)?;
+                for task in self.board()?.tasks.iter().filter(|task| task.project == project) {
+                    self.check_idle(task.id, &self.panes_of(task.id)?, force)?;
+                }
+                self.remove_project(project)?;
+                self.tell(Change::Board);
+                DONE
+            }
+            _ => ask.unknown(),
+        }
+    }
+
+    pub(super) fn task_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+        match action {
+            "list" => {
+                let Nothing {} = ask.read()?;
+                let one = |t: Task| json!({ "id": t.id, "project": t.project, "title": t.title });
+                Ok(self.board()?.tasks.into_iter().map(one).collect())
+            }
+            "add" => {
+                let AddTask { title, project, folder } = ask.read()?;
+                let project = match project {
+                    Some(project) => self.known(project)?,
+                    None => self.project_at(&folder)?,
+                };
+                let added = self.add_task(project, &title)?;
+                self.tell(Change::Board);
+                Ok(json!(added.id))
+            }
+            "rename" => {
+                let Rename { task, title } = ask.read()?;
+                self.rename_task(task, &title)?;
+                self.tell(Change::Board);
+                DONE
+            }
+            "open" => {
+                let OfTask { task } = ask.read()?;
+                self.tasks()?.folder(task).map_err(task_error)?;
+                self.tell(Change::Show { task });
+                DONE
+            }
+            "remove" => {
+                let RemoveTask { task, force } = ask.read()?;
+                self.tasks()?.folder(task).map_err(task_error)?;
+                self.check_idle(task, &self.panes_of(task)?, force)?;
+                self.remove_task(task)?;
+                self.tell(Change::Board);
+                DONE
+            }
+            _ => ask.unknown(),
+        }
+    }
+
+    /// 一覧にあれば、そのまま返す。
+    fn known(&self, project: ProjectId) -> Result<ProjectId, Message> {
+        let found = self.board()?.projects.iter().any(|p| p.id == project);
+        found.then_some(project).ok_or_else(|| phrases::error_project_unknown(Arg::Number(project.0)))
+    }
+
+    /// `folder` の入っているプロジェクト。入れ子なら、一番内側。
+    fn project_at(&self, folder: &str) -> Result<ProjectId, Message> {
+        // リンクを通した別の書き方でも、同じ所と分かるように
+        let real = |path: &str| Path::new(path).canonicalize().unwrap_or_else(|_| path.into());
+        let at = real(folder);
+        let around = self.board()?.projects.into_iter().filter(|p| at.starts_with(real(&p.path)));
+        let nearest = around.max_by_key(|p| real(&p.path).components().count());
+        nearest.map(|p| p.id).ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
+    }
+}

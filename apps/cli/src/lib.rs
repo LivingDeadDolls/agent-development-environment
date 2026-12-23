@@ -18,7 +18,8 @@ pub fn run(words: &[String]) -> i32 {
     let messages = Messages::new(&app_core::message_layers());
     let say = |message: Message| messages.format(&message);
     let tab = std::env::var(app_core::TAB).ok();
-    let Some(request) = args::parse(words, tab.as_deref()) else {
+    let here = std::env::current_dir().unwrap_or_default();
+    let Some(request) = args::parse(words, &here, tab.as_deref()) else {
         let usage = say(phrases::cli_usage(Arg::Text(app_core::command_name())));
         if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
             print(&usage);

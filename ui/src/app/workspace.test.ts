@@ -26,10 +26,16 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   workspace.task = 4;
   assert.equal(workspace.project, 2);
   assert.deepEqual(opened, [4], '開いたタスクだけを覚える');
+  workspace.show(9);
+  assert.equal(workspace.task, 4, 'もう無いタスク');
+  workspace.show(3);
+  assert.deepEqual([workspace.task, opened], [3, [4, 3]]);
+  board.tasks = board.tasks.filter(({ id }) => id !== 3);
+  await workspace.reload();
+  assert.deepEqual([workspace.task, workspace.project], [null, 1], 'ほかで消された');
+  workspace.task = 4;
   await workspace.removeTask(4);
   assert.deepEqual([workspace.task, workspace.project], [null, 2]);
-  await workspace.removeTask(3);
-  assert.equal(workspace.project, 2, 'ほかのタスクを消しても変わらない');
   await workspace.removeProject(2);
   assert.equal(workspace.project, null);
 });

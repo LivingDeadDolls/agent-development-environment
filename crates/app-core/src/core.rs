@@ -19,7 +19,7 @@ use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Listener, ListenerId, Output, Size, Start, TerminalId};
 
 use crate::{
-    TERMINAL_HOST,
+    Change, TERMINAL_HOST,
     control::Control,
     errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
     phrases,
@@ -68,8 +68,8 @@ pub struct Core {
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
-    /// 外からの頼みで並びを変えたタスクを、画面に知らせるもの
-    pub(crate) changed: OnceLock<Box<dyn Fn(TaskId) + Send + Sync>>,
+    /// 外からの頼みで変わったものを、画面に知らせるもの
+    pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
 
 /// 画面に出さずに付いたターミナル。

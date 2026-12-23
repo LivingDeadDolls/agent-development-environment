@@ -48,6 +48,20 @@ export class Workspace {
     }
   }
 
+  /** ほかで変わった一覧を読み直す。 */
+  async reload(): Promise<void> {
+    try {
+      this.#keep(await this.#port.board());
+    } catch (e) {
+      this.error = toMessage(e);
+    }
+  }
+
+  /** タスクを画面に出す。もう出ているか、一覧に無ければ、何もしない。 */
+  show(task: number): void {
+    if (task !== this.task && this.board.tasks.some((t) => t.id === task)) this.task = task;
+  }
+
   async addProject(): Promise<void> {
     this.adding = true;
     this.error = null;

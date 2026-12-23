@@ -50,7 +50,7 @@ settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
 settings-cli = コマンドで操作
-settings-cli-detail = このアプリのターミナルで、タブを開く・文字を送る・画面を読むなどができます。右のコマンドで使い方が出ます。
+settings-cli-detail = このアプリのターミナルで、プロジェクト・タスク・タブ・設定を操作できます。右のコマンドで使い方が出ます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
 settings-project-name-detail = サイドバーに出す名前です。
@@ -205,22 +205,49 @@ cli-not-running = { -app } が起動していません
 cli-usage =
     使い方: { $name } <対象> <操作> [引数]
 
-    project list                      プロジェクトの一覧
-    task list                         タスクの一覧
-    tab list [--task 番号]            タブの一覧（番号、前に出ているか、動いているコマンド）
-    tab open [--task 番号]            タブを開き、その番号を出す
-    tab split [タブ] [--side 向き]    タブを分割して開き、その番号を出す。向きは right・left・up・down
-    tab focus <タブ>                  タブを前に出す
-    tab send <タブ> <文字> [--enter]  文字を打ち込む。--enter を付けると、続けて Enter を押す
-    tab read [タブ] [--lines 行数]    画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+    project list                        プロジェクトの一覧（番号、名前、フォルダ）
+    project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project move <番号> <順番>          上からその順番に動かす
+    project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）
 
-    <タブ> は「3.7」のような番号です。[タブ] と --task は、省略すると今いるタブとタスクになります。
-    開いたタブは後ろで開きます。前に出すには tab focus を使います。
+    task list                           タスクの一覧（番号、プロジェクト、名前）
+    task add <名前> [--project 番号]    タスクを追加し、その番号を出す
+    task rename <番号> <名前>           タスクの名前を変更
+    task open <番号>                    タスクを画面に出す
+    task remove <番号> [--force]        タスクを削除
+
+    tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド）
+    tab open [--task 番号]              タブを開き、その番号を出す
+    tab split [タブ] [--side 向き]      タブを分割して開き、その番号を出す
+    tab focus <タブ>                    タブを画面に出す
+    tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す
+    tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+    tab move <タブ> <順番>              タブ列の左からその順番に動かす
+    tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
+    tab place <タブ> <向き>             グループの中の、その端に動かす
+    tab detach <タブ>                   グループから外す
+    tab equalize [--task 番号]          分割の大きさをそろえる
+    tab close <タブ> [--force]          タブを閉じる
+
+    config list                         設定の一覧
+    config set <項目> <値>              設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
+
+    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
+    省略すると、[タブ] と tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
+    task add の --project は今いるフォルダのプロジェクトになります。
+    削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
+    開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     --json を付けると、結果を JSON で出します。
 
 error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
+error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-busy = コマンドが動いています。止めてよければ、--force を付けてください
+error-project-unknown = プロジェクトが見つかりません: { $project }
+error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
+error-config-unknown = 設定の項目が見つかりません: { $key }
+error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる

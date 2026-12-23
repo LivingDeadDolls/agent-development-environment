@@ -1,14 +1,18 @@
 //! 引数を、頼むことの名前と JSON の引数にする。
 
+use std::path::Path;
+
 use app_core::COMMANDS;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["task", "lines"];
+const NUMBERS: &[&str] = &["project", "task", "place", "lines"];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter"];
-/// 書かなければ、今いるタブになるもの。打ち込む先と前に出すものは、書き忘れると困るので入れない。
-const HERE: &[&str] = &["tab.split", "tab.read"];
+const FLAGS: &[&str] = &["enter", "force"];
+/// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
+const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
+/// 書かなければ、今いるタスクになるもの。
+const THIS_TASK: &[&str] = &["tab.open", "tab.equalize"];
 
 #[derive(Debug, PartialEq)]
 pub struct Request {
@@ -18,8 +22,8 @@ pub struct Request {
     pub json: bool,
 }
 
-/// `tab` は、今いるタブの名前（`<タスク>.<ペイン>`）。書き方が違えば None。
-pub fn parse(words: &[String], tab: Option<&str>) -> Option<Request> {
+/// `here` は今いるフォルダ、`tab` は今いるタブの名前（`<タスク>.<ペイン>`）。書き方が違えば None。
+pub fn parse(words: &[String], here: &Path, tab: Option<&str>) -> Option<Request> {
     let [first, second, rest @ ..] = words else { return None };
     if first == "run" {
         let args = match rest {
@@ -51,10 +55,16 @@ pub fn parse(words: &[String], tab: Option<&str>) -> Option<Request> {
         let value = if NUMBERS.contains(&name) { json!(text.parse::<i64>().ok()?) } else { json!(text) };
         args.insert(name.into(), value);
     }
-    if HERE.contains(&id.as_str()) && !args.contains_key("tab") {
+    let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
+    if folder.is_some() || id == "project.add" || (id == "task.add" && !args.contains_key("project")) {
+        // アプリの作業フォルダは違うので、こちらで絶対パスにする
+        let folder = folder.unwrap_or_else(|| here.into());
+        args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
+    }
+    if THIS_TAB.contains(&id.as_str()) && !args.contains_key("tab") {
         args.insert("tab".into(), json!(tab?));
     }
-    if id == "tab.open" && !args.contains_key("task") {
+    if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") {
         args.insert("task".into(), json!(tab?.split_once('.')?.0.parse::<i64>().ok()?));
     }
     words.iter().all(|name| args.contains_key(*name)).then_some(Request { id, args, json })
@@ -66,13 +76,20 @@ mod tests {
 
     fn parse(line: &str) -> Option<(String, Value)> {
         let words: Vec<_> = line.split(' ').map(|w| w.replace('_', " ")).collect();
-        super::parse(&words, Some("3.7")).map(|r| (r.id, Value::Object(r.args)))
+        super::parse(&words, Path::new("/w/web"), Some("3.7")).map(|r| (r.id, Value::Object(r.args)))
     }
 
     #[test]
     fn words_become_a_request_and_its_arguments() {
         let ok = |line: &str, id: &str, args: Value| assert_eq!(parse(line), Some((id.into(), args)), "{line}");
         ok("task list", "task.list", json!({}));
+        ok("project add", "project.add", json!({ "folder": "/w/web" }));
+        ok("project add ../api", "project.add", json!({ "folder": "/w/web/../api" }));
+        ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
+        ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
+        ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
+        ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
+        ok("config set terminal.padding 14", "config.set", json!({ "key": "terminal.padding", "value": "14" }));
         ok("tab open", "tab.open", json!({ "task": 3 }));
         ok("tab open --task 4", "tab.open", json!({ "task": 4 }));
         ok("tab split --side down", "tab.split", json!({ "tab": "3.7", "side": "down" }));
@@ -81,10 +98,20 @@ mod tests {
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
         ok("run a.b {\"x\":1}", "a.b", json!({ "x": 1 }));
-        for wrong in ["tab", "tab fly", "tab send 3.8", "tab focus", "tab read 1 2", "tab read --lines x", "run a.b no"]
-        {
+        for wrong in [
+            "task add",
+            "tab close",
+            "config set x",
+            "tab",
+            "tab fly",
+            "tab send 3.8",
+            "tab focus",
+            "tab read 1 2",
+            "tab read --lines x",
+            "run a.b no",
+        ] {
             assert_eq!(parse(wrong), None, "{wrong}");
         }
-        assert_eq!(super::parse(&["tab".into(), "read".into()], None), None, "アプリの外のターミナル");
+        assert_eq!(super::parse(&["tab".into(), "read".into()], Path::new("/"), None), None, "アプリの外のターミナル");
     }
 }

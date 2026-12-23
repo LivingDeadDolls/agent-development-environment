@@ -13,7 +13,7 @@ mod routes;
 pub mod phrases;
 
 pub use self::core::{Core, LoadedConfig, Running};
-pub use commands::{COMMANDS, Command};
+pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, ask_app, command_name};
 
 use std::path::Path;

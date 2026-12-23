@@ -1,7 +1,7 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { HostPort, MenuCommand } from '../../ports/host.ts';
+import type { Change, HostPort, MenuCommand } from '../../ports/host.ts';
 
 export const tauriHost: HostPort = {
   messageLayers: () => invoke('message_layers'),
@@ -15,7 +15,7 @@ export const tauriHost: HostPort = {
     return () => void listening.then((stop) => stop());
   },
   onChange(act) {
-    const listening = listen<number>('changed', ({ payload }) => act(payload));
+    const listening = listen<Change>('changed', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
   },
   onDrop(act) {

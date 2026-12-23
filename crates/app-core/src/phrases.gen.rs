@@ -761,6 +761,30 @@ pub fn error_tab_unknown(arg_tab: Arg) -> Message {
     Message { key: "error-tab-unknown".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_tab_elsewhere() -> Message {
+    Message { key: "error-tab-elsewhere".into(), args: [].into() }
+}
+
+pub fn error_busy() -> Message {
+    Message { key: "error-busy".into(), args: [].into() }
+}
+
+pub fn error_project_unknown(arg_project: Arg) -> Message {
+    Message { key: "error-project-unknown".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn error_project_outside(arg_folder: Arg) -> Message {
+    Message { key: "error-project-outside".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_config_unknown(arg_key: Arg) -> Message {
+    Message { key: "error-config-unknown".into(), args: [("key".into(), arg_key)].into() }
+}
+
+pub fn error_config_value(arg_key: Arg, arg_value: Arg) -> Message {
+    Message { key: "error-config-value".into(), args: [("key".into(), arg_key), ("value".into(), arg_value)].into() }
+}
+
 pub fn error_tab_ended(arg_tab: Arg) -> Message {
     Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
 }

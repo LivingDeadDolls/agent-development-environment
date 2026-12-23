@@ -49,7 +49,7 @@ fn main() {
             app.state::<Core>().serve(
                 move |id, args| outside.state::<Core>().run(id, args),
                 // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
-                move |task| drop(screen.emit("changed", task)),
+                move |change| drop(screen.emit("changed", change)),
             );
             let handle = app.handle().clone();
             std::thread::spawn(move || {

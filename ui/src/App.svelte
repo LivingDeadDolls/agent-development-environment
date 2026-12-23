@@ -40,7 +40,18 @@
       if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
     }),
   );
-  onMount(() => app.host.onChange((task) => void (task === workspace.task && changes++)));
+  onMount(() =>
+    app.host.onChange((change) => {
+      if (change.kind === 'config') void settings.reload();
+      else if (change.kind === 'board') void workspace.reload();
+      else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
+      else {
+        const { task } = change;
+        // 足したばかりのタスクかもしれない
+        void workspace.reload().then(() => workspace.show(task));
+      }
+    }),
+  );
   $effect(() => void document.documentElement.classList.toggle('animated', settings.config.appearance.animation));
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));

@@ -8,12 +8,12 @@ use std::{
     sync::Arc,
 };
 
-use kernel::{Message, TaskId};
+use kernel::Message;
 use message::Messages;
 use serde_json::Value;
 use terminal::TerminalId;
 
-use crate::{CLI, Core, commands, message_layers, phrases};
+use crate::{CLI, Change, Core, commands, message_layers, phrases};
 
 /// 中のターミナルに渡す環境変数。今いるタブの名前。
 pub const TAB: &str = "TASK_TAB";
@@ -70,11 +70,11 @@ pub fn command_name() -> String {
 
 impl Core {
     /// 外からの頼みを受け始める。組み立てが終わってから 1 回だけ呼ぶ。`run` は、`Core::run` を呼ぶもの。
-    /// `changed` は、並びを変えたタスクを、画面に知らせるもの。
+    /// `changed` は、変わったものを画面に知らせるもの。
     pub fn serve(
         &self,
         run: impl Fn(&str, Value) -> Result<Value, Message> + Send + Sync + 'static,
-        changed: impl Fn(TaskId) + Send + Sync + 'static,
+        changed: impl Fn(Change) + Send + Sync + 'static,
     ) {
         // データの番を取れていなければ、受け口も、先に開いたアプリのもの
         if self.turn.is_err() {
@@ -96,6 +96,8 @@ pub fn ask_app(socket: &Path, id: &str, args: Value) -> Option<Result<Value, Mes
 
 #[cfg(test)]
 mod tests {
+    use kernel::TaskId;
+
     use super::*;
 
     #[test]
