@@ -3,17 +3,17 @@ import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { toMessage } from './to-message.ts';
 
-/** 1 つのタスクの、タブと分割。区画 1 つがタブ 1 つで、一緒に見せる区画のまとまりがグループ。 */
+/** 1 つのタスクの、タブと分割。ペイン 1 つがタブ 1 つで、一緒に見せるペインのまとまりがグループ。 */
 export class Tabs {
-  /** 動いているコマンドの名前（区画の番号 → 名前） */
+  /** 動いているコマンドの名前（ペインの番号 → 名前） */
   #commands = $state.raw<Record<number, string | null>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
-  /** 一時的に広げている区画。ほかの区画に移るか、分割が無くなると戻る */
+  /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
   /** ドラッグしているグループを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
-  /** 閉じてよいかを確かめている区画と、閉じる操作 */
+  /** 閉じてよいかを確かめているペインと、閉じる操作 */
   closing = $state.raw<{ panes: Pane[]; run: () => Promise<void> } | null>(null);
   /** 確かめ終わって、閉じている途中 */
   #closingNow = false;
@@ -43,7 +43,7 @@ export class Tabs {
     return this.layout?.groups.find((group) => group.id === this.layout?.active);
   }
 
-  /** 今使っている区画を広げる。もう広げていれば、元に戻す。 */
+  /** 今使っているペインを広げる。もう広げていれば、元に戻す。 */
   zoom(): void {
     this.zoomed = this.zoomed === null ? (this.front?.focused ?? null) : null;
     this.#settle();
@@ -58,7 +58,7 @@ export class Tabs {
     return this.layout?.groups.flatMap(panesOf) ?? [];
   }
 
-  /** 区画の名前の元。 */
+  /** ペインの名前の元。 */
   label(pane: Pane): Label {
     const label = ({ id, number }: Pane) => ({ number, command: this.#commands[id] ?? null });
     return labelOf(label(pane), this.#all.map(label));
@@ -86,7 +86,7 @@ export class Tabs {
 
   closePane = (pane: Pane): Promise<void> => this.#ask([pane], () => this.#closeNow(pane.id));
 
-  /** 今使っている区画を閉じる。 */
+  /** 今使っているペインを閉じる。 */
   async closeFocused(): Promise<void> {
     const { front } = this;
     const pane = front && panesOf(front).find(({ id }) => id === front.focused);
@@ -114,7 +114,7 @@ export class Tabs {
     this.#closingNow = false;
   };
 
-  /** 中身が自分で終わった区画を、確かめずに閉じる。 */
+  /** 中身が自分で終わったペインを、確かめずに閉じる。 */
   async exited(pane: number): Promise<void> {
     // 確かめている間に終わったものは、もう数えない。閉じている途中のダイアログは、自分で閉じる
     if (this.closing && !this.#closingNow) {

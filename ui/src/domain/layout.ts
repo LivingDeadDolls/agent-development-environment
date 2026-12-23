@@ -6,17 +6,17 @@ export interface Layout {
   active: number | null;
 }
 
-/** 一緒に見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ */
+/** 一緒に見せる、分割したペインのまとまり。分割していなければ、ペインは 1 つ */
 export interface Group {
   id: number;
   root: LayoutNode;
-  /** 最後に使っていた区画 */
+  /** 最後に使っていたペイン */
   focused: number;
 }
 
 export type LayoutNode = { pane: Pane } | { split: Split };
 
-/** 中身を 1 つ見せる区画。番号は、中のターミナルの番号でもある */
+/** 中身を 1 つ見せるペイン。番号は、中のターミナルの番号でもある */
 export interface Pane {
   id: number;
   /** 中身の種類 */
@@ -36,7 +36,7 @@ export interface Split {
 /** 2 つ目を置く側 */
 export type Direction = 'right' | 'down';
 
-/** 区画のどの側か */
+/** ペインのどの側か */
 export type Side = 'left' | 'right' | 'up' | 'down';
 
 /** 動いているターミナル */
@@ -51,10 +51,10 @@ export interface Running {
   command: string | null;
 }
 
-/** 区画の名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
+/** ペインの名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
 export type Label = Pick<Running, 'number' | 'command'>;
 
-/** panes は、同じタスクの区画の全部。 */
+/** panes は、同じタスクのペインの全部。 */
 export function labelOf({ number, command }: Label, panes: Label[]): Label {
   const before = panes.filter((other) => other.command === command && other.number < number);
   return { number: command ? before.length + 1 : number, command };
@@ -75,7 +75,7 @@ export interface Arranged {
 }
 
 /**
- * 区画と境目の位置を、入れ子でない一覧にする。入れ子のまま描くと、分割するたびに区画の親が変わって
+ * ペインと境目の位置を、入れ子でない一覧にする。入れ子のまま描くと、分割するたびにペインの親が変わって
  * 中の画面が作り直される（ターミナルが一瞬消える）。
  */
 export function arrange(root: LayoutNode, at: Rect = { x: 0, y: 0, width: 1, height: 1 }): Arranged {
@@ -97,7 +97,7 @@ export function arrange(root: LayoutNode, at: Rect = { x: 0, y: 0, width: 1, hei
   return { panes: [...a.panes, ...b.panes], borders: [{ split, at }, ...a.borders, ...b.borders] };
 }
 
-/** グループの区画。画面の順 */
+/** グループのペイン。画面の順 */
 export const panesOf = (group: Group): Pane[] => arrange(group.root).panes.map(({ pane }) => pane);
 
 /** 1 つの境目だけを動かした並び。 */
@@ -110,7 +110,7 @@ export function resized(root: LayoutNode, split: number, ratio: number): LayoutN
 /** 端からこの割合までに落とすと、その側に分ける */
 const EDGE = 0.25;
 
-/** 区画の中の点（左上を 0、右下を 1 とする）に落としたときの側。真ん中なら null。 */
+/** ペインの中の点（左上を 0、右下を 1 とする）に落としたときの側。真ん中なら null。 */
 export function sideAt(x: number, y: number): Side | null {
   const [nearest, side] = ([[x, 'left'], [1 - x, 'right'], [y, 'up'], [1 - y, 'down']] as [number, Side][]).reduce((a, b) => (b[0] < a[0] ? b : a));
   return nearest < EDGE ? side : null;

@@ -136,13 +136,13 @@ pub fn running(core: State<Core>) -> Result<Vec<Running>, Message> {
     core.running()
 }
 
-/// 区画のどれかの中で、何かが動いている途中か（閉じる前に確かめる）。
+/// ペインのどれかの中で、何かが動いている途中か（閉じる前に確かめる）。
 #[command(async)]
 pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bool, Message> {
     core.panes_busy(task, &panes)
 }
 
-/// それぞれの区画の中で動いているコマンドの名前（タブの名前に出す）。
+/// それぞれのペインの中で動いているコマンドの名前（タブの名前に出す）。
 #[command(async)]
 pub fn pane_commands(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Vec<Option<String>> {
     core.pane_commands(task, &panes)

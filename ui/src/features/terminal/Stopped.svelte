@@ -23,7 +23,7 @@
   div {
     display: flex;
     flex: none;
-    /* 狭い区画では、ボタンを文の上に回す（文が 1 文字の幅まで細くなり、ボタンが区画の外に出る） */
+    /* 狭いペインでは、ボタンを文の上に回す（文が 1 文字の幅まで細くなり、ボタンがペインの外に出る） */
     flex-wrap: wrap-reverse;
     gap: var(--space-2);
     align-items: center;

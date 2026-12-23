@@ -10,8 +10,8 @@
   import type { TabKind } from './kind.ts';
 
   /**
-   * タブ列。区画 1 つがタブ 1 つで、一緒に見せる区画（グループ）は枠で囲む。
-   * ドラッグで動くのはグループごと。並べ替えるか、見えている区画の端へ落として、そのグループに加える。
+   * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
+   * ドラッグで動くのはグループごと。並べ替えるか、見えているペインの端へ落として、そのグループに加える。
    */
   let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
   const t = getTranslate();
@@ -35,12 +35,12 @@
     { over, drop: (group) => tabs.dropAt && void tabs.merge(group, tabs.dropAt.pane, tabs.dropAt.side), leave: () => (tabs.dropAt = null) },
   );
 
-  /** タブ列の上なら、並べ替え。区画の上なら、端のときだけ、そこへ落とせる。 */
+  /** タブ列の上なら、並べ替え。ペインの上なら、端のときだけ、そこへ落とせる。 */
   function over({ clientX, clientY }: PointerEvent, group: number): boolean {
     const under = document.elementFromPoint(clientX, clientY);
     const target = under?.closest<HTMLElement>('[data-pane]');
     tabs.dropAt = null;
-    // 見えている区画は、前に出ているグループのもの。自分自身には落とせない
+    // 見えているペインは、前に出ているグループのもの。自分自身には落とせない
     if (target && group !== tabs.layout?.active) {
       const { left, top, width, height } = target.getBoundingClientRect();
       const side = sideAt((clientX - left) / width, (clientY - top) / height);

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::saved::Saved;
 
-/// 1 つのタスクの並び。番号は、グループ・区画・分割で重ならない。消した番号は使い回さない（前の区画の中身を引き継がないように）。
+/// 1 つのタスクの並び。番号は、グループ・ペイン・分割で重ならない。消した番号は使い回さない（前のペインの中身を引き継がないように）。
 /// この形のまま保存する。形を変えるときは、前の形も読めるようにし（saved.rs）、`adapter-sqlite` の版を上げる。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Saved")]
@@ -14,12 +14,12 @@ pub struct Layout {
     pub(crate) last: u32,
 }
 
-/// 一緒に見せる、分割した区画のまとまり。分割していなければ、区画は 1 つ。
+/// 一緒に見せる、分割したペインのまとまり。分割していなければ、ペインは 1 つ。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub id: u32,
     pub root: Node,
-    /// 最後に使っていた区画
+    /// 最後に使っていたペイン
     pub focused: u32,
 }
 
@@ -30,7 +30,7 @@ pub enum Node {
     Split(Split),
 }
 
-/// 中身を 1 つ見せる区画。番号は、中のターミナルの番号でもある。
+/// 中身を 1 つ見せるペイン。番号は、中のターミナルの番号でもある。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pane {
     pub id: u32,
@@ -57,7 +57,7 @@ pub enum Direction {
     Down,
 }
 
-/// 区画のどの側か。
+/// ペインのどの側か。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
@@ -75,7 +75,7 @@ impl Layout {
         self.insert(at, pane);
     }
 
-    /// 区画を 2 つに分け、`side` の側に新しい区画を開く。
+    /// ペインを 2 つに分け、`side` の側に新しいペインを開く。
     pub fn split(&mut self, pane: u32, side: Side, kind: &str) {
         if self.group_of(pane).is_none() {
             return;
@@ -103,7 +103,7 @@ impl Layout {
         }
     }
 
-    /// 区画を、すぐ右の新しいグループにして、前に出す。分割していなければ、何もしない。
+    /// ペインを、すぐ右の新しいグループにして、前に出す。分割していなければ、何もしない。
     pub fn detach(&mut self, pane: u32) {
         let Some(at) = self.groups.iter().position(|g| g.panes().len() > 1 && g.has(pane)) else { return };
         if let Some(pane) = self.take(pane) {
@@ -111,12 +111,12 @@ impl Layout {
         }
     }
 
-    /// 区画を閉じる。分割の相手が、その場所を占める。最後の区画ならグループも消え、右隣、無ければ左隣を前に出す。
+    /// ペインを閉じる。分割の相手が、その場所を占める。最後のペインならグループも消え、右隣、無ければ左隣を前に出す。
     pub fn close(&mut self, pane: u32) {
         self.take(pane);
     }
 
-    /// 区画を使う。そのグループを前に出す。
+    /// ペインを使う。そのグループを前に出す。
     pub fn focus(&mut self, pane: u32) {
         if let Some(group) = self.group_of(pane) {
             group.focused = pane;
@@ -131,7 +131,7 @@ impl Layout {
         self.groups.insert(index.min(self.groups.len()), group);
     }
 
-    /// 前に出ているグループの、並んだ区画の大きさをそろえる。
+    /// 前に出ているグループの、並んだペインの大きさをそろえる。
     pub fn equalize(&mut self) {
         if let Some(at) = self.active.and_then(|id| self.position(id)) {
             self.groups[at].root.equalize();
@@ -146,12 +146,12 @@ impl Layout {
         }
     }
 
-    /// 全部の区画。タブ列の順で、中は画面の順。
+    /// 全部のペイン。タブ列の順で、中は画面の順。
     pub fn panes(&self) -> Vec<&Pane> {
         self.groups.iter().flat_map(Group::panes).collect()
     }
 
-    /// グループの区画の番号。無いグループなら空。
+    /// グループのペインの番号。無いグループなら空。
     pub fn panes_in(&self, group: u32) -> Vec<u32> {
         let group = self.groups.iter().find(|g| g.id == group);
         group.map_or_else(Vec::new, |g| g.panes().iter().map(|pane| pane.id).collect())
@@ -255,7 +255,7 @@ impl Node {
         }
     }
 
-    /// `direction` に並んでいる区画の数。
+    /// `direction` に並んでいるペインの数。
     fn along(&self, direction: Direction) -> f64 {
         match self {
             Self::Split(split) if split.direction == direction => {
@@ -298,7 +298,7 @@ impl Node {
 pub(crate) mod tests {
     use super::*;
 
-    /// `[1] [(3 | 4!)]*` のように書く。* は前に出ているグループ、! は分割の中で最後に使っていた区画。
+    /// `[1] [(3 | 4!)]*` のように書く。* は前に出ているグループ、! は分割の中で最後に使っていたペイン。
     pub(crate) fn show(layout: &Layout) -> String {
         fn text(node: &Node, focused: u32) -> String {
             match node {
@@ -311,7 +311,7 @@ pub(crate) mod tests {
             }
         }
         let groups = layout.groups.iter().map(|group| {
-            assert!(group.has(group.focused), "無い区画を使っている");
+            assert!(group.has(group.focused), "無いペインを使っている");
             let text = text(&group.root, group.focused);
             let text = if group.panes().len() == 1 { text.trim_end_matches('!') } else { &text };
             format!("[{text}]{}", if layout.active == Some(group.id) { "*" } else { "" })
@@ -321,7 +321,7 @@ pub(crate) mod tests {
         shown
     }
 
-    /// `count` 個のグループ（区画は 1・3・5…）。最後のものが前。
+    /// `count` 個のグループ（ペインは 1・3・5…）。最後のものが前。
     fn layout(count: usize) -> Layout {
         let mut l = Layout::default();
         (0..count).for_each(|_| l.add("t"));

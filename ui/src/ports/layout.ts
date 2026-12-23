@@ -5,27 +5,27 @@ export interface LayoutPort {
   layout(task: number): Promise<Layout>;
   /** 前に出ているグループの次に、ターミナル 1 つのグループを足し、前に出す */
   addGroup(task: number): Promise<Layout>;
-  /** 区画を分け、side の側にターミナルを開く */
+  /** ペインを分け、side の側にターミナルを開く */
   splitPane(task: number, pane: number, side: Side): Promise<Layout>;
   /** 別のグループの pane の side の側に、中の分割を保ったまま入れる */
   mergeGroup(task: number, group: number, pane: number, side: Side): Promise<Layout>;
-  /** 区画を、すぐ右の新しいグループにする */
+  /** ペインを、すぐ右の新しいグループにする */
   detachPane(task: number, pane: number): Promise<Layout>;
   /** 中のシェルを全部止める。止められないものがあれば、それを残して失敗する */
   closeGroup(task: number, group: number): Promise<Layout>;
   /** 中のシェルも止める */
   closePane(task: number, pane: number): Promise<Layout>;
-  /** 区画を使う。そのグループを前に出す */
+  /** ペインを使う。そのグループを前に出す */
   focusPane(task: number, pane: number): Promise<Layout>;
   /** index 番目に動かす */
   moveGroup(task: number, group: number, index: number): Promise<Layout>;
-  /** 前に出ているグループの、並んだ区画の大きさをそろえる */
+  /** 前に出ているグループの、並んだペインの大きさをそろえる */
   equalizePanes(task: number): Promise<Layout>;
   resizeSplit(task: number, split: number, ratio: number): Promise<Layout>;
   /** 動いているターミナルの全部。サイドバーの順 */
   running(): Promise<Running[]>;
-  /** 区画のどれかの中で、何かが動いている途中か */
+  /** ペインのどれかの中で、何かが動いている途中か */
   panesBusy(task: number, panes: number[]): Promise<boolean>;
-  /** それぞれの区画の中で動いているコマンドの名前。動いていないか、分からなければ null */
+  /** それぞれのペインの中で動いているコマンドの名前。動いていないか、分からなければ null */
   paneCommands(task: number, panes: number[]): Promise<(string | null)[]>;
 }

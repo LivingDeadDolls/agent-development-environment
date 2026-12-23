@@ -20,7 +20,7 @@ use crate::{
     errors::{host_error, open_error, stop_error, store_error, task_error},
 };
 
-/// ターミナルの区画の種類。中身の番号には、区画の番号を使う。
+/// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
 const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
@@ -168,7 +168,7 @@ impl Core {
         self.arrange(task, |l| l.move_group(group, index))
     }
 
-    /// 前に出ているグループの、並んだ区画の大きさをそろえる。
+    /// 前に出ているグループの、並んだペインの大きさをそろえる。
     pub fn equalize_panes(&self, task: TaskId) -> Result<Layout, Message> {
         self.arrange(task, Layout::equalize)
     }
@@ -193,7 +193,7 @@ impl Core {
         Ok(all)
     }
 
-    /// 区画のどれかの中で、何かが動いている途中か。
+    /// ペインのどれかの中で、何かが動いている途中か。
     pub fn panes_busy(&self, task: TaskId, panes: &[u32]) -> Result<bool, Message> {
         for &number in panes {
             if self.terminals.front(TerminalId { task, number }).map_err(host_error)?.0 {
@@ -203,7 +203,7 @@ impl Core {
         Ok(false)
     }
 
-    /// それぞれの区画の中で動いているコマンドの名前。動いていないか、分からなければ None。
+    /// それぞれのペインの中で動いているコマンドの名前。動いていないか、分からなければ None。
     pub fn pane_commands(&self, task: TaskId, panes: &[u32]) -> Vec<Option<String>> {
         self.terminals.commands(&panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>())
     }

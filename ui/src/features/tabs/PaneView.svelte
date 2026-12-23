@@ -4,13 +4,13 @@
   import type { Pane, Rect } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
 
-  /** 1 つの区画。 */
+  /** 1 つのペイン。 */
   let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
   const View = $derived(kinds[pane.kind].view);
   const percent = (part: number) => `${part * 100}%`;
 
   /**
-   * 中身が自分で終わった区画を閉じる。キーボードは、今ある所に残す（次に使う区画の中身が取るので、
+   * 中身が自分で終わったペインを閉じる。キーボードは、今ある所に残す（次に使うペインの中身が取るので、
    * 検索欄などで打っている続きが、そのターミナルに入ってしまう）。終わった中身にあったなら、次の中身に移る。
    */
   async function exited() {
@@ -41,16 +41,16 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
-    /* 中身の重なり順を、区画の中で閉じる（低い区画からはみ出した xterm.js の透明な canvas が、下の区画のボタンを覆う） */
+    /* 中身の重なり順を、ペインの中で閉じる（低いペインからはみ出した xterm.js の透明な canvas が、下のペインのボタンを覆う） */
     isolation: isolate;
   }
 
-  /* ほかの区画を広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */
+  /* ほかのペインを広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */
   .covered {
     visibility: hidden;
   }
 
-  /* 境目の線。区画の側に引く（境目の部品は、つかむ所だけを受け持つ） */
+  /* 境目の線。ペインの側に引く（境目の部品は、つかむ所だけを受け持つ） */
   .right {
     border-inline-start: 1px solid var(--line);
   }

@@ -19,7 +19,7 @@ pub trait LayoutRepository: Send + Sync {
 
 pub struct Layouts {
     repository: Box<dyn LayoutRepository>,
-    /// 初めて開いたタスクに置く区画の種類
+    /// 初めて開いたタスクに置くペインの種類
     first: &'static str,
     /// 読んでから保存するまでの間に、ほかの変更が割り込まないように
     turn: Mutex<()>,

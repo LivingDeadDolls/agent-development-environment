@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(hear.recv(), Ok((2, false)));
     }
 
-    /// 止めたことにすると、区画だけが消えて、戻れないシェルが残る。
+    /// 止めたことにすると、ペインだけが消えて、戻れないシェルが残る。
     #[test]
     fn a_host_that_does_not_answer_has_not_closed_the_shell() {
         let (app, mut host) = UnixStream::pair().unwrap();

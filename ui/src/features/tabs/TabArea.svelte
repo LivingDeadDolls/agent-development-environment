@@ -47,7 +47,7 @@
 
 <TabStrip {kinds} {tabs} />
 <div class="area" bind:this={area}>
-  <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えた区画ではなく、次に使う区画に打てる -->
+  <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
   {#each arranged.panes as { pane, at } (pane.id)}
     <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={front?.focused === pane.id && !tabs.closing && !covered} />
   {/each}

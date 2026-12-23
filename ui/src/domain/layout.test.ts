@@ -40,7 +40,7 @@ test('端に落とすとその側に分け、真ん中には落とせない', ()
   assert.deepEqual(half(at, 'down'), { x: 0.5, y: 0.5, width: 0.5, height: 0.5 });
 });
 
-test('同じコマンドが動いている区画は、その中での番号で見分ける', () => {
+test('同じコマンドが動いているペインは、その中での番号で見分ける', () => {
   const panes = [
     { number: 3, command: 'claude' },
     { number: 1, command: 'claude' },

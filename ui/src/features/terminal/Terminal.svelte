@@ -9,7 +9,7 @@
   import { createScreen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
-  /** 区画の中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。onExit は、シェルが自分で終わったとき。 */
+  /** ペインの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。onExit は、シェルが自分で終わったとき。 */
   let { task, pane, focused, onExit }: { task: number; pane: number; focused: boolean; onExit: () => void } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
@@ -90,7 +90,7 @@
         if (!closed) stopped = toMessage(e);
       },
     );
-    // 開き直したときは、使っていない区画でも向ける（押したボタンにはフォーカスが入らず、区画が切り替わらない）
+    // 開き直したときは、使っていないペインでも向ける（押したボタンにはフォーカスが入らず、ペインが切り替わらない）
     if (focused || restart) screen.focus();
   }
 
@@ -108,7 +108,7 @@
     replacing = false;
   }
 
-  // ほかの区画を閉じた・選んだときも、使う区画に付いていく。もうこの中にあるなら奪わない（検索欄を押して選んだとき）
+  // ほかのペインを閉じた・選んだときも、使うペインに付いていく。もうこの中にあるなら奪わない（検索欄を押して選んだとき）
   $effect(() => {
     if (focused && !host.parentElement?.contains(document.activeElement)) focus();
   });

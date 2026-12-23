@@ -14,7 +14,7 @@ pub(crate) enum Saved {
         active: Option<u32>,
         last: u32,
     },
-    /// 区画ごとに、タブの列があった形
+    /// ペインごとに、タブの列があった形
     Before {
         #[serde(deserialize_with = "written")]
         root: Option<OldNode>,
@@ -85,7 +85,7 @@ fn converted(root: OldNode, focused: Option<u32>, mut last: u32) -> Result<Layou
     Ok(Layout { active: Some(groups[active].id), groups, last })
 }
 
-/// 見えていたタブだけの、同じ形の分割。隠れていたタブは `hidden` に、`focused` の区画で見えていたタブは `used` に入れる。
+/// 見えていたタブだけの、同じ形の分割。隠れていたタブは `hidden` に、`focused` のペインで見えていたタブは `used` に入れる。
 fn visible(
     node: OldNode,
     focused: Option<u32>,

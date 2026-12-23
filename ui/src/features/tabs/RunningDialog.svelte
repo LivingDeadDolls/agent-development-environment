@@ -8,7 +8,7 @@
   import { labelOf, type Running } from '../../domain/layout.ts';
   import CloseTabDialog from './CloseTabDialog.svelte';
 
-  /** 動いているターミナルの一覧。止めると、その区画も閉じる。onStop は、止めたタスクを知らせる。 */
+  /** 動いているターミナルの一覧。止めると、そのペインも閉じる。onStop は、止めたタスクを知らせる。 */
   let { onStop, onClose }: { onStop: (task: number) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const layouts = getLayouts();
