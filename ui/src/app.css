@@ -33,6 +33,9 @@
   --tip: #151a20;
   --tip-line: #26303a;
   --on-tip: #e6edf3;
+  /* 検索で見つかった所と、そのうち今いる所の背景 */
+  --match: light-dark(#ccfbf1, #134e4a);
+  --match-current: light-dark(#5eead4, #0f766e);
   --scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);

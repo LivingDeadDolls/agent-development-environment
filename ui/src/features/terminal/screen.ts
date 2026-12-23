@@ -1,4 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
@@ -11,6 +12,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   /** 貼り付けとして打ち込む */
   paste(text: string): void;
   focus(): void;
+  /** 出力の中を探し、見つかった所に移る。older は上（古いほう）へ、newer は下へ。空文字なら、印を消す */
+  find(text: string, direction: 'older' | 'newer'): void;
   dispose(): void;
 }
 
@@ -21,13 +24,15 @@ interface Options {
   onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
   links: LinkActions;
+  /** 見つかった数と、今いる所（上から 1、2…。多すぎて数えないときは 0） */
+  onFound(count: number, index: number): void;
 }
 
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
 const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, onInput, onResize, links }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, onInput, onResize, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const { backgroundColor: background, color } = getComputedStyle(host);
@@ -46,11 +51,25 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
     rightClickSelectsWord: false,
     theme: theme(),
     minimumContrastRatio: contrast(),
+    // 検索の印（decoration）に要る
+    allowProposedApi: true,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(host);
   installLinks(term, links);
+  const search = new SearchAddon();
+  term.loadAddon(search);
+  search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
+  // Shift+Enter は、改行（LF）を送る。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
+  // shortcut: 好みが分かれるので、設定を作るときに切り替えられるようにする
+  term.attachCustomKeyEventHandler((event) => {
+    if (event.key !== 'Enter' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return true;
+    // 止めないと、入力欄に改行が入り、変換の位置がずれる
+    event.preventDefault();
+    if (event.type === 'keydown') term.input('\n');
+    return false;
+  });
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
   try {
     const webgl = new WebglAddon();
@@ -116,6 +135,30 @@ export function createScreen(host: HTMLElement, { label, onInput, onResize, link
     },
     data: (bytes, drawn) => term.write(bytes, drawn),
     focus: () => term.focus(),
+    find(text, direction) {
+      if (!text) {
+        search.clearDecorations();
+        term.options.theme = theme();
+        return;
+      }
+      // 色は #RRGGBB でしか渡せない
+      const color = (name: string) => {
+        const probe = host.appendChild(document.createElement('i'));
+        probe.style.color = `var(${name})`;
+        const parts = getComputedStyle(probe).color.match(/\d+/g) ?? [];
+        probe.remove();
+        return `#${parts.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`;
+      };
+      const [matchBackground, activeMatchBackground] = [color('--match'), color('--match-current')];
+      const decorations = { matchBackground, activeMatchBackground, matchOverviewRuler: matchBackground, activeMatchColorOverviewRuler: activeMatchBackground };
+      // 今いる所は選択範囲にもなり、その色が上に塗られる
+      const [selectionBackground, selectionForeground] = [activeMatchBackground, color('--fg')];
+      if (term.options.theme?.selectionBackground !== selectionBackground) {
+        term.options.theme = { ...theme(), selectionBackground, selectionInactiveBackground: selectionBackground, selectionForeground };
+      }
+      if (direction === 'older') search.findPrevious(text, { decorations });
+      else search.findNext(text, { decorations });
+    },
     dispose() {
       host.removeEventListener('paste', holdPaste, true);
       resized.disconnect();

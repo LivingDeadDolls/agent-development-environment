@@ -197,6 +197,30 @@ pub fn terminal_none() -> Message {
     Message { key: "terminal-none".into(), args: [].into() }
 }
 
+pub fn find_label() -> Message {
+    Message { key: "find-label".into(), args: [].into() }
+}
+
+pub fn find_count(arg_count: Arg, arg_index: Arg) -> Message {
+    Message { key: "find-count".into(), args: [("count".into(), arg_count), ("index".into(), arg_index)].into() }
+}
+
+pub fn find_many(arg_count: Arg) -> Message {
+    Message { key: "find-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn find_none() -> Message {
+    Message { key: "find-none".into(), args: [].into() }
+}
+
+pub fn find_older() -> Message {
+    Message { key: "find-older".into(), args: [].into() }
+}
+
+pub fn find_newer() -> Message {
+    Message { key: "find-newer".into(), args: [].into() }
+}
+
 pub fn terminal_link(arg_link: Arg) -> Message {
     Message { key: "terminal-link".into(), args: [("link".into(), arg_link)].into() }
 }
@@ -327,6 +351,10 @@ pub fn menu_paste() -> Message {
 
 pub fn menu_select_all() -> Message {
     Message { key: "menu-select-all".into(), args: [].into() }
+}
+
+pub fn menu_find() -> Message {
+    Message { key: "menu-find".into(), args: [].into() }
 }
 
 pub fn menu_pane() -> Message {

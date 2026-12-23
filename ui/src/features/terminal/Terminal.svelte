@@ -5,6 +5,7 @@
   import { droppedText } from '../../domain/shell-path.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
+  import FindBar from './FindBar.svelte';
   import { createScreen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
@@ -24,6 +25,11 @@
   let close = () => {};
   /** 今の画面に、キーボードを向ける */
   let focus = () => {};
+  /** 今の画面の中を探す */
+  let find = (_: string, __: 'older' | 'newer') => {};
+  let finding = $state(false);
+  let findBar = $state<FindBar>();
+  let found = $state.raw({ count: 0, index: 0 });
   /** 今の画面に、貼り付けとして打ち込む */
   let paste = (_: string) => {};
 
@@ -32,6 +38,7 @@
     close();
     stopped = null;
     link = null;
+    finding = false;
     let closed = false;
     let session: TerminalSession | null = null;
     /** 付くまでに打ったもの */
@@ -45,10 +52,12 @@
         open: (target) => void terminals.openLink(task, target).catch((e) => (workspace.error = toMessage(e))),
         onHover: (target) => (link = target),
       },
+      onFound: (count, index) => (found = { count, index }),
     });
 
     focus = screen.focus;
     paste = screen.paste;
+    find = screen.find;
     close = () => {
       closed = true;
       session?.detach();
@@ -103,6 +112,13 @@
     if (focused) focus();
   });
 
+  function endFind() {
+    finding = false;
+    find('', 'older');
+    found = { count: 0, index: 0 };
+    focus();
+  }
+
   onMount(() => {
     open(false);
     // 落ちた所がこの画面の上のときだけ（ダイアログを出している間は、ダイアログの上）
@@ -111,7 +127,13 @@
       focus();
       paste(droppedText(paths));
     });
+    const stopMenu = appHost.onMenu((command) => {
+      if (command !== 'find' || !focused || document.querySelector('dialog[open]')) return;
+      if (finding) findBar?.focus();
+      else finding = true;
+    });
     return () => {
+      stopMenu();
       stopDrops();
       mounted = false;
       close();
@@ -122,6 +144,7 @@
 <div class="panel">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <div class="screen" bind:this={host}></div>
+  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction) => find(text, direction)} onClose={endFind} />{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
 </div>
 

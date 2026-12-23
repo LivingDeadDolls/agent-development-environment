@@ -12,9 +12,10 @@ use tauri::{
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
 /// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
-pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE, PANE_ZOOM, PANE_EQUALIZE, TERMINALS];
+pub const FOR_SCREEN: &[&str] = &[TAB_NEW, TAB_CLOSE, FIND, PANE_ZOOM, PANE_EQUALIZE, TERMINALS];
 const TAB_NEW: &str = "tab-new";
 const TAB_CLOSE: &str = "tab-close";
+const FIND: &str = "find";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const TERMINALS: &str = "terminals";
@@ -77,6 +78,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                     &Item::copy(app, Some(&t(phrases::menu_copy())))?,
                     &Item::paste(app, Some(&t(phrases::menu_paste())))?,
                     &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
+                    &line()?,
+                    &MenuItem::with_id(app, FIND, t(phrases::menu_find()), true, Some("Cmd+F"))?,
                 ],
             )?,
             &Submenu::with_items(

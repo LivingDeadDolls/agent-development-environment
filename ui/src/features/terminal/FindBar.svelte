@@ -1,0 +1,73 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { getTranslate } from '../../app/context.ts';
+  import IconButton from '../../components/IconButton.svelte';
+  import SearchField from '../../components/SearchField.svelte';
+
+  /** ターミナルの出力の検索。新しい出力（下）から、古いほう（上）へ探していく。 */
+  interface Props {
+    /** 見つかった数と、今いる所（1 から。多すぎて数えないときは 0） */
+    found: { count: number; index: number };
+    onFind: (text: string, direction: 'older' | 'newer') => void;
+    onClose: () => void;
+  }
+  let { found, onFind, onClose }: Props = $props();
+  const t = getTranslate();
+  let text = $state('');
+  const any = $derived(!!text && found.count > 0);
+  let bar: HTMLDivElement;
+
+  /** 開いているときにもう一度 ⌘F を押したら、打ち直せるように全部を選ぶ */
+  export function focus() {
+    const input = bar.querySelector('input');
+    input?.focus();
+    input?.select();
+  }
+  onMount(focus);
+
+  function onkeydown(event: KeyboardEvent) {
+    // 日本語の変換を確定する Enter や、やめる Escape では動かさない
+    if (event.isComposing) return;
+    if (event.key === 'Escape') onClose();
+    else if (event.key === 'Enter') onFind(text, event.shiftKey ? 'newer' : 'older');
+    else return;
+    event.preventDefault();
+  }
+</script>
+
+<div bind:this={bar} role="search">
+  <SearchField label={t('find-label')} bind:value={text} oninput={() => onFind(text, 'older')} {onkeydown} />
+  <span role="status">
+    {#if !text}{:else if !found.count}{t('find-none')}{:else if found.index}{t('find-count', found)}{:else}{t('find-many', { count: found.count })}{/if}
+  </span>
+  <IconButton icon="arrow-up" label={t('find-older')} disabled={!any} onclick={() => onFind(text, 'older')} />
+  <IconButton icon="arrow-down" label={t('find-newer')} disabled={!any} onclick={() => onFind(text, 'newer')} />
+  <IconButton icon="close" label={t('dialog-close')} onclick={onClose} />
+</div>
+
+<style>
+  div {
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-4);
+    /* xterm.js の透明な canvas（z-index: 2）より上 */
+    z-index: 3;
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    box-sizing: border-box;
+    width: min(340px, calc(100% - 2 * var(--space-4)));
+    padding: var(--space-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--panel);
+    box-shadow: var(--shadow-float);
+  }
+
+  span {
+    flex: none;
+    color: var(--muted);
+    font-size: var(--text-s);
+    white-space: nowrap;
+  }
+</style>
