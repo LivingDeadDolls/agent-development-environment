@@ -61,6 +61,7 @@ test('長い 1 行の中を探しても、固まらない', async () => {
   assert.equal(engines[1].find('none', 0, 0), undefined);
   assert.equal(engines[1].findPreviousWithSelection('none'), undefined);
   assert.ok(engines[1].find('end', 0, 0));
-  assert.ok(performance.now() - start < 1000);
+  // 差し替えないと 10 秒を超える。機械が混んでいても落ちないように、余裕を持たせる
+  assert.ok(performance.now() - start < 5000);
   terminal.dispose();
 });

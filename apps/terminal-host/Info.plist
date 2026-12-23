@@ -5,5 +5,7 @@
 	<!-- 許可を尋ねる画面に出る、理由 -->
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ターミナルで実行したコマンドが、ほかのアプリを操作します。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、マイクを使います。</string>
 </dict>
 </plist>

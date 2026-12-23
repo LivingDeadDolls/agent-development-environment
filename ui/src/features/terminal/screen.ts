@@ -54,6 +54,16 @@ const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamil
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
 const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
 
+/** 描いた文字の絵は、同じ見た目の画面どうしで 1 枚の表を分け合う */
+const drawing = new Set<WebglAddon>();
+/**
+ * 表がいっぱいになって詰め直されると、前の場所を指したままの文字が、別の文字に化ける。表を空にして描き直す。
+ * 1 つずつ間を空けて行うと、先に描き直した画面がまた化けるので、全部を一度に行う。
+ * shortcut: https://github.com/xtermjs/xterm.js/pull/5883 が入った版にしたら消す
+ */
+let clearing = 0;
+const clearDrawn = () => (clearing ||= window.setTimeout(() => ((clearing = 0), drawing.forEach((webgl) => webgl.clearTextureAtlas()))));
+
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
@@ -87,8 +97,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
+      webgl.onRemoveTextureAtlasCanvas(clearDrawn);
       evenCellWidth(term);
       term.loadAddon(webgl);
+      drawing.add(webgl);
       return webgl;
     } catch (e) {
       reportError(e);
@@ -144,6 +156,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
   const release = (end: () => void) => {
     const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
+    if (webgl) drawing.delete(webgl);
     end();
     contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
   };
@@ -158,10 +171,17 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   };
   // WebKit は、手放した WebGL も数に残していて、増えると、見えている画面のものまで捨てる。xterm.js に任せると、3 秒真っ白の後、標準の描画になる
   let lost = -RETRY;
+  let restoring = 0;
   const restore = () => {
     if (performance.now() - lost < RETRY) return;
     lost = performance.now();
-    rebuild(fonts(config));
+    // 描画のプロセスごと落ちたとき（スリープの後など）は、新しいものができるまで作れない
+    const attempt = (left: number) => {
+      rebuild(fonts(config));
+      if (!webgl && left) restoring = window.setTimeout(attempt, 1000, left - 1);
+    };
+    clearTimeout(restoring);
+    restoring = window.setTimeout(attempt, 100, 5);
   };
   host.addEventListener('webglcontextlost', restore, true);
   fit.fit();
@@ -315,6 +335,18 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
 
   const resized = new ResizeObserver(refit);
   resized.observe(host);
+  // 画素の比が違う画面へ窓を移したとき。要素の大きさは変わらない
+  let density: MediaQueryList | undefined;
+  const watchDensity = () => {
+    density?.removeEventListener('change', moved);
+    density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    density.addEventListener('change', moved);
+  };
+  const moved = () => {
+    watchDensity();
+    refit();
+  };
+  watchDensity();
   const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
   dark.addEventListener('change', recolor);
 
@@ -384,6 +416,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       host.removeEventListener('mouseup', mouseup, true);
       host.removeEventListener('copy', copy, true);
       resized.disconnect();
+      density?.removeEventListener('change', moved);
+      clearTimeout(restoring);
       dark.removeEventListener('change', recolor);
       stopComposition();
       release(() => term.dispose());

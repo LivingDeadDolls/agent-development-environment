@@ -5,5 +5,8 @@
 	<!-- 中のシェルから、AppleScript などでほかのアプリを操作できるようにする。無いと、利用者に尋ねずに断られる -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- 中のコマンドの録音（音声入力など） -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

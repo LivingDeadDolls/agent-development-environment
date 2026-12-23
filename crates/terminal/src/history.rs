@@ -760,14 +760,16 @@ mod tests {
         };
         // ふつうの回数はそのまま。分かれて届いても同じ
         assert_eq!(shown(&[b"a\x1b[3", b"b\x1b[31mc\x1b[1;2Hz"]), "azaac");
-        let start = std::time::Instant::now();
         // 途中に改行や、余分な 0 が入っていても
         for count in
             ["\x1b[65535b", "\x1b[655\n35b", "\x1b[00000065535b", "\x1b[65535;1b", "\x1b[65535:1b", "\x1b[65535\x7fb"]
         {
-            shown(&[format!("x{count}").repeat(500).as_bytes()]);
+            let mut screen = Screen::new(rows, cols, 0);
+            screen.process(format!("x{count}").as_bytes());
+            // 65535 回なら、800 行ほど流れる
+            assert!(screen.parser.callbacks().above < 100, "{count:?}: {}", screen.parser.callbacks().above);
+            assert!(screen.parser.screen().contents().contains("xxx"), "{count:?}");
         }
-        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
     }
 
     #[test]
