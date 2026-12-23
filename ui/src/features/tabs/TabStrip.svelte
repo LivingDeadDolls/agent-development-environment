@@ -25,9 +25,12 @@
   /** アイコンだけにする */
   const bare = $derived(!settings.config.appearance.tab_names);
   const workspace = getWorkspace();
-  const openers = $derived(
-    plugins.openers.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : ('plug' as const), onclick: () => void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e))) })),
-  );
+  function open(plugin: string, command: string) {
+    // 開いたタブは外からの変更として届くので、検索欄に残っていると、続きがそこに入る（TabArea の reload）
+    (document.activeElement as HTMLElement | null)?.blur();
+    void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e)));
+  }
+  const openers = $derived(plugins.openers.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : ('plug' as const), onclick: () => open(plugin, command) })));
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);

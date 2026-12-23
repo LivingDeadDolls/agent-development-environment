@@ -235,13 +235,16 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
     return true;
   });
-  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し）は、xterm.js がその数だけ繰り返し、画面全体が固まる
-  for (const final of 'STLMb') term.parser.registerCsiHandler({ final }, ([count]) => Number(count) > LARGEST);
-  // 右下の隅での「ここまでを消す」は、xterm.js が例外を出し、続きを何も描かなくなる
-  term.parser.registerCsiHandler({ final: 'J' }, ([kind]) => {
-    const { baseY, cursorX, cursorY, length } = term.buffer.active;
-    return kind === 1 && cursorX >= term.cols - 1 && baseY + cursorY + 1 >= length;
-  });
+  // 引数を直してから、xterm.js に任せる。公開の registerCsiHandler は写ししか渡さないので、内部の口を使う
+  const { _core: core } = term as unknown as { _core: { registerCsiHandler(id: { prefix?: string; final: string }, act: (args: { params: Int32Array }) => boolean): void } };
+  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し）は、その数だけ繰り返し、画面全体が固まる
+  for (const final of 'STLMb') core.registerCsiHandler({ final }, ({ params }) => ((params[0] = Math.min(params[0]!, LARGEST)), false));
+  // 右下の隅での「ここまでを消す」（1）は、例外が出て続きを描かなくなることがある。同じ意味の「全部を消す」（2）にする
+  for (const prefix of [undefined, '?'])
+    core.registerCsiHandler({ prefix, final: 'J' }, ({ params }) => {
+      if (params[0] === 1 && term.buffer.active.cursorX >= term.cols - 1 && term.buffer.active.cursorY >= term.rows - 1) params[0] = 2;
+      return false;
+    });
   // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
   term.parser.registerOscHandler(52, (data) => {
     const encoded = data.slice(data.indexOf(';') + 1);
