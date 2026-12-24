@@ -69,13 +69,13 @@
     if (active) void reload();
     else fresh = false;
   });
-  /** 外からの操作で使うペインが替わっても、サイドバーの検索欄などで打っている続きが、ターミナルに入らないようにする */
+  /** 外からの操作で使うペインが替わっても、サイドバーの検索欄やファイルの一覧で打っている続きが、ターミナルに入らないようにする */
   async function reload() {
     const at = document.activeElement;
     await tabs.load();
     fresh = active;
     await tick();
-    if (at instanceof HTMLInputElement && at.isConnected && !area?.contains(at)) at.focus();
+    if (at instanceof HTMLElement && (at instanceof HTMLInputElement || at.closest('aside')) && at.isConnected && !area?.contains(at)) at.focus();
   }
   const before = untrack(() => called);
   $effect(() => {

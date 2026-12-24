@@ -25,7 +25,7 @@ const fn one(id: &'static str, keys: &'static str, menu: fn() -> Message, title:
 
 /// メニューにある操作の全部。設定にも、この順に並ぶ。足すときは、並べる所（apps/desktop/src/menu.rs）と、
 /// 画面が受け取る所（ui/src/ports/host.ts の MenuCommand）にも足す。
-/// 標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものだけに付ける。
+/// ターミナルの操作の標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものだけに付ける。
 #[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
     one("settings", "cmd+,", phrases::app_name, phrases::menu_settings),
@@ -41,6 +41,8 @@ pub const OPERATIONS: &[Operation] = &[
     one("focus-down", "cmd+alt+down", phrases::menu_pane, phrases::menu_focus_down),
     one("pane-zoom", "cmd+shift+enter", phrases::menu_pane, phrases::menu_pane_zoom),
     one("pane-equalize", "", phrases::menu_pane, phrases::menu_pane_equalize),
+    one("panel", "cmd+l", phrases::menu_pane, phrases::menu_panel),
+    one("panel-files", "cmd+shift+e", phrases::menu_pane, phrases::menu_panel_files),
     one("tab-next", "ctrl+tab", phrases::menu_window, phrases::menu_tab_next),
     one("tab-previous", "ctrl+shift+tab", phrases::menu_window, phrases::menu_tab_previous),
     one("tab-1", "cmd+1", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(1))),

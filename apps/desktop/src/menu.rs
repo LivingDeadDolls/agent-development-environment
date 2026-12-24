@@ -135,6 +135,9 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &item("pane-zoom")?,
                     &item("pane-equalize")?,
+                    &line()?,
+                    &item("panel")?,
+                    &item("panel-files")?,
                 ],
             )?,
             &Submenu::with_items(

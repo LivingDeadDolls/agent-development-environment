@@ -19,7 +19,7 @@ interface OpenPage {
   /** プラグインのアイコン */
   icon: string | null;
   url: string;
-  menu: 'tab-new' | null;
+  menu: 'tab-new' | 'panel' | null;
 }
 
 /** 置いてあるプラグイン。 */

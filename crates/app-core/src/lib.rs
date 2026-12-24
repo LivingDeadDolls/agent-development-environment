@@ -5,6 +5,7 @@ mod control;
 mod core;
 mod errors;
 mod events;
+mod files;
 mod language;
 mod notices;
 mod panes;
