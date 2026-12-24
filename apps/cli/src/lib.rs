@@ -41,7 +41,9 @@ pub fn run(words: &[String]) -> i32 {
             }
             return 0;
         }
-        complain(&say(phrases::cli_misused(name, Arg::Text(words.join(" ")))));
+        // 制御文字は、出した先のターミナルを動かしてしまう
+        let words = words.join(" ").replace(char::is_control, " ");
+        complain(&say(phrases::cli_misused(name, Arg::Text(words))));
         return MISUSED;
     };
     let request = match request {

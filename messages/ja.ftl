@@ -55,7 +55,7 @@ settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
 settings-cli = コマンドで操作
-settings-cli-detail = ターミナルから、タブや設定を操作できます。右のコマンドで使い方が出ます。
+settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
 settings-project-name-default = フォルダの名前
@@ -66,7 +66,7 @@ settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
 settings-plugin-problem = plugin.toml に間違いがあります: { $problem }
-settings-plugins-none = プロジェクトごとの設定があるプラグインはありません。「すべてのプロジェクト」に切り替えると、すべて表示します。
+settings-plugins-none = プロジェクトごとの設定がある、有効なプラグインはありません。「すべてのプロジェクト」で有効にできます。
 settings-plugin-back = プラグインの一覧に戻る
 settings-plugin-version = バージョン { $version }
 settings-plugin-author = 作者: { $author }
@@ -309,7 +309,7 @@ error-task-unknown = タスクが見つかりません
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
 error-settings =
-    設定ファイルを読み書きできないため、設定を変更できません。書き方の間違いがないか確認してください: { $path }
+    設定ファイルを読み書きできませんでした。書き方の間違いがないか確認してください: { $path }
     { $detail }
 error-store-failed = データを読み書きできませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
