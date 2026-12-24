@@ -118,7 +118,7 @@ export function installComposition(term: Terminal): () => void {
       // 塗りつぶしのカーソルは、右へずらした文字の先頭に重なって読みにくい
       cursorStyle = term.options.cursorStyle;
       term.options.cursorStyle = 'bar';
-      start = textarea.value.length;
+      start = textarea.selectionStart;
       redraw();
     },
     { signal },

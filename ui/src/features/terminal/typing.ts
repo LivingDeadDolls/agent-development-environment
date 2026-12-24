@@ -5,8 +5,6 @@ interface CompositionHelper {
   _isComposing: boolean;
   /** 確定した文字を、この後すぐ送る */
   _isSendingComposition: boolean;
-  /** 入力欄の中で、変換が始まった位置 */
-  _compositionPosition: { start: number };
   /** 少し待って、入力欄の前後の差を送る */
   _handleAnyTextareaChanges(): void;
 }
@@ -23,6 +21,8 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   let composing = false;
   /** keypress で送った文字。input でも、もう一度届く */
   let pressed = '';
+  /** 入力欄の中で、変換が始まった位置。⌘A で選んでいた文字は、変換に置き換わる */
+  let start = 0;
   /** 変わる前の入力欄 */
   let before = '';
   // xterm.js より先に受け取る
@@ -32,7 +32,7 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   host.addEventListener('keypress', ({ charCode }) => (pressed = String.fromCharCode(charCode)), early);
   host.addEventListener('keyup', () => (pressed = ''), early);
   host.addEventListener('beforeinput', () => (before = textarea.value), early);
-  host.addEventListener('compositionstart', () => (composing = true), early);
+  host.addEventListener('compositionstart', () => ((composing = true), (start = textarea.selectionStart)), early);
   host.addEventListener(
     'compositionend',
     (event) => {
@@ -48,7 +48,7 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
     () => {
       if (!helper._isSendingComposition) return;
       helper._isSendingComposition = false;
-      const text = textarea.value.slice(helper._compositionPosition.start);
+      const text = textarea.value.slice(start);
       if (text) term.input(text);
     },
     { signal },
@@ -61,11 +61,13 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
     if (inputType === 'deleteContentBackward') term.input('\x7f');
     if (inputType === 'insertText' && data) {
       event.stopPropagation();
-      if (data !== pressed) term.input(data);
+      // 1 つのキーで 2 文字以上が入る配列では、keypress は先頭だけを送る
+      const rest = data.startsWith(pressed) ? data.slice(pressed.length) : data;
+      if (rest) term.input(rest);
       pressed = '';
     }
-    // 韓国語は、打つたびに、前の文字を組み上げたものに置き換える
-    if (inputType === 'insertReplacementText') {
+    // 韓国語は、打つたびに、前の文字を組み上げたものに置き換える。種類の無いものは、音声入力の、言い換えの候補が付いた文字
+    if (inputType === 'insertReplacementText' || !inputType) {
       const [old, now] = [[...before], [...textarea.value]];
       const same = old.findIndex((letter, i) => letter !== now[i]);
       const kept = same < 0 ? old.length : same;

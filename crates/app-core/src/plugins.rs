@@ -71,7 +71,8 @@ pub(crate) fn misused<'a>(
     let own = project.and_then(|project| project.plugins.get(plugin)?.get(&setting.key));
     let name = format!("plugins.{plugin}.{}", setting.key);
     let found = match own {
-        Some(value) => (format!("projects.{:?}.{name}", path.unwrap_or_default()), value),
+        // そのまま書き写せるように、TOML の書き方で囲む
+        Some(value) => (format!("projects.{}.{name}", Value::from(path.unwrap_or_default())), value),
         None => (name, config.plugins.settings.get(plugin)?.get(&setting.key)?),
     };
     Some(found).filter(|(_, value)| !setting.accepts(value))
@@ -104,5 +105,26 @@ pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, key:
             change(&mut config.projects.entry(path.into()).or_default().plugins);
             config.projects.retain(|_, project| *project != config::Project::default());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_place_of_a_wrong_setting_can_be_written_back_as_it_is_shown() {
+        let toml = "id = \"hi\"\n[[settings]]\nkey = \"word\"\ntitle = \"\"\ndefault = \"\"\nproject = true";
+        let setting = &plugin::read(toml, "hi", &[]).unwrap().settings[0];
+        // 濁点の分かれた文字（Finder で作ったフォルダ）と、引用符
+        let path = "/w/フ\u{309a}ロ \"a\"";
+        let mut config = Config::default();
+        put(&mut config, Some(path), "hi", "word", Some(1.into()));
+        let (place, _) = misused(&config, Some(path), "hi", setting).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("config.toml");
+        std::fs::write(&file, format!("{place} = 1")).unwrap();
+        let read = config::Settings::new(Box::new(adapter_config_fs::TomlFile(file))).get();
+        assert_eq!(read, Ok(config), "{place}");
     }
 }
