@@ -185,8 +185,14 @@
   /** 見ているファイル。横の木に出す */
   let seen = $state<string | null>(null);
   let waiting = 0;
+  /** 木で押したばかり。終わりのほうのファイルは一番上まで来ないので、自分で送るまで、押したものを指しておく */
+  let pinned = false;
+  function pick(path: string) {
+    goto(path);
+    [seen, pinned] = [path, true];
+  }
   function look() {
-    if (!beside) return;
+    if (!beside || pinned) return;
     cancelAnimationFrame(waiting);
     waiting = requestAnimationFrame(() => (seen = files.find(({ key }) => key === topRow().key)?.file.path ?? null));
   }
@@ -309,7 +315,7 @@
 {:else}
   {#if finding}<DiffFind bind:this={finder} bind:text={typed} found={{ count: hits.length, index: hit }} onStep={(by) => void move(by)} onClose={endFind} />{/if}
   <div class="body">
-  {#if beside && files.length}<DiffTree {files} current={seen} onShow={goto} />{/if}
+  {#if beside && files.length}<DiffTree {files} current={seen} onShow={pick} />{/if}
   <ContextMenu label={pointed ? t('file-menu', { file: pointed.file.path }) : t('diff-menu')} items={menu}>
     <!-- 押しただけで、上下のキーで送れるように、枠がキーボードを受け取る -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -325,7 +331,10 @@
         view.scroll = box?.scrollTop ?? 0;
         look();
       }}
-      onwheel={() => (spot = null)}
+      onwheel={() => {
+        spot = null;
+        pinned = false;
+      }}
       {oncontextmenu}
     >
       <div bind:this={content}>
