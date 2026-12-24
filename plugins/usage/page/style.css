@@ -1,0 +1,313 @@
+/* 色の変数は、アプリが渡す（--fg・--muted・--line など） */
+body {
+  box-sizing: border-box;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+  line-height: 1.5;
+}
+
+header,
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+
+h2 {
+  margin: 24px 0 0;
+  font-size: 14px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: inherit;
+  font: inherit;
+}
+
+button:hover {
+  border-color: var(--muted);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+.busy {
+  opacity: 0.5;
+}
+
+#error {
+  margin: 8px 0 0;
+  color: var(--err);
+}
+
+#error:empty {
+  display: none;
+}
+
+/* アカウント 1 つ */
+.account {
+  padding: 14px 0;
+  border-block-start: 1px solid var(--line);
+}
+
+.account .at {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.account .name {
+  color: var(--muted);
+}
+
+.active {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 12px;
+}
+
+.note {
+  margin: 6px 0;
+  color: var(--muted);
+}
+
+.window {
+  display: grid;
+  grid-template-columns: minmax(80px, 160px) minmax(120px, 1fr) minmax(130px, auto);
+  align-items: center;
+  gap: 2px 16px;
+  margin-block-start: 8px;
+}
+
+.window .value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.window .pace {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.meter {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--focus);
+}
+
+.meter b {
+  position: absolute;
+  inset-block: -3px;
+  width: 1px;
+  background: var(--fg);
+}
+
+.warning .meter i {
+  background: var(--warn);
+}
+
+.error .meter i {
+  background: var(--err);
+}
+
+/* トークンと費用。色は、見分けやすさを確かめた 2 色（明るい画面と暗い画面で、別の濃さ） */
+#tokens {
+  --claude: light-dark(#257de0, #338ced);
+  --codex: light-dark(#e2601c, #e76624);
+}
+
+.claude {
+  background: var(--claude);
+}
+
+.codex {
+  background: var(--codex);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-block: 10px;
+}
+
+.choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.choice button {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.choice button:hover {
+  border-color: var(--line);
+}
+
+.choice [aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--fg);
+}
+
+.counting {
+  display: grid;
+  gap: 6px;
+  margin-block: 12px;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 12px 0 20px;
+}
+
+.figures dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0 0 6px;
+}
+
+.key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border-radius: 2px;
+}
+
+.most,
+.ticks {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.most {
+  border-block-end: 1px solid var(--line);
+}
+
+.plot {
+  display: flex;
+  height: 120px;
+  border-block-end: 1px solid var(--line);
+}
+
+/* 棒より広い所で受ける */
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.column:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+}
+
+.column i {
+  flex: none;
+  box-sizing: border-box;
+  width: min(24px, 70%);
+  min-height: 1px;
+}
+
+.column i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 16px;
+}
+
+#tokens .meter i {
+  background: var(--muted);
+}
+
+.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 分割して狭いときと、サイドパネル */
+@media (width < 480px) {
+  body {
+    padding-inline: 16px;
+  }
+
+  .window {
+    grid-template-columns: 1fr auto;
+  }
+
+  .window .meter,
+  .window .pace {
+    grid-column: 1 / -1;
+  }
+
+  .window .meter {
+    order: 1;
+  }
+
+  .window .pace {
+    order: 2;
+  }
+}
