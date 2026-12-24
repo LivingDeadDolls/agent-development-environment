@@ -57,7 +57,6 @@ desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル�
 - タブの印（作業中・確認待ち・完了・エラー）は、中のプログラムが OSC 7501（Program Status Protocol）で知らせたもの。画面に出ていないタブでも受け取れるように、端末ホストが読み、問い合わせにも答える（`crates/terminal/src/status.rs`）。どのプログラムかは見ない。
 - 通知も、同じ状態から出す。いつ知らせるかは `crates/terminal/src/watch.rs`、どこに出すかは `crates/app-core/src/notices.rs`。画面が隠れていても続くように、アプリの側で 1 秒ごとに見る。CLI の `notice show`（スクリプトから出すもの）も、同じ所に同じ設定で出す。
 - タブの名前の後ろの短い文字（`tab label`）は、プラグインなどが外から付けるもの（使っているアカウントの名前など）。タブの名前は中のプログラムが付ける題なので、混ぜない。題と同じく端末ホストが持ち、アプリを開き直しても残り、中のプログラムが終わると消える。
-- 通知も、同じ状態から出す。いつ知らせるかは `crates/terminal/src/watch.rs`、どこに出すかは `crates/app-core/src/notices.rs`。画面が隠れていても続くように、アプリの側で 1 秒ごとに見る。
 - 気をつけることは `crates/adapter-terminal-host/AGENTS.md`。
 
 ### 更新
