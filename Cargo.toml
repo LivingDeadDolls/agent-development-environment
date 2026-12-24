@@ -35,7 +35,6 @@ toml = "1.2"
 log = { version = "0.4", features = ["std"] }
 tempfile = "3"
 fluent-bundle = "0.16"
-unic-langid = "0.9"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

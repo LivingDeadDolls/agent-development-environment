@@ -63,7 +63,10 @@ if [ "${1-}" = --account ] && [ $# != 1 ]; then
   chosen=1
   PLUGIN_CONFIG_DIR=$(accounts | while IFS=$(printf '\t') read -r folder name; do [ "$name" != "$2" ] || printf '%s\n' "$folder"; done | head -n 1)
   [ -z "$2" ] || [ -n "$PLUGIN_CONFIG_DIR" ] || {
-    echo "アカウントが見つかりません: $2" >&2
+    case $TASK_LANGUAGE in
+      ja) echo "アカウントが見つかりません: $2" ;;
+      *) echo "Account not found: $2" ;;
+    esac >&2
     exit 1
   }
   shift 2

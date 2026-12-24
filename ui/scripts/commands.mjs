@@ -59,7 +59,7 @@ export const SHAPES = [
   ['crates/config/src/model.rs', 'CustomTheme', 'ui/src/domain/config.ts', 'CustomTheme'],
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
-  ['crates/message/src/lib.rs', 'Layer', 'ui/src/domain/translate.ts', 'MessageLayer'],
+  ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'changes'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
 ];

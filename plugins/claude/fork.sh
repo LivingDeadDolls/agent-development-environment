@@ -8,11 +8,17 @@ tab=${1-${TASK_TAB-}}
 [ "${TASK_ID-}" = "${tab%.*}" ] || exec env TASK_ID="${tab%.*}" "$TASK_CLI" claude fork "$tab" "$@"
 . "$here/accounts.sh"
 [ -z "$chosen" ] || {
-  echo "分岐した会話は、元の会話と同じアカウントで開きます。--account は付けられません" >&2
+  case $TASK_LANGUAGE in
+    ja) echo "分岐した会話は、元の会話と同じアカウントで開きます。--account は付けられません" ;;
+    *) echo "A forked conversation opens with the account of the original, so --account can't be used" ;;
+  esac >&2
   exit 1
 }
 recall "$tab" || {
-  echo "このタブの会話が分かりません。プラグインを有効にした後で開いたタブの claude で使えます" >&2
+  case $TASK_LANGUAGE in
+    ja) echo "このタブの会話が分かりません。プラグインを有効にした後で開いたタブの claude で使えます" ;;
+    *) echo "Can't tell which conversation is in this tab. This works with claude in tabs opened after the plugin was enabled" ;;
+  esac >&2
   exit 1
 }
 export FOLDER
