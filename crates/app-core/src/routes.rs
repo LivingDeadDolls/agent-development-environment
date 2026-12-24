@@ -25,6 +25,7 @@ impl Core {
             }
         }
         self.terminals.close_tasks(&removed);
+        self.browser.close_tasks(&removed);
         if let Ok(chats) = self.chats() {
             removed.iter().for_each(|task| chats.forget_task(*task));
         }

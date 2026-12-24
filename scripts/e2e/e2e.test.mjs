@@ -5,8 +5,11 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, addParrot } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
+import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
+import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
+import { repository } from '../plugins/github/world.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -988,6 +991,45 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   say(tab, 'idle');
 });
 
+/** ブラウザーの試験のサイトと、開いたタブ */
+let site;
+let web;
+test('アプリの中のブラウザーで、ページを開き、進み、戻り、別のタブで開く', async () => {
+  site = await serve({
+    '/': '<title>はじめ</title><h1>最初のページ</h1><a href=/next>次へ進む</a> <a href=/aside target=_blank>別のタブで開く</a>',
+    '/next': '<title>次</title><h1>2 つ目のページ</h1>',
+    '/aside': '<title>脇</title><h1>脇のページ</h1>',
+  });
+  cli(['task', 'open', 1]);
+  const before = front(1);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'ブラウザー');
+  web = await until(() => (front(1) === before ? assert.fail('タブが開かない') : front(1)));
+  act({ set_value: { role: 'textfield', name: 'アドレス', value: site.url('/') } });
+  key('return');
+  await sees('最初のページ');
+  await sees('はじめ を閉じる');
+  click('link', '次へ進む');
+  await sees('2 つ目のページ');
+  click('button', '戻る');
+  await sees('最初のページ');
+  shot('ブラウザー');
+  click('link', '別のタブで開く');
+  await sees('脇のページ');
+  assert.notEqual(front(1), web);
+  key('w', 'cmd');
+  await gone('脇のページ');
+  cli(['tab', 'focus', web]);
+  // 動いていないサーバー。理由が出て、前のページに戻れる
+  const dead = await serve({});
+  await dead.close();
+  cli(['browser', 'go', web, dead.url('/')]);
+  await sees('サーバーに接続できません');
+  click('button', '戻る');
+  await sees('最初のページ');
+  assert.throws(() => cli(['browser', 'go', web, 'file:///etc/hosts']), /この URL は開けません/);
+});
+
 test('アプリを開き直しても、動いているものと並びが残る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
@@ -1008,6 +1050,15 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'label', tab, '']);
   await badge(tab, null);
   await reads(tab, '引数:');
+});
+
+test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
+  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  cli(['tab', 'focus', web]);
+  await sees('最初のページ');
+  cli(['tab', 'close', web]);
+  await gone('最初のページ');
+  await site.close();
 });
 
 test('Codex も、設定した引数を付けて開き、会話を再開できる', async () => {
@@ -1289,11 +1340,61 @@ test('プラグインのページから、アプリの操作・本体の画面�
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
+test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', async () => {
+  // 偽の gh と、送り先が隣のフォルダのリポジトリ。外には何も届かない
+  const gh = join(home, 'gh');
+  cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
+  const app = repository(join(home, 'work/github'));
+  const [added] = cli(['project', 'add', app.folder]).split('\t');
+  const [task] = cli(['task', 'add', 'login', '--project', added]).split('\t');
+  // タスクの中のターミナルから呼んだときと同じ
+  const inside = { cwd: app.folder, from: task };
+  try {
+    cli(['plugin', 'enable', 'github']);
+    cli(['task', 'open', task]);
+    cli(['panel', 'open', 'github.side']);
+    await sees('ログインの後に、開いていたページへ戻す');
+    await sees('変更を依頼されています');
+    click('button', '失敗 CI / test (ubuntu) 2 分 10 秒');
+    await sees('Process completed with exit code 1.');
+    shot('GitHub のサイドパネル');
+    // 本文に細工があっても、動かず、画面にも重ならない
+    const tab = cli(['github', 'open', 12], inside);
+    cli(['tab', 'focus', tab]);
+    await sees('安全な文');
+    await sees('#12 ログインの後に、開いていたページへ戻す');
+    assert.ok(!screen().includes('右から左\u202e'), '並びを逆にする文字');
+    shot('GitHub の PR');
+    // PR が無くなると、作る画面になる。エージェントは下書きを渡せるが、作ることはできない
+    const state = gitHub(gh);
+    setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });
+    assert.throws(() => cli(['github', 'write', '{"act":"create"}'], inside), /プラグインの画面で操作したときだけ実行できます/);
+    act({ click: { role: 'button', name: '更新', nth: 1 } });
+    await sees('プッシュして PR を作成');
+    cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない'], inside);
+    await sees('外のサイトには戻さない');
+    shot('GitHub の PR を作る');
+    assert.deepEqual(writtenTo(gh), []);
+    click('button', 'プッシュして PR を作成');
+    await sees('#12・たった今');
+    assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
+    assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
+  } finally {
+    cli(['panel', 'close']);
+    cli(['project', 'remove', added, '--force']);
+    cli(['plugin', 'disable', 'github']);
+    cli(['config', 'reset', 'plugins.github.command']);
+    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 /** 会話の番号と、出ているタブ */
 const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));
 
 test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
   addParrot();
+  // 相手を選ぶ欄は、2 つ以上あるときだけ出る
+  cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 1]);
   const press = (role, name) => ({ click: { role, name } });
   act(
@@ -1410,6 +1511,8 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('途中で終わりました');
   cli(['chat', 'send', chat, 'back']);
   await sees('続き: ');
+  // 返事は、作業の途中から見える。終わるまでは閉じられない
+  cli(['chat', 'wait', chat]);
   cli(['tab', 'close', tab]);
   click('popupbutton', 'プラグインで開く');
   click('menuitem', '新しい会話');

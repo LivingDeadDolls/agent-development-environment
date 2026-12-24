@@ -348,6 +348,27 @@ tab-close-detail = { $count ->
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
+browser-title = Browser
+menu-browser-new = New Browser Tab
+menu-page-address = Enter Address
+browser-back = Back
+browser-forward = Forward
+browser-reload = Reload
+browser-stop = Stop Loading
+browser-address = Address
+browser-address-example = Enter a URL or search terms
+browser-problem-address = This kind of URL can’t be opened.
+browser-problem-unknown = Couldn’t find this site. Check the URL.
+browser-problem-refused = Couldn’t connect to the server. Check that it’s running.
+browser-problem-offline = You’re not connected to the internet.
+browser-problem-timeout = The server didn’t respond.
+browser-problem-certificate = This page wasn’t opened because its certificate couldn’t be verified.
+browser-problem-crashed = The page stopped responding and was ended.
+browser-problem-failed = Couldn’t open the page.
+browser-asking = { $site } says:
+browser-asking-ok = OK
+browser-downloaded = Downloaded
+browser-download-failed = Couldn’t download
 chat-asks-permission = [{ $number }] Asking for permission: { $what }
 chat-asks-question = [{ $number }] Question: { $what }
 chat-failed = Something went wrong: { $detail }
@@ -771,6 +792,15 @@ cli-usage =
                                         Send the notes not sent yet to the tab of a running agent or a chat. --agent starts a new
                                         one and sends them (with --chat, as a chat instead of in a terminal)
 
+    browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
+    browser open <url> [--task number]  Open a browser tab and print its number
+    browser go <tab> <url>              Open another page in the tab
+    browser back <tab>                  Go back to the previous page
+    browser forward <tab>               Go forward to the next page
+    browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
+    browser stop <tab>                  Stop loading
+    browser answer <tab> <yes|no> [--text text]
+                                        Answer a dialog shown by the page. --text goes into its text field
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
@@ -813,6 +843,9 @@ cli-usage =
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
 
+    <tab> is a number like "3.7". <side> is right, left, up, or down.
+    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
+    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
     means the current task (tab list and chat list show those of every task), [folder] means the current folder,
@@ -841,6 +874,7 @@ error-plugin-failed = { $command } failed: { $detail }
 error-config-shared = This setting can’t be changed per project: { $key }
 error-config-project = This setting is per project. Add --project: { $key }
 error-command-unknown = Command not found: { $command }
+error-command-page-only = { $command } only runs from the plugin’s own page.
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-chat-unknown = Chat not found: { $chat }
@@ -860,6 +894,8 @@ error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-not-browser = Not a browser tab: { $tab }
+error-browser-address = Can’t open this URL: { $url }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
