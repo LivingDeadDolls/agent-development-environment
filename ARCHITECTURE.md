@@ -27,7 +27,7 @@ adapter（責務の port を実装する。外の世界と話すのはここだ�
   adapter-sqlite  adapter-pty  adapter-macos  adapter-log-file
   adapter-config-fs        設定ファイル（`<データの置き場所>/config.toml`）
   adapter-image            画像のファイルを、画面に出せる形にする（一覧のプロジェクトの画像と、背景の画像）
-  adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して片付ける
+  adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して消す
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-control-socket   動いているアプリに、外（CLI など）からの頼みを届ける
   adapter-plugin-folder    プラグインのフォルダを見つけ、中のスクリプトを動かす
@@ -79,6 +79,14 @@ desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル�
 - 失うものがあれば、消さずに断る。強制はせず、worktree を残してタスクだけを消せるようにする。プロジェクトを一覧から消しても、worktree は残る。
 - 差分を見る画面は作らない。ターミナルで見る。足りないと分かったら、core に作る（プラグインにすると、画面の口が先に要る）。
 - 気をつけることは `crates/adapter-git-worktree/AGENTS.md`。
+
+### タスクの整理
+
+- 一覧から除くのは「片付ける」（コードと CLI では archive）だけ。何も消さず、中のターミナルも止めずに、一覧の下の段にたたむ。探すと見つかり、そこから戻すことも消すこともできるので、もう 1 段奥の「アーカイブ」は作らない（しまった所が 2 つあると、両方を探すことになる）。
+- 片付けたタスクは、利用者が続きを打つか、中のプログラムが新しく答えを待つと、一覧に戻る（`app-core/src/tidy.rs`）。
+- タスクの整理の項目（ピン留めなど）は、`Task` と `TaskChange`（書いた項目だけを変える）に足す。並びも含めて、読んでから書くまでを 1 つのトランザクションで行う（`edit_tasks`）。CLI とほかの画面から同時に変えても、片方が消えない。
+- 元に戻すのは、画面が、前の値への変更をもう一度頼むだけ（`ui/src/app/tidy.svelte.ts`）。
+- どの段に出すかと、ドラッグで入れられる所は、`ui/src/domain/sections.ts`。サイドバーの幅やたたんだ段は、画面の決めた形のまま覚え、core は読まない。
 
 ### 画面（ui/src）
 
@@ -151,7 +159,8 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 
 | 機能 | 決めたこと | 理由 |
 |---|---|---|
-| タスクの worktree（作る・片付ける） | 標準（済み） | 4。消し方を間違えると作業が失われる |
+| タスクの worktree（作る・消す） | 標準（済み） | 4。消し方を間違えると作業が失われる |
+| タスクの整理（ピン留め・並べ替え・片付け・元に戻す） | 標準（済み） | 4。一覧そのもののデータ |
 | `.worktreeinclude` のコピー | 標準（済み） | 4。書き方が決まっていて、どのプロジェクトでも同じ動き |
 | 状態の印と通知 | 標準（済み） | 4。決まった形（OSC 7501）で知らせるプログラムなら、どれでも出る |
 | テーマ | 仕組みは標準、色はプラグインでも足せる（済み） | 色の値だけなら、何も動かさずに済む |
@@ -239,6 +248,7 @@ task-delete-confirm = { $title } を削除しますか？
 | プラグインの口を足す | `plugin` の宣言の型 → 呼ぶ所（画面のメニューなど） → `plugins/README.md` |
 | コマンドを足す | その責務の crate ＋ 文言の表 |
 | 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
+| タスクに整理の項目を足す | `task` の `Task` と `TaskChange` → `adapter-sqlite` の `STEPS` と `tasks.rs` → `ui/src/domain/workspace.ts` → CLI（`app-core/src/commands/board.rs`） |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |
 | 製品名を変える | `brand.toml` だけ |
@@ -289,7 +299,7 @@ task-delete-confirm = { $title } を削除しますか？
    - 済み: 設定の画面（すべてのプロジェクトのものと、プロジェクトごとのもの）
 3. CLI（済み: プロジェクト・タスク・タブ・設定の一覧と変更、文字を送る、画面を読む）
 4. プラグインの仕組みと、最初のプラグイン（済み: コマンド、メニュー、設定、環境変数。Claude Code の起動・再開・分岐）
-5. タスクの worktree（済み: 作る、片付ける、ブランチの名前をプラグインに付けてもらう、`.worktreeinclude` に書いたファイルを写す）
+5. タスクの worktree（済み: 作る、消す、ブランチの名前をプラグインに付けてもらう、`.worktreeinclude` に書いたファイルを写す）
 6. ほかのエージェントのプラグイン。**core を 1 行も直さずに作れたら合格**
    - 済み: Codex（起動と再開。core は直していない）
    - 複数アカウント

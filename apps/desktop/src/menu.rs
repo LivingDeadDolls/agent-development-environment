@@ -29,6 +29,12 @@ pub const FOR_SCREEN: &[&str] = &[
     PANE_ZOOM,
     PANE_EQUALIZE,
     TERMINALS,
+    SIDEBAR,
+    TASK_RENAME,
+    TASK_PIN,
+    TASK_ARCHIVE,
+    TASK_UP,
+    TASK_DOWN,
 ];
 const SETTINGS: &str = "settings";
 const TAB_NEW: &str = "tab-new";
@@ -41,6 +47,12 @@ const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const TERMINALS: &str = "terminals";
+const SIDEBAR: &str = "sidebar";
+const TASK_RENAME: &str = "task-rename";
+const TASK_PIN: &str = "task-pin";
+const TASK_ARCHIVE: &str = "task-archive";
+const TASK_UP: &str = "task-up";
+const TASK_DOWN: &str = "task-down";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
 /// アクセント記号の一覧ではなく、続けて入力する（vim の j など）。メニューを作る前に呼ぶ。
@@ -141,11 +153,26 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 t(phrases::menu_pane()),
                 true,
                 &[
+                    &MenuItem::with_id(app, SIDEBAR, t(phrases::menu_sidebar()), true, Some("Cmd+B"))?,
+                    &line()?,
                     &MenuItem::with_id(app, SPLIT_RIGHT, t(phrases::menu_split_right()), true, Some("Cmd+D"))?,
                     &MenuItem::with_id(app, SPLIT_DOWN, t(phrases::menu_split_down()), true, Some("Cmd+Shift+D"))?,
                     &line()?,
                     &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
                     &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                t(phrases::menu_task()),
+                true,
+                &[
+                    &MenuItem::with_id(app, TASK_RENAME, t(phrases::menu_task_rename()), true, None::<&str>)?,
+                    &MenuItem::with_id(app, TASK_PIN, t(phrases::menu_task_pin()), true, None::<&str>)?,
+                    &MenuItem::with_id(app, TASK_ARCHIVE, t(phrases::menu_task_archive()), true, None::<&str>)?,
+                    &line()?,
+                    &MenuItem::with_id(app, TASK_UP, t(phrases::menu_task_up()), true, None::<&str>)?,
+                    &MenuItem::with_id(app, TASK_DOWN, t(phrases::menu_task_down()), true, None::<&str>)?,
                 ],
             )?,
             &Submenu::with_items(

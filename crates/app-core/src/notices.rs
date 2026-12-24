@@ -67,6 +67,7 @@ impl Core {
         let seen = if active { self.notices.seen() } else { vec![] };
         let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
+        self.bring_back(&fronts, &new)?;
         // 知らせるものが無いときも読む。後で設定ファイルが壊れたときに使う
         let config = self.notifications();
         if fronts.is_empty() {

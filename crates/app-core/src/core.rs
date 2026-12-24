@@ -26,6 +26,7 @@ use crate::{
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,
     phrases,
+    tidy::Typed,
 };
 
 /// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
@@ -44,6 +45,17 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 中で何かが動いているか、状態を知らせているペイン。
+#[derive(Debug, Serialize)]
+pub struct Active {
+    pub task: TaskId,
+    pub pane: u32,
+    pub command: Option<String>,
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    pub message: Option<String>,
 }
 
 /// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
@@ -78,6 +90,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) typed: Typed,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -130,6 +143,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            typed: Typed::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
@@ -328,9 +342,13 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 状態を知らせているペインの、タスクと状態。
-    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
-        Ok(self.fronts()?.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+    /// 中で何かが動いているか、状態を知らせているペインの全部。
+    pub fn active(&self) -> Result<Vec<Active>, Message> {
+        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+            let Front { busy, command, title, status, message, .. } = front;
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+        };
+        Ok(self.fronts()?.into_iter().filter_map(one).collect())
     }
 
     /// 全部のペインと、その中で前面にあるもの。
@@ -422,6 +440,9 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply) {
+            self.typed.add(terminal.task);
+        }
         self.terminals.write(listener, data, reply);
     }
 

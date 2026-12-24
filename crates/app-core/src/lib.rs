@@ -8,6 +8,7 @@ mod language;
 mod notices;
 mod plugins;
 mod routes;
+mod tidy;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
 /// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
@@ -15,7 +16,7 @@ mod routes;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::{Core, LoadedConfig, Running, TERMINAL};
+pub use self::core::{Active, Core, LoadedConfig, Running, TERMINAL};
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};

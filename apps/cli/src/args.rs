@@ -11,7 +11,7 @@ const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch"];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside", "all"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -122,6 +122,8 @@ mod tests {
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
+        ok("task list --all", "task.list", json!({ "all": true }));
+        ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
