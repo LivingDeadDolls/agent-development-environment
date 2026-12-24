@@ -11,6 +11,7 @@ publish = false
 kernel = { path = "crates/kernel" }
 message = { path = "crates/message" }
 task = { path = "crates/task" }
+changes = { path = "crates/changes" }
 layout = { path = "crates/layout" }
 terminal = { path = "crates/terminal" }
 open = { path = "crates/open" }
@@ -20,6 +21,8 @@ adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-image = { path = "crates/adapter-image" }
 adapter-git-worktree = { path = "crates/adapter-git-worktree" }
+adapter-git = { path = "crates/adapter-git" }
+git-command = { path = "crates/git-command" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
 plugin = { path = "crates/plugin" }
 adapter-plugin-folder = { path = "crates/adapter-plugin-folder" }

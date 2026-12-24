@@ -23,6 +23,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-git"
+version = "0.0.0"
+dependencies = [
+ "changes",
+ "git-command",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-git-worktree"
 version = "0.0.0"
 dependencies = [
@@ -440,6 +452,13 @@ name = "cfg_aliases"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd16c4719339c4530435d38e511904438d07cce7950afa3718a84ac36c10e89e"
+
+[[package]]
+name = "changes"
+version = "0.0.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "checks"
@@ -1286,6 +1305,14 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "git-command"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "tempfile",
 ]
 
 [[package]]

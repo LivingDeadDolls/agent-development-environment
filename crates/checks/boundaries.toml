@@ -45,6 +45,9 @@ uses = ["kernel"]
 role = "responsibility"
 uses = ["kernel"]
 
+[crates.changes]
+role = "responsibility"
+
 [crates.layout]
 role = "responsibility"
 uses = ["kernel"]
@@ -97,6 +100,13 @@ uses = ["task"]
 [crates.adapter-git-worktree]
 role = "adapter"
 uses = ["task"]
+
+[crates.git-command]
+role = "library"
+
+[crates.adapter-git]
+role = "adapter"
+uses = ["changes", "git-command"]
 
 [crates.adapter-log-file]
 role = "adapter"

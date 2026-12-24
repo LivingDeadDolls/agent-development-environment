@@ -1,0 +1,79 @@
+//! 作業フォルダの変更を、`git` コマンドで読み、変える。
+
+mod act;
+mod branches;
+mod diff;
+mod discard;
+mod flow;
+mod remote;
+mod status;
+
+pub use act::{Commit, Hand, init};
+pub use flow::{Step, Take};
+pub use git_command::Stop;
+
+use std::{
+    hash::{DefaultHasher, Hasher},
+    path::{Path, PathBuf},
+};
+
+use changes::ChangeError;
+use git_command::Look;
+
+/// 1 つの作業フォルダの、git のリポジトリ。聞くたびに作る（外で変わるので、覚えておかない）。
+pub struct Repository {
+    look: Look,
+    /// 作業ツリーの一番上
+    top: PathBuf,
+    /// 作業フォルダが、`top` から見てどこか（末尾は `/`）。一番上なら空
+    prefix: String,
+    /// この作業ツリーの記録（worktree なら `.git/worktrees/<名前>`）
+    git: PathBuf,
+}
+
+impl Repository {
+    /// `folder` の入っているリポジトリ。
+    pub fn find(folder: &Path) -> Result<Self, ChangeError> {
+        // 開発の道具を入れていない Mac で git を呼ぶと、入れるかを聞く画面が出る。要らないときは呼ばない
+        if !folder.ancestors().any(|above| above.join(".git").exists()) {
+            return Err(ChangeError::Unmanaged);
+        }
+        let look = Look::at(folder);
+        let ask = ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--show-prefix"];
+        // ほかの人の持ち物なので読まない、などの理由があるので、git の言ったことを見せる
+        let found = look.bytes(&ask).map_err(ChangeError::Failed)?;
+        let found = String::from_utf8_lossy(&found);
+        let mut lines = found.lines().map(str::to_owned);
+        let (top, git) = (lines.next().unwrap_or_default(), lines.next().unwrap_or_default());
+        let prefix = lines.next().unwrap_or_default();
+        Ok(Self { look: look.moved(Path::new(&top)), top: top.into(), prefix, git: git.into() })
+    }
+
+    /// `name` の指すコミット。
+    fn commit(&self, name: &str) -> Result<String, ChangeError> {
+        let found =
+            self.look.text(&["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{name}^{{commit}}")]);
+        found.map_err(|_| ChangeError::Unknown(name.into()))
+    }
+
+    /// 今いるコミット。まだ 1 つも無ければ、`nothing`。
+    fn head(&self) -> Result<String, ChangeError> {
+        self.commit("HEAD").or_else(|_| self.nothing())
+    }
+
+    /// 何も入っていない tree。番号の付け方（SHA-1 か SHA-256）は、リポジトリで違う。
+    fn nothing(&self) -> Result<String, ChangeError> {
+        let empty = self.look.given(&["hash-object", "-t", "tree", "--stdin"], b"").map_err(ChangeError::Failed)?;
+        Ok(String::from_utf8_lossy(&empty).trim().to_owned())
+    }
+}
+
+/// 中身の印。同じ中身なら、同じになる。
+fn mark(bytes: &[u8]) -> String {
+    let mut hasher = DefaultHasher::new();
+    hasher.write(bytes);
+    format!("{:016x}", hasher.finish())
+}
+
+#[cfg(test)]
+mod tests;
