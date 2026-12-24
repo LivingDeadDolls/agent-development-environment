@@ -89,14 +89,6 @@ pub fn settings_off() -> Message {
     Message { key: "settings-off".into(), args: [].into() }
 }
 
-pub fn settings_soon() -> Message {
-    Message { key: "settings-soon".into(), args: [].into() }
-}
-
-pub fn settings_soon_note() -> Message {
-    Message { key: "settings-soon-note".into(), args: [].into() }
-}
-
 pub fn settings_shortcuts_note() -> Message {
     Message { key: "settings-shortcuts-note".into(), args: [].into() }
 }
@@ -181,12 +173,20 @@ pub fn settings_language() -> Message {
     Message { key: "settings-language".into(), args: [].into() }
 }
 
-pub fn settings_language_soon() -> Message {
-    Message { key: "settings-language-soon".into(), args: [].into() }
+pub fn settings_language_detail() -> Message {
+    Message { key: "settings-language-detail".into(), args: [].into() }
+}
+
+pub fn settings_language_system() -> Message {
+    Message { key: "settings-language-system".into(), args: [].into() }
 }
 
 pub fn settings_language_ja() -> Message {
     Message { key: "settings-language-ja".into(), args: [].into() }
+}
+
+pub fn settings_language_en() -> Message {
+    Message { key: "settings-language-en".into(), args: [].into() }
 }
 
 pub fn settings_version() -> Message {
@@ -241,20 +241,20 @@ pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
 }
 
-pub fn settings_project_name_default() -> Message {
-    Message { key: "settings-project-name-default".into(), args: [].into() }
-}
-
 pub fn settings_project_icon() -> Message {
     Message { key: "settings-project-icon".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_detail() -> Message {
-    Message { key: "settings-project-icon-detail".into(), args: [].into() }
+pub fn settings_project_icon_none() -> Message {
+    Message { key: "settings-project-icon-none".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_default() -> Message {
-    Message { key: "settings-project-icon-default".into(), args: [].into() }
+pub fn settings_project_icon_choose() -> Message {
+    Message { key: "settings-project-icon-choose".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_remove() -> Message {
+    Message { key: "settings-project-icon-remove".into(), args: [].into() }
 }
 
 pub fn settings_plugin_add() -> Message {
@@ -1271,6 +1271,10 @@ pub fn error_project_unknown(arg_project: Arg) -> Message {
 
 pub fn error_project_outside(arg_folder: Arg) -> Message {
     Message { key: "error-project-outside".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_project_icon(arg_path: Arg) -> Message {
+    Message { key: "error-project-icon".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_background(arg_path: Arg) -> Message {

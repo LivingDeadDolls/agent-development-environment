@@ -34,7 +34,7 @@
   }
 
   // 名前は crates/kernel/src/theme.rs の COLORS
-  const screen = [
+  const screen = $derived([
     ['background', t('settings-color-background')],
     ['panel', t('settings-color-panel')],
     ['raised', t('settings-color-raised')],
@@ -49,8 +49,8 @@
     ['error', t('settings-color-error')],
     ['match', t('settings-color-match')],
     ['match_current', t('settings-color-match-current')],
-  ];
-  const terminal = [
+  ]);
+  const terminal = $derived([
     ['black', t('settings-color-black')],
     ['red', t('settings-color-red')],
     ['green', t('settings-color-green')],
@@ -67,7 +67,7 @@
     ['bright_magenta', t('settings-color-bright-magenta')],
     ['bright_cyan', t('settings-color-bright-cyan')],
     ['bright_white', t('settings-color-bright-white')],
-  ];
+  ]);
 </script>
 
 {#snippet fields(title: string, names: string[][])}

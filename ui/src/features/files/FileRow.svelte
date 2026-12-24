@@ -8,11 +8,11 @@
   let { id, row, index, current, onpress }: { id: string; row: Row; index: number; current: boolean; onpress: (event: MouseEvent) => void } = $props();
   const t = getTranslate();
   const name = $derived(shownName(row.name));
-  const marks = {
+  const marks = $derived({
     added: { letter: t('file-mark-letter-added'), label: t('file-mark-added') },
     changed: { letter: t('file-mark-letter-changed'), label: t('file-mark-changed') },
     conflicted: { letter: t('file-mark-letter-conflicted'), label: t('file-mark-conflicted') },
-  };
+  });
   const mark = $derived(row.mark && marks[row.mark]);
 </script>
 

@@ -39,6 +39,11 @@ fn bundled_plugins_can_be_moved_out_as_they_are() {
 }
 
 #[test]
+fn texts_of_bundled_plugins_are_in_every_language() {
+    pass(plugins::untranslated(&files()));
+}
+
+#[test]
 fn generated_brand_files_are_fresh() {
     let stale = |(path, text): &(&str, String)| std::fs::read_to_string(root().join(path)).ok().as_ref() != Some(text);
     let generated = brand::generate(&brand::read());

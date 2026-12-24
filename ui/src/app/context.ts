@@ -9,12 +9,14 @@ import type { Plugins } from './plugins.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
+import type { Words } from './words.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
 /** 画面が使うもの。 */
 export interface AppContext {
   /** 外から届いた文（Message）を引く口 */
   format: Format;
+  words: Words;
   workspace: Workspace;
   settings: Settings;
   plugins: Plugins;

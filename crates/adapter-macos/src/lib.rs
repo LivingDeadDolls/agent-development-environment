@@ -5,7 +5,7 @@ pub mod notice;
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 use objc2_app_kit::NSWorkspace;
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSArray, NSBundle, NSLocale, NSString, NSURL};
 use open::{Kind, System};
 
 /// 実行する印（x）が無くても、既定のアプリで開くと、何かを動かす・設定を変える・別の所へつなぐもの。
@@ -71,6 +71,19 @@ fn is_launched(path: &Path) -> bool {
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
     let app = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&url);
     app.and_then(|app| app.lastPathComponent()).is_some_and(|name| name.to_string().contains("Launcher"))
+}
+
+/// `offered`（用意した言語）のうち、利用者が macOS で選んだ言語に、いちばん合うもの。別の書き方（`en-GB` など）も、macOS が見分ける。
+/// 1 つも合わないときは、macOS が 1 つ選ぶ。
+pub fn language<'a>(offered: &[&'a str]) -> Option<&'a str> {
+    let names: Vec<_> = offered.iter().map(|name| NSString::from_str(name)).collect();
+    // 利用者の言語を渡す。渡さずに任せると、macOS が出す画面の言語まで、ここで決まって変えられなくなる
+    let chosen = NSBundle::preferredLocalizationsFromArray_forPreferences(
+        &NSArray::from_retained_slice(&names),
+        Some(&NSLocale::preferredLanguages()),
+    );
+    let chosen = chosen.firstObject()?.to_string();
+    offered.iter().copied().find(|name| *name == chosen)
 }
 
 pub struct MacOs;
