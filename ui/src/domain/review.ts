@@ -114,3 +114,18 @@ export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writin
   if (writing) put(writing.old, writing.to, { type: 'write' });
   return below.size ? [...(below.get(-1) ?? []), ...rows.flatMap((row, i) => [row, ...(below.get(i) ?? [])])] : rows;
 }
+
+/** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）。 */
+export function piecesOf(text: string, part: [number, number] | null, word: string): { text: string; changed: boolean; hit: boolean }[] {
+  const hits: [number, number][] = [];
+  const low = text.toLowerCase();
+  // 小文字にすると長さの変わる文字があると、場所がずれる
+  if (word && low.length === text.length) for (let at = low.indexOf(word); at >= 0; at = low.indexOf(word, at + word.length)) hits.push([at, at + word.length]);
+  const inside = (ranges: [number, number][], at: number) => ranges.some(([from, to]) => from <= at && at < to);
+  const edges = [...new Set([0, ...(part ?? []), ...hits.flat(), text.length])].sort((a, b) => a - b);
+  return edges.slice(0, -1).map((from, i) => ({ text: text.slice(from, edges[i + 1]), changed: !!part && inside([part], from), hit: inside(hits, from) }));
+}
+
+/** 探している文字（小文字）のある行の番号。左右に並べて、どちらも同じ行なら、1 つに数える */
+export const hitsIn = (rows: ShownRow[], word: string): number[] =>
+  word ? rows.flatMap((row, i) => ([lineOn(row, true), lineOn(row, false)].some((line) => line?.text.toLowerCase().includes(word)) ? [i] : [])) : [];

@@ -2,7 +2,7 @@
   import { untrack, type Snippet } from 'svelte';
   import { getTranslate } from '../../../app/context.ts';
   import type { Gap, Line } from '../../../domain/patch.ts';
-  import type { ShownRow } from '../../../domain/review.ts';
+  import { piecesOf, type ShownRow } from '../../../domain/review.ts';
   import GapRow from './GapRow.svelte';
   import type { Nearby } from './nearby.ts';
 
@@ -18,6 +18,8 @@
     current: number | null;
     /** 隠れている行は、大きすぎて開けない */
     sealed: boolean;
+    /** 探している文字（小文字） */
+    word: string;
     /** メモを付けるために選んでいる行（[始まり, 終わり]） */
     picked: [number, number] | null;
     /** 行の番号を押した。left は、左右に並べたときの、左の側 */
@@ -26,7 +28,7 @@
     /** 行の下に入れるもの（メモと、書く欄） */
     below: Snippet<[ShownRow]>;
   }
-  let { rows, from, height, nearby, current, sealed, picked, onPick, onOpen, below }: Props = $props();
+  let { rows, from, height, nearby, current, sealed, word, picked, onPick, onOpen, below }: Props = $props();
   const t = getTranslate();
   let near = $state(false);
   let el = $state<HTMLElement>();
@@ -65,7 +67,7 @@
 
 {#snippet code(line: Line, part: [number, number] | null)}
   <span class="sign" aria-hidden="true">{SIGNS[line.kind]}</span><span class="text"
-    >{#if part}{line.text.slice(0, part[0])}<mark>{line.text.slice(...part)}</mark>{line.text.slice(part[1])}{:else}{line.text}{/if}{#if line.open}<span class="end" data-tooltip={t('diff-no-newline')}>⏎</span>{/if}</span
+    >{#if part || word}{#each piecesOf(line.text, part, word) as { text, changed, hit }}{#if changed || hit}<mark class={{ hit }}>{text}</mark>{:else}{text}{/if}{/each}{:else}{line.text}{/if}{#if line.open}<span class="end" data-tooltip={t('diff-no-newline')}>⏎</span>{/if}</span
   >
 {/snippet}
 {#snippet number(line: number | null | undefined, row: number, left: boolean, first = true)}
@@ -214,5 +216,14 @@
   /* 「次の変更箇所」で来た行 */
   .current {
     box-shadow: inset 2px 0 var(--focus);
+  }
+
+  .hit,
+  .row .hit {
+    background: var(--match);
+  }
+
+  .current .hit {
+    background: var(--match-current);
   }
 </style>

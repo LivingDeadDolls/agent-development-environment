@@ -36,6 +36,19 @@
   }
 </script>
 
+<Section title={t('settings-section-diff')}>
+  <Row label={t('settings-diff-colors')}>
+    <SelectField
+      inline
+      label={t('settings-diff-colors')}
+      bind:value={() => changes.colors, (colors) => void set({ colors })}
+      options={[
+        { value: 'green-red', label: t('settings-diff-green-red') },
+        { value: 'blue-orange', label: t('settings-diff-blue-orange') },
+      ]}
+    />
+  </Row>
+</Section>
 <Section title={t('settings-section-writing')}>
   <Row label={t('settings-writer')} detail={writer ? t('settings-writer-detail', { name: writer.name }) : t('settings-writer-none')}>
     {#if writer}

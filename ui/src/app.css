@@ -32,6 +32,10 @@
   /* 差分で、足した行と、消した行 */
   --added: var(--done);
   --deleted: var(--err);
+  &.blue-orange {
+    --added: light-dark(#0b62c4, #6cb0ff);
+    --deleted: light-dark(#b35309, #ffa057);
+  }
   --accent: #5eead4;
   /* キーボードのある所の枠と線。--accent は、ライトでは背景に紛れる */
   --focus: light-dark(#0f766e, #5eead4);

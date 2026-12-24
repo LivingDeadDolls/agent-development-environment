@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeRows, targetsOf, type Area, type ChangedFile, type ChangeRow } from './changes.ts';
+import { amounts, type Area, type ChangedFile, type ChangeRow, changeRows, sortOf, targetsOf } from './changes.ts';
 
 const file = (area: Area, path: string, more: Partial<ChangedFile> = {}): ChangedFile => ({ area, path, old: null, kind: 'changed', added: 1, deleted: 0, submodule: false, sides: null, ...more });
 const shown = (rows: ChangeRow[]) =>
@@ -47,4 +47,13 @@ test('押した行の相手は、同じ置き場所の、見えているファ�
   assert.deepEqual(targets(false, 'untracked b9', chosen), ['untracked b9', 'unstaged README']);
   assert.deepEqual(targets(false, 'untracked b10', chosen), ['untracked b10'], '選んでいない行を押した');
   assert.deepEqual(targets(true, 'unstaged src/main/java/', ['unstaged src/main/java/', 'unstaged src/main/java/A.java']).length, 2, '重ねて選んでも、1 つずつ');
+});
+
+test('テストと、作られたファイルを、名前で見分けて数える', () => {
+  const sorts = (paths: string[]) => paths.map(sortOf);
+  assert.deepEqual(sorts(['src/a.rs', 'src/latest.ts', 'docs/contest.md', 'src/protest/a.ts', 'src/testing.ts', 'Test.java']), ['code', 'code', 'code', 'code', 'code', 'code']);
+  assert.deepEqual(new Set(sorts(['a.test.ts', 'tests/a.rs', 'src/tests.rs', 'x_test.go', 'test_x.py', 'LoginTest.java', 'src/__snapshots__/a.snap', 'e2e/a.mjs', 'spec/a_spec.rb', 'conftest.py'])), new Set(['test']));
+  assert.deepEqual(new Set(sorts(['Cargo.lock', 'ui/pnpm-lock.yaml', 'dist/a.js', 'a.min.js', 'src/phrases.gen.rs', 'a.pb.go', 'a_pb2.py', 'go.sum'])), new Set(['generated']));
+  const file = (path: string, added: number | null, deleted: number | null) => ({ area: 'unstaged', path, old: null, kind: 'changed', added, deleted, submodule: false, sides: null }) as const;
+  assert.deepEqual(amounts([file('a.rs', 1, 2), file('b.rs', 3, 0), file('a.test.ts', 5, 0), file('logo.png', null, null)]), [{ sort: 'code', added: 4, deleted: 2 }, { sort: 'test', added: 5, deleted: 0 }]);
 });

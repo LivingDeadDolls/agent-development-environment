@@ -133,6 +133,10 @@ pub fn settings_writer_words() -> Message {
     Message { key: "settings-writer-words".into(), args: [].into() }
 }
 
+pub fn settings_diff_colors_words() -> Message {
+    Message { key: "settings-diff-colors-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
@@ -211,6 +215,22 @@ pub fn settings_secret_kept() -> Message {
 
 pub fn settings_secret_remove() -> Message {
     Message { key: "settings-secret-remove".into(), args: [].into() }
+}
+
+pub fn settings_section_diff() -> Message {
+    Message { key: "settings-section-diff".into(), args: [].into() }
+}
+
+pub fn settings_diff_colors() -> Message {
+    Message { key: "settings-diff-colors".into(), args: [].into() }
+}
+
+pub fn settings_diff_green_red() -> Message {
+    Message { key: "settings-diff-green-red".into(), args: [].into() }
+}
+
+pub fn settings_diff_blue_orange() -> Message {
+    Message { key: "settings-diff-blue-orange".into(), args: [].into() }
 }
 
 pub fn settings_section_writing() -> Message {
@@ -2367,6 +2387,42 @@ pub fn diff_wrap() -> Message {
 
 pub fn diff_spaces() -> Message {
     Message { key: "diff-spaces".into(), args: [].into() }
+}
+
+pub fn diff_tests() -> Message {
+    Message { key: "diff-tests".into(), args: [].into() }
+}
+
+pub fn diff_beside() -> Message {
+    Message { key: "diff-beside".into(), args: [].into() }
+}
+
+pub fn diff_find() -> Message {
+    Message { key: "diff-find".into(), args: [].into() }
+}
+
+pub fn diff_find_previous() -> Message {
+    Message { key: "diff-find-previous".into(), args: [].into() }
+}
+
+pub fn diff_find_next() -> Message {
+    Message { key: "diff-find-next".into(), args: [].into() }
+}
+
+pub fn diff_sort_code() -> Message {
+    Message { key: "diff-sort-code".into(), args: [].into() }
+}
+
+pub fn diff_sort_test() -> Message {
+    Message { key: "diff-sort-test".into(), args: [].into() }
+}
+
+pub fn diff_sort_generated() -> Message {
+    Message { key: "diff-sort-generated".into(), args: [].into() }
+}
+
+pub fn diff_sort_amount(arg_added: Arg, arg_deleted: Arg, arg_sort: Arg) -> Message {
+    Message { key: "diff-sort-amount".into(), args: [("added".into(), arg_added), ("deleted".into(), arg_deleted), ("sort".into(), arg_sort)].into() }
 }
 
 pub fn diff_fold_all() -> Message {

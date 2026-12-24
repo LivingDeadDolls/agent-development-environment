@@ -3,15 +3,18 @@
   import { scopeLabel } from '../../../app/change-label.ts';
   import { getChanges, getDiffs, getFormat, getHost, getReviews, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
+  import { listed } from '../../../app/listed.ts';
   import { toMessage } from '../../../app/to-message.ts';
   import ContextMenu from '../../../components/ContextMenu.svelte';
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
-  import { samePath, type Commit } from '../../../domain/changes.ts';
+  import { amounts, samePath, sortOf, type Commit } from '../../../domain/changes.ts';
   import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
-  import { placeOf, type Note } from '../../../domain/review.ts';
+  import { hitsIn, placeOf, type Note } from '../../../domain/review.ts';
+  import DiffFind from './DiffFind.svelte';
+  import DiffTree from './DiffTree.svelte';
   import FileSection from './FileSection.svelte';
   import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
   import NotesMenu from './NotesMenu.svelte';
@@ -33,7 +36,9 @@
 
   const at = $derived(diffData(data));
   let view = $state.raw<DiffView>(untrack(() => store.of(task, at.scope)));
-  const { split, wrap, spaces } = $derived(settings.config.changes);
+  const { split, wrap, spaces, tests, files: beside } = $derived(settings.config.changes);
+  /** 見せるファイル。一覧から選んで開いたものは、隠している種類でも見せる */
+  const files = $derived(tests ? view.files : view.files.filter(({ file }) => sortOf(file.path) !== 'test' || file.path === at.path));
   const font = $derived(settings.config.terminal.font);
   const size = $derived(settings.config.terminal.font_size);
   const height = $derived(Math.round(size * 1.5));
@@ -44,8 +49,12 @@
   const sections: Record<string, ReturnType<typeof FileSection>> = $state({});
   /** 「次の変更箇所」で来た所 */
   let spot = $state.raw<{ key: string; row: number | null } | null>(null);
-  const added = $derived(view.files.reduce((all, { file }) => all + (file.added ?? 0), 0));
-  const deleted = $derived(view.files.reduce((all, { file }) => all + (file.deleted ?? 0), 0));
+  const parts = $derived(amounts(files.map(({ file }) => file)));
+  const added = $derived(parts.reduce((all, one) => all + one.added, 0));
+  const deleted = $derived(parts.reduce((all, one) => all + one.deleted, 0));
+  const sorts = $derived({ code: t('diff-sort-code'), test: t('diff-sort-test'), generated: t('diff-sort-generated') });
+  /** 種類ごとの内訳。1 種類だけなら、出さない */
+  const detail = $derived(parts.length > 1 ? listed(parts.map(({ sort, added, deleted }) => t('diff-sort-amount', { sort: sorts[sort], added, deleted }))) : undefined);
 
   onMount(() => changes.follow());
   // 範囲が替わったら、その範囲で見ていた所に戻る
@@ -109,7 +118,7 @@
 
   /** 前か次の変更箇所へ。折りたたんだファイルは飛ばす */
   async function step(by: 1 | -1) {
-    const open = view.files.filter((one) => !one.folded && !one.large);
+    const open = files.filter((one) => !one.folded && !one.large);
     const top = topRow();
     const from = open.findIndex(({ key }) => key === (spot?.key ?? top.key));
     // 送ってあれば、見えている一番上の行から
@@ -125,6 +134,66 @@
       return;
     }
   }
+
+  /** 検索の欄を出している */
+  let finding = $state(false);
+  let finder = $state<ReturnType<typeof DiffFind>>();
+  let typed = $state('');
+  const word = $derived(finding ? typed.trim().toLowerCase() : '');
+  /** 見つかった行。ファイルの順 */
+  let hits = $state.raw<{ key: string; row: number }[]>([]);
+  const hit = $derived(spot ? hits.findIndex(({ key, row }) => key === spot!.key && row === spot!.row) + 1 : 0);
+  onMount(() =>
+    host.onMenu((command) => {
+      if (command !== 'find' || !focused || document.querySelector('dialog[open]')) return;
+      if (finding) finder?.focus();
+      finding = true;
+    }),
+  );
+  /** 全部のファイルから探す。まだ読んでいないものは、読んでから（大きいものは、開いてある分だけ） */
+  async function seek(): Promise<void> {
+    const wanted = word;
+    await Promise.all(files.filter((one) => !one.patch && !one.large).map((one) => view.want(one)));
+    await tick();
+    if (wanted === word) hits = files.flatMap(({ key }) => hitsIn(sections[key]?.now() ?? [], word).map((row) => ({ key, row })));
+  }
+  // 打ち終えてから探す
+  $effect(() => {
+    if (!word) return void (hits = []);
+    const timer = setTimeout(() => void seek().then(async () => void (hits.length && (await move(1, true)))), 200);
+    return () => clearTimeout(timer);
+  });
+  /** 次か前の、見つかった行へ。here なら、今いる行も含めて */
+  async function move(by: 1 | -1, here = false): Promise<void> {
+    // 差分が読み直されて、行がずれていることがある
+    if (!here) await seek();
+    const order = new Map(files.map(({ key }, i) => [key, i]));
+    const at = spot ? { file: order.get(spot.key) ?? 0, row: spot.row ?? -1 } : { file: order.get(topRow().key ?? '') ?? 0, row: topRow().row - 1 };
+    const after = ({ key, row }: { key: string; row: number }) => order.get(key)! - at.file || row - at.row;
+    const next = by === 1 ? (hits.find((one) => (here ? after(one) >= 0 : after(one) > 0)) ?? hits[0]) : (hits.findLast((one) => after(one) < 0) ?? hits.at(-1));
+    const one = files.find(({ key }) => key === next?.key);
+    if (!next || !one) return;
+    one.folded = false;
+    spot = { key: next.key, row: next.row };
+    await sections[next.key]?.reveal(next.row);
+  }
+  function endFind() {
+    finding = false;
+    box?.focus({ preventScroll: true });
+  }
+
+  /** 見ているファイル。横の木に出す */
+  let seen = $state<string | null>(null);
+  let waiting = 0;
+  function look() {
+    if (!beside) return;
+    cancelAnimationFrame(waiting);
+    waiting = requestAnimationFrame(() => (seen = files.find(({ key }) => key === topRow().key)?.file.path ?? null));
+  }
+  $effect(() => {
+    void [beside, files];
+    untrack(look);
+  });
 
   /** 差分の行。まだ読んでいなければ、読んで待つ */
   async function rowsOf(one: FileDiff) {
@@ -164,7 +233,7 @@
   const base = $derived(changes.now?.base?.name ?? null);
   let commits = $state.raw<Commit[]>([]);
   /** メニューを開くときに聞く。起点から進んだものが無ければ、最近のもの */
-  async function look() {
+  async function ask() {
     const own = base ? await changes.port.commits(task, base, 'HEAD').catch(() => []) : [];
     commits = own.length ? own : await changes.port.commits(task, null, 'HEAD').catch(() => []);
   }
@@ -181,13 +250,15 @@
     return items;
   });
   const set = (change: Partial<typeof settings.config.changes>) => void settings.set('changes', change);
-  const fold = (folded: boolean) => view.files.forEach((one) => (one.folded = folded));
+  const fold = (folded: boolean) => files.forEach((one) => (one.folded = folded));
   const views = $derived<MenuItem[]>([
     { label: t('diff-inline'), selected: !split, onclick: () => set({ split: false }) },
     { label: t('diff-split'), selected: split, onclick: () => set({ split: true }) },
     // 左右に並べるときは、いつも折り返す
     ...(split ? [] : [{ label: t('diff-wrap'), selected: wrap, lined: true, onclick: () => set({ wrap: !wrap }) }]),
     { label: t('diff-spaces'), selected: !spaces, lined: split, onclick: () => set({ spaces: !spaces }) },
+    { label: t('diff-tests'), selected: !tests, onclick: () => set({ tests: !tests }) },
+    { label: t('diff-beside'), selected: beside, lined: true, onclick: () => set({ files: !beside }) },
     { label: t('diff-fold-all'), lined: true, onclick: () => fold(true) },
     { label: t('diff-unfold-all'), onclick: () => fold(false) },
   ]);
@@ -220,11 +291,11 @@
 
 <svelte:window {onkeydown} />
 <div class="bar">
-  <button type="button" class="scope" popovertarget="{id}-scope" aria-haspopup="menu" aria-label="{t('diff-scope')}: {scopeLabel(t, at.scope, base)}" onpointerdowncapture={(event) => event.preventDefault()} onclick={look}>
+  <button type="button" class="scope" popovertarget="{id}-scope" aria-haspopup="menu" aria-label="{t('diff-scope')}: {scopeLabel(t, at.scope, base)}" onpointerdowncapture={(event) => event.preventDefault()} onclick={ask}>
     <span>{scopeLabel(t, at.scope, base)}</span><Icon name="chevron-down" size={11} />
   </button>
   <MenuList id="{id}-scope" label={t('diff-scope')} items={scopes} />
-  {#if view.files.length}<small>{t('diff-files', { count: view.files.length })}</small><FileCounts {added} {deleted} />{/if}
+  {#if view.files.length}<small>{t('diff-files', { count: files.length })}</small><span data-tooltip={detail}><FileCounts {added} {deleted} /></span>{/if}
   <span class="space"></span>
   <NotesMenu {task} {review} places={view.places} onShow={(note) => void showNote(note)} />
   <IconButton icon="arrow-up" label={t('diff-previous')} disabled={!view.files.length} onclick={() => void step(-1)} />
@@ -236,6 +307,9 @@
 {#if view.error}
   <p role="alert">{format(view.error.key, view.error.args)}</p>
 {:else}
+  {#if finding}<DiffFind bind:this={finder} bind:text={typed} found={{ count: hits.length, index: hit }} onStep={(by) => void move(by)} onClose={endFind} />{/if}
+  <div class="body">
+  {#if beside && files.length}<DiffTree {files} current={seen} onShow={goto} />{/if}
   <ContextMenu label={pointed ? t('file-menu', { file: pointed.file.path }) : t('diff-menu')} items={menu}>
     <!-- 押しただけで、上下のキーで送れるように、枠がキーボードを受け取る -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -247,20 +321,24 @@
       tabindex="-1"
       style:font-family="{font && `'${font}', `}Menlo, 'Terminal CJK', monospace"
       style:font-size="{size}px"
-      onscroll={() => (view.scroll = box?.scrollTop ?? 0)}
+      onscroll={() => {
+        view.scroll = box?.scrollTop ?? 0;
+        look();
+      }}
       onwheel={() => (spot = null)}
       {oncontextmenu}
     >
       <div bind:this={content}>
         {#if nearby}
-          {#each view.files as diff (diff.key)}
-            <FileSection bind:this={sections[diff.key]} {view} {review} {diff} {split} {wrap} {height} {nearby} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} />
+          {#each files as diff (diff.key)}
+            <FileSection bind:this={sections[diff.key]} {view} {review} {diff} {split} {wrap} {height} {nearby} {word} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} />
           {/each}
         {/if}
       </div>
       {#if view.more}<p>{t('file-tree-more', { count: view.more })}</p>{/if}
     </div>
   </ContextMenu>
+  </div>
   {#if view.loaded && !view.files.length}<p class="none">{t('diff-none')}</p>{/if}
 {/if}
 
@@ -314,8 +392,15 @@
     margin-inline: -3px;
   }
 
+  .body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
   .box {
     flex: 1;
+    min-width: 0;
     overflow-y: auto;
     min-height: 0;
     outline: none;

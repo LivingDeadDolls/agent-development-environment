@@ -159,6 +159,7 @@
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);
     document.documentElement.classList.toggle('symbols', status_marks === 'symbol');
+    document.documentElement.classList.toggle('blue-orange', settings.config.changes.colors === 'blue-orange');
   });
   /** 設定ファイルの間違いは、直すと消える */
   const error = $derived(workspace.error ?? settings.error);

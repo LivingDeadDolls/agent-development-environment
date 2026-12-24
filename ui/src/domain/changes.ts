@@ -131,6 +131,18 @@ const names = new Intl.Collator(undefined, { numeric: true });
 /** 一覧に並べる順 */
 const AREAS: Area[] = ['conflicted', 'staged', 'unstaged', 'untracked', 'committed'];
 
+/** ファイルの種類。名前だけで見分ける */
+export type Sort = 'code' | 'test' | 'generated';
+const GENERATED = /(^|\/)(dist|build|generated|__generated__|vendor|node_modules)\/|(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|go\.sum|composer\.lock|Gemfile\.lock|Podfile\.lock|Package\.resolved|poetry\.lock|uv\.lock|flake\.lock)$|\.(min\.(js|css)|map|pb\.go|g\.dart|designer\.cs)$|[._-](gen|generated)\.[^./]+$|_pb2(_grpc)?\.pyi?$/i;
+const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|testdata|fixtures|__snapshots__|__mocks__)\/|(^|\/)(tests?|conftest)\.[^./]+$|[._-](tests?|spec|e2e)\.[^/]+$|(^|\/)test_[^/]+$|[a-z0-9]Tests?\.(java|kt|swift|cs|scala|groovy|php)$|\.snap$/;
+export const sortOf = (path: string): Sort => (GENERATED.test(path) ? 'generated' : TEST.test(path) ? 'test' : 'code');
+
+/** 種類ごとの、変わった行の数。行の無い種類は、入っていない */
+export function amounts(files: ChangedFile[]): { sort: Sort; added: number; deleted: number }[] {
+  const of = (sort: Sort) => files.filter(({ path }) => sortOf(path) === sort).reduce((all, { added, deleted }) => ({ ...all, added: all.added + (added ?? 0), deleted: all.deleted + (deleted ?? 0) }), { sort, added: 0, deleted: 0 });
+  return (['code', 'test', 'generated'] as const).map(of).filter(({ added, deleted }) => added || deleted);
+}
+
 /** 同じパスか。macOS で付けた名前は、濁点が分かれていることがあり（か + ゛）、git は分けずに返す */
 export const samePath = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC');
 

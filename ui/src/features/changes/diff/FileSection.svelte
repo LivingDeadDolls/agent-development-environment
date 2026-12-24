@@ -27,11 +27,13 @@
     wrap: boolean;
     height: number;
     nearby: Nearby;
+    /** 探している文字（小文字） */
+    word: string;
     /** 今いる行。ほかのファイルにいれば null */
     current: number | null;
     onmenu: (event: MouseEvent) => void;
   }
-  let { view, review, diff, split, wrap, height, nearby, current, onmenu }: Props = $props();
+  let { view, review, diff, split, wrap, height, nearby, word, current, onmenu }: Props = $props();
   const t = getTranslate();
   /** 一度に描く行の数 */
   const PART = 60;
@@ -236,7 +238,7 @@
       <NoteCard {note} place={placeOf(note, diff.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
     {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
-      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {below} />{/each}
+      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {word} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {below} />{/each}
     </div>
     {#if patch.cut}<div class="note">{t('diff-cut')}</div>{/if}
   {:else if diff.failed}

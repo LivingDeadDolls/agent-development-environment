@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { changesIn, diffRows, type Patch } from './patch.ts';
-import { pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
+import { hitsIn, piecesOf, pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
 
 const patch: Patch = {
   hunks: [
@@ -41,4 +41,15 @@ test('メモは、付いている行の下に出て、行を直しても書い�
   assert.deepEqual(shown(withNotes(rows, notes, places, writing)).slice(8), ['h', 'i', 4, '_', 'j']);
   assert.deepEqual(shown(withNotes(rows, [], {}, { ...writing, to: 50 })).slice(0, 2), ['_', '…']);
   assert.equal(withNotes(rows, [], {}, null), rows);
+});
+
+test('探している文字は、大文字と小文字を区別せず、違う所と重なっていても分かる', () => {
+  const shape = (text: string, part: [number, number] | null, word: string) => piecesOf(text, part, word).map(({ text, changed, hit }) => `${changed ? '*' : ''}${hit ? '!' : ''}${text}`);
+  assert.deepEqual(shape('let User = user;', null, 'user'), ['let ', '!User', ' = ', '!user', ';']);
+  assert.deepEqual(shape('abcdef', [1, 4], 'cd'), ['a', '*b', '*!cd', 'ef']);
+  assert.deepEqual(shape('abc', null, 'x'), ['abc']);
+  assert.deepEqual(shape('', null, 'x'), []);
+  assert.deepEqual(hitsIn(diffRows(patch, false), 'c'), [2, 4]);
+  assert.deepEqual(hitsIn(diffRows(patch, true), 'c'), [2], '左右のどちらにもあれば、1 行');
+  assert.deepEqual(hitsIn(diffRows(patch, false), ''), []);
 });

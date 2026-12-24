@@ -51,7 +51,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '1' }, plugins: { enabled: [] }, projects: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true, tests: true, files: false, colors: 'green-red', writer: '', message_style: 'recent', message_note: '1' }, plugins: { enabled: [] }, projects: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
@@ -182,8 +182,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const stores = { reviews, changes: { of: () => state }, diffs: new DiffStore({}, () => true) };
   for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'commit']) {
     const named = kind === 'branch' ? 'diff-scope-(?:branch|base)' : `diff-scope-${kind}`;
-    assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-fold-all⟧`, 's'));
+    assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-tests⟧.*⟦diff-beside⟧.*⟦diff-fold-all⟧`, 's'));
   }
+  assert.match(await drawPart('/src/features/changes/diff/DiffFind.svelte', { text: '1', found: { count: 2, index: 1 } }), /⟦diff-find⟧.*⟦find-count⟧.*⟦diff-find-previous⟧.*⟦diff-find-next⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/DiffTree.svelte', { files: files.slice(1, 3).map((file) => ({ file, viewed: true })), current: '4' }), /⟦change-list⟧.*⟦change-kind-renamed⟧.*⟦diff-viewed⟧/s);
   const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
   const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 });
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
