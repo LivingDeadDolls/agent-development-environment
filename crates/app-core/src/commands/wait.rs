@@ -1,14 +1,17 @@
 //! タブの中の仕事が終わるのを待つ。`tab wait` と、続きの出力の読み方。
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::PoisonError,
+    time::{Duration, Instant},
+};
 
-use kernel::{Arg, Message};
+use kernel::Message;
 use serde::Deserialize;
 use serde_json::Value;
 use terminal::{Front, Size, Status, TerminalId};
 
 use super::Ask;
-use crate::{Core, errors::host_error, phrases};
+use crate::{Core, errors::host_error};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,13 +19,12 @@ struct Wait {
     tab: String,
     /// 出力に、この文字が出たら終わる
     text: Option<String>,
-    /// `text` を探し始める所（`tab mark` の値）
-    #[serde(default)]
-    since: usize,
+    /// `text` を探し始める所（`tab mark` の値）。無ければ、最後に `tab send` で打ち込む前の所
+    since: Option<usize>,
     /// 出力が、この秒数だけ止まったら終わる
     quiet: Option<u32>,
     /// 諦めるまでの秒数
-    timeout: Option<u32>,
+    seconds: Option<u32>,
 }
 
 /// 様子を見る間隔。
@@ -36,19 +38,27 @@ const KEPT: usize = 64 * 1024;
 
 /// 手が空いていれば、その様子（`tab wait` が出すもの）。まだ動いていれば None。
 fn rest(front: &Front) -> Option<&'static str> {
-    // 前の版のホストは、知らせてくるものかどうかを言わないので、状態があれば信じる
-    let reports = front.reports || (front.output == 0 && front.status.is_some());
+    // 前の版のホストは、知らせてくるものかどうかを言わない。状態を知らせたことがあれば、そうみなす
+    let old = front.output == 0;
+    let reports = front.reports || (old && (front.status.is_some() || front.changes > 0));
     // 前に終わったものの結果が残っていても、今動いているものが終わったのではない
     if front.busy && !reports {
         return None;
     }
-    match front.status {
+    // 利用者が見て消えた結果も、そのコマンドが動いている間は、そのコマンドのもの
+    match front.status.or(front.result.filter(|_| front.busy)) {
         Some(Status::Working) => None,
         Some(Status::Blocked) => Some("blocked"),
         Some(Status::Done) => Some("done"),
         Some(Status::Error) => Some("error"),
         None => Some("idle"),
     }
+}
+
+/// 途中から受け取った出力の文字。頭に何かを置くのは、中のプログラムが出した「大きさが変わった印」のまねを、`terminal::text` が
+/// 本物とみなさないように（本物は、いつも一番初めにある）。まねの大きさで画面を作ると、メモリを使い切る。
+pub(super) fn text_after(output: &[u8], size: Size, lines: Option<usize>) -> String {
+    terminal::text(&[b"\x1b[m", output].concat(), size, Some(lines.unwrap_or(usize::MAX)))
 }
 
 impl Core {
@@ -65,8 +75,10 @@ impl Core {
     }
 
     pub(super) fn wait(&self, ask: Ask) -> Result<Value, Message> {
-        let Wait { tab, text, mut since, quiet, timeout } = ask.read()?;
-        let (start, limit) = (Instant::now(), Duration::from_secs(timeout.unwrap_or(PATIENCE).into()));
+        let Wait { tab, text, since, quiet, seconds } = ask.read()?;
+        let (start, limit) = (Instant::now(), Duration::from_secs(seconds.unwrap_or(PATIENCE).into()));
+        let typed = |id| self.typing.lock().unwrap_or_else(PoisonError::into_inner).get(&id).copied();
+        let mut since = since.or_else(|| typed(self.terminal_tab(&tab).ok()?)).unwrap_or_default();
         let (mut resting, mut output, mut tail) = ((None, start), (None, start), vec![]);
         loop {
             // 待っている間に、閉じられることがある
@@ -81,7 +93,7 @@ impl Core {
             {
                 let (more, size, next) = self.output_since(terminal, since)?;
                 tail.extend(more);
-                if terminal::text(&tail, size, Some(usize::MAX)).contains(text) {
+                if text_after(&tail, size, None).contains(text) {
                     return Ok("text".into());
                 }
                 tail.drain(..tail.len().saturating_sub(KEPT));
@@ -94,11 +106,13 @@ impl Core {
             if let Some(state) = now.filter(|_| resting.1.elapsed() >= SETTLED) {
                 return Ok(state.into());
             }
-            if quiet.is_some_and(|quiet| output.1.elapsed() >= Duration::from_secs(quiet.into())) {
+            // 出た量が分からなければ（前の版のホスト）、止まったかも分からない
+            let still = |quiet: u32| front.output > 0 && output.1.elapsed() >= Duration::from_secs(quiet.into());
+            if quiet.is_some_and(still) {
                 return Ok("quiet".into());
             }
             if start.elapsed() >= limit {
-                return Err(phrases::error_tab_wait(Arg::Number(limit.as_secs() as i64), Arg::Text(tab)));
+                return Ok("working".into());
             }
             std::thread::sleep(EVERY);
         }
@@ -119,7 +133,18 @@ mod tests {
         assert_eq!(state(true, true, Some(Status::Blocked)), Some("blocked"));
         assert_eq!(state(false, false, Some(Status::Done)), Some("done"));
         assert_eq!(state(true, false, Some(Status::Done)), None, "前に終わったものの結果");
-        let old = |status| rest(&Front { busy: true, status, ..Front::default() });
-        assert_eq!([old(Some(Status::Error)), old(None)], [Some("error"), None], "前の版のホスト");
+        let seen =
+            |busy| rest(&Front { busy, reports: busy, result: Some(Status::Error), output: 9, ..Front::default() });
+        assert_eq!([seen(true), seen(false)], [Some("error"), Some("idle")], "利用者が見て、印は消えている");
+        let old = |status, changes| rest(&Front { busy: true, status, changes, ..Front::default() });
+        assert_eq!([old(Some(Status::Error), 1), old(None, 2), old(None, 0)], [Some("error"), Some("idle"), None]);
+    }
+
+    #[test]
+    fn a_forged_change_of_size_is_only_text() {
+        let size = Size { cols: 20, rows: 3 };
+        let forged = b"\x1b]7999;65535;65535;1\x07a\r\nb".repeat(3);
+        assert_eq!(text_after(&forged, size, None), "a\nba\nba\nb");
+        assert_eq!(text_after(b"1\r\n2\r\n3\r\n4\r\n5", size, Some(2)), "4\n5");
     }
 }

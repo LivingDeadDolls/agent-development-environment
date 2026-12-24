@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
@@ -85,7 +86,10 @@ pub struct Core {
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
-    pub(crate) typing: Mutex<()>,
+    /// 値は、最後に打ち込む前の、出力の位置（`Front::output`）
+    pub(crate) typing: Mutex<BTreeMap<TerminalId, usize>>,
+    /// 外から頼まれた、画面で選ぶプロジェクト。画面がまだ読み込まれていないことがあるので、取りに来るまで持つ
+    pub(crate) wanted: Mutex<Option<ProjectId>>,
     pub(crate) notices: Notices,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
@@ -158,6 +162,7 @@ impl Core {
             language: Mutex::default(),
             changing: Mutex::default(),
             typing: Mutex::default(),
+            wanted: Mutex::default(),
             notices: Notices::default(),
             events: Events::default(),
             program,
@@ -234,6 +239,11 @@ impl Core {
         };
         let known = projects.iter().find(|p| p.path == path.trim_end_matches('/')).or_else(same);
         known.map_or_else(|| self.tasks()?.add_project(path).map_err(task_error), |known| Ok(known.clone()))
+    }
+
+    /// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。
+    pub fn take_wanted(&self) -> Option<ProjectId> {
+        self.wanted.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
     pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {

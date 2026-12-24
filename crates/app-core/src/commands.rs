@@ -111,10 +111,8 @@ pub enum Change {
     Show {
         task: TaskId,
     },
-    /// タスクの無いプロジェクトを選ぶ
-    Project {
-        project: ProjectId,
-    },
+    /// タスクの無いプロジェクトを選ぶ。どれかは、`Core::take_wanted` で取る
+    Project,
     /// 右のサイドパネル
     Panel,
 }
@@ -237,7 +235,10 @@ mod tests {
         // まだ無ければ足す。タスクが無いので、選ぶだけ
         let added = open(&web).unwrap();
         let project = core.board().unwrap().projects[0].id;
-        assert_eq!(added, [Change::Board, Change::Project { project }]);
+        assert_eq!(
+            (added, core.take_wanted(), core.take_wanted()),
+            (vec![Change::Board, Change::Project], Some(project), None)
+        );
         let git = |args: &[&str]| {
             let user = ["-c", "user.name=a", "-c", "user.email=a@example.com"];
             let done = std::process::Command::new("git").arg("-C").arg(&web).args(user).args(args).status();
@@ -246,15 +247,20 @@ mod tests {
         git(&["init", "-q"]);
         git(&["commit", "-q", "--allow-empty", "-m", "a"]);
         let apart = core.add_task(project, "apart", Some("")).unwrap().task;
-        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Project { project }], "ここで作業しているものは無い");
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Project], "ここで作業しているものは無い");
         let [first, second] = ["a", "b"].map(|title| core.add_task(project, title, None).unwrap().task.id);
         assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: first }]);
         core.open_task(second).unwrap();
         assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: second }], "最後に使っていたもの");
+        assert_eq!(core.take_wanted(), None, "後から頼まれたものを出す");
+        assert_eq!(open(&web.join("src")).unwrap(), [Change::Board, Change::Show { task: second }], "中のフォルダ");
         let inside = std::path::Path::new(apart.folder.as_ref().unwrap()).join("new");
         std::fs::create_dir(&inside).unwrap();
         assert_eq!(open(&inside).unwrap(), [Change::Show { task: apart.id }]);
         assert_eq!(core.board().unwrap().projects.len(), 1);
+        std::fs::create_dir_all(web.join("vendor/lib/.git")).unwrap();
+        assert_eq!(open(&web.join("vendor/lib")).unwrap(), [Change::Board, Change::Project], "別のリポジトリ");
+        assert_eq!(core.board().unwrap().projects.len(), 2);
         assert_eq!(open(&web.join("typo")), Err("error-folder-missing".into()));
     }
 

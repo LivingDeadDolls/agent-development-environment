@@ -1,20 +1,21 @@
 //! 番号の代わりに、名前・ブランチ・フォルダで書かれた、タスクとプロジェクト。
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use kernel::{Arg, Message};
+use kernel::{Arg, Message, TaskId};
 use serde_json::{Value, json};
 use task::Board;
 
 use crate::{Core, phrases};
 
-/// `folder` の入っている所。入れ子なら、一番内側。同じ所のものが、いくつもあることがある。
+/// `folder`（絶対パス）の入っている所。入れ子なら、一番内側。同じ所のものが、いくつもあることがある。
+/// 無いフォルダなら、どこにも入っていない（文字の並びだけで決めると、「今いる所/../消した所」が、今いる所の中になる）。
 pub(super) fn nearest<T>(folder: &str, places: impl Iterator<Item = (T, String)>) -> Vec<T> {
     // リンクを通した別の書き方でも、同じ所と分かるように
-    let real = |path: &str| Path::new(path).canonicalize().unwrap_or_else(|_| PathBuf::from(path));
-    let at = real(folder);
+    let real = |path: &str| Path::new(path).canonicalize().ok().filter(|_| Path::new(path).is_absolute());
+    let Some(at) = real(folder) else { return vec![] };
     let depth = |(id, place): (T, String)| {
-        let place = real(&place);
+        let place = real(&place)?;
         at.starts_with(&place).then(|| (id, place.components().count()))
     };
     let around: Vec<_> = places.filter_map(depth).collect();
@@ -61,6 +62,14 @@ impl Core {
         })
     }
 
+    /// `folder` で作業しているタスクが 1 つだけなら、それ。
+    pub(super) fn only_task_in(&self, folder: &str) -> Option<TaskId> {
+        match self.tasks_at(&format!("path:{folder}")).ok()?[..] {
+            [task] => Some(TaskId(task)),
+            _ => None,
+        }
+    }
+
     fn projects_at(&self, text: &str) -> Result<Vec<i64>, Message> {
         if let Some(at) = text.strip_prefix("path:") {
             return self.project_at(at).map(|project| vec![project.0]);
@@ -97,9 +106,13 @@ mod tests {
         for text in ["fix: a", "name:fix: a", "branch:fix/1", &inside] {
             assert_eq!(at(text), Ok(1), "{text}");
         }
-        for text in ["fix", "branch:main", "path:/", ""] {
+        // 無いフォルダと相対パスは、今いる所の中に見える書き方でも、当てはまらない
+        let gone = [format!("path:{}/~/old", web.display()), format!("path:{}/../old", web.display())];
+        for text in ["fix", "branch:main", "path:/", "", "path:web", &gone[0], &gone[1]] {
             assert_eq!(at(text), Err(phrases::error_select_none(Arg::Text(text.into()))));
         }
+        let mut args = json!({ "project": gone[1] });
+        assert_eq!(core.select(&mut args).unwrap_err().key, "error-project-outside");
         let many = phrases::error_select_many(Arg::Text("2, 3".into()), Arg::Text("same".into()));
         assert_eq!(at("same"), Err(many));
         // 番号は、そのまま

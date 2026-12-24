@@ -31,6 +31,7 @@ export const tauriHost: HostPort = {
   },
   openNotice: (id) => invoke('open_notice', { id }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
+  wantedProject: () => invoke('wanted_project'),
   commandLink: () => invoke('command_link'),
   setCommandLink: (on) => invoke('set_command_link', { on }),
   onDrop(act) {

@@ -86,7 +86,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             None => (*names.next()?, word),
         };
         let value = match name {
-            "tab" if text == CURRENT => match tab {
+            "tab" | "to" if text == CURRENT => match tab {
                 Some(tab) => json!(tab),
                 None => return Some(Err(phrases::cli_no_tab())),
             },
@@ -95,7 +95,11 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             _ if NAMED.contains(&name) => match (text.parse::<i64>(), text.strip_prefix("path:")) {
                 (Ok(number), _) => json!(number),
                 // アプリの作業フォルダは違うので、こちらで絶対パスにする
-                (_, Some(folder)) => json!(format!("path:{}", here.join(folder).display())),
+                (_, Some(folder)) => {
+                    // 語の途中の ~ は、シェルが開かない
+                    let home = folder.strip_prefix("~/").and_then(|rest| Some(std::env::home_dir()?.join(rest)));
+                    json!(format!("path:{}", home.unwrap_or_else(|| here.join(folder)).display()))
+                }
                 _ => json!(text),
             },
             _ if NUMBERS.contains(&name) => json!(text.parse::<i64>().ok()?),
@@ -187,6 +191,8 @@ mod tests {
         ok("task open branch:fix/12", "task.open", json!({ "task": "branch:fix/12" }));
         ok("task rename current 12", "task.rename", json!({ "task": 3, "title": "12" }));
         ok("tab open --task path:../api", "tab.open", json!({ "task": "path:/w/web/../api" }));
+        let home = format!("path:{}/api", std::env::home_dir().unwrap().display());
+        ok("tab open --task path:~/api", "tab.open", json!({ "task": home }));
         ok("project rename current a", "project.rename", json!({ "project": "path:/w/web", "name": "a" }));
         ok("config list --project api", "config.list", json!({ "project": "api" }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));

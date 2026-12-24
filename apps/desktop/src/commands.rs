@@ -422,6 +422,12 @@ pub fn open_notice_settings(core: State<Core>) {
     core.open_notice_settings();
 }
 
+/// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。
+#[command]
+pub fn wanted_project(core: State<Core>) -> Option<ProjectId> {
+    core.take_wanted()
+}
+
 /// 外のターミナルのための、CLI のリンク。
 #[command]
 pub fn command_link(core: State<Core>) -> CommandLink {

@@ -183,7 +183,9 @@ impl Core {
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
-                let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+                let before = self.terminals.front(terminal).map_err(host_error)?.output;
+                let mut turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+                turn.insert(terminal, before);
                 self.terminals.write(joined.listener, text.as_bytes(), false);
                 if enter {
                     // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）

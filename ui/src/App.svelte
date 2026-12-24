@@ -92,10 +92,7 @@
       else if (change.kind === 'panel') void panel.load();
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
-      else if (change.kind === 'project') {
-        const { project } = change;
-        void workspace.reload().then(() => (workspace.project = project));
-      }
+      else if (change.kind === 'project') void pickWanted();
       else {
         const { task } = change;
         // 足したばかりのタスクかもしれない
@@ -103,6 +100,14 @@
       }
     }),
   );
+  /** 外から頼まれた、タスクの無いプロジェクトを選ぶ。画面より先に頼まれていることがあるので、開いたときにも聞く */
+  async function pickWanted() {
+    const project = await app.host.wantedProject();
+    if (project === null) return;
+    await workspace.reload();
+    workspace.project = project;
+  }
+  onMount(() => void pickWanted());
   /** 今の画面の言語の設定 */
   let spoken = untrack(() => settings.config.general.language);
   // 言語を変えたら、画面の文と、プラグインの文を読み直す

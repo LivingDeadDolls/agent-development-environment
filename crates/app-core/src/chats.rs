@@ -164,7 +164,14 @@ impl Core {
         }
         // ターミナルの中と同じように、プラグインのスキルなどを使えるようにする
         let mut env = self.plugin_env(&config);
-        env.extend(self.script_env(&config, &manifest.id, &manifest.settings, Some(chat.task), self.chat_tab(chat))?);
+        env.extend(self.script_env(
+            &config,
+            &manifest.id,
+            &manifest.settings,
+            Some(chat.task),
+            self.chat_tab(chat),
+            None,
+        )?);
         let program = script(manifest).ok_or_else(|| phrases::error_chat_agent(agent()))?;
         Ok(Start { program: plugin.join(program), folder, env })
     }

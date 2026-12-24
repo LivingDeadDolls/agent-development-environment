@@ -195,6 +195,7 @@ fn main() {
             commands::statuses,
             commands::open_notice,
             commands::open_notice_settings,
+            commands::wanted_project,
             commands::command_link,
             commands::set_command_link,
             commands::find_files,

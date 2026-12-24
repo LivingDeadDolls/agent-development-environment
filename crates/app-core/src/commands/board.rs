@@ -1,6 +1,6 @@
 //! プロジェクトとタスク。
 
-use std::path::Path;
+use std::{path::Path, sync::PoisonError};
 
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
@@ -105,13 +105,16 @@ impl Core {
                 Ok(json!(added.id))
             }
             "open" => {
+                let by = ask.by;
                 let folder = existing(ask.read()?)?;
                 let Board { tasks, opened, .. } = self.board()?;
                 // worktree の中なら、そこで作業しているタスク
                 let own = nearest(&folder, tasks.iter().filter_map(|t| Some((t.id, t.folder.clone()?))));
                 let task = own.first().copied().map_or_else(
                     || {
-                        let project = self.add_project(&folder)?.id;
+                        // 登録したプロジェクトの中なら、それ。中にある別のリポジトリは、別のプロジェクト
+                        let outer = self.project_at(&folder).ok().filter(|_| !Path::new(&folder).join(".git").exists());
+                        let project = outer.map_or_else(|| self.add_project(&folder).map(|p| p.id), Ok)?;
                         self.tell(Change::Board);
                         let here = |t: &&Task| t.project == project && t.folder.is_none();
                         let last = tasks.iter().filter(here).find(|t| Some(t.id) == opened);
@@ -119,10 +122,14 @@ impl Core {
                     },
                     |task| Ok(Ok(task)),
                 )?;
+                if !by.is_empty() {
+                    return DONE;
+                }
                 match task {
                     Ok(task) => self.show_task(task),
                     Err(project) => {
-                        self.tell(Change::Project { project });
+                        *self.wanted.lock().unwrap_or_else(PoisonError::into_inner) = Some(project);
+                        self.tell(Change::Project);
                         DONE
                     }
                 }
@@ -224,6 +231,8 @@ impl Core {
     }
 
     fn show_task(&self, task: TaskId) -> Result<Value, Message> {
+        // 前に頼まれたものより、こちらを出す
+        self.take_wanted();
         // 画面がまだ読み込まれていなければ、これで開く
         self.open_task(task)?;
         self.tell(Change::Show { task });

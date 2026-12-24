@@ -114,7 +114,8 @@ impl Session {
     }
 
     pub fn front(&mut self, seen: bool) -> Front {
-        let Some(process) = &self.process else { return Front::default() };
+        let output = self.history.received();
+        let Some(process) = &self.process else { return Front { output, ..Front::default() } };
         let (busy, stopped) = (process.busy(), process.stopped());
         // 何も言わずに終わったプログラムの「作業中」を残さない
         if !busy {
@@ -143,7 +144,7 @@ impl Session {
             changes: self.status.changes(),
             result: self.status.result(),
             reports: group.is_some() && group == self.reporter,
-            output: self.history.received(),
+            output,
             status,
             message: message.flatten(),
         }
@@ -493,6 +494,8 @@ mod tests {
         assert_eq!(after(&mut session, place).len(), TAIL);
         let end = session.front(false).output;
         assert_eq!(after(&mut session, end - 3), b"xxx");
+        session.exit();
+        assert_eq!((session.front(false).output, after(&mut session, end - 3)), (end, b"xxx".to_vec()), "終わった後");
     }
 
     #[test]

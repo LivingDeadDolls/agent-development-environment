@@ -26,8 +26,8 @@ export type MenuCommand =
   | 'terminals'
   | `${string}.${string}`;
 
-/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。project は、タスクの無いプロジェクトを選ぶ。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'project'; project: number } | { kind: 'panel' };
+/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。project は、wantedProject のものを選ぶ。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'project' } | { kind: 'panel' };
 
 /** このアプリの外のターミナルで使うための、コマンドのリンク。形は crates/app-core/src/outside.rs の CommandLink */
 export interface CommandLink {
@@ -78,6 +78,8 @@ export interface HostPort {
   openNotice(id: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
+  /** 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返る。無ければ null */
+  wantedProject(): Promise<number | null>;
   /** 外のターミナルのためのリンクの、今の様子 */
   commandLink(): Promise<CommandLink>;
   /** 置くか、外す。macOS がパスワードを聞くことがある。取りやめたら、変わらない様子を返す。失敗したら Message で reject する */

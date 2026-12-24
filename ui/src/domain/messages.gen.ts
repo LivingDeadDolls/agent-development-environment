@@ -425,7 +425,6 @@ export type MessageCall =
   | [key: 'error-shortcut-system', args: { keys: string | number }]
   | [key: 'error-shortcut-taken', args: { by: string | number; keys: string | number }]
   | [key: 'error-tab-ended', args: { tab: string | number }]
-  | [key: 'error-tab-wait', args: { seconds: string | number; tab: string | number }]
   | [key: 'error-select-none', args: { text: string | number }]
   | [key: 'error-select-many', args: { ids: string | number; text: string | number }]
   | [key: 'error-unexpected']
