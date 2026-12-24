@@ -797,8 +797,7 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search)
-    panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
