@@ -24,7 +24,7 @@ export interface View {
 }
 
 /** 1 往復で、エージェントが変えたもの。from と to.tree は、作業フォルダの様子の記録（差分で比べる両側） */
-export interface Work {
+export interface Worked {
   from: string;
   to: { tree: string };
   /** 変わったファイルと、足した行・消した行の数 */
@@ -107,7 +107,7 @@ export type Item =
   /** 会話を戻した。turns は、戻した往復の数 */
   | { type: 'rewound'; turns: number }
   /** spot があれば、ここまでを写して分岐できる */
-  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object; work?: Work };
+  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object; work?: Worked };
 
 export interface Numbered {
   number: number;

@@ -4,7 +4,7 @@
   import { getChanges, getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
-  import type { Work } from '../../domain/chat.ts';
+  import type { Worked } from '../../domain/chat.ts';
   import { targetOf } from '../../domain/links.ts';
   import { message } from '../../domain/translate.ts';
   import Ask from './Ask.svelte';
@@ -69,7 +69,7 @@
 
   const changes = getChanges();
   /** 1 往復で変わったものを、差分のタブで見せる */
-  const showWork = ({ from, to }: Work) => void changes.of(task).show({ kind: 'trees', from, to: to.tree }, null);
+  const showWork = ({ from, to }: Worked) => void changes.of(task).show({ kind: 'trees', from, to: to.tree }, null);
   /** 戻してよいか確かめている所。undefined なら、出していない */
   let rewinding = $state<number | null>();
   /** 戻した指示は、直して送れるように、入力欄に戻す */

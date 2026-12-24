@@ -3,7 +3,7 @@
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getHost, getTranslate } from '../../app/context.ts';
   import Markdown from '../../components/Markdown.svelte';
-  import { rowsOf, type Row, type Work as WorkDone } from '../../domain/chat.ts';
+  import { rowsOf, type Row, type Worked } from '../../domain/chat.ts';
   import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
   import Rewound from './Rewound.svelte';
@@ -16,7 +16,7 @@
     chat: Chat;
     openLink: (href: string) => void;
     /** 1 往復で変わったものを、差分で見せる */
-    onWork: (work: WorkDone) => void;
+    onWork: (work: Worked) => void;
     /** 戻してよいか確かめる。null なら、前に戻したのを、元に戻す */
     onRewind: (number: number | null) => void;
   }

@@ -3,10 +3,10 @@
   import { getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import type { Item, Work } from '../../domain/chat.ts';
+  import type { Item, Worked } from '../../domain/chat.ts';
 
   /** 往復の終わり。かかった時間か、途中で終わった理由。last は、やり取りの一番終わりか。 */
-  let { chat, number, item, last, onWork }: { chat: Chat; number: number; item: Extract<Item, { type: 'end' }>; last: boolean; onWork: (work: Work) => void } = $props();
+  let { chat, number, item, last, onWork }: { chat: Chat; number: number; item: Extract<Item, { type: 'end' }>; last: boolean; onWork: (work: Worked) => void } = $props();
   const t = getTranslate();
   const { result, seconds, detail, spot, work } = $derived(item);
   const took = $derived(t('chat-took', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }));
