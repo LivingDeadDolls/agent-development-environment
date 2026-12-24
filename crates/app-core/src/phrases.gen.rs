@@ -269,6 +269,34 @@ pub fn settings_cli_help() -> Message {
     Message { key: "settings-cli-help".into(), args: [].into() }
 }
 
+pub fn settings_cli_outside() -> Message {
+    Message { key: "settings-cli-outside".into(), args: [].into() }
+}
+
+pub fn settings_cli_outside_detail(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-detail".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_outside_ready(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-ready".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_outside_taken(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-taken".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_add() -> Message {
+    Message { key: "settings-cli-add".into(), args: [].into() }
+}
+
+pub fn settings_cli_remove() -> Message {
+    Message { key: "settings-cli-remove".into(), args: [].into() }
+}
+
+pub fn error_command_link(arg_path: Arg) -> Message {
+    Message { key: "error-command-link".into(), args: [("path".into(), arg_path)].into() }
+}
+
 pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
 }

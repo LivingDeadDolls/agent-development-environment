@@ -28,6 +28,8 @@ export const tauriHost: HostPort = {
   },
   showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
+  commandLink: () => invoke('command_link'),
+  setCommandLink: (on) => invoke('set_command_link', { on }),
   onDrop(act) {
     // 位置は、macOS では CSS の px と同じ単位で届く（型の名前は物理の画素だが、wry は変換していない）
     const listening = listen<{ paths: string[]; position: { x: number; y: number } }>('tauri://drag-drop', ({ payload }) => act(payload.paths, payload.position.x, payload.position.y));

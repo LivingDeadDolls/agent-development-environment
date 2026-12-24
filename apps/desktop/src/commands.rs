@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running};
+use app_core::{CommandLink, Core, LoadedConfig, Running};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Side};
@@ -312,6 +312,18 @@ pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
 #[command]
 pub fn open_notice_settings(core: State<Core>) {
     core.open_notice_settings();
+}
+
+/// 外のターミナルのための、CLI のリンク。
+#[command]
+pub fn command_link(core: State<Core>) -> CommandLink {
+    core.command_link()
+}
+
+/// 置くか、外す。macOS がパスワードを聞くことがあるので、別のスレッドで待つ。
+#[command]
+pub async fn set_command_link(handle: AppHandle, on: bool) -> Result<CommandLink, Message> {
+    spawn_blocking(move || handle.state::<Core>().set_command_link(on)).await.expect("set_command_link panicked")
 }
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。

@@ -103,7 +103,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert(name.into(), value);
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
-    if folder.is_some() || id == "project.add" || (id == "task.add" && !args.contains_key("project")) {
+    if folder.is_some()
+        || ["project.add", "project.open"].contains(&id.as_str())
+        || (id == "task.add" && !args.contains_key("project"))
+    {
         // アプリの作業フォルダは違うので、こちらで絶対パスにする
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
@@ -140,6 +143,7 @@ mod tests {
         ok("task list", "task.list", json!({}));
         ok("project add", "project.add", json!({ "folder": "/w/web" }));
         ok("project add ../api", "project.add", json!({ "folder": "/w/web/../api" }));
+        ok("project open", "project.open", json!({ "folder": "/w/web" }));
         ok("project rename 2 12", "project.rename", json!({ "project": 2, "name": "12" }));
         ok("project icon 2 a/logo.png", "project.icon", json!({ "project": 2, "image": "/w/web/a/logo.png" }));
         ok("project icon 2 /logo.png", "project.icon", json!({ "project": 2, "image": "/logo.png" }));

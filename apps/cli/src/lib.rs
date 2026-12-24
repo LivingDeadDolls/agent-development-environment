@@ -2,7 +2,11 @@
 
 mod args;
 
-use std::{io::Write, path::Path};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use app_core::{COMMANDS, QUOTE, ask_app, phrases};
 use args::Here;
@@ -64,7 +68,20 @@ pub fn run(words: &[String]) -> i32 {
             return MISUSED;
         }
     };
-    match ask_app(socket, &request.id, Value::Object(request.args)) {
+    let ask = || ask_app(socket, &request.id, Value::Object(request.args.clone()));
+    // アプリで開くものだけは、アプリを前に出す。動いていなければ、起動して、受け付け始めるのを待つ
+    let app = bundle().filter(|_| request.id == "project.open");
+    let answer = ask().or_else(|| {
+        open(app.as_deref()?);
+        (0..75).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(200));
+            ask()
+        })
+    });
+    if let (Some(Ok(_)), Some(app)) = (&answer, &app) {
+        open(app);
+    }
+    match answer {
         Some(Ok(value)) => {
             show(&request.id, &value, request.json);
             0
@@ -81,6 +98,19 @@ pub fn run(words: &[String]) -> i32 {
             NOT_RUNNING
         }
     }
+}
+
+/// この CLI の入っている .app。開発用の起動では、入っていない。
+fn bundle() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    // X.app/Contents/MacOS/x
+    program.ancestors().nth(3).filter(|app| app.extension().is_some_and(|e| e == "app")).map(Into::into)
+}
+
+/// アプリを起動するか、前に出す。
+fn open(app: &Path) {
+    // 環境変数は、アプリに渡る。今いるターミナルのもの（仮想環境など）が、中のシェルに入らないように、空にする
+    let _ = std::process::Command::new("/usr/bin/open").env_clear().arg(app).status();
 }
 
 /// ターミナルに打ち込む文字にする。シェル（zsh・bash・fish）に、特別な意味で読まれないように囲む。要らないときは囲まない。

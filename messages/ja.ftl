@@ -66,6 +66,13 @@ settings-file-open = 開く
 settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
+settings-cli-outside = ほかのターミナルでも使う
+settings-cli-outside-detail = コマンドを { $path } に追加します。
+settings-cli-outside-ready = { $path } に追加済みです。
+settings-cli-outside-taken = { $path } に別のものがあるため、追加できません。
+settings-cli-add = 追加
+settings-cli-remove = 削除
+error-command-link = { $path } を変更できませんでした。
 settings-project-name = 表示名
 settings-project-icon = アイコン
 settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
@@ -308,6 +315,8 @@ cli-usage =
 
     project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project open [フォルダ]             フォルダをアプリで開く。まだ無ければ、プロジェクトに追加する。
+                                        アプリが起動していなければ、起動する
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす

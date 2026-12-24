@@ -165,6 +165,8 @@ fn main() {
             commands::pane_fronts,
             commands::statuses,
             commands::open_notice_settings,
+            commands::command_link,
+            commands::set_command_link,
             commands::find_files,
             commands::open_link,
             commands::open_terminal,

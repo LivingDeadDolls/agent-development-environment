@@ -66,6 +66,13 @@ settings-file-open = Open
 settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
+settings-cli-outside = Use in other terminals
+settings-cli-outside-detail = Adds the command to { $path }.
+settings-cli-outside-ready = Added to { $path }.
+settings-cli-outside-taken = Can’t be added because something else is at { $path }.
+settings-cli-add = Add
+settings-cli-remove = Remove
+error-command-link = Couldn’t change { $path }.
 settings-project-name = Display name
 settings-project-icon = Icon
 settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
@@ -309,6 +316,8 @@ cli-usage =
 
     project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project open [folder]               Open a folder in the app, adding it as a project if it is new.
+                                        Starts the app if it isn't running
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top

@@ -82,6 +82,12 @@ struct RemoveTask {
     keep: bool,
 }
 
+/// 本当にあるフォルダなら、そのパス。
+fn existing(Add { folder }: Add) -> Result<String, Message> {
+    let found = Path::new(&folder).is_absolute() && Path::new(&folder).is_dir();
+    if found { Ok(folder) } else { Err(phrases::error_folder_missing(Arg::Text(folder))) }
+}
+
 impl Core {
     pub(super) fn project_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
@@ -91,13 +97,32 @@ impl Core {
                 Ok(self.board()?.projects.into_iter().map(one).collect())
             }
             "add" => {
-                let Add { folder } = ask.read()?;
-                if !(Path::new(&folder).is_absolute() && Path::new(&folder).is_dir()) {
-                    return Err(phrases::error_folder_missing(Arg::Text(folder)));
-                }
-                let added = self.add_project(&folder)?;
+                let added = self.add_project(&existing(ask.read()?)?)?;
                 self.tell(Change::Board);
                 Ok(json!(added.id))
+            }
+            "open" => {
+                let folder = existing(ask.read()?)?;
+                let Board { tasks, opened, .. } = self.board()?;
+                // worktree の中なら、そこで作業しているタスク
+                let own = nearest(&folder, tasks.iter().filter_map(|t| Some((t.id, t.folder.clone()?))));
+                let task = own.first().copied().map_or_else(
+                    || {
+                        let project = self.add_project(&folder)?.id;
+                        self.tell(Change::Board);
+                        let here = |t: &&Task| t.project == project && t.folder.is_none();
+                        let last = tasks.iter().filter(here).find(|t| Some(t.id) == opened);
+                        Ok(last.or_else(|| tasks.iter().find(here)).map(|t| t.id).ok_or(project))
+                    },
+                    |task| Ok(Ok(task)),
+                )?;
+                match task {
+                    Ok(task) => self.show_task(task),
+                    Err(project) => {
+                        self.tell(Change::Project { project });
+                        DONE
+                    }
+                }
             }
             "rename" => {
                 let RenameProject { project, name } = ask.read()?;
@@ -163,10 +188,7 @@ impl Core {
             "open" => {
                 let OfTask { task } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                // 画面がまだ読み込まれていなければ、これで開く
-                self.open_task(task)?;
-                self.tell(Change::Show { task });
-                DONE
+                self.show_task(task)
             }
             "remove" => {
                 let RemoveTask { task, force, keep } = ask.read()?;
@@ -181,6 +203,13 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    fn show_task(&self, task: TaskId) -> Result<Value, Message> {
+        // 画面がまだ読み込まれていなければ、これで開く
+        self.open_task(task)?;
+        self.tell(Change::Show { task });
+        DONE
     }
 
     /// 一覧にあれば、そのまま返す。

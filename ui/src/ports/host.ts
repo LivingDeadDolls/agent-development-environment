@@ -4,8 +4,18 @@ import type { MessageTable } from '../domain/translate.ts';
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
 export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | 'tab-previous' | 'find' | 'split-right' | 'split-down' | 'pane-zoom' | 'pane-equalize' | 'terminals';
 
-/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
+/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。project は、タスクの無いプロジェクトを選ぶ。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'project'; project: number };
+
+/** このアプリの外のターミナルで使うための、コマンドのリンク。形は crates/app-core/src/outside.rs の CommandLink */
+export interface CommandLink {
+  /** 置く所 */
+  path: string;
+  /** もう置いてある */
+  ready: boolean;
+  /** 別のものがあるので、置けない */
+  taken: boolean;
+}
 
 /** 中のプログラムの状態の知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
@@ -38,6 +48,10 @@ export interface HostPort {
   showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
+  /** 外のターミナルのためのリンクの、今の様子 */
+  commandLink(): Promise<CommandLink>;
+  /** 置くか、外す。macOS がパスワードを聞くことがある。取りやめたら、変わらない様子を返す。失敗したら Message で reject する */
+  setCommandLink(on: boolean): Promise<CommandLink>;
   /** クリップボードに文字を入れる */
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */

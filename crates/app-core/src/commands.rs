@@ -38,6 +38,7 @@ const fn act(id: &'static str, words: &'static [&'static str]) -> Command {
 pub const COMMANDS: &[Command] = &[
     list("project.list", &["id", "name", "path", "icon"]),
     act("project.add", &["folder"]),
+    act("project.open", &["folder"]),
     act("project.rename", &["project", "name"]),
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
@@ -91,6 +92,10 @@ pub enum Change {
     /// このタスクを画面に出す
     Show {
         task: TaskId,
+    },
+    /// タスクの無いプロジェクトを選ぶ
+    Project {
+        project: ProjectId,
     },
 }
 
@@ -190,6 +195,41 @@ mod tests {
             assert_eq!(core.run(id, Value::Null).unwrap_err().key, "error-command-unknown");
         }
         assert_eq!(*told.lock().unwrap(), []);
+    }
+
+    #[test]
+    fn opening_a_folder_shows_the_task_that_works_there() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let web = data.path().canonicalize().unwrap().join("web");
+        std::fs::create_dir_all(web.join("src")).unwrap();
+        let open = |folder: &std::path::Path| {
+            told.lock().unwrap().clear();
+            core.run("project.open", json!({ "folder": folder })).map_err(|e| e.key)?;
+            Ok::<_, String>(told.lock().unwrap().clone())
+        };
+        // まだ無ければ足す。タスクが無いので、選ぶだけ
+        let added = open(&web).unwrap();
+        let project = core.board().unwrap().projects[0].id;
+        assert_eq!(added, [Change::Board, Change::Project { project }]);
+        let git = |args: &[&str]| {
+            let user = ["-c", "user.name=a", "-c", "user.email=a@example.com"];
+            let done = std::process::Command::new("git").arg("-C").arg(&web).args(user).args(args).status();
+            assert!(done.unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "a"]);
+        let apart = core.add_task(project, "apart", Some("")).unwrap().task;
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Project { project }], "ここで作業しているものは無い");
+        let [first, second] = ["a", "b"].map(|title| core.add_task(project, title, None).unwrap().task.id);
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: first }]);
+        core.open_task(second).unwrap();
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: second }], "最後に使っていたもの");
+        let inside = std::path::Path::new(apart.folder.as_ref().unwrap()).join("new");
+        std::fs::create_dir(&inside).unwrap();
+        assert_eq!(open(&inside).unwrap(), [Change::Show { task: apart.id }]);
+        assert_eq!(core.board().unwrap().projects.len(), 1);
+        assert_eq!(open(&web.join("typo")), Err("error-folder-missing".into()));
     }
 
     #[test]

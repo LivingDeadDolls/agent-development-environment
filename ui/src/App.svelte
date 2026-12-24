@@ -63,6 +63,10 @@
       else if (change.kind === 'board') void workspace.reload();
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
+      else if (change.kind === 'project') {
+        const { project } = change;
+        void workspace.reload().then(() => (workspace.project = project));
+      }
       else {
         const { task } = change;
         // 足したばかりのタスクかもしれない
