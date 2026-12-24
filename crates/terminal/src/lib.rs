@@ -7,10 +7,10 @@ mod settings;
 mod status;
 mod watch;
 
-pub use history::{cleared, text};
+pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use session::{Listener, ListenerId, Output};
-pub use settings::reset;
+pub use settings::{cleared, reset};
 pub use status::Status;
 pub use watch::{News, Said, Watch};
 

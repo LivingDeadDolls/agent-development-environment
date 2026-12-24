@@ -12,17 +12,33 @@ const INPUTS: [&[u8]; 6] = [b"\x1b[?9", b"\x1b[?1000", b"\x1b[?1001", b"\x1b[?10
 /// 入力の形（キーの送り方と `INPUTS`）を、初めのものに戻す出力。隠れたままのカーソルも出す。
 pub const INPUTS_OFF: &str = "\x1b[<99u\x1b[?9l\x1b[?1000l\x1b[?1001l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?25h";
 
+/// 画面と、流れて消えた行を消し、カーソルのある行（折り返していれば、その始まりから）だけを一番上に残す印。番号は、このアプリの中
+/// だけのもの（ui/src/features/terminal/clear.ts と同じ）。何行消すかは、描く側（xterm.js と `history` の vt100）が、それぞれ決める。
+/// 幅を変えた後は、折り返しの数が両方で違うので、行数を渡すと、打ちかけの行まで消える。
+pub const CLEAR: &str = "\x1b]7998\x07";
+
+/// 画面を消すために足す出力。`output` は、直前までのもの。全画面の表示の中なら None（消しても、中のプログラムは描き直さない）。
+pub fn cleared(output: &[u8]) -> Option<&'static str> {
+    (!after(output).full).then_some(CLEAR)
+}
+
 /// おかしくなった表示と入力の形を、初めのものに戻す出力。シェルが行の編集で使うもの（貼り付けの印）には触らない。
-/// `idle` は、何も動いていないとき。落ちたプログラムの全画面の表示からも抜ける。
-pub fn reset(idle: bool) -> String {
-    // キーの送り方は、画面ごとに積んである
-    let full = if idle { "\x1b[?1047l\x1b[<99u" } else { "" };
+/// `output` は、直前までのもの。`idle` は、何も動いていないとき。落ちたプログラムの全画面の表示からも抜ける。
+pub fn reset(output: &[u8], idle: bool) -> String {
+    // 全画面でないときに抜けると、カーソルが、前に覚えた位置に飛ぶ。キーの送り方は、画面ごとに積んである
+    let full = if idle && after(output).full { "\x1b[?1049l\x1b[<99u" } else { "" };
     // 初めの CAN は、途中で切れた制御シーケンスを打ち切る（続きの出力が、全部その中身になる）。
     // 続けて、入力の形、矢印とテンキーの形、折り返し、まとめて描く印、上書き、スクロールの範囲（左上に戻るので、位置を覚えておく）、
     // 色、文字集合、カーソルの形
     format!(
         "\x18{INPUTS_OFF}{full}\x1b[?1l\x1b>\x1b[?7h\x1b[?2026l\x1b[4l\x1b7\x1b[?6l\x1b[r\x1b8\x1b[m\x1b(B\x0f\x1b[0 q"
     )
+}
+
+fn after(output: &[u8]) -> Settings {
+    let mut settings = Settings::default();
+    settings.scan(output);
+    settings
 }
 
 /// 端末の設定。モード（`ESC [ ? 番号 h` で入り、`l` で切れる。複数行の貼り付けを 1 つの入力として送る 2004 や、
@@ -36,8 +52,10 @@ pub struct Settings {
     keys: [Vec<u16>; 2],
     /// 全画面の表示の中
     full: bool,
-    /// 入力の形を頼まれた回数
-    asked: usize,
+    /// 行を編集している（貼り付けの印を頼んでから、やめるまで）
+    editing: bool,
+    /// 入力の形を頼まれた回数と、最後に頼まれたのが、行を編集している間か
+    asked: (usize, bool),
     /// 読みかけの制御シーケンス（`TEXT` まで）
     sequence: Vec<u8>,
     /// 英字を罫線として描いている（`ESC ( 0` から `ESC ( B` まで）
@@ -63,8 +81,8 @@ impl Settings {
         self.keys[usize::from(self.full)].last().copied().unwrap_or(0)
     }
 
-    /// 入力の形を頼まれた回数。
-    pub fn asked(&self) -> usize {
+    /// 入力の形を頼まれた回数と、最後に頼まれたのが、行を編集している間か。
+    pub fn asked(&self) -> (usize, bool) {
         self.asked
     }
 
@@ -147,7 +165,12 @@ impl Settings {
                     if matches!(number, b"47" | b"1047" | b"1049") {
                         self.full = last == b'h';
                     }
-                    self.asked += usize::from(last == b'h' && INPUTS.contains(&&*mode));
+                    if number == b"2004" {
+                        self.editing = last == b'h';
+                    }
+                    if last == b'h' && INPUTS.contains(&&*mode) {
+                        self.ask();
+                    }
                     self.remember(mode.clone(), [&*mode, &[last]].concat());
                 }
             }
@@ -182,7 +205,13 @@ impl Settings {
                 });
             }
         }
-        self.asked += usize::from(how != b'<' && self.flags() > 0);
+        if how != b'<' && self.flags() > 0 {
+            self.ask();
+        }
+    }
+
+    fn ask(&mut self) {
+        self.asked = (self.asked.0 + 1, self.editing);
     }
 
     /// 読み終えた文字列が、配色の変更（`ESC ] 4 ; 番号 ; 色` など）か、それを戻すものなら覚える。
@@ -212,7 +241,7 @@ mod tests {
 
     fn after(output: &str) -> Settings {
         let mut settings = Settings::default();
-        // どこで切れて届いてもよい
+        // どこで分かれて届いてもよい
         output.as_bytes().chunks(3).for_each(|part| settings.scan(part));
         settings
     }
@@ -264,16 +293,28 @@ mod tests {
             settings.scan(INPUTS_OFF.as_bytes());
             assert!(!settings.asks_inputs(), "{output:?}");
         }
-        assert_eq!((after("\x1b[?1000h\x1b[>1u").asked(), after("\x1b[?1000l\x1b[<u").asked()), (2, 0));
+        for (output, asked) in [
+            ("\x1b[?1000h\x1b[>1u", (2, false)),
+            ("\x1b[?1000l\x1b[<u", (0, false)),
+            // プロンプトのシェル（fish）と、そこから動かしたもの
+            ("\x1b[?2004h\x1b[>4;1m\x1b[=5u", (1, true)),
+            ("\x1b[?2004h\x1b[=5u\x1b[?2004l\x1b[>1u", (2, false)),
+        ] {
+            assert_eq!(after(output).asked(), asked, "{output:?}");
+        }
     }
 
     #[test]
     fn a_reset_leaves_what_the_shell_uses() {
-        let mut settings = after("\x1b[?2004h\x1b[?1049h\x1b[?1003h\x1b[>7u\x1b(0\x1b]0;cut off");
-        settings.scan(reset(true).as_bytes());
+        let output = "\x1b[?2004h\x1b[?1049h\x1b[?1003h\x1b[>7u\x1b(0\x1b]0;cut off";
+        let mut settings = after(output);
+        settings.scan(reset(output.as_bytes(), true).as_bytes());
         assert!(!settings.full && !settings.lines && !settings.asks_inputs());
         let kept = String::from_utf8(settings.restore()).unwrap();
         assert!(kept.contains("\x1b[?2004h"), "{kept:?}");
-        assert!(!reset(false).contains("1047"));
+        // 動いているプログラムの全画面からは、抜けない。全画面でなければ、抜ける出力も足さない
+        for (output, idle) in [(output, false), ("\x1b[?1049h\x1b[?1049l", true)] {
+            assert!(!reset(output.as_bytes(), idle).contains("1049"), "{output:?}");
+        }
     }
 }

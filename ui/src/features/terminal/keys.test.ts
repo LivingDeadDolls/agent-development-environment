@@ -54,6 +54,15 @@ test('頼まれている間だけ、その形にする', async () => {
   assert.equal(newline(), null);
 });
 
+test('ふつうの画面の ⇧PageUp と ⇧PageDown は、遡るキーのまま', async () => {
+  const { write, sent } = terminal();
+  await write('\x1b[>3u');
+  for (const type of ['keydown', 'keyup']) assert.equal(sent(type, 'PageUp', 'PageUp', { shiftKey: true }), null);
+  assert.equal(sent('keydown', 'PageUp', 'PageUp'), 'ESC[5~');
+  await write('\x1b[?1049h\x1b[>1u');
+  assert.equal(sent('keydown', 'PageDown', 'PageDown', { shiftKey: true }), 'ESC[6;2~');
+});
+
 test('離したことは、押したことを送ったキーだけ送る', async () => {
   const { write, sent } = terminal();
   await write('\x1b[>3u');

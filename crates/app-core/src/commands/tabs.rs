@@ -15,6 +15,7 @@ use terminal::{Front, TerminalId};
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
     Core,
+    core::Joined,
     errors::{host_error, task_error},
     events::By,
     panes::TERMINAL,
@@ -199,9 +200,8 @@ impl Core {
             }
             "read" => {
                 let Read { tab, lines } = ask.read()?;
-                let joined = self.join_terminal(self.terminal_tab(&tab)?)?;
-                self.terminals.detach(joined.listener, 0);
-                Ok(terminal::text(&joined.output, joined.size, lines).into())
+                let Joined { output, size, .. } = self.glance_terminal(self.terminal_tab(&tab)?)?;
+                Ok(terminal::text(&output, size, lines).into())
             }
             "label" => {
                 let Label { tab, text } = ask.read()?;
@@ -215,15 +215,20 @@ impl Core {
             "clear" => {
                 let OfTab { tab } = ask.read()?;
                 let terminal = self.terminal_tab(&tab)?;
-                let joined = self.join_terminal(terminal)?;
-                self.terminals.detach(joined.listener, 0);
-                let output = terminal::cleared(&joined.output, joined.size);
-                self.show(terminal, output.ok_or_else(|| phrases::error_tab_full_screen(Arg::Text(tab)))?)
+                let output = terminal::cleared(&self.glance_terminal(terminal)?.output);
+                let output = output.ok_or_else(|| phrases::error_tab_full_screen(Arg::Text(tab)))?;
+                let shown = self.terminals.show(terminal, output.into()).map_err(host_error)?;
+                if shown { DONE } else { Err(phrases::error_terminal_old()) }
             }
             "reset" => {
                 let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
                 let idle = !self.terminals.front(terminal).map_err(host_error)?.busy;
-                self.show(terminal, terminal::reset(idle))
+                let output = terminal::reset(&self.glance_terminal(terminal)?.output, idle);
+                // 前の版の端末ホストは、出力を足せない。キーが効かないままにならないように、今の画面だけでも戻す
+                if !self.terminals.show(terminal, output.clone()).map_err(host_error)? {
+                    self.terminals.show_here(terminal, &output);
+                }
+                DONE
             }
             "move" => {
                 let Move { tab, place, inside } = ask.read()?;
@@ -280,15 +285,6 @@ impl Core {
                 DONE
             }
             _ => ask.unknown(),
-        }
-    }
-
-    /// 中のプログラムの出力として足す。
-    fn show(&self, terminal: TerminalId, output: String) -> Result<Value, Message> {
-        if self.terminals.show(terminal, output).map_err(host_error)? {
-            DONE
-        } else {
-            Err(phrases::error_terminal_old())
         }
     }
 

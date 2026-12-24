@@ -57,8 +57,9 @@ export function speedUpSearch(addon: object): void {
     if (seen) return undefined;
     // 折り返しの続きの行なら、部品が、先頭の行まで戻ってから、もう一度ここに来る
     if (!options?.regex || engine._terminal.buffer.active.getLine(at.startRow)?.isWrapped) return findInLine.call(engine, term, at, options, reverse);
-    const from = engine._bufferColsToStringOffset(at.startRow, at.startCol);
+    // 先に読む。行の写しができる前は、折り返した行の何文字目からかを、正しく数えられない
     const found = patterns(at.startRow, term, !!options.caseSensitive);
+    const from = engine._bufferColsToStringOffset(at.startRow, at.startCol);
     const match = reverse ? found.findLast(({ index, text }) => index + text.length <= from) : found.find(({ index }) => index >= from);
     if (!match) return undefined;
     place = match.index;

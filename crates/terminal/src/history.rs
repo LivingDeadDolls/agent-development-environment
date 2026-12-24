@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     Size,
-    settings::{Settings, TEXT},
+    settings::{CLEAR, Settings, TEXT},
 };
 
 /// そのまま残す出力の上限（バイト）。
@@ -282,8 +282,28 @@ impl Screen {
         if self.parser.screen().scrollback_len() > 0 {
             let ((rows, cols), state) = (self.parser.screen().size(), self.parser.screen().state_formatted());
             self.parser = vt100::Parser::new_with_callbacks(rows, cols, self.scrollback, Flowed::default());
-            self.parser.process(&state);
+            if let Some((row, col)) = self.saved {
+                self.parser.process(format!("\x1b[{};{}H\x1b7", row + 1, col + 1).as_bytes());
+            }
+            self.parser.process(state.as_bytes());
         }
+        *self.parser.callbacks_mut() = Flowed::default();
+    }
+
+    /// 画面を消す（`CLEAR`）。
+    fn clear(&mut self) {
+        let screen = self.parser.screen();
+        if screen.alternate_screen() {
+            return;
+        }
+        let (mut row, _) = screen.cursor_position();
+        while row > 0 && screen.row_wrapped(row - 1) {
+            row -= 1;
+        }
+        if row > 0 {
+            self.parser.process(format!("\x1b[{row}S\x1b[{row}A").as_bytes());
+        }
+        self.forget();
     }
 
     fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
@@ -334,6 +354,19 @@ impl Screen {
                     self.held.push(byte);
                 }
                 (0, _) => tamed.push(byte),
+                (at, _) if CLEAR.as_bytes().get(at) == Some(&byte) && CLEAR.as_bytes().starts_with(&self.held) => {
+                    self.held.push(byte);
+                    if self.held == CLEAR.as_bytes() {
+                        self.held.clear();
+                        self.parser.process(&std::mem::take(&mut tamed));
+                        self.clear();
+                    }
+                }
+                // ほかの文字列（題など）
+                (2.., _) if self.held[1] == b']' => {
+                    tamed.append(&mut self.held);
+                    tamed.push(byte);
+                }
                 (1, b'[') => self.held.push(byte),
                 // 流れた行も消すもの（clear コマンドなど）と、端末の初期化
                 (1, b'c') | (3, b'J') if matches!(&*self.held, b"\x1b" | b"\x1b[3") => {
@@ -344,7 +377,6 @@ impl Screen {
                     self.saved.take_if(|_| byte == b'c');
                     if byte == b'c' || !self.parser.screen().alternate_screen() {
                         self.forget();
-                        *self.parser.callbacks_mut() = Flowed::default();
                     }
                 }
                 // 画面を消すと、上に足された空の行も、消した後の空きになる
@@ -483,19 +515,6 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     shown[from..end].join("\n")
 }
 
-/// 画面と、流れて消えた行を消し、カーソルのある行（折り返していれば、その始まりから）だけを一番上に残す出力。`output` は `replay` のもの。
-/// 全画面の表示の中なら None（消しても、中のプログラムは描き直さない）。
-pub fn cleared(output: &[u8], size: Size) -> Option<String> {
-    let terminal = draw(output, size, 0);
-    let screen = terminal.parser.screen();
-    let (mut row, _) = screen.cursor_position();
-    while row > 0 && screen.row_wrapped(row - 1) {
-        row -= 1;
-    }
-    let up = if row > 0 { format!("\x1b[{row}S\x1b[{row}A") } else { String::new() };
-    (!screen.alternate_screen()).then(|| format!("{up}\x1b[3J"))
-}
-
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
 /// 知らない端末は、何もせずに読み飛ばす。
 fn resized(Size { cols, rows }: Size, key: u64) -> Vec<u8> {
@@ -510,6 +529,7 @@ fn cells(size: Size) -> (NonZeroU16, NonZeroU16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::cleared;
 
     const SIZE: Size = Size { cols: 20, rows: 5 };
 
@@ -927,15 +947,19 @@ mod tests {
 
     #[test]
     fn clearing_leaves_only_the_line_with_the_cursor() {
-        let read = |history: &History| text(&history.replay().0, SIZE, Some(FARTHEST));
+        let read = |history: &History| text(&history.replay().0, history.size().unwrap(), Some(FARTHEST));
         let clear = |history: &mut History| {
-            let output = cleared(&history.replay().0, SIZE).unwrap();
+            let output = cleared(&history.replay().0).unwrap();
             history.push(output.as_bytes(), true);
         };
-        let mut log = history(&[numbered(1..=20).as_bytes(), b"$ ls"]);
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b7$ ls"]);
         clear(&mut log);
         assert_eq!(read(&log), "$ ls");
+        // 捨てた後も
+        assert_eq!(flowed(&mut log), ["* working"]);
         // 続きは、残した行の後から
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"$ ls"]);
+        clear(&mut log);
         log.push(b" -a\r\nfile\r\n$ ", true);
         assert_eq!(read(&log), "$ ls -a\nfile\n$");
         // 折り返した行は、始まりから残す。もう一番上にあれば、何も動かさない
@@ -946,7 +970,29 @@ mod tests {
             clear(&mut log);
             assert_eq!(read(&log), long);
         }
-        assert_eq!(cleared(b"\x1b[?1049hfull", SIZE), None);
+        // 幅を変えた後でも、打ちかけの行は残る
+        for cols in [7, 40] {
+            let mut log = history(&[numbered(1..=20).as_bytes(), b"$ echo 12345678"]);
+            log.resize(Size { cols, ..SIZE });
+            log.push(b"90", true);
+            clear(&mut log);
+            assert!(read(&log).ends_with("90") && !read(&log).contains("20\n"), "{cols}: {:?}", read(&log));
+        }
+        assert_eq!(cleared(b"\x1b[?1049hfull"), None);
+        // 全画面の中で、中のプログラムが同じ印を出しても、裏の行は残る
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[?1049h", CLEAR.as_bytes(), b"\x1b[?1049l"]);
+        assert_eq!(flowed(&mut log)[..20], (1..=20).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_title_is_drawn_no_differently_from_the_mark_to_clear() {
+        // 印に途中まで似ているものも、途中で分かれて届くものも、画面には出さない
+        for title in ["\x1b]0;a\x07", "\x1b]79;a\x07", "\x1b]7998;a\x07", "\x1b]799\x1b\\", "\x1b]\x07"] {
+            let (rows, cols) = cells(SIZE);
+            let mut screen = Screen::new(rows, cols, 0);
+            format!("one\r\n{title}two").as_bytes().chunks(2).for_each(|part| screen.process(part));
+            assert_eq!(screen.parser.screen().contents(), "one\ntwo", "{title:?}");
+        }
     }
 
     #[test]
