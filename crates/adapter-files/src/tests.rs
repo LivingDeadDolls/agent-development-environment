@@ -220,8 +220,8 @@ fn files_are_made_moved_and_copied_without_overwriting_and_can_be_put_back() {
         ["b", "b copy", "b copy/A copy.txt", "b copy/A.txt", "b copy/new", "b copy/new/deep", "b copy/new/deep/a.txt"];
     assert_eq!(place.all()[..7], expected);
     // 新しいものから順に戻る
-    for left in [8, 7, 8, 8, 5, 3] {
-        assert_eq!(files.undo(root), Ok(true));
+    for left in [6, 5, 5, 5, 3, 0] {
+        assert!(files.undo(root).unwrap().is_some());
         assert_eq!(place.all().len(), left, "{:?}", place.all());
     }
 }
@@ -248,18 +248,20 @@ fn what_is_put_in_the_trash_comes_back_and_nothing_outside_is_touched() {
     files.trash(root, &["src".into(), "link".into()]).unwrap();
     assert_eq!(place.all(), Vec::<String>::new());
     assert!(outside.join("a").exists(), "消すのは、リンクだけ");
-    assert_eq!(files.undo(root), Ok(true));
+    assert_eq!(files.undo(root), Ok(Some(vec![])), "ごみ箱の中のことは、伝えない");
     assert_eq!(
         (place.all(), place.text("src/a.rs").as_str()),
         (path("link").into_iter().chain(["src".into(), "src/a.rs".into()]).collect(), "a")
     );
-    assert_eq!(files.undo(root), Ok(false));
+    assert_eq!(files.undo(root), Ok(None));
+    files.rename(root, "src/a.rs", "b.rs").unwrap();
+    assert_eq!(files.undo(root), Ok(Some(vec![("b.rs".into(), "src/a.rs".into())])));
 
     // 外のものを、写して入れる
     let from = outside.to_str().unwrap().to_owned();
     assert_eq!(files.copy(root, &[from], "src"), Ok(path("src/outside")));
     assert_eq!(place.text("src/outside/a"), "secret");
-    assert_eq!(files.undo(Path::new("/other")), Ok(false), "ほかの作業フォルダの操作は戻さない");
+    assert_eq!(files.undo(Path::new("/other")), Ok(None), "ほかの作業フォルダの操作は戻さない");
 }
 
 #[test]

@@ -1257,6 +1257,10 @@ pub fn error_tab_border(arg_tab: Arg) -> Message {
     Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_unsaved(arg_files: Arg) -> Message {
+    Message { key: "error-unsaved".into(), args: [("files".into(), arg_files)].into() }
+}
+
 pub fn error_busy() -> Message {
     Message { key: "error-busy".into(), args: [].into() }
 }

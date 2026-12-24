@@ -7,9 +7,11 @@ use crate::{Core, phrases};
 
 /// 標準の種類。足すときは、画面の表（ui/src/App.svelte）にも、同じ名前で足す。
 /// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
-pub const KINDS: &[&str] = &["terminal"];
+pub const KINDS: &[&str] = &["terminal", "file"];
 /// ターミナル。中のターミナルの番号には、ペインの番号を使う。
 pub const TERMINAL: &str = KINDS[0];
+/// ファイル。何を見せているかは `documents.rs` の `FileData`。
+pub const FILE: &str = KINDS[1];
 
 impl Core {
     /// 開ける種類か確かめる。無ければ、ターミナル。
@@ -22,7 +24,7 @@ impl Core {
     }
 
     /// 有効なプラグインのページか。
-    pub(crate) fn has_page(&self, kind: &str) -> bool {
+    fn has_page(&self, kind: &str) -> bool {
         let Some((plugin, id)) = kind.split_once('.') else { return false };
         self.enabled(plugin).is_some_and(|(_, manifest)| manifest.pages.iter().any(|page| page.id == id))
     }

@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod file;
 mod panel;
 mod plugins;
 mod tabs;
@@ -59,6 +60,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("file.open", &["path"]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     list("config.list", &["key", "value"]),
@@ -135,6 +137,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("file", action)) => self.file_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
@@ -151,9 +154,16 @@ impl Core {
         }
     }
 
-    /// 止めてよいか。コマンドが動いていたら断る（画面では、利用者に確かめる）。`force` なら、確かめない。
+    /// 閉じてよいか。コマンドが動いているか、保存していない直しがあれば断る（画面では、利用者に確かめる）。`force` なら、確かめない。
     fn check_idle(&self, task: TaskId, panes: &[u32], force: bool) -> Result<(), Message> {
-        if !force && self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
+        if force {
+            return Ok(());
+        }
+        match self.unsaved(task, panes)? {
+            files if files.is_empty() => {}
+            files => return Err(phrases::error_unsaved(Arg::Text(files.join(", ")))),
+        }
+        if self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
     }
 
     fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {

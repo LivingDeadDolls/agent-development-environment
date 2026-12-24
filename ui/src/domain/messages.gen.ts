@@ -314,6 +314,7 @@ export type MessageCall =
   | [key: 'error-tab-kind', args: { kind: string | number }]
   | [key: 'error-tab-not-terminal', args: { kind: string | number; tab: string | number }]
   | [key: 'error-tab-border', args: { tab: string | number }]
+  | [key: 'error-unsaved', args: { files: string | number }]
   | [key: 'error-busy']
   | [key: 'error-project-tasks', args: { count: string | number }]
   | [key: 'error-project-unknown', args: { project: string | number }]

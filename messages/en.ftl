@@ -359,6 +359,7 @@ cli-usage =
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
+    file open <file> [--task number]    Open a file in a tab and print its number. Write it as a.rs:12 to show that line
     panel open <name>                   Open the side panel and show that view (files: Files)
     panel close                         Close the side panel
 
@@ -407,6 +408,7 @@ error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-border = There is no split border to move: { $tab }
+error-unsaved = There are unsaved changes. To discard them, add --force: { $files }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.

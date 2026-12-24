@@ -4,9 +4,9 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Core, LoadedConfig, Running};
+use app_core::{Core, LoadedConfig, Place, Running};
 use config::{Config, Theme};
-use files::{Listing, Mark};
+use files::{Document, Draft, Format, Listing, Mark};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
@@ -338,6 +338,109 @@ pub async fn watch_files(
 #[command(async)]
 pub fn unwatch_files(core: State<Core>, watcher: u32) {
     core.unwatch_files(watcher);
+}
+
+/// ファイルを、タスクのタブに開く。`preview` なら、次に開いたものと入れ替わる、仮のタブにする。
+#[command(async)]
+pub fn show_file(core: State<Core>, task: TaskId, path: &str, place: Place, preview: bool) -> Result<Layout, Message> {
+    core.show_file(task, path, place, preview, true).map(|(_, layout)| layout)
+}
+
+/// 仮のタブを、残すタブにする。
+#[command(async)]
+pub fn keep_file(core: State<Core>, task: TaskId, path: &str) -> Result<Layout, Message> {
+    core.keep_file(task, path)
+}
+
+/// 大きいファイルや、つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。下の 7 つも同じ。
+#[command]
+pub async fn read_file(handle: AppHandle, task: TaskId, path: String) -> Result<Document, Message> {
+    spawn_blocking(move || handle.state::<Core>().read_file(task, &path)).await.expect("read_file panicked")
+}
+
+/// 新しい版を返す。`base` は、直し始めたときの版で、外で書き換えられていれば断る。無ければ、新しいファイルを作る。
+#[command]
+pub async fn save_file(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    text: String,
+    format: Format,
+    base: Option<String>,
+) -> Result<String, Message> {
+    let save = move || handle.state::<Core>().save_file(task, &path, &text, &format, base.as_deref());
+    spawn_blocking(save).await.expect("save_file panicked")
+}
+
+#[command]
+pub async fn create_file(handle: AppHandle, task: TaskId, path: String, folder: bool) -> Result<(), Message> {
+    let create = move || handle.state::<Core>().create_file(task, &path, folder);
+    spawn_blocking(create).await.expect("create_file panicked")
+}
+
+#[command]
+pub async fn rename_file(handle: AppHandle, task: TaskId, from: String, to: String) -> Result<(), Message> {
+    let rename = move || handle.state::<Core>().rename_file(task, &from, &to);
+    spawn_blocking(rename).await.expect("rename_file panicked")
+}
+
+/// `folder` の中へ動かし、動かした後のパスを返す。
+#[command]
+pub async fn shift_files(
+    handle: AppHandle,
+    task: TaskId,
+    paths: Vec<String>,
+    folder: String,
+) -> Result<Vec<String>, Message> {
+    let shift = move || handle.state::<Core>().shift_files(task, &paths, &folder);
+    spawn_blocking(shift).await.expect("shift_files panicked")
+}
+
+/// `folder` の中へ写し、写した先のパスを返す。
+#[command]
+pub async fn copy_files(
+    handle: AppHandle,
+    task: TaskId,
+    paths: Vec<String>,
+    folder: String,
+) -> Result<Vec<String>, Message> {
+    let copy = move || handle.state::<Core>().copy_files(task, &paths, &folder);
+    spawn_blocking(copy).await.expect("copy_files panicked")
+}
+
+/// ごみ箱に入れる。
+#[command]
+pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().trash_files(task, &paths)).await.expect("trash_files panicked")
+}
+
+/// 作る・動かす・写す・消すのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
+#[command]
+pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
+    spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 保存していない直しのあるファイル。
+#[command(async)]
+pub fn draft_paths(core: State<Core>, task: TaskId) -> Result<Vec<String>, Message> {
+    core.draft_paths(task)
+}
+
+#[command(async)]
+pub fn draft(core: State<Core>, task: TaskId, path: &str) -> Result<Option<Draft>, Message> {
+    core.draft(task, path)
+}
+
+/// `draft` が無ければ、直しを捨てる。
+#[command(async)]
+pub fn keep_draft(core: State<Core>, task: TaskId, path: &str, draft: Option<Draft>) -> Result<(), Message> {
+    core.keep_draft(task, path, draft.as_ref())
+}
+
+/// ペインのうち、閉じると直しが失われるファイル。
+#[command(async)]
+pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<Vec<String>, Message> {
+    core.unsaved(task, &panes)
 }
 
 /// Finder で場所を示す。

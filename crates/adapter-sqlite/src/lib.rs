@@ -1,5 +1,6 @@
 //! 一覧と並びを SQLite に保存する。
 
+mod drafts;
 mod layouts;
 mod tasks;
 
@@ -41,6 +42,13 @@ const STEPS: &[&str] = &[
     "",
     // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
     "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    // 保存していない、ファイルの直し。data は JSON
+    "CREATE TABLE drafts (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (task, path)
+    )",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

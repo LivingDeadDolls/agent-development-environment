@@ -357,6 +357,7 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
+    file open <ファイル> [--task 番号]  ファイルをタブで開き、その番号を出す。a.rs:12 のように書くと、その行を見せる
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル）
     panel close                         サイドパネルを閉じる
 
@@ -404,6 +405,7 @@ error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-border = 動かせる分割の境目がありません: { $tab }
+error-unsaved = 保存していない変更があります。失ってもよければ、--force を付けてください: { $files }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }

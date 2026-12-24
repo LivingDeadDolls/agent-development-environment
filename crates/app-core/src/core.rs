@@ -13,7 +13,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Language, Settings};
-use files::Files;
+use files::{Drafts, Files};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Panel};
 use open::Links;
@@ -57,6 +57,7 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    drafts: Box<dyn Drafts>,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -122,7 +123,8 @@ impl Core {
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
-                layouts: Layouts::new(Box::new(r), TERMINAL),
+                layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                drafts: Box::new(r),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
@@ -180,6 +182,11 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    /// 保存していない、ファイルの直し。
+    pub(crate) fn drafts(&self) -> Result<&dyn Drafts, Message> {
+        self.saved.as_ref().map(|saved| &*saved.drafts).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -291,7 +298,11 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        self.arrange(task, |l| l.close(pane))
+        let lost = self.unsaved(task, &[pane]).unwrap_or_default();
+        let layout = self.arrange(task, |l| l.close(pane))?;
+        // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
+        lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
+        Ok(layout)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。

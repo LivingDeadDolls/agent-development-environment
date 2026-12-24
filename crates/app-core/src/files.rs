@@ -64,6 +64,44 @@ impl Core {
         *watching = watching.take().filter(|(watched, _)| *watched != id);
     }
 
+    /// 空のファイルかフォルダを作る。
+    pub fn create_file(&self, task: TaskId, path: &str, folder: bool) -> Result<(), Message> {
+        self.files.create(&self.work_folder(task)?, path, folder).map_err(file_error)
+    }
+
+    /// 名前か場所を変える。見せているタブも付いてくる。
+    pub fn rename_file(&self, task: TaskId, from: &str, to: &str) -> Result<(), Message> {
+        self.files.rename(&self.work_folder(task)?, from, to).map_err(file_error)?;
+        self.follow(task, &[(from.into(), to.into())])
+    }
+
+    /// `folder`（空なら作業フォルダそのもの）の中へ動かし、動かした後のパスを返す。
+    pub fn shift_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
+        let moved = self.files.shift(&self.work_folder(task)?, paths, folder).map_err(file_error)?;
+        // 初めからそこにあったものは、入っていない
+        let name = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
+        let from = |to: &String| paths.iter().find(|path| name(path) == name(to)).cloned();
+        let pairs: Vec<_> = moved.iter().filter_map(|to| Some((from(to)?, to.clone()))).collect();
+        self.follow(task, &pairs)?;
+        Ok(moved)
+    }
+
+    /// `folder` の中へ写し、写した先のパスを返す。`paths` は、外のもの（絶対パス）でもよい。
+    pub fn copy_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
+        self.files.copy(&self.work_folder(task)?, paths, folder).map_err(file_error)
+    }
+
+    /// ごみ箱に入れる。
+    pub fn trash_files(&self, task: TaskId, paths: &[String]) -> Result<(), Message> {
+        self.files.trash(&self.work_folder(task)?, paths).map_err(file_error)
+    }
+
+    /// 上の 5 つのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
+    pub fn undo_files(&self, task: TaskId) -> Result<bool, Message> {
+        let back = self.files.undo(&self.work_folder(task)?).map_err(file_error)?;
+        back.map_or(Ok(false), |moved| self.follow(task, &moved).map(|()| true))
+    }
+
     /// Finder で場所を示す。
     pub fn reveal_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.links.reveal(&self.work_folder(task)?.join(Path::new(path))).map_err(open_error)

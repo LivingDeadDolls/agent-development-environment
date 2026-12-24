@@ -130,24 +130,34 @@ impl Files {
         done
     }
 
-    /// この作業フォルダでした最後の操作を、元に戻す。戻すものが無ければ false。
-    pub fn undo(&self, root: &Path) -> Result<bool, FileError> {
+    /// この作業フォルダでした最後の操作を、元に戻す。戻すものが無ければ None。
+    /// 返すのは、作業フォルダの中で動いたもの（前のパスと、後のパス）。
+    pub fn undo(&self, root: &Path) -> Result<Option<Vec<(String, String)>>, FileError> {
         let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(last) = done.iter().rposition(|(place, _)| place == root) else { return Ok(false) };
+        let Some(last) = done.iter().rposition(|(place, _)| place == root) else { return Ok(None) };
         let (_, undo) = done.remove(last);
         drop(done);
-        let failed = |at: &Path, e| FileError::new(&at.strip_prefix(root).unwrap_or(at).to_string_lossy(), &e);
+        let real = self.disk.real(root).unwrap_or_else(|_| root.into());
+        // 作業フォルダから見たパス。リンクをたどる前と後の、どちらの書き方のこともある
+        let within = |at: &Path| {
+            let rest = at.strip_prefix(root).or_else(|_| at.strip_prefix(&real));
+            rest.ok().map(|rest| rest.to_string_lossy().into_owned())
+        };
+        let failed = |at: &Path, e| FileError::new(&within(at).unwrap_or_else(|| at.display().to_string()), &e);
+        let mut back = vec![];
         match undo {
             Undo::Remove(made) => {
                 made.iter().try_for_each(|at| self.disk.trash(at).map(drop).map_err(|e| failed(at, e)))?
             }
             // 後から動かしたものから戻す
-            Undo::Return(moved) => moved
-                .iter()
-                .rev()
-                .try_for_each(|(now, before)| self.disk.rename(now, before).map_err(|e| failed(before, e)))?,
+            Undo::Return(moved) => {
+                for (now, before) in moved.iter().rev() {
+                    self.disk.rename(now, before).map_err(|e| failed(before, e))?;
+                    back.extend(within(now).zip(within(before)));
+                }
+            }
         }
-        Ok(true)
+        Ok(Some(back))
     }
 
     fn remember(&self, root: &Path, undo: Undo) {

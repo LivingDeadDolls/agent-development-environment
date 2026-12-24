@@ -3,6 +3,7 @@
 mod commands;
 mod control;
 mod core;
+mod documents;
 mod errors;
 mod files;
 mod language;
@@ -20,6 +21,7 @@ pub mod phrases;
 pub use self::core::{Core, LoadedConfig, Running};
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
+pub use documents::Place;
 pub use language::{language, table};
 pub use notices::Notice;
 
