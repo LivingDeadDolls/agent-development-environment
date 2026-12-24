@@ -170,6 +170,40 @@ test('配色を選ぶと、窓の色が変わり、外すと戻る', async () =>
   cli(['config', 'reset', 'appearance.theme']);
 });
 
+test('配色を作り、色と名前を変え、消すと標準に戻る', async () => {
+  cli(['config', 'set', 'appearance.theme', 'dark']);
+  await settings('表示');
+  click('button', '作成');
+  await sees('ターミナルの色');
+  await until(() => assert.match(config(), /dark_theme = "custom-1"[^]*\[themes.custom-1\]\ntitle = "カスタム 1"\nbase = "dark"/));
+  const fill = (name, text) => {
+    click('textfield', name);
+    key('a', 'cmd');
+    type(text);
+    key('return');
+  };
+  fill('ターミナルとダイアログの背景', '#3b4252');
+  await until(() => assert.match(config(), /panel = "#3b4252"/));
+  await until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - [0x3b, 0x42, 0x52][i]) < 12), `${mainColor()}`));
+  // 色として読めないものは、保存しない
+  fill('ターミナルとダイアログの背景', 'red');
+  await sees('"ターミナルとダイアログの背景" = "#3b4252"');
+  fill('名前', 'night');
+  await until(() => assert.match(config(), /title = "night"/));
+  shot('配色の編集');
+  click('button', '表示の設定に戻る');
+  await sees('「night」を編集');
+  click('button', '「night」を編集');
+  click('button', '削除');
+  await sees('「night」を削除しますか？');
+  act({ click: { role: 'button', name: '削除', nth: 1 } });
+  await gone('「night」');
+  await until(() => assert.doesNotMatch(config(), /themes|dark_theme/));
+  close();
+  await gone('設定の分類');
+  cli(['config', 'reset', 'appearance.theme']);
+});
+
 test('プラグインを有効にし、メニューから開くと、設定した引数が付く', async () => {
   await settings('プラグイン');
   click('checkbox', 'Claude Code');

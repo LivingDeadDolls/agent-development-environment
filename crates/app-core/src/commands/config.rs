@@ -2,9 +2,9 @@
 
 use std::sync::PoisonError;
 
-use config::Config;
-use kernel::{Arg, Message};
-use plugin::{Base, Setting};
+use config::{Config, CustomTheme};
+use kernel::{Arg, Base, Message};
+use plugin::Setting;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications"];
+const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "themes"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,13 +43,17 @@ struct Reset {
 }
 
 impl Core {
-    /// 標準の項目を、`{ 分類: { 項目: 値 } }` で変える。全部を受け取って保存すると、同時に外から変えたものを戻してしまう。
+    /// 標準の項目を、`{ 分類: { 項目: 値 } }` で変える。null は、項目を消す（作った配色を削除する）。全部を受け取って保存すると、同時に外から変えたものを戻してしまう。
     pub fn change_config(&self, change: Value) -> Result<Config, Message> {
         let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut all = json!(self.config_now()?);
         for (section, items) in change.as_object().into_iter().flatten() {
             for (item, value) in items.as_object().into_iter().flatten() {
-                all[section][item] = value.clone();
+                if value.is_null() {
+                    all[section].as_object_mut().and_then(|items| items.remove(item));
+                } else {
+                    all[section][item] = value.clone();
+                }
             }
         }
         let config = serde_json::from_value(all).map_err(|e| {
@@ -115,6 +119,9 @@ impl Core {
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
+        if let Some(id) = key.strip_prefix("themes.") {
+            return self.set_theme(key, id, &value);
+        }
         let mut all = json!(self.config_now()?);
         let known = key.split_once('.').is_some_and(|(section, _)| SECTIONS.contains(&section));
         let item = all.pointer_mut(&pointer(key)).filter(|item| known && !item.is_object());
@@ -128,7 +135,7 @@ impl Core {
             "appearance.dark_theme" => Some(Base::Dark),
             _ => None,
         };
-        let missing = |id: &str| !id.is_empty() && base.is_some_and(|base| !self.has_theme(id, base));
+        let missing = |id: &str| !id.is_empty() && base.is_some_and(|base| !self.has_theme(&changed, id, base));
         if value.as_str().is_some_and(missing) {
             return Err(wrong(key, &value, false, &[]));
         }
@@ -136,6 +143,27 @@ impl Core {
         self.tell(Change::Config);
         // 範囲の外の値は、直されている
         Ok(saved.pointer(&pointer(key)).cloned().unwrap_or_default())
+    }
+
+    /// 利用者が作った配色を、まるごと置き換える。無ければ足し、null なら消す。
+    fn set_theme(&self, key: &str, id: &str, value: &Value) -> Result<Value, Message> {
+        // `.` は、プラグインの配色の名前と見分けるために使わない
+        if id.is_empty() || id.contains('.') {
+            return Err(unknown(key));
+        }
+        let mut config = self.config_now()?;
+        let given = typed(value, false).ok_or_else(|| wrong(key, value, false, &[]))?;
+        // 色がたくさんあるので、値ではなく、どこが違うかを出す
+        let theme: Option<CustomTheme> = serde_json::from_value(given.clone())
+            .map_err(|e| phrases::error_config_value(Arg::Text(key.into()), Arg::Text(e.to_string())))?;
+        if let Some(theme) = theme {
+            config.themes.insert(id.into(), theme);
+        } else if config.themes.remove(id).is_none() {
+            return Err(unknown(key));
+        }
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(given)
     }
 
     fn set_plugin(&self, key: &str, name: &str, value: Value, project: Option<ProjectId>) -> Result<Value, Message> {

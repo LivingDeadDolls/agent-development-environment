@@ -304,6 +304,46 @@ mod tests {
     }
 
     #[test]
+    fn a_theme_is_made_changed_and_removed_by_name() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let set = |key: &str, value: Value| core.run("config.set", json!({ "key": key, "value": value }));
+        let key = |key: &str, value: Value| set(key, value).unwrap_err().key;
+        let night = json!({ "title": "夜", "base": "dark", "colors": { "panel": "#101010" } });
+        assert_eq!(key("appearance.dark_theme", json!("night")), "error-config-value");
+        // CLI からは、文字で届く
+        assert_eq!(set("themes.night", json!(night.to_string())), Ok(night.clone()));
+        assert_eq!(set("appearance.dark_theme", json!("night")), Ok(json!("night")));
+        assert_eq!(key("appearance.light_theme", json!("night")), "error-config-value");
+        let all = core.run("config.list", Value::Null).unwrap();
+        assert!(all.as_array().unwrap().contains(&json!({ "key": "themes.night", "value": night })));
+        for (name, value, expected) in [
+            ("themes.night.title", json!("x"), "error-config-unknown"),
+            ("themes.", night.clone(), "error-config-unknown"),
+            ("themes.x", json!("{"), "error-config-value"),
+            ("themes.x", json!({ "title": "x", "base": "dark" }), "error-config-value"),
+        ] {
+            assert_eq!(key(name, value), expected, "{name}");
+        }
+        let wrong = json!({ "title": "x", "base": "dark", "colors": { "panel": "red; }" } });
+        let Arg::Text(reason) = &set("themes.x", wrong.clone()).unwrap_err().args["value"] else { panic!() };
+        assert!(reason.contains("panel") && reason.contains("#rrggbb"), "{reason}");
+
+        // 画面からの変え方
+        assert!(core.change_config(json!({ "themes": { "x": wrong } })).is_err());
+        let config = core.change_config(json!({ "themes": { "custom-1": night, "night": null } })).unwrap();
+        assert_eq!(config.themes.keys().collect::<Vec<_>>(), ["custom-1"]);
+        assert_eq!(set("terminal.font", json!("x")), Ok(json!("x")), "選んでいた配色が無くなっても、ほかは変えられる");
+        told.lock().unwrap().clear();
+        assert_eq!(core.run("config.reset", json!({ "key": "themes.custom-1" })), Ok(Value::Null));
+        assert_eq!(*told.lock().unwrap(), [Change::Config]);
+        assert_eq!(
+            core.run("config.reset", json!({ "key": "themes.custom-1" })).unwrap_err().key,
+            "error-config-unknown"
+        );
+    }
+
+    #[test]
     fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
-  import { themesFor } from '../../domain/theme.ts';
+  import AppearancePage from './AppearancePage.svelte';
   import NotificationsPage from './NotificationsPage.svelte';
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
@@ -21,7 +21,6 @@
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
-  const installed = getPlugins();
   const version = getHost().version();
   // 中のターミナルで設定ファイルを直したときは、窓に戻ってこないので、読み直されていない
   onMount(() => void settings.reload());
@@ -60,18 +59,6 @@
 
 {#snippet toggle(label: string, checked: boolean, onchange: (on: boolean) => void, detail?: string)}
   <Row {label} {detail}><Switch {label} {checked} {onchange} /></Row>
-{/snippet}
-
-{#snippet colors(label: string, themes: ReturnType<typeof themesFor>, value: string, onchange: (id: string) => void)}
-  <Row {label}>
-    <!-- 選んだ配色が無くなっていれば、標準の色になっている -->
-    <SelectField
-      inline
-      {label}
-      bind:value={() => (themes.some(({ id }) => id === value) ? value : ''), onchange}
-      options={[{ value: '', label: t('settings-theme-standard') }, ...themes.map(({ id, title }) => ({ value: id, label: title }))]}
-    />
-  </Row>
 {/snippet}
 
 <PagesDialog
@@ -116,37 +103,25 @@
       <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')}><Switch label={t('settings-update-auto')} checked={false} disabled /></Row>
     </Section>
   {:else if page === 'appearance'}
-    <Section>
-      <Row label={t('settings-theme')}>
-        <SelectField
-          inline
-          label={t('settings-theme')}
-          bind:value={() => appearance.theme, (theme) => void setAppearance({ theme })}
-          options={[
-            { value: 'system', label: t('settings-theme-system') },
-            { value: 'light', label: t('settings-theme-light') },
-            { value: 'dark', label: t('settings-theme-dark') },
-          ]}
-        />
-      </Row>
-      {#if appearance.theme !== 'dark'}{@render colors(t('settings-theme-for-light'), themesFor('light', installed.all), appearance.light_theme, (light_theme) => void setAppearance({ light_theme }))}{/if}
-      {#if appearance.theme !== 'light'}{@render colors(t('settings-theme-for-dark'), themesFor('dark', installed.all), appearance.dark_theme, (dark_theme) => void setAppearance({ dark_theme }))}{/if}
-      {@render number(t('settings-zoom'), appearance.zoom, t('settings-unit-percent'), 50, 200, (zoom) => setAppearance({ zoom }), t('settings-zoom-detail'), 10)}
-      {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
-      <Row label={t('settings-marks')}>
-        <SelectField
-          inline
-          label={t('settings-marks')}
-          bind:value={() => appearance.status_marks, (status_marks) => void setAppearance({ status_marks })}
-          options={[
-            { value: 'dot', label: t('settings-marks-dot') },
-            { value: 'symbol', label: t('settings-marks-symbol') },
-          ]}
-        />
-      </Row>
-      {@render toggle(t('settings-tab-names'), appearance.tab_names, (tab_names) => setAppearance({ tab_names }), t('settings-tab-names-detail'))}
-      {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
-    </Section>
+    <AppearancePage>
+      <Section>
+        {@render number(t('settings-zoom'), appearance.zoom, t('settings-unit-percent'), 50, 200, (zoom) => setAppearance({ zoom }), t('settings-zoom-detail'), 10)}
+        {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
+        <Row label={t('settings-marks')}>
+          <SelectField
+            inline
+            label={t('settings-marks')}
+            bind:value={() => appearance.status_marks, (status_marks) => void setAppearance({ status_marks })}
+            options={[
+              { value: 'dot', label: t('settings-marks-dot') },
+              { value: 'symbol', label: t('settings-marks-symbol') },
+            ]}
+          />
+        </Row>
+        {@render toggle(t('settings-tab-names'), appearance.tab_names, (tab_names) => setAppearance({ tab_names }), t('settings-tab-names-detail'))}
+        {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
+      </Section>
+    </AppearancePage>
   {:else if page === 'notifications'}
     <NotificationsPage />
   {:else if page === 'terminal'}
