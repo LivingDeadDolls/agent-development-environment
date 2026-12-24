@@ -32,7 +32,7 @@ mise run verify start   # 本物とは別のデータで .app を起動する
 いくつもの作業が並んで `main` に push する。作業ごとに worktree とブランチを分け、`main` の作業ツリーでは直さない。
 
 1. `git fetch` して `origin/main` を取り込む。ぶつかったら、後から push するほうが、両方の変更を残して解消する。
-2. `mise run check` を通す。画面・ターミナル・データの保存を変えたら `mise run e2e` も通す（2 つ同時には動かさない）。
+2. `mise run check` を通す。画面・ターミナル・データの保存を変えたら `mise run e2e` も通す（同時に動かしても、自動で順番を待つ）。
 3. `git push origin HEAD:main`。先を越されていたら 1 から。
 
 マージは普通のマージだけ（squash と rebase は使わない）。`main` の強制 push はできない。リポジトリは公開なので、push したものは誰でも見られる。
