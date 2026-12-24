@@ -36,6 +36,20 @@ export interface PluginRow {
   /** 乗せたときに出す説明 */
   detail: string;
   tone: 'warning' | 'error' | null;
+  /** 棒に付ける目印の場所（0〜100） */
+  mark: number | null;
+  /** 押したときにすること。1 つなら、それが動く。いくつもあれば、メニューで選ぶ */
+  items: PluginRowItem[];
+}
+
+/** 行を押したときにすること 1 つ */
+export interface PluginRowItem {
+  title: string;
+  /** 今選んでいるもの */
+  selected: boolean;
+  /** 動かす、そのプラグインのコマンド */
+  command: string;
+  args: string[];
 }
 
 /** タブとして開く HTML のページ 1 つ */
