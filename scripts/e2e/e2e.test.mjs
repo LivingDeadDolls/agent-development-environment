@@ -793,7 +793,10 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const left = () => rows('tab', 'list').some(([tab]) => tab === opened);
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
-  cli(['tab', 'close', shell, '--force']);
+  // タスクのフォルダも、「+」の隣のメニューから
+  const inFolder = await openFrom(1, 'エディターで開く');
+  await reads(inFolder, `引数: ${join(home, 'work/web-app')}|`);
+  for (const tab of [inFolder, shell]) cli(['tab', 'close', tab, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 
