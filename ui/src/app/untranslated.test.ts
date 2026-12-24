@@ -50,14 +50,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
     return body;
   };
   const draw = (state: object) => drawn(App, { app: app(state) });
-  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }) => drawn(Scene, { app: app(state), Part: (await vite.ssrLoadModule(path)).default, props });
+  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object) => drawn(Scene, { app: app(state, updates), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
@@ -74,6 +74,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { page });
   assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
+  const section = (updates: object) => drawPart('/src/features/settings/UpdateSection.svelte', {}, undefined, updates);
+  assert.match(await section({ possible: false }), /⟦settings-update-unavailable⟧.*disabled.*⟦settings-update-check⟧.*disabled/s);
+  assert.match(await section({ checking: true }), /⟦update-checking⟧/);
+  assert.match(await section({ result: { key: 'error-update-network' } }), /⟦error-update-network⟧.*⟦settings-update-check⟧/s);
+  assert.match(await section({ found: '1' }), /⟦update-found⟧.*⟦update-open⟧/s);
+  assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }), /⟦update-title⟧.*⟦update-detail⟧.*⟦update-submit⟧/s);
+  assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }, undefined, { checking: true }), /disabled.*⟦update-checking⟧/s);
+  assert.match(await drawPart('/src/features/notices/Notices.svelte', {}, undefined, { found: '1' }), /⟦update-found⟧.*⟦update-open⟧.*⟦dialog-close⟧/s);
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-section-themes⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-theme-back⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
