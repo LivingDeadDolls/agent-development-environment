@@ -3870,6 +3870,7 @@ version = "0.0.0"
 dependencies = [
  "kernel",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -191,7 +191,7 @@
 
 {#if clip}<div class="ground" style:clip-path={clip}></div>{/if}
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} style:clip-path={clip} />{/if}
-<div class="app">
+<div class={['app', { wide: workspace.view.now.hidden }]}>
   {#if !inUse}
     <ActivityBar onSettings={() => showSetting()} />
     <Sidebar bind:this={sidebar} />
@@ -261,6 +261,11 @@
     height: 100%;
     /* 中の重なり順（xterm.js の透明な canvas は z-index: 2）を、ここで閉じる。外に漏れると、下のエラーの「×」が押せない */
     isolation: isolate;
+  }
+
+  /* 信号機ボタンは、窓の左端から 74px まで。アクティビティバーの幅を引いた値 */
+  .wide {
+    --lights: 34px;
   }
 
   .title-row {
