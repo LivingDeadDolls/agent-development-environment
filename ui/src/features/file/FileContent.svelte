@@ -56,6 +56,9 @@
   $effect(() => {
     if (focused) documents.front = path;
   });
+  $effect(() => {
+    if (documents.front === path && cursor) documents.line = cursor.line;
+  });
   onDestroy(() => documents.front === path && (documents.front = null));
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {

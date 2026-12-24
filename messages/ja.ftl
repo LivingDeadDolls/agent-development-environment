@@ -383,6 +383,7 @@ panel-label = サイドパネル
 panel-open = サイドパネルを開く
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
+panel-outline = 見出し
 panel-search = 検索
 panel-no-task = タスクを開くと、ここに表示されます
 
@@ -457,6 +458,9 @@ diagram-label = 図
 diagram-problem = 図の書き方に間違いがあります: { $detail }
 notebook-output = 実行結果
 notebook-failed = ノートブックとして読み込めません
+outline-none = 見出しも関数もありません
+outline-no-file = ファイルを開くと、見出しや関数の一覧が表示されます
+outline-fold = 開く・閉じる
 media-failed = この形式は、ここでは再生できません
 office-wait = 表示の準備をしています…
 font-sample = いろはにほへと The quick brown fox 0123456789
@@ -610,7 +614,7 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、outline: 見出し）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
@@ -769,6 +773,7 @@ menu-focus-down = 下の分割を選択
 menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
 menu-panel = サイドパネルを開く・閉じる
+menu-panel-outline = 見出しと関数の一覧
 menu-panel-files = ファイルの一覧
 menu-window = ウインドウ
 menu-minimize = しまう

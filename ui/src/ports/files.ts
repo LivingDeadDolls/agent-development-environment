@@ -39,6 +39,8 @@ export interface FilesPort {
   trash(task: number, paths: string[]): Promise<void>;
   /** 作る・動かす・写す・消すのうち、最後にしたことを、元に戻す。戻すものが無ければ false */
   undo(task: number): Promise<boolean>;
+  /** 中に書かれた、関数や型などの名前。path は、言語を見分けるのに使うだけ */
+  symbols(path: string, text: string): Promise<{ name: string; kind: 'function' | 'type' | 'value'; line: number; column: number }[]>;
   /** 中身の全部（フォントなど、画面が自分で読むもの） */
   bytes(task: number, path: string): Promise<ArrayBuffer>;
   /** Word や Excel などの文書を、見せられる形に作り直す。plain は、中に動くものの無い種類（PDF など） */

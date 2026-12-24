@@ -32,6 +32,7 @@ export const tauriFiles: FilesPort = {
   copy: (task, paths, folder) => invoke('copy_files', { task, paths, folder }),
   trash: (task, paths) => invoke('trash_files', { task, paths }),
   undo: (task) => invoke('undo_files', { task }),
+  symbols: (path, text) => invoke('file_symbols', { path, text }),
   bytes: (task, path) => invoke('view_bytes', { task, path }),
   convert: (task, path) => invoke('convert_file', { task, path }),
   copyImage: (task, path) => invoke('copy_image', { task, path }),

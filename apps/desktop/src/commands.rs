@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 use app_core::{Converted, Core, LoadedConfig, Place, Running, Shortcut, phrases};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
-use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
+use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
@@ -481,6 +481,12 @@ pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) ->
 #[command]
 pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
     spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 中に書かれた、関数や型などの名前。
+#[command(async)]
+pub fn file_symbols(path: &str, text: &str) -> Vec<Symbol> {
+    files::symbols(path, text)
 }
 
 /// ファイルの中身の全部（フォントなど、画面が自分で読むもの）。

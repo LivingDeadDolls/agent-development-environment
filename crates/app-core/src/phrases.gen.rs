@@ -1449,6 +1449,10 @@ pub fn panel_files() -> Message {
     Message { key: "panel-files".into(), args: [].into() }
 }
 
+pub fn panel_outline() -> Message {
+    Message { key: "panel-outline".into(), args: [].into() }
+}
+
 pub fn panel_search() -> Message {
     Message { key: "panel-search".into(), args: [].into() }
 }
@@ -1739,6 +1743,18 @@ pub fn notebook_output() -> Message {
 
 pub fn notebook_failed() -> Message {
     Message { key: "notebook-failed".into(), args: [].into() }
+}
+
+pub fn outline_none() -> Message {
+    Message { key: "outline-none".into(), args: [].into() }
+}
+
+pub fn outline_no_file() -> Message {
+    Message { key: "outline-no-file".into(), args: [].into() }
+}
+
+pub fn outline_fold() -> Message {
+    Message { key: "outline-fold".into(), args: [].into() }
 }
 
 pub fn media_failed() -> Message {
@@ -2575,6 +2591,10 @@ pub fn menu_pane_equalize() -> Message {
 
 pub fn menu_panel() -> Message {
     Message { key: "menu-panel".into(), args: [].into() }
+}
+
+pub fn menu_panel_outline() -> Message {
+    Message { key: "menu-panel-outline".into(), args: [].into() }
 }
 
 pub fn menu_panel_files() -> Message {

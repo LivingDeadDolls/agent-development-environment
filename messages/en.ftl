@@ -392,6 +392,7 @@ running-stop = End
 panel-label = Side Panel
 panel-open = Open Side Panel
 panel-close = Close Side Panel
+panel-outline = Outline
 panel-search = Search
 panel-files = Files
 panel-no-task = Open a task to see this
@@ -472,6 +473,9 @@ diagram-label = Diagram
 diagram-problem = There is a mistake in the diagram: { $detail }
 notebook-output = Output
 notebook-failed = This file can’t be read as a notebook
+outline-none = No headings or functions
+outline-no-file = Open a file to see its headings and functions
+outline-fold = Expand or collapse
 media-failed = This format can’t be played here
 office-wait = Preparing the preview…
 font-sample = The quick brown fox jumps over the lazy dog 0123456789
@@ -632,7 +636,7 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -801,6 +805,7 @@ menu-focus-down = Select Split Below
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
 menu-panel = Open or Close Side Panel
+menu-panel-outline = Show Outline
 menu-panel-files = Show Files
 menu-window = Window
 menu-minimize = Minimize

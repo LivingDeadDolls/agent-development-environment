@@ -20,6 +20,7 @@ export type MenuCommand =
   | 'pane-equalize'
   | 'panel'
   | 'panel-files'
+  | 'panel-outline'
   | 'tab-next'
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`

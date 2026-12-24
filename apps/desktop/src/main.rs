@@ -208,6 +208,7 @@ fn main() {
             commands::copy_files,
             commands::trash_files,
             commands::undo_files,
+            commands::file_symbols,
             commands::view_bytes,
             commands::convert_file,
             commands::copy_image,

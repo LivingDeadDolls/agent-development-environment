@@ -254,6 +254,8 @@ export class OpenFile {
 export class Documents {
   /** 使っているペインが見せているファイルのパス。ファイルでなければ null */
   front = $state<string | null>(null);
+  /** そのファイルの、カーソルのある行（1 から） */
+  line = $state(1);
   readonly #files = new Map<string, OpenFile>();
   /** 直しのあるファイル（タスク → パス）。開き直した後、まだ読んでいないタブにも、印を出すため */
   #drafts = $state.raw<Record<number, string[]>>({});
