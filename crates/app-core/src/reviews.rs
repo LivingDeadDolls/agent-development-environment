@@ -89,7 +89,7 @@ impl Core {
         if chosen.is_empty() {
             return Err(phrases::error_note_none());
         }
-        self.deliver(task, to, &self.told(task, &chosen), caller)?;
+        self.hand_to(task, to, &self.told(task, &chosen), caller)?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let sent = |note: &Note| chosen.iter().any(|one| one.id == note.id && one.text == note.text);
         let mark = |review: &mut Review| {
@@ -99,7 +99,7 @@ impl Core {
     }
 
     /// 相手に、文を渡す。
-    pub(crate) fn deliver(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
+    pub(crate) fn hand_to(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
         match to {
             Recipient::Tab(tab) => self.prompt(tab, text),
             Recipient::New(plugin) => self.start_agent(plugin, task, text, caller),

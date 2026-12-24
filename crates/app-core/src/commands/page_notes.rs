@@ -147,7 +147,7 @@ impl Core {
                     return Err(phrases::error_page_no_notes());
                 }
                 let letter = self.letter(page, &notes, text, file)?;
-                self.deliver(page.task, to, &letter, Caller { tab: from.as_deref(), by })?;
+                self.hand_to(page.task, to, &letter, Caller { tab: from.as_deref(), by })?;
                 // 渡している間に足したものは、残す
                 self.change_notes(page, |left| left.retain(|one| !notes.contains(one)))?;
                 DONE
@@ -259,7 +259,7 @@ mod tests {
         core.run("browser.unnote", json!({ "tab": tab, "note": 1 })).unwrap();
         assert_eq!(core.notes(page).unwrap(), [note(2, "二")]);
         let refused = core.change_notes(page, |notes| notes.push(note(3, &"長".repeat(30_000)))).unwrap_err();
-        assert_eq!((refused.key, core.notes(page).unwrap().len()), ("error-tab-data", 1));
+        assert_eq!((refused.key.as_str(), core.notes(page).unwrap().len()), ("error-tab-data", 1));
         core.run("browser.unnote", json!({ "tab": tab })).unwrap();
         assert_eq!(core.notes(page).unwrap(), []);
     }
