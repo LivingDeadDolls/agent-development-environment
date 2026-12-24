@@ -54,7 +54,7 @@ sub compact {
   my ($count) = @_;
   for (split / /, t('compact')) {
     my ($unit, $size) = split /:/;
-    return sprintf('%.1f', $count / $size) . $unit if $count >= $size;
+    return sprintf('%.1f', $count / $size) =~ s{\.0$}{}r . $unit if $count >= $size;
   }
   return $count;
 }

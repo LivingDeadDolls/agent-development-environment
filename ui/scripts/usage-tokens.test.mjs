@@ -168,8 +168,8 @@ esac
   const rows = (env = {}) => execFileSync(join(folder, 'rows.pl'), [], { env: { ...environment, PLUGIN_CLAUDE: 'true', PATH: '/nowhere', SHELL: '/usr/bin/false', ...env }, encoding: 'utf8', cwd: '/' }).split('\n').filter((line) => line.startsWith('今日') || line.startsWith('Today'));
   assert.deepEqual(rows({ PLUGIN_TOKENS: 'false' }), []);
   const [cell] = [report('24h')].map(({ cells }) => cells);
-  assert.match(rows()[0], /^今日の費用\t\$\d+\.\d\d ・ \d+\.\d万\t\tAPI/);
-  assert.match(rows({ TASK_LANGUAGE: 'en' })[0], /^Today’s cost\t\$\d+\.\d\d ・ \d+\.\dM\t/);
+  assert.match(rows()[0], /^今日の費用\t\$\d+\.\d\d ・ \d+(\.\d)?万\t\tAPI/);
+  assert.match(rows({ TASK_LANGUAGE: 'en' })[0], /^Today’s cost\t\$\d+\.\d\d ・ \d+(\.\d)?M\t/);
   assert.ok(cell.length);
 
   // 文脈の量は、開いているタスクのフォルダで一番後に動いた会話のもの
@@ -193,7 +193,7 @@ esac
   utimesSync(spoken, new Date(now - hour), new Date(now - hour));
   put('.codex/sessions/2026/12/24/other.jsonl', lines({ timestamp: at(0), type: 'session_meta', payload: { id: 'x', cwd: '/' } }, count(0, [1, 0, 0], [1, 0, 0])));
   put('.codex/sessions/2026/12/24/here.jsonl', lines({ timestamp: at(0), type: 'session_meta', payload: { id: 'y', cwd: real } }, count(0, [500_000, 0, 20_000], [300_000, 200_000, 20_000]), count(0, null)));
-  assert.deepEqual(context().map((row) => [...row.slice(0, 3), row[4]]), [['文脈（Codex）', '80% ・ 32.0万', '80', 'warning']]);
+  assert.deepEqual(context().map((row) => [...row.slice(0, 3), row[4]]), [['文脈（Codex）', '80% ・ 32万', '80', 'warning']]);
   assert.deepEqual(context({ PLUGIN_CODEX: 'false' }).map(([title]) => title), ['文脈（Claude）']);
   assert.deepEqual([context({ PLUGIN_CONTEXT: 'false' }), context({}, '/usr')], [[], []]);
   rmSync(join(work, '.codex/sessions/2026/12/24'), { recursive: true });
