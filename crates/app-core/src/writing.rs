@@ -11,9 +11,15 @@ use adapter_plugin_folder::{Stop, answer};
 use changes::{Area, Scope, Wanted, material};
 use config::MessageStyle;
 use kernel::{Arg, Message, TaskId};
+use plugin::Manifest;
 
 /// 書き終わるのを待つ時間。
 const PATIENCE: Duration = Duration::from_secs(120);
+/// ブランチの名前を付けてもらうのを、待つ時間。
+const NAMING: Duration = Duration::from_secs(30);
+/// 短い文の口に、ブランチの名前を頼むときの書き方。
+const NAME: &str = "Name a git branch for the commit whose subject is the material. Reply with one branch name only: \
+    <type>/<2-4 english words in kebab-case>. The type is one of feat, fix, docs, refactor, chore. Lowercase ASCII, at most 40 characters.";
 /// 書き方の見本にする、最近のコミットの数。
 const SAMPLES: usize = 15;
 
@@ -40,6 +46,12 @@ impl Core {
 
     /// ステージした分（無ければ、コミットしていない変更の全部）のコミットメッセージを書いてもらう。`stop_change` で、途中でやめられる。
     pub fn write_message(&self, task: TaskId) -> Result<String, Message> {
+        let stop = Stop::default();
+        let stopping = stop.clone();
+        self.acting.during(task, move || stopping.stop(), || self.message_of(task, &stop))
+    }
+
+    fn message_of(&self, task: TaskId, stop: &Stop) -> Result<String, Message> {
         let repository = self.repository(task)?;
         let staged = repository.files(&Scope::Staged).map_err(change_error)?;
         let listed =
@@ -58,10 +70,30 @@ impl Core {
         let recent: Vec<_> = recent.into_iter().map(|commit| commit.subject).collect();
         let branch = repository.branch().ok();
         let text = material(&listed.files, &patches, branch.as_deref(), &recent);
-        let how = self.how(task)?;
-        let stop = Stop::default();
-        let stopping = stop.clone();
-        self.acting.during(task, move || stopping.stop(), || self.write(Some(task), &how, &text, &stop))
+        self.write(Some(task), &self.how(task)?, &text, stop)
+    }
+
+    /// `title` から付けたブランチの名前。メッセージを書くプラグインだけに頼み、ほかには `title` を渡さない。付けられなければ None。
+    pub(crate) fn name_from(&self, task: TaskId, title: &str, stop: &Stop) -> Option<String> {
+        let project = self.tasks().ok()?.project_folder(task).ok()?;
+        let writer = self.writer(Some(&project), |manifest| manifest.text_run.as_ref()).map(|(_, folder, _)| folder);
+        let own = |manifest: &Manifest| {
+            let folder = writer.as_ref().and_then(|folder| folder.file_name());
+            folder.is_none_or(|folder| folder == manifest.id.as_str())
+        };
+        // 名前の口があれば、そちら
+        let namer = self.writer(Some(&project), |manifest| manifest.branch_run.as_ref().filter(|_| own(manifest)));
+        let named = match namer {
+            Some((script, folder, env)) => answer(NAMING, &script, &[title.into()], "", &folder, &env, stop),
+            None => {
+                let (script, folder, env) = self.writer(Some(&project), |manifest| manifest.text_run.as_ref())?;
+                answer(NAMING, &script, &[NAME.into()], title, &folder, &env, stop)
+            }
+        };
+        let named = named.inspect_err(|e| log::warn!("could not name a branch: {e}")).ok()?;
+        // 名前ではないもの（断りの文など）は使わない
+        let plain = |c: char| c.is_ascii_alphanumeric() || "/-_.".contains(c);
+        Some(named.trim().to_owned()).filter(|name| !name.is_empty() && name.len() <= 60 && name.chars().all(plain))
     }
 
     /// コミットメッセージの書き方。設定と、利用者の指示を入れる。
@@ -196,5 +228,35 @@ mod tests {
             core.stop_change(task);
             assert_eq!(done.join().unwrap().unwrap_err().key, "error-change-stopped");
         });
+        // ブランチの名前を付けてもらっている間も
+        fs::remove_file(&started).unwrap();
+        thread::scope(|scope| {
+            let done = scope.spawn(|| core.free_branch(task, "直す"));
+            while !started.exists() {
+                assert!(!done.is_finished());
+                thread::sleep(Duration::from_millis(20));
+            }
+            core.stop_change(task);
+            assert_eq!(done.join().unwrap().unwrap_err().key, "error-change-stopped");
+        });
+    }
+
+    #[test]
+    fn a_branch_is_named_only_by_the_one_that_writes() {
+        let (data, core, task) = place();
+        for plugin in ["ink", "pen"] {
+            core.run("plugin.enable", json!({ "plugin": plugin })).unwrap();
+        }
+        // 後のものにだけ、名前の口がある
+        let namer = data.path().join("plugins/pen");
+        fs::write(namer.join("plugin.toml"), "id = 'pen'\ntext_run = 'text.sh'\nbranch_run = 'branch.sh'\n").unwrap();
+        fs::write(namer.join("branch.sh"), "#!/bin/sh\necho feat/pen\n").unwrap();
+        fs::set_permissions(namer.join("branch.sh"), PermissionsExt::from_mode(0o755)).unwrap();
+        let name = |title: &str| core.free_branch(task, title).unwrap();
+        assert_eq!(name("Fix the login"), "ink", "書くもの（先に有効にしたもの）の、短い文の口");
+        set(&core, "changes.writer", "pen", None);
+        assert_eq!(name("Fix the login"), "feat/pen");
+        fs::write(namer.join("branch.sh"), "#!/bin/sh\necho I cannot do that.\n").unwrap();
+        assert_eq!(name("Fix the login"), "fix-the-login", "名前ではない返事は使わない");
     }
 }

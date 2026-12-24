@@ -1,6 +1,8 @@
-import { foldersAbove, inOrder, isWithin, rowsOf, sameNames, type Listing, type Marks, type Row } from '../domain/files.ts';
+import type { FilesConfig } from '../domain/config.ts';
+import { foldersAbove, inOrder, isWithin, outermost, rowsOf, sameNames, type Listing, type Marks, type Row } from '../domain/files.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FilesPort } from '../ports/files.ts';
+import { lasting } from './lasting.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** git に聞き直すまで、少なくとも空ける時間（ミリ秒）。エージェントが書き続けている間、聞き続けないように */
@@ -12,11 +14,16 @@ export class FileTree {
   #lists = $state.raw<Record<string, Listing>>({});
   #open = $state.raw<ReadonlySet<string>>(new Set());
   #marks = $state.raw<Marks>({});
-  rows: Row[] = $derived(rowsOf(this.#lists, this.#open, this.#marks));
+  rows: Row[] = $derived.by(() => rowsOf(this.#lists, this.#open, this.#marks, this.#settings()));
   /** 一番上を読めない理由 */
   error = $state.raw<Message | null>(null);
-  /** 選んでいる行 */
+  /** キーボードのある行 */
   current = $state<string | null>(null);
+  /** 選んでいる行。いくつもあることがある */
+  selected = $state.raw<ReadonlySet<string>>(new Set());
+  /** まとめて選ぶときの、起点の行 */
+  #anchor: string | null = null;
+  readonly #settings: () => FilesConfig;
   readonly #task: number;
   readonly #port: FilesPort;
   /** 頼んだ順に受け取るための列。追い越されると、古い中身に戻ってしまう */
@@ -26,9 +33,47 @@ export class FileTree {
   /** git に聞いている */
   #asking = false;
 
-  constructor(task: number, port: FilesPort) {
+  constructor(task: number, port: FilesPort, settings: () => FilesConfig) {
     this.#task = task;
     this.#port = port;
+    this.#settings = settings;
+  }
+
+  /** 行を選ぶ。toggle は、ほかを選んだまま足すか外す。range は、前に選んだ行からの全部 */
+  select(path: string, how: 'only' | 'toggle' | 'range' = 'only'): void {
+    const paths = this.rows.map((row) => row.path);
+    const from = this.#anchor === null ? -1 : paths.indexOf(this.#anchor);
+    if (how === 'range' && from >= 0) {
+      const to = paths.indexOf(path);
+      this.selected = new Set(paths.slice(Math.min(from, to), Math.max(from, to) + 1));
+    } else {
+      const { selected } = this;
+      this.selected = new Set(how !== 'toggle' ? [path] : selected.has(path) ? [...selected].filter((one) => one !== path) : [...selected, path]);
+      this.#anchor = path;
+    }
+    this.current = path;
+  }
+
+  /** 選んでいるもののうち、今もあるもの。選んでいるフォルダの中のものは、フォルダに含まれるので除く */
+  get chosen(): Row[] {
+    const rows = this.rows.filter(({ path, more }) => !more && this.selected.has(path));
+    const outer = new Set(outermost(rows.map(({ path }) => path)));
+    return rows.filter(({ path }) => outer.has(path));
+  }
+
+  /** 途中のフォルダを開き、読み直して、選ぶ（作ったもの・動かしたものを見せる）。 */
+  async reveal(paths: string[]): Promise<void> {
+    this.#open = new Set([...this.#open, ...paths.flatMap(foldersAbove)]);
+    await this.#read(() => [...new Set(paths.map((path) => this.#nearest(path)))]);
+    if (!paths.length) return;
+    this.selected = new Set(paths);
+    this.#anchor = this.current = paths[0];
+  }
+
+  /** フォルダを全部閉じる。 */
+  collapse(): Promise<void> {
+    this.#open = new Set();
+    return this.#read(() => []);
   }
 
   /** まだ一度も読んでいない */
@@ -130,13 +175,15 @@ export class Files {
   readonly #followers = new Set<(paths: string[] | null) => void>();
   #stop: (() => void) | null = null;
   #task: number | null = null;
+  readonly #settings: () => FilesConfig;
 
-  constructor(port: FilesPort) {
+  constructor(port: FilesPort, settings: () => FilesConfig) {
     this.port = port;
+    this.#settings = settings;
   }
 
   tree(task: number): FileTree {
-    const tree = this.#trees.get(task) ?? new FileTree(task, this.port);
+    const tree = this.#trees.get(task) ?? lasting(() => new FileTree(task, this.port, this.#settings));
     this.#trees.set(task, tree);
     return tree;
   }

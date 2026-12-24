@@ -15,12 +15,13 @@ use crate::{
     core::background,
     errors::shortcut_error,
     phrases,
-    plugins::{KEPT, own, put, shared},
+    plugins::{Secret, own, put, shared},
     shortcuts::usual,
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
+const SECTIONS: &[&str] =
+    &["general", "appearance", "terminal", "editor", "files", "notifications", "changes", "themes"];
 /// プロジェクトごとに決められる、標準の項目。起点のブランチは、プロジェクトごとにだけ決める
 const BASE: &str = "changes.base";
 const NOTE: &str = "changes.message_note";
@@ -124,10 +125,8 @@ impl Core {
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
-                    if setting.secret {
-                        self.keep_secret(name, "")?;
-                    }
-                    put(&mut config, project.as_deref(), &plugin, &setting.key, None);
+                    let kept = if setting.secret { self.keep_secret(&config, &plugin, &setting, "")? } else { None };
+                    put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
                 } else if project.is_some() {
                     return Err(phrases::error_config_shared(Arg::Text(key)));
                 } else {
@@ -237,7 +236,13 @@ impl Core {
         let read: config::Value = read
             .filter(|v| setting.accepts(v))
             .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
-        let read = if setting.secret { self.keep_secret(name, read.as_str().unwrap_or_default())? } else { read };
+        if setting.secret {
+            let kept = self.keep_secret(&config, &plugin, &setting, read.as_str().unwrap_or_default())?;
+            put(&mut config, None, &plugin, &setting.key, kept);
+            self.save_config(config)?;
+            self.tell(Change::Config);
+            return DONE;
+        }
         // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
         let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
         put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
@@ -247,13 +252,22 @@ impl Core {
     }
 
     /// 鍵やパスワードを、キーチェーンに置く。空なら消す。返すのは、設定ファイルに書く値。
-    fn keep_secret(&self, name: &str, secret: &str) -> Result<config::Value, Message> {
+    fn keep_secret(
+        &self,
+        config: &Config,
+        plugin: &str,
+        setting: &Setting,
+        secret: &str,
+    ) -> Result<Option<config::Value>, Message> {
+        let settings = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok()).map(|manifest| manifest.settings);
+        let one = Secret::new(config, plugin, &settings.unwrap_or_default(), setting);
         if secret.is_empty() {
-            self.keychain.forget(name);
-            return Ok("".into());
+            self.keychain.forget(&one.place());
+        } else {
+            let failed = |problem| phrases::error_secret(Arg::Text(problem));
+            self.keychain.keep(&one.place(), secret).map_err(failed)?;
         }
-        let failed = |problem| phrases::error_secret(Arg::Text(problem));
-        self.keychain.keep(name, secret).map_err(failed).map(|()| KEPT.into())
+        Ok(Some(one.after(!secret.is_empty())).filter(|kept| !kept.is_empty()).map(Into::into))
     }
 
     /// `<プラグイン>.<項目>` の指す項目。

@@ -91,6 +91,8 @@ sub write_text {
   } else {
     my $answer = ask('/chat/completions', { model => $model, messages => [{ role => 'system', content => $system }, $user] });
     $said = eval { $$answer{choices}[0]{message}{content} } // '';
+    # 考えた過程を分けて返すものは、部品の並びになる
+    $said = join '', map { $$_{text} // '' } grep { ref $_ eq 'HASH' && ($$_{type} // '') eq 'text' } @$said if ref $said eq 'ARRAY';
   }
   # 手元の小さなモデルは、考えた過程や、コードの囲みを混ぜることがある
   $said =~ s{\A\s*<think>.*?</think>}{}s;

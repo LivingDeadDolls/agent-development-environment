@@ -209,11 +209,15 @@ impl Core {
         self.acting.running().iter().filter(|(_, one, _)| *one == task).for_each(|(.., stop)| stop());
     }
 
-    /// `title`（コミットメッセージの 1 行目など）から付けた、まだ無いブランチの名前。プラグインに付けてもらえなければ、`title` の英数字から付ける。
+    /// `title`（コミットメッセージの 1 行目など）から付けた、まだ無いブランチの名前。メッセージを書くプラグインに付けてもらい、できなければ、
+    /// `title` の英数字から付ける。`stop_change` で、途中でやめられる。
     pub fn free_branch(&self, task: TaskId, title: &str) -> Result<String, Message> {
-        let board = self.board()?;
-        let project = board.tasks.iter().find(|one| one.id == task).map(|task| task.project);
-        let named = project.and_then(|project| self.name_branch(project, title)());
+        let stop = adapter_plugin_folder::Stop::default();
+        let stopping = stop.clone();
+        let named = self.acting.during(task, move || stopping.stop(), || self.name_from(task, title, &stop));
+        if stop.stopped() {
+            return Err(phrases::error_change_stopped());
+        }
         let name = adapter_git_worktree::slug(named.as_deref().unwrap_or(title));
         self.repository(task)?.free_branch(&name).map_err(change_error)
     }
@@ -311,7 +315,7 @@ mod tests {
         fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         fs::write(web.join("a"), "").unwrap();
         thread::scope(|scope| {
-            let act = Act::Commit { message: "x".into(), staged: None, amend: None };
+            let act = Act::Commit { message: "x".into(), staged: None, amend: None, on: None };
             let core = &core;
             let done = scope.spawn(move || core.change(task, &act));
             while !web.join("started").exists() {

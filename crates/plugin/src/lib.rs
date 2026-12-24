@@ -108,6 +108,21 @@ pub struct Row {
     /// 乗せたときに出す説明
     pub detail: String,
     pub tone: Option<Tone>,
+    /// 棒に付ける目印の場所（0〜100）
+    pub mark: Option<f64>,
+    /// 押したときにすること。1 つなら、それが動く。いくつもあれば、メニューで選ぶ
+    pub items: Vec<Item>,
+}
+
+/// 行を押したときにすること 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Item {
+    pub title: String,
+    /// 今選んでいるもの
+    pub selected: bool,
+    /// 動かす、このプラグインのコマンド（`Command::id`）
+    pub command: String,
+    pub args: Vec<String>,
 }
 
 /// 行の目立たせ方。
@@ -120,27 +135,51 @@ pub enum Tone {
 
 /// 出す行の上限。
 const ROWS: usize = 12;
+/// 1 つの行を押したときに出す項目の上限。
+const ITEMS: usize = 20;
 /// 行のスクリプトを動かす間隔の下限（秒）。
 const OFTEN: u64 = 10;
 
-/// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色」で、見出しのほかは、無くてもよい。
+/// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色<タブ>目印」で、見出しのほかは、無くてもよい。
+/// タブで始まる行「<タブ>項目<タブ>印<タブ>操作<タブ>引数…」は、すぐ上の行を押したときにすること。
 pub fn rows(text: &str) -> Vec<Row> {
-    let row = |line: &str| {
+    let part = |text: &str| text.parse().ok().filter(|part: &f64| part.is_finite()).map(|part| part.clamp(0.0, 100.0));
+    let mut rows: Vec<Row> = Vec::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let mut parts = line.split('\t').map(str::trim);
-        let [title, value, ratio, detail, tone] = std::array::from_fn(|_| parts.next().unwrap_or_default());
-        Row {
+        if line.starts_with('\t') {
+            let [_, title, chosen, command] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+            if let Some(row) = rows.last_mut().filter(|row| row.items.len() < ITEMS && !command.is_empty()) {
+                let args = parts.map(str::to_owned).collect();
+                row.items.push(Item {
+                    title: title.into(),
+                    selected: chosen == "selected",
+                    command: command.into(),
+                    args,
+                });
+            }
+            continue;
+        }
+        // 上限の後の項目が、残した最後の行のものにならないように、ここで終える
+        if rows.len() == ROWS {
+            break;
+        }
+        let [title, value, ratio, detail, tone, mark] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+        rows.push(Row {
             title: title.into(),
             value: value.into(),
-            ratio: ratio.parse().ok().filter(|ratio: &f64| ratio.is_finite()).map(|ratio| ratio.clamp(0.0, 100.0)),
+            ratio: part(ratio),
             detail: detail.into(),
             tone: match tone {
                 "warning" => Some(Tone::Warning),
                 "error" => Some(Tone::Error),
                 _ => None,
             },
-        }
-    };
-    text.lines().filter(|line| !line.trim().is_empty()).take(ROWS).map(row).collect()
+            mark: part(mark),
+            items: Vec::new(),
+        });
+    }
+    rows
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
@@ -165,7 +204,12 @@ pub struct Command {
     pub menu: Option<Menu>,
     /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
     pub choices: Option<String>,
-    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。`programs` は、指示を打ち込める相手になる
+    /// このプラグインのページからだけ動かせる。外のサービスに書き込むものなどを、エージェントやほかのプラグインが、
+    /// 利用者の知らないうちに動かせないように
+    #[serde(default)]
+    pub page_only: bool,
+    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。新しいタスクで一緒に始めるものとして選べ、
+    /// `programs` は、指示を打ち込める相手になる
     #[serde(default)]
     pub prompt: bool,
 }
@@ -228,6 +272,9 @@ pub struct Setting {
     /// 鍵やパスワード。設定ファイルには書かずに、キーチェーンに置く
     #[serde(default)]
     pub secret: bool,
+    /// `secret` のものを、これらの項目（接続先など）の値ごとに分ける。値を変えても、前の値のときの鍵は渡さない
+    #[serde(default)]
+    pub secret_for: Vec<String>,
 }
 
 impl Setting {
@@ -276,6 +323,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if command.menu == Some(Menu::Panel) {
             return Err(format!("menu of command {:?} must be \"tab-new\", \"tab\" or \"changes\"", command.id));
         }
+        if command.page_only && (command.menu.is_some() || pages.is_empty()) {
+            return Err(format!("command {:?} is page_only, so it needs a page and cannot have a menu", command.id));
+        }
     }
     for (i, setting) in settings.iter().enumerate() {
         let key = &setting.key;
@@ -285,6 +335,12 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         }
         if setting.secret && (setting.default != Value::from("") || setting.project || !setting.choices.is_empty()) {
             return Err(format!("setting {key:?} is secret, so default must be \"\", without project or choices"));
+        }
+        let shared = |key: &String| settings.iter().any(|one| one.key == *key && !one.secret && !one.project);
+        if !setting.secret_for.is_empty() && !(setting.secret && setting.secret_for.iter().all(shared)) {
+            return Err(format!(
+                "secret_for of setting {key:?} must be on a secret, and name settings without project"
+            ));
         }
         // 画面は、choices のあるものを、選ぶ欄で出す
         if setting.choices_run.is_some() && setting.choices.is_empty() {
@@ -337,6 +393,7 @@ mod tests {
         run = "./start.sh"
         menu = "tab-new"
         choices = "model_name"
+        prompt = true
         [[events]]
         on = "task-added"
         run = "./prepare.sh"
@@ -366,7 +423,7 @@ mod tests {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.of("ja"), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
         assert_eq!(manifest.events, [Hook { on: On::TaskAdded, run: "./prepare.sh".into() }]);
-        assert_eq!(manifest.commands[0].choices.as_deref(), Some("model_name"));
+        assert_eq!((manifest.commands[0].choices.as_deref(), manifest.commands[0].prompt), (Some("model_name"), true));
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
@@ -385,9 +442,10 @@ mod tests {
             ratio,
             detail: detail.into(),
             tone,
+            mark: None,
+            items: Vec::new(),
         };
-        let text =
-            "週\t42%\t42.5\t戻る\twarning\n\n見出しだけ\n a \t\t-3\t\tpink\textra\nb\tx\tNaN\t\terror\r\nc\t\t999\n";
+        let text = "週\t42%\t42.5\t戻る\twarning\n\n見出しだけ\n a \t\t-3\t\tpink\textra\tmore\nb\tx\tNaN\t\terror\r\nc\t\t999\n";
         let expected = [
             row("週", "42%", Some(42.5), "戻る", Some(Tone::Warning)),
             row("見出しだけ", "", None, "", None),
@@ -398,6 +456,21 @@ mod tests {
         assert_eq!(rows(text), expected);
         assert_eq!(rows(&"a\n".repeat(99)).len(), ROWS);
         assert_eq!(rows(""), []);
+
+        let text = "\t行が無い\t\tx\na\t1\t2\t\t\t50.5\n\t仕事\tselected\tuse\t~/a b\t\n\t詳しく\t\topen\n\t動かすものが無い\nb\n";
+        let item = |title: &str, selected, command: &str, args: &[&str]| Item {
+            title: title.into(),
+            selected,
+            command: command.into(),
+            args: args.iter().map(|&arg| arg.into()).collect(),
+        };
+        let mut pressed = row("a", "1", Some(2.0), "", None);
+        pressed.mark = Some(50.5);
+        pressed.items = vec![item("仕事", true, "use", &["~/a b", ""]), item("詳しく", false, "open", &[])];
+        assert_eq!(rows(text), [pressed, row("b", "", None, "", None)]);
+        let many = rows(&format!("{}{}", "a\n\tx\t\ty\n".repeat(ROWS + 1), "\tx\t\ty\n".repeat(99)));
+        assert_eq!((many.len(), many.last().map(|row| row.items.len())), (ROWS, Some(1)));
+        assert_eq!(rows(&format!("a\n{}", "\tx\t\ty\n".repeat(99)))[0].items.len(), ITEMS);
     }
 
     #[test]
@@ -437,6 +510,9 @@ mod tests {
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
         assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
+        assert!(refused("menu = \"tab-new\"", "menu = \"tab-new\"\npage_only = true").contains("page_only"));
+        let alone = "id = 'x'\n[[commands]]\nid = 'a'\ntitle = 'A'\nrun = 'a'\npage_only = true";
+        assert!(read(alone, "x", &[]).unwrap_err().contains("needs a page"));
         assert!(refused("every = 60", "every = 9").contains("10 or more"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));

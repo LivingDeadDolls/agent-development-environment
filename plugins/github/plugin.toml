@@ -1,0 +1,89 @@
+id = "github"
+name = "GitHub"
+version = "1.0.0"
+detail = { ja = "PR・Issue・CI を見て、操作します。", en = "View and manage pull requests, issues and CI." }
+
+[[pages]]
+id = "side"
+title = "GitHub"
+file = "./page/side.html"
+menu = "panel"
+
+[[pages]]
+id = "main"
+title = "GitHub"
+file = "./page/main.html"
+menu = "tab-new"
+
+# ここから下は、ページだけが呼ぶ。GitHub に書き込むのは write だけで、ページで中身を見て押したときにだけ動く
+[[commands]]
+id = "write"
+title = { ja = "GitHub に書き込む", en = "Write to GitHub" }
+run = "./write.pl"
+page_only = true
+
+[[commands]]
+id = "load"
+title = { ja = "GitHub から読む", en = "Read from GitHub" }
+run = "./load.pl"
+page_only = true
+
+[[commands]]
+id = "media"
+title = { ja = "本文の画像を読む", en = "Read images in a body" }
+run = "./media.pl"
+page_only = true
+
+[[commands]]
+id = "keep"
+title = { ja = "一覧の見方を覚える", en = "Remember how a list is shown" }
+run = "./keep.pl"
+page_only = true
+
+[[commands]]
+id = "browse"
+title = { ja = "ブラウザーで開く", en = "Open in the browser" }
+run = "./browse.pl"
+page_only = true
+
+[[commands]]
+id = "copy"
+title = { ja = "コピー", en = "Copy" }
+run = "./copy.pl"
+page_only = true
+
+[[commands]]
+id = "signin"
+title = { ja = "ターミナルでサインインする", en = "Sign in from a terminal" }
+run = "./signin.pl"
+page_only = true
+
+# CLI からも使う
+[[commands]]
+id = "open"
+title = { ja = "PR か Issue を開く（番号か URL）", en = "Open a pull request or an issue (number or URL)" }
+run = "./open.pl"
+
+[[commands]]
+id = "draft"
+title = { ja = "PR の下書きを渡す（題と説明。作成は、利用者が画面で押したとき）", en = "Hand over a draft pull request (title and body; created only when you press the button)" }
+run = "./draft.pl"
+
+[[settings]]
+key = "draft"
+title = { ja = "PR を下書きで作成", en = "Create pull requests as drafts" }
+default = false
+project = true
+
+[[settings]]
+key = "config_dir"
+title = { ja = "gh の設定フォルダ", en = "gh configuration folder" }
+detail = { ja = "アカウントを分けるときに使います（GH_CONFIG_DIR）。例: ~/.config/gh-work", en = "Use this to separate accounts (GH_CONFIG_DIR), e.g. ~/.config/gh-work" }
+default = ""
+project = true
+
+[[settings]]
+key = "command"
+title = { ja = "実行ファイルのパス", en = "Path to the executable" }
+detail = { ja = "空欄なら、ターミナルの gh を使います。", en = "Leave blank to use gh from the terminal." }
+default = ""

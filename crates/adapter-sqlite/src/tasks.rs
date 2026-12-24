@@ -2,20 +2,31 @@
 
 use kernel::{StoreError, TaskId};
 use rusqlite::{OptionalExtension, Transaction};
-use task::{Board, Project, ProjectId, Task, TaskRepository};
+use task::{Board, Place, Plan, Project, ProjectId, Task, TaskRepository};
 
-use crate::Database;
+use crate::{Database, failed};
+
+/// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
+pub(crate) fn unknown() -> Plan {
+    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+}
+
+fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
+    plan.map(serde_json::to_string).transpose().map_err(failed)
+}
 
 /// 一覧の見せ方の、screen の表での名前。
 const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
     tx.prepare(
-        "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
+        "SELECT id, project, title, folder, pinned, archived, plan FROM tasks ORDER BY position IS NULL, position, id",
     )?
     .query_map([], |r| {
+        let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
+        let making = r.get::<_, Option<String>>(6)?.map(plan);
         let task = Task::new(TaskId(r.get(0)?), ProjectId(r.get(1)?), r.get(2)?, r.get(3)?);
-        Ok(Task { pinned: r.get(4)?, archived: r.get(5)?, ..task })
+        Ok(Task { pinned: r.get(4)?, archived: r.get(5)?, making, ..task })
     })?
     .collect()
 }
@@ -47,11 +58,17 @@ impl TaskRepository for Database {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
     }
 
-    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
+    fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
+        let plan = written(plan)?;
         self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title, folder) VALUES (?1, ?2, ?3)", (project.0, title, folder))?;
+            tx.execute("INSERT INTO tasks (project, title, plan) VALUES (?1, ?2, ?3)", (project.0, title, &plan))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
+    }
+
+    fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
+        let (plan, sql) = (written(plan)?, "UPDATE tasks SET folder = ?2, plan = ?3 WHERE id = ?1");
+        self.run(|tx| Ok(tx.execute(sql, (task.0, folder, &plan))? > 0))
     }
 
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {

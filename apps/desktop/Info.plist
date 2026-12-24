@@ -13,5 +13,11 @@
 	<!-- 端末ホストの許可を、このアプリの名前で尋ねるとき（launch.rs の AssociatedBundleIdentifiers）。日本語は ja.lproj/InfoPlist.strings -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>A command run in the terminal connects to devices on your local network.</string>
+	<!-- 中のブラウザーで、http のページを開けるようにする。無いと、名前の付いたサイトの http を macOS が断る。アプリの通信には効かない -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

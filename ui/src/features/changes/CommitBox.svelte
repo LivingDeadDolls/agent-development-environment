@@ -8,6 +8,7 @@
   import SplitButton from '../../components/SplitButton.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import type { Changes, Next } from '../../domain/changes.ts';
+  import { fenced } from '../../domain/document.ts';
   import AskButton from './AskButton.svelte';
   import ShipDialog from './ShipDialog.svelte';
 
@@ -74,7 +75,7 @@
   let asking = $state.raw<{ branch: string; then: Then } | null>(null);
   /** コミットして、プッシュする */
   function ship(then: Then) {
-    if (now.branch && now.base && now.base.name === upstream?.name) asking = { branch: now.branch, then };
+    if (now.branch && now.direct) asking = { branch: now.branch, then };
     else void go(null, then);
   }
   async function go(branch: string | null, then: Then) {
@@ -94,7 +95,7 @@
     const what = { commit: t('change-commit'), push: t('change-push-now'), replace: t('change-push-now'), pull: t('change-pull-now'), sync: t('change-sync-now'), fetch: t('change-fetch'), update: t('change-update-submit') }[changes.tried as string] ?? 'git';
     const files = now.files.filter(({ area }) => area === 'staged' || (!staged && area !== 'conflicted')).map(({ path }) => `- ${path}`);
     const more = changes.tried === 'commit' && [changes.message.trim() && t('change-fix-message', { message: changes.message.trim() }), files.length && t('change-fix-files', { files: files.slice(0, LISTED).join('\n') })];
-    return [t('change-fix-request', { what }), said, ...(more || [])].filter(Boolean).join('\n\n');
+    return [t('change-fix-request', { what }), fenced(said), ...(more || [])].filter(Boolean).join('\n\n');
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -126,7 +127,6 @@
     <Button label={amending || !next ? t('change-amend-submit') : labels(next)} size="wide" primary disabled={!ready} onclick={run} />
   {/if}
   {#if changes.failure}
-    
     <div class="failure" role="alert">
       <span>{said}</span>
       <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (changes.failure = null)} />

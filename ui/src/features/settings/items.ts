@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'changes' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -28,6 +28,7 @@ export const PAGES = {
   general: { label: 'settings-page-general', icon: 'sliders' },
   appearance: { label: 'settings-page-appearance', icon: 'eye' },
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
+  editor: { label: 'settings-page-editor', icon: 'file' },
   changes: { label: 'settings-page-changes', icon: 'branch' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
@@ -74,6 +75,14 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-paste-middle', 'terminal.paste_on_middle_click', 'settings-paste-words'],
   ['terminal', 'settings-trim', 'terminal.trim_indent_on_copy', 'settings-trim-words'],
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
+  ['editor', 'settings-autosave', 'editor.autosave', 'settings-autosave-words'],
+  ['editor', 'settings-autosave-delay', 'editor.autosave_delay', 'settings-autosave-words'],
+  ['editor', 'settings-font', 'editor.font', 'settings-font-words'],
+  ['editor', 'settings-font-size', 'editor.font_size', 'settings-font-size-words'],
+  ['editor', 'settings-wrap', 'editor.wrap', 'settings-wrap-words'],
+  ['editor', 'settings-whitespace', 'editor.whitespace', 'settings-whitespace-words'],
+  ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],
+  ['editor', 'file-show-ignored', 'files.ignored', 'file-show-words'],
   ['changes', 'settings-diff-colors', 'changes.colors', 'settings-diff-colors-words'],
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
   ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
@@ -115,7 +124,8 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
     // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
     const items = listed.slice(0, i + 1).filter(([other]) => other === page).toReversed().map(([, label]) => say(label));
     return {
-      id: label,
+      // エディターにも、ターミナルと同じ名前の項目がある
+      id: `${page}.${label}`,
       label: name,
       detail: t(PAGES[page].label),
       words: wordsOf(key, words && say(words)),

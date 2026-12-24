@@ -73,6 +73,8 @@ export interface Changes {
   /** ステージした中身の印。コミットするときに渡す */
   staged: string;
   remote: boolean;
+  /** push すると、起点のブランチか、リモートの既定のブランチに、そのまま入る */
+  direct: boolean;
   next: Next | null;
 }
 
@@ -104,12 +106,13 @@ export interface Branch {
   subject: string;
 }
 
-/** 変更にすること。意味は crates/changes の Act。paths が null なら全部、末尾が / のものはフォルダの中の全部 */
+/** 変更にすること。意味は crates/changes の Act。paths が null なら全部、末尾が / のものはフォルダの中の全部。on は、見ていたブランチ */
 export type ChangeAct =
   | { do: 'stage' | 'unstage' | 'discard'; paths: string[] | null }
   | { do: 'restore'; id: string }
-  | { do: 'commit'; message: string; staged: string | null; amend: string | null }
-  | { do: 'fetch' | 'pull' | 'push' | 'sync' }
+  | { do: 'commit'; message: string; staged: string | null; amend: string | null; on: string | null }
+  | { do: 'fetch' | 'pull' | 'sync' }
+  | { do: 'push'; on?: string }
   | { do: 'replace'; tip: string }
   | { do: 'switch'; branch: string; remote: boolean }
   | { do: 'branch'; name: string; from: string | null; switch: boolean }
