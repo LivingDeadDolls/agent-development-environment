@@ -2,10 +2,11 @@
 # 中断した会話（Mac の再起動などで、claude ごと止まったもの）を、元のタブで再開する。引数は、タブの番号。無ければ、全部
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/accounts.sh"
 mkdir -p "$TASK_PLUGIN_DATA/tabs"
 cd "$TASK_PLUGIN_DATA/tabs"
 if [ $# != 0 ]; then
-  { IFS= read -r session && IFS= read -r FOLDER; } < "$1"
+  recall "$1"
   INTO=$1
   export FOLDER INTO
   exec "$here/open.sh" --resume "$session"

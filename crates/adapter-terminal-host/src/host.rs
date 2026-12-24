@@ -201,7 +201,10 @@ impl Host {
             }
             Request::Close { terminal } => self.terminals.close(terminal),
             Request::CloseTask { task } => self.terminals.close_task(task),
-            Request::Busy { terminal, seen } => {
+            Request::Busy { terminal, seen, label } => {
+                if let Some(label) = label {
+                    self.terminals.label(terminal, &label);
+                }
                 let front = self.terminals.front(terminal, seen);
                 let _ = out.send(wire::frame(&Reply::Busy { terminal, front }, &[]));
             }
