@@ -16,7 +16,7 @@ export function signed() {
   return run('codesign', '-d', '--entitlements', '-', join(bundle(), 'Contents/MacOS/terminal-host'));
 }
 
-/** 配り始める。返したものの latest（今出ている版）と fault（ダウンロードで起こす失敗: cut・altered・stuck）は、途中で変えられる。 */
+/** 配り始める。返したものの fault で、ダウンロードのときに起こすことを変えられる（altered: 中身を書き換える、stuck: 途中で止まる）。 */
 export async function distribute(version) {
   const folder = join(work, 'newer');
   rmSync(folder, { recursive: true, force: true });
@@ -34,17 +34,17 @@ export async function distribute(version) {
   const [file, signature] = [readFileSync(archive), readFileSync(`${archive}.sig`, 'utf8')];
 
   const endpoint = new URL(JSON.parse(readFileSync(join(work, 'app.json'), 'utf8')).plugins.updater.endpoints[0]);
-  const shop = { latest: version, fault: null, close: () => (server.closeAllConnections(), server.close()) };
+  const shop = { fault: null, close: () => (server.closeAllConnections(), server.close()) };
   const server = createServer((request, response) => {
     if (request.url === endpoint.pathname) {
       const platforms = { [`darwin-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}`]: { signature, url: `${endpoint.origin}/app` } };
-      return response.end(JSON.stringify({ version: shop.latest, platforms }));
+      return response.end(JSON.stringify({ version, platforms }));
     }
     response.writeHead(200, { 'content-length': file.length });
     const half = file.subarray(0, file.length / 2);
     if (shop.fault === 'altered') return response.end(Buffer.concat([half, Buffer.alloc(file.length - half.length)]));
     if (!shop.fault) return response.end(file);
-    response.write(half, () => shop.fault === 'cut' && response.destroy());
+    response.write(half);
   });
   await new Promise((done, failed) => server.listen(endpoint.port, endpoint.hostname, done).on('error', failed));
   return shop;

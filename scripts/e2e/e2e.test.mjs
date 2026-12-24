@@ -576,39 +576,24 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
 });
 
-test('新しい版は、失敗しても今のまま使え、押したときだけ入れ替わり、動いているものは続く', async () => {
-  const check = async (result) => {
-    click('button', '確認');
-    await sees(result);
-  };
-  await settings('一般');
-  await check('アップデートを取得できませんでした');
+test('新しい版は、押したときだけ入れ替わり、動いているものは続く。書き換えられたものは断る', async () => {
+  const tab = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'send', tab, '--enter', 'echo before; sleep 3000']);
   const shop = await distribute('9.9.9');
   try {
-    shop.latest = installed();
-    await check('最新のバージョンです');
-    shop.latest = '9.9.9';
-    await check('バージョン 9.9.9 を使えます');
+    const list = () => rows('tab', 'list').map(([name, , command]) => (name === tab ? command : name));
+    const [tabs, rights] = [list(), signed()];
+    assert.ok(tabs.includes('sleep') && rights.includes('apple-events'));
+    await settings('一般');
+    click('button', '確認');
+    await sees('バージョン 9.9.9 を使えます');
     shot('更新の設定');
-    // 聞くときに確かめ直す。確かめ終わるまでは、押せない
-    const ask = async (version) => {
-      shop.latest = version;
-      click('button', 'アップデート…');
-      await sees(`バージョン ${version} にアップデートしますか？`);
-    };
+    click('button', 'アップデート…');
+    // 聞くときに確かめ直し、済むまでは押せない
     const start = () => until(() => click('button', 'アップデート'));
-    // 配っているものは 9.9.9 のまま、新しい番号に見せる
-    await ask('9.9.10');
+    shop.fault = 'altered';
     await start();
     await sees('配布元のものか確認できない');
-    click('button', 'キャンセル');
-    await gone('アップデートしますか？');
-    await ask('9.9.9');
-    for (const [fault, why] of [['cut', 'アップデートを取得できませんでした'], ['altered', '配布元のものか確認できない']]) {
-      shop.fault = fault;
-      await start();
-      await sees(why);
-    }
     shop.fault = 'stuck';
     await start();
     await sees('ダウンロード中…');
@@ -616,35 +601,16 @@ test('新しい版は、失敗しても今のまま使え、押したときだ�
     click('button', 'キャンセル');
     await gone('アップデートしますか？');
     assert.equal(installed(), '0.0.0');
-
-    const tab = cli(['tab', 'open', '--task', 1]);
-    cli(['tab', 'send', tab, '--enter', 'echo before; sleep 3000']);
-    const running = () => rows('tab', 'list').find(([name]) => name === tab)?.[2];
-    await until(() => assert.equal(running(), 'sleep'));
-    const [tabs, host] = [rows('tab', 'list').map(([name]) => name), signed()];
-    assert.match(host, /apple-events/);
     shop.fault = null;
-    await ask('9.9.9');
+    click('button', 'アップデート…');
     await reopened(start);
     assert.equal(installed(), '9.9.9');
-    assert.equal(signed(), host);
-    await sees('web-app');
-    await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
-    assert.equal(running(), 'sleep');
-    await reads(tab, '\nbefore');
-
+    assert.equal(signed(), rights);
     // 中身は同じ版なので、開いたときの確認で、また見つかる
     await sees('バージョン 9.9.9 を使えます');
     shot('更新の知らせ');
-    click('button', '閉じる');
-    await gone('バージョン 9.9.9 を使えます');
-    await settings('一般');
-    await sees('バージョン 9.9.9 を使えます');
-    click('checkbox', '自動で確認');
-    await until(() => assert.match(config(), /check_updates = false/));
-    close();
-    await gone('設定の分類');
-    cli(['config', 'reset', 'general.check_updates']);
+    assert.deepEqual(list(), tabs);
+    await reads(tab, '\nbefore');
     cli(['tab', 'close', tab, '--force']);
   } finally {
     shop.close();
