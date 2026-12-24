@@ -283,13 +283,12 @@ impl Core {
     }
 }
 
-/// 使っているタブを、前に出したままにする（打っている途中のことがある）。
+/// 使っているタブを、前に出したままにする（打っている途中のことがある）。後ろのグループで最後に使っていたタブも変えない
+/// （前のものを閉じると、続きがそこに打たれる）。
 fn keeping_front(layout: &mut Layout, act: impl FnOnce(&mut Layout)) {
-    let front = focused(layout);
+    let used: Vec<_> = layout.groups.iter().map(|group| group.focused).chain(focused(layout)).collect();
     act(layout);
-    if let Some(front) = front {
-        layout.focus(front);
-    }
+    used.into_iter().for_each(|pane| layout.focus(pane));
 }
 
 /// 使っているペイン。
@@ -304,6 +303,25 @@ fn group_of(layout: &Layout, pane: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_a_group_behind_does_not_change_the_tab_used_last_in_it() {
+        let mut layout = Layout::default();
+        layout.add("t");
+        layout.add("t");
+        let used = |layout: &Layout| layout.groups.iter().map(|group| group.focused).collect::<Vec<_>>();
+        let [front, behind] = used(&layout)[..] else { panic!() };
+        layout.split(behind, Side::Right, "t");
+        let beside = focused(&layout).unwrap();
+        layout.focus(behind);
+        layout.focus(front);
+        keeping_front(&mut layout, |l| l.move_pane(beside, 0));
+        keeping_front(&mut layout, |l| l.split(beside, Side::Down, "t"));
+        assert_eq!((focused(&layout), used(&layout)), (Some(front), vec![front, behind]));
+        // 最後に使っていたものが閉じられたら、残りのもの
+        keeping_front(&mut layout, |l| l.close(behind));
+        assert_eq!((focused(&layout), used(&layout)), (Some(front), vec![front, beside]));
+    }
 
     #[test]
     fn a_tab_that_vanished_while_being_split_is_not_answered_with_another() {
