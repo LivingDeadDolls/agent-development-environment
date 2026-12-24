@@ -35,10 +35,11 @@ fn listed(top: &Path) -> Result<Vec<String>, String> {
     Ok(matching.into_iter().filter(|path| !path.ends_with('/') && wanted(path)).collect())
 }
 
-fn copy_one(from: &Path, to: &Path, tree: &Path) -> io::Result<()> {
+/// 写したら true。
+fn copy_one(from: &Path, to: &Path, tree: &Path) -> io::Result<bool> {
     // 起点のコミットに同じ名前のものがあれば、そちらを使う
     if to.symlink_metadata().is_ok() {
-        return Ok(());
+        return Ok(false);
     }
     let parent = to.parent().unwrap_or(tree);
     std::fs::create_dir_all(parent)?;
@@ -47,22 +48,37 @@ fn copy_one(from: &Path, to: &Path, tree: &Path) -> io::Result<()> {
         return Err(io::Error::other("outside of the worktree"));
     }
     if from.is_symlink() {
-        return std::os::unix::fs::symlink(std::fs::read_link(from)?, to);
+        return std::os::unix::fs::symlink(std::fs::read_link(from)?, to).map(|()| true);
     }
     // macOS では、中身を分け合う写し（APFS のクローン）になる
-    std::fs::copy(from, to).map(drop)
+    std::fs::copy(from, to).map(|_| true)
 }
 
 /// `top`（元のリポジトリ）から `tree`（新しい worktree）に写す。写せないものがあっても続け、全部写せたら true。
 pub fn copy(top: &Path, tree: &Path) -> bool {
     let copied = listed(top).and_then(|paths| {
         let tree = tree.canonicalize().map_err(|e| e.to_string())?;
-        let copy = |path: &String| {
-            let done = copy_one(&top.join(path), &tree.join(path), &tree);
-            done.inspect_err(|e| log::warn!("could not copy {path} to a worktree: {e}")).is_ok()
-        };
+        let mut copied = HashSet::new();
+        let mut complete = true;
         // 途中で失敗しても、残りを写す
-        Ok(paths.iter().filter(|path| !copy(path)).count() == 0)
+        for path in paths {
+            match copy_one(&top.join(&path), &tree.join(&path), &tree) {
+                Ok(true) => drop(copied.insert(path)),
+                Ok(false) => {}
+                Err(e) => {
+                    log::warn!("could not copy {path} to a worktree: {e}");
+                    complete = false;
+                }
+            }
+        }
+        // 無視の決まりが起点のコミットに無いと、写した秘密のものが、コミットに混ざる
+        let shown = git(&tree, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+        for path in shown.split_terminator('\0').filter(|path| copied.contains(*path)) {
+            log::warn!("did not keep {path} in a worktree: git does not ignore it there");
+            std::fs::remove_file(tree.join(path)).map_err(|e| e.to_string())?;
+            complete = false;
+        }
+        Ok(complete)
     });
     copied.inspect_err(|e| log::warn!("could not read {FILE}: {e}")).unwrap_or(false)
 }

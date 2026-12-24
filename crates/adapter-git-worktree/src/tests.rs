@@ -469,3 +469,32 @@ fn two_apps_that_make_the_same_task_at_once_do_not_break_each_other() {
         }
     }
 }
+
+#[test]
+fn a_copied_secret_never_shows_up_as_something_to_commit() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let write = |path: &str, text: &str| std::fs::write(project.join(path), text).unwrap();
+    write(".gitignore", ".env\n");
+    run(&project, &["add", "."]);
+    run(&project, &["commit", "-qm", "ignore"]);
+    // 無視の決まりを足したが、まだコミットしていない
+    write(".gitignore", ".env\nkey.json\nmade\n");
+    write(".git/info/exclude", ".worktreeinclude\n");
+    write(".worktreeinclude", ".env\nkey.json\nmade\n");
+    for name in [".env", "key.json", "made"] {
+        write(name, "secret");
+    }
+    // 自分で写したものではないものは、消さない
+    let hook = project.join(".git/hooks/post-checkout");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\necho hook > made\n").unwrap();
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let trees = GitWorktrees::default();
+    let made = trees.create(&project, &trees.base(&project).unwrap(), Branch::Near("a")).unwrap();
+    let folder = PathBuf::from(made.folder);
+    assert_eq!(run(&folder, &["status", "--porcelain"]), "?? made");
+    assert_eq!(std::fs::read_to_string(folder.join(".env")).unwrap(), "secret");
+    assert_eq!(std::fs::read_to_string(folder.join("made")).unwrap(), "hook\n");
+    assert!(made.incomplete);
+}
