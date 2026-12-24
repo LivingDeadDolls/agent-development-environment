@@ -39,7 +39,7 @@ export const tauriTerminals: TerminalPort = {
       detach: () => void invoke('detach_terminal', { listener, drawn }),
     };
   },
-  findFiles: (task, texts) => invoke('find_files', { task, texts }),
-  openLink: (task, link) => invoke('open_link', { task, link }),
+  findFiles: (task, pane, texts) => invoke('find_files', { task, pane, texts }),
+  openLink: (task, pane, link, at) => invoke('open_link', { task, pane, link, at }),
   replaceHost: () => invoke('replace_terminals'),
 };
