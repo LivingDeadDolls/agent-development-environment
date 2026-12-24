@@ -373,6 +373,33 @@ settings-chat-follow-up = Messages sent while the agent works
 settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
 settings-chat-follow-up-queue = Deliver after the work
 settings-chat-follow-up-steer = Deliver at once
+chat-note-unrecorded = Checking the folder takes too long, so file changes aren’t recorded in this chat
+chat-changed = { $count ->
+        [one] Changed { $count } file (+{ $added } −{ $deleted })
+       *[other] Changed { $count } files (+{ $added } −{ $deleted })
+    }
+chat-rewind = Rewind to Here
+chat-rewound = { $count ->
+        [0] Restored the files
+        [one] Went back { $count } turn
+       *[other] Went back { $count } turns
+    }
+chat-undo = Undo
+chat-rewind-title = Go back to before this message?
+chat-undo-title = Undo the rewind?
+chat-rewind-detail = What came after is hidden, and you can undo this later.
+chat-rewind-submit = Go Back
+chat-rewind-files = Restore files too
+chat-rewind-none = No files change
+chat-rewind-unrecorded = There’s no record of the files, so only the conversation goes back
+chat-rewind-committed = Commits and branches don’t go back
+chat-rewind-outside = Also changed outside this chat (kept as they are unless selected)
+chat-rewind-left = These files couldn’t be restored: { $files }
+chat-rewind-how-added = Delete
+chat-rewind-how-changed = Revert
+chat-rewind-how-deleted = Bring back
+chat-rewind-unsaved = Can’t be restored because their contents weren’t recorded: { $files }
+diff-scope-trees = Changes in a Chat
 chat-note-cleared = The agent’s memory was cleared. It doesn’t remember anything above.
 chat-starting = Starting
 chat-stopping = Stopping
@@ -736,6 +763,11 @@ cli-usage =
     chat unqueue <chat> <number>        Cancel a waiting prompt
     chat continue <chat>                Go on with work that stopped halfway. Sends the waiting prompts if there are any
     chat turns <chat>                   List the prompts sent so far (number, result, text)
+    chat changes <chat> <number>        List the files the agent changed for that prompt (a number from chat turns)
+    chat rewind <chat> <number> [--files]
+                                        Go back to before that prompt, and print its text and the files left as they are.
+                                        --files also restores the files only the agent changed (not commits or branches)
+    chat undo <chat> [--files]          Undo the last rewind
     chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
                                         is the last to be carried over (a number from chat turns; the last one if omitted)
     chat compact <chat>                 Compact the chat so that the agent has less to remember
@@ -803,6 +835,9 @@ error-chat-value = That value can’t be chosen
 error-chat-not-waiting = This prompt was already sent or canceled
 error-chat-busy = The agent is working. Try again after it finishes or you stop it.
 error-chat-unable = This agent can’t do that
+error-chat-unrecorded = The file changes were not recorded or are no longer kept
+error-chat-stale = Files changed while you were looking. Check again.
+error-chat-folder-busy = Another chat is working in the same folder. Try again after it finishes.
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }

@@ -172,7 +172,7 @@ impl Repository {
     }
 
     /// ファイルと、それで空になったフォルダを消す。
-    fn remove(&self, path: &str) -> io::Result<()> {
+    pub(crate) fn remove(&self, path: &str) -> io::Result<()> {
         // 間のフォルダが無ければ、ファイルも無い。リンクに替わっていれば、その先にあるのは、別のファイル
         let Some(at) = self.inside(path).ok().filter(|_| self.blocked(path).is_none()) else { return Ok(()) };
         // 先に戻したもののフォルダに、替わっている

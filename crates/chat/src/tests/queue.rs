@@ -96,7 +96,7 @@ fn a_prompt_is_handed_over_in_the_middle_of_the_work() {
     let steer = table.answer("_session/steering", json!({ "outcome": "injected" }));
     assert_eq!((&steer["sessionId"], &steer["prompt"][0]["text"]), (&json!("s1"), &json!("b")));
     table.update(message("続き"));
-    let steered = Item::User { text: "b".into(), spot: None, steered: true };
+    let steered = Item::User { text: "b".into(), spot: None, steered: true, files: None };
     assert_eq!(table.items(), [user("first"), agent("途中"), steered.clone(), agent("続き")]);
     assert_eq!(texts(&table.queue()), ["a"]);
     // 送ると同時に渡す

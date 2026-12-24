@@ -224,6 +224,8 @@ fn main() {
             commands::chat_detail,
             commands::wake_chat,
             commands::hold_waiting,
+            commands::plan_chat,
+            commands::move_chat,
             commands::can_update,
             commands::check_update,
             commands::install_update,

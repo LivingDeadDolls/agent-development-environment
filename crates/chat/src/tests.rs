@@ -4,6 +4,7 @@ use super::*;
 
 mod branch;
 mod queue;
+mod rewind;
 
 type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 
@@ -12,6 +13,8 @@ type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 struct Memory {
     chats: Mutex<BTreeMap<ChatId, Chat>>,
     items: Mutex<Kept>,
+    /// 戻して取っておいたもの（まとまりの番号）
+    aside: Mutex<BTreeMap<(ChatId, u32), u32>>,
     full: Mutex<bool>,
 }
 
@@ -48,8 +51,9 @@ impl ChatRepository for Memory {
         Ok(())
     }
     fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let all = lock(&self.items);
-        let own = all.iter().filter(|((of, number), _)| *of == chat && *number < before);
+        let (all, aside) = (lock(&self.items), lock(&self.aside));
+        let own =
+            all.iter().filter(|(key @ (of, number), _)| *of == chat && *number < before && !aside.contains_key(key));
         let mut last: Vec<_> = own.rev().take(count as usize).collect();
         last.reverse();
         Ok(last.into_iter().map(|((_, number), (item, _))| Numbered { number: *number, item: item.clone() }).collect())
@@ -69,6 +73,14 @@ impl ChatRepository for Memory {
         };
         lock(&self.items).extend(copied);
         Ok(id)
+    }
+    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
+        let mut aside = lock(&self.aside);
+        let leaving: Vec<_> = lock(&self.items).range((chat, from)..=(chat, u32::MAX)).map(|(key, _)| *key).collect();
+        leaving.into_iter().for_each(|key| drop(aside.entry(key).or_insert(group)));
+        aside.retain(|(of, _), own| *of != chat || Some(*own) != back);
+        lock(&self.chats).get_mut(&chat).unwrap().notes = notes.clone();
+        Ok(())
     }
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         lock(&self.chats).remove(&chat);
@@ -122,7 +134,7 @@ struct Table {
 impl Table {
     fn new() -> Self {
         let (memory, fakes) = (Arc::new(Memory::default()), Fakes::default());
-        let chats = Chats::new(memory.clone(), Box::new(fakes.clone()), "app", "1");
+        let chats = Chats::new(memory.clone(), Box::new(fakes.clone()), None, "app", "1");
         let chat = chats.add(TaskId(1), "x").unwrap();
         Self { chats, memory, fakes, chat }
     }
@@ -132,7 +144,7 @@ impl Table {
         let Self { memory, fakes, chat, chats } = self;
         chats.save().unwrap();
         drop(chats);
-        Self { chats: Chats::new(memory.clone(), Box::new(fakes.clone()), "app", "1"), memory, fakes, chat }
+        Self { chats: Chats::new(memory.clone(), Box::new(fakes.clone()), None, "app", "1"), memory, fakes, chat }
     }
 
     fn start(&self) {
@@ -202,7 +214,7 @@ fn message(text: &str) -> Value {
 }
 
 fn user(text: &str) -> Item {
-    Item::User { text: text.into(), spot: None, steered: false }
+    Item::User { text: text.into(), spot: None, steered: false, files: None }
 }
 
 fn agent(text: &str) -> Item {

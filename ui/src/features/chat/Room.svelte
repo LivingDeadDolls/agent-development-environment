@@ -1,16 +1,19 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChanges, getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
+  import type { Work } from '../../domain/chat.ts';
   import { targetOf } from '../../domain/links.ts';
+  import { message } from '../../domain/translate.ts';
   import Ask from './Ask.svelte';
   import Composer from './Composer.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Queue from './Queue.svelte';
+  import RewindDialog from './RewindDialog.svelte';
   import Timeline from './Timeline.svelte';
   import Welcome from './Welcome.svelte';
 
@@ -64,6 +67,17 @@
     if (focused && composer && document.activeElement === document.body) composer.focus();
   });
 
+  const changes = getChanges();
+  /** 1 往復で変わったものを、差分のタブで見せる */
+  const showWork = ({ from, to }: Work) => void changes.of(task).show({ kind: 'trees', from, to: to.tree }, null);
+  /** 戻してよいか確かめている所。undefined なら、出していない */
+  let rewinding = $state<number | null>();
+  /** 戻した指示は、直して送れるように、入力欄に戻す */
+  function moved(text: string, left: string[]) {
+    if (text) composer?.fill(text);
+    if (left.length) chat.error = message('chat-rewind-left', { files: left.join(', ') });
+  }
+
   /** 空の入力欄で ⌥↑ を押すと、最後に待たせた指示を直す */
   function onkeydown(event: KeyboardEvent) {
     if (!queue || !event.altKey || event.key !== 'ArrowUp' || !(event.target instanceof HTMLTextAreaElement) || event.target.value) return;
@@ -88,7 +102,7 @@
     {#if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
-      <Timeline bind:this={timeline} {chat} {openLink} />
+      <Timeline bind:this={timeline} {chat} {openLink} onWork={showWork} onRewind={(number) => (rewinding = number)} />
     {/if}
     <div class="dock">
       <Now {chat} {view} />
@@ -107,6 +121,7 @@
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>
   {/if}
 </div>
+{#if rewinding !== undefined}<RewindDialog {chat} number={rewinding} onMoved={moved} onClose={() => (rewinding = undefined)} />{/if}
 
 <style>
   .room {

@@ -19,6 +19,17 @@ pub struct Written<'a> {
     pub detail: Option<&'a Detail>,
 }
 
+/// やり取りの入れ替え。戻した分を取っておき、元に戻すときに、また見えるようにする。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Swap {
+    /// この番号からの、見えているものを取っておく
+    pub from: u32,
+    /// 取っておくまとまりの番号
+    pub group: u32,
+    /// また見えるようにするまとまり
+    pub back: Option<u32>,
+}
+
 /// 会話の保存先。
 pub trait ChatRepository: Send + Sync {
     /// 全部の会話。やり取りは含まない。
@@ -26,11 +37,13 @@ pub trait ChatRepository: Send + Sync {
     fn add(&self, task: TaskId, agent: &str) -> Result<ChatId, StoreError>;
     /// 会話と、変わったやり取りだけを書く。もう無い会話なら、何もしない。
     fn save(&self, chat: ChatId, notes: &Notes, items: &[Written]) -> Result<(), StoreError>;
-    /// `before` より前の、最後の `count` 個。番号の順。
+    /// 見えているもののうち、`before` より前の、最後の `count` 個。番号の順。間の番号が抜けていることがある。
     fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError>;
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError>;
     /// `last` 番までのやり取りを写した、新しい会話を足す。タスクと相手は、同じもの。
     fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError>;
+    /// やり取りを入れ替え、`notes` も一緒に書く。取っておいたものは、`items` には出ない。
+    fn swap(&self, chat: ChatId, notes: &Notes, swap: Swap) -> Result<(), StoreError>;
     fn remove(&self, chat: ChatId) -> Result<(), StoreError>;
 }
 

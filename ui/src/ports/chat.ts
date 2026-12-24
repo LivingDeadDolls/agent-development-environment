@@ -1,4 +1,4 @@
-import type { Change, Detail, Listed, Numbered } from '../domain/chat.ts';
+import type { Change, Detail, Listed, Numbered, Plan } from '../domain/chat.ts';
 
 /** エージェントとの会話。失敗したら Message で reject する。 */
 export interface ChatPort {
@@ -28,6 +28,10 @@ export interface ChatPort {
   resume(chat: number): Promise<void>;
   /** やり取りの number 番が入っている往復までを写した、新しい会話を作って、その番号を返す */
   fork(chat: number, number: number): Promise<number>;
+  /** 会話を戻すと変わるファイル。記録が無ければ null。number は、どの指示の前まで戻すか。null なら、前に戻したのを、元に戻す */
+  plan(chat: number, number: number | null): Promise<Plan | null>;
+  /** 会話を戻す。files は、一緒に戻すファイル、seen は、それを決めたときの様子。返すのは、戻した指示の文と、戻せなかったファイル */
+  move(chat: number, number: number | null, files: string[], seen: string): Promise<{ text: string; left: string[] }>;
   /** 会話を前に出す。閉じてあれば、タブで開く */
   show(chat: number): Promise<void>;
   /** 会話を要約させて、短くする */

@@ -88,6 +88,8 @@ pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
         ChatError::NotWaiting => phrases::error_chat_not_waiting(),
         ChatError::Busy => phrases::error_chat_busy(),
         ChatError::Unable => phrases::error_chat_unable(),
+        ChatError::Unrecorded => phrases::error_chat_unrecorded(),
+        ChatError::Stale => phrases::error_chat_stale(),
         ChatError::Store(e) => store_error(e),
     }
 }

@@ -160,7 +160,7 @@ impl Session {
                 let Waiting { text, .. } = self.chat.notes.queue.remove(at);
                 // この往復の初めの指示の、位置を待っているかは変わらない
                 let quiet = self.quiet;
-                self.push(Item::User { text, spot: None, steered: true }, None);
+                self.push(Item::User { text, spot: None, steered: true, files: None }, None);
                 self.quiet = quiet;
                 self.chat.notes.updated = now();
             }
@@ -190,14 +190,15 @@ impl Session {
             self.chat.notes.title = super::brief(&acp::plain(&waiting.text));
         }
         let spot = self.chat.notes.end.take();
-        let number = self.push(Item::User { text: waiting.text.clone(), spot, steered: false }, None);
+        let item = Item::User { text: waiting.text.clone(), spot, steered: false, files: None };
+        let number = self.push(item, None);
         self.quiet = Some(number);
         (self.chat.notes.turn, self.chat.notes.updated) = (Some(now()), now());
         self.phase = Phase::Working;
         self.changes += 1;
         self.plan = None;
         let params = json!({ "sessionId": self.chat.notes.session, "prompt": prompt(&waiting) });
-        self.ask(Asked::Prompt, "session/prompt", params);
+        self.prepare(number, params);
     }
 }
 

@@ -2,6 +2,7 @@
 
 mod act;
 mod branches;
+mod checkpoints;
 mod diff;
 mod discard;
 mod flow;
@@ -10,6 +11,7 @@ mod remote;
 mod status;
 
 pub use act::{Hand, init};
+pub use checkpoints::GitCheckpoints;
 pub use git_command::Stop;
 
 use std::{

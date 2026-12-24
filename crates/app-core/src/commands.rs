@@ -3,6 +3,7 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod chat_moves;
 mod chat_ops;
 mod chats;
 mod config;
@@ -81,6 +82,9 @@ pub const COMMANDS: &[Command] = &[
     act("chat.unqueue", &["chat", "waiting"]),
     act("chat.continue", &["chat"]),
     Command { id: "chat.turns", words: &["chat"], columns: &["number", "result", "text"] },
+    Command { id: "chat.changes", words: &["chat", "number"], columns: &["how", "path"] },
+    act("chat.rewind", &["chat", "number"]),
+    act("chat.undo", &["chat"]),
     act("chat.fork", &["chat"]),
     act("chat.compact", &["chat"]),
     act("chat.clear", &["chat"]),

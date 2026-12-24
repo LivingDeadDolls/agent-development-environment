@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Core, LoadedConfig, Opened, Running, Shortcut};
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
-use chat::{Change, ChatId, Detail, Numbered};
+use chat::{Change, ChatId, Detail, Moved, Numbered, Plan};
 use config::{Config, Theme};
 use files::{Listing, Mark};
 use kernel::{Message, TaskId};
@@ -625,6 +625,25 @@ pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Optio
 #[command(async)]
 pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
     core.wake_chat(chat)
+}
+
+/// 会話を戻すと変わるファイル。作業フォルダの記録が無ければ None。`number` は、どの指示の前まで戻すか。None なら、前に戻したのを、元に戻す。
+#[command]
+pub async fn plan_chat(handle: AppHandle, chat: ChatId, number: Option<u32>) -> Result<Option<Plan>, Message> {
+    spawn_blocking(move || handle.state::<Core>().plan_chat(chat, number)).await.expect("plan_chat panicked")
+}
+
+/// 会話を戻す。`files` は、一緒に戻すファイル、`seen` は、それを決めたときの様子（`Plan::seen`）。
+#[command]
+pub async fn move_chat(
+    handle: AppHandle,
+    chat: ChatId,
+    number: Option<u32>,
+    files: Vec<String>,
+    seen: String,
+) -> Result<Moved, Message> {
+    let go = move || handle.state::<Core>().move_chat(chat, number, &files, &seen);
+    spawn_blocking(go).await.expect("move_chat panicked")
 }
 
 /// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。

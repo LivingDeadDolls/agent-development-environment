@@ -2,29 +2,35 @@
 //! 画面が付いていなくても進む。どのエージェントかは知らない。
 
 mod acp;
+mod checkpoint;
 mod model;
 mod ports;
 mod session;
 
+pub use checkpoint::{Changed, Checkpoints, How, Plan, Planned, Snapshot, Span, Work};
 pub use model::{
-    Allow, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Item, Note, Notes,
-    Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Tool, View, Waiting,
+    Allow, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held, Item, Note,
+    Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Tool, Undo,
+    View, Waiting,
 };
-pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Written};
-pub use session::{Change, Listener, ListenerId};
+pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Swap, Written};
+pub use session::{Aim, Change, Listener, ListenerId};
 
 use std::{
     collections::BTreeMap,
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
+        mpsc::{Sender, channel},
     },
+    thread,
     time::{Duration, Instant},
 };
 
 use kernel::{StoreError, TaskId};
+use serde::Serialize;
 use serde_json::{Value, json};
-use session::Session;
+use session::{Job, Recorded, Session};
 
 /// できなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +50,10 @@ pub enum ChatError {
     Busy,
     /// 相手のエージェントには、できない
     Unable,
+    /// 作業フォルダの記録が無いか、読めない
+    Unrecorded,
+    /// 見せた後に、作業フォルダが変わった
+    Stale,
     Store(StoreError),
 }
 
@@ -95,6 +105,42 @@ impl Live {
         self.moved.notify_all();
         done
     }
+
+    /// 頼んである記録を、残し終えるまで待つ。
+    fn when_recorded(&self) {
+        let session = self.lock();
+        let waiting = |session: &mut Session| session.recording > 0;
+        drop(self.moved.wait_timeout_while(session, RECORDING, waiting));
+    }
+}
+
+/// 頼んである記録を、残し終えるのを待つ時間。
+const RECORDING: Duration = Duration::from_secs(15);
+
+/// 作業フォルダの様子を、頼まれた順に残すスレッドを動かす。口を手放すと終わる。
+fn recorder(live: &Arc<Live>, chat: ChatId, checkpoints: Arc<dyn Checkpoints>) -> Sender<Job> {
+    let (ask, jobs) = channel::<Job>();
+    let live = Arc::downgrade(live);
+    thread::spawn(move || {
+        for job in jobs {
+            let done = match &job {
+                Job::Before { folder, .. } => checkpoints.take(folder, chat).map(Recorded::Before),
+                Job::After { folder, before, .. } => checkpoints.finish(folder, chat, before).map(Recorded::After),
+            };
+            let Some(live) = live.upgrade() else { break };
+            live.with(|session| session.recorded(&job, done));
+        }
+    });
+    ask
+}
+
+/// 会話を戻した結果。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Moved {
+    /// 戻した指示の文。元に戻したときは空
+    pub text: String,
+    /// 戻せなかったファイル
+    pub left: Vec<String>,
 }
 
 type All = BTreeMap<ChatId, Arc<Live>>;
@@ -103,6 +149,8 @@ type All = BTreeMap<ChatId, Arc<Live>>;
 pub struct Chats {
     repository: Arc<dyn ChatRepository>,
     agents: Box<dyn Agents>,
+    /// 無ければ、作業フォルダの様子は残さない
+    checkpoints: Option<Arc<dyn Checkpoints>>,
     client: Arc<Value>,
     /// 初めて使うときに読む
     all: Mutex<Option<All>>,
@@ -111,9 +159,15 @@ pub struct Chats {
 
 impl Chats {
     /// `name` と `version` は、エージェントに名乗る、アプリの名前と版。
-    pub fn new(repository: Arc<dyn ChatRepository>, agents: Box<dyn Agents>, name: &str, version: &str) -> Self {
+    pub fn new(
+        repository: Arc<dyn ChatRepository>,
+        agents: Box<dyn Agents>,
+        checkpoints: Option<Arc<dyn Checkpoints>>,
+        name: &str,
+        version: &str,
+    ) -> Self {
         let client = Arc::new(json!({ "name": name, "title": name, "version": version }));
-        Self { repository, agents, client, all: Mutex::default(), last_listener: AtomicU64::default() }
+        Self { repository, agents, checkpoints, client, all: Mutex::default(), last_listener: AtomicU64::default() }
     }
 
     fn with_all<T>(&self, act: impl FnOnce(&mut All) -> T) -> Result<T, StoreError> {
@@ -183,8 +237,12 @@ impl Chats {
     pub fn start(&self, chat: ChatId, start: Start) -> Result<(), ChatError> {
         let live = self.get(chat)?;
         live.with(|session| {
-            if session.running() {
+            // 戻している途中なら、済んでから動かす
+            if session.running() || session.moving {
                 return;
+            }
+            if session.recorder.is_none() {
+                session.recorder = self.checkpoints.clone().map(|checkpoints| recorder(&live, chat, checkpoints));
             }
             let run = session.run;
             // 弱い参照で持つ。強いと、エージェントと会話が互いを持ち合い、会話を手放してもエージェントが残る
@@ -334,6 +392,86 @@ impl Chats {
         })?
     }
 
+    /// `aim` に戻すと変わるファイル。作業フォルダの記録が無ければ None。`folder` は、作業フォルダ。
+    pub fn plan(&self, chat: ChatId, folder: &str, aim: Aim) -> Result<Option<Plan>, ChatError> {
+        let live = self.get(chat)?;
+        live.when_recorded();
+        let course = live.with(|session| session.course(aim))?;
+        let (Some(target), Some(checkpoints)) = (course.target, &self.checkpoints) else { return Ok(None) };
+        let Some(now) = checkpoints.take(folder, chat).map_err(unrecorded)? else { return Ok(None) };
+        let compare = |from: &str, to: &str| checkpoints.compare(folder, from, to);
+        let files = checkpoint::plan(compare, &target.tree, &course.spans, &now).map_err(unrecorded)?;
+        Ok(Some(Plan { files, seen: now.tree, committed: target.head != now.head }))
+    }
+
+    /// 会話を `aim` に戻す。エージェントは止まり、次に動かすと、そこから始まる。
+    /// `files` は、一緒に戻すファイルと、それを決めたときの様子（`Plan::seen`）。その後に変わっていたら、何もせずに断る。
+    pub fn move_to(
+        &self,
+        chat: ChatId,
+        folder: &str,
+        aim: Aim,
+        files: Option<(&[String], &str)>,
+    ) -> Result<Moved, ChatError> {
+        let live = self.get(chat)?;
+        live.when_recorded();
+        let course = live.with(|session| {
+            let course = session.course(aim)?;
+            session.moving = true;
+            Ok::<_, ChatError>(course)
+        })?;
+        let done = self.moving(&live, folder, aim, course.target, files.filter(|(files, _)| !files.is_empty()));
+        live.with(|session| session.moving = false);
+        done
+    }
+
+    fn moving(
+        &self,
+        live: &Live,
+        folder: &str,
+        aim: Aim,
+        target: Option<Snapshot>,
+        files: Option<(&[String], &str)>,
+    ) -> Result<Moved, ChatError> {
+        let Some((files, seen)) = files else {
+            let text = live.with(|session| session.move_to(aim, None))?;
+            return Ok(Moved { text, left: vec![] });
+        };
+        let (target, checkpoints) = target.zip(self.checkpoints.as_ref()).ok_or(ChatError::Unrecorded)?;
+        let chat = live.lock().chat.id;
+        let now = checkpoints.take(folder, chat).map_err(unrecorded)?.ok_or(ChatError::Unrecorded)?;
+        if now.tree != seen {
+            return Err(ChatError::Stale);
+        }
+        // 元に戻すのに要るものを書き留めてから、ファイルに触る。途中で落ちても、戻す前の様子が分かる
+        let text = live.with(|session| session.move_to(aim, Some(now.clone())))?;
+        let left = checkpoints.restore(folder, &now.tree, &target.tree, files);
+        let left = left.unwrap_or_else(|e| {
+            log::error!("could not restore files: {e}");
+            files.to_vec()
+        });
+        if let Ok(Some(after)) = checkpoints.take(folder, chat) {
+            live.with(|session| session.moved_files(after));
+        }
+        Ok(Moved { text, left })
+    }
+
+    /// `number` 番のやり取りが入っている往復で、エージェントが変えたファイル。
+    pub fn changed(&self, chat: ChatId, folder: &str, number: u32) -> Result<Vec<Changed>, ChatError> {
+        let live = self.get(chat)?;
+        live.when_recorded();
+        let work = live.with(|session| session.work_of(number))?.ok_or(ChatError::Unrecorded)?;
+        let checkpoints = self.checkpoints.as_ref().ok_or(ChatError::Unrecorded)?;
+        checkpoints.compare(folder, &work.from, &work.to.tree).map_err(unrecorded)
+    }
+
+    /// 会話の、作業フォルダの記録を片付ける。会話を消すときに呼ぶ。`folder` は、同じリポジトリの中なら、どこでもよい。
+    pub fn forget_records(&self, chat: ChatId, folder: &str) {
+        if let Some(checkpoints) = &self.checkpoints {
+            checkpoints.forget(folder, chat);
+        }
+    }
+
     /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&self, chat: ChatId) -> Result<Vec<String>, ChatError> {
         Ok(self.get(chat)?.with(Session::stop))
@@ -371,12 +509,21 @@ impl Chats {
         all.into_iter().flatten().for_each(|live| live.lock().quit());
     }
 
-    /// 1 秒ごとに呼ぶ。届いたものを保存する。
+    /// 1 秒ごとに呼ぶ。届いたものを保存する。記録を待ちすぎている指示は、待たずに渡す。
     pub fn save(&self) -> Result<(), StoreError> {
         let all: Vec<_> = self.with_all(|all| all.values().cloned().collect())?;
         // 1 つ保存できなくても、ほかのものは試す
-        all.iter().map(|live| live.lock().save()).fold(Ok(()), Result::and)
+        let save = |session: &mut Session| {
+            session.tick();
+            session.save()
+        };
+        all.iter().map(|live| save(&mut live.lock())).fold(Ok(()), Result::and)
     }
+}
+
+fn unrecorded(e: String) -> ChatError {
+    log::warn!("a checkpoint could not be used: {e}");
+    ChatError::Unrecorded
 }
 
 fn seat(session: Session) -> Arc<Live> {

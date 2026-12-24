@@ -48,6 +48,7 @@ name = "adapter-git"
 version = "0.0.0"
 dependencies = [
  "changes",
+ "chat",
  "git-command",
  "log",
  "serde",

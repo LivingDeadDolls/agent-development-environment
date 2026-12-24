@@ -83,6 +83,9 @@ export const SHAPES = [
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'foreground', 'changes', 'result'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
+  ['crates/chat/src/checkpoint.rs', 'Plan', 'ui/src/domain/chat.ts', 'Plan'],
+  ['crates/chat/src/checkpoint.rs', 'Planned', 'ui/src/domain/chat.ts', 'Planned'],
+  ['crates/chat/src/checkpoint.rs', 'Work', 'ui/src/domain/chat.ts', 'Work'],
   ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
   ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Can', 'Compaction', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
 ];

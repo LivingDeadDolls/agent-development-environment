@@ -17,6 +17,35 @@ export interface View {
   can: Can;
   /** 分岐する前の会話 */
   origin: number | null;
+  /** 最後に戻したのを、元に戻せる */
+  undo: boolean;
+}
+
+/** 1 往復で、エージェントが変えたもの。from と to.tree は、作業フォルダの様子の記録（差分で比べる両側） */
+export interface Work {
+  from: string;
+  to: { tree: string };
+  /** 変わったファイルと、足した行・消した行の数 */
+  files: number;
+  added: number;
+  deleted: number;
+}
+
+/** 会話を戻すと変わるもの */
+export interface Plan {
+  files: Planned[];
+  /** この様子を見て決めた、という印。戻すときに渡す */
+  seen: string;
+  /** 戻す範囲で、コミットかブランチが動いた。それは戻さない */
+  committed: boolean;
+}
+
+export interface Planned {
+  path: string;
+  /** 戻す前と比べて、今どうなっているか（added なら、戻すと消える）。unsaved は、中身を残していない */
+  how: 'added' | 'changed' | 'deleted' | 'unsaved';
+  /** 会話の外でも変わったか、エージェントが変えたのではないもの */
+  outside: boolean;
 }
 
 /** エージェントにできること */
@@ -62,8 +91,8 @@ export interface Problem {
 
 /** やり取りに並ぶもの */
 export type Item =
-  /** steered は、作業の途中で渡したもの */
-  | { type: 'user'; text: string; steered?: boolean }
+  /** steered は、作業の途中で渡したもの。spot があれば、この前まで戻れる */
+  | { type: 'user'; text: string; steered?: boolean; spot?: object }
   | { type: 'agent' | 'thought'; text: string }
   | ({ type: 'tool' } & Tool)
   | { type: 'plan'; steps: Step[] }
@@ -71,10 +100,12 @@ export type Item =
   | ({ type: 'question' } & Question)
   | { type: 'notice'; severity: string; title: string; detail: string }
   /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した */
-  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared'; name: string; value: string }
+  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared' | 'unrecorded'; name: string; value: string }
   | ({ type: 'compaction' } & Compaction)
+  /** 会話を戻した。turns は、戻した往復の数 */
+  | { type: 'rewound'; turns: number }
   /** spot があれば、ここまでを写して分岐できる */
-  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object };
+  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object; work?: Work };
 
 export interface Numbered {
   number: number;

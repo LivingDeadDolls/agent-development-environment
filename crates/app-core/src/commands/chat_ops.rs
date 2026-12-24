@@ -170,7 +170,7 @@ impl Core {
                 }
                 self.remove_chat(&chat).map(|()| Value::Null)
             }
-            _ => ask.unknown(),
+            _ => self.chat_move(action, ask),
         }
     }
 
@@ -183,6 +183,9 @@ impl Core {
             // 何も話していないものは、タブと一緒に消えている
             Ok(()) | Err(chat::ChatError::Unknown) => {}
             Err(e) => return Err(chat_error(e, chat.id)),
+        }
+        if let Ok(folder) = self.work_folder(chat.task) {
+            self.forget_chat_records(&[chat.id], &folder.display().to_string());
         }
         self.tell(Change::Layout { task: chat.task });
         Ok(())

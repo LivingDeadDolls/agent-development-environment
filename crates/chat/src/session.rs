@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
     mem,
-    sync::Arc,
+    sync::{Arc, mpsc::Sender},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::{
     ChatError, acp,
+    checkpoint::Snapshot,
     model::{
         Can, Chat, Choice, Compaction, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
         Progress, Question, Status, Tool, View,
@@ -22,6 +23,11 @@ use crate::{
 
 mod branch;
 mod queue;
+mod record;
+mod rewind;
+
+pub(crate) use record::{Job, Recorded};
+pub use rewind::Aim;
 
 /// 足りないものがあって始められないときの、スクリプトの終了コード（plugins/README.md）。
 const SETUP: i32 = 3;
@@ -150,6 +156,17 @@ pub(crate) struct Session {
     /// 会話の長さ（トークン）
     used: Option<u64>,
     compacting: Option<branch::Compacting>,
+    /// 作業フォルダの様子を残す口。無ければ、残さない
+    pub recorder: Option<Sender<Job>>,
+    /// 残し終えていない頼みの数
+    pub recording: u32,
+    /// 残すのに時間がかかりすぎた
+    slow: bool,
+    preparing: Option<record::Preparing>,
+    /// 今の往復の前の、作業フォルダの様子
+    before: Option<Snapshot>,
+    /// 会話とファイルを戻している途中
+    pub moving: bool,
 }
 
 pub(crate) fn now() -> i64 {
@@ -205,6 +222,12 @@ impl Session {
             quiet: None,
             used: None,
             compacting: None,
+            recorder: None,
+            recording: 0,
+            slow: false,
+            preparing: None,
+            before: None,
+            moving: false,
         }
     }
 
@@ -222,7 +245,17 @@ impl Session {
             problem: self.problem.clone(),
             can: self.chat.notes.can,
             origin: self.chat.notes.origin,
+            undo: self.chat.notes.undo.is_some(),
         }
+    }
+
+    /// 付いている画面に、初めから伝え直す（やり取りを入れ替えた後）。
+    fn retell(&mut self) -> Result<(), StoreError> {
+        if !self.listeners.is_empty() {
+            let items = self.items(u32::MAX, PAGE)?;
+            self.tell(&Change::Start { view: self.view(), items });
+        }
+        Ok(())
     }
 
     pub fn listen(&mut self, id: ListenerId, listener: Listener) -> Result<(), StoreError> {
@@ -310,11 +343,12 @@ impl Session {
 
     /// 指示を受けて、作業しているか。答えを待っている間も含む。
     pub fn busy(&self) -> bool {
-        match self.phase {
-            Phase::Working | Phase::Stopping => true,
-            Phase::Starting => !self.chat.notes.queue.is_empty(),
-            Phase::Idle | Phase::Ready => false,
-        }
+        self.moving
+            || match self.phase {
+                Phase::Working | Phase::Stopping => true,
+                Phase::Starting => !self.chat.notes.queue.is_empty(),
+                Phase::Idle | Phase::Ready => false,
+            }
     }
 
     /// 待つのをやめてよければ、今の状態。何もしていなければ None。
@@ -407,7 +441,11 @@ impl Session {
     /// 手元に無ければ、保存先から読む。
     fn keep(&mut self, number: u32) -> Option<&mut Kept> {
         if !self.kept.contains_key(&number) {
+            // 戻して見えなくなったものは、無いものとして扱う
             let found = self.repository.items(self.chat.id, number + 1, 1).ok()?.pop()?;
+            if found.number != number {
+                return None;
+            }
             let detail = self.repository.detail(self.chat.id, number).ok()?;
             let kept = Kept { item: found.item, detail, unsaved: false };
             self.kept.insert(number, kept);
@@ -569,6 +607,7 @@ impl Session {
         self.agent = None;
         self.run += 1;
         self.phase = Phase::Idle;
+        self.preparing = None;
         self.asks.clear();
         self.asked.clear();
         // 渡している途中のものは、返事が来ないので、順番に戻す
@@ -868,7 +907,8 @@ impl Session {
         // 開き直したときに終わったことにしたものは、いつ終わったか分からない
         let seconds = if result == End::Closed { 0 } else { now() - start };
         let spot = self.chat.notes.end.clone();
-        self.push(Item::End { result, seconds, detail, spot }, None);
+        let number = self.push(Item::End { result, seconds, detail, spot, work: None }, None);
+        self.record_end(number);
         let notes = &mut self.chat.notes;
         (notes.ended, notes.seen, notes.updated) = (Some(result), false, now());
         self.changes += 1;
@@ -878,6 +918,9 @@ impl Session {
     /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
+        if self.drop_prepared() {
+            self.finish(End::Stopped, String::new());
+        }
         match self.phase {
             // 往復が終わった後に、エージェントが自分で続けている作業も止まる
             Phase::Working | Phase::Ready => {

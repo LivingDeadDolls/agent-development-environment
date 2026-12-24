@@ -194,10 +194,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     { type: 'plan', steps: [{ text: '1', progress: 'completed' }] },
     { type: 'agent', text: '```\n1\n```' },
     { type: 'note', note: 'unset', name: '1', value: '1' },
-    { type: 'end', result: 'failed', seconds: 1, detail: '1', spot: {} },
+    { type: 'end', result: 'failed', seconds: 1, detail: '1', spot: {}, work: { from: '1', to: { tree: '2' }, files: 1, added: 2, deleted: 3 } },
     { type: 'thought', text: '' },
   ];
-  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], asks: [3, 4], problem: null, can: { steer: true, fork: true, compact: true }, origin: null };
+  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], asks: [3, 4], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, undo: true };
   const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1] };
   await draws('Chat', { data: null }, 'chat-missing');
   await draws('Timeline', { chat }, 'chat-timeline', 'chat-work', 'chat-work-execute', 'chat-copy', 'chat-note-unset', 'chat-end-failed', 'chat-thought');
@@ -217,7 +217,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('QueueRow', { text: '1', editing: true, now: true }, 'chat-queue-text', 'chat-queue-cancel', 'chat-queue-save');
   await draws('OriginBar', { chat, origin: 1 }, 'chat-origin', 'chat-origin-open');
   const ended = { ...chat, view: { ...talk, phase: 'ready' } };
-  await draws('End', { chat: ended, number: 8, item: items[7], last: true }, 'chat-end-failed', 'chat-continue', 'chat-fork');
+  await draws('End', { chat: ended, number: 8, item: items[7], last: true }, 'chat-end-failed', 'chat-changed', 'chat-continue', 'chat-fork');
+  await draws('UserRow', { text: '1', onRewind: () => {} }, 'chat-rewind');
+  await draws('Rewound', { turns: 2, onUndo: () => {} }, 'chat-rewound', 'chat-undo');
+  await draws('RewindDialog', { chat, number: 1 }, 'chat-rewind-title', 'chat-rewind-detail', 'dialog-cancel', 'chat-rewind-submit');
+  await draws('RewindDialog', { chat, number: null }, 'chat-undo-title', 'chat-undo');
+  await draws('Notice', { item: { type: 'note', note: 'unrecorded', name: '', value: '' } }, 'chat-note-unrecorded');
   const compaction = { progress: 'completed', summary: '1', error: '', before: 120_000, after: 20_000 };
   await draws('CompactionRow', { compaction }, 'chat-compacted-size');
   for (const [progress, key] of [['in_progress', 'chat-compacting'], ['failed', 'chat-compact-failed'], ['cancelled', 'chat-compact-cancelled'], ['completed', 'chat-compacted']]) await draws('CompactionRow', { compaction: { ...compaction, progress, before: null } }, key!);

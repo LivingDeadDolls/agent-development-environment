@@ -4,6 +4,8 @@ use kernel::TaskId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::checkpoint::{Snapshot, Work};
+
 /// 会話の番号。消しても、ほかの会話に使い回さない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -48,6 +50,35 @@ pub struct Notes {
     pub from: Option<Spot>,
     /// 分岐する前の会話
     pub origin: Option<ChatId>,
+    /// 最後に戻したときの、元に戻すのに要るもの
+    pub undo: Option<Undo>,
+    /// 戻して取っておいた、やり取りのまとまりの数
+    pub groups: u32,
+}
+
+/// 会話を戻したときに、取っておいたもの。元に戻すときは、今のものと入れ替える。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undo {
+    /// 取っておいたやり取りの、まとまりの番号
+    pub group: u32,
+    /// 戻したときの、最後の番号。これより後のものは、戻した後に足したもの
+    pub last: u32,
+    /// 戻した往復の数
+    pub turns: u32,
+    /// エージェントの側での会話と、その位置
+    pub session: Option<String>,
+    pub from: Option<Spot>,
+    pub end: Option<Spot>,
+    pub title: String,
+    /// ファイルも戻したなら、その前と後の様子
+    pub files: Option<Held>,
+}
+
+/// ファイルを戻す前と後の、作業フォルダの様子。after が None なら、戻している途中で終わった
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub before: Snapshot,
+    pub after: Option<Snapshot>,
 }
 
 /// エージェントにできること（ACP で名乗ったもの）。
@@ -117,13 +148,16 @@ pub struct Pick {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Item {
-    /// 利用者の指示。spot は、エージェントの側での、この指示のすぐ前。steered は、作業の途中で渡したもの
+    /// 利用者の指示。spot は、エージェントの側での、この指示のすぐ前。steered は、作業の途中で渡したもの。
+    /// files は、渡す前の作業フォルダの様子
     User {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spot: Option<Spot>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         steered: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        files: Option<Snapshot>,
     },
     /// エージェントの返事（Markdown）
     Agent {
@@ -154,13 +188,20 @@ pub enum Item {
     },
     /// 会話を要約して、短くした
     Compaction(Compaction),
-    /// 往復の終わり。detail は、エージェントが返した失敗の説明。spot は、エージェントの側での、この往復のすぐ後
+    /// 会話を戻した。turns は、戻した往復の数
+    Rewound {
+        turns: u32,
+    },
+    /// 往復の終わり。detail は、エージェントが返した失敗の説明。spot は、エージェントの側での、この往復のすぐ後。
+    /// work は、この往復で変わったファイル
     End {
         result: End,
         seconds: i64,
         detail: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spot: Option<Spot>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        work: Option<Work>,
     },
 }
 
@@ -173,6 +214,8 @@ pub enum Note {
     Unset,
     /// 利用者が、エージェントの側を新しい会話にした
     Cleared,
+    /// 時間がかかりすぎるので、作業フォルダの様子を残すのをやめた
+    Unrecorded,
 }
 
 /// 往復の終わり方。
@@ -363,6 +406,8 @@ pub struct View {
     pub can: Can,
     /// 分岐する前の会話
     pub origin: Option<ChatId>,
+    /// 最後に戻したのを、元に戻せる
+    pub undo: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

@@ -1,6 +1,6 @@
 //! 会話と、そのやり取り。やり取りは 1 つずつ別の行に持つ（長い会話で、最後のほうだけを読み、変わったものだけを書くため）。
 
-use chat::{Chat, ChatId, ChatRepository, Detail, Item, Notes, Numbered, Written};
+use chat::{Chat, ChatId, ChatRepository, Detail, Item, Notes, Numbered, Swap, Written};
 use kernel::{StoreError, TaskId};
 use rusqlite::OptionalExtension;
 
@@ -51,7 +51,8 @@ impl ChatRepository for Database {
     }
 
     fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let last = "SELECT number, item FROM chat_items WHERE chat = ?1 AND number < ?2 ORDER BY number DESC LIMIT ?3";
+        let last = "SELECT number, item FROM chat_items WHERE chat = ?1 AND number < ?2 AND aside IS NULL
+            ORDER BY number DESC LIMIT ?3";
         let rows: Vec<(u32, String)> = self.run(|tx| {
             tx.prepare(last)?.query_map((chat.0, before, count), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
         })?;
@@ -75,9 +76,19 @@ impl ChatRepository for Database {
             tx.execute(own, (chat.0, notes))?;
             let id = tx.last_insert_rowid();
             let items = "INSERT INTO chat_items (chat, number, item, detail)
-                SELECT ?2, number, item, detail FROM chat_items WHERE chat = ?1 AND number <= ?3";
+                SELECT ?2, number, item, detail FROM chat_items WHERE chat = ?1 AND number <= ?3 AND aside IS NULL";
             tx.execute(items, (chat.0, id, last))?;
             Ok(ChatId(id))
+        })
+    }
+
+    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
+        let notes = serde_json::to_string(notes).map_err(failed)?;
+        self.run(|tx| {
+            let aside = "UPDATE chat_items SET aside = ?3 WHERE chat = ?1 AND number >= ?2 AND aside IS NULL";
+            tx.execute(aside, (chat.0, from, group))?;
+            tx.execute("UPDATE chat_items SET aside = NULL WHERE chat = ?1 AND aside = ?2", (chat.0, back))?;
+            tx.execute("UPDATE chats SET notes = ?2 WHERE id = ?1", (chat.0, notes)).map(drop)
         })
     }
 

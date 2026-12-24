@@ -1417,6 +1417,86 @@ pub fn settings_chat_follow_up_steer() -> Message {
     Message { key: "settings-chat-follow-up-steer".into(), args: [].into() }
 }
 
+pub fn chat_note_unrecorded() -> Message {
+    Message { key: "chat-note-unrecorded".into(), args: [].into() }
+}
+
+pub fn chat_changed(arg_added: Arg, arg_count: Arg, arg_deleted: Arg) -> Message {
+    Message { key: "chat-changed".into(), args: [("added".into(), arg_added), ("count".into(), arg_count), ("deleted".into(), arg_deleted)].into() }
+}
+
+pub fn chat_rewind() -> Message {
+    Message { key: "chat-rewind".into(), args: [].into() }
+}
+
+pub fn chat_rewound(arg_count: Arg) -> Message {
+    Message { key: "chat-rewound".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn chat_undo() -> Message {
+    Message { key: "chat-undo".into(), args: [].into() }
+}
+
+pub fn chat_rewind_title() -> Message {
+    Message { key: "chat-rewind-title".into(), args: [].into() }
+}
+
+pub fn chat_undo_title() -> Message {
+    Message { key: "chat-undo-title".into(), args: [].into() }
+}
+
+pub fn chat_rewind_detail() -> Message {
+    Message { key: "chat-rewind-detail".into(), args: [].into() }
+}
+
+pub fn chat_rewind_submit() -> Message {
+    Message { key: "chat-rewind-submit".into(), args: [].into() }
+}
+
+pub fn chat_rewind_files() -> Message {
+    Message { key: "chat-rewind-files".into(), args: [].into() }
+}
+
+pub fn chat_rewind_none() -> Message {
+    Message { key: "chat-rewind-none".into(), args: [].into() }
+}
+
+pub fn chat_rewind_unrecorded() -> Message {
+    Message { key: "chat-rewind-unrecorded".into(), args: [].into() }
+}
+
+pub fn chat_rewind_committed() -> Message {
+    Message { key: "chat-rewind-committed".into(), args: [].into() }
+}
+
+pub fn chat_rewind_outside() -> Message {
+    Message { key: "chat-rewind-outside".into(), args: [].into() }
+}
+
+pub fn chat_rewind_left(arg_files: Arg) -> Message {
+    Message { key: "chat-rewind-left".into(), args: [("files".into(), arg_files)].into() }
+}
+
+pub fn chat_rewind_how_added() -> Message {
+    Message { key: "chat-rewind-how-added".into(), args: [].into() }
+}
+
+pub fn chat_rewind_how_changed() -> Message {
+    Message { key: "chat-rewind-how-changed".into(), args: [].into() }
+}
+
+pub fn chat_rewind_how_deleted() -> Message {
+    Message { key: "chat-rewind-how-deleted".into(), args: [].into() }
+}
+
+pub fn chat_rewind_unsaved(arg_files: Arg) -> Message {
+    Message { key: "chat-rewind-unsaved".into(), args: [("files".into(), arg_files)].into() }
+}
+
+pub fn diff_scope_trees() -> Message {
+    Message { key: "diff-scope-trees".into(), args: [].into() }
+}
+
 pub fn chat_note_cleared() -> Message {
     Message { key: "chat-note-cleared".into(), args: [].into() }
 }
@@ -2519,6 +2599,18 @@ pub fn error_chat_busy() -> Message {
 
 pub fn error_chat_unable() -> Message {
     Message { key: "error-chat-unable".into(), args: [].into() }
+}
+
+pub fn error_chat_unrecorded() -> Message {
+    Message { key: "error-chat-unrecorded".into(), args: [].into() }
+}
+
+pub fn error_chat_stale() -> Message {
+    Message { key: "error-chat-stale".into(), args: [].into() }
+}
+
+pub fn error_chat_folder_busy() -> Message {
+    Message { key: "error-chat-folder-busy".into(), args: [].into() }
 }
 
 pub fn error_busy() -> Message {

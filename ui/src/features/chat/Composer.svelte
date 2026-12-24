@@ -33,6 +33,8 @@
   carried = '';
   let area: TextArea;
   export const focus = () => area.focus();
+  /** 打ちかけの文の前に足す */
+  export const fill = (more: string) => keep([more, text].filter(Boolean).join('\n\n'));
 
   /** 往復が終わった後に、エージェントが自分で続けている作業。見るのは、最後のほうだけ */
   const going = $derived(view.phase === 'ready' && chat.entries.slice(-20).some(({ item }) => item.type === 'tool' && !isOver(item.progress)));

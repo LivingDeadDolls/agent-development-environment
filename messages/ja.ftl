@@ -371,6 +371,29 @@ settings-chat-follow-up = 作業中に送ったメッセージ
 settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
 settings-chat-follow-up-queue = 作業が終わってから渡す
 settings-chat-follow-up-steer = 作業中でもすぐに渡す
+chat-note-unrecorded = フォルダの確認に時間がかかるため、この会話ではファイルの変更を記録しません
+chat-changed = { $count } 個のファイルを変更（+{ $added } −{ $deleted }）
+chat-rewind = ここからやり直す
+chat-rewound = { $count ->
+        [0] ファイルを元に戻しました
+       *[other] { $count } 往復分を戻しました
+    }
+chat-undo = 元に戻す
+chat-rewind-title = この指示の前まで戻しますか？
+chat-undo-title = 戻す前の状態に戻しますか？
+chat-rewind-detail = 後のやり取りは見えなくなりますが、後で元に戻せます。
+chat-rewind-submit = 戻す
+chat-rewind-files = ファイルも戻す
+chat-rewind-none = 変わるファイルはありません
+chat-rewind-unrecorded = ファイルの記録がないため、会話だけを戻します
+chat-rewind-committed = コミットとブランチは戻りません
+chat-rewind-outside = 会話の外でも変わったファイル（選ばなければ、そのまま残ります）
+chat-rewind-left = 次のファイルは戻せませんでした: { $files }
+chat-rewind-how-added = 削除
+chat-rewind-how-changed = 変更前に戻す
+chat-rewind-how-deleted = 復元
+chat-rewind-unsaved = 中身を記録していないため、戻せないファイル: { $files }
+diff-scope-trees = 会話での変更
 chat-note-cleared = エージェントの記憶を消去しました。ここより前のことは覚えていません
 chat-starting = 起動中
 chat-stopping = 停止中
@@ -704,6 +727,10 @@ cli-usage =
     chat unqueue <会話> <番号>          送信待ちの指示を取り消す
     chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
     chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
+    chat changes <会話> <番号>          その指示でエージェントが変えたファイルの一覧（chat turns の番号）
+    chat rewind <会話> <番号> [--files] その指示の前まで会話を戻し、指示の文と、戻さずに残したファイルを出す。--files を付けると、
+                                        エージェントだけが変えたファイルも戻す（コミットとブランチは戻さない）
+    chat undo <会話> [--files]          最後に戻したのを、元に戻す
     chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
                                         引き継ぐか（chat turns の番号。省略すると、最後まで）
     chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
@@ -774,6 +801,9 @@ error-chat-value = 選べない値です
 error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
 error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
 error-chat-unable = このエージェントでは使えない操作です
+error-chat-unrecorded = ファイルの変更の記録が残っていません
+error-chat-stale = 確認している間に、ファイルが変わりました。もう一度確認してください
+error-chat-folder-busy = 同じフォルダで、ほかの会話が作業中です。終わってから、もう一度試してください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
