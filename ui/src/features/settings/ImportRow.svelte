@@ -3,6 +3,7 @@
   import { getAttempt, getSettings, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
+  import Swatches from '../../components/Swatches.svelte';
   import type { CustomTheme, Importable } from '../../domain/config.ts';
   import type { MessageCall } from '../../domain/messages.gen.ts';
   import { ITEMS } from './items.ts';
@@ -50,9 +51,7 @@
           {const theme = $derived(value as CustomTheme)}
           <dd>
             {theme.title}
-            <span class="colors" aria-hidden="true">
-              {#each swatches(theme) as color, i (i)}<i style:background={color}></i>{/each}
-            </span>
+            <Swatches colors={swatches(theme)} />
           </dd>
         {:else}
           <dd>{shown(value)}</dd>
@@ -84,19 +83,12 @@
   }
 
   dd {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
   }
 
-  .colors {
-    display: flex;
-    flex-wrap: wrap;
-    margin-block-start: var(--space-1);
-  }
-
-  i {
-    width: 16px;
-    height: 16px;
-  }
 </style>

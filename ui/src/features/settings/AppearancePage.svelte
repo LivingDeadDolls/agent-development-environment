@@ -9,7 +9,8 @@
   import Row from './Row.svelte';
   import Section from './Section.svelte';
   import ThemeEditor from './ThemeEditor.svelte';
-  import { choicesFor, CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
+  import ThemePick from './ThemePick.svelte';
+  import { CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
   import { turnPage } from './turn-page.ts';
 
   /** 「表示」の分類。children は、テーマのほかの項目。作ったテーマを編集する間は、全体がその画面に替わる。 */
@@ -56,9 +57,7 @@
 </script>
 
 {#snippet when(label: string, base: Base)}
-  {const options = $derived(choicesFor(t, base, themes, installed.all))}
-  <!-- 選んでいた配色が無くなっていれば、標準の色になっている -->
-  <Row {label}><SelectField inline {label} bind:value={() => options.find(({ value }) => value === appearance[CHOSEN[base]])?.value ?? '', (id) => void setAppearance({ [CHOSEN[base]]: id })} {options} /></Row>
+  <Row {label}><ThemePick {label} {base} /></Row>
 {/snippet}
 
 <div bind:this={top}></div>

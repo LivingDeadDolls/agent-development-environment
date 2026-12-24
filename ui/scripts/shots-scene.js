@@ -337,7 +337,7 @@ if (scene.startsWith('settings')) {
   document.querySelector(`[aria-label="${t('settings-open')}"]`).click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', 'shortcuts-change': 'shortcuts', plugin: 'plugins', language: 'general', import: 'terminal', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
+  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', 'shortcuts-change': 'shortcuts', plugin: 'plugins', language: 'general', import: 'terminal', pick: 'appearance', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -357,6 +357,8 @@ if (scene.startsWith('settings')) {
   }
   // ほかのターミナルの設定を取り込む確認
   if (scene === 'settings-import') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === 'Ghostty')?.click();
+  // 見本から選ぶ一覧
+  if (scene === 'settings-pick') document.querySelectorAll('dialog [aria-haspopup="dialog"]')[1]?.click();
   // 言語を選ぶ一覧
   if (scene === 'settings-language') document.querySelector('dialog .row [aria-haspopup="listbox"]')?.click();
   // 一覧から詳細を開く。前の版に無ければ、何もしない

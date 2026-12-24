@@ -146,7 +146,7 @@ export function settingItems({ format, plugins, settings, workspace }: AppContex
   const t = format as Translate;
   function themes(): Found[] {
     const { options, now } = themeChoices(t, settings.config, plugins.all);
-    return options.map(({ value, label }) => ({ id: value, label, icon: value === now ? 'check' : 'eye', run: () => settings.set('appearance', themeChange(value)) }));
+    return options.map(({ value, label, colors }) => ({ id: value, label, colors, icon: value === now ? 'check' : 'eye', run: () => settings.set('appearance', themeChange(value)) }));
   }
   return {
     id: 'setting',
