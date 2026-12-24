@@ -1,9 +1,10 @@
 import { FluentParser, Visitor } from '@fluent/syntax';
-import { JAPANESE } from './text.mjs';
 
 // 1 語だけのキーは、ほかの用途の文字列（アイコンの名前など）と見分けられない
 const KEY = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
 const ARG = /^[a-z][a-z0-9]*$/;
+// 「（」や「・」など、記号だけが残ったものも見つける
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\u3000-\u303f\u30fb\uff01-\uff60]/u;
 
 /**
  * .ftl を読む。戻り値は { path, messages, terms, references, japanese, problems }。
@@ -78,7 +79,7 @@ export function compare([base, ...others], brand, { strings, phrases }) {
   }
   for (const { path, messages, japanese } of others) {
     // 言語の名前（settings-language-ja など）は、どの表でも、その言語で書く
-    for (const name of japanese) if (!name.startsWith('settings-language-')) problems.push(`${path}: ${name} が日本語のまま。訳す`);
+    for (const name of japanese) if (!/^settings-language-[a-z]{2}$/.test(name)) problems.push(`${path}: ${name} が日本語のまま。訳す`);
     for (const [key, args] of base.messages) {
       const other = messages.get(key);
       if (!other) problems.push(`${path}: ${key} が無い。${base.path} から訳す`);
