@@ -982,12 +982,12 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
-  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む
+  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む。前の試験の通知が残っていても、新しいものがいちばん上
   await until(() => {
     const now = screen();
     for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
   });
-  click('button', '開く');
+  click('button', '開く', { nth: 0 });
   await sees('claude を閉じる');
   await until(() => assert.equal(front(2), tab));
   await gone('ビルドが終わりました');
@@ -996,13 +996,13 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
   cli(['notice', 'show', 'タスクの通知'], { from: 2 });
   await sees('タスクの通知');
-  click('button', '開く');
+  click('button', '開く', { nth: 0 });
   await sees('claude を閉じる');
   cli(['config', 'set', 'notifications.content', 'false']);
   cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
   await sees('タイトル');
   assert.ok(!screen().includes('本文'));
-  click('button', '閉じる');
+  click('button', '閉じる', { nth: 0 });
   cli(['config', 'reset', 'notifications.content']);
 });
 
