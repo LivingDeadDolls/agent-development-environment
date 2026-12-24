@@ -29,6 +29,9 @@
   /* 利用者の答えを待っているもの、終わったもの */
   --warn: light-dark(#b45309, #fbbf24);
   --done: light-dark(#0f766e, #5eead4);
+  /* 差分で、足した行と、消した行 */
+  --added: var(--done);
+  --deleted: var(--err);
   --accent: #5eead4;
   /* キーボードのある所の枠と線。--accent は、ライトでは背景に紛れる */
   --focus: light-dark(#0f766e, #5eead4);

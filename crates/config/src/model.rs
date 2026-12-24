@@ -13,6 +13,7 @@ pub struct Config {
     pub terminal: Terminal,
     pub tasks: Tasks,
     pub notifications: Notifications,
+    pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
     /// 標準から変えたショートカット（操作 → `cmd+shift+t` のような文字。プラグインのコマンドは、プラグイン → コマンド → 文字）。
@@ -39,6 +40,26 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+}
+
+/// 変更の一覧と、差分の見せ方。画面のメニューで変える。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Changes {
+    /// 一覧を、フォルダの木にする
+    pub tree: bool,
+    /// 差分を、左右に並べる
+    pub split: bool,
+    /// 長い行を折り返す（左右に並べるときは、いつも折り返す）
+    pub wrap: bool,
+    /// 空白だけの違いも見せる
+    pub spaces: bool,
+}
+
+impl Default for Changes {
+    fn default() -> Self {
+        Self { tree: false, split: false, wrap: true, spaces: true }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

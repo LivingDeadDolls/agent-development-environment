@@ -7,6 +7,7 @@ export interface Config {
   terminal: TerminalConfig;
   tasks: TasksConfig;
   notifications: NotificationsConfig;
+  changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
@@ -17,7 +18,7 @@ export interface Config {
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'tasks' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'tasks' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;
@@ -62,6 +63,14 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+/** 変更の一覧と、差分の見せ方 */
+export interface ChangesConfig {
+  tree: boolean;
+  split: boolean;
+  wrap: boolean;
+  spaces: boolean;
 }
 
 export interface TerminalConfig {
