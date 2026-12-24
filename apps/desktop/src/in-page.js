@@ -2,8 +2,10 @@
 // 中で起きたことは本体に届かないので、知らないと困るものだけを知らせる。受けるのは ui/src/features/plugin-page/PluginPage.svelte
 if (parent !== window && parent === top) {
   const tell = (what) => parent.postMessage(what, '*');
-  // ほかのペインか、ほかのアプリから、ここに移ってきた
+  // キーボードが、ここに来た・離れた。開いたときは、読み込む前に来ている
   addEventListener('focus', () => tell({ focus: true }));
+  addEventListener('blur', () => tell({ focus: false }));
+  if (document.hasFocus()) tell({ focus: true });
   // メニューのキー（⌘T など）は、ここからでも効く。⌃Tab だけは、メニューに戻らない
   addEventListener(
     'keydown',

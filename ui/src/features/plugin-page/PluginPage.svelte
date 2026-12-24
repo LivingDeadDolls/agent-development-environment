@@ -11,16 +11,24 @@
   const page = $derived(plugins.pages.find((one) => one.kind === kind));
   let frame = $state<HTMLIFrameElement>();
 
+  /** キーボードが、ページの中にある。document.activeElement は、ページからページへ移ると、前のページのままになる */
+  let inside = false;
   $effect(() => {
-    // もうページの中にあるなら奪わない（入力欄を押して選んだとき、その欄から外れてしまう）
-    if (focused && document.activeElement !== frame) frame?.focus();
+    if (!frame) inside = false;
+    // もう中にあるなら奪わない（入力欄を押して選んだとき、その欄から外れてしまう）
+    if (!frame || !focused || inside) return;
+    // 本体から見て、もうこのページにあることになっていると、focus() は何もしない
+    frame.blur();
+    frame.focus();
   });
 
   /** ページの中で起きたこと（apps/desktop/src/in-page.js が知らせる）を、ここで起きたのと同じに扱う。 */
   function onmessage({ source, data }: MessageEvent) {
     if (!frame || source !== frame.contentWindow) return;
     if (data?.tab) frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: data.tab === 'previous', bubbles: true }));
-    if (!data?.focus || document.activeElement !== frame) return;
+    if (typeof data?.focus !== 'boolean') return;
+    inside = data.focus;
+    if (!inside) return;
     // 開いているメニューは、本体の中を押したときにしか閉じない
     for (const menu of document.querySelectorAll<HTMLElement>('[popover="auto"]:popover-open')) menu.hidePopover();
     // このペインを使い始めた（PaneView）
