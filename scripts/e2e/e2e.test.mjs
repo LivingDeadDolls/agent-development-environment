@@ -344,6 +344,45 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   await gone('設定の分類');
 });
 
+test('設定を探して項目へ移り、コマンドパレットからも項目へ飛び、テーマを変える', async () => {
+  key(',', 'cmd');
+  await sees('設定の分類');
+  key('f', 'cmd');
+  type('gyou');
+  await sees('行の高さ');
+  shot('設定の検索');
+  // 見つけた項目の欄に移っているので、そのまま打てる
+  key('return');
+  await sees('カーソルの形');
+  key('a', 'cmd');
+  type('2');
+  key('return');
+  await until(() => assert.match(config(), /line_height = 2/));
+  cli(['config', 'reset', 'terminal.line_height']);
+  close();
+  await gone('設定の分類');
+  key('k', 'cmd');
+  await sees('移動先・操作を検索');
+  type('saka');
+  await sees('さかのぼれる行数');
+  key('return');
+  await sees('設定の分類');
+  await sees('カーソルの形');
+  close();
+  await gone('設定の分類');
+  key('k', 'cmd');
+  await sees('移動先・操作を検索');
+  type('theme');
+  await sees('テーマを変更');
+  key('return');
+  await sees('システムに合わせる');
+  type('da');
+  await gone('システムに合わせる');
+  key('return');
+  await until(() => assert.match(config(), /^theme = "dark"/m));
+  cli(['config', 'reset', 'appearance.theme']);
+});
+
 test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
   const count = () => rows('tab', 'list', '--task', 1).length;
   const before = count();
