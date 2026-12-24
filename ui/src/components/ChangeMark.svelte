@@ -7,7 +7,8 @@
   const letter = $derived(area === 'conflicted' ? '!' : area === 'untracked' ? 'U' : LETTERS[kind]);
 </script>
 
-<span class={[area, kind]} data-tooltip={label} aria-hidden="true">{letter}</span>
+<!-- 文字は git の決まりで、訳さない。読み上げは、行の名前に入れる -->
+<span class={[area, kind]} data-letter={letter} data-tooltip={label} aria-hidden="true"></span>
 
 <style>
   span {
@@ -17,6 +18,10 @@
     font-size: var(--text-s);
     font-weight: 600;
     text-align: center;
+  }
+
+  span::before {
+    content: attr(data-letter);
   }
 
   .added,

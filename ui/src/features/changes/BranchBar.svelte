@@ -22,7 +22,7 @@
   const { branch, upstream, base, doing } = $derived(now);
   const { tree } = $derived(settings.config.changes);
   const busy = $derived(!!changes.busy);
-  const time = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const timeOf = (time: number) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(time);
 
   /** メニューを開くときに聞く */
   const look = async () => void (kept = await changes.port.discarded(changes.task).catch(() => []));
@@ -39,8 +39,8 @@
     if (base && !doing) items.push({ label: t('change-update', { branch: base.name }), onclick: () => (asking = 'update') });
     if (now.head && !doing) items.push({ label: t('change-amend'), lined: true, onclick: () => void changes.amend() });
     items.push({ label: t('change-as-tree'), lined: true, selected: tree, onclick: () => void settings.set('changes', { tree: true }) }, { label: t('change-as-list'), selected: !tree, onclick: () => void settings.set('changes', { tree: false }) });
-    const restore = kept.slice(0, LISTED).map(({ id, time: at, paths }) => ({
-      label: t('change-kept', { time: time.format(at), file: split(paths[0] ?? '').name, count: paths.length - 1 }),
+    const restore = kept.slice(0, LISTED).map(({ id, time, paths }) => ({
+      label: t('change-kept', { time: timeOf(time), file: split(paths[0] ?? '').name, count: paths.length - 1 }),
       onclick: () => void changes.act({ do: 'restore', id }),
     }));
     const loose = now.files.some(({ area }) => area === 'unstaged' || area === 'untracked');

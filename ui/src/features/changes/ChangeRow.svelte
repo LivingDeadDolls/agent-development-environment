@@ -47,7 +47,7 @@
   {#if row.type === 'file'}
     <ChangeMark {area} kind={row.file.kind} label={kind} />
     <span class={['name', row.file.kind]} data-tooltip={row.file.old ? kind : name}>{name}</span>
-    <span class="folder" data-tooltip={row.folder}>{row.folder}</span>
+    <span class="place" data-tooltip={row.folder}>{row.folder}</span>
   {:else}
     <span class={['icon', { open: row.open }]}><Icon name="chevron-right" size={12} /></span>
     <span class="name">{name}</span>
@@ -122,12 +122,16 @@
     white-space: pre;
   }
 
+  .group .name {
+    min-width: 0;
+  }
+
   .name.deleted {
     text-decoration: line-through;
   }
 
   /* 長いパスは、終わりの（ファイルに近い）ほうが見えるように */
-  .folder {
+  .place {
     overflow: hidden;
     flex: 1 1 0;
     color: var(--muted);

@@ -107,7 +107,8 @@
 
   /* 折り返すときと、左右に並べるとき */
   :global(.wrapped) .text {
-    overflow-wrap: anywhere;
+    /* 字下げの後の長い語を、丸ごと次の行に送らない */
+    word-break: break-all;
     white-space: pre-wrap;
   }
 

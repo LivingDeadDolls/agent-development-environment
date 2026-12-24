@@ -29,7 +29,7 @@
   const HEADER = 30;
 
   const at = $derived(diffData(data));
-  let view = $state.raw() as DiffView;
+  let view = $state.raw<DiffView>(untrack(() => store.of(task, at.scope)));
   const { split, wrap, spaces } = $derived(settings.config.changes);
   const font = $derived(settings.config.terminal.font);
   const size = $derived(settings.config.terminal.font_size);
@@ -49,9 +49,10 @@
   $effect.pre(() => {
     const { scope } = at;
     untrack(() => {
-      if (view && sameScope(view.scope, scope)) return;
-      view = store.of(task, scope);
-      spot = null;
+      if (!sameScope(view.scope, scope)) {
+        view = store.of(task, scope);
+        spot = null;
+      }
       void view.load(null);
     });
   });
