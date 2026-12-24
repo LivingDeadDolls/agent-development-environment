@@ -1,0 +1,57 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { getSettings, getTranslate } from '../../app/context.ts';
+  import type { OpenFile } from '../../app/documents.svelte.ts';
+  import { baseName, type FileData } from '../../domain/document.ts';
+  import type { Cursor, Editor } from './editor.ts';
+
+  /** 文字のファイルを直す画面。中身（CodeMirror）は、初めて使うときに読み込む。 */
+  let { file, at, focused, onCursor }: { file: OpenFile; at: FileData; focused: boolean; onCursor: (cursor: Cursor) => void } = $props();
+  const t = getTranslate();
+  const settings = getSettings();
+  let host: HTMLDivElement;
+  let editor = $state.raw<Editor>();
+  export const find = () => editor?.find();
+
+  onMount(() => {
+    let gone = false;
+    void import('./editor.ts').then(({ createEditor }) => {
+      if (gone) return;
+      const { editor: looks, terminal } = settings.config;
+      editor = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor });
+    });
+    return () => {
+      gone = true;
+      editor?.close();
+    };
+  });
+
+  $effect(() => {
+    // もうこの中（探す欄など）にあるなら、奪わない
+    if (editor && focused && !host.contains(document.activeElement)) editor.focus();
+  });
+  $effect(() => editor?.configure(settings.config.editor, settings.config.terminal));
+  $effect(() => {
+    void [file.document?.locked, file.against];
+    editor?.update();
+  });
+  // 開くたびに、その行へ。取っておいた所に戻ったときは、動かない
+  $effect(() => {
+    const { turn = 0, line = 0, column = 0 } = at;
+    if (!editor || file.turn === turn) return;
+    file.turn = turn;
+    if (line) untrack(() => editor!).goto(line, column);
+  });
+</script>
+
+<div bind:this={host}></div>
+
+<style>
+  div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    user-select: text;
+  }
+</style>

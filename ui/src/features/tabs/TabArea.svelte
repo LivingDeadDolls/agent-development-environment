@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
-  import { arrange, half } from '../../domain/layout.ts';
+  import { getDocuments, getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
+  import { fileData } from '../../domain/document.ts';
+  import { arrange, half, panesOf } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
   import type { KindOf } from './kind.ts';
   import PaneView from './PaneView.svelte';
+  import SaveDialog from './SaveDialog.svelte';
   import TabStrip from './TabStrip.svelte';
 
   /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
@@ -30,6 +32,12 @@
   let area = $state<HTMLDivElement>();
 
   onMount(() => tabs.watchFronts());
+
+  const documents = getDocuments();
+  // もうどのタブも見せていないファイルの、編集の履歴などを忘れる
+  $effect(() => {
+    if (tabs.layout) documents.prune(task, tabs.layout.groups.flatMap(panesOf).flatMap(({ data }) => fileData(data)?.path ?? []));
+  });
 
   const host = getHost();
   $effect(() => {
@@ -89,7 +97,9 @@
     <p>{t('tab-none')}</p>
   {/if}
 </div>
-{#if tabs.closing}
+{#if tabs.closing?.unsaved.length}
+  <SaveDialog {task} files={tabs.closing.unsaved} run={tabs.unsavedDone} onClose={() => tabs.closing?.unsaved.length && (tabs.closing = null)} />
+{:else if tabs.closing}
   <CloseTabDialog title={kindOf(tabs.closing.panes[0]).title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 

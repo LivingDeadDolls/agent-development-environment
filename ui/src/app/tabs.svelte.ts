@@ -17,8 +17,8 @@ export class Tabs {
   pointed = $state<number | null>(null);
   /** ドラッグしているものを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
-  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき */
-  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean } | null>(null);
+  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき。unsaved は、閉じると直しが失われるファイルで、busy は、何かが動いている */
+  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean; unsaved: string[]; busy: boolean } | null>(null);
   /** タブを押して選んでいる途中 */
   picking = $state(false);
   /** 確かめ終わって、閉じている途中 */
@@ -28,14 +28,17 @@ export class Tabs {
   readonly #fail: (error: Message) => void;
   /** 動いているものを閉じる前に、確かめるか */
   readonly #confirms: () => boolean;
+  /** ペインのうち、閉じると直しが失われるファイル */
+  readonly #unsaved: (panes: number[]) => Promise<string[]>;
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => []) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
     this.#confirms = confirms;
+    this.#unsaved = unsaved;
   }
 
   load = () => this.#change((port, task) => port.layout(task));
@@ -154,17 +157,24 @@ export class Tabs {
     if (pane) await this.closePane(pane);
   }
 
-  /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。設定で、確かめずに閉じる。 */
+  /** 閉じる。何かが動いている途中か、保存していない直しがあれば、先に確かめる（closing に入る）。動いているものは、設定で、確かめずに閉じる。 */
   async #ask(panes: Pane[], run: () => Promise<void>, others = false): Promise<void> {
     try {
       const ids = panes.map(({ id }) => id);
       const busy = this.#confirms() && (await this.#port.panesBusy(this.#task, ids));
-      if (busy) this.closing = { panes, run, others };
+      const unsaved = await this.#unsaved(ids);
+      if (busy || unsaved.length) this.closing = { panes, run, others, unsaved, busy };
       else await run();
     } catch (e) {
       this.#fail(toMessage(e));
     }
   }
+
+  /** 直しを、保存したか、捨てると決めた。何かが動いていれば、続けて確かめる。 */
+  unsavedDone = async (): Promise<void> => {
+    if (this.closing?.busy) this.closing = { ...this.closing, unsaved: [] };
+    else await this.closeAsked();
+  };
 
   /** 確かめているものを閉じる。 */
   closeAsked = async (): Promise<void> => {

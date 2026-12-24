@@ -25,6 +25,8 @@ export interface TabKind {
   icon: IconName | { image: string };
   /** ペインの名前 */
   title: (label: Label) => string;
+  /** 仮のもの。次に開いたものと入れ替わる（名前を斜めの字にする） */
+  passing?: boolean;
 }
 
 /** ペインから、その中身を引く。どのペインにも、必ず何かを返す（描けないと、閉じることもできない）。 */

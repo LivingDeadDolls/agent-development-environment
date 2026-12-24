@@ -5,11 +5,14 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
+  import { baseName, fileData } from './domain/document.ts';
+  import { shownName } from './domain/files.ts';
   import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import FilePane from './features/file/FilePane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import SidePanel from './features/panel/SidePanel.svelte';
@@ -27,12 +30,22 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins, panel, updates } = app;
+  const { format, words, workspace, settings, plugins, documents, panel, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    file({ data }) {
+      const at = fileData(data);
+      const name = at ? shownName(baseName(at.path)) : t('panel-files');
+      const dirty = at && workspace.task !== null && documents.isDirty(workspace.task, at.path);
+      return { view: FilePane, icon: 'file', title: () => (dirty ? t('file-unsaved', { file: name }) : name), passing: at?.preview };
+    },
   };
+  // 開き直した後も、保存していないものに印を出す
+  $effect(() => {
+    if (workspace.task !== null) void documents.loadDrafts(workspace.task);
+  });
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
   const views = $derived<PanelView[]>([
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },

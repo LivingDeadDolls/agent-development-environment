@@ -49,12 +49,13 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace, settings } = getApp();
+  const { layouts, workspace, settings, documents } = getApp();
   return (task) => new Tabs(
       task,
       layouts,
       (error) => (workspace.error = error),
       () => settings.config.general.confirm_close,
+      (panes) => documents.unsaved(task, panes),
     );
 }
 

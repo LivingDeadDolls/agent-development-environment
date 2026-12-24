@@ -3,6 +3,7 @@
 import { mount } from 'svelte';
 import App from '/src/App.svelte';
 import '/src/app.css';
+import { Documents } from '/src/app/documents.svelte.ts';
 import { Files } from '/src/app/files.svelte.ts';
 import { SidePanel } from '/src/app/panel.svelte.ts';
 import { Workspace } from '/src/app/workspace.svelte.ts';
@@ -59,6 +60,8 @@ const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, 
 const layout = {
   stopped: { groups: [single(1)], active: 101 },
   files: { groups: [single(1), single(2)], active: 101 },
+  // 左にターミナル、右に開いたファイル
+  file: { groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'file', number: 1, data: { path: 'src/greeting.ts', line: 4, turn: 1 } } }] } }, focused: 2 }, { id: 98, root: { pane: { id: 3, kind: 'file', number: 2, data: { path: 'README.md', preview: true } } }, focused: 3 }], active: 100 },
   split: { groups: [split, single(2), pair], active: 100 },
   symbols: { groups: [split, single(2), pair], active: 100 },
   theme: { groups: [split, single(2), pair], active: 100 },
@@ -78,7 +81,7 @@ if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
 const commands = ['split', 'status', 'symbols', 'icons', 'theme'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { statuses: async () => (['status', 'symbols', 'theme'].includes(scene) ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : []), running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
-const settings = { config: { general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 const model = { key: 'model', title: own('モデル', 'Model'), detail: own('opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', 'Such as opus, sonnet, or haiku. Leave blank to follow the settings of Claude Code.'), choices: [], project: true, value: 'opus', own: null };
 const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: own('Claude Code を新しいタブで開きます。', 'Opens Claude Code in a new tab.'), enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new', choices: null }], settings: [model, { ...model, key: 'mode', title: own('権限モード', 'Permission mode'), detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: own('計画から始める', 'Start with a plan'), detail: '', value: false }], themes: [] };
 const memo = { id: 'memo', programs: [], version: '0.3.0', author: 'example', name: own('メモ', 'Memo'), detail: own('思いついたことを、1 つのファイルに書き足します。', 'Adds what comes to mind to a single file.'), enabled: false, problem: null, commands: [], settings: [], themes: [] };
@@ -94,13 +97,24 @@ const lists = {
   '': { entries: [folder('.github'), folder('node_modules', { ignored: true }), folder('src'), folder('テスト用の データ', { link: true }), entry('.env', { ignored: true }), entry('.gitignore'), entry('Cargo.toml'), entry('README.md'), entry('とても長い名前のファイルは、末尾が切れて、乗せると全部が見える.md')], more: 0 },
   src: { entries: [folder('src/main/java', { name: 'main/java' }), entry('src/lib.rs', { name: 'lib.rs' }), entry('src/parser.rs', { name: 'parser.rs' }), entry('src/改行\nの名前', { name: '改行\nの名前' })], more: 12 },
 };
+const greeting = `import { format } from './format.ts';
+
+/** あいさつを返す。空なら、名前を付けない */
+export function greeting(name: string, times = 3): string {
+  // 日本語と英語が混ざった行
+  const words = Array.from({ length: times }, (_, i) => \`\${i + 1}: こんにちは、\${name || 'world'}\`);
+  return words.filter((word) => /^\\d/.test(word)).join('\\n') ?? null;
+}
+`;
+const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : '# 題\n', format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {} };
+const documents = new Documents(texts, () => settings.config.editor);
 const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {} });
 const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
 if (scene === 'files') panel.show('files');
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, panel, updates, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, documents, panel, updates, layouts, terminals, host } } });
 
 // フォルダを開いて、中の 1 つを選ぶ
 if (scene === 'files') {

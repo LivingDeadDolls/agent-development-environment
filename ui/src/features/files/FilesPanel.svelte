@@ -39,8 +39,13 @@
 
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
   // ./: 名前が ~ のフォルダを、ホームとみなさないように
-  const open = (row: Row) => void terminals.openLink(task, `./${row.path}`).catch(fail);
-  const act = (row: Row) => (row.folder ? void tree.toggle(row) : open(row));
+  const openOutside = (row: Row) => void terminals.openLink(task, `./${row.path}`).catch(fail);
+  /** preview なら、仮のタブで開き、キーボードは一覧に残す（続けて、次のファイルを見られるように） */
+  function open({ path }: Row, preview: boolean) {
+    if (!preview) workspace.toTerminal();
+    void files.port.show(task, path, { line: 0, column: 0 }, preview).catch(fail);
+  }
+  const act = (row: Row) => (row.folder ? void tree.toggle(row) : open(row, false));
 
   async function select(index: number) {
     const row = tree.rows[Math.max(0, Math.min(tree.rows.length - 1, index))];
@@ -84,7 +89,8 @@
 
   const copyPath = async ({ path }: Row) => host.copy(`${await files.port.folder(task)}/${path}`);
   const menu = (row: Row): MenuItem[] => [
-    { label: t('file-open'), onclick: () => open(row) },
+    ...(row.folder ? [] : [{ label: t('file-open'), onclick: () => open(row, false) }]),
+    { label: row.folder ? t('file-open') : t('file-open-outside'), onclick: () => openOutside(row) },
     { label: t('file-reveal'), onclick: () => void files.port.reveal(task, row.path).catch(fail) },
     { label: t('file-copy-path'), lined: true, onclick: () => void copyPath(row).catch(fail) },
     { label: t('file-copy-relative'), onclick: () => host.copy(row.path) },
@@ -101,12 +107,12 @@
     pointed = row;
     tree.current = row.path;
   }
-  /** ファイルは、ダブルクリックで開く */
+  /** ファイルは、1 回押すと仮のタブ、ダブルクリックで残すタブに開く */
   function press(row: Row, { detail }: MouseEvent) {
     if (row.more) return;
     tree.current = row.path;
     if (row.folder) void tree.toggle(row);
-    else if (detail === 2) open(row);
+    else if (detail < 3) open(row, detail < 2);
   }
 </script>
 

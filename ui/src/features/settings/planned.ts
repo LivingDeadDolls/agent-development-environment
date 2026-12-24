@@ -13,6 +13,7 @@ export const SHORTCUTS = [
   ['menu-settings', '⌘,'],
   ['menu-tab-new', '⌘T'],
   ['menu-pane-close', '⌘W'],
+  ['menu-file-save', '⌘S'],
   ['menu-find', '⌘F'],
   ['menu-split-right', '⌘D'],
   ['menu-split-down', '⇧⌘D'],

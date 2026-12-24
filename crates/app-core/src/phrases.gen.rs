@@ -889,6 +889,10 @@ pub fn task_remove_worktree_detail() -> Message {
     Message { key: "task-remove-worktree-detail".into(), args: [].into() }
 }
 
+pub fn task_remove_unsaved(arg_count: Arg) -> Message {
+    Message { key: "task-remove-unsaved".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn task_remove_submit() -> Message {
     Message { key: "task-remove-submit".into(), args: [].into() }
 }
@@ -1003,6 +1007,26 @@ pub fn tab_close_detail(arg_count: Arg) -> Message {
 
 pub fn tab_close_submit() -> Message {
     Message { key: "tab-close-submit".into(), args: [].into() }
+}
+
+pub fn save_title(arg_file: Arg) -> Message {
+    Message { key: "save-title".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn save_title_many(arg_count: Arg) -> Message {
+    Message { key: "save-title-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn save_detail() -> Message {
+    Message { key: "save-detail".into(), args: [].into() }
+}
+
+pub fn save_discard() -> Message {
+    Message { key: "save-discard".into(), args: [].into() }
+}
+
+pub fn save_failed() -> Message {
+    Message { key: "save-failed".into(), args: [].into() }
 }
 
 pub fn tab_none() -> Message {
@@ -1149,6 +1173,106 @@ pub fn file_reveal() -> Message {
     Message { key: "file-reveal".into(), args: [].into() }
 }
 
+pub fn file_none() -> Message {
+    Message { key: "file-none".into(), args: [].into() }
+}
+
+pub fn file_binary() -> Message {
+    Message { key: "file-binary".into(), args: [].into() }
+}
+
+pub fn file_large() -> Message {
+    Message { key: "file-large".into(), args: [].into() }
+}
+
+pub fn file_open_outside() -> Message {
+    Message { key: "file-open-outside".into(), args: [].into() }
+}
+
+pub fn file_save() -> Message {
+    Message { key: "file-save".into(), args: [].into() }
+}
+
+pub fn file_conflict_changed() -> Message {
+    Message { key: "file-conflict-changed".into(), args: [].into() }
+}
+
+pub fn file_conflict_gone() -> Message {
+    Message { key: "file-conflict-gone".into(), args: [].into() }
+}
+
+pub fn file_compare() -> Message {
+    Message { key: "file-compare".into(), args: [].into() }
+}
+
+pub fn file_reload() -> Message {
+    Message { key: "file-reload".into(), args: [].into() }
+}
+
+pub fn file_overwrite() -> Message {
+    Message { key: "file-overwrite".into(), args: [].into() }
+}
+
+pub fn file_recreate() -> Message {
+    Message { key: "file-recreate".into(), args: [].into() }
+}
+
+pub fn file_later() -> Message {
+    Message { key: "file-later".into(), args: [].into() }
+}
+
+pub fn file_comparing() -> Message {
+    Message { key: "file-comparing".into(), args: [].into() }
+}
+
+pub fn file_compare_close() -> Message {
+    Message { key: "file-compare-close".into(), args: [].into() }
+}
+
+pub fn file_keep_mine() -> Message {
+    Message { key: "file-keep-mine".into(), args: [].into() }
+}
+
+pub fn file_take_theirs() -> Message {
+    Message { key: "file-take-theirs".into(), args: [].into() }
+}
+
+pub fn file_locked_outside() -> Message {
+    Message { key: "file-locked-outside".into(), args: [].into() }
+}
+
+pub fn file_locked_denied() -> Message {
+    Message { key: "file-locked-denied".into(), args: [].into() }
+}
+
+pub fn file_locked_encoding() -> Message {
+    Message { key: "file-locked-encoding".into(), args: [].into() }
+}
+
+pub fn file_bom(arg_encoding: Arg) -> Message {
+    Message { key: "file-bom".into(), args: [("encoding".into(), arg_encoding)].into() }
+}
+
+pub fn file_crlf() -> Message {
+    Message { key: "file-crlf".into(), args: [].into() }
+}
+
+pub fn file_cursor(arg_column: Arg, arg_line: Arg) -> Message {
+    Message { key: "file-cursor".into(), args: [("column".into(), arg_column), ("line".into(), arg_line)].into() }
+}
+
+pub fn file_selected(arg_count: Arg) -> Message {
+    Message { key: "file-selected".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn file_find() -> Message {
+    Message { key: "file-find".into(), args: [].into() }
+}
+
+pub fn file_unsaved(arg_file: Arg) -> Message {
+    Message { key: "file-unsaved".into(), args: [("file".into(), arg_file)].into() }
+}
+
 pub fn file_copy_path() -> Message {
     Message { key: "file-copy-path".into(), args: [].into() }
 }
@@ -1191,6 +1315,46 @@ pub fn find_none() -> Message {
 
 pub fn find_older() -> Message {
     Message { key: "find-older".into(), args: [].into() }
+}
+
+pub fn find_previous() -> Message {
+    Message { key: "find-previous".into(), args: [].into() }
+}
+
+pub fn find_next() -> Message {
+    Message { key: "find-next".into(), args: [].into() }
+}
+
+pub fn find_invalid() -> Message {
+    Message { key: "find-invalid".into(), args: [].into() }
+}
+
+pub fn find_case() -> Message {
+    Message { key: "find-case".into(), args: [].into() }
+}
+
+pub fn find_word() -> Message {
+    Message { key: "find-word".into(), args: [].into() }
+}
+
+pub fn find_regex() -> Message {
+    Message { key: "find-regex".into(), args: [].into() }
+}
+
+pub fn find_instead() -> Message {
+    Message { key: "find-instead".into(), args: [].into() }
+}
+
+pub fn find_replace() -> Message {
+    Message { key: "find-replace".into(), args: [].into() }
+}
+
+pub fn find_replace_all() -> Message {
+    Message { key: "find-replace-all".into(), args: [].into() }
+}
+
+pub fn find_replace_toggle() -> Message {
+    Message { key: "find-replace-toggle".into(), args: [].into() }
 }
 
 pub fn find_newer() -> Message {
@@ -1547,6 +1711,10 @@ pub fn menu_tab_new() -> Message {
 
 pub fn menu_pane_close() -> Message {
     Message { key: "menu-pane-close".into(), args: [].into() }
+}
+
+pub fn menu_file_save() -> Message {
+    Message { key: "menu-file-save".into(), args: [].into() }
 }
 
 pub fn menu_edit() -> Message {

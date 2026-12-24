@@ -1,5 +1,4 @@
 import { isError, type Document, type Draft, type Format } from '../domain/document.ts';
-import { isWithin } from '../domain/files.ts';
 import type { EditorConfig } from '../domain/config.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FilesPort } from '../ports/files.ts';
@@ -257,25 +256,31 @@ export class Documents {
 
   #of = (task: number): OpenFile[] => [...this.#files.values()].filter((file) => file.task === task);
 
-  /** 打ったばかりの直しも、書き留め終えるまで待つ。閉じてよいかを core に聞く前などに呼ぶ。 */
+  /** 打ったばかりの直しも、書き留め終えるまで待つ。閉じてよいかや、動かしてよいかを core に聞く前に呼ぶ。 */
   async settle(task: number): Promise<void> {
     await Promise.all(this.#of(task).map((file) => file.settle()));
   }
 
-  /** 保存していない直しを、全部保存する。paths を渡せば、それだけ。できなかったものがあれば false。 */
-  async saveAll(task: number, paths?: string[]): Promise<boolean> {
-    const files = this.#of(task).filter((file) => file.dirty && (!paths || paths.includes(file.path)));
+  /** ペインのうち、閉じると直しが失われるファイル。 */
+  async unsaved(task: number, panes: number[]): Promise<string[]> {
+    await this.settle(task);
+    return this.#port.unsaved(task, panes);
+  }
+
+  /** 保存する。まだ画面に出していないタブのものも。できなかったものがあれば false。 */
+  async saveAll(task: number, paths: string[]): Promise<boolean> {
+    const files = paths.map((path) => this.open(task, path));
     await Promise.all(files.map((file) => file.save()));
     return files.every((file) => !file.dirty);
+  }
+
+  /** 直しを捨てる。 */
+  async discardAll(task: number, paths: string[]): Promise<void> {
+    await Promise.all(paths.map((path) => this.open(task, path).discard()));
   }
 
   /** もうどのタブも見せていないものを忘れる。shown は、見せているパスの全部。 */
   prune(task: number, shown: string[]): void {
     for (const file of this.#of(task)) if (!shown.includes(file.path)) this.#files.delete(`${task}\n${file.path}`);
-  }
-
-  /** フォルダごと動かした・消したときに、中のファイルを見直す。 */
-  checkWithin(task: number, folder: string): void {
-    for (const file of this.#of(task)) if (isWithin(file.path, folder)) void file.check();
   }
 }

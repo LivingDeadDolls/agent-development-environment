@@ -30,6 +30,7 @@ pub const FOR_SCREEN: &[&str] = &[
     PANE_EQUALIZE,
     PANEL,
     PANEL_FILES,
+    FILE_SAVE,
     TERMINALS,
 ];
 const SETTINGS: &str = "settings";
@@ -43,6 +44,7 @@ const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const PANEL: &str = "panel";
+const FILE_SAVE: &str = "file-save";
 const PANEL_FILES: &str = "panel-files";
 const TERMINALS: &str = "terminals";
 
@@ -122,6 +124,8 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 &[
                     &MenuItem::with_id(app, TAB_NEW, t(phrases::menu_tab_new()), true, Some("Cmd+T"))?,
                     &MenuItem::with_id(app, PANE_CLOSE, t(phrases::menu_pane_close()), true, Some("Cmd+W"))?,
+                    &line()?,
+                    &MenuItem::with_id(app, FILE_SAVE, t(phrases::menu_file_save()), true, Some("Cmd+S"))?,
                 ],
             )?,
             &Submenu::with_items(

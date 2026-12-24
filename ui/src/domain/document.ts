@@ -54,3 +54,27 @@ export const folderOf = (path: string): string => path.slice(0, Math.max(0, path
 
 /** 失敗が、その種類か（core のエラーは Message で届く）。 */
 export const isError = (e: unknown, key: string): e is Message => typeof e === 'object' && e !== null && 'key' in e && e.key === key;
+
+/** 前の中身を次の中身にする、いちばん小さい 1 つの変更。同じなら null。見ている所とカーソルを、動かさないため。 */
+export function smallestChange(before: string, after: string): { from: number; to: number; insert: string } | null {
+  if (before === after) return null;
+  const least = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < least && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < least - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return { from: start, to: before.length - end, insert: after.slice(start, after.length - end) };
+}
+
+/** そのファイルの、1 段の字下げ。行の頭の空白から決める。無ければ、空白 2 つ */
+export function indentOf(text: string): string {
+  const steps = new Map<string, number>();
+  let last = 0;
+  for (const [, space] of text.slice(0, 50_000).matchAll(/^([ \t]*)\S/gm)) {
+    // 前の行からの増えた分が、1 段
+    const step = space.startsWith('\t') ? '\t' : space.length - last > 1 ? ' '.repeat(Math.min(8, space.length - last)) : null;
+    if (step) steps.set(step, (steps.get(step) ?? 0) + 1);
+    last = space.length;
+  }
+  return [...steps].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '  ';
+}

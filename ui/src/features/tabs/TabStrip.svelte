@@ -64,6 +64,7 @@
         full: badge ? `${title} ${badge}` : title,
         command: tabs.label(pane).command,
         icon: kindOf(pane).icon,
+        passing: kindOf(pane).passing,
         status: tabs.status(pane),
         message: tabs.message(pane),
         active: group.id === tabs.layout?.active && pane.id === group.focused,
@@ -231,12 +232,12 @@
         onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
-        {#each tabsOf(group) as { pane, title, badge, full, command, icon, status, message, active } (pane.id)}
+        {#each tabsOf(group) as { pane, title, badge, full, command, icon, passing, status, message, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
             <div class={['tab', { active, bare, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
               <button type="button" role="tab" aria-selected={active} data-tooltip={bare ? full : undefined} onclick={() => tabs.pick(pane.id)}>
-                <TabIcon {icon} {command} {status} {message} corner={bare} size={bare ? 16 : 13} /><span class="name" data-tooltip={title}>{bare ? full : title}</span>{#if badge && !bare}<Badge text={badge} />{/if}
+                <TabIcon {icon} {command} {status} {message} corner={bare} size={bare ? 16 : 13} /><span class={['name', { passing }]} data-tooltip={title}>{bare ? full : title}</span>{#if badge && !bare}<Badge text={badge} />{/if}
               </button>
               <!-- アイコンだけのときは、押し間違えないように、右クリックのメニューと ⌘W で閉じる -->
               <button type="button" class="close" hidden={bare} aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={(event) => close(event, pane)}>
@@ -362,6 +363,10 @@
     max-width: 200px;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .passing {
+    font-style: italic;
   }
 
   .bare {
