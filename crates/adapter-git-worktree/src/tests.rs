@@ -479,9 +479,15 @@ fn a_copied_secret_never_shows_up_as_something_to_commit() {
     run(&project, &["add", "."]);
     run(&project, &["commit", "-qm", "ignore"]);
     // 無視の決まりを足したが、まだコミットしていない
-    write(".gitignore", ".env\nkey.json\nmade\n");
+    write(".gitignore", ".env\nkey.json\nmade\nsecrets/\n");
     write(".git/info/exclude", ".worktreeinclude\n");
-    write(".worktreeinclude", ".env\nkey.json\nmade\n");
+    write(".worktreeinclude", ".env\nkey.json\nmade\nsecrets/\n.venv/\n");
+    // 中の .gitignore が隠しているもの。それ自身も隠していれば残り、いなければ、一緒に取り除く
+    for (name, rule) in [("secrets", "*\n!.gitignore\n"), (".venv", "*\n")] {
+        std::fs::create_dir(project.join(name)).unwrap();
+        write(&format!("{name}/.gitignore"), rule);
+        write(&format!("{name}/a.key"), "secret");
+    }
     for name in [".env", "key.json", "made"] {
         write(name, "secret");
     }
@@ -496,5 +502,6 @@ fn a_copied_secret_never_shows_up_as_something_to_commit() {
     assert_eq!(run(&folder, &["status", "--porcelain"]), "?? made");
     assert_eq!(std::fs::read_to_string(folder.join(".env")).unwrap(), "secret");
     assert_eq!(std::fs::read_to_string(folder.join("made")).unwrap(), "hook\n");
+    assert!(folder.join(".venv/a.key").exists() && !folder.join("secrets").exists());
     assert!(made.incomplete);
 }

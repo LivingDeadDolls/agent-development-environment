@@ -30,7 +30,7 @@ fn command(folder: &Path, args: &[&str]) -> Command {
 /// 失敗したら、標準エラーの中身を返す。
 pub fn git(folder: &Path, args: &[&str]) -> Result<String, String> {
     let out = command(folder, args).output().map_err(|e| e.to_string())?;
-    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).trim().to_string();
+    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).trim_end().to_string();
     if out.status.success() { Ok(text(out.stdout)) } else { Err(text(out.stderr)) }
 }
 

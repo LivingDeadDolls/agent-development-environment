@@ -72,11 +72,21 @@ pub fn copy(top: &Path, tree: &Path) -> bool {
             }
         }
         // 無視の決まりが起点のコミットに無いと、写した秘密のものが、コミットに混ざる
-        let shown = git(&tree, &["ls-files", "-z", "--others", "--exclude-standard"])?;
-        for path in shown.split_terminator('\0').filter(|path| copied.contains(*path)) {
-            log::warn!("did not keep {path} in a worktree: git does not ignore it there");
-            std::fs::remove_file(tree.join(path)).map_err(|e| e.to_string())?;
+        // 取り除いた .gitignore が隠していたものが見えてくるので、無くなるまで聞く
+        while !copied.is_empty() {
+            let shown = git(&tree, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+            let shown: Vec<_> = shown.split_terminator('\0').filter(|path| copied.remove(*path)).collect();
+            let Some(first) = shown.first() else { break };
+            log::warn!("did not keep {} files ({first}, …) in a worktree: git does not ignore them there", shown.len());
             complete = false;
+            for path in shown {
+                let at = tree.join(path);
+                if let Err(e) = std::fs::remove_file(&at) {
+                    log::warn!("could not remove {path} from a worktree: {e}");
+                }
+                // 空になったフォルダも残さない（空でなければ、消えずに止まる）
+                let _ = at.ancestors().skip(1).try_for_each(std::fs::remove_dir);
+            }
         }
         Ok(complete)
     });
