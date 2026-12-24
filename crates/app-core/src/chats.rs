@@ -362,7 +362,8 @@ done
         let tabs = room.run("tab.list", Value::Null).unwrap();
         let tab = tabs.as_array().unwrap().iter().find(|tab| tab["kind"] == "chat").unwrap();
         assert_eq!((&tab["data"], &tab["status"]), (&json!({ "chat": chat, "agent": "x" }), &json!("done")));
-        assert_eq!(room.core.statuses().unwrap(), [(TaskId(task), Status::Done)]);
+        let active: Vec<_> = room.core.active().unwrap().into_iter().map(|one| (one.task, one.status)).collect();
+        assert_eq!(active, [(TaskId(task), Some(Status::Done))]);
         let said = format!("plan {task} {} extra work", tab["tab"].as_str().unwrap());
         assert_eq!(room.run("chat.read", json!({ "chat": tab["tab"] })).unwrap(), said);
         assert_eq!(room.run("chat.read", json!({ "chat": name, "turns": 5 })).unwrap(), format!("> hi\n\n{said}"));
@@ -378,8 +379,13 @@ done
         assert_eq!(room.key("chat.set", set("typo", "ask")), "error-chat-option");
         room.run("chat.set", set("mode", "ask")).unwrap();
 
-        // 許可の確認。答えるまで、閉じる前に確かめる
+        // 許可の確認。答えるまで、閉じる前に確かめる。片付けたタスクで話すと、一覧に戻る
+        let archived = || room.core.board().unwrap().tasks[0].archived.is_some();
+        room.run("task.archive", json!({ "task": task })).unwrap();
+        assert!(archived());
         room.run("chat.send", json!({ "chat": name, "text": "ask" })).unwrap();
+        room.core.bring_back(&[], &[]).unwrap();
+        assert!(!archived());
         assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "blocked");
         let read = room.run("chat.read", json!({ "chat": name })).unwrap();
         let read = read.as_str().unwrap();

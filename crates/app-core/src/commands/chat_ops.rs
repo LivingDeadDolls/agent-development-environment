@@ -90,7 +90,8 @@ impl Core {
                 let (chats, chat) = (self.chats()?, self.chat_named(&chat)?.id);
                 let waiting = chats.view(chat).map_err(|e| chat_error(e, chat))?.asks.first().copied();
                 let number = ask.or(waiting).ok_or_else(|| chat_error(chat::ChatError::NotAsking, chat))?;
-                done(chat, chats.send_instead(chat, number, &text))
+                chats.send_instead(chat, number, &text).map_err(|e| chat_error(e, chat))?;
+                self.used_chat(chat).map(|()| Value::Null)
             }
             "queue" => {
                 let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
@@ -113,8 +114,10 @@ impl Core {
                 }
                 // 相手が動いていなければ、起動して届ける
                 if now {
-                    self.shown_chat(&chat.0.to_string(), by).and_then(|chat| self.wake_chat(chat))?
-                };
+                    let chat = self.shown_chat(&chat.0.to_string(), by)?;
+                    self.wake_chat(chat)?;
+                    self.used_chat(chat)?;
+                }
                 DONE
             }
             "unqueue" => {
@@ -125,7 +128,9 @@ impl Core {
             "continue" => {
                 let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
                 self.wake_chat(chat)?;
-                done(chat, self.chats()?.resume(chat, &self.text(&phrases::chat_continue_prompt())))
+                let resumed = self.chats()?.resume(chat, &self.text(&phrases::chat_continue_prompt()));
+                resumed.map_err(|e| chat_error(e, chat))?;
+                self.used_chat(chat).map(|()| Value::Null)
             }
             "turns" => {
                 let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
@@ -147,6 +152,7 @@ impl Core {
                 let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
                 // できない相手なら、起動する前に断る
                 self.chats()?.compact(chat).map_err(|e| chat_error(e, chat))?;
+                self.used_chat(chat)?;
                 self.wake_chat(chat).map(|()| Value::Null)
             }
             "clear" => {
