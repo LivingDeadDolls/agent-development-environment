@@ -1,5 +1,16 @@
-import type { Plugin, PluginChoice } from '../domain/plugin.ts';
+import type { Plugin, PluginChoice, PluginCommand } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
+
+/** メニューに並べるコマンド 1 つ。 */
+interface Opener {
+  plugin: string;
+  command: string;
+  title: string;
+  icon: string | null;
+}
+
+const listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
+  plugins.flatMap(({ id, icon, commands }) => commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon })));
 
 /** 置いてあるプラグイン。 */
 export class Plugins {
@@ -20,11 +31,17 @@ export class Plugins {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
   }
 
+  /** そのコマンドが動いているタブを受け持つもの。 */
+  #of = (command: string | null): Plugin[] => this.#usable.filter(({ programs }) => command !== null && programs.includes(command));
+
   /** そのコマンドが動いているタブに出すアイコン。 */
-  iconOf = (command: string | null): string | null => this.#usable.find(({ programs }) => command !== null && programs.includes(command))?.icon ?? null;
+  iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
   /** 「+」の隣に並べるコマンド。 */
-  get openers(): { plugin: string; command: string; title: string; icon: string | null }[] {
-    return this.#usable.flatMap(({ id, icon, commands }) => commands.filter(({ menu }) => menu === 'tab-new').map((command) => ({ plugin: id, command: command.id, title: command.title, icon })));
+  get openers(): Opener[] {
+    return listed(this.#usable, 'tab-new');
   }
+
+  /** そのコマンドが動いているタブの、右クリックのメニューに並べるコマンド。 */
+  actionsOf = (command: string | null): Opener[] => listed(this.#of(command), 'tab');
 }

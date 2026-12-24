@@ -1,5 +1,7 @@
 //! プラグインの宣言（`plugin.toml`）。
 
+use std::collections::BTreeMap;
+
 use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 pub use toml::Value;
@@ -23,6 +25,9 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// 新しいタブの環境変数に足すもの。「./」で始まる値は、プラグインのフォルダからのパス
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]
@@ -58,6 +63,8 @@ pub struct Command {
 pub enum Menu {
     /// タブ列の「+」の隣
     TabNew,
+    /// `programs` のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの名前が渡る
+    Tab,
 }
 
 /// 設定の項目 1 つ。値の種類（文字・整数・オンとオフ）は、`default` で決まる。
@@ -95,7 +102,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, commands, settings, themes, .. } = &mut manifest;
+    let Manifest { id, name, env, commands, settings, themes, .. } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -104,6 +111,15 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     }
     if name.is_empty() {
         name.clone_from(id);
+    }
+    // 使えない名前を渡すと、シェルが起動しない
+    let plain = |name: &str| {
+        !name.starts_with(|c: char| c.is_ascii_digit())
+            && !name.is_empty()
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    if let Some(name) = env.keys().find(|name| !plain(name)) {
+        return Err(format!("env {name:?} cannot be used as the name of a variable"));
     }
     for (i, command) in commands.iter().enumerate() {
         if !word(&command.id) || commands[..i].iter().any(|other| other.id == command.id) {
@@ -142,6 +158,7 @@ mod tests {
 
     const FULL: &str = r##"
         id = "x-1"
+        env = { X_1 = "./a" }
         [[commands]]
         id = "start"
         title = "Start"
@@ -183,6 +200,9 @@ mod tests {
         assert!(refused("x-1", "tab").contains("cannot be used"));
         assert!(refused("x-1", "y").contains("name of the folder"));
         assert!(refused("menu =", "menue =").contains("menue"));
+        for name in ["'X=1'", "1X", "''"] {
+            assert!(refused("X_1", name).contains("name of a variable"), "{name}");
+        }
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));

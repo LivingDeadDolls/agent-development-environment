@@ -33,8 +33,8 @@ export interface PluginTheme {
 export interface PluginCommand {
   id: string;
   title: string;
-  /** 画面で並べる所 */
-  menu: 'tab-new' | null;
+  /** 画面で並べる所（crates/plugin/src/lib.rs の Menu） */
+  menu: 'tab-new' | 'tab' | null;
 }
 
 export type SettingValue = string | number | boolean;

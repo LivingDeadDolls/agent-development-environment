@@ -289,6 +289,38 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+test('会話を分岐し、新しい worktree で開き、中断した会話だけを元のタブで再開する', async () => {
+  const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2], ''));
+  const talk = (tab) => /会話: (s\d+)/.exec(read(tab).split('引数:').at(-2))[1];
+  cli(['task', 'open', 1]);
+  const first = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'send', first, '--enter', 'mkdir -p sub && cd sub && ~/bin/claude']);
+  await reads(first, '場所: sub');
+  cli(['tab', 'focus', first]);
+  await sees('claude を閉じる');
+  menu('AXRadioButton', 'claude');
+  click('menuitem', '会話を分岐');
+  await until(() => assert.notEqual(front(1), first));
+  const second = front(1);
+  await reads(second, `|--resume|${talk(first)}|--fork-session`);
+  await reads(second, '場所: sub');
+  const third = cli(['claude', 'worktree', '直して'], { from: 1 });
+  await reads(third, '|--worktree|--|直して');
+  // 自分で終えた会話と、動いているものは、開き直さない
+  say(third, 'quit');
+  await idle(third);
+  assert.throws(() => cli(['claude', 'reopen']), /中断した会話はありません/);
+  const stopped = talk(second);
+  cli(['tab', 'send', second, '\x03']);
+  await idle(second);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Claude Code（中断した会話をすべて再開）');
+  await reads(second, `引数: --model|haiku|--resume|${stopped}`);
+  assert.equal(talk(second), stopped);
+  await idle(third);
+  for (const tab of [first, second, third]) cli(['tab', 'close', tab, '--force']);
+});
+
 test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {
   const before = asked();
   cli(['plugin', 'choices', 'claude', 'model']);
