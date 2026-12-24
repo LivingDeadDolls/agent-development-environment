@@ -14,6 +14,7 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use changes::Reviews;
 use chat::Chats;
 use config::{Config, Language, Settings};
 use files::{Drafts, Files, Recents};
@@ -89,6 +90,7 @@ struct Saved {
     drafts: Box<dyn Drafts>,
     recents: Box<dyn Recents>,
     chats: Chats,
+    reviews: Reviews,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -184,7 +186,8 @@ impl Core {
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
                 drafts: Box::new(r.clone()),
                 recents: Box::new(r.clone()),
-                chats: Chats::new(Arc::new(r), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
+                chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
+                reviews: Reviews::new(Box::new(r)),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
@@ -273,6 +276,10 @@ impl Core {
 
     pub(crate) fn chats(&self) -> Result<&Chats, Message> {
         self.saved.as_ref().map(|saved| &saved.chats).map_err(Clone::clone)
+    }
+
+    pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {
+        self.saved.as_ref().map(|saved| &saved.reviews).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {

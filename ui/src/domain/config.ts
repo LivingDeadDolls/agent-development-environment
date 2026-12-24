@@ -15,7 +15,8 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  projects: object;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ */
+  projects: Record<string, { base?: string }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
