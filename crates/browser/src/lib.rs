@@ -12,7 +12,6 @@ use std::{
 };
 
 use kernel::TaskId;
-use serde_json::Value;
 
 pub struct Browser {
     engine: Box<dyn Engine>,
@@ -107,6 +106,8 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+
+    use serde_json::Value;
 
     use super::*;
 

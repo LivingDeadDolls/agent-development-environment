@@ -57,8 +57,17 @@ export class Tabs {
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));
   equalize = () => this.#change((port, task) => port.equalizePanes(task));
-  /** ペインが何を見せているかを変える。開き直しても残る。 */
-  setData = (pane: number, data: unknown) => this.#change((port, task) => port.setPaneData(task, pane, data));
+  /** ペインが何を見せているかを変える。開き直しても残る。失敗したら、画面に出してから reject する（覚えたつもりで先へ進まないように）。 */
+  setData = async (pane: number, data: unknown): Promise<void> => {
+    let failed: unknown;
+    await this.#change((port, task) =>
+      port.setPaneData(task, pane, data).catch((e) => {
+        failed = e;
+        throw e;
+      }),
+    );
+    if (failed) throw failed;
+  };
 
   /** タブを押して選ぶ。もう使っているペインでも、キーボードを向け直す（サイドバーの検索欄から戻るとき）。 */
   async pick(pane: number): Promise<void> {
@@ -84,6 +93,12 @@ export class Tabs {
     const all = this.#all;
     const at = all.findIndex(({ id }) => id === this.front?.focused);
     if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
+  }
+
+  /** タブ列の `index` 番目（0 から。負なら後ろから）のタブを選ぶ。無ければ、何もしない。 */
+  async pickAt(index: number): Promise<void> {
+    const pane = this.#all.at(index);
+    if (pane) await this.pick(pane.id);
   }
 
   /** 今使っているペインを広げる。もう広げていれば、元に戻す。 */

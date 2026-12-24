@@ -19,7 +19,7 @@ interface OpenPage {
   /** プラグインのアイコン */
   icon: string | null;
   url: string;
-  menu: 'tab-new' | null;
+  menu: 'tab-new' | 'panel' | null;
 }
 
 /** 置いてあるプラグイン。 */
@@ -58,9 +58,19 @@ export class Plugins {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
   }
 
+  /** 会話の相手にできるもの。 */
+  get agents(): Pick<Plugin, 'id' | 'name' | 'icon'>[] {
+    return this.#usable.filter(({ agent }) => agent);
+  }
+
   /** 有効なプラグインのページ。 */
   get pages(): OpenPage[] {
     return this.#usable.flatMap(({ id: plugin, icon, pages }) => pages.map(({ id, title, file, menu }) => ({ kind: `${plugin}.${id}`, title, icon, url: pageUrl(plugin, file), menu })));
+  }
+
+  /** サイドバーに行を出すもの。 */
+  get sidebars(): Plugin[] {
+    return this.#usable.filter(({ sidebar }) => sidebar);
   }
 
   /** そのコマンドが動いているタブを受け持つもの。 */

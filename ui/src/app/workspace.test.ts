@@ -40,6 +40,21 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.equal(workspace.project, null);
 });
 
+test('作ったタスクは、返事より先に一覧を読み直しても、1 つだけ並ぶ', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const task = { id: 3, project: 1, title: 'a', folder: null };
+  const board = { opened: null, projects: [{ id: 1, name: '1', path: '/1' }], tasks: [task] };
+  const workspace = new Workspace({
+    board: async () => board,
+    addTask: async () => {
+      await workspace.reload();
+      return { task, stale: false, incomplete: false };
+    },
+  });
+  assert.equal(await workspace.addTask(1, 'a', null), 3);
+  assert.deepEqual(workspace.board.tasks, [task]);
+});
+
 test('プロジェクトの画像は、選び直すと読み直し、待つ間に変わっていたら、後のほうを出す', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const board = (icon: string | null) => ({ opened: null, projects: [{ id: 1, name: 'a', path: '/a', folder_name: 'a', icon }], tasks: [] });
@@ -61,6 +76,18 @@ test('プロジェクトの画像は、選び直すと読み直し、待つ間�
   answers[0]('old');
   await Promise.all(loads);
   assert.deepEqual(slow.images, { 1: 'new' });
+});
+
+test('ペインに覚えさせられなければ、画面に出してから、頼んだほうにも返す', async () => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  const layout = { groups: [], active: null };
+  const failed: unknown[] = [];
+  const setPaneData = async (_task: number, _pane: number, data: unknown) => (data === 'large' ? Promise.reject({ key: 'error-tab-data' }) : layout);
+  const tabs = new Tabs(1, { setPaneData, layout: async () => layout }, (error: unknown) => failed.push(error), () => true);
+  await tabs.setData(1, 'small');
+  await assert.rejects(tabs.setData(1, 'large'), { key: 'error-tab-data' });
+  assert.deepEqual(failed, [{ key: 'error-tab-data' }]);
+  await tabs.setData(1, 'small');
 });
 
 test('その他を閉じるは、選んだペインだけを残し、何かが動いていれば先に確かめる', async () => {

@@ -1,15 +1,28 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
-  import { arrange, half } from '../../domain/layout.ts';
+  import { arrange, half, neighbor, type Side } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
   import type { KindOf } from './kind.ts';
   import PaneView from './PaneView.svelte';
   import TabStrip from './TabStrip.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
-  let { task, kindOf, changes, called, covered }: { task: number; kindOf: KindOf; changes: number; called: number; covered: boolean } = $props();
+  /**
+   * タスクのタブと分割。タスクごとに作る。active でないとき（ほかのタスクを開いている間）は、残す中身（TabKind の keep）だけを、隠して持つ。
+   * 残すものがあるかは、onKeep で知らせる。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。
+   * covered は、上にダイアログを出している間。
+   */
+  interface Props {
+    task: number;
+    active: boolean;
+    kindOf: KindOf;
+    changes: number;
+    called: number;
+    covered: boolean;
+    onKeep: (any: boolean) => void;
+  }
+  let { task, active, kindOf, changes, called, covered, onKeep }: Props = $props();
   const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
   const front = $derived(tabs.front);
@@ -23,46 +36,59 @@
     const target = arranged.panes.find(({ pane }) => pane.id === dropAt?.pane);
     return target && half(zoomed ? WHOLE : target.at, dropAt.side);
   });
-  /** 番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
-  const drawn = $derived(arranged.panes.toSorted((a, b) => a.pane.id - b.pane.id));
+  /** 残す中身のうち、もう出したもの */
+  let kept = $state.raw<number[]>([]);
+  /** 描くペイン。番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
+  const drawn = $derived(
+    (tabs.layout?.groups ?? [])
+      .flatMap((group) => arrange(group.root).panes.map(({ pane, at }) => ({ pane, at, divided: 'split' in group.root, shown: active && group === front })))
+      .filter(({ pane, shown }) => shown || kept.includes(pane.id))
+      .toSorted((a, b) => a.pane.id - b.pane.id),
+  );
+  $effect(() => {
+    const keep = drawn.filter(({ pane }) => kindOf(pane).keep).map(({ pane }) => pane.id);
+    if (String(keep) !== String(kept)) kept = keep;
+  });
+  $effect(() => onKeep(kept.length > 0));
+  // WebKit は、ページからページへ直に移った後だと、隠した中身にキーボードを残す。移った先にタブが無いと、そこに打ててしまう
+  $effect(() => {
+    // 枠の中からは、blur() では外れない
+    if (!active && area?.contains(document.activeElement)) window.focus();
+  });
   const percent = (part: number) => `${part * 100}%`;
   /** 画面の下に敷いたものを見せるペインがある */
   const holed = $derived(drawn.some(({ pane }) => kindOf(pane).bare));
 
   let area = $state<HTMLDivElement>();
 
-  onMount(() => tabs.watchFronts());
+  /** 並びを読み直した。隠している間に、ほかで変わっていることがある */
+  let fresh = $state(false);
+  $effect(() => (active && fresh ? untrack(tabs.watchFronts) : undefined));
 
   const host = getHost();
   $effect(() => {
     void changes;
-    void reload();
+    if (active) void reload();
+    else fresh = false;
   });
-  /** 外からの操作で使うペインが替わっても、サイドバーの検索欄などで打っている続きが、ターミナルに入らないようにする */
+  /** 外からの操作で使うペインが替わっても、サイドバーの検索欄やファイルの一覧で打っている続きが、ターミナルに入らないようにする */
   async function reload() {
     const at = document.activeElement;
     await tabs.load();
+    fresh = active;
     await tick();
-    if (at instanceof HTMLInputElement && at.isConnected && !area?.contains(at)) at.focus();
+    if (at instanceof HTMLElement && (at instanceof HTMLInputElement || at.closest('aside')) && at.isConnected && !area?.contains(at)) at.focus();
   }
   const before = untrack(() => called);
   $effect(() => {
     if (called !== before) untrack(() => void tabs.refocus());
   });
-  /**
-   * 次のタブ・前のタブ。メニューにもあるが、このキーは WebKit からメニューへ戻らない。
-   * ターミナルにも渡さない（Tab と Shift+Tab として送られ、Claude Code では許可の仕方が変わる）
-   */
-  function onkeydowncapture(event: KeyboardEvent) {
-    if (event.key !== 'Tab' || !event.ctrlKey || document.querySelector('dialog[open]')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    void tabs.step(event.shiftKey ? -1 : 1);
-  }
   onMount(() => {
     return host.onMenu((command) => {
       // ダイアログを出している間は、後ろのタブを動かさない
-      if (document.querySelector('dialog[open]')) return;
+      if (!active || document.querySelector('dialog[open]')) return;
+      const number = /^tab-(\d)$/.exec(command)?.[1];
+      const side = /^focus-(left|right|up|down)$/.exec(command)?.[1];
       if (command === 'tab-new') void tabs.add();
       else if (command === 'browser-new') void tabs.add({ kind: 'browser' });
       else if (command === 'tab-next') void tabs.step(1);
@@ -71,16 +97,21 @@
       else if (command === 'split-right' || command === 'split-down') tabs.splitFocused(command === 'split-right' ? 'right' : 'down');
       else if (command === 'pane-zoom') tabs.zoom();
       else if (command === 'pane-equalize') void tabs.equalize();
+      else if (command === 'tab-last') void tabs.pickAt(-1);
+      else if (number) void tabs.pickAt(Number(number) - 1);
+      else if (side) {
+        const next = front && neighbor(arranged.panes, front.focused, side as Side);
+        if (next !== undefined) void tabs.focus(next);
+      }
     });
   });
 </script>
 
-<svelte:window {onkeydowncapture} />
-<TabStrip {task} {kindOf} {tabs} />
-<div class={["area", { holed }]} bind:this={area}>
+{#if active}<TabStrip {task} {kindOf} {tabs} />{/if}
+<div class={['area', { active, holed }]} bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
-  {#each drawn as { pane, at } (pane.id)}
-    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kindOf} {tabs} focused={front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
+  {#each drawn as { pane, at, divided, shown } (pane.id)}
+    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {divided} {shown} {kindOf} {tabs} focused={shown && fresh && front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />
@@ -88,11 +119,11 @@
   {#if lit}
     <div class="lit" style:left={percent(lit.x)} style:top={percent(lit.y)} style:width={percent(lit.width)} style:height={percent(lit.height)}></div>
   {/if}
-  {#if tabs.layout && !front}
+  {#if active && tabs.layout && !front}
     <p>{t('tab-none')}</p>
   {/if}
 </div>
-{#if tabs.closing}
+{#if active && tabs.closing}
   <CloseTabDialog title={kindOf(tabs.closing.panes[0]).title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 
@@ -108,6 +139,13 @@
 
   .holed {
     background: none;
+  }
+
+  /* 残す中身の大きさが変わらないように、出ているときと同じ所に隠す（35px は、タブ列の .title-row） */
+  .area:not(.active) {
+    position: absolute;
+    inset: 35px 0 0;
+    visibility: hidden;
   }
 
   p {

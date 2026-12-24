@@ -1,0 +1,4 @@
+{
+  "private": true,
+  "dependencies": { "@agentclientprotocol/codex-acp": "2.18.0" }
+}

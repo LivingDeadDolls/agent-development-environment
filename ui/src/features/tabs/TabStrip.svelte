@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount } from 'svelte';
+  import { getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Badge from '../../components/Badge.svelte';
@@ -48,8 +49,24 @@
     void plugins.all;
     void plugins.askPicks(project);
   });
-  const browser: MenuItem = $derived({ label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) });
-  const openers = $derived([browser, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
+  /** 会話は、相手にできるプラグインがあるときだけ */
+  const chat = $derived<MenuItem[]>(plugins.agents.length ? [{ label: t('chat-new'), icon: 'chat', onclick: () => void tabs.add({ kind: 'chat' }) }] : []);
+  const browser = $derived<MenuItem>({ label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) });
+  const openers = $derived([...chat, browser, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
+  /** ショートカットで選ばれた、プラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
+  const host = getHost();
+  onMount(() =>
+    host.onMenu((called) => {
+      if (!called.includes('.') || document.querySelector('dialog[open]')) return;
+      const is = ({ plugin, command }: (typeof plugins.openers)[number]) => `${plugin}.${command}` === called;
+      const opener = plugins.openers.find(is);
+      if (opener) return run(opener.plugin, opener.command);
+      const { front } = tabs;
+      const pane = front && panesOf(front).find(({ id }) => id === front.focused);
+      const action = pane && plugins.actionsOf(tabs.label(pane).command).find(is);
+      if (action) run(action.plugin, action.command, `${task}.${pane.id}`);
+    }),
+  );
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);

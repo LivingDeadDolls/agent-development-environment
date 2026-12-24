@@ -10,9 +10,13 @@
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
+  import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Browser from './features/browser/Browser.svelte';
+  import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
+  import SidePanel from './features/panel/SidePanel.svelte';
+  import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
@@ -26,19 +30,34 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins, pages, updates } = app;
+  const { format, words, workspace, settings, plugins, pages, panel, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
     browser: ({ id, data }) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${workspace.task}.${id}`, data)) || t('browser-title') }),
+    chat: ({ data }) => {
+      const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
+      return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
+    },
   };
+  /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
+  const views = $derived<PanelView[]>([
+    { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
+    // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
+    ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
+  ]);
   /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
   function pageKind({ kind }: Pane): TabKind {
     const page = plugins.pages.find((one) => one.kind === kind);
-    return { view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
+    return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
+  /** 残す中身（TabKind の keep）が開いているタスク */
+  let kept = $state.raw<number[]>([]);
+  /** 描くタスク。開いているものと、残すもの。番号の順に描く（並べ直すと、残した中身が作り直される） */
+  const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null ? [] : [workspace.task])])].toSorted((a, b) => a - b));
+  const keep = (task: number, any: boolean) => (kept = [...kept.filter((id) => id !== task), ...(any ? [task] : [])]);
   /** 出している画面（動いているターミナルの一覧か、設定） */
   let shown = $state<'terminals' | 'settings' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
@@ -52,9 +71,18 @@
   }
   onMount(() =>
     app.host.onMenu((command) => {
-      if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
+      if (inUse || document.querySelector('dialog[open]')) return;
+      if (command === 'terminals' || command === 'settings') shown = command;
+      else if (command === 'panel') togglePanel();
+      else if (command === 'panel-files') panel.enter('files');
     }),
   );
+  /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */
+  function togglePanel() {
+    const inside = panel.open && document.activeElement?.closest('aside');
+    panel.toggle();
+    if (inside) workspace.toTerminal();
+  }
   /** 設定ファイルとプラグインのフォルダを読み直す */
   function reload() {
     void settings.reload();
@@ -64,6 +92,7 @@
     app.host.onChange((change) => {
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
+      else if (change.kind === 'panel') void panel.load();
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
@@ -93,6 +122,11 @@
       workspace.toTerminal();
     }),
   );
+  /** 日本語などを変換している途中か。入力欄を離れると、変換は終わる（終わりの出来事が届かないことがある） */
+  let composing = false;
+  function compose(on: boolean) {
+    if (composing !== on) app.host.composing((composing = on));
+  }
   const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
@@ -124,7 +158,13 @@
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
 <!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
-<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
+<svelte:window
+  oncontextmenu={(event) => event.preventDefault()}
+  onfocus={reload}
+  oncompositionstartcapture={() => compose(true)}
+  oncompositionendcapture={() => compose(false)}
+  onfocusincapture={() => compose(false)}
+/>
 
 {#if clip}<div class="ground" style:clip-path={clip}></div>{/if}
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} style:clip-path={clip} />{/if}
@@ -133,12 +173,11 @@
     <ActivityBar onSettings={() => (shown = 'settings')} />
     <Sidebar />
   {/if}
-  <main>
-    {#if workspace.task !== null}
-      {#key workspace.task}
-        <TabArea task={workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} />
-      {/key}
-    {:else}
+  <main class={{ alone: !panel.open }}>
+    {#each areas as task (task)}
+      <TabArea {task} active={task === workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} onKeep={(any) => untrack(() => keep(task, any))} />
+    {/each}
+    {#if workspace.task === null}
       <div class="title-row" data-tauri-drag-region></div>
       {#if inUse}
         <p role="alert">{t('error-store-in-use')}</p>
@@ -147,6 +186,11 @@
       {/if}
     {/if}
   </main>
+  {#if !inUse}
+    {#if panel.open}<SidePanel {views} />{/if}
+    <!-- 開いても閉じても、同じ所にある -->
+    <div class="toggle"><IconButton icon="panel-right" size={16} label={panel.open ? t('panel-close') : t('panel-open')} aria-expanded={panel.open} onclick={togglePanel} /></div>
+  {/if}
 </div>
 <Tooltip />
 <Notices />
@@ -179,6 +223,7 @@
   }
 
   .app {
+    position: relative;
     display: flex;
     /* ターミナルが新しい大きさに合わせ直すまでの間、はみ出した分で画面全体のスクロールバーが出ないように。 */
     /* hidden ではなく clip: hidden だと、はみ出したタブを見える所へ送る処理（scrollIntoView）が、画面全体を横にずらす */
@@ -193,10 +238,25 @@
   }
 
   main {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
+  }
+
+  /* 右上の角の、サイドパネルのボタンの分。パネルを開いていれば、パネルの上に重なる */
+  .alone > :global(.title-row) {
+    padding-inline-end: 36px;
+  }
+
+  .toggle {
+    position: absolute;
+    top: 0;
+    right: var(--space-2);
+    display: grid;
+    place-items: center;
+    height: 35px;
   }
 
   p {

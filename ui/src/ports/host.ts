@@ -1,17 +1,47 @@
 import type { Status } from '../domain/layout.ts';
 import type { MessageTable } from '../domain/translate.ts';
 
-/** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
-export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | 'tab-previous' | 'find' | 'split-right' | 'split-down' | 'pane-zoom' | 'pane-equalize' | 'terminals' | 'browser-new' | 'page-address' | 'page-reload' | 'page-back' | 'page-forward';
+/** メニューかショートカットで選ばれた操作。名前は crates/app-core/src/shortcuts.rs の OPERATIONS と同じ。プラグインのコマンドは `<プラグイン>.<コマンド>` */
+export type MenuCommand =
+  | 'settings'
+  | 'tab-new'
+  | 'pane-close'
+  | 'find'
+  | 'split-right'
+  | 'split-down'
+  | 'focus-left'
+  | 'focus-right'
+  | 'focus-up'
+  | 'focus-down'
+  | 'pane-zoom'
+  | 'pane-equalize'
+  | 'panel'
+  | 'panel-files'
+  | 'tab-next'
+  | 'tab-previous'
+  | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
+  | 'tab-last'
+  | 'task-next'
+  | 'task-previous'
+  | 'terminals'
+  | 'browser-new'
+  | 'page-address'
+  | 'page-reload'
+  | 'page-back'
+  | 'page-forward'
+  | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' };
 
-/** 中のプログラムの状態の知らせ。形は crates/app-core/src/notices.rs の Notice */
+/** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
-  /** タブの名前（showTab に渡す） */
-  tab: string;
-  status: Status;
+  /** 同じものは、新しいものに替わる。openNotice に渡す */
+  id: string;
+  /** 中のプログラムの状態。CLI から出したものなら null */
+  status: Status | null;
+  /** CLI から出したもののタイトル。状態の知らせなら空 */
+  title: string;
   project: string;
   task: string;
   /** 空のことがある */
@@ -26,16 +56,21 @@ export interface HostPort {
   version(): Promise<string>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */
   logError(message: string): Promise<void>;
-  /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */
+  /** メニューかショートカットで選ばれた操作を受け取る。返した口で外す */
   onMenu(act: (command: MenuCommand) => void): () => void;
+  /** 次に打たれるキーを 1 つ、ショートカットにもターミナルにも渡さずに受け取る（`cmd+shift+t` のような文字）。stopKeys か、次の nextKeys で取りやめると null */
+  nextKeys(): Promise<string | null>;
+  stopKeys(): void;
+  /** 日本語などの変換を始めた・終えた。その間の ⌘ の付かないキーは、ショートカットにしない */
+  composing(on: boolean): void;
   /** 画面の外から変わったものを受け取る。返した口で外す */
   onChange(act: (change: Change) => void): () => void;
   /** アプリの中に出す知らせを受け取る。返した口で外す */
   onNotice(act: (notice: Notice) => void): () => void;
-  /** macOS の通知が押された。続けて、そのタブを出す変更が onChange に届く。返した口で外す */
+  /** macOS の通知が押された。続けて、そのタブかタスクを出す変更が onChange に届く。返した口で外す */
   onNoticeOpened(act: () => void): () => void;
-  /** 知らせのタブを画面に出す。もう無ければ Message で reject する */
-  showTab(tab: string): Promise<void>;
+  /** 知らせのタブかタスクを画面に出す。もう無ければ Message で reject する */
+  openNotice(id: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
   /** クリップボードに文字を入れる */

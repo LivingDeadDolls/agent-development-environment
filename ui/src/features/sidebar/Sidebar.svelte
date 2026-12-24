@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { getHost, getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount, tick } from 'svelte';
+  import { getHost, getLayouts, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -10,6 +10,7 @@
   import { filterProjects } from '../../domain/project-filter.ts';
   import type { SidebarDialog } from './dialog.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
+  import PluginRows from './PluginRows.svelte';
   import ProjectGroup from './ProjectGroup.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
@@ -17,6 +18,7 @@
 
   const t = getTranslate();
   const workspace = getWorkspace();
+  const plugins = getPlugins();
   let query = $state('');
   const searching = $derived(query.trim() !== '');
   /** タスクを折りたたんでいるプロジェクト。shortcut: アプリを開き直すと全部開く。覚えてほしくなったら、一覧と一緒に保存する */
@@ -62,11 +64,26 @@
 
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
-  // タスクを開いていないときの「新しいタブ」。開いていれば、タブの側（TabArea）が受ける
+  /** 並んでいる順で、隣のタスクを開く。端の次は、反対の端。折りたたんだ中のものは、広げて見せる */
+  async function step(by: 1 | -1) {
+    const all = groups.flatMap(({ tasks }) => tasks);
+    const at = all.findIndex(({ id }) => id === workspace.task);
+    const next = all.at(at < 0 ? (by > 0 ? 0 : -1) : (at + by) % all.length);
+    if (!next) return;
+    unfold(next.project);
+    workspace.toTerminal();
+    workspace.task = next.id;
+    await tick();
+    list.querySelector('.task[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
   const host = getHost();
   onMount(() =>
     host.onMenu((command) => {
-      if (command === 'tab-new' && workspace.task === null && current && !document.querySelector('dialog[open]')) dialog = { kind: 'new-task', project: current };
+      if (document.querySelector('dialog[open]')) return;
+      // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
+      if (command === 'tab-new' && workspace.task === null && current) dialog = { kind: 'new-task', project: current };
+      else if (command === 'task-next') void step(1);
+      else if (command === 'task-previous') void step(-1);
     }),
   );
 </script>
@@ -95,6 +112,7 @@
       {/if}
     {/each}
   </div>
+  {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
 </nav>
 {#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} onCreate={reveal} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />

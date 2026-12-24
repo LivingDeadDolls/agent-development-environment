@@ -7,7 +7,9 @@ use std::{
     },
 };
 
+use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
+use adapter_files::{LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -16,9 +18,11 @@ use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use adapter_webkit::WebKit;
 use browser::{Browser, News, PageId};
+use chat::Chats;
 use config::{Config, Language, Settings};
+use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts};
+use layout::{Layout, Layouts, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
@@ -26,9 +30,12 @@ use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST, commands,
-    control::Control,
+    Change, TERMINAL_HOST,
+    chats::chat_in,
+    commands,
+    control::{Control, command_name},
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
+    events::{By, Events},
     notices::Notices,
     panes::TERMINAL,
     phrases,
@@ -60,6 +67,7 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    chats: Chats,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -71,6 +79,9 @@ pub struct Core {
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     pub(crate) links: Links,
+    pub(crate) files: Files,
+    /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
+    pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) browser: Browser,
     pub(crate) webkit: WebKit,
     /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
@@ -85,6 +96,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) events: Events,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -128,11 +140,14 @@ impl Core {
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
-                layouts: Layouts::new(Box::new(r), TERMINAL),
+                layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                chats: Chats::new(Arc::new(r), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
+            files: Files::new(Box::new(LocalDisk)),
+            watching: Mutex::default(),
             browser: Browser::new(Box::new(webkit.clone())),
             webkit,
             page_news: Mutex::new(Some(page_news)),
@@ -142,6 +157,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            events: Events::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
@@ -198,6 +214,10 @@ impl Core {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
     }
 
+    pub(crate) fn chats(&self) -> Result<&Chats, Message> {
+        self.saved.as_ref().map(|saved| &saved.chats).map_err(Clone::clone)
+    }
+
     pub fn board(&self) -> Result<Board, Message> {
         self.tasks()?.board().map_err(task_error)
     }
@@ -239,11 +259,29 @@ impl Core {
 
     /// `worktree` は、作る worktree のブランチの名前。空なら、プラグインに付けてもらうか、題名から付ける。None なら作らない。
     pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
+        self.add_task_by(project, title, worktree, &By::default()).map(|(added, _)| added)
+    }
+
+    /// 2 つ目に返すものは、プラグインの準備が 1 つ失敗するたびに届き、全部が終わると切れる。
+    pub(crate) fn add_task_by(
+        &self,
+        project: ProjectId,
+        title: &str,
+        worktree: Option<&str>,
+        by: &By,
+    ) -> Result<(Added, Receiver<()>), Message> {
         // origin に最新のものを聞いている間に、付けてもらう
         let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
         let naming = unnamed.then(|| self.name_branch(project, title));
         let suggest = || naming.and_then(|wait| wait());
-        self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)
+        let added = self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)?;
+        let task = added.task.id;
+        if !by.is_empty() {
+            // 初めからあるタブも、スクリプトが作ったもの
+            let layout = self.layout(task).unwrap_or_default();
+            layout.panes().iter().for_each(|pane| self.events.made(TerminalId { task, number: pane.id }, by));
+        }
+        Ok((added, self.route_added(task, by)))
     }
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
@@ -258,22 +296,35 @@ impl Core {
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
     /// worktree も消す。失うものがあれば、何もせずに断る。`keep` なら、worktree は残す。
     pub fn remove_task(&self, task: TaskId, keep: bool) -> Result<(), Message> {
+        self.remove_task_by(task, keep, &By::default())
+    }
+
+    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
-        if !keep && tasks.check_worktree(task).map_err(task_error)? {
+        let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
+        self.route_removing(&[task], with_worktree, by);
+        if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
             let running = self.terminals.running().map_err(host_error)?;
             for terminal in running.into_iter().filter(|terminal| terminal.task == task) {
                 self.terminals.close(terminal).map_err(host_error)?;
             }
+            self.chats()?.close_task(task).map_err(store_error)?;
             tasks.remove_worktree(task).map_err(task_error)?;
         }
         tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
     }
 
     pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
+        self.remove_project_by(project, &By::default())
+    }
+
+    pub(crate) fn remove_project_by(&self, project: ProjectId, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
+        let inside = self.board()?.tasks.into_iter().filter(|task| task.project == project).map(|task| task.id);
+        self.route_removing(&inside.collect::<Vec<_>>(), false, by);
         tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
     }
 
@@ -291,14 +342,28 @@ impl Core {
         self.layouts()?.focus(task, pane).map_err(store_error)
     }
 
+    /// 右のサイドパネル。どのタスクでも同じ。
+    pub fn panel(&self) -> Result<Panel, Message> {
+        self.layouts()?.panel().map_err(store_error)
+    }
+
+    pub fn set_panel(&self, panel: &Panel) -> Result<(), Message> {
+        self.layouts()?.set_panel(panel).map_err(store_error)
+    }
+
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
+    /// 会話のエージェントは、アプリと一緒に終わるので、消してから止める。会話は残る。
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
+        let chat = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).and_then(chat_in);
         let left = self.arrange(task, |l| l.close(pane))?;
+        if let Some(chat) = chat {
+            self.release_chat(task, chat, &left);
+        }
         self.browser.close(PageId { task, pane });
         Ok(left)
     }
@@ -338,13 +403,16 @@ impl Core {
                 return Ok(true);
             }
         }
-        Ok(false)
+        Ok(self.chats_busy(task, panes))
     }
 
     /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
-        self.terminals.fronts(&ids(panes), &ids(seen))
+        let terminals = self.terminals.fronts(&ids(panes), &ids(seen));
+        let mut fronts = terminals.unwrap_or_else(|| vec![Front::default(); panes.len()]);
+        self.fill_chat_fronts(task, panes, seen, &mut fronts);
+        fronts
     }
 
     /// 利用者が今見ているペイン。離れたら、空で呼ぶ（離れた後のことは、知らせる）。
@@ -354,19 +422,25 @@ impl Core {
 
     /// 状態を知らせているペインの、タスクと状態。
     pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
-        Ok(self.fronts()?.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
+        Ok(all.filter_map(|(id, front)| Some((id.task, front.status?))).collect())
     }
 
-    /// 全部のペインと、その中で前面にあるもの。
-    pub(crate) fn fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
+    /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
+    pub(crate) fn fronts(&self) -> Result<Option<Vec<(TerminalId, Front)>>, Message> {
+        let ids = self.panes()?;
+        Ok(self.terminals.fronts(&ids, &[]).map(|fronts| ids.into_iter().zip(fronts).collect()))
+    }
+
+    /// 全部のペイン。
+    fn panes(&self) -> Result<Vec<TerminalId>, Message> {
         let mut ids = vec![];
         for task in self.board()?.tasks {
             // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
             ids.extend(layout.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
         }
-        let fronts = self.terminals.fronts(&ids, &[]);
-        Ok(ids.into_iter().zip(fronts).collect())
+        Ok(ids)
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
@@ -569,8 +643,8 @@ mod tests {
         let edited = std::process::Command::new("/usr/bin/sqlite3").arg(data.path().join("state.db")).arg(cut).status();
         assert!(edited.unwrap().success());
         assert!(core.layout(broken).is_err());
-        let seen = core.fronts().unwrap();
-        assert!(!seen.is_empty() && seen.iter().all(|(id, _)| id.task == fine));
+        let seen = core.panes().unwrap();
+        assert!(!seen.is_empty() && seen.iter().all(|id| id.task == fine));
     }
 
     #[test]

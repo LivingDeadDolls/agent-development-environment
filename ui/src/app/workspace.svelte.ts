@@ -137,7 +137,8 @@ export class Workspace {
     const { task, stale, incomplete } = await this.#port.addTask(project, title, worktree);
     if (stale) this.error = message('task-worktree-stale');
     if (incomplete) this.error = message('task-worktree-incomplete');
-    this.board = { ...this.board, tasks: [...this.board.tasks, task] };
+    // 作ったことで動いたプラグインが、先に一覧を読み直させていることがある
+    this.board = { ...this.board, tasks: [...this.board.tasks.filter(({ id }) => id !== task.id), task] };
     return task.id;
   }
 
