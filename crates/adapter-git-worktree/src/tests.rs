@@ -328,3 +328,22 @@ fn what_cannot_be_made_is_refused_and_leaves_nothing_behind() {
     assert_eq!(left(), (1, 1));
     assert!(!project.with_file_name("web app.worktrees").exists());
 }
+
+#[test]
+fn a_branch_that_differs_only_in_case_is_never_lost() {
+    for packed in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let project = repository(root.path());
+        run(&project, &["checkout", "-q", "-b", "PROJ-1"]);
+        commit(&project);
+        let work = run(&project, &["rev-parse", "HEAD"]);
+        run(&project, &["checkout", "-q", "-"]);
+        if packed {
+            run(&project, &["pack-refs", "--all"]);
+        }
+        assert_eq!(make(&project, Branch::Exact("proj-1")), Err(WorktreeError::BranchTaken("proj-1".into())));
+        let folder = near(&project, "PROJ-1");
+        assert!(folder.ends_with("proj-1-2"), "{}", folder.display());
+        assert_eq!(run(&project, &["rev-parse", "PROJ-1"]), work);
+    }
+}

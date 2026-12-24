@@ -52,9 +52,10 @@ fn blocked(project: &Path, branch: &str) -> bool {
 }
 
 /// もうあるブランチか。origin にだけあるものも数える（同じ名前で作ると、push できない）。
+/// macOS のディスクは大文字と小文字を区別しないので、`PROJ-1` と `proj-1` も同じとみなす。
 fn taken(project: &Path, branch: &str) -> bool {
     let [here, there] = [format!("refs/heads/{branch}"), remote(branch)];
-    let found = git(project, &["for-each-ref", "--count=1", &here, &there]);
+    let found = git(project, &["for-each-ref", "--ignore-case", "--count=1", &here, &there]);
     found.is_ok_and(|found| !found.is_empty()) || blocked(project, branch)
 }
 
@@ -175,9 +176,12 @@ impl Worktrees for GitWorktrees {
             place.map_err(|_| WorktreeError::NotCommitted(project.display().to_string()))
         });
         made.map(|place| place.display().to_string()).inspect_err(|_| {
-            // 作りかけを残さない。どちらも、上で今作ったもの
+            // 作りかけを残さない
             let _ = git(project, &["worktree", "remove", "--force", &shown]);
-            let _ = git(project, &["branch", "-D", "--", &branch]);
+            // 名前がぶつかって失敗したなら、そのブランチは利用者のもの。起点から動いていないものだけを消す
+            if git(project, &["rev-parse", "--verify", &format!("refs/heads/{branch}")]).as_ref() == Ok(&base.commit) {
+                let _ = git(project, &["branch", "-D", "--", &branch]);
+            }
             let _ = std::fs::remove_dir(&root);
         })
     }
