@@ -53,6 +53,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),
     act("tab.detach", &["tab"]),
+    act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
     act("panel.open", &["view"]),
@@ -290,7 +291,7 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null, "kind": "terminal", "data": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -311,7 +312,7 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
-        core.arrange(task, |l| l.add(crate::TERMINAL)).unwrap();
+        core.arrange(task, |l| l.add(crate::panes::TERMINAL)).unwrap();
         let [a, b] = ids(&core)[..] else { panic!() };
         core.arrange(task, |l| l.focus(a)).unwrap();
         let tab = |number: u32| format!("{}.{number}", task.0);
@@ -322,14 +323,30 @@ mod tests {
         run("tab.join", json!({ "tab": tab(b), "to": tab(a) }));
         assert_eq!(ids(&core), [a, b], "同じグループの中");
         run("tab.place", json!({ "tab": tab(b), "side": "up" }));
-        run("tab.equalize", json!({ "task": task }));
         assert_eq!(ids(&core), [b, a]);
+        run("tab.move", json!({ "tab": tab(b), "place": 2, "inside": true }));
+        assert_eq!((groups(), ids(&core)), (1, vec![a, b]), "分割したまま、中の順だけが変わる");
+        let ratio = || match &core.layout(task).unwrap().groups[0].root {
+            layout::Node::Split(split) => split.ratio,
+            layout::Node::Pane(_) => panic!(),
+        };
+        run("tab.resize", json!({ "tab": tab(b), "percent": 75 }));
+        assert_eq!(ratio(), 0.25, "2 つ目の側が 75%");
+        run("tab.resize", json!({ "tab": tab(a), "percent": 60, "side": "down" }));
+        assert_eq!(ratio(), 0.6);
+        let refused = |args: Value| core.run("tab.resize", args).unwrap_err().key;
+        assert_eq!(refused(json!({ "tab": tab(a), "percent": 60, "side": "left" })), "error-tab-border");
+        for percent in [0, 9, 91, 300, -1] {
+            assert_eq!(refused(json!({ "tab": tab(a), "percent": percent })), "error-command-arguments", "{percent}");
+        }
+        run("tab.equalize", json!({ "task": task }));
+        assert_eq!(ratio(), 0.5);
         run("tab.detach", json!({ "tab": tab(b) }));
         run("tab.move", json!({ "tab": tab(b), "place": 1 }));
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "status": null, "message": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "status": null, "message": null, "kind": "terminal", "data": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);

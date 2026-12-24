@@ -4,7 +4,7 @@ mod model;
 mod panel;
 mod saved;
 
-pub use model::{Direction, Group, Layout, Node, Pane, Side, Split};
+pub use model::{Content, Direction, Group, Layout, Node, Pane, Side, Split};
 pub use panel::Panel;
 
 use std::{collections::BTreeMap, sync::Mutex};

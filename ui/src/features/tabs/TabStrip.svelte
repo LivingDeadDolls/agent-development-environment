@@ -10,7 +10,7 @@
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
-  import type { TabKind } from './kind.ts';
+  import type { KindOf } from './kind.ts';
   import TabIcon from './TabIcon.svelte';
   import TabList from './TabList.svelte';
 
@@ -18,7 +18,7 @@
    * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
    * ドラッグで、並べ替える・ほかのタブに重ねるか見えているペインの端へ落としてグループにする・グループの中の表示位置を変える。
    */
-  let { task, kinds, tabs }: { task: number; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
+  let { task, kindOf, tabs }: { task: number; kindOf: KindOf; tabs: Tabs } = $props();
   const t = getTranslate();
   const plugins = getPlugins();
   const settings = getSettings();
@@ -30,8 +30,9 @@
     workspace.toTerminal();
     void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
   }
-  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] => commands.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : 'plug', onclick: () => run(plugin, command, ...args) }));
-  const openers = $derived(items(plugins.openers));
+  const item = (label: string, icon: string | null, onclick: () => void): MenuItem => ({ label, icon: icon ? { image: icon } : 'plug', onclick });
+  const items = (commands: typeof plugins.openers, ...args: string[]) => commands.map(({ plugin, command, title, icon }) => item(title, icon, () => run(plugin, command, ...args)));
+  const openers = $derived([...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => item(title, icon, () => void tabs.add({ kind })))]);
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
@@ -39,9 +40,9 @@
   const tabsOf = (group: Group) =>
     panesOf(group).map((pane) => ({
       pane,
-      title: kinds[pane.kind].title(tabs.label(pane)),
+      title: kindOf(pane).title(tabs.label(pane)),
       command: tabs.label(pane).command,
-      icon: kinds[pane.kind].icon,
+      icon: kindOf(pane).icon,
       status: tabs.status(pane),
       message: tabs.message(pane),
       active: group.id === tabs.layout?.active && pane.id === group.focused,
@@ -227,7 +228,7 @@
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
   {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />{/if}
-  {#if crowded}<TabList {kinds} {tabs} />{/if}
+  {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 
 <style>

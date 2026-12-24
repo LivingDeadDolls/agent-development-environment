@@ -1,4 +1,4 @@
-import type { Plugin, PluginChoice, PluginCommand } from '../domain/plugin.ts';
+import { pageUrl, type Plugin, type PluginChoice, type PluginCommand } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
@@ -7,6 +7,17 @@ interface Opener {
   command: string;
   title: string;
   icon: string | null;
+}
+
+/** 開けるページ 1 つ。 */
+interface OpenPage {
+  /** ペインの中身の種類としての名前（`<プラグイン>.<ページ>`） */
+  kind: string;
+  title: string;
+  /** プラグインのアイコン */
+  icon: string | null;
+  url: string;
+  menu: 'tab-new' | 'panel' | null;
 }
 
 const listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
@@ -29,6 +40,11 @@ export class Plugins {
 
   get #usable(): Plugin[] {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
+  }
+
+  /** 有効なプラグインのページ。 */
+  get pages(): OpenPage[] {
+    return this.#usable.flatMap(({ id: plugin, icon, pages }) => pages.map(({ id, title, file, menu }) => ({ kind: `${plugin}.${id}`, title, icon, url: pageUrl(plugin, file), menu })));
   }
 
   /** そのコマンドが動いているタブを受け持つもの。 */

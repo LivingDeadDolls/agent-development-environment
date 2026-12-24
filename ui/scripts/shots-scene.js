@@ -43,6 +43,8 @@ const terminals = {
 };
 const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
+// 無効にしたプラグインのページ
+const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(1), { pane: { id: 2, kind: 'memo.main', number: 1 } }] } };
 const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6, children: [pane(1), { split: { id: 98, direction: 'down', ratio: 0.5, children: [pane(3), pane(4)] } }] } }, focused: 1 };
 const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, children: [pane(5), pane(6)] } }, focused: 5 };
 const layout = {
@@ -58,6 +60,7 @@ const layout = {
   'tab-menu': { groups: [split, single(2)], active: 100 },
   'plugin-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
+  page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
 }[scene];
@@ -72,7 +75,7 @@ const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.
 const memo = { id: 'memo', programs: [], version: '0.3.0', author: 'example', name: 'メモ', detail: '思いついたことを、1 つのファイルに書き足します。', enabled: false, problem: null, commands: [], settings: [], themes: [] };
 const broken = { id: 'mine', programs: [], version: '', author: '', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [], themes: [] };
 const colors = { ...memo, id: 'colors', builtin: true, version: '1.0.0', author: '', name: 'テーマ', detail: '設定の「表示」で選べるテーマです。', themes: [{ id: 'blue-gray', title: 'ブルーグレー', base: 'dark', colors: { background: '#2e3440', panel: '#3b4252', raised: '#434c5e', text: '#eceff4', muted: '#aab4c5', line: '#4c566a', accent: '#88c0d0', blocked: '#ebcb8b', red: '#e0808a', yellow: '#ebcb8b' } }, { id: 'cream', title: 'クリーム', base: 'light', colors: { background: '#eee8d5', panel: '#fdf6e3', raised: '#e4dcc4', text: '#3b4f56', muted: '#5a6f77', line: '#d9d0b6', accent: '#6cb4e8', done: '#6c7d00', red: '#c92a27', yellow: '#8f6b00' } }] };
-const plugins = { all: [colors], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: '会話を分岐', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, colors, memo, broken] } };
+const plugins = { all: [colors], pages: [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: '会話を分岐', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, colors, memo, broken] } };
 const notices = [{ tab: '2.1', status: 'done', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { tab: '3.1', status: 'blocked', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
 // サイドパネルのファイルの一覧。前の版では使われない

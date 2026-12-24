@@ -52,6 +52,7 @@ export const SHAPES = [
   ['crates/layout/src/panel.rs', 'Panel', 'ui/src/domain/layout.ts', 'Panel'],
   ['crates/files/src/tree.rs', 'Entry', 'ui/src/domain/files.ts', 'Entry'],
   ['crates/files/src/tree.rs', 'Listing', 'ui/src/domain/files.ts', 'Listing'],
+  ['crates/layout/src/model.rs', 'Content', 'ui/src/domain/layout.ts', 'Content'],
   ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
   ['crates/app-core/src/core.rs', 'LoadedConfig', 'ui/src/domain/config.ts', 'LoadedConfig'],
   ['crates/config/src/model.rs', 'Config', 'ui/src/domain/config.ts', 'Config'],

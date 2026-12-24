@@ -5,6 +5,7 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
+  import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
@@ -13,6 +14,7 @@
   import Notices from './features/notices/Notices.svelte';
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
+  import PluginPage from './features/plugin-page/PluginPage.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -26,12 +28,22 @@
   provideApp(app);
   const { format, workspace, settings, plugins, panel } = app;
   const t = format as Translate;
-  /** タブの種類と、その中身 */
-  const kinds: Record<string, TabKind> = {
-    terminal: { view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) },
+  /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
+  const standard: Record<string, (pane: Pane) => TabKind> = {
+    terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
   };
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
-  const views: PanelView[] = [{ id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel }];
+  const views = $derived<PanelView[]>([
+    { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
+    // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
+    ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
+  ]);
+  /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
+  function pageKind({ kind }: Pane): TabKind {
+    const page = plugins.pages.find((one) => one.kind === kind);
+    return { view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
+  }
+  const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
   /** 出している画面（動いているターミナルの一覧か、設定） */
   let shown = $state<'terminals' | 'settings' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
@@ -119,7 +131,7 @@
   <main class={{ alone: !panel.open }}>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} {changes} called={workspace.called} covered={shown !== null} />
+        <TabArea task={workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>
