@@ -47,6 +47,17 @@ export type Direction = 'right' | 'down';
 /** ペインのどの側か */
 export type Side = 'left' | 'right' | 'up' | 'down';
 
+/** 右のサイドパネル。どのタスクでも同じ */
+export interface Panel {
+  open: boolean;
+  /** 幅（px） */
+  width: number;
+  /** 前に出している中身の名前 */
+  view: string;
+  /** 中身が覚えておくもの（中身の名前 → 値） */
+  data: Record<string, unknown>;
+}
+
 /** 動いているターミナル */
 export interface Running {
   task: number;

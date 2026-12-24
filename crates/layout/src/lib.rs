@@ -1,9 +1,11 @@
-//! タスクごとの、タブと分割の並び。
+//! タスクごとの、タブと分割の並びと、右のサイドパネル。
 
 mod model;
+mod panel;
 mod saved;
 
 pub use model::{Content, Direction, Group, Layout, Node, Pane, Side, Split};
+pub use panel::Panel;
 
 use std::{collections::BTreeMap, sync::Mutex};
 
@@ -15,6 +17,9 @@ pub trait LayoutRepository: Send + Sync {
     fn load(&self, task: TaskId) -> Result<Option<Layout>, StoreError>;
     /// もう無いタスクなら、何もしない。
     fn save(&self, task: TaskId, layout: &Layout) -> Result<(), StoreError>;
+    /// まだ保存していないか、読めなければ None（失って困るものは無い）。
+    fn load_panel(&self) -> Result<Option<Panel>, StoreError>;
+    fn save_panel(&self, panel: &Panel) -> Result<(), StoreError>;
 }
 
 pub struct Layouts {
@@ -43,6 +48,14 @@ impl Layouts {
     /// ペインを前に出す。保存できなくても（ディスクがいっぱいなど）、変えた後の並びを返す。動いているものへ移れないと困る。
     pub fn focus(&self, task: TaskId, pane: u32) -> Result<Layout, StoreError> {
         self.apply(task, Some(pane), |_| {})
+    }
+
+    pub fn panel(&self) -> Result<Panel, StoreError> {
+        Ok(self.repository.load_panel()?.unwrap_or_default())
+    }
+
+    pub fn set_panel(&self, panel: &Panel) -> Result<(), StoreError> {
+        self.repository.save_panel(panel)
     }
 
     /// `front` を前に出してから、変えて保存する。保存できないときに失敗するのは、`act` で変わったときだけ。
@@ -94,6 +107,12 @@ mod tests {
             }
             saved.0.insert(task, layout.clone());
             saved.1 += 1;
+            Ok(())
+        }
+        fn load_panel(&self) -> Result<Option<Panel>, StoreError> {
+            Ok(None)
+        }
+        fn save_panel(&self, _: &Panel) -> Result<(), StoreError> {
             Ok(())
         }
     }

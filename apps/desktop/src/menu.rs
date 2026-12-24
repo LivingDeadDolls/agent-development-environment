@@ -28,6 +28,8 @@ pub const FOR_SCREEN: &[&str] = &[
     SPLIT_DOWN,
     PANE_ZOOM,
     PANE_EQUALIZE,
+    PANEL,
+    PANEL_FILES,
     TERMINALS,
     SIDEBAR,
     TASK_RENAME,
@@ -46,6 +48,8 @@ const SPLIT_RIGHT: &str = "split-right";
 const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
+const PANEL: &str = "panel";
+const PANEL_FILES: &str = "panel-files";
 const TERMINALS: &str = "terminals";
 const SIDEBAR: &str = "sidebar";
 const TASK_RENAME: &str = "task-rename";
@@ -160,6 +164,9 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
                     &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
+                    &line()?,
+                    &MenuItem::with_id(app, PANEL, t(phrases::menu_panel()), true, Some("Cmd+L"))?,
+                    &MenuItem::with_id(app, PANEL_FILES, t(phrases::menu_panel_files()), true, Some("Cmd+Shift+E"))?,
                 ],
             )?,
             &Submenu::with_items(

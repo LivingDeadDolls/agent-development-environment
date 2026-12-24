@@ -3,6 +3,8 @@
 import { mount } from 'svelte';
 import App from '/src/App.svelte';
 import '/src/app.css';
+import { Files } from '/src/app/files.svelte.ts';
+import { SidePanel } from '/src/app/panel.svelte.ts';
 import { Workspace } from '/src/app/workspace.svelte.ts';
 import { createFormat } from '/src/domain/translate.ts';
 
@@ -66,6 +68,7 @@ const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6
 const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, children: [pane(5), pane(6)] } }, focused: 5 };
 const layout = {
   stopped: { groups: [single(1)], active: 101 },
+  files: { groups: [single(1), single(2)], active: 101 },
   split: { groups: [split, single(2), pair], active: 100 },
   symbols: { groups: [split, single(2), pair], active: 100 },
   theme: { groups: [split, single(2), pair], active: 100 },
@@ -100,10 +103,29 @@ const rows = [row('Claude 5 時間', '42% ・ 14:30', 42), row('Claude 週', '81
 const plugins = { all: [colors], pages: [], sidebars: scene === 'rows' ? [{ id: 'usage', name: '使用量', settings: [], sidebar: { every: 60 } }, { id: 'broken', name: '天気', settings: [], sidebar: { every: 60 } }] : [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: own('アイコンの無いもの', 'One without an icon'), icon: null, picks: [{ value: '', title: '', selected: false }, { value: 'a', title: own('仕事', 'Work'), selected: true }, { value: 'b', title: own('個人', 'Personal'), selected: false }] }] : [], askPicks: async () => {}, port: { list: async () => [claude, colors, memo, broken], rows: async (id) => (id === 'usage' ? rows : Promise.reject({ key: 'error-plugin-failed', args: { command: '天気', detail: 'no network' } })) } };
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
+// サイドパネルのファイルの一覧。前の版では使われない
+const entry = (path, more) => ({ path, name: path, folder: false, link: false, ignored: false, ...more });
+const folder = (path, more) => entry(path, { folder: true, ...more });
+const lists = {
+  '': { entries: [folder('.github'), folder('node_modules', { ignored: true }), folder('src'), folder('テスト用の データ', { link: true }), entry('.env', { ignored: true }), entry('.gitignore'), entry('Cargo.toml'), entry('README.md'), entry('とても長い名前のファイルは、末尾が切れて、乗せると全部が見える.md')], more: 0 },
+  src: { entries: [folder('src/main/java', { name: 'main/java' }), entry('src/lib.rs', { name: 'lib.rs' }), entry('src/parser.rs', { name: 'parser.rs' }), entry('src/改行\nの名前', { name: '改行\nの名前' })], more: 12 },
+};
+const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {} });
+const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
+if (scene === 'files') panel.show('files');
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, updates, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, panel, updates, layouts, terminals, host } } });
+
+// フォルダを開いて、中の 1 つを選ぶ
+if (scene === 'files') {
+  await wait(200);
+  const row = (name) => [...document.querySelectorAll('[role="treeitem"]')].find((one) => one.textContent.includes(name));
+  row('src')?.click();
+  await wait(100);
+  row('lib.rs')?.click();
+}
 if (scene === 'updating') {
   await wait(100);
   document.querySelector('dialog form')?.requestSubmit();

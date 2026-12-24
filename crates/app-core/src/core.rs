@@ -5,6 +5,7 @@ use std::{
 };
 
 use adapter_config_fs::TomlFile;
+use adapter_files::{LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -12,8 +13,9 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Language, Settings};
+use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts};
+use layout::{Layout, Layouts, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
@@ -79,6 +81,9 @@ pub struct Core {
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     pub(crate) links: Links,
+    pub(crate) files: Files,
+    /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
+    pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -137,6 +142,8 @@ impl Core {
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
+            files: Files::new(Box::new(LocalDisk)),
+            watching: Mutex::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),
@@ -322,6 +329,15 @@ impl Core {
     /// ペインを前に出す。保存できなくても、前に出す。
     pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         self.layouts()?.focus(task, pane).map_err(store_error)
+    }
+
+    /// 右のサイドパネル。どのタスクでも同じ。
+    pub fn panel(&self) -> Result<Panel, Message> {
+        self.layouts()?.panel().map_err(store_error)
+    }
+
+    pub fn set_panel(&self, panel: &Panel) -> Result<(), Message> {
+        self.layouts()?.set_panel(panel).map_err(store_error)
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
