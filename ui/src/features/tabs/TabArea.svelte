@@ -56,6 +56,8 @@
     if (!active && area?.contains(document.activeElement)) window.focus();
   });
   const percent = (part: number) => `${part * 100}%`;
+  /** 画面の下に敷いたものを見せるペインがある */
+  const holed = $derived(drawn.some(({ pane }) => kindOf(pane).bare));
 
   let area = $state<HTMLDivElement>();
 
@@ -88,6 +90,7 @@
       const number = /^tab-(\d)$/.exec(command)?.[1];
       const side = /^focus-(left|right|up|down)$/.exec(command)?.[1];
       if (command === 'tab-new') void tabs.add();
+      else if (command === 'browser-new') void tabs.add({ kind: 'browser' });
       else if (command === 'tab-next') void tabs.step(1);
       else if (command === 'tab-previous') void tabs.step(-1);
       else if (command === 'pane-close') void tabs.closeFocused();
@@ -105,7 +108,7 @@
 </script>
 
 {#if active}<TabStrip {task} {kindOf} {tabs} />{/if}
-<div class={['area', { active }]} bind:this={area}>
+<div class={['area', { active, holed }]} bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
   {#each drawn as { pane, at, divided, shown } (pane.id)}
     <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {divided} {shown} {kindOf} {tabs} focused={shown && fresh && front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
@@ -132,6 +135,10 @@
     flex-direction: column;
     min-height: 0;
     background: var(--panel-veil);
+  }
+
+  .holed {
+    background: none;
   }
 
   /* 残す中身の大きさが変わらないように、出ているときと同じ所に隠す（35px は、タブ列の .title-row） */

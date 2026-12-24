@@ -5,7 +5,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, addParrot } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
+import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
 import { repository } from '../plugins/github/world.mjs';
@@ -1084,6 +1085,45 @@ test('⌘Q を 2 回押す設定にすると、1 回目では終わらない', a
   cli(['config', 'reset', 'general.quit_twice']);
 });
 
+/** ブラウザーの試験のサイトと、開いたタブ */
+let site;
+let web;
+test('アプリの中のブラウザーで、ページを開き、進み、戻り、別のタブで開く', async () => {
+  site = await serve({
+    '/': '<title>はじめ</title><h1>最初のページ</h1><a href=/next>次へ進む</a> <a href=/aside target=_blank>別のタブで開く</a>',
+    '/next': '<title>次</title><h1>2 つ目のページ</h1>',
+    '/aside': '<title>脇</title><h1>脇のページ</h1>',
+  });
+  cli(['task', 'open', 1]);
+  const before = front(1);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'ブラウザー');
+  web = await until(() => (front(1) === before ? assert.fail('タブが開かない') : front(1)));
+  act({ set_value: { role: 'textfield', name: 'アドレス', value: site.url('/') } });
+  key('return');
+  await sees('最初のページ');
+  await sees('はじめ を閉じる');
+  click('link', '次へ進む');
+  await sees('2 つ目のページ');
+  click('button', '戻る');
+  await sees('最初のページ');
+  shot('ブラウザー');
+  click('link', '別のタブで開く');
+  await sees('脇のページ');
+  assert.notEqual(front(1), web);
+  key('w', 'cmd');
+  await gone('脇のページ');
+  cli(['tab', 'focus', web]);
+  // 動いていないサーバー。理由が出て、前のページに戻れる
+  const dead = await serve({});
+  await dead.close();
+  cli(['browser', 'go', web, dead.url('/')]);
+  await sees('サーバーに接続できません');
+  click('button', '戻る');
+  await sees('最初のページ');
+  assert.throws(() => cli(['browser', 'go', web, 'file:///etc/hosts']), /この URL は開けません/);
+});
+
 test('アプリを開き直しても、動いているものと並びが残る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
@@ -1104,6 +1144,15 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'label', tab, '']);
   await badge(tab, null);
   await reads(tab, '引数:');
+});
+
+test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
+  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  cli(['tab', 'focus', web]);
+  await sees('最初のページ');
+  cli(['tab', 'close', web]);
+  await gone('最初のページ');
+  await site.close();
 });
 
 test('Codex も、設定した引数を付けて開き、会話を再開できる', async () => {
@@ -1438,6 +1487,8 @@ const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }))
 
 test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
   addParrot();
+  // 相手を選ぶ欄は、2 つ以上あるときだけ出る
+  cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 1]);
   const press = (role, name) => ({ click: { role, name } });
   act(
@@ -1514,6 +1565,8 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('途中で終わりました');
   cli(['chat', 'send', chat, 'back']);
   await sees('続き: ');
+  // 返事は、作業の途中から見える。終わるまでは閉じられない
+  cli(['chat', 'wait', chat]);
   cli(['tab', 'close', tab]);
   click('popupbutton', 'プラグインで開く');
   click('menuitem', '新しい会話');

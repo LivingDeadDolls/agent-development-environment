@@ -16,7 +16,7 @@ const OPTIONS: &[&str] = &[
     "seconds", "ask", "to", "path", "commit", "note",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat", "fresh"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -31,6 +31,7 @@ const THIS_TASK: &[&str] = &[
     "note.remove",
     "note.send",
     "quick.run",
+    "browser.open",
 ];
 
 /// パスを、呼んだフォルダから見たものとして受け取るもの。

@@ -463,6 +463,27 @@ chat-version-title = { $agent } のバージョンに対応していません
 chat-problem-title = { $agent } を起動できませんでした
 chat-retry = もう一度試す
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
+browser-title = ブラウザー
+menu-browser-new = 新しいブラウザーのタブ
+menu-page-address = アドレスを入力
+browser-back = 戻る
+browser-forward = 進む
+browser-reload = 再読み込み
+browser-stop = 読み込みを中止
+browser-address = アドレス
+browser-address-example = URL を入力するか、言葉で検索
+browser-problem-address = この種類の URL は開けません
+browser-problem-unknown = サイトが見つかりません。URL を確認してください
+browser-problem-refused = サーバーに接続できません。動いているか確認してください
+browser-problem-offline = インターネットに接続していません
+browser-problem-timeout = サーバーから応答がありません
+browser-problem-certificate = 証明書を確認できないため、開いていません
+browser-problem-crashed = ページが応答しなくなり、終了しました
+browser-problem-failed = ページを開けませんでした
+browser-asking = { $site } の内容
+browser-asking-ok = OK
+browser-downloaded = ダウンロードしました
+browser-download-failed = ダウンロードできませんでした
 side-right = 右
 side-left = 左
 side-down = 下
@@ -775,6 +796,15 @@ cli-usage =
                                         まだ送っていないメモを、エージェントか会話のタブに送る。--agent を付けると、新しく始めて送る
                                         （--chat を付けると、ターミナルではなく会話で始める）
 
+    browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
+    browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
+    browser go <タブ> <URL>             そのタブで、別のページを開く
+    browser back <タブ>                 前のページに戻る
+    browser forward <タブ>              次のページに進む
+    browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
+    browser stop <タブ>                 読み込みを中止する
+    browser answer <タブ> <yes|no> [--text 文字]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -819,6 +849,9 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
+    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
+    省略すると、[タブ] は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
+    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
@@ -852,6 +885,8 @@ error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-data = タブに保存する内容が大きすぎます（64 KB まで）
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-tab-not-browser = ブラウザーのタブではありません: { $tab }
+error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
