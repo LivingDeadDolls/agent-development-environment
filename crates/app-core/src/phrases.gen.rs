@@ -3657,6 +3657,18 @@ pub fn error_page_asking(arg_site: Arg, arg_text: Arg) -> Message {
     Message { key: "error-page-asking".into(), args: [("site".into(), arg_site), ("text".into(), arg_text)].into() }
 }
 
+pub fn error_page_asking_login(arg_site: Arg) -> Message {
+    Message { key: "error-page-asking-login".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn error_page_asking_wish(arg_site: Arg) -> Message {
+    Message { key: "error-page-asking-wish".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn error_page_permission() -> Message {
+    Message { key: "error-page-permission".into(), args: [].into() }
+}
+
 pub fn error_page_gone() -> Message {
     Message { key: "error-page-gone".into(), args: [].into() }
 }
@@ -3683,6 +3695,18 @@ pub fn error_page_untypable() -> Message {
 
 pub fn error_page_fileless() -> Message {
     Message { key: "error-page-fileless".into(), args: [].into() }
+}
+
+pub fn error_page_filing() -> Message {
+    Message { key: "error-page-filing".into(), args: [].into() }
+}
+
+pub fn error_page_native() -> Message {
+    Message { key: "error-page-native".into(), args: [].into() }
+}
+
+pub fn error_page_far() -> Message {
+    Message { key: "error-page-far".into(), args: [].into() }
 }
 
 pub fn error_page_choice() -> Message {

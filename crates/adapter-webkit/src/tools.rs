@@ -9,7 +9,7 @@ use block2::RcBlock;
 use browser::{Miss, PageId, Rect, Shot};
 use objc2::{
     MainThreadMarker, MainThreadOnly,
-    rc::Retained,
+    rc::{Retained, autoreleasepool},
     runtime::{AnyObject, ProtocolObject},
 };
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
@@ -111,22 +111,27 @@ fn miss(why: &str) -> Miss {
         "disabled" => Miss::Disabled,
         "untypable" => Miss::Untypable,
         "option" => Miss::Choice,
+        "far" => Miss::Far,
         why => Miss::Script(why.into()),
     }
 }
 
 /// 式として動かし、式でなければ、文の並び（値は return で返す）として動かす。
 pub fn run(page: PageId, script: &str) -> Result<Value, Miss> {
-    let finish = "return JSON.stringify(found === undefined ? null : found)";
-    let call = |body: String| {
-        let answer = wait(page, move |stage, done| stage.call(page, &body, &[], false, done))?;
-        serde_json::from_str(&answer).map_err(|e| Miss::Script(e.to_string()))
+    // 動き始めてからの失敗は、「!」の後に返す。WebKit の失敗になるのは、書き方の間違いだけなので、2 回動かすことはない
+    let call = |whole: &str| {
+        let body = format!(
+            "try {{ const $kit = await {whole}; return JSON.stringify($kit === undefined ? null : $kit) ?? 'null' }} catch (e) {{ return '!' + e }}"
+        );
+        wait(page, move |stage, done| stage.call(page, &body, &[], false, done))
     };
-    match call(format!("const found = await (\n{script}\n);\n{finish}")) {
-        Err(Miss::Script(why)) if why.starts_with("SyntaxError") => {
-            call(format!("const found = await (async () => {{\n{script}\n}})();\n{finish}"))
-        }
-        done => done,
+    let answer = match call(&format!("(\n{script}\n)")) {
+        Err(Miss::Script(why)) if why.starts_with("SyntaxError") => call(&format!("(async () => {{\n{script}\n}})()"))?,
+        answer => answer?,
+    };
+    match answer.strip_prefix('!') {
+        Some(why) => Err(Miss::Script(why.into())),
+        None => serde_json::from_str(&answer).map_err(|e| Miss::Script(e.to_string())),
     }
 }
 
@@ -230,9 +235,11 @@ impl Stage {
                 settings.setRect(NSRect::new(NSPoint::new(x * zoom, y * zoom), size));
             }
             let taken = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
-                let taken = image.as_ref().and_then(|image| encoded(image, small));
                 let failed = || Miss::Script(error.as_ref().map(reason).unwrap_or_default());
-                let _ = done.send(taken.ok_or_else(failed));
+                match Retained::retain(image) {
+                    Some(image) => encode(Taken(image), small, done.clone()),
+                    None => drop(done.send(Err(failed()))),
+                }
             });
             view.takeSnapshotWithConfiguration_completionHandler(Some(&settings), &taken);
         }
@@ -244,6 +251,21 @@ fn reason(error: &NSError) -> String {
     let thrown = error.userInfo().objectForKey(ns_string!("WKJavaScriptExceptionMessage"));
     let thrown = thrown.and_then(|text| text.downcast::<NSString>().ok()).map(|text| text.to_string());
     thrown.unwrap_or_else(|| error.localizedDescription().to_string())
+}
+
+/// 撮った画像。
+struct Taken(Retained<NSImage>);
+
+// SAFETY: 渡した側は、もう使わない。NSImage は、1 度に 1 つのスレッドからなら、どこで使ってもよい
+unsafe impl Send for Taken {}
+
+/// 長いページでは何秒もかかるので、画面のスレッドを使わない。
+fn encode(image: Taken, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+    std::thread::spawn(move || {
+        let Taken(image) = { image };
+        let made = autoreleasepool(|_| encoded(&image, small));
+        let _ = done.send(made.ok_or_else(|| Miss::Script(String::new())));
+    });
 }
 
 fn encoded(image: &NSImage, small: bool) -> Option<Vec<u8>> {

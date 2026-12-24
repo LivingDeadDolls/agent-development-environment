@@ -26,7 +26,8 @@ define_class!(
         /// ⌘W は、この窓を閉じる。メニューに届くと、アプリの窓のタブが閉じる。
         #[unsafe(method(performKeyEquivalent:))]
         fn key_equivalent(&self, event: &NSEvent) -> Bool {
-            let key = event.charactersIgnoringModifiers().map(|key| key.to_string());
+            // Caps Lock の間は、大文字で届く
+            let key = event.charactersIgnoringModifiers().map(|key| key.to_string().to_lowercase());
             if key.as_deref() == Some("w") && event.modifierFlags().contains(NSEventModifierFlags::Command) {
                 self.performClose(None);
                 return Bool::YES;
@@ -70,6 +71,7 @@ pub fn open(page: PageId, frame: &NSView, beside: Option<&NSWindow>, main: MainT
             &closed,
         );
     }
-    window.makeKeyAndOrderFront(None);
+    // キーボードは、今使っている所に残す
+    window.orderFront(None);
     window
 }

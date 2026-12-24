@@ -78,6 +78,8 @@ define_class!(
         fn fail(&self, download: &WKDownload, error: &NSError, _: Option<&NSData>) {
             log::error!("could not download: {} {}", error.domain(), error.code());
             if let Some(one) = self.take(|one| &*one.download == download) {
+                // 途中までのものには、ネットから来た印も付いていない
+                let _ = std::fs::remove_file(&one.file);
                 self.tell(&one, Progress::Failed);
             }
         }

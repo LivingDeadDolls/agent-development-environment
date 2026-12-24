@@ -52,7 +52,8 @@
   {#if notes.length}
     <ol>
       {#each notes as note (note.id)}
-        <li>
+        <!-- CLI（browser notes）と同じ番号 -->
+        <li value={note.id}>
           <code data-tooltip={note.selector}>{note.label}</code>
           <span>{note.kind === 'ask' ? `${t('page-note-ask')}: ` : ''}{note.text}</span>
           <IconButton icon="close" size={12} label={t('page-note-remove')} onclick={() => onRemove(note.id)} />

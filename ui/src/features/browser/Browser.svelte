@@ -26,9 +26,9 @@
 
   /**
    * アプリの中のブラウザー。ページは、画面の下に敷いてある WebKit のもので、ここは穴（.hole）を開けて見せる。
-   * ページは、ほかのタブに移っても動き続ける（隠れている間は休む）。
+   * ページは、ほかのタブに移っても動き続ける（隠れている間は休む）。ここも残るので（shown が false）、撮った画像や書きかけは消えない。
    */
-  let { task, pane, data, focused }: { task: number; pane: number; data: unknown; focused: boolean } = $props();
+  let { task, pane, data, focused, shown }: { task: number; pane: number; data: unknown; focused: boolean; shown: boolean } = $props();
   const t = getTranslate();
   const format = getFormat();
   const pages = getPages();
@@ -38,6 +38,8 @@
   const layouts = getLayouts();
   const tab = $derived(`${task}.${pane}`);
   const page = $derived(pages.of(tab, data));
+  /** page は、ほかのページのことが届いても替わるので、見張るときは、これを使う */
+  const url = $derived(page.url);
   const asked = $derived(!!page.asking);
   const notes = $derived(notesIn(data));
   const saved = $derived(lookOf(data));
@@ -84,7 +86,7 @@
     enter();
   }
 
-  const answer = (yes: boolean, text: string, always: boolean) => attempt(pages.port.answer(tab, yes, text, always));
+  const answer = (yes: boolean, text: string, always: boolean) => attempt(pages.port.answer(tab, page.asking!.turn, yes, text, always));
   /** 別のプロファイルの、新しいタブで開く */
   const openIn = (profile: string) => attempt(pages.port.open(task, page.url, null, profile).then(host.showTab));
   /** 録り始めるか、終えて、置いた場所を写す */
@@ -96,7 +98,14 @@
   }
   /** 録り終えて、置いた場所 */
   let recorded = $state<string | null>(null);
-  onMount(() => () => void recording?.stop());
+  // タブを閉じても、録った分は残す
+  onMount(() => () => void recording?.stop().then(pages.port.keepRecording));
+  /** メモの書きかけ。ページが確認を出したり、ほかへ移ったりしても残る */
+  let draft = $state('');
+  // 隠れたタブのダイアログは、見えないまま、ほかの操作を止めてしまう
+  $effect(() => {
+    if (!shown) asksSize = looksBack = false;
+  });
 
   const resize = (size: Look['size'], mobile = look.mobile) => attempt(pages.port.size(tab, size?.join('x') ?? 'full', mobile));
   const zoom = (step: 'in' | 'out' | 'reset') => void attempt(pages.port.zoom(tab, step === 'reset' ? 100 : nextZoom(page.zoom, step === 'in')));
@@ -107,7 +116,7 @@
   /** 同じページを、もう 1 つのタブで開く */
   const duplicate = () =>
     attempt(
-      layouts.addGroup(task, { kind: 'browser', data: { url: page.url, title: page.title, look: saved } }).then(({ groups, active }) => host.showTab(`${task}.${groups.find(({ id }) => id === active)!.focused}`)),
+      layouts.addGroup(task, { kind: 'browser', data: { url: page.url, title: page.title, look: saved, profile } }).then(({ groups, active }) => host.showTab(`${task}.${groups.find(({ id }) => id === active)!.focused}`)),
     );
   const shoot = (area: Box | null = null) =>
     attempt(
@@ -145,7 +154,7 @@
   });
   // 何も開いていないタブでは、すぐに打てるように
   $effect(() => {
-    if (focused && !page.url && !pages.covered) toolbar.edit();
+    if (focused && !url && !pages.covered) toolbar.edit();
   });
   // ページの中を押した
   $effect(() => {
@@ -237,46 +246,50 @@
         <p class="acting" role="status">{t('page-acting')}</p>
       {/if}
       {#if pages.hovered?.tab === tab && !doing}<p class="link">{shownAddress(pages.hovered.link)}</p>{/if}
+      {#if doing === 'pick'}
+        <Picker {tab} {notes} {scale} {shown} bind:draft onAdd={(target, text, kind) => attempt(pages.port.note(tab, target, text, kind))} onArea={(area) => void shoot(area)} onClose={() => (doing = null)} />
+      {/if}
       {#if page.asking}
         <!-- 同じものの間は、作り直さない（打っている途中のものが消える） -->
-        {#key JSON.stringify(page.asking)}<Asking asking={page.asking} {focused} onAnswer={answer} />{/key}
-      {:else if doing === 'pick'}
-        <Picker {tab} {notes} {scale} onAdd={(target, text, kind) => attempt(pages.port.note(tab, target, text, kind))} onArea={(area) => void shoot(area)} onClose={() => (doing = null)} />
-      {:else if doing === 'sketch' && picture}
-        {#await loadSketch() then { default: Sketch }}
-          <Sketch
-            url={picture.url}
-            onClose={() => (doing = null)}
-            onDone={(png) =>
-              void attempt(
-                pages.port.keepPicture(png).then((kept) => {
-                  picture = kept;
-                  doing = null;
-                }),
-              )}
-          />
-        {/await}
+        {#key page.asking.turn}<Asking asking={page.asking} {focused} onAnswer={answer} />{/key}
       {/if}
     </div>
     {#if asksSize}<SizeDialog look={saved} onSize={(width, height, mobile) => pages.port.size(tab, `${width}x${height}`, mobile)} onClose={() => (asksSize = false)} />{/if}
-    {#if recorded}
-      <div class="recorded" role="status">
-        <span>{t('page-recorded')}</span>
-        <Button label={t('file-copy-path')} size="small" onclick={() => host.copy(recorded!)} />
-        <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => (recorded = null)} />
-      </div>
-    {/if}
-    {#if notes.length || picture}
-      <Give {tab} {task} {notes} {picture} onRemove={(note) => void attempt(pages.port.unnote(tab, note))} onSketch={() => (doing = 'sketch')} onDrop={() => (picture = null)} onGive={give} />
-    {/if}
   {:else}
-    <Start {task} onGo={go} />
+    <Start {task} {shown} onGo={go} />
+  {/if}
+  {#if recorded}
+    <div class="recorded" role="status">
+      <span>{t('page-recorded')}</span>
+      <Button label={t('file-copy-path')} size="small" onclick={() => host.copy(recorded!)} />
+      <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => (recorded = null)} />
+    </div>
+  {/if}
+  {#if notes.length || picture}
+    <Give {tab} {task} {notes} {picture} onRemove={(note) => void attempt(pages.port.unnote(tab, note))} onSketch={() => (doing = 'sketch')} onDrop={() => (picture = null)} onGive={give} />
+  {/if}
+  {#if doing === 'sketch' && picture}
+    <!-- ページで何が起きても、書き込んだものが消えないように、ページの外に置く -->
+    {#await loadSketch() then { default: Sketch }}
+      <Sketch
+        url={picture.url}
+        onClose={() => (doing = null)}
+        onDone={(png) =>
+          void attempt(
+            pages.port.keepPicture(png).then((kept) => {
+              picture = kept;
+              doing = null;
+            }),
+          )}
+      />
+    {/await}
   {/if}
   {#if looksBack}<History onGo={go} onClose={() => (looksBack = false)} />{/if}
 </div>
 
 <style>
   .browser {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;

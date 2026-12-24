@@ -66,6 +66,8 @@ struct Answer {
     /// カメラや別のアプリなら、次から聞かずに、同じ答えにする
     #[serde(default)]
     always: bool,
+    /// 何番目に聞いたことへの答えか。無ければ、今聞いていること
+    turn: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +114,7 @@ impl Core {
                 self.tasks()?.folder(task).map_err(task_error)?;
                 let url = self.address(&url)?;
                 let profile = profile.unwrap_or_else(|| self.usual_profile(task));
+                self.usable_profile(&profile)?;
                 if let Some(beside) = beside {
                     return self.open_beside(&beside, &url, &profile, by);
                 }
@@ -140,12 +143,15 @@ impl Core {
                 DONE
             }
             "answer" => {
-                let Answer { tab, answer, text, always } = ask.read()?;
+                let Answer { tab, answer, text, always, turn } = ask.read()?;
                 let (page, yes) = (self.page_tab(&tab)?, answer == YesNo::Yes);
-                if let Some(asking) = self.browser.state(page).and_then(|state| state.asking).filter(|_| always) {
-                    self.remember(&asking, yes)?;
+                let asking = self.browser.state(page).and_then(|state| state.asking);
+                if let Some(asking) = asking.filter(|asking| turn.is_none_or(|turn| turn == asking.turn)) {
+                    if always {
+                        self.remember(page, &asking, yes)?;
+                    }
+                    self.browser.answer(page, asking.turn, yes, text);
                 }
-                self.browser.answer(page, yes, text);
                 DONE
             }
             "history" => {
@@ -190,7 +196,9 @@ impl Core {
         let TerminalId { task, number } = self.tab(beside)?;
         let layout = self.layout(task)?;
         let group = layout.groups.iter().map(Group::panes).find(|panes| panes.iter().any(|pane| pane.id == number));
-        let there = group.into_iter().flatten().find(|pane| pane.kind == BROWSER && pane.id != number);
+        let same = |data: &Value| data["profile"].as_str().unwrap_or_default() == profile;
+        let mut others = group.into_iter().flatten().filter(|pane| pane.kind == BROWSER && pane.id != number);
+        let there = others.find(|pane| same(&pane.data));
         let page = match there {
             Some(pane) => PageId { task, pane: pane.id },
             None => {

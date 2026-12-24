@@ -4,7 +4,7 @@
   import { frequent, shownAddress, type Server, type Visit } from '../../domain/page.ts';
 
   /** 何も開いていないタブの中身。タスクのフォルダで動いている開発サーバーと、よく見るページ。 */
-  let { task, onGo }: { task: number; onGo: (url: string) => void } = $props();
+  let { task, shown, onGo }: { task: number; shown: boolean; onGo: (url: string) => void } = $props();
   const t = getTranslate();
   const { port } = getPages();
   let servers = $state.raw<Server[]>([]);
@@ -12,6 +12,7 @@
 
   // 出している間に、開発サーバーを動かすことがある
   $effect(() => {
+    if (!shown) return;
     const look = () => void port.servers(task).then((all) => (servers = all), () => {});
     look();
     void port.history().then((all) => (visits = frequent(all)), () => {});

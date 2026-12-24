@@ -23,6 +23,8 @@ export interface Page {
   zoom: number;
   /** 別のウィンドウに出している */
   apart: boolean;
+  /** どこにも残さないタブ */
+  private: boolean;
 }
 
 /** ダウンロード 1 つの今。percent は、大きさが分からなければ null */
@@ -67,6 +69,8 @@ export const nextZoom = (now: number, larger: boolean): number => (larger ? ZOOM
  * camera・microphone・both（カメラとマイク）。site は、聞いているサイト。usual は、入力の欄に初めから入れておくもの
  */
 export interface Asking {
+  /** 何番目に聞いたことか。答えに付ける */
+  turn: number;
   question: 'alert' | 'confirm' | 'prompt' | 'login' | 'app' | 'camera' | 'microphone' | 'both';
   site: string;
   /** 許したことを覚えるときの、サイトの名前。空なら、覚えられない */
@@ -133,7 +137,7 @@ export interface Hole {
 export function savedPage(tab: string, data: unknown): Page {
   const { url, title } = (data ?? {}) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
-  return { tab, url: text(url), title: text(title), loading: false, progress: 0, back: false, forward: false, problem: null, asking: null, sound: false, muted: false, zoom: 100, apart: false };
+  return { tab, url: text(url), title: text(title), loading: false, progress: 0, back: false, forward: false, problem: null, asking: null, sound: false, muted: false, zoom: 100, apart: false, private: profileOf(data) === 'private' };
 }
 
 /** ペインの data にある見え方。CLI からは何でも渡せるので、形を確かめる。 */

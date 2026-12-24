@@ -1,14 +1,21 @@
 //! リンクの先のページの、題と説明と画像。ページを動かさずに、HTML の初めのほうだけを読む。
 
 use std::{
-    ptr::NonNull,
+    net::{IpAddr, ToSocketAddrs},
+    ptr::{NonNull, from_ref, null_mut},
     sync::mpsc::{Sender, channel},
     time::Duration,
 };
 
-use block2::RcBlock;
+use block2::{DynBlock, RcBlock};
+use objc2::{
+    AnyThread, define_class, msg_send,
+    rc::Retained,
+    runtime::{NSObject, NSObjectProtocol, ProtocolObject},
+};
 use objc2_foundation::{
-    NSData, NSError, NSMutableURLRequest, NSString, NSURL, NSURLResponse, NSURLSession, NSURLSessionConfiguration,
+    NSData, NSError, NSHTTPURLResponse, NSMutableURLRequest, NSString, NSURL, NSURLRequest, NSURLResponse,
+    NSURLSession, NSURLSessionConfiguration, NSURLSessionDelegate, NSURLSessionTask, NSURLSessionTaskDelegate,
     ns_string,
 };
 
@@ -41,23 +48,72 @@ pub fn preview(url: &str) -> Option<Preview> {
         let base = NSURL::URLWithString(&NSString::from_str(url))?;
         let image = NSURL::URLWithString_relativeToURL(&NSString::from_str(&image), Some(&base))?;
         let image = image.absoluteString()?.to_string();
-        fetch(&image).filter(|(kind, _)| is_outside(&image) && kind.starts_with("image/") && kind != "image/svg+xml")
+        if !is_outside(&image) {
+            return None;
+        }
+        fetch(&image).filter(|(kind, _)| kind.starts_with("image/") && kind != "image/svg+xml")
     });
     Some(Preview { title, detail, image })
 }
 
-/// 名前のある、外のサイトか。
+/// 外のサイトか。外の名前が、手元や社内のアドレスを指していることもあるので、引いて確かめる。
 fn is_outside(url: &str) -> bool {
-    let Some((_, rest)) = url.split_once("://").filter(|(scheme, _)| ["http", "https"].contains(scheme)) else {
-        return false;
-    };
+    let found = named(url).and_then(|host| (host, 443).to_socket_addrs().ok());
+    found.is_some_and(|mut all| all.all(|at| is_public(at.ip())))
+}
+
+fn is_public(at: IpAddr) -> bool {
+    match at.to_canonical() {
+        // 100.64.0.0/10 は、VPN や回線の事業者の中で使うもの
+        IpAddr::V4(at) => {
+            let shared = at.octets()[0] == 100 && (64..128).contains(&at.octets()[1]);
+            !(at.is_loopback() || at.is_private() || at.is_link_local() || at.is_unspecified() || shared)
+        }
+        IpAddr::V6(at) => {
+            !(at.is_loopback() || at.is_unspecified() || at.is_unique_local() || at.is_unicast_link_local())
+        }
+    }
+}
+
+/// 外のサイトらしい、ホストの名前。
+fn named(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://").filter(|(scheme, _)| ["http", "https"].contains(scheme))?;
     let place = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host = place.rsplit('@').next().unwrap_or_default().split(':').next().unwrap_or_default();
     let (_, last) = host.trim_end_matches('.').rsplit_once('.').unwrap_or_default();
     // 数字で終わるものは IP アドレス
     let number = last.is_empty() || last.starts_with(|c: char| c.is_ascii_digit());
-    !number && !["local", "localhost", "internal", "home", "lan", "test"].contains(&last)
+    let inside = number || ["local", "localhost", "internal", "home", "lan", "test"].contains(&last);
+    Some(host).filter(|_| !inside)
 }
+
+define_class!(
+    /// 転送された先も、外のサイトのときだけたどる。
+    // SAFETY: NSObject は、継承するものに条件を付けていない。Drop は無い
+    #[unsafe(super(NSObject))]
+    struct Guard;
+
+    unsafe impl NSObjectProtocol for Guard {}
+
+    unsafe impl NSURLSessionDelegate for Guard {}
+
+    // SAFETY: 引数の型は、NSURLSessionTaskDelegate の宣言と同じ
+    unsafe impl NSURLSessionTaskDelegate for Guard {
+        #[unsafe(method(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:))]
+        fn redirect(
+            &self,
+            _: &NSURLSession,
+            _: &NSURLSessionTask,
+            _: &NSHTTPURLResponse,
+            request: &NSURLRequest,
+            follow: &DynBlock<dyn Fn(*mut NSURLRequest)>,
+        ) {
+            let url = request.URL().and_then(|url| url.absoluteString()).map(|url| url.to_string());
+            let outside = url.is_some_and(|url| is_outside(&url));
+            follow.call((if outside { from_ref(request).cast_mut() } else { null_mut() },));
+        }
+    }
+);
 
 /// 種類と中身。サインインの情報は付けず、残さない。
 fn fetch(url: &str) -> Option<(String, Vec<u8>)> {
@@ -69,9 +125,15 @@ fn fetch(url: &str) -> Option<(String, Vec<u8>)> {
     let finish = RcBlock::new(move |data: *mut NSData, response: *mut NSURLResponse, _: *mut NSError| {
         hear(&done, NonNull::new(data), NonNull::new(response));
     });
-    let session = NSURLSession::sessionWithConfiguration(&NSURLSessionConfiguration::ephemeralSessionConfiguration());
-    // SAFETY: 渡すものは、どのスレッドから呼ばれてもよい
-    let task = unsafe { session.dataTaskWithRequest_completionHandler(&request, &finish) };
+    let settings = NSURLSessionConfiguration::ephemeralSessionConfiguration();
+    // SAFETY: NSObject の init。渡すものは、どのスレッドから呼ばれてもよい
+    let (session, task) = unsafe {
+        let guard: Retained<Guard> = msg_send![Guard::alloc(), init];
+        let guard = ProtocolObject::from_ref(&*guard);
+        let session = NSURLSession::sessionWithConfiguration_delegate_delegateQueue(&settings, Some(guard), None);
+        let task = session.dataTaskWithRequest_completionHandler(&request, &finish);
+        (session, task)
+    };
     task.resume();
     let found = answer.recv_timeout(PATIENCE).ok().flatten();
     session.invalidateAndCancel();
@@ -133,6 +195,12 @@ fn plain(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::mpsc::Receiver,
+    };
+
     use super::*;
 
     #[test]
@@ -148,8 +216,12 @@ mod tests {
 
     #[test]
     fn servers_at_hand_are_not_touched() {
-        for url in ["https://a.example/x", "http://a.example.jp:8080?x", "https://u:p@a.example/"] {
-            assert!(is_outside(url), "{url}");
+        for (url, host) in [
+            ("https://a.example/x", "a.example"),
+            ("http://a.example.jp:8080?x", "a.example.jp"),
+            ("https://u:p@a.example/", "a.example"),
+        ] {
+            assert_eq!(named(url), Some(host), "{url}");
         }
         for url in [
             "http://localhost:3000/",
@@ -162,7 +234,41 @@ mod tests {
             "file:///etc/passwd",
             "ftp://a.example/",
         ] {
-            assert!(!is_outside(url), "{url}");
+            assert_eq!(named(url), None, "{url}");
         }
+        let public = |at: &str| is_public(at.parse().unwrap());
+        assert!(["93.184.215.14", "100.128.0.1", "2606:2800:21f::1"].iter().all(|at| public(at)));
+        for at in
+            ["127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.1.1", "100.64.0.1", "::1", "fd00::1", "::ffff:10.0.0.1"]
+        {
+            assert!(!public(at), "{at}");
+        }
+    }
+
+    /// 1 つの答えだけを返すサーバーの URL と、頼みが届いたことを受け取る口。
+    fn server(answer: String) -> (String, Receiver<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (asked, reached) = channel();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let _ = stream.read(&mut [0; 4096]);
+                let _ = stream.write_all(answer.as_bytes());
+                let _ = asked.send(());
+            }
+        });
+        (url, reached)
+    }
+
+    #[test]
+    fn a_site_cannot_send_the_preview_to_a_server_at_hand() {
+        let plain = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+        let (inside, reached) = server(plain.into());
+        assert_eq!(fetch(&inside), Some(("text/html".into(), b"ok".to_vec())));
+        reached.recv().unwrap();
+        let turned = "HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close\r\nLocation: ";
+        let (outside, _) = server(format!("{turned}{inside}\r\n\r\n"));
+        assert_ne!(fetch(&outside).map(|(_, body)| body), Some(b"ok".to_vec()));
+        assert!(reached.try_recv().is_err(), "転送された先に届いた");
     }
 }

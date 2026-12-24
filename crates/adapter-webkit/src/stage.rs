@@ -227,10 +227,12 @@ impl Stage {
         self.report(id);
     }
 
-    pub fn load(&mut self, id: PageId, url: &str, store: &Store) {
+    pub fn load(&mut self, id: PageId, url: &str, store: &Store, look: Look) {
         if !self.pages.contains_key(&id) {
             let page = self.make(Some(id), None, &settings(store, self.main));
             self.pages.insert(id, page);
+            // 名乗り方は、読み込み始めるときに決まる
+            self.look(id, look);
         }
         let Page { view, asker, watcher, .. } = &self.pages[&id];
         // 答えを待っている間は、移れない
@@ -243,6 +245,10 @@ impl Stage {
     fn report(&mut self, id: PageId) {
         let Some(page) = self.pages.get_mut(&id) else { return };
         let state = State { muted: page.muted, apart: page.window.is_some(), ..page.watcher.state(&page.view) };
+        // 答える札は、アプリの画面に出る
+        if state.asking.is_some() && page.window.is_some() {
+            return self.together(id);
+        }
         if let Some(window) = &page.window {
             window.setTitle(&NSString::from_str(if state.title.is_empty() { &state.url } else { &state.title }));
         }
@@ -265,8 +271,10 @@ impl Stage {
             return self.report(id);
         }
         let Some(Page { view, asker, watcher, .. }) = self.pages.get(&id) else { return };
-        // 答えを待っている間は、移れない
-        asker.answer(false, None);
+        if !matches!(act, Act::Inspect | Act::Print) {
+            // 答えを待っている間は、移れない
+            asker.answer(false, None);
+        }
         let problem = watcher.problem();
         // SAFETY: 画面のスレッドにいる
         unsafe {
@@ -290,8 +298,11 @@ impl Stage {
 
     /// 別の窓に出す。
     fn apart(&mut self, id: PageId) {
+        if let Some(window) = self.pages.get(&id).and_then(|page| page.window.as_ref()) {
+            return window.orderFront(None);
+        }
         self.hide(id);
-        let Some(page) = self.pages.get_mut(&id).filter(|page| page.window.is_none()) else { return };
+        let Some(page) = self.pages.get_mut(&id) else { return };
         page.awake = None;
         page.frame.setAlphaValue(1.0);
         page.window = Some(apart::open(id, &page.frame, self.screen.window().as_deref(), self.main));
@@ -335,11 +346,14 @@ impl Stage {
 
     pub fn look(&mut self, id: PageId, look: Look) {
         let Some(page) = self.pages.get_mut(&id) else { return };
-        page.look = look;
+        let before = std::mem::replace(&mut page.look, look);
         // SAFETY: 画面のスレッドにいる
         let shown = page.awake.is_none() && unsafe { page.frame.superview() }.is_some();
-        if let (Some((width, height)), false) = (look.size, shown) {
-            page.frame.setFrameSize(NSSize::new(width.into(), height.into()));
+        match look.size {
+            _ if shown => {}
+            Some((width, height)) => page.frame.setFrameSize(NSSize::new(width.into(), height.into())),
+            None if before.size.is_some() => page.frame.setFrameSize(USUAL),
+            None => {}
         }
         let agent = look.mobile.then(|| NSString::from_str(&phone()));
         let scheme = match look.scheme {
@@ -353,6 +367,9 @@ impl Stage {
         // SAFETY: 画面のスレッドにいる
         unsafe { page.view.setCustomUserAgent(agent.as_deref()) };
         page.fit();
+        // 拡大率も、ページの今と一緒に、画面に届く
+        page.told = State::default();
+        self.report(id);
     }
 
     pub fn tell(&self, id: PageId, news: News) {
@@ -362,13 +379,20 @@ impl Stage {
     }
 
     /// `Asker::offer` と同じ。
-    pub fn offer(&self, id: PageId, files: Option<Vec<PathBuf>>) -> bool {
-        self.pages.get(&id).is_some_and(|page| page.asker.offer(files))
+    pub fn offer(&self, id: PageId, files: Vec<PathBuf>) {
+        if let Some(page) = self.pages.get(&id) {
+            page.asker.offer(Some(files));
+        }
     }
 
-    pub fn answer(&self, id: PageId, yes: bool, text: Option<String>) {
+    /// `offer` したものを、取り下げる。もう使われていたら true。
+    pub fn took(&self, id: PageId) -> bool {
+        self.pages.get(&id).is_some_and(|page| !page.asker.offer(None))
+    }
+
+    pub fn answer(&self, id: PageId, turn: u32, yes: bool, text: Option<String>) {
         if let Some(page) = self.pages.get(&id) {
-            page.asker.answer(yes, text);
+            page.asker.answer_to(turn, yes, text);
         }
     }
 
@@ -476,6 +500,8 @@ impl Stage {
         self.together(id);
         self.hide(id);
         self.pages.remove(&id);
+        // 送れないのは、アプリが終わるとき
+        let _ = self.news.send(News::Gone(id));
     }
 }
 

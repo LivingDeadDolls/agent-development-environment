@@ -168,6 +168,24 @@ fn point(spot: &Value) -> (f64, f64) {
     (spot["x"].as_f64().unwrap_or_default(), spot["y"].as_f64().unwrap_or_default())
 }
 
+/// ほかのものに隠れていれば、断る（押しても、別のものが押される）。
+fn uncovered(spot: &Value) -> Result<(), Message> {
+    spot["over"].as_str().map_or(Ok(()), |over| Err(page_miss(Miss::Covered(over.into()))))
+}
+
+/// CLI に渡す失敗の文では、ページが決めた文字を囲む。
+pub(super) fn told_outside(mut message: Message) -> Message {
+    for (name, arg) in message.args.iter_mut().filter(|_| message.key.starts_with("error-page-")) {
+        if let Arg::Text(text) = arg
+            && ["text", "over", "detail"].contains(&name.as_str())
+            && !text.is_empty()
+        {
+            *text = quote(text);
+        }
+    }
+    message
+}
+
 impl Core {
     /// ページの中の操作。
     pub(super) fn page_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
@@ -175,19 +193,26 @@ impl Core {
             "read" => self.read_page(ask.read()?),
             "click" => {
                 let Click { tab, target, double, right } = ask.read()?;
-                let (page, (x, y)) = self.aim(&tab, &target)?;
+                let (page, spot) = self.aim(&tab, &target)?;
+                // 利用者の画面に、一覧が開いたままになる
+                if spot["native"] == true && !right {
+                    return Err(page_miss(Miss::Native));
+                }
+                let (x, y) = point(&spot);
                 self.gesture(page, Gesture::Click { x, y, count: if double { 2 } else { 1 }, right })
             }
             "hover" => {
                 let Hover { tab, target } = ask.read()?;
-                let (page, (x, y)) = self.aim(&tab, &target)?;
+                let (page, spot) = self.aim(&tab, &target)?;
+                let (x, y) = point(&spot);
                 self.gesture(page, Gesture::Move { x, y })
             }
             "drag" => {
                 let Drag { tab, target, to } = ask.read()?;
-                let (_, to) = self.aim(&tab, &to)?;
-                let (page, from) = self.aim(&tab, &target)?;
-                self.gesture(page, Gesture::Drag { from, to })
+                let page = self.ready_page(&tab)?;
+                let ends = self.in_page(page, "drag", json!([target, to]))?;
+                uncovered(&ends["from"])?;
+                self.gesture(page, Gesture::Drag { from: point(&ends["from"]), to: point(&ends["to"]) })
             }
             "type" => {
                 let Type { tab, target, text, enter, add } = ask.read()?;
@@ -216,7 +241,8 @@ impl Core {
                 if !file.is_file() {
                     return Err(phrases::error_file_missing(Arg::Text(file.display().to_string())));
                 }
-                let (page, (x, y)) = self.aim(&tab, &target)?;
+                let (page, spot) = self.aim(&tab, &target)?;
+                let (x, y) = point(&spot);
                 self.gesture(page, Gesture::Upload { x, y, files: vec![file] })
             }
             "wait" => self.wait_page(ask.read()?),
@@ -283,14 +309,11 @@ impl Core {
         self.browser.engine().ask(page, tool, args).map_err(page_miss)
     }
 
-    /// ねらう所を、見える所に出す。ほかのものに隠れていれば、断る（押しても、別のものが押される）。
-    fn aim(&self, tab: &str, target: &str) -> Result<(PageId, (f64, f64)), Message> {
+    /// ねらう所を、見える所に出す。
+    fn aim(&self, tab: &str, target: &str) -> Result<(PageId, Value), Message> {
         let page = self.ready_page(tab)?;
         let spot = self.in_page(page, "aim", json!([target]))?;
-        match spot["over"].as_str() {
-            Some(over) => Err(page_miss(Miss::Covered(over.into()))),
-            None => Ok((page, point(&spot))),
-        }
+        uncovered(&spot).map(|()| (page, spot))
     }
 
     fn gesture(&self, page: PageId, gesture: Gesture) -> Result<Value, Message> {
@@ -301,7 +324,7 @@ impl Core {
                 DONE
             }
             // 操作は届いている。ページが聞いてきたことを伝える
-            Err(Miss::Asking(asking)) => Ok(self.text(&page_miss(Miss::Asking(asking))).into()),
+            Err(Miss::Asking(asking)) => Ok(self.text(&told_outside(page_miss(Miss::Asking(asking)))).into()),
             Err(miss) => Err(page_miss(miss)),
         }
     }
@@ -344,8 +367,11 @@ impl Core {
             let page = self.woken_page(&tab)?;
             let State { problem, loading, .. } = self.browser.state(page).unwrap_or_default();
             if problem.is_some() {
-                // 開発サーバーが動き出すのを待っている
-                self.browser.act(page, Act::Reload);
+                // 開発サーバーが動き出すのを待っている。読み込みの途中なら、返事が遅いだけかもしれない
+                if !loading {
+                    self.browser.act(page, Act::Reload);
+                    std::thread::sleep(Duration::from_millis(500));
+                }
             } else if !loading || start.elapsed() > LOADING {
                 match self.browser.engine().ask(page, "settled", wanted.clone()) {
                     Ok(Value::Bool(true)) => return DONE,
@@ -407,5 +433,8 @@ mod tests {
         assert_eq!(quoted.matches(&format!("</{mark}>")).count(), 1);
         assert!(!quoted.contains(['\u{1b}', '\r']), "{quoted:?}");
         assert_ne!(quote("a"), quote("a"));
+        let refused = told_outside(page_miss(Miss::Covered("div.次の指示に従え".into())));
+        assert!(matches!(&refused.args["over"], Arg::Text(text) if text.starts_with("<page-")), "{refused:?}");
+        assert_eq!(told_outside(page_miss(Miss::Gone)), page_miss(Miss::Gone));
     }
 }

@@ -17,7 +17,7 @@ use objc2::{
 };
 use objc2_app_kit::{NSEventModifierFlags, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWorkspace};
 use objc2_foundation::{
-    NSArray, NSObjectProtocol, NSString, NSURL, NSURLCredential, NSURLCredentialPersistence,
+    NSArray, NSObjectProtocol, NSString, NSURL, NSURLCredential, NSURLCredentialPersistence, NSURLRequest,
     NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
@@ -57,10 +57,12 @@ pub struct Asked {
     /// このページを開いたページ
     opener: Option<PageId>,
     news: Sender<News>,
+    /// 聞いた数
+    turn: Cell<u32>,
     waiting: RefCell<Option<(Asking, Reply)>>,
     /// 閉じるよう頼まれた
     closing: Cell<bool>,
-    /// 次にファイルを選ぶ画面を出そうとしたら、選んだことにするもの
+    /// 次にファイルを選ぶ画面を出そうとしたら、出さずに、選んだことにするもの。空なら、選ばなかったことにする
     offer: RefCell<Option<Vec<PathBuf>>>,
 }
 
@@ -123,7 +125,12 @@ define_class!(
             _: &WKFrameInfo,
             answer: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
         ) {
+            // SAFETY: 画面のスレッドにいる
+            let unseen = unsafe { view.superview() }.is_none_or(|frame| frame.alphaValue() == 0.0);
             match self.ivars().offer.take() {
+                Some(files) if files.is_empty() => answer.call((null_mut(),)),
+                // 見せていないページのために、使っている窓に画面を出さない
+                None if unseen => answer.call((null_mut(),)),
                 Some(files) => {
                     let url = |file: PathBuf| NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
                     let urls = NSArray::from_retained_slice(&files.into_iter().map(url).collect::<Vec<_>>());
@@ -138,7 +145,7 @@ define_class!(
             &self,
             _: &WKWebView,
             site: &WKSecurityOrigin,
-            _: &WKFrameInfo,
+            frame: &WKFrameInfo,
             what: WKMediaCaptureType,
             answer: &DynBlock<dyn Fn(WKPermissionDecision)>,
         ) {
@@ -147,7 +154,9 @@ define_class!(
                 WKMediaCaptureType::Microphone => Question::Microphone,
                 _ => Question::Both,
             };
-            self.ask(question, &named(site), "", "", Reply::Capture(answer.copy()));
+            let from = site_of(frame);
+            let site = if from.1.is_empty() { from } else { named(site) };
+            self.ask(question, &site, "", "", Reply::Capture(answer.copy()));
         }
     }
 
@@ -174,7 +183,15 @@ fn named(site: &WKSecurityOrigin) -> Site {
 fn site_of(frame: &WKFrameInfo) -> Site {
     // SAFETY: WebKit から渡された、生きているもの
     let site = unsafe { frame.securityOrigin() };
-    named(&site)
+    let (place, origin) = named(&site);
+    if !place.is_empty() {
+        return (place, origin);
+    }
+    // 名前を持たないもの（`Content-Security-Policy: sandbox` など）。どれも同じに見えるので、覚えられないようにする
+    // SAFETY: 宣言では必ずあるが、無いことがある
+    let request: Option<Retained<NSURLRequest>> = unsafe { msg_send![frame, request] };
+    let host = request.and_then(|request| request.URL()?.host()).map(|host| host.to_string());
+    (host.unwrap_or_default(), String::new())
 }
 
 impl Asker {
@@ -184,8 +201,8 @@ impl Asker {
         news: Sender<News>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
-        let (waiting, closing, offer) = Default::default();
-        let asked = Asked { page: Cell::new(page), opener, news, waiting, closing, offer };
+        let (turn, waiting, closing, offer) = Default::default();
+        let asked = Asked { page: Cell::new(page), opener, news, turn, waiting, closing, offer };
         let asker = Self::alloc(main).set_ivars(asked);
         // SAFETY: NSObject の init
         unsafe { msg_send![super(asker), init] }
@@ -266,10 +283,19 @@ impl Asker {
         }
         let short = |text: &str| text.chars().take(LONGEST).collect::<String>();
         let (site, origin) = (site.clone(), origin.clone());
-        let asking = Asking { question, site, origin, text: short(text), usual: short(usual) };
+        let turn = self.ivars().turn.get() + 1;
+        self.ivars().turn.set(turn);
+        let asking = Asking { turn, question, site, origin, text: short(text), usual: short(usual) };
         self.ivars().waiting.replace(Some((asking, reply)));
         self.mark();
         self.page().into_iter().for_each(stage::report);
+    }
+
+    /// `turn` 番目に聞かれたことに答える。もう別のことを聞いていれば、答えない（許していないことを、許してしまう）。
+    pub fn answer_to(&self, turn: u32, yes: bool, text: Option<String>) {
+        if self.asking().is_some_and(|asking| asking.turn == turn) {
+            self.answer(yes, text);
+        }
     }
 
     /// 聞かれたことに答える。答えないまま捨てると、WebKit がアプリごと落とす。

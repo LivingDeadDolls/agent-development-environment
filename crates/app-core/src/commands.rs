@@ -130,7 +130,7 @@ pub const COMMANDS: &[Command] = &[
     act("browser.inspect", &["tab", "target"]),
     act("browser.note", &["tab", "target", "text"]),
     act("browser.notes", &["tab"]),
-    act("browser.unnote", &["tab"]),
+    act("browser.unnote", &["tab", "note"]),
     act("browser.give", &["tab"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
@@ -257,7 +257,10 @@ impl Core {
         if page && !self.may_automate(&args) {
             return Err(phrases::error_page_automation());
         }
-        self.run(id, args)
+        if id == "browser.answer" && self.grants(&args) {
+            return Err(phrases::error_page_permission());
+        }
+        self.run(id, args).map_err(page::told_outside)
     }
 
     /// 変わったことを、画面に知らせる。

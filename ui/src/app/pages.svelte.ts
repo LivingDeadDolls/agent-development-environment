@@ -45,6 +45,10 @@ export class Pages {
   start(): () => void {
     const stop = this.port.onNews((news) => {
       if (news.kind === 'focus') this.focused = news.tab;
+      else if (news.kind === 'gone') {
+        const { [news.tab]: _, ...rest } = this.#now;
+        this.#now = rest;
+      }
       else if (news.kind === 'hover') this.hovered = news.link === null ? null : { tab: news.tab, link: news.link };
       else if (news.kind === 'saving') {
         const { kind: _, ...saving } = news;
@@ -71,8 +75,8 @@ export class Pages {
     return stop;
   }
 
-  /** ほかの、開いているページ。 */
-  opened = (tab: string): Page[] => Object.values(this.#now).filter((page) => page.tab !== tab);
+  /** ほかの、開いているページ。どこにも残さないものは、ほかのタブには見せない。 */
+  opened = (tab: string): Page[] => Object.values(this.#now).filter((page) => page.tab !== tab && !page.private);
 
   async forgetSaving(id: number): Promise<void> {
     await this.port.download('forget', id);
@@ -128,11 +132,13 @@ export class Pages {
       return { x, y, width, height };
     };
     const seen = ({ width, height }: Box) => width > 0 && height > 0;
-    const open = [...this.#open].filter(([el]) => el.checkVisibility({ visibilityProperty: true }));
+    // 隠れたタブの中身も、作り直さずに残っている
+    const visible = (el: HTMLElement) => el.checkVisibility({ visibilityProperty: true });
+    const open = [...this.#open].filter(([el]) => visible(el));
     const holes = open.map(([el, hole]) => ({ ...hole(), at: box(el) })).filter(({ at }) => seen(at));
     // ブラウザーを使っていなければ、何もしない
     if (!holes.length && !this.holes.length) return;
-    const over = [...this.#over].map(box).filter(seen);
+    const over = [...this.#over].filter(visible).map(box).filter(seen);
     const covered = !!document.querySelector(COVERS);
     // 閉じずに消えたダイアログは、出来事が届かないので、出ている間は見続ける
     clearTimeout(this.#again);

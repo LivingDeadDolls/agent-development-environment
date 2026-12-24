@@ -25,8 +25,14 @@
   const answer = (yes: boolean) => onAnswer(yes, question === 'login' ? `${user}\n${password}` : text, always);
   let form: HTMLFormElement;
 
+  /** 出てから、許せるようになるまで（ミリ秒）。ページを続けて押している途中に出して、押させることができる */
+  const HOLD = 600;
+  let held = $state(untrack(() => wish !== null));
   onMount(() => {
-    if (focused) form.querySelector<HTMLElement>('input, [type="submit"]')?.focus();
+    // 許してよいかには、打っている途中の Enter や空白で答えないように、ボタンではなく、札が受け取る
+    if (focused) (wish === null ? form.querySelector<HTMLElement>('input, [type="submit"]') : form.parentElement)?.focus();
+    const timer = setTimeout(() => (held = false), HOLD);
+    return () => clearTimeout(timer);
   });
 </script>
 
@@ -47,7 +53,7 @@
     bind:this={form}
     onsubmit={(event) => {
       event.preventDefault();
-      answer(true);
+      if (!held) answer(true);
     }}
   >
     <b {id}>{question === 'login' ? t('page-asks-login', { site }) : t('browser-asking', { site })}</b>
@@ -65,7 +71,7 @@
     {/if}
     <div class="actions">
       {#if question !== 'alert'}<Button label={wish ? t('page-asks-refuse') : t('dialog-cancel')} onclick={() => answer(false)} />{/if}
-      <Button label={wish ? t('page-asks-allow') : t('browser-asking-ok')} type="submit" primary />
+      <Button label={wish ? t('page-asks-allow') : t('browser-asking-ok')} type="submit" primary disabled={held} />
     </div>
   </form>
 </div>

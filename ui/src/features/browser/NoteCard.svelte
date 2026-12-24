@@ -6,14 +6,13 @@
   import TextArea from '../../components/TextArea.svelte';
   import type { NoteKind, Spot } from '../../domain/page.ts';
 
-  /** 選んだ要素の近くに出す、メモを書く札。 */
-  let { spot, scale, onAdd, onClose }: { spot: Spot; scale: number; onAdd: (text: string, kind: NoteKind) => void; onClose: () => void } = $props();
+  /** 選んだ要素の近くに出す、メモを書く札。text は、書きかけ。 */
+  let { spot, scale, text = $bindable(''), onAdd, onClose }: { spot: Spot; scale: number; text?: string; onAdd: (kind: NoteKind) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const names: Record<NoteKind, () => string> = { change: () => t('page-note-change'), ask: () => t('page-note-ask') };
 
   let card: HTMLFormElement;
   let area: TextArea;
-  let text = $state('');
   let kind = $state<NoteKind>('change');
   let at = $state({ x: 0, y: 0 });
 
@@ -27,7 +26,7 @@
     area.focus();
   });
 
-  const submit = () => text.trim() && onAdd(text, kind);
+  const submit = () => text.trim() && onAdd(kind);
 
   function onkeydown(event: KeyboardEvent) {
     // 日本語の変換を確定する Enter や、やめる Escape（会話の入力欄と同じ）

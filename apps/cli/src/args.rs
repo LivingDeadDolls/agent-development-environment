@@ -22,7 +22,7 @@ const OPTIONS: &[&str] = &[
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
     "enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat", "fresh", "html", "double", "right",
-    "add", "full", "mobile", "always",
+    "add", "full", "mobile",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];

@@ -28,7 +28,7 @@ use objc2_web_kit::{
     WKNavigationResponsePolicy, WKNavigationType, WKWebView,
 };
 
-use crate::{asker::Asker, downloads::Downloads, private, stage};
+use crate::{asker::Asker, downloads::Downloads, private, stage, view::PageView};
 
 /// 変わったら知らせてもらう、WKWebView の項目。
 const WATCHED: [&str; 7] =
@@ -124,8 +124,14 @@ define_class!(
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
-        fn commit(&self, _: &WKWebView, _: Option<&WKNavigation>) {
+        fn commit(&self, view: &WKWebView, _: Option<&WKNavigation>) {
             self.ivars().leaving.set(false);
+            // 前のページのもの
+            self.ivars().asker.answer(false, None);
+            self.ivars().asker.offer(None);
+            if let Some(view) = view.downcast_ref::<PageView>() {
+                view.hover(None);
+            }
             // 開けなかった理由は、次のものが出るまで見せておく
             self.ivars().problem.take();
             self.changed();
@@ -317,9 +323,8 @@ impl Watcher {
         // SAFETY: 同じ
         let whole = target.as_ref().is_none_or(|frame| unsafe { frame.isMainFrame() });
         if !is_open(&url) && (whole || !is_inner(&url)) {
-            // 押したときだけ。開いただけで、ほかのアプリを出させない
-            let pressed = kind == WKNavigationType::LinkActivated || private::is_by_user(action);
-            if let Some(url) = request.URL().filter(|_| pressed && is_app(&url)) {
+            // 押したときだけ。開いただけで、ほかのアプリを出させない（`LinkActivated` は、スクリプトの `click()` でも付く）
+            if let Some(url) = request.URL().filter(|_| private::is_by_user(action) && is_app(&url)) {
                 // SAFETY: 同じ
                 self.ivars().asker.ask_app(&url, unsafe { action.sourceFrame() }.as_deref());
             }

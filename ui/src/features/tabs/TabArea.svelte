@@ -59,7 +59,7 @@
   });
   const percent = (part: number) => `${part * 100}%`;
   /** 画面の下に敷いたものを見せるペインがある */
-  const holed = $derived(drawn.some(({ pane }) => kindOf(pane).bare));
+  const holed = $derived(drawn.some(({ pane, shown }) => shown && kindOf(pane).bare));
 
   let area = $state<HTMLDivElement>();
 

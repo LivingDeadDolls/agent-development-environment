@@ -1020,8 +1020,8 @@ cli-usage =
     browser forward <タブ>              次のページに進む
     browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
     browser stop <タブ>                 読み込みを中止する
-    browser answer <タブ> <yes|no> [--text 文字] [--always]
-                                        ページが出した確認に答える。--text は、入力の欄に入れる文字。--always は、カメラなどで、次から聞かない
+    browser answer <タブ> <yes|no> [--text 文字]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字。カメラなどの許可は、画面でだけ出せる
     browser trust <タブ>                証明書を確認できなかったサイトを、そのまま開く（アプリを終了するまで）
     browser apart <タブ>                別のウィンドウに出す（戻すのは browser together）
     browser downloads                   ダウンロードの一覧（番号、場所、進み、状態）
@@ -1071,7 +1071,7 @@ cli-usage =
     browser inspect <タブ> <対象>       要素のスタイル・HTML・元のファイルの場所を出す
     browser note <タブ> <対象> <文>     要素にメモを付ける
     browser notes <タブ>                メモと、その要素を出す
-    browser unnote <タブ> [--note 番号]  メモを消す
+    browser unnote <タブ> <番号>        メモを消す。番号は、browser notes に出る
     browser give <タブ> (--to タブ | --agent 名前 [--chat]) [--text 文]
                                         メモを、エージェントにまとめて渡す。相手の決め方は、note send と同じ
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
@@ -1147,6 +1147,9 @@ error-tab-not-browser = ブラウザーのタブではありません: { $tab }
 error-browser-address = この URL は開けません: { $url }
 error-page-empty = まだ何も開いていません: { $tab }
 error-page-asking = { $site } のページが確認を出していて、答えるまで止まっています（browser answer で答えます）: { $text }
+error-page-asking-login = { $site } がユーザー名とパスワードを求めていて、入力するまで止まっています（アプリの画面か、browser answer の --text に、改行でつないで渡します）
+error-page-asking-wish = { $site } のページがカメラ・マイクか別のアプリを使おうとしていて、利用者がアプリの画面で答えるまで止まっています
+error-page-permission = カメラ・マイク・別のアプリは、CLI からは許可できません。アプリの画面で答えてください
 error-page-gone = この番号の要素は、もうありません。browser read で読み直してください
 error-page-nothing = 当てはまる要素がありません
 error-page-selector = セレクターの書き方が違います
@@ -1154,6 +1157,9 @@ error-page-hidden = 要素が見えていません
 error-page-disabled = 要素が無効になっています
 error-page-untypable = 文字を入力できる要素ではありません
 error-page-fileless = ファイルを選ぶ要素ではありません
+error-page-filing = ファイルを選ぶ要素です。browser upload を使ってください
+error-page-native = 一覧や、日付・色を選ぶ要素です。browser choose か browser type を使ってください
+error-page-far = 2 つの要素が、1 つの画面に入りません。browser size で画面を大きくしてください
 error-page-choice = 選択肢にありません
 error-page-covered = ほかの要素が重なっていて、押せません: { $over }
 error-page-key = キーの名前が違います（例: Enter、cmd+k）

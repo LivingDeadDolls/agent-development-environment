@@ -78,6 +78,8 @@ pub enum Scheme {
 /// ページが、利用者に聞いていること（alert・confirm・prompt）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Asking {
+    /// 何番目に聞いたことか。答えるときに合わせる（答える間に、別のことを聞いてくることがある）
+    pub turn: u32,
     pub question: Question,
     /// 聞いているサイト（ホストの名前と、決まったものでないポート）
     pub site: String,
@@ -208,6 +210,12 @@ pub enum Miss {
     Untypable,
     /// 押しても、ファイルを選ぶ画面が出ない
     Fileless,
+    /// 押すと、ファイルを選ぶ画面が出る
+    Filing,
+    /// 押すと、一覧や、日付や色を選ぶ macOS の画面が、利用者の画面に出る
+    Native,
+    /// つかむ所と運ぶ先が、いっしょに見えない
+    Far,
     /// 選べるものに無い
     Choice,
     /// ほかのもの（その呼び方）が、上に重なっている
@@ -298,13 +306,15 @@ pub enum News {
         page: PageId,
         link: Option<String>,
     },
+    /// 閉じたか、休ませた
+    Gone(PageId),
 }
 
 /// ページを読み込んで描くもの。どのスレッドから頼んでもよく、頼んだ順に行われ、終わるのを待たずに戻る。
 /// ページで起きたことは、作るときに渡した口に、`News` で届く。
 pub trait Engine: Send + Sync {
-    /// ページが無ければ、`store` を使うものを作って、読み込む。
-    fn load(&self, page: PageId, url: &str, store: Store);
+    /// ページが無ければ、`store` を使うものを、`look` の見え方で作って、読み込む。
+    fn load(&self, page: PageId, url: &str, store: Store, look: Look);
     /// `store` にあるものを、全部消す。`whole` なら、置き場所ごと。
     fn clear(&self, store: &Store, whole: bool);
     fn act(&self, page: PageId, act: Act);
@@ -317,8 +327,8 @@ pub trait Engine: Send + Sync {
     fn stop_saving(&self, id: u32);
     /// 開けなかったページのサイトの証明書を、確かめないことにして、開き直す。アプリを終えるまで。
     fn trust(&self, page: PageId);
-    /// ページが聞いていること（`State::asking`）に答える。
-    fn answer(&self, page: PageId, yes: bool, text: Option<String>);
+    /// ページが聞いていること（`State::asking` のうち、`turn` 番目のもの）に答える。
+    fn answer(&self, page: PageId, turn: u32, yes: bool, text: Option<String>);
     fn close(&self, page: PageId);
     /// `News::Open` で作ってあるページを、`page` のものにする。None なら捨てる。
     fn adopt(&self, made: u32, page: Option<PageId>);

@@ -42,15 +42,21 @@ const LETTERS: &str = "asdfhgzxcv\u{0}bqweryt123465=97-80]ou[ip\u{0}lj'k;\\,/nm.
 
 pub fn gesture(page: PageId, gesture: Gesture) -> Result<(), Miss> {
     let (is_key, uploads) = (matches!(gesture, Gesture::Key(_)), matches!(gesture, Gesture::Upload { .. }));
+    let presses = uploads || matches!(gesture, Gesture::Click { .. });
     let pressed = || ask(page, "pressed", &json!([]));
     let before = if is_key { pressed().ok() } else { None };
-    wait(page, move |stage, done| stage.gesture(page, gesture, done))?;
-    if uploads {
-        return wait(page, move |stage, done| {
-            let left = stage.offer(page, None);
-            let _ = done.send(if left { Err(Miss::Fileless) } else { Ok(()) });
-        });
+    let done = wait(page, move |stage, done| stage.gesture(page, gesture, done));
+    if presses {
+        // できなかったときも取り下げる。残しておくと、次に利用者がファイルを選ぶときに、これが渡る
+        let took = wait(page, move |stage, done| drop(done.send(Ok(stage.took(page)))));
+        done?;
+        return match took? {
+            false if uploads => Err(Miss::Fileless),
+            true if !uploads => Err(Miss::Filing),
+            _ => Ok(()),
+        };
     }
+    done?;
     // キーは、日本語入力を通ってから届く。続けて頼まれたことが先にならないように、離したことがページに届くまで待つ
     let end = Instant::now() + LATE;
     while let Some(before) = &before
@@ -122,6 +128,11 @@ impl Stage {
         match gesture {
             Gesture::Move { x, y } => hover(&view, (x, y)),
             Gesture::Click { x, y, count, right } => {
+                // ファイルを選ぶ画面と、右クリックのメニューは、利用者の画面に出さない
+                self.offer(page, vec![]);
+                if right {
+                    view.hush();
+                }
                 hover(&view, (x, y));
                 let [down, up] = if right {
                     [Kind::RightMouseDown, Kind::RightMouseUp]
@@ -145,7 +156,7 @@ impl Stage {
                 mouse(Kind::LeftMouseUp, to, 1);
             }
             Gesture::Upload { x, y, files } => {
-                self.offer(page, Some(files));
+                self.offer(page, files);
                 mouse(Kind::LeftMouseDown, (x, y), 1);
                 mouse(Kind::LeftMouseUp, (x, y), 1);
             }

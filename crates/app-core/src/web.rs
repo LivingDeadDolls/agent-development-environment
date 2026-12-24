@@ -12,7 +12,7 @@ use std::{
 
 use browser::{Asking, Hole, News, PageId, Progress, Question, Rect, Refused, Saving, Shot, State, Store};
 use kernel::{Arg, Message, TaskId};
-use layout::{Content, Layout};
+use layout::Content;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ use crate::{
     Change, Core, commands,
     errors::{page_error, page_miss, store_error},
     events::By,
-    panes::BROWSER,
+    panes::{BROWSER, check_size},
     phrases,
 };
 
@@ -57,6 +57,8 @@ pub struct Page {
     pub zoom: u32,
     /// 別の窓に出している
     pub apart: bool,
+    /// どこにも残さないタブ
+    pub private: bool,
 }
 
 /// 撮った画像。`url` は、画面に出すもの。
@@ -95,6 +97,10 @@ pub enum PageNews {
     },
     /// ダウンロードが進んだか、終わった
     Saving(Saving),
+    /// 閉じたか、休ませた
+    Gone {
+        tab: String,
+    },
 }
 
 pub(crate) fn name(PageId { task, pane }: PageId) -> String {
@@ -149,8 +155,10 @@ impl Core {
                         self.keep_page(page, &state);
                     }
                     // 前に決めたことは、聞かずに答える
-                    if let Some(yes) = state.asking.as_ref().and_then(|asking| self.remembered(asking)) {
-                        self.browser.answer(page, yes, None);
+                    if let Some(asking) = &state.asking
+                        && let Some(yes) = self.remembered(page, asking)
+                    {
+                        self.browser.answer(page, asking.turn, yes, None);
                         continue;
                     }
                     tell(PageNews::State(self.page(page, state)));
@@ -160,6 +168,7 @@ impl Core {
                 News::Acted { page, at } => tell(PageNews::Acted { tab: name(page), at }),
                 News::Closed { page, opener } => self.close_from(page, opener),
                 News::Hover { page, link } => tell(PageNews::Hover { tab: name(page), link }),
+                News::Gone(page) => tell(PageNews::Gone { tab: name(page) }),
                 News::Saving { page, saving } => {
                     let done = match saving.now {
                         Progress::Done => Some(true),
@@ -206,10 +215,20 @@ impl Core {
         }
     }
 
+    /// 許してよいかを聞いているか。
+    pub(crate) fn is_wish(asking: &Asking) -> bool {
+        !Self::wishes(asking).is_empty()
+    }
+
+    /// 答えを覚えてよいか。
+    fn can_remember(&self, page: PageId, asking: &Asking) -> bool {
+        Self::is_wish(asking) && !asking.origin.is_empty() && self.store_of(page) != Store::Private
+    }
+
     /// 前に決めたこと。頼みごとの全部を決めてあるときだけ。
-    fn remembered(&self, asking: &Asking) -> Option<bool> {
+    fn remembered(&self, page: PageId, asking: &Asking) -> Option<bool> {
         let wishes = Self::wishes(asking);
-        if wishes.is_empty() || asking.origin.is_empty() {
+        if !self.can_remember(page, asking) {
             return None;
         }
         let site = self.records().ok()?.site(&asking.origin).ok()?;
@@ -218,9 +237,9 @@ impl Core {
     }
 
     /// 次から聞かずに、同じ答えにする。
-    pub(crate) fn remember(&self, asking: &Asking, yes: bool) -> Result<(), Message> {
+    pub(crate) fn remember(&self, page: PageId, asking: &Asking, yes: bool) -> Result<(), Message> {
         let wishes = Self::wishes(asking);
-        if wishes.is_empty() || asking.origin.is_empty() {
+        if !self.can_remember(page, asking) {
             return Ok(());
         }
         let records = self.records()?;
@@ -241,8 +260,15 @@ impl Core {
     }
 
     fn page(&self, page: PageId, state: State) -> Page {
-        let State { url, title, loading, progress, back, forward, problem, asking, sound, muted, apart } = state;
-        let (problem, zoom) = (problem.map(page_error), self.zoom_of(&url));
+        let State { url, title, loading, progress, back, forward, problem, mut asking, sound, muted, apart } = state;
+        let (problem, zoom) = (problem.map(page_error), self.look_of(page, &url).zoom);
+        let private = self.store_of(page) == Store::Private;
+        // 覚えられないものは、画面が、覚えるかを聞かない
+        if let Some(asking) = asking.as_mut()
+            && !self.can_remember(page, asking)
+        {
+            asking.origin.clear();
+        }
         Page {
             tab: name(page),
             url,
@@ -257,22 +283,45 @@ impl Core {
             muted,
             zoom,
             apart,
+            private,
         }
     }
 
-    /// 開き直しても残るように、ペインに書いておく。書けなくても、次に開いたときに前の URL に戻るだけなので、知らせない。
-    fn keep_page(&self, PageId { task, pane }: PageId, State { url, title, loading, problem, .. }: &State) {
-        if !lasts(url) || self.store_of(PageId { task, pane }) == Store::Private {
-            return;
-        }
-        let write = |layout: &mut Layout| {
+    /// ペインの data。無ければ null。
+    pub(crate) fn kept_data(&self, PageId { task, pane }: PageId) -> Value {
+        let layout = self.layout(task).unwrap_or_default();
+        layout.panes().iter().find(|one| one.id == pane).map(|one| one.data.clone()).unwrap_or_default()
+    }
+
+    /// ペインの data を変える。大きすぎれば、変えずに断る。
+    pub(crate) fn change_data(
+        &self,
+        PageId { task, pane }: PageId,
+        change: impl FnOnce(&mut Value),
+    ) -> Result<(), Message> {
+        let mut kept = Ok(());
+        self.arrange(task, |layout| {
             let data = layout.panes().iter().find(|one| one.id == pane).map(|one| one.data.clone());
             let mut data = data.filter(Value::is_object).unwrap_or_else(|| json!({}));
+            change(&mut data);
+            kept = check_size(&data);
+            if kept.is_ok() {
+                layout.set_data(pane, data);
+            }
+        })?;
+        kept
+    }
+
+    /// 開き直しても残るように、ペインに書いておく。書けなくても、次に開いたときに前の URL に戻るだけなので、知らせない。
+    fn keep_page(&self, page: PageId, State { url, title, loading, problem, .. }: &State) {
+        if !lasts(url) || self.store_of(page) == Store::Private {
+            return;
+        }
+        let write = |data: &mut Value| {
             data["url"] = url.as_str().into();
             data["title"] = title.as_str().into();
-            layout.set_data(pane, data);
         };
-        if let Err(e) = self.arrange(task, write) {
+        if let Err(e) = self.change_data(page, write) {
             log::error!("could not keep an address: {}", e.key);
         }
         if *loading || problem.is_some() {
@@ -284,13 +333,9 @@ impl Core {
         }
     }
 
-    /// 読み込む。動いていなければ動かして、残してある見え方にする。
+    /// 読み込む。動いていなければ、残してある見え方で動かす。
     pub(crate) fn load_page(&self, page: PageId, url: &str) {
-        let new = self.browser.state(page).is_none();
-        self.browser.load(page, url, self.store_of(page));
-        if new {
-            self.wear(page);
-        }
+        self.browser.load(page, url, self.store_of(page), self.look_of(page, url));
     }
 
     /// 打たれたものを、開く URL にする。
@@ -312,6 +357,7 @@ impl Core {
                 data["profile"] = profile.into();
             }
         }
+        self.usable_profile(&kept(&data, "profile"))?;
         if !url.is_empty() {
             data["url"] = self.address(&url)?.into();
         }
@@ -321,16 +367,12 @@ impl Core {
     /// ページが頼んだタブを、隣に開く。
     fn open_from(&self, from: PageId, url: &str, behind: bool, made: Option<u32>) {
         // 開いた元と同じ、Cookie などを使う
-        let data = self
-            .layout(from.task)
-            .unwrap_or_default()
-            .panes()
-            .iter()
-            .find(|one| one.id == from.pane)
-            .map(|one| one.data.clone());
-        let profile = kept(&data.unwrap_or_default(), "profile");
+        let profile = kept(&self.kept_data(from), "profile");
         let opened = self.open_page(from.task, url, &profile, &By::default(), |page| match made {
-            Some(made) => self.browser.adopt(made, page, url),
+            Some(made) => {
+                self.browser.adopt(made, page, url);
+                self.wear(page);
+            }
             None => self.load_page(page, url),
         });
         match opened {
@@ -398,9 +440,7 @@ impl Core {
         // 閉じたばかりのタブの穴が、遅れて届くことがある。動かし直さない
         let here = |hole: &&Hole| self.browser.state(hole.page()).is_some() || self.is_page(hole.page());
         let holes: Vec<_> = holes.iter().filter(here).cloned().collect();
-        let new: Vec<_> = holes.iter().map(Hole::page).filter(|page| self.browser.state(*page).is_none()).collect();
-        self.browser.place(&holes, over, covered, |page| self.store_of(page));
-        new.into_iter().for_each(|page| self.wear(page));
+        self.browser.place(&holes, over, covered, |page, url| (self.store_of(page), self.look_of(page, url)));
     }
 
     /// ページの中の道具を呼ぶ（画面が、要素を選ぶときに使う）。
@@ -430,9 +470,11 @@ impl Core {
         Ok(adapter_image::url("image/jpeg", &frame))
     }
 
-    /// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
+    /// 録ったもの（MP4）を、ダウンロードと同じ所に置く。返すのは、その場所。
     pub fn keep_recording(&self, movie: &[u8]) -> Result<String, Message> {
-        Ok(self.keep_shot(movie, None, "mp4")?.as_str().unwrap_or_default().into())
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs();
+        let file = std::env::home_dir().unwrap_or_default().join(format!("Downloads/recording-{now}.mp4"));
+        Ok(self.keep_shot(movie, Some(file), "mp4")?.as_str().unwrap_or_default().into())
     }
 
     /// 撮ったか、書き込んだ画像（PNG）を、エージェントに渡せるように、ファイルにする。
@@ -531,8 +573,13 @@ mod tests {
             id(&tab)
         };
         let seen = State { url: "https://a.example/x".into(), title: "A".into(), ..State::default() };
-        core.keep_page(open(PRIVATE), &seen);
+        let private = open(PRIVATE);
+        core.keep_page(private, &seen);
+        core.browser.heard(private, &seen);
+        core.run("browser.zoom", json!({ "tab": name(private), "percent": 200 })).unwrap();
+        assert_eq!((core.look_of(private, &seen.url).zoom, core.zoom_of(&seen.url)), (200, 100));
         assert_eq!(core.run("browser.history", Value::Null).unwrap(), json!([]));
+        assert_eq!(core.run("browser.sites", Value::Null).unwrap(), json!([]));
         let page = open("");
         core.keep_page(page, &State { loading: true, ..seen.clone() });
         core.keep_page(page, &seen);
@@ -549,22 +596,35 @@ mod tests {
         // 許したことは、覚えると答えたときだけ、次から聞かない
         let asking = |question: Question, text: &str| {
             let [site, origin] = ["a.example", "https://a.example"].map(str::to_owned);
-            Asking { question, site, origin, text: text.into(), usual: String::new() }
+            Asking { turn: 1, question, site, origin, text: text.into(), usual: String::new() }
         };
         let camera = asking(Question::Camera, "");
-        assert_eq!(core.remembered(&camera), None);
-        core.remember(&camera, true).unwrap();
-        core.remember(&asking(Question::App, "Mail"), false).unwrap();
-        core.remember(&asking(Question::Confirm, "x"), true).unwrap();
-        assert_eq!(core.remembered(&camera), Some(true));
-        assert_eq!(core.remembered(&asking(Question::Both, "")), None, "マイクは、まだ決めていない");
-        assert_eq!(core.remembered(&asking(Question::App, "Mail")), Some(false));
-        assert_eq!(core.remembered(&asking(Question::App, "Zoom")), None);
-        assert_eq!(core.remembered(&asking(Question::Confirm, "x")), None, "毎回聞くもの");
+        let nameless = Asking { origin: String::new(), ..camera.clone() };
+        assert_eq!(core.remembered(page, &camera), None);
+        core.remember(page, &nameless, true).unwrap();
+        core.remember(private, &camera, true).unwrap();
+        assert_eq!(core.run("browser.sites", Value::Null).unwrap()[0]["allows"], json!({}), "拡大率だけ");
+        core.remember(page, &camera, true).unwrap();
+        core.remember(page, &asking(Question::App, "Mail"), false).unwrap();
+        core.remember(page, &asking(Question::Confirm, "x"), true).unwrap();
+        assert_eq!([core.remembered(page, &camera), core.remembered(private, &camera)], [Some(true), None]);
+        assert_eq!(core.remembered(page, &asking(Question::Both, "")), None, "マイクは、まだ決めていない");
+        assert_eq!(core.remembered(page, &asking(Question::App, "Mail")), Some(false));
+        assert_eq!(core.remembered(page, &asking(Question::App, "Zoom")), None);
+        assert_eq!(core.remembered(page, &asking(Question::Confirm, "x")), None, "毎回聞くもの");
         has_columns(&core, "browser.sites");
         core.run("browser.site-forget", json!({ "site": "https://a.example" })).unwrap();
-        assert_eq!(core.remembered(&camera), None);
+        assert_eq!(core.remembered(page, &camera), None);
         assert_eq!(core.zoom_of("https://a.example/"), 150, "拡大率は残る");
+
+        // カメラなどは、CLI からは許せない
+        let answer = |yes: &str| {
+            core.run_outside("browser.answer", json!({ "tab": name(page), "answer": yes })).map_err(|e| e.key)
+        };
+        core.browser.heard(page, &State { asking: Some(camera), ..seen.clone() });
+        assert_eq!([answer("yes"), answer("no")], [Err("error-page-permission".into()), Ok(Value::Null)]);
+        core.browser.heard(page, &State { asking: Some(asking(Question::Confirm, "x")), ..seen });
+        assert_eq!(answer("yes"), Ok(Value::Null));
     }
 
     #[test]
@@ -589,12 +649,25 @@ mod tests {
         let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
         assert_ne!(front, page.pane);
         assert_eq!(core.store_of(PageId { task, pane: front }), own, "ページが開いたタブ");
-        let refused = core.run("browser.profile-remove", json!({ "profile": "x" })).unwrap_err();
-        assert_eq!(refused.key, "error-page-profile");
+        let terminal = format!("{}.1", task.0);
+        let beside = |profile: &str| {
+            let args = json!({ "task": task, "url": "a.example", "beside": terminal, "profile": profile });
+            id(&run("browser.open", args))
+        };
+        let split = beside("");
+        assert_eq!(beside(""), split);
+        assert_eq!(core.store_of(beside(PRIVATE)), Store::Private, "別のプロファイルのタブは、使い回さない");
+        for (id, args) in [
+            ("browser.profile-remove", json!({ "profile": "x" })),
+            ("browser.open", json!({ "task": task, "url": "a.example", "profile": "仕事" })),
+            ("tab.open", json!({ "task": task, "kind": "browser", "data": { "profile": "x" } })),
+        ] {
+            assert_eq!(core.run(id, args).unwrap_err().key, "error-page-profile", "{id}");
+        }
         run("browser.profile-remove", json!({ "profile": work }));
         assert_eq!(run("browser.profiles", Value::Null), json!([]));
-        run("config.reset", json!({ "key": "browser.profile", "project": 1 }));
-        assert_eq!(new(), Store::Usual);
+        assert_eq!(new(), Store::Usual, "プロジェクトで決めていたことも、消える");
+        assert_eq!(core.store_of(page), Store::Private, "消した置き場所を、また作らない");
     }
 
     #[test]

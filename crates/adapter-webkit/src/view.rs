@@ -1,7 +1,10 @@
 //! 窓の中に置くもの。画面（Tauri の webview）の下にページを敷き、画面に開けた穴から見せる。
 //! 画面の部品（メニュー・ダイアログ・知らせ）は、いつもページの上に出る。
 
-use std::cell::RefCell;
+use std::{
+    cell::{Cell, RefCell},
+    time::{Duration, Instant},
+};
 
 use browser::{Act, News};
 use objc2::{
@@ -71,6 +74,8 @@ pub struct Inside {
     undo: Retained<NSUndoManager>,
     /// 乗せているリンクの行き先
     link: RefCell<Option<Retained<NSURL>>>,
+    /// このときまで、右クリックのメニューを出さない
+    hushed: Cell<Option<Instant>>,
 }
 
 /// リンクを右クリックしたときだけ、WebKit がメニューに入れる行（「リンクを開く」）。
@@ -123,6 +128,10 @@ define_class!(
         fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
             // SAFETY: 受け取ったものを、そのまま親に渡す
             let () = unsafe { msg_send![super(self), willOpenMenu: menu, withEvent: event] };
+            if self.ivars().hushed.take().is_some_and(|end| Instant::now() < end) {
+                // 中身が無ければ、出ない
+                return menu.removeAllItems();
+            }
             self.offer_outside(menu);
         }
 
@@ -167,7 +176,8 @@ impl PageView {
         asker: Retained<Asker>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
-        let inside = Inside { asker, undo: NSUndoManager::new(main), link: RefCell::default() };
+        let (link, hushed) = Default::default();
+        let inside = Inside { asker, undo: NSUndoManager::new(main), link, hushed };
         let view = Self::alloc(main).set_ivars(inside);
         // SAFETY: WKWebView の決まった初期化
         unsafe { msg_send![super(view), initWithFrame: frame, configuration: settings] }
@@ -181,6 +191,11 @@ impl PageView {
         if let Some(page) = self.ivars().asker.page() {
             self.ivars().asker.tell(News::Hover { page, link });
         }
+    }
+
+    /// 次の右クリック（CLI が頼んだもの）では、メニューを出さない。メニューは、少し後に、利用者の画面に出る。
+    pub fn hush(&self) {
+        self.ivars().hushed.set(Some(Instant::now() + Duration::from_secs(1)));
     }
 
     fn offer_outside(&self, menu: &NSMenu) {

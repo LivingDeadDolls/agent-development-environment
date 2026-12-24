@@ -12,13 +12,17 @@
     tab: string;
     notes: Note[];
     scale: number;
+    /** 見えているか。隠れている間は、ページを動かさない */
+    shown: boolean;
+    /** メモの書きかけ */
+    draft?: string;
     /** 付けられたら true */
     onAdd: (target: string, text: string, kind: NoteKind) => Promise<boolean>;
     /** 囲んだ所（ページの px） */
     onArea: (area: Box) => void;
     onClose: () => void;
   }
-  let { tab, notes, scale, onAdd, onArea, onClose }: Props = $props();
+  let { tab, notes, scale, shown, draft = $bindable(''), onAdd, onArea, onClose }: Props = $props();
   const t = getTranslate();
   const pages = getPages();
   const host = getHost();
@@ -115,6 +119,7 @@
 
   function rest() {
     chosen = null;
+    draft = '';
     board.focus();
   }
 
@@ -124,6 +129,7 @@
   });
   // メモの付いた要素に、番号の印を付ける。ページが動くので、出している間は聞き続ける
   $effect(() => {
+    if (!shown) return;
     const selectors = notes.map(({ selector }) => selector);
     let timer = 0;
     let over = false;
@@ -151,7 +157,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="board" role="application" aria-label={t('page-pick')} tabindex="0" bind:this={board} {@attach pages.over} {onpointermove} {onpointerdown} {onpointerup} {onwheel} {onkeydown} {oncopy}>
   {#each marks as box, i (i)}
-    {#if box}<span class="mark" style:left="{box.x * scale}px" style:top="{box.y * scale}px">{i + 1}</span>{/if}
+    {#if box}<span class="mark" style:left="{box.x * scale}px" style:top="{box.y * scale}px">{notes[i]?.id}</span>{/if}
   {/each}
   {#if framed}
     <div class="frame" style={style(framed.box)}></div>
@@ -159,7 +165,7 @@
   {/if}
   {#if area}<div class="frame area" style={style(area, 1)}></div>{/if}
   {#if chosen}
-    {#key chosen}<NoteCard spot={chosen} {scale} onAdd={async (text, kind) => (await onAdd(chosen!.ref, text, kind)) && rest()} onClose={rest} />{/key}
+    {#key chosen}<NoteCard spot={chosen} {scale} bind:text={draft} onAdd={async (kind) => (await onAdd(chosen!.ref, draft, kind)) && rest()} onClose={rest} />{/key}
   {:else}
     <p class="hint">{t('page-pick-hint')}</p>
   {/if}

@@ -12,7 +12,7 @@ pub use page::{
 pub use records::{Records, Site, Visit, new_store, origin};
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
@@ -25,11 +25,13 @@ pub struct Browser {
     pages: Mutex<BTreeMap<PageId, State>>,
     /// 最後に見せたか、使ったとき
     used: Mutex<BTreeMap<PageId, Instant>>,
+    /// 今、見せているもの
+    shown: Mutex<BTreeSet<PageId>>,
 }
 
 impl Browser {
     pub fn new(engine: Box<dyn Engine>) -> Self {
-        Self { engine, pages: Mutex::default(), used: Mutex::default() }
+        Self { engine, pages: Mutex::default(), used: Mutex::default(), shown: Mutex::default() }
     }
 
     fn pages(&self) -> MutexGuard<'_, BTreeMap<PageId, State>> {
@@ -45,11 +47,12 @@ impl Browser {
         self.used.lock().unwrap_or_else(PoisonError::into_inner).insert(page, Instant::now());
     }
 
-    /// `long` の間、見せても使ってもいないページ。
+    /// `long` の間、見せても使ってもいないページ。見せたままのものと、別の窓に出しているものは、使っている。
     pub fn idle(&self, long: Duration) -> Vec<PageId> {
         let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
-        let old = |page: &PageId| used.get(page).is_none_or(|last| last.elapsed() >= long);
-        self.running().into_iter().filter(old).collect()
+        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let old = |page: &PageId| used.get(page).is_none_or(|last| last.elapsed() >= long) && !shown.contains(page);
+        self.pages().iter().filter(|(page, state)| old(page) && !state.apart).map(|(page, _)| *page).collect()
     }
 
     /// 動いているページの全部。
@@ -57,13 +60,13 @@ impl Browser {
         self.pages().keys().copied().collect()
     }
 
-    /// `url` を読み込む。ページがまだ動いていなければ、動かす。`url` は、`address` を通したもの。
-    pub fn load(&self, page: PageId, url: &str, store: Store) {
+    /// `url` を読み込む。ページがまだ動いていなければ、動かす。`url` は、`address` を通したもの。`store` と `look` は、動かすときに使う。
+    pub fn load(&self, page: PageId, url: &str, store: Store, look: Look) {
         // 読み込み始めたことは、後から届く。それまでの間に聞かれても、読み終えたと答えないように
         let state = State { url: url.into(), loading: true, ..State::default() };
         self.pages().insert(page, state);
         self.touch(page);
-        self.engine.load(page, url, store);
+        self.engine.load(page, url, store, look);
     }
 
     /// 動いているページに、戻る・読み直すなどをさせる。
@@ -75,11 +78,14 @@ impl Browser {
 
     /// 画面に開けた穴の下に、ページを置く。穴の無いページは隠す。まだ動いていないページは、動かす。
     /// `over` は、穴の上に出している画面の部品（そこを押しても、ページには渡さない）。`covered` は、ダイアログなどを出している間。
-    /// `store` は、動かすページの、Cookie などの置き場所。
-    pub fn place(&self, holes: &[Hole], over: &[Rect], covered: bool, store: impl Fn(PageId) -> Store) {
+    /// `dress` は、動かすページの、Cookie などの置き場所と見え方。
+    pub fn place(&self, holes: &[Hole], over: &[Rect], covered: bool, dress: impl Fn(PageId, &str) -> (Store, Look)) {
         for hole in holes.iter().filter(|hole| self.state(hole.page()).is_none()) {
             match address(&hole.url, "") {
-                Ok(url) => self.load(hole.page(), &url, store(hole.page())),
+                Ok(url) => {
+                    let (store, look) = dress(hole.page(), &url);
+                    self.load(hole.page(), &url, store, look);
+                }
                 // CLI から渡されたか、手で書き換えられた、開かない種類の URL
                 Err(Refused) => {
                     let state = State { url: hole.url.clone(), problem: Some(Problem::Address), ..State::default() };
@@ -87,7 +93,10 @@ impl Browser {
                 }
             }
         }
-        holes.iter().for_each(|hole| self.touch(hole.page()));
+        let now: BTreeSet<_> = holes.iter().map(Hole::page).collect();
+        let before = std::mem::replace(&mut *self.shown.lock().unwrap_or_else(PoisonError::into_inner), now.clone());
+        // 隠したものは、隠したときから数える
+        before.union(&now).for_each(|page| self.touch(*page));
         self.engine.place(holes, over, covered);
     }
 
@@ -101,9 +110,9 @@ impl Browser {
         &*self.engine
     }
 
-    /// ページが聞いていることに答える。聞いていなければ、何もしない。
-    pub fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
-        self.engine.answer(page, yes, text);
+    /// ページが `turn` 番目に聞いたことに答える。もう聞いていなければ、何もしない。
+    pub fn answer(&self, page: PageId, turn: u32, yes: bool, text: Option<String>) {
+        self.engine.answer(page, turn, yes, text);
     }
 
     /// ページを止める。動いていなければ、何もしない。
@@ -164,7 +173,7 @@ mod tests {
     }
 
     impl Engine for Fake {
-        fn load(&self, page: PageId, url: &str, _: Store) {
+        fn load(&self, page: PageId, url: &str, _: Store, _: Look) {
             self.did(format!("load {} {url}", page.pane));
         }
         fn clear(&self, store: &Store, whole: bool) {
@@ -188,8 +197,8 @@ mod tests {
         fn trust(&self, page: PageId) {
             self.did(format!("trust {}", page.pane));
         }
-        fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
-            self.did(format!("answer {} {yes} {text:?}", page.pane));
+        fn answer(&self, page: PageId, turn: u32, yes: bool, text: Option<String>) {
+            self.did(format!("answer {} {turn} {yes} {text:?}", page.pane));
         }
         fn close(&self, page: PageId) {
             self.did(format!("close {}", page.pane));
@@ -223,8 +232,8 @@ mod tests {
         PageId { task: TaskId(1), pane }
     }
 
-    fn usual(_: PageId) -> Store {
-        Store::Usual
+    fn usual(_: PageId, _: &str) -> (Store, Look) {
+        (Store::Usual, Look::default())
     }
 
     fn hole(pane: u32, url: &str) -> Hole {
@@ -248,7 +257,7 @@ mod tests {
         browser.close(page(1));
         assert_eq!(engine.take(), ["close 1"]);
         assert_eq!(browser.heard(page(1), &State::default()), None, "閉じた後に届いたもの");
-        browser.load(page(2), "http://b.example/", Store::Usual);
+        browser.load(page(2), "http://b.example/", Store::Usual, Look::default());
         browser.close_tasks(&[TaskId(2)]);
         browser.close_tasks(&[TaskId(1)]);
         assert_eq!(engine.take(), ["load 2 http://b.example/", "close 2"]);
@@ -258,14 +267,18 @@ mod tests {
     fn a_page_that_has_not_been_used_for_long_is_found() {
         let browser = Browser::new(Box::new(Fake::default()));
         for pane in [1, 2] {
-            browser.load(page(pane), "http://a.example/", Store::Usual);
+            browser.load(page(pane), "http://a.example/", Store::Usual, Look::default());
         }
         assert_eq!(browser.idle(Duration::from_secs(60)), []);
-        std::thread::sleep(Duration::from_millis(20));
         browser.place(&[hole(2, "http://a.example/")], &[], false, usual);
-        assert_eq!(browser.idle(Duration::from_millis(15)), [page(1)]);
-        browser.close(page(1));
-        assert_eq!(browser.idle(Duration::ZERO), [page(2)], "閉じたものは、数えない");
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(browser.idle(Duration::from_millis(15)), [page(1)], "見せたままのものは、使っている");
+        browser.place(&[], &[], false, usual);
+        assert_eq!(browser.idle(Duration::from_millis(15)), [page(1)], "隠したときから数える");
+        browser.heard(page(1), &State { apart: true, ..State::default() });
+        assert_eq!(browser.idle(Duration::ZERO), [page(2)], "別の窓に出しているもの");
+        browser.close(page(2));
+        assert_eq!(browser.idle(Duration::ZERO), [], "閉じたものは、数えない");
     }
 
     #[test]
@@ -280,7 +293,7 @@ mod tests {
     #[test]
     fn only_the_address_and_the_title_after_loading_are_kept() {
         let browser = Browser::new(Box::new(Fake::default()));
-        browser.load(page(1), "http://a.example/", Store::Usual);
+        browser.load(page(1), "http://a.example/", Store::Usual, Look::default());
         let mut state = State { url: "http://a.example/".into(), loading: true, ..State::default() };
         let mut heard = |change: fn(&mut State)| {
             change(&mut state);

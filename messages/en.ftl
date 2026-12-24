@@ -1062,8 +1062,9 @@ cli-usage =
     browser forward <tab>               Go forward to the next page
     browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
     browser stop <tab>                  Stop loading
-    browser answer <tab> <yes|no> [--text text] [--always]
-                                        Answer a dialog shown by the page. --text goes into its text field. --always remembers it (camera and so on)
+    browser answer <tab> <yes|no> [--text text]
+                                        Answer a dialog shown by the page. --text goes into its text field. The camera and
+                                        so on can only be allowed on the screen
     browser trust <tab>                 Open a site whose certificate couldn't be verified (until the app quits)
     browser apart <tab>                 Move the page to a separate window (browser together to undo)
     browser downloads                   List downloads (number, file, progress, status)
@@ -1115,7 +1116,7 @@ cli-usage =
     browser inspect <tab> <target>      Print an element’s styles, HTML, and source file
     browser note <tab> <target> <text>  Attach a note to an element
     browser notes <tab>                 Print the notes and their elements
-    browser unnote <tab> [--note number]  Remove notes
+    browser unnote <tab> <number>       Remove a note. browser notes shows the numbers
     browser give <tab> (--to tab | --agent name [--chat]) [--text text]
                                         Send all the notes to an agent, chosen as in note send
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
@@ -1204,6 +1205,9 @@ error-tab-not-browser = Not a browser tab: { $tab }
 error-browser-address = Can’t open this URL: { $url }
 error-page-empty = Nothing is open yet: { $tab }
 error-page-asking = The page at { $site } is showing a dialog and is waiting for an answer (use browser answer): { $text }
+error-page-asking-login = { $site } is asking for a user name and password and is waiting for them (enter them in the app, or pass them to --text of browser answer, joined by a line break)
+error-page-asking-wish = The page at { $site } wants to use the camera, the microphone, or another app, and is waiting for the user to answer in the app
+error-page-permission = The camera, the microphone, and other apps can’t be allowed from the CLI. Answer in the app
 error-page-gone = The element with this number is gone. Run browser read again
 error-page-nothing = No matching element
 error-page-selector = The selector is not valid
@@ -1211,6 +1215,9 @@ error-page-hidden = The element is not visible
 error-page-disabled = The element is disabled
 error-page-untypable = Text can’t be typed into this element
 error-page-fileless = This element does not ask for a file
+error-page-filing = This element asks for a file. Use browser upload
+error-page-native = This element opens a list, a calendar, or a color panel. Use browser choose or browser type
+error-page-far = The two elements don’t fit in one screen. Make it larger with browser size
 error-page-choice = Not one of the choices
 error-page-covered = Another element covers it: { $over }
 error-page-key = Unknown key (try Enter or cmd+k)

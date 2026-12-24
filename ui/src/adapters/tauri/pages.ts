@@ -16,7 +16,7 @@ export const tauriPages: PagePort = {
   list: () => run<Page[]>('browser.list', {}),
   go: (tab, url) => run('browser.go', { tab, url }),
   act: (tab, act, fresh) => run(`browser.${act}`, { tab, ...(fresh && { fresh }) }),
-  answer: (tab, yes, text, always) => run('browser.answer', { tab, answer: yes ? 'yes' : 'no', text, always }),
+  answer: (tab, turn, yes, text, always) => run('browser.answer', { tab, turn, answer: yes ? 'yes' : 'no', text, always }),
   place: (holes, over, covered) => void invoke('place_pages', { holes, over, covered }),
   focus(tab) {
     const { task, pane } = tab ? placeOf(tab) : {};

@@ -1,8 +1,8 @@
 import type { Recipient } from '../domain/review.ts';
 import type { AllowedSite, Box, Hole, LinkPreview, Look, NoteKind, Page, Picture, Saving, Server, Visit } from '../domain/page.ts';
 
-/** ページで起きたこと。focus は、キーボードを受け取るページが替わった（null なら、画面）。acted は、CLI が操作した（at は、ページの中の場所）。hover は、マウスを乗せたリンクの行き先。saving は、ダウンロードの進み。形は crates/app-core/src/web.rs の PageNews */
-export type PageNews = ({ kind: 'state' } & Page) | { kind: 'focus'; tab: string | null } | { kind: 'acted'; tab: string; at: [number, number] | null } | { kind: 'hover'; tab: string; link: string | null } | ({ kind: 'saving' } & Saving);
+/** ページで起きたこと。focus は、キーボードを受け取るページが替わった（null なら、画面）。acted は、CLI が操作した（at は、ページの中の場所）。hover は、マウスを乗せたリンクの行き先。saving は、ダウンロードの進み。gone は、閉じたか、休ませた。形は crates/app-core/src/web.rs の PageNews */
+export type PageNews = ({ kind: 'state' } & Page) | { kind: 'focus'; tab: string | null } | { kind: 'acted'; tab: string; at: [number, number] | null } | { kind: 'hover'; tab: string; link: string | null } | ({ kind: 'saving' } & Saving) | { kind: 'gone'; tab: string };
 
 /** ページにさせること。outside は、既定のブラウザーで開く。trust は、証明書を確かめずに開く。apart は、別のウィンドウに出す（戻すのは together） */
 export type PageAct = 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'unmute' | 'devtools' | 'print' | 'outside' | 'trust' | 'apart' | 'together';
@@ -15,8 +15,8 @@ export interface PagePort {
   go(tab: string, typed: string): Promise<void>;
   /** fresh は、キャッシュを使わない（reload だけ） */
   act(tab: string, act: PageAct, fresh?: boolean): Promise<void>;
-  /** ページが聞いていることに答える。text は、入力の欄に入れたもの（login なら、ユーザー名とパスワードを改行でつないだもの）。always なら、次から聞かない */
-  answer(tab: string, yes: boolean, text: string, always: boolean): Promise<void>;
+  /** ページが turn 番目に聞いたことに答える。text は、入力の欄に入れたもの（login なら、ユーザー名とパスワードを改行でつないだもの）。always なら、次から聞かない */
+  answer(tab: string, turn: number, yes: boolean, text: string, always: boolean): Promise<void>;
   /** 穴にページを置き、穴の無いページは隠す。over は、穴の上に出している部品。covered は、ダイアログやメニューを出している間 */
   place(holes: Hole[], over: Box[], covered: boolean): void;
   /** キーボードを、そのタブのページに渡す。null なら、画面に戻す */

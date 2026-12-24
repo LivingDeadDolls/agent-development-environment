@@ -1,6 +1,6 @@
 //! ブラウザーのページの見え方と、ページの外に頼むこと。画面の大きさと明暗は、ペインの data の `look` に、拡大率はサイトごとに残る。
 
-use browser::{Act, Look, PageId, Scheme, State};
+use browser::{Act, Look, PageId, Scheme, State, Store};
 use kernel::{Arg, Message};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -75,9 +75,15 @@ impl Core {
             }
             "zoom" => {
                 let Zoom { tab, percent } = ask.read()?;
-                let page = self.page_tab(&tab)?;
+                let (page, percent) = (self.page_tab(&tab)?, percent.clamp(*ZOOMS.start(), *ZOOMS.end()));
+                if self.store_of(page) == Store::Private {
+                    // サイトの名前を、どこにも書かない
+                    self.change_data(page, |data| data["zoom"] = percent.into())?;
+                    self.wear(page);
+                    return DONE;
+                }
                 let origin = browser::origin(&self.page_now(page)?.url).unwrap_or_default().to_owned();
-                let (records, percent) = (self.records()?, percent.clamp(*ZOOMS.start(), *ZOOMS.end()));
+                let records = self.records()?;
                 let mut site = records.site(&origin).map_err(store_error)?;
                 site.zoom = Some(percent).filter(|percent| *percent != self.usual_zoom());
                 records.save_site(&origin, &site).map_err(store_error)?;
@@ -106,14 +112,11 @@ impl Core {
     fn change_look(&self, tab: &str, change: impl FnOnce(&mut Look)) -> Result<Value, Message> {
         let page = self.page_tab(tab)?;
         let (mut before, mut after) = (Look::default(), Look::default());
-        self.arrange(page.task, |layout| {
-            let data = layout.panes().iter().find(|one| one.id == page.pane).map(|one| one.data.clone());
-            let mut data = data.filter(Value::is_object).unwrap_or_else(|| json!({}));
-            before = look_in(&data);
+        self.change_data(page, |data| {
+            before = look_in(data);
             after = before;
             change(&mut after);
             data["look"] = json!({ "size": after.size, "mobile": after.mobile, "scheme": after.scheme });
-            layout.set_data(page.pane, data);
         })?;
         self.wear(page);
         // 名乗り方は、次に読み込むときから変わる
@@ -134,12 +137,21 @@ impl Core {
         site.and_then(|site| site.zoom).unwrap_or_else(|| self.usual_zoom())
     }
 
+    /// タブに残してある見え方。拡大率は、`url` のサイトのもの（どこにも残さないタブでは、タブに覚えたもの）。
+    pub(crate) fn look_of(&self, page: PageId, url: &str) -> Look {
+        let data = self.kept_data(page);
+        let own = data["zoom"].as_u64().and_then(|zoom| u32::try_from(zoom).ok()).filter(|zoom| ZOOMS.contains(zoom));
+        let zoom = match self.store_of(page) {
+            Store::Private => own.unwrap_or_else(|| self.usual_zoom()),
+            _ => self.zoom_of(url),
+        };
+        Look { zoom, ..look_in(&data) }
+    }
+
     /// 動いているページを、残してある見え方にする。
     pub(crate) fn wear(&self, page: PageId) {
-        let layout = self.layout(page.task).unwrap_or_default();
-        let look = layout.panes().iter().find(|one| one.id == page.pane).map(|one| look_in(&one.data));
         let State { url, .. } = self.browser.state(page).unwrap_or_default();
-        self.browser.engine().look(page, Look { zoom: self.zoom_of(&url), ..look.unwrap_or_default() });
+        self.browser.engine().look(page, self.look_of(page, &url));
     }
 }
 

@@ -20,6 +20,9 @@ globalThis.kit ??= (() => {
   // ページが作った、うその出来事では動かない
   addEventListener('mouseover', (event) => event.isTrusted && hover(event.composedPath().find((el) => el.localName === 'a' && el.href)?.href?.toString() ?? ''), { capture: true, passive: true });
   document.addEventListener('mouseleave', (event) => event.isTrusted && hover(''));
+  /** 利用者が、何か打った。送ったかは分からないので、ページを読み直すまで、打ちかけがあるとみなす */
+  let typed = false;
+  addEventListener('input', ({ isTrusted }) => void (typed ||= isTrusted), true);
   /** ページで起きたエラーと、console に出たもの（console.js を入れた後だけ）。新しい 200 件 */
   const logged = [];
   const log = (text) => {
@@ -53,6 +56,11 @@ globalThis.kit ??= (() => {
     }
     return { x, y, width, height };
   }
+
+  const middleOf = (el) => {
+    const { x, y, width, height } = box(el);
+    return { x: x + width / 2, y: y + height / 2 };
+  };
 
   /** その場所の、一番上の要素。shadow DOM と、同じサイトの枠の中も見る。 */
   function at(x, y) {
@@ -244,10 +252,14 @@ globalThis.kit ??= (() => {
     return { ...spot(el), selector: selector(el), role: role(el) ?? '', name: name(el), text: squeeze(el.innerText, 500), html: html.length > 3000 ? `${html.slice(0, 3000)}…` : html, styles: Object.fromEntries(styles) };
   }
 
+  /** 押すと、一覧や、日付や色を選ぶ macOS の画面が出るもの */
+  const PICKERS = new Set(['date', 'time', 'datetime-local', 'month', 'week', 'color']);
+  const native = (el) => (el.closest('select') ? !el.closest('select').multiple && el.closest('select').size < 2 : el.localName === 'input' && PICKERS.has(el.type));
+
   /** 押す所を見える所に出し、その真ん中を返す。ほかのものに隠れていれば、隠しているもの。 */
   async function aim(target) {
     const point = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(target);
-    if (point) return { x: Number(point[1]), y: Number(point[2]), ...spot(find(target)) };
+    if (point) return { x: Number(point[1]), y: Number(point[2]), ...spot(find(target)), native: native(find(target)) };
     const el = find(target);
     if (!visible(el)) throw 'hidden';
     const seen = ({ x, y, width, height }) => x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight;
@@ -255,12 +267,21 @@ globalThis.kit ??= (() => {
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       await new Promise((done) => setTimeout(done, 50));
     }
-    const { x, y, width, height } = box(el);
-    const middle = { x: x + width / 2, y: y + height / 2 };
+    const middle = middleOf(el);
     const top = at(middle.x, middle.y);
     // 中のものか、外の札（label）でも、押したことは届く
     const reaches = top && (el.contains(top) || top.contains(el) || top.closest?.('label')?.control === el || top.getRootNode().host === el);
-    return { ...middle, ...spot(el), over: reaches || !top ? null : label(top) };
+    return { ...middle, ...spot(el), over: reaches || !top ? null : label(top), native: native(el) };
+  }
+
+  /** つかむ所と運ぶ先。どちらも見えるように出してから、場所を測る。 */
+  async function drag(from, to) {
+    const end = await aim(to);
+    const start = await aim(from);
+    // つかむ所を出したことで、運ぶ先が動いている
+    const now = /^\d+(\.\d+)?,/.test(to) ? end : { ...end, ...middleOf(find(end.ref)) };
+    if (now.x < 0 || now.y < 0 || now.x > innerWidth || now.y > innerHeight) throw 'far';
+    return { from: start, to: now };
   }
 
   /** 打ち込めるように、フォーカスを移し、中を選ぶ（all）か、終わりに置く。打って入れるものでなければ、値を直に入れて false を返す。 */
@@ -398,6 +419,7 @@ globalThis.kit ??= (() => {
     outline,
     describe,
     aim,
+    drag,
     ready,
     choose,
     scroll,
@@ -431,6 +453,7 @@ globalThis.kit ??= (() => {
     logs: () => logged,
     /** ページが読み込んだもの。status は、WebKit が教えるときだけ */
     requests: () => ['navigation', 'resource'].flatMap((type) => performance.getEntriesByType(type)).slice(-200).map(({ name, initiatorType, duration, responseStatus }) => `${responseStatus || '-'} ${initiatorType} ${Math.round(duration)}ms ${name}`),
-    unsaved: () => [...document.querySelectorAll('input, textarea')].some((el) => !(el.type in TYPES) && el.value !== el.defaultValue),
+    // 枠の中で打ったことは、ここには届かない
+    unsaved: () => typed || document.activeElement?.localName === 'iframe',
   };
 })();

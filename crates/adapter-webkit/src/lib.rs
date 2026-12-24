@@ -54,9 +54,9 @@ impl WebKit {
 }
 
 impl Engine for WebKit {
-    fn load(&self, page: PageId, url: &str, store: Store) {
+    fn load(&self, page: PageId, url: &str, store: Store, look: Look) {
         let url = url.to_owned();
-        stage::later(move |stage| stage.load(page, &url, &store));
+        stage::later(move |stage| stage.load(page, &url, &store, look));
     }
 
     fn clear(&self, store: &Store, whole: bool) {
@@ -89,8 +89,8 @@ impl Engine for WebKit {
         stage::later(move |stage| stage.trust(page));
     }
 
-    fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
-        stage::later(move |stage| stage.answer(page, yes, text));
+    fn answer(&self, page: PageId, turn: u32, yes: bool, text: Option<String>) {
+        stage::later(move |stage| stage.answer(page, turn, yes, text));
     }
 
     fn close(&self, page: PageId) {

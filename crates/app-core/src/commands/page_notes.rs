@@ -9,9 +9,7 @@ use serde_json::{Value, json};
 
 use super::{Ask, Change, DONE, page::quote};
 use crate::{
-    Core,
-    panes::check_size,
-    phrases,
+    Core, phrases,
     reviews::{Caller, Recipient},
 };
 
@@ -68,8 +66,7 @@ struct OfPage {
 #[serde(deny_unknown_fields)]
 struct Remove {
     tab: String,
-    /// 無ければ、全部
-    note: Option<u32>,
+    note: u32,
 }
 
 /// `to` か `agent` のどちらか（`note.send` と同じ）。
@@ -122,9 +119,11 @@ impl Core {
             }
             "unnote" => {
                 let Remove { tab, note } = ask.read()?;
-                self.change_notes(self.page_tab(&tab)?, |notes| {
-                    notes.retain(|one| note.is_some_and(|id| one.id != id))
-                })?;
+                let page = self.page_tab(&tab)?;
+                if self.notes(page)?.iter().all(|one| one.id != note) {
+                    return Err(phrases::error_note_unknown(Arg::Number(note.into())));
+                }
+                self.change_notes(page, |notes| notes.retain(|one| one.id != note))?;
                 DONE
             }
             "notes" => {
@@ -156,26 +155,17 @@ impl Core {
         }
     }
 
-    fn notes(&self, PageId { task, pane }: PageId) -> Result<Vec<Note>, Message> {
-        let layout = self.layout(task)?;
-        Ok(layout.panes().iter().find(|one| one.id == pane).map(|one| notes_in(&one.data)).unwrap_or_default())
+    fn notes(&self, page: PageId) -> Result<Vec<Note>, Message> {
+        Ok(notes_in(&self.kept_data(page)))
     }
 
-    fn change_notes(&self, PageId { task, pane }: PageId, change: impl FnOnce(&mut Vec<Note>)) -> Result<(), Message> {
-        let mut kept = Ok(());
-        self.arrange(task, |layout| {
-            let data = layout.panes().iter().find(|one| one.id == pane).map(|one| one.data.clone());
-            let mut data = data.filter(Value::is_object).unwrap_or_else(|| json!({}));
-            let mut notes = notes_in(&data);
+    fn change_notes(&self, page: PageId, change: impl FnOnce(&mut Vec<Note>)) -> Result<(), Message> {
+        self.change_data(page, |data| {
+            let mut notes = notes_in(data);
             change(&mut notes);
             data["notes"] = json!(notes);
-            kept = check_size(&data);
-            if kept.is_ok() {
-                layout.set_data(pane, data);
-            }
         })?;
-        kept?;
-        self.tell(Change::Layout { task });
+        self.tell(Change::Layout { task: page.task });
         Ok(())
     }
 
@@ -216,12 +206,12 @@ impl Core {
         let mut all: Vec<String> = text.filter(|text| !text.trim().is_empty()).into_iter().collect();
         all.extend(file.map(|file| picture(&file.display().to_string())));
         all.push(self.from_page(page, "")?);
-        for (number, Note { text, kind, selector, label, .. }) in (1..).zip(notes) {
+        for Note { id, text, kind, selector, label } in notes {
             let kind = match kind {
                 Kind::Change => phrases::page_note_change(),
                 Kind::Ask => phrases::page_note_ask(),
             };
-            all.push(format!("{number}. {}: {text}", self.text(&kind)));
+            all.push(format!("{id}. {}: {text}", self.text(&kind)));
             // もう無い要素（ほかのページに移った）は、付けたときの呼び方だけを渡す
             let seen =
                 self.element(page, selector).unwrap_or_else(|_| format!("element: {label}\nselector: {selector}"));
@@ -260,7 +250,7 @@ mod tests {
         assert_eq!(core.notes(page).unwrap(), [note(2, "二")]);
         let refused = core.change_notes(page, |notes| notes.push(note(3, &"長".repeat(30_000)))).unwrap_err();
         assert_eq!((refused.key.as_str(), core.notes(page).unwrap().len()), ("error-tab-data", 1));
-        core.run("browser.unnote", json!({ "tab": tab })).unwrap();
-        assert_eq!(core.notes(page).unwrap(), []);
+        assert_eq!(core.run("browser.unnote", json!({ "tab": tab, "note": 1 })).unwrap_err().key, "error-note-unknown");
+        assert_eq!(core.notes(page).unwrap().len(), 1);
     }
 }
