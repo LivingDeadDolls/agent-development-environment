@@ -1,0 +1,313 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from 'svelte';
+  import { scopeLabel } from '../../../app/change-label.ts';
+  import { getChanges, getDiffs, getFormat, getHost, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
+  import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
+  import { toMessage } from '../../../app/to-message.ts';
+  import ContextMenu from '../../../components/ContextMenu.svelte';
+  import FileCounts from '../../../components/FileCounts.svelte';
+  import Icon from '../../../components/Icon.svelte';
+  import IconButton from '../../../components/IconButton.svelte';
+  import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
+  import type { Commit } from '../../../domain/changes.ts';
+  import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
+  import FileSection from './FileSection.svelte';
+  import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
+
+  /** 差分のペイン。変わったファイルを、1 つの画面に続けて見せる。 */
+  let { task, data, focused, onData }: { task: number; data: unknown; focused: boolean; onData: (data: unknown) => void } = $props();
+  const t = getTranslate();
+  const format = getFormat();
+  const settings = getSettings();
+  const store = getDiffs();
+  const terminals = getTerminals();
+  const workspace = getWorkspace();
+  const host = getHost();
+  const changes = untrack(() => getChanges().of(task));
+  const id = $props.id();
+  /** ファイルの見出しの高さ（px）。FileSection の CSS と同じ */
+  const HEADER = 30;
+
+  const at = $derived(diffData(data));
+  let view = $state.raw<DiffView>(untrack(() => store.of(task, at.scope)));
+  const { split, wrap, spaces } = $derived(settings.config.changes);
+  const font = $derived(settings.config.terminal.font);
+  const size = $derived(settings.config.terminal.font_size);
+  const height = $derived(Math.round(size * 1.5));
+
+  let box = $state<HTMLElement>();
+  let content = $state<HTMLElement>();
+  let nearby = $state.raw<Nearby>();
+  const sections: Record<string, ReturnType<typeof FileSection>> = $state({});
+  /** 「次の変更箇所」で来た所 */
+  let spot = $state.raw<{ key: string; row: number | null } | null>(null);
+  const added = $derived(view.files.reduce((all, { file }) => all + (file.added ?? 0), 0));
+  const deleted = $derived(view.files.reduce((all, { file }) => all + (file.deleted ?? 0), 0));
+
+  onMount(() => changes.follow());
+  // 範囲が替わったら、その範囲で見ていた所に戻る
+  $effect.pre(() => {
+    const { scope } = at;
+    untrack(() => {
+      if (!sameScope(view.scope, scope)) {
+        view = store.of(task, scope);
+        spot = null;
+      }
+      void view.load(null);
+    });
+  });
+  $effect(() => {
+    if (!box || !content) return;
+    const { nearby: watch, stop } = nearbyIn(box);
+    nearby = watch;
+    const release = holdPlace(box, content, HEADER);
+    return () => {
+      stop();
+      release();
+    };
+  });
+  // 前に見ていた所に戻す
+  $effect(() => {
+    const now = view;
+    void tick().then(() => box && (box.scrollTop = now.scroll));
+  });
+  // 作業フォルダが変わったら、読み直す
+  let round = untrack(() => changes.round);
+  $effect(() => {
+    if (changes.round === round) return;
+    round = changes.round;
+    untrack(() => void view.load(changes.touched));
+  });
+  let spaced = untrack(() => spaces);
+  $effect(() => {
+    if (spaces === spaced) return;
+    spaced = spaces;
+    untrack(() => view.refresh());
+  });
+  // 一覧でファイルを押した。変わったばかりで、まだ読んでいないものなら、読んでから
+  $effect(() => {
+    const [now, wanted] = [view, at];
+    untrack(() => goto(wanted.path) || void now.load(null).then(() => at === wanted && goto(wanted.path)));
+  });
+  /** ファイルへ移る。無ければ false */
+  function goto(path: string | null | undefined): boolean {
+    const one = view.files.find(({ file }) => file.path === path);
+    if (!one) return !path;
+    one.folded = false;
+    void tick().then(() => sections[one.key]?.show());
+    return true;
+  }
+  $effect(() => {
+    if (focused) box?.focus({ preventScroll: true });
+  });
+
+  /** 前か次の変更箇所へ。折りたたんだファイルは飛ばす */
+  async function step(by: 1 | -1) {
+    const open = view.files.filter((one) => !one.folded && !one.large);
+    const top = topRow();
+    const from = open.findIndex(({ key }) => key === (spot?.key ?? top.key));
+    // 送ってあれば、見えている一番上の行から
+    let [i, row] = [Math.max(from, 0), spot ? (spot.row ?? -1) : by === 1 ? top.row - 1 : top.row];
+    for (; open[i]; i += by, row = by === 1 ? -1 : Infinity) {
+      const one = open[i]!;
+      const all = changesIn(await rowsOf(one));
+      const next = by === 1 ? all.find((start) => start > row) : all.findLast((start) => start < row);
+      if (next === undefined && (all.length || spot?.key === one.key)) continue;
+      spot = { key: one.key, row: next ?? null };
+      if (next === undefined) sections[one.key]?.show();
+      else await sections[one.key]?.reveal(next);
+      return;
+    }
+  }
+
+  /** 差分の行。まだ読んでいなければ、読んで待つ */
+  async function rowsOf(one: FileDiff) {
+    if (!one.patch) await view.want(one);
+    await tick();
+    return sections[one.key]?.now() ?? [];
+  }
+
+  /** 一番上に見えているファイルと、その中の行。行が見えていなければ 0 */
+  function topRow(): { key: string | undefined; row: number } {
+    const top = (box?.getBoundingClientRect().top ?? 0) + HEADER;
+    const below = (el: Element) => el.getBoundingClientRect().bottom > top + 1;
+    const section = [...(content?.querySelectorAll<HTMLElement>('section') ?? [])].find(below);
+    const row = [...(section?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].find(below);
+    return { key: view.files.find(({ file }) => file.path === section?.dataset.path)?.key, row: Number(row?.dataset.row ?? 0) };
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== 'F7' || !focused) return;
+    event.preventDefault();
+    void step(event.shiftKey ? -1 : 1);
+  }
+
+  const base = $derived(changes.now?.base?.name ?? null);
+  let commits = $state.raw<Commit[]>([]);
+  /** メニューを開くときに聞く。起点から進んだものが無ければ、最近のもの */
+  async function look() {
+    const own = base ? await changes.port.commits(task, base, 'HEAD').catch(() => []) : [];
+    commits = own.length ? own : await changes.port.commits(task, null, 'HEAD').catch(() => []);
+  }
+  const choose = (scope: Scope) => onData({ scope, path: null, turn: at.turn });
+  const scopes = $derived.by((): MenuItem[] => {
+    const one = (scope: Scope) => ({ label: scopeLabel(t, scope, base), selected: sameScope(scope, at.scope), onclick: () => choose(scope) });
+    const items: MenuItem[] = [one({ kind: 'uncommitted' }), one({ kind: 'staged' }), one({ kind: 'unstaged' })];
+    if (base || at.scope.kind === 'branch') items.push({ ...one({ kind: 'branch', base: null }), lined: true });
+    if (commits.length)
+      items.push({
+        label: t('diff-scope-commits'),
+        submenu: commits.map(({ id, subject }) => ({ label: `${id.slice(0, 7)} ${subject}`, selected: at.scope.kind === 'commit' && at.scope.id === id, onclick: () => choose({ kind: 'commit', id }) })),
+      });
+    return items;
+  });
+  const set = (change: Partial<typeof settings.config.changes>) => void settings.set('changes', change);
+  const fold = (folded: boolean) => view.files.forEach((one) => (one.folded = folded));
+  const views = $derived<MenuItem[]>([
+    { label: t('diff-inline'), selected: !split, onclick: () => set({ split: false }) },
+    { label: t('diff-split'), selected: split, onclick: () => set({ split: true }) },
+    // 左右に並べるときは、いつも折り返す
+    ...(split ? [] : [{ label: t('diff-wrap'), selected: wrap, lined: true, onclick: () => set({ wrap: !wrap }) }]),
+    { label: t('diff-spaces'), selected: !spaces, lined: split, onclick: () => set({ spaces: !spaces }) },
+    { label: t('diff-fold-all'), lined: true, onclick: () => fold(true) },
+    { label: t('diff-unfold-all'), onclick: () => fold(false) },
+  ]);
+
+  /** ファイルの見出しのほかでは、メニューを出さない */
+  function oncontextmenu(event: MouseEvent) {
+    if ((event.target as Element).closest('header')) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  /** 右クリックしたファイル */
+  let pointed = $state.raw<FileDiff | null>(null);
+  const menu = $derived.by((): MenuItem[] => {
+    const file = pointed?.file;
+    const now = changes.now;
+    if (!file || !now) return [];
+    const items: MenuItem[] = [];
+    if (file.kind !== 'deleted' && !file.submodule) items.push({ label: t('change-open-file'), onclick: () => void terminals.openLink(task, 0, `${now.top}/${file.path}`, []).catch((e) => (workspace.error = toMessage(e))) });
+    items.push({ label: t('file-copy-path'), onclick: () => host.copy(`${now.top}/${file.path}`) }, { label: t('file-copy-relative'), onclick: () => host.copy(file.path) });
+    return items;
+  });
+</script>
+
+<svelte:window {onkeydown} />
+<div class="bar">
+  <button type="button" class="scope" popovertarget="{id}-scope" aria-haspopup="menu" aria-label="{t('diff-scope')}: {scopeLabel(t, at.scope, base)}" onpointerdowncapture={(event) => event.preventDefault()} onclick={look}>
+    <span>{scopeLabel(t, at.scope, base)}</span><Icon name="chevron-down" size={11} />
+  </button>
+  <MenuList id="{id}-scope" label={t('diff-scope')} items={scopes} />
+  {#if view.files.length}<small>{t('diff-files', { count: view.files.length })}</small><FileCounts {added} {deleted} />{/if}
+  <span class="space"></span>
+  <IconButton icon="arrow-up" label={t('diff-previous')} disabled={!view.files.length} onclick={() => void step(-1)} />
+  <IconButton icon="arrow-down" label={t('diff-next')} disabled={!view.files.length} onclick={() => void step(1)} />
+  <IconButton icon="split-right" label={split ? t('diff-inline') : t('diff-split')} aria-pressed={split} onclick={() => set({ split: !split })} />
+  <IconButton icon="more" label={t('diff-menu')} popovertarget="{id}-view" aria-haspopup="menu" />
+  <MenuList id="{id}-view" label={t('diff-menu')} items={views} />
+</div>
+{#if view.error}
+  <p role="alert">{format(view.error.key, view.error.args)}</p>
+{:else}
+  <ContextMenu label={pointed ? t('file-menu', { file: pointed.file.path }) : t('diff-menu')} items={menu}>
+    <!-- 押しただけで、上下のキーで送れるように、枠がキーボードを受け取る -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      bind:this={box}
+      class="box"
+      role="region"
+      aria-label={scopeLabel(t, at.scope, base)}
+      tabindex="-1"
+      style:font-family="{font && `'${font}', `}Menlo, 'Terminal CJK', monospace"
+      style:font-size="{size}px"
+      onscroll={() => (view.scroll = box?.scrollTop ?? 0)}
+      onwheel={() => (spot = null)}
+      {oncontextmenu}
+    >
+      <div bind:this={content}>
+        {#if nearby}
+          {#each view.files as diff (diff.key)}
+            <FileSection bind:this={sections[diff.key]} {view} {diff} {split} {wrap} {height} {nearby} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} />
+          {/each}
+        {/if}
+      </div>
+      {#if view.more}<p>{t('file-tree-more', { count: view.more })}</p>{/if}
+    </div>
+  </ContextMenu>
+  {#if view.loaded && !view.files.length}<p class="none">{t('diff-none')}</p>{/if}
+{/if}
+
+<style>
+  .bar {
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+    align-items: center;
+    height: 32px;
+    padding-inline: var(--space-2) var(--space-1);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .scope {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    min-width: 0;
+    height: 24px;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-s);
+    font-size: var(--text-m);
+  }
+
+  .scope:hover {
+    background: var(--raised);
+  }
+
+  .scope > :global(svg) {
+    flex: none;
+  }
+
+  .scope span,
+  small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: var(--text-s);
+  }
+
+  .space {
+    flex: 1;
+  }
+
+  .bar > :global(button) {
+    margin-inline: -3px;
+  }
+
+  .box {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    outline: none;
+  }
+
+  p {
+    margin: 0;
+    padding: var(--space-4);
+    color: var(--muted);
+    font-size: var(--text-m);
+    text-align: center;
+  }
+
+  .none {
+    position: absolute;
+    inset: 32px 0 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+</style>

@@ -45,6 +45,9 @@ uses = ["kernel"]
 role = "responsibility"
 uses = ["kernel"]
 
+[crates.changes]
+role = "responsibility"
+
 [crates.layout]
 role = "responsibility"
 uses = ["kernel"]
@@ -83,7 +86,7 @@ role = "adapter"
 
 [crates.adapter-files]
 role = "adapter"
-uses = ["files"]
+uses = ["files", "git-command"]
 
 [crates.adapter-macos]
 role = "adapter"
@@ -124,6 +127,13 @@ uses = ["task"]
 role = "adapter"
 uses = ["task"]
 
+[crates.git-command]
+role = "library"
+
+[crates.adapter-git]
+role = "adapter"
+uses = ["changes", "git-command"]
+
 [crates.adapter-log-file]
 role = "adapter"
 
@@ -133,7 +143,7 @@ uses = ["kernel", "config"]
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "browser", "chat", "config", "plugin", "shortcut", "files", "adapter-plugin-folder", "adapter-agent-process", "adapter-files", "adapter-macos", "adapter-webkit", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "browser", "chat", "config", "plugin", "shortcut", "files", "changes", "adapter-plugin-folder", "adapter-agent-process", "adapter-files", "adapter-macos", "adapter-webkit", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-git", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
 
 [crates.cli]
 role = "app"
@@ -141,7 +151,7 @@ uses = ["kernel", "message", "app-core"]
 
 [crates.desktop]
 role = "app"
-uses = ["kernel", "message", "task", "layout", "terminal", "browser", "chat", "config", "shortcut", "files", "app-core", "cli"]
+uses = ["kernel", "message", "task", "layout", "terminal", "browser", "chat", "config", "shortcut", "files", "changes", "app-core", "cli"]
 
 [crates.terminal-host]
 role = "app"
