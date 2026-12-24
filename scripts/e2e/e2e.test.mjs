@@ -656,6 +656,9 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
     await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2] ?? '', ''));
   };
   await opens('error: src/メモ a.md:12:5', 'src/メモ a.md:12:5', '引数: +call cursor(12, 5)|');
+  // cd した先の相対パス
+  cli(['tab', 'send', shell, '--enter', 'cd src']);
+  await opens('メモ a.md:3', 'メモ a.md:3', '引数: +call cursor(3, 1)|');
   cli(['tab', 'close', shell]);
   cli(['plugin', 'disable', 'editor']);
 });

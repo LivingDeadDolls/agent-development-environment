@@ -44,9 +44,9 @@ impl Links {
         Self { system, home }
     }
 
-    /// 出力に書かれた `text` が指す、本当にあるもの。相対パスは `folder` から見る。
-    pub fn find(&self, folder: &Path, text: &str) -> Option<PathBuf> {
-        self.path(folder, text).filter(|path| self.system.exists(path))
+    /// 出力に書かれた `text` が指す、本当にあるもの。相対パスは `folders` から順に見る。
+    pub fn find(&self, folders: &[PathBuf], text: &str) -> Option<PathBuf> {
+        folders.iter().filter_map(|folder| self.path(folder, text)).find(|path| self.system.exists(path))
     }
 
     fn path(&self, folder: &Path, text: &str) -> Option<PathBuf> {
@@ -59,12 +59,12 @@ impl Links {
 
     /// `chosen` は、利用者が決めたアプリで、ファイルを開くもの。開けなければ（決めていないときも）false を返し、既定のアプリで開く。
     /// 既定のアプリで開くと実行されるものは、中身が文字のものだけを渡す。`chosen` は、中身を見せるだけで、動かさない。
-    pub fn open(&self, folder: &Path, link: &str, chosen: impl FnOnce(&Path) -> bool) -> Result<(), OpenError> {
+    pub fn open(&self, folders: &[PathBuf], link: &str, chosen: impl FnOnce(&Path) -> bool) -> Result<(), OpenError> {
         let scheme = link.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
         let opened = if matches!(scheme.as_deref(), Some("http" | "https")) && !link.contains(char::is_control) {
             self.system.open(link)
         } else {
-            let path = self.path(folder, link).ok_or(OpenError::Unknown)?;
+            let path = self.find(folders, link).ok_or(OpenError::Unknown)?;
             let kind = self.system.kind(&path).ok_or(OpenError::Unknown)?;
             if matches!(kind, Kind::File | Kind::Script) && chosen(&path) {
                 return Ok(());
@@ -148,10 +148,10 @@ mod tests {
         let system = Fake::default();
         let links = Links::new(Box::new(system.clone()), "/h".into());
         for link in ["src", "src/a.rs", "/w/src/a.rs", "run.sh", "X.app", "~/メモ 1.md", "HTTPS://a.example/?q=1"] {
-            links.open(Path::new("/w"), link, |_| false).unwrap();
+            links.open(&["/w".into()], link, |_| false).unwrap();
         }
-        links.open(Path::new("/w"), "file://mac.local/h/%E3%83%A1%E3%83%A2%201.md", |_| false).unwrap();
-        links.open(Path::new("/w"), "a.svelte", |_| false).unwrap();
+        links.open(&["/w".into()], "file://mac.local/h/%E3%83%A1%E3%83%A2%201.md", |_| false).unwrap();
+        links.open(&["/w".into()], "a.svelte", |_| false).unwrap();
         assert_eq!(
             *system.0.lock().unwrap(),
             [
@@ -178,7 +178,7 @@ mod tests {
                 asked.lock().unwrap().push(path.display().to_string());
                 true
             };
-            links.open(Path::new("/w"), link, chosen).unwrap();
+            links.open(&["/w".into()], link, chosen).unwrap();
         }
         assert_eq!(*asked.lock().unwrap(), ["/w/src/a.rs", "/w/run.sh", "/h/メモ 1.md"]);
         assert_eq!(*system.0.lock().unwrap(), ["open /w/src", "reveal /w/X.app", "open https://a.example"]);
@@ -191,10 +191,13 @@ mod tests {
         for link in
             ["javascript:1", "x-app://a", "ssh://a", "file:///w/none", "file:///%zz", "none.rs", "http://a\u{1b}b"]
         {
-            assert_eq!(links.open(Path::new("/w"), link, |_| true), Err(OpenError::Unknown), "{link}");
+            assert_eq!(links.open(&["/w".into()], link, |_| true), Err(OpenError::Unknown), "{link}");
         }
         assert_eq!(*system.0.lock().unwrap(), Vec::<String>::new());
-        assert_eq!(links.find(Path::new("/w"), "src/a.rs"), Some("/w/src/a.rs".into()));
-        assert_eq!(links.find(Path::new("/w"), "none.rs"), None);
+        assert_eq!(links.find(&["/w".into()], "src/a.rs"), Some("/w/src/a.rs".into()));
+        assert_eq!(links.find(&["/w".into()], "none.rs"), None);
+        // 初めのフォルダにあれば、そちら
+        assert_eq!(links.find(&["/w/src".into(), "/w".into()], "a.rs"), Some("/w/src/a.rs".into()));
+        assert_eq!(links.find(&["/w/src".into(), "/w".into()], "run.sh"), Some("/w/run.sh".into()));
     }
 }

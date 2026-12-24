@@ -49,6 +49,10 @@ pub trait PtyProcess: Send {
     }
     /// 前面のコマンドの名前。動いていないか、分からなければ None。
     fn command(&self) -> Option<String>;
+    /// 前面のコマンド（動いていなければ、シェル）のプロセスグループ。分からなければ None。
+    fn group(&self) -> Option<i32> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

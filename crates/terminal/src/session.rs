@@ -127,6 +127,7 @@ impl Session {
             busy: busy || stopped,
             command,
             title,
+            group: process.group(),
             changes: self.status.changes(),
             status,
             message: message.flatten(),
