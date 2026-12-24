@@ -44,6 +44,8 @@ pub const OPERATIONS: &[Operation] = &[
     one("focus-down", "cmd+alt+down", phrases::menu_pane, phrases::menu_focus_down),
     one("pane-zoom", "cmd+shift+enter", phrases::menu_pane, phrases::menu_pane_zoom),
     one("pane-equalize", "", phrases::menu_pane, phrases::menu_pane_equalize),
+    one("panel", "cmd+l", phrases::menu_pane, phrases::menu_panel),
+    one("panel-files", "cmd+shift+e", phrases::menu_pane, phrases::menu_panel_files),
     one("tab-next", "ctrl+tab", phrases::menu_window, phrases::menu_tab_next),
     one("tab-previous", "ctrl+shift+tab", phrases::menu_window, phrases::menu_tab_previous),
     one("tab-1", "cmd+1", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(1))),

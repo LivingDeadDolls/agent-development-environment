@@ -1,10 +1,13 @@
 //! タブと分割の並び。1 つのタスクの並びを、まとめて JSON で持つ（いつも丸ごと読み書きし、中を検索しないため）。
 
 use kernel::{StoreError, TaskId};
-use layout::{Layout, LayoutRepository};
+use layout::{Layout, LayoutRepository, Panel};
 use rusqlite::OptionalExtension;
 
 use crate::{Database, failed};
+
+/// サイドパネルの、screen の表での名前。
+const PANEL: &str = "panel";
 
 impl LayoutRepository for Database {
     fn load(&self, task: TaskId) -> Result<Option<Layout>, StoreError> {
@@ -24,5 +27,15 @@ impl LayoutRepository for Database {
             )
             .map(drop)
         })
+    }
+    fn load_panel(&self) -> Result<Option<Panel>, StoreError> {
+        let data: Option<String> =
+            self.run(|tx| tx.query_row("SELECT data FROM screen WHERE part = ?1", [PANEL], |r| r.get(0)).optional())?;
+        Ok(data.and_then(|data| serde_json::from_str(&data).ok()))
+    }
+
+    fn save_panel(&self, panel: &Panel) -> Result<(), StoreError> {
+        let data = serde_json::to_string(panel).map_err(failed)?;
+        self.run(|tx| tx.execute("INSERT OR REPLACE INTO screen (part, data) VALUES (?1, ?2)", (PANEL, data)).map(drop))
     }
 }

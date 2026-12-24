@@ -210,6 +210,38 @@ test('プロジェクトを折りたたみ、広げる', async () => {
   await sees('web-app のタスク一覧を折りたたむ');
 });
 
+test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わる', async () => {
+  const web = join(home, 'work/web-app');
+  mkdirSync(join(web, 'src/main'), { recursive: true });
+  writeFileSync(join(web, 'src/main/a10.txt'), '');
+  cli(['task', 'open', 1]);
+  assert.ok(!screen().includes('ファイルの一覧'), '初めは、しまってある');
+  click('button', 'サイドパネルを開く');
+  await sees('ファイルの一覧');
+  // 中身がフォルダ 1 つだけのフォルダは、つながって 1 行になる
+  click('row', 'src/main');
+  await sees('a10.txt');
+  writeFileSync(join(web, 'src/main/a9.txt'), '');
+  await sees('a9.txt');
+  assert.ok(screen().indexOf('a9.txt') < screen().indexOf('a10.txt'), '数字は、大きさの順');
+  menu('AXRow', 'a10.txt');
+  await sees('Finder で表示');
+  shot('ファイルの一覧');
+  key('escape');
+  // ⌘L で開け閉めしても、打ったものはターミナルに入る
+  key('l', 'cmd');
+  await gone('ファイルの一覧');
+  key('e', 'cmd', 'shift');
+  await sees('ファイルの一覧');
+  key('l', 'cmd');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  await gone('ファイルの一覧');
+  assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
+  rmSync(join(web, 'src'), { recursive: true });
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');
@@ -842,10 +874,11 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
-  await sees('ビルドが終わりました');
-  await sees('警告が 3 件あります');
-  await sees('web-app ・ second');
-  shot('スクリプトからの通知');
+  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む
+  await until(() => {
+    const now = screen();
+    for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
+  });
   click('button', '開く');
   await sees('claude を閉じる');
   await until(() => assert.equal(front(2), tab));
@@ -917,8 +950,12 @@ test('アプリを開き直しても、動いているものと並びが残る',
   await has(tab, 'working');
   cli(['tab', 'label', tab, 'mine']);
   const tabs = rows('tab', 'list').map(([name]) => name);
+  cli(['panel', 'open', 'files']);
   restart();
   await sees('web-app');
+  await sees('ファイルの一覧');
+  cli(['panel', 'close']);
+  await gone('ファイルの一覧');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
@@ -1107,6 +1144,18 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   key('a');
   await reads(beside, '% a');
   shot('ページ');
+  // 右のサイドパネルにも出せる
+  const manifest = join(folder, 'plugin.toml');
+  writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/メモ.html"\nmenu = "panel"\n`);
+  cli(['panel', 'open', 'memo.side']);
+  key('l', 'cmd');
+  cli(['plugin', 'enable', 'memo']);
+  cli(['panel', 'open', 'memo.side']);
+  await sees('横のメモ');
+  // 左のページは、打ったので「書いた …」に変わっている
+  await sees('動いた plugin://memo');
+  shot('サイドパネルのページ');
+  cli(['panel', 'close']);
   restart();
   await sees('動いた plugin://memo');
   await sees('前に覚えた: 1');
