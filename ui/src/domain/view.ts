@@ -36,7 +36,7 @@ export const isSound = (path: string): boolean => 'mp3 m4a aac wav aif aiff flac
 
 /** 文字のファイルで選べる見せ方。1 つ目が、初めの見せ方 */
 const MODES: Partial<Record<Viewer, Mode[]>> = {
-  image: ['view', 'source'],
+  image: ['view', 'both', 'source'],
   page: ['source', 'both', 'view'],
   markdown: ['rich', 'source', 'both', 'view'],
   table: ['view', 'source'],

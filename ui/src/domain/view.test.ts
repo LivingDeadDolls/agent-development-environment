@@ -8,7 +8,7 @@ test('見せ方は、拡張子で決まる', () => {
 });
 
 test('文字のファイルなら、元の文字にも切り替えられる', () => {
-  assert.deepEqual(modesOf('image', true), ['view', 'source']);
+  assert.deepEqual(modesOf('image', true), ['view', 'both', 'source']);
   assert.deepEqual(modesOf('image', false), ['view']);
   assert.deepEqual(modesOf('pdf', false), ['view']);
   assert.deepEqual(modesOf(null, true), ['source']);
