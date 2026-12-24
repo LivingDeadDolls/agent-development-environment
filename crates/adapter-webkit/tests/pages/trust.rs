@@ -82,7 +82,7 @@ pub fn the_address_is_of_the_page_on_the_screen(bench: &Bench) {
 }
 
 const OPENER: &str = "<title>元</title><a id=a href=/new target=_blank>a</a>
-<button id=b onclick=\"const w = open(); w.document.write('<title>空</title>中身'); w.document.close()\">b</button>";
+<button id=b onclick=\"const w = window.open(); w.document.write('<title>空</title>中身'); w.document.close()\">b</button>";
 
 pub fn a_page_closes_only_what_it_opened(bench: &Bench) {
     let site = Site::start(&[("/", OPENER), ("/new", "<title>新</title>")]);
