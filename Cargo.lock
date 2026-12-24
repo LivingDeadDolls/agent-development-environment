@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "adapter-agent-process"
+version = "0.0.0"
+dependencies = [
+ "chat",
+ "libc",
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-config-fs"
 version = "0.0.0"
 dependencies = [
@@ -440,6 +449,16 @@ name = "cfg_aliases"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd16c4719339c4530435d38e511904438d07cce7950afa3718a84ac36c10e89e"
+
+[[package]]
+name = "chat"
+version = "0.0.0"
+dependencies = [
+ "kernel",
+ "log",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "checks"

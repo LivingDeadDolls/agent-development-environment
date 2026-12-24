@@ -1,5 +1,6 @@
 //! 一覧と並びを SQLite に保存する。
 
+mod chats;
 mod layouts;
 mod tasks;
 
@@ -34,6 +35,22 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
     // タスクだけの作業フォルダ。NULL なら、プロジェクトのフォルダ
     "ALTER TABLE tasks ADD COLUMN folder TEXT",
+    // 会話。detail は大きいことがあるので、一覧を読むときに触らないように、後ろの列に分ける
+    "
+    CREATE TABLE chats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        agent TEXT NOT NULL,
+        notes TEXT NOT NULL
+    );
+    CREATE TABLE chat_items (
+        chat INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        item TEXT NOT NULL,
+        detail TEXT,
+        PRIMARY KEY (chat, number)
+    );
+",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
