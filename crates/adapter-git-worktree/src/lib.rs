@@ -1,6 +1,7 @@
 //! タスクごとの作業フォルダを、git の worktree で用意する。
 
 mod git;
+mod include;
 mod safe;
 
 use std::{
@@ -11,7 +12,7 @@ use std::{
 };
 
 use git::{Tree, default_branch, exists, fetch, git, real, remote, trees};
-use task::{Base, Branch, WorktreeError, Worktrees};
+use task::{Base, Branch, Made, WorktreeError, Worktrees};
 
 /// 置き場所の名前の終わり。`<リポジトリ>.worktrees`
 const ROOT: &str = ".worktrees";
@@ -46,15 +47,23 @@ fn free(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// `fix/login` に対する `fix` が、もうブランチとしてあるか。あると、その下には作れない。
+/// `Fix/…` があるときも避ける。ディスクでは同じフォルダに入り、git が片付けるときに、片方が消える。
 fn blocked(project: &Path, branch: &str) -> bool {
     let above = Path::new(branch).ancestors().skip(1).filter(|above| !above.as_os_str().is_empty());
-    above.into_iter().any(|above| exists(project, &format!("refs/heads/{}", above.display())))
+    let all = git(project, &["for-each-ref", "--format=%(refname)", "refs/heads"]).unwrap_or_default();
+    above.into_iter().any(|above| {
+        let above = format!("refs/heads/{}", above.display());
+        let under = format!("{above}/");
+        let differs = |start: &str| start != under && start.eq_ignore_ascii_case(&under);
+        exists(project, &above) || all.lines().any(|name| name.get(..under.len()).is_some_and(differs))
+    })
 }
 
 /// もうあるブランチか。origin にだけあるものも数える（同じ名前で作ると、push できない）。
+/// macOS のディスクは大文字と小文字を区別しないので、`PROJ-1` と `proj-1` も同じとみなす。
 fn taken(project: &Path, branch: &str) -> bool {
-    let [here, there] = [format!("refs/heads/{branch}"), remote(branch)];
-    let found = git(project, &["for-each-ref", "--count=1", &here, &there]);
+    let [here, under, there] = [format!("refs/heads/{branch}"), format!("refs/heads/{branch}/**"), remote(branch)];
+    let found = git(project, &["for-each-ref", "--ignore-case", "--count=1", &here, &under, &there]);
     found.is_ok_and(|found| !found.is_empty()) || blocked(project, branch)
 }
 
@@ -140,14 +149,14 @@ impl Worktrees for GitWorktrees {
         Ok(Base { commit: commit.map_err(WorktreeError::Failed)?, stale })
     }
 
-    fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<String, WorktreeError> {
+    fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<Made, WorktreeError> {
         let ask = |args: &[&str]| git(project, args).map_err(WorktreeError::Failed);
         let top = PathBuf::from(ask(&["rev-parse", "--show-toplevel"])?);
         // プロジェクトがリポジトリの中のフォルダなら、worktree でも同じ所で作業する
         let inside = ask(&["rev-parse", "--show-prefix"])?;
         let root = top.with_file_name(format!("{}{ROOT}", top.file_name().unwrap_or_default().to_string_lossy()));
         let used = |name: &str| root.join(name).exists();
-        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let (branch, name) = match branch {
             Branch::Exact(branch) => {
                 let valid = git(project, &["check-ref-format", &format!("refs/heads/{branch}")]).is_ok();
@@ -169,17 +178,22 @@ impl Worktrees for GitWorktrees {
         };
         let folder = root.join(name);
         let shown = folder.display().to_string();
-        let made = ask(&["worktree", "add", "--quiet", "-b", &branch, &shown, &base.commit]).and_then(|_| {
+        // 名前がぶつかったら、ここで終える。下の後始末は、今作ったブランチだけを消す
+        ask(&["branch", "--no-track", "--", &branch, &base.commit])?;
+        let made = ask(&["worktree", "add", "--quiet", &shown, &branch]).and_then(|_| {
             // origin にまだ入っていないフォルダは、worktree には無い
             let place = folder.join(inside).canonicalize();
             place.map_err(|_| WorktreeError::NotCommitted(project.display().to_string()))
         });
-        made.map(|place| place.display().to_string()).inspect_err(|_| {
+        let place = made.inspect_err(|_| {
             // 作りかけを残さない。どちらも、上で今作ったもの
             let _ = git(project, &["worktree", "remove", "--force", &shown]);
             let _ = git(project, &["branch", "-D", "--", &branch]);
             let _ = std::fs::remove_dir(&root);
-        })
+        })?;
+        // 名前は決まったので、写すのに時間がかかっても、ほかのものを待たせない
+        drop(turn);
+        Ok(Made { folder: place.display().to_string(), incomplete: !include::copy(&top, &folder) })
     }
 
     fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError> {

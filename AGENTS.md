@@ -19,7 +19,7 @@ mise run verify start   # 本物とは別のデータで .app を起動する
 
 ## 決まり
 
-- core に機能を足す前に、プラグインで作れないかを先に考える。
+- core に機能を足す前に、ARCHITECTURE.md §3 の「標準かプラグインか」で決める。決めたら、そこの表にも足す。
 - 責務の crate は互いに依存しない。つなぐのは port か出来事で、組み立てるのは `app-core` だけ。
 - 人に見せる文章をコードに書かない。`messages/ja.ftl` に足して `mise run gen` し、Rust は `phrases::名前()`、画面は `t('キー')`。
 - 製品名を書いてよいのは `brand.toml` だけ。

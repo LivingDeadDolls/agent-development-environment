@@ -17,6 +17,8 @@ export interface Added {
   task: Task;
   /** 最新のものを取れなかったので、worktree は、前に取ったものから始まっている */
   stale: boolean;
+  /** worktree に写すと決めてあるのに、写せなかったものがある */
+  incomplete: boolean;
 }
 
 /** 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。 */

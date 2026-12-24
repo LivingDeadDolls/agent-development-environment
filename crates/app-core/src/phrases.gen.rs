@@ -813,6 +813,10 @@ pub fn task_creating() -> Message {
     Message { key: "task-creating".into(), args: [].into() }
 }
 
+pub fn task_worktree_incomplete() -> Message {
+    Message { key: "task-worktree-incomplete".into(), args: [].into() }
+}
+
 pub fn task_worktree_stale() -> Message {
     Message { key: "task-worktree-stale".into(), args: [].into() }
 }

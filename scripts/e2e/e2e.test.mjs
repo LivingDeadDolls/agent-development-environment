@@ -95,6 +95,8 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   key('escape');
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'first');
+  // git が無視しているもののうち、書いてあるものだけが写る
+  for (const [name, text] of [['.git/info/exclude', '.*\n'], ['.worktreeinclude', '.env\n'], ['.env', 'A=1'], ['.other', '']]) writeFileSync(join(project, name), text);
   cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
@@ -105,6 +107,8 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 5));
   const [id, , , folder] = rows('task', 'list').at(-1);
   assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
+  assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
+  assert.ok(!existsSync(join(folder, '.other')));
   const tab = await until(() => front(id) ?? assert.fail('タブが無い'));
   cli(['tab', 'send', tab, '--enter', 'pwd; touch new']);
   await reads(tab, 'worktrees/fix-named');

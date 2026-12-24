@@ -203,6 +203,7 @@ export type MessageCall =
   | [key: 'task-branch-example']
   | [key: 'task-create']
   | [key: 'task-creating']
+  | [key: 'task-worktree-incomplete']
   | [key: 'task-worktree-stale']
   | [key: 'task-menu', args: { task: string | number }]
   | [key: 'task-rename']

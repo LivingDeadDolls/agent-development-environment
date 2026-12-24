@@ -6,7 +6,7 @@ mod worktree;
 
 pub use model::{Added, Board, Project, ProjectId, Task};
 pub use repository::{ProjectImages, TaskRepository};
-pub use worktree::{Base, Branch, WorktreeError, Worktrees};
+pub use worktree::{Base, Branch, Made, WorktreeError, Worktrees};
 
 use std::path::Path;
 
@@ -100,18 +100,18 @@ impl Tasks {
                 folder,
             })
         };
-        let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false }) };
+        let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false, incomplete: false }) };
         let path = self.path(project)?;
         let path = Path::new(&path);
         let base = self.worktrees.base(path)?;
         let branch = branch.trim();
         let suggested = if branch.is_empty() { suggest() } else { None };
         let near = Branch::Near(suggested.as_deref().unwrap_or(title));
-        let folder =
+        let Made { folder, incomplete } =
             self.worktrees.create(path, &base, if branch.is_empty() { near } else { Branch::Exact(branch) })?;
         // 一覧に足せなければ、今作ったものを残さない
         let task = add(Some(folder.clone())).inspect_err(|_| drop(self.worktrees.remove(path, Path::new(&folder))))?;
-        Ok(Added { task, stale: base.stale })
+        Ok(Added { task, stale: base.stale, incomplete })
     }
 
     /// 付けた名前を返す（前後の空白は除く）。
@@ -267,10 +267,10 @@ mod tests {
             Ok(Base { commit: "c".into(), stale: true })
         }
 
-        fn create(&self, project: &Path, _: &Base, branch: Branch) -> Result<String, WorktreeError> {
+        fn create(&self, project: &Path, _: &Base, branch: Branch) -> Result<Made, WorktreeError> {
             let folder = format!("{} {branch:?}", project.display());
             self.0.lock().unwrap().push(folder.clone());
-            Ok(folder)
+            Ok(Made { folder, incomplete: true })
         }
 
         fn check(&self, _: &Path, folder: &Path) -> Result<(), WorktreeError> {
@@ -300,7 +300,7 @@ mod tests {
         let [web, plain] = ["/w/web", "/w/plain"].map(|path| t.add_project(path).unwrap().id);
         assert_eq!([web, plain].map(|p| t.can_have_worktrees(p)), [Ok(true), Ok(false)]);
         let made = t.add_task(web, " a ", Some(" "), || None).unwrap();
-        assert!(made.stale);
+        assert!(made.stale && made.incomplete);
         let task = made.task.id;
         assert_eq!(t.folder(task).unwrap(), r#"/w/web Near("a")"#);
         assert_eq!(t.project_folder(task).unwrap(), "/w/web");

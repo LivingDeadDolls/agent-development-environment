@@ -203,6 +203,7 @@ task-branch = ブランチ名
 task-branch-example = 空欄なら自動で付けます
 task-create = 作成
 task-creating = 作成中…
+task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、worktree にコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
 task-rename = 名前を変更…
@@ -309,7 +310,8 @@ cli-usage =
     task open <番号>                    タスクを画面に出す
     task remove <番号> [--force] [--keep]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
-                                        残っていると断る。--keep を付けると、worktree は残す
+                                        残っていると断る。.env など、.gitignore で除いたファイルは
+                                        断らずに消える。--keep を付けると、worktree は残す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）

@@ -34,7 +34,9 @@ fn commit(folder: &Path) {
 
 fn make(project: &Path, branch: Branch) -> Result<PathBuf, WorktreeError> {
     let trees = GitWorktrees::default();
-    trees.create(project, &trees.base(project)?, branch).map(Into::into)
+    let made = trees.create(project, &trees.base(project)?, branch)?;
+    assert!(!made.incomplete);
+    Ok(made.folder.into())
 }
 
 fn near(project: &Path, title: &str) -> PathBuf {
@@ -163,6 +165,82 @@ fn work_starts_from_the_newest_default_branch_of_origin() {
     std::fs::create_dir(&alone).unwrap();
     let alone = repository(&alone);
     assert_eq!(trees.base(&alone), Ok(Base { commit: run(&alone, &["rev-parse", "HEAD"]), stale: false }));
+}
+
+#[test]
+fn ignored_files_that_are_listed_are_copied_and_nothing_else() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let write = |path: &str, text: &str| {
+        let path = project.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(".git/info/exclude", ".env*\nnode_modules\nsecrets\nconfig\n*.pem\nlink\n");
+    for path in [
+        ".env",
+        ".env.sample",
+        "packages/a/.env",
+        "packages/b/.env",
+        "日本語 フォルダ/.env",
+        "secrets/deep/a",
+        "config/one.json",
+        "config/two.json",
+        "node_modules/x/.env",
+        "a.pem",
+        "new",
+    ] {
+        write(path, path);
+    }
+    std::os::unix::fs::symlink("/nowhere", project.join("link")).unwrap();
+    // 書いていなければ、何も写さない
+    assert!(!near(&project, "none").join(".env").exists());
+    // new は、git が無視していない。写すと、差分になる
+    write(".worktreeinclude", "# 写すもの\n.env\nlink\nnew\nsecrets/\nconfig/one.json\n!packages/b/.env\n");
+    let tree = near(&project, "some");
+    let has = |path: &str| tree.join(path).symlink_metadata().is_ok();
+    for path in [".env", "packages/a/.env", "日本語 フォルダ/.env", "secrets/deep/a", "config/one.json"] {
+        assert_eq!(std::fs::read_to_string(tree.join(path)).unwrap(), path);
+    }
+    assert_eq!(std::fs::read_link(tree.join("link")).unwrap(), Path::new("/nowhere"));
+    for path in [".env.sample", "packages/b/.env", "config/two.json", "node_modules", "a.pem", "new"] {
+        assert!(!has(path), "{path}");
+    }
+    remove(&project, &tree).unwrap();
+    assert!(!tree.exists(), "写したものは、変更に数えない");
+}
+
+#[test]
+fn what_cannot_be_copied_is_told_and_nothing_is_overwritten() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    // 起点では、local は管理しているファイルで、away は外へのリンク
+    let outside = root.path().canonicalize().unwrap().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(project.join("local"), "tracked").unwrap();
+    std::os::unix::fs::symlink(&outside, project.join("away")).unwrap();
+    run(&project, &["add", "."]);
+    run(&project, &["commit", "-qm", "both"]);
+    run(&project, &["push", "-q", "origin", "HEAD"]);
+    run(&project, &["checkout", "-q", "HEAD~1"]);
+    std::fs::write(project.join(".git/info/exclude"), "/local\n/away\n/.env\n/.worktreeinclude\n").unwrap();
+    std::fs::create_dir(project.join("away")).unwrap();
+    for path in ["local", "away/x", ".env"] {
+        std::fs::write(project.join(path), "mine").unwrap();
+    }
+    let trees = GitWorktrees::default();
+    let make = |listed: &str| {
+        std::fs::write(project.join(".worktreeinclude"), listed).unwrap();
+        trees.create(&project, &trees.base(&project).unwrap(), Branch::Near("x")).unwrap()
+    };
+    let kept = make("local\n");
+    assert_eq!(
+        (std::fs::read_to_string(Path::new(&kept.folder).join("local")).unwrap().as_str(), kept.incomplete),
+        ("tracked", false)
+    );
+    let partly = make("away/x\n.env\n");
+    assert!(partly.incomplete && Path::new(&partly.folder).join(".env").exists());
+    assert!(!outside.join("x").exists());
 }
 
 #[test]
@@ -327,4 +405,67 @@ fn what_cannot_be_made_is_refused_and_leaves_nothing_behind() {
     assert!(matches!(make(&project, Branch::Near("x")), Err(WorktreeError::Failed(_))));
     assert_eq!(left(), (1, 1));
     assert!(!project.with_file_name("web app.worktrees").exists());
+}
+
+#[test]
+fn a_branch_that_differs_only_in_case_is_never_lost() {
+    for packed in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let project = repository(root.path());
+        run(&project, &["checkout", "-q", "-b", "PROJ-1"]);
+        commit(&project);
+        let work = run(&project, &["rev-parse", "HEAD"]);
+        run(&project, &["checkout", "-q", "-"]);
+        if packed {
+            run(&project, &["pack-refs", "--all"]);
+        }
+        assert_eq!(make(&project, Branch::Exact("proj-1")), Err(WorktreeError::BranchTaken("proj-1".into())));
+        let folder = near(&project, "PROJ-1");
+        assert!(folder.ends_with("proj-1-2"), "{}", folder.display());
+        assert_eq!(run(&project, &["rev-parse", "PROJ-1"]), work);
+    }
+}
+
+#[test]
+fn a_branch_the_disk_takes_for_the_same_one_is_never_lost() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    // git は区別するが、macOS のディスクは区別しない。コミットの無いうちは、起点と同じ所を指す
+    run(&project, &["checkout", "-q", "-b", "Élan"]);
+    let _ = make(&project, Branch::Exact("élan"));
+    assert_eq!(run(&project, &["branch", "--show-current"]), "Élan");
+    run(&project, &["rev-parse", "--verify", "HEAD"]);
+}
+
+#[test]
+fn a_task_keeps_its_work_beside_a_group_that_differs_only_in_case() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    run(&project, &["branch", "Fix/a"]);
+    let folder = near(&project, "fix/b");
+    commit(&folder);
+    let work = run(&folder, &["rev-parse", "HEAD"]);
+    run(&project, &["pack-refs", "--all", "--prune"]);
+    assert_eq!(run(&folder, &["rev-parse", "HEAD"]), work);
+    assert_eq!(run(&folder, &["branch", "--show-current"]), "fix-b");
+    assert_eq!(make(&project, Branch::Exact("fix/c")), Err(WorktreeError::BranchTaken("fix/c".into())));
+    // 下にブランチがある名前も、使えない
+    assert!(near(&project, "fix").ends_with("fix-2"));
+}
+
+#[test]
+fn two_apps_that_make_the_same_task_at_once_do_not_break_each_other() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    for n in 0..6 {
+        let title = format!("same-{n}");
+        // `make` は毎回別の GitWorktrees を使うので、別のアプリと同じく、順番を待たない
+        let made: Vec<_> = std::thread::scope(|scope| {
+            let both = [(); 2].map(|()| scope.spawn(|| make(&project, Branch::Near(&title))));
+            both.into_iter().filter_map(|one| one.join().unwrap().ok()).collect()
+        });
+        for folder in made {
+            run(&folder, &["rev-parse", "--verify", "HEAD"]);
+        }
+    }
 }
