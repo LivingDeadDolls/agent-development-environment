@@ -82,6 +82,11 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
+  /** 指示を渡して始められるコマンド。 */
+  get prompts(): { id: string; title: string; icon: string | null }[] {
+    return this.#usable.flatMap(({ id, icon, commands }) => commands.filter(({ prompt }) => prompt).map((command) => ({ id: `${id}.${command.id}`, title: command.title, icon })));
+  }
+
   /** 「+」の隣に並べるコマンド。 */
   get openers(): Opener[] {
     return this.#listed(this.#usable, 'tab-new');

@@ -4,7 +4,7 @@ import type { MessageCall } from '../../domain/messages.gen.ts';
 import { textOf, type Shortcut } from '../../domain/shortcut.ts';
 import type { Translate } from '../../domain/translate.ts';
 
-/** メニューにある操作と、プラグインのコマンド。名前とキーは、ショートカットの表（crates/app-core/src/shortcuts.rs）のもの。 */
+/** メニューにある操作と、会話と、プラグインのコマンド。名前とキーは、ショートカットの表（crates/app-core/src/shortcuts.rs）のもの。 */
 export function operations({ format, workspace, settings, plugins, layouts, host }: AppContext): Source {
   const t = format as Translate;
 
@@ -29,19 +29,17 @@ export function operations({ format, workspace, settings, plugins, layouts, host
       };
     };
     const pages = plugins.pages.filter(({ menu }) => menu === 'tab-new');
+    /** 開いて、そこに移る */
+    const open = (kind: string) => async () => {
+      workspace.toTerminal();
+      const { groups, active } = await layouts.addGroup(task, { kind });
+      await host.showTab(`${task}.${groups.find(({ id }) => id === active)!.focused}`);
+    };
     return [
+      ...(plugins.agents.length ? [{ id: 'chat', label: t('chat-new'), words: 'chat', icon: 'chat', run: open('chat') } satisfies Found] : []),
       ...plugins.openers.map((opener) => one(opener)),
       ...(used ? plugins.actionsOf(used.front.command).map((action) => one(action, `${task}.${used.pane.id}`)) : []),
-      ...pages.map(({ kind, title, icon }): Found => ({
-        id: kind,
-        label: title,
-        icon: icon ? { image: icon } : 'plug',
-        async run() {
-          workspace.toTerminal();
-          const { groups, active } = await layouts.addGroup(task, { kind });
-          await host.showTab(`${task}.${groups.find(({ id }) => id === active)!.focused}`);
-        },
-      })),
+      ...pages.map(({ kind, title, icon }): Found => ({ id: kind, label: title, icon: icon ? { image: icon } : 'plug', run: open(kind) })),
     ];
   }
 

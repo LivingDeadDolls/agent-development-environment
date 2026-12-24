@@ -69,6 +69,8 @@ export interface PluginCommand {
   menu: 'tab-new' | 'tab' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
+  /** 1 つ目の引数に、エージェントへの指示を受け取る */
+  prompt: boolean;
 }
 
 export type SettingValue = string | number | boolean;

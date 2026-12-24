@@ -8,15 +8,24 @@ export interface Config {
   notifications: NotificationsConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
+  /** よく使うコマンド（名前 → 中身）。全体のもの。変えるのは QuickPort */
+  commands: Record<string, QuickConfig>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  projects: object;
+  /** プロジェクトのフォルダ → そのプロジェクトだけの設定。ここで使うのは、よく使うコマンドだけ */
+  projects: Record<string, { commands: Record<string, QuickConfig> }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
 export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+
+/** 設定に書いてある、よく使うコマンド。to は、空なら無い */
+interface QuickConfig {
+  run: string;
+  to?: string;
+}
 
 export interface CustomTheme {
   title: string;

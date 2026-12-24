@@ -17,6 +17,7 @@ id = "start"
 title = "Claude Code"
 run = "./start.sh"
 menu = "tab-new"
+prompt = true
 
 [[commands]]
 id = "pick"

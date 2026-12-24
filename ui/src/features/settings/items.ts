@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
+export type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -30,6 +30,7 @@ export const PAGES = {
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
+  quick: { label: 'settings-page-quick', icon: 'play' },
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
   project: { label: 'settings-page-project', icon: 'folder' },
 } as const satisfies Record<Page, { label: Plain; icon: IconName }>;
@@ -82,6 +83,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['notifications', 'settings-notice-content', 'notifications.content', 'settings-notice-words'],
   ['notifications', 'settings-notice-badge', 'notifications.badge', 'settings-notice-words'],
   ['notifications', 'settings-notice-allow', 'permission', 'settings-notice-words'],
+  ['quick', 'settings-quick-add', 'quick command script add', 'settings-quick-words'],
   ['plugins', 'settings-plugin-add', 'plugin add install'],
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
@@ -98,7 +100,7 @@ const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' '
 
 /**
  * 探せる項目の全部。プラグインの設定は、有効なものだけ。project は、いま選んでいるプロジェクト。
- * scope は、設定の対象にしているプロジェクト。プラグインの設定は、そこで変えられるなら、対象を変えずに見せる（全体の値を、間違えて変えないように）。
+ * scope は、設定の対象にしているプロジェクト。そこで変えられるものは、対象を変えずに見せる（全体の値を、間違えて変えないように）。
  */
 export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
@@ -107,6 +109,7 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
   const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);
     // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
+    const target = page === 'project' ? project : page === 'quick' ? scope : null;
     const items = listed.slice(0, i + 1).filter(([other]) => other === page).toReversed().map(([, label]) => say(label));
     return {
       id: label,
@@ -114,7 +117,7 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
       detail: t(PAGES[page].label),
       words: wordsOf(key, words && say(words)),
       icon: PAGES[page].icon,
-      place: { page, items, ...(page === 'project' && { project: project! }) },
+      place: { page, items, ...(target !== null && { project: target }) },
     };
   });
   const own = plugins.flatMap(({ id, name, enabled, settings }): Item[] => [

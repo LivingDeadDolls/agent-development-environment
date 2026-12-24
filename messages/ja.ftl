@@ -40,6 +40,7 @@ settings-page-appearance = 表示
 settings-page-terminal = ターミナル
 settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
+settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
 settings-group-app = アプリ
@@ -106,6 +107,17 @@ settings-project-icon = アイコン
 settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
 settings-project-icon-choose = 選択…
 settings-project-icon-remove = 外す
+settings-quick-words = スクリプト ショートカット 登録 アクション
+settings-quick-add = コマンドを追加
+settings-quick-add-detail = リポジトリの .commands.toml に書いたものも使えます。
+settings-quick-add-open = 追加…
+settings-quick-menu = 「{ $name }」のメニュー
+settings-quick-edit = 編集…
+settings-quick-copy = コマンドをコピー
+settings-quick-remove = 削除…
+settings-quick-remove-title = 「{ $name }」を削除しますか？
+settings-quick-remove-detail = よく使うコマンドの登録だけを削除します。
+settings-quick-remove-submit = 削除
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -272,6 +284,25 @@ project-remove-detail = { $count ->
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
 dialog-close = 閉じる
+
+quick-title = よく使うコマンド
+quick-add-title = よく使うコマンドを追加
+quick-edit-title = よく使うコマンドを編集
+quick-name = 名前
+quick-name-example = 例: 開発サーバー
+quick-taken = この名前は、すでに使っています
+quick-run = コマンド
+quick-run-example = 例: npm run dev
+quick-prompt = 指示
+quick-prompt-example = 例: 変更をレビューして
+quick-to = 動かし方
+quick-to-tab = 新しいタブで実行
+quick-to-insert = 使っているタブに入力
+quick-to-prompt = { $title } に指示
+quick-save = 保存
+quick-allow-title = 「{ $name }」を実行しますか？
+quick-allow-detail = リポジトリの .commands.toml に書かれています。中身を確認してから許可してください。
+quick-allow-submit = 許可して実行
 
 palette-search = 移動先・操作を検索
 palette-none = 見つかりません
@@ -513,6 +544,15 @@ cli-usage =
     config reset <項目> [--project 番号]
                                         設定を元に戻す
 
+    quick list [--task 番号]            よく使うコマンドの一覧（名前、書いてある所、コマンド）
+    quick run <名前> [--task 番号]      新しいタブで動かし、その番号を出す。リポジトリに書いてあるものは、画面で中身を確かめて
+                                        許可するまで断る
+    quick set <名前> <コマンド> [--project 番号] [--to 動かし方]
+                                        登録するか、書き換える。--to に insert を渡すと、使っているタブに打ち込むだけにする。
+                                        <プラグイン>.<操作> を渡すと、そのエージェントへの指示にする（例: --to claude.start）
+    quick remove <名前> [--project 番号]
+                                        登録を削除
+
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
     plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
@@ -573,6 +613,13 @@ error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
+error-quick-unknown = よく使うコマンドが見つかりません: { $name }
+error-quick-unseen = 「{ $name }」は、リポジトリに書かれていて、まだ許可していません。アプリの画面で中身を確認して実行してください
+error-quick-changed = 「{ $name }」の中身が変わりました。もう一度確認してください
+error-quick-blank = 名前とコマンドを入力してください
+error-quick-file =
+    よく使うコマンドのファイルに間違いがあります: { $path }
+    { $detail }
 error-shortcut-unreadable = ショートカットの書き方が違います: { $keys }（例: cmd+shift+t）
 error-shortcut-input = { $keys } はターミナルの入力に使うため、設定できません。⌘ を含む組み合わせにしてください
 error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
@@ -636,6 +683,7 @@ menu-file = ファイル
 menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
+menu-quick-edit = よく使うコマンドを編集…
 menu-pane-close = タブを閉じる
 menu-edit = 編集
 menu-undo = 取り消す

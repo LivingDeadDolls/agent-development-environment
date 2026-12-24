@@ -161,6 +161,9 @@ pub struct Command {
     pub menu: Option<Menu>,
     /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
     pub choices: Option<String>,
+    /// 「-- <エージェントへの指示>」という引数で始められる。よく使うコマンドに、指示と一緒に登録できる
+    #[serde(default)]
+    pub prompt: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

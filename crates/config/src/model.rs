@@ -4,6 +4,8 @@ use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 use toml::Value;
 
+use crate::quick::{Quick, Quicks};
+
 /// 設定の全部。書いていない項目は、既定の値になる。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -14,6 +16,8 @@ pub struct Config {
     pub notifications: Notifications,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
+    /// よく使うコマンド。どのプロジェクトでも使うもの
+    pub commands: Quicks,
     /// 標準から変えたショートカット（操作 → `cmd+shift+t` のような文字。プラグインのコマンドは、プラグイン → コマンド → 文字）。
     /// 書き方が違うものがあっても、ほかの設定は読めるように、どの値でも受け取る
     pub shortcuts: BTreeMap<String, Value>,
@@ -38,6 +42,11 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+    /// よく使うコマンド。このプロジェクトだけのもの
+    pub commands: Quicks,
+    /// リポジトリに書いてある、よく使うコマンドのうち、利用者が中身を見て、動かしてよいとしたもの
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<Quick>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -299,6 +308,9 @@ impl Config {
         // 画面では、引用符で囲んで CSS に入れる
         terminal.font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
         terminal.font = terminal.font.trim().into();
+        // 登録を消しても、手で書いた知らない項目があると、その表は残る
+        let own = self.projects.values_mut().map(|project| &mut project.commands);
+        own.chain([&mut self.commands]).for_each(|all| all.retain(|_, quick| !quick.run.trim().is_empty()));
         self
     }
 }

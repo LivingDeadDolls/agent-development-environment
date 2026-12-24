@@ -29,6 +29,7 @@ export type MenuCommand =
   | 'panel-files'
   | 'task-new'
   | 'project-add'
+  | 'quick-edit'
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */

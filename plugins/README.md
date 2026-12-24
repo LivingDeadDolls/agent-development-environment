@@ -30,6 +30,7 @@ menu = "tab-new"                  # 「+」の隣のメニューに出す（省�
 [[events]]                        # 決まったときに、自動で動かす（下の「出来事」）
 on = "task-added"
 run = "./welcome.sh"
+# prompt = true                   # 「-- <エージェントへの指示>」という引数で始められる。「よく使うコマンド」に、指示と一緒に登録できる
 
 [[settings]]                      # 設定の画面と `config set plugins.hello.word …` に出る
 key = "word"

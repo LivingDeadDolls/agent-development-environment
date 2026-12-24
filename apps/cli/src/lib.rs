@@ -152,6 +152,7 @@ mod tests {
             std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
+            core.run("quick.set", json!({ "name": "1", "run": "1" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
                 "side" => "left",

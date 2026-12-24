@@ -33,6 +33,7 @@ pub const OPERATIONS: &[Operation] = &[
     one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
     one("task-new", "", phrases::menu_file, phrases::menu_task_new),
     one("project-add", "", phrases::menu_file, phrases::menu_project_add),
+    one("quick-edit", "", phrases::menu_file, phrases::menu_quick_edit),
     one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
     one("find", "cmd+f", phrases::menu_edit, phrases::menu_find),
     one("palette", "cmd+k", phrases::menu_pane, phrases::menu_palette),
@@ -67,14 +68,14 @@ pub const OPERATIONS: &[Operation] = &[
 #[serde(untagged)]
 pub enum Label {
     Phrase(Message),
-    /// プラグインの宣言に書いてあるもの
+    /// プラグインの宣言に書いてあるものと、よく使うコマンドの名前
     Text(String),
 }
 
 /// 操作 1 つと、今のキー。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shortcut {
-    /// 標準の操作の名前か、`<プラグイン>.<コマンド>`。設定では `shortcuts.<id>`
+    /// 標準の操作の名前か、`<プラグイン>.<コマンド>` か、`quick.<よく使うコマンド>`。設定では `shortcuts.<id>`
     pub id: String,
     /// 見出し（メニューか、プラグインの名前）
     pub group: Label,
@@ -99,6 +100,7 @@ pub(crate) fn usual(id: &str) -> &'static str {
 
 impl Core {
     /// キーを付けられる操作の全部。プラグインのコマンドは、有効なもののうち、画面のメニューに出るもの。
+    /// よく使うコマンド（`quick.<名前>`）は、設定に登録したもの。
     pub fn shortcuts(&self, config: &Config) -> Vec<Shortcut> {
         let standard = OPERATIONS.iter().map(|one| {
             let [group, title] = [one.menu, one.title].map(|phrase| Label::Phrase(phrase()));
@@ -112,7 +114,10 @@ impl Core {
             let shown = commands.into_iter().filter(|command| command.menu.is_some() && command.choices.is_none());
             shown.map(move |c| (format!("{id}.{}", c.id), text(&name), text(&c.title)))
         });
-        let all: Vec<_> = standard.chain(own).collect();
+        let quick =
+            |name: &String| (format!("quick.{name}"), Label::Phrase(phrases::quick_title()), Label::Text(name.clone()));
+        let quicks = config.quick_names().into_iter().map(quick);
+        let all: Vec<_> = standard.chain(own).chain(quicks).collect();
         let named: Vec<_> = all.iter().map(|(id, ..)| (id.as_str(), usual(id))).collect();
         let assigned = shortcut::assign(&named, |id| config.shortcut(id));
         let whole = all.into_iter().zip(assigned).map(|((id, group, title), Assigned { keys, refused })| {

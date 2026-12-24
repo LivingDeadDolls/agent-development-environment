@@ -21,6 +21,8 @@
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import AllowDialog from './features/quick/AllowDialog.svelte';
+  import { quickItems } from './features/quick/quick-items.ts';
   import { settingItems, type Place } from './features/settings/items.ts';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
@@ -34,7 +36,7 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins, panel, updates } = app;
+  const { format, words, workspace, settings, plugins, panel, updates, quicks } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
@@ -57,7 +59,7 @@
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
-  const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
+  const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
   /** 出している画面（探す画面か、動いているターミナルの一覧か、設定） */
   let shown = $state<'palette' | 'terminals' | 'settings' | null>(null);
@@ -66,6 +68,12 @@
   function showSetting(at?: Place) {
     place = at;
     shown = 'settings';
+  }
+  /** よく使うコマンドの設定を開く。開いているプロジェクトだけのものがあれば、そちらを */
+  function editQuicks() {
+    const { board, project } = workspace;
+    const own = settings.config.projects[board.projects.find(({ id }) => id === project)?.path ?? '']?.commands ?? {};
+    showSetting({ page: 'quick', ...(project !== null && Object.keys(own).length > 0 && { project }) });
   }
   /** 残す中身（TabKind の keep）が開いているタスク */
   let kept = $state.raw<number[]>([]);
@@ -85,6 +93,7 @@
     app.host.onMenu((command) => {
       if (inUse || document.querySelector('dialog[open]')) return;
       if (command === 'settings') showSetting();
+      else if (command === 'quick-edit') editQuicks();
       else if (command === 'palette' || command === 'terminals') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
@@ -101,6 +110,11 @@
     void settings.reload();
     void plugins.load();
   }
+  // 設定は、窓に戻るたびに読み直される。リポジトリのファイルが変わっていることもある
+  $effect(() => {
+    void settings.config;
+    void quicks.load(workspace.task);
+  });
   onMount(() =>
     app.host.onChange((change) => {
       if (change.kind === 'config') reload();
@@ -181,7 +195,7 @@
   {/if}
   <main class={{ alone: !panel.open }}>
     {#each areas as task (task)}
-      <TabArea {task} active={task === workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} onKeep={(any) => untrack(() => keep(task, any))} />
+      <TabArea {task} active={task === workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null || quicks.asking !== null} onKeep={(any) => untrack(() => keep(task, any))} />
     {/each}
     {#if workspace.task === null}
       <div class="title-row" data-tauri-drag-region></div>
@@ -209,6 +223,7 @@
 {/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
+{#if quicks.asking}<AllowDialog quick={quicks.asking.quick} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert">

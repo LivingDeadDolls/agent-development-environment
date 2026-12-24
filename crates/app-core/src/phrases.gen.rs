@@ -165,6 +165,10 @@ pub fn settings_page_notifications() -> Message {
     Message { key: "settings-page-notifications".into(), args: [].into() }
 }
 
+pub fn settings_page_quick() -> Message {
+    Message { key: "settings-page-quick".into(), args: [].into() }
+}
+
 pub fn settings_page_plugins() -> Message {
     Message { key: "settings-page-plugins".into(), args: [].into() }
 }
@@ -427,6 +431,50 @@ pub fn settings_project_icon_choose() -> Message {
 
 pub fn settings_project_icon_remove() -> Message {
     Message { key: "settings-project-icon-remove".into(), args: [].into() }
+}
+
+pub fn settings_quick_words() -> Message {
+    Message { key: "settings-quick-words".into(), args: [].into() }
+}
+
+pub fn settings_quick_add() -> Message {
+    Message { key: "settings-quick-add".into(), args: [].into() }
+}
+
+pub fn settings_quick_add_detail() -> Message {
+    Message { key: "settings-quick-add-detail".into(), args: [].into() }
+}
+
+pub fn settings_quick_add_open() -> Message {
+    Message { key: "settings-quick-add-open".into(), args: [].into() }
+}
+
+pub fn settings_quick_menu(arg_name: Arg) -> Message {
+    Message { key: "settings-quick-menu".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_quick_edit() -> Message {
+    Message { key: "settings-quick-edit".into(), args: [].into() }
+}
+
+pub fn settings_quick_copy() -> Message {
+    Message { key: "settings-quick-copy".into(), args: [].into() }
+}
+
+pub fn settings_quick_remove() -> Message {
+    Message { key: "settings-quick-remove".into(), args: [].into() }
+}
+
+pub fn settings_quick_remove_title(arg_name: Arg) -> Message {
+    Message { key: "settings-quick-remove-title".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_quick_remove_detail() -> Message {
+    Message { key: "settings-quick-remove-detail".into(), args: [].into() }
+}
+
+pub fn settings_quick_remove_submit() -> Message {
+    Message { key: "settings-quick-remove-submit".into(), args: [].into() }
 }
 
 pub fn settings_plugin_add() -> Message {
@@ -1075,6 +1123,78 @@ pub fn dialog_cancel() -> Message {
 
 pub fn dialog_close() -> Message {
     Message { key: "dialog-close".into(), args: [].into() }
+}
+
+pub fn quick_title() -> Message {
+    Message { key: "quick-title".into(), args: [].into() }
+}
+
+pub fn quick_add_title() -> Message {
+    Message { key: "quick-add-title".into(), args: [].into() }
+}
+
+pub fn quick_edit_title() -> Message {
+    Message { key: "quick-edit-title".into(), args: [].into() }
+}
+
+pub fn quick_name() -> Message {
+    Message { key: "quick-name".into(), args: [].into() }
+}
+
+pub fn quick_name_example() -> Message {
+    Message { key: "quick-name-example".into(), args: [].into() }
+}
+
+pub fn quick_taken() -> Message {
+    Message { key: "quick-taken".into(), args: [].into() }
+}
+
+pub fn quick_run() -> Message {
+    Message { key: "quick-run".into(), args: [].into() }
+}
+
+pub fn quick_run_example() -> Message {
+    Message { key: "quick-run-example".into(), args: [].into() }
+}
+
+pub fn quick_prompt() -> Message {
+    Message { key: "quick-prompt".into(), args: [].into() }
+}
+
+pub fn quick_prompt_example() -> Message {
+    Message { key: "quick-prompt-example".into(), args: [].into() }
+}
+
+pub fn quick_to() -> Message {
+    Message { key: "quick-to".into(), args: [].into() }
+}
+
+pub fn quick_to_tab() -> Message {
+    Message { key: "quick-to-tab".into(), args: [].into() }
+}
+
+pub fn quick_to_insert() -> Message {
+    Message { key: "quick-to-insert".into(), args: [].into() }
+}
+
+pub fn quick_to_prompt(arg_title: Arg) -> Message {
+    Message { key: "quick-to-prompt".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn quick_save() -> Message {
+    Message { key: "quick-save".into(), args: [].into() }
+}
+
+pub fn quick_allow_title(arg_name: Arg) -> Message {
+    Message { key: "quick-allow-title".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn quick_allow_detail() -> Message {
+    Message { key: "quick-allow-detail".into(), args: [].into() }
+}
+
+pub fn quick_allow_submit() -> Message {
+    Message { key: "quick-allow-submit".into(), args: [].into() }
 }
 
 pub fn palette_search() -> Message {
@@ -1817,6 +1937,26 @@ pub fn error_config_choice(arg_choices: Arg, arg_key: Arg, arg_value: Arg) -> Me
     Message { key: "error-config-choice".into(), args: [("choices".into(), arg_choices), ("key".into(), arg_key), ("value".into(), arg_value)].into() }
 }
 
+pub fn error_quick_unknown(arg_name: Arg) -> Message {
+    Message { key: "error-quick-unknown".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_quick_unseen(arg_name: Arg) -> Message {
+    Message { key: "error-quick-unseen".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_quick_changed(arg_name: Arg) -> Message {
+    Message { key: "error-quick-changed".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_quick_blank() -> Message {
+    Message { key: "error-quick-blank".into(), args: [].into() }
+}
+
+pub fn error_quick_file(arg_detail: Arg, arg_path: Arg) -> Message {
+    Message { key: "error-quick-file".into(), args: [("detail".into(), arg_detail), ("path".into(), arg_path)].into() }
+}
+
 pub fn error_shortcut_unreadable(arg_keys: Arg) -> Message {
     Message { key: "error-shortcut-unreadable".into(), args: [("keys".into(), arg_keys)].into() }
 }
@@ -2043,6 +2183,10 @@ pub fn menu_task_new() -> Message {
 
 pub fn menu_project_add() -> Message {
     Message { key: "menu-project-add".into(), args: [].into() }
+}
+
+pub fn menu_quick_edit() -> Message {
+    Message { key: "menu-quick-edit".into(), args: [].into() }
 }
 
 pub fn menu_pane_close() -> Message {
