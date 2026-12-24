@@ -52,10 +52,21 @@ quit() {
   rm -f "$pid_file"
 }
 
+# 普段のアプリと変えるもの。ID が同じだと、通知の許可などを分け合ってしまう。
+# 更新の配布先は、この Mac の中（scripts/e2e/update.mjs がふりをする）。作業場所ごとに、番号と鍵を分ける
+configure() {
+  mkdir -p "$work"
+  mise run install
+  [ -e "$work/update.key" ] || ui/node_modules/.bin/tauri signer generate --ci -w "$work/update.key" > /dev/null
+  local port=$((20000 + $(printf %s "$work" | cksum | cut -d ' ' -f 1) % 10000))
+  printf '{"identifier":"local.verify.desktop","plugins":{"updater":{"pubkey":"%s","endpoints":["http://127.0.0.1:%s/latest.json"],"dangerousInsecureTransportProtocol":true,"requireSignedVersion":true}}}' \
+    "$(cat "$work/update.key.pub")" "$port" > "$work/app.json"
+}
+
 start() {
   stop
-  # 普段のアプリと ID を分ける。同じだと、通知の許可などを分け合ってしまう
-  CARGO_TARGET_DIR=$build mise run build --config '{"identifier":"local.verify.desktop"}'
+  configure
+  CARGO_TARGET_DIR=$build mise run build --config "$work/app.json"
   local app app_args=()
   app=$(echo "$build"/release/bundle/macos/*.app)
   for word in "$@"; do

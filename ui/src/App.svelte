@@ -18,12 +18,13 @@
   import TabArea from './features/tabs/TabArea.svelte';
   import type { TabKind } from './features/tabs/kind.ts';
   import Terminal from './features/terminal/Terminal.svelte';
+  import UpdateDialog from './features/update/UpdateDialog.svelte';
 
   let props: { app: AppContext } = $props();
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins } = app;
+  const { format, words, workspace, settings, plugins, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
@@ -106,6 +107,8 @@
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const failed = untrack(() => workspace.error);
   const inUse = failed?.key === ('error-store-in-use' satisfies MessageCall[0]);
+  // 設定を読めなければ、確かめない（切ってあるかもしれない）
+  onMount(() => void (inUse || updates.start(!settings.error && settings.config.general.check_updates)));
   /** 開いているタスクが無いときの案内。一覧を読めなかったときは、消えたように見えるので「ありません」と書かない */
   const guide = $derived(failed || workspace.board.tasks.length ? 'terminal-none' : workspace.board.projects.length ? 'terminal-no-task' : 'terminal-no-project');
 </script>
@@ -139,6 +142,7 @@
 <Notices />
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
+{#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert">
     <span>{format(error.key, error.args)}</span>

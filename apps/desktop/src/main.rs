@@ -8,9 +8,10 @@ mod glass;
 mod menu;
 mod pages;
 mod quit;
+mod update;
 
 use app_core::Core;
-use tauri::{AppHandle, Context, Emitter, Manager, async_runtime::spawn_blocking, webview::PageLoadEvent};
+use tauri::{AppHandle, Context, Emitter, Manager, RunEvent, async_runtime::spawn_blocking, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -57,8 +58,12 @@ fn main() {
     let data = data_folder(&context.config().identifier);
     let language = app_core::language(&data);
     menu::set_system_defaults(language);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // 設定が無いのに入れると、起動に失敗する
+    if update::possible(context.config()) {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(pages::listener())
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
@@ -168,7 +173,16 @@ fn main() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::replace_terminals,
+            commands::can_update,
+            commands::check_update,
+            commands::install_update,
+            commands::cancel_update,
         ])
-        .run(context)
-        .expect("failed to start the app");
+        .build(context)
+        .expect("failed to start the app")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                update::reopen(app);
+            }
+        });
 }
