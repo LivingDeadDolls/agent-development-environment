@@ -29,6 +29,7 @@ pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use terminal::quoted;
 
 use std::path::Path;
 

@@ -7,7 +7,7 @@ pub use model::{
     Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
     Plugins, Project, Terminal, Theme,
 };
-pub use quick::{Offered, Place, QUICK_FILE, Quick, Quicks, parse_quicks};
+pub use quick::{Allowed, Offered, Place, QUICK_FILE, Quick, Quicks, parse_quicks};
 pub use toml::Value;
 
 use kernel::StoreError;
@@ -291,13 +291,13 @@ mod tests {
         config.commands.insert("開発 サーバー".into(), quick("npm run dev", ""));
         let project = config.projects.entry("/w/web".into()).or_default();
         project.commands.insert("test".into(), quick("npm test", "insert"));
-        project.allowed.push(quick("make", ""));
+        project.allowed.push(Allowed { name: "all".into(), quick: quick("make", "") });
         settings.save(config.clone()).unwrap();
         let written = file.read().unwrap();
         for part in [
             "[commands.\"開発 サーバー\"]\nrun = \"npm run dev\"\n",
             "[projects.\"/w/web\".commands.test]\nrun = \"npm test\"\nto = \"insert\"\n",
-            "allowed = [{ run = \"make\" }]\n",
+            "allowed = [{ name = \"all\", run = \"make\" }]\n",
         ] {
             assert!(written.contains(part), "{part}\n{written}");
         }

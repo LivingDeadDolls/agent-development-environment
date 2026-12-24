@@ -2,13 +2,13 @@
 
 use std::{path::Path, sync::PoisonError};
 
-use config::{Config, Offered, Place, Project, QUICK_FILE, Quick, Quicks};
+use config::{Allowed, Config, Offered, Place, Project, QUICK_FILE, Quick, Quicks};
 use kernel::{Arg, Message, TaskId};
 use plugin::Manifest;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
-use terminal::TerminalId;
+use terminal::{TerminalId, quoted};
 
 use super::{Ask, Change, DONE, focused, name as tab_name};
 use crate::{Core, errors::task_error, events::By, panes::TERMINAL, phrases};
@@ -28,16 +28,8 @@ struct Run {
     /// 開いたタブを、前に出す
     #[serde(default)]
     front: bool,
-}
-
-/// 見せた中身と一緒に頼む。見せた後で書き換わっていたら、よいとしたことにしない。
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Allow {
-    name: String,
-    task: TaskId,
-    run: String,
-    to: String,
+    /// 呼んだタブ。エージェントを始めるプラグインが、使っているタブを替えず、同じアカウントで始めるのに使う
+    tab: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -75,25 +67,12 @@ impl Core {
             }
             "run" => {
                 let by = ask.by;
-                let Run { name, task, front } = ask.read()?;
+                let Run { name, task, front, tab } = ask.read()?;
                 let Offered { quick, allowed, .. } = self.quick(task, &name)?;
                 if !allowed {
                     return Err(phrases::error_quick_unseen(Arg::Text(name)));
                 }
-                self.start_quick(task, &quick, front, by)
-            }
-            // 画面が、中身を見せてから頼む。エージェントが代わりに許さないように、COMMANDS（CLI の一覧）には載せない
-            "allow" => {
-                let Allow { name, task, run, to } = ask.read()?;
-                let quick = Quick { run, to };
-                if self.quick(task, &name)?.quick != quick {
-                    return Err(phrases::error_quick_changed(Arg::Text(name)));
-                }
-                let folder = self.tasks()?.project_folder(task).map_err(task_error)?;
-                self.change_quicks(|config| {
-                    config.allow_quick(folder, quick);
-                    Ok(())
-                })
+                self.start_quick(task, &quick, front, tab, by)
             }
             "set" => {
                 let Set { name, run, to, project, was } = ask.read()?;
@@ -121,6 +100,20 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    /// リポジトリに書いてあるものを、動かしてよいとする。`quick` は、見せた中身。見せた後で書き換わっていたら断る。
+    /// 画面が、利用者に見せてから呼ぶ。エージェントやスクリプトが代わりに許さないように、`run`（CLI の口）には置かない。
+    pub fn allow_quick(&self, task: TaskId, name: &str, quick: Quick) -> Result<(), Message> {
+        if self.quick(task, name)?.quick != quick {
+            return Err(phrases::error_quick_changed(Arg::Text(name.into())));
+        }
+        let folder = self.tasks()?.project_folder(task).map_err(task_error)?;
+        self.change_quicks(|config| {
+            config.allow_quick(folder, Allowed { name: name.into(), quick });
+            Ok(())
+        })?;
+        Ok(())
     }
 
     /// タスクで使えるものの全部と、リポジトリのファイルを読めなければ、その理由。
@@ -154,16 +147,23 @@ impl Core {
     }
 
     /// 動かす。新しいタブを開いたら、その名前を返す。`by` は、頼んだのが出来事のスクリプトなら、そこまでに動いたもの。
-    fn start_quick(&self, task: TaskId, quick: &Quick, front: bool, by: &By) -> Result<Value, Message> {
+    fn start_quick(
+        &self,
+        task: TaskId,
+        quick: &Quick,
+        front: bool,
+        from: Option<String>,
+        by: &By,
+    ) -> Result<Value, Message> {
         let Quick { run, to } = quick;
         if let Some((plugin, action)) = to.split_once('.') {
             // 区切りが無いと、「-」で始まる指示が、オプションとして読まれる
-            let ask = Ask { id: to, args: json!({ "task": task, "args": ["--", run] }), by };
+            let ask = Ask { id: to, args: json!({ "task": task, "tab": from, "args": ["--", run] }), by };
             // リポジトリに書いてあるもので、指示を受け取らないコマンドまで動かさない
             return if self.prompts().contains(to) { self.call_plugin(plugin, action, ask) } else { ask.unknown() };
         }
         let insert = to == Quick::INSERT;
-        let text = quick.typed();
+        let text = quick.typed(quoted);
         let ask = |action, args| self.tab_command(action, Ask { id: "quick.run", args, by });
         let layout = self.layout(task)?;
         let used = focused(&layout).filter(|_| insert);
@@ -244,7 +244,8 @@ run = 'say.sh'
         let named = |all: &[(&str, bool)]| all.iter().map(|(name, on)| (name.to_string(), *on)).collect::<Vec<_>>();
         let start = |name: &str| run("quick.run", json!({ "task": task, "name": name }));
         let allow = |name: &str, text: &str, to: &str| {
-            run("quick.allow", json!({ "task": task, "name": name, "run": text, "to": to }))
+            let quick = Quick { run: text.into(), to: to.into() };
+            core.allow_quick(TaskId(task.as_i64().unwrap()), name, quick).map_err(|e| e.key)
         };
         let file = web.join(QUICK_FILE);
         let shared = |text: &str| std::fs::write(&file, text).unwrap();
@@ -256,6 +257,8 @@ run = 'say.sh'
         assert_eq!(names(json!({ "task": task })), named(&[("mine", true), ("greet", false), ("other", false)]));
         assert_eq!(start("mine"), Ok(json!("-- one, web")));
         assert_eq!(start("greet"), failed("error-quick-unseen"));
+        let by_itself = json!({ "task": task, "name": "greet", "run": "-hello", "to": "hi.say" });
+        assert_eq!(run("quick.allow", by_itself), failed("error-command-unknown"), "許せるのは、画面だけ");
         // 見せた中身と違う
         assert_eq!(allow("greet", "hello", "hi.say"), failed("error-quick-changed"));
         assert_eq!(allow("greet", "-hello", ""), failed("error-quick-changed"));

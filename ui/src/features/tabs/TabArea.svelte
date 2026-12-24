@@ -83,8 +83,8 @@
   });
   onMount(() => {
     return host.onMenu((command) => {
-      // ダイアログを出している間は、後ろのタブを動かさない
-      if (!active || document.querySelector('dialog[open]')) return;
+      // ダイアログを出している間は、後ろのタブを動かさない。covered も見るのは、探す画面が、同じ知らせで先に閉じていることがあるため
+      if (!active || covered || document.querySelector('dialog[open]')) return;
       const number = /^tab-(\d)$/.exec(command)?.[1];
       const side = /^focus-(left|right|up|down)$/.exec(command)?.[1];
       if (command === 'tab-new') void tabs.add();

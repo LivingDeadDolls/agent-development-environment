@@ -165,6 +165,13 @@ fn equivalent(keys: &Keys) -> (String, Flags) {
     (function.or(named).map_or_else(|| keys.key.clone(), String::from), held)
 }
 
+/// 押し続けても、1 回だけする操作。プラグインのエージェントや、終了の確認が、いくつも開く。探す画面は、開いてすぐ閉じる。
+/// 番号のタブは、探す画面で行を選ぶのにも使うので、続きが、閉じた後のタブに届く。
+fn once(id: &str) -> bool {
+    let numbered = id.strip_prefix("tab-").is_some_and(|rest| rest.parse::<u8>().is_ok());
+    numbered || id.contains('.') || [menu::QUIT_ALL, "palette"].contains(&id)
+}
+
 /// 打たれたキーを使ったら true。続きには渡さない。
 fn take(app: &AppHandle, event: &NSEvent) -> bool {
     // フォルダを選ぶ画面など、ほかの窓に打ったものは、そちらのもの
@@ -209,8 +216,7 @@ fn take(app: &AppHandle, event: &NSEvent) -> bool {
     }
     let Some(id) = [keys, other].iter().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
     drop(state);
-    // 押し続けても 1 回だけ。プラグインのエージェントや、終了の確認が、いくつも開く。探す画面は、開いてすぐ閉じる
-    if !(again && (id.contains('.') || [menu::QUIT_ALL, "palette"].contains(&id.as_str()))) {
+    if !(again && once(&id)) {
         menu::act(app, &id);
     }
     true

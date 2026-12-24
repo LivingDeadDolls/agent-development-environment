@@ -104,6 +104,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
         args.insert("task".into(), json!(task));
     }
+    // エージェントへの指示は、呼んだ所の続きとして始まる（プラグインのコマンドを、直に呼んだときと同じ）
+    if id == "quick.run" && !args.contains_key("tab") {
+        args.extend(tab.map(|tab| ("tab".into(), json!(tab))));
+    }
     // タスクの中でなければ、全体のものだけの一覧
     if id == "quick.list" && !args.contains_key("task") {
         args.extend(task.map(|task| ("task".into(), json!(task))));
@@ -171,7 +175,7 @@ mod tests {
         let quick = json!({ "name": "a b", "run": "npm test", "to": "insert", "project": 2 });
         ok("quick set a_b npm_test --to insert --project 2", "quick.set", quick);
         ok("quick set a -- -x", "quick.set", json!({ "name": "a", "run": "-x" }));
-        ok("quick run a_b", "quick.run", json!({ "name": "a b", "task": 3 }));
+        ok("quick run a_b", "quick.run", json!({ "name": "a b", "task": 3, "tab": "3.7" }));
         ok("quick list", "quick.list", json!({ "task": 3 }));
         ok("notice show a_b", "notice.show", json!({ "title": "a b", "tab": "3.7", "task": 3 }));
         ok("notice show a --detail b --task 4", "notice.show", json!({ "title": "a", "detail": "b", "task": 4 }));

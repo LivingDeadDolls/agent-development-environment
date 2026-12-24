@@ -44,6 +44,8 @@ const projectSettings = async (label) => {
   await sees(`「${label}」だけに使う設定です`);
 };
 const close = () => key('escape');
+/** 画面の入力欄に打つときの、文字の間（type の 2 つ目） */
+const FAST = 60;
 /** 入力欄を、打った文字に置き換える。空なら、消すだけ */
 const fill = (name, text) => {
   click('textfield', name);
@@ -363,7 +365,7 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   const palette = async (text) => {
     key('k', 'cmd');
     await sees('移動先・操作を検索');
-    if (text) type(text);
+    if (text) type(text, FAST);
   };
   // 打った文字が届くターミナルで、どのタスクが前に出ているかが分かる
   const typed = async (task, letter) => {
@@ -401,7 +403,7 @@ test('初めての案内は、後からも開け、エージェントを選ん�
   assert.equal(on(), 'false');
   key('k', 'cmd');
   await sees('移動先・操作を検索');
-  type('hajimeni');
+  type('hajimeni', FAST);
   await sees('はじめに…');
   key('return');
   await sees('使うものをオンにしてください');
@@ -478,19 +480,21 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   const change = async (value, expected) => {
     await wait(500);
     key('a', 'cmd');
-    type(value);
+    type(value, FAST);
     key('return');
     await until(() => assert.match(config(), expected));
   };
   key('k', 'cmd');
   await sees('移動先・操作を検索');
-  type('gyou');
+  type('gyou', FAST);
   await sees('行の高さ');
   key('return');
   await sees('設定の分類');
   await change('2', /line_height = 2/);
+  // もう変えてある項目には、戻すボタンも付いている。移るのは、欄のほう
+  cli(['config', 'set', 'terminal.padding', 6]);
   key('f', 'cmd');
-  type('yohaku');
+  type('yohaku', FAST);
   await sees('"余白"');
   shot('設定の検索');
   key('return');
@@ -503,9 +507,9 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   await gone('設定の分類');
   key('k', 'cmd');
   await sees('移動先・操作を検索');
-  type('theme');
+  type('theme', FAST);
   key('return');
-  type('da');
+  type('da', FAST);
   await gone('システムに合わせる');
   key('return');
   await until(() => assert.match(config(), /^theme = "dark"/m));
@@ -521,10 +525,10 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   click('button', '追加…');
   await sees('よく使うコマンドを追加');
   // 名前 → 動かし方（初めのまま、新しいタブ） → コマンド
-  type('where');
+  type('where', FAST);
   key('tab');
   key('tab');
-  type('pwd');
+  type('pwd', FAST);
   key('return');
   await until(() => assert.deepEqual(rows('quick', 'list'), [['where', 'everywhere', 'pwd']]));
   close();
@@ -535,11 +539,12 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   await reads(front(1), '/work/web-app');
   cli(['tab', 'close', front(1)]);
 
-  writeFileSync(file, '[kyouyuu]\nrun = "echo shared $((40+2))"\n');
+  // 対話の zsh に打つと、# の後ろも動いてしまう。見せたとおり、注釈にする
+  writeFileSync(file, `[kyouyuu]\nrun = '''\n# note; echo wrong $((40+2))\necho shared $((40+2)) # wrong'''\n`);
   assert.throws(() => quick('kyouyuu'), /まだ許可していません/);
   key('k', 'cmd');
   await sees('移動先・操作を検索');
-  type('kyou');
+  type('kyou', FAST);
   await sees('kyouyuu');
   key('return');
   await sees('echo shared $((40+2))');
@@ -548,7 +553,8 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   click('button', '許可して実行');
   await until(() => assert.notEqual(front(1), before));
   const tab = front(1);
-  await reads(tab, 'shared 42');
+  await reads(tab, '\nshared 42\n');
+  assert.ok(!read(tab).includes('wrong 42'));
   // 許したものは、CLI からも動く。使っているタブは、前に出たまま
   await reads(quick('kyouyuu'), 'shared 42');
   assert.equal(front(1), tab);

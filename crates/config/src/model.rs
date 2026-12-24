@@ -4,7 +4,7 @@ use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 use toml::Value;
 
-use crate::quick::{Quick, Quicks};
+use crate::quick::{Allowed, Quicks};
 
 /// 設定の全部。書いていない項目は、既定の値になる。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -47,7 +47,7 @@ pub struct Project {
     pub commands: Quicks,
     /// リポジトリに書いてある、よく使うコマンドのうち、利用者が中身を見て、動かしてよいとしたもの
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub allowed: Vec<Quick>,
+    pub allowed: Vec<Allowed>,
 }
 
 /// 変更の一覧と、差分の見せ方。画面のメニューで変える。

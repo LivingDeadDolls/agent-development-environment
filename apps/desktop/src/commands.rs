@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 use app_core::{Active, Core, LoadedConfig, Opened, Running, Shortcut};
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
-use config::{Config, Theme};
+use config::{Config, Quick, Theme};
 use files::{Listing, Mark};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
@@ -136,6 +136,12 @@ pub fn composing(keyboard: State<Keyboard>, on: bool) {
 #[command]
 pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<Value, Message> {
     spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
+}
+
+/// リポジトリに書いてある、よく使うコマンドを、動かしてよいとする。`run` と `to` は、利用者に見せた中身。
+#[command(async)]
+pub fn allow_quick(core: State<Core>, task: TaskId, name: &str, run: String, to: String) -> Result<(), Message> {
+    core.allow_quick(task, name, Quick { run, to })
 }
 
 /// クリップボードに文字を入れる。

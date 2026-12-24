@@ -21,14 +21,21 @@ impl Quick {
     /// 新しいタブで実行せずに、使っているタブに入力するだけにする
     pub const INSERT: &str = "insert";
 
-    /// ターミナルに打ち込む文字。
-    pub fn typed(&self) -> String {
+    /// ターミナルに打ち込む文字。`quoted` は、シェルに特別な意味で読まれないように囲むもの。
+    pub fn typed(&self, quoted: impl Fn(&str) -> String) -> String {
         // タブの文字は、シェルの補完になる
         let text = self.run.trim_end_matches('\n').replace('\t', " ");
-        // 改行は Enter になる。入力するだけのはずのものが、動いてしまう
-        if self.to == Self::INSERT { text.replace('\n', " ") } else { text }
+        if self.to == Self::INSERT {
+            // 改行は Enter になる。入力するだけのはずのものが、動いてしまう
+            return text.replace('\n', " ");
+        }
+        // まとめて渡して、スクリプトに書いたときと同じ意味にする
+        if text.contains(AS_TYPED) { format!("eval {}", quoted(&text)) } else { text }
     }
 }
+
+/// 対話のシェルに打つと、スクリプトに書いたときと違う意味になる文字。zsh は `#` の後ろも動かし、`!` と `^` は、前に打ったコマンドに置き換わる。
+const AS_TYPED: &[char] = &['\n', '#', '!', '^'];
 
 /// 名前 → 中身。
 pub type Quicks = BTreeMap<String, Quick>;
@@ -45,6 +52,16 @@ pub enum Place {
     Repository,
 }
 
+/// リポジトリに書いてあるもののうち、利用者が中身を見て、動かしてよいとしたもの。
+/// 名前と中身で覚えるので、書き換わると、また確かめる。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Allowed {
+    pub name: String,
+    #[serde(flatten)]
+    pub quick: Quick,
+}
+
 /// 使えるもの 1 つ。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offered {
@@ -59,7 +76,7 @@ pub struct Offered {
 pub const QUICK_FILE: &str = ".commands.toml";
 
 /// `QUICK_FILE` の中身を読む。形は、設定の `[commands]` の中と同じ。
-/// 見えない文字（端末を操るもの、並びを逆にするものなど）があれば断る。利用者に見せて確かめる中身と、動くものが違ってしまう。
+/// 利用者に見せて確かめる中身と、動くものが違ってしまうものは断る。
 pub fn parse_quicks(text: &str) -> Result<Quicks, String> {
     let all: Quicks = toml::from_str(text).map_err(|e| e.to_string())?;
     for (name, quick) in &all {
@@ -70,17 +87,28 @@ pub fn parse_quicks(text: &str) -> Result<Quicks, String> {
         if !quick.to.is_empty() && quick.to != Quick::INSERT && !quick.to.contains('.') {
             return Err(format!("{name:?} has an unknown `to`: {:?}", quick.to));
         }
-        if [name, &quick.run, &quick.to].iter().any(|text| text.contains(hidden)) {
+        // 絵文字の一部なら、名前と、エージェントへの指示には、あってよい
+        let emoji = |c: char| hidden(c) && !matches!(c, '\u{200d}' | '\u{fe0f}');
+        let shown = if quick.to.contains('.') { !quick.run.contains(emoji) } else { !quick.run.contains(hidden) };
+        if name.contains(emoji) || !shown {
             return Err(format!("{name:?} has a character that cannot be seen"));
+        }
+        // 利用者が Enter を押すと、見せたとおりには動かない
+        if quick.to == Quick::INSERT && quick.run.contains(AS_TYPED) {
+            return Err(format!("{name:?} cannot have a line break, `#`, `!` or `^` when it is only typed"));
         }
     }
     Ok(all)
 }
 
+/// 見えない文字。端末を操るもの、並びを逆にするもの、幅の無いもの（Unicode の Default_Ignorable_Code_Point）。
 #[rustfmt::skip]
 fn hidden(c: char) -> bool {
     (c.is_control() && !matches!(c, '\n' | '\t'))
-        || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+        || matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// `project` は、どれもプロジェクトのフォルダ。None なら、全体のもの。
@@ -101,9 +129,10 @@ impl Config {
                 if all.iter().any(|one| one.name == *name) {
                     continue;
                 }
-                let seen = project.is_some_and(|project| project.allowed.contains(quick));
-                let allowed = place != Place::Repository || seen;
-                all.push(Offered { name: name.clone(), quick: quick.clone(), place, allowed });
+                let one = Allowed { name: name.clone(), quick: quick.clone() };
+                let seen = project.is_some_and(|project| project.allowed.contains(&one));
+                let Allowed { name, quick } = one;
+                all.push(Offered { name, quick, place, allowed: place != Place::Repository || seen });
             }
         }
         all
@@ -128,11 +157,11 @@ impl Config {
         self.registered(project).remove(name).is_some()
     }
 
-    /// リポジトリに書いてあるものを、動かしてよいとする。中身で覚えるので、書き換わると、また確かめる。
-    pub fn allow_quick(&mut self, project: String, quick: Quick) {
+    /// リポジトリに書いてあるものを、動かしてよいとする。
+    pub fn allow_quick(&mut self, project: String, one: Allowed) {
         let allowed = &mut self.projects.entry(project).or_default().allowed;
-        if !allowed.contains(&quick) {
-            allowed.push(quick);
+        if !allowed.contains(&one) {
+            allowed.push(one);
         }
     }
 
@@ -159,9 +188,19 @@ mod tests {
             all.into_iter().collect::<Vec<_>>(),
             [("dev".into(), quick("a &&\n\tb", "")), ("空 白".into(), quick("日本語", "insert")),]
         );
-        for hidden in ["\\u001b[2J", "\\r", "\\u202e", "\\u200b", "\\u2066", "\\ufeff", "\\U000E0041"] {
-            assert!(parse_quicks(&format!("[a]\nrun = \"ls{hidden}\"")).is_err(), "{hidden}");
-            assert!(parse_quicks(&format!("[\"a{hidden}\"]\nrun = \"ls\"")).is_err(), "{hidden}");
+        for hidden in
+            ["\\u001b[2J", "\\r", "\\u202e", "\\u200b", "\\u2066", "\\ufeff", "\\u3164", "\\U000E0041", "\\U000E0100"]
+        {
+            for text in ["[a]\nrun = \"ls_\"", "[a]\nrun = \"ls_\"\nto = \"x.y\"", "[\"a_\"]\nrun = \"ls\""] {
+                assert!(parse_quicks(&text.replace('_', hidden)).is_err(), "{text} {hidden}");
+            }
+        }
+        // 絵文字の一部
+        assert!(parse_quicks("[\"\\u26a0\\ufe0f\"]\nrun = \"\\u26a0\\ufe0f 見て\"\nto = \"x.y\"").is_ok());
+        assert!(parse_quicks("[a]\nrun = \"./a\\ufe0f\"").is_err(), "見た目の同じ、別のファイル");
+        for typed in ["ls # x", "ls !!", "^a^b", "a\\nb"] {
+            assert!(parse_quicks(&format!("[a]\nrun = \"{typed}\"")).is_ok(), "{typed}");
+            assert!(parse_quicks(&format!("[a]\nrun = \"{typed}\"\nto = \"insert\"")).is_err(), "{typed}");
         }
         assert!(parse_quicks("[a]\ncommand = \"ls\"").unwrap_err().contains("run"), "項目の名前の書き間違い");
         assert!(parse_quicks("[a]\nrun = \"ls\"\nto = \"tab\"").unwrap_err().contains("to"));
@@ -169,9 +208,13 @@ mod tests {
     }
 
     #[test]
-    fn what_is_typed_does_not_run_by_itself() {
-        assert_eq!(quick("a\n\tb\n", "").typed(), "a\n b");
-        assert_eq!(quick("a\n\tb \n", Quick::INSERT).typed(), "a  b ", "続きを打つ");
+    fn what_is_typed_means_the_same_as_in_a_script() {
+        let typed = |run: &str, to: &str| quick(run, to).typed(|text| format!("<{text}>"));
+        assert_eq!(typed("a\tb\n", ""), "a b");
+        for run in ["a\nb", "a # b", "echo !!", "^a^b"] {
+            assert_eq!(typed(run, ""), format!("eval <{run}>"));
+        }
+        assert_eq!(typed("a\n\tb \n", Quick::INSERT), "a  b ", "Enter は押さず、続きを打てる");
     }
 
     #[test]
@@ -189,8 +232,9 @@ mod tests {
         let expected =
             |allowed| [row("test", "web", true), row("all", "mine", true), row("dev", "npm run dev", allowed)];
         assert_eq!(listed(&config, Some("/web"), &shared), expected(false));
-        config.allow_quick("/web".into(), quick("npm run dev", ""));
-        config.allow_quick("/web".into(), quick("npm run dev", ""));
+        let one = |name: &str| Allowed { name: name.into(), quick: quick("npm run dev", "") };
+        config.allow_quick("/web".into(), one("dev"));
+        config.allow_quick("/web".into(), one("dev"));
         assert_eq!(config.projects["/web"].allowed.len(), 1);
         assert_eq!(listed(&config, Some("/web"), &shared), expected(true));
         // ほかのプロジェクトのものと、書き換わったもの
@@ -198,6 +242,8 @@ mod tests {
         for changed in [quick("npm run dev; x", ""), quick("npm run dev", "claude.start")] {
             assert!(!listed(&config, Some("/web"), &Quicks::from([("dev".into(), changed)]))[2].2);
         }
+        let swapped = Quicks::from([("staging".into(), quick("npm run dev", ""))]);
+        assert!(!listed(&config, Some("/web"), &swapped)[2].2, "名前だけを付け替えたもの");
         assert!(config.remove_quick(Some("/web".into()), "test") && !config.remove_quick(Some("/web".into()), "test"));
         assert_eq!(listed(&config, Some("/web"), &Quicks::new())[1], row("test", "mine", true));
     }

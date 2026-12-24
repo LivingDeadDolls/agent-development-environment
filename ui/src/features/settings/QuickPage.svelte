@@ -26,7 +26,7 @@
 
 <Section>
   {#each all as quick (quick.name)}
-    <Row label={quick.name} detail={quick.run.trim().split('\n')[0]}>
+    <Row label={quick.name} item="quick.{quick.name}" detail={quick.run.trim().split('\n')[0]}>
       <Menu
         label={t('settings-quick-menu', { name: quick.name })}
         items={[
