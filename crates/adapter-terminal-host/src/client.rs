@@ -276,8 +276,10 @@ impl Client {
 
     /// 動いているコマンドに、短い文字を付ける。空なら外す。返すのは、付けた後の `front`（付けられない、前の版のホストなら、付いていない）。
     pub fn label<E>(&self, terminal: TerminalId, text: &str) -> Result<Front, HostError<E>> {
-        let label = Some(text.to_owned());
-        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false, label))
+        let Some(link) = self.connect(false)? else { return Ok(Front::default()) };
+        Self::ask_front(&link, terminal, false, Some(text.into()))?;
+        // 返事は、同じシェルのことを聞いて待っている全員に渡る。先に聞かれていた分の、付ける前の返事だったかもしれないので、聞き直す
+        Self::ask_front(&link, terminal, false, None)
     }
 
     /// ホストが動いていれば、つなぐ。いなくても、起動はしない。つながっていれば true。
