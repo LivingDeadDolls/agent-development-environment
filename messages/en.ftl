@@ -967,8 +967,8 @@ cli-usage =
     browser note <tab> <target> <text>  Attach a note to an element
     browser notes <tab>                 Print the notes and their elements
     browser unnote <tab> [--note number]  Remove notes
-    browser give <tab> <agent's tab> [--text text]
-                                        Send all the notes to an agent
+    browser give <tab> (--to tab | --agent name [--chat]) [--text text]
+                                        Send all the notes to an agent, chosen as in note send
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
@@ -1074,7 +1074,6 @@ error-page-size = Not a valid size (try 390x844): { $size }
 error-page-late = Timed out while waiting
 error-page-file = Couldn’t save the file: { $path }
 error-page-no-notes = There are no notes to send
-error-page-nobody = No agent is running in this tab: { $tab }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.

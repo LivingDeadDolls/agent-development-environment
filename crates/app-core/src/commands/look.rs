@@ -99,7 +99,7 @@ impl Core {
                 self.links.open(&[], &self.page_now(page)?.url, |_| false).map_err(open_error)?;
                 DONE
             }
-            _ => self.note_command(action, ask),
+            _ => self.page_note_command(action, ask),
         }
     }
 

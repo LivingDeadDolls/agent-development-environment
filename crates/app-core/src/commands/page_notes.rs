@@ -72,12 +72,18 @@ struct Remove {
     note: Option<u32>,
 }
 
+/// `to` か `agent` のどちらか（`note.send` と同じ）。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Give {
     tab: String,
-    /// エージェントのいるタブ
-    to: String,
+    /// 動いているエージェントのタブ
+    to: Option<String>,
+    /// 新しく始めるエージェントの、プラグイン
+    agent: Option<String>,
+    /// ターミナルではなく、会話で始める
+    #[serde(default)]
+    chat: bool,
     /// メモのほかに、添えるもの
     text: Option<String>,
     file: Option<PathBuf>,
@@ -91,7 +97,7 @@ fn notes_in(data: &Value) -> Vec<Note> {
 
 impl Core {
     /// メモの操作。
-    pub(super) fn note_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+    pub(super) fn page_note_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "inspect" => {
                 let Inspect { tab, target } = ask.read()?;
@@ -125,13 +131,21 @@ impl Core {
                 if notes.is_empty() { DONE } else { Ok(self.letter(page, &notes, None, None)?.into()) }
             }
             "give" => {
-                let Give { tab, to, text, file } = ask.read()?;
+                let by = ask.by;
+                let Give { tab, to, agent, chat, text, file } = ask.read()?;
+                let to = match (&to, &agent) {
+                    (Some(tab), None) if !chat => Recipient::Tab(tab),
+                    (None, Some(agent)) if chat => Recipient::Chat(agent),
+                    (None, Some(agent)) => Recipient::New(agent),
+                    _ => return Err(phrases::error_note_recipient()),
+                };
                 let page = self.ready_page(&tab)?;
                 let notes = self.notes(page)?;
                 if notes.is_empty() && text.is_none() && file.is_none() {
                     return Err(phrases::error_page_no_notes());
                 }
-                self.hand(&to, &self.letter(page, &notes, text, file)?)?;
+                let letter = self.letter(page, &notes, text, file)?;
+                self.deliver(page.task, to, &letter, Caller { tab: None, by })?;
                 // 渡している間に足したものは、残す
                 self.change_notes(page, |left| left.retain(|one| !notes.contains(one)))?;
                 DONE
@@ -215,31 +229,6 @@ impl Core {
         }
         Ok(all.join("\n"))
     }
-
-    /// エージェントに渡す。ターミナルは、エージェントが動いているものだけ（シェルに打つと、ページの文字がコマンドになる）。
-    fn hand(&self, to: &str, text: &str) -> Result<(), Message> {
-        let terminal = self.tab(to)?;
-        let nobody = || phrases::error_page_nobody(Arg::Text(to.into()));
-        let layout = self.layout(terminal.task)?;
-        let kind = layout.panes().iter().find(|pane| pane.id == terminal.number).map(|pane| pane.kind.clone());
-        match kind.as_deref() {
-            Some(CHAT) => self.run("chat.send", json!({ "chat": to, "text": text })).map(drop),
-            Some(TERMINAL) => {
-                let front = self.terminals.front(terminal).map_err(host_error)?;
-                front.command.filter(|command| self.is_agent(command)).ok_or_else(nobody)?;
-                self.paste_into(terminal, to, text)
-            }
-            _ => Err(nobody()),
-        }
-    }
-
-    /// 有効なプラグインが、会話の相手として宣言しているプログラムか。
-    fn is_agent(&self, command: &str) -> bool {
-        let on = self.load_config().config.plugins.enabled;
-        let agents = self.installed().into_iter().filter(|plugin| on.contains(&plugin.id));
-        let mut agents = agents.filter_map(|plugin| plugin.manifest.ok()).filter(|plugin| plugin.agent_run.is_some());
-        agents.any(|plugin| plugin.programs.iter().any(|program| program == command))
-    }
 }
 
 #[cfg(test)]
@@ -269,10 +258,6 @@ mod tests {
         assert_eq!(core.notes(page).unwrap(), [note(2, "二")]);
         let refused = core.change_notes(page, |notes| notes.push(note(3, &"長".repeat(30_000)))).unwrap_err();
         assert_eq!((refused.key, core.notes(page).unwrap().len()), ("error-tab-data", 1));
-        // ターミナルに渡せるのは、エージェントが動いているものだけ
-        let shell = format!("{}.1", task.0);
-        assert!(core.hand(&shell, "rm -rf /").is_err());
-        assert_eq!(core.hand(tab.as_str().unwrap(), "x").unwrap_err().key, "error-page-nobody");
         core.run("browser.unnote", json!({ "tab": tab })).unwrap();
         assert_eq!(core.notes(page).unwrap(), []);
     }

@@ -8,9 +8,9 @@ mod chats;
 mod config;
 mod downloads;
 mod look;
-mod notes;
 mod notices;
 mod page;
+mod page_notes;
 mod panel;
 mod plugins;
 mod profiles;
@@ -128,7 +128,7 @@ pub const COMMANDS: &[Command] = &[
     act("browser.note", &["tab", "target", "text"]),
     act("browser.notes", &["tab"]),
     act("browser.unnote", &["tab"]),
-    act("browser.give", &["tab", "to"]),
+    act("browser.give", &["tab"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),

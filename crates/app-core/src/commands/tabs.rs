@@ -275,17 +275,6 @@ impl Core {
         self.terminals.front(terminal).map_err(host_error).map(drop)
     }
 
-    /// 何行でも 1 回で届く、貼り付けとして入れて、Enter を押す。貼り付けを見分けないプログラムには、入れない（行ごとに実行される）。
-    pub(super) fn paste_into(&self, terminal: TerminalId, tab: &str, text: &str) -> Result<(), Message> {
-        let joined = self.join_terminal(terminal)?;
-        if joined.ended || !takes_paste(&joined.output) {
-            self.terminals.detach(joined.listener, 0);
-            return Err(phrases::error_page_nobody(Arg::Text(tab.into())));
-        }
-        let text = text.replace(|c: char| c.is_control() && c != '\n', " ").replace('\n', "\r");
-        self.type_into(terminal, joined.listener, &format!("\u{1b}[200~{text}\u{1b}[201~"), true)
-    }
-
     /// 名前の指すタブ。もう無ければ失敗。
     pub(crate) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
@@ -359,12 +348,6 @@ impl Core {
         self.tell(Change::Layout { task });
         DONE
     }
-}
-
-/// 中のプログラムが、貼り付けたものを、打ったものと見分けるようにしているか（最後に切り替えたのが、オンか）。
-fn takes_paste(output: &[u8]) -> bool {
-    let last = |mode: &[u8]| output.windows(mode.len()).rposition(|part| part == mode);
-    last(b"\x1b[?2004h") > last(b"\x1b[?2004l")
 }
 
 /// 使っているタブを、前に出したままにする（打っている途中のことがある）。後ろのグループで最後に使っていたタブも変えない

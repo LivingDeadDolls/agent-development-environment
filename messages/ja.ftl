@@ -935,8 +935,8 @@ cli-usage =
     browser note <タブ> <対象> <文>     要素にメモを付ける
     browser notes <タブ>                メモと、その要素を出す
     browser unnote <タブ> [--note 番号]  メモを消す
-    browser give <タブ> <エージェントのタブ> [--text 文]
-                                        メモを、エージェントにまとめて渡す
+    browser give <タブ> (--to タブ | --agent 名前 [--chat]) [--text 文]
+                                        メモを、エージェントにまとめて渡す。相手の決め方は、note send と同じ
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -1029,7 +1029,6 @@ error-page-size = 画面の大きさの書き方が違います（例: 390x844�
 error-page-late = 時間内に、待っていた状態になりませんでした
 error-page-file = ファイルに保存できませんでした: { $path }
 error-page-no-notes = 渡すメモがありません
-error-page-nobody = エージェントが動いているタブではありません: { $tab }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-chat-unknown = 会話が見つかりません: { $chat }
