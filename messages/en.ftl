@@ -235,6 +235,11 @@ settings-program-copy-detail = Lets programs in the terminal write to the clipbo
 sidebar-label = Projects and tasks
 sidebar-search = Search projects and tasks
 sidebar-search-none = No matching projects or tasks
+sidebar-show = Show Sidebar
+sidebar-hide = Hide Sidebar
+sidebar-pinned = Pinned
+sidebar-archived = Archived
+sidebar-more = Show { $count } More
 sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
@@ -250,9 +255,36 @@ task-creating = Creating…
 task-worktree-incomplete = Some files listed in .worktreeinclude couldn’t be copied to the worktree. See log.txt for details.
 task-worktree-stale = Couldn’t fetch the latest commits. The worktree was created from the last commit fetched.
 task-menu = { $task } menu
-task-rename = Rename…
-task-rename-title = Rename Task
-task-rename-submit = Rename
+task-rename = Rename
+task-pin = Pin
+task-unpin = Unpin
+task-archive = Archive
+task-restore = Unarchive
+task-archive-named = Archive “{ $task }”
+task-restore-named = Unarchive “{ $task }”
+task-running = Running: { $programs }
+undo-archive = { $count ->
+    [1] Archived
+   *[other] Archived { $count } tasks
+  }
+undo-restore = { $count ->
+    [1] Unarchived
+   *[other] Unarchived { $count } tasks
+  }
+undo-pin = { $count ->
+    [1] Pinned
+   *[other] Pinned { $count } tasks
+  }
+undo-unpin = { $count ->
+    [1] Unpinned
+   *[other] Unpinned { $count } tasks
+  }
+undo-move = { $count ->
+    [1] Moved
+   *[other] Moved { $count } tasks
+  }
+undo-running = Still running: { $programs }
+undo-submit = Undo
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
@@ -640,6 +672,9 @@ cli-usage =
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
+    task list                           List tasks (number, project, name, worktree folder, and place:
+                                        pinned or archived)
+    task add <name> [--project number] [--worktree] [--branch name]
     task list                           List tasks (number, project, name, worktree folder)
     task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
@@ -647,6 +682,10 @@ cli-usage =
                                         With --wait, wait until plugins finish preparing it (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
+    task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
+    task pin <number>                   Pin a task to the top of the list. task unpin undoes it
+    task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
+    task restore <number>               Put an archived task back in the list
     task remove <number> [--force] [--keep]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
@@ -871,6 +910,13 @@ menu-paste = Paste
 menu-select-all = Select All
 menu-find = Find…
 menu-pane = View
+menu-sidebar = Show or Hide Sidebar
+menu-task = Task
+menu-task-rename = Rename
+menu-task-pin = Pin or Unpin
+menu-task-archive = Archive or Unarchive
+menu-task-up = Move Up
+menu-task-down = Move Down
 menu-palette = Command Palette…
 menu-split-right = Split Right
 menu-split-down = Split Down
