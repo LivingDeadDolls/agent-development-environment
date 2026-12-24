@@ -57,9 +57,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     return body;
   };
   const draw = (state: object) => drawn(App, { app: app(state) });
-  const drawPart = async (path: string, props: object) => drawn(Scene, { app: app({ canHaveWorktrees: () => true }), Part: (await vite.ssrLoadModule(path)).default, props });
+  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }) => drawn(Scene, { app: app(state), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
-  const board = { projects: [{ id: 1, name: '1', path: '/1' }], tasks: [{ id: 2, project: 1, title: '2', folder: null }] };
+  const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
@@ -81,6 +81,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
+  const projectPage = (icon: string | null) => drawPart('/src/features/settings/SettingsDialog.svelte', { page: 'project', project: 1 }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
+  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-note⟧.*⟦settings-project-name⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
+  assert.match(await projectPage('/3'), /⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
   const shortcut = (more: object) => drawPart('/src/features/settings/ShortcutRow.svelte', { title: '1', keys: '1', changed: true, waiting: false, error: null, ...more });
   assert.match(await shortcut({}), /⟦settings-shortcut-clear⟧.*⟦settings-shortcut-reset⟧/s);
   assert.match(await shortcut({ keys: null }), /⟦settings-shortcut-none⟧/);

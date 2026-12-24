@@ -10,14 +10,13 @@
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
   import NotificationsPage from './NotificationsPage.svelte';
-  import { planned, type PlannedPage } from './planned.ts';
-  import PlannedPageView from './PlannedPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
+  import ProjectPage from './ProjectPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
   import ShortcutsPage from './ShortcutsPage.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -42,7 +41,7 @@
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
   ] as const);
-  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: t('settings-soon') }, plugins] as const);
+  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, plugins] as const);
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
   const pages = $derived(scoped ? [...inProject] : [...everywhere]);
@@ -193,12 +192,11 @@
       {@render toggle(t('settings-program-copy'), terminal.program_can_copy, (on) => setTerminal({ program_can_copy: on }), t('settings-program-copy-detail'))}
     </Section>
   {:else}
-    {#if chosen}<p class="note">{t('settings-project-note', { project: chosen.name })}</p>{/if}
+    {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
     {#if page === 'plugins'}
       <PluginsPage project={chosen?.id ?? null} />
-    {:else}
-      <p class="note">{t('settings-soon-note')}</p>
-      <PlannedPageView rows={planned(t)} />
+    {:else if chosen}
+      {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}
   {/if}
 </PagesDialog>

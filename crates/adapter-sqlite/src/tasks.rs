@@ -10,8 +10,8 @@ impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
             let projects = tx
-                .prepare("SELECT id, path FROM projects ORDER BY position IS NULL, position, id")?
-                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?)))?
+                .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
+                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             let tasks = tx
                 .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
@@ -30,6 +30,14 @@ impl TaskRepository for Database {
             tx.execute("INSERT INTO projects (path) VALUES (?1) ON CONFLICT (path) DO NOTHING", [path])?;
             tx.query_row("SELECT id FROM projects WHERE path = ?1", [path], |r| r.get(0)).map(ProjectId)
         })
+    }
+
+    fn rename_project(&self, project: ProjectId, name: Option<&str>) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE projects SET name = ?2 WHERE id = ?1", (project.0, name))? > 0))
+    }
+
+    fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
     }
 
     fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {

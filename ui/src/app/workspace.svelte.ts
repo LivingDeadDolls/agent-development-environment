@@ -15,6 +15,10 @@ export class Workspace {
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
   adding = $state(false);
+  /** 一覧に出す画像の URL（プロジェクトの番号 → URL）。無いか、まだ読んでいなければ、頭文字を出す */
+  images = $state.raw<Record<number, string | null>>({});
+  /** 最後に頼んだ画像 */
+  readonly #asked = new Map<number, Promise<string | null>>();
   readonly #port: WorkspacePort;
 
   constructor(port: WorkspacePort) {
@@ -95,9 +99,32 @@ export class Workspace {
     }
   }
 
-  /** 一覧に出す画像の URL。飾りなので、調べられなくても知らせない。 */
-  projectImage(project: number): Promise<string | null> {
-    return this.#port.projectImage(project).catch(() => null);
+  /** 一覧に出す画像を読む。飾りなので、調べられなくても知らせない。 */
+  async loadImage(project: number): Promise<void> {
+    const asked = this.#port.projectImage(project).catch(() => null);
+    this.#asked.set(project, asked);
+    const image = await asked;
+    // 待つ間に、ほかの画像に変わっていたら、後のほうを出す
+    if (this.#asked.get(project) === asked) this.images = { ...this.images, [project]: image };
+  }
+
+  /** 表示名を変える。空なら、フォルダの名前に戻す。失敗したら Message で reject する。下の 2 つも同じ。 */
+  async renameProject(project: number, name: string): Promise<void> {
+    this.board = await this.#port.renameProject(project, name);
+  }
+
+  /** 一覧に出す画像を選んでもらう。 */
+  async chooseProjectIcon(project: number): Promise<void> {
+    const board = await this.#port.chooseProjectIcon(project);
+    if (!board) return;
+    this.board = board;
+    await this.loadImage(project);
+  }
+
+  /** 一覧に出す画像を、自動で探すものに戻す。 */
+  async resetProjectIcon(project: number): Promise<void> {
+    this.board = await this.#port.resetProjectIcon(project);
+    await this.loadImage(project);
   }
 
   /** タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。調べられなければ、作れないものとして扱う。 */
