@@ -388,6 +388,74 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   rmSync(at);
 });
 
+test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
+  const web = join(home, 'work/web-app');
+  const names = { 'page.html': '<!doctype html><h1>本物のページ</h1><p id="a">止まったまま</p><script src="page.js"></script>', 'page.js': "document.getElementById('a').textContent = `動いた ${typeof window.__TAURI_INTERNALS__}`;", 'list.csv': '名前,数\nりんご,3\nみかん,5\n', 'guide.md': '# 初めの見出し\n\n本文\n\n## 次の見出し\n' };
+  for (const [name, content] of Object.entries(names)) writeFileSync(join(web, name), content);
+  execFileSync('zip', ['-q', 'pack.zip', 'guide.md'], { cwd: web });
+  cli(['task', 'open', 1]);
+  const open = (name) => cli(['tab', 'focus', cli(['file', 'open', `work/web-app/${name}`, '--task', 1])]);
+  try {
+    // HTML のスクリプトは、見た目を選んでから動き、本体の口には届かない
+    open('page.html');
+    click('radiobutton', 'プレビュー');
+    await sees('動いた undefined');
+    open('list.csv');
+    await sees('みかん');
+    type('ab');
+    key('return');
+    key('s', 'cmd');
+    await until(() => assert.equal(readFileSync(join(web, 'list.csv'), 'utf8'), '名前,数\nab,3\nみかん,5\n'));
+    shot('表を直す');
+    open('guide.md');
+    cli(['panel', 'open', 'outline']);
+    await sees('次の見出し を');
+    // ZIP の中は、取り出さずに、別のタブで見る
+    open('pack.zip');
+    click('statictext', 'guide.md');
+    await sees('閲覧のみ（圧縮ファイルの中）');
+  } finally {
+    cli(['panel', 'close']);
+    for (const [tab, , , , , kind] of rows('tab', 'list', '--task', 1)) if (kind === 'file') cli(['tab', 'close', tab]);
+    for (const name of [...Object.keys(names), 'pack.zip']) rmSync(join(web, name), { force: true });
+  }
+});
+
+test('エディターで定義へ移って戻れ、保存すると整い、行に付けたメモが残る', async () => {
+  const web = join(home, 'work/web-app');
+  writeFileSync(join(web, 'one.ts'), 'export function showOne() {}\n');
+  writeFileSync(join(web, 'two.ts'), "import './one.ts';\nshowOne();\n");
+  cli(['config', 'set', 'editor.format', "*.ts: sed -i '' 's/  */ /g'", '--project', 1]);
+  cli(['task', 'open', 1]);
+  cli(['tab', 'focus', cli(['file', 'open', 'work/web-app/two.ts:2:3', '--task', 1])]);
+  try {
+    await sees('2 行 3 列');
+    key('f12');
+    await sees('1 行 17 列');
+    // ⌃- で、移る前の所へ
+    key('-', 'ctrl');
+    await sees('2 行 1 列');
+    type('x');
+    key('space');
+    key('space');
+    key('s', 'cmd');
+    await until(() => assert.equal(readFileSync(join(web, 'two.ts'), 'utf8'), "import './one.ts';\nx showOne();\n"));
+    key('a', 'cmd', 'shift');
+    await sees('2 行目のメモ');
+    type('naose');
+    key('return', 'cmd');
+    await gone('エージェントに伝えること');
+    await sees('naose');
+    assert.match(cli(['note', 'list', '--task', 1]), /two\.ts\t2\t.*naose/s);
+    shot('ファイルのメモ');
+  } finally {
+    cli(['config', 'reset', 'editor.format', '--project', 1]);
+    for (const [note] of rows('note', 'list', '--task', 1)) cli(['note', 'remove', note, '--task', 1]);
+    for (const [tab, , , , , kind] of rows('tab', 'list', '--task', 1)) if (kind === 'file') cli(['tab', 'close', tab]);
+    for (const name of ['one.ts', 'two.ts']) rmSync(join(web, name), { force: true });
+  }
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');

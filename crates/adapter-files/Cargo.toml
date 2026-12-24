@@ -22,7 +22,7 @@ notify = "8.2"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 regex = "1.13"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 zip = { version = "9.10.1", default-features = false, features = ["aes-crypto", "deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]

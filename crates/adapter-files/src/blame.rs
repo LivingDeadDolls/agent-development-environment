@@ -21,7 +21,7 @@ fn read(told: &str) -> Option<Blame> {
     let commit = told.split_whitespace().next().filter(|commit| commit.contains(|c| c != '0'))?;
     // 行の中身は、タブで始まる
     let mut heads = told.lines().skip(1).take_while(|line| !line.starts_with('\t'));
-    let mut find = |name: &str| heads.clone().find_map(|line| line.strip_prefix(name)?.strip_prefix(' '));
+    let find = |name: &str| heads.clone().find_map(|line| line.strip_prefix(name)?.strip_prefix(' '));
     let (author, time) = (find("author")?.to_owned(), find("author-time")?.parse().ok()?);
     let summary = heads.find_map(|line| line.strip_prefix("summary ")).unwrap_or_default().to_owned();
     Some(Blame { commit: commit.into(), author, time, summary })
