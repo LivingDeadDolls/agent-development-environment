@@ -22,6 +22,8 @@ pub struct Manifest {
     /// このコマンドが動いているタブに、プラグインのアイコンを出す
     #[serde(default)]
     pub programs: Vec<String>,
+    /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
+    pub branch_run: Option<String>,
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]

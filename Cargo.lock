@@ -23,6 +23,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-git-worktree"
+version = "0.0.0"
+dependencies = [
+ "log",
+ "task",
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-log-file"
 version = "0.0.0"
 dependencies = [
@@ -139,6 +148,7 @@ version = "0.0.0"
 dependencies = [
  "adapter-config-fs",
  "adapter-control-socket",
+ "adapter-git-worktree",
  "adapter-log-file",
  "adapter-macos",
  "adapter-plugin-folder",

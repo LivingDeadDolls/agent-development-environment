@@ -5,7 +5,7 @@ use std::path::Path;
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use task::{Project, ProjectId, Task};
+use task::{Board, Project, ProjectId, Task};
 
 use super::{Ask, Change, DONE, Nothing, OfTask};
 use crate::{Core, errors::task_error, phrases};
@@ -41,6 +41,11 @@ struct AddTask {
     /// `project` の代わりに、プロジェクトの中のフォルダ
     #[serde(default)]
     folder: String,
+    /// タスクだけの作業フォルダを作る
+    #[serde(default)]
+    worktree: bool,
+    /// そのブランチの名前。書けば、`worktree` が無くても作る
+    branch: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +61,9 @@ struct RemoveTask {
     task: TaskId,
     #[serde(default)]
     force: bool,
+    /// worktree は残す
+    #[serde(default)]
+    keep: bool,
 }
 
 impl Core {
@@ -102,18 +110,19 @@ impl Core {
         match action {
             "list" => {
                 let Nothing {} = ask.read()?;
-                let one = |t: Task| json!({ "id": t.id, "project": t.project, "title": t.title });
+                let one = |t: Task| json!({ "id": t.id, "project": t.project, "title": t.title, "folder": t.folder });
                 Ok(self.board()?.tasks.into_iter().map(one).collect())
             }
             "add" => {
-                let AddTask { title, project, folder } = ask.read()?;
+                let AddTask { title, project, folder, worktree, branch } = ask.read()?;
                 let project = match project {
                     Some(project) => self.known(project)?,
                     None => self.project_at(&folder)?,
                 };
-                let added = self.add_task(project, &title)?;
+                let branch = branch.or(worktree.then(String::new));
+                let added = self.add_task(project, &title, branch.as_deref())?;
                 self.tell(Change::Board);
-                Ok(json!(added.id))
+                Ok(json!(added.task.id))
             }
             "rename" => {
                 let Rename { task, title } = ask.read()?;
@@ -130,10 +139,10 @@ impl Core {
                 DONE
             }
             "remove" => {
-                let RemoveTask { task, force } = ask.read()?;
+                let RemoveTask { task, force, keep } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 self.check_idle(task, &self.panes_of(task)?, force)?;
-                self.remove_task(task)?;
+                self.remove_task(task, keep)?;
                 self.tell(Change::Board);
                 DONE
             }
@@ -151,13 +160,16 @@ impl Core {
         found.map(|p| p.path).ok_or_else(|| phrases::error_project_unknown(Arg::Number(project.0)))
     }
 
-    /// `folder` の入っているプロジェクト。入れ子なら、一番内側。
+    /// `folder` の入っているプロジェクト。入れ子なら、一番内側。タスクの worktree の中からも分かる。
     fn project_at(&self, folder: &str) -> Result<ProjectId, Message> {
         // リンクを通した別の書き方でも、同じ所と分かるように
         let real = |path: &str| Path::new(path).canonicalize().unwrap_or_else(|_| path.into());
         let at = real(folder);
-        let around = self.board()?.projects.into_iter().filter(|p| at.starts_with(real(&p.path)));
-        let nearest = around.max_by_key(|p| real(&p.path).components().count());
-        nearest.map(|p| p.id).ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
+        let Board { projects, tasks, .. } = self.board()?;
+        let worktrees = tasks.into_iter().filter_map(|t| Some((t.project, real(&t.folder?))));
+        let places = projects.into_iter().map(|p| (p.id, real(&p.path))).chain(worktrees);
+        let nearest =
+            places.filter(|(_, place)| at.starts_with(place)).max_by_key(|(_, place)| place.components().count());
+        nearest.map(|(project, _)| project).ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
     }
 }

@@ -9,9 +9,9 @@ use serde_json::{Map, Value, json};
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &["project", "task", "place", "lines"];
 /// 名前を付けて渡す引数。
-const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder"];
+const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch"];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "keep"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -114,6 +114,9 @@ mod tests {
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
+        ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
+        ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("config set terminal.padding 14", "config.set", json!({ "key": "terminal.padding", "value": "14" }));
         ok("tab open", "tab.open", json!({ "task": 3 }));

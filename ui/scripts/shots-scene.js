@@ -15,15 +15,16 @@ const board = {
     { id: 2, name: '日本語 フォルダ', path: '/work/japanese' },
   ],
   tasks: [
-    { id: 1, project: 1, title: 'ログインを直す' },
-    { id: 2, project: 1, title: 'とても長い名前のタスクは、末尾が省略されるはずです' },
-    { id: 3, project: 2, title: 'second' },
+    { id: 1, project: 1, title: 'ログインを直す', folder: null },
+    { id: 2, project: 1, title: 'とても長い名前のタスクは、末尾が省略されるはずです', folder: null },
+    { id: 3, project: 2, title: 'second', folder: '/work/japanese.worktrees/second' },
   ],
 };
 const workspace = new Workspace({
   // 1 つ目だけ画像がある（周りに透明の余白があるもの）
   projectImage: async (id) => (id === 1 ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="2" fill="teal"/><path fill="orange" d="M5 3h2v4H5z"/></svg>')}` : null),
   openTask: async () => {},
+  canHaveWorktrees: async () => true,
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };

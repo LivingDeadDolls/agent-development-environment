@@ -3,6 +3,7 @@ name = "Claude Code"
 version = "1.0.0"
 detail = "Claude Code をタブで開きます。"
 programs = ["claude"]
+branch_run = "./branch.sh"
 
 [[commands]]
 id = "start"
@@ -53,6 +54,13 @@ key = "config_dir"
 title = "設定ディレクトリ"
 detail = "CLAUDE_CONFIG_DIR に使うフォルダです。"
 default = ""
+project = true
+
+[[settings]]
+key = "name_branches"
+title = "ブランチ名を付ける"
+detail = "worktree を作るとき、タスク名を Claude に送って付けます。"
+default = true
 project = true
 
 [[settings]]

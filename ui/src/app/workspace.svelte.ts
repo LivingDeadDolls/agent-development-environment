@@ -1,4 +1,4 @@
-import type { Message } from '../domain/translate.ts';
+import { message, type Message } from '../domain/translate.ts';
 import type { Board } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { toMessage } from './to-message.ts';
@@ -99,9 +99,15 @@ export class Workspace {
     return this.#port.projectImage(project).catch(() => null);
   }
 
-  /** タスクを一覧に足し、番号を返す。失敗したら Message で reject する。 */
-  async addTask(project: number, title: string): Promise<number> {
-    const task = await this.#port.addTask(project, title);
+  /** タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。調べられなければ、作れないものとして扱う。 */
+  async canHaveWorktrees(project: number): Promise<boolean> {
+    return this.#port.canHaveWorktrees(project).catch(() => false);
+  }
+
+  /** タスクを一覧に足し、番号を返す。worktree は、作る worktree のブランチの名前（空なら自動、null なら作らない）。失敗したら Message で reject する。 */
+  async addTask(project: number, title: string, worktree: string | null): Promise<number> {
+    const { task, stale } = await this.#port.addTask(project, title, worktree);
+    if (stale) this.error = message('task-worktree-stale');
     this.board = { ...this.board, tasks: [...this.board.tasks, task] };
     return task.id;
   }
@@ -112,8 +118,8 @@ export class Workspace {
     this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
   }
 
-  async removeTask(task: number): Promise<void> {
-    await this.#port.removeTask(task);
+  async removeTask(task: number, keep: boolean): Promise<void> {
+    await this.#port.removeTask(task, keep);
     this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
   }
 

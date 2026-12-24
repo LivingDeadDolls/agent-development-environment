@@ -43,6 +43,7 @@ export function compareCommands(commands, calls) {
 export const SHAPES = [
   ['crates/task/src/model.rs', 'Project', 'ui/src/domain/workspace.ts', 'Project'],
   ['crates/task/src/model.rs', 'Task', 'ui/src/domain/workspace.ts', 'Task'],
+  ['crates/task/src/model.rs', 'Added', 'ui/src/domain/workspace.ts', 'Added'],
   ['crates/task/src/model.rs', 'Board', 'ui/src/domain/workspace.ts', 'Board'],
   ['crates/layout/src/model.rs', 'Layout', 'ui/src/domain/layout.ts', 'Layout'],
   ['crates/layout/src/model.rs', 'Group', 'ui/src/domain/layout.ts', 'Group'],

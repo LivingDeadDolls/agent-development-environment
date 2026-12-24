@@ -1,6 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -79,6 +80,54 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
   await sees('「done」を削除しますか？');
   act({ click: { role: 'button', name: '削除' } });
   await until(() => assert.equal(rows('task', 'list').length, 4));
+});
+
+test('タスクに worktree を作り、そこで作業し、変更が残っていれば消さない', async () => {
+  const project = join(home, 'work/日本語 フォルダ');
+  const git = (...words) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe' });
+  cli(['task', 'open', 1]);
+  click('button', '新しいタスク');
+  await sees('作成');
+  assert.ok(!screen().includes('worktree を作る'), 'git で管理していないフォルダ');
+  key('escape');
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'first');
+  cli(['plugin', 'enable', 'claude']);
+  cli(['task', 'open', 3]);
+  click('button', '新しいタスク');
+  await sees('worktree を作る');
+  await sees('ブランチ名');
+  type('tree');
+  key('return');
+  await until(() => assert.equal(rows('task', 'list').length, 5));
+  const [id, , , folder] = rows('task', 'list').at(-1);
+  assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
+  const tab = await until(() => front(id) ?? assert.fail('タブが無い'));
+  cli(['tab', 'send', tab, '--enter', 'pwd; touch new']);
+  await reads(tab, 'worktrees/fix-named');
+  await until(() => assert.ok(existsSync(join(folder, 'new'))));
+  const ask = async () => {
+    menu('AXButton', 'tree');
+    click('menuitem', '削除…');
+    await sees('worktree も削除');
+  };
+  const remove = async () => {
+    await ask();
+    act({ click: { role: 'button', name: '削除' } });
+  };
+  // 誤って Enter を押しても、何も起きない
+  await ask();
+  key('return');
+  await gone('worktree も削除');
+  assert.equal(rows('task', 'list').length, 5);
+  await remove();
+  await sees('コミットしていない変更が残っています');
+  click('button', 'キャンセル');
+  rmSync(join(folder, 'new'));
+  await remove();
+  await until(() => assert.equal(rows('task', 'list').length, 4));
+  assert.ok(!existsSync(folder));
+  cli(['plugin', 'disable', 'claude']);
 });
 
 test('プロジェクトを折りたたみ、広げる', async () => {

@@ -134,6 +134,7 @@ export function prepare() {
     join(bin, 'fake/run.zsh'),
     `case "$*" in
   --version) cat ${bin}/version; exit ;;
+  *--system-prompt*) echo fix/named; exit ;;
   *stream-json*) echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
 esac
 say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }

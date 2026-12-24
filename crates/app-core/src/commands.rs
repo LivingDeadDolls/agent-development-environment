@@ -37,7 +37,7 @@ pub const COMMANDS: &[Command] = &[
     act("project.add", &["folder"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
-    list("task.list", &["id", "project", "title"]),
+    list("task.list", &["id", "project", "title", "folder"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
@@ -203,7 +203,10 @@ mod tests {
         assert_eq!(key("task.add", json!({ "title": "x", "project": 99 })), "error-project-unknown");
         assert_eq!(key("task.add", json!({ "title": " ", "project": a })), "error-task-title-blank");
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
-        assert_eq!(run("task.list", Value::Null).unwrap()[0], json!({ "id": task, "project": a, "title": "z" }));
+        assert_eq!(
+            run("task.list", Value::Null).unwrap()[0],
+            json!({ "id": task, "project": a, "title": "z", "folder": null })
+        );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
         run("task.remove", json!({ "task": task })).unwrap();
@@ -217,11 +220,68 @@ mod tests {
     }
 
     #[test]
+    fn a_task_with_a_worktree_works_there_with_the_settings_of_its_project() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let web = data.path().canonicalize().unwrap().join("web");
+        std::fs::create_dir(&web).unwrap();
+        let project = run("project.add", json!({ "folder": web })).unwrap();
+        let refused = run("task.add", json!({ "title": "a", "project": project, "worktree": true }));
+        assert_eq!(refused.unwrap_err().key, "error-worktree-unavailable");
+        let git = |args: &[&str]| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+            let ended = std::process::Command::new("git").arg("-C").arg(&web).args(who).args(args).status();
+            assert!(ended.unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "first"]);
+        let task = run("task.add", json!({ "title": "a", "project": project, "branch": "fix/a" })).unwrap();
+        let folder = web.with_file_name("web.worktrees").join("fix-a");
+        assert_eq!(run("task.list", Value::Null).unwrap()[0]["folder"], json!(folder));
+        // 中で足したタスクは、同じプロジェクトに入る
+        let inside = run("task.add", json!({ "title": "b", "folder": folder })).unwrap();
+        assert_eq!(run("task.list", Value::Null).unwrap()[1]["project"], project);
+        // プラグインは worktree で動き、設定は元のプロジェクトのもの
+        let plugin = data.path().join("plugins/x");
+        std::fs::create_dir_all(&plugin).unwrap();
+        let manifest = "id = 'x'\n[[commands]]\nid = 'go'\ntitle = 'Go'\nrun = 'go.sh'\n[[settings]]\nkey = 'word'\ntitle = 'W'\ndefault = ''\nproject = true\n";
+        std::fs::write(plugin.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(plugin.join("go.sh"), "#!/bin/sh\necho \"$PLUGIN_WORD $(pwd -P)\"").unwrap();
+        std::fs::set_permissions(plugin.join("go.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        run("plugin.enable", json!({ "plugin": "x" })).unwrap();
+        run("config.set", json!({ "key": "plugins.x.word", "value": "own", "project": project })).unwrap();
+        assert_eq!(run("x.go", json!({ "task": task })).unwrap(), json!(format!("own {}", folder.display())));
+        // ブランチの名前を付けるプラグインがあれば、付けてもらう。使えない文字は直す
+        let namer = |body: &str| {
+            std::fs::write(plugin.join("plugin.toml"), format!("branch_run = 'go.sh'\n{manifest}")).unwrap();
+            std::fs::write(plugin.join("go.sh"), format!("#!/bin/sh\n{body}")).unwrap();
+            let named = run("task.add", json!({ "title": "n", "project": project, "worktree": true })).unwrap();
+            let all = run("task.list", Value::Null).unwrap();
+            run("task.remove", json!({ "task": named })).unwrap();
+            all.as_array().unwrap().last().unwrap()["folder"].as_str().unwrap().rsplit('/').next().unwrap().to_owned()
+        };
+        assert_eq!(namer("echo \"$PLUGIN_WORD/$1 x\""), "own-n-x");
+        assert_eq!([namer("exit 1"), namer("")], ["n", "n"], "付けられなければ、題名から");
+        // 失うものがあれば、タスクも残る
+        std::fs::write(folder.join("new"), "").unwrap();
+        let refused = run("task.remove", json!({ "task": task, "force": true }));
+        assert_eq!(refused.unwrap_err().key, "error-worktree-changed");
+        assert_eq!(run("task.list", Value::Null).unwrap().as_array().unwrap().len(), 2);
+        run("task.remove", json!({ "task": task, "keep": true })).unwrap();
+        assert!(folder.join("new").exists());
+        let other = run("task.add", json!({ "title": "c", "project": project, "worktree": true })).unwrap();
+        run("task.remove", json!({ "task": other })).unwrap();
+        assert!(!folder.with_file_name("c").exists());
+        assert_eq!(run("task.list", Value::Null).unwrap()[0]["id"], inside);
+    }
+
+    #[test]
     fn what_cannot_be_started_leaves_nothing_behind_and_the_tab_in_use_stays_in_front() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a").unwrap().id;
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
         let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null }]);
@@ -243,7 +303,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let (core, _) = core(&data);
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a").unwrap().id;
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
         core.arrange(task, |l| l.add(crate::TERMINAL)).unwrap();
         let [a, b] = ids(&core)[..] else { panic!() };

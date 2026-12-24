@@ -146,7 +146,12 @@ task-new = 新しいタスク
 task-project = プロジェクト
 task-title = タスク
 task-title-example = 例: ログイン後のリダイレクトを直す
+task-worktree = worktree を作る
+task-branch = ブランチ名
+task-branch-example = 空欄なら自動で付けます
 task-create = 作成
+task-creating = 作成中…
+task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
 task-rename = 名前を変更…
 task-rename-title = タスクの名前を変更
@@ -154,6 +159,8 @@ task-rename-submit = 変更
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+task-remove-worktree = worktree も削除
+task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
@@ -242,11 +249,15 @@ cli-usage =
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
-    task list                           タスクの一覧（番号、プロジェクト、名前）
-    task add <名前> [--project 番号]    タスクを追加し、その番号を出す
+    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
+    task add <名前> [--project 番号] [--worktree] [--branch 名前]
+                                        タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
+                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
-    task remove <番号> [--force]        タスクを削除
+    task remove <番号> [--force] [--keep]
+                                        タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
+                                        残っていると断る。--keep を付けると、worktree は残す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
@@ -314,6 +325,18 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
+error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
+error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
+error-worktree-not-committed = worktree を作成できません。origin の既定のブランチに、このフォルダがまだありません: { $folder }
+error-worktree-failed = worktree を作成できませんでした。詳細は log.txt にあります
+error-worktree-changed = コミットしていない変更が残っています: { $folder }
+error-worktree-detached = どのブランチにも入っていないコミットがあります: { $folder }
+error-worktree-nested = 中に別の worktree があります: { $folder }
+error-worktree-submodule = サブモジュールがあるため、自動では削除できません: { $folder }
+error-worktree-pinned = git worktree lock でロックされています: { $folder }
+error-worktree-away = worktree の場所が見つかりません。ディスクが接続されているか確認してください: { $folder }
+error-worktree-stuck = worktree を削除できませんでした。詳細は log.txt にあります: { $folder }
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
 error-settings =
@@ -323,7 +346,7 @@ error-store-failed = データを読み書きできませんでした
 error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
 error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
-error-project-folder-missing = プロジェクトのフォルダが見つかりません。元の場所に戻すと開けます: { $path }
+error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした

@@ -282,7 +282,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a").unwrap().id;
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
         // tab() で確かめた後に、99 が閉じられた
         let got = core.open_behind(task, "1.99", |l| l.split(99, Side::Right, TERMINAL)).unwrap_err().key;
         let left = core.layout(task).unwrap().panes().len();

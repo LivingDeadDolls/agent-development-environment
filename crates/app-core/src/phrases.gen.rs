@@ -585,8 +585,28 @@ pub fn task_title_example() -> Message {
     Message { key: "task-title-example".into(), args: [].into() }
 }
 
+pub fn task_worktree() -> Message {
+    Message { key: "task-worktree".into(), args: [].into() }
+}
+
+pub fn task_branch() -> Message {
+    Message { key: "task-branch".into(), args: [].into() }
+}
+
+pub fn task_branch_example() -> Message {
+    Message { key: "task-branch-example".into(), args: [].into() }
+}
+
 pub fn task_create() -> Message {
     Message { key: "task-create".into(), args: [].into() }
+}
+
+pub fn task_creating() -> Message {
+    Message { key: "task-creating".into(), args: [].into() }
+}
+
+pub fn task_worktree_stale() -> Message {
+    Message { key: "task-worktree-stale".into(), args: [].into() }
 }
 
 pub fn task_menu(arg_task: Arg) -> Message {
@@ -615,6 +635,14 @@ pub fn task_remove_title(arg_task: Arg) -> Message {
 
 pub fn task_remove_detail() -> Message {
     Message { key: "task-remove-detail".into(), args: [].into() }
+}
+
+pub fn task_remove_worktree() -> Message {
+    Message { key: "task-remove-worktree".into(), args: [].into() }
+}
+
+pub fn task_remove_worktree_detail() -> Message {
+    Message { key: "task-remove-worktree-detail".into(), args: [].into() }
 }
 
 pub fn task_remove_submit() -> Message {
@@ -971,6 +999,54 @@ pub fn error_task_title_blank() -> Message {
 
 pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
+}
+
+pub fn error_worktree_unavailable() -> Message {
+    Message { key: "error-worktree-unavailable".into(), args: [].into() }
+}
+
+pub fn error_worktree_branch_name(arg_branch: Arg) -> Message {
+    Message { key: "error-worktree-branch-name".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn error_worktree_branch_taken(arg_branch: Arg) -> Message {
+    Message { key: "error-worktree-branch-taken".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn error_worktree_not_committed(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-not-committed".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_failed() -> Message {
+    Message { key: "error-worktree-failed".into(), args: [].into() }
+}
+
+pub fn error_worktree_changed(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-changed".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_detached(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-detached".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_nested(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-nested".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_submodule(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-submodule".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_pinned(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-pinned".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_away(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-away".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_stuck(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-stuck".into(), args: [("folder".into(), arg_folder)].into() }
 }
 
 pub fn error_store_in_use() -> Message {

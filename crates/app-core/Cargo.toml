@@ -22,6 +22,7 @@ adapter-sqlite.workspace = true
 adapter-pty.workspace = true
 adapter-terminal-host.workspace = true
 adapter-project-image.workspace = true
+adapter-git-worktree.workspace = true
 adapter-log-file.workspace = true
 adapter-config-fs.workspace = true
 adapter-control-socket.workspace = true
