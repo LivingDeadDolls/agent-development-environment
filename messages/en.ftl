@@ -47,10 +47,18 @@ settings-language = Display language
 settings-language-soon = Coming soon: only Japanese is available for now.
 settings-language-ja = 日本語
 settings-version = Version
-settings-update-soon = Coming soon: you’ll be able to check for updates once the app is released.
+settings-update-unavailable = Updates aren’t available in apps you build yourself.
 settings-update-check = Check Now
 settings-update-auto = Check automatically
 settings-update-auto-detail = Checks for a new version when the app opens.
+update-checking = Checking…
+update-latest = You’re up to date.
+update-found = Version { $version } is available.
+update-open = Update…
+update-title = Update to version { $version }?
+update-detail = The app will reopen. Running commands keep going, but if nothing is running, the terminals may be cleared.
+update-submit = Update
+update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
@@ -423,6 +431,11 @@ error-terminal-version = { $count ->
    *[other] { $count } terminals from the previous version of { -app } are still running. To open or delete anything in this version, you need to end them all. The work running in them will stop too.
   }
 error-terminal-stop = Couldn’t end the terminals
+error-update-network = Couldn’t get the update. Check your internet connection and try again.
+error-update-signature = Stopped updating because the downloaded file couldn’t be verified
+error-update-place = Can’t write to the app’s location. Move the app to the Applications folder and try again.
+error-update-denied = Stopped updating because the app can’t be changed without permission
+error-update-failed = Couldn’t update. See log.txt for details.
 
 menu-about = About { -app }
 menu-settings = Settings…
