@@ -36,7 +36,9 @@
     untrack(() => void read());
   });
 
-  const shown = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+  const plain = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
+  /** 1 行に 1 つの「名前: 値」。改行の入ったコマンドを、JSON の \n で読ませない */
+  const shown = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value).map(([name, one]) => `${name}: ${plain(one)}`).join('\n') : plain(value));
   /** 出すものが無いときだけ、渡したものと返ってきたものを、そのまま見せる */
   const raw = $derived(detail && !detail.content.length ? [detail.input, detail.output].filter((value) => value !== null && value !== undefined) : []);
 </script>

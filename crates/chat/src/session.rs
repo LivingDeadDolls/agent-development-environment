@@ -397,10 +397,10 @@ impl Session {
     /// 道具の呼び出しを足すか、書かれている項目だけを変えて、その番号を返す。
     /// 知らない呼び出しの続き（題が無い）は、`needed` でなければ捨てる。
     fn tool(&mut self, update: &Value, needed: bool) -> Option<u32> {
-        let call = update["toolCallId"].as_str()?;
+        let (call, folder) = (update["toolCallId"].as_str()?, self.folder.clone());
         if let Some(&number) = self.tools.get(call) {
             let Kept { item: Item::Tool(tool), detail, unsaved } = self.keep(number)? else { return None };
-            acp::update_tool(update, tool, detail.get_or_insert_default());
+            acp::update_tool(update, &folder, tool, detail.get_or_insert_default());
             *unsaved = true;
             self.show_item(number);
             return Some(number);
@@ -409,7 +409,7 @@ impl Session {
             return None;
         }
         let (mut tool, mut detail) = (acp::blank_tool(), Detail::default());
-        acp::update_tool(update, &mut tool, &mut detail);
+        acp::update_tool(update, &folder, &mut tool, &mut detail);
         let number = self.push(Item::Tool(tool), Some(detail));
         self.tools.insert(call.into(), number);
         Some(number)

@@ -179,6 +179,7 @@ impl Progress {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Place {
+    /// 作業するフォルダの中なら、そこから見たパス
     pub path: String,
     pub line: Option<u64>,
 }
@@ -197,7 +198,7 @@ pub struct Detail {
 pub enum Content {
     /// Markdown
     Text { text: String },
-    /// ファイルの変更。old が None なら、新しいファイル
+    /// ファイルの変更。old が None なら、新しいファイル。path は `Place` と同じ
     Diff { path: String, old: Option<String>, new: String },
     /// まだ画面に出せないもの（画像など）と、大きすぎる差分。kind は ACP での種類
     Other { kind: String },

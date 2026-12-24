@@ -267,7 +267,7 @@ echo '{"method":"_options","params":{"mode":"'"$PLUGIN_MODE"'"}}'
 option() { printf '{"id":"mode","name":"Mode","type":"select","currentValue":"%s","options":[{"value":"ask","name":"Ask"},{"value":"plan","name":"Plan"}]}' "$1"; }
 say() { echo '{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"'"$1"'"}}}}'; }
 while IFS= read -r line; do
-  id=$(printf %s "$line" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')
+  id=$(printf %s "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case $line in
     *'"initialize"'*) echo '{"id":'$id',"result":{"protocolVersion":1}}' ;;
     *'"session/new"'*) echo '{"id":'$id',"result":{"sessionId":"s","configOptions":['"$(option ask)"']}}' ;;
@@ -345,7 +345,7 @@ done
         let name = chat.to_string();
         assert_eq!(room.problem(&chat), Some((chat::ProblemKind::Setup, "部品が要ります".into())));
         room.run("chat.setup", json!({ "chat": name })).unwrap();
-        assert_eq!(room.run("chat.wait", json!({ "chat": name })).unwrap(), "done");
+        assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "done");
         let tabs = room.run("tab.list", Value::Null).unwrap();
         let tab = tabs.as_array().unwrap().iter().find(|tab| tab["kind"] == "chat").unwrap();
         assert_eq!((&tab["data"], &tab["status"]), (&json!({ "chat": chat, "agent": "x" }), &json!("done")));
@@ -367,14 +367,14 @@ done
 
         // 許可の確認。答えるまで、閉じる前に確かめる
         room.run("chat.send", json!({ "chat": name, "text": "ask" })).unwrap();
-        assert_eq!(room.run("chat.wait", json!({ "chat": name })).unwrap(), "blocked");
+        assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "blocked");
         let read = room.run("chat.read", json!({ "chat": name })).unwrap();
         let read = read.as_str().unwrap();
         assert!(read.contains("rm x") && read.contains("{\"command\":\"rm x\"}\n- y: Allow once"), "{read}");
         assert_eq!(room.key("tab.close", json!({ "tab": tab["tab"] })), "error-busy");
         assert_eq!(room.core.working_chats(), 1);
         room.run("chat.answer", json!({ "chat": name, "answer": "Allow once" })).unwrap();
-        assert_eq!(room.run("chat.wait", json!({ "chat": name })).unwrap(), "done");
+        assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "done");
         assert_eq!(room.run("chat.read", json!({ "chat": name })).unwrap(), "消しました");
         assert_eq!(room.key("chat.answer", json!({ "chat": name, "answer": "y" })), "error-chat-not-asking");
 

@@ -65,7 +65,8 @@
 <!-- ダイアログを出している間に使うペインが替わると、閉じたときに、フォーカスの戻る所が無い -->
 <svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && composer?.focus()} />
 
-<div class="room" bind:this={root}>
+<!-- 中のボタンやリンクを押しても、入力欄からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す） -->
+<div class="room" bind:this={root} role="presentation" onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
   {#if view}
     {#if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => onData({ chat: old })} />

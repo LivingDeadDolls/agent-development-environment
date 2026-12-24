@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, addParrot, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -573,6 +573,105 @@ test('プラグインのページは、ターミナルと並べて開け、開�
   await sees('「memo.main」を表示できません');
   click('button', 'memo.main を閉じる');
   await until(() => assert.equal(tabs().length, before));
+});
+
+/** 会話の番号と、出ているタブ */
+const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));
+/** 画面の入力欄から、会話に送る */
+const talk = (text) => {
+  click('textfield', 'メッセージ');
+  type(text);
+  key('return');
+};
+
+test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
+  addParrot();
+  cli(['task', 'open', 1]);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', '新しい会話');
+  click('popupbutton', 'エージェント');
+  click('menuitem', 'オウム');
+  await sees('偽の部品を入れます');
+  click('button', 'インストール');
+  // 始めるときの値は、プラグインが決める
+  click('popupbutton', 'モデル モデル B');
+  click('menuitem', 'モデル A');
+  await sees('モデル モデル A');
+  talk('hello');
+  await sees('hello を a が受け取りました');
+  // 作業はまとまって出て、開くと中身が見える
+  talk('plan');
+  await sees('直しました。');
+  await sees('戻り先を直す を閉じる');
+  click('button', '作業 1 件');
+  click('button', 'src/login.ts');
+  await sees('redirect("/");');
+  shot('会話');
+});
+
+test('会話の許可と質問に答えると続き、止めると、待たせた指示が入力欄に戻る', async () => {
+  const { chat, tab } = chats().at(-1);
+  talk('permit');
+  await sees('この操作を許可しますか？');
+  await sees('確認待ち 戻り先を直す');
+  assert.equal(statusOf(tab), 'blocked');
+  shot('許可');
+  click('button', '許可 Yes');
+  await sees('答え: yes');
+  talk('question');
+  await sees('どちらにしますか？');
+  click('radiobutton', '右');
+  click('button', '回答');
+  await sees('答え: accept {"which":"right"}');
+  talk('wait');
+  await sees('sleep 1000');
+  talk('next');
+  await sees('送信待ち');
+  click('button', '停止');
+  await sees('停止しました');
+  await sees('AXTextArea "メッセージ" = "next"');
+  assert.equal(cli(['chat', 'wait', chat]), '');
+  key('a', 'cmd');
+  key('delete');
+});
+
+test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
+  cli(['task', 'open', 2]);
+  key('shift');
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'permit']);
+  // 作業の途中で送ったものは、終わってから届く
+  cli(['chat', 'send', chat, 'last']);
+  assert.equal(cli(['chat', 'wait', chat]), 'blocked');
+  assert.match(cli(['chat', 'read', chat]), /rm -rf dist[^]*- no: No/);
+  await sees('AXStaticText = "rm -rf dist"');
+  cli(['chat', 'answer', chat, 'No']);
+  assert.equal(cli(['chat', 'wait', chat]), 'done');
+  assert.match(cli(['chat', 'read', chat, '--turns', 2]), /> permit[^]*答え: no[^]*> last[^]*受け取りました/);
+  assert.throws(() => cli(['chat', 'set', chat, 'model', 'c']), /a, b/);
+  cli(['chat', 'send', chat, 'fail']);
+  assert.equal(cli(['chat', 'wait', chat]), 'error');
+  assert.match(cli(['chat', 'read', chat]), /使える回数の上限に達しました/);
+});
+
+test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
+  const { chat, tab } = chats().at(-1);
+  cli(['chat', 'send', chat, 'wait']);
+  cli(['tab', 'focus', tab]);
+  await has(tab, 'working');
+  restart();
+  await sees('途中で終わりました');
+  talk('hello');
+  await sees('続き: ');
+  key('w', 'cmd');
+  await until(() => assert.equal(chats().at(-1).tab, ''));
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', '新しい会話');
+  await sees('前の会話');
+  click('button', 'permit');
+  await sees('続き: ');
+  // 話さなかった会話は残らない
+  await until(() => assert.equal(chats().at(-1).chat, chat));
+  key('w', 'cmd');
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {

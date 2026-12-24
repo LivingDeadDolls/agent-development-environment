@@ -88,7 +88,14 @@ fn progress(value: &Value) -> Option<Progress> {
     })
 }
 
-fn content(value: &Value) -> Option<Content> {
+/// ファイルのパス。`folder`（エージェントが作業するフォルダ）の中なら、そこから見た形にする。
+fn path(value: &Value, folder: &str) -> Option<String> {
+    let path = text(value)?;
+    let inside = path.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/')).filter(|rest| !rest.is_empty());
+    Some(inside.map_or_else(|| path.clone(), str::to_owned))
+}
+
+fn content(value: &Value, folder: &str) -> Option<Content> {
     let kind = value["type"].as_str()?;
     let other = |kind: &str| Content::Other { kind: plain(kind) };
     Some(match kind {
@@ -97,7 +104,7 @@ fn content(value: &Value) -> Option<Content> {
             None => other(value["content"]["type"].as_str()?),
         },
         "diff" => {
-            let (path, old, new) = (text(&value["path"])?, text(&value["oldText"]), text(&value["newText"])?);
+            let (path, old, new) = (path(&value["path"], folder)?, text(&value["oldText"]), text(&value["newText"])?);
             // 途中を除くと、違う変更に見える
             if old.as_ref().map_or(0, String::len).max(new.len()) > LARGE {
                 other(kind)
@@ -114,8 +121,8 @@ pub fn blank_tool() -> Tool {
     Tool { title: String::new(), kind: "other".into(), progress: Progress::Pending, places: vec![] }
 }
 
-/// 道具の呼び出しの知らせ（`tool_call` か `tool_call_update`）で、書かれている項目だけを変える。
-pub fn update_tool(update: &Value, tool: &mut Tool, detail: &mut Detail) {
+/// 道具の呼び出しの知らせ（`tool_call` か `tool_call_update`）で、書かれている項目だけを変える。`folder` は、作業するフォルダ。
+pub fn update_tool(update: &Value, folder: &str, tool: &mut Tool, detail: &mut Detail) {
     if let Some(title) = text(&update["title"]) {
         tool.title = title;
     }
@@ -126,11 +133,11 @@ pub fn update_tool(update: &Value, tool: &mut Tool, detail: &mut Detail) {
         tool.progress = now;
     }
     if update["locations"].is_array() {
-        let place = |at: &Value| Some(Place { path: text(&at["path"])?, line: at["line"].as_u64() });
+        let place = |at: &Value| Some(Place { path: path(&at["path"], folder)?, line: at["line"].as_u64() });
         tool.places = list(&update["locations"]).filter_map(place).collect();
     }
     if update["content"].is_array() {
-        detail.content = list(&update["content"]).filter_map(content).collect();
+        detail.content = list(&update["content"]).filter_map(|one| content(one, folder)).collect();
     }
     for (raw, kept) in [(&update["rawInput"], &mut detail.input), (&update["rawOutput"], &mut detail.output)] {
         if !raw.is_null() {
@@ -256,9 +263,9 @@ mod tests {
         let (mut tool, mut detail) = (blank_tool(), Detail::default());
         let start = json!({
             "title": "npm test", "kind": "execute", "rawInput": { "command": "npm test" },
-            "locations": [{ "path": "/w/a.ts", "line": 3 }, { "line": 1 }],
+            "locations": [{ "path": "/w/a.ts", "line": 3 }, { "line": 1 }, { "path": "/w2/b.ts" }],
         });
-        update_tool(&start, &mut tool, &mut detail);
+        update_tool(&start, "/w", &mut tool, &mut detail);
         let end = json!({
             "status": "completed", "title": null, "content": [
                 { "type": "content", "content": { "type": "text", "text": "ok" } },
@@ -267,15 +274,17 @@ mod tests {
                 { "type": "terminal", "terminalId": "1" },
             ],
         });
-        update_tool(&end, &mut tool, &mut detail);
+        update_tool(&end, "/w", &mut tool, &mut detail);
         assert_eq!(
             (tool.title.as_str(), tool.kind.as_str(), tool.progress),
             ("npm test", "execute", Progress::Completed)
         );
-        assert_eq!(tool.places, [Place { path: "/w/a.ts".into(), line: Some(3) }]);
+        // フォルダの中のものは、そこから見たパス
+        let place = |path: &str, line| Place { path: path.into(), line };
+        assert_eq!(tool.places, [place("a.ts", Some(3)), place("/w2/b.ts", None)]);
         assert_eq!(detail.input, json!({ "command": "npm test" }));
         let other = |kind: &str| Content::Other { kind: kind.into() };
-        let diff = Content::Diff { path: "/w/a.ts".into(), old: None, new: "a".into() };
+        let diff = Content::Diff { path: "a.ts".into(), old: None, new: "a".into() };
         assert_eq!(detail.content, [Content::Text { text: "ok".into() }, diff, other("image"), other("terminal")]);
     }
 
@@ -290,7 +299,7 @@ mod tests {
                 { "type": "diff", "path": "/w/a", "oldText": "a", "newText": long },
             ],
         });
-        update_tool(&update, &mut tool, &mut detail);
+        update_tool(&update, "/w", &mut tool, &mut detail);
         let [Content::Text { text }, Content::Other { kind }] = &detail.content[..] else { panic!() };
         assert!(text.len() < LARGE + 100 && text.starts_with("初め") && text.ends_with("終わり"));
         assert_eq!(kind, "diff");

@@ -2,13 +2,13 @@
   import Icon from './Icon.svelte';
   import MenuList, { type MenuItem } from './MenuList.svelte';
 
-  /** 今の値だけを見せる、小さな選ぶボタン。押すと一覧が開く。label は読み上げの名前で、乗せたときの説明にもなる。 */
+  /** 今の値だけを見せる、小さな選ぶボタン。押すと一覧が開く。label は何の値かで、読み上げと、乗せたときの説明に使う。 */
   let { label, value, image = null, items, disabled = false }: { label: string; value: string; image?: string | null; items: MenuItem[]; disabled?: boolean } = $props();
   const id = $props.id();
 </script>
 
 <!-- 押しても、入力欄からキーボードを奪わない（閉じたときに、そこへ戻す） -->
-<button type="button" {disabled} popovertarget={id} aria-haspopup="menu" aria-label={label} data-tooltip={label} onpointerdowncapture={(event) => event.preventDefault()}>
+<button type="button" {disabled} popovertarget={id} aria-haspopup="menu" aria-label="{label} {value}" data-tooltip={label} onpointerdowncapture={(event) => event.preventDefault()}>
   {#if image}<img src={image} alt="" width="13" height="13" />{/if}
   <span>{value}</span>
   <Icon name="chevron-down" size={11} />

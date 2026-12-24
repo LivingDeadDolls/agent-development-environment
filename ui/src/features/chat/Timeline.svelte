@@ -100,6 +100,8 @@
     min-height: 0;
     outline: none;
     overflow-anchor: none;
+    /* スクロールバーが出ても、入力欄とそろうように */
+    scrollbar-gutter: stable both-edges;
   }
 
   .content {
