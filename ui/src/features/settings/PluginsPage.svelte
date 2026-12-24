@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -9,6 +8,7 @@
   import PluginSummary from './PluginSummary.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import { turnPage } from './turn-page.ts';
 
   /** プラグインの一覧と、選んだものの詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
   let { project }: { project: number | null } = $props();
@@ -32,18 +32,7 @@
 
   let top: HTMLElement;
   /** 詳細か、一覧（null）を、先頭から見せる */
-  async function show(id: string | null) {
-    opened = id;
-    // ダブルクリックの 2 回目は、替わった画面の同じ所（スイッチなど）に届く
-    const again = (event: MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    addEventListener('click', again, true);
-    setTimeout(() => removeEventListener('click', again, true), 250);
-    await tick();
-    top.scrollIntoView({ block: 'end' });
-  }
+  const show = (id: string | null) => turnPage(top, () => (opened = id));
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
   const installed = $derived(shown.filter(({ builtin }) => !builtin));
   const bundled = $derived(shown.filter(({ builtin }) => builtin));

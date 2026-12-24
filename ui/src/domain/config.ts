@@ -6,13 +6,23 @@ export interface Config {
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
   notifications: NotificationsConfig;
+  /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
+  themes: Record<string, CustomTheme>;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
   projects: object;
 }
 
-/** 標準の設定のうち、変える項目だけ。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications']?: Partial<Config[S]> };
+/** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+
+export interface CustomTheme {
+  title: string;
+  /** ライトとダークの、どちらのときに使うものか */
+  base: 'light' | 'dark';
+  /** 色の名前 → #rrggbb。書いていない色は、標準のまま */
+  colors: Record<string, string>;
+}
 
 export interface GeneralConfig {
   confirm_close: boolean;

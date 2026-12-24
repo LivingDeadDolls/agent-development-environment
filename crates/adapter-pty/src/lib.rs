@@ -114,6 +114,7 @@ fn start(
     drop(pair.slave);
     let killer = child.clone_killer();
     let pid = child.process_id();
+    let name = pid.and_then(|pid| first_name(pid as i32));
     let ended = Arc::new(AtomicBool::new(false));
     let end = ended.clone();
 
@@ -158,7 +159,18 @@ fn start(
             }
         }
     });
-    Ok(Box::new(Shell { master: pair.master, input, killer, pid, ended, closing }))
+    Ok(Box::new(Shell { master: pair.master, input, killer, pid, name, ended, closing }))
+}
+
+/// 起動したシェルの名前。portable-pty は、シェルに置き換わる前（まだこちらの写しの間）に戻ることがあるので、少し待つ。
+fn first_name(pid: i32) -> Option<String> {
+    // libc に無い: PROC_FLAG_EXEC。置き換わった後のプロセスに立つ
+    const REPLACED: u32 = 0x4000;
+    let start = Instant::now();
+    while info(pid).is_some_and(|i| i.pbi_flags & REPLACED == 0) && start.elapsed() < Duration::from_secs(1) {
+        thread::sleep(Duration::from_millis(1));
+    }
+    name::command_name(pid)
 }
 
 /// 端末に書く口。portable-pty の `take_writer` は、閉じるときに改行を送るので使わない（打ちかけのコマンドが実行されてしまう）。
@@ -201,12 +213,21 @@ fn deliver(unread: Receiver<Vec<u8>>, on_output: OnOutput) {
     }
 }
 
+/// `exec` で替わっても、打つのを待つもの。tmux と screen は、閉じても中のものが残る。
+// shortcut: シェルのスクリプト（exec ./job.sh）も、シェルの名前になるので、待っているとみなす
+const SHELLS: &[&str] = &[
+    "zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh", "login", "tmux",
+    "screen",
+];
+
 struct Shell {
     master: Box<dyn MasterPty + Send>,
     /// 書くのは専用のスレッド（読まないプロセスに大量に貼ると、書き込みが止まるため）
     input: Sender<Vec<u8>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     pid: Option<u32>,
+    /// 起動したときの名前
+    name: Option<String>,
     /// シェルが終わった。番号がほかのプロセスに使い回されうるので、もう止めない
     ended: Arc<AtomicBool>,
     closing: Closing,
@@ -259,8 +280,14 @@ fn with_descendants(group: i32, mut pids: Vec<i32>) -> Vec<i32> {
 impl Shell {
     /// 前面のコマンドのプロセスグループ。シェルが待っているときは None。
     fn front(&self) -> Option<i32> {
-        let front = self.master.process_group_leader();
-        front.filter(|&front| !self.ended.load(Ordering::SeqCst) && Some(front) != self.pid.map(|pid| pid as i32))
+        let front = self.master.process_group_leader().filter(|_| !self.ended.load(Ordering::SeqCst))?;
+        (Some(front) != self.pid.map(|pid| pid as i32) || self.replaced(front)).then_some(front)
+    }
+
+    /// シェルが、ほかのプログラムに置き換わった（`exec claude` など）。別のシェルに替わっただけなら false。
+    fn replaced(&self, shell: i32) -> bool {
+        let now = name::command_name(shell);
+        now.is_some() && now != self.name && !now.is_some_and(|name| SHELLS.contains(&&*name))
     }
 }
 
@@ -488,6 +515,15 @@ mod tests {
         }
         shell.write(b"\x03");
         until(false);
+        // 別のシェルに替わっても、打つのを待っている
+        shell.write(b"exec /bin/bash\r");
+        shell.write(b"echo bash-$((40+2))\r");
+        seen.wait_for("bash-42");
+        until(false);
+        // ほかのプログラムに置き換わったら、動いている
+        shell.write(b"exec cat\r");
+        until(true);
+        assert_eq!(shell.command().as_deref(), Some("cat"));
     }
 
     #[test]

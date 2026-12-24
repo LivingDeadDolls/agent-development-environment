@@ -42,7 +42,23 @@ fn is_beyond_sips(svg: &str) -> bool {
     let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
     let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
     let late = svg.rfind("<style").is_some_and(|style| style > first);
-    late || ["<text", "<foreignObject", "@media", "/*", "transparent", "hsl", "oklch", "transform-origin"]
+    // sips は、透明さで切り抜くマスクを、明るさで切り抜く。全体を切り抜くものは、薄くなるか消える
+    let masked =
+        svg.contains("mask-type") && svg.contains("alpha") && svg.find("<mask").is_some_and(|mask| mask < first);
+    late || masked
+        || [
+            "<text",
+            "<foreignObject",
+            "@media",
+            "/*",
+            "transparent",
+            "hsl(",
+            "hsla(",
+            "oklch(",
+            "oklab(",
+            "color-mix(",
+            "transform-origin",
+        ]
         .iter()
         .any(|part| svg.contains(part))
 }
@@ -147,11 +163,20 @@ mod tests {
         assert!(start.elapsed() < PATIENCE * 10);
         // sips では正しく描けないもの
         let shape = "<rect class='a' width='9' height='9'/>";
-        for body in ["<text>x</text>".into(), format!("{shape}<style>.a{{fill:red}}</style>")] {
+        let mask = "<mask id='m' style='mask-type:alpha'><rect width='9' height='9'/></mask>";
+        for body in [
+            format!("{mask}<g mask='url(#m)'>{shape}</g>"),
+            "<text>x</text>".into(),
+            format!("{shape}<style>.a{{fill:red}}</style>"),
+        ] {
             put("favicon.svg", svg(&body).as_bytes());
             assert_eq!(image(), web, "{body}");
         }
-        for body in [shape.into(), format!("<style><![CDATA[.a{{fill:#f00}}]]></style>{shape}")] {
+        for body in [
+            format!("{shape}{mask}<g mask='url(#m)'>{shape}</g>"),
+            shape.into(),
+            format!("<style><![CDATA[.a{{fill:#f00}}]]></style>{shape}"),
+        ] {
             put("favicon.svg", svg(&body).as_bytes());
             assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"), "{body}");
         }
