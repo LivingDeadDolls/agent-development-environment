@@ -8,13 +8,13 @@ open_run = "./open.sh"
 id = "open"
 title = { ja = "エディターで開く", en = "Open in editor" }
 run = "./folder.sh"
-menu = "tab-new"
+menu = "task"
 
 [[commands]]
 id = "with"
 title = { ja = "ほかのエディターで開く", en = "Open in another editor" }
 run = "./folder.sh"
-menu = "tab-new"
+menu = "task"
 choices = "app"
 
 # 値は、アプリの ID か、ターミナルで動かすコマンドの名前。空の文字なら、既定のアプリで開く。
