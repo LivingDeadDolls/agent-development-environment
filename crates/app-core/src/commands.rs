@@ -160,6 +160,8 @@ mod tests {
 
     use super::*;
 
+    const LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9'/></svg>";
+
     /// 端末ホストを起動できないアプリと、画面に知らせたことの記録。
     fn core(data: &tempfile::TempDir) -> (Core, Arc<Mutex<Vec<Change>>>) {
         let core = Core::open(data.path(), "/no/such/program".into(), data.path().join("bundled"));
@@ -247,8 +249,7 @@ mod tests {
         told.lock().unwrap().clear();
         run("project.rename", json!({ "project": b, "name": " サイト " })).unwrap();
         let logo = data.path().join("logo.svg");
-        let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9'/></svg>";
-        std::fs::write(&logo, svg).unwrap();
+        std::fs::write(&logo, LOGO).unwrap();
         run("project.icon", json!({ "project": b, "image": logo })).unwrap();
         let project = ProjectId(b.as_i64().unwrap());
         assert_eq!(*told.lock().unwrap(), [Change::Board, Change::Board, Change::Icon { project }]);
@@ -321,9 +322,16 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap().as_array().unwrap().len(), 2);
         run("task.remove", json!({ "task": task, "keep": true })).unwrap();
         assert!(folder.join("new").exists());
+        std::fs::write(web.join("logo.svg"), LOGO).unwrap();
+        git(&["add", "logo.svg"]);
+        git(&["commit", "-q", "-m", "logo"]);
         let other = run("task.add", json!({ "title": "c", "project": project, "worktree": true })).unwrap();
+        // 中の画像をアイコンに選んでいても、worktree と一緒には無くならない
+        let logo = folder.with_file_name("c").join("logo.svg");
+        run("project.icon", json!({ "project": project, "image": logo })).unwrap();
         run("task.remove", json!({ "task": other })).unwrap();
         assert!(!folder.with_file_name("c").exists());
+        assert_eq!(run("project.list", Value::Null).unwrap()[0]["icon"], json!(web.join("logo.svg")));
         assert_eq!(run("task.list", Value::Null).unwrap()[0]["id"], inside);
     }
 

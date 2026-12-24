@@ -161,7 +161,15 @@ impl Tasks {
     /// タスクの worktree を消す。中のターミナルを止めてから呼ぶ。
     pub fn remove_worktree(&self, task: TaskId) -> Result<(), TaskError> {
         let (task, project) = self.find(task)?;
-        Ok(task.folder.map_or(Ok(()), |folder| self.worktrees.remove(Path::new(&project), Path::new(&folder)))?)
+        let Some(folder) = task.folder else { return Ok(()) };
+        self.worktrees.remove(Path::new(&project), Path::new(&folder))?;
+        // 中の画像を一覧に出していたら、プロジェクトのフォルダの、同じ所のものにする
+        let icon = self.project(task.project)?.and_then(|project| project.icon);
+        if let Some(inside) = icon.as_ref().and_then(|icon| Path::new(icon).strip_prefix(folder).ok()) {
+            let image = Path::new(&project).join(inside);
+            self.repository.set_project_icon(task.project, Some(&image.to_string_lossy()))?;
+        }
+        Ok(())
     }
 
     /// 一覧から消す。フォルダには触らない。
@@ -392,6 +400,22 @@ mod tests {
         assert_eq!(t.project_image(api), Ok(Some("/w/api.png".into())), "後から消えた");
         assert_eq!(icons(t.set_project_icon(api, "").unwrap()), [None, None]);
         assert_eq!(t.set_project_icon(ProjectId(99), ""), Err(TaskError::UnknownProject(ProjectId(99))));
+    }
+
+    #[test]
+    fn an_image_chosen_in_a_worktree_is_replaced_by_the_one_in_the_project_when_it_goes_away() {
+        let images = Images::default();
+        let t = Tasks::new(Box::<InMemory>::default(), Box::new(images.clone()), Box::<Shelf>::default());
+        let web = t.add_project("/w/web").unwrap().id;
+        let [a, b] = ["a", "b"].map(|title| t.add_task(web, title, Some(""), || None).unwrap().task);
+        assert_eq!(a.folder.as_deref(), Some(r#"/w/web Near("a")"#));
+        images.0.lock().unwrap().push(r#"/w/web Near("a")/docs/logo.png"#);
+        t.set_project_icon(web, r#"/w/web Near("a")/docs/logo.png"#).unwrap();
+        let icon = || t.board().unwrap().projects.remove(0).icon.unwrap();
+        t.remove_worktree(b.id).unwrap();
+        assert_eq!(icon(), r#"/w/web Near("a")/docs/logo.png"#, "ほかのタスクのもの");
+        t.remove_worktree(a.id).unwrap();
+        assert_eq!(icon(), "/w/web/docs/logo.png");
     }
 
     #[test]
