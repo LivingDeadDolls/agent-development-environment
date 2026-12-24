@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "themes"];
+const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

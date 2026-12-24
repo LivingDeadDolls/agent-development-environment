@@ -105,7 +105,12 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item(QUIT_ALL)?,
                 ],
             )?,
-            &Submenu::with_items(app, t(phrases::menu_file()), true, &[&item("tab-new")?, &item("pane-close")?])?,
+            &Submenu::with_items(
+                app,
+                t(phrases::menu_file()),
+                true,
+                &[&item("tab-new")?, &item("task-new")?, &item("project-add")?, &line()?, &item("pane-close")?],
+            )?,
             &Submenu::with_items(
                 app,
                 t(phrases::menu_edit()),
@@ -130,6 +135,8 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 t(phrases::menu_pane()),
                 true,
                 &[
+                    &item("palette")?,
+                    &line()?,
                     &item("split-right")?,
                     &item("split-down")?,
                     &line()?,
@@ -143,6 +150,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &item("panel")?,
                     &item("panel-files")?,
+                    &item("panel-changes")?,
                 ],
             )?,
             &Submenu::with_items(

@@ -47,6 +47,8 @@
 
   // 足したものが、検索や折りたたみで隠れないように
   async function addProject() {
+    // メニューからは、選んでいる途中でも頼める
+    if (workspace.adding) return;
     query = '';
     const project = await workspace.addProject();
     // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
@@ -64,6 +66,11 @@
 
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
+  /** 新しいタスクを作る画面を出す。プロジェクトが無ければ、先に追加してもらう */
+  export function newTask(title = '') {
+    if (current) dialog = { kind: 'new-task', project: current, title };
+    else void addProject();
+  }
   /** 並んでいる順で、隣のタスクを開く。端の次は、反対の端。折りたたんだ中のものは、広げて見せる */
   async function step(by: 1 | -1) {
     const all = groups.flatMap(({ tasks }) => tasks);
@@ -81,7 +88,8 @@
     host.onMenu((command) => {
       if (document.querySelector('dialog[open]')) return;
       // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
-      if (command === 'tab-new' && workspace.task === null && current) dialog = { kind: 'new-task', project: current };
+      if (command === 'task-new' || (command === 'tab-new' && workspace.task === null && current)) newTask();
+      else if (command === 'project-add') void addProject();
       else if (command === 'task-next') void step(1);
       else if (command === 'task-previous') void step(-1);
     }),
@@ -97,7 +105,7 @@
     <div class="tools">
       <SearchField label={t('sidebar-search')} bind:value={query} />
       <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
-      <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => (dialog = { kind: 'new-task', project: current })} />
+      <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => newTask()} />
     </div>
   {/if}
   <div class="projects" bind:this={list}>
@@ -114,7 +122,7 @@
   </div>
   {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
 </nav>
-{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} onCreate={reveal} {onClose} />
+{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} title={dialog.title} onCreate={reveal} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
 {:else if dialog?.kind === 'rename-task'}<RenameTaskDialog task={dialog.task} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog task={dialog.task} {onClose} />{/if}

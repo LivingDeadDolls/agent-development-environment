@@ -4,7 +4,8 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Core, LoadedConfig, Running, Shortcut};
+use app_core::{Core, LoadedConfig, Opened, Running, Shortcut};
+use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
@@ -105,6 +106,12 @@ pub fn open_plugins(core: State<Core>, plugin: Option<String>) -> Result<(), Mes
 #[command(async)]
 pub fn shortcuts(core: State<Core>) -> Vec<Shortcut> {
     core.shortcuts(&core.load_config().config)
+}
+
+/// メニューにある操作をする（探す画面から）。
+#[command]
+pub fn act(app: AppHandle, id: &str) {
+    menu::act(&app, id);
 }
 
 /// 次に打たれるキーを 1 つ、ほかに渡さずに受け取る（`cmd+shift+t` のような文字）。`stop_keys` で取りやめたら None。
@@ -385,6 +392,90 @@ pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Me
     core.reveal_file(task, path)
 }
 
+/// 作業フォルダの、git から見た今の様子。git で管理していなければ None。`project_image` と同じ理由で、別のスレッドで動かす。続きの 5 つも同じ。
+#[command]
+pub async fn changes(handle: AppHandle, task: TaskId) -> Result<Option<Changes>, Message> {
+    spawn_blocking(move || handle.state::<Core>().changes(task)).await.expect("changes panicked")
+}
+
+/// `scope` で違うファイル。
+#[command]
+pub async fn changed_files(handle: AppHandle, task: TaskId, scope: Scope) -> Result<Differing, Message> {
+    spawn_blocking(move || handle.state::<Core>().changed_files(task, &scope)).await.expect("changed_files panicked")
+}
+
+/// ファイルごとの差分。引数の意味は `Repository::patches`。
+#[command]
+pub async fn patches(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+    files: Vec<Wanted>,
+    spaces: bool,
+) -> Result<Vec<Option<Patch>>, Message> {
+    let read = move || handle.state::<Core>().patches(task, (&from, &to), &files, spaces);
+    spawn_blocking(read).await.expect("patches panicked")
+}
+
+/// 比べている片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
+#[command]
+pub async fn change_text(handle: AppHandle, task: TaskId, at: Point, path: String) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().change_text(task, &at, &path)).await.expect("change_text panicked")
+}
+
+#[command]
+pub async fn branches(handle: AppHandle, task: TaskId) -> Result<Vec<Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().branches(task)).await.expect("branches panicked")
+}
+
+/// `to` までのコミットのうち、`from` に入っていないもの。新しいものから 100 件まで。
+#[command]
+pub async fn commits(
+    handle: AppHandle,
+    task: TaskId,
+    from: Option<String>,
+    to: String,
+) -> Result<Vec<Commit>, Message> {
+    spawn_blocking(move || handle.state::<Core>().commits(task, from.as_deref(), &to)).await.expect("commits panicked")
+}
+
+/// コミットのメッセージの全部。
+#[command]
+pub async fn commit_message(handle: AppHandle, task: TaskId, commit: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().commit_message(task, &commit)).await.expect("commit_message panicked")
+}
+
+/// 破棄した変更の控え。
+#[command]
+pub async fn discarded(handle: AppHandle, task: TaskId) -> Result<Vec<Discarded>, Message> {
+    spawn_blocking(move || handle.state::<Core>().discarded(task)).await.expect("discarded panicked")
+}
+
+/// 変更に、頼まれたことをする。フックや通信で、長くかかることがある。
+#[command]
+pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
+}
+
+/// 動いている `change` を、途中でやめる。
+#[command]
+pub fn stop_change(core: State<Core>, task: TaskId) {
+    core.stop_change(task);
+}
+
+/// 差分のタブを出す。もうあれば、そのタブを使う。
+#[command(async)]
+pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
+    core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// 作業フォルダを、git で管理し始める。
+#[command]
+pub async fn start_managing(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().start_managing(task)).await.expect("start_managing panicked")
+}
+
 /// 動いているターミナルの全部。
 #[command(async)]
 pub fn running(core: State<Core>) -> Result<Vec<Running>, Message> {
@@ -402,6 +493,18 @@ pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bo
 pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u32>) -> Vec<Front> {
     core.looking(task, &seen);
     core.pane_fronts(task, &panes, &seen)
+}
+
+/// 全部のタスクの、開いているタブ（探す画面に出す）。
+#[command(async)]
+pub fn tabs(core: State<Core>) -> Result<Vec<Opened>, Message> {
+    core.tabs()
+}
+
+/// 日本語の名前の読み（ローマ字）。たくさんあると時間がかかるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn readings(texts: Vec<String>) -> Vec<String> {
+    spawn_blocking(move || app_core::readings(&texts)).await.expect("readings panicked")
 }
 
 /// 状態を知らせているペインの、タスクと状態（サイドバーに出す）。
@@ -424,14 +527,16 @@ pub fn open_notice_settings(core: State<Core>) {
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
 #[command]
-pub async fn find_files(handle: AppHandle, task: TaskId, texts: Vec<String>) -> Result<Vec<bool>, Message> {
-    spawn_blocking(move || handle.state::<Core>().find_files(task, &texts)).await.expect("find_files panicked")
+pub async fn find_files(handle: AppHandle, task: TaskId, pane: u32, texts: Vec<String>) -> Result<Vec<bool>, Message> {
+    let terminal = TerminalId { task, number: pane };
+    spawn_blocking(move || handle.state::<Core>().find_files(terminal, &texts)).await.expect("find_files panicked")
 }
 
-/// 出力にあるリンク（URL かファイルのパス）を開く。
+/// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
 #[command]
-pub async fn open_link(handle: AppHandle, task: TaskId, link: String) -> Result<(), Message> {
-    spawn_blocking(move || handle.state::<Core>().open_link(task, &link)).await.expect("open_link panicked")
+pub async fn open_link(handle: AppHandle, task: TaskId, pane: u32, link: String, at: Vec<u32>) -> Result<(), Message> {
+    let terminal = TerminalId { task, number: pane };
+    spawn_blocking(move || handle.state::<Core>().open_link(terminal, &link, &at)).await.expect("open_link panicked")
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。

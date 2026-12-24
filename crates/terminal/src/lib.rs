@@ -55,6 +55,10 @@ pub struct Front {
     /// その状態の説明（何の確認を待っているかなど）
     #[serde(default)]
     pub message: Option<String>,
+    /// そのコマンド（動いていなければ、シェル）のプロセスグループ。前の版のホストからは None。今いるフォルダは、これを使って
+    /// アプリの側で調べる。つながらないネットワークのフォルダにいると返事が無く、ホストで調べると、ほかのシェルまで止まる
+    #[serde(default)]
+    pub foreground: Option<i32>,
     /// 状態か説明が変わった回数。前の版のホストからは 0
     #[serde(default)]
     pub changes: u32,

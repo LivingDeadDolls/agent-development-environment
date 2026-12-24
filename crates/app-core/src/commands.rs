@@ -17,7 +17,7 @@ use task::ProjectId;
 
 use crate::{Core, events::By, phrases};
 pub(crate) use plugins::broken;
-pub(crate) use tabs::name;
+pub(crate) use tabs::{focused, name};
 
 /// 外から頼めること 1 つ。
 pub struct Command {
@@ -168,7 +168,7 @@ impl Core {
     }
 
     /// 変わったことを、画面に知らせる。
-    fn tell(&self, change: Change) {
+    pub(crate) fn tell(&self, change: Change) {
         if let Some(changed) = self.changed.get() {
             changed(change);
         }
@@ -614,6 +614,45 @@ mod tests {
         assert!(core.run("config.set", json!({ "key": "appearance.zoom", "value": 110 })).is_ok());
         assert_eq!(set(""), Ok(json!("")));
         assert_eq!(core.background(), Ok(None));
+    }
+
+    #[test]
+    fn a_file_in_the_output_goes_to_the_plugins_in_order_until_one_opens_it() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args).unwrap();
+        let project = run("project.add", json!({ "folder": data.path() }));
+        let task = run("task.add", json!({ "title": "a", "project": project }));
+        let file = data.path().join("日本語 フォルダ/it's $(id).rs");
+        let opened = |at: &[u32]| core.open_with_plugin(TaskId(task.as_i64().unwrap()), &file, at);
+        assert!(!opened(&[12]), "開くプラグインが無い");
+        for (id, body) in [
+            ("refuses", "echo refused >> \"$TASK_PLUGIN_DATA/../said\"; exit 1"),
+            (
+                "opens",
+                "printf '%s|' \"$PLUGIN_APP\" \"$TASK_ID\" \"${TASK_TAB-}\" \"$@\" >> \"$TASK_PLUGIN_DATA/../said\"",
+            ),
+            ("never", "echo never >> \"$TASK_PLUGIN_DATA/../said\""),
+        ] {
+            let folder = data.path().join("plugins").join(id);
+            std::fs::create_dir_all(&folder).unwrap();
+            let setting = "[[settings]]\nkey = 'app'\ntitle = 'App'\ndefault = ''\nproject = true\n";
+            std::fs::write(folder.join("plugin.toml"), format!("id = '{id}'\nopen_run = './open.sh'\n{setting}"))
+                .unwrap();
+            std::fs::write(folder.join("open.sh"), format!("#!/bin/sh\n{body}\n")).unwrap();
+            let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+            std::fs::set_permissions(folder.join("open.sh"), executable).unwrap();
+            run("plugin.enable", json!({ "plugin": id }));
+        }
+        run("config.set", json!({ "key": "plugins.opens.app", "value": "own", "project": project }));
+        assert!(opened(&[12, 5]) && opened(&[]));
+        let said = std::fs::read_to_string(data.path().join("plugin-data/said")).unwrap();
+        let file = file.display();
+        assert_eq!(said, format!("refused\nown|{task}||{file}|12|5|refused\nown|{task}||{file}|"));
+        for id in ["opens", "never"] {
+            run("plugin.disable", json!({ "plugin": id }));
+        }
+        assert!(!opened(&[]), "どれも開けない");
     }
 
     #[test]
