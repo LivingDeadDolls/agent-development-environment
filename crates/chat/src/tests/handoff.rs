@@ -129,7 +129,7 @@ fn a_long_chat_is_handed_over_from_its_newest_end() {
 fn a_question_on_the_side_starts_from_what_was_said_without_stopping_the_work() {
     let table = Table::new();
     table.opens("s1");
-    let at = |id: &str| json!({ "sessionUpdate": "cursor_update", "cursorId": id, "anchor": {}, "capabilities": { "fork": {} } });
+    let at = |id: &str| json!({ "sessionUpdate": "cursor_update", "cursorId": id, "anchor": { "position": "after" }, "capabilities": { "fork": {} } });
     table.chats.send(table.chat, "a").unwrap();
     table.update(message("はい"));
     table.update(at("after a"));
