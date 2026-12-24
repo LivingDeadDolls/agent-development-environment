@@ -40,7 +40,7 @@
     groups: PickGroup<R>[];
     /** 1 つも無いときの文 */
     none: string;
-    /** 続けて選んでいる途中なら、何を選んでいるかと、戻る口 */
+    /** 続けて選んでいる途中なら、何を選んでいるか（label の代わりに出す）と、戻る口 */
     inside?: { title: string; back: string; onBack: () => void } | null;
     /** 閉じた後に呼ばれる（deeper の行なら、開いたまま） */
     onPick: (row: R) => void;
@@ -49,6 +49,7 @@
   }
   let { label, value = $bindable(), groups, none, inside = null, onPick, onClose }: Props = $props();
   const id = $props.id();
+  const asking = $derived(inside?.title ?? label);
   let dialog: HTMLDialogElement;
   let list: HTMLDivElement;
   onMount(() => dialog.showModal());
@@ -118,21 +119,18 @@
       pick(rows[at]);
     }}
   >
-    {#if inside}
-      <IconButton icon="chevron-left" size={16} label={inside.back} onclick={inside.onBack} />
-      <span class="inside">{inside.title}</span>
-    {/if}
+    {#if inside}<IconButton icon="chevron-left" size={16} label={inside.back} onclick={inside.onBack} />{/if}
     <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
     <input
       bind:value
       type="text"
       role="combobox"
-      aria-label={label}
+      aria-label={asking}
       aria-expanded="true"
       aria-autocomplete="list"
       aria-controls="{id}-list"
       aria-activedescendant={rows.length ? `${id}-${at}` : undefined}
-      placeholder={label}
+      placeholder={asking}
       autocomplete="off"
       autocapitalize="off"
       autocorrect="off"
@@ -141,7 +139,7 @@
     />
   </form>
   <!-- 押しても、入力欄からキーボードを奪わない -->
-  <div bind:this={list} id="{id}-list" class="list" role="listbox" tabindex="-1" aria-label={label} onmousedown={(event) => event.preventDefault()}>
+  <div bind:this={list} id="{id}-list" class="list" role="listbox" tabindex="-1" aria-label={asking} onmousedown={(event) => event.preventDefault()}>
     {#each parts as { title, own }, g (g)}
       <div role="group" aria-labelledby={title ? `${id}-title-${g}` : undefined}>
         {#if title}<h2 id="{id}-title-{g}">{title}</h2>{/if}
@@ -190,15 +188,6 @@
     gap: var(--space-2);
     align-items: center;
     padding: var(--space-3) var(--space-4);
-  }
-
-  .inside {
-    flex: none;
-    overflow: hidden;
-    max-width: 50%;
-    color: var(--muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   input {

@@ -50,7 +50,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, readings: { all: new Map() }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -71,6 +71,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: { ...board.tasks[0], folder: '/3' } }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
+  assert.match(await drawPart('/src/features/palette/Palette.svelte', { sources: [], otherwise: () => null }), /⟦palette-search⟧.*⟦palette-none⟧/s);
+  const picking = { label: mark('palette-search'), value: '', none: '', inside: { title: '1', back: mark('palette-back') }, groups: [{ title: mark('palette-tasks'), rows: [{ id: '1', label: '1', detail: '2', icon: { project: '3', image: null }, keys: '⌘T', deeper: true }] }] };
+  assert.match(await drawPart('/src/components/PickDialog.svelte', picking), /⟦palette-back⟧.*⟦palette-tasks⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { page });
   assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));

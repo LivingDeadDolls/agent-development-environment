@@ -25,14 +25,17 @@ const fn one(id: &'static str, keys: &'static str, menu: fn() -> Message, title:
 
 /// メニューにある操作の全部。設定にも、この順に並ぶ。足すときは、並べる所（apps/desktop/src/menu.rs）と、
 /// 画面が受け取る所（ui/src/ports/host.ts の MenuCommand）にも足す。
-/// 標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものだけに付ける。
+/// 標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものと、探す画面だけに付ける。
 #[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
     one("settings", "cmd+,", phrases::app_name, phrases::menu_settings),
     one("quit-all", "", phrases::app_name, phrases::menu_quit_all),
     one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
+    one("task-new", "", phrases::menu_file, phrases::menu_task_new),
+    one("project-add", "", phrases::menu_file, phrases::menu_project_add),
     one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
     one("find", "cmd+f", phrases::menu_edit, phrases::menu_find),
+    one("palette", "cmd+k", phrases::menu_pane, phrases::menu_palette),
     one("split-right", "cmd+d", phrases::menu_pane, phrases::menu_split_right),
     one("split-down", "cmd+shift+d", phrases::menu_pane, phrases::menu_split_down),
     one("focus-left", "cmd+alt+left", phrases::menu_pane, phrases::menu_focus_left),

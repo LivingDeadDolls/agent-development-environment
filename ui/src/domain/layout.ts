@@ -67,7 +67,8 @@ export type Label = Pick<Running, 'number' | 'command' | 'title'>;
 /** プログラムが知らせた状態。blocked は、利用者の答えを待っている */
 export type Status = 'working' | 'blocked' | 'done' | 'error';
 
-const URGENT: Status[] = ['blocked', 'error', 'working', 'done'];
+/** 利用者を待っているものから */
+export const URGENT: Status[] = ['blocked', 'error', 'working', 'done'];
 /** まとめて 1 つの印にするとき、見せるもの。利用者を待っているものが先。 */
 export const mostUrgent = (all: Status[]): Status | null => URGENT.find((status) => all.includes(status)) ?? null;
 
@@ -88,6 +89,8 @@ export interface Front {
 export interface Opened {
   task: number;
   pane: Pane;
+  /** そのタスクで使っている */
+  used: boolean;
   front: Front;
 }
 

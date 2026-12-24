@@ -22,6 +22,9 @@ export type MenuCommand =
   | 'task-next'
   | 'task-previous'
   | 'terminals'
+  | 'palette'
+  | 'task-new'
+  | 'project-add'
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
@@ -50,6 +53,8 @@ export interface HostPort {
   logError(message: string): Promise<void>;
   /** メニューかショートカットで選ばれた操作を受け取る。返した口で外す */
   onMenu(act: (command: MenuCommand) => void): () => void;
+  /** メニューにある操作をする。メニューで選んだときと同じく、onMenu に届く（「完全に終了」のように、画面の外でするものもある） */
+  act(operation: string): void;
   /** 次に打たれるキーを 1 つ、ショートカットにもターミナルにも渡さずに受け取る（`cmd+shift+t` のような文字）。stopKeys か、次の nextKeys で取りやめると null */
   nextKeys(): Promise<string | null>;
   stopKeys(): void;

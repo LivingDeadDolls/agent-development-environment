@@ -1,0 +1,42 @@
+import type { PickGroup, PickRow } from '../../components/PickDialog.svelte';
+import type { Found, Source } from '../../app/sources.ts';
+import { plain } from '../../domain/project-filter.ts';
+import { guess, search, type Reading } from '../../domain/search.ts';
+
+/** 1 つの見出しに出す数。ほかは、続きを打って絞り込む */
+const MOST = 20;
+
+export type Row = Found & PickRow;
+/** 元 → 読んだもの */
+export type Loaded = Record<string, Found[]>;
+type Readings = ReadonlyMap<string, Reading>;
+
+export const rowsOf = (source: string, found: Found[]): Row[] => found.map((one) => ({ ...one, id: `${source}.${one.id}`, deeper: !!one.next }));
+
+/** 打った文字が、どれか 1 つの元だけから探す記号で始まるなら、その元と、続き。 */
+export function parse(sources: Source[], query: string): { only: Source | undefined; word: string } {
+  const typed = plain(query).trimStart();
+  const only = sources.find(({ mark }) => mark && typed.startsWith(mark));
+  return { only, word: (only ? typed.slice(only.mark!.length) : query).trim() };
+}
+
+/** 似た名前まで広げるのは、どの元にも 1 つも無いときだけ。広げると、打ったとおりのものの下に、関係の無いものが並ぶ。 */
+function find(sources: Source[], loaded: Loaded, word: string, readings: Readings) {
+  const all = sources.map((source) => ({ source, found: search(loaded[source.id] ?? [], word, readings) }));
+  if (all.some(({ found }) => found.length)) return all.map(({ source, found }) => ({ source, score: found[0]?.score ?? 0, found: found.map(({ item }) => item) }));
+  return sources.map((source) => ({ source, score: 0, found: guess(loaded[source.id] ?? [], word) }));
+}
+
+/** 探す画面に並べるもの。いちばん合うものの入っている元から並べ、同じなら、元の順。asked は、打つたびに聞いたもの。 */
+export function gather(sources: Source[], loaded: Loaded, asked: Loaded, query: string, readings: Readings): PickGroup<Row>[] {
+  const { only, word } = parse(sources, query);
+  const from = only ? [only] : sources;
+  const group = (source: Source, found: Found[]): PickGroup<Row> => ({ title: source.title(), rows: rowsOf(source.id, found.slice(0, MOST)) });
+  const groups = word
+    ? // 後から届くものは、下に足す（選ぼうとしている行を、動かさないように）
+      [...find(from, loaded, word, readings).toSorted((a, b) => b.score - a.score), ...from.map((source) => ({ source, found: asked[source.id] ?? [] }))].map(({ source, found }) => group(source, found))
+    : only
+      ? [{ title: only.title(), rows: rowsOf(only.id, loaded[only.id] ?? []) }]
+      : from.map((source) => group(source, source.first?.(loaded[source.id] ?? []) ?? []));
+  return groups.filter(({ rows }) => rows.length);
+}

@@ -49,6 +49,8 @@ pub struct Running {
 pub struct Opened {
     pub task: TaskId,
     pub pane: Pane,
+    /// そのタスクで使っている
+    pub used: bool,
     pub front: Front,
 }
 
@@ -351,7 +353,7 @@ impl Core {
 
     /// 全部のペインと、その中で前面にあるもの。
     pub(crate) fn fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
-        let one = |Opened { task, pane, front }| (TerminalId { task, number: pane.id }, front);
+        let one = |Opened { task, pane, front, .. }| (TerminalId { task, number: pane.id }, front);
         Ok(self.tabs()?.into_iter().map(one).collect())
     }
 
@@ -361,11 +363,13 @@ impl Core {
         for task in self.board()?.tasks {
             // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
-            panes.extend(layout.panes().into_iter().map(|pane| (task.id, pane.clone())));
+            let used = commands::focused(&layout);
+            panes.extend(layout.panes().into_iter().map(|pane| (task.id, pane.clone(), Some(pane.id) == used)));
         }
-        let ids: Vec<_> = panes.iter().map(|(task, pane)| TerminalId { task: *task, number: pane.id }).collect();
+        let ids: Vec<_> = panes.iter().map(|(task, pane, _)| TerminalId { task: *task, number: pane.id }).collect();
         let fronts = self.terminals.fronts(&ids, &[]);
-        Ok(panes.into_iter().zip(fronts).map(|((task, pane), front)| Opened { task, pane, front }).collect())
+        let one = |((task, pane, used), front)| Opened { task, pane, used, front };
+        Ok(panes.into_iter().zip(fronts).map(one).collect())
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

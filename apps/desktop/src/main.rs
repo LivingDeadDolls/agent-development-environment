@@ -132,6 +132,7 @@ fn main() {
             commands::open_config,
             commands::open_plugins,
             commands::shortcuts,
+            commands::act,
             commands::next_keys,
             commands::stop_keys,
             commands::composing,

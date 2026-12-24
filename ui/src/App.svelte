@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
+  import type { Source } from './app/sources.ts';
   import { terminalTitle } from './app/terminal-title.ts';
+  import { toMessage } from './app/to-message.ts';
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
@@ -11,6 +13,9 @@
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Notices from './features/notices/Notices.svelte';
+  import { operations } from './features/palette/operations.ts';
+  import Palette from './features/palette/Palette.svelte';
+  import { projects, tabs, tasks } from './features/palette/places.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
@@ -36,8 +41,11 @@
     return { view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
-  /** 出している画面（動いているターミナルの一覧か、設定） */
-  let shown = $state<'terminals' | 'settings' | null>(null);
+  /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
+  const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app)];
+  let sidebar = $state<Sidebar>();
+  /** 出している画面（探す画面か、動いているターミナルの一覧か、設定） */
+  let shown = $state<'palette' | 'terminals' | 'settings' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
   /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
@@ -49,7 +57,7 @@
   }
   onMount(() =>
     app.host.onMenu((command) => {
-      if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
+      if ((command === 'palette' || command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
     }),
   );
   /** 設定ファイルとプラグインのフォルダを読み直す */
@@ -132,7 +140,7 @@
 <div class="app">
   {#if !inUse}
     <ActivityBar onSettings={() => (shown = 'settings')} />
-    <Sidebar />
+    <Sidebar bind:this={sidebar} />
   {/if}
   <main>
     {#if workspace.task !== null}
@@ -151,6 +159,13 @@
 </div>
 <Tooltip />
 <Notices />
+{#if shown === 'palette'}
+  <Palette
+    {sources}
+    otherwise={(title) => (workspace.board.projects.length ? { id: 'task', label: t('palette-task-new', { title }), icon: 'compose', run: () => sidebar?.newTask(title) } : null)}
+    onClose={(run) => void closeShown().then(run).catch((e) => (workspace.error = toMessage(e)))}
+  />
+{/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}

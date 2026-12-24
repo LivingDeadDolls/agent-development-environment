@@ -102,7 +102,7 @@ function placeInReading({ text, starts }: Reading, word: string): Place {
 }
 
 /** 打ち間違い（1 文字の違い・抜け・余り・隣どうしの入れ替わり）を、長さに応じて許して、text のどこかにあるか。 */
-export function nearly(text: string, word: string): boolean {
+function nearly(text: string, word: string): boolean {
   const allowed = Math.min(2, Math.floor(word.length / (/^[\x20-\x7e]+$/.test(word) ? 4 : 3)));
   if (!allowed) return false;
   // 行は word の文字、列は text の文字まで見たときの、違いの数。text のどこから始めてもよいので、初めの行は全部 0
@@ -122,32 +122,31 @@ export function nearly(text: string, word: string): boolean {
 const wordsOf = (query: string) => (fold(query).match(/"[^"]+|[^\s"]+/g) ?? []).map((word) => word.replace('"', ''));
 
 /**
- * 全部の言葉が見つかるものを、点の高い順（同じ点なら、元の順）に返す。1 つも無ければ、打ち間違いとみなして探し直す。
+ * 全部の言葉が見つかるものを、点の高い順（同じ点なら、元の順）に返す。
  * readings は、名前の読み。まだ聞いていないものは、読みでは見つからない。
  */
 export function search<T extends Sought>(items: readonly T[], query: string, readings: ReadonlyMap<string, Reading> = new Map()): { item: T; score: number }[] {
   // 漢字の混じった言葉は、読みでは探さない
   const words = wordsOf(query).map((word) => ({ word, sound: /[\u3400-\u9fff]/.test(word) ? '' : roman(word) }));
-  const total = (item: T, score: (word: string, sound: string) => number) => {
-    let sum = 0;
-    for (const { word, sound } of words) {
-      const one = score(word, sound);
-      if (!one) return { item, score: 0 };
-      sum += one;
-    }
-    return { item, score: sum / words.length };
+  const place = ({ label, detail, words: more }: T, word: string, sound: string) => {
+    const reading = sound.length > 1 && readings.get(label);
+    return Math.max(
+      placeIn(label, word) * 8,
+      reading ? placeInReading(reading, sound) * 6 : 0,
+      ...(more?.split(' ') ?? []).map((one) => placeIn(one, word) * 5),
+      detail ? placeIn(detail, word) * 2 : 0,
+    );
   };
-  const exact = (item: T) =>
-    total(item, (word, sound) => {
-      const reading = sound.length > 1 && readings.get(item.label);
-      return Math.max(
-        placeIn(item.label, word) * 8,
-        reading ? placeInReading(reading, sound) * 6 : 0,
-        ...(item.words?.split(' ') ?? []).map((one) => placeIn(one, word) * 5),
-        item.detail ? placeIn(item.detail, word) * 2 : 0,
-      );
-    });
-  const rough = (item: T) => total(item, (word) => Number([item.label, item.words ?? ''].some((text) => nearly(folded(text).all, word))));
-  const found = items.map(exact).filter(({ score }) => score);
-  return (found.length ? found : items.map(rough).filter(({ score }) => score)).toSorted((a, b) => b.score - a.score);
+  const found: { item: T; score: number }[] = [];
+  for (const item of items) {
+    const places = words.map(({ word, sound }) => place(item, word, sound));
+    if (places.length && places.every(Boolean)) found.push({ item, score: places.reduce((sum, one) => sum + one, 0) / places.length });
+  }
+  return found.toSorted((a, b) => b.score - a.score);
+}
+
+/** 打ち間違いとみなして、似た名前のものを探す。search で 1 つも見つからなかったときに使う。 */
+export function guess<T extends Sought>(items: readonly T[], query: string): T[] {
+  const words = wordsOf(query);
+  return words.length ? items.filter(({ label, words: more = '' }) => words.every((word) => [label, more].some((text) => nearly(folded(text).all, word)))) : [];
 }

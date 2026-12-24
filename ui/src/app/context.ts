@@ -4,6 +4,7 @@ import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
 import type { Plugins } from './plugins.svelte.ts';
+import type { Readings } from './readings.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
@@ -20,9 +21,10 @@ export interface AppContext {
   settings: Settings;
   plugins: Plugins;
   updates: Updates;
+  readings: Readings;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'version' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -34,6 +36,7 @@ export const getWorkspace = () => getApp().workspace;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
 export const getUpdates = () => getApp().updates;
+export const getReadings = () => getApp().readings;
 export const getTerminals = () => getApp().terminals;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;

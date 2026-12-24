@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use task::ProjectId;
 
 use crate::{Core, phrases};
-pub(crate) use tabs::name;
+pub(crate) use tabs::{focused, name};
 
 /// 外から頼めること 1 つ。
 pub struct Command {

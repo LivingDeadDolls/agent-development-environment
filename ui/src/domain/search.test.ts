@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nearly, readingOf, roman, search, type Sought } from './search.ts';
+import { guess, readingOf, roman, search, type Sought } from './search.ts';
 
 const readings = new Map(
   Object.entries({
@@ -63,9 +63,11 @@ test('全部の言葉が要る。場所と別の言い方でも見つかり、�
   assert.equal(places('').length, 0);
 });
 
-test('1 つも無いときだけ、打ち間違いとみなして探す', () => {
-  assert.deepEqual([found('logni'), found('lgin'), found('logiin')], [['fix login'], ['fix login'], ['fix login']]);
-  assert.deepEqual(found('ログオン'), ['ログインを直す']);
-  assert.deepEqual([found('xyz'), found('lg')], [[], []]);
-  assert.ok(nearly('settings', 'settnigs') && !nearly('settings', 'spreadsheet'));
+test('1 文字の違い・抜け・余り・入れ替わりは、打ち間違いとみなす', () => {
+  const near = (query: string) => guess(labels.map((label) => ({ label })), query).map(({ label }) => label);
+  for (const query of ['logun', 'lgin', 'logiin', 'logni', 'fxi login']) assert.deepEqual(near(query), query === 'fxi login' ? [] : ['fix login'], query);
+  assert.deepEqual([near('ログオン'), near('settnigs')], [['ログインを直す'], []]);
+  // 短い言葉は、何にでも似てしまう
+  assert.deepEqual([near('lgi'), near('ロゴ'), near('')], [[], [], []]);
+  assert.deepEqual(guess([{ label: 'テーマ', words: 'appearance theme' }], 'tehme').length, 1);
 });

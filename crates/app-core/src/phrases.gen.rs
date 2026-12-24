@@ -949,6 +949,38 @@ pub fn dialog_close() -> Message {
     Message { key: "dialog-close".into(), args: [].into() }
 }
 
+pub fn palette_search() -> Message {
+    Message { key: "palette-search".into(), args: [].into() }
+}
+
+pub fn palette_none() -> Message {
+    Message { key: "palette-none".into(), args: [].into() }
+}
+
+pub fn palette_back() -> Message {
+    Message { key: "palette-back".into(), args: [].into() }
+}
+
+pub fn palette_tasks() -> Message {
+    Message { key: "palette-tasks".into(), args: [].into() }
+}
+
+pub fn palette_tabs() -> Message {
+    Message { key: "palette-tabs".into(), args: [].into() }
+}
+
+pub fn palette_projects() -> Message {
+    Message { key: "palette-projects".into(), args: [].into() }
+}
+
+pub fn palette_operations() -> Message {
+    Message { key: "palette-operations".into(), args: [].into() }
+}
+
+pub fn palette_task_new(arg_title: Arg) -> Message {
+    Message { key: "palette-task-new".into(), args: [("title".into(), arg_title)].into() }
+}
+
 pub fn tab_new() -> Message {
     Message { key: "tab-new".into(), args: [].into() }
 }
@@ -1469,6 +1501,14 @@ pub fn menu_tab_new() -> Message {
     Message { key: "menu-tab-new".into(), args: [].into() }
 }
 
+pub fn menu_task_new() -> Message {
+    Message { key: "menu-task-new".into(), args: [].into() }
+}
+
+pub fn menu_project_add() -> Message {
+    Message { key: "menu-project-add".into(), args: [].into() }
+}
+
 pub fn menu_pane_close() -> Message {
     Message { key: "menu-pane-close".into(), args: [].into() }
 }
@@ -1507,6 +1547,10 @@ pub fn menu_find() -> Message {
 
 pub fn menu_pane() -> Message {
     Message { key: "menu-pane".into(), args: [].into() }
+}
+
+pub fn menu_palette() -> Message {
+    Message { key: "menu-palette".into(), args: [].into() }
 }
 
 pub fn menu_split_right() -> Message {

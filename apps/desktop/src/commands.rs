@@ -103,6 +103,12 @@ pub fn shortcuts(core: State<Core>) -> Vec<Shortcut> {
     core.shortcuts(&core.load_config().config)
 }
 
+/// メニューにある操作をする（探す画面から）。
+#[command]
+pub fn act(app: AppHandle, id: &str) {
+    menu::act(&app, id);
+}
+
 /// 次に打たれるキーを 1 つ、ほかに渡さずに受け取る（`cmd+shift+t` のような文字）。`stop_keys` で取りやめたら None。
 #[command]
 pub async fn next_keys(handle: AppHandle) -> Option<String> {
