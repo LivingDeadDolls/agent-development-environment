@@ -944,3 +944,54 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
     shop.close();
   }
 });
+
+test('ソース管理で、変更をステージしてコミットし、差分を見て、プッシュし、破棄したものを元に戻す', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const write = (name, text) => writeFileSync(join(folder, name), text);
+  mkdirSync(folder);
+  git('init', '-q', '-b', 'main');
+  for (const [name, value] of [['user.name', 't'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) git('config', name, value);
+  write('a.txt', 'one\ntwo\nthree\n');
+  git('add', '.');
+  git('commit', '-qm', 'first');
+  git('init', '-q', '--bare', join(home, 'remote.git'));
+  git('remote', 'add', 'origin', join(home, 'remote.git'));
+  git('push', '-q', '-u', 'origin', 'main');
+  const task = cli(['task', 'add', 'review', '--project', cli(['project', 'add', folder])]);
+  cli(['task', 'open', task]);
+  cli(['panel', 'open', 'changes']);
+  await sees('変更はありません');
+
+  // 外で変わると、すぐに出る
+  write('a.txt', 'one\nTWO\nthree\n');
+  write('新しい.txt', 'new\n');
+  await sees('新しい.txt をステージ');
+  click('button', 'a.txt をステージ');
+  await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
+  await sees('a.txt のステージングを解除');
+  click('textfield', 'コミットメッセージ');
+  type('second');
+  key('return', 'cmd');
+  await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+  assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+
+  // 差分は、タブで開く
+  click('row', '新しい.txt 追跡対象外');
+  await sees('コミットしていない変更');
+  await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+
+  // 破棄しても、元に戻せる
+  click('button', '新しい.txt の変更を破棄…');
+  await sees('の変更を破棄しますか？');
+  act({ click: { role: 'button', name: '破棄' } });
+  await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
+  await sees('1 件の変更を破棄しました');
+  click('button', '元に戻す');
+  await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
+  rmSync(join(folder, '新しい.txt'));
+  await sees('プッシュ（1 件）');
+  click('button', 'プッシュ（1 件）');
+  await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+  cli(['panel', 'close']);
+});
