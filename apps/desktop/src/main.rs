@@ -237,6 +237,7 @@ fn main() {
             commands::readings,
             commands::open_notice,
             commands::open_notice_settings,
+            commands::open_access_settings,
             commands::find_files,
             commands::open_link,
             commands::open_terminal,

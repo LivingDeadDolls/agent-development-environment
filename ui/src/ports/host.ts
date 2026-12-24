@@ -95,6 +95,8 @@ export interface HostPort {
   showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
+  /** どのフォルダも読めるようにする（フルディスクアクセス）、システム設定の画面を開く */
+  openAccessSettings(): void;
   /** クリップボードに文字を入れる */
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */

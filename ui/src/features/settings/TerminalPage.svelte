@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getSettings, getTranslate } from '../../app/context.ts';
+  import { getHost, getSettings, getTranslate } from '../../app/context.ts';
+  import Button from '../../components/Button.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
@@ -12,6 +13,7 @@
   /** 設定の「ターミナル」。 */
   const t = getTranslate();
   const settings = getSettings();
+  const host = getHost();
   const { terminal } = $derived(settings.config);
   const set = (change: Partial<TerminalConfig>) => settings.set('terminal', change);
   const weights = [300, 400, 500, 600, 700, 800].map((value) => ({ value, label: String(value) }));
@@ -39,6 +41,7 @@
     <ValueField label={t('settings-shell-args')} value={joinArguments(terminal.shell_args)} placeholder={t('settings-shell-args-example')} commit={(text) => set({ shell_args: splitArguments(text) })} />
   </Row>
   {@render toggle(t('settings-restore'), terminal.restore_screen, (restore_screen) => set({ restore_screen }), t('settings-restore-detail'))}
+  <Row label={t('settings-access')} detail={t('settings-access-detail')}><Button label={t('settings-notice-allow-open')} size="small" onclick={host.openAccessSettings} /></Row>
   <ImportRow />
 </Section>
 <Section title={t('settings-section-text')}>
@@ -86,9 +89,13 @@
 <Section title={t('settings-section-keys')}>
   {@render toggle(t('settings-shift-enter'), terminal.shift_enter_newline, (on) => set({ shift_enter_newline: on }), t('settings-shift-enter-detail'))}
   {@render toggle(t('settings-yen'), terminal.yen_as_backslash, (on) => set({ yen_as_backslash: on }), t('settings-yen-detail'))}
+  {@render toggle(t('settings-hide-pointer'), terminal.hide_pointer, (hide_pointer) => set({ hide_pointer }))}
   {@render toggle(t('settings-option'), terminal.option_as_alt, (on) => set({ option_as_alt: on }), t('settings-option-detail'))}
 </Section>
 <Section title={t('settings-section-copy')}>
+  <Row label={t('settings-separators')} detail={t('settings-separators-detail')}>
+    <ValueField label={t('settings-separators')} value={terminal.word_separators} commit={(word_separators) => set({ word_separators })} />
+  </Row>
   {@render toggle(t('settings-copy-select'), terminal.copy_on_select, (on) => set({ copy_on_select: on }))}
   {@render toggle(t('settings-paste-right'), terminal.paste_on_right_click, (on) => set({ paste_on_right_click: on }))}
   {@render toggle(t('settings-paste-middle'), terminal.paste_on_middle_click, (on) => set({ paste_on_middle_click: on }))}

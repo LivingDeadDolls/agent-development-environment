@@ -845,6 +845,38 @@ pub fn settings_restore_words() -> Message {
     Message { key: "settings-restore-words".into(), args: [].into() }
 }
 
+pub fn settings_access() -> Message {
+    Message { key: "settings-access".into(), args: [].into() }
+}
+
+pub fn settings_access_detail() -> Message {
+    Message { key: "settings-access-detail".into(), args: [].into() }
+}
+
+pub fn settings_access_words() -> Message {
+    Message { key: "settings-access-words".into(), args: [].into() }
+}
+
+pub fn settings_hide_pointer() -> Message {
+    Message { key: "settings-hide-pointer".into(), args: [].into() }
+}
+
+pub fn settings_hide_pointer_words() -> Message {
+    Message { key: "settings-hide-pointer-words".into(), args: [].into() }
+}
+
+pub fn settings_separators() -> Message {
+    Message { key: "settings-separators".into(), args: [].into() }
+}
+
+pub fn settings_separators_detail() -> Message {
+    Message { key: "settings-separators-detail".into(), args: [].into() }
+}
+
+pub fn settings_separators_words() -> Message {
+    Message { key: "settings-separators-words".into(), args: [].into() }
+}
+
 pub fn settings_import() -> Message {
     Message { key: "settings-import".into(), args: [].into() }
 }

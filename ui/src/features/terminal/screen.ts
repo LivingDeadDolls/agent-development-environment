@@ -81,7 +81,7 @@ const RETRY = 10_000;
 // shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
 const fonts = ({ font, font_size, font_weight, bold_weight, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, fontWeight: font_weight as 400, fontWeightBold: bold_weight as 700, lineHeight: line_height });
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
-const options = ({ option_as_alt, cursor, cursor_blink, scrollback, bright_bold, scroll_speed, scroll_fast, scroll_on_input }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1), drawBoldTextInBrightColors: bright_bold, scrollSensitivity: scroll_speed, fastScrollSensitivity: scroll_fast, scrollOnUserInput: scroll_on_input });
+const options = ({ option_as_alt, word_separators, cursor, cursor_blink, scrollback, bright_bold, scroll_speed, scroll_fast, scroll_on_input }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, wordSeparator: ` ${word_separators}`, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1), drawBoldTextInBrightColors: bright_bold, scrollSensitivity: scroll_speed, fastScrollSensitivity: scroll_fast, scrollOnUserInput: scroll_on_input });
 
 /**
  * 画像の大きさの上限。中のプログラム（外のサーバーや、開いたファイル）が送るものなので、メモリを使い切らせない。

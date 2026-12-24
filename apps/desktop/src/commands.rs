@@ -614,6 +614,12 @@ pub fn open_notice_settings(core: State<Core>) {
     core.open_notice_settings();
 }
 
+/// どのフォルダも読めるようにする（フルディスクアクセス）、システム設定の画面を開く。
+#[command]
+pub fn open_access_settings(core: State<Core>) {
+    core.open_access_settings();
+}
+
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
 #[command]
 pub async fn find_files(handle: AppHandle, task: TaskId, pane: u32, texts: Vec<String>) -> Result<Vec<bool>, Message> {

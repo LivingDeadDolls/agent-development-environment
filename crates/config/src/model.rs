@@ -226,6 +226,10 @@ pub struct Terminal {
     pub option_as_alt: bool,
     /// ¥ のキーで `\` を送る
     pub yen_as_backslash: bool,
+    /// ダブルクリックで選ぶ範囲を区切る文字。空白は、書かなくても区切る
+    pub word_separators: String,
+    /// 打っている間、マウスのポインタを隠す
+    pub hide_pointer: bool,
     pub copy_on_select: bool,
     pub paste_on_right_click: bool,
     pub paste_on_middle_click: bool,
@@ -301,6 +305,8 @@ impl Default for Terminal {
             shift_enter_newline: true,
             option_as_alt: false,
             yen_as_backslash: true,
+            word_separators: "()[]{}',\"`".into(),
+            hide_pointer: false,
             copy_on_select: false,
             paste_on_right_click: false,
             paste_on_middle_click: false,

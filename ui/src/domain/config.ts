@@ -92,6 +92,8 @@ export interface TerminalConfig {
   shift_enter_newline: boolean;
   option_as_alt: boolean;
   yen_as_backslash: boolean;
+  word_separators: string;
+  hide_pointer: boolean;
   copy_on_select: boolean;
   paste_on_right_click: boolean;
   paste_on_middle_click: boolean;

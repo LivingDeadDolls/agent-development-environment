@@ -63,6 +63,8 @@
   let findBar = $state<FindBar>();
   let found = $state.raw({ count: 0, index: 0 });
   let menu: ContextMenu;
+  /** 打っている間、ポインタを隠している */
+  let typing = $state(false);
   /** 文字を選んである */
   let selected = $state(false);
   /** タブの番号。CLI やエージェントに、どのタブかを伝えるときに使う */
@@ -261,7 +263,7 @@
 <!-- 下は、1 行に足りない高さの余りが余白になる -->
 <div class="panel" bind:this={panel} style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
-  <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class="screen" bind:this={host}></div></ContextMenu>
+  <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class={['screen', { typing }]} role="presentation" bind:this={host} onkeydowncapture={() => (typing = settings.config.terminal.hide_pointer)} onpointermovecapture={() => (typing = false)}></div></ContextMenu>
   {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
 </div>
@@ -281,6 +283,11 @@
     min-height: 0;
     border-color: var(--panel);
     color: var(--fg);
+  }
+
+  .typing,
+  .typing :global(*) {
+    cursor: none;
   }
 
   /* 変換中の文字（xterm.js の既定は黒地に白）と、その右へずらした文字（composition.ts） */
