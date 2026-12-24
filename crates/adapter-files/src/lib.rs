@@ -1,6 +1,9 @@
 //! 作業フォルダの中のファイルを、本物のディスクで読み書きする。
 
 mod changes;
+mod disk;
+#[cfg(test)]
+mod tests;
 mod watch;
 
 pub use changes::changes;
@@ -14,12 +17,12 @@ use std::{
     path::Path,
 };
 
-use files::{Disk, Item};
+use files::{Folders, Item};
 use ignore::WalkBuilder;
 
 pub struct LocalDisk;
 
-impl Disk for LocalDisk {
+impl Folders for LocalDisk {
     fn list(&self, folder: &Path) -> io::Result<Vec<Item>> {
         let kept = kept(folder);
         let ignored = |entry: &DirEntry| !kept.contains(&entry.file_name());
@@ -48,7 +51,7 @@ fn kept(folder: &Path) -> HashSet<OsString> {
 }
 
 #[cfg(test)]
-mod tests {
+mod folders {
     use std::{fs, os::unix::fs::symlink};
 
     use super::*;

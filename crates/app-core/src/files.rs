@@ -6,8 +6,8 @@ use std::{
     sync::PoisonError,
 };
 
-use adapter_files::{changes, watch};
-use files::{FileError, Listing, Mark, marks};
+use adapter_files::{LocalDisk, changes, watch};
+use files::{FileError, Listing, Mark, listing, marks};
 use kernel::{Arg, Message, TaskId};
 
 use crate::{
@@ -24,7 +24,7 @@ impl Core {
     /// それぞれのフォルダ（作業フォルダから見たパス。空なら作業フォルダそのもの）の中身。もう無いか、読めないフォルダは None。
     pub fn list_files(&self, task: TaskId, folders: &[String]) -> Result<Vec<Option<Listing>>, Message> {
         let root = self.work_folder(task)?;
-        let one = |folder: &String| match self.files.list(&root, folder) {
+        let one = |folder: &String| match listing(&LocalDisk, &root, folder) {
             Ok(listing) => Ok(Some(listing)),
             Err(FileError::Missing(_)) if folder.is_empty() => {
                 Err(phrases::error_project_folder_missing(Arg::Text(root.display().to_string())))

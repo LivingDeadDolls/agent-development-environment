@@ -11,7 +11,11 @@ workspace = true
 files.workspace = true
 log.workspace = true
 ignore = "0.4.35"
+libc = "0.2"
 notify = "8.2"
+objc2 = "0.6"
+objc2-foundation = "0.3"
 
 [dev-dependencies]
+encoding_rs = "0.8.44"
 tempfile.workspace = true

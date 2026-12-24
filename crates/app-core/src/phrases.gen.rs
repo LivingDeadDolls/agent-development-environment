@@ -1385,6 +1385,18 @@ pub fn error_file_denied(arg_path: Arg) -> Message {
     Message { key: "error-file-denied".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_file_taken(arg_path: Arg) -> Message {
+    Message { key: "error-file-taken".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_changed(arg_path: Arg) -> Message {
+    Message { key: "error-file-changed".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_letter(arg_encoding: Arg, arg_letter: Arg) -> Message {
+    Message { key: "error-file-letter".into(), args: [("encoding".into(), arg_encoding), ("letter".into(), arg_letter)].into() }
+}
+
 pub fn error_file_failed(arg_path: Arg) -> Message {
     Message { key: "error-file-failed".into(), args: [("path".into(), arg_path)].into() }
 }
