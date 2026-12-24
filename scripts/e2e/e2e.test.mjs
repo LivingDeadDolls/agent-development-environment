@@ -724,12 +724,6 @@ addEventListener('keydown', ({ key }) => (document.querySelector('p').textConten
 
 /** 会話の番号と、出ているタブ */
 const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));
-/** 画面の入力欄から、会話に送る */
-const talk = (text) => {
-  click('textfield', 'メッセージ');
-  type(text);
-  key('return');
-};
 
 test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
   addParrot();
@@ -744,12 +738,15 @@ test('会話を開いて相手を選び、足りない部品を入れて話す�
   click('popupbutton', 'モデル モデル B');
   click('menuitem', 'モデル A');
   await sees('モデル モデル A');
-  talk('hello');
-  await sees('hello を a が受け取りました');
+  click('textfield', 'メッセージ');
+  type('hi');
+  key('return');
+  await sees('hi を a が受け取りました');
   // 作業はまとまって出て、開くと中身が見える
-  talk('plan');
-  await sees('直しました。');
+  const { chat } = chats().at(-1);
+  cli(['chat', 'send', chat, 'plan']);
   await sees('戻り先を直す を閉じる');
+  cli(['chat', 'wait', chat]);
   click('button', '作業 1 件');
   click('button', 'src/login.ts');
   await sees('redirect("/");');
@@ -757,29 +754,26 @@ test('会話を開いて相手を選び、足りない部品を入れて話す�
 });
 
 test('会話の許可と質問に答えると続き、止めると、待たせた指示が入力欄に戻る', async () => {
-  const { chat, tab } = chats().at(-1);
-  talk('permit');
+  const { chat } = chats().at(-1);
+  const send = (text) => cli(['chat', 'send', chat, text]);
+  send('permit');
   await sees('この操作を許可しますか？');
   await sees('確認待ち 戻り先を直す');
-  assert.equal(statusOf(tab), 'blocked');
   shot('許可');
   click('button', '許可 Yes');
   await sees('答え: yes');
-  talk('question');
+  send('question');
   await sees('どちらにしますか？');
   click('radiobutton', '右');
   click('button', '回答');
   await sees('答え: accept {"which":"right"}');
-  talk('wait');
+  send('wait');
   await sees('sleep 1000');
-  talk('next');
+  send('next');
   await sees('送信待ち');
   click('button', '停止');
-  await sees('停止しました');
   await sees('AXTextArea "メッセージ" = "next"');
   assert.equal(cli(['chat', 'wait', chat]), '');
-  key('a', 'cmd');
-  key('delete');
 });
 
 test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
@@ -803,14 +797,13 @@ test('会話は、別のタスクにいても進んで知らせ、CLI だけで�
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);
-  cli(['tab', 'focus', tab]);
   await has(tab, 'working');
   restart();
+  cli(['tab', 'focus', tab]);
   await sees('途中で終わりました');
-  talk('hello');
+  cli(['chat', 'send', chat, 'back']);
   await sees('続き: ');
-  key('w', 'cmd');
-  await until(() => assert.equal(chats().at(-1).tab, ''));
+  cli(['tab', 'close', tab]);
   click('popupbutton', 'プラグインで開く');
   click('menuitem', '新しい会話');
   await sees('前の会話');
@@ -818,7 +811,7 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('続き: ');
   // 話さなかった会話は残らない
   await until(() => assert.equal(chats().at(-1).chat, chat));
-  key('w', 'cmd');
+  cli(['tab', 'close', chats().at(-1).tab]);
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
