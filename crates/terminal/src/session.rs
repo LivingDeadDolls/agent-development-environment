@@ -171,7 +171,7 @@ impl Session {
     }
 
     /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
-    // shortcut: ssh の先で終わったものは、前面が ssh のままなので分からない
+    // shortcut: ssh の先や、中で開いたシェルの中で終わったものは、前面が変わらないので分からない
     pub fn scheme_asker_ended(&self) -> bool {
         self.scheme_asker.is_some() && self.command() != self.scheme_asker
     }
