@@ -13,7 +13,7 @@
   const id = $props.id();
   let removing = $state(false);
   const items = $derived<MenuItem[]>([
-    ...(view.can.compact && !working ? [{ label: t('chat-compact'), onclick: () => void chat.compact() }] : []),
+    ...(view.can.compact && !working && !view.queue.length ? [{ label: t('chat-compact'), onclick: () => void chat.compact() }] : []),
     ...(working
       ? []
       : [

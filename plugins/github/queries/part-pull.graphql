@@ -1,0 +1,28 @@
+# 一覧でも、PR の画面でも使うもの
+fragment Pull on PullRequest {
+  __typename
+  id
+  number
+  title
+  url
+  state
+  isDraft
+  author { __typename login }
+  repository { nameWithOwner }
+  headRefName
+  headRefOid
+  headRepository { nameWithOwner }
+  headRepositoryOwner { login }
+  isCrossRepository
+  baseRefName
+  additions
+  deletions
+  changedFiles
+  createdAt
+  updatedAt
+  mergedAt
+  closedAt
+  reviewDecision
+  totalCommentsCount
+  labels(first: 20) { nodes { name color } }
+}

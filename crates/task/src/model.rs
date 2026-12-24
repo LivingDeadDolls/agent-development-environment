@@ -1,5 +1,5 @@
 use kernel::TaskId;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -31,6 +31,46 @@ pub struct Task {
     pub title: String,
     /// このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する
     pub folder: Option<String>,
+    /// 一覧の一番上に出しておく
+    pub pinned: bool,
+    /// 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま
+    pub archived: Option<i64>,
+}
+
+impl Task {
+    /// まだ整理していないタスク。
+    pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
+        Self { id, project, title, folder, pinned: false, archived: None }
+    }
+
+    /// 一覧で、同じ段に並ぶか。ピン留めの段には、どのプロジェクトのものも並ぶ。
+    pub(crate) fn beside(&self, other: &Self) -> bool {
+        self.archived.is_some() == other.archived.is_some()
+            && self.pinned == other.pinned
+            && (self.pinned || self.project == other.project)
+    }
+}
+
+/// タスクの整理の変更。書いた項目だけを変える。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TaskChange {
+    pub pinned: Option<bool>,
+    #[serde(deserialize_with = "written")]
+    pub archived: Option<Option<i64>>,
+}
+
+/// null と書いてあるもの（空にする）を、書いていないもの（変えない）と分ける。
+fn written<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(from).map(Some)
+}
+
+impl TaskChange {
+    pub(crate) fn apply(&self, task: &mut Task) {
+        let Self { pinned, archived } = self.clone();
+        task.pinned = pinned.unwrap_or(task.pinned);
+        task.archived = archived.unwrap_or(task.archived);
+    }
 }
 
 /// 足したタスク。
@@ -43,7 +83,7 @@ pub struct Added {
     pub incomplete: bool,
 }
 
-/// 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。
+/// 一覧の全部。プロジェクトもタスクも、並べ替えた順（後から足したものは、最後）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Board {
     pub projects: Vec<Project>,

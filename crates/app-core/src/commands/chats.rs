@@ -87,6 +87,21 @@ struct Set {
 }
 
 impl Core {
+    /// 指示を送る。`now` なら、作業の途中でも、すぐに渡す。
+    fn tell_chat(&self, chat: ChatId, text: &str, now: bool) -> Result<(), Message> {
+        self.wake_chat(chat)?;
+        let chats = self.chats()?;
+        let sent = if now { chats.send_now(chat, text) } else { chats.send(chat, text) };
+        sent.map_err(|e| chat_error(e, chat))?;
+        self.used_chat(chat)
+    }
+
+    /// 会話に頼んだ。片付けたタスクのものなら、一覧に戻る。
+    pub(super) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
+        self.typed.add(self.find_chat(chat)?.task);
+        Ok(())
+    }
+
     pub(super) fn chat_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         let by = ask.by;
         match action {
@@ -103,18 +118,13 @@ impl Core {
                 let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
                 if let Some(text) = text {
-                    self.wake_chat(chat)?;
-                    self.chats()?.send(chat, &text).map_err(|e| chat_error(e, chat))?;
+                    self.tell_chat(chat, &text, false)?;
                 }
                 Ok(json!(chat))
             }
             "send" => {
                 let Send { chat, text, now } = ask.read()?;
-                let chat = self.shown_chat(&chat, by)?;
-                self.wake_chat(chat)?;
-                let chats = self.chats()?;
-                let sent = if now { chats.send_now(chat, &text) } else { chats.send(chat, &text) };
-                sent.map_err(|e| chat_error(e, chat))?;
+                self.tell_chat(self.shown_chat(&chat, by)?, &text, now)?;
                 DONE
             }
             "read" => {

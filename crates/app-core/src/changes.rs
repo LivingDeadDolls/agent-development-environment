@@ -86,7 +86,7 @@ impl Core {
         Ok(used)
     }
 
-    fn repository(&self, task: TaskId) -> Result<Repository, Message> {
+    pub(crate) fn repository(&self, task: TaskId) -> Result<Repository, Message> {
         Repository::find(&self.managed_folder(task)?).map_err(change_error)
     }
 
@@ -102,13 +102,30 @@ impl Core {
     pub fn changes(&self, task: TaskId) -> Result<Option<Changes>, Message> {
         match Repository::find(&self.managed_folder(task)?) {
             Err(ChangeError::Unmanaged) => Ok(None),
-            found => found.and_then(|repository| repository.changes(None)).map(Some).map_err(change_error),
+            found => found
+                .and_then(|repository| repository.changes(self.base(task).as_deref()))
+                .map(Some)
+                .map_err(change_error),
         }
+    }
+
+    /// 選んである、起点のブランチ。タスクのもの、プロジェクトの設定の順に見る。どちらも無ければ None で、リモートの既定のブランチを使う。
+    fn base(&self, task: TaskId) -> Option<String> {
+        self.review(task).ok()?.base.or_else(|| {
+            let project = self.tasks().ok()?.project_folder(task).ok()?;
+            let base = self.load_config().config.projects.get(&project)?.base.clone();
+            (!base.is_empty()).then_some(base)
+        })
     }
 
     /// `scope` で違うファイル。
     pub fn changed_files(&self, task: TaskId, scope: &Scope) -> Result<Listing, Message> {
-        self.repository(task)?.files(scope).map_err(change_error)
+        let repository = self.repository(task)?;
+        let scope = match scope {
+            Scope::Branch { base: None } => &Scope::Branch { base: repository.base_name(self.base(task).as_deref()) },
+            scope => scope,
+        };
+        repository.files(scope).map_err(change_error)
     }
 
     /// ファイルごとの差分。`sides` は、`changed_files` の返したもの（ほかは `Repository::patches`）。
@@ -153,7 +170,7 @@ impl Core {
         let stop = Stop::default();
         let running = || self.acting.running.lock().unwrap_or_else(PoisonError::into_inner);
         running().push((task, stop.clone()));
-        let done = repository.by(None, &self.shell_environment(&folder), &stop).run(act);
+        let done = repository.by(self.base(task).as_deref(), &self.shell_environment(&folder), &stop).run(act);
         running().retain(|(_, one)| !one.same(&stop));
         done.map_err(change_error)
     }

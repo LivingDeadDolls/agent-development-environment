@@ -110,6 +110,9 @@ pub struct Waiting {
     /// 作業の途中で渡していて、返事を待っている
     #[serde(skip)]
     pub(crate) handed: bool,
+    /// 作業の途中で渡そうとして、ちょうど終わったので返ってきた。ほかのものより先に送る
+    #[serde(skip)]
+    pub(crate) returned: bool,
 }
 
 /// エージェントが選ばせるもの 1 つ（モデル、権限モードなど）。
@@ -400,6 +403,8 @@ pub struct View {
     pub since: Option<i64>,
     pub options: Vec<Choice>,
     pub queue: Vec<Waiting>,
+    /// 利用者が直している、待っている指示
+    pub held: Option<u64>,
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,
     pub problem: Option<Problem>,

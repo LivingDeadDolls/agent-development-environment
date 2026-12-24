@@ -105,6 +105,10 @@ impl Session {
         if !self.chat.notes.can.compact {
             return Err(ChatError::Unable);
         }
+        // 待っている指示があると、そちらが先に送られる
+        if self.busy() || !self.chat.notes.queue.is_empty() {
+            return Err(ChatError::Busy);
+        }
         self.send(&format!("/{}", acp::COMPACT))
     }
 

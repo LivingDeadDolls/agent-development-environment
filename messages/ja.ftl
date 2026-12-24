@@ -237,6 +237,11 @@ settings-program-copy-detail = ターミナルの中のプログラムが、ク�
 sidebar-label = プロジェクトとタスク
 sidebar-search = プロジェクト・タスクを検索
 sidebar-search-none = 一致するプロジェクト・タスクはありません
+sidebar-show = サイドバーを表示
+sidebar-hide = サイドバーを隠す
+sidebar-pinned = ピン留め
+sidebar-archived = 片付け済み
+sidebar-more = さらに { $count } 件を表示
 sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
@@ -252,9 +257,36 @@ task-creating = 作成中…
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、worktree にコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
-task-rename = 名前を変更…
-task-rename-title = タスクの名前を変更
-task-rename-submit = 変更
+task-rename = 名前を変更
+task-pin = ピン留め
+task-unpin = ピン留めを外す
+task-archive = 片付ける
+task-restore = 一覧に戻す
+task-archive-named = 「{ $task }」を片付ける
+task-restore-named = 「{ $task }」を一覧に戻す
+task-running = 実行中: { $programs }
+undo-archive = { $count ->
+    [1] 片付けました
+   *[other] { $count } 件を片付けました
+  }
+undo-restore = { $count ->
+    [1] 一覧に戻しました
+   *[other] { $count } 件を一覧に戻しました
+  }
+undo-pin = { $count ->
+    [1] ピン留めしました
+   *[other] { $count } 件をピン留めしました
+  }
+undo-unpin = { $count ->
+    [1] ピン留めを外しました
+   *[other] { $count } 件のピン留めを外しました
+  }
+undo-move = { $count ->
+    [1] 移動しました
+   *[other] { $count } 件を移動しました
+  }
+undo-running = { $programs } は動いたままです
+undo-submit = 元に戻す
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
@@ -444,6 +476,27 @@ chat-version-title = { $agent } のバージョンに対応していません
 chat-problem-title = { $agent } を起動できませんでした
 chat-retry = もう一度試す
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
+browser-title = ブラウザー
+menu-browser-new = 新しいブラウザーのタブ
+menu-page-address = アドレスを入力
+browser-back = 戻る
+browser-forward = 進む
+browser-reload = 再読み込み
+browser-stop = 読み込みを中止
+browser-address = アドレス
+browser-address-example = URL を入力するか、言葉で検索
+browser-problem-address = この種類の URL は開けません
+browser-problem-unknown = サイトが見つかりません。URL を確認してください
+browser-problem-refused = サーバーに接続できません。動いているか確認してください
+browser-problem-offline = インターネットに接続していません
+browser-problem-timeout = サーバーから応答がありません
+browser-problem-certificate = 証明書を確認できないため、開いていません
+browser-problem-crashed = ページが応答しなくなり、終了しました
+browser-problem-failed = ページを開けませんでした
+browser-asking = { $site } の内容
+browser-asking-ok = OK
+browser-downloaded = ダウンロードしました
+browser-download-failed = ダウンロードできませんでした
 side-right = 右
 side-left = 左
 side-down = 下
@@ -566,8 +619,18 @@ change-branch-new = 新しいブランチ「{ $name }」を作成
 change-branch-current = 使用中
 change-branch-elsewhere = ほかの worktree で使用中
 change-branch-carry = コミットしていない変更は、切り替え先に持っていきます。
+change-moved = 前は { $branch } でした
+change-moved-detail = このフォルダのブランチが { $branch } から切り替わっています
+change-move-back = 戻す
+change-move-keep = このブランチのままにする
 change-base = { $branch } から ↑{ $ahead } ↓{ $behind }
 change-base-detail = { $branch } より { $ahead } 件進み、{ $behind } 件遅れています
+change-base-choose = 起点のブランチを選択…
+change-base-title = 起点のブランチを選択
+change-base-search = ブランチを検索
+change-base-submit = 選択
+change-base-all = このプロジェクトのすべてのタスクで使う
+change-base-auto = 自動に戻す
 change-update = { $branch } を取り込む…
 change-update-short = 取り込む…
 change-update-title = { $branch } の新しいコミットを取り込みますか？
@@ -641,6 +704,28 @@ diff-binary = テキストファイルではないため、差分を表示でき
 diff-same = 中身は変わっていません
 diff-modes = ファイルの種類: { $before } → { $after }
 diff-no-newline = ファイルの終わりに改行がありません
+diff-view = 確認済みにする
+diff-viewed = 確認済み
+note-on = { $range } 行目のメモ
+note-lost = { $range } 行目のメモ（行が書き換えられています）
+note-sent = 送信済み
+note-edit = メモを編集
+note-remove = メモを削除
+note-text = メモ
+note-hint = エージェントに伝えること（⌘↩ で保存）
+note-add = メモを追加
+note-save = 保存
+note-menu = { $count ->
+    [0] メモ
+   *[other] 送信していないメモ { $count } 件
+  }
+note-list = メモの一覧
+note-send = { $name } に送る
+note-send-new = 新しい { $name } に送る
+note-send-chat = { $name } との新しい会話に送る
+note-remove-sent = 送信済みのメモを削除
+note-request = 次のコメントに対応してください。
+note-removed = { $place }（削除した行）
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
@@ -670,6 +755,9 @@ cli-usage =
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
+    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
+                                        場所: ピン留めなら pinned、片付けたものは archived）
+    task add <名前> [--project 番号] [--worktree] [--branch 名前]
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
     task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
@@ -677,6 +765,10 @@ cli-usage =
                                         --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
+    task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
+    task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
+    task archive <番号>                 片付ける（一覧の下にたたむ。中のターミナルは動き続ける）
+    task restore <番号>                 片付けたタスクを一覧に戻す
     task remove <番号> [--force] [--keep]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
@@ -691,6 +783,7 @@ cli-usage =
                                         タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
+    tab prompt <タブ> <文>              動いているエージェントの入力欄に貼り付けて、送る。会話のタブにも送れる。エージェントが動いていないか、確認待ちなら断る
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
@@ -703,7 +796,28 @@ cli-usage =
                                         --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
+    diff open [--task 番号] [--path パス] [--staged] [--branch 名前] [--commit 番号]
+                                        差分のタブを開き、その番号を出す。選ばなければ、コミットしていない変更。
+                                        --branch は、そのブランチと分かれてからの全部（'' を渡すと、起点のブランチ）
+    note list [--task 番号]             差分に付けたメモの一覧（番号、パス、行、送信済みか、中身）
+    note add <パス> <行> <中身> [--task 番号]
+                                        今のファイルの行（5 か 5-7）にメモを付け、その番号を出す
+    note edit <番号> <中身> [--task 番号]
+                                        メモを書き換える
+    note remove <番号> [--task 番号]    メモを削除
+    note send [--tab タブ] [--agent プラグイン [--chat]] [--note 番号] [--task 番号]
+                                        まだ送っていないメモを、エージェントか会話のタブに送る。--agent を付けると、新しく始めて送る
+                                        （--chat を付けると、ターミナルではなく会話で始める）
 
+    browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
+    browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
+    browser go <タブ> <URL>             そのタブで、別のページを開く
+    browser back <タブ>                 前のページに戻る
+    browser forward <タブ>              次のページに進む
+    browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
+    browser stop <タブ>                 読み込みを中止する
+    browser answer <タブ> <yes|no> [--text 文字]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -757,11 +871,14 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
+    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
+    省略すると、[タブ] は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
+    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
@@ -781,14 +898,21 @@ error-plugin-off = プラグイン「{ $plugin }」は無効です。設定の�
 error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }
 error-plugin-failed = { $command } でエラーが発生しました: { $detail }
 error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }
+error-config-project = この設定は、プロジェクトごとに決めます。--project を付けてください: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
+error-command-page-only = { $command } は、プラグインの画面で操作したときだけ実行できます
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-data = タブに保存する内容が大きすぎます（64 KB まで）
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-tab-not-browser = ブラウザーのタブではありません: { $tab }
+error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
+error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
+error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-chat-unknown = 会話が見つかりません: { $chat }
 error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
@@ -839,6 +963,11 @@ error-change-alone = どのブランチにも入っていないコミットが {
 error-change-binary = テキストファイルではないため、両方の変更は残せません
 error-change-no-base = 比較するブランチが見つかりません
 error-change-unknown = 見つかりません: { $name }
+error-change-outside = リポジトリの外のファイルです: { $path }
+error-note-none = 送るメモがありません
+error-note-line = { $path } に { $range } 行目はありません
+error-note-unknown = メモ { $note } はありません
+error-note-recipient = 送り先を --tab か --agent で指定してください
 error-change-overlaps =
     コミットしていない変更と重なるため、できません。先にコミットするか、破棄してください
     { $files }
@@ -909,6 +1038,13 @@ menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
 menu-pane = 表示
+menu-sidebar = サイドバーを表示・隠す
+menu-task = タスク
+menu-task-rename = 名前を変更
+menu-task-pin = ピン留め・外す
+menu-task-archive = 片付ける・戻す
+menu-task-up = 上へ移動
+menu-task-down = 下へ移動
 menu-palette = コマンドパレット…
 menu-split-right = 右に分割
 menu-split-down = 下に分割

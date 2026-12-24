@@ -73,14 +73,42 @@ fn a_prompt_being_rewritten_is_not_sent_under_the_hands_of_the_user() {
     assert_eq!(table.view().phase, Phase::Ready);
     table.change(QueueChange::Hold { id: None }).unwrap();
     assert_eq!((table.view().phase, table.queue().len()), (Phase::Working, 0));
-    // 直している画面が、断りなく無くなったら、待たせ続けない
+    // 直しかけのまま、ほかのタブへ移っても、直す前のものを送らない
     table.chats.send(table.chat, "c").unwrap();
     let (third, _) = table.queue()[0];
     table.change(QueueChange::Hold { id: Some(third) }).unwrap();
     assert_eq!(done()["prompt"][0]["text"], "b");
     assert_eq!(table.view().phase, Phase::Ready);
     table.chats.leave(table.chat, listener);
-    assert_eq!((table.view().phase, table.queue().len()), (Phase::Working, 0));
+    assert_eq!((table.view().phase, table.view().held), (Phase::Ready, Some(third)));
+}
+
+#[test]
+fn after_a_failure_nothing_is_sent_until_the_user_says_so() {
+    let table = Table::working(false, &["a", "b", "c"]);
+    table.refuse("session/prompt", -32603);
+    let ids: Vec<_> = table.queue().iter().map(|(id, _)| *id).collect();
+    let [a, b, c] = ids[..] else { panic!() };
+    // 直しても、並べ替えても、取り消しても、起動し直しても、勝手に送らない
+    table.change(QueueChange::Hold { id: Some(b) }).unwrap();
+    table.change(QueueChange::Rewrite { id: b, text: "B".into() }).unwrap();
+    table.change(QueueChange::Move { id: c, place: 0 }).unwrap();
+    table.change(QueueChange::Remove { id: a }).unwrap();
+    assert_eq!((table.view().phase, texts(&table.queue())), (Phase::Ready, vec!["c", "B"]));
+    let table = table.reopened();
+    table.start();
+    assert_eq!(table.status(true).0, None, "起動しているだけ");
+    table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": true } }));
+    table.answer("session/load", json!({}));
+    assert_eq!((table.view().phase, table.queue().len()), (Phase::Ready, 2));
+    table.chats.resume(table.chat, "続けて").unwrap();
+    assert_eq!((table.items().last(), texts(&table.queue())), (Some(&user("c")), vec!["B"]));
+    // 作業の途中で落ちて、起動し直しても、同じ
+    table.end(Exit { code: Some(1), said: String::new() });
+    table.start();
+    table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": true } }));
+    table.answer("session/load", json!({}));
+    assert_eq!((table.view().phase, texts(&table.queue())), (Phase::Ready, vec!["B"]));
 }
 
 #[test]
@@ -146,12 +174,48 @@ fn saying_something_instead_refuses_what_was_asked() {
         assert_eq!(table.chats.send_instead(table.chat, asked, " "), Err(ChatError::Blank));
         table.chats.send_instead(table.chat, asked, "mv にして").unwrap();
         let heard = table.heard();
-        assert_eq!(heard[0]["result"]["outcome"]["optionId"], "n", "この 1 回だけを断る");
+        assert_eq!((heard.len(), &heard[0]["result"]["outcome"]["optionId"]), (1, &json!("n")), "この 1 回だけを断る");
         assert_eq!(table.chats.send_instead(table.chat, asked, "x"), Err(ChatError::NotAsking));
+        // 断られた道具の結果だけでは、続けるのか、止まるのか、まだ分からない
+        table.update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "failed" }));
+        assert_eq!((table.heard().len(), texts(&table.queue())), (0, vec!["mv にして", "a"]));
+        table.update(message("では"));
+        let steered = table.heard();
+        assert_eq!(steered.len(), usize::from(steer), "作業を続けたら、途中で渡す");
         if steer {
-            assert_eq!(heard[1]["params"]["prompt"][0]["text"], "mv にして");
-        } else {
-            assert_eq!(texts(&table.queue()), ["mv にして", "a"], "次に届く");
+            assert_eq!(steered[0]["params"]["prompt"][0]["text"], "mv にして");
         }
     }
+    // 断ると往復ごと止める相手でも、次の指示として届く
+    let table = Table::working(true, &["a"]);
+    let prompt = table.heard().into_iter().rfind(|one| one["method"] == "session/prompt").unwrap();
+    let options = json!([{ "optionId": "n", "name": "No", "kind": "reject_once" }]);
+    let ask = json!({ "sessionId": "s1", "toolCall": { "toolCallId": "t", "title": "rm x" }, "options": options });
+    table.say(json!({ "id": 1, "method": "session/request_permission", "params": ask }));
+    table.chats.send_instead(table.chat, table.view().asks[0], "mv にして").unwrap();
+    table.say(json!({ "id": prompt["id"], "result": { "stopReason": "cancelled" } }));
+    assert_eq!((table.items().last(), texts(&table.queue())), (Some(&user("mv にして")), vec!["a"]));
+}
+
+#[test]
+fn a_reply_being_written_is_not_cut_in_two_and_the_order_is_kept() {
+    let table = Table::working(true, &[]);
+    let chunk = |id: &str, text: &str| {
+        let content = json!({ "type": "text", "text": text });
+        table.update(json!({ "sessionUpdate": "agent_message_chunk", "messageId": id, "content": content }));
+    };
+    chunk("m1", "```\n1");
+    table.heard();
+    table.chats.send_now(table.chat, "x").unwrap();
+    table.answer("_session/steering", json!({ "outcome": "injected" }));
+    chunk("m1", "\n```");
+    chunk("m2", "次");
+    let steered = Item::User { text: "x".into(), spot: None, steered: true };
+    assert_eq!(table.items(), [user("first"), agent("```\n1\n```"), steered, agent("次")]);
+    // 続けて渡して、どちらも返ってきたら、渡した順に送る
+    for text in ["1", "2"] {
+        table.chats.send_now(table.chat, text).unwrap();
+        table.answer("_session/steering", json!({ "outcome": "promptRequired" }));
+    }
+    assert_eq!(texts(&table.queue()), ["1", "2"]);
 }

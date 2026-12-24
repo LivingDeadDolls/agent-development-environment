@@ -48,7 +48,8 @@
   });
   /** 会話は、相手にできるプラグインがあるときだけ */
   const chat = $derived<MenuItem[]>(plugins.agents.length ? [{ label: t('chat-new'), icon: 'chat', onclick: () => void tabs.add({ kind: 'chat' }) }] : []);
-  const openers = $derived([...chat, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
+  const browser = $derived<MenuItem>({ label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) });
+  const openers = $derived([...chat, browser, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
   /** ショートカットで選ばれた、プラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
   const host = getHost();
   onMount(() =>
@@ -263,7 +264,7 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
-  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />{/if}
+  <Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />
   {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 
@@ -271,7 +272,7 @@
   .title-row {
     gap: var(--space-1);
     min-width: 0;
-    padding-inline-end: var(--space-2);
+    padding-inline: var(--lights) var(--space-2);
     background: var(--bg-veil);
   }
 

@@ -412,6 +412,7 @@ fn a_conversation_goes_on_after_the_app_is_reopened() {
     assert_eq!((tool.progress, table.status(false).0), (Progress::Cancelled, Some(Status::Error)));
     assert_eq!((table.view().phase, table.view().queue.len()), (Phase::Idle, 1));
     // 選んだ値のまま、待っていたものから続ける。前のやり取りが届いても、二重に並べない
+    table.chats.resume(table.chat, "").unwrap();
     table.start();
     table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": true } }));
     table.update(message("前の返事"));

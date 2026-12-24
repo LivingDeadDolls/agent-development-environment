@@ -12,6 +12,7 @@ impl Session {
     /// 指示を送る。作業している途中か、まだ動いていなければ、順番を待つ。
     pub fn send(&mut self, text: &str) -> Result<(), ChatError> {
         self.line_up(text)?;
+        self.paused = false;
         self.advance()
     }
 
@@ -29,6 +30,7 @@ impl Session {
         if matches!(self.phase, Phase::Working | Phase::Stopping) {
             return Err(ChatError::Busy);
         }
+        self.paused = false;
         if self.chat.notes.queue.is_empty() { self.send(text) } else { self.advance() }
     }
 
@@ -48,8 +50,9 @@ impl Session {
             let ask = self.asks.remove(at);
             self.leave_unanswered(ask);
         }
-        // 渡せない相手なら、作業が終わったときに、最初に届く
-        self.deliver(id).or_else(|_| self.move_waiting(id, 0))
+        // すぐには渡さない。断ると往復ごと止める相手では、渡したものも一緒に捨てられる
+        self.instead = Some(id).filter(|_| self.chat.notes.can.steer);
+        self.move_waiting(id, 0)
     }
 
     /// 列の最後に並べて、書き留める。番号を返す。
@@ -62,7 +65,7 @@ impl Session {
         self.last_waiting = self.last_waiting.max(newest) + 1;
         let id = self.last_waiting;
         let notes = &mut self.chat.notes;
-        notes.queue.push(Waiting { id, text: text.trim_end().into(), handed: false });
+        notes.queue.push(Waiting { id, text: text.trim_end().into(), handed: false, returned: false });
         (notes.seen, notes.updated) = (true, now());
         self.unsaved = true;
         // 書き留めてから送る
@@ -135,6 +138,7 @@ impl Session {
         let at = self.place(id)?;
         self.release(id);
         if self.phase != Phase::Working {
+            self.paused = false;
             return self.move_waiting(id, 0);
         }
         if !self.chat.notes.can.steer {
@@ -158,18 +162,20 @@ impl Session {
         match answer.ok().and_then(|answer| answer["outcome"].as_str()) {
             Some("injected" | "startedNewTurn") => {
                 let Waiting { text, .. } = self.chat.notes.queue.remove(at);
-                // この往復の初めの指示の、位置を待っているかは変わらない
-                let quiet = self.quiet;
+                // この往復の初めの指示の、位置を待っているかは変わらない。書いている途中の返事も、そのまま続く
+                let (quiet, open) = (self.quiet, self.open.take().filter(|open| open.message.is_some()));
                 self.push(Item::User { text, spot: None, steered: true, files: None }, None);
-                self.quiet = quiet;
+                (self.quiet, self.open) = (quiet, open);
                 self.chat.notes.updated = now();
             }
             outcome => {
                 // 受け取らなかったものは、順番に戻る
                 self.chat.notes.queue[at].handed = false;
                 if outcome == Some("promptRequired") {
+                    // 続けて渡したものは、渡した順に送る
                     let one = self.chat.notes.queue.remove(at);
-                    self.chat.notes.queue.insert(0, one);
+                    let after = self.chat.notes.queue.iter().take_while(|one| one.returned).count();
+                    self.chat.notes.queue.insert(after, Waiting { returned: true, ..one });
                 }
                 self.pump();
             }
@@ -182,7 +188,7 @@ impl Session {
     pub(super) fn pump(&mut self) {
         let queue = &self.chat.notes.queue;
         let next = queue.first().filter(|one| self.held != Some(one.id) && !queue.iter().any(|one| one.handed));
-        if self.phase != Phase::Ready || next.is_none() {
+        if self.phase != Phase::Ready || self.paused || next.is_none() {
             return;
         }
         let waiting = self.chat.notes.queue.remove(0);
