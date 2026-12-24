@@ -716,10 +716,11 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
-  await sees('ビルドが終わりました');
-  await sees('警告が 3 件あります');
-  await sees('web-app ・ second');
-  shot('スクリプトからの通知');
+  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む
+  await until(() => {
+    const now = screen();
+    for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
+  });
   click('button', '開く');
   await sees('claude を閉じる');
   await until(() => assert.equal(front(2), tab));
