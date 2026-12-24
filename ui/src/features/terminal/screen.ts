@@ -335,7 +335,8 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     // 公開の scrollToLine も、まだ古い高さから動かすので、ずれる
     const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
     viewport._sync();
-    if (viewportY >= baseY) return;
+    // 広げて元に戻すと、行の番号も元に戻り、_sync だけでは合わない
+    if (viewportY >= baseY) return viewport.scrollToLine(term.buffer.active.viewportY, true);
     kept = { at: find((_, back) => back === lines) + Math.floor(inside / term.cols), inside };
     viewport.scrollToLine(kept.at, true);
   };
