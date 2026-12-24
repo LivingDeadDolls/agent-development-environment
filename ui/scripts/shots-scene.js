@@ -104,7 +104,7 @@ const talks = {
   'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72 } },
   'chat-queue': {
     items: [...asked, { type: 'compaction', progress: 'completed', summary: '戻り先の決まり方を調べ、`src/login.ts` を直した。', error: '', before: 142000, after: 18000 }, tool('execute', 'npm test -- login', 'cancelled'), { type: 'end', result: 'stopped', seconds: 72, detail: '', spot: {} }],
-    view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], origin: 7 },
+    view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], held: 1, origin: 7 },
   },
   'chat-stopped': { items: [...asked, tool('execute', 'npm test -- login', 'failed'), { type: 'end', result: 'failed', seconds: 72, detail: '使える回数の上限に達しました', spot: {} }] },
   'chat-new': { items: [], view: { title: '' } },
@@ -114,7 +114,7 @@ const choice = (id, category, name, value, ...names) => ({ id, name, detail: '',
 const chats = {
   async listen(_, hear) {
     const { items, view } = talks[scene];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
     return () => {};
   },
   items: async () => [],
@@ -357,12 +357,6 @@ if (scene === 'chat') {
   [...document.querySelectorAll('.row > button[aria-expanded]')].at(-1)?.click();
   await wait(50);
   document.querySelector('.row li > button[aria-expanded]')?.click();
-}
-
-// 待たせた指示を直しているところ。前の版に無ければ、何もしない
-if (scene === 'chat-queue') {
-  await wait(300);
-  document.querySelector(`[aria-label="${t('chat-queue-edit')}"]`)?.click();
 }
 
 // 動いている途中のタブを閉じる確認

@@ -143,8 +143,12 @@ pub(crate) struct Session {
     listeners: Vec<(ListenerId, Listener)>,
     /// 最後に待たせた指示の番号
     last_waiting: u64,
-    /// 利用者が直している、待っている指示
+    /// 利用者が直している、待っている指示。ほかのタブへ移っても、直しかけのまま待つ
     held: Option<u64>,
+    /// 失敗した後や、開き直した後は、利用者が送るまで、待っているものを送らない
+    paused: bool,
+    /// 許可を断って伝える指示。相手が作業を続けたら渡し、終わったら、ふつうに送る
+    instead: Option<u64>,
     /// 送ったばかりで、まだ何も返ってきていない指示（やり取りの中の番号）
     quiet: Option<u32>,
     /// 会話の長さ（トークン）
@@ -177,6 +181,7 @@ fn explained(error: &Value) -> String {
 
 impl Session {
     pub fn new(chat: Chat, repository: Arc<dyn ChatRepository>, client: Arc<Value>) -> Self {
+        let paused = !chat.notes.queue.is_empty();
         Self {
             chat,
             repository,
@@ -202,6 +207,8 @@ impl Session {
             listeners: vec![],
             last_waiting: 0,
             held: None,
+            paused,
+            instead: None,
             quiet: None,
             used: None,
             compacting: None,
@@ -218,6 +225,7 @@ impl Session {
             since: self.chat.notes.turn,
             options: self.chat.notes.options.clone(),
             queue: self.chat.notes.queue.clone(),
+            held: self.held,
             asks: self.asks.iter().map(|(number, _)| *number).collect(),
             problem: self.problem.clone(),
             can: self.chat.notes.can,
@@ -234,20 +242,10 @@ impl Session {
 
     pub fn leave(&mut self, id: ListenerId) {
         self.listeners.retain(|(other, _)| *other != id);
-        self.unattended();
     }
 
     pub fn leave_all(&mut self) {
         self.listeners.clear();
-        self.unattended();
-    }
-
-    /// 直している途中で画面が無くなったら、待たせ続けない。
-    fn unattended(&mut self) {
-        if self.listeners.is_empty() && self.held.take().is_some() {
-            self.pump();
-            self.try_save();
-        }
     }
 
     /// `before` より前の、最後の `count` 個。
@@ -312,7 +310,7 @@ impl Session {
     pub fn busy(&self) -> bool {
         match self.phase {
             Phase::Working | Phase::Stopping => true,
-            Phase::Starting => !self.chat.notes.queue.is_empty(),
+            Phase::Starting => !self.paused && !self.chat.notes.queue.is_empty(),
             Phase::Idle | Phase::Ready => false,
         }
     }
@@ -605,6 +603,7 @@ impl Session {
                 log::warn!("the agent of chat {} ended by itself: {code:?}", self.chat.id.0);
                 self.part();
                 self.finish(if phase == Phase::Stopping { End::Stopped } else { End::Failed }, said);
+                self.paused = !self.chat.notes.queue.is_empty();
                 self.show();
                 self.try_save();
                 self.tidy();
@@ -638,7 +637,16 @@ impl Session {
 
     fn notice(&mut self, method: &str, params: &Value) {
         match method {
-            "session/update" if self.is_ours(params) => self.update(&params["update"]),
+            "session/update" if self.is_ours(params) => {
+                let last = self.chat.last;
+                self.update(&params["update"]);
+                // 許可を断った後も、作業が続いている
+                if self.chat.last != last
+                    && let Some(id) = self.instead.take()
+                {
+                    let _ = self.deliver(id);
+                }
+            }
             // 頼んだほうが、答えを要らなくなった
             "$/cancel_request" => {
                 if let Some(at) = self.asks.iter().position(|(_, id)| *id == params["requestId"]) {
@@ -772,9 +780,8 @@ impl Session {
                 self.phase = Phase::Ready;
                 self.finish(end, detail);
                 // 止めた後に待っているのは、止めてから送ったもの。失敗した後は、次に送るまで待つ（同じ理由で、続けて失敗しやすい）
-                if matches!(end, End::Done | End::Stopped) {
-                    self.pump();
-                }
+                self.paused = !matches!(end, End::Done | End::Stopped) && !self.chat.notes.queue.is_empty();
+                self.pump();
                 self.show();
                 self.try_save();
                 self.tidy();
@@ -851,6 +858,7 @@ impl Session {
     /// 往復を終える。始まっていなければ、何もしない。
     fn finish(&mut self, result: End, detail: String) {
         let Some(start) = self.chat.notes.turn.take() else { return };
+        self.instead = None;
         for ask in mem::take(&mut self.asks) {
             self.leave_unanswered(ask);
         }
@@ -878,6 +886,7 @@ impl Session {
     /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
+        self.held = None;
         match self.phase {
             // 往復が終わった後に、エージェントが自分で続けている作業も止まる
             Phase::Working | Phase::Ready => {

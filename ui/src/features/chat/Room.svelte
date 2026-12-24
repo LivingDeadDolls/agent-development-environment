@@ -94,7 +94,7 @@
       <Now {chat} {view} />
       {#if view.problem}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
-      {#if view.queue.length}<Queue bind:this={queue} {chat} {view} />{/if}
+      {#if view.queue.length}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
       {#if chat.error}
         <div class="error" role="alert">
           <span>{format(chat.error.key, chat.error.args)}</span>

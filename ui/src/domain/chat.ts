@@ -11,6 +11,8 @@ export interface View {
   options: Choice[];
   /** 順番を待っている指示 */
   queue: Waiting[];
+  /** 利用者が直している、待っている指示 */
+  held: number | null;
   /** 答えを待っているもの（やり取りの中の番号） */
   asks: number[];
   problem: Problem | null;

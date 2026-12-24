@@ -146,6 +146,10 @@ impl Core {
                 let new = self.chats()?.fork(chat.id, at).map_err(|e| chat_error(e, chat.id))?;
                 let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
                 self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
+                // すぐに写し終える。後にすると、元の会話で続けて話した分まで写ることがある
+                if let Err(e) = self.wake_chat(new) {
+                    log::warn!("could not start the agent of a forked chat: {}", e.key);
+                }
                 Ok(json!(new))
             }
             "compact" => {

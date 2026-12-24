@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
@@ -6,12 +7,10 @@
   import type { View } from '../../domain/chat.ts';
   import QueueRow from './QueueRow.svelte';
 
-  /** 送信を待っている指示。直す・並べ替える・取り消す・今すぐ渡す。 */
-  let { chat, view }: { chat: Chat; view: View } = $props();
+  /** 送信を待っている指示。直す・並べ替える・取り消す・今すぐ渡す。onLeave は、直し終えて、キーボードの行き先が無くなったとき。 */
+  let { chat, view, onLeave }: { chat: Chat; view: View; onLeave: () => void } = $props();
   const t = getTranslate();
   let list = $state<HTMLUListElement>();
-  /** 直しているもの */
-  let editing = $state<number | null>(null);
   const ids = $derived(view.queue.map(({ id }) => id));
   const reorder = new Reorder(
     'y',
@@ -24,42 +23,45 @@
 
   /** 最後のものを直す。 */
   export function editLast() {
-    void edit(ids.at(-1) ?? null);
+    void chat.edit(ids.at(-1) ?? null);
   }
 
-  /** 直している間は、送らずに待ってもらう。もう送っていたら、直せない */
-  async function edit(id: number | null) {
-    if (await chat.hold(id)) editing = id;
+  /** 直し終えると、打っていた欄が消える */
+  async function leave(done: Promise<unknown>) {
+    await done;
+    await tick();
+    onLeave();
   }
 
-  async function save(id: number, text: string) {
-    if (await chat.requeue(id, { text })) editing = null;
-  }
-
-  function move(id: number, by: number) {
+  /** 並びの中で動かす。動かした行のつまみは、差し込み直されて、キーボードを失う */
+  async function move(id: number, by: number, grip: HTMLElement) {
     const place = ids.indexOf(id) + by;
-    if (place >= 0 && place < ids.length) void chat.requeue(id, { place });
+    if (place < 0 || place >= ids.length) return;
+    await chat.requeue(id, { place });
+    await tick();
+    grip.focus();
   }
 </script>
 
 <section aria-label={t('chat-queue')}>
   <header>
     <span>{t('chat-queue')}</span>
-    {#if stopped && editing === null}<Button label={t('chat-queue-resume')} size="small" onclick={() => chat.resume()} />{/if}
+    {#if stopped && view.held === null}<Button label={t('chat-queue-resume')} size="small" onclick={() => chat.resume()} />{/if}
   </header>
   <ul bind:this={list}>
     {#each view.queue as { id, text } (id)}
       <li class={reorder.classes(id)}>
         <QueueRow
-          {text}
-          editing={editing === id}
+          text={view.held === id ? chat.edited(id, text) : text}
+          editing={view.held === id}
           now={view.can.steer && view.phase === 'working'}
           onGrab={(event) => reorder.press(event, id)}
-          onMove={(by) => move(id, by)}
+          onMove={(by, grip) => move(id, by, grip)}
           onNow={() => chat.requeue(id, { now: true })}
-          onEdit={() => edit(id)}
-          onSave={(text) => save(id, text)}
-          onCancel={() => edit(null)}
+          onEdit={() => chat.edit(id)}
+          onType={(text) => chat.keepEdit(id, text)}
+          onSave={(text) => leave(chat.saveEdit(id, text))}
+          onCancel={() => leave(chat.edit(null))}
           onRemove={() => chat.unqueue(id)}
         />
       </li>

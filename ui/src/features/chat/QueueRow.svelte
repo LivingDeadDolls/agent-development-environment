@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -12,15 +12,17 @@
     editing: boolean;
     now: boolean;
     onGrab: (event: PointerEvent) => void;
-    /** 上（-1）か下（1）へ動かす */
-    onMove: (by: -1 | 1) => void;
+    /** 上（-1）か下（1）へ動かす。grip は、つまみ */
+    onMove: (by: -1 | 1, grip: HTMLElement) => void;
     onNow: () => void;
     onEdit: () => void;
+    /** 直しかけの文が変わった */
+    onType: (text: string) => void;
     onSave: (text: string) => void;
     onCancel: () => void;
     onRemove: () => void;
   }
-  let { text, editing, now, onGrab, onMove, onNow, onEdit, onSave, onCancel, onRemove }: Props = $props();
+  let { text, editing, now, onGrab, onMove, onNow, onEdit, onType, onSave, onCancel, onRemove }: Props = $props();
   const t = getTranslate();
   let typed = $state('');
   let area = $state<TextArea>();
@@ -30,9 +32,6 @@
     typed = untrack(() => text);
     void tick().then(() => area?.focus());
   });
-  const changed = () => editing && typed.trim() && typed !== text;
-  // 直している途中で、別のタブへ移った
-  onDestroy(() => changed() && onSave(typed));
 
   function onkeydown(event: KeyboardEvent) {
     // 日本語の変換を確定する Enter や、やめる Escape では動かさない（Composer.svelte と同じ）
@@ -48,13 +47,13 @@
     const by = { ArrowUp: -1, ArrowDown: 1 }[event.key] as -1 | 1 | undefined;
     if (!by) return;
     event.preventDefault();
-    onMove(by);
+    onMove(by, event.currentTarget as HTMLElement);
   }
 </script>
 
 {#if editing}
   <div class="edit">
-    <div class="text"><TextArea bind:this={area} label={t('chat-queue-text')} bind:value={typed} {onkeydown} /></div>
+    <div class="text"><TextArea bind:this={area} label={t('chat-queue-text')} bind:value={typed} oninput={(event) => onType(event.currentTarget.value)} {onkeydown} /></div>
     <div class="buttons">
       <Button label={t('chat-queue-cancel')} size="small" onclick={onCancel} />
       <Button label={t('chat-queue-save')} size="small" primary disabled={!typed.trim()} onclick={() => onSave(typed)} />
