@@ -445,13 +445,14 @@ impl Session {
             self.agent_unsaved = false;
         }
         let changed = self.kept.iter().filter(|(_, kept)| kept.unsaved);
-        let written = |(number, Kept { item, within, detail, .. }): (&u32, &'_ Kept)| Written {
-            number: *number,
-            within: *within,
-            item,
-            detail: detail.as_ref(),
-        };
-        let changed: Vec<_> = changed.map(written).collect();
+        let changed: Vec<_> = changed
+            .map(|(number, Kept { item, within, detail, .. })| Written {
+                number: *number,
+                within: *within,
+                item,
+                detail: detail.as_ref(),
+            })
+            .collect();
         if changed.is_empty() && !self.unsaved {
             return Ok(());
         }

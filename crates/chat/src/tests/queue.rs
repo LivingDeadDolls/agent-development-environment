@@ -223,7 +223,7 @@ fn a_reply_being_written_is_not_cut_in_two_and_the_order_is_kept() {
     table.answer("_session/steering", json!({ "outcome": "injected" }));
     chunk("m1", "\n```");
     chunk("m2", "次");
-    let steered = Item::User { text: "x".into(), spot: None, steered: true };
+    let steered = Item::User { text: "x".into(), spot: None, steered: true, files: None };
     assert_eq!(table.items(), [user("first"), agent("```\n1\n```"), steered, agent("次")]);
     // 続けて渡して、どちらも返ってきたら、渡した順に送る
     for text in ["1", "2"] {
