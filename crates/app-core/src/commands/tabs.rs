@@ -116,7 +116,11 @@ impl Core {
                 self.open_behind(task, &tab, by, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
             }
             "focus" => {
+                let by = ask.by;
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
+                if !by.is_empty() {
+                    return DONE;
+                }
                 self.focus_pane(task, number)?;
                 // 画面がまだ読み込まれていなければ、これで開く。保存できなくても、下の知らせで移る
                 let _ = self.open_task(task);

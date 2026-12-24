@@ -104,7 +104,7 @@ fn an_enabled_plugin_is_told_what_happened_and_where() {
 }
 
 #[test]
-fn what_a_script_did_does_not_run_the_same_script_again() {
+fn what_a_script_did_does_not_run_the_same_script_again_and_does_not_switch_the_screen() {
     let app = App::new();
     for id in ["a", "b"] {
         app.plugin(id, &["task-added", "tab-done"], "echo \"$TASK_BY\" >> \"$LOG\"");
@@ -125,6 +125,16 @@ fn what_a_script_did_does_not_run_the_same_script_again() {
         done(task, number);
         assert_eq!(app.log(), ["a/tab-done", "b/tab-done"]);
     }
+
+    let told = Arc::new(Mutex::new(0));
+    let count = told.clone();
+    let _ = app.core.changed.set(Box::new(move |_| *lock(&count) += 1));
+    let show = |by: &str| {
+        app.run("tab.focus", json!({ "tab": format!("{}.1", users.0), "by": by }));
+        app.run("task.open", json!({ "task": users, "by": by }));
+        std::mem::take(&mut *lock(&told))
+    };
+    assert_eq!([show("a/tab-done"), show("")], [0, 3]);
 }
 
 #[test]

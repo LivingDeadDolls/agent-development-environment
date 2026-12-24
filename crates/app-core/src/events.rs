@@ -46,7 +46,8 @@ impl By {
         Self(by.as_ref().and_then(Value::as_str).unwrap_or_default().split_whitespace().map(Into::into).collect())
     }
 
-    /// 出来事のスクリプトがしたことではない。
+    /// 出来事のスクリプトがしたことではない。そうでなければ、画面を切り替えない: 出来事は、利用者が打っている途中にも
+    /// 起きるので、続きが別のタブに入ってしまう。
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
