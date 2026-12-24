@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { landing, sectionsOf, spotOf, type Facts, type Section } from './sections.ts';
+import { landing, sectionsOf, shifted, spotOf, type Facts, type Section } from './sections.ts';
 import { FIRST_VIEW, type Board, type Task, type View } from './workspace.ts';
 
 const task = (id: number, project: number, title: string, more: Partial<Task> = {}): Task => ({ id, project, title, folder: null, pinned: false, archived: null, snoozed: null, unread: false, muted: false, state: '', note: '', active: 0, parent: null, by_cli: false, auto: false, ...more });
@@ -9,7 +9,7 @@ const board: Board = {
   tasks: [task(1, 0, 'ログインを直す'), task(2, 0, 'CSV を出す'), task(3, 1, 'bump deps')],
   opened: null,
 };
-const facts = (view: Partial<View> = {}, more: Partial<Facts> = {}): Facts => ({ query: '', view: { ...FIRST_VIEW, ...view }, states: ['todo', 'done'], open: null, urgency: () => 4, running: () => false, held: null, ...more });
+const facts = (view: Partial<View> = {}, more: Partial<Facts> = {}): Facts => ({ query: '', view: { ...FIRST_VIEW, ...view }, states: ['todo', 'done'], open: null, urgency: () => 4, recent: ({ active }) => active, running: () => false, ...more });
 const shape = (sections: Section[]) => sections.map(({ key, tasks }) => [key, ...tasks.map(({ id }) => id)]);
 const found = (query: string, tasks = board.tasks) => shape(sectionsOf({ ...board, tasks }, facts({}, { query })));
 const arranged = (tasks: Task[], view: Partial<View>, more: Partial<Facts> = {}) => shape(sectionsOf({ ...board, tasks }, facts(view, more)));
@@ -45,13 +45,14 @@ test('状態ごとにも、まとめずにも出せる。設定から消した�
   assert.deepEqual(arranged(tasks, { group: 'none' }), [['pinned', 4], ['all', 1, 2, 3]]);
 });
 
-test('名前・最近・確認の要る順に並べ、乗せている間は並びを変えない', () => {
+test('名前・最近・確認の要る順に並べる', () => {
   const tasks = [task(1, 0, 'b 10', { active: 1 }), task(2, 0, 'b 9', { active: 3 }), task(3, 0, 'a', { active: 2 })];
   const order = (sort: View['sort'], more: Partial<Facts> = {}) => arranged(tasks, { sort, group: 'none' }, more)[0].slice(1);
   assert.deepEqual([order('manual'), order('name'), order('recent')], [[1, 2, 3], [3, 2, 1], [2, 3, 1]]);
   const urgency = ({ id }: Task) => (id === 1 ? 0 : 4);
   assert.deepEqual(order('attention', { urgency }), [1, 2, 3]);
-  assert.deepEqual(order('attention', { urgency, held: [3, 2, 1] }), [3, 2, 1]);
+  // 乗せている間は、前の時刻を渡して、並びを変えない
+  assert.deepEqual(order('attention', { urgency, recent: ({ id }) => id }), [1, 3, 2]);
   // プロジェクトも、最近動いた順にできる
   const later = [...tasks, task(4, 1, 'x', { active: 9 })];
   assert.deepEqual(arranged(later, { projectSort: 'recent' }).map(([key]) => key), ['1', '0', '2']);
@@ -97,6 +98,31 @@ test('ドラッグしたタスクは、ピン留め・自分のプロジェク�
   assert.deepEqual(to(4)(1), { section: 'pinned', before: null });
   // 手で並べていないときは、ほかの段へ移せるだけ
   assert.deepEqual([1, 3].map(to(1, false)), [first, null]);
+});
+
+test('分けたタスクの間に入れると同じ親の下に入り、外に出すと親から出る。自分の下には入らない', () => {
+  // 1 の下に 2 と 3、2 の下に 4。5 と 6 は別
+  const tasks = [task(1, 0, 'a'), task(2, 0, 'b', { parent: 1 }), task(4, 0, 'd', { parent: 2 }), task(3, 0, 'c', { parent: 1 }), task(5, 0, 'e'), task(6, 1, 'x')];
+  const sections = sectionsOf({ ...board, tasks }, facts({ group: 'none' }));
+  const spots = [-1, 1, 2, 4, 3, 5, 6];
+  assert.deepEqual(sections[0].rows.map((row) => row.task.id), spots.slice(1));
+  const to = (id: number) => (index: number) => landing(tasks.find((t) => t.id === id)!, spots.filter((s) => s !== id), index, tasks, sections);
+  const at = (before: number | null, more: object = {}) => ({ section: 'all', before, ...more });
+  // 5 を除いた並びは、[タスク] 1 2 4 3 6
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(to(5)), [at(1), at(2, { parent: 1 }), at(4, { parent: 2 }), at(3, { parent: 1 }), at(6), at(null)]);
+  // 3 を除いた並びは、[タスク] 1 2 4 5 6。同じ親の間なら、親は変わらない
+  assert.deepEqual([1, 2, 4].map(to(3)), [at(1, { parent: null }), at(2), at(5, { parent: null })]);
+  // 1 は、自分の下に入らない。6 は、ほかのプロジェクトのタスクの下に入らない
+  assert.deepEqual([1, 2, 3, 4].map(to(1)), [null, null, null, at(5)]);
+  assert.deepEqual([1, 2, 3].map(to(6)), [at(1), null, null]);
+});
+
+test('上下に動かすと、同じ親のものの間だけで動く', () => {
+  const tasks = [task(1, 0, 'a'), task(2, 0, 'b', { parent: 1 }), task(3, 0, 'c', { parent: 1 }), task(4, 0, 'd'), task(5, 0, 'e', { archived: 1 }), task(6, 0, 'f', { archived: 2 })];
+  const sections = sectionsOf({ ...board, tasks }, facts());
+  const move = (id: number, by: 1 | -1) => shifted(sections.find((s) => s.tasks.some((t) => t.id === id))!, id, by, tasks);
+  assert.deepEqual([move(1, 1), move(4, -1), move(2, 1), move(3, -1)], [5, 1, 4, 2]);
+  assert.deepEqual([move(1, -1), move(4, 1), move(2, -1), move(3, 1), move(5, -1)], Array(5).fill(undefined));
 });
 
 test('状態の段には、どのプロジェクトのタスクも入る', () => {

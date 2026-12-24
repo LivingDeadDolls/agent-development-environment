@@ -91,6 +91,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .done {
+    color: var(--done);
+  }
+
   .warning {
     color: var(--warn);
   }

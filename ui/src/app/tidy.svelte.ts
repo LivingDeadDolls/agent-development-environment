@@ -68,8 +68,8 @@ export class Tidy {
     });
   }
 
-  /** ほかの段から、一覧の before の前に動かす。to は、その段のものにする変更（ピン留め・状態）。move でなければ、並びは変えない。 */
-  place(tasks: Task[], to: Pick<TaskChange, 'pinned' | 'state'>, before: number | null, move = true): Promise<void> {
+  /** 一覧の before の前に動かす。to は、そこにあるものにする変更（ピン留め・状態・親）。move でなければ、並びは変えない。 */
+  place(tasks: Task[], to: Pick<TaskChange, 'pinned' | 'state' | 'parent'>, before: number | null, move = true): Promise<void> {
     const ids = idsOf(tasks);
     const all = this.#list.board.tasks;
     // 一緒に動かすものの前には、入れられない。その次のものの前にする
@@ -80,7 +80,8 @@ export class Tidy {
     if (!others.length) return move ? this.move(ids, next) : Promise.resolve();
     return this.#queue(async () => {
       const back = others.some((task) => task.archived !== null || task.snoozed !== null);
-      const act = back ? 'restore' : others.some((task) => to.pinned !== undefined && task.pinned !== to.pinned) ? (to.pinned ? 'pin' : 'unpin') : 'state';
+      const differs = (key: 'pinned' | 'state') => to[key] !== undefined && others.some((task) => task[key] !== to[key]);
+      const act = back ? 'restore' : differs('pinned') ? (to.pinned ? 'pin' : 'unpin') : differs('state') ? 'state' : 'parent';
       const steps = [...(move ? this.#moveBack(ids) : []), ...this.#changeBack(others, change)];
       const changed = await this.#port.changeTasks(ids, change);
       this.#done(move ? await this.#port.moveTasks(ids, next) : changed, { act, tasks, back: steps, left: null });

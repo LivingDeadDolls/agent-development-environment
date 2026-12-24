@@ -4,6 +4,8 @@ import type { Board, Project, Task, View } from './workspace.ts';
 /** 段の中の行。入れ子のタスクは、親のすぐ下に来る。 */
 export interface Row {
   task: Task;
+  /** この段にいる親。いなければ null */
+  parent: number | null;
   /** 何段下か */
   depth: number;
   /** この段にいる、すぐ下のタスクの数 */
@@ -32,8 +34,12 @@ export const SNOOZED = 'snoozed';
 export const ARCHIVED = 'archived';
 /** まとめないときの、1 つだけの段 */
 export const ALL = 'all';
-export const stateKey = (state: string) => `state:${state}`;
+const stateKey = (state: string) => `state:${state}`;
+/** 状態の段なら、その状態（付けていないものの段なら空）。ほかの段なら null */
+export const stateOf = (key: string): string | null => (key.startsWith('state:') ? key.slice('state:'.length) : null);
 export const groupKey = (group: string) => `group:${group}`;
+/** グループの見出しなら、その名前。ほかの段なら null */
+export const groupOf = (key: string): string | null => (key.startsWith('group:') ? key.slice('group:'.length) : null);
 /** 入れ子の親をたたんでいるかを覚える名前 */
 export const childrenKey = (task: number) => `task:${task}`;
 
@@ -47,10 +53,10 @@ export interface Facts {
   open: number | null;
   /** 確認の要る順。小さいほど先（2 までが、利用者を待っているもの） */
   urgency: (task: Task) => number;
+  /** 最後に動いた時刻 */
+  recent: (task: Task) => number;
   /** 中で何かが動いている */
   running: (task: Task) => boolean;
-  /** 乗せている間は変えない、行の順 */
-  held: readonly number[] | null;
 }
 
 const names = new Intl.Collator(undefined, { numeric: true });
@@ -62,12 +68,10 @@ function passes(task: Task, { view: { filters }, urgency, running, open }: Facts
 }
 
 /** 並べ方に合わせる。手で並べた順なら、そのまま。 */
-function sorted(tasks: Task[], { view: { sort }, urgency, held }: Facts): Task[] {
+function sorted(tasks: Task[], { view: { sort }, urgency, recent }: Facts): Task[] {
   if (sort === 'manual') return tasks;
-  const recent = (a: Task, b: Task) => b.active - a.active;
-  const by = { name: (a: Task, b: Task) => names.compare(a.title, b.title), recent, attention: (a: Task, b: Task) => urgency(a) - urgency(b) || recent(a, b) }[sort];
-  const rank = new Map(held?.map((id, i) => [id, i]));
-  return tasks.toSorted((a, b) => (rank.has(a.id) && rank.has(b.id) ? rank.get(a.id)! - rank.get(b.id)! : by(a, b)));
+  const newer = (a: Task, b: Task) => recent(b) - recent(a);
+  return tasks.toSorted({ name: (a: Task, b: Task) => names.compare(a.title, b.title), recent: newer, attention: (a: Task, b: Task) => urgency(a) - urgency(b) || newer(a, b) }[sort]);
 }
 
 /** 親がこの段にいるものを、その下に入れる。 */
@@ -82,7 +86,7 @@ function nested(tasks: Task[], folds: View['folds']): Row[] {
     (under.get(parent) ?? []).flatMap((task) => {
       const children = under.get(task.id)?.length ?? 0;
       const folded = children > 0 && !!folds[childrenKey(task.id)];
-      return [{ task, depth, children, folded }, ...(folded ? [] : rows(task.id, depth + 1))];
+      return [{ task, parent, depth, children, folded }, ...(folded ? [] : rows(task.id, depth + 1))];
     });
   return rows(null, 0);
 }
@@ -108,7 +112,7 @@ export function sectionsOf({ projects, tasks }: Board, facts: Facts): Section[] 
   const isOpen = (key: string) => word !== '' || !(view.folds[key] ?? (key === ARCHIVED || key === SNOOZED));
   const make = (key: string, tasks: Task[], more: Partial<Section> = {}): Section => ({ key, project: null, tasks, rows: nested(tasks, view.folds), grouped: false, heading: false, open: isOpen(key), ...more });
   const some = (key: string, tasks: Task[]): Section[] => (tasks.length ? [make(key, tasks)] : []);
-  const flat = (key: string, tasks: Task[]): Section[] => some(key, tasks).map((section) => ({ ...section, rows: tasks.map((task) => ({ task, depth: 0, children: 0, folded: false })) }));
+  const flat = (key: string, tasks: Task[]): Section[] => some(key, tasks).map((section) => ({ ...section, rows: tasks.map((task) => ({ task, parent: null, depth: 0, children: 0, folded: false })) }));
 
   const loose = listed.filter((task) => !task.pinned);
   const middle = (): Section[] => {
@@ -118,7 +122,7 @@ export function sectionsOf({ projects, tasks }: Board, facts: Facts): Section[] 
       const others = [...new Set(loose.map(({ state }) => state))].filter((state) => state && !states.includes(state));
       return [...states, ...others, ''].flatMap((state) => some(stateKey(state), loose.filter((task) => task.state === state)));
     }
-    const latest = (project: Project) => Math.max(0, ...tasks.filter((task) => task.project === project.id).map(({ active }) => active));
+    const latest = (project: Project) => Math.max(0, ...tasks.filter((task) => task.project === project.id).map(facts.recent));
     const order = view.projectSort === 'recent' ? visible.toSorted((a, b) => latest(b) - latest(a)) : visible;
     const own = order.map((project) => make(`${project.id}`, loose.filter((task) => task.project === project.id), { project, grouped: project.group !== '' })).filter(({ project, tasks }) => named.has(project!.id) || tasks.length > 0);
     // 同じグループのものは、1 つ目のものの所に集める
@@ -138,13 +142,16 @@ export function sectionsOf({ projects, tasks }: Board, facts: Facts): Section[] 
 export interface Landing {
   section: string;
   before: number | null;
+  /** 新しい親（null なら、親から出る）。変わらなければ、無い */
+  parent?: number | null;
 }
 
 /** そのタスクを入れられる段か。プロジェクトの段には、そのプロジェクトのタスクだけが入る。 */
-const accepts = ({ key }: Section, task: Task) => [PINNED, ARCHIVED, ALL, `${task.project}`].includes(key) || key.startsWith('state:');
+const accepts = ({ key }: Section, task: Task) => [PINNED, ARCHIVED, ALL, `${task.project}`].includes(key) || stateOf(key) !== null;
 
 /**
  * spots は、見えているものを上から並べたもの（動かしているタスクは除く）。タスクはその番号、段の見出しは `spotOf` の番号。index は、その中の、入れる所。
+ * 分けたタスクの間に入れると、同じ親の下に入り、外に出すと、親から出る。
  * 入れられない所なら null。manual は、手で並べているか（そうでなければ、ほかの段へ移せるだけ）。
  */
 export function landing(task: Task, spots: number[], index: number, all: Task[], sections: Section[], manual = true): Landing | null {
@@ -152,8 +159,25 @@ export function landing(task: Task, spots: number[], index: number, all: Task[],
   const at = Math.max(index, 1);
   const head = spots.slice(0, at).findLast((spot) => spot < 0);
   const section = sections[-(head ?? 0) - 1];
-  if (!section || !accepts(section, task) || (!manual && section.tasks.some(({ id }) => id === task.id))) return null;
-  return { section: section.key, before: spots[at] > 0 ? spots[at] : nextAt(section, task.id, Infinity, all) };
+  if (!section || !accepts(section, task)) return null;
+  const before = spots[at] > 0 ? spots[at] : nextAt(section, task.id, Infinity, all);
+  const inside = section.tasks.some(({ id }) => id === task.id);
+  if (!manual) return inside ? null : { section: section.key, before };
+  const parentOf = (id: number | null) => section.rows.find((row) => row.task.id === id)?.parent ?? null;
+  const parent = parentOf(spots[at] ?? null);
+  // 自分の下と、ほかのプロジェクトのタスクの下には、入れられない
+  for (let above = parent; above !== null; above = parentOf(above)) if (above === task.id) return null;
+  if (parent !== null && all.find(({ id }) => id === parent)?.project !== task.project) return null;
+  return { section: section.key, before, ...(parent === (inside ? parentOf(task.id) : null) ? {} : { parent }) };
+}
+
+/** 同じ段の中で、1 つ上（by が -1）か下に動かすときの、すぐ次のタスク。動かせなければ undefined。分けたタスクは、同じ親のものの間だけで動く。 */
+export function shifted(section: Section, task: number, by: 1 | -1, all: Task[]): number | null | undefined {
+  const mine = section.rows.find((row) => row.task.id === task);
+  if (!mine || [SNOOZED, ARCHIVED].includes(section.key)) return undefined;
+  const tasks = section.rows.filter(({ parent }) => parent === mine.parent).map((row) => row.task);
+  const to = tasks.indexOf(mine.task) + by;
+  return to < 0 || to >= tasks.length ? undefined : nextAt({ tasks }, task, to, all);
 }
 
 /** 段の中の index 番目（自分を除いて数える）に入れるときの、すぐ次のタスク。全部の並びの最後なら null。 */

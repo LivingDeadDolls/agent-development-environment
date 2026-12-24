@@ -340,7 +340,7 @@ impl Core {
         self.tasks()?.group_project(project, group).map_err(task_error)
     }
 
-    pub fn branches(&self) -> Result<Vec<(TaskId, String)>, Message> {
+    pub fn task_branches(&self) -> Result<Vec<(TaskId, String)>, Message> {
         self.tasks()?.branches().map_err(task_error)
     }
 

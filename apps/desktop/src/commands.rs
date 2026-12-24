@@ -247,8 +247,8 @@ pub fn group_project(core: State<Core>, project: ProjectId, group: &str) -> Resu
 
 /// それぞれのタスクの作業フォルダで、今選んでいるブランチ。つながらないフォルダがあると、長く待つ。
 #[command]
-pub async fn branches(handle: AppHandle) -> Result<Vec<(TaskId, String)>, Message> {
-    spawn_blocking(move || handle.state::<Core>().branches()).await.expect("branches panicked")
+pub async fn task_branches(handle: AppHandle) -> Result<Vec<(TaskId, String)>, Message> {
+    spawn_blocking(move || handle.state::<Core>().task_branches()).await.expect("task_branches panicked")
 }
 
 /// 中で動いているものが待ち受けているポート。調べるのに 0.3 秒ほどかかる。

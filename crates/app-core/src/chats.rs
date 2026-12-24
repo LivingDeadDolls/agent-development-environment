@@ -131,7 +131,10 @@ impl Core {
     /// 状態を知らせているか、結果の出た会話の、相手と、出ているペインと、その状態。
     pub(crate) fn shown_chats(&self) -> Result<Vec<(String, TerminalId, Front)>, Message> {
         let all = self.chats()?.fronts().map_err(store_error)?.into_iter();
-        Ok(all.filter_map(|(chat, now)| Some((self.chat_tab(&chat)?, chat.agent, front(now)))).map(|(tab, agent, now)| (agent, tab, now)).collect())
+        Ok(all
+            .filter_map(|(chat, now)| Some((self.chat_tab(&chat)?, chat.agent, front(now))))
+            .map(|(tab, agent, now)| (agent, tab, now))
+            .collect())
     }
 
     /// `shown_chats` の、相手を除いたもの。

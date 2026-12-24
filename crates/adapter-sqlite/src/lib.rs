@@ -424,7 +424,10 @@ mod tests {
         let db = Database::open(&path).unwrap();
         let project = db.add_project("/w/web").unwrap();
         let [a, b, c] = ["a", "b", "c"].map(|title| db.add_task(project, title, None).unwrap());
-        db.edit_tasks(&mut |all| (all[1].parent, all[2].parent, all[2].by_cli, all[2].auto) = (Some(a), Some(b), true, true)).unwrap();
+        db.edit_tasks(&mut |all| {
+            (all[1].parent, all[2].parent, all[2].by_cli, all[2].auto) = (Some(a), Some(b), true, true)
+        })
+        .unwrap();
         assert_eq!(db.group_project(project, "仕事"), Ok(true));
         assert_eq!(db.group_project(ProjectId(99), "x"), Ok(false));
         db.remove_task(b).unwrap();

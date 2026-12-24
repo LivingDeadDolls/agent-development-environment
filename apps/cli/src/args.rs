@@ -153,7 +153,8 @@ mod tests {
         ok("task note now_testing --task 4", "task.note", json!({ "task": 4, "note": "now testing" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true, "from": 3 });
+        let named =
+            json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true, "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));

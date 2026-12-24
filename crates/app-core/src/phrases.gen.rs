@@ -13,6 +13,18 @@ pub fn activity_bar_label() -> Message {
     Message { key: "activity-bar-label".into(), args: [].into() }
 }
 
+pub fn help_menu() -> Message {
+    Message { key: "help-menu".into(), args: [].into() }
+}
+
+pub fn help_shortcuts() -> Message {
+    Message { key: "help-shortcuts".into(), args: [].into() }
+}
+
+pub fn help_update() -> Message {
+    Message { key: "help-update".into(), args: [].into() }
+}
+
 pub fn settings_open() -> Message {
     Message { key: "settings-open".into(), args: [].into() }
 }
@@ -1001,10 +1013,6 @@ pub fn sidebar_no_state() -> Message {
     Message { key: "sidebar-no-state".into(), args: [].into() }
 }
 
-pub fn sidebar_back() -> Message {
-    Message { key: "sidebar-back".into(), args: [].into() }
-}
-
 pub fn view_menu() -> Message {
     Message { key: "view-menu".into(), args: [].into() }
 }
@@ -1123,6 +1131,18 @@ pub fn agents_idle(arg_count: Arg) -> Message {
 
 pub fn task_children(arg_count: Arg) -> Message {
     Message { key: "task-children".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn task_details() -> Message {
+    Message { key: "task-details".into(), args: [].into() }
+}
+
+pub fn task_folder() -> Message {
+    Message { key: "task-folder".into(), args: [].into() }
+}
+
+pub fn task_copy_branch() -> Message {
+    Message { key: "task-copy-branch".into(), args: [].into() }
 }
 
 pub fn task_parent() -> Message {

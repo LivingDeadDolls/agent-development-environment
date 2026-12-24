@@ -168,7 +168,7 @@ fn main() {
             commands::move_tasks,
             commands::stop_tasks,
             commands::group_project,
-            commands::branches,
+            commands::task_branches,
             commands::ports,
             commands::stop_port,
             commands::view,

@@ -1,13 +1,9 @@
-import type { Status } from '../../domain/layout.ts';
+import type { Active } from '../../domain/layout.ts';
+import type { Row } from '../../domain/sections.ts';
 import type { Task } from '../../domain/workspace.ts';
 
-/** タスクの行から頼めることと、行に出すもの。Sidebar が作り、どの行も同じものを使う。 */
+/** タスクの行から頼めること。Sidebar が作り、どの行も同じものを使う。 */
 export interface RowActs {
-  statusOf: (tasks: number[]) => Status | null;
-  /** 中で動いているものの名前 */
-  programsOf: (tasks: number[]) => string[];
-  /** 未読か、まだ見ていない結果がある */
-  isNew: (task: Task) => boolean;
   /** Tab で止まる行（1 つだけ。ほかの行へは、矢印のキーで移る） */
   isStop: (task: Task) => boolean;
   /** まとめて操作するために選んでいる */
@@ -18,6 +14,13 @@ export interface RowActs {
   swallow: (event: MouseEvent) => void;
   /** 開く。⌘ か ⇧ を押しながらなら、選ぶ */
   pick: (event: MouseEvent, task: Task) => void;
+  /** 中のエージェントのタブを出す */
+  show: (agent: Active) => void;
+  /** 分けたタスクを、たたむか広げる */
+  fold: (row: Row) => void;
+  /** プラグインの札のページと、待ち受けているポートを、ブラウザーで開く */
+  openPage: (task: Task, url: string) => void;
+  openPort: (task: Task, port: number) => void;
   archive: (event: MouseEvent, task: Task) => void;
   restore: (event: MouseEvent, task: Task) => void;
   /** 名前を変えている途中のタスク */

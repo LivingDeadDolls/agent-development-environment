@@ -57,9 +57,8 @@ impl Watched {
         let mut changes = if known { BTreeMap::new() } else { seen.changes.clone() };
         changes.extend(fronts.iter().map(|(id, front)| (*id, front.changes)));
         // 初めて見るもの（アプリを開いたときなど）は、変わったとは言えない
-        let moved = |(id, now): (&TerminalId, &u32)| {
-            seen.changes.get(id).is_some_and(|before| before != now).then_some(*id)
-        };
+        let moved =
+            |(id, now): (&TerminalId, &u32)| seen.changes.get(id).is_some_and(|before| before != now).then_some(*id);
         let moved: Vec<_> = changes.iter().filter_map(moved).collect();
         seen.since.retain(|id, _| changes.contains_key(id));
         seen.since.extend(moved.iter().map(|id| (*id, now)));
@@ -284,7 +283,11 @@ mod tests {
         let fronts = [front(a, Status::Blocked, 1), front(b, Status::Done, 1), front(c, Status::Error, 1)];
         core.look(&fronts, &[], NOW);
         core.look(&fronts, &[id(b)], NOW);
-        assert_eq!((s.places(), s.told()), (vec![Archived, Archived, Snoozed], 0), "前からの確認待ちと、完了では戻らない");
+        assert_eq!(
+            (s.places(), s.told()),
+            (vec![Archived, Archived, Snoozed], 0),
+            "前からの確認待ちと、完了では戻らない"
+        );
         core.look(&fronts, &[id(a), id(c)], NOW);
         assert_eq!((s.places(), s.told()), (vec![Listed, Archived, Listed], 1));
         assert_eq!(core.watched.since(), [].into(), "開く前からの状態は、いつからか分からない");
@@ -305,9 +308,8 @@ mod tests {
         let project = core.board().unwrap().projects[0].id;
         let new = core.add_task(project, " ", None).unwrap().task;
         assert_eq!((new.title.as_str(), new.auto), (core.untitled().as_str(), true));
-        let titled = |task, title: &str, changes| {
-            (id(task), Front { title: Some(title.into()), changes, ..Front::default() })
-        };
+        let titled =
+            |task, title: &str, changes| (id(task), Front { title: Some(title.into()), changes, ..Front::default() });
         let title = |task| core.board().unwrap().tasks.into_iter().find(|t| t.id == task).unwrap().title;
         let fronts = |text: &str| [titled(a, "x", 1), titled(b, "vim", 0), titled(new.id, text, 1)];
         core.look(&fronts("fix login"), &[], NOW);

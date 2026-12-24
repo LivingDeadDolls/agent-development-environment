@@ -7,8 +7,8 @@
   import TextField from '../../components/TextField.svelte';
   import { projectLabel, type Project } from '../../domain/workspace.ts';
 
-  /** project と title は、最初に入れておくもの。onCreate は、作ったタスクを開く前に呼ばれる */
-  let { project, title = '', onCreate, onClose }: { project: Project; title?: string; onCreate: (project: number) => void; onClose: () => void } = $props();
+  /** project と title は、最初に入れておくもの。onCreate は、作ったタスクを開いた後に呼ばれる */
+  let { project, title = '', onCreate, onClose }: { project: Project; title?: string; onCreate: (task: number) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
@@ -24,11 +24,10 @@
   const run = () => attempt(async () => (created = await workspace.addTask(chosen, title, worktree && (await possible) ? branch : null)));
 
   function close() {
-    if (created !== null) {
-      onCreate(chosen);
-      workspace.task = created;
-    }
     onClose();
+    if (created === null) return;
+    workspace.task = created;
+    onCreate(created);
   }
 </script>
 

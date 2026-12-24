@@ -11,12 +11,8 @@
   const attempt = getAttempt();
   const workspace = getWorkspace();
   let name = $state(untrack(() => projects[0]?.group ?? ''));
-
-  async function save() {
-    for (const { id } of projects) await workspace.groupProject(id, name);
-  }
 </script>
 
-<Dialog title={t('project-group-title')} submit={t('project-group-submit')} cancel={t('dialog-cancel')} disabled={!name.trim()} run={() => attempt(save)} {onClose}>
+<Dialog title={t('project-group-title')} submit={t('project-group-submit')} cancel={t('dialog-cancel')} disabled={!name.trim()} run={() => attempt(() => workspace.groupProjects(projects, name))} {onClose}>
   <TextField label={t('project-group-label')} bind:value={name} autofocus required />
 </Dialog>

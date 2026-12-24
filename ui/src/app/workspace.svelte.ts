@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 import { message, type Message } from '../domain/translate.ts';
-import type { Board, Project, TaskChange } from '../domain/workspace.ts';
+import type { Board, Port, Project, TaskChange } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { SidebarView } from './sidebar-view.svelte.ts';
 import { Tidy } from './tidy.svelte.ts';
@@ -51,16 +51,17 @@ export class Workspace {
   /** 前に開いていたタスクと、戻ったので次に進めるタスク。新しいものほど後ろ */
   #past: number[] = [];
   #future: number[] = [];
-  /** 前に開いていたタスクに戻る（by が 1 なら、進む）。もう無いものは飛ばす。 */
-  travel(by: 1 | -1): void {
+  /** 前に開いていたタスクに戻る（by が 1 なら、進む）。もう無いものは飛ばす。移ったら true。 */
+  travel(by: 1 | -1): boolean {
     const here = (id: number) => id !== this.#task && this.board.tasks.some((task) => task.id === id);
     const [from, to] = by < 0 ? [this.#past, this.#future] : [this.#future, this.#past];
     const at = from.findLastIndex(here);
-    if (at < 0) return;
+    if (at < 0) return false;
     const next = from[at];
     from.length = at;
     if (this.#task !== null) to.push(this.#task);
     this.#open(next);
+    return true;
   }
 
   #open(task: number | null): void {
@@ -191,8 +192,15 @@ export class Workspace {
     this.board = await this.#port.changeTasks(tasks, change);
   }
 
-  async groupProject(project: number, group: string): Promise<void> {
-    this.board = await this.#port.groupProject(project, group);
+  /** それぞれのタスクの作業フォルダで、今選んでいるブランチ。 */
+  branches = () => this.#port.branches();
+  /** 中で動いているものが待ち受けているポート。 */
+  ports = () => this.#port.ports();
+  stopPort = ({ pid, port }: Port) => this.#port.stopPort(pid, port);
+
+  /** グループに入れる。空なら、外す。 */
+  async groupProjects(projects: Project[], group: string): Promise<void> {
+    for (const { id } of projects) this.board = await this.#port.groupProject(id, group);
   }
 
   /** 中のターミナルを全部止める。開いているタスクなら、先に閉じる（出したまま止めると、終わったシェルのタブが閉じる）。 */

@@ -77,6 +77,8 @@ export interface Active {
   task: number;
   pane: number;
   command: string | null;
+  /** 会話なら、相手のプラグイン */
+  agent: string | null;
   title: string | null;
   status: Status | null;
   /** 状態の説明 */

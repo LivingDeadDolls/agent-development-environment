@@ -89,7 +89,8 @@ mod tests {
 
     #[test]
     fn ports_are_read_once_each_with_their_process() {
-        let text = "p12\ncnode\nf12\nn127.0.0.1:3000\nf13\nn[::1]:3000\nn*:3001\np40\ncPython\nf4\nn*:8000\n\nnbroken\n";
+        let text =
+            "p12\ncnode\nf12\nn127.0.0.1:3000\nf13\nn[::1]:3000\nn*:3001\np40\ncPython\nf4\nn*:8000\n\nnbroken\n";
         let read: Vec<_> = sockets(text).into_iter().map(|one| (one.pid, one.port, one.program)).collect();
         let expected = [(12, 3000, "node"), (12, 3001, "node"), (40, 8000, "Python")];
         assert_eq!(read, expected.map(|(pid, port, program)| (pid, port, program.to_owned())));

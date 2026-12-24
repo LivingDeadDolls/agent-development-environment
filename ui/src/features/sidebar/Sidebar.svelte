@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { getHost, getLayouts, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
-  import { everySecond } from '../../app/every-second.ts';
+  import { getHost, getLayouts, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import { single } from '../../components/clicks.ts';
@@ -9,12 +8,14 @@
   import IconButton from '../../components/IconButton.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
-  import { mostUrgent, type Active } from '../../domain/layout.ts';
-  import { ARCHIVED, foldedAtFirst, nextAt, PINNED, sectionsOf, SNOOZED, spotOf } from '../../domain/sections.ts';
+  import { ARCHIVED, childrenKey, PINNED, spotOf, stateOf } from '../../domain/sections.ts';
   import type { Task } from '../../domain/workspace.ts';
   import { Chosen } from './chosen.svelte.ts';
   import type { SidebarDialog } from './dialog.ts';
   import Edge from './Edge.svelte';
+  import GroupDialog from './GroupDialog.svelte';
+  import { Listing } from './listing.svelte.ts';
+  import { Live } from './live.svelte.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
   import NoteDialog from './NoteDialog.svelte';
   import PluginRows from './PluginRows.svelte';
@@ -25,63 +26,53 @@
   import SnoozeDialog from './SnoozeDialog.svelte';
   import StopDialog from './StopDialog.svelte';
   import { taskMenu, type TaskOps } from './task-menu.ts';
+  import TaskDetails from './TaskDetails.svelte';
   import TaskSection from './TaskSection.svelte';
   import UndoBar from './UndoBar.svelte';
+  import ViewMenu from './ViewMenu.svelte';
 
   const t = getTranslate();
   const workspace = getWorkspace();
   const settings = getSettings();
+  const terminals = getTerminals();
   const host = getHost();
-  const { tidy, view } = workspace;
   const plugins = getPlugins();
-  let query = $state('');
-  const searching = $derived(query.trim() !== '');
-  /** 新しいタスクを足す先の、最初の選択 */
-  const current = $derived(workspace.board.projects.find((p) => p.id === workspace.project) ?? workspace.board.projects[0]);
-  // 探している間は、折りたたんでいても見つかったタスクを見せる
-  const sections = $derived(sectionsOf(workspace.board, query).map((section) => ({ ...section, open: searching || !(view.now.folds[section.key] ?? foldedAtFirst(section.key)) })));
-  const fold = (key: string, folded: boolean) => view.change({ folds: { ...view.now.folds, [key]: folded } });
-  const sectionOf = (task: number) => sections.find(({ tasks }) => tasks.some(({ id }) => id === task));
-  const shown = $derived(sections.flatMap(({ open, tasks }) => (open ? tasks : [])));
-  /** 見えているタスクのうち、一覧から除いていないもの */
-  const waiting = $derived(shown.filter(({ archived, snoozed }) => archived === null && snoozed === null));
-
-  const layouts = getLayouts();
-  let active = $state.raw<Active[]>([]);
-  // 印が出ないだけなので、失敗は知らせない
-  onMount(() => everySecond(async () => void (active = await layouts.active().catch(() => []))));
-  /** 作業の状態の印。開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
-  const statusOf = (tasks: number[]) => mostUrgent(active.flatMap(({ task, status }) => (status && tasks.includes(task) && (task !== workspace.task || status === 'working' || status === 'blocked') ? status : [])));
-  const programsOf = (tasks: number[]) => [...new Set(active.flatMap(({ task, command }) => (command && tasks.includes(task) ? command : [])))];
-  const isNew = ({ id, unread }: Task) => unread || ['done', 'error'].includes(statusOf([id]) ?? '');
-
+  const { tidy, view } = workspace;
+  const live = new Live(getLayouts(), workspace, plugins);
+  onMount(live.watch);
   let list: HTMLDivElement;
-  const chosen = new Chosen(() => shown);
+  const listing = new Listing(workspace, settings, live, () => list);
+  const manual = $derived(view.now.sort === 'manual');
+  /** 新しいタスクを足す先の、最初の選択。絞り込んでいれば、出しているものから */
+  const current = $derived.by(() => {
+    const seen = workspace.board.projects.filter(({ id }) => !view.now.hiddenProjects.includes(id));
+    return seen.find(({ id }) => id === workspace.project) ?? seen[0] ?? workspace.board.projects[0];
+  });
+
+  const failed = (e: unknown) => (workspace.error = toMessage(e));
+  const idsOf = (tasks: Task[]) => tasks.map(({ id }) => id);
+  const taskOf = (id: number | null) => workspace.board.tasks.find((task) => task.id === id);
+  const chosen = new Chosen(() => listing.shown);
   const projects = new Reorder(
     'y',
-    () => sections.flatMap(({ project }) => project?.id ?? []),
+    () => listing.sections.flatMap(({ project }) => project?.id ?? []),
     () => list.querySelectorAll('section[data-project]'),
-    (project, index) => void workspace.moveProject(project, index),
+    (project, index) => listing.moveProject(project, index),
   );
   const drag = new RowDrag({
     list: () => list,
-    sections: () => sections,
+    sections: () => listing.sections,
+    manual: () => manual,
     all: () => workspace.board.tasks,
     group: chosen.with,
     // ほかの段に放したら、その段のものにする
-    drop(tasks, { section, before }) {
-      if (section === ARCHIVED) ops.archive(tasks);
-      else void tidy.place(tasks, section === PINNED, before);
+    drop(tasks, { section, before, parent }) {
+      if (section === ARCHIVED) return ops.archive(tasks);
+      const state = stateOf(section);
+      void tidy.place(tasks, { pinned: section === PINNED, ...(state === null ? {} : { state }), ...(parent === undefined ? {} : { parent }) }, before, manual);
     },
   });
 
-  const idsOf = (tasks: Task[]) => tasks.map(({ id }) => id);
-  /** 開いているタスクを一覧から除いたら、続けて次のものを見られるように、すぐ下（無ければ上）のものを開く。 */
-  function nextTo(tasks: Task[]): number | null {
-    const at = waiting.findIndex(({ id }) => id === workspace.task);
-    const left = (task: Task) => !tasks.some(({ id }) => id === task.id);
-    return at < 0 ? null : ((waiting.slice(at).find(left) ?? waiting.slice(0, at).findLast(left))?.id ?? null);
-  }
   /** 行った後は、選んだものを忘れる。続けて別のことをするつもりで、前に選んだものまで変えないように */
   function once<A extends unknown[]>(act: (tasks: Task[], ...args: A) => void) {
     return (tasks: Task[], ...args: A) => {
@@ -91,24 +82,30 @@
   }
   const ops: TaskOps = {
     pin: once((tasks, on: boolean) => void tidy.pin(idsOf(tasks), on)),
-    archive: once((tasks) => void tidy.archive(idsOf(tasks), nextTo(tasks))),
+    archive: once((tasks) => void tidy.archive(idsOf(tasks), listing.nextTo(tasks))),
     restore: once((tasks) => void tidy.restore(idsOf(tasks))),
-    snooze: once((tasks, until: number) => void tidy.snooze(idsOf(tasks), until, nextTo(tasks))),
+    snooze: once((tasks, until: number) => void tidy.snooze(idsOf(tasks), until, listing.nextTo(tasks))),
     state: once((tasks, state: string) => void tidy.state(idsOf(tasks), state)),
-    set: once((tasks, change) => void workspace.changeTasks(idsOf(tasks), change).catch((e) => (workspace.error = toMessage(e)))),
+    nest: once((tasks, parent: number | null) => void tidy.nest(idsOf(tasks), parent)),
+    set: once((tasks, change) => void workspace.changeTasks(idsOf(tasks), change).catch(failed)),
+    choose(task) {
+      const under = (id: number): number[] => [id, ...workspace.board.tasks.filter(({ parent }) => parent === id).flatMap((one) => under(one.id))];
+      const ids = under(task.id);
+      for (const id of ids) if (view.now.folds[childrenKey(id)]) listing.fold(childrenKey(id), false);
+      chosen.only(ids);
+    },
     rename: (task) => void rename(task),
-    copy: (text) => host.copy(text),
+    look: (task) => void details.open(list.querySelector<HTMLElement>(`[data-task="${task.id}"]`)!),
+    copy: host.copy,
     ask: (asked) => (dialog = asked),
   };
+  const openLink = (task: Task, url: string) => void terminals.openLink(task.id, 0, url, []).catch(failed);
   const acts: RowActs = {
-    statusOf,
-    programsOf,
-    isNew,
-    isStop: ({ id }) => id === (workspace.task ?? shown[0]?.id),
+    isStop: ({ id }) => id === listing.stop,
     isChosen: ({ id }) => chosen.has(id),
     marksOf: drag.marks,
     press(event, task) {
-      if (!searching && !(event.target as Element).closest('.tool, input')) drag.press(event, task.id);
+      if (!listing.searching && !(event.target as Element).closest('.tool, input')) drag.press(event, task.id);
     },
     swallow: drag.swallow,
     pick(event, task) {
@@ -118,6 +115,13 @@
       workspace.toTerminal();
       workspace.task = task.id;
     },
+    show({ task, pane }) {
+      workspace.toTerminal();
+      void host.showTab(`${task}.${pane}`).catch(failed);
+    },
+    fold: ({ task, folded }) => listing.fold(childrenKey(task.id), !folded),
+    openPage: openLink,
+    openPort: (task, port) => openLink(task, `http://localhost:${port}`),
     // 行が詰まって来るので、ダブルクリックの 2 回目は捨てる
     archive: single((task: Task) => ops.archive([task])),
     restore: single((task: Task) => ops.restore([task])),
@@ -125,46 +129,24 @@
     rename: ops.rename,
     async renamed(task, title) {
       renaming = null;
-      if (title !== null) await workspace.renameTask(task.id, title).catch((e) => (workspace.error = toMessage(e)));
+      if (title !== null) await workspace.renameTask(task.id, title).catch(failed);
       await tick();
       // ほかの所を押して終えたのなら、そこに残す
       if (document.activeElement !== document.body) return;
       if (typing) typing.focus();
-      else focusRow(task.id);
+      else listing.focusRow(task.id);
     },
   };
 
+  let details: TaskDetails;
   let renaming = $state<number | null>(null);
   /** 名前を変え始める前に、キーボードのあった所。行だったら null（行は作り直される） */
   let typing: HTMLElement | null = null;
   async function rename(task: Task) {
     typing = list.contains(document.activeElement) ? null : (document.activeElement as HTMLElement | null);
-    await reveal(task);
+    await listing.reveal(task);
     renaming = task.id;
   }
-
-  /** タスクの行を、見える所に出す。 */
-  async function reveal(task: Task) {
-    if (view.now.hidden) view.change({ hidden: false });
-    if (!sectionOf(task.id)) query = '';
-    const section = sectionOf(task.id);
-    if (section && !section.open) fold(section.key, false);
-    await tick();
-    list.querySelector(`[data-task="${task.id}"]`)?.scrollIntoView({ block: 'nearest' });
-  }
-
-  /** 同じ段の中で、1 つ上か下に動かす。 */
-  async function shift(task: Task, by: 1 | -1) {
-    const section = sectionOf(task.id);
-    const to = section ? section.tasks.indexOf(task) + by : -1;
-    // 時刻の順に並ぶ段では、動かせない
-    if (!section || searching || [SNOOZED, ARCHIVED].includes(section.key) || to < 0 || to >= section.tasks.length) return;
-    const focused = list.contains(document.activeElement);
-    await tidy.move([task.id], nextAt(section, task.id, to, workspace.board.tasks));
-    await reveal(task);
-    if (focused) focusRow(task.id);
-  }
-  const focusRow = (task: number) => list.querySelector<HTMLElement>(`[data-task="${task}"] button`)?.focus();
 
   /** 検索欄から、見つかった 1 つ目の行へ移る。 */
   function toList(event: KeyboardEvent) {
@@ -172,48 +154,58 @@
     event.preventDefault();
     // 移った先の行が、同じキーを受け取らないように
     event.stopPropagation();
-    if (shown[0]) focusRow(shown[0].id);
+    if (listing.shown[0]) listing.focusRow(listing.shown[0].id);
   }
 
-  /** 行の間を、矢印のキーで移る。⌥ を付けると行のほうを動かし、⇧ を付けると選ぶ。 */
+  /** 行の間を、矢印のキーで移る。⌥ を付けると行のほうを動かし、⇧ を付けると選ぶ。左右は、分けたタスクをたたむ・広げる。 */
   function onkeydown(event: KeyboardEvent) {
     const at = document.activeElement?.closest<HTMLElement>('[data-task]');
-    const task = workspace.board.tasks.find(({ id }) => id === Number(at?.dataset.task));
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as 1 | -1 | undefined;
-    if (!task || !at || (!by && !['F2', 'Escape'].includes(event.key))) return;
+    const task = taskOf(Number(at?.dataset.task));
+    if (!task || !at || !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'F2', 'Escape'].includes(event.key)) return;
     event.preventDefault();
     if (event.key === 'F2') return ops.rename(task);
-    if (!by) return chosen.clear();
-    if (event.altKey) return void shift(task, by);
+    if (event.key === 'Escape') return chosen.clear();
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const row = listing.sectionOf(task.id)?.rows.find((one) => one.task.id === task.id);
+      if (row?.children && row.folded === (event.key === 'ArrowRight')) acts.fold(row);
+      else if (row?.parent && event.key === 'ArrowLeft') listing.focusRow(row.parent);
+      return;
+    }
+    const by = event.key === 'ArrowDown' ? 1 : -1;
+    if (event.altKey) return void listing.shift(task, by);
     const cards = [...list.querySelectorAll<HTMLElement>('[data-task]')];
     const next = cards[cards.indexOf(at) + by];
     next?.querySelector('button')?.focus();
     if (event.shiftKey && next) chosen.extend(Number(next.dataset.task), task.id);
   }
+  function onfocusout({ relatedTarget }: FocusEvent) {
+    if (list.contains(relatedTarget as Node | null)) return;
+    listing.focused = null;
+    if (!list.matches(':hover')) listing.release();
+  }
+  function onfocusin({ target }: FocusEvent) {
+    listing.hold();
+    listing.focused = Number((target as Element).closest<HTMLElement>('[data-task]')?.dataset.task) || null;
+  }
 
   /** 右クリックしたタスク。選んだ中の 1 つなら、選んだ全部 */
   let aimed = $state.raw<Task[]>([]);
   function aim({ target }: MouseEvent) {
-    const id = Number((target as Element).closest<HTMLElement>('[data-task]')?.dataset.task);
-    const task = workspace.board.tasks.find((one) => one.id === id);
+    const task = taskOf(Number((target as Element).closest<HTMLElement>('[data-task]')?.dataset.task));
     aimed = task ? chosen.with(task) : [];
-    if (task && !chosen.has(id)) chosen.clear();
+    if (task && !chosen.has(task.id)) chosen.clear();
   }
   const folderOf = ({ project, folder }: Task) => folder ?? workspace.board.projects.find(({ id }) => id === project)?.path ?? '';
-  const menu = $derived(taskMenu(t, aimed, { isNew, states: settings.config.tasks.states, folderOf }, ops));
+  const menu = $derived(taskMenu(t, aimed, { all: workspace.board.tasks, isNew: live.isNew, states: settings.config.tasks.states, folderOf }, ops));
 
   // 足したものが、検索や折りたたみで隠れないように
   async function addProject() {
     // メニューからは、選んでいる途中でも頼める
     if (workspace.adding) return;
-    query = '';
+    listing.query = '';
     const project = await workspace.addProject();
     // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
     if (project) dialog = { kind: 'new-task', project };
-  }
-  function show(project: number) {
-    query = '';
-    fold(`${project}`, false);
   }
 
   /** 押しても、使っているターミナルからキーボードを奪わない */
@@ -228,38 +220,50 @@
     if (current) dialog = { kind: 'new-task', project: current, title };
     else void addProject();
   }
-  /** 並んでいる順で、隣のタスクを開く（片付けたものは飛ばす）。端の次は、反対の端。折りたたんだ中のものは、広げて見せる */
-  async function step(by: 1 | -1) {
-    const all = sections.flatMap(({ key, tasks }) => (key === ARCHIVED ? [] : tasks));
-    const at = all.findIndex(({ id }) => id === workspace.task);
-    const next = all.at(at < 0 ? (by > 0 ? 0 : -1) : (at + by) % all.length);
+  /** 開いたタスクの行を、見える所に出す。サイドバーを隠していれば、隠したまま */
+  const follow = () => {
+    const task = taskOf(workspace.task);
+    if (task) void listing.show(task);
+  };
+  function step(by: 1 | -1) {
+    const next = listing.beside(by);
     if (!next) return;
     workspace.toTerminal();
     workspace.task = next.id;
-    await reveal(next);
+    follow();
   }
-  const host = getHost();
+  function travel(by: 1 | -1) {
+    if (!workspace.travel(by)) return;
+    workspace.toTerminal();
+    follow();
+  }
   onMount(() =>
     host.onMenu((command) => {
       if (document.querySelector('dialog[open]')) return;
-      const task = workspace.board.tasks.find(({ id }) => id === workspace.task);
-      const away = !!task && (task.archived !== null || task.snoozed !== null);
-      if (command === 'sidebar') view.change({ hidden: !view.now.hidden });
-      else if (command === 'task-next') void step(1);
-      else if (command === 'task-previous') void step(-1);
-      // 「新しいタブ」は、タスクを開いていれば、タブの側（TabArea）が受ける
-      else if (!task) dialog = command === 'tab-new' && current ? { kind: 'new-task', project: current } : dialog;
-      else if (command === 'task-rename') ops.rename(task);
+      // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
+      if (command === 'task-new' || (command === 'tab-new' && workspace.task === null && current)) return newTask();
+      if (command === 'project-add') return void addProject();
+      if (command === 'sidebar') return view.change({ hidden: !view.now.hidden });
+      if (command === 'projects-fold') return listing.toggleAll();
+      if (command === 'task-next' || command === 'task-previous') return step(command === 'task-next' ? 1 : -1);
+      if (command === 'task-back' || command === 'task-forward') return travel(command === 'task-back' ? -1 : 1);
+      const task = taskOf(workspace.task);
+      if (!task) return;
+      const away = task.archived !== null || task.snoozed !== null;
+      if (command === 'task-rename') ops.rename(task);
       else if (command === 'task-pin') ops.pin([task], !task.pinned);
       else if (command === 'task-archive') (away ? ops.restore : ops.archive)([task]);
       else if (command === 'task-snooze') ops.ask({ kind: 'snooze', tasks: [task] });
       else if (command === 'task-unread') ops.set([task], { unread: true });
       else if (command === 'task-note') ops.ask({ kind: 'note', task });
       else if (command === 'task-stop') ops.ask({ kind: 'stop', tasks: [task] });
-      else if (command === 'task-up' || command === 'task-down') void shift(task, command === 'task-up' ? -1 : 1);
+      else if (command === 'task-reveal') void listing.reveal(task);
+      else if (command === 'task-up' || command === 'task-down') void listing.shift(task, command === 'task-up' ? -1 : 1);
     }),
   );
 </script>
+
+<svelte:window onblur={listing.release} />
 
 <div class="sidebar" style:width={view.now.hidden ? '0' : `${view.now.width}px`}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -269,16 +273,17 @@
     </div>
     {#if workspace.board.projects.length}
       <div class="tools">
-        <SearchField label={t('sidebar-search')} bind:value={query} onkeydown={toList} />
+        <SearchField label={t('sidebar-search')} bind:value={listing.query} onkeydown={toList} />
+        <ViewMenu onFoldAll={(folded) => listing.foldAll(folded)} />
         <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => newTask()} />
       </div>
     {/if}
     <ContextMenu label={t('task-menu', { task: aimed[0]?.title ?? '' })} items={menu}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="sections" bind:this={list} oncontextmenucapture={aim}>
-        {#each sections as { open, ...section }, i (section.key)}
-          <TaskSection {section} {open} spot={spotOf(i)} {searching} {projects} {acts} onToggle={() => fold(section.key, open)} onDialog={(d) => (dialog = d)} />
+      <div class="sections" bind:this={list} oncontextmenucapture={aim} onpointerenter={listing.hold} onpointerleave={listing.release} {onfocusin} {onfocusout}>
+        {#each listing.sections as section, i (section.key)}
+          <TaskSection {section} spot={spotOf(i)} searching={listing.searching} {projects} {live} {acts} onToggle={() => listing.fold(section.key, section.open)} onDialog={(d) => (dialog = d)} />
         {:else}
           {#if workspace.board.projects.length}
             <p>{t('sidebar-search-none')}</p>
@@ -289,17 +294,19 @@
         {/each}
       </div>
     </ContextMenu>
-    <UndoBar {programsOf} />
+    <UndoBar programsOf={live.programsOf} />
     {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
   </nav>
   <Edge {view} />
 </div>
-{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} title={dialog.title} onCreate={show} {onClose} />
+<TaskDetails bind:this={details} {live} {acts} onNote={(task) => (dialog = { kind: 'note', task })} />
+{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} title={dialog.title} onCreate={(id) => void listing.reveal(taskOf(id)!)} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog tasks={dialog.tasks} {onClose} />
 {:else if dialog?.kind === 'note'}<NoteDialog task={dialog.task} {onClose} />
+{:else if dialog?.kind === 'group'}<GroupDialog projects={dialog.projects} {onClose} />
 {:else if dialog?.kind === 'snooze'}<SnoozeDialog onSnooze={(until) => dialog?.kind === 'snooze' && ops.snooze(dialog.tasks, until)} {onClose} />
-{:else if dialog?.kind === 'stop'}<StopDialog tasks={dialog.tasks} programs={programsOf(idsOf(dialog.tasks))} {onClose} />{/if}
+{:else if dialog?.kind === 'stop'}<StopDialog tasks={dialog.tasks} programs={live.programsOf(idsOf(dialog.tasks))} {onClose} />{/if}
 
 <style>
   .sidebar {
@@ -323,6 +330,7 @@
 
   .tools {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
     align-items: center;
     padding: var(--space-1) var(--space-2) var(--space-2);

@@ -20,6 +20,8 @@ export interface TaskOps {
   /** 下のタスクも、一緒に選ぶ */
   choose: (task: Task) => void;
   rename: (task: Task) => void;
+  /** 詳しい中身を出し、キーボードを移す */
+  look: (task: Task) => void;
   copy: (text: string) => void;
   ask: (dialog: SidebarDialog) => void;
 }
@@ -72,7 +74,8 @@ export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, state
     ...(tasks.length > 1
       ? []
       : ([
-          { label: t('task-rename'), icon: 'pencil', lined: true, onclick: () => ops.rename(task) },
+          { label: t('task-details'), icon: 'eye', lined: true, onclick: () => ops.look(task) },
+          { label: t('task-rename'), icon: 'pencil', onclick: () => ops.rename(task) },
           { label: t('task-note'), icon: 'note', onclick: () => ops.ask({ kind: 'note', task }) },
           {
             label: t('task-copy'),

@@ -82,6 +82,7 @@ export const SHAPES = [
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
   ['crates/app-core/src/shortcuts.rs', 'Shortcut', 'ui/src/domain/shortcut.ts', 'Shortcut'],
   ['crates/plugin/src/lib.rs', 'Row', 'ui/src/domain/plugin.ts', 'PluginRow'],
+  ['crates/plugin/src/lib.rs', 'Card', 'ui/src/domain/plugin.ts', 'PluginCard'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'foreground', 'changes', 'result'],

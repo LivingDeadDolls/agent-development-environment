@@ -337,7 +337,11 @@ mod tests {
         let inner = add(json!({ "title": "x", "project": a, "from": top })).unwrap();
         let far = add(json!({ "title": "x", "project": b, "from": top })).unwrap();
         let own = add(json!({ "title": "x", "project": a, "from": inner, "parent": top })).unwrap();
-        assert_eq!([&inner, &far, &own].map(parent), [top.clone(), Value::Null, top.clone()], "別のプロジェクトのものは、入れ子にしない");
+        assert_eq!(
+            [&inner, &far, &own].map(parent),
+            [top.clone(), Value::Null, top.clone()],
+            "別のプロジェクトのものは、入れ子にしない"
+        );
         assert!(core.board().unwrap().tasks.iter().all(|task| task.by_cli));
         assert_eq!(add(json!({ "title": "x", "project": b, "parent": top })), Err("error-task-parent".into()));
         assert_eq!(core.board().unwrap().tasks.len(), 4, "入れられなければ、足さない");

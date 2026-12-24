@@ -155,7 +155,9 @@ impl Tasks {
             let of = |id| all.iter().find(|task| task.id == id);
             // 親をたどった先に自分がいると、どちらも一覧から消える
             let above: Vec<_> = std::iter::successors(of(parent), |task| of(task.parent?)).take(all.len()).collect();
-            let fits = |task: &Task| above.first().is_some_and(|p| p.project == task.project) && above.iter().all(|p| p.id != task.id);
+            let fits = |task: &Task| {
+                above.first().is_some_and(|p| p.project == task.project) && above.iter().all(|p| p.id != task.id)
+            };
             if !tasks.iter().filter_map(|id| of(*id)).all(fits) {
                 return Err(TaskError::WrongParent);
             }
