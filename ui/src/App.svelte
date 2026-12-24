@@ -129,6 +129,8 @@
     if (project === null) return;
     await workspace.reload();
     workspace.project = project;
+    // 画面から追加したときと同じく、続けてタスクを作れるようにする
+    if (!document.querySelector('dialog[open]')) sidebar?.newTask();
   }
   onMount(() => void pickWanted());
   /** 今の画面の言語の設定 */

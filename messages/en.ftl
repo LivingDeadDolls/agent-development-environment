@@ -675,7 +675,7 @@ cli-usage =
     project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
     project open [folder]               Open a folder in the app, adding it as a project if it is new.
-                                        Starts the app if it isn't running
+                                        If it has no tasks, asks for the first one. Starts the app if it isn't running
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top

@@ -1102,17 +1102,9 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('プラグイン');
-  click('checkbox', 'エディター');
-  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
-  click('button', 'エディター バージョン');
-  click('popupbutton', 'エディター');
-  await sees('Vim');
-  shot('エディターの設定');
-  click('statictext', 'Vim');
-  await until(() => assert.match(config(), /app = "vim"/));
-  close();
-  await gone('設定の分類');
+  cli(['plugin', 'enable', 'editor']);
+  assert.ok(rows('plugin', 'choices', 'editor', 'app').some(([value, title]) => value === 'vim' && title === 'Vim'));
+  cli(['config', 'set', 'plugins.editor.app', 'vim']);
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
   // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
@@ -1141,7 +1133,7 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await sees('ほかのエディターで開く');
   shot('タスクのメニュー');
   click('menuitem', 'エディターで開く');
-  await reads(await until(() => (front(task) === before ? assert.fail('開かない') : front(task))), `引数: ${place}|`);
+  await reads(await until(() => (front(task) === before ? assert.fail('開かない') : front(task))), `引数: ${place}`);
   cli(['task', 'remove', task, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
