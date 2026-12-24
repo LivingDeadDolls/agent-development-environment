@@ -42,6 +42,14 @@ export interface HostPort {
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
   paste(): void;
+  /** クリップボードに、ファイルそのもの（絶対パス）を入れる */
+  copyFiles(files: string[]): void;
+  /** クリップボードに入っているファイルの、絶対パス。無ければ空 */
+  pastedFiles(): Promise<string[]>;
+  /** ファイル（絶対パス）を、ほかのアプリへも渡せるドラッグを始める。マウスを押している間に呼ぶ。このアプリの上で離すと、onDrop に届く */
+  dragFiles(files: string[]): void;
+  /** ファイルを持ったマウスが、窓の上のどこにいるかを受け取る。窓から出たら null。離したら、onDrop だけが届く。返した口で外す */
+  onDrag(act: (at: { x: number; y: number } | null) => void): () => void;
   /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */
   onDrop(act: (paths: string[], x: number, y: number) => void): () => void;
 }

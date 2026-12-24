@@ -52,7 +52,7 @@ pub fn decode(bytes: &[u8]) -> Option<Decoded> {
         return None;
     }
     let pairs = text.matches("\r\n").count();
-    let crlf = pairs > 0 && [b'\r', b'\n'].iter().all(|end| text.bytes().filter(|byte| byte == end).count() == pairs);
+    let crlf = pairs > 0 && b"\r\n".iter().all(|end| text.bytes().filter(|byte| byte == end).count() == pairs);
     let text = if crlf { text.replace("\r\n", "\n") } else { text.into_owned() };
     let format = Format { encoding: encoding.name().into(), bom: mark > 0, crlf };
     let faithful = encode(&text, &format).is_ok_and(|again| again == bytes);

@@ -4,6 +4,7 @@ use std::{path::PathBuf, time::Duration};
 
 mod clipboard;
 mod commands;
+mod drag;
 mod glass;
 mod menu;
 mod pages;
@@ -133,6 +134,9 @@ fn main() {
             commands::run_command,
             commands::copy_text,
             commands::paste_clipboard,
+            commands::copy_file_items,
+            commands::pasted_files,
+            commands::drag_files,
             commands::board,
             commands::add_project,
             commands::move_project,

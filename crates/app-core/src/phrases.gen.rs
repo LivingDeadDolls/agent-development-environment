@@ -153,6 +153,10 @@ pub fn settings_section_text() -> Message {
     Message { key: "settings-section-text".into(), args: [].into() }
 }
 
+pub fn settings_section_files() -> Message {
+    Message { key: "settings-section-files".into(), args: [].into() }
+}
+
 pub fn settings_section_keys() -> Message {
     Message { key: "settings-section-keys".into(), args: [].into() }
 }
@@ -1307,6 +1311,78 @@ pub fn file_find() -> Message {
 
 pub fn file_unsaved(arg_file: Arg) -> Message {
     Message { key: "file-unsaved".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn file_show_hidden() -> Message {
+    Message { key: "file-show-hidden".into(), args: [].into() }
+}
+
+pub fn file_show_ignored() -> Message {
+    Message { key: "file-show-ignored".into(), args: [].into() }
+}
+
+pub fn file_collapse() -> Message {
+    Message { key: "file-collapse".into(), args: [].into() }
+}
+
+pub fn file_tools() -> Message {
+    Message { key: "file-tools".into(), args: [].into() }
+}
+
+pub fn file_new() -> Message {
+    Message { key: "file-new".into(), args: [].into() }
+}
+
+pub fn folder_new() -> Message {
+    Message { key: "folder-new".into(), args: [].into() }
+}
+
+pub fn file_new_title() -> Message {
+    Message { key: "file-new-title".into(), args: [].into() }
+}
+
+pub fn folder_new_title() -> Message {
+    Message { key: "folder-new-title".into(), args: [].into() }
+}
+
+pub fn file_new_submit() -> Message {
+    Message { key: "file-new-submit".into(), args: [].into() }
+}
+
+pub fn file_name() -> Message {
+    Message { key: "file-name".into(), args: [].into() }
+}
+
+pub fn file_name_in(arg_folder: Arg) -> Message {
+    Message { key: "file-name-in".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn file_rename() -> Message {
+    Message { key: "file-rename".into(), args: [].into() }
+}
+
+pub fn file_rename_title() -> Message {
+    Message { key: "file-rename-title".into(), args: [].into() }
+}
+
+pub fn file_rename_submit() -> Message {
+    Message { key: "file-rename-submit".into(), args: [].into() }
+}
+
+pub fn file_duplicate() -> Message {
+    Message { key: "file-duplicate".into(), args: [].into() }
+}
+
+pub fn file_trash() -> Message {
+    Message { key: "file-trash".into(), args: [].into() }
+}
+
+pub fn file_copy() -> Message {
+    Message { key: "file-copy".into(), args: [].into() }
+}
+
+pub fn file_paste() -> Message {
+    Message { key: "file-paste".into(), args: [].into() }
 }
 
 pub fn file_copy_path() -> Message {

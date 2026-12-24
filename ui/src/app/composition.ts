@@ -26,7 +26,7 @@ export const words = new Words(tauriHost);
 export const workspace = new Workspace(tauriWorkspace);
 export const settings = new Settings(tauriConfig);
 export const plugins = new Plugins(tauriPlugins);
-export const files = new Files(tauriFiles);
+export const files = new Files(tauriFiles, () => settings.config.files);
 export const documents = new Documents(tauriFiles, () => settings.config.editor);
 export const panel = new SidePanel(tauriLayout);
 export const updates = new Updates(tauriUpdate);

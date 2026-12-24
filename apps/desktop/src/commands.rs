@@ -10,6 +10,7 @@ use files::{Document, Draft, Format, Listing, Mark};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
+use objc2_app_kit::NSWindow;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
 use tauri::{
@@ -21,7 +22,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, glass, menu, update};
+use crate::{clipboard, drag, glass, menu, update};
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -111,6 +112,29 @@ pub fn copy_text(text: &str) {
 #[command]
 pub fn paste_clipboard() {
     clipboard::paste();
+}
+
+/// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。
+#[command]
+pub fn copy_file_items(files: Vec<String>) {
+    clipboard::copy_files(&files);
+}
+
+/// クリップボードに入っているファイルの、絶対パス。無ければ空。
+#[command]
+pub fn pasted_files() -> Vec<String> {
+    clipboard::files()
+}
+
+/// ファイルを、ほかのアプリへドラッグして渡し始める。`files` は絶対パス。マウスを押している間に呼ぶ。
+#[command]
+pub fn drag_files(app: AppHandle, files: Vec<String>) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    match window.ns_window() {
+        // SAFETY: Tauri が作った NSWindow で、窓がある間は生きている。メインスレッドで使っている
+        Ok(pointer) => unsafe { pointer.cast::<NSWindow>().as_ref() }.into_iter().for_each(|w| drag::start(w, &files)),
+        Err(e) => log::error!("no window to drag from: {e}"),
+    }
 }
 
 #[command(async)]

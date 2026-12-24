@@ -12,6 +12,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub terminal: Terminal,
     pub editor: Editor,
+    pub files: Files,
     pub notifications: Notifications,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
@@ -249,6 +250,22 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         Self { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: String::new(), font_size: 0 }
+    }
+}
+
+/// 作業フォルダのファイルの一覧。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Files {
+    /// `.` で始まるものも出す
+    pub hidden: bool,
+    /// git が無視しているものも出す
+    pub ignored: bool,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Self { hidden: true, ignored: true }
     }
 }
 

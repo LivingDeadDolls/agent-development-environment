@@ -6,6 +6,7 @@ export interface Config {
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
   editor: EditorConfig;
+  files: FilesConfig;
   notifications: NotificationsConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -15,7 +16,7 @@ export interface Config {
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;
@@ -64,6 +65,12 @@ export interface EditorConfig {
   whitespace: boolean;
   font: string;
   font_size: number;
+}
+
+/** ファイルの一覧に、. で始まるもの（hidden）と、git が無視しているもの（ignored）も出すか */
+export interface FilesConfig {
+  hidden: boolean;
+  ignored: boolean;
 }
 
 export interface TerminalConfig {

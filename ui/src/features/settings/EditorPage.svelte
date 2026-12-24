@@ -10,6 +10,7 @@
   const t = getTranslate();
   const settings = getSettings();
   const editor = $derived(settings.config.editor);
+  const files = $derived(settings.config.files);
   const set = (change: Partial<EditorConfig>) => settings.set('editor', change);
 </script>
 
@@ -53,5 +54,13 @@
   </Row>
   <Row label={t('settings-whitespace')}>
     <Switch label={t('settings-whitespace')} checked={editor.whitespace} onchange={(whitespace) => void set({ whitespace })} />
+  </Row>
+</Section>
+<Section title={t('settings-section-files')}>
+  <Row label={t('file-show-hidden')}>
+    <Switch label={t('file-show-hidden')} checked={files.hidden} onchange={(hidden) => void settings.set('files', { hidden })} />
+  </Row>
+  <Row label={t('file-show-ignored')}>
+    <Switch label={t('file-show-ignored')} checked={files.ignored} onchange={(ignored) => void settings.set('files', { ignored })} />
   </Row>
 </Section>
