@@ -46,7 +46,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class={['card', { current, away, chosen: acts.isChosen(task), compact: view.compact }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
     {#if acts.renaming() === task.id}
-      <div class="task"><NameInput label={t('task-title')} value={task.title} onDone={(title) => acts.renamed(task, title)} /></div>
+      <div class="task"><NameInput label={t('task-title')} value={task.title} placeholder={t('task-title-example')} onDone={(title) => acts.renamed(task, title)} /></div>
     {:else}
       <button class={['task', { new: live.isNew(task) }]} {tabindex} aria-current={current} onclick={(event) => acts.pick(event, task)} ondblclick={(event) => event.metaKey || event.shiftKey || acts.rename(task)}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{:else if task.unread}<span class="status"><span class="dot" role="img" aria-label={t('task-unread-mark')} data-tooltip={t('task-unread-mark')}></span></span>{/if}{task.title}</button>
       <span class="tool">

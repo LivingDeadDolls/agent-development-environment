@@ -70,7 +70,10 @@ export class Live {
     if (JSON.stringify(open) !== JSON.stringify(this.#ports)) this.#ports = open;
   };
 
-  #wants = (item: CardItem): boolean => !this.#workspace.view.now.compact && this.#workspace.view.now.items.includes(item);
+  #wants(item: CardItem): boolean {
+    const { hidden, compact, items } = this.#workspace.view.now;
+    return !hidden && !compact && items.includes(item);
+  }
 
   #askCards(): void {
     for (const { id, cards } of this.#plugins.carding) {

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
-  /** 名前を、出ている所で書き換える欄。Enter か Tab か、ほかの所を押すと決まる。Escape か、空のままなら、変えない（null）。 */
-  let { label, value, onDone }: { label: string; value: string; onDone: (value: string | null) => void } = $props();
+  /** 名前を、出ている所で書き換える欄。Enter か Tab か、ほかの所を押すと決まる。Escape なら、変えない（null）。placeholder は、空のまま決めるとどうなるか。 */
+  let { label, value, placeholder, onDone }: { label: string; value: string; placeholder: string; onDone: (value: string | null) => void } = $props();
   let text = $state(untrack(() => value));
   let finished = false;
   let form: HTMLFormElement;
@@ -10,7 +10,7 @@
   function finish(kept: boolean) {
     if (finished) return;
     finished = true;
-    onDone(kept && text.trim() && text !== value ? text : null);
+    onDone(kept && text !== value ? text : null);
   }
   function onkeydown(event: KeyboardEvent) {
     // 並べ替えなど、行のキーにしない
@@ -37,7 +37,7 @@
     finish(true);
   }}
 >
-  <input {@attach start} aria-label={label} bind:value={text} onblur={keep} {onkeydown} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} />
+  <input {@attach start} aria-label={label} {placeholder} bind:value={text} onblur={keep} {onkeydown} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} />
 </form>
 
 <style>
