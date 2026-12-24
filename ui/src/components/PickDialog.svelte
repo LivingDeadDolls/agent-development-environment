@@ -26,7 +26,7 @@
 </script>
 
 <script lang="ts" generics="R extends PickRow">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { dropSecond } from './clicks.ts';
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
@@ -37,10 +37,16 @@
   interface Props {
     /** 入力欄の、読み上げの名前。空のときに薄く出す文字にもなる */
     label: string;
+    /** 空のときに薄く出す文字が、label と違うなら */
+    hint?: string;
     value: string;
     groups: PickGroup<R>[];
     /** 1 つも無いときの文 */
     none: string;
+    /** groups は、まだ前に打ったものの答え。この間の Enter は、答えが届いてから、1 つ目を選ぶ */
+    stale?: boolean;
+    /** 行の中身を、使う側で描くなら */
+    content?: Snippet<[row: R]>;
     /** 続けて選んでいる途中なら、何を選んでいるか（label の代わりに出す）と、戻る口 */
     inside?: { title: string; back: string; onBack: () => void } | null;
     /** 閉じた後に呼ばれる（deeper の行なら、開いたまま） */
@@ -48,7 +54,7 @@
     /** 選ばずに閉じた */
     onClose: () => void;
   }
-  let { label, value = $bindable(), groups, none, inside = null, onPick, onClose }: Props = $props();
+  let { label, hint = label, value = $bindable(), groups, none, stale = false, content, inside = null, onPick, onClose }: Props = $props();
   const id = $props.id();
   const asking = $derived(inside?.title ?? label);
   let dialog: HTMLDialogElement;
@@ -100,6 +106,14 @@
     close();
   }
 
+  /** 答えが届いたら、1 つ目を選ぶ */
+  let wanted = $state(false);
+  $effect(() => {
+    if (stale || !wanted) return;
+    wanted = false;
+    pick(rows[0]);
+  });
+
   function onkeydown(event: KeyboardEvent) {
     // 日本語を変換している途中のキー（WebKit では、確定の Enter に、keyCode の 229 だけが残る）
     if (event.isComposing || event.keyCode === 229) return;
@@ -132,7 +146,8 @@
   <form
     onsubmit={(event) => {
       event.preventDefault();
-      pick(rows[at]);
+      if (stale) wanted = true;
+      else pick(rows[at]);
     }}
   >
     {#if inside}<IconButton icon="chevron-left" size={16} label={inside.back} onclick={inside.onBack} />{/if}
@@ -146,7 +161,7 @@
       aria-autocomplete="list"
       aria-controls="{id}-list"
       aria-activedescendant={rows.length ? `${id}-${at}` : undefined}
-      placeholder={asking}
+      placeholder={inside ? asking : hint}
       autocomplete="off"
       autocapitalize="off"
       autocorrect="off"
@@ -165,6 +180,7 @@
               dropSecond();
               pick(row);
             }}>
+            {#if content}{@render content(row)}{:else}
             <span class="icon">
               {#if typeof row.icon === 'string'}<Icon name={row.icon} size={16} />{:else if 'project' in row.icon}<ProjectImage src={row.icon.image} name={row.icon.project} />{:else}<img src={row.icon.image} alt="" width="16" height="16" draggable="false" />{/if}
             </span>
@@ -175,12 +191,13 @@
               {#if row.keys}<kbd>{row.keys}</kbd>{/if}
               {#if row.deeper}<Icon name="chevron-right" size={14} />{/if}
             </span>
+            {/if}
           </div>
         {/each}
       </div>
     {/each}
   </div>
-  {#if !rows.length}<p role="status">{none}</p>{/if}
+  {#if !rows.length && none}<p role="status">{none}</p>{/if}
 </dialog>
 
 <style>

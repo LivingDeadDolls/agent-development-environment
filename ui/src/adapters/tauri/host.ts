@@ -37,6 +37,14 @@ export const tauriHost: HostPort = {
   wantedProject: () => invoke('wanted_project'),
   commandLink: () => invoke('command_link'),
   setCommandLink: (on) => invoke('set_command_link', { on }),
+  copyFiles: (files) => void invoke('copy_file_items', { files }),
+  pastedFiles: () => invoke('pasted_files'),
+  dragFiles: (files) => void invoke('drag_files', { files }),
+  onDrag(act) {
+    const over = listen<{ position: { x: number; y: number } }>('tauri://drag-over', ({ payload }) => act(payload.position));
+    const leave = listen('tauri://drag-leave', () => act(null));
+    return () => void [over, leave].forEach((one) => void one.then((stop) => stop()));
+  },
   onDrop(act) {
     // 位置は、macOS では CSS の px と同じ単位で届く（型の名前は物理の画素だが、wry は変換していない）
     const listening = listen<{ paths: string[]; position: { x: number; y: number } }>('tauri://drag-drop', ({ payload }) => act(payload.paths, payload.position.x, payload.position.y));

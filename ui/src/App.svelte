@@ -8,6 +8,9 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
+  import { baseName, fileData } from './domain/document.ts';
+  import { shownName } from './domain/files.ts';
+  import { pageName, withoutHoles } from './domain/page.ts';
   import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { diffData } from './domain/patch.ts';
@@ -15,8 +18,12 @@
   import type { Translate } from './domain/translate.ts';
   import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import MakingView from './features/new-task/MakingView.svelte';
+  import NewTaskDialog from './features/new-task/NewTaskDialog.svelte';
+  import Browser from './features/browser/Browser.svelte';
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
+  import FilePane from './features/file/FilePane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import { operations } from './features/palette/operations.ts';
@@ -25,6 +32,8 @@
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import QuickOpen from './features/quick-open/QuickOpen.svelte';
+  import SearchPanel from './features/search/SearchPanel.svelte';
   import { settingItems, type Place } from './features/settings/items.ts';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
@@ -38,20 +47,32 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins, panel, updates } = app;
+  const { format, words, workspace, settings, plugins, documents, pages, panel, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
-  const standard: Record<string, (pane: Pane) => TabKind> = {
+  const standard: Record<string, (pane: Pane, task: number | null) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    file({ data }) {
+      const at = fileData(data);
+      const name = at ? shownName(baseName(at.path)) : t('panel-files');
+      const dirty = at && workspace.task !== null && documents.isDirty(workspace.task, at.path);
+      return { view: FilePane, icon: 'file', title: () => (dirty ? t('file-unsaved', { file: name }) : name), passing: at?.preview };
+    },
+    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
     chat: ({ data }) => {
       const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
       return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
     },
     diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
   };
+  // 開き直した後も、保存していないものに印を出す
+  $effect(() => {
+    if (workspace.task !== null) void documents.loadDrafts(workspace.task);
+  });
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
   const views = $derived<PanelView[]>([
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
+    { id: 'search', title: t('panel-search'), icon: 'search', view: SearchPanel },
     { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
@@ -62,12 +83,12 @@
     const named = (data as { title?: unknown } | null | undefined)?.title;
     return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => (typeof named === 'string' && named) || t('tab-command', { command: page?.title ?? kind, number }) };
   }
-  const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
+  const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
-  /** 出している画面（探す画面か、動いているターミナルの一覧か、設定） */
-  let shown = $state<'palette' | 'terminals' | 'settings' | null>(null);
+  /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、設定） */
+  let shown = $state<'palette' | 'file-open' | 'terminals' | 'settings' | null>(null);
   /** 設定を開いたときに見せる所 */
   let place = $state.raw<Place>();
   function showSetting(at?: Place) {
@@ -77,7 +98,7 @@
   /** 残す中身（TabKind の keep）が開いているタスク */
   let kept = $state.raw<number[]>([]);
   /** 描くタスク。開いているものと、残すもの。番号の順に描く（並べ直すと、残した中身が作り直される） */
-  const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null ? [] : [workspace.task])])].toSorted((a, b) => a - b));
+  const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null || workspace.making ? [] : [workspace.task])])].toSorted((a, b) => a - b));
   const keep = (task: number, any: boolean) => (kept = [...kept.filter((id) => id !== task), ...(any ? [task] : [])]);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
@@ -95,7 +116,9 @@
       else if (command === 'palette' || command === 'terminals') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
+      else if (command === 'panel-search') panel.enter('search');
       else if (command === 'panel-changes') panel.enter('changes');
+      else if (command === 'file-open' && workspace.task !== null) shown = command;
     }),
   );
   /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */
@@ -113,6 +136,7 @@
     app.host.onChange((change) => {
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
+      else if (change.kind === 'made') workspace.made(change.stale, change.incomplete);
       else if (change.kind === 'panel') void panel.load();
       else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
@@ -167,6 +191,12 @@
     sheet.replaceSync(themed);
     document.adoptedStyleSheets = [sheet];
   });
+  onMount(() => pages.start());
+  /** 穴の所を塗らない形 */
+  const clip = $derived(withoutHoles(pages.holes));
+  $effect(() => {
+    document.documentElement.classList.toggle('holed', !!clip);
+  });
   $effect(() => {
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);
@@ -193,13 +223,15 @@
   onfocusincapture={() => compose(false)}
 />
 
-{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
+{#if clip}<div class="ground" style:clip-path={clip}></div>{/if}
+{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} style:clip-path={clip} />{/if}
 <div class={['app', { wide: workspace.view.now.hidden }]}>
   {#if !inUse}
     <ActivityBar onSettings={() => showSetting()} />
     <Sidebar bind:this={sidebar} />
   {/if}
   <main class={{ alone: !panel.open }}>
+    {#if workspace.task !== null && workspace.making}<MakingView task={workspace.task} making={workspace.making} />{/if}
     {#each areas as task (task)}
       <TabArea {task} active={task === workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} onKeep={(any) => untrack(() => keep(task, any))} />
     {/each}
@@ -220,6 +252,7 @@
 </div>
 <Tooltip />
 <Notices />
+{#if workspace.creating}<NewTaskDialog project={workspace.creating} onClose={() => (workspace.creating = null)} />{/if}
 {#if shown === 'palette'}
   <Palette
     {sources}
@@ -229,15 +262,24 @@
 {/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
+{#if shown === 'file-open' && workspace.task !== null}<QuickOpen task={workspace.task} onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
-  <div class="error" role="alert">
+  <div class="error" role="alert" {@attach pages.over}>
     <span>{format(error.key, error.args)}</span>
     <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = settings.error = null)} />
   </div>
 {/if}
 
 <style>
+  /* ブラウザーのページを見せる穴があるときだけ、body の代わりに塗る（app.css） */
+  .ground {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background: var(--ground);
+  }
+
   img {
     position: fixed;
     inset: 0;

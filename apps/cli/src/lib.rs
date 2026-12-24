@@ -131,26 +131,33 @@ fn quoted(word: &str) -> String {
     format!("'{escaped}'")
 }
 
-/// 使い方の文を、コマンドごとに分ける。文のほうに足せば、ここにも出る。
+/// 使い方の文を、書き方ごとに分ける。文のほうに足せば、ここにも出る。
 fn manual(usage: &str) -> Vec<Value> {
     let lines: Vec<_> = usage.lines().collect();
-    let one = |command: &app_core::Command| {
+    let all = |command: &app_core::Command| {
         let name = command.id.replace('.', " ");
-        let own = lines.iter().position(|line| line.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' ')));
+        let own = |line: &str| line.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' '));
+        let mut found: Vec<_> = (0..lines.len()).filter(|&at| own(lines[at])).collect();
         // 対になるもの（task unpin など）は、相手の説明の中に書いてある
-        let at = own.or_else(|| lines.iter().position(|line| line.contains(&name)))?;
-        // 書き方と説明は、2 つ以上の空白で分かれている。長いものは、説明が次の行から始まる
-        let (form, first) = lines[at].split_once("  ").unwrap_or((lines[at], ""));
-        let words = || command.words.iter().fold(name.clone(), |all, word| format!("{all} <{word}>"));
-        let form = own.map_or_else(words, |_| form.into());
-        let more = lines[at + 1..].iter().take_while(|line| line.starts_with("        "));
-        let detail = std::iter::once(&first).chain(more).map(|line| line.trim()).fold(String::new(), |all, line| {
-            let gap = if all.ends_with(|c: char| c.is_ascii()) { " " } else { "" };
-            all + gap + line
-        });
-        Some(json!({ "command": name, "usage": form, "detail": detail }))
+        if found.is_empty() {
+            found.extend(lines.iter().position(|line| line.contains(&name)));
+        }
+        let one = |at: usize| {
+            // 書き方と説明は、2 つ以上の空白で分かれている。長いものは、説明が次の行から始まる
+            let (form, first) = lines[at].split_once("  ").unwrap_or((lines[at], ""));
+            let words = || command.words.iter().fold(name.clone(), |all, word| format!("{all} <{word}>"));
+            let form = if own(lines[at]) { form.into() } else { words() };
+            let more = lines[at + 1..].iter().take_while(|line| line.starts_with("        "));
+            let detail =
+                std::iter::once(&first).chain(more).map(|line| line.trim()).fold(String::new(), |all, line| {
+                    let gap = if all.ends_with(|c: char| c.is_ascii()) { " " } else { "" };
+                    all + gap + line
+                });
+            json!({ "command": name, "usage": form, "detail": detail })
+        };
+        found.into_iter().map(one).collect::<Vec<_>>()
     };
-    COMMANDS.iter().filter_map(one).collect()
+    COMMANDS.iter().flat_map(all).collect()
 }
 
 fn plugin_manual(command: &Value) -> Value {
@@ -206,18 +213,27 @@ mod tests {
         // 機械が読むほうにも、全部がある
         for usage in &usages {
             let manual = manual(usage);
-            let named = |name: &str| manual.iter().find(|one| one["command"] == name).unwrap().clone();
-            assert_eq!(manual.len(), COMMANDS.len() - 1, "command.list のほかは、全部");
+            let named = |name: &str| manual.iter().find(|one| one["command"] == name).expect(name).clone();
+            COMMANDS.iter().filter(|c| c.id != "command.list").for_each(|c| drop(named(&c.id.replace('.', " "))));
             assert!(manual.iter().all(|one| one["detail"].as_str().unwrap().len() > 5), "{manual:?}");
             assert!(named("task add")["usage"].as_str().unwrap().ends_with(']'), "説明が次の行から始まるもの");
             assert!(named("tab send")["usage"].as_str().unwrap().ends_with("[--enter]"));
+        }
+        let web = tempfile::tempdir().unwrap();
+        let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "first"]] {
+            let git = std::process::Command::new("git").arg("-C").arg(web.path()).args(who).args(args).status();
+            assert!(git.unwrap().success());
         }
         for command in COMMANDS {
             let data = tempfile::tempdir().unwrap();
             let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
             let core = app_core::Core::open(data.path(), "/no/such/program".into(), bundled);
-            core.run("project.add", json!({ "folder": data.path() })).unwrap();
+            core.run("project.add", json!({ "folder": web.path() })).unwrap();
+            // project.find で見つかるもの
+            std::fs::create_dir_all(data.path().join("a/.git")).unwrap();
             core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
+            core.run("tab.open", json!({ "task": 1, "kind": "browser" })).unwrap();
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
             // サイドバーに行を出すもの
             let rows = data.path().join("plugins/rows");
@@ -227,9 +243,7 @@ mod tests {
             std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
             // 差分に付けたメモ
-            let git = std::process::Command::new("git").args(["init", "-q"]).arg(data.path()).status();
-            assert!(git.unwrap().success());
-            std::fs::write(data.path().join("1"), "1").unwrap();
+            std::fs::write(web.path().join("1"), "1").unwrap();
             core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
             let sample = |name: &&str| match *name {
@@ -240,6 +254,7 @@ mod tests {
                 "plugin" => "claude",
                 "key" => "permission_mode",
                 "percent" => "50",
+                "answer" if command.id == "browser.answer" => "yes",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);

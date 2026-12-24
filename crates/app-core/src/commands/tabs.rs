@@ -179,9 +179,13 @@ impl Core {
                     return DONE;
                 }
                 self.focus_pane(task, number)?;
+                self.tell(Change::Layout { task });
+                // 新しいタスクで始めている途中。待つ間に別のタスクへ移った利用者を、引き戻さない（打っている続きが、新しいタブに入る）
+                if self.board()?.tasks.iter().any(|one| one.id == task && one.making.is_some()) {
+                    return DONE;
+                }
                 // 画面がまだ読み込まれていなければ、これで開く。保存できなくても、下の知らせで移る
                 let _ = self.open_task(task);
-                self.tell(Change::Layout { task });
                 self.tell(Change::Show { task });
                 DONE
             }

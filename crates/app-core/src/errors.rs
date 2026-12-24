@@ -7,6 +7,7 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
+use browser::Problem;
 use changes::ChangeError;
 use chat::{ChatError, ChatId};
 use files::FileError;
@@ -24,6 +25,7 @@ pub fn task_error(e: TaskError) -> Message {
         TaskError::UnknownTask => phrases::error_task_unknown(),
         TaskError::UnknownProject(project) => phrases::error_project_unknown(Arg::Number(project.0)),
         TaskError::UnusableImage(path) => phrases::error_project_icon(Arg::Text(path)),
+        TaskError::Making => phrases::error_task_making(),
         TaskError::Worktree(e) => worktree_error(e),
         TaskError::Store(e) => store_error(e),
     }
@@ -34,7 +36,10 @@ fn worktree_error(e: WorktreeError) -> Message {
         WorktreeError::Unavailable => phrases::error_worktree_unavailable(),
         WorktreeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
         WorktreeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        WorktreeError::BranchInUse(folder) => phrases::error_worktree_branch_in_use(Arg::Text(folder)),
+        WorktreeError::UnknownBase(name) => phrases::error_worktree_base(Arg::Text(name)),
         WorktreeError::NotCommitted(folder) => phrases::error_worktree_not_committed(Arg::Text(folder)),
+        WorktreeError::Stopped => phrases::error_task_stopped(),
         WorktreeError::Changed(folder) => phrases::error_worktree_changed(Arg::Text(folder)),
         WorktreeError::Detached(folder) => phrases::error_worktree_detached(Arg::Text(folder)),
         WorktreeError::Nested(folder) => phrases::error_worktree_nested(Arg::Text(folder)),
@@ -143,6 +148,13 @@ pub fn file_error(e: FileError) -> Message {
         FileError::Outside(path) => phrases::error_file_outside(Arg::Text(path)),
         FileError::Missing(path) => phrases::error_file_missing(Arg::Text(path)),
         FileError::Denied(path) => phrases::error_file_denied(Arg::Text(path)),
+        FileError::Taken(path) => phrases::error_file_taken(Arg::Text(path)),
+        FileError::Changed(path) => phrases::error_file_changed(Arg::Text(path)),
+        FileError::Used(path) => phrases::error_file_used(Arg::Text(path)),
+        FileError::Unwritable { letter, encoding } => {
+            phrases::error_file_letter(Arg::Text(encoding), Arg::Text(letter.into()))
+        }
+        FileError::Full => phrases::error_store_full(),
         FileError::Failed { path, detail } => {
             log::error!("could not use a file: {detail}");
             phrases::error_file_failed(Arg::Text(path))
@@ -169,6 +181,23 @@ pub fn open_error(e: OpenError) -> Message {
         log::error!("open failed: {detail}");
     }
     phrases::error_link()
+}
+
+/// ページを開けない理由。
+pub fn page_error(problem: Problem) -> Message {
+    match problem {
+        Problem::Address => phrases::browser_problem_address(),
+        Problem::Unknown => phrases::browser_problem_unknown(),
+        Problem::Refused => phrases::browser_problem_refused(),
+        Problem::Offline => phrases::browser_problem_offline(),
+        Problem::Timeout => phrases::browser_problem_timeout(),
+        Problem::Certificate => phrases::browser_problem_certificate(),
+        Problem::Crashed => phrases::browser_problem_crashed(),
+        Problem::Failed(detail) => {
+            log::error!("could not open a page: {detail}");
+            phrases::browser_problem_failed()
+        }
+    }
 }
 
 fn pty_error(e: PtyError) -> Message {

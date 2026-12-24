@@ -5,18 +5,23 @@ mod chats;
 mod commands;
 mod control;
 mod core;
+mod documents;
 mod errors;
 mod events;
 mod files;
+mod finding;
 mod language;
+mod making;
 mod notices;
 mod outside;
 mod panes;
 mod plugins;
+mod projects;
 mod reviews;
 mod routes;
 mod shortcuts;
 mod tidy;
+mod web;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
 /// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
@@ -28,10 +33,13 @@ pub use self::core::{Active, Core, LoadedConfig, Opened, Running};
 pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
+pub use documents::Place;
 pub use language::{language, table};
+pub use making::Branch;
 pub use notices::Notice;
 pub use outside::CommandLink;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use web::{Page, PageNews};
 
 use std::path::Path;
 

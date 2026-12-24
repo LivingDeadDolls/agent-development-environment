@@ -206,7 +206,8 @@ pub struct Command {
     /// 利用者の知らないうちに動かせないように
     #[serde(default)]
     pub page_only: bool,
-    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。`programs` は、指示を打ち込める相手になる
+    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。新しいタスクで一緒に始めるものとして選べ、
+    /// `programs` は、指示を打ち込める相手になる
     #[serde(default)]
     pub prompt: bool,
 }
@@ -375,6 +376,7 @@ mod tests {
         run = "./start.sh"
         menu = "tab-new"
         choices = "model_name"
+        prompt = true
         [[events]]
         on = "task-added"
         run = "./prepare.sh"
@@ -404,7 +406,7 @@ mod tests {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.of("ja"), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
         assert_eq!(manifest.events, [Hook { on: On::TaskAdded, run: "./prepare.sh".into() }]);
-        assert_eq!(manifest.commands[0].choices.as_deref(), Some("model_name"));
+        assert_eq!((manifest.commands[0].choices.as_deref(), manifest.commands[0].prompt), (Some("model_name"), true));
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);

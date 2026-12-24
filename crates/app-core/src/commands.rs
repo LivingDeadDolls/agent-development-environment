@@ -3,8 +3,10 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod browser;
 mod chats;
 mod config;
+mod file;
 mod notes;
 mod notices;
 mod panel;
@@ -44,10 +46,14 @@ pub const COMMANDS: &[Command] = &[
     list("project.list", &["id", "name", "path", "icon"]),
     act("project.add", &["folder"]),
     act("project.open", &["folder"]),
+    act("project.clone", &["url"]),
+    act("project.new", &["name"]),
+    list("project.find", &["folder"]),
     act("project.rename", &["project", "name"]),
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
+    Command { id: "project.branches", words: &["project"], columns: &["name", "folder"] },
     list("task.list", &["id", "project", "title", "folder", "place"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
@@ -75,6 +81,15 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("file.open", &["path"]),
+    list("browser.list", &["tab", "url", "title", "loading"]),
+    act("browser.open", &["url"]),
+    act("browser.go", &["tab", "url"]),
+    act("browser.back", &["tab"]),
+    act("browser.forward", &["tab"]),
+    act("browser.reload", &["tab"]),
+    act("browser.stop", &["tab"]),
+    act("browser.answer", &["tab", "answer"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -126,6 +141,11 @@ pub enum Change {
     },
     /// タスクの無いプロジェクトを選ぶ。どれかは、`Core::take_wanted` で取る
     Project,
+    /// worktree ができたが、起点が最新でないか、写せなかったものがある
+    Made {
+        stale: bool,
+        incomplete: bool,
+    },
     /// 右のサイドパネル
     Panel,
     /// 行に付けたメモ
@@ -179,6 +199,8 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("file", action)) => self.file_command(action, ask),
+            Some(("browser", action)) => self.browser_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
             Some(("note", action)) => self.note_command(action, ask),
@@ -199,9 +221,16 @@ impl Core {
         }
     }
 
-    /// 止めてよいか。コマンドが動いていたら断る（画面では、利用者に確かめる）。`force` なら、確かめない。
+    /// 閉じてよいか。コマンドが動いているか、保存していない直しがあれば断る（画面では、利用者に確かめる）。`force` なら、確かめない。
     fn check_idle(&self, task: TaskId, panes: &[u32], force: bool) -> Result<(), Message> {
-        if !force && self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
+        if force {
+            return Ok(());
+        }
+        match self.unsaved(task, panes, vec![])? {
+            files if files.is_empty() => {}
+            files => return Err(phrases::error_unsaved(Arg::Text(files.join(", ")))),
+        }
+        if self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
     }
 
     fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
@@ -312,7 +341,7 @@ mod tests {
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "" })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "", "making": null })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();

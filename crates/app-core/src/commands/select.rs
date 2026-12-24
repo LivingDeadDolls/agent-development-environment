@@ -4,7 +4,7 @@ use std::path::Path;
 
 use kernel::{Arg, Message, TaskId};
 use serde_json::{Value, json};
-use task::{Board, Task};
+use task::Task;
 
 use crate::{Core, phrases};
 
@@ -21,6 +21,18 @@ pub(super) fn nearest<T>(folder: &str, places: impl Iterator<Item = (T, String)>
     let around: Vec<_> = places.filter_map(depth).collect();
     let inner = around.iter().map(|(_, depth)| *depth).max();
     around.into_iter().filter(|(_, depth)| Some(*depth) == inner).map(|(id, _)| id).collect()
+}
+
+/// `folder` の作業ツリーで、今いるブランチ。タスクの数だけ見るので、git は呼ばずに、書いてあるものを読む。
+fn branch_of(folder: &str) -> Option<String> {
+    let top = Path::new(folder).ancestors().find(|above| above.join(".git").exists())?;
+    // worktree では、本当の場所を書いたファイル（相対パスのこともある）
+    let git = match std::fs::read_to_string(top.join(".git")) {
+        Ok(text) => top.join(text.strip_prefix("gitdir: ")?.trim_end()),
+        Err(_) => top.join(".git"),
+    };
+    let head = std::fs::read_to_string(git.join("HEAD")).ok()?;
+    Some(head.strip_prefix("ref: refs/heads/")?.trim_end().into())
 }
 
 /// 同じ名前か。フォルダの名前は、濁点の分かれた形のことがある。
@@ -48,16 +60,14 @@ impl Core {
     }
 
     fn tasks_at(&self, text: &str) -> Result<Vec<i64>, Message> {
-        let Board { projects, tasks, .. } = self.board()?;
-        let folder = |task: &Task| {
-            let project = || projects.iter().find(|p| p.id == task.project).map(|p| p.path.clone());
-            task.folder.clone().or_else(project).unwrap_or_default()
-        };
+        let (tasks, all) = (self.board()?.tasks, self.tasks()?);
+        // worktree を作っている途中のものは、まだどこでも作業していない
+        let places = tasks.iter().filter_map(|task| Some((task, all.folder(task.id).ok()?)));
         let mut found: Vec<&Task> = match text.split_once(':') {
-            Some(("path", at)) => nearest(at, tasks.iter().map(|task| (task, folder(task)))),
+            Some(("path", at)) => nearest(at, places),
             Some(("branch", branch)) => {
-                let all = self.tasks()?;
-                tasks.iter().filter(|task| all.branch(task.id).is_some_and(|on| same(&on, branch))).collect()
+                let on = |folder: &str| branch_of(folder).is_some_and(|on| same(&on, branch));
+                places.filter(|(_, folder)| on(folder)).map(|(task, _)| task).collect()
             }
             _ => {
                 let title = text.strip_prefix("name:").unwrap_or(text);

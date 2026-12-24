@@ -23,8 +23,12 @@ export interface TabKind {
   view: Component<PaneProps>;
   /** 表のアイコンか、画像の URL */
   icon: IconName | { image: string };
+  /** 中身が、自分で背景を塗る。塗らない所からは、画面の下に敷いたものが見える */
+  bare?: boolean;
   /** ペインの名前 */
   title: (label: Label) => string;
+  /** 仮のもの。次に開いたものと入れ替わる（名前を斜めの字にする） */
+  passing?: boolean;
   /**
    * 別のタブやタスクに移っても、隠すだけで作り直さない（入力の途中や、読んでいた所が残る）。隠れている間も動き、メモリも使う。
    * 無ければ、移ると消えて、戻ると作り直す
