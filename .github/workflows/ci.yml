@@ -5,11 +5,30 @@ on:
   push:
     branches: [main]
 
+# 続けて push したら、動いているものは最後まで動かし、待っているものは一番新しいものだけにする
+concurrency:
+  group: ci-${{ github.ref }}
+
+permissions:
+  contents: read
+
+# 中身は mise run check と同じ
 jobs:
-  check:
+  ui:
     runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise run check:ui
+        timeout-minutes: 10
+  rust:
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - uses: Swatinem/rust-cache@v2
-      - run: mise run check
+      # ジョブの上限で止めると、ログが残らないことがある
+      - run: mise run check:rust
+        timeout-minutes: 35
