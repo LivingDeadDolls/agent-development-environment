@@ -78,7 +78,7 @@ pub struct Page {
     pub title: Text,
     /// HTML のファイル（プラグインのフォルダから見たパス）
     pub file: String,
-    /// 画面で並べる所（`TabNew` だけ）。無ければ、CLI とスクリプトからだけ開ける
+    /// 画面で並べる所（`TabNew` か `Panel`）。無ければ、CLI とスクリプトからだけ開ける
     pub menu: Option<Menu>,
 }
 
@@ -168,6 +168,8 @@ pub enum Menu {
     TabNew,
     /// `programs` のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの名前が渡る
     Tab,
+    /// 右のサイドパネル。HTML のページだけ
+    Panel,
 }
 
 /// 出来事が起きたときに、自動で動かすもの 1 つ。
@@ -253,6 +255,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if !word(&command.id) || commands[..i].iter().any(|other| other.id == command.id) {
             return Err(format!("command id {:?} cannot be used", command.id));
         }
+        if command.menu == Some(Menu::Panel) {
+            return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
+        }
     }
     for (i, setting) in settings.iter().enumerate() {
         let key = &setting.key;
@@ -287,7 +292,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         }
         // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
         if page.menu == Some(Menu::Tab) {
-            return Err(format!("menu of page {:?} must be \"tab-new\"", page.id));
+            return Err(format!("menu of page {:?} must be \"tab-new\" or \"panel\"", page.id));
         }
     }
     if sidebar.as_ref().is_some_and(|sidebar| sidebar.every < OFTEN) {
@@ -407,6 +412,7 @@ mod tests {
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
+        assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
         assert!(refused("every = 60", "every = 9").contains("10 or more"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));

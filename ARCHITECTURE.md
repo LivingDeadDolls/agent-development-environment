@@ -3,7 +3,7 @@
 最小の core ＋ プラグイン。目的は、**エージェントが 1 つの変更をするとき、読む範囲と壊しうる範囲を 1 か所に閉じ込めること**。
 規則は、できる限り「守ってください」ではなく「破ると検査が落ちる」にする（§6）。
 
-**標準（core）はターミナルを操作できるところまで。** プロジェクト・タスクとその worktree・タブと分割・ターミナル・設定・CLI・中のプログラムの題（OSC 0・2）と状態（OSC 7501）の知らせ。エージェント（Claude Code も）・承認・MCP は、プラグインで足す。迷ったら「標準かプラグインか」（§3）で決める。
+**標準（core）はターミナルを操作できるところまで。** プロジェクト・タスクとその worktree・タブと分割・ターミナル・作業フォルダのファイル・設定・CLI・中のプログラムの題（OSC 0・2）と状態（OSC 7501）の知らせ。エージェント（Claude Code も）・承認・MCP は、プラグインで足す。迷ったら「標準かプラグインか」（§3）で決める。
 
 製品名はこの文書にもコードにも書かない（`brand.toml` だけが知っている）。
 
@@ -19,6 +19,7 @@ kernel                 ID・エラー・出来事・配色の色の型だけ。�
   layout               タスクごとの、タブと分割の並び
   terminal             ターミナルのセッション
   open                 ファイルを開く先の選び方
+  files                作業フォルダの中のファイルの決まり（見せる一覧、触ってよい場所）
   config               設定の形と、設定ファイルの書き換え
   message              文言の引き方
   plugin               プラグインの宣言（plugin.toml）の形と検証
@@ -26,6 +27,7 @@ kernel                 ID・エラー・出来事・配色の色の型だけ。�
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
   adapter-sqlite  adapter-pty  adapter-macos  adapter-log-file
   adapter-config-fs        設定ファイル（`<データの置き場所>/config.toml`）
+  adapter-files            `files` を本物のディスクで実装する。変化の見張りと、git から見た状態も
   adapter-image            画像のファイルを、画面に出せる形にする（一覧のプロジェクトの画像と、背景の画像）
   adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して片付ける
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
@@ -104,6 +106,12 @@ components/  見た目だけの部品
 - 中身は、ふつうは前に出ている間だけある。別のタブに移ると消え、戻ると作り直す（ターミナルは、これで足りる。出力は端末ホストが持つ）。作り直すと書きかけのものが消える種類は、`TabKind` の `keep` を付けると、隠して残す。隠れている間も、動き、メモリを使う。
 - もう無い種類（無効にしたプラグインのページなど）のタブも、消さずに残し、閉じられるようにする。
 
+右のサイドパネルは、上のタブで選んだ中身を 1 つ見せる。どのタスクでも同じ幅で、同じ中身。
+
+- 標準の中身は、`App.svelte` の表 `views`（名前・題・アイコン・Svelte の部品）に足す。プラグインのページは、`plugin.toml` で `menu = "panel"` とすると、その後ろに並ぶ。部品が受け取るのは、開いているタスク・自分の名前・キーボードの相手か（`features/panel/view.ts` の `PanelProps`）だけ。タスクか中身を替えると、作り直す。残したいものは `app/` か core に持つ。
+- 開いているか・幅・中身は `layout` の `Panel` で、次に起動しても残る。初めは、しまってある。
+- ファイルの一覧は、開いたフォルダの中身だけを読む。外で変わったことは、画面に出している間だけ見張る（`adapter-files` の `watch.rs`。見張るのは、開いているタスクの 1 つだけ）。
+
 判断は core に置き、画面は表示と入力だけを受け持つ。**同じ規則を Rust と TS の両方に実装しない。** 例外は文言を引く処理だけ（描画のたびに同期で要るため）。期待値の `crates/message/tests/cases.json` を両方のテストで共有する。
 
 ### 外からの操作（CLI）
@@ -172,6 +180,7 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | タスクの worktree（作る・片付ける） | 標準（済み） | 4。消し方を間違えると作業が失われる |
 | `.worktreeinclude` のコピー | 標準（済み） | 4。書き方が決まっていて、どのプロジェクトでも同じ動き |
 | 状態の印と通知 | 標準（済み） | 4。決まった形（OSC 7501）で知らせるプログラムなら、どれでも出る |
+| 作業フォルダのファイル（一覧・見る・直す・探す） | 標準（一覧は済み。ほかは、まだ） | 4。どのプロジェクトでも同じ動きで、間違えるとファイルが失われる |
 | テーマ | 仕組みは標準、色はプラグインでも足せる（済み） | 色の値だけなら、何も動かさずに済む |
 | プログラムが付けた題（OSC 0・2）を、タブの名前にする | 標準（済み） | 4。どのプログラムでも使う決まりで、エージェントごとに作らずに済む |
 | タブに、短い文字を付ける（`tab label`） | 標準（済み） | 4。題はプログラムのものなので、プラグインが足したいもの（アカウントの名前など）を出す所が、ほかに無い |
@@ -269,6 +278,7 @@ task-delete-confirm = { $title } を削除しますか？
 | プラグインの口を足す | `plugin` の宣言の型 → 呼ぶ所（画面のメニューなど） → `plugins/README.md` |
 | 出来事を足す | `plugin` の `On` → `app-core/src/routes.rs`（いつ起きたことにするか） → `plugins/README.md` |
 | コマンドを足す | その責務の crate ＋ 文言の表 |
+| サイドパネルの中身を足す（標準） | `ui/src/features/<名前>/` に部品（受け取るのは `features/panel/view.ts` の `PanelProps`） → `App.svelte` の `views` → `app-core/src/commands/panel.rs` の `VIEWS`（CLI の `panel open`） ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
 | 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
