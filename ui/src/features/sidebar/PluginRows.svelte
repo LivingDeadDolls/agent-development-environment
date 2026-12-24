@@ -27,6 +27,9 @@
     plugins.port.list(project).then(keep, () => {});
   });
 
+  /** まだ使えないタスクのことは、聞いても答えられない */
+  const about = $derived(workspace.making ? null : workspace.task);
+
   let rows = $state.raw<PluginRow[]>([]);
   /** 出ているのは、切り替える前のもの（返事が遅い） */
   let old = $state(false);
@@ -34,7 +37,7 @@
   let next = 0;
   $effect(() => {
     if (settings === null) return;
-    const [asked, task, wait] = [id, workspace.task, every * 1000];
+    const [asked, task, wait] = [id, about, every * 1000];
     let current = true;
     next = 0;
     const late = setTimeout(() => (old = true), 300);
@@ -58,7 +61,7 @@
 
   async function press({ command, args }: PluginRowItem) {
     try {
-      await plugins.port.run(plugin.id, command, workspace.task, args);
+      await plugins.port.run(plugin.id, command, about, args);
       next = 0;
     } catch (e) {
       workspace.error = toMessage(e);

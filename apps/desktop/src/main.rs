@@ -4,6 +4,7 @@ use std::{path::PathBuf, time::Duration};
 
 mod clipboard;
 mod commands;
+mod drag;
 mod glass;
 mod keys;
 mod menu;
@@ -173,15 +174,28 @@ fn main() {
             commands::paste_clipboard,
             commands::clipboard_files,
             commands::keep_files,
+            commands::copy_file_items,
+            commands::pasted_files,
+            commands::drag_files,
             commands::board,
             commands::add_project,
+            commands::choose_folder,
+            commands::add_folder,
+            commands::find_repositories,
+            commands::usual_place,
+            commands::create_project,
+            commands::clone_target,
+            commands::clone_project,
+            commands::cancel_clone,
             commands::move_project,
             commands::rename_project,
             commands::choose_project_icon,
             commands::reset_project_icon,
             commands::project_image,
             commands::can_have_worktrees,
+            commands::project_branches,
             commands::add_task,
+            commands::resume_task,
             commands::rename_task,
             commands::change_tasks,
             commands::move_tasks,
@@ -212,6 +226,25 @@ fn main() {
             commands::unwatch_files,
             commands::open_file,
             commands::reveal_file,
+            commands::show_file,
+            commands::keep_file,
+            commands::read_file,
+            commands::save_file,
+            commands::create_file,
+            commands::rename_file,
+            commands::shift_files,
+            commands::copy_files,
+            commands::trash_files,
+            commands::undo_files,
+            commands::find_names,
+            commands::find_symbols,
+            commands::close_names,
+            commands::search_files,
+            commands::stop_search,
+            commands::draft_paths,
+            commands::draft,
+            commands::keep_draft,
+            commands::unsaved,
             commands::set_pane_data,
             commands::changes,
             commands::changed_files,
@@ -260,6 +293,7 @@ fn main() {
         .expect("failed to start the app")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                app.state::<Core>().stop_making();
                 app.state::<Core>().quit_chats();
                 update::reopen(app);
             }
