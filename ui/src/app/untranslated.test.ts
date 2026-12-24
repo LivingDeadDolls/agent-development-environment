@@ -51,6 +51,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, chats: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);

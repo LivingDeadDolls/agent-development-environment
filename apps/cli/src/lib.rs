@@ -142,11 +142,19 @@ mod tests {
             core.run("project.add", json!({ "folder": data.path() })).unwrap();
             core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
+            // サイドバーに行を出すもの
+            let rows = data.path().join("plugins/rows");
+            std::fs::create_dir_all(&rows).unwrap();
+            std::fs::write(rows.join("plugin.toml"), "id = 'rows'\nsidebar = { run = 'r.sh', every = 60 }").unwrap();
+            std::fs::write(rows.join("r.sh"), "#!/bin/sh\necho a").unwrap();
+            std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
                 "side" => "left",
                 "folder" => "/",
+                "plugin" if command.id == "plugin.rows" => "rows",
                 "plugin" => "claude",
                 "key" => "permission_mode",
                 "percent" => "50",
