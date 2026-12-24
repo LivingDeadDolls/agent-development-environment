@@ -943,12 +943,12 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
-  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む
+  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む。前の試験の通知が残っていても、新しいものがいちばん上
   await until(() => {
     const now = screen();
     for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
   });
-  click('button', '開く');
+  click('button', '開く', { nth: 0 });
   await sees('claude を閉じる');
   await until(() => assert.equal(front(2), tab));
   await gone('ビルドが終わりました');
@@ -957,13 +957,13 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
   cli(['notice', 'show', 'タスクの通知'], { from: 2 });
   await sees('タスクの通知');
-  click('button', '開く');
+  click('button', '開く', { nth: 0 });
   await sees('claude を閉じる');
   cli(['config', 'set', 'notifications.content', 'false']);
   cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
   await sees('タイトル');
   assert.ok(!screen().includes('本文'));
-  click('button', '閉じる');
+  click('button', '閉じる', { nth: 0 });
   cli(['config', 'reset', 'notifications.content']);
 });
 
@@ -1261,7 +1261,7 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   key('a');
   await reads(beside, '% a');
   shot('ページ');
-  // 右のサイドパネルにも出せる
+  // 右のサイドパネルにも出せて、覚えたものは、タブと同じに、開き直しても残る
   const manifest = join(folder, 'plugin.toml');
   writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/メモ.html"\nmenu = "panel"\n`);
   cli(['panel', 'open', 'memo.side']);
@@ -1271,11 +1271,13 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   await sees('横のメモ');
   // 左のページは、打ったので「書いた …」に変わっている
   await sees('動いた plugin://memo');
+  click('button', '頼む', { nth: 1 });
+  const both = (text) => until(() => assert.equal(screen().split('\n').filter((line) => line.includes('AXStaticText') && line.includes(text)).length, 2, `「${text}」が、2 つのページに出ていない`));
+  await both('覚えた: 1');
   shot('サイドパネルのページ');
-  cli(['panel', 'close']);
   restart();
-  await sees('動いた plugin://memo');
-  await sees('前に覚えた: 1');
+  await both('前に覚えた: 1');
+  cli(['panel', 'close']);
   cli(['plugin', 'disable', 'memo']);
   await sees('「memo.main」を表示できません');
   // キーボードを受け取らない中身に移ったら、前に使っていたターミナルにも入らない
@@ -1415,14 +1417,37 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   cli(['tab', 'close', chats().at(-1).tab]);
 });
 
-test('使用量が、サイドバーの行に出る。タスクを移っても聞き直さず、取れなければそう出る', async () => {
+test('使用量が、サイドバーの行に出る。押すとアカウントを替えられ、詳しい一覧も開く。取れなければそう出る', async () => {
   cli(['plugin', 'enable', 'usage']);
-  for (const text of ['Claude 5 時間', '42% ・', 'Claude 週', '81% ・', 'Codex 5 時間', '100% ・', 'Codex 週', '7% ・']) await sees(text);
+  await sees('Codex 週');
+  const seen = screen();
+  for (const text of ['Claude 5 時間', '42% ・', 'Claude 週', '81% ・', 'Codex 5 時間', '100% ・', '7% ・']) assert.ok(seen.includes(text), `「${text}」が無い`);
   shot('使用量');
   assert.deepEqual(rows('plugin', 'rows', 'usage').map(([title, , ratio, , tone = '']) => [title, ratio, tone]), [['Claude 5 時間', '42', ''], ['Claude 週', '81', 'warning'], ['Codex 5 時間', '100', 'error'], ['Codex 週', '7', '']].map(([title, ratio, tone]) => [title, `${ratio}.0`, tone]));
   cli(['task', 'open', 3]);
   await sees('Claude 5 時間');
-  assert.equal(asked('asked-usage'), 1);
+  assert.equal(asked('asked-usage'), 1, 'タスクを移っても、聞き直さない');
+  // 登録すると、行を押して替えられる
+  cli(['config', 'set', 'plugins.claude.accounts', '仕事=~/work-account']);
+  await until(() => act({ click: { role: 'popupbutton', name: 'Claude 5 時間' } }, { click: { role: 'menuitem', name: '仕事' } }));
+  await until(() => assert.match(cli(['config', 'list']), /^plugins\.claude\.config_dir\t~\/work-account$/m));
+  // メニューの「詳しく見る」と同じもの
+  cli(['usage', 'open'], { from: 3 });
+  for (const text of ['プランの上限', '使用中']) await sees(text);
+  // 会話の記録は、押すまで読まない。費用は 100 万トークン × $4
+  mkdirSync(join(home, '.claude/projects/web'), { recursive: true });
+  writeFileSync(join(home, '.claude/projects/web/a.jsonl'), `${JSON.stringify({ cwd: join(home, 'work/web-app'), message: { id: 'm1', role: 'assistant', model: 'claude-opus-5-6', usage: { input_tokens: 1e6 } }, timestamp: new Date().toISOString() })}\n`);
+  click('button', '集計を始める');
+  await sees('費用の目安');
+  for (const text of ['$4.00', 'claude-opus-5-6']) assert.ok(screen().includes(text), `「${text}」が無い`);
+  shot('使用量のページ');
+  const page = front(3);
+  cli(['usage', 'open'], { from: 3 });
+  assert.equal(front(3), page, '開いてあれば、それを使う');
+  cli(['tab', 'close', page]);
+  await sees('今日の費用');
+  cli(['config', 'reset', 'plugins.usage.tokens']);
+  for (const name of ['accounts', 'config_dir']) cli(['config', 'reset', `plugins.claude.${name}`]);
   cli(['config', 'set', 'plugins.usage.codex', 'false']);
   await gone('Codex 5 時間');
   cli(['config', 'set', 'plugins.claude.command', '/no/such/claude']);
