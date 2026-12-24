@@ -47,6 +47,7 @@
 
   let root: HTMLDivElement;
   let composer = $state<Composer>();
+  let timeline = $state<Timeline>();
   // もうこの中にあるなら奪わない（質問の欄を押して、このペインを選んだとき）
   $effect(() => {
     if (focused && composer && !root.contains(document.activeElement)) composer.focus();
@@ -69,7 +70,7 @@
     {#if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => onData({ chat: old })} />
     {:else}
-      <Timeline {chat} {openLink} />
+      <Timeline bind:this={timeline} {chat} {openLink} />
     {/if}
     <div class="dock">
       <Now {chat} {view} />
@@ -86,7 +87,7 @@
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => onData({ agent })} />
+      <Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => onData({ agent })} onSend={() => timeline?.toEnd()} />
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

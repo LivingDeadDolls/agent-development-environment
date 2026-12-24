@@ -21,8 +21,9 @@
     agent: string;
     agents: Pick<Plugin, 'id' | 'name' | 'icon'>[];
     onAgent: (agent: string) => void;
+    onSend: () => void;
   }
-  let { chat, view, agent, agents, onAgent }: Props = $props();
+  let { chat, view, agent, agents, onAgent, onSend }: Props = $props();
   const t = getTranslate();
   let text = $state(untrack(() => drafts.get(chat.id) ?? ''));
   let area: TextArea;
@@ -42,6 +43,7 @@
     const sent = text;
     if (!sent.trim()) return;
     change('');
+    onSend();
     // 送れなかったら、打ったものを戻す。待つ間に打った続きは、後ろに残す
     if (!(await chat.send(sent))) change([sent, text].filter(Boolean).join('\n'));
   }

@@ -28,6 +28,12 @@
   /** 最後に見た、送った量 */
   let at = 0;
 
+  /** 一番下へ送り、そこから付いていく。 */
+  export function toEnd() {
+    following = true;
+    box.scrollTop = box.scrollHeight;
+  }
+
   /** 続きを読む。上に足した分だけ、見ている所がずれないようにする（WebKit は、自分では直さない）。 */
   async function older() {
     const last = content.lastElementChild;
