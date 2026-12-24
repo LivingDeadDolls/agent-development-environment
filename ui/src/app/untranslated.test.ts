@@ -48,7 +48,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: App } = await vite.ssrLoadModule('/src/App.svelte');
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
-  const terminal = { font: '', font_size: 1 };
+  const terminal = { shell_args: [], font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
