@@ -46,16 +46,23 @@ fn free(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// `fix/login` に対する `fix` が、もうブランチとしてあるか。あると、その下には作れない。
+/// `Fix/…` があるときも避ける。ディスクでは同じフォルダに入り、git が片付けるときに、片方が消える。
 fn blocked(project: &Path, branch: &str) -> bool {
     let above = Path::new(branch).ancestors().skip(1).filter(|above| !above.as_os_str().is_empty());
-    above.into_iter().any(|above| exists(project, &format!("refs/heads/{}", above.display())))
+    let all = git(project, &["for-each-ref", "--format=%(refname)", "refs/heads"]).unwrap_or_default();
+    above.into_iter().any(|above| {
+        let above = format!("refs/heads/{}", above.display());
+        let under = format!("{above}/");
+        let differs = |start: &str| start != under && start.eq_ignore_ascii_case(&under);
+        exists(project, &above) || all.lines().any(|name| name.get(..under.len()).is_some_and(differs))
+    })
 }
 
 /// もうあるブランチか。origin にだけあるものも数える（同じ名前で作ると、push できない）。
 /// macOS のディスクは大文字と小文字を区別しないので、`PROJ-1` と `proj-1` も同じとみなす。
 fn taken(project: &Path, branch: &str) -> bool {
-    let [here, there] = [format!("refs/heads/{branch}"), remote(branch)];
-    let found = git(project, &["for-each-ref", "--ignore-case", "--count=1", &here, &there]);
+    let [here, under, there] = [format!("refs/heads/{branch}"), format!("refs/heads/{branch}/**"), remote(branch)];
+    let found = git(project, &["for-each-ref", "--ignore-case", "--count=1", &here, &under, &there]);
     found.is_ok_and(|found| !found.is_empty()) || blocked(project, branch)
 }
 
@@ -170,7 +177,9 @@ impl Worktrees for GitWorktrees {
         };
         let folder = root.join(name);
         let shown = folder.display().to_string();
-        let made = ask(&["worktree", "add", "--quiet", "-b", &branch, &shown, &base.commit]).and_then(|_| {
+        // 名前がぶつかったら、ここで終える。下の後始末は、今作ったブランチだけを消す
+        ask(&["branch", "--no-track", "--", &branch, &base.commit])?;
+        let made = ask(&["worktree", "add", "--quiet", &shown, &branch]).and_then(|_| {
             // origin にまだ入っていないフォルダは、worktree には無い
             let place = folder.join(inside).canonicalize();
             place.map_err(|_| WorktreeError::NotCommitted(project.display().to_string()))
@@ -178,10 +187,7 @@ impl Worktrees for GitWorktrees {
         made.map(|place| place.display().to_string()).inspect_err(|_| {
             // 作りかけを残さない
             let _ = git(project, &["worktree", "remove", "--force", &shown]);
-            // 名前がぶつかって失敗したなら、そのブランチは利用者のもの。起点から動いていないものだけを消す
-            if git(project, &["rev-parse", "--verify", &format!("refs/heads/{branch}")]).as_ref() == Ok(&base.commit) {
-                let _ = git(project, &["branch", "-D", "--", &branch]);
-            }
+            let _ = git(project, &["branch", "-D", "--", &branch]);
             let _ = std::fs::remove_dir(&root);
         })
     }

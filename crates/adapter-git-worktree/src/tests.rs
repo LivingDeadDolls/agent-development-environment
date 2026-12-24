@@ -347,3 +347,47 @@ fn a_branch_that_differs_only_in_case_is_never_lost() {
         assert_eq!(run(&project, &["rev-parse", "PROJ-1"]), work);
     }
 }
+
+#[test]
+fn a_branch_the_disk_takes_for_the_same_one_is_never_lost() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    // git は区別するが、macOS のディスクは区別しない。コミットの無いうちは、起点と同じ所を指す
+    run(&project, &["checkout", "-q", "-b", "Élan"]);
+    let _ = make(&project, Branch::Exact("élan"));
+    assert_eq!(run(&project, &["branch", "--show-current"]), "Élan");
+    run(&project, &["rev-parse", "--verify", "HEAD"]);
+}
+
+#[test]
+fn a_task_keeps_its_work_beside_a_group_that_differs_only_in_case() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    run(&project, &["branch", "Fix/a"]);
+    let folder = near(&project, "fix/b");
+    commit(&folder);
+    let work = run(&folder, &["rev-parse", "HEAD"]);
+    run(&project, &["pack-refs", "--all", "--prune"]);
+    assert_eq!(run(&folder, &["rev-parse", "HEAD"]), work);
+    assert_eq!(run(&folder, &["branch", "--show-current"]), "fix-b");
+    assert_eq!(make(&project, Branch::Exact("fix/c")), Err(WorktreeError::BranchTaken("fix/c".into())));
+    // 下にブランチがある名前も、使えない
+    assert!(near(&project, "fix").ends_with("fix-2"));
+}
+
+#[test]
+fn two_apps_that_make_the_same_task_at_once_do_not_break_each_other() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    for n in 0..6 {
+        let title = format!("same-{n}");
+        // `make` は毎回別の GitWorktrees を使うので、別のアプリと同じく、順番を待たない
+        let made: Vec<_> = std::thread::scope(|scope| {
+            let both = [(); 2].map(|()| scope.spawn(|| make(&project, Branch::Near(&title))));
+            both.into_iter().filter_map(|one| one.join().unwrap().ok()).collect()
+        });
+        for folder in made {
+            run(&folder, &["rev-parse", "--verify", "HEAD"]);
+        }
+    }
+}
