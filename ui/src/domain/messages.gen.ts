@@ -643,6 +643,7 @@ export type MessageCall =
   | [key: 'error-config-shared', args: { key: string | number }]
   | [key: 'error-config-project', args: { key: string | number }]
   | [key: 'error-command-unknown', args: { command: string | number }]
+  | [key: 'error-command-page-only', args: { command: string | number }]
   | [key: 'error-command-arguments', args: { command: string | number }]
   | [key: 'error-tab-unknown', args: { tab: string | number }]
   | [key: 'error-tab-elsewhere']

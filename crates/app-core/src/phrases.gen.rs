@@ -2573,6 +2573,10 @@ pub fn error_command_unknown(arg_command: Arg) -> Message {
     Message { key: "error-command-unknown".into(), args: [("command".into(), arg_command)].into() }
 }
 
+pub fn error_command_page_only(arg_command: Arg) -> Message {
+    Message { key: "error-command-page-only".into(), args: [("command".into(), arg_command)].into() }
+}
+
 pub fn error_command_arguments(arg_command: Arg) -> Message {
     Message { key: "error-command-arguments".into(), args: [("command".into(), arg_command)].into() }
 }

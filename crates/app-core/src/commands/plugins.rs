@@ -23,6 +23,7 @@ use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
     Core,
     errors::task_error,
+    events::By,
     phrases,
     plugins::{Installed, misused, own, shared},
 };
@@ -201,7 +202,7 @@ impl Core {
         let commands = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, commands, .. }| {
             let one =
                 move |c: plugin::Command| json!({ "command": format!("{id} {}", c.id), "title": c.title.of(language) });
-            commands.into_iter().map(one)
+            commands.into_iter().filter(|command| !command.page_only).map(one)
         });
         Ok(commands.collect())
     }
@@ -295,8 +296,22 @@ impl Core {
         DONE
     }
 
-    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。
-    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask) -> Result<Value, Message> {
+    /// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。`page_only` のものが動くのは、ここからだけ。
+    /// CLI・メニュー・標準のコマンドの中からは、どれも `run` を通る。
+    pub fn run_from_page(
+        &self,
+        plugin: &str,
+        command: &str,
+        task: TaskId,
+        args: Vec<String>,
+    ) -> Result<Value, Message> {
+        let id = format!("{plugin}.{command}");
+        let ask = Ask { id: &id, args: json!({ "task": task, "args": args }), by: &By::default() };
+        self.call_plugin(plugin, command, ask, true)
+    }
+
+    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。`page` は、そのプラグインのページが頼んだか。
+    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask, page: bool) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
         if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
@@ -304,6 +319,9 @@ impl Core {
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
         let (name, by) = (ask.id.to_owned(), ask.by);
+        if command.page_only && !page {
+            return Err(phrases::error_command_page_only(Arg::Text(name)));
+        }
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
         let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
