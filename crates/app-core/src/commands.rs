@@ -3,6 +3,7 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod browser;
 mod chats;
 mod config;
 mod notes;
@@ -74,6 +75,14 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    list("browser.list", &["tab", "url", "title", "loading"]),
+    act("browser.open", &["url"]),
+    act("browser.go", &["tab", "url"]),
+    act("browser.back", &["tab"]),
+    act("browser.forward", &["tab"]),
+    act("browser.reload", &["tab"]),
+    act("browser.stop", &["tab"]),
+    act("browser.answer", &["tab", "answer"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -180,6 +189,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("browser", action)) => self.browser_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
             Some(("note", action)) => self.note_command(action, ask),

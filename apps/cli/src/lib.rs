@@ -151,6 +151,7 @@ mod tests {
             // project.find で見つかるもの
             std::fs::create_dir_all(data.path().join("a/.git")).unwrap();
             core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
+            core.run("tab.open", json!({ "task": 1, "kind": "browser" })).unwrap();
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
             // サイドバーに行を出すもの
             let rows = data.path().join("plugins/rows");
@@ -171,6 +172,7 @@ mod tests {
                 "plugin" => "claude",
                 "key" => "permission_mode",
                 "percent" => "50",
+                "answer" if command.id == "browser.answer" => "yes",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
