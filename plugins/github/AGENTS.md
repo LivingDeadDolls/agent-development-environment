@@ -16,4 +16,4 @@
 
 やらないこと: git の操作（標準の「ソース管理」）。例外は、PR を作るときのプッシュだけ。
 
-試し方: `node --test 'scripts/plugins/github/*.test.mjs'`（偽の `gh`。外には何も送らない）。画面の動きは `scripts/e2e/e2e.test.mjs` の「GitHub の…」。
+試し方: `mise run check:ui:plugins`（決まった返事をする偽の `gh` で動かす。外には何も送らない）。画面の動きは、通しの試験の「GitHub の…」。
