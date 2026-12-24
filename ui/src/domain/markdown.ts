@@ -1,4 +1,4 @@
-import { marked, type Token, type Tokens } from 'marked';
+import { Marked, marked, type Token, type Tokens } from 'marked';
 
 /** 文の中のもの。 */
 export type Inline =
@@ -8,6 +8,7 @@ export type Inline =
   | { type: 'link'; href: string; of: Inline[] }
   /** 自分のファイルを読むとき（parseFile）だけ */
   | { type: 'image'; href: string; text: string; width: number | null }
+  | { type: 'math'; text: string }
   | { type: 'break' };
 
 /** 段落など。 */
@@ -19,8 +20,9 @@ export type Block =
   | { type: 'list'; ordered: boolean; start: number; items: ListItem[] }
   | { type: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
   | { type: 'rule' }
-  /** 折りたたみ（<details>）。parseFile だけ */
-  | { type: 'fold'; title: Inline[]; of: Block[] };
+  /** 折りたたみ（<details>）と、数式（TeX）。parseFile だけ */
+  | { type: 'fold'; title: Inline[]; of: Block[] }
+  | { type: 'math'; text: string };
 
 export interface ListItem {
   /** チェックリストでなければ null */
@@ -59,6 +61,7 @@ function inline(tokens: Token[] = [], html: Html = null): Inline[] {
     if (type === 'strong' || type === 'em' || type === 'del') return [{ type, of: inline(of, html) }];
     if (type === 'codespan') return [{ type: 'code', text: (token as Tokens.Codespan).text }];
     if (type === 'br') return [{ type: 'break' }];
+    if (type === 'math') return [{ type, text: (token as Tokens.Generic).text }];
     if (type === 'link') return [{ type: 'link', href: decoded((token as Tokens.Link).href), of: inline(of, html) }];
     // 外の画像は読みに行かない（読むだけで、書かれた URL に中身が伝わることがある）。リンクにする
     if (type === 'image') {
@@ -86,6 +89,7 @@ function blocks(tokens: Token[], html: Html = null): Block[] {
         return [{ type: 'heading', depth: (token as Tokens.Heading).depth, of: inline(of, html) }];
       case 'code': {
         const { lang, text } = token as Tokens.Code;
+        if (html && lang === 'math') return [{ type: 'math', text }];
         return [{ type: 'code', lang: lang?.trim().split(/\s/)[0] ?? '', text }];
       }
       case 'blockquote':
@@ -99,6 +103,8 @@ function blocks(tokens: Token[], html: Html = null): Block[] {
         const cells = (row: Tokens.TableCell[]) => row.map((cell) => inline(cell.tokens, html));
         return [{ type: 'table', align, head: cells(header), rows: rows.map(cells) }];
       }
+      case 'math':
+        return [{ type: 'math', text: (token as Tokens.Generic).text }];
       case 'hr':
         return [{ type: 'rule' }];
       case 'html':
@@ -115,6 +121,32 @@ function blocks(tokens: Token[], html: Html = null): Block[] {
  */
 export const parseMarkdown = (text: string): Block[] => blocks(marked.lexer(text, { gfm: true, breaks: true }));
 
+/** 数式（$…$ と、行を分けた $$…$$）も読むもの。値段（$5 と $10）は、数式としない。 */
+const withMath = new Marked({
+  gfm: true,
+  extensions: [
+    {
+      name: 'math',
+      level: 'block',
+      start: (source) => /^\$\$/m.exec(source)?.index,
+      tokenizer(source) {
+        const found = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(source);
+        return found ? { type: 'math', raw: found[0], text: found[1].trim() } : undefined;
+      },
+    },
+    {
+      name: 'math',
+      level: 'inline',
+      // US$ のように、英数字に続くものは、値段
+      start: (source) => /(?<![A-Za-z0-9])\$/.exec(source)?.index,
+      tokenizer(source) {
+        const found = /^\$(?![\s$])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(source);
+        return found ? { type: 'math', raw: found[0], text: found[1] } : undefined;
+      },
+    },
+  ],
+});
+
 /** 自分のファイルを、見た目にするために読む。画像と、文書でよく使う HTML も読む（html。domain/markdown-html.ts）。line は、そのまとまりが始まる行（1 から）。 */
 export function parseFile(text: string, html: NonNullable<Html>): { block: Block; line: number }[] {
   const all: { block: Block; line: number }[] = [];
@@ -123,7 +155,7 @@ export function parseFile(text: string, html: NonNullable<Html>): { block: Block
   let line = 1 + front.split('\n').length - 1;
   /** 開いたままの <details>。中は Markdown で書かれ、閉じるまでが別のまとまりとして届く */
   const open: Extract<Block, { type: 'fold' }>[] = [];
-  for (const token of marked.lexer(text.slice(front.length), { gfm: true })) {
+  for (const token of withMath.lexer(text.slice(front.length))) {
     const starts = token.type === 'html' && /<details\b/i.test(token.raw) && !/<\/details>/i.test(token.raw);
     const ends = token.type === 'html' && /^\s*<\/details>/i.test(token.raw);
     const found = blocks([token], html);

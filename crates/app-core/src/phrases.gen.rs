@@ -2301,6 +2301,10 @@ pub fn md_diagram() -> Message {
     Message { key: "md-diagram".into(), args: [].into() }
 }
 
+pub fn md_math() -> Message {
+    Message { key: "md-math".into(), args: [].into() }
+}
+
 pub fn md_fold() -> Message {
     Message { key: "md-fold".into(), args: [].into() }
 }

@@ -631,6 +631,7 @@ md-quote = Quote
 md-code-block = Code block
 md-table = Table
 md-diagram = Diagram (Mermaid)
+md-math = Math (TeX)
 md-fold = Collapsible section
 md-rule = Divider
 table-filter = Filter the table

@@ -613,6 +613,7 @@ md-quote = 引用
 md-code-block = コードブロック
 md-table = 表
 md-diagram = 図（Mermaid）
+md-math = 数式（TeX）
 md-fold = 折りたたみ
 md-rule = 区切り線
 table-filter = 表の中を絞り込む

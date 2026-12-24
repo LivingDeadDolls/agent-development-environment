@@ -52,3 +52,12 @@ test('自分のファイルは、画像と折りたたみも読み、始まる�
     { line: 15, block: paragraph(text('後')) },
   ]);
 });
+
+test('自分のファイルの数式を読み、値段とは間違えない', () => {
+  const html = { blocks: () => [], inline: () => [] };
+  const read = (source: string) => parseFile(source, html).map(({ block }) => block);
+  assert.deepEqual(read('円は $\\pi r^2$ で、\n\n$$\na = b\n$$\n\n後'), [paragraph(text('円は '), { type: 'math', text: '\\pi r^2' }, text(' で、')), { type: 'math', text: 'a = b' }, paragraph(text('後'))]);
+  assert.deepEqual(read('```math\nx\n```'), [{ type: 'math', text: 'x' }]);
+  for (const plain of ['$5 と $10', '$ a $', 'US$5、$x']) assert.deepEqual(read(plain), [paragraph(text(plain))], plain);
+  assert.deepEqual(parseMarkdown('$a$'), [paragraph(text('$a$'))], '会話の文は、これまでどおり');
+});

@@ -137,6 +137,7 @@ const pieces = (t: Translate): [label: string, text: string][] => [
   [t('md-code-block'), '```|\n\n```'],
   [t('md-table'), '| | |  |\n| --- | --- |\n|  |  |'],
   [t('md-diagram'), '```mermaid\nflowchart LR\n  A[|] --> B\n```'],
+  [t('md-math'), '$$\n|\n$$'],
   [t('md-fold'), '<details>\n<summary>|</summary>\n\n\n\n</details>'],
   [t('md-rule'), '---\n|'],
 ];

@@ -7,6 +7,7 @@
   import CodeText from './CodeText.svelte';
   import DiagramText from './DiagramText.svelte';
   import { liveText } from './live-text.svelte.ts';
+  import MathText from './MathText.svelte';
   import type { ViewProps } from './props.ts';
 
   /** ノートブック（.ipynb）を見る。動かすことは、できない。 */
@@ -25,6 +26,7 @@
           <Markdown blocks={parseFile(cell.text, html)} copy={t('chat-copy')} onLink={() => {}} onCopy={copy}>
             {#snippet code(lang, text)}<CodeText {lang} {text} />{/snippet}
             {#snippet diagram(text)}<DiagramText {text} inline />{/snippet}
+            {#snippet math(text, display)}<MathText {text} {display} />{/snippet}
           </Markdown>
         {:else}
           <span class="count">{cell.count ?? ''}</span>

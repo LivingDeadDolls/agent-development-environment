@@ -575,6 +575,7 @@ export type MessageCall =
   | [key: 'md-code-block']
   | [key: 'md-table']
   | [key: 'md-diagram']
+  | [key: 'md-math']
   | [key: 'md-fold']
   | [key: 'md-rule']
   | [key: 'table-filter']

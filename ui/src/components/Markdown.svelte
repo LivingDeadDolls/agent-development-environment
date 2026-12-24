@@ -18,11 +18,13 @@
     code?: Snippet<[lang: string, text: string]>;
     /** Mermaid の図の出し方。無ければ、コードとして出す */
     diagram?: Snippet<[text: string]>;
+    /** 数式（TeX）の出し方。display は、1 行を使う大きなもの。無ければ、コードとして出す */
+    math?: Snippet<[text: string, display: boolean]>;
     copy: string;
     onLink: (href: string) => void;
     onCopy: (text: string) => void;
   }
-  let { text = '', blocks: given, image, code: drawn, diagram, copy, onLink, onCopy }: Props = $props();
+  let { text = '', blocks: given, image, code: drawn, diagram, math, copy, onLink, onCopy }: Props = $props();
   const parsed = $derived(given ? [] : parseMarkdown(text));
 
   function follow(event: MouseEvent, href: string) {
@@ -38,7 +40,7 @@
         data-tooltip={one.href}
         onclick={(event) => follow(event, one.href)}
         onauxclick={(event) => follow(event, one.href)}>{@render inlines(one.of)}</a
-      >{:else if one.type === 'image'}{#if image}{@render image(one.href, one.text, one.width)}{:else}{one.text}{/if}{:else if one.type === 'strong'}<strong>{@render inlines(one.of)}</strong>{:else if one.type === 'em'}<em>{@render inlines(one.of)}</em>{:else}<del>{@render inlines(one.of)}</del>{/if}{/each}
+      >{:else if one.type === 'image'}{#if image}{@render image(one.href, one.text, one.width)}{:else}{one.text}{/if}{:else if one.type === 'math'}{#if math}{@render math(one.text, false)}{:else}<code>{one.text}</code>{/if}{:else if one.type === 'strong'}<strong>{@render inlines(one.of)}</strong>{:else if one.type === 'em'}<em>{@render inlines(one.of)}</em>{:else}<del>{@render inlines(one.of)}</del>{/if}{/each}
 {/snippet}
 
 {#snippet blocks(all: Block[])}
@@ -79,6 +81,8 @@
           </tbody>
         </table>
       </div>
+    {:else if block.type === 'math'}
+      {#if math}{@render math(block.text, true)}{:else}<pre>{block.text}</pre>{/if}
     {:else if block.type === 'fold'}
       <details><summary>{@render inlines(block.title)}</summary>{@render blocks(block.of)}</details>
     {:else}
