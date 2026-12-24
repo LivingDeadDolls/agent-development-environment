@@ -40,6 +40,22 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.equal(workspace.project, null);
 });
 
+test('前に開いたタスクに戻り、進める。消したものは飛ばし、別のものを開くと、進む先は無くなる', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const board = { opened: 1, projects: [{ id: 9, name: 'p', path: '/p' }], tasks: [1, 2, 3, 4].map((id) => ({ id, project: 9, title: `${id}` })) };
+  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async () => {}, removeTask: async () => {} });
+  await workspace.load();
+  const go = (by: 1 | -1) => (workspace.travel(by) ? workspace.task : null);
+  assert.equal(go(-1), null);
+  for (const id of [2, 3, 3, 4]) workspace.task = id;
+  assert.deepEqual([go(-1), go(-1), go(1)], [3, 2, 3]);
+  await workspace.removeTask(2, false);
+  assert.deepEqual([go(-1), go(-1), go(1), go(1), go(1)], [1, null, 3, 4, null]);
+  go(-1);
+  workspace.task = 1;
+  assert.deepEqual([go(1), go(-1)], [null, 3]);
+});
+
 test('作ったタスクは、返事より先に一覧を読み直しても、1 つだけ並ぶ', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const task = { id: 3, project: 1, title: 'a', folder: null };

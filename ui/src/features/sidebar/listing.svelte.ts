@@ -31,7 +31,7 @@ export class Listing {
       query: this.query,
       view: this.#workspace.view.now,
       states: statesOf(this.#settings.config.tasks.states),
-      open: this.#workspace.task,
+      isOpen: ({ id }) => id === this.#workspace.task,
       urgency: (task) => this.#held?.get(task.id)?.urgency ?? this.#live.urgency(task),
       recent: (task) => this.#held?.get(task.id)?.recent ?? task.active,
       running: this.#live.isRunning,

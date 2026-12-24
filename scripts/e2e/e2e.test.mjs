@@ -253,6 +253,40 @@ test('タスクに状態とメモを付け、スヌーズし、まとめて片�
   for (const task of [a, b]) cli(['task', 'remove', task]);
 });
 
+test('中から分けたタスクは下に入り、カードの行から中のタブへ移り、開いたポートを止められる', async () => {
+  const parent = cli(['task', 'add', 'parent', '--project', 1]);
+  const child = cli(['task', 'add', 'child', '--project', 1], { from: parent });
+  await sees('子のタスク 1');
+  click('button', '子のタスク 1');
+  await gone('childを片付ける');
+  click('button', '子のタスク 1');
+  await sees('childを片付ける');
+  // 状態を知らせるものが、カードに 1 行出る。押すと、そのタブが出る
+  const tab = cli(['tab', 'open', '--task', child]);
+  cli(['task', 'open', 1]);
+  const serve = `require('http').createServer().listen(0)`;
+  cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ${process.execPath} -e "${serve}"`]);
+  await until(() => assert.equal(statusOf(tab), 'working'));
+  const port = await until(() => rows('port', 'list').find(([, at]) => at === tab)[0]);
+  await sees('作業中 serving');
+  click('button', '作業中 serving 今');
+  await until(() => assert.equal(front(child), tab));
+  shot('中のエージェントの行');
+  menu('AXButton', 'child');
+  click('menuitem', '詳細を表示');
+  await sees(`${port} を開く`);
+  shot('カードの詳細');
+  click('button', 'node を終了');
+  await until(() => assert.deepEqual(rows('port', 'list'), []));
+  key('escape');
+  // 前に開いていたタスクへ戻り、続けて打てる
+  key('[', 'cmd');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  for (const task of [child, parent]) cli(['task', 'remove', task, '--force']);
+});
+
 test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
   const removed = join(`${project}.worktrees`, 'removed');
   const add = (...words) => cli(['task', 'add', 'deps', '--project', 2, '--worktree', ...words]);

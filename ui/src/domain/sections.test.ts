@@ -9,7 +9,7 @@ const board: Board = {
   tasks: [task(1, 0, 'ログインを直す'), task(2, 0, 'CSV を出す'), task(3, 1, 'bump deps')],
   opened: null,
 };
-const facts = (view: Partial<View> = {}, more: Partial<Facts> = {}): Facts => ({ query: '', view: { ...FIRST_VIEW, ...view }, states: ['todo', 'done'], open: null, urgency: () => 4, recent: ({ active }) => active, running: () => false, ...more });
+const facts = (view: Partial<View> = {}, more: Partial<Facts> = {}): Facts => ({ query: '', view: { ...FIRST_VIEW, ...view }, states: ['todo', 'done'], isOpen: () => false, urgency: () => 4, recent: ({ active }) => active, running: () => false, ...more });
 const shape = (sections: Section[]) => sections.map(({ key, tasks }) => [key, ...tasks.map(({ id }) => id)]);
 const found = (query: string, tasks = board.tasks) => shape(sectionsOf({ ...board, tasks }, facts({}, { query })));
 const arranged = (tasks: Task[], view: Partial<View>, more: Partial<Facts> = {}) => shape(sectionsOf({ ...board, tasks }, facts(view, more)));
@@ -62,7 +62,7 @@ test('絞り込みは、開いているタスクを残し、検索には効か�
   const tasks = [task(1, 0, 'a'), task(2, 0, 'b', { folder: '/x' }), task(3, 1, 'c', { by_cli: true }), task(4, 1, 'd')];
   // 絞り込みで空になったプロジェクトは残る（消えたように見えないように）
   assert.deepEqual(arranged(tasks, { filters: ['worktree'] }), [['0', 2], ['1'], ['2']]);
-  assert.deepEqual(arranged(tasks, { filters: ['mine'] }, { open: 3 }), [['0', 1, 2], ['1', 3, 4], ['2']]);
+  assert.deepEqual(arranged(tasks, { filters: ['mine'] }, { isOpen: ({ id }) => id === 3 }), [['0', 1, 2], ['1', 3, 4], ['2']]);
   assert.deepEqual(arranged(tasks, { filters: ['mine', 'running'] }, { running: ({ id }) => id > 2 }), [['0'], ['1', 4], ['2']]);
   assert.deepEqual(arranged(tasks, { filters: ['attention'] }, { urgency: ({ id }) => id }), [['0', 1, 2], ['1'], ['2']]);
   assert.deepEqual(arranged(tasks, { hiddenProjects: [0, 2] }), [['1', 3, 4]]);
@@ -110,8 +110,10 @@ test('分けたタスクの間に入れると同じ親の下に入り、外に�
   const at = (before: number | null, more: object = {}) => ({ section: 'all', before, ...more });
   // 5 を除いた並びは、[タスク] 1 2 4 3 6
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(to(5)), [at(1), at(2, { parent: 1 }), at(4, { parent: 2 }), at(3, { parent: 1 }), at(6), at(null)]);
-  // 3 を除いた並びは、[タスク] 1 2 4 5 6。同じ親の間なら、親は変わらない
-  assert.deepEqual([1, 2, 4].map(to(3)), [at(1, { parent: null }), at(2), at(5, { parent: null })]);
+  // 3 を除いた並びは、[タスク] 1 2 4 5 6。同じ親の間と、その並びの終わりなら、親は変わらない
+  assert.deepEqual([1, 2, 4, 5].map(to(3)), [at(1, { parent: null }), at(2), at(4), at(6, { parent: null })]);
+  // 2 を除いた並びは、[タスク] 1 4 3 5 6。4 は 2 の下にいるので、その前には入らない
+  assert.deepEqual([2, 3, 4].map(to(2)), [null, at(3), at(5)]);
   // 1 は、自分の下に入らない。6 は、ほかのプロジェクトのタスクの下に入らない
   assert.deepEqual([1, 2, 3, 4].map(to(1)), [null, null, null, at(5)]);
   assert.deepEqual([1, 2, 3].map(to(6)), [at(1), null, null]);
