@@ -104,26 +104,27 @@ fn an_enabled_plugin_is_told_what_happened_and_where() {
 }
 
 #[test]
-fn what_a_script_did_does_not_run_the_same_plugin_again() {
+fn what_a_script_did_does_not_run_the_same_script_again() {
     let app = App::new();
     for id in ["a", "b"] {
-        app.plugin(id, &["task-added", "tab-done", "task-removing"], "echo \"$TASK_EVENT $TASK_BY\" >> \"$LOG\"");
+        app.plugin(id, &["task-added", "tab-done"], "echo \"$TASK_BY\" >> \"$LOG\"");
     }
     let (users, _) = app.task("x", json!({}));
-    assert_eq!(app.log(), ["task-added a", "task-added b"]);
+    assert_eq!(app.log(), ["a/task-added", "b/task-added"]);
     // a のスクリプトが作ったタスクと、その初めからあるタブ
-    let (made, _) = app.task("y", json!({ "by": "a" }));
-    assert_eq!(app.log(), ["task-added a b"]);
-    app.core.route_status(TerminalId { task: made, number: 1 }, Status::Done);
-    assert_eq!(app.log(), ["tab-done a b"]);
-    // 後から利用者が開いたタブと、利用者のタスクのことは、両方に伝える
-    for tab in [TerminalId { task: made, number: 2 }, TerminalId { task: users, number: 1 }] {
-        app.core.route_status(tab, Status::Done);
-        assert_eq!(app.log(), ["tab-done a", "tab-done b"]);
+    let (made, _) = app.task("y", json!({ "by": "a/task-added" }));
+    assert_eq!(app.log(), ["a/task-added b/task-added"]);
+    let done = |task, number| app.core.route_status(TerminalId { task, number }, Status::Done);
+    done(made, 1);
+    assert_eq!(app.log(), ["a/task-added a/tab-done", "a/task-added b/tab-done"], "ほかの出来事は、同じプラグインにも");
+    let (last, _) = app.task("z", json!({ "by": "a/tab-done b/tab-done a/task-added b/task-added" }));
+    done(last, 1);
+    assert_eq!(app.log(), [""; 0]);
+    // 後から利用者が開いたタブと、利用者のタスクのこと
+    for (task, number) in [(last, 2), (users, 1)] {
+        done(task, number);
+        assert_eq!(app.log(), ["a/tab-done", "b/tab-done"]);
     }
-    app.task("z", json!({ "by": "b a" }));
-    app.run("task.remove", json!({ "task": made, "force": true, "by": "b" }));
-    assert_eq!(app.log(), ["task-removing b a"]);
 }
 
 #[test]

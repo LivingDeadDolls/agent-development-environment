@@ -34,7 +34,7 @@ const LIMIT: Duration = Duration::from_secs(10 * 60);
 /// 1 つのプラグインで、同時に動かす数。終わらないスクリプトが、たまり続けないように。
 const MOST: usize = if cfg!(test) { 2 } else { 32 };
 
-/// 出来事のスクリプトがしたことなら、そこまでに動いたプラグイン。同じプラグインは、もう動かさない
+/// 出来事のスクリプトがしたことなら、そこまでに動いたもの（`<プラグイン>/<出来事>`）。同じものは、もう動かさない
 /// （タスクを作ったときに別のタスクを作るものなどが、終わらなくなる）。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct By(Vec<String>);
@@ -56,8 +56,8 @@ impl By {
         (!self.is_empty()).then(|| (BY.into(), self.0.join(" ")))
     }
 
-    fn and(&self, plugin: &str) -> Self {
-        Self(self.0.iter().cloned().chain([plugin.into()]).collect())
+    fn and(&self, one: String) -> Self {
+        Self(self.0.iter().cloned().chain([one]).collect())
     }
 }
 
@@ -111,7 +111,8 @@ impl Core {
         let event = json!(on).as_str().unwrap_or_default().to_owned();
         let failed = |plugin: &str, why: &str| log::error!("the event {event} failed in the plugin {plugin}: {why}");
         let config = self.load_config().config;
-        let able = |plugin: &Installed| config.plugins.enabled.contains(&plugin.id) && !by.0.contains(&plugin.id);
+        let one = |plugin: &str| format!("{plugin}/{event}");
+        let able = |plugin: &Installed| config.plugins.enabled.contains(&plugin.id) && !by.0.contains(&one(&plugin.id));
         for Installed { id, folder: home, manifest, .. } in self.installed().into_iter().filter(able) {
             let Ok(Manifest { events, settings, .. }) = manifest else { continue };
             for hook in events.into_iter().filter(|hook| hook.on == on) {
@@ -132,7 +133,7 @@ impl Core {
                 }
                 let mut env = self.control.env(Some(task), tab);
                 env.extend(self.given(&config, Some(&project), &id, &settings));
-                env.extend(by.and(&id).env());
+                env.extend(by.and(one(&id)).env());
                 env.insert(EVENT.into(), event.clone());
                 env.extend((folder != project).then(|| (WORKTREE.into(), folder.clone())));
                 let (script, folder, event, id) = (home.join(hook.run), folder.clone(), event.clone(), id.clone());

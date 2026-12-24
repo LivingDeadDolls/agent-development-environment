@@ -87,7 +87,7 @@ pub enum Change {
 struct Ask<'a> {
     id: &'a str,
     args: Value,
-    /// 頼んだのが出来事のスクリプトなら、そこまでに動いたプラグイン
+    /// 頼んだのが出来事のスクリプトなら、そこまでに動いたもの
     by: &'a By,
 }
 
