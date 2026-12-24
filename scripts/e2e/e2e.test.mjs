@@ -375,6 +375,26 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+test('CLI で、コマンドの終わりと、エージェントの手が空くのを待ち、その間の出力だけを読む', async () => {
+  const task = cli(['task', 'add', 'wait here', '--project', 'web-app']);
+  const tab = cli(['tab', 'open', '--task', 'wait here']);
+  assert.ok(tab.startsWith(`${task}.`));
+  const place = cli(['tab', 'mark', tab]);
+  cli(['tab', 'send', tab, '--enter', 'sleep 1; echo fin-$((40+2)); sleep 1; echo end']);
+  assert.equal(cli(['tab', 'wait', tab, '--text', 'fin-42', '--since', place]), 'text');
+  assert.equal(cli(['tab', 'wait', tab]), 'idle');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nfin-42\nend\n/);
+  const { next } = JSON.parse(cli(['tab', 'read', tab, '--since', place, '--json']));
+  cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
+  await reads(tab, '引数:');
+  say(tab, 'working');
+  assert.throws(() => cli(['tab', 'wait', tab, '--timeout', 1]), /1 秒待っても終わりませんでした/);
+  say(tab, 'blocked');
+  assert.equal(cli(['tab', 'wait', tab]), 'blocked');
+  assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /fin-42/);
+  cli(['task', 'remove', task, '--force']);
+});
+
 /** 何も動いていない。 */
 const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
 /** 最後に動いた、偽の claude・codex の会話の番号。 */

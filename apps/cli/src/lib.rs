@@ -8,7 +8,7 @@ use app_core::{COMMANDS, QUOTE, ask_app, phrases};
 use args::Here;
 use kernel::{Arg, Message};
 use message::Messages;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const REFUSED: i32 = 1;
 const MISUSED: i32 = 2;
@@ -33,21 +33,28 @@ pub fn run(words: &[String]) -> i32 {
     let [tab, task] = [app_core::TAB, app_core::TASK].map(|name| std::env::var(name).ok());
     let folder = std::env::current_dir().unwrap_or_default();
     let here = Here { folder: &folder, tab: tab.as_deref(), task: task.as_deref() };
-    let Some(request) = args::parse(words, here) else {
-        let name = Arg::Text(app_core::command_name());
-        if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
-            print(&say(phrases::cli_usage(name)));
-            // 動いていなければ、プラグインのものは分からない
-            let plugins = ask_app(socket, "command.list", Value::Null).and_then(Result::ok);
-            if let Some(plugins) = plugins.filter(|plugins| plugins != &Value::Array(vec![])) {
-                print(&format!("\n{}", say(phrases::cli_plugins())));
-                show("command.list", &plugins, false);
-            }
+    let name = || Arg::Text(app_core::command_name());
+    if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
+        let usage = say(phrases::cli_usage(name()));
+        // 動いていなければ、プラグインのものは分からない
+        let plugins = ask_app(socket, "command.list", Value::Null).and_then(Result::ok);
+        let plugins = plugins.filter(|plugins| plugins != &Value::Array(vec![]));
+        if words.iter().any(|word| word == "--json") {
+            let more = plugins.iter().filter_map(Value::as_array).flatten().map(plugin_manual);
+            print(&manual(&usage).into_iter().chain(more).collect::<Value>().to_string());
             return 0;
         }
+        print(&usage);
+        if let Some(plugins) = plugins {
+            print(&format!("\n{}", say(phrases::cli_plugins())));
+            show("command.list", &plugins, false);
+        }
+        return 0;
+    }
+    let Some(request) = args::parse(words, here) else {
         // 制御文字は、出した先のターミナルを動かしてしまう
         let words = words.join(" ").replace(char::is_control, " ");
-        complain(&say(phrases::cli_misused(name, Arg::Text(words))));
+        complain(&say(phrases::cli_misused(name(), Arg::Text(words))));
         return MISUSED;
     };
     let request = match request {
@@ -63,7 +70,10 @@ pub fn run(words: &[String]) -> i32 {
             0
         }
         Some(Err(e)) => {
-            complain(&say(e));
+            // 書かなかったので、今いるフォルダから探した。その書き方のことを言われても、分からない
+            let guessed = e == phrases::error_select_none(Arg::Text(format!("path:{}", folder.display())));
+            let typed = words.iter().any(|word| word.starts_with("path:"));
+            complain(&say(if guessed && !typed { phrases::cli_no_task() } else { e }));
             REFUSED
         }
         None => {
@@ -89,6 +99,28 @@ fn quoted(word: &str) -> String {
     format!("'{escaped}'")
 }
 
+/// 使い方の文を、コマンドごとに分ける。文のほうに足せば、ここにも出る。
+fn manual(usage: &str) -> Vec<Value> {
+    let lines: Vec<_> = usage.lines().collect();
+    let one = |command: &app_core::Command| {
+        let name = command.id.replace('.', " ");
+        let at = lines.iter().position(|line| line.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' ')))?;
+        // 書き方と説明は、2 つ以上の空白で分かれている。長いものは、説明が次の行から始まる
+        let (form, first) = lines[at].split_once("  ").unwrap_or((lines[at], ""));
+        let more = lines[at + 1..].iter().take_while(|line| line.starts_with("        "));
+        let detail = std::iter::once(&first).chain(more).map(|line| line.trim()).fold(String::new(), |all, line| {
+            let gap = if all.ends_with(|c: char| c.is_ascii()) { " " } else { "" };
+            all + gap + line
+        });
+        Some(json!({ "command": name, "usage": form, "detail": detail }))
+    };
+    COMMANDS.iter().filter_map(one).collect()
+}
+
+fn plugin_manual(command: &Value) -> Value {
+    json!({ "command": command["command"], "usage": command["command"], "detail": command["title"] })
+}
+
 fn show(id: &str, value: &Value, json: bool) {
     let columns = COMMANDS.iter().find(|c| c.id == id).map_or(&[][..], |c| c.columns);
     match value {
@@ -96,6 +128,8 @@ fn show(id: &str, value: &Value, json: bool) {
         Value::Null => {}
         Value::Array(rows) => rows.iter().for_each(|row| print(&line(row, columns))),
         Value::String(text) => print(text),
+        // 続きの出力。次の位置は、--json のときだけ
+        Value::Object(read) if let Some(Value::String(text)) = read.get("text") => print(text),
         other => print(&other.to_string()),
     }
 }
@@ -122,8 +156,6 @@ fn complain(text: &str) {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     /// 表の語と列は、文字で書いてあるだけ。引数と結果の名前や、数で渡すもの（args.rs の NUMBERS）と食い違うと、CLI からだけ動かない。
@@ -132,6 +164,15 @@ mod tests {
         let usage =
             |language| Messages::new(&app_core::table(language)).format(&phrases::cli_usage(Arg::Text("x".into())));
         let usages = ["ja", "en"].map(usage);
+        // 機械が読むほうにも、全部がある
+        for usage in &usages {
+            let manual = manual(usage);
+            let named = |name: &str| manual.iter().find(|one| one["command"] == name).unwrap().clone();
+            assert_eq!(manual.len(), COMMANDS.len() - 1, "command.list のほかは、全部");
+            assert!(manual.iter().all(|one| one["detail"].as_str().unwrap().len() > 5), "{manual:?}");
+            assert!(named("task add")["usage"].as_str().unwrap().ends_with(']'), "説明が次の行から始まるもの");
+            assert!(named("tab send")["usage"].as_str().unwrap().ends_with("[--enter]"));
+        }
         for command in COMMANDS {
             let data = tempfile::tempdir().unwrap();
             let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");

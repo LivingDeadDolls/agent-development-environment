@@ -5,7 +5,9 @@
 mod board;
 mod config;
 mod plugins;
+mod select;
 mod tabs;
+mod wait;
 
 use kernel::{Arg, Message, TaskId};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -51,6 +53,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
     act("tab.read", &["tab"]),
+    act("tab.mark", &["tab"]),
+    act("tab.wait", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.move", &["tab", "place"]),
     act("tab.place", &["tab", "side"]),
@@ -125,7 +129,8 @@ const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
     /// 名前で頼まれたことをする。返す形は外との約束なので、内の型をそのまま出さない。
-    pub fn run(&self, id: &str, args: Value) -> Result<Value, Message> {
+    pub fn run(&self, id: &str, mut args: Value) -> Result<Value, Message> {
+        self.select(&mut args)?;
         let ask = Ask { id, args };
         match id.split_once('.') {
             Some(("project", action)) => self.project_command(action, ask),

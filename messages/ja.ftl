@@ -333,8 +333,14 @@ cli-usage =
                                         タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
-    tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
-                                        （10000 行まで）
+    tab read [タブ] [--lines 行数] [--since 位置]
+                                        画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+                                        （10000 行まで）。--since を付けると、その位置より後に出た分だけ
+    tab mark <タブ>                     今の出力の位置を出す。後で --since に渡すと、続きだけを見られる
+    tab wait <タブ> [--text 文字] [--since 位置] [--quiet 秒] [--timeout 秒]
+                                        動いているコマンドが終わるか、エージェントの手が空くまで待ち、様子を出す
+                                        （idle・done・blocked・error）。その文字が出力に出たら text、
+                                        その秒数だけ出力が止まったら quiet。600 秒か --timeout で諦める
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
@@ -361,6 +367,8 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
+    タスクとプロジェクトは、番号のほかに、名前か path:<フォルダ> でも指せます。タスクは branch:<ブランチ> でも指せます。
+    どれも、current と書くと、今いるものになります。
     省略すると、[タブ] は今いるタブ、tab open と tab equalize の --task は今いるタスク
     （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
@@ -369,10 +377,10 @@ cli-usage =
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
-    --json を付けると、結果を JSON で出します。
+    --json を付けると、結果を JSON で出します。help --json は、この説明をコマンドごとに分けて出します。
     終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
-    tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
-    ファイルに書かせます（例: tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter）。
+    コマンドの出力だけを読むには、打ち込む前の位置を覚えておきます
+    （例: at=$(… tab mark 3.7); … tab send 3.7 'npm test' --enter; … tab wait 3.7; … tab read 3.7 --since $at）。
 
 cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
 cli-no-tab = どのタブか分かりません。番号を指定してください
@@ -401,6 +409,9 @@ error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
+error-tab-wait = { $seconds } 秒待っても終わりませんでした: { $tab }
+error-select-none = 当てはまるものが見つかりません: { $text }
+error-select-many = いくつも当てはまります（{ $ids }）。番号で指定してください: { $text }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください

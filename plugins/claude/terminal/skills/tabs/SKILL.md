@@ -5,7 +5,7 @@ description: 今いるターミナルのアプリのタブ・タスク・プロ�
 
 # タブとタスクを操作する
 
-`"$TASK_CLI" help` で、できることの全部が出る。変数が無ければ、このアプリの中ではないので使えない。
+`"$TASK_CLI" help` で、できることの全部が出る（`help --json` は、コマンドごとに分けて出す）。変数が無ければ、このアプリの中ではないので使えない。
 今いるタブは `$TASK_TAB`（`3.7` のような番号）、タスクは `$TASK_ID`。一覧は `"$TASK_CLI" tab list`・`task list`・`project list`。
 
 ## コマンドを別のタブで動かす
@@ -16,13 +16,17 @@ tab=$("$TASK_CLI" tab open)              # 利用者が使っているタブは�
 "$TASK_CLI" tab read "$tab" --lines 50   # 出力を見る
 ```
 
-終わりを待つなら、終わったときにファイルへ書かせる（成功なら 0、失敗なら 1。`$?` は fish では使えず、コマンドごと動かない）。
+終わりを待って、その出力だけを読む。成功したかも要るなら、終わったときにファイルへ書かせる（成功なら 0、失敗なら 1。`$?` は fish では使えず、コマンドごと動かない）。
 
 ```sh
+at=$("$TASK_CLI" tab mark "$tab")
 done=$(mktemp -d)/code; to=$("$TASK_CLI" quote "$done")
 "$TASK_CLI" tab send "$tab" "npm test && echo 0 > $to || echo 1 > $to" --enter
-for _ in $(seq 600); do [ -s "$done" ] && break; sleep 1; done; cat "$done"
+"$TASK_CLI" tab wait "$tab"              # 終わると idle。600 秒か --timeout で諦める
+"$TASK_CLI" tab read "$tab" --since "$at"; cat "$done"
 ```
+
+終わらないもの（開発サーバーなど）は、`tab wait "$tab" --text 'ready in'`（その文字が出力に出るまで）か、`--quiet 3`（出力が 3 秒止まるまで）で待つ。
 
 ## 別の Claude Code に任せる
 
@@ -40,6 +44,7 @@ id=$("$TASK_CLI" task add 'タスクの名前' --worktree) && TASK_ID=$id "$TASK
 worktree は、origin の既定のブランチの最新から作る。手元だけの変更や、ほかのブランチのコミットは入らないので、要るなら同じフォルダで任せる。
 作るのに 10 秒ほどかかることがあり、git で管理していないフォルダでは断られる。
 
+手が空くのは `tab wait "$tab"` で待てる（`done`・`error`・`idle` は終わり、`blocked` は人の答えを待っている）。
 様子は `tab list` の最後の列（`working`・`blocked`・`done`・`error`。`done` と `error` は、利用者が見ると消える）と `tab read` で分かる。
 結果を知らせてほしいときは、セッション間のメッセージで返すように、指示に書いておく。
 

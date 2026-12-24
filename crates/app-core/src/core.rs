@@ -423,7 +423,8 @@ impl Core {
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
-    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+    /// `since` があれば、出た量（`Front::output`）がそれになった後の出力だけを受け取る。
+    pub(crate) fn join_terminal(&self, terminal: TerminalId, since: Option<usize>) -> Result<Joined, Message> {
         let heard = Arc::new(Mutex::new((vec![], false)));
         let hear = heard.clone();
         let listener = move |output: Output| {
@@ -434,7 +435,7 @@ impl Core {
                 Output::Exit | Output::Lost => *ended = true,
             }
         };
-        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
+        let joined = self.terminals.join(terminal, || self.start(terminal), since, Box::new(listener));
         let (listener, size) = joined.map_err(host_error)?;
         // 直前までの出力は、開けたという返事より先に届いている
         let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));

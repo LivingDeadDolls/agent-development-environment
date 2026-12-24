@@ -98,6 +98,17 @@ impl History {
         }
     }
 
+    /// 今までに受け取ったバイト数。
+    pub fn received(&self) -> usize {
+        self.received
+    }
+
+    /// 受け取った量が `since` バイトになった後の分。もう捨てた分は抜ける。
+    pub fn after(&self, since: usize) -> Vec<u8> {
+        let start = self.received - self.tail.len();
+        self.tail.iter().copied().skip(since.saturating_sub(start)).collect()
+    }
+
     /// 今の大きさ。
     pub fn size(&self) -> Option<Size> {
         self.sizes.back().map(|&(_, size)| size)

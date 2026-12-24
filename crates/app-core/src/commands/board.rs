@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use task::{Board, Project, ProjectId, Task};
 
-use super::{Ask, Change, DONE, Nothing, OfTask};
+use super::{Ask, Change, DONE, Nothing, OfTask, select::nearest};
 use crate::{Core, errors::task_error, phrases};
 
 #[derive(Deserialize)]
@@ -194,15 +194,10 @@ impl Core {
     }
 
     /// `folder` の入っているプロジェクト。入れ子なら、一番内側。タスクの worktree の中からも分かる。
-    fn project_at(&self, folder: &str) -> Result<ProjectId, Message> {
-        // リンクを通した別の書き方でも、同じ所と分かるように
-        let real = |path: &str| Path::new(path).canonicalize().unwrap_or_else(|_| path.into());
-        let at = real(folder);
+    pub(super) fn project_at(&self, folder: &str) -> Result<ProjectId, Message> {
         let Board { projects, tasks, .. } = self.board()?;
-        let worktrees = tasks.into_iter().filter_map(|t| Some((t.project, real(&t.folder?))));
-        let places = projects.into_iter().map(|p| (p.id, real(&p.path))).chain(worktrees);
-        let nearest =
-            places.filter(|(_, place)| at.starts_with(place)).max_by_key(|(_, place)| place.components().count());
-        nearest.map(|(project, _)| project).ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
+        let worktrees = tasks.into_iter().filter_map(|t| Some((t.project, t.folder?)));
+        let found = nearest(folder, projects.into_iter().map(|p| (p.id, p.path)).chain(worktrees));
+        found.first().copied().ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
     }
 }

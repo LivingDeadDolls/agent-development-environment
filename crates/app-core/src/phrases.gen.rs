@@ -1257,6 +1257,18 @@ pub fn error_tab_ended(arg_tab: Arg) -> Message {
     Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_tab_wait(arg_seconds: Arg, arg_tab: Arg) -> Message {
+    Message { key: "error-tab-wait".into(), args: [("seconds".into(), arg_seconds), ("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_select_none(arg_text: Arg) -> Message {
+    Message { key: "error-select-none".into(), args: [("text".into(), arg_text)].into() }
+}
+
+pub fn error_select_many(arg_ids: Arg, arg_text: Arg) -> Message {
+    Message { key: "error-select-many".into(), args: [("ids".into(), arg_ids), ("text".into(), arg_text)].into() }
+}
+
 pub fn error_unexpected() -> Message {
     Message { key: "error-unexpected".into(), args: [].into() }
 }

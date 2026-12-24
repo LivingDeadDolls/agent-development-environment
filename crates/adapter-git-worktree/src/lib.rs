@@ -59,6 +59,11 @@ fn blocked(project: &Path, branch: &str) -> bool {
     })
 }
 
+/// 開発の道具を入れていない Mac で git を呼ぶと、入れるかを聞く画面が出る。要らないときは呼ばない。
+fn in_repository(folder: &Path) -> bool {
+    folder.ancestors().any(|folder| folder.join(".git").exists())
+}
+
 /// もうあるブランチか。origin にだけあるものも数える（同じ名前で作ると、push できない）。
 /// macOS のディスクは大文字と小文字を区別しないので、`PROJ-1` と `proj-1` も同じとみなす。
 fn taken(project: &Path, branch: &str) -> bool {
@@ -132,10 +137,13 @@ impl GitWorktrees {
 
 impl Worktrees for GitWorktrees {
     fn available(&self, project: &Path) -> bool {
-        // 開発の道具を入れていない Mac で git を呼ぶと、入れるかを聞く画面が出る。要らないときは呼ばない
-        project.ancestors().any(|folder| folder.join(".git").exists())
+        in_repository(project)
             // 管理していないフォルダ（無視されているものなど）は、worktree には無い
             && git_offline(project, &["rev-parse", "--verify", "--quiet", "HEAD:./"]).is_ok()
+    }
+
+    fn branch(&self, folder: &Path) -> Option<String> {
+        in_repository(folder).then(|| git_offline(folder, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok())?
     }
 
     fn base(&self, project: &Path) -> Result<Base, WorktreeError> {

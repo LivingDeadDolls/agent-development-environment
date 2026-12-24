@@ -63,6 +63,9 @@ pub enum Request {
         /// 画面ではなく、CLI が付く。動いているシェルの大きさを変えず、続きの出力も届かない。前の版のホストは読み飛ばして、画面として扱う
         #[serde(default)]
         keep: bool,
+        /// `keep` のとき、出た量（`Front::output`）がこれになった後の出力だけを受け取る。前の版のホストは読み飛ばし、全部を返す
+        #[serde(default)]
+        since: Option<usize>,
         size: Size,
         restart: bool,
     },
@@ -199,6 +202,7 @@ mod tests {
                 shell: "/s".into(),
                 env,
                 keep: true,
+                since: Some(6),
                 size,
                 restart: true,
             },
@@ -221,6 +225,8 @@ mod tests {
             message: Some("m".into()),
             foreground: Some(8),
             changes: 2,
+            reports: true,
+            output: 9,
         };
         let mut replies = vec![
             Reply::Opened { screen, result: Ok(()), size: Some(size) },
@@ -246,12 +252,12 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","env":{"A":"b"},"keep":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","env":{"A":"b"},"keep":true,"since":6,"size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l"}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","title":"t","label":"l","status":"done","message":"m","foreground":8,"changes":2}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","title":"t","label":"l","status":"done","message":"m","foreground":8,"changes":2,"reports":true,"output":9}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
             )
@@ -274,8 +280,8 @@ mod tests {
         let ask = r#"{"Busy":{"terminal":{"task":2,"number":7}}}"#;
         assert!(matches!(serde_json::from_str(ask).unwrap(), Request::Busy { seen: false, label: None, .. }));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
-        let Request::Open { shell, env, keep, .. } = serde_json::from_str(open).unwrap() else { panic!() };
-        assert_eq!((shell.as_str(), env.len(), keep), ("", 0, false));
+        let Request::Open { shell, env, keep, since, .. } = serde_json::from_str(open).unwrap() else { panic!() };
+        assert_eq!((shell.as_str(), env.len(), keep, since), ("", 0, false, None));
         let opened = r#"{"Opened":{"screen":1,"result":{"Ok":null}}}"#;
         let Reply::Opened { size, .. } = serde_json::from_str(opened).unwrap() else { panic!() };
         assert_eq!(size, None);

@@ -73,6 +73,8 @@ pub struct Reader {
     /// 今の結果を、利用者が見た
     seen: bool,
     changes: u32,
+    /// 前に `reported` を呼んだ後に、知らせがあった
+    reported: bool,
     /// 前に `retitled` を呼んだ後に届いた題。取り消されたら、中身が None
     title: Option<Option<String>>,
 }
@@ -104,6 +106,11 @@ impl Reader {
     /// （Claude Code は、完了の数秒後に、要約を付けてもう一度知らせる）。
     pub fn changes(&self) -> u32 {
         self.changes
+    }
+
+    /// 前に呼んだ後に、状態の知らせがあったか（同じ状態でも、手が空いたという知らせでも）。
+    pub fn reported(&mut self) -> bool {
+        std::mem::take(&mut self.reported)
     }
 
     /// 前に呼んだ後に題が変わっていれば、それ。取り消されたら Some(None)。
@@ -185,6 +192,7 @@ impl Reader {
                     asked = true;
                 } else if let Some(report) = read(body) {
                     self.change(report);
+                    self.reported = true;
                 }
                 self.held.clear();
             } else if self.held.len() >= LIMIT {

@@ -188,6 +188,11 @@ impl Tasks {
         self.find(task).map(|(task, project)| task.folder.unwrap_or(project))
     }
 
+    /// タスクの作業フォルダで、今いるブランチ。
+    pub fn branch(&self, task: TaskId) -> Option<String> {
+        self.worktrees.branch(Path::new(&self.folder(task).ok()?))
+    }
+
     /// タスクの入っているプロジェクトのフォルダ。プロジェクトごとの設定は、これで引く。
     pub fn project_folder(&self, task: TaskId) -> Result<String, TaskError> {
         self.find(task).map(|(_, project)| project)
@@ -313,6 +318,10 @@ mod tests {
     impl Worktrees for Shelf {
         fn available(&self, project: &Path) -> bool {
             project != Path::new("/w/plain")
+        }
+
+        fn branch(&self, _: &Path) -> Option<String> {
+            None
         }
 
         fn base(&self, _: &Path) -> Result<Base, WorktreeError> {

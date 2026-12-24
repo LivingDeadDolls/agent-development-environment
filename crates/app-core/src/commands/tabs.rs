@@ -67,6 +67,8 @@ struct Send {
 struct Read {
     tab: String,
     lines: Option<usize>,
+    /// ここより後に出た分だけ（`mark` が返した値）
+    since: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -163,13 +165,13 @@ impl Core {
             "send" => {
                 let Send { tab, text, enter } = ask.read()?;
                 let terminal = self.terminal_tab(&tab)?;
-                let mut joined = self.join_terminal(terminal)?;
+                let mut joined = self.join_terminal(terminal, None)?;
                 // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
                 let start = Instant::now();
                 while joined.output.is_empty() && !joined.ended && start.elapsed() < Duration::from_secs(3) {
                     self.terminals.detach(joined.listener, 0);
                     std::thread::sleep(Duration::from_millis(50));
-                    joined = self.join_terminal(terminal)?;
+                    joined = self.join_terminal(terminal, None)?;
                 }
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
@@ -191,11 +193,22 @@ impl Core {
                 DONE
             }
             "read" => {
-                let Read { tab, lines } = ask.read()?;
-                let joined = self.join_terminal(self.terminal_tab(&tab)?)?;
+                let Read { tab, lines, since } = ask.read()?;
+                let terminal = self.terminal_tab(&tab)?;
+                if let Some(since) = since {
+                    let (output, size, next) = self.output_since(terminal, since)?;
+                    let text = terminal::text(&output, size, Some(lines.unwrap_or(usize::MAX)));
+                    return Ok(json!({ "text": text, "next": next }));
+                }
+                let joined = self.join_terminal(terminal, None)?;
                 self.terminals.detach(joined.listener, 0);
                 Ok(terminal::text(&joined.output, joined.size, lines).into())
             }
+            "mark" => {
+                let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
+                Ok(self.terminals.front(terminal).map_err(host_error)?.output.into())
+            }
+            "wait" => self.wait(ask),
             "label" => {
                 let Label { tab, text } = ask.read()?;
                 let front = self.terminals.label(self.tab(&tab)?, &text).map_err(host_error)?;
@@ -276,7 +289,7 @@ impl Core {
     }
 
     /// 名前の指す、ターミナルのタブ。
-    fn terminal_tab(&self, name: &str) -> Result<TerminalId, Message> {
+    pub(super) fn terminal_tab(&self, name: &str) -> Result<TerminalId, Message> {
         let terminal = self.tab(name)?;
         let layout = self.layout(terminal.task)?;
         match layout.panes().iter().find(|pane| pane.id == terminal.number && pane.kind != TERMINAL) {
@@ -318,7 +331,7 @@ impl Core {
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
         let opened = if shell {
-            self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0))
+            self.join_terminal(terminal, None).map(|joined| self.terminals.detach(joined.listener, 0))
         } else {
             Ok(())
         };

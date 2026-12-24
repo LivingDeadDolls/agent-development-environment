@@ -4,6 +4,8 @@ use std::path::Path;
 pub trait Worktrees: Send + Sync {
     /// 作れるプロジェクトか。
     fn available(&self, project: &Path) -> bool;
+    /// `folder` で今いるブランチ。git で管理していないか、どのブランチにもいなければ None。
+    fn branch(&self, folder: &Path) -> Option<String>;
     /// 起点にするコミット。ネットワークの先に聞くので、時間がかかることがある。
     fn base(&self, project: &Path) -> Result<Base, WorktreeError>;
     /// ブランチとフォルダを作り、git が無視しているもののうち、写すと決めてあるものを写す。失敗したら、何も残さない。

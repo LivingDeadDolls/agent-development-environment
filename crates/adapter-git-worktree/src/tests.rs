@@ -66,6 +66,8 @@ fn a_task_gets_its_own_branch_and_folder_that_go_away_only_when_nothing_is_lost(
     let first = near(&project, "Fix the login!");
     assert!(first.ends_with("web app.worktrees/fix-the-login"), "{first:?}");
     assert_eq!(run(&first, &["branch", "--show-current"]), "fix-the-login");
+    let branch = |folder: &Path| GitWorktrees::default().branch(folder);
+    assert_eq!([branch(&first).as_deref(), branch(root.path()).as_deref()], [Some("fix-the-login"), None]);
     let second = near(&project, "fix the login");
     assert!(second.ends_with("fix-the-login-2"));
     let third = near(&project, "ログインを直す");

@@ -183,7 +183,7 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
     let app = place.client();
     let size = Size { cols: 91, rows: 7 };
     // 起動していなければ、起動する
-    let (screen, started) = app.join(SECOND, home, new_screen().0).unwrap();
+    let (screen, started) = app.join(SECOND, home, None, new_screen().0).unwrap();
     assert_eq!(started, SIZE);
     app.write(screen, b"behind", false);
     app.detach(screen, 0);
@@ -191,11 +191,19 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
     app.write(screen, b"one", false);
     until(|| {
         let (listener, seen) = new_screen();
-        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), listener).unwrap();
+        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), None, listener).unwrap();
         app.detach(joined, 0);
         assert_eq!(now, size);
         seen.lock().unwrap().contains("one")
     });
+    // 出た量で、続きだけを受け取れる
+    let place = app.front::<()>(FIRST).unwrap().output;
+    app.write(screen, b"two", false);
+    until(|| app.front::<()>(FIRST).unwrap().output == place + 3);
+    let (listener, seen) = new_screen();
+    let (joined, _) = app.join::<()>(FIRST, || unreachable!("もう動いている"), Some(place), listener).unwrap();
+    app.detach(joined, 0);
+    assert_eq!(*seen.lock().unwrap(), "<two|>");
     let (listener, seen) = new_screen();
     app.open(SECOND, home, SIZE, false, listener).unwrap();
     shows(&seen, "<|behind>");
@@ -207,7 +215,7 @@ fn joining_does_not_undo_a_resize_made_meanwhile() {
     let app = place.client();
     let screen = app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
     let join = || {
-        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), new_screen().0).unwrap();
+        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), None, new_screen().0).unwrap();
         app.detach(joined, 0);
         now
     };

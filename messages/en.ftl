@@ -334,8 +334,17 @@ cli-usage =
                                         Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
-    tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
-                                        including those scrolled away (up to 10000)
+    tab read [tab] [--lines count] [--since place]
+                                        Print the text on the screen. With --lines, print that many of the last lines,
+                                        including those scrolled away (up to 10000). With --since, print only what
+                                        came after that place
+    tab mark <tab>                      Print the current place in the output. Pass it to --since later to see only
+                                        what came after it
+    tab wait <tab> [--text text] [--since place] [--quiet seconds] [--timeout seconds]
+                                        Wait until the running command ends or the agent is free, and print how it
+                                        is (idle, done, blocked, or error). Prints text once that text is in the
+                                        output, or quiet once the output stops for that long. Gives up after
+                                        600 seconds, or --timeout
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
@@ -363,6 +372,8 @@ cli-usage =
 
 
     <tab> is a number like "3.7". <side> is right, left, up, or down.
+    Tasks and projects can be given by number, by name, or as path:<folder>. Tasks can also be given as branch:<branch>.
+    For any of them, current means the one you are in.
     When omitted, [tab] means the current tab, --task of tab open and tab equalize means the current task
     (tab list shows the tabs of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
@@ -371,11 +382,10 @@ cli-usage =
     Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
-    Add --json to print the result as JSON.
+    Add --json to print the result as JSON. help --json prints this help split by command.
     Exit codes: 0 for success, 1 for failure (such as a wrong value), 2 for wrong usage, 3 when the app isn't running.
-    The running command in tab list is also empty before it starts and between commands. To wait for the end,
-    write to a file at the end of the text you send
-    (e.g. tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter).
+    To read only the output of a command, remember the place before you send it
+    (e.g. at=$(… tab mark 3.7); … tab send 3.7 'npm test' --enter; … tab wait 3.7; … tab read 3.7 --since $at).
 
 cli-no-task = Can't tell which task you mean. Give its number with --task or the TASK_ID environment variable
 cli-no-tab = Can't tell which tab you mean. Give its number
@@ -407,6 +417,9 @@ error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
 error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
 error-tab-ended = The shell in this tab has already exited: { $tab }
+error-tab-wait = Still running after { $seconds } seconds: { $tab }
+error-select-none = Nothing matches: { $text }
+error-select-many = More than one matches ({ $ids }). Give a number instead: { $text }
 error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
