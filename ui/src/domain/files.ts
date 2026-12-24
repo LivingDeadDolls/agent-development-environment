@@ -1,3 +1,5 @@
+import type { FilesConfig } from './config.ts';
+
 /** フォルダの中の 1 つ。パスは、作業フォルダから見たもの（区切りは /） */
 export interface Entry {
   path: string;
@@ -55,13 +57,20 @@ function markOf(marks: Marks, path: string): Mark | null {
   return marks[own] ?? (['', ...foldersAbove(own)].some((folder) => `${folder}/` in marks) ? 'added' : null);
 }
 
+/** パスのうち、ほかのパスのフォルダに入っていないもの。フォルダと、その中のものを一緒に動かすと、中のものは 2 度目に見つからない */
+export const outermost = (paths: readonly string[]): string[] => {
+  const all = new Set(paths);
+  return paths.filter((path) => !foldersAbove(path).some((folder) => all.has(folder)));
+};
+
 /** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）で、まだ読んでいないものは、閉じて見せる。空の名前が、一番上。 */
-export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks): Row[] {
+export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks, { hidden, ignored: others }: FilesConfig = { hidden: true, ignored: true }): Row[] {
   const rows: Row[] = [];
   /** ignored は、入っているフォルダが、まるごと無視されていること */
   const visit = (folder: string, depth: number, ignored: boolean) => {
     const list = lists[folder];
     for (const entry of list?.entries ?? []) {
+      if ((!hidden && /(^|\/)\./.test(entry.name)) || (!others && entry.ignored)) continue;
       const own = { ...entry, depth, open: entry.folder && open.has(entry.path) && !!lists[entry.path], ignored: ignored || entry.ignored, mark: markOf(marks, entry.path) };
       rows.push(own);
       if (own.open) visit(entry.path, depth + 1, own.ignored);

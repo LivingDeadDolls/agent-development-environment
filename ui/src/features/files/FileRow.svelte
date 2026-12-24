@@ -5,7 +5,18 @@
   import { shownName, type Row } from '../../domain/files.ts';
 
   /** ファイルの一覧の 1 行。data-row は、何行目か（右クリックは、一覧のほうで受ける）。 */
-  let { id, row, index, current, onpress }: { id: string; row: Row; index: number; current: boolean; onpress: (event: MouseEvent) => void } = $props();
+  interface Props {
+    id: string;
+    row: Row;
+    index: number;
+    /** キーボードのある行 */
+    current: boolean;
+    selected: boolean;
+    /** ここへ落とそうとしている */
+    over: boolean;
+    onpress: (event: MouseEvent) => void;
+  }
+  let { id, row, index, current, selected, over, onpress }: Props = $props();
   const t = getTranslate();
   const name = $derived(shownName(row.name));
   const marks = $derived({
@@ -20,11 +31,11 @@
      onclick で受けないのは、Svelte が画面の根元でまとめて受けるため。WebKit は、押せるものとみなさず、読み上げの操作で押せない -->
 <div
   {id}
-  class={['row', row.mark, { current, ignored: row.ignored }]}
+  class={['row', row.mark, { current, selected, over, ignored: row.ignored }]}
   role="treeitem"
   aria-level={row.depth + 1}
   aria-expanded={row.folder ? row.open : undefined}
-  aria-selected={current}
+  aria-selected={selected}
   aria-label={row.more ? undefined : mark ? `${name} ${mark.label}` : name}
   data-row={index}
   style:--depth={row.depth}
@@ -57,13 +68,14 @@
     background: color-mix(in srgb, var(--raised) 50%, transparent);
   }
 
-  .current,
-  .current:hover {
+  .selected,
+  .selected:hover {
     background: var(--raised);
   }
 
   /* 一覧がキーボードの相手のとき */
-  :global([role='tree']:focus) .current {
+  :global([role='tree']:focus) .current,
+  .over {
     outline: 1px solid var(--focus);
     outline-offset: -1px;
   }
