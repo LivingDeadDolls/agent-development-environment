@@ -33,7 +33,6 @@ adapter（責務の port を実装する。外の世界と話すのはここだ�
   adapter-config-fs        設定ファイル（`<データの置き場所>/config.toml`）
   adapter-files            `files` を本物のディスクで実装する。変化の見張りと、git から見た状態も
   adapter-image            画像のファイルを、画面に出せる形にする（一覧のプロジェクトの画像と、背景の画像）
-  adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して片付ける
   adapter-webkit           browser のページを、macOS の WebKit で読み込んで描く
   adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して消す
   adapter-git              作業フォルダの変更を、`git` コマンドで読み、変える
@@ -148,6 +147,7 @@ desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル�
 - タスクの整理の項目（ピン留めなど）は、`Task` と `TaskChange`（書いた項目だけを変える）に足す。並びも含めて、読んでから書くまでを 1 つのトランザクションで行う（`edit_tasks`）。CLI とほかの画面から同時に変えても、片方が消えない。
 - 元に戻すのは、画面が、前の値への変更をもう一度頼むだけ（`ui/src/app/tidy.svelte.ts`）。
 - どの段に出すかと、ドラッグで入れられる所は、`ui/src/domain/sections.ts`。サイドバーの幅やたたんだ段は、画面の決めた形のまま覚え、core は読まない。
+
 ### ソース管理と差分
 
 右のサイドパネルの「ソース管理」で、変わったファイルを見て、ステージ・コミット・プッシュなどをする。差分は、ターミナルと同じタブ列に開く（`TabKind` の `diff`）。

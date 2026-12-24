@@ -7,7 +7,7 @@ use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Ask, DONE};
+use super::{Ask, DONE, Nothing};
 use crate::{
     Core,
     errors::{open_error, task_error},
@@ -26,10 +26,6 @@ struct Forget {
     /// 無ければ、終わったもの全部
     download: Option<u32>,
 }
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

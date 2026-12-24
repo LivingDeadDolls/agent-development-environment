@@ -41,7 +41,10 @@ pub fn choosing_a_file_for_a_page(bench: &Bench) {
     };
     assert_eq!(choose("#b"), Err(Miss::Fileless));
     choose("#a").unwrap();
-    assert_eq!(bench.run(page, "done"), json!(["表 1.csv", 3]));
+    // ページに知らせが届くのは、少し後
+    let seen =
+        (0..50).map(|_| std::thread::sleep(std::time::Duration::from_millis(20))).map(|()| bench.run(page, "done"));
+    assert_eq!(seen.into_iter().find(|done| *done != json!([])), Some(json!(["表 1.csv", 3])));
     bench.engine.close(page);
 }
 

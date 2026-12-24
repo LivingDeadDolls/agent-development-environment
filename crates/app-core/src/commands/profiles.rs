@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
 
-use super::{Ask, Change, DONE};
+use super::{Ask, Change, DONE, Nothing};
 use crate::{Core, errors::store_error, phrases, web::PRIVATE};
 
 #[derive(Deserialize)]
@@ -48,6 +48,7 @@ impl Core {
     pub(super) fn profile_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "profiles" => {
+                let Nothing {} = ask.read()?;
                 let profiles = self.config_now()?.browser.profiles;
                 Ok(profiles.into_iter().map(|(id, name)| json!({ "profile": id, "name": name })).collect())
             }
@@ -98,6 +99,7 @@ impl Core {
                 DONE
             }
             "sites" => {
+                let Nothing {} = ask.read()?;
                 let sites = self.records()?.sites().map_err(store_error)?;
                 Ok(sites.into_iter().map(|(site, kept)| json!({ "site": site, "allows": kept.allows })).collect())
             }
