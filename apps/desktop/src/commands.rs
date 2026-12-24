@@ -5,7 +5,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Core, LoadedConfig, Running};
-use changes::{Act, Branch, Changes, Discarded, Listing as Differing, Patch, Point, Scope};
+use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use config::{Config, Theme};
 use files::{Listing, Mark};
 use kernel::{Message, TaskId};
@@ -359,21 +359,18 @@ pub async fn changed_files(handle: AppHandle, task: TaskId, scope: Scope) -> Res
     spawn_blocking(move || handle.state::<Core>().changed_files(task, &scope)).await.expect("changed_files panicked")
 }
 
-/// ファイル 1 つの差分。引数の意味は `Repository::patch`。
+/// ファイルごとの差分。引数の意味は `Repository::patches`。
 #[command]
-#[allow(clippy::too_many_arguments, reason = "画面が渡すものと、1 つずつ突き合わせる")]
-pub async fn patch(
+pub async fn patches(
     handle: AppHandle,
     task: TaskId,
     from: Point,
     to: Point,
-    path: String,
-    old: Option<String>,
-    fresh: bool,
+    files: Vec<Wanted>,
     spaces: bool,
-) -> Result<Patch, Message> {
-    let read = move || handle.state::<Core>().patch(task, (&from, &to), &path, old.as_deref(), fresh, spaces);
-    spawn_blocking(read).await.expect("patch panicked")
+) -> Result<Vec<Option<Patch>>, Message> {
+    let read = move || handle.state::<Core>().patches(task, (&from, &to), &files, spaces);
+    spawn_blocking(read).await.expect("patches panicked")
 }
 
 /// 比べている片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
@@ -385,6 +382,23 @@ pub async fn change_text(handle: AppHandle, task: TaskId, at: Point, path: Strin
 #[command]
 pub async fn branches(handle: AppHandle, task: TaskId) -> Result<Vec<Branch>, Message> {
     spawn_blocking(move || handle.state::<Core>().branches(task)).await.expect("branches panicked")
+}
+
+/// `to` までのコミットのうち、`from` に入っていないもの。新しいものから 100 件まで。
+#[command]
+pub async fn commits(
+    handle: AppHandle,
+    task: TaskId,
+    from: Option<String>,
+    to: String,
+) -> Result<Vec<Commit>, Message> {
+    spawn_blocking(move || handle.state::<Core>().commits(task, from.as_deref(), &to)).await.expect("commits panicked")
+}
+
+/// コミットのメッセージの全部。
+#[command]
+pub async fn commit_message(handle: AppHandle, task: TaskId, commit: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().commit_message(task, &commit)).await.expect("commit_message panicked")
 }
 
 /// 破棄した変更の控え。
@@ -403,6 +417,12 @@ pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<
 #[command]
 pub fn stop_change(core: State<Core>, task: TaskId) {
     core.stop_change(task);
+}
+
+/// 差分のタブを出す。もうあれば、そのタブを使う。
+#[command(async)]
+pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
+    core.show_changes(task, scope, path.as_deref(), true).map(drop)
 }
 
 /// 作業フォルダを、git で管理し始める。

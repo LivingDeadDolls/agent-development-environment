@@ -2,7 +2,11 @@
 
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use changes::{Base, ChangeError, Next, Operation, Patch, Point, Scope, Side, Sides};
+use changes::{Base, ChangeError, Next, Operation, Patch, Point, Scope, Side, Sides, Wanted};
+
+fn wanted(path: &str, old: Option<&str>, fresh: bool) -> Wanted {
+    Wanted { path: path.into(), old: old.map(Into::into), fresh }
+}
 
 use super::*;
 
@@ -184,7 +188,7 @@ fn the_difference_of_a_file_is_read_from_every_side() {
     let repository = place.repository();
     let patch = |scope: Scope, spaces| {
         let listed = repository.files(&scope).unwrap();
-        repository.patch((&listed.from, &listed.to), "a", None, false, spaces).unwrap()
+        repository.patch((&listed.from, &listed.to), &wanted("a", None, false), spaces).unwrap()
     };
     assert_eq!(lines(&patch(Scope::Staged, true)), "@3 3 fn x() {\n 2\n 3\n 4\n-5\n+5 \n }\n");
     assert_eq!(lines(&patch(Scope::Staged, false)), "", "空白だけの違い");
@@ -229,7 +233,7 @@ fn unusual_files_have_a_difference_too() {
     let repository = place.repository();
     let listed = repository.files(&Scope::Uncommitted).unwrap();
     let sides = (&listed.from, &listed.to);
-    let patch = |path: &str, old| repository.patch(sides, path, old, false, true).unwrap();
+    let patch = |path: &str, old| repository.patch(sides, &wanted(path, old, false), true).unwrap();
     let modes = |from: &str, to: &str| Some((from.to_owned(), to.to_owned()));
     let kind = patch("kind", None);
     assert_eq!((kind.hunks.len(), kind.hunks[0].lines.len(), kind.modes), (2, 12, modes("100644", "120000")));
@@ -237,7 +241,11 @@ fn unusual_files_have_a_difference_too() {
     assert_eq!((mode.hunks.len(), mode.modes), (0, modes("100644", "100755")));
     assert!(patch("binary", None).binary);
     assert_eq!(patch("new \"name\"\t", Some("old name")).hunks, []);
-    let fresh = |path: &str| repository.patch(sides, path, None, true, true).unwrap();
+    let fresh = |path: &str| repository.patch(sides, &wanted(path, None, true), true).unwrap();
+    let all = [wanted("mode", None, false), wanted("none", None, true), wanted("*", None, true)];
+    let read: Vec<_> =
+        repository.patches(sides, &all, true).into_iter().map(|patch| patch.map(|p| p.hunks.len())).collect();
+    assert_eq!(read, [Some(0), None, Some(1)]);
     assert_eq!(lines(&fresh("*")), "@0 1 \n+star\n\\\n", "* は、ほかのファイルには当たらない");
     assert_eq!(fresh("empty").hunks, []);
     // 画面から来るものは、作業フォルダの外を指していても、読まない
@@ -248,7 +256,7 @@ fn unusual_files_have_a_difference_too() {
     let wrong = Point::Tree("--output=x".into());
     assert_eq!(repository.text(&wrong, "a"), Err(ChangeError::Unknown("--output=x".into())));
     assert_eq!(
-        repository.patch((&wrong, &Point::Work), "a", None, false, true).unwrap_err(),
+        repository.patch((&wrong, &Point::Work), &wanted("a", None, false), true).unwrap_err(),
         ChangeError::Unknown("--output=x".into())
     );
 }
@@ -297,6 +305,6 @@ fn a_submodule_is_told_without_running_git_inside_it() {
     let changes = place.changes();
     assert_eq!(all(&changes.files), ["U M inner +1 -1 (sub)"]);
     let repository = place.repository();
-    let patch = repository.patch((&Point::Index, &Point::Work), "inner", None, false, true).unwrap();
+    let patch = repository.patch((&Point::Index, &Point::Work), &wanted("inner", None, false), true).unwrap();
     assert!(patch.hunks[0].lines.iter().all(|line| line[1..].starts_with("Subproject commit ")), "{patch:?}");
 }

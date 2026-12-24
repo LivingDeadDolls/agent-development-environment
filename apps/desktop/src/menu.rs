@@ -30,6 +30,7 @@ pub const FOR_SCREEN: &[&str] = &[
     PANE_EQUALIZE,
     PANEL,
     PANEL_FILES,
+    PANEL_CHANGES,
     TERMINALS,
 ];
 const SETTINGS: &str = "settings";
@@ -44,6 +45,7 @@ const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const PANEL: &str = "panel";
 const PANEL_FILES: &str = "panel-files";
+const PANEL_CHANGES: &str = "panel-changes";
 const TERMINALS: &str = "terminals";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
@@ -153,6 +155,13 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &MenuItem::with_id(app, PANEL, t(phrases::menu_panel()), true, Some("Cmd+L"))?,
                     &MenuItem::with_id(app, PANEL_FILES, t(phrases::menu_panel_files()), true, Some("Cmd+Shift+E"))?,
+                    &MenuItem::with_id(
+                        app,
+                        PANEL_CHANGES,
+                        t(phrases::menu_panel_changes()),
+                        true,
+                        Some("Cmd+Shift+G"),
+                    )?,
                 ],
             )?,
             &Submenu::with_items(

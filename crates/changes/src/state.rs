@@ -154,6 +154,17 @@ pub struct Discarded {
     pub paths: Vec<String>,
 }
 
+/// コミット 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Commit {
+    pub id: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    /// 1970 年からの秒
+    pub time: i64,
+    pub subject: String,
+}
+
 /// ブランチ 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Branch {

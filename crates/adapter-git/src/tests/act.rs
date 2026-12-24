@@ -61,6 +61,7 @@ fn a_commit_takes_what_was_seen_and_tells_what_a_hook_said() {
     place.write("a", "1\n");
     let head = commit("first\n\n# 12 を直す", None, false).unwrap();
     assert_eq!((head, subject().as_str()), (place.git(&["rev-parse", "HEAD"]), "first\n\n# 12 を直す"));
+    assert_eq!(place.repository().message("HEAD").unwrap(), "first\n\n# 12 を直す");
     assert_eq!(commit("x", None, false), Err(ChangeError::Nothing));
 
     place.write("a", "2\n");

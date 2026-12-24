@@ -48,6 +48,10 @@ fn a_rewritten_branch_is_replaced_only_while_nobody_else_pushed() {
     place.git(&["commit", "-q", "--amend", "-m", "again"]);
     let seen = place.changes().upstream.unwrap();
     assert!(seen.rewritten);
+    // 置き換えると、リモートから外れるもの
+    let lost = place.repository().commits(Some("HEAD"), seen.tip.as_deref().unwrap(), 10).unwrap();
+    assert_eq!(lost.iter().map(|one| (one.subject.as_str(), one.parents.len())).collect::<Vec<_>>(), [("first", 0)]);
+    assert_eq!(place.repository().commits(None, "HEAD", 10).unwrap()[0].author, "t");
     let replace = || place.does(|hand| hand.replace(seen.tip.as_deref().unwrap()));
     place.someone_pushes("main", "theirs");
     // 手元の記録が新しくなっても（裏で取ってきた）、見たものと違えば置き換えない

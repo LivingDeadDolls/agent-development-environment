@@ -43,6 +43,16 @@ pub struct Listing {
     pub more: u32,
 }
 
+/// 差分を聞くファイル。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Wanted {
+    pub path: String,
+    /// 名前を変える前のパス
+    pub old: Option<String>,
+    /// まだ管理していない。全部を、足したものとして見せる
+    pub fresh: bool,
+}
+
 /// ファイル 1 つの差分。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Patch {

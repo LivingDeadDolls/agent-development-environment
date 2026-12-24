@@ -19,6 +19,7 @@ export const SHORTCUTS = [
   ['menu-pane-zoom', '⇧⌘↩'],
   ['menu-panel', '⌘L'],
   ['menu-panel-files', '⇧⌘E'],
+  ['menu-panel-changes', '⇧⌘G'],
   ['menu-tab-next', '⌃⇥'],
   ['menu-tab-previous', '⌃⇧⇥'],
 ] as const;

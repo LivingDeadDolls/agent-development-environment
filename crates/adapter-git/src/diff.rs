@@ -5,15 +5,18 @@ use std::{
     io::Read,
     os::unix::ffi::OsStrExt,
     path::{Component, Path, PathBuf},
+    thread,
 };
 
-use changes::{Area, ChangeError, File, Hunk, Kind, Listing, Patch, Point, Scope};
+use changes::{Area, ChangeError, File, Hunk, Kind, Listing, Patch, Point, Scope, Wanted};
 
 use crate::{
     Repository, mark,
     status::{MOST, added, binary, counts, kind},
 };
 
+/// 同時に読む差分の数
+const AT_ONCE: usize = 4;
 /// 1 つのファイルの差分を読む量（バイト）
 const PATCH: usize = 8 << 20;
 /// これより大きいファイルは、中身の全部を画面に渡さない
@@ -63,16 +66,30 @@ impl Repository {
         })
     }
 
-    /// ファイル 1 つの差分。`old` は、名前を変える前のパス。`fresh` は、まだ管理していないファイル。`spaces` が false なら、空白だけの違いを除く。
-    pub fn patch(
+    /// ファイルごとの差分（`files` の順）。`spaces` が false なら、空白だけの違いを除く。もう無いものなど、読めないものは None。
+    pub fn patches(&self, sides: (&Point, &Point), files: &[Wanted], spaces: bool) -> Vec<Option<Patch>> {
+        // 1 つずつ git を動かすので、並べて待つ
+        let one = |file: &Wanted| {
+            let read = self.patch(sides, file, spaces);
+            read.inspect_err(|e| ::log::warn!("could not read a difference: {e:?}")).ok()
+        };
+        let mut all = vec![];
+        for part in files.chunks(AT_ONCE) {
+            thread::scope(|scope| {
+                let reading: Vec<_> = part.iter().map(|file| scope.spawn(|| one(file))).collect();
+                all.extend(reading.into_iter().map(|one| one.join().ok().flatten()));
+            });
+        }
+        all
+    }
+
+    pub(crate) fn patch(
         &self,
         (from, to): (&Point, &Point),
-        path: &str,
-        old: Option<&str>,
-        fresh: bool,
+        Wanted { path, old, fresh }: &Wanted,
         spaces: bool,
     ) -> Result<Patch, ChangeError> {
-        if fresh {
+        if *fresh {
             let (bytes, cut) = self.content(to, path, PATCH)?;
             return Ok(whole(&bytes, cut));
         }
@@ -84,7 +101,7 @@ impl Repository {
         }
         args.extend(&how[1..]);
         args.extend(["--", path]);
-        args.extend(old);
+        args.extend(old.as_deref());
         let (found, cut) = self.look.some(&args, PATCH).map_err(ChangeError::Failed)?;
         Ok(Patch { cut, version: mark(&found), ..read_patch(&String::from_utf8_lossy(&found)) })
     }

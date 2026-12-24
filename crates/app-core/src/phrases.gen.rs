@@ -1097,6 +1097,10 @@ pub fn panel_files() -> Message {
     Message { key: "panel-files".into(), args: [].into() }
 }
 
+pub fn panel_changes() -> Message {
+    Message { key: "panel-changes".into(), args: [].into() }
+}
+
 pub fn panel_no_task() -> Message {
     Message { key: "panel-no-task".into(), args: [].into() }
 }
@@ -1155,6 +1159,554 @@ pub fn file_copy_path() -> Message {
 
 pub fn file_copy_relative() -> Message {
     Message { key: "file-copy-relative".into(), args: [].into() }
+}
+
+pub fn change_list() -> Message {
+    Message { key: "change-list".into(), args: [].into() }
+}
+
+pub fn change_none() -> Message {
+    Message { key: "change-none".into(), args: [].into() }
+}
+
+pub fn change_filter() -> Message {
+    Message { key: "change-filter".into(), args: [].into() }
+}
+
+pub fn change_filter_none() -> Message {
+    Message { key: "change-filter-none".into(), args: [].into() }
+}
+
+pub fn change_menu() -> Message {
+    Message { key: "change-menu".into(), args: [].into() }
+}
+
+pub fn change_unmanaged() -> Message {
+    Message { key: "change-unmanaged".into(), args: [].into() }
+}
+
+pub fn change_start() -> Message {
+    Message { key: "change-start".into(), args: [].into() }
+}
+
+pub fn change_as_tree() -> Message {
+    Message { key: "change-as-tree".into(), args: [].into() }
+}
+
+pub fn change_as_list() -> Message {
+    Message { key: "change-as-list".into(), args: [].into() }
+}
+
+pub fn change_area_conflicted() -> Message {
+    Message { key: "change-area-conflicted".into(), args: [].into() }
+}
+
+pub fn change_area_staged() -> Message {
+    Message { key: "change-area-staged".into(), args: [].into() }
+}
+
+pub fn change_area_unstaged() -> Message {
+    Message { key: "change-area-unstaged".into(), args: [].into() }
+}
+
+pub fn change_area_untracked() -> Message {
+    Message { key: "change-area-untracked".into(), args: [].into() }
+}
+
+pub fn change_area_committed() -> Message {
+    Message { key: "change-area-committed".into(), args: [].into() }
+}
+
+pub fn change_kind_added() -> Message {
+    Message { key: "change-kind-added".into(), args: [].into() }
+}
+
+pub fn change_kind_changed() -> Message {
+    Message { key: "change-kind-changed".into(), args: [].into() }
+}
+
+pub fn change_kind_deleted() -> Message {
+    Message { key: "change-kind-deleted".into(), args: [].into() }
+}
+
+pub fn change_kind_renamed(arg_old: Arg) -> Message {
+    Message { key: "change-kind-renamed".into(), args: [("old".into(), arg_old)].into() }
+}
+
+pub fn change_kind_copied(arg_old: Arg) -> Message {
+    Message { key: "change-kind-copied".into(), args: [("old".into(), arg_old)].into() }
+}
+
+pub fn change_kind_retyped() -> Message {
+    Message { key: "change-kind-retyped".into(), args: [].into() }
+}
+
+pub fn change_open() -> Message {
+    Message { key: "change-open".into(), args: [].into() }
+}
+
+pub fn change_open_file() -> Message {
+    Message { key: "change-open-file".into(), args: [].into() }
+}
+
+pub fn change_stage() -> Message {
+    Message { key: "change-stage".into(), args: [].into() }
+}
+
+pub fn change_stage_one(arg_file: Arg) -> Message {
+    Message { key: "change-stage-one".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn change_stage_all() -> Message {
+    Message { key: "change-stage-all".into(), args: [].into() }
+}
+
+pub fn change_unstage() -> Message {
+    Message { key: "change-unstage".into(), args: [].into() }
+}
+
+pub fn change_unstage_one(arg_file: Arg) -> Message {
+    Message { key: "change-unstage-one".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn change_unstage_all() -> Message {
+    Message { key: "change-unstage-all".into(), args: [].into() }
+}
+
+pub fn change_discard() -> Message {
+    Message { key: "change-discard".into(), args: [].into() }
+}
+
+pub fn change_discard_one(arg_file: Arg) -> Message {
+    Message { key: "change-discard-one".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn change_discard_all() -> Message {
+    Message { key: "change-discard-all".into(), args: [].into() }
+}
+
+pub fn change_discard_title(arg_count: Arg, arg_file: Arg) -> Message {
+    Message { key: "change-discard-title".into(), args: [("count".into(), arg_count), ("file".into(), arg_file)].into() }
+}
+
+pub fn change_discard_fresh(arg_count: Arg) -> Message {
+    Message { key: "change-discard-fresh".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_discard_detail() -> Message {
+    Message { key: "change-discard-detail".into(), args: [].into() }
+}
+
+pub fn change_discard_submit() -> Message {
+    Message { key: "change-discard-submit".into(), args: [].into() }
+}
+
+pub fn change_discarded(arg_count: Arg) -> Message {
+    Message { key: "change-discarded".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_restore() -> Message {
+    Message { key: "change-restore".into(), args: [].into() }
+}
+
+pub fn change_restore_kept() -> Message {
+    Message { key: "change-restore-kept".into(), args: [].into() }
+}
+
+pub fn change_kept(arg_count: Arg, arg_file: Arg, arg_time: Arg) -> Message {
+    Message { key: "change-kept".into(), args: [("count".into(), arg_count), ("file".into(), arg_file), ("time".into(), arg_time)].into() }
+}
+
+pub fn change_message() -> Message {
+    Message { key: "change-message".into(), args: [].into() }
+}
+
+pub fn change_message_hint() -> Message {
+    Message { key: "change-message-hint".into(), args: [].into() }
+}
+
+pub fn change_commit() -> Message {
+    Message { key: "change-commit".into(), args: [].into() }
+}
+
+pub fn change_commit_all() -> Message {
+    Message { key: "change-commit-all".into(), args: [].into() }
+}
+
+pub fn change_committing() -> Message {
+    Message { key: "change-committing".into(), args: [].into() }
+}
+
+pub fn change_amend() -> Message {
+    Message { key: "change-amend".into(), args: [].into() }
+}
+
+pub fn change_amend_submit() -> Message {
+    Message { key: "change-amend-submit".into(), args: [].into() }
+}
+
+pub fn change_amend_stop() -> Message {
+    Message { key: "change-amend-stop".into(), args: [].into() }
+}
+
+pub fn change_amend_detail(arg_count: Arg) -> Message {
+    Message { key: "change-amend-detail".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_amend_pushed() -> Message {
+    Message { key: "change-amend-pushed".into(), args: [].into() }
+}
+
+pub fn change_publish() -> Message {
+    Message { key: "change-publish".into(), args: [].into() }
+}
+
+pub fn change_push(arg_count: Arg) -> Message {
+    Message { key: "change-push".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_push_now() -> Message {
+    Message { key: "change-push-now".into(), args: [].into() }
+}
+
+pub fn change_pushing() -> Message {
+    Message { key: "change-pushing".into(), args: [].into() }
+}
+
+pub fn change_pull(arg_count: Arg) -> Message {
+    Message { key: "change-pull".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_pull_now() -> Message {
+    Message { key: "change-pull-now".into(), args: [].into() }
+}
+
+pub fn change_pulling() -> Message {
+    Message { key: "change-pulling".into(), args: [].into() }
+}
+
+pub fn change_sync(arg_ahead: Arg, arg_behind: Arg) -> Message {
+    Message { key: "change-sync".into(), args: [("ahead".into(), arg_ahead), ("behind".into(), arg_behind)].into() }
+}
+
+pub fn change_sync_now() -> Message {
+    Message { key: "change-sync-now".into(), args: [].into() }
+}
+
+pub fn change_syncing() -> Message {
+    Message { key: "change-syncing".into(), args: [].into() }
+}
+
+pub fn change_fetch() -> Message {
+    Message { key: "change-fetch".into(), args: [].into() }
+}
+
+pub fn change_fetching() -> Message {
+    Message { key: "change-fetching".into(), args: [].into() }
+}
+
+pub fn change_stop() -> Message {
+    Message { key: "change-stop".into(), args: [].into() }
+}
+
+pub fn change_branch(arg_branch: Arg) -> Message {
+    Message { key: "change-branch".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_branch_none() -> Message {
+    Message { key: "change-branch-none".into(), args: [].into() }
+}
+
+pub fn change_branch_title() -> Message {
+    Message { key: "change-branch-title".into(), args: [].into() }
+}
+
+pub fn change_branch_search() -> Message {
+    Message { key: "change-branch-search".into(), args: [].into() }
+}
+
+pub fn change_branch_switch() -> Message {
+    Message { key: "change-branch-switch".into(), args: [].into() }
+}
+
+pub fn change_branch_create() -> Message {
+    Message { key: "change-branch-create".into(), args: [].into() }
+}
+
+pub fn change_branch_new(arg_name: Arg) -> Message {
+    Message { key: "change-branch-new".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn change_branch_current() -> Message {
+    Message { key: "change-branch-current".into(), args: [].into() }
+}
+
+pub fn change_branch_elsewhere() -> Message {
+    Message { key: "change-branch-elsewhere".into(), args: [].into() }
+}
+
+pub fn change_branch_carry() -> Message {
+    Message { key: "change-branch-carry".into(), args: [].into() }
+}
+
+pub fn change_base(arg_ahead: Arg, arg_behind: Arg, arg_branch: Arg) -> Message {
+    Message { key: "change-base".into(), args: [("ahead".into(), arg_ahead), ("behind".into(), arg_behind), ("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_base_detail(arg_ahead: Arg, arg_behind: Arg, arg_branch: Arg) -> Message {
+    Message { key: "change-base-detail".into(), args: [("ahead".into(), arg_ahead), ("behind".into(), arg_behind), ("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_update(arg_branch: Arg) -> Message {
+    Message { key: "change-update".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_update_short() -> Message {
+    Message { key: "change-update-short".into(), args: [].into() }
+}
+
+pub fn change_update_title(arg_branch: Arg) -> Message {
+    Message { key: "change-update-title".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_update_how() -> Message {
+    Message { key: "change-update-how".into(), args: [].into() }
+}
+
+pub fn change_update_rebase() -> Message {
+    Message { key: "change-update-rebase".into(), args: [].into() }
+}
+
+pub fn change_update_rebase_detail(arg_count: Arg) -> Message {
+    Message { key: "change-update-rebase-detail".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_update_merge() -> Message {
+    Message { key: "change-update-merge".into(), args: [].into() }
+}
+
+pub fn change_update_merge_detail() -> Message {
+    Message { key: "change-update-merge-detail".into(), args: [].into() }
+}
+
+pub fn change_update_pushed() -> Message {
+    Message { key: "change-update-pushed".into(), args: [].into() }
+}
+
+pub fn change_update_submit() -> Message {
+    Message { key: "change-update-submit".into(), args: [].into() }
+}
+
+pub fn change_updating() -> Message {
+    Message { key: "change-updating".into(), args: [].into() }
+}
+
+pub fn change_rewritten(arg_branch: Arg) -> Message {
+    Message { key: "change-rewritten".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_replace() -> Message {
+    Message { key: "change-replace".into(), args: [].into() }
+}
+
+pub fn change_replace_title(arg_branch: Arg) -> Message {
+    Message { key: "change-replace-title".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_replace_detail(arg_count: Arg) -> Message {
+    Message { key: "change-replace-detail".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_replace_submit() -> Message {
+    Message { key: "change-replace-submit".into(), args: [].into() }
+}
+
+pub fn change_doing_merge() -> Message {
+    Message { key: "change-doing-merge".into(), args: [].into() }
+}
+
+pub fn change_doing_rebase() -> Message {
+    Message { key: "change-doing-rebase".into(), args: [].into() }
+}
+
+pub fn change_doing_pick() -> Message {
+    Message { key: "change-doing-pick".into(), args: [].into() }
+}
+
+pub fn change_doing_revert() -> Message {
+    Message { key: "change-doing-revert".into(), args: [].into() }
+}
+
+pub fn change_doing_bisect() -> Message {
+    Message { key: "change-doing-bisect".into(), args: [].into() }
+}
+
+pub fn change_doing_step(arg_all: Arg, arg_now: Arg) -> Message {
+    Message { key: "change-doing-step".into(), args: [("all".into(), arg_all), ("now".into(), arg_now)].into() }
+}
+
+pub fn change_doing_conflicts(arg_count: Arg) -> Message {
+    Message { key: "change-doing-conflicts".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn change_continue() -> Message {
+    Message { key: "change-continue".into(), args: [].into() }
+}
+
+pub fn change_skip() -> Message {
+    Message { key: "change-skip".into(), args: [].into() }
+}
+
+pub fn change_abort() -> Message {
+    Message { key: "change-abort".into(), args: [].into() }
+}
+
+pub fn change_abort_title() -> Message {
+    Message { key: "change-abort-title".into(), args: [].into() }
+}
+
+pub fn change_abort_detail() -> Message {
+    Message { key: "change-abort-detail".into(), args: [].into() }
+}
+
+pub fn change_abort_submit() -> Message {
+    Message { key: "change-abort-submit".into(), args: [].into() }
+}
+
+pub fn change_stepping() -> Message {
+    Message { key: "change-stepping".into(), args: [].into() }
+}
+
+pub fn diff_scope() -> Message {
+    Message { key: "diff-scope".into(), args: [].into() }
+}
+
+pub fn diff_scope_uncommitted() -> Message {
+    Message { key: "diff-scope-uncommitted".into(), args: [].into() }
+}
+
+pub fn diff_scope_staged() -> Message {
+    Message { key: "diff-scope-staged".into(), args: [].into() }
+}
+
+pub fn diff_scope_unstaged() -> Message {
+    Message { key: "diff-scope-unstaged".into(), args: [].into() }
+}
+
+pub fn diff_scope_base() -> Message {
+    Message { key: "diff-scope-base".into(), args: [].into() }
+}
+
+pub fn diff_scope_branch(arg_branch: Arg) -> Message {
+    Message { key: "diff-scope-branch".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn diff_scope_commit(arg_commit: Arg) -> Message {
+    Message { key: "diff-scope-commit".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn diff_scope_commits() -> Message {
+    Message { key: "diff-scope-commits".into(), args: [].into() }
+}
+
+pub fn diff_none() -> Message {
+    Message { key: "diff-none".into(), args: [].into() }
+}
+
+pub fn diff_files(arg_count: Arg) -> Message {
+    Message { key: "diff-files".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn diff_menu() -> Message {
+    Message { key: "diff-menu".into(), args: [].into() }
+}
+
+pub fn diff_inline() -> Message {
+    Message { key: "diff-inline".into(), args: [].into() }
+}
+
+pub fn diff_split() -> Message {
+    Message { key: "diff-split".into(), args: [].into() }
+}
+
+pub fn diff_wrap() -> Message {
+    Message { key: "diff-wrap".into(), args: [].into() }
+}
+
+pub fn diff_spaces() -> Message {
+    Message { key: "diff-spaces".into(), args: [].into() }
+}
+
+pub fn diff_fold_all() -> Message {
+    Message { key: "diff-fold-all".into(), args: [].into() }
+}
+
+pub fn diff_unfold_all() -> Message {
+    Message { key: "diff-unfold-all".into(), args: [].into() }
+}
+
+pub fn diff_fold(arg_file: Arg) -> Message {
+    Message { key: "diff-fold".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn diff_unfold(arg_file: Arg) -> Message {
+    Message { key: "diff-unfold".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn diff_next() -> Message {
+    Message { key: "diff-next".into(), args: [].into() }
+}
+
+pub fn diff_previous() -> Message {
+    Message { key: "diff-previous".into(), args: [].into() }
+}
+
+pub fn diff_gap(arg_count: Arg) -> Message {
+    Message { key: "diff-gap".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn diff_gap_rest() -> Message {
+    Message { key: "diff-gap-rest".into(), args: [].into() }
+}
+
+pub fn diff_gap_above(arg_count: Arg) -> Message {
+    Message { key: "diff-gap-above".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn diff_gap_below(arg_count: Arg) -> Message {
+    Message { key: "diff-gap-below".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn diff_large() -> Message {
+    Message { key: "diff-large".into(), args: [].into() }
+}
+
+pub fn diff_large_show() -> Message {
+    Message { key: "diff-large-show".into(), args: [].into() }
+}
+
+pub fn diff_failed() -> Message {
+    Message { key: "diff-failed".into(), args: [].into() }
+}
+
+pub fn diff_cut() -> Message {
+    Message { key: "diff-cut".into(), args: [].into() }
+}
+
+pub fn diff_binary() -> Message {
+    Message { key: "diff-binary".into(), args: [].into() }
+}
+
+pub fn diff_same() -> Message {
+    Message { key: "diff-same".into(), args: [].into() }
+}
+
+pub fn diff_modes(arg_after: Arg, arg_before: Arg) -> Message {
+    Message { key: "diff-modes".into(), args: [("after".into(), arg_after), ("before".into(), arg_before)].into() }
+}
+
+pub fn diff_no_newline() -> Message {
+    Message { key: "diff-no-newline".into(), args: [].into() }
 }
 
 pub fn terminal_input() -> Message {
@@ -1659,6 +2211,10 @@ pub fn menu_panel() -> Message {
 
 pub fn menu_panel_files() -> Message {
     Message { key: "menu-panel-files".into(), args: [].into() }
+}
+
+pub fn menu_panel_changes() -> Message {
+    Message { key: "menu-panel-changes".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

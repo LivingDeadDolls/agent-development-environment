@@ -8,10 +8,13 @@ use std::{
 };
 
 use adapter_git::{Repository, Stop};
-use changes::{Act, Branch, ChangeError, Changes, Discarded, Listing, Patch, Point, Scope};
+use changes::{Act, Branch, ChangeError, Changes, Commit, Discarded, Listing, Patch, Point, Scope, Wanted};
 use kernel::{Arg, Message, TaskId};
+use layout::Content;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
-use crate::{Core, errors::change_error, phrases};
+use crate::{Change, Core, errors::change_error, panes::DIFF, phrases};
 
 /// 聞いたシェルの環境変数を使う時間。`.zshrc` などを直したら、このうちに効く。
 const FRESH: Duration = Duration::from_secs(10 * 60);
@@ -27,7 +30,61 @@ pub(crate) struct Acting {
     shells: Mutex<HashMap<PathBuf, (Instant, Environment)>>,
 }
 
+/// 差分のペインの `data`。画面の側の形は ui/src/domain/patch.ts の DiffData。
+#[derive(Debug, Serialize, Deserialize)]
+struct DiffData {
+    scope: Scope,
+    /// 見せるファイル。無ければ、一番上から
+    path: Option<String>,
+    /// 開くたびに増える。同じファイルをもう一度見せるときも、画面が気づけるように
+    #[serde(default)]
+    turn: u32,
+}
+
+/// 1 つのタブを使い回すもの。コミットを次々に見ても、手元の変更のタブは入れ替わらない。
+fn sort(scope: &Scope) -> u8 {
+    match scope {
+        Scope::Uncommitted | Scope::Staged | Scope::Unstaged => 0,
+        Scope::Branch { .. } => 1,
+        Scope::Commit { .. } => 2,
+    }
+}
+
 impl Core {
+    /// 差分のタブを出し、そのペインの番号を返す。同じ種類のものを見せているタブがあれば、使う。`front` でなければ、使っているタブを前に出したままにする。
+    pub fn show_changes(&self, task: TaskId, scope: Scope, path: Option<&str>, front: bool) -> Result<u32, Message> {
+        self.managed_folder(task)?;
+        let mut used = 0;
+        self.arrange(task, |l| {
+            let before = l.groups.iter().find(|group| Some(group.id) == l.active).map(|group| group.focused);
+            let read = |pane: &&layout::Pane| -> Option<(u32, DiffData)> {
+                Some((pane.id, serde_json::from_value(pane.data.clone()).ok()?))
+            };
+            let shown: Vec<_> = l.panes().iter().filter(|pane| pane.kind == DIFF).filter_map(read).collect();
+            let kept = shown.iter().find(|(_, data)| data.scope == scope);
+            let kept = kept.or_else(|| shown.iter().find(|(_, data)| sort(&data.scope) == sort(&scope)));
+            let turn = kept.map_or(0, |(_, data)| data.turn) + 1;
+            let kept = kept.map(|(pane, _)| *pane);
+            let data = json!(DiffData { scope, path: path.map(str::to_owned), turn });
+            match kept {
+                Some(pane) => {
+                    l.set_data(pane, data);
+                    l.focus(pane);
+                    used = pane;
+                }
+                None => {
+                    l.add(Content { kind: DIFF.into(), data });
+                    used = l.panes().iter().map(|pane| pane.id).max().unwrap_or_default();
+                }
+            }
+            if let Some(before) = before.filter(|_| !front) {
+                l.focus(before);
+            }
+        })?;
+        self.tell(Change::Layout { task });
+        Ok(used)
+    }
+
     fn repository(&self, task: TaskId) -> Result<Repository, Message> {
         Repository::find(&self.managed_folder(task)?).map_err(change_error)
     }
@@ -53,17 +110,15 @@ impl Core {
         self.repository(task)?.files(scope).map_err(change_error)
     }
 
-    /// ファイル 1 つの差分。`from` と `to` は、`changed_files` の返したもの（ほかの項目は `Repository::patch`）。
-    pub fn patch(
+    /// ファイルごとの差分。`sides` は、`changed_files` の返したもの（ほかは `Repository::patches`）。
+    pub fn patches(
         &self,
         task: TaskId,
         sides: (&Point, &Point),
-        path: &str,
-        old: Option<&str>,
-        fresh: bool,
+        files: &[Wanted],
         spaces: bool,
-    ) -> Result<Patch, Message> {
-        self.repository(task)?.patch(sides, path, old, fresh, spaces).map_err(change_error)
+    ) -> Result<Vec<Option<Patch>>, Message> {
+        Ok(self.repository(task)?.patches(sides, files, spaces))
     }
 
     /// 比べている片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
@@ -73,6 +128,16 @@ impl Core {
 
     pub fn branches(&self, task: TaskId) -> Result<Vec<Branch>, Message> {
         self.repository(task)?.branches().map_err(change_error)
+    }
+
+    /// `to` までのコミットのうち、`from` に入っていないもの。新しいものから 100 件まで。
+    pub fn commits(&self, task: TaskId, from: Option<&str>, to: &str) -> Result<Vec<Commit>, Message> {
+        self.repository(task)?.commits(from, to, 100).map_err(change_error)
+    }
+
+    /// コミットのメッセージの全部。
+    pub fn commit_message(&self, task: TaskId, commit: &str) -> Result<String, Message> {
+        self.repository(task)?.message(commit).map_err(change_error)
     }
 
     /// 破棄した変更の控え。
@@ -150,8 +215,9 @@ mod tests {
         let changes = core.changes(task).unwrap().unwrap();
         assert_eq!((changes.files[0].area, changes.next), (Area::Untracked, Some(Next::CommitAll)));
         let listed = core.changed_files(task, &scope).unwrap();
-        let patch = core.patch(task, (&listed.from, &listed.to), "a", None, true, true).unwrap();
-        assert_eq!(patch.hunks[0].lines, ["+1"]);
+        let wanted = [Wanted { path: "a".into(), old: None, fresh: true }];
+        let patches = core.patches(task, (&listed.from, &listed.to), &wanted, true).unwrap();
+        assert_eq!(patches[0].as_ref().unwrap().hunks[0].lines, ["+1"]);
         assert_eq!(core.change_text(task, &Point::Work, "a").unwrap().as_deref(), Some("1\n"));
         let act = serde_json::json!({ "do": "commit", "message": "first", "staged": null, "amend": false });
         let commit = core.change(task, &serde_json::from_value(act).unwrap()).unwrap().unwrap();
@@ -161,6 +227,24 @@ mod tests {
         assert_eq!(core.discarded(task), Ok(vec![]));
         fs::remove_dir_all(&web).unwrap();
         assert_eq!(core.changes(task).unwrap_err().key, "error-project-folder-missing");
+    }
+
+    #[test]
+    fn one_tab_is_used_for_each_kind_of_difference() {
+        let (_data, _web, core, task) = place();
+        let show = |scope: Scope, path: Option<&str>, front| core.show_changes(task, scope, path, front).unwrap();
+        let first = show(Scope::Uncommitted, None, true);
+        assert_eq!(show(Scope::Staged, Some("a"), true), first);
+        let commit = |id: &str| Scope::Commit { id: id.into() };
+        let other = show(commit("1"), None, false);
+        assert_ne!(other, first);
+        assert_eq!(show(commit("2"), None, false), other);
+        let layout = core.layout(task).unwrap();
+        let data = |pane: u32| layout.panes().into_iter().find(|one| one.id == pane).unwrap().data.clone();
+        assert_eq!(data(first), json!({ "scope": { "kind": "staged" }, "path": "a", "turn": 2 }));
+        assert_eq!(data(other), json!({ "scope": { "kind": "commit", "id": "2" }, "path": null, "turn": 2 }));
+        let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
+        assert_eq!((front, layout.panes().len()), (first, 3), "使っているタブは、前に出したまま");
     }
 
     #[test]

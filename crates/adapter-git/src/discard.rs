@@ -132,7 +132,7 @@ impl Repository {
 
     fn forget(&self, id: &str) {
         if let Err(e) = fs::remove_dir_all(self.shelf().join(id)) {
-            log::warn!("could not remove kept changes: {e}");
+            ::log::warn!("could not remove kept changes: {e}");
         }
     }
 

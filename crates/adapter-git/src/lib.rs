@@ -5,6 +5,7 @@ mod branches;
 mod diff;
 mod discard;
 mod flow;
+mod log;
 mod remote;
 mod status;
 
@@ -53,6 +54,12 @@ impl Repository {
         let found =
             self.look.text(&["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{name}^{{commit}}")]);
         found.map_err(|_| ChangeError::Unknown(name.into()))
+    }
+
+    /// コミットのメッセージの全部。
+    pub fn message(&self, commit: &str) -> Result<String, ChangeError> {
+        let commit = self.commit(commit)?;
+        self.look.text(&["log", "--max-count=1", "--format=%B", &commit]).map_err(ChangeError::Failed)
     }
 
     /// 今いるコミット。まだ 1 つも無ければ、`nothing`。
