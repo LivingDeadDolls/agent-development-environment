@@ -379,15 +379,72 @@ test('分割の割合とグループの中の順番を CLI から変えると、
 
 test('ターミナルの中を検索する', async () => {
   const tab = front(1);
-  cli(['tab', 'send', tab, '--enter', 'echo find-me']);
+  cli(['tab', 'send', tab, '--enter', 'echo find-me FIND-me']);
   await reads(tab, '\nfind-me');
   click('textfield', 'ターミナルの入力');
   key('f', 'cmd');
   await sees('ターミナルを検索');
   type('find');
+  await sees('/ 4');
+  // もう一度 ⌘F で打ち直し、正規表現で探して、大文字と小文字を区別する
+  key('f', 'cmd');
+  type('f.nd');
+  await sees('見つかりません');
+  click('button', '正規表現');
+  await sees('/ 4');
+  click('button', '大文字と小文字を区別');
   await sees('/ 2');
+  shot('検索');
+  click('button', '大文字と小文字を区別');
+  click('button', '正規表現');
   key('escape');
   await gone('ターミナルを検索');
+});
+
+test('ターミナルの右クリックで、分割し、画面を消せる', async () => {
+  const tab = front(1);
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  const pick = (item) => {
+    menu('AXTextArea', 'ターミナルの入力');
+    click('menuitem', item);
+  };
+  cli(['tab', 'send', tab, '--enter', 'seq 100; echo end-$((40+2))']);
+  await reads(tab, 'end-42');
+  assert.match(cli(['tab', 'read', tab, '--lines', 200]), /^1\n2\n/m);
+  pick('画面をクリア');
+  // プロンプトの行だけが残る
+  await until(() => assert.match(cli(['tab', 'read', tab, '--lines', 200]), /^[^\n]*% ?$/));
+  menu('AXTextArea', 'ターミナルの入力');
+  await sees('ターミナルをリセット');
+  shot('ターミナルのメニュー');
+  click('menuitem', '右に分割');
+  await until(() => assert.equal(count(), before + 1));
+  cli(['tab', 'close', front(1), '--force']);
+  cli(['tab', 'send', tab, '--enter', 'less +G /etc/services']);
+  await reads(tab, 'END');
+  assert.throws(() => cli(['tab', 'clear', tab]), /全画面のプログラム/);
+  cli(['tab', 'send', tab, 'q']);
+});
+
+test('⇧↩ などを、中のプログラムが頼んだ形で送り、落ちた後は元に戻る', async () => {
+  const tab = front(1);
+  const program = join(home, 'keys.sh');
+  // 頼んで、届いたものを見せる。頼みを戻さずに落ちる
+  writeFileSync(program, `printf '\\033[>1u\\033[?1003h'; stty -icanon -echo; echo waiting; dd bs=1 count=7 2> /dev/null | cat -v; echo; kill -9 $$\n`);
+  cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
+  await reads(tab, 'waiting');
+  click('textfield', 'ターミナルの入力');
+  key('return', 'shift');
+  await reads(tab, '^[[13;2u');
+  // 頼みが残っていると、⌃C は、記号としてプロンプトに入る
+  await wait(1500);
+  cli(['tab', 'send', tab, '--enter', 'stty sane; echo back-$((40+2))']);
+  await reads(tab, 'back-42');
+  key('c', 'ctrl');
+  cli(['tab', 'send', tab, '--enter', 'echo typed-$((40+2))']);
+  await reads(tab, '% echo typed');
+  assert.ok(!read(tab).includes(';5u'), read(tab));
 });
 
 test('設定の画面は、どの分類も開き、変えたものが保存されて反映される', async () => {
