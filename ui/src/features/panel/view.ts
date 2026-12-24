@@ -9,6 +9,10 @@ export interface PanelProps {
   kind: string;
   /** キーボードの相手か。変わったら、自分で受け取りに行く */
   focused: boolean;
+  /** 覚えておいたもの（どのタスクでも同じ）。無ければ null */
+  data: unknown;
+  /** 覚えておく。アプリを開き直しても残る */
+  onData: (data: unknown) => Promise<void>;
 }
 
 /** サイドパネルの中身。足すときは App.svelte の views に 1 つ足す。並びが、そのまま上のタブの順になる。 */

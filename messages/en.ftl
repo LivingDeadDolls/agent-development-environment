@@ -224,6 +224,7 @@ task-remove-detail = This removes it from the list and ends its running terminal
 task-remove-worktree = Delete the worktree too
 task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
 task-remove-submit = Delete
+task-removing = Deleting…
 project-fold = Collapse { $project }
 project-unfold = Expand { $project }
 project-menu = { $project } menu
@@ -337,9 +338,10 @@ cli-usage =
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
     task list                           List tasks (number, project, name, worktree folder)
-    task add <name> [--project number] [--worktree] [--branch name]
+    task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted)
+                                        task and it works there. --branch names the branch (automatic if omitted).
+                                        With --wait, wait until plugins finish preparing it (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task remove <number> [--force] [--keep]
@@ -372,6 +374,9 @@ cli-usage =
 
     panel open <name>                   Open the side panel and show that view (files: Files)
     panel close                         Close the side panel
+    notice show <title> [--detail text] [--tab tab | --task number]
+                                        Show a notification. "Notifications" in the settings decides where it appears and
+                                        whether it makes a sound. Opening it goes to that tab or task
 
     config list [--project number]      List settings
     config set <key> <value> [--project number]
@@ -389,8 +394,8 @@ cli-usage =
 
 
     <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open and tab equalize means the current task
-    (tab list shows the tabs of every task), [folder] means the current folder,
+    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open and tab equalize means
+    the current task (tab list shows the tabs of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
@@ -416,6 +421,7 @@ error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
@@ -437,6 +443,7 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-unprepared = Created task { $task }, but a plugin failed to prepare it. See its tabs or log.txt for the reason
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }

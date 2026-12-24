@@ -36,7 +36,7 @@
     <p>{t('panel-no-task')}</p>
   {:else}
     {#key `${workspace.task} ${current.id}`}
-      <current.view task={workspace.task} kind={current.id} focused={panel.focused} />
+      <current.view task={workspace.task} kind={current.id} focused={panel.focused} data={panel.data(current.id)} onData={(data) => panel.keep(current.id, data)} />
     {/key}
   {/if}
   <PanelGrip />

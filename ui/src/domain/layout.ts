@@ -54,6 +54,8 @@ export interface Panel {
   width: number;
   /** 前に出している中身の名前 */
   view: string;
+  /** 中身が覚えておくもの（中身の名前 → 値） */
+  data: Record<string, unknown>;
 }
 
 /** 動いているターミナル */
