@@ -35,6 +35,8 @@ pub struct Added {
     pub task: Task,
     /// 最新のものを取れなかったので、worktree は、前に取ったものから始まっている
     pub stale: bool,
+    /// worktree に写すと決めてあるのに、写せなかったものがある
+    pub incomplete: bool,
 }
 
 /// 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。

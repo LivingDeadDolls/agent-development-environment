@@ -5,7 +5,7 @@ import { importsOf, toComponents } from './imports.mjs';
 import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
 import { styleProblems } from './style.mjs';
-import { japanese, visibleText } from './text.mjs';
+import { agentNames, japanese, visibleText } from './text.mjs';
 
 /** 違反の文から、場所だけを取り出す */
 const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
@@ -103,6 +103,12 @@ test('日本語を見つける', () => {
     { path: 'a.ts', line: 2, text: '件' },
   ];
   assert.deepEqual(places(japanese(strings)), ['a.ts:2:']);
+});
+
+test('標準のコードにある、エージェントの名前を見つける', () => {
+  const at = (path, text) => ({ path, line: 1, text });
+  const strings = [at('a.rs', 'claude'), at('b.ts', '/bin/Codex --x'), at('c.rs', 'claudette'), at('plugins/claude/choices.js', 'claude')];
+  assert.deepEqual(places(agentNames(strings, ['claude', 'codex'])), ['a.rs:1:', 'b.ts:1:']);
 });
 
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {
