@@ -447,6 +447,63 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   cli(['config', 'reset', 'appearance.theme']);
 });
 
+test('よく使うコマンドを登録して動かし、リポジトリのものは、中身を見て許すまで動かさない', async () => {
+  const file = join(home, 'work/web-app/.commands.toml');
+  const quick = (name) => cli(['quick', 'run', name, '--task', 1]);
+  cli(['task', 'open', 1]);
+  const first = front(1);
+  await settings('よく使うコマンド');
+  click('button', '追加…');
+  await sees('よく使うコマンドを追加');
+  // 名前 → 動かし方（初めのまま、新しいタブ） → コマンド
+  type('where');
+  key('tab');
+  key('tab');
+  type('pwd');
+  key('return');
+  await until(() => assert.deepEqual(rows('quick', 'list'), [['where', 'everywhere', 'pwd']]));
+  close();
+  await gone('設定の分類');
+  click('button', 'よく使うコマンド');
+  click('menuitem', 'where');
+  await until(() => assert.notEqual(front(1), first));
+  await reads(front(1), '/work/web-app');
+  cli(['tab', 'close', front(1)]);
+
+  writeFileSync(file, '[kyouyuu]\nrun = "echo shared $((40+2))"\n');
+  assert.throws(() => quick('kyouyuu'), /まだ許可していません/);
+  key('k', 'cmd');
+  await sees('移動先・操作を検索');
+  type('kyou');
+  await sees('kyouyuu');
+  key('return');
+  await sees('echo shared $((40+2))');
+  shot('リポジトリのコマンドの許可');
+  const before = front(1);
+  click('button', '許可して実行');
+  await until(() => assert.notEqual(front(1), before));
+  const tab = front(1);
+  await reads(tab, 'shared 42');
+  // 許したものは、CLI からも動く。使っているタブは、前に出たまま
+  await reads(quick('kyouyuu'), 'shared 42');
+  assert.equal(front(1), tab);
+  writeFileSync(file, '[kyouyuu]\nrun = "echo changed"\n');
+  assert.throws(() => quick('kyouyuu'), /まだ許可していません/);
+
+  // 使っているタブに入力するだけのもの。許可の画面を閉じた後、キーボードは開いたタブにある
+  cli(['quick', 'set', 'part', 'echo part', '--to', 'insert']);
+  cli(['config', 'set', 'shortcuts.quick.part', 'cmd+j']);
+  key('j', 'cmd');
+  await reads(tab, '% echo part');
+  type('ly');
+  await reads(tab, '% echo partly');
+  assert.ok(!read(tab).includes('\npart'), '実行はしない');
+  cli(['config', 'reset', 'shortcuts.quick.part']);
+  for (const name of ['where', 'part']) cli(['quick', 'remove', name]);
+  rmSync(file);
+  for (const [other] of rows('tab', 'list', '--task', 1).filter(([name]) => name !== first)) cli(['tab', 'close', other, '--force']);
+});
+
 test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
   const count = () => rows('tab', 'list', '--task', 1).length;
   const before = count();
