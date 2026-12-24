@@ -7,13 +7,12 @@
   import TextField from '../../components/TextField.svelte';
   import { projectLabel, type Project } from '../../domain/workspace.ts';
 
-  /** project は、最初に選んでおくもの。onCreate は、作ったタスクを開く前に呼ばれる */
-  let { project, onCreate, onClose }: { project: Project; onCreate: (project: number) => void; onClose: () => void } = $props();
+  /** project と title は、最初に入れておくもの。onCreate は、作ったタスクを開く前に呼ばれる */
+  let { project, title = '', onCreate, onClose }: { project: Project; title?: string; onCreate: (project: number) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
 
-  let title = $state('');
   let chosen = $state(untrack(() => project.id));
   let worktree = $state(true);
   let branch = $state('');

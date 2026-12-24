@@ -17,7 +17,7 @@ use chat::Chats;
 use config::{Config, Language, Settings};
 use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts, Panel};
+use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
@@ -49,6 +49,16 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 開いているタブ 1 つと、その中で前面にあるもの。
+#[derive(Debug, Serialize)]
+pub struct Opened {
+    pub task: TaskId,
+    pub pane: Pane,
+    /// そのタスクで使っている
+    pub used: bool,
+    pub front: Front,
 }
 
 /// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
@@ -435,13 +445,29 @@ impl Core {
 
     /// 全部のペイン。
     fn panes(&self) -> Result<Vec<TerminalId>, Message> {
-        let mut ids = vec![];
+        let ids = |(task, _, pane): (TaskId, bool, Pane)| TerminalId { task, number: pane.id };
+        Ok(self.all_panes()?.into_iter().map(ids).collect())
+    }
+
+    /// 全部のタスクのペインと、そのタスクで使っているものか。
+    fn all_panes(&self) -> Result<Vec<(TaskId, bool, Pane)>, Message> {
+        let mut all = vec![];
         for task in self.board()?.tasks {
             // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
-            ids.extend(layout.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
+            let used = commands::focused(&layout);
+            all.extend(layout.panes().into_iter().map(|pane| (task.id, Some(pane.id) == used, pane.clone())));
         }
-        Ok(ids)
+        Ok(all)
+    }
+
+    /// 全部のタスクの、開いているタブ。中のことが分からなければ、何も動いていないものとして返す。
+    pub fn tabs(&self) -> Result<Vec<Opened>, Message> {
+        let panes = self.all_panes()?;
+        let ids: Vec<_> = panes.iter().map(|(task, _, pane)| TerminalId { task: *task, number: pane.id }).collect();
+        let fronts = self.terminals.fronts(&ids, &[]).unwrap_or_else(|| vec![Front::default(); ids.len()]);
+        let one = |((task, used, pane), front)| Opened { task, pane, used, front };
+        Ok(panes.into_iter().zip(fronts).map(one).collect())
     }
 
     /// ターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
