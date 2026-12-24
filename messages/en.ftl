@@ -1037,14 +1037,13 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text> [--now]     Send a prompt. If the agent is working, it is delivered after that (--now: at once)
     chat read <chat> [--turns count] [--subagent number]
                                         Print the last reply, and the question if an answer is needed. With --turns,
                                         print that many of the last turns, including prompts and work. With --subagent,
                                         print what was said inside that subagent
-    chat send <chat> <text> [--file path]…
-                                        Send a prompt. If the agent is working, it is delivered after that. --file attaches
-                                        an image or a file (repeatable; also works with chat open and chat draft)
+    chat send <chat> <text> [--now] [--file path]…
+                                        Send a prompt. If the agent is working, it is delivered after that (--now: at once).
+                                        --file attaches an image or a file (repeatable; also works with chat open and chat draft)
     chat draft <chat> <text> [--file path]…
                                         Add to the message box without sending
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status

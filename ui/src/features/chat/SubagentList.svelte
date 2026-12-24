@@ -9,22 +9,20 @@
   /** 動いているサブエージェント。押すと中を見られ、1 つずつ止められる。 */
   let { chat, view, onOpen }: { chat: Chat; view: View; onOpen: (one: Numbered) => void } = $props();
   const t = getTranslate();
+  const rows = $derived(view.subagents.flatMap((one) => (one.item.type === 'subagent' ? [{ one, item: one.item, title: one.item.title || t('chat-subagent') }] : [])));
 </script>
 
 <ul aria-label={t('chat-subagents')}>
-  {#each view.subagents as one (one.number)}
-    {#if one.item.type === 'subagent'}
-      {@const title = one.item.title || t('chat-subagent')}
-      <li>
-        <button type="button" tabindex="0" onclick={() => onOpen(one)}>
-          <Spinner />
-          <span class="title">{title}</span>
-          <span class="detail">{[one.item.detail, one.item.model].filter(Boolean).join(' · ')}</span>
-          <Elapsed since={one.item.since} />
-        </button>
-        {#if one.item.stoppable}<IconButton icon="square" size={12} label={t('chat-subagent-stop', { title })} onclick={() => chat.stopSubagent(one.number)} />{/if}
-      </li>
-    {/if}
+  {#each rows as { one, item, title } (one.number)}
+    <li>
+      <button type="button" tabindex="0" onclick={() => onOpen(one)}>
+        <Spinner />
+        <span class="title">{title}</span>
+        <span class="detail">{[item.detail, item.model].filter(Boolean).join(' · ')}</span>
+        <Elapsed since={item.since} />
+      </button>
+      {#if item.stoppable}<IconButton icon="square" size={12} label={t('chat-subagent-stop', { title })} onclick={() => chat.stopSubagent(one.number)} />{/if}
+    </li>
   {/each}
 </ul>
 
