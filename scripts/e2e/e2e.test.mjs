@@ -137,6 +137,43 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['plugin', 'disable', 'claude']);
 });
 
+test('worktree を作ると、プロジェクトに決めたコマンドが、そのタスクの新しいタブで動く', async () => {
+  await settings('プラグイン');
+  click('checkbox', 'worktree のセットアップ');
+  await until(() => assert.match(config(), /enabled = \["setup"\]/));
+  click('popupbutton', '設定の対象');
+  click('statictext', '日本語 フォルダ');
+  await sees('全体と同じ（指定なし）');
+  click('textfield', 'コマンド');
+  type('echo ready');
+  key('return');
+  await until(() => assert.match(config(), /フォルダ".plugins.setup\]\ncommand = "echo ready"/));
+  shot('セットアップの設定');
+  close();
+  await gone('設定の分類');
+  cli(['task', 'open', 3]);
+  click('button', '新しいタスク');
+  await sees('worktree を作る');
+  type('deps');
+  key('return');
+  await until(() => assert.equal(rows('task', 'list').length, 5));
+  const [id] = rows('task', 'list').at(-1);
+  const tabs = () => rows('tab', 'list', '--task', id).map(([tab]) => tab);
+  await until(() => assert.equal(tabs().length, 2));
+  await reads(tabs()[1], '\nready');
+  await sees('Terminal 2 を閉じる');
+  assert.equal(front(id), tabs()[0], '利用者が使うタブは、前に出たまま');
+  shot('セットアップ');
+  // worktree の無いタスクでは動かない
+  const plain = cli(['task', 'add', 'plain', '--project', 2]);
+  await wait(2000);
+  assert.equal(rows('tab', 'list', '--task', plain).length, 1);
+  cli(['task', 'remove', plain]);
+  cli(['task', 'remove', id, '--force']);
+  cli(['config', 'reset', 'plugins.setup.command', '--project', 2]);
+  cli(['plugin', 'disable', 'setup']);
+});
+
 test('プロジェクトを折りたたみ、広げる', async () => {
   click('button', 'web-app のタスク一覧を折りたたむ');
   await sees('web-app のタスク一覧を展開');

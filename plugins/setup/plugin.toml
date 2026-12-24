@@ -1,0 +1,15 @@
+id = "setup"
+name = "worktree のセットアップ"
+version = "1.0.0"
+detail = "worktree を作ったとき、決めたコマンドを新しいタブで実行します。"
+
+[[events]]
+on = "task-added"
+run = "./setup.sh"
+
+[[settings]]
+key = "command"
+title = "コマンド"
+detail = "例: pnpm install"
+default = ""
+project = true
