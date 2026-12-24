@@ -4,7 +4,9 @@
 use app_core::Core;
 use percent_encoding::percent_decode_str;
 use tauri::{
+    Wry,
     http::{Response, StatusCode, Uri, header},
+    plugin::{Builder, TauriPlugin},
     utils::mime_type::MimeType,
 };
 
@@ -15,6 +17,12 @@ pub const SCHEME: &str = "plugin";
 /// `sandbox` は、画面の iframe にも付けてある。どちらかを付け忘れても、効くように。
 const POLICY: &str = "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-same-origin";
 
+/// ページの中で起きたことを、本体に知らせるスクリプトを入れる。
+pub fn listener() -> TauriPlugin<Wry> {
+    Builder::new("pages").js_init_script_on_all_frames(include_str!("in-page.js")).build()
+}
+
+/// `uri` の指すファイル。
 pub fn answer(core: &Core, uri: &Uri) -> Response<Vec<u8>> {
     let path = percent_decode_str(uri.path()).decode_utf8_lossy();
     let found = uri.host().and_then(|plugin| core.page_file(plugin, &path));

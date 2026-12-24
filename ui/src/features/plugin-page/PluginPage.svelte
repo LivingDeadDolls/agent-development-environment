@@ -12,16 +12,25 @@
   let frame = $state<HTMLIFrameElement>();
 
   $effect(() => {
-    if (focused) frame?.focus();
+    // もうページの中にあるなら奪わない（入力欄を押して選んだとき、その欄から外れてしまう）
+    if (focused && document.activeElement !== frame) frame?.focus();
   });
 
-  /** ページの中を押しても、ここには、窓からキーボードが外れたことしか届かない。ペインを使い始めたと分かるようにする */
-  function onblur() {
-    if (frame && document.activeElement === frame) frame.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  /** ページの中で起きたこと（apps/desktop/src/in-page.js が知らせる）を、ここで起きたのと同じに扱う。 */
+  function onmessage({ source, data }: MessageEvent) {
+    if (!frame || source !== frame.contentWindow) return;
+    if (data?.tab) frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: data.tab === 'previous', bubbles: true }));
+    if (!data?.focus || document.activeElement !== frame) return;
+    // 開いているメニューは、本体の中を押したときにしか閉じない
+    for (const menu of document.querySelectorAll<HTMLElement>('[popover="auto"]:popover-open')) menu.hidePopover();
+    // このペインを使い始めた（PaneView）
+    frame.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    // ほかのアプリから戻ってきた（App の読み直し）
+    dispatchEvent(new FocusEvent('focus'));
   }
 </script>
 
-<svelte:window {onblur} />
+<svelte:window {onmessage} />
 {#if page}
   <!-- svelte-ignore a11y_missing_attribute -->
   <iframe bind:this={frame} aria-label={page.title} src={page.url} sandbox="allow-scripts allow-same-origin"></iframe>

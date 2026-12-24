@@ -18,6 +18,15 @@
   const used = $derived(tabs.front?.focused === pane.id);
   const percent = (part: number) => `${part * 100}%`;
 
+  const use = () => void (!focused && tabs.focus(pane.id));
+  let section: HTMLElement;
+  // 中身がキーボードを受け取らなくても、前に使っていたペインのターミナルに、打ったものが入り続けないように。中身の $effect は、これより先に動く
+  $effect(() => {
+    const at = document.activeElement;
+    const other = at?.closest('[data-pane]');
+    if (focused && other && other !== section) (at as HTMLElement).blur();
+  });
+
   /**
    * 中身が自分で終わったペインを閉じる。キーボードは、今ある所に残す（次に使うペインの中身が取るので、
    * 検索欄などで打っている続きが、そのターミナルに入ってしまう）。終わった中身にあったなら、次の中身に移る。
@@ -43,13 +52,16 @@
 </script>
 
 <section
+  bind:this={section}
   class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
   style:top={percent(at.y)}
   style:width={percent(at.width)}
   style:height={percent(at.height)}
-  onfocusin={() => !focused && tabs.focus(pane.id)}
+  role="presentation"
+  onfocusin={use}
+  onpointerdown={use}
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>

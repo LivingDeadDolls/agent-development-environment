@@ -51,6 +51,7 @@ fn main() {
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(pages::listener())
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
             // ファイルを読むのを待つ間、画面を止めない
