@@ -216,15 +216,17 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
     core.open_task(task)
 }
 
+/// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
 pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
     let remove = move || handle.state::<Core>().remove_task(task, keep);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 
-#[command(async)]
-pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Message> {
-    core.remove_project(project)
+#[command]
+pub async fn remove_project(handle: AppHandle, project: ProjectId) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_project(project);
+    spawn_blocking(remove).await.expect("remove_project panicked")
 }
 
 /// タスクの、タブと分割の並び。変えるコマンドは、変えた後の並びを返す。
@@ -335,6 +337,12 @@ pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u
 #[command(async)]
 pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
     core.statuses()
+}
+
+/// アプリの中の知らせが押された。そのタブかタスクを画面に出す。
+#[command(async)]
+pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
+    core.open_notice(id)
 }
 
 /// 通知の許可を変える、システム設定の画面を開く。

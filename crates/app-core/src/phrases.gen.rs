@@ -917,6 +917,10 @@ pub fn task_remove_submit() -> Message {
     Message { key: "task-remove-submit".into(), args: [].into() }
 }
 
+pub fn task_removing() -> Message {
+    Message { key: "task-removing".into(), args: [].into() }
+}
+
 pub fn project_fold(arg_project: Arg) -> Message {
     Message { key: "project-fold".into(), args: [("project".into(), arg_project)].into() }
 }
@@ -1315,6 +1319,10 @@ pub fn error_task_title_blank() -> Message {
 
 pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
+}
+
+pub fn error_task_unprepared(arg_task: Arg) -> Message {
+    Message { key: "error-task-unprepared".into(), args: [("task".into(), arg_task)].into() }
 }
 
 pub fn error_worktree_unavailable() -> Message {
