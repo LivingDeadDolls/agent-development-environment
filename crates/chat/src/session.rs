@@ -42,7 +42,7 @@ const INVALID_PARAMS: i64 = -32602;
 pub enum Change<'a> {
     /// 付いたときに、必ず最初に届く。今の状態と、最後のほうのやり取り
     Start {
-        view: View,
+        view: Box<View>,
         items: Vec<Numbered>,
     },
     View(&'a View),
@@ -235,7 +235,7 @@ impl Session {
 
     pub fn listen(&mut self, id: ListenerId, listener: Listener) -> Result<(), StoreError> {
         let items = self.items(u32::MAX, PAGE)?;
-        listener(&Change::Start { view: self.view(), items });
+        listener(&Change::Start { view: Box::new(self.view()), items });
         self.listeners.push((id, listener));
         Ok(())
     }
