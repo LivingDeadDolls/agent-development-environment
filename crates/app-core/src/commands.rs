@@ -45,10 +45,15 @@ pub const COMMANDS: &[Command] = &[
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
-    list("task.list", &["id", "project", "title", "folder"]),
+    list("task.list", &["id", "project", "title", "folder", "place"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
+    act("task.move", &["task", "place"]),
+    act("task.pin", &["task"]),
+    act("task.unpin", &["task"]),
+    act("task.archive", &["task"]),
+    act("task.restore", &["task"]),
     act("task.remove", &["task"]),
     list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
@@ -248,7 +253,7 @@ mod tests {
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "" })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
@@ -260,6 +265,35 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
         assert_eq!(key("task.remove", json!({ "task": task })), "error-task-unknown");
         assert_eq!(key("project.remove", json!({ "project": b })), "error-project-unknown");
+    }
+
+    #[test]
+    fn tasks_are_arranged_and_put_away_by_name() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let [a, b, c] = ["a", "b", "c"]
+            .map(|title| run("task.add", json!({ "title": title, "project": project })).unwrap().as_i64().unwrap());
+        let shown = || {
+            let one = |t: &Value| (t["id"].as_i64().unwrap(), t["place"].as_str().unwrap().to_owned());
+            run("task.list", Value::Null).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+        };
+        let usual = |id| (id, String::new());
+        told.lock().unwrap().clear();
+        run("task.move", json!({ "task": c, "place": 1 })).unwrap();
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
+        run("task.pin", json!({ "task": b })).unwrap();
+        run("task.archive", json!({ "task": a })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board; 3]);
+        assert_eq!(shown(), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
+        run("task.unpin", json!({ "task": b })).unwrap();
+        run("task.restore", json!({ "task": a })).unwrap();
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
+        for id in ["task.move", "task.pin", "task.unpin", "task.archive", "task.restore"] {
+            let args = if id == "task.move" { json!({ "task": 99, "place": 1 }) } else { json!({ "task": 99 }) };
+            assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");
+        }
     }
 
     #[test]

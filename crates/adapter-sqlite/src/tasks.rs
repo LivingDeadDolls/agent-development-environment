@@ -1,10 +1,24 @@
 //! プロジェクトとタスクの一覧。
 
 use kernel::{StoreError, TaskId};
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, Transaction};
 use task::{Board, Project, ProjectId, Task, TaskRepository};
 
 use crate::Database;
+
+/// 一覧の見せ方の、screen の表での名前。
+const VIEW: &str = "sidebar";
+
+fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
+    tx.prepare(
+        "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
+    )?
+    .query_map([], |r| {
+        let task = Task::new(TaskId(r.get(0)?), ProjectId(r.get(1)?), r.get(2)?, r.get(3)?);
+        Ok(Task { pinned: r.get(4)?, archived: r.get(5)?, ..task })
+    })?
+    .collect()
+}
 
 impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
@@ -13,15 +27,8 @@ impl TaskRepository for Database {
                 .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
                 .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
                 .collect::<rusqlite::Result<_>>()?;
-            let tasks = tx
-                .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
-                .query_map([], |r| {
-                    let (id, project) = (TaskId(r.get(0)?), ProjectId(r.get(1)?));
-                    Ok(Task { id, project, title: r.get(2)?, folder: r.get(3)? })
-                })?
-                .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
-            Ok(Board { projects, tasks, opened })
+            Ok(Board { projects, tasks: tasks(tx)?, opened })
         })
     }
 
@@ -55,6 +62,26 @@ impl TaskRepository for Database {
         self.run(|tx| tx.execute("UPDATE tasks SET opened = (id = ?1) WHERE opened OR id = ?1", [task.0]).map(drop))
     }
 
+    fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError> {
+        self.run(|tx| {
+            let before = tasks(tx)?;
+            let mut after = before.clone();
+            act(&mut after);
+            let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
+            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3 WHERE id = ?1")?;
+            let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
+            for (task, i) in after.iter().zip(0i64..) {
+                if !before.contains(task) {
+                    save.execute((task.id.0, task.pinned, task.archived))?;
+                }
+                if moved {
+                    place.execute((task.id.0, i))?;
+                }
+            }
+            Ok(())
+        })
+    }
+
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
     }
@@ -75,5 +102,13 @@ impl TaskRepository for Database {
             tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
             Ok(tasks)
         })
+    }
+
+    fn load_view(&self) -> Result<Option<String>, StoreError> {
+        self.run(|tx| tx.query_row("SELECT data FROM screen WHERE part = ?1", [VIEW], |r| r.get(0)).optional())
+    }
+
+    fn save_view(&self, view: &str) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("INSERT OR REPLACE INTO screen (part, data) VALUES (?1, ?2)", (VIEW, view)).map(drop))
     }
 }

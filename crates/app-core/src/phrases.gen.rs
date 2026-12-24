@@ -1005,6 +1005,26 @@ pub fn sidebar_search_none() -> Message {
     Message { key: "sidebar-search-none".into(), args: [].into() }
 }
 
+pub fn sidebar_show() -> Message {
+    Message { key: "sidebar-show".into(), args: [].into() }
+}
+
+pub fn sidebar_hide() -> Message {
+    Message { key: "sidebar-hide".into(), args: [].into() }
+}
+
+pub fn sidebar_pinned() -> Message {
+    Message { key: "sidebar-pinned".into(), args: [].into() }
+}
+
+pub fn sidebar_archived() -> Message {
+    Message { key: "sidebar-archived".into(), args: [].into() }
+}
+
+pub fn sidebar_more(arg_count: Arg) -> Message {
+    Message { key: "sidebar-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn sidebar_rows_failed() -> Message {
     Message { key: "sidebar-rows-failed".into(), args: [].into() }
 }
@@ -1069,12 +1089,60 @@ pub fn task_rename() -> Message {
     Message { key: "task-rename".into(), args: [].into() }
 }
 
-pub fn task_rename_title() -> Message {
-    Message { key: "task-rename-title".into(), args: [].into() }
+pub fn task_pin() -> Message {
+    Message { key: "task-pin".into(), args: [].into() }
 }
 
-pub fn task_rename_submit() -> Message {
-    Message { key: "task-rename-submit".into(), args: [].into() }
+pub fn task_unpin() -> Message {
+    Message { key: "task-unpin".into(), args: [].into() }
+}
+
+pub fn task_archive() -> Message {
+    Message { key: "task-archive".into(), args: [].into() }
+}
+
+pub fn task_restore() -> Message {
+    Message { key: "task-restore".into(), args: [].into() }
+}
+
+pub fn task_archive_named(arg_task: Arg) -> Message {
+    Message { key: "task-archive-named".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_restore_named(arg_task: Arg) -> Message {
+    Message { key: "task-restore-named".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_running(arg_programs: Arg) -> Message {
+    Message { key: "task-running".into(), args: [("programs".into(), arg_programs)].into() }
+}
+
+pub fn undo_archive(arg_count: Arg) -> Message {
+    Message { key: "undo-archive".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_restore(arg_count: Arg) -> Message {
+    Message { key: "undo-restore".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_pin(arg_count: Arg) -> Message {
+    Message { key: "undo-pin".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_unpin(arg_count: Arg) -> Message {
+    Message { key: "undo-unpin".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_move(arg_count: Arg) -> Message {
+    Message { key: "undo-move".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_running(arg_programs: Arg) -> Message {
+    Message { key: "undo-running".into(), args: [("programs".into(), arg_programs)].into() }
+}
+
+pub fn undo_submit() -> Message {
+    Message { key: "undo-submit".into(), args: [].into() }
 }
 
 pub fn task_remove() -> Message {
@@ -2905,14 +2973,6 @@ pub fn menu_quick_edit() -> Message {
     Message { key: "menu-quick-edit".into(), args: [].into() }
 }
 
-pub fn menu_task_rename() -> Message {
-    Message { key: "menu-task-rename".into(), args: [].into() }
-}
-
-pub fn menu_task_remove() -> Message {
-    Message { key: "menu-task-remove".into(), args: [].into() }
-}
-
 pub fn menu_pane_close() -> Message {
     Message { key: "menu-pane-close".into(), args: [].into() }
 }
@@ -2951,6 +3011,38 @@ pub fn menu_find() -> Message {
 
 pub fn menu_pane() -> Message {
     Message { key: "menu-pane".into(), args: [].into() }
+}
+
+pub fn menu_sidebar() -> Message {
+    Message { key: "menu-sidebar".into(), args: [].into() }
+}
+
+pub fn menu_task() -> Message {
+    Message { key: "menu-task".into(), args: [].into() }
+}
+
+pub fn menu_task_rename() -> Message {
+    Message { key: "menu-task-rename".into(), args: [].into() }
+}
+
+pub fn menu_task_pin() -> Message {
+    Message { key: "menu-task-pin".into(), args: [].into() }
+}
+
+pub fn menu_task_archive() -> Message {
+    Message { key: "menu-task-archive".into(), args: [].into() }
+}
+
+pub fn menu_task_up() -> Message {
+    Message { key: "menu-task-up".into(), args: [].into() }
+}
+
+pub fn menu_task_remove() -> Message {
+    Message { key: "menu-task-remove".into(), args: [].into() }
+}
+
+pub fn menu_task_down() -> Message {
+    Message { key: "menu-task-down".into(), args: [].into() }
 }
 
 pub fn menu_palette() -> Message {

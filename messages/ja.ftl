@@ -251,6 +251,11 @@ settings-program-copy-detail = ターミナルの中のプログラムが、ク�
 sidebar-label = プロジェクトとタスク
 sidebar-search = プロジェクト・タスクを検索
 sidebar-search-none = 一致するプロジェクト・タスクはありません
+sidebar-show = サイドバーを表示
+sidebar-hide = サイドバーを隠す
+sidebar-pinned = ピン留め
+sidebar-archived = 片付け済み
+sidebar-more = さらに { $count } 件を表示
 sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
@@ -266,9 +271,36 @@ task-creating = 作成中…
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、worktree にコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
-task-rename = 名前を変更…
-task-rename-title = タスクの名前を変更
-task-rename-submit = 変更
+task-rename = 名前を変更
+task-pin = ピン留め
+task-unpin = ピン留めを外す
+task-archive = 片付ける
+task-restore = 一覧に戻す
+task-archive-named = 「{ $task }」を片付ける
+task-restore-named = 「{ $task }」を一覧に戻す
+task-running = 実行中: { $programs }
+undo-archive = { $count ->
+    [1] 片付けました
+   *[other] { $count } 件を片付けました
+  }
+undo-restore = { $count ->
+    [1] 一覧に戻しました
+   *[other] { $count } 件を一覧に戻しました
+  }
+undo-pin = { $count ->
+    [1] ピン留めしました
+   *[other] { $count } 件をピン留めしました
+  }
+undo-unpin = { $count ->
+    [1] ピン留めを外しました
+   *[other] { $count } 件のピン留めを外しました
+  }
+undo-move = { $count ->
+    [1] 移動しました
+   *[other] { $count } 件を移動しました
+  }
+undo-running = { $programs } は動いたままです
+undo-submit = 元に戻す
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
@@ -656,6 +688,9 @@ cli-usage =
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
+    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
+                                        場所: ピン留めなら pinned、片付けたものは archived）
+    task add <名前> [--project 番号] [--worktree] [--branch 名前]
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
     task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
@@ -663,6 +698,10 @@ cli-usage =
                                         --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
+    task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
+    task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
+    task archive <番号>                 片付ける（一覧の下にたたむ。中のターミナルは動き続ける）
+    task restore <番号>                 片付けたタスクを一覧に戻す
     task remove <番号> [--force] [--keep]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
@@ -879,8 +918,6 @@ menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
 menu-quick-edit = よく使うコマンドを編集…
-menu-task-rename = タスクの名前を変更…
-menu-task-remove = タスクを削除…
 menu-pane-close = タブを閉じる
 menu-edit = 編集
 menu-undo = 取り消す
@@ -891,6 +928,14 @@ menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
 menu-pane = 表示
+menu-sidebar = サイドバーを表示・隠す
+menu-task = タスク
+menu-task-rename = 名前を変更
+menu-task-pin = ピン留め・外す
+menu-task-archive = 片付ける・戻す
+menu-task-up = 上へ移動
+menu-task-remove = 削除…
+menu-task-down = 下へ移動
 menu-palette = コマンドパレット…
 menu-split-right = 右に分割
 menu-split-down = 下に分割

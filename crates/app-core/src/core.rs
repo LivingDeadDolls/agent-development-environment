@@ -35,6 +35,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    tidy::Typed,
 };
 
 /// 動いているターミナル。
@@ -50,6 +51,17 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 中で何かが動いているか、状態を知らせているペイン。
+#[derive(Debug, Serialize)]
+pub struct Active {
+    pub task: TaskId,
+    pub pane: u32,
+    pub command: Option<String>,
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    pub message: Option<String>,
 }
 
 /// 開いているタブ 1 つと、その中で前面にあるもの。
@@ -101,6 +113,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
@@ -174,6 +187,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            typed: Typed::default(),
             events: Events::default(),
             program,
             control: Control::new(data),
@@ -439,10 +453,14 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 状態を知らせているペインの、タスクと状態。
-    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
+    /// 中で何かが動いているか、状態を知らせているペインの全部。
+    pub fn active(&self) -> Result<Vec<Active>, Message> {
+        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+            let Front { busy, command, title, status, message, .. } = front;
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+        };
         let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
-        Ok(all.filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        Ok(all.filter_map(one).collect())
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
@@ -563,6 +581,10 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
+            self.typed.add(terminal.task);
+        }
         self.terminals.write(listener, data, reply);
     }
 

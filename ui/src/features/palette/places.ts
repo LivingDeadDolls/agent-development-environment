@@ -20,7 +20,7 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
     first: (all) => all.filter(({ id }) => id !== `${workspace.task}`).slice(0, FIRST),
     async load() {
       // 印が出ないだけなので、失敗は知らせない（サイドバーと同じ）
-      const statuses = await layouts.statuses().catch(() => []);
+      const active = await layouts.active().catch(() => []);
       const { projects, tasks } = workspace.board;
       const last = new Map(workspace.recent.map((task, i) => [task, i]));
       const turn = (task: number) => last.get(task) ?? last.size;
@@ -28,7 +28,7 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
         .toSorted((a, b) => turn(a.id) - turn(b.id))
         .map((task) => {
           const project = projects.find(({ id }) => id === task.project)!;
-          const status = mostUrgent(statuses.filter(([id]) => id === task.id).map(([, status]) => status));
+          const status = mostUrgent(active.flatMap((one) => (one.task === task.id && one.status ? one.status : [])));
           return {
             id: `${task.id}`,
             label: task.title,

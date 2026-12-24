@@ -32,7 +32,7 @@ adapter（責務の port を実装する。外の世界と話すのはここだ�
   adapter-config-fs        設定ファイル（`<データの置き場所>/config.toml`）
   adapter-files            `files` を本物のディスクで実装する。変化の見張りと、git から見た状態も
   adapter-image            画像のファイルを、画面に出せる形にする（一覧のプロジェクトの画像と、背景の画像）
-  adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して片付ける
+  adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して消す
   adapter-git              作業フォルダの変更を、`git` コマンドで読み、変える
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-agent-process    会話の相手のエージェントを、子プロセスとして動かす
@@ -110,6 +110,13 @@ desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル�
 - 失うものがあれば、消さずに断る。強制はせず、worktree を残してタスクだけを消せるようにする。プロジェクトを一覧から消しても、worktree は残る。
 - 気をつけることは `crates/adapter-git-worktree/AGENTS.md`。
 
+### タスクの整理
+
+- 一覧から除くのは「片付ける」（コードと CLI では archive）だけ。何も消さず、中のターミナルも止めずに、一覧の下の段にたたむ。探すと見つかり、そこから戻すことも消すこともできるので、もう 1 段奥の「アーカイブ」は作らない（しまった所が 2 つあると、両方を探すことになる）。
+- 片付けたタスクは、利用者が続きを打つか、中のプログラムが新しく答えを待つと、一覧に戻る（`app-core/src/tidy.rs`）。
+- タスクの整理の項目（ピン留めなど）は、`Task` と `TaskChange`（書いた項目だけを変える）に足す。並びも含めて、読んでから書くまでを 1 つのトランザクションで行う（`edit_tasks`）。CLI とほかの画面から同時に変えても、片方が消えない。
+- 元に戻すのは、画面が、前の値への変更をもう一度頼むだけ（`ui/src/app/tidy.svelte.ts`）。
+- どの段に出すかと、ドラッグで入れられる所は、`ui/src/domain/sections.ts`。サイドバーの幅やたたんだ段は、画面の決めた形のまま覚え、core は読まない。
 ### ソース管理と差分
 
 右のサイドパネルの「ソース管理」で、変わったファイルを見て、ステージ・コミット・プッシュなどをする。差分は、ターミナルと同じタブ列に開く（`TabKind` の `diff`）。
@@ -252,7 +259,8 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 
 | 機能 | 決めたこと | 理由 |
 |---|---|---|
-| タスクの worktree（作る・片付ける） | 標準（済み） | 4。消し方を間違えると作業が失われる |
+| タスクの worktree（作る・消す） | 標準（済み） | 4。消し方を間違えると作業が失われる |
+| タスクの整理（ピン留め・並べ替え・片付け・元に戻す） | 標準（済み） | 4。一覧そのもののデータ |
 | `.worktreeinclude` のコピー | 標準（済み） | 4。書き方が決まっていて、どのプロジェクトでも同じ動き |
 | 状態の印と通知 | 標準（済み） | 4。決まった形（OSC 7501）で知らせるプログラムなら、どれでも出る |
 | 作業フォルダのファイル（一覧・見る・直す・探す） | 標準（一覧は済み。ほかは、まだ） | 4。どのプロジェクトでも同じ動きで、間違えるとファイルが失われる |
@@ -363,6 +371,7 @@ task-delete-confirm = { $title } を削除しますか？
 | メニューの操作を足す | `app-core/src/shortcuts.rs`（表） → `apps/desktop/src/menu.rs`（並べる所） → `ui/src/ports/host.ts` と、受ける画面 ＋ 文言の表 |
 | サイドパネルの中身を足す（標準） | `ui/src/features/<名前>/` に部品（受け取るのは `features/panel/view.ts` の `PanelProps`） → `App.svelte` の `views` → `app-core/src/commands/panel.rs` の `VIEWS`（CLI の `panel open`） ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
+| タスクに整理の項目を足す | `task` の `Task` と `TaskChange` → `adapter-sqlite` の `STEPS` と `tasks.rs` → `ui/src/domain/workspace.ts` → CLI（`app-core/src/commands/board.rs`） |
 | 探す画面で見つかるものを足す | 元を作る関数（`features/<機能>/`） → `ui/src/App.svelte` の `sources` ＋ 文言の表 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |
@@ -414,7 +423,7 @@ task-delete-confirm = { $title } を削除しますか？
    - 済み: 設定の画面（すべてのプロジェクトのものと、プロジェクトごとのもの）
 3. CLI（済み: プロジェクト・タスク・タブ・設定の一覧と変更、文字を送る、画面を読む）
 4. プラグインの仕組みと、最初のプラグイン（済み: コマンド、メニュー、設定、環境変数、出来事、通知。Claude Code の起動・再開・分岐）
-5. タスクの worktree（済み: 作る、片付ける、ブランチの名前をプラグインに付けてもらう、`.worktreeinclude` に書いたファイルを写す）
+5. タスクの worktree（済み: 作る、消す、ブランチの名前をプラグインに付けてもらう、`.worktreeinclude` に書いたファイルを写す）
 6. ほかのエージェントのプラグイン。**core を 1 行も直さずに作れたら合格**
    - 済み: Codex（起動・再開・分岐。core は直していない）
    - 済み: 複数アカウント（登録・選択・再開は、core を直さずに作れた。その後、どのプラグインでも使える口として、名前を見せる `tab label` と、メニューで選ばせる `choices` を足した）
