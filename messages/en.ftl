@@ -1047,8 +1047,6 @@ cli-usage =
                                         an image or a file (repeatable; also works with chat open and chat draft)
     chat draft <chat> <text> [--file path]…
                                         Add to the message box without sending
-    chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
-                                        print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
                                         (up to 600 seconds if omitted)
     chat answer <chat> <answer> [--ask number]
