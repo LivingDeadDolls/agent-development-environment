@@ -17,6 +17,8 @@ export interface GeneralConfig {
 
 export interface AppearanceConfig {
   theme: 'system' | 'light' | 'dark';
+  light_theme: string;
+  dark_theme: string;
   zoom: number;
   animation: boolean;
   dim_unused: boolean;

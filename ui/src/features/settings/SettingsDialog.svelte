@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFormat, getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
+  import { themesFor } from '../../domain/theme.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
@@ -20,6 +21,7 @@
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
+  const installed = getPlugins();
   const version = getHost().version();
   // 中のターミナルで設定ファイルを直したときは、窓に戻ってこないので、読み直されていない
   onMount(() => void settings.reload());
@@ -56,6 +58,18 @@
 
 {#snippet toggle(label: string, checked: boolean, onchange: (on: boolean) => void, detail?: string)}
   <Row {label} {detail}><Switch {label} {checked} {onchange} /></Row>
+{/snippet}
+
+{#snippet colors(label: string, themes: ReturnType<typeof themesFor>, value: string, onchange: (id: string) => void)}
+  <Row {label}>
+    <!-- 選んだ配色が無くなっていれば、標準の色になっている -->
+    <SelectField
+      inline
+      {label}
+      bind:value={() => (themes.some(({ id }) => id === value) ? value : ''), onchange}
+      options={[{ value: '', label: t('settings-theme-standard') }, ...themes.map(({ id, title }) => ({ value: id, label: title }))]}
+    />
+  </Row>
 {/snippet}
 
 <PagesDialog
@@ -113,6 +127,8 @@
           ]}
         />
       </Row>
+      {#if appearance.theme !== 'dark'}{@render colors(t('settings-theme-for-light'), themesFor('light', installed.all), appearance.light_theme, (light_theme) => void setAppearance({ light_theme }))}{/if}
+      {#if appearance.theme !== 'light'}{@render colors(t('settings-theme-for-dark'), themesFor('dark', installed.all), appearance.dark_theme, (dark_theme) => void setAppearance({ dark_theme }))}{/if}
       {@render number(t('settings-zoom'), appearance.zoom, t('settings-unit-percent'), 50, 200, (zoom) => setAppearance({ zoom }), t('settings-zoom-detail'), 10)}
       {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
       <Row label={t('settings-marks')}>

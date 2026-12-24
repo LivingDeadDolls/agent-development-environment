@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { TerminalConfig } from '../../domain/config.ts';
   import { droppedText } from '../../domain/shell-path.ts';
+  import { themeCss } from '../../domain/theme.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import FindBar from './FindBar.svelte';
@@ -17,6 +18,7 @@
   const workspace = getWorkspace();
   const appHost = getHost();
   const settings = getSettings();
+  const plugins = getPlugins();
 
   const { padding } = $derived(settings.config.terminal);
 
@@ -39,6 +41,7 @@
 
   /** 今の画面を、設定に合わせ直す */
   let configure = (_: TerminalConfig) => {};
+  let recolor = () => {};
 
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
   function open(restart: boolean) {
@@ -68,6 +71,7 @@
     paste = screen.paste;
     find = screen.find;
     configure = screen.configure;
+    recolor = screen.recolor;
     close = () => {
       closed = true;
       session?.detach();
@@ -124,6 +128,12 @@
   });
 
   $effect(() => configure(settings.config.terminal));
+
+  const themed = $derived(themeCss(settings.config.appearance, plugins.all));
+  $effect(() => {
+    void themed;
+    recolor();
+  });
 
   function endFind() {
     finding = false;

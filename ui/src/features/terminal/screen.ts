@@ -4,6 +4,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalConfig } from '../../domain/config.ts';
+import { ANSI } from '../../domain/theme.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
@@ -20,6 +21,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   find(text: string, direction: 'older' | 'newer'): void;
   /** 設定が変わった */
   configure(config: TerminalConfig): void;
+  /** 配色が変わった */
+  recolor(): void;
   dispose(): void;
 }
 
@@ -53,10 +56,13 @@ const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalCo
 export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
-    const { backgroundColor: background, color } = getComputedStyle(host);
+    const style = getComputedStyle(host);
+    const { backgroundColor: background, color } = style;
+    // 配色で決めていない色は、xterm.js の既定のものになる
+    const ansi = Object.fromEntries(ANSI.map((name) => [name, style.getPropertyValue(`--ansi-${name}`).trim() || undefined]));
     // 選んだ範囲とカーソルの下の文字の既定の色は、暗い背景用。明るい背景では見えない
     const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
-    return { background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
+    return { ...ansi, background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
   };
   const dark = matchMedia('(prefers-color-scheme: dark)');
   // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
@@ -274,6 +280,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       rebuild(font);
       refit();
     },
+    recolor,
     find(text, direction) {
       if (!text) {
         search.clearDecorations();

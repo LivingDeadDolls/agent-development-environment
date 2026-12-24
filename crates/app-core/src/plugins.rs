@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use config::{Config, PluginSettings, Value};
 use kernel::{Arg, Message};
-use plugin::{Manifest, Setting};
+use plugin::{Base, Manifest, Setting};
 
 use crate::{COMMANDS, Core, errors::open_error, phrases};
 
@@ -38,6 +38,13 @@ impl Core {
 
     pub(crate) fn plugin(&self, id: &str) -> Option<Installed> {
         self.installed().into_iter().find(|plugin| plugin.id == id)
+    }
+
+    /// `<プラグイン>.<配色>` の指す配色が、`base` のときに使うものか。
+    pub(crate) fn has_theme(&self, name: &str, base: Base) -> bool {
+        let Some((plugin, id)) = name.split_once('.') else { return false };
+        let manifest = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok());
+        manifest.is_some_and(|manifest| manifest.themes.iter().any(|theme| theme.id == id && theme.base == base))
     }
 
     /// プラグインのフォルダを、Finder で開く。None なら、利用者がプラグインを置く所（まだ無ければ作る）。

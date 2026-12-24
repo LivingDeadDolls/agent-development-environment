@@ -53,7 +53,11 @@ function driver(tool, args) {
 }
 let window;
 const target = () => {
-  if (window?.pid !== pid()) window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  if (window?.pid === pid()) return window;
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  // 空いている所に置く。前には出さない
+  const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
+  if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });
   return window;
 };
 
@@ -74,7 +78,7 @@ export function menu(role, name) {
   const found = state.elements.find((one) => one.role === role && one.label === name);
   assert.ok(found, `「${name}」が無い\n${screen()}`);
   const [{ frame: window }, { frame }] = [state.elements[0], found];
-  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round(at * (state.screenshot_scale ?? 1)));
+  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
   act({ right_click: { x, y } });
 }
 export const key = (key, ...modifiers) => act({ press_key: { key, modifiers } });
@@ -87,6 +91,22 @@ export const restart = () => execFileSync('bash', [join(root, 'scripts/verify.sh
 /** 画面の写しを残す。落ちたときに見る。 */
 export function shot(name) {
   driver('get_window_state', { ...target(), include_accessibility_tree: false, screenshot_out_file: join(output, `${name}.png`) });
+}
+
+/** 画面で一番広い色（[赤, 緑, 青]）。 */
+export function mainColor() {
+  shot('色');
+  const bmp = join(output, '色.bmp');
+  execFileSync('sips', ['-s', 'format', 'bmp', join(output, '色.png'), '--out', bmp], { stdio: 'ignore' });
+  const data = readFileSync(bmp);
+  const [start, step] = [data.readUInt32LE(10), data.readUInt16LE(28) / 8];
+  const counts = new Map();
+  for (let i = start; i + step <= data.length; i += step * 7) {
+    const color = data.readUIntLE(i, 3);
+    counts.set(color, (counts.get(color) ?? 0) + 1);
+  }
+  const [color] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+  return [color >> 16, (color >> 8) & 255, color & 255];
 }
 
 /** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。 */
