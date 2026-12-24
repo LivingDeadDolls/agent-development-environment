@@ -20,7 +20,8 @@ use crate::{
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "browser", "changes", "themes"];
+const SECTIONS: &[&str] =
+    &["general", "appearance", "terminal", "editor", "files", "browser", "notifications", "changes", "themes"];
 /// 変更を比べる、起点のブランチ。プロジェクトごとにだけ決める
 const BASE: &str = "changes.base";
 const PROFILE: &str = "browser.profile";

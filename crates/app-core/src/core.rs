@@ -9,7 +9,7 @@ use std::{
 
 use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
-use adapter_files::{LocalDisk, Watch};
+use adapter_files::{Finder, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -21,7 +21,7 @@ use browser::{Browser, News, PageId, Records, Saving};
 use changes::Reviews;
 use chat::Chats;
 use config::{Config, Language, Settings};
-use files::Files;
+use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
@@ -91,6 +91,8 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    drafts: Box<dyn Drafts>,
+    recents: Box<dyn Recents>,
     chats: Chats,
     records: Box<dyn Records>,
     reviews: Reviews,
@@ -106,6 +108,7 @@ pub struct Core {
     pub(crate) terminals: Client,
     pub(crate) links: Links,
     pub(crate) files: Files,
+    pub(crate) finder: Finder,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) browser: Browser,
@@ -190,6 +193,8 @@ impl Core {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
                 records: Box::new(r.clone()),
+                drafts: Box::new(r.clone()),
+                recents: Box::new(r.clone()),
                 chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
                 reviews: Reviews::new(Box::new(r)),
             }),
@@ -197,6 +202,7 @@ impl Core {
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
+            finder: Finder::default(),
             watching: Mutex::default(),
             browser: Browser::new(Box::new(webkit.clone())),
             webkit,
@@ -270,6 +276,16 @@ impl Core {
 
     pub(crate) fn records(&self) -> Result<&dyn Records, Message> {
         self.saved.as_ref().map(|saved| &*saved.records).map_err(Clone::clone)
+    }
+
+    /// 保存していない、ファイルの直し。
+    pub(crate) fn drafts(&self) -> Result<&dyn Drafts, Message> {
+        self.saved.as_ref().map(|saved| &*saved.drafts).map_err(Clone::clone)
+    }
+
+    /// 最近開いたファイル。
+    pub(crate) fn recents(&self) -> Result<&dyn Recents, Message> {
+        self.saved.as_ref().map(|saved| &*saved.recents).map_err(Clone::clone)
     }
 
     pub(crate) fn chats(&self) -> Result<&Chats, Message> {
@@ -421,8 +437,11 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
+        let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
         let chat = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).and_then(chat_in);
         let left = self.arrange(task, |l| l.close(pane))?;
+        // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
+        lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
         if let Some(chat) = chat {
             self.release_chat(task, chat, &left);
         }
@@ -533,7 +552,8 @@ impl Core {
 
     /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
     pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
-        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        let task = terminal.task;
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at) || self.open_inside(task, path, at);
         self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
     }
 

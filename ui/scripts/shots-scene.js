@@ -5,9 +5,11 @@ import App from '/src/App.svelte';
 import '/src/app.css';
 import { ChangeStore } from '/src/app/changes.svelte.ts';
 import { DiffStore } from '/src/app/diffs.svelte.ts';
+import { Documents } from '/src/app/documents.svelte.ts';
 import { Files } from '/src/app/files.svelte.ts';
 import { SidePanel } from '/src/app/panel.svelte.ts';
 import { ReviewStore } from '/src/app/reviews.svelte.ts';
+import { Searches } from '/src/app/search.svelte.ts';
 import { Workspace } from '/src/app/workspace.svelte.ts';
 import { createFormat } from '/src/domain/translate.ts';
 
@@ -131,6 +133,10 @@ const layout = {
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
   stopped: { groups: [single(1)], active: 101 },
   files: { groups: [single(1), single(2)], active: 101 },
+  find: { groups: [single(1), single(2)], active: 101 },
+  'quick-open': { groups: [single(1), single(2)], active: 101 },
+  // 左にターミナル、右に開いたファイル
+  file: { groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'file', number: 1, data: { path: 'src/greeting.ts', line: 4, turn: 1 } } }] } }, focused: 2 }, { id: 98, root: { pane: { id: 3, kind: 'file', number: 2, data: { path: 'README.md', preview: true } } }, focused: 3 }], active: 100 },
   split: { groups: [split, single(2), pair], active: 100 },
   symbols: { groups: [split, single(2), pair], active: 100 },
   theme: { groups: [split, single(2), pair], active: 100 },
@@ -177,7 +183,7 @@ const chatFronts = { 1: { title: { 'chat-new': null, 'chat-setup': null }[scene]
 const statuses = ['status', 'symbols', 'theme'].includes(scene) || scene.startsWith('palette') ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : [];
 const active = [...statuses.map(([task, status]) => ({ task, pane: 1, command: 'claude', title: null, status, message: null })), ...(['arranged', 'archived'].includes(scene) ? [{ task: 1, pane: 1, command: 'claude', title: null, status: null, message: null }, { task: 4, pane: 1, command: 'npm', title: null, status: null, message: null }, { task: 4, pane: 2, command: 'claude', title: null, status: 'blocked', message: null }] : [])];
 const layouts = { tabs: async () => opened, statuses: async () => statuses, active: async () => active, running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null, ...(scene.startsWith('chat') ? chatFronts[id] : null) })) };
-const settings = { config: { general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, projects: {}, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, projects: {}, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 const phrase = (key, args) => ({ key, args });
 const shortcut = (id, group, title, keys, more) => ({ id, group, title, keys, changed: false, problem: null, ...more });
 settings.shortcuts = async () => [
@@ -206,7 +212,7 @@ const plugins = { all: [colors, claude], pages: [], agents: [claude, { id: 'code
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 /** メニューで選ばれた操作を受け取るもの */
 const chosen = new Set();
-const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', nextKeys: async () => (scene === 'settings-shortcuts-change' && !keyed++ ? 'cmd+w' : new Promise(() => {})), stopKeys() {}, composing() {}, act() {}, onMenu: (act) => (chosen.add(act), () => chosen.delete(act)), onDrop: () => () => {}, onChange: () => () => {} };
+const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', nextKeys: async () => (scene === 'settings-shortcuts-change' && !keyed++ ? 'cmd+w' : new Promise(() => {})), stopKeys() {}, composing() {}, act() {}, onMenu: (act) => (chosen.add(act), () => chosen.delete(act)), onDrop: () => () => {}, onDrag: () => () => {}, onChange: () => () => {} };
 // サイドパネルのファイルの一覧。前の版では使われない
 const entry = (path, more) => ({ path, name: path, folder: false, link: false, ignored: false, ...more });
 const folder = (path, more) => entry(path, { folder: true, ...more });
@@ -214,9 +220,31 @@ const lists = {
   '': { entries: [folder('.github'), folder('node_modules', { ignored: true }), folder('src'), folder('テスト用の データ', { link: true }), entry('.env', { ignored: true }), entry('.gitignore'), entry('Cargo.toml'), entry('README.md'), entry('とても長い名前のファイルは、末尾が切れて、乗せると全部が見える.md')], more: 0 },
   src: { entries: [folder('src/main/java', { name: 'main/java' }), entry('src/lib.rs', { name: 'lib.rs' }), entry('src/parser.rs', { name: 'parser.rs' }), entry('src/改行\nの名前', { name: '改行\nの名前' })], more: 12 },
 };
-const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {} });
+const greeting = `import { format } from './format.ts';
+
+/** あいさつを返す。空なら、名前を付けない */
+export function greeting(name: string, times = 3): string {
+  // 日本語と英語が混ざった行
+  const words = Array.from({ length: times }, (_, i) => \`\${i + 1}: こんにちは、\${name || 'world'}\`);
+  return words.filter((word) => /^\\d/.test(word)).join('\\n') ?? null;
+}
+`;
+const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : '# 題\n', format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {} };
+const documents = new Documents(texts, () => settings.config.editor);
+const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {}, folder: async () => '/work/web-app', show: async () => {} }, () => settings.config.files);
+const hit = (line, text, word) => ({ line, column: text.indexOf(word) + 1, text, marks: [[text.indexOf(word), text.indexOf(word) + word.length]] });
+const searches = new Searches({
+  names: async () => ({ found: [{ text: 'src/greeting.ts', ignored: false, marks: [[4, 9]] }, { text: 'src/components/GreetingPanel.svelte', ignored: false, marks: [[15, 20]] }, { text: 'docs/テスト用の greeting.md', ignored: false, marks: [[11, 16]] }, { text: 'dist/greeting.js', ignored: true, marks: [[5, 10]] }], more: false }),
+  closeNames() {},
+  contents: async (_, query, act) => (act([{ path: 'src/greeting.ts', hits: [hit(4, 'export function greeting(name: string, times = 3): string {', 'greeting'), hit(9, 'export const again = greeting;', 'greeting')] }, { path: 'src/components/GreetingPanel.svelte', hits: [hit(12, "import { greeting } from '../greeting.ts'; // とても長い行は、末尾が切れる", 'greeting')] }]), { names: ['src/greeting.ts', 'docs/greeting.md'], more: false }),
+  stop() {},
+});
 const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
 if (scene === 'files') panel.show('files');
+if (scene === 'find') {
+  panel.show('search');
+  searches.of(1).change({ text: 'greeting', folder: 'src', exclude: '*.test.ts' });
+}
 if (scene.startsWith('changes')) panel.show('changes');
 // ソース管理と差分
 const doing = scene === 'changes-doing';
@@ -270,8 +298,8 @@ const pagePort = { focus() {}, history: async () => visits, servers: async () =>
 const savings = scene === 'browser-size' ? [{ id: 1, file: '/work/report.csv', percent: 40, now: 'going' }] : [];
 const pages = { holes: [], savings, acted: null, hovered: null, focused: null, covered: false, over: () => {}, open: () => () => {}, opened: () => [], start: () => () => {}, port: pagePort, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, asking: null, sound: false, muted: false, zoom: 100, apart: false, ...data }) };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, files, changes, diffs, reviews, panel, updates, readings, layouts, terminals, chats, host } } });
-const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, layouts, terminals, chats, host } } });
+const called = { running: 'terminals', palette: 'palette', quick: 'file-open' }[scene.split('-')[0]];
 if (called) {
   await wait(100);
   [...chosen].forEach((act) => act(called));

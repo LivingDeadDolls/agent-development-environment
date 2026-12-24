@@ -6,6 +6,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate } from '../../app/context.ts';
+  import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import LinkCard from '../../components/LinkCard.svelte';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
@@ -200,9 +201,7 @@
     open(false);
     // 落ちた所がこの画面の上のときだけ（ダイアログを出している間は、ダイアログの上）
     const stopDrops = appHost.onDrop((paths, x, y) => {
-      // 落ちた所は、拡大する前の px で届く
-      const zoom = settings.config.appearance.zoom / 100;
-      if (!host.contains(document.elementFromPoint(x / zoom, y / zoom))) return;
+      if (!host.contains(elementAt(settings, x, y))) return;
       // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く。空の貼り付けは送らない
       const text = droppedText(paths);
       if (!text) return;
@@ -284,7 +283,6 @@
     text-decoration: underline 2px;
   }
 
-  /* ブラウザと同じ、左下の隅 */
   /* 行き先の上 */
   .ahead {
     position: absolute;
@@ -294,6 +292,7 @@
     pointer-events: none;
   }
 
+  /* ブラウザと同じ、左下の隅 */
   .link {
     position: absolute;
     bottom: var(--space-1);

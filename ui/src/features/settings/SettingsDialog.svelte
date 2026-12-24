@@ -13,6 +13,7 @@
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
   import BrowserPage from './BrowserPage.svelte';
+  import EditorPage from './EditorPage.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
@@ -45,7 +46,7 @@
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'browser', 'notifications', 'shortcuts');
+    const own = scoped ? list(t('settings-group-project'), 'project') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'browser', 'notifications', 'shortcuts');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -190,6 +191,8 @@
         {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
       </Section>
     </AppearancePage>
+  {:else if page === 'editor'}
+    <EditorPage />
   {:else if page === 'browser'}
     <BrowserPage />
   {:else if page === 'notifications'}

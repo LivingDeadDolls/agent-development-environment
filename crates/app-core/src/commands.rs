@@ -7,6 +7,7 @@ mod browser;
 mod chats;
 mod config;
 mod downloads;
+mod file;
 mod look;
 mod notes;
 mod notices;
@@ -76,6 +77,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("file.open", &["path"]),
     list("browser.list", &["tab", "url", "title", "loading"]),
     act("browser.open", &["url"]),
     act("browser.go", &["tab", "url"]),
@@ -234,6 +236,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("file", action)) => self.file_command(action, ask),
             Some(("browser", action)) => self.browser_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
@@ -264,9 +267,16 @@ impl Core {
         }
     }
 
-    /// 止めてよいか。コマンドが動いていたら断る（画面では、利用者に確かめる）。`force` なら、確かめない。
+    /// 閉じてよいか。コマンドが動いているか、保存していない直しがあれば断る（画面では、利用者に確かめる）。`force` なら、確かめない。
     fn check_idle(&self, task: TaskId, panes: &[u32], force: bool) -> Result<(), Message> {
-        if !force && self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
+        if force {
+            return Ok(());
+        }
+        match self.unsaved(task, panes, vec![])? {
+            files if files.is_empty() => {}
+            files => return Err(phrases::error_unsaved(Arg::Text(files.join(", ")))),
+        }
+        if self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
     }
 
     fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
