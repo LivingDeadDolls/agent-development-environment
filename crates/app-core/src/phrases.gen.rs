@@ -1313,6 +1313,10 @@ pub fn quick_allow_detail() -> Message {
     Message { key: "quick-allow-detail".into(), args: [].into() }
 }
 
+pub fn quick_allow_more() -> Message {
+    Message { key: "quick-allow-more".into(), args: [].into() }
+}
+
 pub fn quick_allow_submit() -> Message {
     Message { key: "quick-allow-submit".into(), args: [].into() }
 }

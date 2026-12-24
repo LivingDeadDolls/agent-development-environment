@@ -328,6 +328,7 @@ export type MessageCall =
   | [key: 'quick-save']
   | [key: 'quick-allow-title', args: { name: string | number }]
   | [key: 'quick-allow-detail']
+  | [key: 'quick-allow-more']
   | [key: 'quick-allow-submit']
   | [key: 'palette-search']
   | [key: 'palette-none']

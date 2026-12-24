@@ -348,6 +348,7 @@ quick-to-prompt = { $title } に指示
 quick-save = 保存
 quick-allow-title = 「{ $name }」を実行しますか？
 quick-allow-detail = リポジトリの .commands.toml に書かれています。中身を確認してから許可してください。
+quick-allow-more = 最後までスクロールすると、許可できます
 quick-allow-submit = 許可して実行
 
 palette-search = 移動先・操作を検索

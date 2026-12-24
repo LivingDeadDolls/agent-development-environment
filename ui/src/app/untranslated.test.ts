@@ -135,7 +135,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   }
   assert.match(await settingsPage('quick'), new RegExp(`${pages}⟦settings-quick-menu⟧.*⟦settings-quick-edit⟧.*⟦settings-quick-copy⟧.*⟦settings-quick-remove⟧.*⟦settings-quick-add⟧.*⟦settings-quick-add-open⟧`, 's'));
   const quick = { name: '1', run: '1', to: '1.2' };
-  assert.match(await drawPart('/src/features/quick/AllowDialog.svelte', { quick }), /⟦quick-allow-title⟧.*⟦quick-allow-detail⟧.*⟦quick-to-prompt⟧.*⟦quick-allow-submit⟧/s);
+  assert.match(await drawPart('/src/features/quick/AllowDialog.svelte', { quick }), /⟦quick-allow-title⟧.*⟦quick-allow-detail⟧.*⟦quick-to-prompt⟧.*⟦quick-allow-more⟧.*⟦quick-allow-submit⟧/s);
   const quickDialog = (quick: object, names: string[] = []) => drawPart('/src/features/settings/QuickDialog.svelte', { quick, names, project: null });
   assert.match(await quickDialog(quick), /⟦quick-edit-title⟧.*⟦quick-name⟧.*⟦quick-to⟧.*⟦quick-to-tab⟧.*⟦quick-to-insert⟧.*⟦quick-prompt⟧.*⟦quick-save⟧/s);
   assert.match(await quickDialog({ name: '', run: '', to: '' }, ['']), /⟦quick-add-title⟧.*⟦quick-run⟧.*⟦quick-save⟧/s);

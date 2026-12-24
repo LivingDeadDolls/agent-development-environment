@@ -401,7 +401,8 @@ if (scene === 'quick-menu') {
   await wait(200);
   document.querySelector(`.title-row [aria-label="${t('quick-title')}"]`)?.click();
 }
-if (scene === 'quick-allow') void quicks.start(1, shared.name);
+if (scene === 'quick-allow-long') shared.run = Array.from({ length: 40 }, (_, i) => `echo ${i + 1}`).join('\n');
+if (scene.startsWith('quick-allow')) void quicks.start(1, shared.name);
 
 // 1 つのペインだけを広げる
 if (scene === 'zoom') {

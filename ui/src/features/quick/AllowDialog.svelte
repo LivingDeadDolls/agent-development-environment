@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { getAttempt, getPlugins, getQuicks, getTranslate } from '../../app/context.ts';
   import { waysOf } from '../../app/quicks.svelte.ts';
   import Dialog from '../../components/Dialog.svelte';
@@ -11,13 +12,20 @@
   const plugins = getPlugins();
   const quicks = getQuicks();
   const way = $derived(waysOf(t, plugins, quick.to).find(({ value }) => value === quick.to)!.label);
+  let text: HTMLPreElement;
+  /** 最後まで見せた。入りきらない続きに気づかないまま、許可されないように */
+  let seen = $state(false);
+  const look = () => (seen ||= text.scrollTop + text.clientHeight >= text.scrollHeight - 1);
+  onMount(look);
 </script>
 
-<Dialog title={t('quick-allow-title', { name: quick.name })} submit={t('quick-allow-submit')} cancel={t('dialog-cancel')} danger run={() => attempt(quicks.allow)} onClose={() => (quicks.asking = null)}>
+<Dialog title={t('quick-allow-title', { name: quick.name })} submit={t('quick-allow-submit')} cancel={t('dialog-cancel')} danger disabled={!seen} run={() => attempt(quicks.allow)} onClose={() => (quicks.asking = null)}>
   <p>{t('quick-allow-detail')}</p>
   <div>
     <span>{way}</span>
-    <pre>{quick.run}</pre>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex: キーボードでも、下まで送れるように -->
+    <pre bind:this={text} tabindex="0" onscroll={look}>{quick.run}</pre>
+    {#if !seen}<span>{t('quick-allow-more')}</span>{/if}
   </div>
 </Dialog>
 
@@ -52,5 +60,10 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
+  }
+
+  pre:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
 </style>

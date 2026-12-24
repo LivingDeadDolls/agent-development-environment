@@ -66,6 +66,10 @@ pub fn parse_quicks(text: &str) -> Result<Quicks, String> {
         if quick.run.trim().is_empty() {
             return Err(format!("{name:?} needs `run`"));
         }
+        // 知らないものを、新しいタブで実行しない
+        if !quick.to.is_empty() && quick.to != Quick::INSERT && !quick.to.contains('.') {
+            return Err(format!("{name:?} has an unknown `to`: {:?}", quick.to));
+        }
         if [name, &quick.run, &quick.to].iter().any(|text| text.contains(hidden)) {
             return Err(format!("{name:?} has a character that cannot be seen"));
         }
@@ -160,6 +164,7 @@ mod tests {
             assert!(parse_quicks(&format!("[\"a{hidden}\"]\nrun = \"ls\"")).is_err(), "{hidden}");
         }
         assert!(parse_quicks("[a]\ncommand = \"ls\"").unwrap_err().contains("run"), "項目の名前の書き間違い");
+        assert!(parse_quicks("[a]\nrun = \"ls\"\nto = \"tab\"").unwrap_err().contains("to"));
         assert!(parse_quicks("").unwrap().is_empty());
     }
 

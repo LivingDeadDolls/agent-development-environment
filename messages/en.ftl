@@ -349,6 +349,7 @@ quick-to-prompt = Prompt { $title }
 quick-save = Save
 quick-allow-title = Run “{ $name }”?
 quick-allow-detail = This comes from .commands.toml in the repository. Check what it does before you allow it.
+quick-allow-more = Scroll to the end to allow this
 quick-allow-submit = Allow and Run
 
 palette-search = Search places and actions
