@@ -1,16 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { getWorkspace } from '../../app/context.ts';
-  import type { Project } from '../../domain/workspace.ts';
-
-  /** プロジェクトの画像。無いか、壊れていて読めないなら頭文字。 */
-  let { project }: { project: Project } = $props();
-  const workspace = getWorkspace();
-  let src = $state<string | null>(null);
-
-  onMount(async () => {
-    src = await workspace.projectImage(project.id);
-  });
+  /** プロジェクトの画像。無いか、壊れていて読めないなら、名前の頭文字。 */
+  let { src = null, name }: { src?: string | null; name: string } = $props();
+  /** 描けなかった画像 */
+  let broken = $state<string | null>(null);
+  const shown = $derived(src === broken ? null : src);
 
   /** 周りの透明な余白の分だけ、画像を大きくする（macOS のアプリのアイコンには余白があり、そのままだと小さく見える）。 */
   function fill(image: HTMLImageElement) {
@@ -26,18 +19,20 @@
       margin = Math.min(margin, x, y, size - 1 - x, size - 1 - y);
     }
     // 何も見えない（変換で消えた）なら、頭文字にする
-    if (margin === size / 2) src = null;
+    if (margin === size / 2) broken = src;
     else image.style.scale = String(size / (size - 2 * margin));
   }
 </script>
 
-<span class={{ letter: !src }} aria-hidden="true">
-  {#if src}<img {src} alt="" draggable="false" onload={(event) => fill(event.currentTarget as HTMLImageElement)} onerror={() => (src = null)} />{:else}{[...project.name][0]}{/if}
+<span class={{ letter: !shown }} aria-hidden="true">
+  {#if shown}<img src={shown} alt="" draggable="false" onload={(event) => fill(event.currentTarget as HTMLImageElement)} onerror={() => (broken = src)} />{:else}{[...name][0]}{/if}
 </span>
 
 <style>
   span {
     display: grid;
+    /* 書かないと、縦長の画像の高さに合わせて伸び、下が切れる */
+    grid-template: 100% / 100%;
     flex: none;
     place-items: center;
     overflow: hidden;

@@ -4,8 +4,8 @@ import type { MessageTable } from '../domain/translate.ts';
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
 export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | 'tab-previous' | 'find' | 'split-right' | 'split-down' | 'pane-zoom' | 'pane-equalize' | 'terminals';
 
-/** 画面の外（CLI など）からの頼みで変わったもの。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
+/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
 
 /** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {

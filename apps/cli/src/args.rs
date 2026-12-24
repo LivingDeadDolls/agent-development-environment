@@ -82,6 +82,11 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
     }
+    // 空は、元に戻す指定
+    if let Some(image) = args.get("image").and_then(Value::as_str).filter(|image| !image.is_empty()) {
+        let image = here.join(image);
+        args.insert("image".into(), json!(image.canonicalize().unwrap_or(image)));
+    }
     if THIS_TAB.contains(&id.as_str()) && !args.contains_key("tab") {
         let Some(tab) = tab else { return Some(Err(phrases::cli_no_tab())) };
         args.insert("tab".into(), json!(tab));
@@ -121,6 +126,10 @@ mod tests {
         ok("task list", "task.list", json!({}));
         ok("project add", "project.add", json!({ "folder": "/w/web" }));
         ok("project add ../api", "project.add", json!({ "folder": "/w/web/../api" }));
+        ok("project rename 2 12", "project.rename", json!({ "project": 2, "name": "12" }));
+        ok("project icon 2 a/logo.png", "project.icon", json!({ "project": 2, "image": "/w/web/a/logo.png" }));
+        ok("project icon 2 /logo.png", "project.icon", json!({ "project": 2, "image": "/logo.png" }));
+        ok("project icon 2 ", "project.icon", json!({ "project": 2, "image": "" }));
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));

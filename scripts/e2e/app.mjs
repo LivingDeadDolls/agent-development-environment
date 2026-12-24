@@ -89,13 +89,19 @@ export function act(...steps) {
   if (failed !== null) assert.fail(`操作できない: ${JSON.stringify(steps[failed])}\n${done.at(-1).message}\n${screen()}`);
 }
 export const click = (role, name, more) => act({ click: { role, name, ...more } });
-/** マウスで右クリックする。role は AXButton など。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。 */
-export function menu(role, name) {
-  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: join(output, 'menu.png') });
+/** 画面を撮り、名前で指したものの、左端から left（無ければ真ん中）、高さの真ん中の点を返す。role は AXButton など。 */
+function pointOf(role, name, left) {
+  const file = join(output, '場所.png');
+  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: file });
   const found = state.elements.find((one) => one.role === role && one.label === name);
   assert.ok(found, `「${name}」が無い\n${screen()}`);
   const [{ frame: window }, { frame }] = [state.elements[0], found];
-  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
+  const [x, y] = [frame.x - window.x + (left ?? frame.w / 2), frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
+  return { file, x, y };
+}
+/** マウスで右クリックする。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。 */
+export function menu(role, name) {
+  const { x, y } = pointOf(role, name);
   act({ right_click: { x, y } });
 }
 /** メニューバーの項目を選ぶ。 */
@@ -112,20 +118,35 @@ export function shot(name) {
   driver('get_window_state', { ...target(), include_accessibility_tree: false, screenshot_out_file: join(output, `${name}.png`) });
 }
 
-/** 画面で一番広い色（[赤, 緑, 青]）。 */
+/** 画像の画素。 */
+function pixels(png) {
+  const bmp = `${png}.bmp`;
+  execFileSync('sips', ['-s', 'format', 'bmp', png, '--out', bmp], { stdio: 'ignore' });
+  const data = readFileSync(bmp);
+  return { data, start: data.readUInt32LE(10), step: data.readUInt16LE(28) / 8, width: data.readInt32LE(18), height: data.readInt32LE(22) };
+}
+/** [赤, 緑, 青] */
+const rgb = (color) => [color >> 16, (color >> 8) & 255, color & 255];
+
+/** 画面で一番広い色。 */
 export function mainColor() {
   shot('色');
-  const bmp = join(output, '色.bmp');
-  execFileSync('sips', ['-s', 'format', 'bmp', join(output, '色.png'), '--out', bmp], { stdio: 'ignore' });
-  const data = readFileSync(bmp);
-  const [start, step] = [data.readUInt32LE(10), data.readUInt16LE(28) / 8];
+  const { data, start, step } = pixels(join(output, '色.png'));
   const counts = new Map();
   for (let i = start; i + step <= data.length; i += step * 7) {
     const color = data.readUIntLE(i, 3);
     counts.set(color, (counts.get(color) ?? 0) + 1);
   }
   const [color] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return [color >> 16, (color >> 8) & 255, color & 255];
+  return rgb(color);
+}
+/** 名前で指したものの、左端から left、高さの真ん中の色。 */
+export function colorOf(role, name, left) {
+  const { file, x, y } = pointOf(role, name, left);
+  const { data, start, step, width, height } = pixels(file);
+  // 高さが負なら、上の行から並んでいる。1 画素が 4 バイトなら、行の終わりに詰め物は入らない
+  assert.ok(height < 0 && step === 4, `画素の並び方が違う: 高さ ${height}、1 画素 ${step} バイト`);
+  return rgb(data.readUIntLE(start + (y * width + x) * step, 3));
 }
 
 /** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。引数を出すだけの、偽の codex。 */

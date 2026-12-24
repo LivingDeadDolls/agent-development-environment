@@ -10,8 +10,8 @@
     /** 分類の列の、読み上げの名前 */
     label: string;
     close: string;
-    /** group は、並べる見出し。続く分類が同じ見出しなら、まとめて 1 つ出す。mark は、名前の右の小さな印 */
-    pages: { id: P; label: string; icon: IconName; group: string; mark?: string }[];
+    /** group は、並べる見出し。続く分類が同じ見出しなら、まとめて 1 つ出す */
+    pages: { id: P; label: string; icon: IconName; group: string }[];
     page: P;
     onClose: () => void;
     /** 右上の、閉じるボタンの左に置くもの */
@@ -60,7 +60,7 @@
       {#each pages as one, i (one.id)}
         {#if one.group !== pages[i - 1]?.group}<h3 class="group">{one.group}</h3>{/if}
         <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-        <button type="button" tabindex="0" aria-current={one.id === page ? 'page' : undefined} onclick={() => (page = one.id)}><Icon name={one.icon} size={15} />{one.label}{#if one.mark}<small>{one.mark}</small>{/if}</button>
+        <button type="button" tabindex="0" aria-current={one.id === page ? 'page' : undefined} onclick={() => (page = one.id)}><Icon name={one.icon} size={15} />{one.label}</button>
       {/each}
     </nav>
     <div class="page">
@@ -135,12 +135,6 @@
 
   h2 + .group {
     padding-block-start: 0;
-  }
-
-  small {
-    margin-inline-start: auto;
-    font-size: var(--text-xs);
-    opacity: 0.7;
   }
 
   nav button {

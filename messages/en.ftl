@@ -21,8 +21,6 @@ settings-inherit-value = Inherit ({ $value })
 settings-none = Not set
 settings-on = On
 settings-off = Off
-settings-soon = Soon
-settings-soon-note = This page isn’t available yet. You’ll be able to change these settings once the feature is ready.
 settings-shortcuts-note = These are the current shortcuts. They can’t be changed yet.
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
@@ -61,10 +59,10 @@ settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
 settings-project-name = Display name
-settings-project-name-default = Folder name
 settings-project-icon = Icon
-settings-project-icon-detail = Path to the image shown in the sidebar.
-settings-project-icon-default = Found in the folder
+settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
+settings-project-icon-choose = Choose…
+settings-project-icon-remove = Remove
 settings-plugin-add = Add a plugin
 settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
 settings-plugin-folder = Open Folder
@@ -301,8 +299,10 @@ cli-misused = Invalid usage: { $words }. Run "{ $name } help" to see how to use 
 cli-usage =
     Usage: { $name } <object> <action> [arguments]
 
-    project list                        List projects (number, name, folder)
+    project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
+    project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
@@ -389,6 +389,7 @@ error-project-tasks = { $count ->
   }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }
+error-project-icon = This can’t be used as an icon: { $path }. PNG, JPEG, HEIC, WebP, GIF, ICO, and ICNS are supported, as well as simple SVGs.
 error-background = This can’t be used as a background image: { $path }. PNG, JPEG, HEIC, and WebP are supported, as well as GIFs up to 30 MB.
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }

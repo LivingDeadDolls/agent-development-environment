@@ -55,6 +55,29 @@ test('作ったタスクは、返事より先に一覧を読み直しても、1 
   assert.deepEqual(workspace.board.tasks, [task]);
 });
 
+test('プロジェクトの画像は、選び直すと読み直し、待つ間に変わっていたら、後のほうを出す', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const board = (icon: string | null) => ({ opened: null, projects: [{ id: 1, name: 'a', path: '/a', folder_name: 'a', icon }], tasks: [] });
+  let [chosen, asked]: [object | null, number] = [null, 0];
+  const workspace = new Workspace({ projectImage: async () => `image ${++asked}`, chooseProjectIcon: async () => chosen, resetProjectIcon: async () => board(null) });
+  await workspace.chooseProjectIcon(1);
+  assert.deepEqual([asked, workspace.board.projects], [0, []], '選ばずに閉じた');
+  chosen = board('/a.png');
+  await workspace.chooseProjectIcon(1);
+  await workspace.chooseProjectIcon(1);
+  assert.deepEqual([workspace.images, workspace.board], [{ 1: 'image 2' }, chosen], '同じファイルでも、中身は変わっていることがある');
+  await workspace.resetProjectIcon(1);
+  assert.deepEqual([workspace.images, workspace.board], [{ 1: 'image 3' }, board(null)]);
+
+  const answers: ((image: string) => void)[] = [];
+  const slow = new Workspace({ projectImage: () => new Promise((resolve) => answers.push(resolve)) });
+  const loads = [slow.loadImage(1), slow.loadImage(1)];
+  answers[1]('new');
+  answers[0]('old');
+  await Promise.all(loads);
+  assert.deepEqual(slow.images, { 1: 'new' });
+});
+
 test('その他を閉じるは、選んだペインだけを残し、何かが動いていれば先に確かめる', async () => {
   const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
