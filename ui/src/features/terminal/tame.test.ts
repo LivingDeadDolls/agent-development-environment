@@ -42,6 +42,22 @@ test('行数を減らして増やした後も、全画面のプログラムを�
   term.dispose();
 });
 
+test('さかのぼっている間に、中のプログラムが履歴を消して描き直しても、続きを追う', async () => {
+  const term = new Terminal({ cols: 10, rows: 4, scrollback: 5000, allowProposedApi: true });
+  tame(term, 100);
+  const write = (output: string) => new Promise<void>((done) => term.write(output, done));
+  const at = () => [term.buffer.active.viewportY, term.buffer.active.baseY];
+  await write('x\r\n'.repeat(100));
+  term.scrollLines(-50);
+  await write('x\r\n'.repeat(10));
+  assert.deepEqual(at(), [47, 107], '消していなければ、読んでいた所のまま');
+  await write(`\x1b[?1049h\x1b[3J\x1b[?1049l${'x\r\n'.repeat(10)}`);
+  assert.equal(at()[0], 47, '全画面のプログラムの中では、裏の位置を変えない');
+  await write(`\x1b[2J\x1b[3J\x1b[H${'x\r\n'.repeat(100)}`);
+  assert.equal(at()[0], at()[1]);
+  term.dispose();
+});
+
 test('右下の隅から消しても、全部が消えて、続きを描く', async () => {
   for (const erase of ['\x1b[1J', '\x1b[?1J']) assert.equal(await shown(`abc\x1b[4;10H${erase}\x1b[Hnext`), 'next', JSON.stringify(erase));
   assert.equal(await shown('abc\x1b[1;2H\x1b[1J'), '  c', '隅でなければ、そこまでだけ');
