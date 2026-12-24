@@ -108,6 +108,21 @@ pub struct Row {
     /// 乗せたときに出す説明
     pub detail: String,
     pub tone: Option<Tone>,
+    /// 棒に付ける目印の場所（0〜100）
+    pub mark: Option<f64>,
+    /// 押したときにすること。1 つなら、それが動く。いくつもあれば、メニューで選ぶ
+    pub items: Vec<Item>,
+}
+
+/// 行を押したときにすること 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Item {
+    pub title: String,
+    /// 今選んでいるもの
+    pub selected: bool,
+    /// 動かす、このプラグインのコマンド（`Command::id`）
+    pub command: String,
+    pub args: Vec<String>,
 }
 
 /// 行とカードの目立たせ方。
@@ -147,23 +162,47 @@ pub struct Card {
 const ROWS: usize = 12;
 /// カードに足すものの、全部のタスクを合わせた上限。
 const CARDS: usize = 1000;
+/// 1 つの行を押したときに出す項目の上限。
+const ITEMS: usize = 20;
 /// サイドバーのスクリプトを動かす間隔の下限（秒）。
 const OFTEN: u64 = 10;
 
-/// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色」で、見出しのほかは、無くてもよい。
+/// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色<タブ>目印」で、見出しのほかは、無くてもよい。
+/// タブで始まる行「<タブ>項目<タブ>印<タブ>操作<タブ>引数…」は、すぐ上の行を押したときにすること。
 pub fn rows(text: &str) -> Vec<Row> {
-    let row = |line: &str| {
+    let part = |text: &str| text.parse().ok().filter(|part: &f64| part.is_finite()).map(|part| part.clamp(0.0, 100.0));
+    let mut rows: Vec<Row> = Vec::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let mut parts = line.split('\t').map(str::trim);
-        let [title, value, ratio, detail, tone] = std::array::from_fn(|_| parts.next().unwrap_or_default());
-        Row {
+        if line.starts_with('\t') {
+            let [_, title, chosen, command] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+            if let Some(row) = rows.last_mut().filter(|row| row.items.len() < ITEMS && !command.is_empty()) {
+                let args = parts.map(str::to_owned).collect();
+                row.items.push(Item {
+                    title: title.into(),
+                    selected: chosen == "selected",
+                    command: command.into(),
+                    args,
+                });
+            }
+            continue;
+        }
+        // 上限の後の項目が、残した最後の行のものにならないように、ここで終える
+        if rows.len() == ROWS {
+            break;
+        }
+        let [title, value, ratio, detail, tone, mark] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+        rows.push(Row {
             title: title.into(),
             value: value.into(),
-            ratio: ratio.parse().ok().filter(|ratio: &f64| ratio.is_finite()).map(|ratio| ratio.clamp(0.0, 100.0)),
+            ratio: part(ratio),
             detail: detail.into(),
             tone: Tone::of(tone),
-        }
-    };
-    text.lines().filter(|line| !line.trim().is_empty()).take(ROWS).map(row).collect()
+            mark: part(mark),
+            items: Vec::new(),
+        });
+    }
+    rows
 }
 
 /// カードのスクリプトの出力を読む。1 行に 1 つ「タスクの番号<タブ>文字<タブ>説明<タブ>色<タブ>URL」で、文字の後ろは、無くてもよい。
@@ -206,6 +245,9 @@ pub struct Command {
     pub menu: Option<Menu>,
     /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
     pub choices: Option<String>,
+    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。`programs` は、指示を打ち込める相手になる
+    #[serde(default)]
+    pub prompt: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -420,9 +462,10 @@ mod tests {
             ratio,
             detail: detail.into(),
             tone,
+            mark: None,
+            items: Vec::new(),
         };
-        let text =
-            "週\t42%\t42.5\t戻る\twarning\n\n見出しだけ\n a \t\t-3\t\tpink\textra\nb\tx\tNaN\t\terror\r\nc\t\t999\n";
+        let text = "週\t42%\t42.5\t戻る\twarning\n\n見出しだけ\n a \t\t-3\t\tpink\textra\tmore\nb\tx\tNaN\t\terror\r\nc\t\t999\n";
         let expected = [
             row("週", "42%", Some(42.5), "戻る", Some(Tone::Warning)),
             row("見出しだけ", "", None, "", None),
@@ -433,6 +476,21 @@ mod tests {
         assert_eq!(rows(text), expected);
         assert_eq!(rows(&"a\n".repeat(99)).len(), ROWS);
         assert_eq!(rows(""), []);
+
+        let text = "\t行が無い\t\tx\na\t1\t2\t\t\t50.5\n\t仕事\tselected\tuse\t~/a b\t\n\t詳しく\t\topen\n\t動かすものが無い\nb\n";
+        let item = |title: &str, selected, command: &str, args: &[&str]| Item {
+            title: title.into(),
+            selected,
+            command: command.into(),
+            args: args.iter().map(|&arg| arg.into()).collect(),
+        };
+        let mut pressed = row("a", "1", Some(2.0), "", None);
+        pressed.mark = Some(50.5);
+        pressed.items = vec![item("仕事", true, "use", &["~/a b", ""]), item("詳しく", false, "open", &[])];
+        assert_eq!(rows(text), [pressed, row("b", "", None, "", None)]);
+        let many = rows(&format!("{}{}", "a\n\tx\t\ty\n".repeat(ROWS + 1), "\tx\t\ty\n".repeat(99)));
+        assert_eq!((many.len(), many.last().map(|row| row.items.len())), (ROWS, Some(1)));
+        assert_eq!(rows(&format!("a\n{}", "\tx\t\ty\n".repeat(99)))[0].items.len(), ITEMS);
     }
 
     #[test]

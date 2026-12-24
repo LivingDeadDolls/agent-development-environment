@@ -219,6 +219,7 @@ echo "引数: \${(j:|:)@}"
 while read -r state message; do
   [ "$state" = quit ] && { hook end; exit; }
   [ "$state" = title ] && { printf '\\e]0;%s\\a' "$message"; continue; }
+  [ "$state" = paste ] && { printf '\\e[?2004h'; continue; }
   say "$state" "$message"
 done
 `,

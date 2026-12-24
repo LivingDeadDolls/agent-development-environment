@@ -10,8 +10,8 @@ export interface PluginPort {
   /** project が null なら、全体の設定 */
   set(plugin: string, key: string, value: SettingValue, project: number | null): Promise<void>;
   reset(plugin: string, key: string, project: number | null): Promise<void>;
-  /** プラグインのコマンドを、そのタスクで動かす。終わるまで待ち、出力を返す（無ければ null） */
-  run(plugin: string, command: string, task: number, args: string[]): Promise<string | null>;
+  /** プラグインのコマンドを、そのタスク（開いていなければ null）で動かす。終わるまで待ち、出力を返す（無ければ null） */
+  run(plugin: string, command: string, task: number | null, args: string[]): Promise<string | null>;
   /** サイドバーに出す行。task は、見ているタスク。スクリプトが終わるまで待つ */
   rows(plugin: string, task: number | null): Promise<PluginRow[]>;
   /** 全部のタスクのカードに足すもの。スクリプトが終わるまで待つ */

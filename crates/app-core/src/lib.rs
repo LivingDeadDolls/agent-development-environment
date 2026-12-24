@@ -13,6 +13,7 @@ mod notices;
 mod panes;
 mod plugins;
 mod ports;
+mod reviews;
 mod routes;
 mod shortcuts;
 mod tidy;

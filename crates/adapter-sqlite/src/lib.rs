@@ -2,6 +2,7 @@
 
 mod chats;
 mod layouts;
+mod reviews;
 mod tasks;
 
 use std::{
@@ -62,6 +63,8 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN position INTEGER;
     ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE tasks ADD COLUMN archived INTEGER",
+    // 差分のレビューの記録（メモなど）。data は JSON
+    "CREATE TABLE reviews (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL)",
     // スヌーズが終わる時刻（0 なら、決めていない）・未読・知らせない・状態・メモ・最後に動いた時刻。前からあるタスクは、今動いたことにする
     // （自動で片付けるまでの日数を、これから数える）
     "ALTER TABLE tasks ADD COLUMN snoozed INTEGER;
