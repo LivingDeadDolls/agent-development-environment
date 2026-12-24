@@ -51,6 +51,11 @@
   $effect(() => {
     if (focused && composer && !root.contains(document.activeElement)) composer.focus();
   });
+  // 確認に答えると消えるボタンなどを押した後は、フォーカスがどこにも無い。入力欄に戻す
+  $effect(() => {
+    void view;
+    if (focused && composer && document.activeElement === document.body) composer.focus();
+  });
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   const openLink = (href: string) => void terminals.openLink(task, targetOf(href)).catch((e) => (workspace.error = toMessage(e)));
