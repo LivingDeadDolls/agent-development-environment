@@ -2,11 +2,10 @@
 
 use std::{
     collections::BTreeMap,
-    io::Read,
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Arc, Mutex, PoisonError, mpsc::channel},
+    sync::mpsc::channel,
     thread,
     time::{Duration, Instant},
 };
@@ -16,7 +15,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 /// アイコンの大きさの上限（バイト）。
 const ICON: u64 = 256 * 1024;
 /// 失敗の理由にする、標準エラー出力の終わりの長さ（バイト）。
-const REASON: usize = 2048;
+const REASON: &str = "2048";
 /// 宣言のファイル。
 const MANIFEST: &str = "plugin.toml";
 
@@ -73,28 +72,21 @@ pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, S
     Err(if said.is_empty() { output.status.to_string() } else { said })
 }
 
-/// 誰も結果を待たないスクリプトを動かして、終わるまで待つ。出力がいくら多くても、終わりだけを持つ。
-/// `limit` で終わらなければ、中で動かしたものごと止める。失敗したら、その理由と、標準エラー出力の終わり。
+/// 誰も結果を待たないスクリプトを動かして、終わるまで待つ。`limit` で終わらなければ、中で動かしたものごと止める。
+/// 失敗したら、その理由と、標準エラー出力の終わり。
+// shortcut: アプリを終えた後は、止める人がいない。終わらないものが残って困ったら、見張りも別のプロセスにする
 pub fn run_within(limit: Duration, program: &Path, cwd: &Path, env: &BTreeMap<String, String>) -> Result<(), String> {
-    let mut script = command(program, cwd, env);
-    // 止めるときに、中で動かしたものを、まとめて指せるように
-    script.process_group(0).stdout(Stdio::null()).stderr(Stdio::piped());
-    let mut script = script.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
-    let said = Arc::new(Mutex::new(vec![]));
-    let (reading, read) = channel::<()>();
-    if let Some(mut stderr) = script.stderr.take() {
-        let said = said.clone();
-        thread::spawn(move || {
-            let _reading = reading;
-            let mut buffer = [0; REASON];
-            while let Ok(n @ 1..) = stderr.read(&mut buffer) {
-                let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
-                said.extend(&buffer[..n]);
-                let over = said.len().saturating_sub(REASON);
-                said.drain(..over);
-            }
-        });
-    }
+    let unable = |e: std::io::Error| format!("{}: {e}", program.display());
+    // 別のプロセスに読ませ、終わりだけをもらう。ここで読むと、アプリを終えた後に何かを書いたスクリプトは、そこで止まる
+    let mut reader = Command::new("/usr/bin/tail");
+    reader.args(["-c", REASON]).process_group(0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut reader = reader.spawn().map_err(unable)?;
+    let said = reader.stdin.take().map_or_else(Stdio::null, Stdio::from);
+    // グループを分けるのは、止めるときに、中で動かしたものを、まとめて指すため
+    let script = command(program, cwd, env).process_group(0).stdout(Stdio::null()).stderr(said).spawn();
+    let (tell, read) = channel();
+    thread::spawn(move || tell.send(reader.wait_with_output()));
+    let mut script = script.map_err(unable)?;
     let start = Instant::now();
     let why = loop {
         match script.try_wait() {
@@ -110,10 +102,12 @@ pub fn run_within(limit: Duration, program: &Path, cwd: &Path, env: &BTreeMap<St
             }
         }
     };
-    // 終わりまで読めるのを待つ。裏に残したものが出力をつかんでいると、いつまでも終わらない
-    let _ = read.recv_timeout(Duration::from_secs(1));
-    let said = text(&said.lock().unwrap_or_else(PoisonError::into_inner));
-    Err(if said.is_empty() { why } else { format!("{why}: {said}") })
+    match read.recv_timeout(Duration::from_secs(3)) {
+        Ok(Ok(output)) if !output.stdout.is_empty() => Err(format!("{why}: {}", text(&output.stdout))),
+        Ok(_) => Err(why),
+        // 裏に残したものが出力をつかんでいると、読み終わらない
+        Err(_) => Err(format!("{why} (something it left running still holds its output)")),
+    }
 }
 
 #[cfg(test)]
@@ -175,10 +169,10 @@ mod tests {
         assert!(root.path().join("ran").exists());
         // 出力が多くても、終わりだけが残る
         let long = go("yes x | head -c 9000000 >&2; echo 'why' >&2; exit 3", 20_000).unwrap_err();
-        assert!(long.starts_with("exit status: 3: ") && long.ends_with("\nwhy") && long.len() < 2 * REASON, "{long}");
+        assert!(long.starts_with("exit status: 3: ") && long.ends_with("\nwhy") && long.len() < 4096, "{long}");
         // 裏に残したものが、出力をつかんでいる
         let start = Instant::now();
-        assert!(go("sleep 30 & echo why >&2; exit 1", 20_000).unwrap_err().ends_with("why"));
+        assert!(go("sleep 30 & exit 1", 20_000).unwrap_err().contains("left running"));
         assert!(start.elapsed() < Duration::from_secs(25), "残したものを待った");
         let stopped = go("echo start >&2; sleep 600 & echo $! > pid; wait", 3000).unwrap_err();
         assert!(stopped.starts_with("stopped") && stopped.ends_with(": start"), "{stopped}");
