@@ -1,16 +1,22 @@
 //! プロジェクトとタスクの一覧。
 
+mod making;
 mod model;
 mod repository;
 mod worktree;
 
-pub use model::{Added, Board, Project, ProjectId, Task, TaskChange};
+pub use making::{Finished, Launch, Maker, Making, Place, Plan, Step};
+pub use model::{Board, Project, ProjectId, Task, TaskChange};
 pub use repository::{ProjectImages, TaskRepository};
-pub use worktree::{Base, Branch, Made, WorktreeError, Worktrees};
+pub use worktree::{Base, Branch, Known, Made, WorktreeError, Worktrees};
 
 use std::path::Path;
 
 use kernel::{Event, StoreError, TaskId};
+use making::Jobs;
+
+/// 最初の指示から付ける、タスクの名前の長さ（文字）。
+const TITLE: usize = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskError {
@@ -19,6 +25,8 @@ pub enum TaskError {
     UnknownProject(ProjectId),
     /// 一覧に出せない画像
     UnusableImage(String),
+    /// 作業する所を、まだ用意している
+    Making,
     Worktree(WorktreeError),
     Store(StoreError),
 }
@@ -39,6 +47,7 @@ pub struct Tasks {
     repository: Box<dyn TaskRepository>,
     images: Box<dyn ProjectImages>,
     worktrees: Box<dyn Worktrees>,
+    jobs: Jobs,
 }
 
 impl Tasks {
@@ -47,11 +56,13 @@ impl Tasks {
         images: Box<dyn ProjectImages>,
         worktrees: Box<dyn Worktrees>,
     ) -> Self {
-        Self { repository, images, worktrees }
+        Self { repository, images, worktrees, jobs: Jobs::default() }
     }
 
     pub fn board(&self) -> Result<Board, TaskError> {
-        Ok(self.repository.load()?)
+        let mut board = self.repository.load()?;
+        self.jobs.show(&mut board.tasks);
+        Ok(board)
     }
 
     /// フォルダを一覧に足す。もうあるフォルダなら、そのプロジェクトを返す。
@@ -104,32 +115,21 @@ impl Tasks {
         Ok(self.worktrees.available(Path::new(&self.path(project)?)))
     }
 
-    /// `worktree` は、作る worktree のブランチの名前。None なら作らない。空なら、`suggest` の返したものを元に付ける
-    /// （無ければ、題名から）。`suggest` は、時間のかかる準備が済んでから呼ぶ。
-    pub fn add_task(
-        &self,
-        project: ProjectId,
-        title: &str,
-        worktree: Option<&str>,
-        suggest: impl FnOnce() -> Option<String>,
-    ) -> Result<Added, TaskError> {
-        let title = named(title)?;
-        let add = |folder: Option<String>| -> Result<Task, TaskError> {
-            let id = self.repository.add_task(project, title, folder.as_deref())?;
-            Ok(Task::new(id, project, title.into(), folder))
-        };
-        let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false, incomplete: false }) };
-        let path = self.path(project)?;
-        let path = Path::new(&path);
-        let base = self.worktrees.base(path)?;
-        let branch = branch.trim();
-        let suggested = if branch.is_empty() { suggest() } else { None };
-        let near = Branch::Near(suggested.as_deref().unwrap_or(title));
-        let Made { folder, incomplete } =
-            self.worktrees.create(path, &base, if branch.is_empty() { near } else { Branch::Exact(branch) })?;
-        // 一覧に足せなければ、今作ったものを残さない
-        let task = add(Some(folder.clone())).inspect_err(|_| drop(self.worktrees.remove(path, Path::new(&folder))))?;
-        Ok(Added { task, stale: base.stale, incomplete })
+    /// worktree の起点に選べるブランチ。
+    pub fn branches(&self, project: ProjectId) -> Result<Vec<Known>, TaskError> {
+        Ok(self.worktrees.branches(Path::new(&self.path(project)?))?)
+    }
+
+    /// 一覧に足す。`plan` があれば、それが済むまで使えない（続きは `make`）。名前が空なら、最初の指示の 1 行目から付ける。
+    pub fn add_task(&self, project: ProjectId, title: &str, plan: Plan) -> Result<Task, TaskError> {
+        let prompt = plan.launch.as_ref().map_or("", |launch| &launch.prompt);
+        let first = prompt.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
+        let first: String = first.chars().take(TITLE).collect();
+        let title = named(title).or_else(|_| named(&first))?;
+        self.worktrees.check_place(Path::new(&self.path(project)?), &plan.place)?;
+        let plan = Some(plan).filter(|plan| !plan.is_done());
+        let id = self.repository.add_task(project, title, plan.as_ref())?;
+        Ok(Task { making: plan.map(Into::into), ..Task::new(id, project, title.into(), None) })
     }
 
     /// 付けた名前を返す（前後の空白は除く）。
@@ -211,17 +211,26 @@ impl Tasks {
     /// 一覧から消す。フォルダには触らない。
     pub fn remove_task(&self, task: TaskId) -> Result<Vec<Event>, TaskError> {
         self.repository.remove_task(task)?;
+        self.forget(task);
         Ok(vec![Event::TaskRemoved(task)])
     }
 
-    /// 中のタスクと一緒に、一覧から消す。フォルダには触らない。
+    /// 中のタスクと一緒に、一覧から消す。フォルダには触らない（作っている途中の worktree は、残さない）。
     pub fn remove_project(&self, project: ProjectId) -> Result<Vec<Event>, TaskError> {
-        Ok(self.repository.remove_project(project)?.into_iter().map(Event::TaskRemoved).collect())
+        let inside = self.repository.load()?.tasks.into_iter().filter(|task| task.project == project);
+        inside.for_each(|task| self.stop_making(Some(task.id)));
+        let removed = self.repository.remove_project(project)?;
+        removed.iter().for_each(|task| self.forget(*task));
+        Ok(removed.into_iter().map(Event::TaskRemoved).collect())
     }
 
-    /// タスクの作業フォルダ。
+    /// タスクの作業フォルダ。まだ決まっていなければ断る（プロジェクトのフォルダで、別の作業に混ざって動いてしまう）。
     pub fn folder(&self, task: TaskId) -> Result<String, TaskError> {
-        self.find(task).map(|(task, project)| task.folder.unwrap_or(project))
+        let (task, project) = self.find(task)?;
+        if task.making.is_some_and(|making| making.plan.place != Place::Project) {
+            return Err(TaskError::Making);
+        }
+        Ok(task.folder.unwrap_or(project))
     }
 
     /// タスクの入っているプロジェクトのフォルダ。プロジェクトごとの設定は、これで引く。
@@ -253,7 +262,10 @@ fn named(title: &str) -> Result<&str, TaskError> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
 
     use super::*;
 
@@ -287,14 +299,21 @@ mod tests {
             Ok(found.map(|p| p.icon = image.map(Into::into)).is_some())
         }
 
-        fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
-            if title == "full" {
-                return Err(StoreError::Full);
-            }
+        fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
             let tasks = &mut self.0.lock().unwrap().tasks;
             let id = TaskId(tasks.len() as i64 + 1);
-            tasks.push(Task::new(id, project, title.into(), folder.map(Into::into)));
+            tasks.push(Task { making: plan.cloned().map(Into::into), ..Task::new(id, project, title.into(), None) });
             Ok(id)
+        }
+
+        fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
+            let tasks = &mut self.0.lock().unwrap().tasks;
+            let Some(task) = tasks.iter_mut().find(|t| t.id == task) else { return Ok(false) };
+            if task.title == "full" {
+                return Err(StoreError::Full);
+            }
+            (task.folder, task.making) = (folder.map(Into::into), plan.cloned().map(Into::into));
+            Ok(true)
         }
 
         fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
@@ -356,21 +375,45 @@ mod tests {
         }
     }
 
-    /// 作った worktree のフォルダを並べるだけのもの。
+    /// 作った worktree のフォルダを並べるだけのもの。ブランチの名前が slow なら、やめさせるまで終わらない。
     #[derive(Default, Clone)]
-    struct Shelf(Arc<Mutex<Vec<String>>>);
+    pub(crate) struct Shelf(pub(crate) Arc<Mutex<Vec<String>>>);
 
     impl Worktrees for Shelf {
         fn available(&self, project: &Path) -> bool {
             project != Path::new("/w/plain")
         }
 
-        fn base(&self, _: &Path) -> Result<Base, WorktreeError> {
-            Ok(Base { commit: "c".into(), stale: true })
+        fn branches(&self, _: &Path) -> Result<Vec<Known>, WorktreeError> {
+            Ok(vec![])
         }
 
-        fn create(&self, project: &Path, _: &Base, branch: Branch) -> Result<Made, WorktreeError> {
-            let folder = format!("{} {branch:?}", project.display());
+        fn check_place(&self, _: &Path, place: &Place) -> Result<(), WorktreeError> {
+            match place {
+                Place::New { branch, .. } if branch == "taken" => Err(WorktreeError::BranchTaken(branch.clone())),
+                _ => Ok(()),
+            }
+        }
+
+        fn base(&self, _: &Path, from: &str, _: &AtomicBool) -> Result<Base, WorktreeError> {
+            let gone = || WorktreeError::UnknownBase(from.into());
+            (from != "gone").then(|| Base { commit: from.into(), stale: from.is_empty() }).ok_or_else(gone)
+        }
+
+        fn create(
+            &self,
+            project: &Path,
+            base: &Base,
+            branch: Branch,
+            stop: &AtomicBool,
+        ) -> Result<Made, WorktreeError> {
+            while branch == Branch::Exact("slow") {
+                if stop.load(Ordering::Relaxed) {
+                    return Err(WorktreeError::Stopped);
+                }
+                std::thread::yield_now();
+            }
+            let folder = format!("{} {branch:?}{}", project.display(), base.commit);
             self.0.lock().unwrap().push(folder.clone());
             Ok(Made { folder, incomplete: true })
         }
@@ -387,37 +430,41 @@ mod tests {
         }
     }
 
+    pub(crate) fn tasks_on(shelf: &Shelf) -> Tasks {
+        Tasks::new(Box::<InMemory>::default(), Box::<Images>::default(), Box::new(shelf.clone()))
+    }
+
     fn tasks() -> Tasks {
-        Tasks::new(Box::<InMemory>::default(), Box::<Images>::default(), Box::<Shelf>::default())
+        tasks_on(&Shelf::default())
     }
 
     fn add(t: &Tasks, project: ProjectId, title: &str) -> Task {
-        t.add_task(project, title, None, || None).unwrap().task
+        t.add_task(project, title, Plan::default()).unwrap()
+    }
+
+    /// worktree を、作り終わるまで。`branch` が空なら、名前から付ける。
+    pub(crate) fn add_made(t: &Tasks, project: ProjectId, title: &str, branch: &str) -> Task {
+        let place = Place::New { branch: branch.into(), base: String::new() };
+        let task = t.add_task(project, title, Plan { place, launch: None }).unwrap().id;
+        t.make(task).unwrap().unwrap().make_worktree(|_| None, || {}).unwrap();
+        t.board().unwrap().tasks.into_iter().find(|t| t.id == task).unwrap()
     }
 
     #[test]
     fn a_task_can_have_a_folder_of_its_own_and_keeps_the_settings_of_its_project() {
         let shelf = Shelf::default();
-        let t = Tasks::new(Box::<InMemory>::default(), Box::<Images>::default(), Box::new(shelf.clone()));
+        let t = tasks_on(&shelf);
         let [web, plain] = ["/w/web", "/w/plain"].map(|path| t.add_project(path).unwrap().id);
         assert_eq!([web, plain].map(|p| t.can_have_worktrees(p)), [Ok(true), Ok(false)]);
-        let made = t.add_task(web, " a ", Some(" "), || None).unwrap();
-        assert!(made.stale && made.incomplete);
-        let task = made.task.id;
+        let task = add_made(&t, web, " a ", " ").id;
         assert_eq!(t.folder(task).unwrap(), r#"/w/web Near("a")"#);
         assert_eq!(t.project_folder(task).unwrap(), "/w/web");
-        let dirty = t.add_task(web, "b", Some(" dirty "), || panic!("決めた名前があれば聞かない")).unwrap().task;
+        let dirty = add_made(&t, web, "b", " dirty ");
         assert_eq!(dirty.folder.as_deref(), Some(r#"/w/web Exact("dirty")"#));
-        assert_eq!(t.add_task(ProjectId(99), "c", Some(""), || None), Err(TaskError::UnknownProject(ProjectId(99))));
-        // 一覧に足せなければ、作ったものも残さない
-        assert_eq!(t.add_task(web, "full", Some(""), || None), Err(TaskError::Store(StoreError::Full)));
-        assert_eq!(shelf.0.lock().unwrap().len(), 2);
         assert!(matches!(t.check_worktree(dirty.id), Err(TaskError::Worktree(WorktreeError::Changed(_)))));
         assert_eq!(t.check_worktree(task), Ok(true));
         t.remove_worktree(task).unwrap();
         assert_eq!(*shelf.0.lock().unwrap(), [dirty.folder.unwrap()]);
-        let named = t.add_task(web, "c", Some(""), || Some("fix/c".into())).unwrap().task;
-        assert_eq!(named.folder.as_deref(), Some(r#"/w/web Near("fix/c")"#));
         // 自分のフォルダの無いタスクでは、何もしない
         let plain = add(&t, web, "d").id;
         t.remove_worktree(plain).unwrap();
@@ -457,7 +504,7 @@ mod tests {
         let images = Images::default();
         let t = Tasks::new(Box::<InMemory>::default(), Box::new(images.clone()), Box::<Shelf>::default());
         let web = t.add_project("/w/web").unwrap().id;
-        let [a, b] = ["a", "b"].map(|title| t.add_task(web, title, Some(""), || None).unwrap().task);
+        let [a, b] = ["a", "b"].map(|title| add_made(&t, web, title, ""));
         assert_eq!(a.folder.as_deref(), Some(r#"/w/web Near("a")"#));
         images.0.lock().unwrap().push(r#"/w/web Near("a")/docs/logo.png"#);
         t.set_project_icon(web, r#"/w/web Near("a")/docs/logo.png"#).unwrap();
@@ -521,7 +568,7 @@ mod tests {
         let t = tasks();
         let p = t.add_project("/w/web").unwrap().id;
         // 全角の空白だけの名前も断る
-        assert_eq!(t.add_task(p, " \u{3000}", None, || None), Err(TaskError::BlankTitle));
+        assert_eq!(t.add_task(p, " \u{3000}", Plan::default()), Err(TaskError::BlankTitle));
         assert_eq!(t.board().unwrap().tasks, []);
         let task = add(&t, p, "a");
         assert_eq!(t.rename_task(task.id, " "), Err(TaskError::BlankTitle));

@@ -1,9 +1,9 @@
 //! 新しい worktree に、git が無視しているファイル（.env など）を写す。何を写すかは、リポジトリの `.worktreeinclude` に書いてある。
 //! 書き方は `.gitignore` と同じで、当たったもののうち、git が無視しているものだけを写す（Claude Code などと共通の決まり）。
 
-use std::{collections::HashSet, io, path::Path};
+use std::{collections::HashSet, io, path::Path, sync::atomic::AtomicBool};
 
-use crate::git::git;
+use crate::git::{git, stopped};
 
 const FILE: &str = ".worktreeinclude";
 
@@ -54,14 +54,14 @@ fn copy_one(from: &Path, to: &Path, tree: &Path) -> io::Result<bool> {
     std::fs::copy(from, to).map(|_| true)
 }
 
-/// `top`（元のリポジトリ）から `tree`（新しい worktree）に写す。写せないものがあっても続け、全部写せたら true。
-pub fn copy(top: &Path, tree: &Path) -> bool {
+/// `top`（元のリポジトリ）から `tree`（新しい worktree）に写す。写せないものがあっても続け、全部写せたら true。`stop` が立ったら、途中でやめる。
+pub fn copy(top: &Path, tree: &Path, stop: &AtomicBool) -> bool {
     let copied = listed(top).and_then(|paths| {
         let tree = tree.canonicalize().map_err(|e| e.to_string())?;
         let mut copied = HashSet::new();
         let mut complete = true;
         // 途中で失敗しても、残りを写す
-        for path in paths {
+        for path in paths.into_iter().take_while(|_| !stopped(stop)) {
             match copy_one(&top.join(&path), &tree.join(&path), &tree) {
                 Ok(true) => drop(copied.insert(path)),
                 Ok(false) => {}

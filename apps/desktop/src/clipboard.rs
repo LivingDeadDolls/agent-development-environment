@@ -8,7 +8,12 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use objc2::{ClassType, MainThreadMarker, sel};
+use objc2::{
+    ClassType, MainThreadMarker,
+    rc::Retained,
+    runtime::{AnyObject, ProtocolObject},
+    sel,
+};
 use objc2_app_kit::{
     NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString,
     NSPasteboardTypeTIFF,
@@ -20,6 +25,23 @@ pub fn copy(text: &str) {
     board.clearContents();
     // SAFETY: AppKit が持つ、変わらない文字列
     board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+}
+
+/// ファイルそのものを入れる。`files` は絶対パス。Finder などに貼り付けられる。
+pub fn copy_files(files: &[String]) {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    let url = |file: &String| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(file)));
+    board.writeObjects(&NSArray::from_retained_slice(&files.iter().map(url).collect::<Vec<_>>()));
+}
+
+/// 入っているファイルの、絶対パス。ファイルが入っていなければ、空。
+pub fn files() -> Vec<String> {
+    let board = NSPasteboard::generalPasteboard();
+    // SAFETY: NSURL は、クリップボードから読める型（NSPasteboardReading）
+    let found = unsafe { board.readObjectsForClasses_options(&NSArray::from_slice(&[NSURL::class()]), None) };
+    let path = |item: Retained<AnyObject>| Some(item.downcast::<NSURL>().ok()?.filePathURL()?.path()?.to_string());
+    found.iter().flat_map(|items| items.iter()).filter_map(path).collect()
 }
 
 /// メニューの「ペースト」と同じことをする。メインスレッドで呼ぶ。
@@ -41,16 +63,11 @@ pub enum Held {
 
 /// クリップボードにあるファイルか、文字が無いときの画像。メインスレッドで呼ぶ。
 pub fn read() -> Option<Held> {
-    let board = NSPasteboard::generalPasteboard();
-    let classes = NSArray::from_slice(&[NSURL::class()]);
-    // SAFETY: 頼む種類は、読むほうに渡してよいもの（NSURL）。違うものは、下で除く
-    let urls = unsafe { board.readObjectsForClasses_options(&classes, None) };
-    let path = |url: &NSURL| url.filePathURL().filter(|_| url.isFileURL())?.path();
-    let paths = urls.iter().flat_map(|urls| urls.iter());
-    let files: Vec<_> = paths.filter_map(|one| Some(path(one.downcast_ref()?)?.to_string())).collect();
+    let files = files();
     if !files.is_empty() {
         return Some(Held::Files(files));
     }
+    let board = NSPasteboard::generalPasteboard();
     // SAFETY: AppKit が持つ、変わらない文字列
     let (text, png, tiff) = unsafe { (NSPasteboardTypeString, NSPasteboardTypePNG, NSPasteboardTypeTIFF) };
     // 表計算ソフトなどは、文字と一緒に、その絵も入れる
