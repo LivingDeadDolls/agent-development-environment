@@ -388,6 +388,9 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   rmSync(at);
 });
 
+/** 1 つ目のタスクの、ファイルのタブを全部閉じる。一覧では、動いているものの名前と状態が付かない */
+const closeFiles = () => rows('tab', 'list', '--task', 1).filter((row) => row.length < 3).forEach(([tab]) => cli(['tab', 'close', tab]));
+
 test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
   const web = join(home, 'work/web-app');
   const names = { 'page.html': '<!doctype html><h1>本物のページ</h1><p id="a">止まったまま</p><script src="page.js"></script>', 'page.js': "document.getElementById('a').textContent = `動いた ${typeof window.__TAURI_INTERNALS__}`;", 'list.csv': '名前,数\nりんご,3\nみかん,5\n', 'guide.md': '# 初めの見出し\n\n本文\n\n## 次の見出し\n' };
@@ -416,7 +419,7 @@ test('いろいろな種類のファイルを中で見られ、表は見たま�
     await sees('閲覧のみ（圧縮ファイルの中）');
   } finally {
     cli(['panel', 'close']);
-    for (const [tab, , , , , kind] of rows('tab', 'list', '--task', 1)) if (kind === 'file') cli(['tab', 'close', tab]);
+    closeFiles();
     for (const name of [...Object.keys(names), 'pack.zip']) rmSync(join(web, name), { force: true });
   }
 });
@@ -451,7 +454,7 @@ test('エディターで定義へ移って戻れ、保存すると整い、行�
   } finally {
     cli(['config', 'reset', 'editor.format', '--project', 1]);
     for (const [note] of rows('note', 'list', '--task', 1)) cli(['note', 'remove', note, '--task', 1]);
-    for (const [tab, , , , , kind] of rows('tab', 'list', '--task', 1)) if (kind === 'file') cli(['tab', 'close', tab]);
+    closeFiles();
     for (const name of ['one.ts', 'two.ts']) rmSync(join(web, name), { force: true });
   }
 });
