@@ -10,7 +10,7 @@
   const t = getTranslate();
   const { result, seconds, detail, spot, work } = $derived(item);
   const took = $derived(t('chat-took', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }));
-  const reason = $derived({ done: null, stopped: t('chat-end-stopped'), limit: t('chat-end-limit'), refused: t('chat-end-refused'), failed: t('chat-end-failed'), closed: t('chat-end-closed') }[result]);
+  const reason = $derived({ done: null, stopped: t('chat-end-stopped'), limit: t('chat-end-limit'), refused: t('chat-end-refused'), quota: t('chat-end-quota'), failed: t('chat-end-failed'), closed: t('chat-end-closed') }[result]);
   const view = $derived(chat.view);
   const idle = $derived(view?.phase === 'idle' || view?.phase === 'ready');
   /** 送信を待っているものがあれば、そちらのボタンで続ける。始められない理由が出ていれば、先にそれを直す */

@@ -3,6 +3,7 @@
   import { getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
+  import type { IconName } from '../../components/icons.ts';
   import type { View } from '../../domain/chat.ts';
 
   /** 分岐したか、引き継いだ会話の上に出す、元の会話へ戻る帯。 */
@@ -11,8 +12,8 @@
 </script>
 
 <div>
-  <Icon name={view.handed ? 'corner-up-right' : 'branch'} size={13} />
-  <span>{!view.handed ? t('chat-origin') : view.briefing ? t('chat-origin-briefing') : t('chat-origin-handed')}</span>
+  <Icon name={{ fork: 'branch', handed: 'corner-up-right', side: 'chat' }[view.born] as IconName} size={13} />
+  <span>{view.born === 'fork' ? t('chat-origin') : view.born === 'side' ? t('chat-origin-side') : view.briefing ? t('chat-origin-briefing') : t('chat-origin-handed')}</span>
   <Button label={t('chat-origin-open')} size="small" onclick={() => chat.show(origin)} />
 </div>
 

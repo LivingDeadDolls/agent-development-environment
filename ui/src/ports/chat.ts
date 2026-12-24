@@ -22,6 +22,8 @@ export interface ChatPort {
   requeue(chat: number, waiting: number, change: { text?: string; place?: number; now?: boolean }): Promise<void>;
   /** 待っている指示を取り消す */
   unqueue(chat: number, waiting: number): Promise<void>;
+  /** 待っている指示を、1 つにまとめる */
+  merge(chat: number): Promise<void>;
   /** 待っている指示を直している間、送らずに待ってもらう。null なら、直すのをやめた */
   hold(chat: number, waiting: number | null): Promise<void>;
   /** 止まった作業を続ける。待っている指示があれば、それを送る */
@@ -32,6 +34,10 @@ export interface ChatPort {
   switchAgent(chat: number, agent: string): Promise<void>;
   /** 会話の要点を引き継ぐ、新しい会話を作って、その番号を返す */
   hand(chat: number, agent: string): Promise<number>;
+  /** 横で質問する会話を、右に並べて開いて、その番号を返す。元の作業は止まらない */
+  side(chat: number): Promise<number>;
+  /** 契約の枠を使い切った会話を、枠が戻ったら続けるか */
+  waitForQuota(chat: number, on: boolean): Promise<void>;
   /** 会話を戻すと変わるファイル。記録が無ければ null。number は、どの指示の前まで戻すか。null なら、前に戻したのを、元に戻す */
   plan(chat: number, number: number | null): Promise<Plan | null>;
   /** 会話を戻す。files は、一緒に戻すファイル、seen は、それを決めたときの様子。返すのは、戻した指示の文と、戻せなかったファイル */

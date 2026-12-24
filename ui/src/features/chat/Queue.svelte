@@ -46,7 +46,10 @@
 <section aria-label={t('chat-queue')}>
   <header>
     <span>{t('chat-queue')}</span>
-    {#if stopped && view.held === null}<Button label={t('chat-queue-resume')} size="small" onclick={() => chat.resume()} />{/if}
+    <div>
+      {#if view.queue.length > 1 && view.held === null}<Button label={t('chat-queue-merge')} size="small" onclick={() => chat.merge()} />{/if}
+      {#if stopped && view.held === null}<Button label={t('chat-queue-resume')} size="small" onclick={() => chat.resume()} />{/if}
+    </div>
   </header>
   <ul bind:this={list}>
     {#each view.queue as { id, text } (id)}
@@ -89,6 +92,11 @@
     min-height: 24px;
     color: var(--muted);
     font-size: var(--text-s);
+  }
+
+  header div {
+    display: flex;
+    gap: var(--space-1);
   }
 
   ul {

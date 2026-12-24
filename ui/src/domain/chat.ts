@@ -23,14 +23,27 @@ export interface View {
   can: Can;
   /** 分岐する前か、引き継ぐ前の会話 */
   origin: number | null;
-  /** 分岐ではなく、要点だけを引き継いだ */
-  handed: boolean;
+  /** origin から、どう始めたか。fork は、やり取りごと写した。handed は、要点だけを引き継いだ。side は、横での質問 */
+  born: 'fork' | 'handed' | 'side';
   /** 最後に戻したのを、元に戻せる */
   undo: boolean;
   /** 今の作業が終わったら替わる相手（プラグイン） */
   next: string | null;
   /** 次の指示に、これまでの要点が付く */
   briefing: boolean;
+  /** 契約の枠を使い切っている */
+  quota: Quota | null;
+}
+
+/** 契約の枠を使い切ったこと。時刻は UNIX 秒 */
+export interface Quota {
+  /** 枠が戻る時刻。分からなければ null */
+  resets: number | null;
+  tries: number;
+  /** 戻ったら続けるように決めてある */
+  auto: boolean;
+  /** 自動で続ける時刻 */
+  retry: number | null;
 }
 
 /** 1 往復で、エージェントが変えたもの。from と to.tree は、作業フォルダの様子の記録（差分で比べる両側） */
@@ -118,7 +131,7 @@ export type Item =
   /** 会話を戻した。turns は、戻した往復の数 */
   | { type: 'rewound'; turns: number }
   /** spot があれば、ここまでを写して分岐できる */
-  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object; work?: Worked };
+  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'quota' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object; work?: Worked };
 
 export interface Numbered {
   number: number;

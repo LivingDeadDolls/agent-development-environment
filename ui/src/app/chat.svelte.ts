@@ -1,4 +1,4 @@
-import type { Change, Item, Numbered, View } from '../domain/chat.ts';
+import { isOver, type Change, type Item, type Numbered, type View } from '../domain/chat.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
 import { toMessage } from './to-message.ts';
@@ -134,12 +134,19 @@ export class Chat {
   sendInstead = (number: number, text: string) => this.#attempt(() => this.port.sendInstead(this.id, number, text));
   requeue = (waiting: number, change: Parameters<ChatPort['requeue']>[2]) => this.#attempt(() => this.port.requeue(this.id, waiting, change));
   unqueue = (waiting: number) => this.#attempt(() => this.port.unqueue(this.id, waiting));
+  merge = () => this.#attempt(() => this.port.merge(this.id));
   hold = (waiting: number | null) => this.#attempt(() => this.port.hold(this.id, waiting));
   resume = () => this.#attempt(() => this.port.resume(this.id));
   /** 分岐した会話を、前に出す。 */
   fork = (number: number) => this.#attempt(async () => this.port.show(await this.port.fork(this.id, number)));
   show = (chat: number) => this.#attempt(() => this.port.show(chat));
   switchAgent = (agent: string) => this.#attempt(() => this.port.switchAgent(this.id, agent));
+  waitForQuota = (on: boolean) => this.#attempt(() => this.port.waitForQuota(this.id, on));
+  side = () => this.#attempt(async () => this.port.show(await this.port.side(this.id)));
+  /** 往復が終わった後も続いている道具（裏で動かしたコマンドなど）。 */
+  get background(): Entry[] {
+    return this.view?.phase === 'ready' ? this.entries.filter(({ item }) => item.type === 'tool' && !isOver(item.progress)) : [];
+  }
   /** 要点を引き継いだ新しい会話を、前に出す。 */
   hand = (agent: string) => this.#attempt(async () => this.port.show(await this.port.hand(this.id, agent)));
   compact = () => this.#attempt(() => this.port.compact(this.id));

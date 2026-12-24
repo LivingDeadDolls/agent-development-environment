@@ -33,6 +33,7 @@ settings-paste-words = clipboard mouse
 settings-trim-words = indentation whitespace
 settings-notice-words = notify alert
 settings-chat-follow-up-words = steer queue interrupt follow-up
+settings-chat-continue-words = continue resume automatic limit quota restart
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -438,6 +439,18 @@ settings-chat-follow-up = Messages sent while the agent works
 settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
 settings-chat-follow-up-queue = Deliver after the work
 settings-chat-follow-up-steer = Deliver at once
+settings-chat-after-limit = Continue automatically when a plan limit resets
+settings-chat-after-restart = Continue work cut off by quitting when the app opens again
+chat-queue-merge = Combine into One
+chat-side = Ask on the Side
+chat-origin-side = A question on the side. It knows what was said in the original chat.
+chat-background = Work Still Running
+chat-end-quota = Stopped partway because a plan limit was reached
+chat-quota = You’ve reached a plan limit
+chat-quota-resets = You’ve reached a plan limit. It resets at { $time }.
+chat-quota-wait = Continue When It Resets
+chat-quota-waiting = Continuing automatically at { $time }
+chat-quota-cancel = Cancel
 chat-note-unrecorded = Checking the folder takes too long, so file changes aren’t recorded in this chat
 chat-changed = { $count ->
         [one] Changed { $count } file (+{ $added } −{ $deleted })
@@ -902,7 +915,9 @@ cli-usage =
     chat requeue <chat> <number> [--text text] [--place position] [--now]
                                         Rewrite or move a waiting prompt. --now delivers it in the middle of the work
     chat unqueue <chat> <number>        Cancel a waiting prompt
-    chat continue <chat>                Go on with work that stopped halfway. Sends the waiting prompts if there are any
+    chat merge <chat>                   Combine the waiting prompts into one
+    chat continue <chat> [--later]      Go on with work that stopped halfway. Sends the waiting prompts if there are any
+                                        --later waits until a plan limit resets (chat stop cancels it)
     chat turns <chat>                   List the prompts sent so far (number, result, text)
     chat changes <chat> <number>        List the files the agent changed for that prompt (a number from chat turns)
     chat rewind <chat> <number> [--files]
@@ -913,6 +928,8 @@ cli-usage =
                                         is the last to be carried over (a number from chat turns; the last one if omitted)
     chat switch <chat> <agent>          Switch to another agent, after the work if it is working. The next prompt includes
                                         a digest of the chat so far
+    chat side <chat>                    Open a chat for a question on the side, to the right, and print its number. It knows
+                                        what was said, and the work goes on. It goes away if closed unused
     chat hand <chat> [--agent name] [--text prompt]
                                         Open a new chat that takes over a digest of this one, and print its number.
                                         Without --agent, it is with the same agent

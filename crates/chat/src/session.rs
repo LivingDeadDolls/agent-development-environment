@@ -52,7 +52,7 @@ const QUOTA_EXCEEDED: i64 = -32003;
 pub enum Change<'a> {
     /// 付いたときに、必ず最初に届く。今の状態と、最後のほうのやり取り
     Start {
-        view: View,
+        view: Box<View>,
         items: Vec<Numbered>,
     },
     View(&'a View),
@@ -307,7 +307,7 @@ impl Session {
         self.save()?;
         for (_, within, listener) in &self.listeners {
             let items = self.repository.items(self.chat.id, *within, u32::MAX, PAGE)?;
-            listener(&Change::Start { view: self.view(), items });
+            listener(&Change::Start { view: Box::new(self.view()), items });
         }
         Ok(())
     }
@@ -315,7 +315,7 @@ impl Session {
     /// `within` は、見るサブエージェントの番号。会話そのものなら None。
     pub fn listen(&mut self, id: ListenerId, within: Option<u32>, listener: Listener) -> Result<(), StoreError> {
         let items = self.items(within, u32::MAX, PAGE)?;
-        listener(&Change::Start { view: self.view(), items });
+        listener(&Change::Start { view: Box::new(self.view()), items });
         self.listeners.push((id, within, listener));
         Ok(())
     }

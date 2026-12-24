@@ -33,6 +33,7 @@ settings-paste-words = クリップボード ペースト マウス
 settings-trim-words = インデント 字下げ 空白
 settings-notice-words = 通知 アラート お知らせ
 settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
+settings-chat-continue-words = 続ける 再開 自動 上限 制限 limit resume
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -415,6 +416,18 @@ settings-chat-follow-up = 作業中に送ったメッセージ
 settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
 settings-chat-follow-up-queue = 作業が終わってから渡す
 settings-chat-follow-up-steer = 作業中でもすぐに渡す
+settings-chat-after-limit = プランの上限に達したら、戻ってから自動で続ける
+settings-chat-after-restart = 終了して止まった作業を、次に開いたときに自動で続ける
+chat-queue-merge = 1 つにまとめる
+chat-side = 横で質問
+chat-origin-side = 横での質問。元の会話の内容を引き継いでいます
+chat-background = 続いている作業
+chat-end-quota = プランの上限に達したため、途中で終わりました
+chat-quota = プランの上限に達しました
+chat-quota-resets = プランの上限に達しました。{ $time } に戻ります
+chat-quota-wait = 戻ったら続ける
+chat-quota-waiting = { $time } に自動で続けます
+chat-quota-cancel = 取り消す
 chat-note-unrecorded = フォルダの確認に時間がかかるため、この会話ではファイルの変更を記録しません
 chat-changed = { $count } 個のファイルを変更（+{ $added } −{ $deleted }）
 chat-rewind = ここからやり直す
@@ -862,7 +875,9 @@ cli-usage =
     chat requeue <会話> <番号> [--text 文字] [--place 何番目] [--now]
                                         送信待ちの指示を書き換える・並べ替える。--now は、作業の途中でもすぐに渡す
     chat unqueue <会話> <番号>          送信待ちの指示を取り消す
-    chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
+    chat merge <会話>                   送信待ちの指示を、1 つにまとめる
+    chat continue <会話> [--later]      途中で止まった作業を続ける。送信待ちの指示があれば、それを送る。
+                                        --later は、プランの上限が戻ってから続ける（chat stop で取り消す）
     chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
     chat changes <会話> <番号>          その指示でエージェントが変えたファイルの一覧（chat turns の番号）
     chat rewind <会話> <番号> [--files] その指示の前まで会話を戻し、指示の文と、戻さずに残したファイルを出す。--files を付けると、
@@ -871,6 +886,8 @@ cli-usage =
     chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
                                         引き継ぐか（chat turns の番号。省略すると、最後まで）
     chat switch <会話> <エージェント>   相手のエージェントを切り替える。作業中なら、終わってから。次の指示に、これまでの要点が付く
+    chat side <会話>                    横で質問する会話を、右に並べて開き、その番号を出す。元の会話の内容を引き継ぎ、
+                                        作業は止まらない。何も話さずに閉じると消える
     chat hand <会話> [--agent 名前] [--text 指示]
                                         会話の要点を引き継ぐ新しい会話を開き、その番号を出す。--agent を付けないと、同じ相手
     chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす

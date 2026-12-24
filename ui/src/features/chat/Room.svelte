@@ -14,12 +14,14 @@
   import { targetOf } from '../../domain/links.ts';
   import { message } from '../../domain/translate.ts';
   import Ask from './Ask.svelte';
+  import BackgroundList from './BackgroundList.svelte';
   import Composer from './Composer.svelte';
   import NextAgent from './NextAgent.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Queue from './Queue.svelte';
+  import QuotaCard from './QuotaCard.svelte';
   import RewindDialog from './RewindDialog.svelte';
   import SubagentList from './SubagentList.svelte';
   import SubagentView from './SubagentView.svelte';
@@ -128,6 +130,8 @@
     <div class="dock">
       {#if !inside}<Now {chat} {view} />{/if}
       {#if !inside && view.subagents.length}<SubagentList {chat} {view} onOpen={(one) => look([one])} />{/if}
+      {#if chat.background.length && !inside}<BackgroundList entries={chat.background} />{/if}
+      {#if view.quota && !inside && (view.phase === 'idle' || view.phase === 'ready')}<QuotaCard {chat} quota={view.quota} />{/if}
       {#if view.next && !inside}<NextAgent {chat} {view} agent={view.next} />{/if}
       {#if view.problem && !inside}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
@@ -139,7 +143,7 @@
         </div>
       {/if}
       <!-- サブエージェントには、親だけが頼める -->
-      {#if !inside}<Composer bind:this={composer} {chat} {view} agent={talking} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.handed ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
+      {#if !inside}<Composer bind:this={composer} {chat} {view} agent={talking} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

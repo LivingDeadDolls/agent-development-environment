@@ -137,6 +137,10 @@ pub fn settings_chat_follow_up_words() -> Message {
     Message { key: "settings-chat-follow-up-words".into(), args: [].into() }
 }
 
+pub fn settings_chat_continue_words() -> Message {
+    Message { key: "settings-chat-continue-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_sound_words() -> Message {
     Message { key: "settings-notice-sound-words".into(), args: [].into() }
 }
@@ -1515,6 +1519,54 @@ pub fn settings_chat_follow_up_queue() -> Message {
 
 pub fn settings_chat_follow_up_steer() -> Message {
     Message { key: "settings-chat-follow-up-steer".into(), args: [].into() }
+}
+
+pub fn settings_chat_after_limit() -> Message {
+    Message { key: "settings-chat-after-limit".into(), args: [].into() }
+}
+
+pub fn settings_chat_after_restart() -> Message {
+    Message { key: "settings-chat-after-restart".into(), args: [].into() }
+}
+
+pub fn chat_queue_merge() -> Message {
+    Message { key: "chat-queue-merge".into(), args: [].into() }
+}
+
+pub fn chat_side() -> Message {
+    Message { key: "chat-side".into(), args: [].into() }
+}
+
+pub fn chat_origin_side() -> Message {
+    Message { key: "chat-origin-side".into(), args: [].into() }
+}
+
+pub fn chat_background() -> Message {
+    Message { key: "chat-background".into(), args: [].into() }
+}
+
+pub fn chat_end_quota() -> Message {
+    Message { key: "chat-end-quota".into(), args: [].into() }
+}
+
+pub fn chat_quota() -> Message {
+    Message { key: "chat-quota".into(), args: [].into() }
+}
+
+pub fn chat_quota_resets(arg_time: Arg) -> Message {
+    Message { key: "chat-quota-resets".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn chat_quota_wait() -> Message {
+    Message { key: "chat-quota-wait".into(), args: [].into() }
+}
+
+pub fn chat_quota_waiting(arg_time: Arg) -> Message {
+    Message { key: "chat-quota-waiting".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn chat_quota_cancel() -> Message {
+    Message { key: "chat-quota-cancel".into(), args: [].into() }
 }
 
 pub fn chat_note_unrecorded() -> Message {

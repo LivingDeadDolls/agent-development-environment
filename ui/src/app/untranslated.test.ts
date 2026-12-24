@@ -218,8 +218,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     { type: 'thought', text: '' },
     { type: 'subagent', title: '', detail: '', model: '', progress: 'in_progress', stoppable: true, since: 1 },
   ];
-  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], held: null, asks: [3, 4], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, handed: false, undo: true, next: null, briefing: false };
-  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text, writing: true, alive: true, isRunning: () => true };
+  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], held: null, asks: [3, 4], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, born: 'fork', undo: true, next: null, briefing: false, quota: null };
+  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text, writing: true, alive: true, isRunning: () => true, background: [] };
   await draws('Chat', { data: null }, 'chat-missing');
   await draws('Timeline', { chat }, 'chat-timeline', 'chat-work', 'chat-work-execute', 'chat-copy', 'chat-note-unset', 'chat-end-failed', 'chat-thought');
   await draws('Work', { chat, entries: chat.entries.slice(1, 5), live: true }, 'chat-tool-failed', 'chat-permission-waiting', 'chat-plan');
@@ -237,15 +237,20 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // 許可の確認を待っている間は、断る代わりの指示になる
   await draws('Composer', { chat, view: talk, agent: '1', agents: [] }, 'chat-instead-example', 'chat-more', 'chat-remove', 'chat-send-instead');
   await draws('Composer', { chat, view: { ...talk, asks: [] }, agent: '1', agents: [] }, 'chat-send-now');
-  await draws('ChatMenu', { chat, view: talk, working: false }, 'chat-more', 'chat-compact', 'chat-restart', 'chat-clear', 'chat-remove');
+  await draws('ChatMenu', { chat, view: talk, working: false }, 'chat-more', 'chat-side', 'chat-compact', 'chat-restart', 'chat-clear', 'chat-remove');
   const waiting = { ...talk, asks: [], queue: [{ id: 1, text: '1' }] };
   await draws('Queue', { chat, view: waiting }, 'chat-queue', 'chat-queue-move', 'chat-queue-now', 'chat-queue-edit', 'chat-queue-remove');
   await draws('Queue', { chat, view: { ...waiting, phase: 'ready' } }, 'chat-queue-resume');
+  await draws('Queue', { chat, view: { ...waiting, queue: [{ id: 1, text: '1' }, { id: 2, text: '2' }] } }, 'chat-queue-merge');
   await draws('QueueRow', { text: '1', editing: true, now: true }, 'chat-queue-text', 'chat-queue-cancel', 'chat-queue-save');
   await draws('OriginBar', { chat, view: talk, origin: 1 }, 'chat-origin', 'chat-origin-open');
-  await draws('OriginBar', { chat, view: { ...talk, handed: true }, origin: 1 }, 'chat-origin-handed', 'chat-origin-open');
-  await draws('OriginBar', { chat, view: { ...talk, handed: true, briefing: true }, origin: 1 }, 'chat-origin-briefing');
+  await draws('OriginBar', { chat, view: { ...talk, born: 'handed' }, origin: 1 }, 'chat-origin-handed', 'chat-origin-open');
+  await draws('OriginBar', { chat, view: { ...talk, born: 'handed', briefing: true }, origin: 1 }, 'chat-origin-briefing');
+  await draws('OriginBar', { chat, view: { ...talk, born: 'side' }, origin: 1 }, 'chat-origin-side');
   await draws('NextAgent', { chat, view: talk, agent: '1' }, 'chat-next', 'chat-next-cancel');
+  await draws('QuotaCard', { chat, quota: { resets: null, retry: null } }, 'chat-quota', 'chat-quota-wait');
+  await draws('End', { chat, number: 1, item: { type: 'end', result: 'quota', seconds: 1, detail: '' }, last: true }, 'chat-end-quota');
+  await draws('BackgroundList', { entries: chat.entries.slice(1, 2) }, 'chat-background');
   await draws('Notice', { item: { type: 'note', note: 'switched', name: '1', value: '' } }, 'chat-note-switched');
   await draws('ChatMenu', { chat, view: { ...talk, agent: '2' }, working: false }, 'chat-switch', 'chat-hand', 'chat-remove');
   const ended = { ...chat, view: { ...talk, phase: 'ready' } };

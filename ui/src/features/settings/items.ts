@@ -75,6 +75,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-trim', 'terminal.trim_indent_on_copy', 'settings-trim-words'],
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
   ['chat', 'settings-chat-follow-up', 'chat.follow_up', 'settings-chat-follow-up-words'],
+  ['chat', 'settings-chat-after-limit', 'chat.continue_after_limit', 'settings-chat-continue-words'],
+  ['chat', 'settings-chat-after-restart', 'chat.continue_after_restart', 'settings-chat-continue-words'],
   ['notifications', 'tab-blocked', 'notifications.blocked', 'settings-notice-words'],
   ['notifications', 'tab-done', 'notifications.done', 'settings-notice-words'],
   ['notifications', 'tab-error', 'notifications.error', 'settings-notice-words'],
