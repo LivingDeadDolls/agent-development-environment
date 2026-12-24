@@ -356,6 +356,7 @@ mod tests {
             version = "1.2"
             author = "example"
             commands = [{ id = "say", title = "Say", run = "say.sh", menu = "tab-new" }]
+            env = { HI = "yes", HI_FOLDER = "./more" }
             [[settings]]
             key = "word"
             title = "Word"
@@ -388,7 +389,11 @@ mod tests {
         };
         assert_eq!(say(json!({})).unwrap_err().key, "error-plugin-off");
         assert_eq!(run("command.list", Value::Null), Ok(json!([])));
+        let env = || core.plugin_env(&core.load_config().config);
+        assert_eq!(env(), [].into());
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        let more = folder.join("more").display().to_string();
+        assert_eq!(env(), [("HI".into(), "yes".into()), ("HI_FOLDER".into(), more)].into());
         assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
         assert_eq!(say(json!({})), Ok(json!("hello you false")));
         assert_eq!(key("hi.fly", Value::Null), "error-command-unknown");

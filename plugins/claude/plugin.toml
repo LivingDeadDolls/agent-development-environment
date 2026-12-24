@@ -4,6 +4,10 @@ version = "1.0.0"
 detail = "Claude Code をタブで開きます。"
 programs = ["claude"]
 
+# タブの claude に、このアプリの操作のしかた（スキル）と、会話を覚える hook を読ませる。利用者の ~/.claude は変えない
+[env]
+CLAUDE_CODE_PLUGIN_DIRS = "./terminal"
+
 [[commands]]
 id = "start"
 title = "Claude Code"
@@ -15,6 +19,29 @@ id = "resume"
 title = "Claude Code（会話を再開）"
 run = "./resume.sh"
 menu = "tab-new"
+
+[[commands]]
+id = "reopen"
+title = "Claude Code（中断した会話をすべて再開）"
+run = "./reopen.sh"
+menu = "tab-new"
+
+[[commands]]
+id = "worktree"
+title = "Claude Code（新しい worktree）"
+run = "./worktree.sh"
+menu = "tab-new"
+
+[[commands]]
+id = "fork"
+title = "会話を分岐"
+run = "./fork.sh"
+menu = "tab"
+
+[[commands]]
+id = "remember"
+title = "タブの会話を覚える（claude の hook が呼ぶ）"
+run = "./remember.sh"
 
 # 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている claude に聞く。ここに書いてあるのは、聞けないときのもの
