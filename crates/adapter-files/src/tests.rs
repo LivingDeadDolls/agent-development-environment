@@ -2,14 +2,46 @@
 
 use std::{
     fs::{self, Permissions},
+    io,
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::Command,
 };
 
-use files::{Document, FileError, Files, Format, Locked};
+use files::{Contents, Disk, Document, FileError, Files, Format, Locked};
 
 use crate::LocalDisk;
+
+/// ごみ箱だけが、試験用のフォルダのもの。本物に、試験のものを残さないため。
+struct Bin(PathBuf);
+
+impl Disk for Bin {
+    fn trash(&self, path: &Path) -> io::Result<PathBuf> {
+        let kept = self.0.join(format!("{}", fs::read_dir(&self.0)?.count()));
+        fs::rename(path, &kept).map(|()| kept)
+    }
+    fn real(&self, path: &Path) -> io::Result<PathBuf> {
+        LocalDisk.real(path)
+    }
+    fn read(&self, file: &Path, most: u64) -> io::Result<Contents> {
+        LocalDisk.read(file, most)
+    }
+    fn replace(&self, file: &Path, bytes: &[u8]) -> io::Result<()> {
+        LocalDisk.replace(file, bytes)
+    }
+    fn create(&self, file: &Path, bytes: &[u8]) -> io::Result<()> {
+        LocalDisk.create(file, bytes)
+    }
+    fn create_folder(&self, folder: &Path) -> io::Result<()> {
+        LocalDisk.create_folder(folder)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        LocalDisk.rename(from, to)
+    }
+    fn copy(&self, from: &Path, to: &Path) -> io::Result<()> {
+        LocalDisk.copy(from, to)
+    }
+}
 
 struct Place {
     _temp: tempfile::TempDir,
@@ -24,7 +56,9 @@ impl Place {
         let (real, root) = (temp.path().join("real/web"), temp.path().join("link/web"));
         fs::create_dir_all(real).unwrap();
         symlink(temp.path().join("real"), temp.path().join("link")).unwrap();
-        Self { _temp: temp, root, files: Files::new(Box::new(LocalDisk)) }
+        let bin = temp.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        Self { _temp: temp, root, files: Files::new(Box::new(Bin(bin))) }
     }
     fn at(&self, path: &str) -> PathBuf {
         self.root.join(path)
@@ -226,4 +260,15 @@ fn what_is_put_in_the_trash_comes_back_and_nothing_outside_is_touched() {
     assert_eq!(files.copy(root, &[from], "src"), Ok(path("src/outside")));
     assert_eq!(place.text("src/outside/a"), "secret");
     assert_eq!(files.undo(Path::new("/other")), Ok(false), "ほかの作業フォルダの操作は戻さない");
+}
+
+#[test]
+fn the_real_trash_gives_back_what_it_was_given() {
+    let place = Place::new();
+    place.write("folder/a.txt", "a");
+    let kept = LocalDisk.trash(&place.at("folder")).unwrap();
+    assert!(!place.at("folder").exists());
+    LocalDisk.rename(&kept, &place.at("folder")).unwrap();
+    assert_eq!(place.text("folder/a.txt"), "a");
+    assert_eq!(LocalDisk.trash(&place.at("none")).unwrap_err().kind(), io::ErrorKind::NotFound);
 }

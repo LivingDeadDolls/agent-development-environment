@@ -76,6 +76,11 @@ impl Disk for LocalDisk {
 
     fn copy(&self, from: &Path, to: &Path) -> io::Result<()> {
         make_above(to)?;
+        // 自分の中へ写させると、写したものをまた写し続けて、終わらない
+        let within = |to: &Path| Some(to.parent()?.canonicalize().ok()?.starts_with(from.canonicalize().ok()?));
+        if !from.is_symlink() && within(to) == Some(true) {
+            return Err(Error::new(ErrorKind::InvalidInput, "cannot copy a folder into itself"));
+        }
         NSFileManager::defaultManager().copyItemAtURL_toURL_error(&url(from), &url(to)).map_err(|e| failed(&e))
     }
 
