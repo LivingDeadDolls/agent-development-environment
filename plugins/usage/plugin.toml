@@ -1,11 +1,33 @@
 id = "usage"
 name = { ja = "使用量", en = "Usage" }
-version = "1.0.0"
+version = "1.1.0"
 detail = { ja = "Claude Code と Codex の使用量を、サイドバーに出します。", en = "Shows your Claude Code and Codex usage in the sidebar." }
 
 [sidebar]
-run = "./usage.sh"
+run = "./rows.pl"
 every = 300
+
+[[pages]]
+id = "main"
+title = { ja = "使用量", en = "Usage" }
+file = "./page/index.html"
+menu = "tab-new"
+
+# サイドバーの行と、ページから呼ぶ
+[[commands]]
+id = "open"
+title = { ja = "使用量を開く", en = "Open Usage" }
+run = "./open.pl"
+
+[[commands]]
+id = "limits"
+title = { ja = "使用量の一覧（JSON）", en = "List Usage (JSON)" }
+run = "./limits.pl"
+
+[[commands]]
+id = "use"
+title = { ja = "使うアカウントを替える", en = "Switch Account" }
+run = "./use.pl"
 
 [[settings]]
 key = "claude"
@@ -16,3 +38,8 @@ default = true
 key = "codex"
 title = "Codex"
 default = true
+
+[[settings]]
+key = "remaining"
+title = { ja = "残りの割合で表示", en = "Show what’s left" }
+default = false

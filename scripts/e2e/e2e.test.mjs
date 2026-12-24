@@ -899,14 +899,27 @@ test('プラグインのページから、アプリの操作・本体の画面�
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
-test('使用量が、サイドバーの行に出る。タスクを移っても聞き直さず、取れなければそう出る', async () => {
+test('使用量が、サイドバーの行に出る。押すとアカウントを替えられ、詳しい一覧も開く。取れなければそう出る', async () => {
   cli(['plugin', 'enable', 'usage']);
   for (const text of ['Claude 5 時間', '42% ・', 'Claude 週', '81% ・', 'Codex 5 時間', '100% ・', 'Codex 週', '7% ・']) await sees(text);
   shot('使用量');
   assert.deepEqual(rows('plugin', 'rows', 'usage').map(([title, , ratio, , tone = '']) => [title, ratio, tone]), [['Claude 5 時間', '42', ''], ['Claude 週', '81', 'warning'], ['Codex 5 時間', '100', 'error'], ['Codex 週', '7', '']].map(([title, ratio, tone]) => [title, `${ratio}.0`, tone]));
   cli(['task', 'open', 3]);
   await sees('Claude 5 時間');
-  assert.equal(asked('asked-usage'), 1);
+  assert.equal(asked('asked-usage'), 1, 'タスクを移っても、聞き直さない');
+  // 登録すると、行を押して替えられる
+  cli(['config', 'set', 'plugins.claude.accounts', '仕事=~/work-account']);
+  const press = (item) => until(() => act({ click: { role: 'popupbutton', name: 'Claude 5 時間' } }, { click: { role: 'menuitem', name: item } }));
+  await press('仕事');
+  await until(() => assert.match(cli(['config', 'list']), /^plugins\.claude\.config_dir\t~\/work-account$/m));
+  await press('詳しく見る');
+  for (const text of ['プランの上限', '使用中']) await sees(text);
+  shot('使用量のページ');
+  const page = front(3);
+  cli(['usage', 'open'], { from: 3 });
+  assert.equal(front(3), page, '開いてあれば、それを使う');
+  cli(['tab', 'close', page]);
+  for (const name of ['accounts', 'config_dir']) cli(['config', 'reset', `plugins.claude.${name}`]);
   cli(['config', 'set', 'plugins.usage.codex', 'false']);
   await gone('Codex 5 時間');
   cli(['config', 'set', 'plugins.claude.command', '/no/such/claude']);

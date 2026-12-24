@@ -5,15 +5,30 @@
     "days": "{n} 日",
     "week": "週",
     "only": "{window}（{name}）",
-    "until": "{used} ・ {time} まで",
-    "used": "{window}の枠を {used} 使っています。",
+    "left": "残り {left}",
+    "until": "{time} まで",
+    "used": "{window}の枠を {used} 使っています",
     "resets": "{time} に戻ります",
+    "pace": "このペースだと {time} に使い切ります",
+    "gap": "。",
     "missing": "見つかりません",
     "missingDetail": "{command} が入っていません。使わなければ、設定の「プラグイン」の「使用量」でオフにできます",
     "failed": "取得できません",
     "failedDetail": "ネットワークにつながっているか確認してください",
     "none": "枠なし",
-    "noneDetail": "ログインしていないか、API キーで使っているため、プランの枠がありません"
+    "noneDetail": "ログインしていないか、API キーで使っているため、プランの枠がありません",
+    "unset": "指定なし",
+    "open": "詳しく見る",
+    "noTask": "先にタスクを開いてください",
+    "page": {
+      "title": "使用量",
+      "refresh": "今すぐ更新",
+      "limits": "プランの上限",
+      "limitsNote": "縦の線は、同じペースで使った場合の今の位置です",
+      "active": "使用中",
+      "use": "使う",
+      "checked": "{time} に確認"
+    }
   },
   "en": {
     "minutes": "{n}-minute",
@@ -21,14 +36,29 @@
     "days": "{n}-day",
     "week": "weekly",
     "only": "{window} ({name})",
-    "until": "{used} ・ until {time}",
-    "used": "{used} of the {window} limit used. ",
+    "left": "{left} left",
+    "until": "until {time}",
+    "used": "{used} of the {window} limit used",
     "resets": "Resets at {time}",
+    "pace": "At this pace, you’ll run out at {time}",
+    "gap": ". ",
     "missing": "Not found",
     "missingDetail": "{command} isn’t installed. If you don’t use it, turn it off under “Usage” in Settings > Plugins",
     "failed": "Unavailable",
     "failedDetail": "Check your network connection",
     "none": "No limits",
-    "noneDetail": "There are no plan limits, because you aren’t logged in or are using an API key"
+    "noneDetail": "There are no plan limits, because you aren’t logged in or are using an API key",
+    "unset": "None",
+    "open": "See Details",
+    "noTask": "Open a task first",
+    "page": {
+      "title": "Usage",
+      "refresh": "Refresh",
+      "limits": "Plan limits",
+      "limitsNote": "The vertical line marks where you’d be at an even pace",
+      "active": "In use",
+      "use": "Use",
+      "checked": "Checked at {time}"
+    }
   }
 }
