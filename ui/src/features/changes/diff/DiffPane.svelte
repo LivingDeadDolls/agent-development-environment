@@ -200,8 +200,7 @@
   function openFile(path: string, line?: number) {
     const now = changes.now;
     if (!now) return;
-    const place = path.startsWith(now.prefix) ? `./${path.slice(now.prefix.length)}` : `${now.top}/${path}`;
-    void terminals.openLink(task, line ? `${place}:${line}` : place).catch((e) => (workspace.error = toMessage(e)));
+    void terminals.openLink(task, 0, `${now.top}/${path}`, line ? [line] : []).catch((e) => (workspace.error = toMessage(e)));
   }
 
   /** 右クリックしたファイル */

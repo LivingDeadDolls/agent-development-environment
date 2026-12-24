@@ -52,6 +52,8 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
+    pub open_run: Option<String>,
     /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
     pub agent_run: Option<String>,
     /// `agent_run` に足りないものを入れるファイル。利用者が押したときだけ動かす
