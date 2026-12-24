@@ -1504,6 +1504,63 @@ test('待たせた指示を直して途中で渡し、止めた作業を続け�
   }
 });
 
+test('前の指示まで戻すと、エージェントだけが変えたファイルが戻り、元にも戻せる', async () => {
+  const folder = join(home, 'work/やり直し');
+  const read = (name) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : null);
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' });
+  mkdirSync(folder);
+  git('init', '-q');
+  writeFileSync(join(folder, 'a.txt'), '1\n');
+  const project = cli(['project', 'add', folder]);
+  const task = cli(['task', 'add', 'back', '--project', project]);
+  try {
+    cli(['task', 'open', task]);
+    const chat = cli(['chat', 'open', '--task', task, '--agent', 'parrot', '--text', 'hi']);
+    cli(['chat', 'wait', chat]);
+    const ask = (text) => {
+      cli(['chat', 'send', chat, text]);
+      cli(['chat', 'wait', chat]);
+    };
+    // 1 往復で変わったものは、差分で見られる
+    ask('edit a.txt');
+    click('button', '1 個のファイルを変更（+1 −0）');
+    await sees('会話での変更');
+    await sees('オウムが足した行（2 往復目）');
+    cli(['chat', 'show', chat]);
+    ask('edit b.txt');
+    writeFileSync(join(folder, 'b.txt'), '自分で直した\n');
+    writeFileSync(join(folder, 'own.txt'), '自分のもの\n');
+    // 2 つ目の指示の前まで戻す。自分で触ったものは、選ばなければ残る
+    click('button', 'ここからやり直す', { nth: 1 });
+    await sees('この指示の前まで戻しますか？');
+    await sees('会話の外でも変わったファイル');
+    shot('戻す前の確認');
+    click('button', '戻す');
+    await until(() => assert.equal(read('a.txt'), '1\n'));
+    await sees('AXTextArea "メッセージ" = "edit a.txt"');
+    assert.deepEqual([read('b.txt'), read('own.txt')], ['自分で直した\n', '自分のもの\n']);
+    ask('again');
+    await sees('分岐（1 往復目の後）: again');
+    shot('戻した会話');
+    // 続きを話した後でも、戻す前に戻せる
+    click('button', '元に戻す');
+    await sees('戻す前の状態に戻しますか？');
+    click('button', '元に戻す');
+    await until(() => assert.equal(read('a.txt'), '1\nオウムが足した行（2 往復目）\n'));
+    await gone('again');
+    assert.deepEqual(rows('chat', 'turns', chat).map((row) => row.at(-1)), ['hi', 'edit a.txt', 'edit b.txt']);
+    // 利用者のブランチや履歴に、記録は出ない。会話を消すと、記録も消える
+    const records = () => git('for-each-ref', '--format=%(refname)');
+    assert.match(records(), /^refs\/chat-checkpoints\//);
+    cli(['chat', 'remove', chat]);
+    await until(() => assert.equal(records(), ''));
+  } finally {
+    cli(['task', 'remove', task, '--force']);
+    cli(['project', 'remove', project]);
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);

@@ -288,6 +288,7 @@ while IFS= read -r line; do
     *'"text":"ask"'*)
       prompt=$id
       echo '{"id":"q","method":"session/request_permission","params":{"sessionId":"s","toolCall":{"toolCallId":"t","title":"rm x","rawInput":{"command":"rm x"}},"options":[{"optionId":"y","name":"Allow once","kind":"allow_once"}]}}' ;;
+    *'"text":"write"'*) echo agent >> a.txt; echo agent > b.txt; say '書きました'; echo '{"id":'$id',"result":{"stopReason":"end_turn"}}' ;;
     *'"optionId":"y"'*) say '消しました'; echo '{"id":'$prompt',"result":{"stopReason":"end_turn"}}' ;;
     *'"session/prompt"'*)
       say "$PLUGIN_MODE $TASK_ID $TASK_TAB $EXTRA $(basename "$(pwd -P)")"
@@ -489,6 +490,75 @@ done
         let shown = room.run("chat.list", Value::Null).unwrap()[0]["tab"].clone();
         let tabs = room.run("tab.list", Value::Null).unwrap();
         assert!(tabs.as_array().unwrap().iter().any(|tab| tab["tab"] == shown && tab["front"] == true));
+    }
+
+    #[test]
+    fn a_chat_and_the_files_it_changed_go_back_and_forth_from_outside() {
+        let room = Room::new();
+        let work = room.data.path().join("work");
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&work).args(args).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let read = |name: &str| std::fs::read_to_string(work.join(name)).unwrap_or_default();
+        git(&["init", "-q"]);
+        std::fs::write(work.join("a.txt"), "1\n").unwrap();
+        room.plugin("x", AGENTS);
+        let chat = room.run("chat.open", json!({ "task": room.task, "text": "write" })).unwrap();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        let wait = |name: &str| room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap();
+        assert_eq!(wait(&name), "done");
+        let turns = || room.run("chat.turns", json!({ "chat": name })).unwrap();
+        let first = turns()[0]["number"].clone();
+        let changed = room.run("chat.changes", json!({ "chat": name, "number": first })).unwrap();
+        assert_eq!(changed, json!([{ "how": "changed", "path": "a.txt" }, { "how": "added", "path": "b.txt" }]));
+
+        // 同じフォルダで、ほかの会話が作業していたら、ファイルには触らない
+        let other = room.run("chat.open", json!({ "task": room.task, "text": "ask" })).unwrap().to_string();
+        assert_eq!(wait(&other), "blocked");
+        let back = json!({ "chat": name, "number": first, "files": true });
+        assert_eq!(room.key("chat.rewind", back.clone()), "error-chat-folder-busy");
+        room.run("chat.stop", json!({ "chat": other })).unwrap();
+        room.run("chat.stop", json!({ "chat": other })).unwrap();
+
+        // 利用者も触ったファイルは残して、教える
+        std::fs::write(work.join("b.txt"), "mine\n").unwrap();
+        let moved = room.run("chat.rewind", back.clone()).unwrap();
+        assert_eq!(moved, json!({ "text": "write", "kept": ["b.txt"] }));
+        assert_eq!((read("a.txt"), read("b.txt")), ("1\n".into(), "mine\n".into()));
+        assert_eq!(turns(), json!([]));
+        assert_eq!(room.key("chat.rewind", back), "error-chat-unable");
+        let moved = room.run("chat.undo", json!({ "chat": name, "files": true })).unwrap();
+        assert_eq!(moved, json!({ "text": "", "kept": [] }));
+        assert_eq!((read("a.txt"), read("b.txt")), ("1\nagent\n".into(), "mine\n".into()));
+        assert_eq!(turns()[0]["number"], first);
+        // 会話を消すと、記録も消える
+        let records = || git(&["for-each-ref"]).lines().count();
+        let before = records();
+        room.run("chat.remove", json!({ "chat": name })).unwrap();
+        assert_eq!(records(), before - 1);
+        room.run("task.remove", json!({ "task": room.task, "force": true })).unwrap();
+        assert_eq!(records(), 0);
+    }
+
+    #[test]
+    fn without_a_repository_only_the_chat_goes_back() {
+        let room = Room::new();
+        room.plugin("x", AGENTS);
+        let chat = room.run("chat.open", json!({ "task": room.task, "text": "write" })).unwrap();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "done");
+        let first = room.run("chat.turns", json!({ "chat": name })).unwrap()[0]["number"].clone();
+        let back = |files: bool| json!({ "chat": name, "number": first, "files": files });
+        assert_eq!(room.key("chat.rewind", back(true)), "error-chat-unrecorded");
+        let moved = room.run("chat.rewind", back(false)).unwrap();
+        assert_eq!(moved, json!({ "text": "write", "kept": [] }));
+        assert_eq!(std::fs::read_to_string(room.data.path().join("work/a.txt")).unwrap(), "agent\n");
     }
 
     #[test]

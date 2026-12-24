@@ -1,5 +1,6 @@
 // 決まった返事をする、偽の ACP エージェント。会話を試すときに、本物の代わりに使う（本物は、利用者のアカウントで動いてしまう）。
-// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・/compact。ほかは、そのまま言い返す。
+// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・/compact。ほかは、そのまま言い返す。
+import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -105,6 +106,11 @@ const acts = {
     call('sleep 1000', 'execute', { status: 'in_progress' });
     await stopped;
   },
+  async edit(_, name) {
+    appendFileSync(name, `オウムが足した行（${turns} 往復目）\n`);
+    call(name, 'edit', { status: 'completed', locations: [{ path: `${process.cwd()}/${name}` }] });
+    await stream(`${name} に 1 行足しました。`);
+  },
   async long(_, count) {
     for (let i = 1; i <= count; i++) {
       if (i % 3 === 0) call(`npm test -- ${i}`, 'execute', { status: 'completed', rawOutput: `ok ${i}` });
@@ -124,8 +130,9 @@ async function compact() {
 
 async function prompt(id, params) {
   const words = params.prompt.map(({ text }) => text).join('');
-  const [, act, count] = /\b(permit|question|plan|wait|fail|crash|long)\b ?(\d*)/.exec(words) ?? [];
-  if (turns++) mark('before');
+  const [, act, more] = /\b(permit|question|plan|wait|fail|crash|long|edit)\b ?(\S*)/.exec(words) ?? [];
+  if (turns) mark('before');
+  turns++;
   if (act === 'fail') return send({ id, error: { code: -32603, message: 'Internal error', data: { details: '使える回数の上限に達しました' } } });
   if (act === 'crash') {
     console.error('メモリが足りません');
@@ -134,7 +141,7 @@ async function prompt(id, params) {
   let isStopped = false;
   const stopped = new Promise((resolve) => (cancel = () => resolve((isStopped = true))));
   if (words === '/compact') await compact();
-  else if (act) await acts[act](stopped, Number(count));
+  else if (act) await acts[act](stopped, more);
   else await stream(`${before}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n`);
   cancel = null;
   mark('after');

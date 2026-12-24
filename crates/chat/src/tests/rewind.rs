@@ -210,7 +210,7 @@ fn the_chat_goes_back_to_before_a_prompt_and_forth_again() {
     let (method, params) = desk.start("s1");
     assert_eq!((method.as_str(), &params["sessionId"]), ("session/resume", &json!("s1")));
     desk.table.chats.move_to(chat, "/w", Aim::Undo, None).unwrap();
-    assert_eq!(desk.texts(), ["a", "戻した 2", "B", "戻した 0"]);
+    assert_eq!(desk.texts(), ["a", "戻した 2", "B", "戻した 2"]);
     // 開き直しても、見えるものは同じ。番号は使い回さない
     let last = desk.table.chats.find(chat).unwrap().last;
     let table = desk.table.reopened();

@@ -79,7 +79,8 @@ impl Core {
         let (kept, moving): (Vec<Planned>, Vec<Planned>) = files.into_iter().partition(|one| one.outside);
         let paths = |all: Vec<Planned>| all.into_iter().map(|one| one.path).collect::<Vec<_>>();
         let Moved { text, left } = self.move_chat(chat, number, &paths(moving), &seen)?;
-        Ok(json!({ "text": text, "kept": [paths(kept), left].concat() }))
+        let kept = [paths(kept), left].concat();
+        Ok(json!({ "text": text, "kept": kept }))
     }
 
     fn chat_folder(&self, chat: &Chat) -> Result<PathBuf, Message> {

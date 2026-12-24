@@ -90,7 +90,7 @@ const talks = {
       tool('execute', 'npm test -- login'),
       { type: 'plan', steps: [step('戻り先を覚える'), step('試験を足す')] },
       { type: 'agent', text: '直しました。ログインの前に開いていたページへ戻ります。\n\n### 変更点\n\n- [src/login.ts](src/login.ts:3) で、戻り先を `next` から読む\n- **外のサイト**には戻さない\n\n```ts\nconst next = safe(query.next) ?? "/";\n```\n\n| 開いていたページ | 戻り先 |\n| --- | --- |\n| `/cart` | `/cart` |\n| なし | `/` |' },
-      { type: 'end', result: 'done', seconds: 83, detail: '' },
+      { type: 'end', result: 'done', seconds: 83, detail: '', work: { from: '1', to: { tree: '2', head: null, time: 0 }, files: 3, added: 24, deleted: 6 } },
     ],
   },
   'chat-ask': {
@@ -107,6 +107,8 @@ const talks = {
     view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], held: 1, origin: 7 },
   },
   'chat-stopped': { items: [...asked, tool('execute', 'npm test -- login', 'failed'), { type: 'end', result: 'failed', seconds: 72, detail: '使える回数の上限に達しました', spot: {} }] },
+  'chat-rewound': { items: [...asked, { type: 'end', result: 'done', seconds: 83, detail: '', spot: {} }, { type: 'rewound', turns: 2 }], view: { undo: true } },
+  'chat-rewind': { items: [...asked, { type: 'end', result: 'done', seconds: 83, detail: '', spot: {} }] },
   'chat-new': { items: [], view: { title: '' } },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
@@ -120,6 +122,17 @@ const chats = {
   items: async () => [],
   detail: async (_, number) => ({ content: talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
+  plan: async () => ({
+    files: [
+      { path: 'src/login.ts', how: 'changed', outside: false },
+      { path: 'src/next.ts', how: 'added', outside: false },
+      { path: 'src/とても長い名前のフォルダ/戻り先を決める処理をまとめて置いておくための場所/redirect.test.ts', how: 'deleted', outside: false },
+      { path: 'README.md', how: 'changed', outside: true },
+      { path: 'assets/movie.mov', how: 'unsaved', outside: true },
+    ],
+    seen: '1',
+    committed: true,
+  }),
   list: async () => [
     { chat: 7, task: 1, tab: null, agent: 'claude', title: '開発サーバーが起動しない原因を調べて', updated: 1700000000 },
     { chat: 5, task: 1, tab: null, agent: 'claude', title: 'README を今の動きに合わせて直して', updated: 1690000000 },
@@ -133,6 +146,8 @@ const layout = {
   'chat-new': alone,
   'chat-queue': alone,
   'chat-stopped': alone,
+  'chat-rewound': alone,
+  'chat-rewind': alone,
   'chat-setup': alone,
   'chat-question': alone,
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
@@ -357,6 +372,12 @@ if (scene === 'chat') {
   [...document.querySelectorAll('.row > button[aria-expanded]')].at(-1)?.click();
   await wait(50);
   document.querySelector('.row li > button[aria-expanded]')?.click();
+}
+
+// 前の指示まで戻す前の確認
+if (scene === 'chat-rewind') {
+  await wait(300);
+  document.querySelector(`[aria-label="${t('chat-rewind')}"]`)?.click();
 }
 
 // 動いている途中のタブを閉じる確認

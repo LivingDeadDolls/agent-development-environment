@@ -109,7 +109,7 @@ impl Session {
             Aim::Before(number) => (number, None, self.text_of(number)?),
             Aim::Undo => {
                 let undo = self.chat.notes.undo.clone().ok_or(ChatError::Unable)?;
-                (undo.last + 1, Some(undo), String::new())
+                (undo.start, Some(undo), String::new())
             }
         };
         let leaving = self.since(from)?;
@@ -119,6 +119,7 @@ impl Session {
         let group = old.groups + 1;
         let undo = Undo {
             group,
+            start: from,
             last: self.chat.last,
             turns,
             session: old.session.clone(),
@@ -151,6 +152,8 @@ impl Session {
         self.kept.clear();
         (self.plan, self.quiet, self.compacting, self.problem) = (None, None, None, None);
         (self.result, self.summary) = (None, String::new());
+        // 待たせた指示は、戻す前の続きとして書いたもの。勝手には送らない
+        self.paused = !self.chat.notes.queue.is_empty();
         if self.chat.notes.undo.is_some() {
             self.push(Item::Rewound { turns }, None);
         }
