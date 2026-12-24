@@ -1,9 +1,6 @@
 //! 置いてあるプラグインと、その設定の値。
 
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 use config::{Config, PluginSettings, Value};
 use kernel::{Arg, Base, Message};
@@ -86,7 +83,7 @@ impl Core {
             log::error!("cannot make the folder of plugins: {e}");
             phrases::error_folder_missing(Arg::Text(folder.display().to_string()))
         })?;
-        self.links.open(Path::new("/"), &folder.to_string_lossy()).map_err(open_error)
+        self.links.open(&["/".into()], &folder.to_string_lossy(), |_| false).map_err(open_error)
     }
 }
 

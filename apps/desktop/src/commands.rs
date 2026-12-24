@@ -598,14 +598,16 @@ pub fn open_notice_settings(core: State<Core>) {
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
 #[command]
-pub async fn find_files(handle: AppHandle, task: TaskId, texts: Vec<String>) -> Result<Vec<bool>, Message> {
-    spawn_blocking(move || handle.state::<Core>().find_files(task, &texts)).await.expect("find_files panicked")
+pub async fn find_files(handle: AppHandle, task: TaskId, pane: u32, texts: Vec<String>) -> Result<Vec<bool>, Message> {
+    let terminal = TerminalId { task, number: pane };
+    spawn_blocking(move || handle.state::<Core>().find_files(terminal, &texts)).await.expect("find_files panicked")
 }
 
-/// 出力にあるリンク（URL かファイルのパス）を開く。
+/// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
 #[command]
-pub async fn open_link(handle: AppHandle, task: TaskId, link: String) -> Result<(), Message> {
-    spawn_blocking(move || handle.state::<Core>().open_link(task, &link)).await.expect("open_link panicked")
+pub async fn open_link(handle: AppHandle, task: TaskId, pane: u32, link: String, at: Vec<u32>) -> Result<(), Message> {
+    let terminal = TerminalId { task, number: pane };
+    spawn_blocking(move || handle.state::<Core>().open_link(terminal, &link, &at)).await.expect("open_link panicked")
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
