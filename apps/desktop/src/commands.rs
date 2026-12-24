@@ -8,7 +8,9 @@ use app_core::{
     Active, Archive, Converted, Core, DataRows, DataTable, LoadedConfig, Opened, Place, Portion, Running, Shortcut,
     phrases,
 };
-use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
+use changes::{
+    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
@@ -547,12 +549,6 @@ pub async fn blame(handle: AppHandle, task: TaskId, path: String, line: u32) -> 
     spawn_blocking(move || handle.state::<Core>().blame(task, &path, line)).await.expect("blame panicked")
 }
 
-/// プロジェクトごとにだけ決める項目を変える。
-#[command(async)]
-pub fn set_own_config(core: State<Core>, project: ProjectId, key: &str, value: &str) -> Result<(), Message> {
-    core.set_own_config(key, value, project)
-}
-
 /// ZIP の中のものの一覧。
 #[command]
 pub async fn archive_entries(handle: AppHandle, task: TaskId, path: String) -> Result<Archive, Message> {
@@ -788,6 +784,29 @@ pub fn stop_change(core: State<Core>, task: TaskId) {
 #[command(async)]
 pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。
+#[command(async)]
+pub fn review(core: State<Core>, task: TaskId) -> Result<Review, Message> {
+    core.review(task)
+}
+
+#[command(async)]
+pub fn change_review(core: State<Core>, task: TaskId, act: ReviewAct) -> Result<(), Message> {
+    core.change_review(task, act).map(drop)
+}
+
+/// メモの番号 → 今の行。引数の意味は `patches` と同じ。
+#[command]
+pub async fn note_places(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
+    let find = move || handle.state::<Core>().note_places(task, &from, &to);
+    spawn_blocking(find).await.expect("note_places panicked")
 }
 
 /// 作業フォルダを、git で管理し始める。

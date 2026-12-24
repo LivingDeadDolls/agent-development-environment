@@ -14,7 +14,11 @@ export interface Drawn {
 export async function draw(text: string, dark: boolean): Promise<Drawn> {
   mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
   const { svg, width, height } = await mermaid.render(`diagram-${++count}`, text);
-  return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, width, height };
+  // 大きさを書いておかないと、<img> では、決まった小さな枠に収められる
+  const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+  root.setAttribute('width', `${width}`);
+  root.setAttribute('height', `${height}`);
+  return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(root))}`, width, height };
 }
 
 /** 図を PNG にする。文字がぼやけないように、2 倍の大きさで描く。 */

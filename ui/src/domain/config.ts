@@ -15,8 +15,8 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」） */
-  projects: Record<string, { format?: string } | undefined>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」） */
+  projects: Record<string, { base?: string; format?: string } | undefined>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */

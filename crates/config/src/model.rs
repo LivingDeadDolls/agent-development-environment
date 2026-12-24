@@ -41,6 +41,9 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+    /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base: String,
     /// 保存したときに整える道具。1 行に 1 つの「対象: コマンド」（`*.ts, *.tsx: prettier --write`）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub format: String,

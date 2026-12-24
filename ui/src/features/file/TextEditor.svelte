@@ -86,6 +86,11 @@
     // もうこの中（探す欄など）にあるなら、奪わない
     if (focused && !host.contains(document.activeElement)) untrack(() => editor)?.focus();
   });
+  // 上の知らせのボタン（上書き保存など）を押すと、ボタンごと消えて、キーボードの行き先が無くなる
+  $effect(() => {
+    void [file.conflict, file.against, file.error];
+    if (focused && document.activeElement === document.body) untrack(() => editor)?.focus();
+  });
   $effect(() => editor?.configure(settings.config.editor, settings.config.terminal));
   $effect(() => {
     void [file.document?.locked, file.against];

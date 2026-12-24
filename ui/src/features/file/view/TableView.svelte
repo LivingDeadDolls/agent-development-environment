@@ -198,6 +198,10 @@
 
   .head {
     background: var(--raised);
+  }
+
+  /* 行に付けると、1 文字の幅（ch）が変わって、下の列とずれる */
+  .head > :global(*) {
     font-weight: 600;
   }
 

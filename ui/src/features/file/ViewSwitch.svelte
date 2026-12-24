@@ -33,12 +33,17 @@
     border-block-end: 1px solid var(--line);
   }
 
+  /* 狭いときは、横に送れる。切り替えのほうは、縮めない */
   .tools {
     display: flex;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   [role='radiogroup'] {
     display: flex;
+    flex: none;
     border: 1px solid var(--line);
     border-radius: var(--radius-m);
     overflow: hidden;
@@ -48,6 +53,7 @@
     padding: 2px var(--space-2);
     color: var(--muted);
     font-size: var(--text-s);
+    white-space: nowrap;
   }
 
   button:hover {

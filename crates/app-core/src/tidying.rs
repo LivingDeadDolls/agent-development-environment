@@ -36,6 +36,8 @@ impl Core {
 mod tests {
     use std::fs;
 
+    use serde_json::json;
+
     use crate::views::tests::opened;
 
     #[test]
@@ -44,7 +46,9 @@ mod tests {
         fs::write(work.join("a.txt"), "b\na\n").unwrap();
         assert_eq!(core.tidy_file(task, "a.txt"), Ok(None));
         let project = core.board().unwrap().projects[0].id;
-        let set = |rules: &str| core.set_own_config("editor.format", rules, project).unwrap();
+        let set = |rules: &str| {
+            core.run("config.set", json!({ "key": "editor.format", "value": rules, "project": project })).unwrap()
+        };
         set("*.txt: sh -c 'sort -o \"$0\" \"$0\"'\n*.md: no-such-tool");
         assert_eq!(core.tidy_file(task, "a.txt").unwrap().unwrap().text.as_deref(), Some("a\nb\n"));
         fs::write(work.join("a.md"), "").unwrap();

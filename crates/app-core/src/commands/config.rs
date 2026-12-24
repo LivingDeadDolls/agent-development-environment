@@ -26,11 +26,12 @@ const SECTIONS: &[&str] =
 /// プロジェクトごとにだけ決める、標準の項目。無ければ None
 fn own_item<'a>(project: &'a mut config::Project, key: &str) -> Option<&'a mut String> {
     match key {
+        "changes.base" => Some(&mut project.base),
         "editor.format" => Some(&mut project.format),
         _ => None,
     }
 }
-const OWN: &[&str] = &["editor.format"];
+const OWN: &[&str] = &["changes.base", "editor.format"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,25 +111,23 @@ impl Core {
                 Ok(all.into())
             }
             "set" => {
-                let Set { key, value, project } = ask.read()?;
-                if OWN.contains(&key.as_str()) {
-                    let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.clone())))?;
-                    let value = value.as_str().unwrap_or_default();
-                    return self.set_own_config(&key, value, project).map(|()| value.into());
-                }
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+                let Set { key, value, project } = ask.read()?;
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
+                    None if OWN.contains(&key.as_str()) => {
+                        self.set_own(&key, value.as_str().unwrap_or_default(), project)
+                    }
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
             }
             "reset" => {
-                let Reset { key, project } = ask.read()?;
-                if let Some(project) = project.filter(|_| OWN.contains(&key.as_str())) {
-                    return self.set_own_config(&key, "", project).and(DONE);
-                }
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+                let Reset { key, project } = ask.read()?;
+                if OWN.contains(&key.as_str()) {
+                    return self.set_own(&key, "", project).and(DONE);
+                }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
@@ -148,17 +147,17 @@ impl Core {
         }
     }
 
-    /// プロジェクトごとにだけ決める項目を変える。空なら、決めていないことにする。
-    pub fn set_own_config(&self, key: &str, value: &str, project: ProjectId) -> Result<(), Message> {
+    /// プロジェクトごとにだけ決める項目を変え、保存した値を返す。空なら、決めていないことにする。
+    fn set_own(&self, key: &str, value: &str, project: Option<ProjectId>) -> Result<Value, Message> {
+        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.into())))?;
         let path = self.project_path(project)?;
-        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut config = self.config_now()?;
         let own = config.projects.entry(path).or_default();
         *own_item(own, key).ok_or_else(|| unknown(key))? = value.into();
         config.projects.retain(|_, project| *project != config::Project::default());
         self.save_config(config)?;
         self.tell(Change::Config);
-        Ok(())
+        Ok(value.into())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
