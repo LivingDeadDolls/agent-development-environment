@@ -9,12 +9,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
 
-use super::{Ask, Change, DONE, Nothing};
+use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
     Core,
     errors::task_error,
     phrases,
-    plugins::{Installed, own, shared},
+    plugins::{Installed, misused, own, shared},
 };
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
@@ -67,13 +67,11 @@ impl Core {
                 let one = |Installed { id, folder, builtin, manifest }: Installed| {
                     let icon = icons.then(|| adapter_plugin_folder::icon(&folder)).flatten();
                     let enabled = config.plugins.enabled.contains(&id);
-                    let Manifest { name, version, author, detail, programs, commands, settings, themes, .. } =
-                        match manifest {
-                            Ok(manifest) => manifest,
-                            Err(problem) => {
-                                return json!({ "id": id, "icon": icon, "builtin": builtin, "name": id, "version": "", "author": "", "detail": "", "enabled": enabled, "problem": problem, "programs": [], "commands": [], "settings": [], "themes": [] });
-                            }
-                        };
+                    let (manifest, problem) = match manifest {
+                        Ok(manifest) => (manifest, None),
+                        Err(problem) => (Manifest { name: id.clone(), ..Manifest::default() }, Some(problem)),
+                    };
+                    let Manifest { name, version, author, detail, programs, commands, settings, themes, .. } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
                     let setting = |s: plugin::Setting| {
                         json!({
@@ -84,7 +82,7 @@ impl Core {
                     };
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": null, "programs": programs, "commands": commands, "settings": settings, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -166,8 +164,14 @@ impl Core {
         let Call { args, tab, task, folder: from } = ask.read()?;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
-        let task = tab.map(|tab| tab.task).or(task);
+        let task = task.or(tab.map(|tab| tab.task));
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
+        // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
+        for setting in &manifest.settings {
+            if let Some((key, value)) = misused(&config, place.as_deref(), id, setting) {
+                return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
+            }
+        }
         let mut env = self.control.env(task, tab);
         env.extend(self.given(&config, place.as_deref(), id, &manifest.settings));
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
@@ -210,6 +214,6 @@ fn unknown(plugin: &str) -> Message {
     phrases::error_plugin_unknown(Arg::Text(plugin.into()))
 }
 
-fn broken(plugin: &str, problem: String) -> Message {
+pub(super) fn broken(plugin: &str, problem: String) -> Message {
     phrases::error_plugin_broken(Arg::Text(problem), Arg::Text(plugin.into()))
 }

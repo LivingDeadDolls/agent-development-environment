@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -12,6 +12,8 @@ const test = (name, body) =>
       await body();
     } catch (e) {
       shot(`落ちた-${name.slice(0, 20)}`);
+      const by = coveredBy();
+      if (by) e.message = `試験用の窓が ${by} の窓に隠れていて、画面が止まっている。少しでも見えるようにするか、E2E_AT=<x>,<y> で空いている所に置く\n${e.message}`;
       throw e;
     }
   });
@@ -107,6 +109,13 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
   click('menuitem', 'その他を閉じる');
   await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 1));
   cli(['tab', 'open', '--task', 1]);
+  // 隣のタブへ。ターミナルには届かない
+  const [first, second] = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  await wait(500);
+  key('tab', 'ctrl');
+  await until(() => assert.equal(front(1), second));
+  key('tab', 'ctrl', 'shift');
+  await until(() => assert.equal(front(1), first));
 });
 
 test('ターミナルの中を検索する', async () => {
@@ -254,11 +263,17 @@ test('通知の種類と内容は、設定で変わる', async () => {
   cli(['config', 'set', 'notifications.content', 'false']);
   const hidden = await notice('blocked', 'secret');
   assert.ok(hidden.includes('web-app ・ second') && !hidden.includes('secret'));
-  click('button', 'エラーを閉じる');
+  click('button', '閉じる');
   cli(['config', 'set', 'notifications.blocked', 'false']);
   assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
   assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
-  click('button', 'エラーを閉じる');
+  click('button', '閉じる');
+  // 完了の後に、要約を付けてもう一度知らせるものがある。2 回は出さない
+  assert.ok((await notice('done')).includes('web-app ・ second'));
+  click('button', '閉じる');
+  say(tab, 'done', 'summary');
+  await wait(3500);
+  assert.ok(!screen().includes('web-app ・ second'), '同じ完了を 2 回知らせた');
   cli(['config', 'set', 'notifications.active', 'off']);
   assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
   for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);
@@ -303,5 +318,4 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
-  assert.ok(home);
 });

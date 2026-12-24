@@ -2,7 +2,7 @@
 
 use crate::{
     Front, PtyProcess, Size,
-    history::{History, TAIL},
+    history::{FLOWED, History, TAIL},
     status::{ANSWER, Reader},
 };
 
@@ -12,7 +12,14 @@ const AHEAD: usize = 2 * 1024 * 1024;
 /// 画面が描き終えを知らせる間隔（ui/src/adapters/tauri/terminal.ts の REPORT）より大きくする。
 const CAUGHT_UP: usize = 512 * 1024;
 // 描き直した直後に、また遅れたとみなさないように
-const _: () = assert!(CAUGHT_UP + TAIL < AHEAD);
+const _: () = assert!(CAUGHT_UP + TAIL + FLOWED + FLOWED / 8 < AHEAD);
+
+/// 端末の種類の問い合わせ（DA1）と、xterm.js と同じ答え。
+const IDENTIFY: [&[u8]; 2] = [b"\x1b[c", b"\x1b[0c"];
+const IDENTITY: &[u8] = b"\x1b[?1;2c";
+/// 描き終わりまで画面に出さない描き方（同期描画）に対応しているかの問い合わせと、xterm.js と同じ答え。
+const SYNCS: &[u8] = b"\x1b[?2026$p";
+const SYNC: &[u8] = b"\x1b[?2026;2$y";
 
 /// 画面に届くもの。
 #[derive(Debug, PartialEq, Eq)]
@@ -61,10 +68,18 @@ impl Screen {
     fn redraw(&mut self, history: &mut History) {
         self.fresh = history.unseen();
         let (seen, unseen) = history.replay();
+        history.seen();
         self.behind = false;
         self.sent += seen.len() + unseen.len();
         (self.listener)(Output::Redraw { seen: &seen, unseen: &unseen });
     }
+}
+
+/// 明暗の切り替わりを知らせる頼み（mode 2031）。
+const SCHEMES: &[u8] = b"\x1b[?2031h";
+
+fn has(data: &[u8], ask: &[u8]) -> bool {
+    data.windows(ask.len()).any(|part| part == ask)
 }
 
 #[derive(Default)]
@@ -75,6 +90,12 @@ pub struct Session {
     history: History,
     status: Reader,
     screens: Vec<Screen>,
+    /// 付いたときに直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）。打ち込める
+    glances: Vec<ListenerId>,
+    /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
+    asker: Option<String>,
+    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None
+    scheme_asker: Option<String>,
 }
 
 impl Session {
@@ -84,11 +105,22 @@ impl Session {
 
     pub fn front(&mut self, seen: bool) -> Front {
         let Some(process) = &self.process else { return Front::default() };
-        let busy = process.busy();
+        let (busy, stopped) = (process.busy(), process.stopped());
         // 何も言わずに終わったプログラムの「作業中」を残さない
-        self.status.status.take_if(|status| if status.is_result() { seen } else { !busy });
-        let message = self.status.message.clone().filter(|_| self.status.status.is_some());
-        Front { busy, command: process.command(), status: self.status.status, message }
+        if !busy {
+            self.status.end();
+        }
+        if seen {
+            self.status.see();
+        }
+        let (status, message) = self.status.now().unzip();
+        Front {
+            busy: busy || stopped,
+            command: process.command(),
+            changes: self.status.changes(),
+            status,
+            message: message.flatten(),
+        }
     }
 
     /// 起動したシェルを持つ。もう終わっていれば、すぐ手放す。
@@ -103,7 +135,7 @@ impl Session {
 
     /// 動いているシェルに付いている画面か。
     pub fn has(&self, id: ListenerId) -> bool {
-        self.screens.iter().any(|s| s.id == id)
+        self.screens.iter().any(|s| s.id == id) || self.glances.contains(&id)
     }
 
     /// 端末への問い合わせに答える役の画面か。描くのが遅れて出力を受け取っていない画面より、受け取っている画面を先にする。
@@ -123,7 +155,40 @@ impl Session {
         }
     }
 
+    /// 画面として数えずに付く。数えると、端末への問い合わせが、答えない相手に渡ったことになる。
+    pub fn glance(&mut self, id: ListenerId, listener: Listener) {
+        let (seen, unseen) = self.history.replay();
+        listener(Output::Redraw { seen: &seen, unseen: &unseen });
+        if self.exited {
+            return listener(Output::Exit);
+        }
+        self.glances.push(id);
+    }
+
+    fn command(&self) -> Option<String> {
+        self.process.as_ref().and_then(|process| process.command())
+    }
+
+    /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
+    // shortcut: ssh の先で終わったものは、前面が ssh のままなので分からない
+    pub fn scheme_asker_ended(&self) -> bool {
+        self.scheme_asker.is_some() && self.command() != self.scheme_asker
+    }
+
+    /// 画面が無い間に問い合わせたコマンドが、もう終わっていれば、答えない（答えると、プロンプトに打ち込まれる）。
+    // shortcut: シェル自身（組み込みのコマンドを含む）の問い合わせは、見分けられないので答える
+    fn forget_ended_asker(&mut self) {
+        let now = self.command();
+        if self.asker.is_some() && now != self.asker {
+            self.history.seen();
+        }
+        self.asker = now;
+    }
+
     pub fn attach(&mut self, id: ListenerId, listener: Listener) {
+        if self.screens.is_empty() {
+            self.forget_ended_asker();
+        }
         let mut screen = Screen { id, listener, sent: 0, drawn: 0, fresh: 0, behind: false };
         screen.redraw(&mut self.history);
         if self.exited {
@@ -136,9 +201,11 @@ impl Session {
     /// 描かずに外れた分は、次の画面に渡し直す
     /// （その中の端末への問い合わせには、まだ誰も答えていない）。
     pub fn detach(&mut self, id: ListenerId, drawn: usize) {
+        self.glances.retain(|glance| *glance != id);
         let Some(i) = self.screens.iter().position(|s| s.id == id) else { return };
         let screen = self.screens.remove(i);
         if self.screens.is_empty() {
+            self.asker = self.command();
             self.history.unsee(screen.sent.saturating_sub(drawn).min(screen.fresh));
         }
     }
@@ -150,11 +217,30 @@ impl Session {
         {
             process.write(ANSWER);
         }
+        if self.screens.is_empty() {
+            self.forget_ended_asker();
+        }
+        if has(data, SCHEMES) {
+            self.scheme_asker = self.command();
+        }
         let mut seen = false;
         for screen in &mut self.screens {
             seen |= screen.send(data);
         }
         self.history.push(data, seen);
+        // 画面が無い間は、代わりに答える。答えが無いと 10 秒待つシェル（fish）がある。ほかの問い合わせの後に送り、これが返れば
+        // 終わりとみなすものなので、それより前の分にも、もう答えない
+        // shortcut: 2 回に分かれて届いたら気づかない。そのときは、次に開いた画面が答える
+        if self.screens.is_empty()
+            && let Some(process) = &self.process
+            && IDENTIFY.iter().any(|ask| has(data, ask))
+        {
+            if has(data, SYNCS) {
+                process.write(SYNC);
+            }
+            process.write(IDENTITY);
+            self.history.seen();
+        }
     }
 
     /// 画面が、付いてから `drawn` バイトまで描き終えた。
@@ -175,6 +261,7 @@ impl Session {
             (screen.listener)(Output::Exit);
         }
         self.screens.clear();
+        self.glances.clear();
         self.process = None;
         self.exited = true;
     }
@@ -187,7 +274,7 @@ mod tests {
     use super::*;
 
     /// 画面を付けて `drawn` バイト描いたところで外し、描き直しで届いた分を返す。
-    fn glance(session: &mut Session, id: ListenerId, drawn: usize) -> (String, String) {
+    fn attach_and_leave(session: &mut Session, id: ListenerId, drawn: usize) -> (String, String) {
         let seen = Arc::new(Mutex::new(None));
         let log = seen.clone();
         let text = |d: &[u8]| String::from_utf8(d.to_vec()).unwrap();
@@ -207,13 +294,82 @@ mod tests {
     fn what_a_screen_left_without_drawing_is_unseen_for_the_next_one() {
         let mut session = Session::default();
         session.output(b"ab");
-        assert_eq!(glance(&mut session, 1, 1), (String::new(), "ab".into()));
+        assert_eq!(attach_and_leave(&mut session, 1, 1), (String::new(), "ab".into()));
         // 1 バイト目だけ描いて外れた
-        assert_eq!(glance(&mut session, 2, 0), ("a".into(), "b".into()));
+        assert_eq!(attach_and_leave(&mut session, 2, 0), ("a".into(), "b".into()));
         // 何も描かずに外れても、前の画面が描いた分は戻さない
-        assert_eq!(glance(&mut session, 3, 2), ("a".into(), "b".into()));
-        assert_eq!(glance(&mut session, 4, 0), ("ab".into(), String::new()));
-        assert_eq!(glance(&mut session, 5, 0), ("ab".into(), String::new()));
+        assert_eq!(attach_and_leave(&mut session, 3, 2), ("a".into(), "b".into()));
+        assert_eq!(attach_and_leave(&mut session, 4, 0), ("ab".into(), String::new()));
+        assert_eq!(attach_and_leave(&mut session, 5, 0), ("ab".into(), String::new()));
+    }
+
+    #[test]
+    fn a_glance_leaves_the_questions_to_the_screens() {
+        let log = Arc::new(Mutex::new(vec![]));
+        let screen = || -> Listener {
+            let log = log.clone();
+            Box::new(move |o| {
+                if let Output::Redraw { unseen, .. } = o {
+                    log.lock().unwrap().push(unseen.to_vec());
+                }
+            })
+        };
+        let last = || log.lock().unwrap().pop().unwrap();
+        let mut session = Session::default();
+        session.output(b"\x1b[c");
+        session.glance(1, screen());
+        assert_eq!(last(), b"\x1b[c");
+        assert!(session.has(1) && !session.answers(1));
+        session.output(b"\x1b[6n");
+        session.attach(2, screen());
+        assert_eq!(last(), b"\x1b[c\x1b[6n");
+        session.detach(1, 0);
+        assert!(!session.has(1) && session.answers(2));
+        // 遅れている画面が、まだ受け取っていない問い合わせ
+        let flood = vec![b'x'; AHEAD + 1];
+        session.output(&flood);
+        session.output(b"\x1b[5n");
+        session.glance(3, Box::new(|_| {}));
+        session.detach(3, 0);
+        session.drawn(2, flood.len() + 7);
+        assert_eq!(last(), b"\x1b[5n");
+    }
+
+    #[test]
+    fn a_question_of_a_command_that_already_ended_is_not_answered() {
+        struct Named(Arc<Mutex<Option<String>>>, Arc<Mutex<Vec<u8>>>);
+        impl PtyProcess for Named {
+            fn write(&self, data: &[u8]) {
+                self.1.lock().unwrap().extend(data);
+            }
+            fn resize(&self, _: Size) {}
+            fn busy(&self) -> bool {
+                self.command().is_some()
+            }
+            fn command(&self) -> Option<String> {
+                self.0.lock().unwrap().clone()
+            }
+        }
+        let (front, typed) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(vec![])));
+        let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
+        let mut session = Session::default();
+        session.started(Box::new(Named(front.clone(), typed.clone())));
+        // まだ動いていれば、答える
+        set(Some("ask"));
+        session.output(b"\x1b[6n");
+        assert_eq!(attach_and_leave(&mut session, 1, 0), (String::new(), "\x1b[6n".into()));
+        // 終わった後の、シェルの問い合わせには答える
+        set(None);
+        session.output(b"$ \x1b[6n");
+        assert_eq!(attach_and_leave(&mut session, 2, 0), ("\x1b[6n".into(), "$ \x1b[6n".into()));
+        set(Some("ask"));
+        session.output(b"\x1b[5n");
+        set(None);
+        assert_eq!(attach_and_leave(&mut session, 3, 0).1, "");
+        // 画面が無くても答える。画面は、もう答えない
+        session.output(b"\x1b]11;?\x07\x1b[0c");
+        assert_eq!(*typed.lock().unwrap(), IDENTITY);
+        assert_eq!(attach_and_leave(&mut session, 4, 0).1, "");
     }
 
     #[test]

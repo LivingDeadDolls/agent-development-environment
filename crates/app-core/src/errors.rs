@@ -1,7 +1,10 @@
 //! 責務の crate のエラーを、文言の表の文にする対応表。
-//! OS などが返した英語の説明は、画面に出さずログに残す。
+//! OS などが返した英語の説明は、画面に出さずログに残す（利用者が書いたファイルの間違いを除く）。
 
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
 
 use adapter_terminal_host::HostError;
 use kernel::{Arg, Message, StoreError};
@@ -23,16 +26,37 @@ pub fn store_error(e: StoreError) -> Message {
     match e {
         StoreError::InUse => phrases::error_store_in_use(),
         StoreError::Newer => phrases::error_store_newer(),
+        StoreError::Full => phrases::error_store_full(),
         StoreError::Failed(detail) => {
-            log::error!("store failed: {detail}");
+            // 毎秒読むものがある。同じ失敗が続く間は 1 回だけ残す（ほかの記録が押し流される）
+            static LAST: Mutex<String> = Mutex::new(String::new());
+            let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+            if *last != detail {
+                log::error!("store failed: {detail}");
+                *last = detail;
+            }
             phrases::error_store_failed()
         }
     }
 }
 
+/// データを開けなかったとき。壊れていれば直すのは利用者なので、場所も見せる。
+pub fn open_store_error(e: StoreError, path: &Path) -> Message {
+    match e {
+        StoreError::Failed(_) => {
+            store_error(e);
+            phrases::error_store_open(Arg::Text(path.display().to_string()))
+        }
+        e => store_error(e),
+    }
+}
+
 pub fn settings_error(e: StoreError, path: &Path) -> Message {
-    log::error!("settings failed: {e:?}");
-    phrases::error_settings(Arg::Text(path.display().to_string()))
+    let detail = if let StoreError::Failed(detail) = e { detail } else { format!("{e:?}") };
+    // 2 行目からは、書き間違えた行そのもの。トークンなどが入っていることがある
+    log::error!("settings failed: {}", detail.lines().next().unwrap_or_default());
+    // 直すのは利用者なので、どの行の何が違うかも見せる
+    phrases::error_settings(Arg::Text(detail.trim_end().into()), Arg::Text(path.display().to_string()))
 }
 
 pub fn host_error(e: HostError<Message>) -> Message {
@@ -61,7 +85,7 @@ pub fn open_error(e: OpenError) -> Message {
 
 fn pty_error(e: PtyError) -> Message {
     match e {
-        PtyError::FolderMissing(path) => phrases::error_folder_missing(Arg::Text(path)),
+        PtyError::FolderMissing(path) => phrases::error_project_folder_missing(Arg::Text(path)),
         PtyError::Failed(detail) => {
             log::error!("terminal failed: {detail}");
             phrases::error_terminal_failed()

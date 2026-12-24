@@ -3,11 +3,10 @@
 mod model;
 
 pub use model::{
-    Active, Appearance, Config, Cursor, General, Inactive, PluginSettings, Plugins, Project, Terminal, Theme,
+    Active, Appearance, Config, Cursor, General, Inactive, Notifications, PluginSettings, Plugins, Project, Terminal,
+    Theme,
 };
 pub use toml::Value;
-
-use std::sync::Mutex;
 
 use kernel::StoreError;
 use toml_edit::{DocumentMut, Item, Table, TableLike, TomlError};
@@ -21,13 +20,11 @@ pub trait ConfigFile: Send + Sync {
 
 pub struct Settings {
     file: Box<dyn ConfigFile>,
-    /// 読んでから書くまでの間に、ほかの変更が割り込まないように
-    turn: Mutex<()>,
 }
 
 impl Settings {
     pub fn new(file: Box<dyn ConfigFile>) -> Self {
-        Self { file, turn: Mutex::default() }
+        Self { file }
     }
 
     pub fn get(&self) -> Result<Config, StoreError> {
@@ -35,8 +32,8 @@ impl Settings {
     }
 
     /// 保存して、使える値に直したものを返す。今のファイルを読めないときは、書かない（手で書いたものを消さない）。
+    /// 読んでから書くまでの間に、ほかの変更が割り込まないようにするのは、呼ぶ側。
     pub fn save(&self, config: Config) -> Result<Config, StoreError> {
-        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
         let config = config.checked();
         let before = self.file.read()?;
         let after = rewrite(&before, &config).map_err(failed)?;
@@ -89,7 +86,15 @@ fn merge(
                 merge(written, old, inner, usual);
             }
         } else if let Some(new) = new.filter(|_| text(new) != text(usual)) {
-            written.insert(key, new.clone());
+            match written.get_mut(key).and_then(Item::as_value_mut).zip(new.as_value()) {
+                // 前の行と右に書いてあるコメントは残す
+                Some((old, new)) => {
+                    let around = old.decor().clone();
+                    *old = new.clone();
+                    *old.decor_mut() = around;
+                }
+                None => drop(written.insert(key, new.clone())),
+            }
         } else {
             // 表は、中の知らない項目を残して、知っているものだけを消す
             let tables = old.and_then(Item::as_table_like).zip(written.get_mut(key).and_then(Item::as_table_like_mut));
@@ -106,7 +111,7 @@ fn merge(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use super::*;
 
@@ -153,6 +158,17 @@ mod tests {
         config.appearance.animation = true;
         settings.save(config).unwrap();
         assert_eq!(file.read().unwrap(), format!("{text}\n[appearance]\nanimation = true\n"));
+    }
+
+    #[test]
+    fn comments_on_a_changed_item_are_kept() {
+        let text = "[plugins]\n# mine\nenabled = [\"x\"] # all\n\n[terminal]\n# why\nfont_size = 14 # as is\n";
+        let (settings, file) = settings(text);
+        let mut config = settings.get().unwrap();
+        config.terminal.font_size = 15;
+        config.plugins.enabled.push("y".into());
+        settings.save(config).unwrap();
+        assert_eq!(file.read().unwrap(), text.replace("14", "15").replace("[\"x\"]", "[\"x\", \"y\"]"));
     }
 
     #[test]

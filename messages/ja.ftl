@@ -52,15 +52,13 @@ settings-update-check = 確認
 settings-update-auto = 自動で確認
 settings-update-auto-detail = アプリを開いたときに、新しいバージョンがあるか確認します。配布を始めてから使えます。
 settings-confirm-close = 動いているタブを閉じる前に確認
-settings-confirm-close-detail = コマンドを実行しているタブを閉じるとき、確認の画面を出します。
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
 settings-cli = コマンドで操作
-settings-cli-detail = このアプリのターミナルで、プロジェクト・タスク・タブ・設定を操作できます。右のコマンドで使い方が出ます。
+settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
-settings-project-name-detail = サイドバーに出す名前です。
 settings-project-name-default = フォルダの名前
 settings-project-icon = アイコン
 settings-project-icon-detail = サイドバーに出す画像のパスです。
@@ -69,19 +67,19 @@ settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
 settings-plugin-problem = plugin.toml に間違いがあります: { $problem }
-settings-plugins-none = プロジェクトごとに変更できる設定を持つ、有効なプラグインはありません。
+settings-plugins-none = プロジェクトごとの設定がある、有効なプラグインはありません。「すべてのプロジェクト」で有効にできます。
 settings-plugin-back = プラグインの一覧に戻る
 settings-plugin-version = バージョン { $version }
 settings-plugin-author = 作者: { $author }
 settings-plugin-command = { -command } { $plugin } { $command }
 settings-plugin-files = プラグインのファイル
 settings-plugin-files-detail = コピーして「インストール済み」に入れると、変更できます。
-settings-section-notice-what = 通知すること
+settings-section-notice-what = 通知すること（Claude Code などの対応プログラムのみ）
 settings-section-notice-how = 通知の方法
 settings-notice-active = このアプリを使っているとき
 settings-notice-inactive = ほかのアプリを使っているとき
-settings-notice-in-app = アプリ内
-settings-notice-system = macOS
+settings-notice-in-app = アプリ内の通知
+settings-notice-system = macOS の通知
 settings-notice-both = 両方
 settings-notice-off = なし
 settings-notice-sound = 通知音
@@ -112,7 +110,7 @@ settings-shell = シェル
 settings-shell-detail = 次に開くターミナルから使います。空欄なら、Mac のログインシェルです。
 settings-shell-default = 例: /bin/bash
 settings-font = フォント
-settings-font-detail = Mac に入っているフォントの名前を入力します。空欄なら Menlo です。日本語はヒラギノ角ゴで表示します。
+settings-font-detail = 空欄か、見つからないフォントなら Menlo で表示します。
 settings-font-default = Menlo
 settings-font-size = 文字の大きさ
 settings-line-height = 行の高さ
@@ -124,7 +122,7 @@ settings-cursor-bar = 縦線
 settings-cursor-underline = 下線
 settings-cursor-blink = カーソルを点滅
 settings-scrollback = さかのぼれる行数
-settings-scrollback-detail = タブやタスクを切り替えた後と、アプリを開き直した後は、最後の約 1 MB までです。
+settings-scrollback-detail = タブやタスクを切り替えた後と、アプリを開き直した後は、5000 行ほどまでです。
 settings-shift-enter = Shift+Enter で改行
 settings-shift-enter-detail = Claude Code などの入力欄で、送信せずに改行します。オフにすると Enter と同じ動きになります。
 settings-option = Option キーを Alt として使う
@@ -132,7 +130,6 @@ settings-option-detail = Option と文字のキーの組み合わせを、プロ
 settings-yen = ¥ キーで \ を入力
 settings-yen-detail = 日本語配列のキーボードで、¥ の代わりにバックスラッシュを入力します。
 settings-copy-select = 選択したらコピー
-settings-copy-select-detail = 文字を選んで指を離すと、すぐにコピーします。
 settings-paste-right = 右クリックで貼り付け
 settings-paste-middle = 中クリックで貼り付け
 settings-trim = コピーするときに行頭の余白を除く
@@ -171,7 +168,7 @@ project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
 dialog-close = 閉じる
 
-tab-new = 新しいターミナル
+tab-new = 新しいタブ
 tab-new-other = プラグインで開く
 tab-terminal = { $number ->
     [1] Terminal
@@ -199,7 +196,7 @@ tab-close-detail = { $count ->
    *[other] ターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
   }
 tab-close-submit = 閉じる
-tab-none = タブがありません。「+」でターミナルを開けます
+tab-none = タブがありません。「+」で開けます
 side-right = 右
 side-left = 左
 side-down = 下
@@ -212,8 +209,8 @@ pane-close-others-title = その他のタブを閉じますか？
 pane-zoom = このタブだけを広げる
 pane-unzoom = 元の大きさに戻す
 
-running-title = 動いているターミナル
-running-none = 動いているターミナルはありません
+running-title = 開いているターミナル
+running-none = 開いているターミナルはありません
 running-place = { $project } / { $task }
 running-busy = コマンドを実行中
 running-idle = 入力待ち
@@ -221,6 +218,8 @@ running-stop = 終了
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
+terminal-no-project = プロジェクトがありません。サイドバーの「プロジェクトを追加」で追加できます
+terminal-no-task = タスクがありません。サイドバーで作成できます
 find-label = ターミナルを検索
 find-count = { $index } / { $count }
 find-many = { $count } 件以上
@@ -228,18 +227,20 @@ find-none = 見つかりません
 find-older = 上へ
 find-newer = 下へ
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
-terminal-lost = ターミナルを動かす裏のプロセスが終了しました
+terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
+terminal-ended = シェルが終了しました
 terminal-reopen = 開き直す
 terminal-replace = すべて終了して開く
 
 cli-not-running = { -app } が起動していません
+cli-misused = 使い方が違います: { $words }。「{ $name } help」で使い方を表示します
 cli-usage =
     使い方: { $name } <対象> <操作> [引数]
 
     project list                        プロジェクトの一覧（番号、名前、フォルダ）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
     project move <番号> <順番>          上からその順番に動かす
-    project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）
+    project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
     task list                           タスクの一覧（番号、プロジェクト、名前）
     task add <名前> [--project 番号]    タスクを追加し、その番号を出す
@@ -248,12 +249,13 @@ cli-usage =
     task remove <番号> [--force]        タスクを削除
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
-                                        状態: working・blocked・done・error）
+                                        状態: working・blocked・done・error。done と error は、画面で見ると消える）
     tab open [--task 番号]              タブを開き、その番号を出す
     tab split [タブ] [--side 向き]      タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
-    tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す
+    tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+                                        （10000 行まで）
     tab move <タブ> <順番>              タブ列の左からその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -272,6 +274,7 @@ cli-usage =
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
+    quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
@@ -282,7 +285,12 @@ cli-usage =
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。
+    終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
+    tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
+    ファイルに書かせます（例: tab send 3.7 'npm test; echo $? > /tmp/done' --enter）。
 
+cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
+cli-no-tab = どのタブか分かりません。番号を指定してください
 cli-plugins = プラグインのコマンド:
 
 error-plugin-unknown = プラグインが見つかりません: { $plugin }
@@ -295,10 +303,12 @@ error-command-arguments = コマンドの引数が正しくありません: { $c
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
+error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
+error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
@@ -306,13 +316,18 @@ error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
-error-settings = 設定ファイルを読み書きできませんでした。書き方の間違いがないか確認してください: { $path }
+error-settings =
+    設定ファイルを読み書きできませんでした。書き方の間違いがないか確認してください: { $path }
+    { $detail }
 error-store-failed = データを読み書きできませんでした
+error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
+error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
+error-project-folder-missing = プロジェクトのフォルダが見つかりません。元の場所に戻すと開けます: { $path }
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
-error-terminal-lost = ターミナルを動かす裏のプロセスにつながりませんでした
+error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください
    *[other] 前のバージョンの { -app } で開いたターミナルが { $count } 件動いています。このバージョンで開いたり削除したりするには、すべて終了する必要があります。中で動いている作業も止まります
@@ -343,8 +358,10 @@ menu-pane-equalize = 分割の大きさをそろえる
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
-menu-terminals = 動いているターミナル…
+menu-tab-next = 次のタブ
+menu-tab-previous = 前のタブ
+menu-terminals = 開いているターミナル…
 
-quit-all-title = 動いているターミナル { $count } 件を終了しますか？
+quit-all-title = 開いているターミナル { $count } 件を終了しますか？
 quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。
 quit-all-submit = 完全に終了

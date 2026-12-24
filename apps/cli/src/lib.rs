@@ -4,7 +4,7 @@ mod args;
 
 use std::{io::Write, path::Path};
 
-use app_core::{COMMANDS, ask_app, phrases};
+use app_core::{COMMANDS, QUOTE, ask_app, phrases};
 use args::Here;
 use kernel::{Arg, Message};
 use message::Messages;
@@ -16,6 +16,12 @@ const NOT_RUNNING: i32 = 3;
 
 /// 終了コードを返す。
 pub fn run(words: &[String]) -> i32 {
+    if let [first, rest @ ..] = words
+        && first == QUOTE
+    {
+        print(&rest.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" "));
+        return 0;
+    }
     let messages = Messages::new(&app_core::message_layers());
     let say = |message: Message| messages.format(&message);
     let [tab, task] = [app_core::TAB, app_core::TASK].map(|name| std::env::var(name).ok());
@@ -24,9 +30,9 @@ pub fn run(words: &[String]) -> i32 {
     let socket = std::env::var_os(app_core::SOCKET).unwrap_or_default();
     let socket = Path::new(&socket);
     let Some(request) = args::parse(words, here) else {
-        let usage = say(phrases::cli_usage(Arg::Text(app_core::command_name())));
+        let name = Arg::Text(app_core::command_name());
         if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
-            print(&usage);
+            print(&say(phrases::cli_usage(name)));
             // 動いていなければ、プラグインのものは分からない
             let plugins = ask_app(socket, "command.list", Value::Null).and_then(Result::ok);
             if let Some(plugins) = plugins.filter(|plugins| plugins != &Value::Array(vec![])) {
@@ -35,8 +41,17 @@ pub fn run(words: &[String]) -> i32 {
             }
             return 0;
         }
-        eprintln!("{usage}");
+        // 制御文字は、出した先のターミナルを動かしてしまう
+        let words = words.join(" ").replace(char::is_control, " ");
+        complain(&say(phrases::cli_misused(name, Arg::Text(words))));
         return MISUSED;
+    };
+    let request = match request {
+        Ok(request) => request,
+        Err(e) => {
+            complain(&say(e));
+            return MISUSED;
+        }
     };
     match ask_app(socket, &request.id, Value::Object(request.args)) {
         Some(Ok(value)) => {
@@ -44,14 +59,30 @@ pub fn run(words: &[String]) -> i32 {
             0
         }
         Some(Err(e)) => {
-            eprintln!("{}", say(e));
+            complain(&say(e));
             REFUSED
         }
         None => {
-            eprintln!("{}", say(phrases::cli_not_running()));
+            complain(&say(phrases::cli_not_running()));
             NOT_RUNNING
         }
     }
+}
+
+/// ターミナルに打ち込む文字にする。シェル（zsh・bash・fish）に、特別な意味で読まれないように囲む。要らないときは囲まない。
+/// 改行のほかの制御文字は除く（Ctrl-C は、囲んでいても行を打ち切り、続きがコマンドとして実行される。タブは補完になる）。
+fn quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_./:@+-".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.into();
+    }
+    let text = word.replace('\t', " ").replace(|c: char| c.is_control() && c != '\n', "");
+    // fish は、囲みの中でも \' と \\ を特別に読むので、\ も囲みの外に出す
+    let escaped: String = text.trim_end_matches('\n').chars().fold(String::new(), |all, c| match c {
+        '\'' | '\\' => all + "'\\" + c.encode_utf8(&mut [0; 4]) + "'",
+        _ => all + c.encode_utf8(&mut [0; 4]),
+    });
+    format!("'{escaped}'")
 }
 
 fn show(id: &str, value: &Value, json: bool) {
@@ -81,6 +112,10 @@ fn print(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
 
+fn complain(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{text}");
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -90,6 +125,7 @@ mod tests {
     /// 表の語と列は、文字で書いてあるだけ。引数と結果の名前や、数で渡すもの（args.rs の NUMBERS）と食い違うと、CLI からだけ動かない。
     #[test]
     fn the_table_matches_what_each_command_takes_and_returns() {
+        let usage = Messages::new(&app_core::message_layers()).format(&phrases::cli_usage(Arg::Text("x".into())));
         for command in COMMANDS {
             let data = tempfile::tempdir().unwrap();
             let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
@@ -107,14 +143,38 @@ mod tests {
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
             let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
-            let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id);
+            let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
             let done = core.run(&request.id, Value::Object(request.args));
             let refused = done.as_ref().err().map(|e| e.key.as_str());
-            assert_ne!(refused, Some("error-command-arguments"), "{}", command.id);
+            assert_ne!(
+                refused,
+                Some("error-command-arguments"),
+                "{}: 数で渡す引数は args.rs の NUMBERS に足す",
+                command.id
+            );
+            assert!(
+                usage.contains(&command.id.replace('.', " ")) || command.id == "command.list",
+                "{}: messages/ja.ftl の cli-usage に足す",
+                command.id
+            );
             for column in command.columns {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }
+    }
+
+    #[test]
+    fn quoted_words_reach_the_shell_as_they_are() {
+        for word in ["it's", "\\", "a\\'; echo X; #", "$(id) `id` $HOME !! *", "1 行目\n2 行目", "", "--opt=x"] {
+            let script = format!("printf %s {}", quoted(word));
+            for shell in ["/bin/sh", "/bin/zsh", "/bin/bash"] {
+                let output = std::process::Command::new(shell).args(["-c", &script]).output().unwrap();
+                assert_eq!(String::from_utf8(output.stdout).unwrap(), word, "{shell} {script}");
+            }
+        }
+        assert_eq!([quoted("a/b.c-1"), quoted("a\u{3}\tb\n")], ["a/b.c-1", "'a b'"]);
+        // fish では、\ が囲みの中にあると、続きの ' で囲みが終わらない
+        assert_eq!(quoted("\\'"), r"''\\''\'''");
     }
 
     #[test]

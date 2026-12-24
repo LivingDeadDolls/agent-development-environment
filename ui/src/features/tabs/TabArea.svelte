@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
   import { arrange, half } from '../../domain/layout.ts';
   import Border from './Border.svelte';
@@ -8,8 +8,8 @@
   import PaneView from './PaneView.svelte';
   import TabStrip from './TabStrip.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。covered は、上にダイアログを出している間。 */
-  let { task, kinds, changes, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; covered: boolean } = $props();
+  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
+  let { task, kinds, changes, called, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; called: number; covered: boolean } = $props();
   const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
   const front = $derived(tabs.front);
@@ -34,13 +34,36 @@
   const host = getHost();
   $effect(() => {
     void changes;
-    void tabs.load();
+    void reload();
   });
+  /** 外からの操作で使うペインが替わっても、サイドバーの検索欄などで打っている続きが、ターミナルに入らないようにする */
+  async function reload() {
+    const at = document.activeElement;
+    await tabs.load();
+    await tick();
+    if (at instanceof HTMLInputElement && at.isConnected && !area?.contains(at)) at.focus();
+  }
+  const before = untrack(() => called);
+  $effect(() => {
+    if (called !== before) untrack(() => void tabs.refocus());
+  });
+  /**
+   * 次のタブ・前のタブ。メニューにもあるが、このキーは WebKit からメニューへ戻らない。
+   * ターミナルにも渡さない（Tab と Shift+Tab として送られ、Claude Code では許可の仕方が変わる）
+   */
+  function onkeydowncapture(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || !event.ctrlKey || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void tabs.step(event.shiftKey ? -1 : 1);
+  }
   onMount(() => {
     return host.onMenu((command) => {
       // ダイアログを出している間は、後ろのタブを動かさない
       if (document.querySelector('dialog[open]')) return;
       if (command === 'tab-new') void tabs.add();
+      else if (command === 'tab-next') void tabs.step(1);
+      else if (command === 'tab-previous') void tabs.step(-1);
       else if (command === 'pane-close') void tabs.closeFocused();
       else if (command === 'pane-zoom') tabs.zoom();
       else if (command === 'pane-equalize') void tabs.equalize();
@@ -48,6 +71,7 @@
   });
 </script>
 
+<svelte:window {onkeydowncapture} />
 <TabStrip {task} {kinds} {tabs} />
 <div class="area" bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->

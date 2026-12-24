@@ -1,17 +1,22 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalConfig } from '../../domain/config.ts';
+import { pastedText, replacedKey } from '../../domain/terminal-input.ts';
 import { ANSI } from '../../domain/theme.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installComposition } from './composition.ts';
 import { installLinks, type LinkActions } from './links.ts';
+import { speedUpSearch } from './search.ts';
+import { tame } from './tame.ts';
+import { installTyping } from './typing.ts';
 
-/** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
+/** 端末の画面。xterm.js を知っているのは、このファイルと、ここから使う隣のファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   size(): TerminalSize;
   /** 貼り付けとして打ち込む */
@@ -21,6 +26,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   find(text: string, direction: 'older' | 'newer'): void;
   /** 設定が変わった */
   configure(config: TerminalConfig): void;
+  /** 下から何行さかのぼって読んでいるか */
+  reading(): number;
   /** 配色が変わった */
   recolor(): void;
   dispose(): void;
@@ -34,6 +41,8 @@ interface Options {
   /** 利用者が打った・貼った・マウスで操作したもの */
   onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
+  /** 開いたときに、下からさかのぼっておく行数 */
+  reading: number;
   links: LinkActions;
   /** 見つかった数と、今いる所（上から 1、2…。多すぎて数えないときは 0） */
   onFound(count: number, index: number): void;
@@ -42,18 +51,31 @@ interface Options {
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
 const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 
-/** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 BEL`。crates/terminal/src/history.rs と同じ） */
+/** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 ; 合言葉 BEL`。crates/terminal/src/history.rs と同じ） */
 const RESIZED = 7999;
 /** 印として受け取る桁と行の上限。中のプログラムも同じものを出力できるので、大きすぎる画面を作らせない */
 const LARGEST = 1000;
+/** 描画を失ったときに、すぐ作り直してよい間隔（ms）。見えている画面だけで上限を超えていると、作り直すたびにほかの画面が失われる */
+const RETRY = 10_000;
 
 // shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
 const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, lineHeight: line_height });
-/** 描画を作り直さずに変えられるもの */
-const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback });
+/** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
+const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
+
+/**
+ * 描いた文字の絵の表が、いっぱいになって詰め直された後、GPU に古い絵が残り、別の文字に化けることがある。上げ直して描き直す。
+ * 表は画面どうしで分け合っているので、空にすると（公開の clearTextureAtlas）、ほかの画面が化ける。
+ * shortcut: https://github.com/xtermjs/xterm.js/pull/5883 が入った版にしたら消す
+ */
+const uploadAgain = (webgl: WebglAddon) => {
+  const { _renderer: renderer } = webgl as unknown as { _renderer: { _refreshCharAtlas(): void; _requestRedrawViewport(): void } };
+  renderer._refreshCharAtlas();
+  renderer._requestRedrawViewport();
+};
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const style = getComputedStyle(host);
@@ -64,6 +86,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
     return { ...ansi, background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
   };
+  /** 片付けるときに、まとめて外す */
+  const listeners = new AbortController();
+  /** xterm.js より先に受け取る */
+  const early = { capture: true, signal: listeners.signal };
   const dark = matchMedia('(prefers-color-scheme: dark)');
   // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
   const contrast = () => (dark.matches ? 1 : 4.5);
@@ -73,45 +99,26 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     rightClickSelectsWord: false,
     theme: theme(),
     minimumContrastRatio: contrast(),
-    // 検索の印（decoration）に要る
+    // 検索の印（decoration）と、文字の幅の表に要る
     allowProposedApi: true,
+    // 幅が決まっていない文字（①など）を、1 ますに収める。隣の文字に重なって読めない
+    rescaleOverlappingGlyphs: true,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
-  term.open(host);
-  installLinks(term, links);
-  const stopComposition = installComposition(term);
-  const search = new SearchAddon();
-  term.loadAddon(search);
-  search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
-  /** 設定によって、違うものを送るキー */
-  const replaced = ({ key, code, shiftKey }: KeyboardEvent): string | null => {
-    // 改行（LF）。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
-    if (key === 'Enter' && shiftKey && config.shift_enter_newline) return '\n';
-    // 日本語配列の ¥ のキー。英語配列の Option+Y の ¥ は変えない
-    if (key === '¥' && code === 'IntlYen' && config.yen_as_backslash) return '\\';
-    return null;
-  };
-  term.attachCustomKeyEventHandler((event) => {
-    // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
-    if (event.metaKey && event.key === 'Enter') return false;
-    // ダイアログを Esc で閉じると、WebKit は続きの keypress を、フォーカスの戻った先（ここ）に送る。
-    // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
-    if (event.type === 'keypress' && event.key === 'Escape') return false;
-    // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
-    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.keyCode === 229) return true;
-    const sent = replaced(event);
-    if (sent === null) return true;
-    // 止めないと、入力欄に改行などが入り、変換の位置がずれる
-    event.preventDefault();
-    if (event.type === 'keydown') term.input(sent);
-    return false;
-  });
+  // 絵文字を 2 ますで数える。既定の古い表では 1 ますで、シェルや macOS の数え方とずれる
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = '11';
+  /** 今使っている描画。片付けた後は null */
+  const used = () => (listeners.signal.aborted ? null : webgl);
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
   const accelerate = () => {
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
+      let again = 0;
+      // 詰め直しは、描いている途中に起きる
+      webgl.onRemoveTextureAtlasCanvas(() => (again ||= window.setTimeout(() => ((again = 0), webgl === used() && uploadAgain(webgl)))));
       evenCellWidth(term);
       term.loadAddon(webgl);
       return webgl;
@@ -120,13 +127,59 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       return null;
     }
   };
+  // 画面に付けるより先に読み込む。後にすると、xterm.js が標準の描画を先に作り、そのたびに WebKit のメモリが増える
+  let webgl = accelerate();
+  term.open(host);
+  installLinks(term, links);
+  installTyping(term, host, listeners.signal);
+  installComposition(term, listeners.signal);
+  const search = new SearchAddon();
+  term.loadAddon(search);
+  speedUpSearch(search);
+  search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
+  term.attachCustomKeyEventHandler((event) => {
+    // 変換中に ⌘ だけを押すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
+    if (event.key === 'Meta') return false;
+    const scroll = event.metaKey && { Home: () => term.scrollToTop(), End: () => term.scrollToBottom(), PageUp: () => term.scrollPages(-1), PageDown: () => term.scrollPages(1) }[event.key];
+    if (scroll) {
+      event.preventDefault();
+      if (event.type === 'keydown') scroll();
+      return false;
+    }
+    // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
+    if (event.metaKey && event.key === 'Enter') return false;
+    // ダイアログを Esc で閉じると、WebKit は続きの keypress を、フォーカスの戻った先（ここ）に送る。
+    // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
+    if (event.type === 'keypress' && event.key === 'Escape') return false;
+    // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
+    if (event.isComposing || event.keyCode === 229) return true;
+    const sent = replacedKey(event, config);
+    if (sent === null) return true;
+    // 止めないと、入力欄に改行などが入り、変換の位置がずれる
+    event.preventDefault();
+    if (event.type === 'keydown') term.input(sent);
+    return false;
+  });
+  /** まだ送っていない、ホイールの動き（px） */
+  let wheel = 0;
+  // 遡れる出力の無い全画面のプログラム（less など）には、動いた行の数だけ矢印を送る。xterm.js は、いくつ動いても 1 つしか送らない
+  term.attachCustomWheelEventHandler((event) => {
+    if (term.buffer.active.type !== 'alternate' || term.modes.mouseTrackingMode !== 'none' || event.shiftKey || !event.deltaY) return true;
+    event.preventDefault();
+    if (Math.sign(wheel) !== Math.sign(event.deltaY)) wheel = 0;
+    wheel += event.deltaY;
+    const height = term.element!.querySelector('.xterm-screen')!.clientHeight / term.rows;
+    const lines = Math.trunc(wheel / height);
+    wheel -= lines * height;
+    if (lines) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${lines < 0 ? 'A' : 'B'}`.repeat(Math.abs(lines)));
+    return false;
+  });
   /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
   const release = (end: () => void) => {
     const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
     end();
     contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
   };
-  let webgl = accelerate();
   /** 描画を作ったときの、画素の比。画面の拡大率でも変わる */
   let ratio = devicePixelRatio;
   /** 描画を作り直す。WebGL を付けたまま字間を変えると、描画が止まる */
@@ -136,6 +189,21 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     webgl = accelerate();
     ratio = devicePixelRatio;
   };
+  // WebKit は、手放した WebGL も数に残していて、増えると、見えている画面のものまで捨てる。xterm.js に任せると、3 秒真っ白の後、標準の描画になる
+  let lost = -RETRY;
+  let restoring = 0;
+  const restore = () => {
+    if (performance.now() - lost < RETRY) return;
+    lost = performance.now();
+    // 描画のプロセスごと落ちたとき（スリープの後など）は、新しいものができるまで作れない
+    const attempt = (left: number) => {
+      rebuild(fonts(config));
+      if (!webgl && left) restoring = window.setTimeout(attempt, 1000, left - 1);
+    };
+    clearTimeout(restoring);
+    restoring = window.setTimeout(attempt, 100, 5);
+  };
+  host.addEventListener('webglcontextlost', restore, early);
   fit.fit();
 
   /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
@@ -157,15 +225,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (redraws && !reply) held.push(send);
     else send();
   });
+  const pasteText = (text: string) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text));
   const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    // タブと改行のほかの制御文字は除く。ESC は「貼り付けの終わり」の印（ESC [ 201 ~）を作れ、Ctrl-C は zsh の貼り付けを
-    // 打ち切る。どちらも、その続きが打ったものとして実行される。
     // 文字が無くても送る（画像だけを貼ったとき、空の貼り付けを合図にクリップボードの画像を読む CLI がある）
-    const text = (event.clipboardData?.getData('text/plain') ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
-    if (redraws) held.push(() => term.paste(text));
-    else term.paste(text);
+    pasteText(pastedText(event.clipboardData?.getData('text/plain') ?? ''));
   };
   // 右クリックは xterm.js に渡さない。選んだ文字を入力欄に入れるので、次の日本語の変換が、その文字数だけ欠ける
   const noMenu = (event: MouseEvent) => {
@@ -193,7 +258,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   };
   const copySelected = ({ button, altKey, shiftKey }: MouseEvent) => {
     if (button !== 0) return;
-    if (!shiftKey) rectangle = altKey;
+    // 中のプログラムがマウスを使っている間は、Option を押しながらのドラッグで選ぶ（四角ではない）。ほかに選ぶ方法が無い
+    const taken = term.modes.mouseTrackingMode !== 'none';
+    term.options.macOptionClickForcesSelection = taken;
+    // 押しただけでカーソルへ矢印を送る動きも、一緒に起きてしまう
+    term.options.altClickMovesCursor = !taken;
+    if (!shiftKey) rectangle = altKey && !taken;
     if (!config.copy_on_select) return;
     // 選び終わるのは、xterm.js が離したことを受け取った後
     addEventListener('mouseup', () => setTimeout(() => term.hasSelection() && clipboard.copy(selected())), { once: true });
@@ -204,13 +274,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     search.clearDecorations();
     term.write('');
   };
-  // xterm.js より先に受け取る
-  host.addEventListener('paste', paste, true);
-  host.addEventListener('contextmenu', noMenu, true);
-  host.addEventListener('mousedown', endMarks, true);
-  host.addEventListener('mousedown', copySelected, true);
-  host.addEventListener('mouseup', mouseup, true);
-  host.addEventListener('copy', copy, true);
+  host.addEventListener('paste', paste, early);
+  host.addEventListener('contextmenu', noMenu, early);
+  host.addEventListener('mousedown', endMarks, early);
+  host.addEventListener('mousedown', copySelected, early);
+  host.addEventListener('mouseup', mouseup, early);
+  host.addEventListener('copy', copy, early);
   // 古い形式のマウスの通知。1 文字が 1 バイト
   term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0)), false));
 
@@ -218,15 +287,58 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const redrawing = () => redraws > 0 && !first;
   /** 要素に合わせた大きさ */
   let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
+  /** 前に合わせたときの、一番上の行の番号と、折り返しの先頭から何文字目か。窓の端のドラッグでは何度も合わせるので、切り捨てをためない */
+  let kept: { at: number; inside: number } | undefined;
+  /** さかのぼって読んでいる途中で大きさを変えても、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）。 */
+  const keepReading = (resize: () => void) => {
+    const { cols, rows } = term;
+    const { viewportY, baseY } = term.buffer.active;
+    /** 出力の行（折り返しは数えない）で、カーソルの行から `back` 行さかのぼった所。xterm.js の印（marker）は、遡れる行がいっぱいだとずれる */
+    const find = (stop: (y: number, back: number) => boolean) => {
+      const { active } = term.buffer;
+      let y = active.baseY + active.cursorY;
+      for (let back = 0; y > 0; y--) if (!active.getLine(y)?.isWrapped && stop(y, back++)) break;
+      return y;
+    };
+    let lines = 0;
+    const line = find((y, back) => ((lines = back), y <= viewportY));
+    // 一番上は、数えずに見つかる
+    if (!line) lines = -1;
+    /** 折り返しの先頭から、何文字目を読んでいるか */
+    const inside = kept?.at === viewportY ? kept.inside : (viewportY - line) * cols;
+    resize();
+    if (viewportY >= baseY || (term.cols === cols && term.rows === rows)) return;
+    // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
+    const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
+    viewport._sync();
+    kept = { at: find((_, back) => back === lines) + Math.floor(inside / term.cols), inside };
+    viewport.scrollToLine(kept.at, true);
+  };
   const refit = () => {
     if (redrawing()) return;
     if (devicePixelRatio !== ratio) rebuild(fonts(config));
-    fit.fit();
+    keepReading(() => fit.fit());
     fitted = { cols: term.cols, rows: term.rows };
   };
   term.parser.registerOscHandler(RESIZED, (data) => {
     const [cols, rows] = data.split(';').map(Number);
     if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
+    return true;
+  });
+  tame(term, LARGEST);
+  // 明るい・暗いの切り替わりを、中のプログラムに知らせる（mode 2031。xterm.js は知らない）
+  let tellsScheme = false;
+  const tellScheme = () => tellsScheme && term.input(`\x1b[?997;${dark.matches ? 1 : 2}n`, false);
+  for (const final of ['h', 'l'])
+    term.parser.registerCsiHandler({ prefix: '?', final }, (modes) => {
+      if (modes.includes(2031)) tellsScheme = final === 'h';
+      return false;
+    });
+  // 端末の初期化。頼んだプログラムが終わった後のものは、core が捨てる（プロンプトで頼むシェルがあるので、ここでは分からない）
+  term.parser.registerEscHandler({ final: 'c' }, () => ((tellsScheme = false), false));
+  term.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, ([mode]) => {
+    if (mode !== 2031) return false;
+    term.input(`\x1b[?2031;${tellsScheme ? 1 : 2}$y`, false);
     return true;
   });
   // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
@@ -243,33 +355,50 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   });
   term.onResize((size) => void (redrawing() || onResize(size)));
 
+  /** 文字の途中で切れて届いても、つなげて読む（xterm.js に任せると、「。」などが消えることがある） */
+  let decoder = new TextDecoder();
+  const read = (bytes: Uint8Array) => decoder.decode(bytes, { stream: true });
+
   const resized = new ResizeObserver(refit);
   resized.observe(host);
-  const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
-  dark.addEventListener('change', recolor);
+  // 画素の比が違う画面へ窓を移したとき。要素の大きさは変わらない。devicePixelRatio の値で聞くと、拡大しているときに合わない
+  matchMedia('(min-resolution: 1.5dppx)').addEventListener('change', refit, { signal: listeners.signal });
+  const recolor = () => {
+    term.options = { theme: theme(), minimumContrastRatio: contrast() };
+    tellScheme();
+  };
+  dark.addEventListener('change', recolor, { signal: listeners.signal });
 
   return {
     size: () => fitted,
-    paste: (text) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text)),
+    paste: pasteText,
     redraw(seen, unseen, drawn) {
       if (!first) redraws++;
       first = false;
+      decoder = new TextDecoder();
       // 端末の初期化（ESC c）。まだ描いていない出力の後に効くよう、出力として流す
       term.write('\x1bc', () => {
         replaying = true;
         key = /^\x1b\]7999;\d+;\d+;(\d+)\x07/.exec(new TextDecoder().decode(seen.subarray(0, 64)))?.[1];
       });
-      term.write(seen, () => (replaying = false));
-      term.write(unseen, () => {
+      term.write(read(seen), () => {
+        replaying = false;
+        // 離れている間の出力（unseen）を描く前に戻す。後だと、増えた分だけずれる
+        if (reading) term.scrollLines(-reading);
+        reading = 0;
+      });
+      term.write(read(unseen), () => {
         redraws--;
         refit();
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
+        // 見えていない間に、切り替わったかもしれない
+        tellScheme();
         if (!redraws) held.splice(0).forEach((send) => send());
         drawn();
       });
     },
-    data: (bytes, drawn) => term.write(bytes, drawn),
+    data: (bytes, drawn) => term.write(read(bytes), drawn),
     focus: () => term.focus(),
     configure(next) {
       const font = fonts(next);
@@ -305,16 +434,13 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       if (direction === 'older') search.findPrevious(text, { decorations });
       else search.findNext(text, { decorations });
     },
+    reading: () => reading || term.buffer.normal.baseY - term.buffer.normal.viewportY,
     dispose() {
-      host.removeEventListener('paste', paste, true);
-      host.removeEventListener('contextmenu', noMenu, true);
-      host.removeEventListener('mousedown', endMarks, true);
-      host.removeEventListener('mousedown', copySelected, true);
-      host.removeEventListener('mouseup', mouseup, true);
-      host.removeEventListener('copy', copy, true);
+      // ほかのタブへ移っても、フォーカスは外れたことにならない。離れたときに保存する設定の vim などに知らせる
+      if (term.modes.sendFocusMode) onInput(new TextEncoder().encode('\x1b[O'), true);
       resized.disconnect();
-      dark.removeEventListener('change', recolor);
-      stopComposition();
+      clearTimeout(restoring);
+      listeners.abort();
       release(() => term.dispose());
     },
   };
@@ -324,9 +450,11 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
  * WebGL の描画は、ます目の幅を「文字の幅 × 画素の比」の切り捨てで決める。幅が奇数だと、半分や 4 分の 1 のブロック文字の
  * 境目が 0.5 画素に来てにじみ、すき間の線に見える。奇数なら字間を 1 画素足して偶数にする。
  * WebGL を読み込む前に呼ぶ（読み込んだ後に字間を変えると描画が止まる）。
- * shortcut: xterm.js の内部を読み、開いたときに 1 回だけ決める。画素の比が違う画面へ移してすき間が出たら見直す
  */
 function evenCellWidth(term: Terminal): void {
-  const width = (term as unknown as { _core?: { _charSizeService?: { width?: number } } })._core?._charSizeService?.width;
-  if (width && Math.floor(width * devicePixelRatio) % 2 === 1) term.options.letterSpacing = 1;
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+  // xterm.js と同じ測り方
+  context.font = `${term.options.fontSize}px ${term.options.fontFamily}`;
+  const { width } = context.measureText('W');
+  if (Math.floor(width * devicePixelRatio) % 2 === 1) term.options.letterSpacing = 1;
 }

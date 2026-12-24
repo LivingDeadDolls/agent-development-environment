@@ -26,19 +26,27 @@
   const fade = (notice: Notice) => () => {
     $effect(() => {
       if (held) return;
-      const timer = setTimeout(() => drop(notice), STAY);
-      return () => clearTimeout(timer);
+      let left = STAY;
+      const timer = setInterval(() => {
+        // ダイアログの後ろでは、読めず、押せない。閉じてから数え直す
+        left = document.querySelector('dialog[open]') ? STAY : left - 1000;
+        if (left <= 0) drop(notice);
+      }, 1000);
+      return () => clearInterval(timer);
     });
   };
 
   async function open(notice: Notice) {
     drop(notice);
     held = false;
+    workspace.toTerminal();
     await host.showTab(notice.tab).catch((e) => (workspace.error = toMessage(e)));
   }
 </script>
 
-<div class="notices" role="status" onpointerenter={() => (held = true)} onpointerleave={() => (held = false)}>
+<!-- 押しても、使っているターミナルからキーボードを奪わない -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div class="notices" role="status" onmousedown={(event) => event.preventDefault()} onpointerenter={() => (held = true)} onpointerleave={() => (held = false)}>
   {#each shown as notice (notice)}
     <div class="notice" {@attach fade(notice)}>
       <StatusMark status={notice.status} label={statusLabel(t, notice.status)} />
@@ -48,7 +56,7 @@
         {#if notice.detail}<span>{notice.detail}</span>{/if}
       </div>
       <Button label={t('notice-open')} size="small" onclick={() => void open(notice)} />
-      <IconButton icon="close" size={12} label={t('error-close')} onclick={() => drop(notice)} />
+      <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => drop(notice)} />
     </div>
   {/each}
 </div>

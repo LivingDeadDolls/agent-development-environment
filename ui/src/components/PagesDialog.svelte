@@ -166,7 +166,7 @@
   }
 
   nav button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
 

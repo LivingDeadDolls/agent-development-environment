@@ -1,14 +1,18 @@
+<script module lang="ts">
+  /** ほかのタブへ移る前に、下から何行さかのぼって読んでいたか（ペインごと） */
+  const readings = new Map<string, number>();
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
-  import type { TerminalConfig } from '../../domain/config.ts';
   import { droppedText } from '../../domain/shell-path.ts';
   import { themeCss } from '../../domain/theme.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import FindBar from './FindBar.svelte';
-  import { createScreen } from './screen.ts';
+  import { createScreen, type Screen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
   /** ペインの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。onExit は、シェルが自分で終わったとき。 */
@@ -20,6 +24,9 @@
   const settings = getSettings();
   const plugins = getPlugins();
 
+  /** 開いてからこれより早く、何も打たないうちに終わったシェルは、起動に失敗したとみなす（ms） */
+  const SOON = 5000;
+
   const { padding } = $derived(settings.config.terminal);
 
   let host: HTMLDivElement;
@@ -27,21 +34,13 @@
   let stopped = $state.raw<Message | null>(null);
   /** 乗せているリンクの行き先 */
   let link = $state<string | null>(null);
+  /** 今の画面。まだ開いていなければ無い */
+  let shown: Screen | undefined;
   /** 今の画面を片付ける */
   let close = () => {};
-  /** 今の画面に、キーボードを向ける */
-  let focus = () => {};
-  /** 今の画面の中を探す */
-  let find = (_: string, __: 'older' | 'newer') => {};
   let finding = $state(false);
   let findBar = $state<FindBar>();
   let found = $state.raw({ count: 0, index: 0 });
-  /** 今の画面に、貼り付けとして打ち込む */
-  let paste = (_: string) => {};
-
-  /** 今の画面を、設定に合わせ直す */
-  let configure = (_: TerminalConfig) => {};
-  let recolor = () => {};
 
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
   function open(restart: boolean) {
@@ -53,29 +52,36 @@
     let session: TerminalSession | null = null;
     /** 付くまでに打ったもの */
     const typed: [Uint8Array, boolean][] = [];
+    const opened = performance.now();
+    /** 利用者が打った */
+    let used = false;
+    const place = `${task}.${pane}`;
     const screen = createScreen(host, {
+      reading: restart ? 0 : (readings.get(place) ?? 0),
       label: t('terminal-input'),
       config: settings.config.terminal,
       clipboard: appHost,
-      onInput: (data, reply) => (session ? session.write(data, reply) : typed.push([data, reply])),
+      onInput: (data, reply) => {
+        used ||= !reply;
+        if (session) session.write(data, reply);
+        else typed.push([data, reply]);
+      },
       onResize: (size) => session?.resize(size),
       links: {
         findFiles: (texts) => terminals.findFiles(task, texts),
         open: (target) => void terminals.openLink(task, target).catch((e) => (workspace.error = toMessage(e))),
-        onHover: (target) => (link = target),
+        // 並びを逆にする見えない文字は、行き先を偽れるので除く
+        onHover: (target) => (link = target?.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '') ?? null),
       },
       onFound: (count, index) => (found = { count, index }),
     });
 
-    focus = screen.focus;
-    paste = screen.paste;
-    find = screen.find;
-    configure = screen.configure;
-    recolor = screen.recolor;
+    shown = screen;
     close = () => {
       closed = true;
-      session?.detach();
+      readings.set(place, screen.reading());
       screen.dispose();
+      session?.detach();
     };
 
     const sink: TerminalSink = {
@@ -86,19 +92,22 @@
         if (!closed) screen.data(bytes, drawn);
       },
       exit() {
-        if (!closed) onExit();
+        if (closed) return;
+        // 閉じると、次のタブが前に出てまた終わり、全部のタブが消える。理由の出力も読めない
+        if (!used && performance.now() - opened < SOON) stopped = message('terminal-ended');
+        else onExit();
       },
       lost() {
         if (!closed) stopped = message('terminal-lost');
       },
     };
     terminals.open(task, pane, screen.size(), restart, sink).then(
-      (opened) => {
-        if (closed) return opened.detach();
-        session = opened;
+      (joined) => {
+        if (closed) return joined.detach();
+        session = joined;
         // 付くまでの間に大きさが変わっていることがある
-        opened.resize(screen.size());
-        typed.forEach((input) => opened.write(...input));
+        joined.resize(screen.size());
+        typed.forEach((input) => joined.write(...input));
       },
       (e) => {
         if (!closed) stopped = toMessage(e);
@@ -124,22 +133,26 @@
 
   // ほかのペインを閉じた・選んだときも、使うペインに付いていく。もうこの中にあるなら奪わない（検索欄を押して選んだとき）
   $effect(() => {
-    if (focused && !host.parentElement?.contains(document.activeElement)) focus();
+    if (focused && !host.parentElement?.contains(document.activeElement)) shown?.focus();
   });
 
-  $effect(() => configure(settings.config.terminal));
+  $effect(() => {
+    // 画面がまだ無くても読む。読まないと、変わったときに呼ばれない
+    const { terminal } = settings.config;
+    shown?.configure(terminal);
+  });
 
   const themed = $derived(themeCss(settings.config.appearance, plugins.all));
   $effect(() => {
     void themed;
-    recolor();
+    shown?.recolor();
   });
 
   function endFind() {
     finding = false;
-    find('', 'older');
+    shown?.find('', 'older');
     found = { count: 0, index: 0 };
-    focus();
+    shown?.focus();
   }
 
   onMount(() => {
@@ -152,8 +165,8 @@
       // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く。空の貼り付けは送らない
       const text = droppedText(paths);
       if (!text) return;
-      focus();
-      paste(text);
+      shown?.focus();
+      shown?.paste(text);
     });
     const stopMenu = appHost.onMenu((command) => {
       if (command !== 'find' || !focused || document.querySelector('dialog[open]')) return;
@@ -170,13 +183,13 @@
 </script>
 
 <!-- ダイアログを出している間に使うペインが替わると、閉じたときに、フォーカスの戻る所が無い -->
-<svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && focus()} />
+<svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && shown?.focus()} />
 
 <!-- 下は、1 行に足りない高さの余りが余白になる -->
 <div class="panel" style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <div class="screen" bind:this={host}></div>
-  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction) => find(text, direction)} onClose={endFind} />{/if}
+  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction) => shown?.find(text, direction)} onClose={endFind} />{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
 </div>
 

@@ -23,9 +23,19 @@
     dragging = false;
   }
 
+  /** やめて、元の幅に戻す。先に受けて、下には渡さない（ターミナルに届くと、中のエージェントが中断と受け取る） */
+  function onkeydowncapture(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !dragging) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragging = false;
+    void tabs.load();
+  }
+
   const percent = (part: number) => `${part * 100}%`;
 </script>
 
+<svelte:window {onkeydowncapture} />
 <div
   class={{ sideways, dragging }}
   role="presentation"

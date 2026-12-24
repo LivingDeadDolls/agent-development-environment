@@ -50,7 +50,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: {}, notifications: {}, terminal }, error: { key: 'error-settings' } };
-  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [], iconOf: () => null, openers: [{ plugin: '1', command: '2', title: '3' }] }, layouts: {}, terminals: {}, host: { version: async () => '1', onNotice: () => () => {} } });
+  const app = (state: object) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [], iconOf: () => null, openers: [{ plugin: '1', command: '2', title: '3' }] }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -61,7 +61,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1' }], tasks: [{ id: 2, project: 1, title: '2' }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
-  assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-none⟧/s);
+  assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
+  assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
+  assert.match(await draw({ board }), /⟦terminal-none⟧/);
+  assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-rename⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-project⟧.*⟦task-create⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
@@ -79,7 +82,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
-  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), status: () => 'done' };
+  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), status: () => 'done', message: () => null };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs }),
     /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧/s,

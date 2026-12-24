@@ -38,6 +38,7 @@ dependencies = [
  "block2",
  "log",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-user-notifications",
  "open",
@@ -3585,6 +3586,13 @@ dependencies = [
  "kernel",
  "serde",
  "vt100",
+]
+
+[[package]]
+name = "terminal-host"
+version = "0.0.0"
+dependencies = [
+ "app-core",
 ]
 
 [[package]]

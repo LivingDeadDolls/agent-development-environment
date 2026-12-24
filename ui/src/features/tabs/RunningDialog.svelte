@@ -9,8 +9,8 @@
   import { labelOf, type Running } from '../../domain/layout.ts';
   import CloseTabDialog from './CloseTabDialog.svelte';
 
-  /** 動いているターミナルの一覧。止めると、そのペインも閉じる。onStop は、止めたタスクを知らせる。 */
-  let { onStop, onClose }: { onStop: (task: number) => void; onClose: () => void } = $props();
+  /** 動いているターミナルの一覧。止めると、そのペインも閉じる。onStop は、止めたとき。 */
+  let { onStop, onClose }: { onStop: () => void; onClose: () => void } = $props();
   const t = getTranslate();
   const layouts = getLayouts();
   const workspace = getWorkspace();
@@ -39,10 +39,17 @@
   const stop = ({ task, pane }: Running) =>
     attempt(async () => {
       await layouts.closePane(task, pane);
-      onStop(task);
+      onStop();
       all = all?.filter((other) => other.task !== task || other.pane !== pane) ?? null;
     });
-  const end = single((terminal: Running) => void (terminal.busy ? (asking = terminal) : stop(terminal)));
+  // 一覧を出した後で、動き始めていることがある
+  const end = single(
+    (terminal: Running) =>
+      void attempt(async () => {
+        if (await layouts.panesBusy(terminal.task, [terminal.pane])) asking = terminal;
+        else await stop(terminal);
+      }),
+  );
   const stopAsked = async () => {
     if (asking) await stop(asking);
   };

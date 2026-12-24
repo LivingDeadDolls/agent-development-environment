@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 許可を尋ねる画面に出る、理由。無いものを使うコマンドは、尋ねずに強制終了される -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、ほかのアプリを操作します。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、マイクを使います。</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、Bluetooth を使います。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、カメラを使います。</string>
+	<key>NSContactsUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、連絡先を使います。</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、カレンダーを使います。</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、カレンダーを使います。</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、リマインダーを使います。</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、リマインダーを使います。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、写真を使います。</string>
+	<key>NSLocationUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、位置情報を使います。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、音声認識を使います。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、Mac で再生中の音を録音します。</string>
+</dict>
+</plist>

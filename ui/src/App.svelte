@@ -59,6 +59,16 @@
       }
     }),
   );
+  // macOS の通知を押した。タブは、外からの変更として届く
+  onMount(() =>
+    app.host.onNoticeOpened(async () => {
+      // 設定の打ちかけの欄を保存させてから、閉じる
+      (document.activeElement as HTMLElement | null)?.blur();
+      shown = null;
+      await tick();
+      workspace.toTerminal();
+    }),
+  );
   const themed = $derived(themeCss(settings.config.appearance, plugins.all));
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
@@ -71,8 +81,13 @@
     document.documentElement.classList.toggle('animated', animation);
     document.documentElement.classList.toggle('symbols', status_marks === 'symbol');
   });
+  /** 設定ファイルの間違いは、直すと消える */
+  const error = $derived(workspace.error ?? settings.error);
   // 一覧は、描く前に 1 回だけ読む（main.ts）
-  const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
+  const failed = untrack(() => workspace.error);
+  const inUse = failed?.key === ('error-store-in-use' satisfies MessageCall[0]);
+  /** 開いているタスクが無いときの案内。一覧を読めなかったときは、消えたように見えるので「ありません」と書かない */
+  const guide = $derived(failed || workspace.board.tasks.length ? 'terminal-none' : workspace.board.projects.length ? 'terminal-no-task' : 'terminal-no-project');
 </script>
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
@@ -87,14 +102,14 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} {changes} covered={shown !== null} />
+        <TabArea task={workspace.task} {kinds} {changes} called={workspace.called} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>
       {#if inUse}
         <p role="alert">{t('error-store-in-use')}</p>
       {:else}
-        <p>{t('terminal-none')}</p>
+        <p>{t(guide)}</p>
       {/if}
     {/if}
   </main>
@@ -103,10 +118,10 @@
 <Notices />
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
-{#if workspace.error && !inUse}
+{#if error && !inUse}
   <div class="error" role="alert">
-    <span>{format(workspace.error.key, workspace.error.args)}</span>
-    <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = null)} />
+    <span>{format(error.key, error.args)}</span>
+    <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = settings.error = null)} />
   </div>
 {/if}
 
@@ -136,6 +151,13 @@
     background: var(--panel);
     color: var(--muted);
     font-size: var(--text-m);
+  }
+
+  /* プログラムの出力が、そのまま入ることがある */
+  .error span {
+    overflow-y: auto;
+    max-height: 40vh;
+    white-space: pre-wrap;
   }
 
   .error {

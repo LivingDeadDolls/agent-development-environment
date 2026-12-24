@@ -1,7 +1,10 @@
 //! macOS の通知。`.app` で動いているときだけ使える（実行ファイルだけだと、頼んだ時点で落ちる）。
 //! `.app` の全体に署名が無いと断られる（tauri.conf.template.json の signingIdentity）。
 
-use std::process::Command;
+use std::{
+    process::Command,
+    sync::{Mutex, PoisonError},
+};
 
 use block2::{DynBlock, RcBlock};
 use objc2::{
@@ -61,6 +64,34 @@ define_class!(
     }
 );
 
+/// 許可の返事を待っている通知の、番号と `Notice::id`。
+#[derive(Default)]
+struct Waiting(Mutex<(u64, Vec<(u64, String)>)>);
+
+impl Waiting {
+    /// 同じ `id` の前のものは、外れる。
+    fn add(&self, id: &str) -> u64 {
+        let (last, all) = &mut *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *last += 1;
+        all.retain(|(_, one)| one != id);
+        all.push((*last, id.into()));
+        *last
+    }
+
+    /// まだ待っていたら、外して true。
+    fn take(&self, number: u64) -> bool {
+        let (_, all) = &mut *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.extract_if(.., |(one, _)| *one == number).count() > 0
+    }
+
+    fn drop(&self, ids: &[String]) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).1.retain(|(_, one)| !ids.contains(one));
+    }
+}
+
+/// 許可を後から押すと、もう済んだものまで出てしまうため。
+static WAITING: Waiting = Waiting(Mutex::new((0, vec![])));
+
 fn center() -> Option<Retained<UNUserNotificationCenter>> {
     NSBundle::mainBundle().bundleIdentifier().map(|_| UNUserNotificationCenter::currentNotificationCenter())
 }
@@ -97,7 +128,11 @@ pub fn show(notice: &Notice) {
     }
     let id = NSString::from_str(notice.id);
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
+    let number = WAITING.add(notice.id);
     ask(move || {
+        if !WAITING.take(number) {
+            return;
+        }
         let added = RcBlock::new(|error: *mut NSError| log_error("show", error));
         UNUserNotificationCenter::currentNotificationCenter()
             .addNotificationRequest_withCompletionHandler(&request, Some(&added));
@@ -117,8 +152,9 @@ pub fn ask(then: impl Fn() + 'static) {
     center.requestAuthorizationWithOptions_completionHandler(options, &answered);
 }
 
-/// 出したものを片付ける。
+/// 出したものと、これから出すものを片付ける。
 pub fn withdraw(ids: &[String]) {
+    WAITING.drop(ids);
     if let Some(center) = center().filter(|_| !ids.is_empty()) {
         let ids: Vec<_> = ids.iter().map(|id| NSString::from_str(id)).collect();
         center.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&ids));
@@ -140,5 +176,20 @@ fn start(program: &str, argument: &str) {
         // 待たないと、終わった後もプロセスの記録が残る
         Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
         Err(e) => log::warn!("cannot start {program}: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_settled_while_waiting_for_the_permission_is_not_shown() {
+        let waiting = Waiting::default();
+        let [old, other, new] = ["1.1", "1.2", "1.1"].map(|id| waiting.add(id));
+        assert!(!waiting.take(old), "新しいものに替わった");
+        waiting.drop(&["1.2".into()]);
+        assert!(!waiting.take(other));
+        assert!(waiting.take(new) && !waiting.take(new));
     }
 }

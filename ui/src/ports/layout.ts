@@ -17,8 +17,6 @@ export interface LayoutPort {
   movePane(task: number, pane: number, index: number): Promise<Layout>;
   /** ペインを、すぐ右の新しいグループにする */
   detachPane(task: number, pane: number): Promise<Layout>;
-  /** 中のシェルを全部止める。止められないものがあれば、それを残して失敗する */
-  closeGroup(task: number, group: number): Promise<Layout>;
   /** 中のシェルも止める */
   closePane(task: number, pane: number): Promise<Layout>;
   /** ペインを使う。そのグループを前に出す */

@@ -242,8 +242,8 @@ impl Client {
         match self.find().map_err(lost)? {
             None => Ok(vec![]),
             // 動いているものは、つないだときに届く。そのためだけに、もう 1 本つなぐ
-            Some(found) if found.protocol == wire::PROTOCOL => match Link::new(found.stream) {
-                Ok(link) => Ok(link.left_running.clone()),
+            Some(mut found) if found.protocol == wire::PROTOCOL => match talk(&mut found.stream) {
+                Ok(running) => Ok(running),
                 Err(e) if absent(&e) => Ok(vec![]),
                 Err(e) => Err(lost(e)),
             },
@@ -261,12 +261,8 @@ impl Client {
 
     /// タスクのシェルを全部止める。
     pub fn close_tasks(&self, tasks: &[TaskId]) {
-        self.request(&tasks.iter().map(|&task| Request::CloseTask { task }).collect::<Vec<_>>());
-    }
-
-    fn request(&self, requests: &[Request]) {
         match self.connect::<()>(false) {
-            Ok(Some(link)) => requests.iter().for_each(|request| link.send(request, &[])),
+            Ok(Some(link)) => tasks.iter().for_each(|&task| link.send(&Request::CloseTask { task }, &[])),
             Ok(None) => {}
             // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop a shell: {e:?}"),
@@ -329,7 +325,7 @@ impl Client {
         // 頼んだばかりで、ホストがまだ数えていないものも入れる。ホストに聞く前に見る（後だと、聞いた後に開けたものが、どちらからも漏れる）
         let starting = self.starting.load(Ordering::SeqCst);
         let before = identity()?;
-        let mut stream = wire::through_short_path(&self.folder, |path| UnixStream::connect(path))?;
+        let mut stream = unix_socket::connect(&self.folder)?;
         limit(&stream, Some(PATIENCE))?;
         let Hello { protocol, running } = Hello::receive(&mut stream)?;
         let running = (running as usize).max(starting);
@@ -468,10 +464,15 @@ fn timed_out(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
 
+/// 話し始める。返るのは、動いているシェル。
+fn talk(stream: &mut UnixStream) -> io::Result<Vec<TerminalId>> {
+    io::Write::write_all(stream, &[wire::TALK])?;
+    wire::read(stream).map(|(running, _)| running)
+}
+
 impl Link {
     fn new(mut stream: UnixStream) -> io::Result<Arc<Self>> {
-        io::Write::write_all(&mut stream, &[wire::TALK])?;
-        let (left_running, _) = wire::read(&mut stream)?;
+        let left_running = talk(&mut stream)?;
         limit(&stream, None)?;
         let out = wire::outbox(stream.try_clone()?);
         let screens: Arc<Screens> = Arc::new(Mutex::new(Some(HashMap::new())));
@@ -491,6 +492,7 @@ impl Link {
                 }
             }
             // ホストが終わったので、シェルも全部終わっている
+            log::warn!("the terminal host went away");
             for (_, screen) in lock(&receiving).take().into_iter().flatten() {
                 if screen.waiting.is_none() {
                     lock(&screen.listener)(Output::Lost);
@@ -562,8 +564,6 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixListener;
-
     use super::*;
 
     /// 取り違えると、ホストが落ちただけで、タブの並びが全部消える。
@@ -589,7 +589,7 @@ mod tests {
     fn a_host_that_does_not_answer_has_not_closed_the_shell() {
         let (app, mut host) = UnixStream::pair().unwrap();
         io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
-        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[] };
+        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new("/no/such".into(), launcher);
         *lock(&client.link) = Some(Link::new(app).unwrap());
         let closed = client.close::<()>(TerminalId { task: TaskId(1), number: 1 });
@@ -600,8 +600,8 @@ mod tests {
     #[test]
     fn a_shell_that_starts_while_the_host_is_being_asked_is_counted() {
         let folder = tempfile::tempdir().unwrap();
-        let listener = wire::through_short_path(folder.path(), |path| UnixListener::bind(path)).unwrap();
-        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[] };
+        let listener = unix_socket::listen(folder.path()).unwrap();
+        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new(folder.path().into(), launcher);
         client.starting.store(1, Ordering::SeqCst);
         thread::scope(|scope| {

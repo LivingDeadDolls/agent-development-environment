@@ -11,10 +11,12 @@
     icon: IconName;
     command: string | null;
     status?: Status | null;
+    /** 状態の説明。乗せたときに出す */
+    message?: string | null;
     corner?: boolean;
     size?: number;
   }
-  let { icon, command, status = null, corner = false, size = 13 }: Props = $props();
+  let { icon, command, status = null, message = null, corner = false, size = 13 }: Props = $props();
   const t = getTranslate();
   const plugins = getPlugins();
   const settings = getSettings();
@@ -22,11 +24,11 @@
 </script>
 
 {#if status && !corner}
-  <StatusMark {status} label={statusLabel(t, status)} {size} />
+  <StatusMark {status} label={statusLabel(t, status)} detail={message} {size} />
 {:else}
   <span>
     {#if image}<img src={image} alt="" width={size} height={size} />{:else}<Icon name={icon} {size} />{/if}
-    {#if status}<i><StatusMark {status} label={statusLabel(t, status)} size={settings.config.appearance.status_marks === 'symbol' ? 11 : 9} /></i>{/if}
+    {#if status}<i><StatusMark {status} label={statusLabel(t, status)} detail={message} size={settings.config.appearance.status_marks === 'symbol' ? 11 : 9} /></i>{/if}
   </span>
 {/if}
 

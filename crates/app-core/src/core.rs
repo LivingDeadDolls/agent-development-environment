@@ -12,22 +12,22 @@ use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Settings};
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts, Side};
+use layout::{Layout, Layouts};
 use open::Links;
 use serde::Serialize;
 use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST,
+    Change, TERMINAL_HOST, commands,
     control::Control,
-    errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
+    errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,
     phrases,
 };
 
 /// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
-pub(crate) const TERMINAL: &str = "terminal";
+pub const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
 #[derive(Debug, Serialize)]
@@ -64,7 +64,7 @@ pub struct Core {
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     pub(crate) links: Links,
-    settings: Settings,
+    pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 設定を読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
@@ -92,16 +92,21 @@ pub(crate) struct Joined {
 }
 
 impl Core {
-    /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（端末ホストとしても動く）。
+    /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（隣に端末ホストのものが無ければ、端末ホストとしても動く）。
     /// `bundled` は、付属のプラグインのフォルダ。
     pub fn open(data: &Path, program: PathBuf, bundled: PathBuf) -> Self {
         let database = data.join("state.db");
         let turn = take_turn(&database);
         let repository = turn.as_ref().map_err(Clone::clone).and_then(|_| Database::open(&database));
         let settings_path = data.join("config.toml");
-        let launcher = Launcher { program: program.clone(), argument: TERMINAL_HOST, environment: INHERITED };
+        // 開発用の起動では、一緒に作り直されないので使わない
+        let host = program.with_file_name("terminal-host");
+        let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
+        // データの置き場所の名前が、アプリの ID
+        let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
-            saved: repository.map_err(store_error).map(|r| Saved {
+            saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),
                 layouts: Layouts::new(Box::new(r), TERMINAL),
             }),
@@ -128,7 +133,7 @@ impl Core {
     }
 
     /// 使える値に直したものを返す。
-    pub fn save_config(&self, config: Config) -> Result<Config, Message> {
+    pub(crate) fn save_config(&self, config: Config) -> Result<Config, Message> {
         self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
     }
 
@@ -152,7 +157,15 @@ impl Core {
     }
 
     pub fn add_project(&self, path: &str) -> Result<Project, Message> {
-        self.tasks()?.add_project(path).map_err(task_error)
+        // リンクを通した別の書き方でも、同じプロジェクトにする。設定はパスで引くので、分かれると片方で効かない
+        let real = |path: &str| Path::new(path).canonicalize().ok();
+        let projects = self.board()?.projects;
+        let same = || {
+            let at = real(path)?;
+            projects.iter().find(|p| real(&p.path).as_ref() == Some(&at))
+        };
+        let known = projects.iter().find(|p| p.path == path.trim_end_matches('/')).or_else(same);
+        known.map_or_else(|| self.tasks()?.add_project(path).map_err(task_error), |known| Ok(known.clone()))
     }
 
     pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {
@@ -193,77 +206,22 @@ impl Core {
         self.layouts()?.get(task).map_err(store_error)
     }
 
-    pub(crate) fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
+    /// 並びを変えて保存し、変えた後のものを返す。
+    pub fn arrange(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, Message> {
         self.layouts()?.change(task, act).map_err(store_error)
     }
 
-    pub fn add_group(&self, task: TaskId) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.add(TERMINAL))
-    }
-
-    pub fn split_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.split(pane, side, TERMINAL))
-    }
-
-    /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
-    pub fn merge_group(&self, task: TaskId, group: u32, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.merge(group, pane, side))
-    }
-
-    /// ペインを、グループの中の `side` の端へ動かす。
-    pub fn place_pane(&self, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.place(pane, side))
-    }
-
-    /// ペインを、同じグループの `to` の `side` の側へ動かす。
-    pub fn place_pane_beside(&self, task: TaskId, pane: u32, to: u32, side: Side) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.place_beside(pane, to, side))
-    }
-
-    pub fn move_pane(&self, task: TaskId, pane: u32, index: usize) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.move_pane(pane, index))
-    }
-
-    pub fn detach_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.detach(pane))
-    }
-
-    pub fn close_group(&self, task: TaskId, group: u32) -> Result<Layout, Message> {
-        let panes = self.layout(task)?.panes_in(group);
-        self.close(task, &panes)
-    }
-
-    pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
-        self.close(task, &[pane])
+    /// ペインを前に出す。保存できなくても、前に出す。
+    pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
+        self.layouts()?.focus(task, pane).map_err(store_error)
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
-    /// 止められないものがあれば、そこでやめる。止めたものだけが消える。
-    fn close(&self, task: TaskId, panes: &[u32]) -> Result<Layout, Message> {
+    pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
-        let stop = |pane: &u32| self.terminals.close(TerminalId { task, number: *pane }).map_err(host_error);
-        let mut failed = None;
-        let stopped = panes.iter().take_while(|pane| stop(pane).map_err(|e| failed = Some(e)).is_ok()).count();
-        let layout = self.arrange(task, |l| panes[..stopped].iter().for_each(|pane| l.close(*pane)))?;
-        failed.map_or(Ok(layout), Err)
-    }
-
-    pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.focus(pane))
-    }
-
-    pub fn move_group(&self, task: TaskId, group: u32, index: usize) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.move_group(group, index))
-    }
-
-    /// 前に出ているグループの、並んだペインの大きさをそろえる。
-    pub fn equalize_panes(&self, task: TaskId) -> Result<Layout, Message> {
-        self.arrange(task, Layout::equalize)
-    }
-
-    pub fn resize_split(&self, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
-        self.arrange(task, |l| l.resize(split, ratio))
+        self.terminals.close(TerminalId { task, number: pane }).map_err(host_error)?;
+        self.arrange(task, |l| l.close(pane))
     }
 
     /// 動いているターミナルの全部。一覧の順に並べる。
@@ -271,12 +229,16 @@ impl Core {
         let running = self.terminals.running().map_err(host_error)?;
         let mut all = vec![];
         for task in self.board()?.tasks.into_iter().filter(|t| running.iter().any(|r| r.task == t.id)) {
-            for pane in self.layout(task.id)?.panes() {
-                let terminal = TerminalId { task: task.id, number: pane.id };
-                if running.contains(&terminal) {
-                    let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
-                    all.push(Running { task: task.id, pane: pane.id, number: pane.number, busy, command });
-                }
+            let here = running.iter().filter(|r| r.task == task.id).map(|r| r.number);
+            // 並びを読めなくても、動いていることは見せる
+            let panes: Vec<_> = match self.layout(task.id) {
+                Ok(layout) => layout.panes().iter().map(|pane| (pane.id, pane.number)).collect(),
+                Err(_) => here.clone().map(|id| (id, id)).collect(),
+            };
+            for (pane, number) in panes.into_iter().filter(|(id, _)| here.clone().any(|here| here == *id)) {
+                let terminal = TerminalId { task: task.id, number: pane };
+                let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
+                all.push(Running { task: task.id, pane, number, busy, command });
             }
         }
         Ok(all)
@@ -295,10 +257,12 @@ impl Core {
     /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
-        if !seen.is_empty() {
-            self.notices.looked(ids(seen));
-        }
         self.terminals.fronts(&ids(panes), &ids(seen))
+    }
+
+    /// 利用者が今見ているペイン。離れたら、空で呼ぶ（離れた後のことは、知らせる）。
+    pub fn looking(&self, task: TaskId, panes: &[u32]) {
+        self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
     /// 状態を知らせているペインの、タスクと状態。
@@ -310,7 +274,9 @@ impl Core {
     pub(crate) fn fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
         let mut ids = vec![];
         for task in self.board()?.tasks {
-            ids.extend(self.layout(task.id)?.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
+            // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
+            let Ok(layout) = self.layout(task.id) else { continue };
+            ids.extend(layout.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
         }
         let fronts = self.terminals.fronts(&ids, &[]);
         Ok(ids.into_iter().zip(fronts).collect())
@@ -336,6 +302,7 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
+        // データの番を取れていなければ（ほかのアプリが使っている）、その理由を返す
         if self.turn.is_err() {
             self.tasks()?;
         }
@@ -344,6 +311,10 @@ impl Core {
 
     fn start(&self, terminal: TerminalId) -> Result<Start, Message> {
         let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
+        // 使おうとしている間に閉じられたタブのシェルは、どこからも見えないまま残る
+        if self.layout(terminal.task)?.panes().iter().all(|pane| pane.id != terminal.number) {
+            return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
+        }
         let shell = self.load_config().config.terminal.shell;
         // 渡すと、portable-pty は黙ってログインシェルを起動する
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
@@ -457,12 +428,54 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_reached_through_a_link_is_the_same_project() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let [real, link, other] = ["web", "link", "other"].map(|name| data.path().join(name));
+        std::fs::create_dir(&real).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let add = |path: &Path| core.add_project(path.to_str().unwrap()).unwrap().id;
+        assert_eq!(add(&link), add(&real));
+        assert_ne!(add(&link), add(&other));
+        assert_eq!(core.board().unwrap().projects.len(), 2);
+    }
+
+    #[test]
     fn terminals_are_left_alone_when_it_is_unknown_whether_another_app_uses_them() {
         let data = tempfile::tempdir().unwrap();
         // 番を取るファイルを作れない
         std::fs::create_dir(data.path().join("state.lock")).unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         assert_eq!(core.find_terminals().err().unwrap().key, "error-store-failed");
+    }
+
+    #[test]
+    fn a_shell_is_not_started_for_a_closed_tab() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a").unwrap().id;
+        let start = |number| core.start(TerminalId { task, number }).map(|_| ()).map_err(|e| e.key);
+        let pane = core.layout(task).unwrap().panes()[0].id;
+        assert_eq!((start(pane), start(pane + 1)), (Ok(()), Err("error-tab-unknown".into())));
+    }
+
+    #[test]
+    fn a_task_that_cannot_be_read_does_not_hide_the_others() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [broken, fine] = ["a", "b"].map(|title| core.add_task(project.id, title).unwrap().id);
+        for task in [broken, fine] {
+            core.arrange(task, |l| l.add(TERMINAL)).unwrap();
+        }
+        let cut = format!("UPDATE layouts SET data = '{{' WHERE task = {}", broken.0);
+        let edited = std::process::Command::new("/usr/bin/sqlite3").arg(data.path().join("state.db")).arg(cut).status();
+        assert!(edited.unwrap().success());
+        assert!(core.layout(broken).is_err());
+        let seen = core.fronts().unwrap();
+        assert!(!seen.is_empty() && seen.iter().all(|(id, _)| id.task == fine));
     }
 
     #[test]

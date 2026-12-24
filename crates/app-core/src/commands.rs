@@ -90,8 +90,9 @@ struct Ask<'a> {
 impl Ask<'_> {
     fn read<T: DeserializeOwned>(self) -> Result<T, Message> {
         let args = if self.args.is_null() { json!({}) } else { self.args };
-        serde_json::from_value(args).map_err(|e| {
-            log::error!("bad arguments for {}: {e}", self.id);
+        serde_json::from_value(args).map_err(|_| {
+            // 理由には、渡された値が入る
+            log::error!("bad arguments for {}", self.id);
             phrases::error_command_arguments(Arg::Text(self.id.into()))
         })
     }
@@ -206,7 +207,8 @@ mod tests {
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
         run("task.remove", json!({ "task": task })).unwrap();
-        run("project.remove", json!({ "project": b })).unwrap();
+        assert_eq!(key("project.remove", json!({ "project": b })), "error-project-tasks");
+        run("project.remove", json!({ "project": b, "force": true })).unwrap();
         let task = TaskId(task.as_i64().unwrap());
         assert_eq!(*told.lock().unwrap(), [Change::Show { task }, Change::Board, Change::Board]);
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
@@ -222,7 +224,7 @@ mod tests {
         let task = core.add_task(project.id, "a").unwrap().id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -243,9 +245,9 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a").unwrap().id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
-        core.add_group(task).unwrap();
+        core.arrange(task, |l| l.add(crate::TERMINAL)).unwrap();
         let [a, b] = ids(&core)[..] else { panic!() };
-        core.focus_pane(task, a).unwrap();
+        core.arrange(task, |l| l.focus(a)).unwrap();
         let tab = |number: u32| format!("{}.{number}", task.0);
         let run = |id: &str, args: Value| core.run(id, args).unwrap();
         let groups = || core.layout(task).unwrap().groups.len();
@@ -261,7 +263,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "status": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "status": null, "message": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
@@ -278,10 +280,15 @@ mod tests {
         assert_eq!(set("terminal.font", json!("12")), Ok(json!("12")), "文字の項目には、数字も文字のまま");
         assert_eq!(set("general.confirm_close", json!(false)), Ok(json!(false)));
         assert_eq!(*told.lock().unwrap(), [Change::Config; 5]);
-        for (key, value) in
-            [("terminal.font_size", "big"), ("appearance.theme", "pink"), ("general.confirm_close", "1")]
-        {
-            assert_eq!(set(key, json!(value)).unwrap_err().key, "error-config-value", "{key}");
+        for (key, value, choices) in [
+            ("terminal.font_size", "big", None),
+            ("appearance.theme", "pink", Some("system, light, dark")),
+            ("appearance.status_marks", "expected `x`", Some("dot, symbol")),
+            ("general.confirm_close", "1", Some("true, false")),
+            ("general.confirm_close", "on", Some("true, false")),
+        ] {
+            let e = set(key, json!(value)).unwrap_err();
+            assert_eq!(e.args.get("choices"), choices.map(|c| Arg::Text(c.into())).as_ref(), "{key}: {}", e.key);
         }
         for key in ["terminal", "terminal.typo", "typo.font"] {
             assert_eq!(set(key, json!("x")).unwrap_err().key, "error-config-unknown", "{key}");
@@ -289,7 +296,11 @@ mod tests {
         let all = core.run("config.list", Value::Null).unwrap();
         assert!(all.as_array().unwrap().contains(&json!({ "key": "terminal.font_size", "value": 32 })));
         std::fs::write(data.path().join("config.toml"), "[terminal").unwrap();
-        assert_eq!(set("terminal.font_size", json!(12)).unwrap_err().key, "error-settings");
+        let Message { key, args } = set("terminal.font_size", json!(12)).unwrap_err();
+        assert_eq!(key, "error-settings");
+        // どちらも文字なので、取り違えてもコンパイルは通る
+        let shown = |name: &str| if let Arg::Text(text) = &args[name] { text.clone() } else { String::new() };
+        assert!(shown("path").ends_with("config.toml") && shown("detail").contains("line 1"), "{args:?}");
     }
 
     #[test]
@@ -369,7 +380,7 @@ mod tests {
             key("config.set", json!({ "key": "plugins.hi.loud", "value": "true", "project": project })),
             "error-config-shared"
         );
-        assert_eq!(key("config.set", json!({ "key": "plugins.hi.loud", "value": "loud" })), "error-config-value");
+        assert_eq!(key("config.set", json!({ "key": "plugins.hi.loud", "value": "loud" })), "error-config-choice");
         assert_eq!(key("config.set", json!({ "key": "plugins.hi.typo", "value": "x" })), "error-config-unknown");
         assert_eq!(key("config.set", json!({ "key": "plugins.enabled", "value": "[]" })), "error-config-unknown");
 
@@ -390,6 +401,28 @@ mod tests {
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
 
+        // 手で書いた設定が間違っていたら、既定の値で動かさない
+        let config = data.path().join("config.toml");
+        let right = std::fs::read_to_string(&config).unwrap();
+        std::fs::write(&config, format!("{right}\n[projects.\"/other\".plugins.hi]\nword = 1\n")).unwrap();
+        assert!(say(json!({})).is_ok(), "ほかのプロジェクトの間違いは、関係ない");
+        let path = data.path().to_str().unwrap();
+        std::fs::write(&config, format!("{right}\n[projects.{path:?}.plugins.hi]\nword = 1\n")).unwrap();
+        let wrong = say(json!({ "task": task })).unwrap_err();
+        assert_eq!(wrong.args["key"], Arg::Text(format!("projects.{path:?}.plugins.hi.word")));
+        std::fs::write(&config, right.replace("loud = true", "loud = \"yes\"")).unwrap();
+        let wrong = say(json!({})).unwrap_err();
+        assert_eq!(
+            (wrong.key.as_str(), &wrong.args["key"]),
+            ("error-config-choice", &Arg::Text("plugins.hi.loud".into()))
+        );
+        std::fs::write(&config, right).unwrap();
+
+        // 呼んだタブより、渡されたタスク
+        let other = run("task.add", json!({ "title": "b", "project": project })).unwrap();
+        let said = say(json!({ "tab": format!("{task}.1"), "task": other }));
+        assert_eq!(said, Ok(format!("hello you true {other} {task}.1").into()));
+
         // 配色は、有効にしなくても選べる。無いものと、逆の明るさのものは断る
         run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
         let theme = |key: &str, value: &str| run("config.set", json!({ "key": key, "value": value }));
@@ -403,6 +436,7 @@ mod tests {
 
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();
+        assert_eq!(key("config.set", json!({ "key": "plugins.hi.word", "value": "x" })), "error-plugin-broken");
         let broken = say(json!({})).unwrap_err();
         assert_eq!((broken.key.as_str(), &broken.args["plugin"]), ("error-plugin-broken", &Arg::Text("hi".into())));
         assert_eq!(key("plugin.enable", json!({ "plugin": "hi" })), "error-plugin-broken");

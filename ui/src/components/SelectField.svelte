@@ -52,7 +52,11 @@
   }
 
   button:focus {
-    border-color: var(--accent);
+    border-color: var(--focus);
+  }
+
+  .inline {
+    min-width: 0;
   }
 
   .inline {

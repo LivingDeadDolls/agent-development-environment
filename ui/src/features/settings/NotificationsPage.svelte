@@ -54,5 +54,5 @@
   {@render toggle(t('settings-notice-badge'), config.badge, (badge) => void set({ badge }))}
 </Section>
 <Section>
-  <Row label={t('settings-notice-allow')}><Button label={t('settings-notice-allow-open')} size="small" tabindex={0} onclick={host.openNoticeSettings} /></Row>
+  <Row label={t('settings-notice-allow')}><Button label={t('settings-notice-allow-open')} size="small" onclick={host.openNoticeSettings} /></Row>
 </Section>

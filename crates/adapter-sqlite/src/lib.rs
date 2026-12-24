@@ -5,12 +5,12 @@ mod tasks;
 
 use std::{
     fs::{File, TryLockError},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use kernel::StoreError;
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 /// 表を今の形にする手順。`PRAGMA user_version` は、済んだ手順の数。
 /// AUTOINCREMENT は、消した番号を使い回さないため。projects.position は、並べ替えた後に足したものでは NULL。
@@ -42,6 +42,21 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
     StoreError::Failed(e.to_string())
 }
 
+/// `path` は DB の場所。空きがほとんど無いと、SQLite は隣にファイルを作れず、壊れているときと同じエラーを返すので、書いてみて見分ける。
+fn refused(e: rusqlite::Error, path: &Path) -> StoreError {
+    let probe = path.with_extension("probe");
+    let no_room = || {
+        let tried = std::fs::write(&probe, [1; 64 * 1024]);
+        let _ = std::fs::remove_file(&probe);
+        tried.is_err_and(|e| e.kind() == std::io::ErrorKind::StorageFull)
+    };
+    match e.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => StoreError::Full,
+        Some(ErrorCode::CannotOpen | ErrorCode::SystemIoFailure) if no_room() => StoreError::Full,
+        _ => failed(e),
+    }
+}
+
 /// この DB を使う番を取る。`open` の前に取り、アプリが終わるまで持つ。ほかのアプリが持っていたら `InUse`。
 /// 2 つで開くと、片方が知らないタスクを、作業ごと消せてしまう。DB を開けなくても手放さない（端末ホストの番も兼ねる）。
 pub fn take_turn(path: &Path) -> Result<File, StoreError> {
@@ -59,7 +74,7 @@ pub fn take_turn(path: &Path) -> Result<File, StoreError> {
 impl Database {
     /// DB を開き、無ければ作る。
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let mut connection = Connection::open(path).map_err(failed)?;
+        let mut connection = Connection::open(path).map_err(|e| refused(e, path))?;
         migrate(&mut connection, STEPS)?;
         Ok(Self(Arc::new(Mutex::new(connection))))
     }
@@ -67,12 +82,14 @@ impl Database {
     /// 版を確かめてから、1 つのトランザクションで読み書きする。開いた後に、新しい版のアプリが表を変えていることがある。
     fn run<T>(&self, act: impl FnOnce(&Transaction) -> rusqlite::Result<T>) -> Result<T, StoreError> {
         let mut connection = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
+        let path = PathBuf::from(connection.path().unwrap_or_default());
+        let refused = |e| refused(e, &path);
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(refused)?;
         if version(&tx)? != STEPS.len() {
             return Err(StoreError::Newer);
         }
-        let result = act(&tx).map_err(failed)?;
-        tx.commit().map_err(failed)?;
+        let result = act(&tx).map_err(refused)?;
+        tx.commit().map_err(refused)?;
         Ok(result)
     }
 }
@@ -86,14 +103,20 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), StoreError
     // 手順の間は、外部キーを切る（最初から入っている）。表を作り直す手順の DROP TABLE で、その表を指す行（layouts）が
     // 連動して消えないように。トランザクションの中では切り替えられないので、外で切って、終わったら入れる。
     // 手順の中で行を消すときは、連動して消えないので、指す側も自分で消す
-    connection.pragma_update(None, "foreign_keys", false).map_err(failed)?;
+    let path = PathBuf::from(connection.path().unwrap_or_default());
+    let refused = |e| refused(e, &path);
+    connection.pragma_update(None, "foreign_keys", false).map_err(refused)?;
     // 版を読む前にロックを取る（同時に起動した 2 つのアプリが、同じ手順を 2 回当てないように）
-    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
-    for step in steps.get(version(&tx)?..).ok_or(StoreError::Newer)? {
-        tx.execute_batch(step).map_err(failed)?;
+    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(refused)?;
+    let left = steps.get(version(&tx)?..).ok_or(StoreError::Newer)?;
+    for step in left {
+        tx.execute_batch(step).map_err(refused)?;
     }
-    tx.pragma_update(None, "user_version", steps.len() as u32).map_err(failed)?;
-    tx.commit().map_err(failed)?;
+    // 要らないときは書かない。ディスクがいっぱいでも、開けるように
+    if !left.is_empty() {
+        tx.pragma_update(None, "user_version", steps.len() as u32).map_err(refused)?;
+    }
+    tx.commit().map_err(refused)?;
     connection.pragma_update(None, "foreign_keys", true).map_err(failed)
 }
 
@@ -107,6 +130,27 @@ mod tests {
 
     fn board(db: &Database) -> Result<Board, StoreError> {
         TaskRepository::load(db)
+    }
+
+    #[test]
+    fn a_layout_that_could_not_be_read_back_is_not_saved_and_a_full_disk_is_told_apart() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let task = db.add_task(project, "a").unwrap();
+        let mut layout = Layout::default();
+        layout.add("terminal");
+        let mut saved = 0;
+        while db.save(task, &layout).is_ok() {
+            saved = layout.panes().len();
+            assert!(saved < 200, "いつか断る");
+            let last = layout.panes().iter().map(|pane| pane.id).max().unwrap();
+            layout.split(last, layout::Side::Right, "terminal");
+        }
+        assert_eq!(LayoutRepository::load(&db, task).unwrap().unwrap().panes().len(), saved);
+        db.0.lock().unwrap().pragma_update(None, "max_page_count", 1).unwrap();
+        assert_eq!(db.add_task(project, &"a".repeat(100_000)).err(), Some(StoreError::Full));
+        assert!(LayoutRepository::load(&db, task).is_ok());
     }
 
     #[test]
@@ -142,6 +186,21 @@ mod tests {
         old.execute_batch("INSERT INTO projects (path) VALUES ('/w/web'); PRAGMA user_version = 1;").unwrap();
         drop(old);
         assert_eq!(board(&Database::open(&path).unwrap()).unwrap().projects.len(), 1);
+    }
+
+    #[test]
+    fn opening_writes_nothing_when_there_is_nothing_to_change() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        Database::open(&path).unwrap();
+        // 番号は、ほかの接続が書くと変わる
+        let other = Connection::open(&path).unwrap();
+        let version = || other.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0)).unwrap();
+        let before = version();
+        let db = Database::open(&path).unwrap();
+        assert_eq!(version(), before);
+        db.add_project("/w/web").unwrap();
+        assert_ne!(version(), before);
     }
 
     #[test]

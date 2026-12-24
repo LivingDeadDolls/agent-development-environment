@@ -45,7 +45,7 @@ fn main() {
         }
         _ => {}
     }
-    menu::keep_system_items_out();
+    menu::set_system_defaults();
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -81,6 +81,8 @@ fn main() {
             );
             let opening = app.handle().clone();
             app.state::<Core>().on_notice_opened(move |tab| {
+                // 送れないのは、画面がまだ無いとき
+                let _ = opening.emit("notice-opened", ());
                 // もう閉じたタブなら、アプリが前に出るだけ
                 let _ = opening.state::<Core>().run("tab.focus", serde_json::json!({ "tab": tab }));
             });
@@ -108,7 +110,7 @@ fn main() {
             commands::message_layers,
             commands::log_error,
             commands::load_config,
-            commands::save_config,
+            commands::change_config,
             commands::open_config,
             commands::open_plugins,
             commands::run_command,
@@ -131,7 +133,6 @@ fn main() {
             commands::place_pane_beside,
             commands::move_pane,
             commands::detach_pane,
-            commands::close_group,
             commands::close_pane,
             commands::focus_pane,
             commands::move_group,

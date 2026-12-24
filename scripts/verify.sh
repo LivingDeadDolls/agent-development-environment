@@ -76,7 +76,8 @@ start() {
 launch() {
   local app=$1
   shift
-  open -g -n --env "HOME=$home" "$app" "$@"
+  # open は、呼んだシェルの環境変数をアプリに渡す。PATH が渡ると、本物の claude などが動いてしまう
+  env PATH=/usr/bin:/bin:/usr/sbin:/sbin open -g -n --env "HOME=$home" "$app" "$@"
   sleep 2
   pgrep -nf "^$app/Contents/MacOS/" > "$pid_file" || true
   app_pid > /dev/null

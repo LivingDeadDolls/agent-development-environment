@@ -1,7 +1,13 @@
 //! 中のプログラムが端末に知らせる、自分の状態（OSC 7501、Program Status Protocol）。
 //! 仕様: <https://www.superlogical.com/rex/docs/build/program-status>
 
-use base64::{Engine, engine::general_purpose::STANDARD};
+use std::collections::BTreeMap;
+
+use base64::{
+    Engine,
+    alphabet::STANDARD,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{IntoDeserializer, value::Error},
@@ -9,8 +15,17 @@ use serde::{
 
 const ESC: u8 = 0x1b;
 const START: &[u8] = b"\x1b]7501;";
+/// シェルがプロンプトを出した（OSC 133）。中のプログラムは終わっている。ssh の先など、前面のコマンドでは分からないとき用
+const PROMPT: &[u8] = b"\x1b]133;A";
 /// 1 件の長さの上限（仕様の値）。
 const LIMIT: usize = 4096;
+/// 覚えておく、一部の作業の数の上限。仕様は、64 は覚えることを求めている。
+const PARTS: usize = 256;
+/// 末尾の = は、あってもなくてもよい。
+const BASE64: GeneralPurpose = GeneralPurpose::new(
+    &STANDARD,
+    GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
 
 /// 問い合わせ（`?`）への答え。これが返らないと、何も知らせないプログラムがある。
 /// 状態を並べるのは、端末が打ち返した答えを、問い合わせと取り違えないため。
@@ -45,12 +60,82 @@ pub fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Status>, D::Er
 pub struct Reader {
     /// 読みかけの制御シーケンス。`START` で始まるかもしれない間だけ持つ
     held: Vec<u8>,
-    pub status: Option<Status>,
-    /// その説明
-    pub message: Option<String>,
+    /// プログラム自身の状態と、その説明
+    own: Option<Said>,
+    /// 一部の作業（`id` のあるもの。サブエージェントや、起動時の確認など）のうち、利用者の答えを待っているものと、その説明。
+    /// 作業中かどうかは見ない（開発サーバーなどを動かしている間、ずっと作業中になる）
+    parts: BTreeMap<String, Option<String>>,
+    /// 今の結果を、利用者が見た
+    seen: bool,
+    changes: u32,
+}
+
+type Said = (Status, Option<String>);
+
+/// 1 件の知らせ。
+enum Report {
+    Own(Option<Said>),
+    /// 一部の作業。答えを待っていなければ None
+    Part(String, Option<Option<String>>),
+    /// `id` の作業と、その下のもの。無ければ全部
+    Clear(Option<String>),
 }
 
 impl Reader {
+    /// 今の状態と説明。一部でも利用者の答えを待っていれば、それ。
+    pub fn now(&self) -> Option<Said> {
+        let own = self.own.clone().filter(|(status, _)| !(self.seen && status.is_result()));
+        match self.parts.values().next() {
+            Some(message) if own.as_ref().is_none_or(|(status, _)| *status != Status::Blocked) => {
+                Some((Status::Blocked, message.clone()))
+            }
+            _ => own,
+        }
+    }
+
+    /// 変わった回数。すぐに元と同じ状態へ戻っても、別のことだと分かるように。結果の説明だけが後から届いても、数えない
+    /// （Claude Code は、完了の数秒後に、要約を付けてもう一度知らせる）。
+    pub fn changes(&self) -> u32 {
+        self.changes
+    }
+
+    /// 利用者が見た。結果は、もう出さない。
+    pub fn see(&mut self) {
+        self.seen = true;
+    }
+
+    /// プログラムが、何も言わずに終わった。まだ見ていない結果だけを残す（見たものを覚えていると、次に動かしたものの
+    /// 同じ結果まで隠す）。
+    pub fn end(&mut self) {
+        self.parts.clear();
+        self.own.take_if(|(status, _)| self.seen || !status.is_result());
+    }
+
+    fn change(&mut self, report: Report) {
+        let before = self.now();
+        match report {
+            Report::Own(said) => {
+                self.seen &= said.as_ref().map(|(status, _)| status) == self.own.as_ref().map(|(status, _)| status);
+                self.own = said;
+            }
+            Report::Part(id, None) => drop(self.parts.remove(&id)),
+            Report::Part(id, Some(message)) if self.parts.len() < PARTS || self.parts.contains_key(&id) => {
+                self.parts.insert(id, message);
+            }
+            Report::Part(..) => {}
+            Report::Clear(None) => (self.own, self.parts) = Default::default(),
+            Report::Clear(Some(id)) => self
+                .parts
+                .retain(|part, _| !part.strip_prefix(&id).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))),
+        }
+        let now = self.now();
+        let same = match (&before, &now) {
+            (Some((was, _)), Some((is, _))) if is.is_result() => was == is,
+            _ => before == now,
+        };
+        self.changes += u32::from(!same);
+    }
+
     /// 問い合わせがあれば true。
     pub fn read(&mut self, mut data: &[u8]) -> bool {
         let mut asked = false;
@@ -67,46 +152,59 @@ impl Reader {
             }
             self.held.push(*byte);
             let Some(body) = self.held.strip_prefix(START) else {
-                if !START.starts_with(&self.held) {
+                // 端末の初期化（RIS）
+                if self.held == b"\x1bc" {
+                    self.change(Report::Clear(None));
+                }
+                if self.held == PROMPT {
+                    self.end();
+                }
+                if !START.starts_with(&self.held) && !PROMPT.starts_with(&self.held) || self.held == PROMPT {
                     self.held = if *byte == ESC { vec![ESC] } else { vec![] };
                 }
                 continue;
             };
             if let Some(body) = body.strip_suffix(b"\x07").or(body.strip_suffix(b"\x1b\\")) {
                 asked |= body == b"?";
-                if let Some((status, message)) = read(body) {
-                    (self.status, self.message) = (status, message);
+                if let Some(report) = read(body) {
+                    self.change(report);
                 }
                 self.held.clear();
             } else if self.held.len() >= LIMIT {
-                self.held.clear();
+                // 最後が ESC なら、次の報告の始まりかもしれない
+                self.held = if *byte == ESC { vec![ESC] } else { vec![] };
             }
         }
     }
 }
 
-/// 1 件の中身。知らない状態と、一部の作業（`id` があるもの。サブエージェントなど）は読まない。
-fn read(body: &[u8]) -> Option<(Option<Status>, Option<String>)> {
-    let body = std::str::from_utf8(body).ok()?;
-    let pairs = || body.split(':').filter_map(|pair| pair.split_once('='));
-    if pairs().any(|(key, _)| key == "id") {
-        return None;
-    }
+/// 1 件の中身。知らない状態は読まない。
+fn read(body: &[u8]) -> Option<Report> {
+    // 壊れた文字があっても、ほかの項目は読む
+    let body = String::from_utf8_lossy(body);
+    let pairs =
+        || body.split(':').filter_map(|pair| pair.split_once('=')).map(|(key, value)| (key.trim(), value.trim()));
     let last = |name: &str| Some(pairs().rfind(|(key, _)| *key == name)?.1);
+    let id = last("id").map(str::to_owned);
     let status = match last("state")? {
-        "idle" | "clear" => None,
+        "clear" => return Some(Report::Clear(id)),
+        "idle" => None,
         "working" => Some(Status::Working),
         "blocked" => Some(Status::Blocked),
         "done" => Some(Status::Done),
         "error" => Some(Status::Error),
         _ => return None,
     };
-    Some((status, last("msg").and_then(message)))
+    let message = last("msg").and_then(message);
+    Some(match id {
+        Some(id) => Report::Part(id, (status == Some(Status::Blocked)).then_some(message)),
+        None => Report::Own(status.map(|status| (status, message))),
+    })
 }
 
 /// 利用者に見せる説明。制御文字の入ったものは使わない。並びを逆にするなど、見た目を変える文字は除く。
 fn message(encoded: &str) -> Option<String> {
-    let text = String::from_utf8(STANDARD.decode(encoded).ok()?).ok()?;
+    let text = String::from_utf8(BASE64.decode(encoded).ok()?).ok()?;
     let hidden =
         |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let shown: String = text.chars().filter(|c| !hidden(*c)).collect();
@@ -115,7 +213,69 @@ fn message(encoded: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use base64::engine::general_purpose::STANDARD;
+
     use super::*;
+
+    fn status(reader: &Reader) -> Option<Status> {
+        reader.now().map(|(status, _)| status)
+    }
+
+    fn told(reader: &mut Reader, report: &str) -> (Option<Status>, u32) {
+        reader.read(format!("\x1b]7501;{report}\x07").as_bytes());
+        (status(reader), reader.changes())
+    }
+
+    #[test]
+    fn a_result_told_again_with_a_summary_is_the_same_result() {
+        let mut reader = Reader::default();
+        assert_eq!(told(&mut reader, "state=done"), (Some(Status::Done), 1));
+        assert_eq!(told(&mut reader, "state=done:msg=YWI"), (Some(Status::Done), 1));
+        assert_eq!(reader.now().unwrap().1.as_deref(), Some("ab"));
+        // 見た後に要約が届いても、また出さない。次の作業の結果は出す
+        reader.see();
+        assert_eq!(told(&mut reader, "state=done:msg=YWJj"), (None, 1));
+        assert_eq!(told(&mut reader, "state=working"), (Some(Status::Working), 2));
+        assert_eq!(told(&mut reader, "state=done"), (Some(Status::Done), 3));
+        // 見た後に終わり、次に動かしたものが、結果だけを知らせた
+        reader.see();
+        reader.end();
+        assert_eq!(told(&mut reader, "state=done"), (Some(Status::Done), 4));
+    }
+
+    #[test]
+    fn a_part_waiting_for_an_answer_is_shown_until_it_is_answered() {
+        let mut reader = Reader::default();
+        assert_eq!(told(&mut reader, "state=blocked:id=startup/trust"), (Some(Status::Blocked), 1));
+        assert_eq!(told(&mut reader, "state=working"), (Some(Status::Blocked), 1));
+        assert_eq!(told(&mut reader, "state=working:id=startup/trust"), (Some(Status::Working), 2));
+        assert_eq!(told(&mut reader, "state=blocked:id=a/b"), (Some(Status::Blocked), 3));
+        assert_eq!(told(&mut reader, "state=clear:id=ab"), (Some(Status::Blocked), 3));
+        assert_eq!(told(&mut reader, "state=clear:id=a"), (Some(Status::Working), 4));
+        assert_eq!(told(&mut reader, "state=blocked:id=a"), (Some(Status::Blocked), 5));
+        assert_eq!(told(&mut reader, "state=clear"), (None, 6));
+    }
+
+    #[test]
+    fn a_new_prompt_ends_the_work_but_not_the_result() {
+        for (report, left) in
+            [("state=working", None), ("state=blocked:id=a", None), ("state=done", Some(Status::Done))]
+        {
+            for prompt in ["\x1b]133;A\x07", "\x1b]133;A;cl=m\x1b\\"] {
+                let mut reader = Reader::default();
+                told(&mut reader, report);
+                let (first, rest) = prompt.split_at(4);
+                reader.read(first.as_bytes());
+                reader.read(rest.as_bytes());
+                assert_eq!(status(&reader), left, "{report} {prompt:?}");
+                assert_eq!(told(&mut reader, "state=error").0, Some(Status::Error));
+            }
+        }
+        let mut reader = Reader::default();
+        told(&mut reader, "state=working");
+        reader.read(b"\x1b]133;B\x07\x1b]133;C\x07\x1b]0;133;A\x07");
+        assert_eq!(status(&reader), Some(Status::Working));
+    }
 
     #[test]
     fn the_last_status_is_read_wherever_the_output_is_cut() {
@@ -123,7 +283,7 @@ mod tests {
         for cut in 0..=output.len() {
             let mut reader = Reader::default();
             assert!(!reader.read(&output[..cut]) && !reader.read(&output[cut..]));
-            assert_eq!((reader.status, reader.held.len()), (Some(Status::Blocked), 0), "{cut}");
+            assert_eq!((status(&reader), reader.held.len()), (Some(Status::Blocked), 0), "{cut}");
         }
     }
 
@@ -132,10 +292,10 @@ mod tests {
         let mut reader = Reader::default();
         for (text, shown) in [("許可: \u{202e}ls", Some("許可: ls")), ("a\x1b[2J", None), (" ", None)] {
             reader.read(format!("\x1b]7501;state=blocked:msg={}\x07", STANDARD.encode(text)).as_bytes());
-            assert_eq!((reader.status, reader.message.as_deref()), (Some(Status::Blocked), shown));
+            assert_eq!(reader.now(), Some((Status::Blocked, shown.map(str::to_owned))));
         }
         reader.read(b"\x1b]7501;state=error:msg=%%%\x07");
-        assert_eq!((reader.status, reader.message), (Some(Status::Error), None));
+        assert_eq!(reader.now(), Some((Status::Error, None)));
     }
 
     #[test]
@@ -144,7 +304,7 @@ mod tests {
         assert!(!reader.read(b"\x1b]7501;"));
         assert!(reader.read(b"?\x1b\\"));
         assert!(!reader.read(ANSWER));
-        assert_eq!(reader.status, None);
+        assert_eq!(status(&reader), None);
     }
 
     #[test]
@@ -154,10 +314,35 @@ mod tests {
         let long = format!("\x1b]7501;state=error:msg={}\x07", "a".repeat(LIMIT));
         for other in ["state=working:id=agent/1", "state=dancing", "progress=3", &long[START.len()..long.len() - 1]] {
             reader.read(format!("\x1b]7501;{other}\x07").as_bytes());
-            assert_eq!(reader.status, Some(Status::Done), "{}", &other[..12.min(other.len())]);
+            assert_eq!(status(&reader), Some(Status::Done), "{}", &other[..12.min(other.len())]);
         }
         // 途中で別のシーケンスが始まった
         reader.read(b"\x1b]7501;state=err\x1b[0m\x1b]7501;state=idle\x07");
-        assert_eq!(reader.status, None);
+        assert_eq!(status(&reader), None);
+    }
+
+    #[test]
+    fn a_broken_or_endless_report_does_not_hide_the_next_state() {
+        for length in LIMIT - 3..LIMIT + 3 {
+            let mut output = b"\x1b]7501;state=error:msg=".to_vec();
+            output.resize(length, b'a');
+            output.extend(b"\x1b]7501;state=working\x07");
+            let mut reader = Reader::default();
+            reader.read(&output);
+            assert_eq!(status(&reader), Some(Status::Working), "{length}");
+        }
+        let mut reader = Reader::default();
+        reader.read(b"\x1b]7501;state=done:foo=\xff\x07");
+        assert_eq!(status(&reader), Some(Status::Done));
+    }
+
+    #[test]
+    fn spaces_are_ignored_and_a_reset_clears_the_status() {
+        let mut reader = Reader::default();
+        reader.read(b"\x1b]7501; state = done : app = x\x07");
+        assert_eq!(status(&reader), Some(Status::Done));
+        reader.read(b"\x1b");
+        reader.read(b"c");
+        assert_eq!(status(&reader), None);
     }
 }

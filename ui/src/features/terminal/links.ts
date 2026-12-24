@@ -1,4 +1,4 @@
-import type { IBufferRange, IDisposable, ILink, Terminal } from '@xterm/xterm';
+import type { IBufferRange, ILink, Terminal } from '@xterm/xterm';
 import { findPaths, findUrls, longest, type FoundLink } from '../../domain/links.ts';
 
 /** リンクを扱う側。 */
@@ -39,15 +39,23 @@ function readLine(term: Terminal, y: number) {
 }
 
 /** 出力の中の URL とファイルのパスを、⌘ を押しながらのクリックで開けるようにする。 */
-export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkActions): IDisposable {
+export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkActions): void {
   const activate = (event: MouseEvent, link: string) => {
     if (event.metaKey) open(link);
   };
-  const hover = (_: MouseEvent, link: string) => onHover(link);
-  const leave = () => onHover(null);
+  let leaving = 0;
+  const hover = (_: MouseEvent, link: string) => {
+    clearTimeout(leaving);
+    onHover(link);
+  };
+  // 近くの行が描き直されるたびに、離れてすぐ乗り直したことになる。すぐに消すと、行き先がちらつく
+  const leave = () => {
+    clearTimeout(leaving);
+    leaving = window.setTimeout(onHover, 150, null);
+  };
   // 出力が付けたリンク（OSC 8）。見えている文字と行き先が違うことがあるので、乗せたときに行き先を見せる
   term.options.linkHandler = { activate, hover, leave, allowNonHttpProtocols: true };
-  return term.registerLinkProvider({
+  term.registerLinkProvider({
     async provideLinks(y, callback) {
       const { text, cells } = readLine(term, y);
       const paths = findPaths(text);

@@ -2,7 +2,6 @@
 
 use std::{
     io::Read,
-    os::unix::net::UnixListener,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc::channel},
     thread,
@@ -70,7 +69,7 @@ fn host_process() {
 }
 
 fn launcher(program: PathBuf) -> Launcher {
-    Launcher { program, argument: "tests::host_process", environment: &["HOME"] }
+    Launcher { program, argument: "tests::host_process", environment: &["HOME"], app: "test".into() }
 }
 
 fn client(folder: &Path, program: PathBuf) -> Client {
@@ -203,6 +202,54 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
 }
 
 #[test]
+fn joining_does_not_undo_a_resize_made_meanwhile() {
+    let place = Place::new();
+    let app = place.client();
+    let screen = app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
+    let join = || {
+        let (joined, now) = app.join::<()>(FIRST, || unreachable!("もう動いている"), new_screen().0).unwrap();
+        app.detach(joined, 0);
+        now
+    };
+    for n in 0..500 {
+        let size = Size { cols: 40 + n % 100, rows: 10 + n % 30 };
+        thread::scope(|scope| {
+            scope.spawn(join);
+            thread::sleep(Duration::from_micros((n * 7 % 300).into()));
+            app.resize(screen, size);
+        });
+        assert_eq!(join(), size);
+    }
+}
+
+#[test]
+fn a_removed_socket_comes_back_with_the_shells() {
+    let place = Place::new();
+    let app = place.client();
+    app.open(FIRST, home, SIZE, false, new_screen().0).unwrap();
+    drop(app);
+    std::fs::remove_file(place.folder.join("socket")).unwrap();
+    let app = place.client();
+    until(|| running(&app) == 1);
+}
+
+#[test]
+fn a_removed_folder_does_not_stop_what_an_app_is_using() {
+    let place = Place::new();
+    let app = place.client();
+    let (listener, seen) = new_screen();
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
+    let lock = std::fs::File::open(place.folder.join("lock")).unwrap();
+    std::fs::remove_dir_all(&place.folder).unwrap();
+    // ホストが見に来る間隔（1 秒）より長く待つ
+    thread::sleep(Duration::from_millis(2500));
+    app.write(screen, b"still", false);
+    shows(&seen, "<|>still");
+    drop(app);
+    until(|| lock.try_lock().is_ok());
+}
+
+#[test]
 fn a_task_can_be_closed_before_anything_is_opened() {
     let place = Place::new();
     place.client().open(FIRST, home, SIZE, false, new_screen().0).unwrap();
@@ -312,8 +359,7 @@ fn only_one_host_runs_per_folder() {
 #[test]
 fn a_host_of_another_version_is_only_stopped_when_told_to() {
     let place = Place::new();
-    std::fs::create_dir(&place.folder).unwrap();
-    let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let listener = unix_socket::listen(&place.folder).unwrap();
     let old = thread::spawn(move || {
         let mut answers = vec![];
         for (stream, running) in listener.incoming().zip([2, 2, 0]) {
@@ -358,8 +404,7 @@ fn a_host_left_by_an_earlier_app_is_renewed_only_when_nothing_would_be_lost() {
 #[test]
 fn only_the_host_that_was_refused_is_replaced() {
     let place = Place::new();
-    std::fs::create_dir(&place.folder).unwrap();
-    let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let listener = unix_socket::listen(&place.folder).unwrap();
     let app = place.client();
     let refused = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
@@ -453,8 +498,7 @@ fn a_screen_that_vanished_while_opening_does_not_take_the_output() {
 #[test]
 fn a_silent_host_is_not_mistaken_for_no_host() {
     let place = Place::new();
-    std::fs::create_dir(&place.folder).unwrap();
-    let silent = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let silent = unix_socket::listen(&place.folder).unwrap();
     let app = place.client();
     assert!(matches!(app.ready::<()>(), Err(HostError::Lost(_))));
     drop(silent);
@@ -464,8 +508,7 @@ fn a_silent_host_is_not_mistaken_for_no_host() {
 #[test]
 fn a_refused_host_can_still_finish_by_itself() {
     let place = Place::new();
-    std::fs::create_dir(&place.folder).unwrap();
-    let listener = wire::through_short_path(&place.folder, |path| UnixListener::bind(path)).unwrap();
+    let listener = unix_socket::listen(&place.folder).unwrap();
     let app = place.client();
     thread::scope(|scope| {
         let old = scope.spawn(|| {

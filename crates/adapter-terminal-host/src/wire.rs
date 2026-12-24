@@ -11,7 +11,6 @@ use std::{
 use kernel::TaskId;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use terminal::{Front, PtyError, Size, TerminalId};
-pub use unix_socket::through_short_path;
 
 /// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
 /// 上げると、利用者は動いているシェルを全部終わらせることになる。無くても困らない項目を足すだけなら、`#[serde(default)]` を
@@ -61,7 +60,7 @@ pub enum Request {
         /// `Start::env`。前の版のホストは読み飛ばす
         #[serde(default)]
         env: BTreeMap<String, String>,
-        /// 動いているシェルの大きさを、`size` に変えない（画面ではなく、CLI が付くとき）。前の版のホストは読み飛ばして、変える
+        /// 画面ではなく、CLI が付く。動いているシェルの大きさを変えず、続きの出力も届かない。前の版のホストは読み飛ばして、画面として扱う
         #[serde(default)]
         keep: bool,
         size: Size,
@@ -215,6 +214,7 @@ mod tests {
             command: Some("c".into()),
             status: Some(terminal::Status::Done),
             message: Some("m".into()),
+            changes: 2,
         };
         let mut replies = vec![
             Reply::Opened { screen, result: Ok(()), size: Some(size) },
@@ -245,7 +245,7 @@ mod tests {
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","status":"done","message":"m"}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","status":"done","message":"m","changes":2}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
             )

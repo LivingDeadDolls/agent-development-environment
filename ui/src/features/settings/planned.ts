@@ -18,6 +18,8 @@ export const SHORTCUTS = [
   ['menu-pane-close', '⌘W'],
   ['menu-find', '⌘F'],
   ['menu-pane-zoom', '⇧⌘↩'],
+  ['menu-tab-next', '⌃⇥'],
+  ['menu-tab-previous', '⌃⇧⇥'],
 ] as const;
 
 /** 分類の中身。 */
@@ -25,6 +27,6 @@ export const planned = (t: Translate, page: PlannedPage): PlannedRow[] =>
   page === 'shortcuts'
     ? SHORTCUTS.map(([key, keys]) => ({ label: t(key), keys }))
     : [
-        { label: t('settings-project-name'), detail: t('settings-project-name-detail'), example: t('settings-project-name-default') },
+        { label: t('settings-project-name'), example: t('settings-project-name-default') },
         { label: t('settings-project-icon'), detail: t('settings-project-icon-detail'), example: t('settings-project-icon-default') },
       ];

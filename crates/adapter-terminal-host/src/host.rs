@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     fs::{File, TryLockError},
     io,
-    os::unix::net::{UnixListener, UnixStream},
+    os::unix::net::UnixStream,
     path::Path,
     sync::{
         Arc, Mutex,
@@ -45,11 +45,45 @@ pub fn serve(folder: &Path, pty: Box<dyn Pty>) {
 fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     // 持っている間だけ、ソケットを作ってよい。プロセスが終わると外れる
     let Some(_turn) = turn(&folder.join("lock"))? else { return Ok(()) };
-    let _ = std::fs::remove_file(folder.join("socket"));
-    let listener = wire::through_short_path(folder, |path| UnixListener::bind(path))?;
     let host = Arc::new(Host { terminals: Terminals::new(pty), connections: Mutex::new(Some(0)) });
     let (stop, stopped) = channel();
-    let accepting = host.clone();
+    listen(folder, &host, &stop)?;
+    let retire = |even_if_used| {
+        let mut connections = lock(&host.connections);
+        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running().is_empty());
+        if retiring {
+            *connections = None;
+        }
+        retiring
+    };
+    // 止めるように言ってきた接続は、止め終わるまで持っておく。切れるのが、止め終わった合図
+    let _asked = loop {
+        match stopped.recv_timeout(IDLE) {
+            Ok(stream) => {
+                retire(true);
+                break Some(stream);
+            }
+            Err(_) if retire(false) => break None,
+            // データごと消された。つながっているアプリがいなくなれば、もうどこからもつなげない
+            Err(_) if !folder.exists() => {
+                if *lock(&host.connections) == Some(0) {
+                    retire(true);
+                    break None;
+                }
+            }
+            // ソケットだけが消されると、つなげず、次のホストも起動できず、中の作業が見えないまま残る
+            Err(_) if !folder.join("socket").exists() => listen(folder, &host, &stop)?,
+            Err(_) => {}
+        }
+    };
+    host.terminals.close_all();
+    Ok(())
+}
+
+/// アプリからの接続を受け始める。
+fn listen(folder: &Path, host: &Arc<Host>, stop: &Sender<UnixStream>) -> io::Result<()> {
+    let listener = unix_socket::listen(folder)?;
+    let (accepting, stop) = (host.clone(), stop.clone());
     thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else { continue };
@@ -68,26 +102,6 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
             });
         }
     });
-    let retire = |even_if_used| {
-        let mut connections = lock(&host.connections);
-        let retiring = even_if_used || (*connections == Some(0) && host.terminals.running().is_empty());
-        if retiring {
-            *connections = None;
-        }
-        retiring
-    };
-    // 止めるように言ってきた接続は、止め終わるまで持っておく。切れるのが、止め終わった合図
-    let _asked = loop {
-        match stopped.recv_timeout(IDLE) {
-            Ok(stream) => {
-                retire(true);
-                break Some(stream);
-            }
-            Err(_) if retire(false) => break None,
-            Err(_) => {}
-        }
-    };
-    host.terminals.close_all();
     Ok(())
 }
 
@@ -161,8 +175,7 @@ impl Host {
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
                 let start = folder.map(|folder| Start { folder, shell, env });
-                let size = if keep { self.terminals.size(terminal).unwrap_or(size) } else { size };
-                thread::spawn(move || host.open(seat, terminal, screen, start, size, restart, &out, &screens));
+                thread::spawn(move || host.open(seat, terminal, screen, start, size, keep, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
                 // 開いている途中なら、開き終わったところで外れる
@@ -203,6 +216,7 @@ impl Host {
         screen: ScreenId,
         start: Option<Start>,
         size: Size,
+        keep: bool,
         restart: bool,
         out: &Sender<Vec<u8>>,
         screens: &Screens,
@@ -220,7 +234,12 @@ impl Host {
                 Output::Lost => return,
             });
         };
-        let result = self.terminals.open(&seat, || start.ok_or(()), size, restart, Box::new(listener));
+        let start = || start.ok_or(());
+        let result = if keep {
+            self.terminals.glance(&seat, start, size, Box::new(listener))
+        } else {
+            self.terminals.open(&seat, start, size, restart, Box::new(listener))
+        };
         let mut screens = lock(screens);
         let entry = screens.as_mut().and_then(|s| s.get_mut(&screen));
         let result = match (result, entry) {

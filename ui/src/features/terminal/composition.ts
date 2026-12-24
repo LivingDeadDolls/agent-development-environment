@@ -17,11 +17,11 @@ const letters = (text: string) =>
  * どの文節を変換しているかも分からない。変換した文字を送るところには触らない。
  * shortcut: 右側の文字は WebGL の描画から写す。WebGL が使えないときは、xterm.js のまま隠れる
  */
-export function installComposition(term: Terminal): () => void {
+export function installComposition(term: Terminal, signal: AbortSignal): void {
   const { textarea } = term;
   const screen = term.element?.querySelector<HTMLElement>('.xterm-screen');
   const view = screen?.querySelector<HTMLElement>('.composition-view');
-  if (!textarea || !screen || !view) return () => {};
+  if (!textarea || !screen || !view) return;
 
   /** カーソルから右の写し。変換中の文字の右に置く */
   const tail = document.createElement('canvas');
@@ -108,8 +108,6 @@ export function installComposition(term: Terminal): () => void {
   }
 
   const redraw = () => term.refresh(term.buffer.active.cursorY, term.buffer.active.cursorY);
-  const listeners = new AbortController();
-  const { signal } = listeners;
   // どれも、xterm.js が受け取った後に届く（先に登録しているため）
   textarea.addEventListener(
     'compositionstart',
@@ -118,7 +116,7 @@ export function installComposition(term: Terminal): () => void {
       // 塗りつぶしのカーソルは、右へずらした文字の先頭に重なって読みにくい
       cursorStyle = term.options.cursorStyle;
       term.options.cursorStyle = 'bar';
-      start = textarea.value.length;
+      start = textarea.selectionStart;
       redraw();
     },
     { signal },
@@ -151,9 +149,5 @@ export function installComposition(term: Terminal): () => void {
     },
     { signal },
   );
-  const rendered = term.onRender(copy);
-  return () => {
-    listeners.abort();
-    rendered.dispose();
-  };
+  term.onRender(copy);
 }

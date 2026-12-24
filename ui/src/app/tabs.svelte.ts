@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { labelOf, panesOf, resized, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
@@ -56,9 +57,23 @@ export class Tabs {
     this.picking = false;
   }
 
+  /** 使っているペインに、キーボードを向け直す。 */
+  async refocus(): Promise<void> {
+    this.picking = true;
+    await tick();
+    this.picking = false;
+  }
+
   /** 前に出ているグループ。 */
   get front(): Group | undefined {
     return this.layout?.groups.find((group) => group.id === this.layout?.active);
+  }
+
+  /** タブ列で隣のタブに移る。端の次は、反対の端。 */
+  async step(by: 1 | -1): Promise<void> {
+    const all = this.#all;
+    const at = all.findIndex(({ id }) => id === this.front?.focused);
+    if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
   }
 
   /** 今使っているペインを広げる。もう広げていれば、元に戻す。 */
@@ -84,10 +99,12 @@ export class Tabs {
 
   /** ペインの中のプログラムが知らせた状態。 */
   status = (pane: Pane): Status | null => this.#fronts[pane.id]?.status ?? null;
+  /** 状態の説明 */
+  message = (pane: Pane): string | null => this.#fronts[pane.id]?.message ?? null;
 
-  /** 利用者が見ているペイン。 */
+  /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {
-    if (!this.front || !document.hasFocus()) return [];
+    if (!this.front || !document.hasFocus() || document.querySelector('dialog[open]')) return [];
     return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
   }
 
@@ -100,20 +117,25 @@ export class Tabs {
       if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
     });
 
-  closeGroup = (group: Group): Promise<void> => this.#ask(panesOf(group), () => this.#change((port, task) => port.closeGroup(task, group.id)));
+  closeGroup = (group: Group): Promise<void> => this.#closeAll(panesOf(group));
 
   closePane = (pane: Pane): Promise<void> => this.#ask([pane], () => this.#closeNow(pane.id));
 
-  /** このペインを残して、ほかのペインを全部閉じる。並びは、閉じ終わってから 1 度だけ変える。 */
-  closeOthers(pane: Pane): Promise<void> {
-    const others = () => this.#all.filter(({ id }) => id !== pane.id);
+  /** このペインを残して、ほかのペインを全部閉じる。 */
+  closeOthers = (pane: Pane): Promise<void> =>
+    this.#closeAll(
+      this.#all.filter(({ id }) => id !== pane.id),
+      true,
+    );
+
+  /** 並びは、閉じ終わってから 1 度だけ変える。確かめている間に開いたものは閉じない。終わったものを閉じても、何も起きない。 */
+  #closeAll(panes: Pane[], others = false): Promise<void> {
     const run = () =>
       this.#change(async (port, task) => {
-        // 確かめている間に終わったものは、もう無い
-        for (const { id } of others()) await port.closePane(task, id);
+        for (const { id } of panes) await port.closePane(task, id);
         return port.layout(task);
       });
-    return this.#ask(others(), run, true);
+    return this.#ask(panes, run, others);
   }
 
   /** 今使っているペインを閉じる。 */

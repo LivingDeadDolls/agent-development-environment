@@ -57,9 +57,13 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   const tabs = new Tabs(1, port, assert.fail, () => confirm);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
+  layout.groups.push({ id: 12, root: pane(4), focused: 4 });
+  await tabs.load();
   assert.deepEqual([closed, tabs.closing.panes.map(({ id }: { id: number }) => id), tabs.closing.others], [[], [1, 3], true]);
   await tabs.closeAsked();
-  assert.deepEqual(closed, [1, 3]);
+  assert.deepEqual(closed, [1, 3], '確かめている間に開いたものは残す');
+  layout.groups.pop();
+  await tabs.load();
   busy = false;
   await tabs.closeOthers(pane(3).pane);
   assert.deepEqual(closed, [1, 3, 1, 2]);
@@ -68,17 +72,17 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   assert.deepEqual(closed, [1, 3, 1, 2, 3], '設定で、確かめずに閉じる');
 });
 
-test('設定ファイルの直接の書き換えは、次に変えるときに戻さず、読めない間は今の設定のままにする', async () => {
+test('設定は、変えた項目だけを渡し、読めない間は今の設定のままにする', async () => {
   const { Settings } = await vite.ssrLoadModule('/src/app/settings.svelte.ts');
   const config = (zoom: number, theme = 'system') => ({ appearance: { zoom, theme } });
   let loaded: object = { config: config(100), error: null };
-  const saved: object[] = [];
-  const settings = new Settings({ load: async () => loaded, save: async (next: object) => (saved.push(next), next), open: async () => Promise.reject({ key: 'error-link' }) });
+  const changed: object[] = [];
+  const settings = new Settings({ load: async () => loaded, change: async (change: object) => (changed.push(change), config(150, 'dark')), open: async () => Promise.reject({ key: 'error-link' }) });
   await settings.load();
   loaded = { config: config(150), error: null };
   await settings.reload();
   await settings.set('appearance', { theme: 'dark' });
-  assert.deepEqual(saved, [config(150, 'dark')]);
+  assert.deepEqual([changed, settings.config], [[{ appearance: { theme: 'dark' } }], config(150, 'dark')]);
   loaded = { config: config(100), error: { key: 'error-settings' } };
   await settings.reload();
   assert.deepEqual([settings.config, settings.error.key], [config(150, 'dark'), 'error-settings']);

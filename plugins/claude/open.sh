@@ -1,16 +1,8 @@
 #!/bin/sh
 # 設定と引数を付けて、新しいタブで claude を動かし、タブの番号を出す
 set -eu
-# 打ち込む文字にするので、シェルに特別な意味で読まれないように囲む。読みやすいように、要らないときは囲まない。
-# 改行のほかの制御文字は除く（Ctrl-C は、囲んでいても行を打ち切り、続きがコマンドとして実行される。タブは補完になる）
-quote() {
-  case $1 in
-    "" | *[!A-Za-z0-9_./:@+-]*)
-      printf "'%s'" "$(printf %s "$1" | tr '\t' ' ' | tr -d '\000-\011\013-\037\177' | sed "s/'/'\\\\''/g")"
-      ;;
-    *) printf %s "$1" ;;
-  esac
-}
+# 打ち込む文字にするので、シェルに特別な意味で読まれないように囲む
+quote() { "$TASK_CLI" quote "$@"; }
 # 囲むと ~ が効かないので、先に直す
 path() {
   case $1 in
@@ -29,9 +21,12 @@ command=claude
 option --model "$PLUGIN_MODEL"
 option --permission-mode "$PLUGIN_PERMISSION_MODE"
 option --effort "$PLUGIN_EFFORT"
-for word in "$@"; do command="$command $(quote "$word")"; done
+[ $# = 0 ] || command="$command $(quote "$@")"
 
 tab=$("$TASK_CLI" tab open)
-"$TASK_CLI" tab send "$tab" "$command" --enter
-"$TASK_CLI" tab focus "$tab"
+# 打ち込む前に、前に出す。シェルの起動を待つ間に、ほかのタスクへ移った利用者を引き戻さない。
+# 中のターミナルから呼ばれたときは、使っているタブを前に出したままにする。ほかのエージェントが呼んだときに替えると、打っている続きが新しいタブに入る
+[ -n "${TASK_TAB-}" ] || "$TASK_CLI" tab focus "$tab"
+# 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
+"$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
 echo "$tab"

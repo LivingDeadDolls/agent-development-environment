@@ -12,26 +12,31 @@ use tauri::{
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
 /// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
-pub const FOR_SCREEN: &[&str] = &[SETTINGS, TAB_NEW, PANE_CLOSE, FIND, PANE_ZOOM, PANE_EQUALIZE, TERMINALS];
+pub const FOR_SCREEN: &[&str] =
+    &[SETTINGS, TAB_NEW, TAB_NEXT, TAB_PREVIOUS, PANE_CLOSE, FIND, PANE_ZOOM, PANE_EQUALIZE, TERMINALS];
 const SETTINGS: &str = "settings";
 const TAB_NEW: &str = "tab-new";
+const TAB_NEXT: &str = "tab-next";
+const TAB_PREVIOUS: &str = "tab-previous";
 const PANE_CLOSE: &str = "pane-close";
 const FIND: &str = "find";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const TERMINALS: &str = "terminals";
 
-/// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。メニューを作る前に呼ぶ。
-/// 上の 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
-pub fn keep_system_items_out() {
+/// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
+/// アクセント記号の一覧ではなく、続けて入力する（vim の j など）。メニューを作る前に呼ぶ。
+/// 初めの 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
+pub fn set_system_defaults() {
     let values = NSDictionary::from_slices(
         &[
             ns_string!("NSMenuDoesNotAutomaticallyInsertWritingToolsItems"),
             ns_string!("NSAutoFillSystemInsertMenuEnabled"),
             ns_string!("NSDisabledDictationMenuItem"),
             ns_string!("NSDisabledCharacterPaletteMenuItem"),
+            ns_string!("ApplePressAndHoldEnabled"),
         ],
-        &[true, false, true, true].map(NSNumber::new_bool).each_ref().map(|n| n.as_ref()),
+        &[true, false, true, true, false].map(NSNumber::new_bool).each_ref().map(|n| n.as_ref()),
     );
     // SAFETY: 値は、設定に入れてよい型（NSNumber）だけ
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&values) };
@@ -101,6 +106,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                 &[
                     &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
                     &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
+                    &line()?,
+                    &MenuItem::with_id(app, TAB_NEXT, t(phrases::menu_tab_next()), true, Some("Ctrl+Tab"))?,
+                    &MenuItem::with_id(
+                        app,
+                        TAB_PREVIOUS,
+                        t(phrases::menu_tab_previous()),
+                        true,
+                        Some("Ctrl+Shift+Tab"),
+                    )?,
                     &line()?,
                     &MenuItem::with_id(app, TERMINALS, t(phrases::menu_terminals()), true, None::<&str>)?,
                 ],

@@ -9,6 +9,8 @@ export class Workspace {
   #task = $state<number | null>(null);
   /** タスクを開かずに選んだプロジェクト */
   #picked = $state<number | null>(null);
+  /** toTerminal を呼んだ回数 */
+  called = $state(0);
   /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加と並べ替え、タブの操作） */
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
@@ -36,6 +38,12 @@ export class Workspace {
   set project(project: number | null) {
     this.task = null;
     this.#picked = project;
+  }
+
+  /** 利用者が、ターミナルを使うと決めた。打っている途中の入力欄（検索欄など）からも、キーボードを移す。 */
+  toTerminal(): void {
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.called++;
   }
 
   /** 一覧を読み、最後に開いていたタスクを開く。 */

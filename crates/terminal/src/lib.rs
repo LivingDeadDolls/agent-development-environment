@@ -36,7 +36,7 @@ pub struct TerminalId {
 /// シェルの中で、前面にあるもの。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Front {
-    /// コマンドが動いている（プロンプトで待っていない）
+    /// コマンドが動いているか、途中で止めてある（Ctrl-Z）
     pub busy: bool,
     /// そのコマンドの名前。動いていないか、分からなければ None
     #[serde(default)]
@@ -47,7 +47,13 @@ pub struct Front {
     /// その状態の説明（何の確認を待っているかなど）
     #[serde(default)]
     pub message: Option<String>,
+    /// 状態か説明が変わった回数。前の版のホストからは 0
+    #[serde(default)]
+    pub changes: u32,
 }
+
+/// 明るい・暗いが切り替わった知らせ（mode 2031）の始まり。画面が送る（ui/src/features/terminal/screen.ts）。
+const SCHEME: &[u8] = b"\x1b[?997;";
 
 #[derive(Default)]
 struct Slot {
@@ -114,13 +120,39 @@ impl Terminals {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, OpenError<E>> {
+        self.join(slot, start, size, listener, restart, false)
+    }
+
+    /// 画面を付けずに、直前までの出力だけを受け取る。`size` は、シェルを起動するときだけ使う。使い終えたら `detach` する。
+    pub fn glance<E>(
+        &self,
+        Reservation(slot): &Reservation,
+        start: impl FnOnce() -> Result<Start, E>,
+        size: Size,
+        listener: Listener,
+    ) -> Result<ListenerId, OpenError<E>> {
+        self.join(slot, start, size, listener, false, true)
+    }
+
+    fn join<E>(
+        &self,
+        slot: &Arc<Slot>,
+        start: impl FnOnce() -> Result<Start, E>,
+        size: Size,
+        listener: Listener,
+        restart: bool,
+        glance: bool,
+    ) -> Result<ListenerId, OpenError<E>> {
+        let attach = if glance { Session::glance } else { Session::attach };
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
         let _starting = lock(&slot.starting);
         {
             let mut session = slot.session();
             if session.process().is_some() || (session.exited() && !restart) {
-                session.resize(size);
-                session.attach(id, listener);
+                if !glance {
+                    session.resize(size);
+                }
+                attach(&mut session, id, listener);
                 return Ok(id);
             }
         }
@@ -129,7 +161,7 @@ impl Terminals {
             let mut session = slot.session();
             *session = Session::default();
             session.resize(size);
-            session.attach(id, listener);
+            attach(&mut session, id, listener);
         }
         // 弱い参照で持つ。強いと、シェルとセッションが互いを持ち合い、セッションを手放してもシェルが残る
         let (out, end) = (Arc::downgrade(slot), Arc::downgrade(slot));
@@ -163,11 +195,10 @@ impl Terminals {
         Ok(id)
     }
 
-    fn with(&self, terminal: TerminalId, act: impl FnOnce(&mut Session)) {
-        let slot = lock(&self.slots).get(&terminal).cloned();
-        if let Some(slot) = slot {
-            act(&mut slot.session());
-        }
+    /// まだ何も起動していなければ None。
+    fn with<T>(&self, terminal: TerminalId, act: impl FnOnce(&mut Session) -> T) -> Option<T> {
+        let slot = lock(&self.slots).get(&terminal).cloned()?;
+        Some(act(&mut slot.session()))
     }
 
     /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数（分からなければ usize::MAX）。
@@ -177,8 +208,7 @@ impl Terminals {
 
     /// 端末の大きさ。まだ何も起動していなければ None。
     pub fn size(&self, terminal: TerminalId) -> Option<Size> {
-        let slot = lock(&self.slots).get(&terminal).cloned();
-        slot.and_then(|slot| slot.session().size())
+        self.with(terminal, |s| s.size())?
     }
 
     /// シェルが動いているか、起動の途中のもの。
@@ -204,8 +234,7 @@ impl Terminals {
 
     /// `seen` は、利用者がこのターミナルを見ているか。見たら、作業の結果（完了・エラー）は消える。
     pub fn front(&self, terminal: TerminalId, seen: bool) -> Front {
-        let slot = lock(&self.slots).get(&terminal).cloned();
-        slot.map(|slot| slot.session().front(seen)).unwrap_or_default()
+        self.with(terminal, |s| s.front(seen)).unwrap_or_default()
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。
@@ -230,6 +259,9 @@ impl Terminals {
     pub fn write(&self, terminal: TerminalId, id: ListenerId, data: &[u8], reply: bool) {
         self.with(terminal, |s| {
             if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
+                if reply && data.starts_with(SCHEME) && s.scheme_asker_ended() {
+                    return;
+                }
                 process.write(data);
             }
         });
@@ -525,6 +557,30 @@ mod tests {
         t.close(FIRST);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "<exit>"]);
+    }
+
+    #[test]
+    fn a_change_of_the_scheme_is_not_typed_at_a_prompt() {
+        let started = Started::default();
+        let t = Terminals::new(Box::new(FakePty(started.clone())));
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
+        let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
+        let scheme = || t.write(FIRST, id, b"\x1b[?997;1n", true);
+        let ask = || (started.lock().unwrap()[0].out)(b"\x1b[?2031h");
+        let clear = || started.lock().unwrap()[0].typed.lock().unwrap().clear();
+        // プロンプトで頼むシェル（fish）
+        ask();
+        scheme();
+        assert_eq!(typed(), "\x1b[?997;1n");
+        clear();
+        t.write(FIRST, id, b"busy", false);
+        ask();
+        scheme();
+        assert_eq!(typed(), "busy\x1b[?997;1n");
+        // 頼んだプログラムが、やめると言わずに終わった
+        clear();
+        scheme();
+        assert_eq!(typed(), "");
     }
 
     #[test]

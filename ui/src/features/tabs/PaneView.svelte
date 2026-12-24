@@ -104,7 +104,7 @@
     /* xterm.js の透明な canvas（z-index: 2）より上 */
     z-index: 3;
     height: 2px;
-    background: var(--accent);
+    background: var(--focus);
     pointer-events: none;
     content: '';
   }

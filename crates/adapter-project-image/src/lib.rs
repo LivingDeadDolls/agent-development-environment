@@ -1,6 +1,10 @@
 //! プロジェクトのフォルダの中から、一覧に出す画像を探す。
 
-use std::path::Path;
+use std::{
+    path::Path,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use task::ProjectImages;
@@ -27,6 +31,62 @@ const TYPES: &[(&str, &str)] =
     &[("svg", "image/svg+xml"), ("png", "image/png"), ("webp", "image/webp"), ("ico", "image/x-icon")];
 /// これより大きい画像は使わない。
 const MAX_BYTES: u64 = 256 * 1024;
+/// 変換を待つ時間。ふつうは 0.1 秒もかからない。
+const PATIENCE: Duration = Duration::from_secs(1);
+
+/// PNG に、これより多くの画素があれば、画面で直に描かない（小さなファイルでも、描くのに何秒もかかる）。
+const MAX_PIXELS: u64 = 4096 * 4096;
+
+/// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style などを無視して、透明や黒の絵を作る。
+fn is_beyond_sips(svg: &str) -> bool {
+    let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
+    let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
+    let late = svg.rfind("<style").is_some_and(|style| style > first);
+    late || ["<text", "<foreignObject", "@media", "/*", "mask-type"].iter().any(|part| svg.contains(part))
+}
+
+/// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
+fn pixels(image: &[u8]) -> u64 {
+    let side = |at: usize| image.get(at..at + 4).map_or(0, |b| u64::from(u32::from_be_bytes([b[0], b[1], b[2], b[3]])));
+    let headers = image.windows(4).enumerate().filter(|(_, name)| name == b"IHDR");
+    headers.map(|(at, _)| side(at + 4) * side(at + 8)).max().unwrap_or_default()
+}
+
+/// 一覧に出せる形（種類と中身）。
+///
+/// 細工した画像を画面で直に描くと、1 KB ほどでも、アプリ全体が固まるか、メモリを使い切る。SVG は、危ない書き方を見分けようと
+/// しても抜け道が残ったので、直には描かない。ほかも、中身が PNG か ICO で、大きすぎず、動かないものだけを直に渡す。
+fn image(path: &Path, mime: &'static str) -> Option<(&'static str, Vec<u8>)> {
+    let bytes = std::fs::read(path).ok()?;
+    let still = [&b"\x89PNG"[..], b"\0\0\x01\0"].iter().any(|head| bytes.starts_with(head))
+        && pixels(&bytes) <= MAX_PIXELS
+        && !bytes.windows(4).any(|name| name == b"acTL");
+    if still {
+        return Some((mime, bytes));
+    }
+    let beyond = mime == "image/svg+xml" && is_beyond_sips(str::from_utf8(&bytes).ok()?);
+    if beyond { None } else { Some(("image/png", drawn(path)?)) }
+}
+
+/// 別のプロセスで PNG にする。画面で描くと固まるものも、時間がかかれば止められる。
+fn drawn(image: &Path) -> Option<Vec<u8>> {
+    let folder = tempfile::tempdir().ok()?;
+    let png = folder.path().join("image.png");
+    let mut sips = Command::new("/usr/bin/sips");
+    // 拡大して表示しても、ぼやけない大きさ
+    sips.args(["-Z", "128", "-s", "format", "png"]).arg(image).arg("--out").arg(&png);
+    let mut sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    let start = Instant::now();
+    while sips.try_wait().ok()?.is_none() {
+        if start.elapsed() > PATIENCE {
+            let _ = sips.kill();
+            let _ = sips.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::fs::read(&png).ok()
+}
 
 pub struct FolderImages;
 
@@ -37,7 +97,8 @@ impl ProjectImages for FolderImages {
                 let path = folder.join(format!("{place}.{extension}"));
                 // ふつうのファイルだけ（パイプなどを読むと、終わらない）
                 std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES)?;
-                Some(format!("data:{mime};base64,{}", STANDARD.encode(std::fs::read(&path).ok()?)))
+                let (mime, bytes) = image(&path, mime)?;
+                Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
             })
         })
     }
@@ -56,15 +117,48 @@ mod tests {
             std::fs::write(path, bytes).unwrap();
         };
         let image = || FolderImages.find(folder.path());
+        let png =
+            |side: u32| [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &side.to_be_bytes(), &side.to_be_bytes()].concat();
         put("docs/favicon.png", b"elsewhere");
         put("logo.txt", b"not an image");
         std::fs::create_dir(folder.path().join("favicon.png")).unwrap();
         assert_eq!(image(), None);
-        put("src-tauri/icons/icon.png", b"app");
-        assert_eq!(image().as_deref(), Some("data:image/png;base64,YXBw"));
-        put("public/favicon.svg", b"web");
-        assert_eq!(image().as_deref(), Some("data:image/svg+xml;base64,d2Vi"));
+        put("src-tauri/icons/icon.png", &png(9));
+        assert_eq!(image(), Some(format!("data:image/png;base64,{}", STANDARD.encode(png(9)))));
+        // 画素の多すぎるもの。変換もできないので、次の候補を使う
+        put("logo.png", &png(30_000));
+        assert_eq!(image(), Some(format!("data:image/png;base64,{}", STANDARD.encode(png(9)))));
+        let ico = b"\0\0\x01\0web";
+        let web = Some(format!("data:image/x-icon;base64,{}", STANDARD.encode(ico)));
+        put("public/favicon.ico", ico);
+        assert_eq!(image(), web);
         put("favicon.ico", &vec![0; MAX_BYTES as usize + 1]);
-        assert_eq!(image().as_deref(), Some("data:image/svg+xml;base64,d2Vi"));
+        assert_eq!(image(), web);
+
+        // 描き終わらない SVG は止めて、次の候補を使う
+        let nested = |i: usize| format!("<g id='a{}'>{}</g>", i + 1, format!("<use href='#a{i}'/>").repeat(10));
+        let nested: String = (0..12).map(nested).collect();
+        let svg = |body: &str| format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'>{body}</svg>");
+        put("favicon.svg", svg(&format!("<rect id='a0' width='9' height='9'/>{nested}")).as_bytes());
+        let start = Instant::now();
+        assert_eq!(image(), web);
+        assert!(start.elapsed() < PATIENCE * 10);
+        // sips では正しく描けないもの
+        let shape = "<rect class='a' width='9' height='9'/>";
+        for body in ["<text>x</text>".into(), format!("{shape}<style>.a{{fill:red}}</style>")] {
+            put("favicon.svg", svg(&body).as_bytes());
+            assert_eq!(image(), web, "{body}");
+        }
+        for body in [shape.into(), format!("<style><![CDATA[.a{{fill:#f00}}]]></style>{shape}")] {
+            put("favicon.svg", svg(&body).as_bytes());
+            assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"), "{body}");
+        }
+        // 名前と違う中身と、動くもの。直には渡さず、変換もできないので、次の候補を使う
+        std::fs::remove_file(folder.path().join("favicon.svg")).unwrap();
+        std::fs::remove_dir(folder.path().join("favicon.png")).unwrap();
+        for bytes in [b"GIF89a".to_vec(), [&png(9)[..], b"acTL"].concat()] {
+            put("favicon.png", &bytes);
+            assert_eq!(image(), web);
+        }
     }
 }

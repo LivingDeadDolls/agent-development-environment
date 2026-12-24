@@ -1,9 +1,9 @@
 //! ホストを起動する。
 
 use std::{
-    fs::{self, DirBuilder, OpenOptions},
+    fs::{self, DirBuilder, OpenOptions, Permissions},
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::{AtomicU32, Ordering},
@@ -16,6 +16,8 @@ pub struct Launcher {
     pub argument: &'static str,
     /// ホストに渡す環境変数の名前
     pub environment: &'static [&'static str],
+    /// アプリの ID。macOS は、ホストのローカルネットワークの許可を、このアプリのものとして扱う
+    pub app: String,
 }
 
 const LABEL: &str = "terminal-host.";
@@ -32,7 +34,9 @@ impl Launcher {
         // 上書きすると、同じファイルから動いている前のホストが落ちるので、名前を付け替える
         let program = folder.join("terminal-host");
         let copy = folder.join(format!("terminal-host.{unique}"));
-        fs::copy(&self.program, &copy)?;
+        // 中身だけを写す。fs::copy は、ダウンロードした印（隔離属性）も写し、macOS がホストの起動を止めることがある
+        fs::write(&copy, fs::read(&self.program)?)?;
+        fs::set_permissions(&copy, Permissions::from_mode(0o700))?;
         fs::rename(&copy, &program)?;
 
         let job = folder.join(format!("{unique}.plist"));
@@ -65,12 +69,14 @@ impl Launcher {
             .iter()
             .filter_map(|name| Some(format!("<key>{name}</key><string>{}</string>", text(&std::env::var(name).ok()?))))
             .collect();
+        let app = text(&self.app);
         // Interactive: 裏の仕事として遅くされないように
         // NumberOfFiles: launchd の既定は 256。シェル 1 つにファイルを 3 つ使うので、足さないと 82 個目から開けない
         format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>Label</key><string>{label}</string>
+<key>AssociatedBundleIdentifiers</key><string>{app}</string>
 <key>ProgramArguments</key><array>{arguments}</array>
 <key>EnvironmentVariables</key><dict>{environment}</dict>
 <key>RunAtLoad</key><true/>
@@ -85,7 +91,7 @@ impl Launcher {
 /// `folder` のホストの `running` 個のシェルが、どれも何も動かしていないか。前の版のホストにも効くように、OS に聞く。
 /// 裏に回したもの（`&`）も、動いているとみなす。数が合わないなど、確かめられなければ false。
 pub fn idle(folder: &Path, running: usize) -> io::Result<bool> {
-    let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,command="]).output()?;
+    let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,tty=,command="]).output()?;
     Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running))
 }
 
@@ -93,16 +99,28 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
     let program = format!("{} ", program.display());
     let read = |line: &str| {
         let (pid, rest) = line.trim_start().split_once(' ')?;
-        let (parent, command) = rest.trim_start().split_once(' ')?;
+        let (parent, rest) = rest.trim_start().split_once(' ')?;
+        let (terminal, command) = rest.trim_start().split_once(' ')?;
+        let command = command.trim_start();
         // ログインシェルとして起動したものは、名前が - で始まる。exec で置き換わると、変わる
-        Some((pid.to_owned(), parent.to_owned(), command.starts_with(&program), command.starts_with('-')))
+        let who = (pid.to_owned(), parent.to_owned(), terminal.to_owned());
+        Some((who, command.starts_with(&program), command.starts_with('-')))
     };
     let all: Vec<_> = processes.lines().filter_map(read).collect();
-    let children = |of: &str| all.iter().filter(|(_, parent, ..)| parent == of).collect::<Vec<_>>();
-    let hosts: Vec<_> = all.iter().filter(|(_, _, host, _)| *host).collect();
-    let [(host, ..)] = hosts[..] else { return false };
+    let children = |of: &str| all.iter().filter(|((_, parent, _), ..)| parent == of).collect::<Vec<_>>();
+    let hosts: Vec<_> = all.iter().filter(|(_, host, _)| *host).collect();
+    let [((host, ..), ..)] = hosts[..] else { return false };
     let shells = children(host);
-    shells.len() == running && shells.iter().all(|(shell, .., login)| *login && children(shell).is_empty())
+    // 子かどうかでは見ない。スクリプトが裏に残して終わったもの（サーバーなど）は、launchd の子になる。
+    // ただし、プロンプトの部品がずっと置いているものは除く。別の端末にいるもの（zsh-async など）と、launchd の子になった
+    // シェルの写しと、その子（Powerlevel10k）。
+    // shortcut: (…; done &) のように、写しの中で動かしているものは見落とす
+    let copies: Vec<_> = children("1").into_iter().filter(|(.., login)| *login).map(|((pid, ..), ..)| pid).collect();
+    let resident = |pid: &String, parent: &String| copies.contains(&pid) || copies.contains(&parent);
+    let waiting = |shell: &str, at: &str| {
+        all.iter().all(|((pid, parent, terminal), ..)| terminal != at || pid == shell || resident(pid, parent))
+    };
+    shells.len() == running && shells.iter().all(|((shell, _, at), _, login)| *login && waiting(shell, at))
 }
 
 /// 終わるホストが、launchd に残る自分の登録を消す。
@@ -121,17 +139,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shells_are_idle_only_when_none_of_them_has_a_child() {
-        let host = "  10     1 /a b/terminal-host terminal-host /a b\n   7     1 /other/terminal-host x\n";
+    fn shells_are_idle_only_when_nothing_else_is_on_their_terminals() {
+        let host =
+            "  10     1 ??       /a b/terminal-host terminal-host /a b\n   7     1 ??       /other/terminal-host x\n";
         let idle = |more: &str, running| all_idle(&format!("{host}{more}"), Path::new("/a b/terminal-host"), running);
         assert!(idle("", 0));
-        assert!(idle("  11    10 -zsh\n  12    10 -zsh\n  13     7 vim\n", 2));
+        assert!(idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  13     7 ttys003  vim\n", 2));
         // 前面か、裏に回したもの
-        assert!(!idle("  11    10 -zsh\n  12    10 -zsh\n  20    12 claude --flag\n", 2));
+        assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  20    12 ttys002  claude --flag\n", 2));
+        // スクリプトが、裏に残して終わったもの
+        assert!(!idle("  11    10 ttys001  -zsh\n  30     1 ttys001  node server.js\n", 1));
+        // Powerlevel10k が置き続けるもの
+        let prompt = "  11    10 ttys001  -zsh\n  31     1 ttys001  -zsh\n  32     1 ttys001  -zsh\n  33    32 ttys001  /x/gitstatusd -G v1\n";
+        assert!(idle(prompt, 1));
+        assert!(!idle(&format!("{prompt}  30     1 ttys001  node server.js\n"), 1));
         // シェルと置き換わったもの（exec）
-        assert!(!idle("  11    10 -zsh\n  12    10 claude\n", 2));
+        assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  claude\n", 2));
         // 起動の途中など、数が合わない
-        assert!(!idle("  11    10 -zsh\n", 2));
+        assert!(!idle("  11    10 ttys001  -zsh\n", 2));
+        // プロンプトの部品が、別の端末で動かしているもの
+        assert!(idle("  11    10 ttys001  -zsh\n  21    11 ttys009  -zsh\n", 1));
         assert!(!all_idle("", Path::new("/a b/terminal-host"), 0), "ホストが見つからない");
     }
 }

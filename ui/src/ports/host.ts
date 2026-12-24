@@ -2,7 +2,7 @@ import type { Status } from '../domain/layout.ts';
 import type { MessageLayer } from '../domain/translate.ts';
 
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
-export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'find' | 'pane-zoom' | 'pane-equalize' | 'terminals';
+export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | 'tab-previous' | 'find' | 'pane-zoom' | 'pane-equalize' | 'terminals';
 
 /** 画面の外（CLI など）からの頼みで変わったもの。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
 export type Change = { kind: 'board' } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
@@ -32,6 +32,8 @@ export interface HostPort {
   onChange(act: (change: Change) => void): () => void;
   /** アプリの中に出す知らせを受け取る。返した口で外す */
   onNotice(act: (notice: Notice) => void): () => void;
+  /** macOS の通知が押された。続けて、そのタブを出す変更が onChange に届く。返した口で外す */
+  onNoticeOpened(act: () => void): () => void;
   /** 知らせのタブを画面に出す。もう無ければ Message で reject する */
   showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */

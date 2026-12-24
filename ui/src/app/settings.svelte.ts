@@ -1,4 +1,4 @@
-import type { Config } from '../domain/config.ts';
+import type { Config, ConfigChange } from '../domain/config.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ConfigPort } from '../ports/config.ts';
 import { toMessage } from './to-message.ts';
@@ -33,12 +33,9 @@ export class Settings {
   /** 設定ファイルを開く。 */
   open = (): Promise<void> => this.#queue(() => this.#port.open());
 
-  set<S extends keyof Config>(section: S, change: Partial<Config[S]>): Promise<void> {
+  set<S extends keyof ConfigChange>(section: S, change: ConfigChange[S]): Promise<void> {
     return this.#queue(async () => {
-      // 窓を離れずに（中のターミナルで）ファイルが直されていることがある。読めなければ、保存も失敗して理由が出る
-      const { config, error } = await this.#port.load();
-      const now = error ? this.config : config;
-      this.config = await this.#port.save({ ...now, [section]: { ...now[section], ...change } });
+      this.config = await this.#port.change({ [section]: change });
       this.error = null;
     });
   }

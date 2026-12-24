@@ -3,6 +3,7 @@
 mod name;
 
 use std::{
+    collections::BTreeMap,
     fs::File,
     io::{Read, Write},
     os::fd::{AsRawFd, BorrowedFd},
@@ -39,6 +40,13 @@ const GRACE: Duration = Duration::from_secs(2);
 pub const INHERITED: &[&str] =
     &["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "SSH_AUTH_SOCK"];
 
+/// 受け継ぐ環境変数と、その値。
+pub fn inherited() -> BTreeMap<String, String> {
+    let own = INHERITED.iter().filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)));
+    // Finder から起動したアプリには LANG が無く、日本語が崩れる
+    [("LANG".into(), "en_US.UTF-8".into())].into_iter().chain(own).collect()
+}
+
 #[derive(Default)]
 pub struct LoginShell {
     closing: Closing,
@@ -62,13 +70,7 @@ impl Pty for LoginShell {
         let mut command = CommandBuilder::new_default_prog();
         command.cwd(folder);
         command.env_clear();
-        // Finder から起動したアプリには LANG が無く、日本語が崩れる
-        command.env("LANG", "en_US.UTF-8");
-        for name in INHERITED {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+        inherited().iter().for_each(|(name, value)| command.env(name, value));
         // portable-pty は、この変数のシェルを、ログインシェルとして起動する
         if !shell.is_empty() {
             command.env("SHELL", shell);
@@ -107,6 +109,7 @@ fn start(
     let pair = native_pty_system().openpty(pty_size(size)).map_err(failed)?;
     let mut reader = pair.master.try_clone_reader().map_err(failed)?;
     let mut writer = writer(&*pair.master)?;
+    erase_whole_characters(&writer);
     let mut child = pair.slave.spawn_command(command).map_err(failed)?;
     drop(pair.slave);
     let killer = child.clone_killer();
@@ -166,6 +169,16 @@ fn writer(master: &(dyn MasterPty + Send)) -> Result<File, PtyError> {
     Ok(fd.into())
 }
 
+/// 行の編集をしないプログラム（cat など）での Backspace が、UTF-8 の 1 バイトではなく 1 文字を消すようにする。
+fn erase_whole_characters(terminal: &File) {
+    // SAFETY: 0 で埋めてよい型で、開いている端末を読み書きする
+    let mut state: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(terminal.as_raw_fd(), &mut state) } == 0 {
+        state.c_iflag |= libc::IUTF8;
+        unsafe { libc::tcsetattr(terminal.as_raw_fd(), libc::TCSANOW, &state) };
+    }
+}
+
 /// 端末の設定で、`flags` のどれも立っていない。ICANON が無ければ、打たれたものを 1 文字ずつ受け取っている
 /// （シェルなら、行の編集をしている。そのときは ECHO も無い）。
 fn without(terminal: &File, flags: libc::tcflag_t) -> bool {
@@ -211,14 +224,16 @@ fn members(group: i32) -> Vec<(i32, i32)> {
         }
         pids = vec![0; pids.len() * 2];
     }
-    let with_parent = |pid: i32| {
-        // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
-        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-        let size = size_of_val(&info) as i32;
-        let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
-        (read == size).then_some((pid, info.pbi_ppid as i32))
-    };
+    let with_parent = |pid: i32| Some((pid, info(pid)?.pbi_ppid as i32));
     pids.into_iter().filter(|&pid| pid > 0).filter_map(with_parent).collect()
+}
+
+fn info(pid: i32) -> Option<libc::proc_bsdinfo> {
+    // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = size_of_val(&info) as i32;
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (read == size).then_some(info)
 }
 
 /// プロセスグループの中の、シェルが直に動かしたもの（パイプでつないだものは全部）。
@@ -304,6 +319,15 @@ impl PtyProcess for Shell {
         self.front().is_some()
     }
 
+    // shortcut: 裏で動いているもの（&）は数えない。プロンプトの部品が残す子と見分けられず、閉じるたびに確かめることになる
+    fn stopped(&self) -> bool {
+        let Some(shell) = self.pid.filter(|_| !self.ended.load(Ordering::SeqCst)) else { return false };
+        let mut pids = [0i32; 256];
+        // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
+        unsafe { libc::proc_listchildpids(shell as i32, pids.as_mut_ptr().cast(), size_of_val(&pids) as i32) };
+        pids.iter().take_while(|&&pid| pid > 0).any(|&pid| info(pid).is_some_and(|i| i.pbi_status == libc::SSTOP))
+    }
+
     fn command(&self) -> Option<String> {
         let front = self.front()?;
         // パイプの先頭は、先に終わっていることがある
@@ -367,6 +391,15 @@ mod tests {
         shell.write("日本語\r".as_bytes());
         seen.wait_for("got-日本語");
         seen.wait_for("40 100");
+    }
+
+    #[test]
+    fn erasing_removes_a_whole_character_even_without_line_editing() {
+        let seen = Seen::default();
+        let script = sh("read a; printf %s \"$a\" | wc -c");
+        let shell = start(script, SIZE, seen.on_output(), Box::new(|| {}), Closing::default()).unwrap();
+        shell.write("aあ\x7fb\r".as_bytes());
+        seen.wait_for(" 2\r\n");
     }
 
     #[test]
@@ -435,6 +468,15 @@ mod tests {
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
         until(false);
+        // Ctrl-Z で止めると、前面ではなくなる
+        shell.write(b"sleep 30\r");
+        until(true);
+        assert!(!shell.stopped());
+        shell.write(b"\x1a");
+        until(false);
+        assert!(shell.stopped());
+        shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
+        seen.wait_for("gone-42");
         assert_eq!(shell.command(), None);
         shell.write(b"cat\r");
         until(true);

@@ -97,7 +97,9 @@ impl Core {
             "list" => {
                 let List { task } = ask.read()?;
                 let tasks = self.board()?.tasks.into_iter().map(|t| t.id).filter(|id| task.is_none_or(|t| t == *id));
-                let tabs = tasks.map(|task| self.tabs_of(task)).collect::<Result<Vec<_>, _>>()?;
+                let tabs = tasks.map(|task| self.tabs_of(task));
+                // 全部の一覧では、読めないタスクを飛ばす。ほかのタスクのものまで、見えなくなる
+                let tabs: Vec<_> = tabs.filter(|tabs| task.is_some() || tabs.is_ok()).collect::<Result<_, _>>()?;
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {
@@ -113,6 +115,8 @@ impl Core {
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
                 self.focus_pane(task, number)?;
+                // 画面がまだ読み込まれていなければ、これで開く。保存できなくても、下の知らせで移る
+                let _ = self.open_task(task);
                 self.tell(Change::Layout { task });
                 self.tell(Change::Show { task });
                 DONE
@@ -134,9 +138,9 @@ impl Core {
                 let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
                 self.terminals.write(joined.listener, text.as_bytes(), false);
                 if enter {
-                    // 文字と一緒に届くと、貼り付けとみなして、Enter を改行にするプログラムがある
+                    // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
                     if !text.is_empty() {
-                        std::thread::sleep(Duration::from_millis(100));
+                        std::thread::sleep(Duration::from_millis(200));
                     }
                     self.terminals.write(joined.listener, b"\r", false);
                 }
@@ -219,7 +223,7 @@ impl Core {
         let fronts = self.pane_fronts(task, &panes, &[]);
         let one = |(number, now): (&u32, Front)| {
             let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status })
+            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status, "message": now.message })
         };
         Ok(panes.iter().zip(fronts).map(one).collect())
     }

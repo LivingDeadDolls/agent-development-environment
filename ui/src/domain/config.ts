@@ -6,10 +6,13 @@ export interface Config {
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
   notifications: NotificationsConfig;
-  /** プラグインの設定。変えるのは PluginPort で、ここでは、そのまま保存に回すだけ */
+  /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
   projects: object;
 }
+
+/** 標準の設定のうち、変える項目だけ。 */
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications']?: Partial<Config[S]> };
 
 export interface GeneralConfig {
   confirm_close: boolean;
