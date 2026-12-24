@@ -153,6 +153,16 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
+  // 文字でないファイル
+  const seen = (path: string, text: string | null = null) => ({ task: 1, url: '/1', focused: false, at: { path }, file: { path, text, changes: 0, kept: null, document: { text, locked: null } } });
+  const seeing = (name: string, props: object) => drawPart(`/src/features/file/view/${name}.svelte`, props);
+  assert.match(await drawPart('/src/features/file/ViewSwitch.svelte', { modes: ['rich', 'source', 'both', 'view'], mode: 'view' }), /⟦view-modes⟧.*⟦view-rich⟧.*⟦view-source⟧.*⟦view-both⟧.*⟦view-view⟧/s);
+  assert.match(await drawPart('/src/features/file/markdown/MarkdownTools.svelte', { run: () => {} }), /⟦md-bold⟧.*⟦md-link⟧/s);
+  assert.match(await seeing('ImageView', seen('1')), /⟦zoom-out⟧.*⟦zoom-in⟧.*⟦image-copy⟧/s);
+  assert.match(await seeing('TableView', seen('1', '1,2\n3,4\n')), /⟦table-filter⟧.*⟦table-rows⟧.*⟦table-row-above⟧/s);
+  assert.match(await seeing('NotebookView', seen('1', '')), /⟦notebook-failed⟧/);
+  assert.match(await seeing('Unshown', { task: 1, path: '1', reason: mark('file-binary') }), /⟦file-binary⟧.*⟦file-open-outside⟧.*⟦file-reveal⟧/s);
+  assert.match(await drawPart('/src/features/outline/OutlinePanel.svelte', { task: 1, focused: false }), /⟦outline-no(ne|-file)⟧/);
   // ソース管理
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
