@@ -141,7 +141,7 @@ say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "
 id=s$$
 case "$*" in *--fork-session*) ;; *"--resume s"*) id=\${\${(M)@:#s<->}[1]} ;; esac
 # 本物は、プラグインの hooks.json に書いてあるものを呼ぶ
-hook() { [ -z "$CLAUDE_CODE_PLUGIN_DIRS" ] || printf '{"session_id":"%s","cwd":"%s"}' "$id" "$PWD" | CLAUDE_CODE_ENTRYPOINT=cli "$CLAUDE_CODE_PLUGIN_DIRS/remember.sh" "$@"; }
+hook() { [ -z "\${CLAUDE_CODE_PLUGIN_DIRS-}" ] || printf '{"session_id":"%s","cwd":"%s"}' "$id" "$PWD" | CLAUDE_CODE_ENTRYPOINT=cli "$CLAUDE_CODE_PLUGIN_DIRS/remember.sh" "$@"; }
 hook
 echo "会話: $id、場所: \${PWD:t}"
 echo "引数: \${(j:|:)@}"
