@@ -71,7 +71,14 @@ export function coveredBy() {
 }
 
 /** 画面にあるもの。1 行に 1 つで、「[番号] 種類 "名前"」。query を含む行と、その親だけにできる。 */
-export const screen = (query) => driver('get_window_state', { ...target(), include_screenshot: false, max_elements: 2000, timeout_ms: 5000, ...(query && { query }) }).tree_markdown;
+export function screen(query) {
+  for (let i = 0; i < 5; i++) {
+    const { tree_markdown, truncated } = driver('get_window_state', { ...target(), include_screenshot: false, max_elements: 2000, timeout_ms: 5000, ...(query && { query }) });
+    // アプリの返事が遅いと、途中までが返る。そのまま使うと、出ているものを「無い」と判定してしまう
+    if (!truncated) return tree_markdown;
+  }
+  throw new Error('画面を最後まで読めない');
+}
 export const sees = (text) => until(() => assert.ok(screen(text).includes(text), `画面に「${text}」が無い\n${screen()}`));
 export const gone = (text) => until(() => assert.ok(!screen(text).includes(text), `画面に「${text}」が残っている`));
 
@@ -136,6 +143,7 @@ export function prepare() {
     join(bin, 'fake/run.zsh'),
     `case "$*" in
   --version) cat ${bin}/version; exit ;;
+  *--system-prompt*) echo fix/named; exit ;;
   *stream-json*) echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
 esac
 say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }

@@ -75,7 +75,7 @@
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
-      <Button label={cancel} disabled={busy} onclick={() => dialog.close()} />
+      <Button label={cancel} autofocus={danger} disabled={busy} onclick={() => dialog.close()} />
       {#if submit}<Button label={submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
     </div>
   </form>

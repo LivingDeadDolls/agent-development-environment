@@ -14,8 +14,11 @@ impl TaskRepository for Database {
                 .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             let tasks = tx
-                .prepare("SELECT id, project, title FROM tasks ORDER BY id")?
-                .query_map([], |r| Ok(Task { id: TaskId(r.get(0)?), project: ProjectId(r.get(1)?), title: r.get(2)? }))?
+                .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
+                .query_map([], |r| {
+                    let (id, project) = (TaskId(r.get(0)?), ProjectId(r.get(1)?));
+                    Ok(Task { id, project, title: r.get(2)?, folder: r.get(3)? })
+                })?
                 .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
             Ok(Board { projects, tasks, opened })
@@ -29,9 +32,9 @@ impl TaskRepository for Database {
         })
     }
 
-    fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, StoreError> {
+    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
         self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title) VALUES (?1, ?2)", (project.0, title))?;
+            tx.execute("INSERT INTO tasks (project, title, folder) VALUES (?1, ?2, ?3)", (project.0, title, folder))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
     }

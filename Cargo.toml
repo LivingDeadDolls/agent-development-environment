@@ -19,6 +19,7 @@ adapter-macos = { path = "crates/adapter-macos" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-project-image = { path = "crates/adapter-project-image" }
+adapter-git-worktree = { path = "crates/adapter-git-worktree" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
 plugin = { path = "crates/plugin" }
 adapter-plugin-folder = { path = "crates/adapter-plugin-folder" }

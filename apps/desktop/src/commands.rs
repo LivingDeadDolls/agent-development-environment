@@ -8,7 +8,7 @@ use kernel::{Message, TaskId};
 use layout::{Layout, Side};
 use message::Layer;
 use serde_json::Value;
-use task::{Board, Project, ProjectId, Task};
+use task::{Added, Board, Project, ProjectId};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -115,9 +115,23 @@ pub async fn project_image(handle: AppHandle, project: ProjectId) -> Result<Opti
     spawn_blocking(move || handle.state::<Core>().project_image(project)).await.expect("project_image panicked")
 }
 
-#[command(async)]
-pub fn add_task(core: State<Core>, project: ProjectId, title: &str) -> Result<Task, Message> {
-    core.add_task(project, title)
+/// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
+#[command]
+pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result<bool, Message> {
+    let ask = move || handle.state::<Core>().can_have_worktrees(project);
+    spawn_blocking(ask).await.expect("can_have_worktrees panicked")
+}
+
+/// worktree を作るなら、通信とファイルの取り出しで、長く待つことがある。
+#[command]
+pub async fn add_task(
+    handle: AppHandle,
+    project: ProjectId,
+    title: String,
+    worktree: Option<String>,
+) -> Result<Added, Message> {
+    let add = move || handle.state::<Core>().add_task(project, &title, worktree.as_deref());
+    spawn_blocking(add).await.expect("add_task panicked")
 }
 
 /// 付けた名前を返す。
@@ -132,9 +146,10 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
     core.open_task(task)
 }
 
-#[command(async)]
-pub fn remove_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
-    core.remove_task(task)
+#[command]
+pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_task(task, keep);
+    spawn_blocking(remove).await.expect("remove_task panicked")
 }
 
 #[command(async)]

@@ -13,8 +13,8 @@ fn main() -> Result<(), Message> {
     if core.board()?.projects.is_empty() {
         for folder in args {
             let project = core.add_project(&folder)?;
-            core.add_task(project.id, "first")?;
-            core.add_task(project.id, "second")?;
+            core.add_task(project.id, "first", None)?;
+            core.add_task(project.id, "second", None)?;
         }
     }
     Ok(())

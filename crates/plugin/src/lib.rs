@@ -23,6 +23,8 @@ pub struct Manifest {
     /// このコマンドが動いているタブに、プラグインのアイコンを出す
     #[serde(default)]
     pub programs: Vec<String>,
+    /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
+    pub branch_run: Option<String>,
     /// 新しいタブの環境変数に足すもの。「./」で始まる値は、プラグインのフォルダからのパス
     #[serde(default)]
     pub env: BTreeMap<String, String>,

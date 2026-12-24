@@ -95,9 +95,11 @@ fn merge(
             match written.get_mut(key).and_then(Item::as_value_mut).zip(new.as_value()) {
                 // 前の行と右に書いてあるコメントは残す
                 Some((old, new)) => {
-                    let around = old.decor().clone();
-                    *old = new.clone();
-                    *old.decor_mut() = around;
+                    if !edited(old, new) {
+                        let around = old.decor().clone();
+                        *old = new.clone();
+                        *old.decor_mut() = around;
+                    }
                 }
                 None => drop(written.insert(key, new.clone())),
             }
@@ -113,6 +115,24 @@ fn merge(
             }
         }
     }
+}
+
+/// 並びなら、消えたものを除き、足したものを後ろに書く（間のコメントを残す）。それで同じにならなければ false。
+fn edited(old: &mut toml_edit::Value, new: &toml_edit::Value) -> bool {
+    let (Some(old), Some(new)) = (old.as_array_mut(), new.as_array()) else { return false };
+    let text = |value: &toml_edit::Value| value.clone().decorated("", "").to_string();
+    let wanted: Vec<_> = new.iter().map(text).collect();
+    old.retain(|value| wanted.contains(&text(value)));
+    let kept = old.iter().map(text).collect::<Vec<_>>();
+    if !wanted.starts_with(&kept) {
+        return false;
+    }
+    for value in new.iter().skip(kept.len()) {
+        let mut value = value.clone();
+        value.decor_mut().clear();
+        old.push(value);
+    }
+    true
 }
 
 #[cfg(test)]
@@ -175,6 +195,20 @@ mod tests {
         config.plugins.enabled.push("y".into());
         settings.save(config).unwrap();
         assert_eq!(file.read().unwrap(), text.replace("14", "15").replace("[\"x\"]", "[\"x\", \"y\"]"));
+    }
+
+    #[test]
+    fn comments_between_the_items_of_a_list_are_kept() {
+        let text = "[plugins]\nenabled = [\n  # why\n  \"x\", # note\n  \"z\",\n]\n";
+        for (now, comments) in [(&["x", "z", "y"][..], 2), (&["z"], 1), (&["z", "x"], 0)] {
+            let (settings, file) = settings(text);
+            let mut config = settings.get().unwrap();
+            config.plugins.enabled = now.iter().map(|id| id.to_string()).collect();
+            settings.save(config.clone()).unwrap();
+            let after = file.read().unwrap();
+            assert_eq!(settings.get().unwrap(), config, "{after}");
+            assert_eq!(after.matches('#').count(), comments, "{after}");
+        }
     }
 
     #[test]

@@ -202,11 +202,11 @@ fn read(body: &[u8]) -> Option<Report> {
     })
 }
 
-/// 利用者に見せる説明。制御文字の入ったものは使わない。並びを逆にするなど、見た目を変える文字は除く。
+/// 利用者に見せる説明。制御文字の入ったものは使わない。並びを逆にする・行を分ける・見えない、など、見た目を変える文字は除く
+/// （行を分ける U+2028 と U+2029 は、1 行に収めるはずの通知を何行にもする）。字をつなぐ U+200C と U+200D は、絵文字などに要るので残す。
 fn message(encoded: &str) -> Option<String> {
     let text = String::from_utf8(BASE64.decode(encoded).ok()?).ok()?;
-    let hidden =
-        |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let hidden = |c| matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}');
     let shown: String = text.chars().filter(|c| !hidden(*c)).collect();
     (!shown.trim().is_empty() && !shown.contains(char::is_control)).then_some(shown)
 }
@@ -290,7 +290,10 @@ mod tests {
     #[test]
     fn a_message_is_shown_only_when_it_is_plain_text() {
         let mut reader = Reader::default();
-        for (text, shown) in [("許可: \u{202e}ls", Some("許可: ls")), ("a\x1b[2J", None), (" ", None)] {
+        let split = ("a\u{2028}b\u{2029}c\u{200b}\u{ad}\u{2060}\u{feff}d", Some("abcd"));
+        for (text, shown) in
+            [("許可: \u{202e}ls", Some("許可: ls")), split, ("\u{200b}", None), ("a\x1b[2J", None), (" ", None)]
+        {
             reader.read(format!("\x1b]7501;state=blocked:msg={}\x07", STANDARD.encode(text)).as_bytes());
             assert_eq!(reader.now(), Some((Status::Blocked, shown.map(str::to_owned))));
         }

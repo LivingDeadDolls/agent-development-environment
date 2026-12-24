@@ -5,6 +5,7 @@ use std::{
 };
 
 use adapter_config_fs::TomlFile;
+use adapter_git_worktree::GitWorktrees;
 use adapter_macos::MacOs;
 use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
@@ -15,7 +16,7 @@ use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts};
 use open::Links;
 use serde::Serialize;
-use task::{Board, Project, ProjectId, Task, Tasks};
+use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
@@ -107,7 +108,7 @@ impl Core {
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
-                tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),
+                tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r), TERMINAL),
             }),
             turn,
@@ -176,8 +177,18 @@ impl Core {
         self.tasks()?.project_image(project).map_err(task_error)
     }
 
-    pub fn add_task(&self, project: ProjectId, title: &str) -> Result<Task, Message> {
-        self.tasks()?.add_task(project, title).map_err(task_error)
+    /// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
+    pub fn can_have_worktrees(&self, project: ProjectId) -> Result<bool, Message> {
+        self.tasks()?.can_have_worktrees(project).map_err(task_error)
+    }
+
+    /// `worktree` は、作る worktree のブランチの名前。空なら、プラグインに付けてもらうか、題名から付ける。None なら作らない。
+    pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
+        // origin に最新のものを聞いている間に、付けてもらう
+        let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
+        let naming = unnamed.then(|| self.name_branch(project, title));
+        let suggest = || naming.and_then(|wait| wait());
+        self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)
     }
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
@@ -190,9 +201,18 @@ impl Core {
     }
 
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
-    pub fn remove_task(&self, task: TaskId) -> Result<(), Message> {
+    /// worktree も消す。失うものがあれば、何もせずに断る。`keep` なら、worktree は残す。
+    pub fn remove_task(&self, task: TaskId, keep: bool) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
+        if !keep && tasks.check_worktree(task).map_err(task_error)? {
+            // 動いたままだと、消している途中のフォルダに書き足す
+            let running = self.terminals.running().map_err(host_error)?;
+            for terminal in running.into_iter().filter(|terminal| terminal.task == task) {
+                self.terminals.close(terminal).map_err(host_error)?;
+            }
+            tasks.remove_worktree(task).map_err(task_error)?;
+        }
         tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
     }
 
@@ -459,7 +479,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a").unwrap().id;
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let start = |number| core.start(TerminalId { task, number }).map(|_| ()).map_err(|e| e.key);
         let pane = core.layout(task).unwrap().panes()[0].id;
         assert_eq!((start(pane), start(pane + 1)), (Ok(()), Err("error-tab-unknown".into())));
@@ -470,7 +490,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
-        let [broken, fine] = ["a", "b"].map(|title| core.add_task(project.id, title).unwrap().id);
+        let [broken, fine] = ["a", "b"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
         for task in [broken, fine] {
             core.arrange(task, |l| l.add(TERMINAL)).unwrap();
         }
@@ -497,7 +517,7 @@ mod tests {
         let size = Size { cols: 80, rows: 24 };
         let refused = second.open_terminal(TerminalId { task: TaskId(1), number: 1 }, size, false, Box::new(|_| {}));
         assert_eq!(refused.unwrap_err().key, "error-store-in-use");
-        assert_eq!(second.remove_task(TaskId(1)).unwrap_err().key, "error-store-in-use");
+        assert_eq!(second.remove_task(TaskId(1), false).unwrap_err().key, "error-store-in-use");
         assert!(!first.close_orphans(), "確かめられなければ、後でやり直す");
     }
 }

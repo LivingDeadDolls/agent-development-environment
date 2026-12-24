@@ -28,6 +28,21 @@ test('大きすぎる回数は抑え、ふつうの回数はそのまま', async
   }
 });
 
+test('行のスクロール・挿入・削除は、画面の行数より多く繰り返さない', async () => {
+  const term = new Terminal({ cols: 10, rows: 4, allowProposedApi: true });
+  tame(term, 100);
+  const { lines } = term._core.buffers.active;
+  const { splice } = lines;
+  for (const final of 'STLM') {
+    let count = 0;
+    lines.splice = (...args: unknown[]) => (count++, splice.apply(lines, args));
+    await new Promise<void>((done) => term.write(`\x1b[99${final}`, done));
+    // 1 行につき、抜くのと足すのとで 2 回
+    assert.equal(count, 8, final);
+  }
+  term.dispose();
+});
+
 test('行数を減らして増やした後も、全画面のプログラムを描く', async () => {
   const term = new Terminal({ cols: 10, rows: 40, allowProposedApi: true });
   tame(term, 100);
