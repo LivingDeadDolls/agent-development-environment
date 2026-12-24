@@ -1,5 +1,6 @@
 import type { SuggestRow } from '../../components/SuggestList.svelte';
-import { mentionOf, triggerAt, type Command, type Trigger } from '../../domain/draft.ts';
+import { shownName } from '../../domain/files.ts';
+import { foldersOf, mentionOf, triggerAt, type Command, type Trigger } from '../../domain/draft.ts';
 
 /** 候補 1 つ。text は、選ぶと入る文字 */
 export interface Suggestion extends SuggestRow {
@@ -8,13 +9,19 @@ export interface Suggestion extends SuggestRow {
   deeper: boolean;
 }
 
-/** ファイルの探し方。fresh は、出し始めた最初の 1 回だけ。more なら、少し待ってもう一度聞くと、増えることがある */
-export type FindFiles = (query: string, fresh: boolean) => Promise<{ found: { path: string; folder: boolean }[]; more: boolean }>;
+/** ファイルを名前で探す口。 */
+export interface FileFinder {
+  /** fresh は、出し始めた最初の 1 回だけ。more なら、少し待ってもう一度聞くと、増えることがある */
+  find(query: string, fresh: boolean): Promise<{ paths: string[]; more: boolean }>;
+  /** 候補を閉じた */
+  close(): void;
+}
 
 /** ファイルを集めている間、聞き直すまで（ミリ秒） */
 const AGAIN = 300;
-/** 並べる数 */
+/** 並べる数。フォルダは、そのうちの初めのほうだけ */
 const MOST = 100;
+const FOLDERS = 3;
 
 /** 入力欄の、`@` と `/` の候補。 */
 export class Suggestions {
@@ -27,9 +34,9 @@ export class Suggestions {
   #dismissed: number | null = null;
   #turn = 0;
   readonly #commands: () => Command[];
-  readonly #files: FindFiles;
+  readonly #files: FileFinder;
 
-  constructor(commands: () => Command[], files: FindFiles) {
+  constructor(commands: () => Command[], files: FileFinder) {
     this.#commands = commands;
     this.#files = files;
   }
@@ -44,6 +51,7 @@ export class Suggestions {
     const trigger = caret === null ? null : triggerAt(text, caret);
     const fresh = trigger?.from !== this.#trigger?.from;
     const mine = ++this.#turn;
+    if (fresh) this.#release();
     this.#trigger = trigger;
     if (trigger?.from !== this.#dismissed) this.#dismissed = null;
     if (!trigger || this.#dismissed !== null) this.rows = [];
@@ -54,10 +62,12 @@ export class Suggestions {
 
   async #ask(trigger: Trigger, fresh: boolean, mine: number): Promise<void> {
     // 探せなくても、打つのは続けられる
-    const { found, more } = await this.#files(trigger.query, fresh).catch(() => ({ found: [], more: false }));
+    this.#finding = true;
+    const { paths, more } = await this.#files.find(trigger.query, fresh).catch(() => ({ paths: [], more: false }));
     // 待つ間に、続きを打った
     if (mine !== this.#turn) return;
-    this.#show(trigger, found.map(fileRow));
+    const folders = foldersOf(paths, trigger.query).slice(0, FOLDERS);
+    this.#show(trigger, [...folders.map((path) => fileRow(path, true)), ...paths.map((path) => fileRow(path, false))]);
     if (more) setTimeout(() => mine === this.#turn && void this.#ask(trigger, false, mine), AGAIN);
   }
 
@@ -84,7 +94,15 @@ export class Suggestions {
   /** 選んでいるものを、もう全部打ってある */
   isTyped = (text: string): boolean => !!this.#trigger && this.rows[this.at]?.text === text.slice(this.#trigger.from, this.#trigger.to);
 
+  /** 探すために集めた名前を、手放してもらう。 */
+  #release(): void {
+    if (this.#finding) this.#files.close();
+    this.#finding = false;
+  }
+  #finding = false;
+
   close(): void {
+    this.#release();
     this.#turn++;
     this.#trigger = this.#dismissed = null;
     this.rows = [];
@@ -104,8 +122,8 @@ function commandRows(commands: Command[], query: string): Suggestion[] {
   return found.map(({ name, detail, hint }) => ({ id: name, label: `/${name}`, detail: [hint, detail].filter(Boolean).join(' — '), icon: 'command', text: `/${name}`, deeper: false }));
 }
 
-function fileRow({ path, folder }: { path: string; folder: boolean }): Suggestion {
+function fileRow(path: string, folder: boolean): Suggestion {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const above = path.slice(0, path.length - name.length - 1);
-  return { id: path, label: folder ? `${name}/` : name, detail: above, icon: folder ? 'folder' : 'file', text: mentionOf(folder ? `${path}/` : path), deeper: folder };
+  return { id: folder ? `${path}/` : path, label: shownName(folder ? `${name}/` : name), detail: shownName(above), icon: folder ? 'folder' : 'file', text: mentionOf(folder ? `${path}/` : path), deeper: folder };
 }

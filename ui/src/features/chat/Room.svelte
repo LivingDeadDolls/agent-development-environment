@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChats, getFormat, getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChats, getFormat, getHost, getPlugins, getSearches, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import { targetOf } from '../../domain/links.ts';
@@ -10,7 +11,7 @@
   import Now from './Now.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Timeline from './Timeline.svelte';
-  import type { FindFiles } from './suggestions.svelte.ts';
+  import type { FileFinder } from './suggestions.svelte.ts';
   import Welcome from './Welcome.svelte';
 
   /** 1 つの会話。上から、やり取り・答えを待っているもの・入力欄。 */
@@ -41,17 +42,23 @@
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
   onMount(() => chat.open());
-  // 落ちた所がこの会話の上のときだけ（ダイアログを出している間は、ダイアログの上）
-  onMount(() =>
-    host.onDrop((paths, x, y) => {
-      // 落ちた所は、拡大する前の px で届く
-      const zoom = settings.config.appearance.zoom / 100;
-      // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く
-      if (!paths.length || !root.contains(document.elementFromPoint(x / zoom, y / zoom))) return;
-      composer?.focus();
-      void chat.draft.addFiles(paths);
-    }),
-  );
+  /** ファイルを、この会話の上までドラッグしてきた */
+  let dragging = $state(false);
+  onMount(() => {
+    // ダイアログを出している間は、ダイアログの上
+    const here = (x: number, y: number) => root.contains(elementAt(settings, x, y));
+    const stops = [
+      host.onDrag((at) => (dragging = !!at && here(at.x, at.y))),
+      host.onDrop((paths, x, y) => {
+        dragging = false;
+        // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く
+        if (!paths.length || !here(x, y)) return;
+        composer?.focus();
+        void chat.draft.addFiles(paths);
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  });
   /** 失敗は、渡した先が画面に出す */
   const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
@@ -75,8 +82,14 @@
     if (focused && composer && document.activeElement === document.body) composer.focus();
   });
 
-  // shortcut: `@` の候補は、名前でファイルを探す口（feat/files）が入ったらつなぐ。それまでは、何も出さない
-  const findFiles: FindFiles = async () => ({ found: [], more: false });
+  const { port: files } = getSearches();
+  const finder: FileFinder = {
+    async find(query, fresh) {
+      const { found, more } = await files.names(task, query, fresh);
+      return { paths: found.map(({ text }) => text), more };
+    },
+    close: () => files.closeNames(),
+  };
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   function openLink(href: string) {
@@ -111,7 +124,7 @@
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {view} {agent} {findFiles} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
+      <Composer bind:this={composer} {chat} {view} {agent} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

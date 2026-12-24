@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mentionOf, triggerAt } from './draft.ts';
+import { foldersOf, mentionOf, triggerAt } from './draft.ts';
 
 /** `|` をカーソルとして、候補を出す所を「種類 打った文字 置き換える文字」で返す */
 function look(marked: string): string | null {
@@ -30,6 +30,13 @@ test('@ と / を打った所で、候補を出す', () => {
 
 test('記号でない所では、出さない', () => {
   for (const marked of ['', '|', 'a|', '直して /rev|', '\n/rev|', '/review main|', 'me@example|', 'npm i a@1|', '@a b|', '@"a b" |', '@a|"'.replace('|"', '" |'), `@${'a'.repeat(400)}|`]) assert.equal(look(marked), null, marked.slice(0, 20));
+});
+
+test('打った名前で始まるフォルダも、候補になる', () => {
+  const paths = ['ui/src/components/Icon.svelte', 'ui/src/components/Menu.svelte', 'docs/Compose.md', 'crates/compose/src/lib.rs'];
+  assert.deepEqual(foldersOf(paths, 'comp'), ['crates/compose', 'ui/src/components']);
+  assert.deepEqual(foldersOf(paths, 'ui/s'), ['ui/src', 'crates/compose/src']);
+  assert.deepEqual([foldersOf(paths, ''), foldersOf(paths, 'ui/src/')], [[], []]);
 });
 
 test('空白のある名前は、囲んで指す', () => {

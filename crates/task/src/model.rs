@@ -1,6 +1,8 @@
 use kernel::TaskId;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::Making;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProjectId(pub i64);
@@ -31,6 +33,8 @@ pub struct Task {
     pub title: String,
     /// このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する
     pub folder: Option<String>,
+    /// まだ使えないタスク（worktree を作っている途中など）の様子
+    pub making: Option<Making>,
     /// 一覧の一番上に出しておく
     pub pinned: bool,
     /// 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま
@@ -38,9 +42,9 @@ pub struct Task {
 }
 
 impl Task {
-    /// まだ整理していないタスク。
+    /// 使えて、まだ整理していないタスク。
     pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
-        Self { id, project, title, folder, pinned: false, archived: None }
+        Self { id, project, title, folder, making: None, pinned: false, archived: None }
     }
 
     /// 一覧で、同じ段に並ぶか。ピン留めの段には、どのプロジェクトのものも並ぶ。
@@ -71,16 +75,6 @@ impl TaskChange {
         task.pinned = pinned.unwrap_or(task.pinned);
         task.archived = archived.unwrap_or(task.archived);
     }
-}
-
-/// 足したタスク。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Added {
-    pub task: Task,
-    /// 最新のものを取れなかったので、worktree は、前に取ったものから始まっている
-    pub stale: bool,
-    /// worktree に写すと決めてあるのに、写せなかったものがある
-    pub incomplete: bool,
 }
 
 /// 一覧の全部。プロジェクトもタスクも、並べ替えた順（後から足したものは、最後）。

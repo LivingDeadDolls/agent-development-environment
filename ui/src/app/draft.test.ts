@@ -102,7 +102,8 @@ test('呼び出した指示は、新しいほうから順にたどり、続き�
 test('候補は、名前の一部で絞る。閉じた後も、次の指示ではまた出る', async () => {
   const { Suggestions } = await vite.ssrLoadModule('/src/features/chat/suggestions.svelte.ts');
   const commands = ['session-cleanup', 'review', 'goal', 'code-review'].map((name) => ({ name, detail: 'clear', hint: '' }));
-  const files = async (query: string) => ({ found: query ? [{ path: 'src/login.ts', folder: false }, { path: 'src/日本 語', folder: true }] : [], more: false });
+  let closed = 0;
+  const files = { find: async (query: string) => ({ paths: query ? ['src/login.ts', 'src/日本 語/a.md'] : [], more: false }), close: () => closed++ };
   const list = new Suggestions(() => commands, files);
   const labels = () => list.rows.map(({ label }: { label: string }) => label);
   const look = (text: string) => list.look(text, text.length);
@@ -122,10 +123,12 @@ test('候補は、名前の一部で絞る。閉じた後も、次の指示で�
   look('/');
   assert.equal(labels().length, 4);
 
-  look('直して @l');
+  look('直して @日');
   await later();
-  assert.deepEqual(labels(), ['login.ts', '日本 語/']);
-  assert.deepEqual(list.pick(list.rows[1]), { from: 4, to: 6, text: '@"src/日本 語/"' });
+  assert.deepEqual(labels(), ['日本 語/', 'login.ts', 'a.md']);
+  assert.deepEqual(list.pick(list.rows[0]), { from: 4, to: 6, text: '@"src/日本 語/"' });
   list.move(-1);
-  assert.equal(list.at, 1);
+  assert.deepEqual([list.at, closed], [2, 0]);
+  look('直して @日本 ');
+  assert.deepEqual([labels(), closed], [[], 1]);
 });

@@ -6,7 +6,10 @@ export type MenuCommand =
   | 'settings'
   | 'tab-new'
   | 'pane-close'
+  | 'file-open'
+  | 'file-save'
   | 'find'
+  | 'panel-search'
   | 'sidebar'
   | 'split-right'
   | 'split-down'
@@ -41,8 +44,8 @@ export type MenuCommand =
   | 'project-add'
   | `${string}.${string}`;
 
-/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' } | { kind: 'review'; task: number };
+/** 画面の外（CLI など）からの頼みや、裏で進めていることで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。made は、worktree ができたが、起点が古いか、写せなかったものがある。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'made'; stale: boolean; incomplete: boolean } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' } | { kind: 'review'; task: number };
 
 /** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
@@ -93,6 +96,14 @@ export interface HostPort {
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
   paste(): void;
+  /** クリップボードに、ファイルそのもの（絶対パス）を入れる */
+  copyFiles(files: string[]): void;
+  /** クリップボードに入っているファイルの、絶対パス。無ければ空 */
+  pastedFiles(): Promise<string[]>;
+  /** ファイル（絶対パス）を、ほかのアプリへも渡せるドラッグを始める。マウスを押している間に呼ぶ。このアプリの上で離すと、onDrop に届く */
+  dragFiles(files: string[]): void;
+  /** ファイルを持ったマウスが、窓の上のどこにいるかを受け取る。窓から出たら null。離したら、onDrop だけが届く。返した口で外す */
+  onDrag(act: (at: { x: number; y: number } | null) => void): () => void;
   /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */
   onDrop(act: (paths: string[], x: number, y: number) => void): () => void;
 }

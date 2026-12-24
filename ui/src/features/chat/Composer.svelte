@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
-  import { getTranslate } from '../../app/context.ts';
+  import { getHost, getTranslate } from '../../app/context.ts';
   import ChoiceButton from '../../components/ChoiceButton.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
@@ -11,7 +11,7 @@
   import type { Plugin } from '../../domain/plugin.ts';
   import Attachments from './Attachments.svelte';
   import { Recall } from './recall.ts';
-  import { Suggestions, type FindFiles, type Suggestion } from './suggestions.svelte.ts';
+  import { Suggestions, type FileFinder, type Suggestion } from './suggestions.svelte.ts';
 
   /** 入力欄。上に付けたもの、下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
   interface Props {
@@ -19,12 +19,15 @@
     view: View;
     agent: string;
     agents: Pick<Plugin, 'id' | 'name' | 'icon'>[];
-    findFiles: FindFiles;
+    finder: FileFinder;
+    /** ファイルを、この会話の上までドラッグしてきた */
+    dragging: boolean;
     onAgent: (agent: string) => void;
     onSend: () => void;
   }
-  let { chat, view, agent, agents, findFiles, onAgent, onSend }: Props = $props();
+  let { chat, view, agent, agents, finder, dragging, onAgent, onSend }: Props = $props();
   const t = getTranslate();
+  const host = getHost();
   const id = $props.id();
   // 会話が替わると、この部品ごと作り直す（Chat.svelte）
   // svelte-ignore state_referenced_locally
@@ -33,10 +36,8 @@
   let area: TextArea;
   export const focus = () => area.focus();
 
-  const suggestions = new Suggestions(
-    () => draft.commands,
-    (query, fresh) => findFiles(query, fresh),
-  );
+  // svelte-ignore state_referenced_locally
+  const suggestions = new Suggestions(() => draft.commands, finder);
   const recall = new Recall((before) => port.sent(chat.id, before));
   const suggested = $derived(suggestions.rows.length > 0);
 
@@ -121,13 +122,16 @@
     event.preventDefault();
   }
 
-  function onpaste(event: ClipboardEvent) {
+  async function onpaste(event: ClipboardEvent) {
     const { clipboardData: data } = event;
     // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
-    const images = data?.getData('text/plain') ? [] : [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
-    if (!images.length) return;
+    if (data?.getData('text/plain')) return;
     event.preventDefault();
-    images.forEach(draft.addImage);
+    const images = [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
+    // Finder でコピーしたファイルは、WebKit からは見えない
+    const paths = await host.pastedFiles().catch(() => []);
+    if (paths.length) void draft.addFiles(paths);
+    else images.forEach(draft.addImage);
   }
 
   const items = ({ id, value, picks }: Choice): MenuItem[] =>
@@ -137,7 +141,7 @@
   const own = $derived(agents.find(({ id }) => id === agent));
 </script>
 
-<div class="composer" bind:this={root}>
+<div class={['composer', { dragging }]} bind:this={root}>
   {#if view.attachments.length || draft.adding}
     <div class="attached"><Attachments {chat} items={view.attachments} busy={draft.adding > 0} onRemove={(id) => void chat.detach(id)} /></div>
   {/if}
@@ -146,7 +150,7 @@
     <TextArea
       bind:this={area}
       label={t('chat-input')}
-      placeholder={t('chat-input-example')}
+      placeholder={dragging ? t('chat-drop') : t('chat-input-example')}
       bind:value={draft.text}
       aria-autocomplete="list"
       aria-controls={suggested ? `${id}-suggest` : undefined}
@@ -190,8 +194,13 @@
     background: var(--bg);
   }
 
-  .composer:focus-within {
+  .composer:focus-within,
+  .dragging {
     border-color: var(--focus);
+  }
+
+  .dragging {
+    background: var(--raised);
   }
 
   .text {

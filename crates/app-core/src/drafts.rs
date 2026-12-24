@@ -70,15 +70,15 @@ impl Core {
     }
 
     /// 書きかけの文を覚える。
-    pub fn keep_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
+    pub fn keep_chat_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
         self.chats()?.keep_draft(chat, text).map_err(|e| chat_error(e, chat))
     }
 
     /// 書きかけの指示を、付けたものと一緒に送る。`text` は、画面が持っている今の文。
     /// 画像の変換を待つ間に、タブを閉じていたら、送らずに書きかけのまま残す（見えない所で動くと、確認待ちに気づけない）。
-    pub fn send_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
+    pub fn send_chat_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
         if self.chat_tab(&self.find_chat(chat)?).is_none() {
-            return self.keep_draft(chat, text);
+            return self.keep_chat_draft(chat, text);
         }
         self.wake_chat(chat)?;
         self.chats()?.send_draft(chat, text).map_err(|e| chat_error(e, chat))?;
@@ -146,13 +146,13 @@ mod tests {
         assert_eq!(core.chats_of(task), Ok(1), "タスクを消す前に、確かめる");
         let id = ChatId(moved["chat"].as_i64().unwrap());
         // 閉じた後に届いた頼みでは、動き出さない
-        core.send_draft(id, "書き足した").unwrap();
+        core.send_chat_draft(id, "書き足した").unwrap();
         assert_eq!((&list()[0]["title"], list()[0]["updated"].as_i64()), (&json!("書き足した"), Some(0)));
         let draft = core.find_chat(id).unwrap().notes.draft;
         let Attached::File { path, folder: false } = &draft.attachments[0].kind else { panic!() };
         assert_eq!(path, file.to_str().unwrap());
         core.detach(id, draft.attachments[0].id).unwrap();
-        core.keep_draft(id, "").unwrap();
+        core.keep_chat_draft(id, "").unwrap();
         let tab = run("tab.open", json!({ "task": task, "kind": "chat", "data": { "chat": id } })).unwrap();
         run("tab.close", json!({ "tab": tab })).unwrap();
         assert_eq!(list(), json!([]));

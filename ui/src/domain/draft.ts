@@ -46,5 +46,15 @@ export function triggerAt(text: string, caret: number): Trigger | null {
   return { kind: 'file', from: start + at, to, query: before.slice(at + 1).replace('"', '') };
 }
 
+/** 見つけたファイル（paths）の入っているフォルダのうち、名前が query で始まるもの。ファイルの検索はフォルダを返さないので、ここで足す。 */
+export function foldersOf(paths: string[], query: string): string[] {
+  const name = query.slice(query.lastIndexOf('/') + 1).toLowerCase();
+  if (!name) return [];
+  const above = (path: string) => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
+  const own = (folder: string) => folder.slice(folder.lastIndexOf('/') + 1).toLowerCase();
+  const found = new Set(paths.flatMap(above).filter((folder) => own(folder).startsWith(name)));
+  return [...found].toSorted((a, b) => a.length - b.length);
+}
+
 /** 指示の中での、ファイルの指し方。path は、作業フォルダから見たもの。空白や、文の続きと見分けられない文字があれば、囲む。 */
 export const mentionOf = (path: string): string => (/[\s"'(),;、。，．「」（）]/.test(path) ? `@"${path}"` : `@${path}`);
