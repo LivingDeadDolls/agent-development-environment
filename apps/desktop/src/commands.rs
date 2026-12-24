@@ -193,7 +193,7 @@ pub fn close_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, 
 
 #[command(async)]
 pub fn focus_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.focus(pane))
+    core.focus_pane(task, pane)
 }
 
 #[command(async)]

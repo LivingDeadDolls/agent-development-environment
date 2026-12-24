@@ -9,12 +9,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
 
-use super::{Ask, Change, DONE, Nothing};
+use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
     Core,
     errors::task_error,
     phrases,
-    plugins::{Installed, own, shared},
+    plugins::{Installed, misused, own, shared},
 };
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
@@ -167,6 +167,13 @@ impl Core {
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = tab.map(|tab| tab.task).or(task);
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
+        // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
+        for setting in &manifest.settings {
+            if let Some(value) = misused(&config, place.as_deref(), id, setting) {
+                let key = format!("plugins.{id}.{}", setting.key);
+                return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
+            }
+        }
         let mut env = self.control.env(task, tab);
         env.extend(self.given(&config, place.as_deref(), id, &manifest.settings));
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);

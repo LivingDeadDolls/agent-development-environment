@@ -36,6 +36,21 @@ impl Layouts {
 
     /// 並びを変えて保存し、変えた後の並びを返す。
     pub fn change(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, StoreError> {
+        let (layout, saved) = self.apply(task, act)?;
+        saved.map(|()| layout)
+    }
+
+    /// ペインを前に出す。保存できなくても（ディスクがいっぱいなど）、変えた後の並びを返す。動いているものへ移れないと困る。
+    pub fn focus(&self, task: TaskId, pane: u32) -> Result<Layout, StoreError> {
+        self.apply(task, |layout| layout.focus(pane)).map(|(layout, _)| layout)
+    }
+
+    /// 変えた後の並びと、保存できたか。
+    fn apply(
+        &self,
+        task: TaskId,
+        act: impl FnOnce(&mut Layout),
+    ) -> Result<(Layout, Result<(), StoreError>), StoreError> {
         let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
         let saved = self.repository.load(task)?;
         let mut layout = saved.clone().unwrap_or_else(|| {
@@ -44,10 +59,8 @@ impl Layouts {
             layout
         });
         act(&mut layout);
-        if saved.as_ref() != Some(&layout) {
-            self.repository.save(task, &layout)?;
-        }
-        Ok(layout)
+        let saved = if saved.as_ref() == Some(&layout) { Ok(()) } else { self.repository.save(task, &layout) };
+        Ok((layout, saved))
     }
 }
 
@@ -56,6 +69,9 @@ mod tests {
     use std::{collections::BTreeMap, sync::Arc};
 
     use super::*;
+
+    /// これだけ書いたら、いっぱいになる
+    const FULL: usize = 10;
 
     #[derive(Clone, Default)]
     struct Memory(Arc<Mutex<(BTreeMap<TaskId, Layout>, usize)>>);
@@ -66,10 +82,25 @@ mod tests {
         }
         fn save(&self, task: TaskId, layout: &Layout) -> Result<(), StoreError> {
             let mut saved = self.0.lock().unwrap();
+            if saved.1 == FULL {
+                return Err(StoreError::Full);
+            }
             saved.0.insert(task, layout.clone());
             saved.1 += 1;
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_tab_can_be_brought_to_the_front_even_when_nothing_can_be_saved() {
+        let memory = Memory::default();
+        let layouts = Layouts::new(Box::new(memory.clone()), "terminal");
+        let first = layouts.get(TaskId(1)).unwrap().panes()[0].id;
+        let two = layouts.change(TaskId(1), |l| l.add("terminal")).unwrap();
+        memory.0.lock().unwrap().1 = FULL;
+        let shown = layouts.focus(TaskId(1), first).unwrap();
+        assert!(shown.active != two.active && shown.panes().len() == 2);
+        assert_eq!(layouts.change(TaskId(1), |l| l.focus(first)), Err(StoreError::Full));
     }
 
     #[test]

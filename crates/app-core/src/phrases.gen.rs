@@ -969,6 +969,14 @@ pub fn error_store_failed() -> Message {
     Message { key: "error-store-failed".into(), args: [].into() }
 }
 
+pub fn error_store_open(arg_path: Arg) -> Message {
+    Message { key: "error-store-open".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_store_full() -> Message {
+    Message { key: "error-store-full".into(), args: [].into() }
+}
+
 pub fn error_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
 }

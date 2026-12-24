@@ -97,7 +97,9 @@ impl Core {
             "list" => {
                 let List { task } = ask.read()?;
                 let tasks = self.board()?.tasks.into_iter().map(|t| t.id).filter(|id| task.is_none_or(|t| t == *id));
-                let tabs = tasks.map(|task| self.tabs_of(task)).collect::<Result<Vec<_>, _>>()?;
+                let tabs = tasks.map(|task| self.tabs_of(task));
+                // 全部の一覧では、読めないタスクを飛ばす。ほかのタスクのものまで、見えなくなる
+                let tabs: Vec<_> = tabs.filter(|tabs| task.is_some() || tabs.is_ok()).collect::<Result<_, _>>()?;
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {

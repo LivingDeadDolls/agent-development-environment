@@ -21,7 +21,7 @@ use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, Termina
 use crate::{
     Change, TERMINAL_HOST, commands,
     control::Control,
-    errors::{host_error, open_error, settings_error, stop_error, store_error, task_error},
+    errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,
     phrases,
 };
@@ -106,7 +106,7 @@ impl Core {
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
-            saved: repository.map_err(store_error).map(|r| Saved {
+            saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),
                 layouts: Layouts::new(Box::new(r), TERMINAL),
             }),
@@ -157,6 +157,13 @@ impl Core {
     }
 
     pub fn add_project(&self, path: &str) -> Result<Project, Message> {
+        // リンクを通した別の書き方でも、同じプロジェクトにする。設定はパスで引くので、分かれると片方で効かない
+        let real = |path: &str| Path::new(path).canonicalize().ok();
+        if let Some(at) = real(path)
+            && let Some(known) = self.board()?.projects.into_iter().find(|p| real(&p.path).as_ref() == Some(&at))
+        {
+            return Ok(known);
+        }
         self.tasks()?.add_project(path).map_err(task_error)
     }
 
@@ -203,6 +210,11 @@ impl Core {
         self.layouts()?.change(task, act).map_err(store_error)
     }
 
+    /// ペインを前に出す。保存できなくても、前に出す。
+    pub fn focus_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
+        self.layouts()?.focus(task, pane).map_err(store_error)
+    }
+
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
@@ -216,7 +228,9 @@ impl Core {
         let running = self.terminals.running().map_err(host_error)?;
         let mut all = vec![];
         for task in self.board()?.tasks.into_iter().filter(|t| running.iter().any(|r| r.task == t.id)) {
-            for pane in self.layout(task.id)?.panes() {
+            // 読めないものは飛ばす。ほかのタスクのものまで、見えなくなる
+            let Ok(layout) = self.layout(task.id) else { continue };
+            for pane in layout.panes() {
                 let terminal = TerminalId { task: task.id, number: pane.id };
                 if running.contains(&terminal) {
                     let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
@@ -407,6 +421,20 @@ mod tests {
         assert!(core.turn.is_ok() && core.find_terminals().unwrap().is_none());
         // 一覧を開けないアプリが残っている間に、別のアプリが端末ホストを使い始めない
         assert_eq!(Core::open(data.path(), "/no/such/program".into(), "".into()).turn.err(), Some(StoreError::InUse));
+    }
+
+    #[test]
+    fn a_folder_reached_through_a_link_is_the_same_project() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let [real, link, other] = ["web", "link", "other"].map(|name| data.path().join(name));
+        std::fs::create_dir(&real).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let add = |path: &Path| core.add_project(path.to_str().unwrap()).unwrap().id;
+        assert_eq!(add(&link), add(&real));
+        assert_ne!(add(&link), add(&other));
+        assert_eq!(core.board().unwrap().projects.len(), 2);
     }
 
     #[test]

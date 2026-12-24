@@ -242,6 +242,8 @@ export type MessageCall =
   | [key: 'error-store-newer']
   | [key: 'error-settings', args: { detail: string | number; path: string | number }]
   | [key: 'error-store-failed']
+  | [key: 'error-store-open', args: { path: string | number }]
+  | [key: 'error-store-full']
   | [key: 'error-folder-missing', args: { path: string | number }]
   | [key: 'error-project-folder-missing', args: { path: string | number }]
   | [key: 'error-link']

@@ -312,6 +312,8 @@ error-settings =
     設定ファイルを読み書きできませんでした。書き方の間違いがないか確認してください: { $path }
     { $detail }
 error-store-failed = データを読み書きできませんでした
+error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
+error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
 error-project-folder-missing = プロジェクトのフォルダが見つかりません。元の場所に戻すと開けます: { $path }
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです

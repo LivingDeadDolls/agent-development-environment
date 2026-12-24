@@ -1,6 +1,10 @@
 //! 設定ファイルを読み書きする。
 
-use std::{fs, io, path::PathBuf};
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::PathBuf,
+};
 
 use config::ConfigFile;
 use kernel::StoreError;
@@ -12,21 +16,34 @@ fn failed(e: io::Error) -> StoreError {
     StoreError::Failed(e.to_string())
 }
 
+impl TomlFile {
+    /// リンクの先が無い（外付けディスクが外れているなど）。まだ無いファイルとして扱うと、黙って既定の設定になり、
+    /// 次に保存したときに、リンクが消える。
+    fn dangling(&self) -> bool {
+        self.0.is_symlink() && !self.0.exists()
+    }
+}
+
 impl ConfigFile for TomlFile {
     fn read(&self) -> Result<String, StoreError> {
         match fs::read_to_string(&self.0) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound && !self.dangling() => Ok(String::new()),
             read => read.map_err(failed),
         }
     }
 
     fn write(&self, text: &str) -> Result<(), StoreError> {
-        let path = fs::canonicalize(&self.0).unwrap_or_else(|_| self.0.clone());
+        let path = match fs::canonicalize(&self.0) {
+            Err(e) if self.dangling() => return Err(failed(e)),
+            path => path.unwrap_or_else(|_| self.0.clone()),
+        };
         let new = path.with_extension("toml.new");
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(failed)?;
         }
-        fs::write(&new, text).and_then(|_| fs::rename(&new, &path)).map_err(failed)
+        // 付け替える前に、ディスクに書き終える。電源が落ちたときに、空のファイルが残らないように
+        let write = |mut file: File| file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+        File::create(&new).and_then(write).and_then(|()| fs::rename(&new, &path)).map_err(failed)
     }
 }
 
@@ -47,5 +64,8 @@ mod tests {
         file.write("a = 2\n").unwrap();
         assert!(link.is_symlink());
         assert_eq!(fs::read_to_string(&real).unwrap(), "a = 2\n");
+        fs::remove_file(&real).unwrap();
+        assert!(file.read().is_err() && file.write("a = 3\n").is_err());
+        assert!(link.is_symlink());
     }
 }

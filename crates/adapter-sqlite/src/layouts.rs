@@ -15,6 +15,8 @@ impl LayoutRepository for Database {
 
     fn save(&self, task: TaskId, layout: &Layout) -> Result<(), StoreError> {
         let data = serde_json::to_string(layout).map_err(failed)?;
+        // 分割が深すぎると、書けても読めず、そのタスクを開けなくなる
+        serde_json::from_str::<Layout>(&data).map_err(failed)?;
         self.run(|tx| {
             tx.execute(
                 "INSERT OR REPLACE INTO layouts (task, data) SELECT id, ?2 FROM tasks WHERE id = ?1",

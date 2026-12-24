@@ -191,7 +191,7 @@ fn choices(error: &str) -> Vec<String> {
 }
 
 /// `switch` は、オンとオフの項目か。`choices` は使える値で、決まっていなければ空。
-fn wrong(key: &str, value: &Value, switch: bool, choices: &[String]) -> Message {
+pub(super) fn wrong(key: &str, value: &Value, switch: bool, choices: &[String]) -> Message {
     let shown = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
     let [key, shown] = [key.into(), shown].map(Arg::Text);
     // 空の値は、指定なしの意味。見えるように書く

@@ -394,6 +394,19 @@ mod tests {
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
 
+        // 手で書いた設定が間違っていたら、既定の値で動かさない
+        let config = data.path().join("config.toml");
+        let right = std::fs::read_to_string(&config).unwrap();
+        std::fs::write(&config, format!("{right}\n[projects.\"/other\".plugins.hi]\nword = 1\n")).unwrap();
+        assert!(say(json!({})).is_ok(), "ほかのプロジェクトの間違いは、関係ない");
+        std::fs::write(&config, right.replace("loud = true", "loud = \"yes\"")).unwrap();
+        let wrong = say(json!({})).unwrap_err();
+        assert_eq!(
+            (wrong.key.as_str(), &wrong.args["key"]),
+            ("error-config-choice", &Arg::Text("plugins.hi.loud".into()))
+        );
+        std::fs::write(&config, right).unwrap();
+
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();
         let broken = say(json!({})).unwrap_err();

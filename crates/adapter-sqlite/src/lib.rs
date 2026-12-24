@@ -42,6 +42,13 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
     StoreError::Failed(e.to_string())
 }
 
+fn refused(e: rusqlite::Error) -> StoreError {
+    match e.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::DiskFull) => StoreError::Full,
+        _ => failed(e),
+    }
+}
+
 /// この DB を使う番を取る。`open` の前に取り、アプリが終わるまで持つ。ほかのアプリが持っていたら `InUse`。
 /// 2 つで開くと、片方が知らないタスクを、作業ごと消せてしまう。DB を開けなくても手放さない（端末ホストの番も兼ねる）。
 pub fn take_turn(path: &Path) -> Result<File, StoreError> {
@@ -67,12 +74,12 @@ impl Database {
     /// 版を確かめてから、1 つのトランザクションで読み書きする。開いた後に、新しい版のアプリが表を変えていることがある。
     fn run<T>(&self, act: impl FnOnce(&Transaction) -> rusqlite::Result<T>) -> Result<T, StoreError> {
         let mut connection = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(refused)?;
         if version(&tx)? != STEPS.len() {
             return Err(StoreError::Newer);
         }
-        let result = act(&tx).map_err(failed)?;
-        tx.commit().map_err(failed)?;
+        let result = act(&tx).map_err(refused)?;
+        tx.commit().map_err(refused)?;
         Ok(result)
     }
 }
@@ -111,6 +118,27 @@ mod tests {
 
     fn board(db: &Database) -> Result<Board, StoreError> {
         TaskRepository::load(db)
+    }
+
+    #[test]
+    fn a_layout_that_could_not_be_read_back_is_not_saved_and_a_full_disk_is_told_apart() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let task = db.add_task(project, "a").unwrap();
+        let mut layout = Layout::default();
+        layout.add("terminal");
+        let mut saved = 0;
+        while db.save(task, &layout).is_ok() {
+            saved = layout.panes().len();
+            assert!(saved < 200, "いつか断る");
+            let last = layout.panes().iter().map(|pane| pane.id).max().unwrap();
+            layout.split(last, layout::Side::Right, "terminal");
+        }
+        assert_eq!(LayoutRepository::load(&db, task).unwrap().unwrap().panes().len(), saved);
+        db.0.lock().unwrap().pragma_update(None, "max_page_count", 1).unwrap();
+        assert_eq!(db.add_task(project, &"a".repeat(100_000)).err(), Some(StoreError::Full));
+        assert!(LayoutRepository::load(&db, task).is_ok());
     }
 
     #[test]

@@ -109,8 +109,9 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
     let hosts: Vec<_> = all.iter().filter(|(_, host, _)| *host).collect();
     let [((host, ..), ..)] = hosts[..] else { return false };
     let shells = children(host);
-    // 別の端末にいる子は、プロンプトの部品（zsh-async など）がずっと置いているもの
-    let waiting = |shell: &str, at: &str| children(shell).iter().all(|((.., terminal), ..)| terminal != at);
+    // 子かどうかでは見ない。スクリプトが裏に残して終わったもの（サーバーなど）は、launchd の子になる。
+    // 別の端末にいるものは、プロンプトの部品（zsh-async など）がずっと置いているもの
+    let waiting = |shell: &str, at: &str| all.iter().all(|((pid, _, terminal), ..)| terminal != at || pid == shell);
     shells.len() == running && shells.iter().all(|((shell, _, at), _, login)| *login && waiting(shell, at))
 }
 
@@ -130,7 +131,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shells_are_idle_only_when_none_of_them_has_a_child() {
+    fn shells_are_idle_only_when_nothing_else_is_on_their_terminals() {
         let host =
             "  10     1 ??       /a b/terminal-host terminal-host /a b\n   7     1 ??       /other/terminal-host x\n";
         let idle = |more: &str, running| all_idle(&format!("{host}{more}"), Path::new("/a b/terminal-host"), running);
@@ -138,6 +139,8 @@ mod tests {
         assert!(idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  13     7 ttys003  vim\n", 2));
         // 前面か、裏に回したもの
         assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  20    12 ttys002  claude --flag\n", 2));
+        // スクリプトが、裏に残して終わったもの
+        assert!(!idle("  11    10 ttys001  -zsh\n  30     1 ttys001  node server.js\n", 1));
         // シェルと置き換わったもの（exec）
         assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  claude\n", 2));
         // 起動の途中など、数が合わない
