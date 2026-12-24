@@ -19,7 +19,7 @@ use task::ProjectId;
 
 use crate::{Core, events::By, phrases};
 pub(crate) use plugins::broken;
-pub(crate) use tabs::name;
+pub(crate) use tabs::{focused, name};
 
 /// 外から頼めること 1 つ。
 pub struct Command {
@@ -174,7 +174,7 @@ impl Core {
     }
 
     /// 変わったことを、画面に知らせる。
-    fn tell(&self, change: Change) {
+    pub(crate) fn tell(&self, change: Change) {
         if let Some(changed) = self.changed.get() {
             changed(change);
         }

@@ -1,0 +1,17 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { ChangesPort } from '../../ports/changes.ts';
+
+export const tauriChanges: ChangesPort = {
+  read: (task) => invoke('changes', { task }),
+  files: (task, scope) => invoke('changed_files', { task, scope }),
+  patches: (task, from, to, all, spaces) => invoke('patches', { task, from, to, files: all.map(({ path, old, area }) => ({ path, old, fresh: area === 'untracked' })), spaces }),
+  text: (task, at, path) => invoke('change_text', { task, at, path }),
+  branches: (task) => invoke('branches', { task }),
+  commits: (task, from, to) => invoke('commits', { task, from, to }),
+  message: (task, commit) => invoke('commit_message', { task, commit }),
+  discarded: (task) => invoke('discarded', { task }),
+  act: (task, act) => invoke('change', { task, act }),
+  stop: (task) => invoke('stop_change', { task }),
+  start: (task) => invoke('start_managing', { task }),
+  show: (task, scope, path) => invoke('show_changes', { task, scope, path }),
+};
