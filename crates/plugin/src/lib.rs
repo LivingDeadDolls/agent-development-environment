@@ -1,5 +1,7 @@
 //! プラグインの宣言（`plugin.toml`）。
 
+use std::collections::BTreeMap;
+
 use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 pub use toml::Value;
