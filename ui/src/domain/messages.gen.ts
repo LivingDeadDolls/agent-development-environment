@@ -205,6 +205,7 @@ export type MessageCall =
   | [key: 'sidebar-pinned']
   | [key: 'sidebar-archived']
   | [key: 'sidebar-more', args: { count: string | number }]
+  | [key: 'sidebar-rows-failed']
   | [key: 'project-add']
   | [key: 'project-add-hint']
   | [key: 'task-new']
