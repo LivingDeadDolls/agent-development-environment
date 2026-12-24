@@ -941,6 +941,10 @@ pub fn sidebar_search_none() -> Message {
     Message { key: "sidebar-search-none".into(), args: [].into() }
 }
 
+pub fn sidebar_rows_failed() -> Message {
+    Message { key: "sidebar-rows-failed".into(), args: [].into() }
+}
+
 pub fn project_add() -> Message {
     Message { key: "project-add".into(), args: [].into() }
 }
@@ -1383,6 +1387,10 @@ pub fn error_tab_unknown(arg_tab: Arg) -> Message {
 
 pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
+}
+
+pub fn error_tab_data() -> Message {
+    Message { key: "error-tab-data".into(), args: [].into() }
 }
 
 pub fn error_tab_kind(arg_kind: Arg) -> Message {

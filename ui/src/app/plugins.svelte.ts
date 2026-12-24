@@ -66,6 +66,11 @@ export class Plugins {
     return this.#usable.flatMap(({ id: plugin, icon, pages }) => pages.map(({ id, title, file, menu }) => ({ kind: `${plugin}.${id}`, title, icon, url: pageUrl(plugin, file), menu })));
   }
 
+  /** サイドバーに行を出すもの。 */
+  get sidebars(): Plugin[] {
+    return this.#usable.filter(({ sidebar }) => sidebar);
+  }
+
   /** そのコマンドが動いているタブを受け持つもの。 */
   #of = (command: string | null): Plugin[] => this.#usable.filter(({ programs }) => command !== null && programs.includes(command));
 

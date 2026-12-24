@@ -235,6 +235,7 @@ settings-program-copy-detail = Lets programs in the terminal write to the clipbo
 sidebar-label = Projects and tasks
 sidebar-search = Search projects and tasks
 sidebar-search-none = No matching projects or tasks
+sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
 task-new = New Task
@@ -403,6 +404,7 @@ cli-usage =
 
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
+    plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     <plugin> <action> [arguments]       Run a plugin's command
@@ -439,6 +441,7 @@ error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }

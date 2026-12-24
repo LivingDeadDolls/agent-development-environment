@@ -29,6 +29,8 @@ const LANGUAGE: &str = "TASK_LANGUAGE";
 
 /// ブランチの名前が付くのを待つ時間。
 const NAMING: Duration = Duration::from_secs(10);
+/// サイドバーの行が出るのを待つ時間。
+const ROWS: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,8 +56,16 @@ struct Choices {
     project: Option<ProjectId>,
 }
 
-/// プラグインのコマンドに渡すもの。どれも、無くてもよい。
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rows {
+    plugin: String,
+    /// 見ているタスク
+    task: Option<TaskId>,
+}
+
+/// プラグインのコマンドに渡すもの。どれも、無くてもよい。
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
     /// そのままスクリプトの引数になる
@@ -73,7 +83,8 @@ impl Core {
             "list" => {
                 let List { project, icons } = ask.read()?;
                 let project = project.map(|project| self.project_path(project)).transpose()?;
-                let config = self.load_config().config;
+                // 読めない間を「全部が無効」と返すと、開いているページが、書きかけのまま消える
+                let config = self.config_now()?;
                 let language = self.language();
                 let one = |Installed { id, folder, builtin, manifest }: Installed| {
                     let enabled = config.plugins.enabled.contains(&id);
@@ -85,8 +96,19 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
-                    let Manifest { name, version, author, detail, programs, commands, settings, themes, pages, .. } =
-                        manifest;
+                    let Manifest {
+                        name,
+                        version,
+                        author,
+                        detail,
+                        programs,
+                        commands,
+                        settings,
+                        themes,
+                        pages,
+                        sidebar,
+                        ..
+                    } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let setting = |s: plugin::Setting| {
@@ -101,11 +123,21 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
+            "rows" => {
+                let Rows { plugin, task } = ask.read()?;
+                let Installed { id, folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
+                let Manifest { sidebar, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
+                let (cwd, env) = self.prepare(&id, &folder, &settings, Call { task, ..Call::default() })?;
+                let Some(sidebar) = sidebar else { return Ok(json!([])) };
+                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(sidebar.run), &cwd, &env);
+                let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
+                Ok(json!(plugin::rows(&said)))
+            }
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;
                 let Installed { manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
@@ -210,14 +242,36 @@ impl Core {
     /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。
     pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
-        let config = self.config_now()?;
-        if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
+        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
         let name = ask.id.to_owned();
-        let Call { args, tab, task, folder: from } = ask.read()?;
+        let mut call: Call = ask.read()?;
+        let args = std::mem::take(&mut call.args);
+        let (cwd, env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
+        let said = said.map_err(|problem| {
+            log::error!("the plugin command {name} failed");
+            phrases::error_plugin_failed(Arg::Text(name), Arg::Text(problem))
+        })?;
+        if said.is_empty() { DONE } else { Ok(said.into()) }
+    }
+
+    /// 有効なプラグインのスクリプトを、`call` の所で動かすための、フォルダと環境変数。
+    fn prepare(
+        &self,
+        id: &str,
+        folder: &Path,
+        settings: &[Setting],
+        call: Call,
+    ) -> Result<(PathBuf, BTreeMap<String, String>), Message> {
+        let config = self.config_now()?;
+        if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
+            return Err(phrases::error_plugin_off(Arg::Text(id.into())));
+        }
+        let Call { tab, task, folder: from, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
@@ -225,23 +279,18 @@ impl Core {
         // worktree の中でも、設定は元のプロジェクトのもの
         let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
-        for setting in &manifest.settings {
+        for setting in settings {
             if let Some((key, value)) = misused(&config, project.as_deref(), id, setting) {
                 return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
             }
         }
         let mut env = self.control.env(task, tab);
-        env.extend(self.given(&config, project.as_deref(), id, &manifest.settings));
-        let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
+        env.extend(self.given(&config, project.as_deref(), id, settings));
+        let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
         }
-        let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
-        let said = said.map_err(|problem| {
-            log::error!("the plugin command {name} failed");
-            phrases::error_plugin_failed(Arg::Text(name), Arg::Text(problem))
-        })?;
-        if said.is_empty() { DONE } else { Ok(said.into()) }
+        Ok((cwd, env))
     }
 
     /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダと、画面の言語。

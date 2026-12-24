@@ -39,7 +39,7 @@
   /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
   function pageKind({ kind }: Pane): TabKind {
     const page = plugins.pages.find((one) => one.kind === kind);
-    return { view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
+    return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
@@ -53,6 +53,11 @@
     place = at;
     shown = 'settings';
   }
+  /** 残す中身（TabKind の keep）が開いているタスク */
+  let kept = $state.raw<number[]>([]);
+  /** 描くタスク。開いているものと、残すもの。番号の順に描く（並べ直すと、残した中身が作り直される） */
+  const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null ? [] : [workspace.task])])].toSorted((a, b) => a - b));
+  const keep = (task: number, any: boolean) => (kept = [...kept.filter((id) => id !== task), ...(any ? [task] : [])]);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
   /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
@@ -152,11 +157,10 @@
     <Sidebar bind:this={sidebar} />
   {/if}
   <main>
-    {#if workspace.task !== null}
-      {#key workspace.task}
-        <TabArea task={workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} />
-      {/key}
-    {:else}
+    {#each areas as task (task)}
+      <TabArea {task} active={task === workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} onKeep={(any) => untrack(() => keep(task, any))} />
+    {/each}
+    {#if workspace.task === null}
       <div class="title-row" data-tauri-drag-region></div>
       {#if inUse}
         <p role="alert">{t('error-store-in-use')}</p>
@@ -210,6 +214,7 @@
   }
 
   main {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
