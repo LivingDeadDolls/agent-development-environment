@@ -381,10 +381,6 @@ pub fn settings_theme_for_dark() -> Message {
     Message { key: "settings-theme-for-dark".into(), args: [].into() }
 }
 
-pub fn settings_theme_standard() -> Message {
-    Message { key: "settings-theme-standard".into(), args: [].into() }
-}
-
 pub fn settings_section_themes() -> Message {
     Message { key: "settings-section-themes".into(), args: [].into() }
 }
