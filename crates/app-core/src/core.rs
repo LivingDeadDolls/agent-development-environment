@@ -26,6 +26,7 @@ use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, Termina
 
 use crate::{
     Change, TERMINAL_HOST,
+    changes::Acting,
     chats::chat_in,
     commands,
     control::{Control, command_name},
@@ -99,6 +100,7 @@ pub struct Core {
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -176,6 +178,7 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             watching: Mutex::default(),
+            acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),

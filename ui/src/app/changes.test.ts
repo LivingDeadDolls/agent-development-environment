@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import type { ChangedFile } from '../domain/changes.ts';
+
+// ほかの試験と同時に動くので、キャッシュを分ける
+const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-changes-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
+after(() => vite.close());
+// 見えている窓のふり
+Object.assign(globalThis, { document: Object.assign(new EventTarget(), { hidden: false }) });
+
+const file = (path: string, more: Partial<ChangedFile> = {}): ChangedFile => ({ area: 'unstaged', path, old: null, kind: 'changed', added: 1, deleted: 0, submodule: false, sides: null, ...more });
+const settled = () => new Promise((done) => setTimeout(done, 20));
+
+/** 頼まれたことを覚える、偽の口。changed を呼ぶと、外で変わったことになる。 */
+async function place(files: ChangedFile[] = [file('a')]) {
+  const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
+  const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
+  const asked: unknown[] = [];
+  const state = { files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null };
+  const port = {
+    read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, head: state.head, next: state.next, staged: 's1' }),
+    files: async () => ({ from: state.from, to: 'work', files: state.files, more: 0 }),
+    patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
+    text: async () => state.text,
+    message: async (_task: number, commit: string) => `before ${commit}`,
+    act: async (_task: number, act: { do: string }) => {
+      asked.push(act);
+      if (state.fails) throw state.fails;
+      return act.do === 'discard' ? 'kept' : null;
+    },
+  };
+  let changed: (paths: string[] | null) => void = () => {};
+  const watching = { on: false };
+  const store = new ChangeStore(port, { follow: (_task: number, act: typeof changed) => ((changed = act), (watching.on = true), () => (watching.on = false)) });
+  return { changes: store.of(1), diffs: new DiffStore(port, () => state.spaces), asked, state, watching, changed: (paths: string[] | null) => changed(paths) };
+}
+
+test('見ている間だけ git に聞き、続けて変わっても、間を空ける', async () => {
+  const { changes, asked, watching, changed } = await place();
+  const stop = changes.follow();
+  const again = changes.follow();
+  await settled();
+  assert.deepEqual([asked, watching.on], [['read'], true]);
+  for (const path of ['a', 'b', 'c']) changed([path]);
+  await settled();
+  assert.equal(asked.length, 1, '空けている間');
+  stop();
+  assert.ok(watching.on, 'もう 1 つの画面が見ている');
+  again();
+  assert.ok(!watching.on);
+  await new Promise((done) => setTimeout(done, 1700));
+  assert.equal(asked.length, 1, '見ていなければ、聞かない');
+});
+
+test('コミットは、見ていたステージの印を渡し、できなければメッセージを残す', async () => {
+  const { changes, asked, state } = await place();
+  await changes.load();
+  changes.message = ' ';
+  await changes.commit();
+  assert.ok(!asked.some((one) => typeof one === 'object'), '空のメッセージでは、何もしない');
+  changes.message = 'first';
+  state.fails = { key: 'error-change-failed' };
+  await changes.commit();
+  assert.deepEqual([changes.message, changes.failure?.key, changes.busy], ['first', 'error-change-failed', null]);
+  state.fails = { key: 'error-change-stopped' };
+  await changes.commit();
+  assert.deepEqual([changes.message, changes.failure], ['first', null], '自分でやめたものは、失敗として見せない');
+  state.fails = null;
+  await changes.commit();
+  assert.deepEqual(asked.at(-2), { do: 'commit', message: 'first', staged: null, amend: null });
+  assert.equal(changes.message, '');
+  state.next = 'commit';
+  await changes.load();
+  changes.message = 'second';
+  await changes.commit();
+  assert.equal((asked.at(-2) as { staged: string }).staged, 's1');
+});
+
+test('直前のコミットの修正は、前のメッセージから始まり、ほかの変更を巻き込まない', async () => {
+  const { changes, asked, state } = await place();
+  await changes.load();
+  await changes.amend();
+  assert.deepEqual([changes.message, changes.amending], ['before h1', true]);
+  changes.keep();
+  assert.deepEqual([changes.message, changes.amending], ['', false]);
+  await changes.amend();
+  changes.message = 'after';
+  // 直している間に、エージェントがコミットした
+  state.head = 'h2';
+  await changes.load();
+  await changes.commit();
+  assert.deepEqual(asked.at(-2), { do: 'commit', message: 'after', staged: 's1', amend: 'h1' });
+  assert.ok(!changes.amending);
+});
+
+test('破棄したばかりのものは、次の操作まで、元に戻せる', async () => {
+  const { changes, asked } = await place();
+  await changes.discard(['a']);
+  assert.deepEqual(changes.discarded, { id: 'kept', count: 1 });
+  await changes.restore();
+  assert.deepEqual([asked.at(-2), changes.discarded], [{ do: 'restore', id: 'kept' }, null]);
+});
+
+test('差分は、見えたものだけをまとめて読み、書き換えられたものだけを読み直す', async () => {
+  const { diffs, asked, state } = await place([file('a'), file('src/b'), file('c')]);
+  const view = diffs.of(1, { kind: 'unstaged' });
+  await view.load(null);
+  const [a, b, c] = view.files;
+  await Promise.all([view.want(a), view.want(b)]);
+  assert.deepEqual(asked, [['a', 'src/b']]);
+  assert.deepEqual([a.stale, b.stale, c.stale], [false, false, true]);
+  const patch = b.patch;
+  a.folded = true;
+  // フォルダで知らされることもある
+  await view.load(new Set(['src']));
+  assert.deepEqual(view.files.map((one: { stale: boolean }) => one.stale), [false, true, true]);
+  assert.ok(view.files[0] === a && a.folded, '折りたたんだまま');
+  await view.want(b);
+  assert.equal(b.patch, patch, '同じ中身なら、描き直さない');
+  state.from = { tree: '1' };
+  await view.load(new Set());
+  assert.ok(view.files.every((one: { stale: boolean }) => one.stale), '比べる相手が変わった');
+  await view.open(a, { from: 1, to: 2 });
+  assert.deepEqual([a.text, a.opened], [['1', '2'], [{ from: 1, to: 2 }]]);
+  assert.equal(diffs.of(1, { kind: 'unstaged' }), view);
+  assert.notEqual(diffs.of(1, { kind: 'staged' }), view);
+});
+
+test('濁点の分かれた名前も、見せ方を変えたことも、読み直しに効き、大きすぎるファイルは開かない', async () => {
+  const { changes, changed, diffs, state } = await place([file('ガイド.md')]);
+  const view = diffs.of(1, { kind: 'commit', id: '1' });
+  await view.load(null);
+  const [one] = view.files;
+  await view.want(one);
+  const other = diffs.of(1, { kind: 'uncommitted' });
+  await other.load(null);
+  await other.want(other.files[0]);
+  const stop = changes.follow();
+  await changes.load();
+  // Finder で作った名前は、分かれたまま知らされる。作業フォルダは、リポジトリの中の web/
+  changed(['ガイド.md'.normalize('NFD')]);
+  await changes.load();
+  assert.deepEqual([...changes.touched], ['web/ガイド.md']);
+  changed(['a', '.git']);
+  await changes.load();
+  assert.equal(changes.touched, null, '外の変更は、どれか分からない');
+  stop();
+  await other.load(new Set(['ガイド.md']));
+  assert.ok(other.files[0].stale);
+  // ほかの範囲を見ている間に、空白だけの違いを隠した
+  state.spaces = false;
+  await view.load(null);
+  assert.ok(one.stale, 'コミットの差分も、読み直す');
+  state.text = null;
+  await view.open(one, { from: 1, to: 2 });
+  assert.deepEqual([one.text, one.opened, one.sealed], [null, [], true]);
+});

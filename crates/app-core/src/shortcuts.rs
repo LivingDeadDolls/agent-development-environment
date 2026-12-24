@@ -47,6 +47,7 @@ pub const OPERATIONS: &[Operation] = &[
     one("pane-equalize", "", phrases::menu_pane, phrases::menu_pane_equalize),
     one("panel", "cmd+l", phrases::menu_pane, phrases::menu_panel),
     one("panel-files", "cmd+shift+e", phrases::menu_pane, phrases::menu_panel_files),
+    one("panel-changes", "cmd+shift+g", phrases::menu_pane, phrases::menu_panel_changes),
     one("task-rename", "", phrases::menu_task, phrases::menu_task_rename),
     one("task-pin", "", phrases::menu_task, phrases::menu_task_pin),
     one("task-archive", "", phrases::menu_task, phrases::menu_task_archive),
