@@ -70,6 +70,10 @@ export interface Running {
   command: string | null;
   /** そのコマンドが付けた題 */
   title: string | null;
+  /** 中の全部のプロセスが使っているメモリ（バイト） */
+  memory: number;
+  /** 今までに使った CPU の時間（ミリ秒） */
+  cpu: number;
 }
 
 /** ペインの名前の元。コマンドが動いていれば、その題か名前と、同じものの中での番号 */

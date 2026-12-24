@@ -444,6 +444,8 @@ running-none = 開いているターミナルはありません
 running-place = { $project } / { $task }
 running-busy = コマンドを実行中
 running-idle = 入力待ち
+running-memory = メモリ { $size } MB
+running-cpu = CPU { $percent }%
 running-stop = 終了
 
 panel-label = サイドパネル

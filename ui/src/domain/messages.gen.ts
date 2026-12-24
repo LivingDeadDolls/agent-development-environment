@@ -422,6 +422,8 @@ export type MessageCall =
   | [key: 'running-place', args: { project: string | number; task: string | number }]
   | [key: 'running-busy']
   | [key: 'running-idle']
+  | [key: 'running-memory', args: { size: string | number }]
+  | [key: 'running-cpu', args: { percent: string | number }]
   | [key: 'running-stop']
   | [key: 'panel-label']
   | [key: 'panel-open']

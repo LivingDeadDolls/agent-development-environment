@@ -2,8 +2,10 @@
 
 mod environment;
 mod name;
+mod usage;
 
 pub use environment::environment;
+pub use usage::{Usage, usage};
 
 use std::{
     collections::BTreeMap,
@@ -261,20 +263,28 @@ struct Shell {
     closing: Closing,
 }
 
-/// プロセスグループの中の、（番号, 親の番号）。
-fn members(group: i32) -> Vec<(i32, i32)> {
+/// プロセスの番号を、OS に聞く。`ask` は、渡した所に、渡した大きさ（バイト）まで書く。
+fn listed(ask: impl Fn(*mut libc::c_void, i32)) -> Vec<i32> {
     let mut pids = vec![0i32; if cfg!(test) { 1 } else { 256 }];
     loop {
-        // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
-        unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size_of_val(&*pids) as i32) };
-        // 最後まで埋まったら、入り切っていないかもしれない
+        ask(pids.as_mut_ptr().cast(), size_of_val(&*pids) as i32);
+        // 書かれなかった所は 0 のまま。最後まで埋まったら、入り切っていないかもしれない
         if pids.last() == Some(&0) {
             break;
         }
         pids = vec![0; pids.len() * 2];
     }
-    let with_parent = |pid: i32| Some((pid, info(pid)?.pbi_ppid as i32));
-    pids.into_iter().filter(|&pid| pid > 0).filter_map(with_parent).collect()
+    pids.retain(|&pid| pid > 0);
+    pids
+}
+
+/// プロセスグループの中の、（番号, 親の番号）。
+fn members(group: i32) -> Vec<(i32, i32)> {
+    let pids = listed(|to, size| {
+        // SAFETY: 渡した大きさまでしか書かれない
+        unsafe { libc::proc_listpgrppids(group, to, size) };
+    });
+    pids.into_iter().filter_map(|pid| Some((pid, info(pid)?.pbi_ppid as i32))).collect()
 }
 
 fn info(pid: i32) -> Option<libc::proc_bsdinfo> {
@@ -548,6 +558,16 @@ mod tests {
         let shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         shell.write(b"echo \"[$0][$SHELL][$TASK_X]\"\r");
         seen.wait_for("[-ksh][/bin/ksh][a b]");
+        // シェルと、その中で動くものの合計
+        let used = || usage(shell.foreground().unwrap());
+        let before = used();
+        assert!(before.memory > 100_000, "{before:?}");
+        shell.write(b"while :; do :; done\r");
+        let start = Instant::now();
+        while used().cpu < before.cpu + Duration::from_millis(50) {
+            assert!(start.elapsed() < Duration::from_secs(30), "{:?}", used());
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

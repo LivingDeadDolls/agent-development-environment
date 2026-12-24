@@ -1689,6 +1689,14 @@ pub fn running_idle() -> Message {
     Message { key: "running-idle".into(), args: [].into() }
 }
 
+pub fn running_memory(arg_size: Arg) -> Message {
+    Message { key: "running-memory".into(), args: [("size".into(), arg_size)].into() }
+}
+
+pub fn running_cpu(arg_percent: Arg) -> Message {
+    Message { key: "running-cpu".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
 pub fn running_stop() -> Message {
     Message { key: "running-stop".into(), args: [].into() }
 }

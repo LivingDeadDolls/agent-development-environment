@@ -50,6 +50,10 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+    /// 中の全部のプロセスが使っているメモリ（バイト）
+    pub memory: u64,
+    /// 今までに使った CPU の時間（ミリ秒）
+    pub cpu: u64,
 }
 
 /// 開いているタブ 1 つと、その中で前面にあるもの。
@@ -403,8 +407,11 @@ impl Core {
             };
             for (pane, number) in panes.into_iter().filter(|(id, _)| here.clone().any(|here| here == *id)) {
                 let terminal = TerminalId { task: task.id, number: pane };
-                let Front { busy, command, title, .. } = self.terminals.front(terminal).map_err(host_error)?;
-                all.push(Running { task: task.id, pane, number, busy, command, title });
+                let Front { busy, command, title, foreground, .. } =
+                    self.terminals.front(terminal).map_err(host_error)?;
+                let used = foreground.map(adapter_pty::usage).unwrap_or_default();
+                let cpu = used.cpu.as_millis() as u64;
+                all.push(Running { task: task.id, pane, number, busy, command, title, memory: used.memory, cpu });
             }
         }
         Ok(all)

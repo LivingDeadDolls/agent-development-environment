@@ -451,6 +451,8 @@ running-none = No open terminals
 running-place = { $project } / { $task }
 running-busy = Running a command
 running-idle = Idle
+running-memory = Memory { $size } MB
+running-cpu = CPU { $percent }%
 running-stop = End
 
 panel-label = Side Panel
