@@ -37,6 +37,10 @@ pub fn settings_page_terminal() -> Message {
     Message { key: "settings-page-terminal".into(), args: [].into() }
 }
 
+pub fn settings_page_editor() -> Message {
+    Message { key: "settings-page-editor".into(), args: [].into() }
+}
+
 pub fn settings_page_shortcuts() -> Message {
     Message { key: "settings-page-shortcuts".into(), args: [].into() }
 }
@@ -141,6 +145,10 @@ pub fn settings_section_start() -> Message {
     Message { key: "settings-section-start".into(), args: [].into() }
 }
 
+pub fn settings_section_save() -> Message {
+    Message { key: "settings-section-save".into(), args: [].into() }
+}
+
 pub fn settings_section_text() -> Message {
     Message { key: "settings-section-text".into(), args: [].into() }
 }
@@ -167,6 +175,10 @@ pub fn settings_unit_times() -> Message {
 
 pub fn settings_unit_lines() -> Message {
     Message { key: "settings-unit-lines".into(), args: [].into() }
+}
+
+pub fn settings_unit_ms() -> Message {
+    Message { key: "settings-unit-ms".into(), args: [].into() }
 }
 
 pub fn settings_language() -> Message {
@@ -735,6 +747,30 @@ pub fn settings_scrollback() -> Message {
 
 pub fn settings_scrollback_detail() -> Message {
     Message { key: "settings-scrollback-detail".into(), args: [].into() }
+}
+
+pub fn settings_autosave() -> Message {
+    Message { key: "settings-autosave".into(), args: [].into() }
+}
+
+pub fn settings_autosave_detail() -> Message {
+    Message { key: "settings-autosave-detail".into(), args: [].into() }
+}
+
+pub fn settings_autosave_delay() -> Message {
+    Message { key: "settings-autosave-delay".into(), args: [].into() }
+}
+
+pub fn settings_editor_font_detail() -> Message {
+    Message { key: "settings-editor-font-detail".into(), args: [].into() }
+}
+
+pub fn settings_wrap() -> Message {
+    Message { key: "settings-wrap".into(), args: [].into() }
+}
+
+pub fn settings_whitespace() -> Message {
+    Message { key: "settings-whitespace".into(), args: [].into() }
 }
 
 pub fn settings_shift_enter() -> Message {

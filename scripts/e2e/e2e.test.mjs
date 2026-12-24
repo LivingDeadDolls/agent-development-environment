@@ -199,6 +199,45 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   rmSync(join(web, 'src'), { recursive: true });
 });
 
+test('ファイルを開いて直すと保存でき、外で書き換えられていたら上書きせず、保存していない直しは残る', async () => {
+  const at = join(home, 'work/web-app/note.txt');
+  const text = () => readFileSync(at, 'utf8');
+  writeFileSync(at, 'one\r\ntwo\r\n');
+  cli(['task', 'open', 1]);
+  const tab = cli(['file', 'open', 'work/web-app/note.txt:2', '--task', 1]);
+  cli(['tab', 'focus', tab]);
+  await sees('2 行 1 列');
+  type('ab');
+  await sees('● note.txt');
+  key('s', 'cmd');
+  await gone('● note.txt');
+  assert.equal(text(), 'one\r\nabtwo\r\n', '直していない所と、改行の形は変えない');
+  // 直していなければ、外での書き換えにそろう
+  writeFileSync(at, 'agent\r\nabtwo\r\n');
+  await sees('agent');
+  type('c');
+  await sees('● note.txt');
+  writeFileSync(at, 'agent 2\r\nabtwo\r\n');
+  await sees('ほかで書き換えられました');
+  shot('ファイルを直す');
+  key('s', 'cmd');
+  await wait(500);
+  assert.equal(text(), 'agent 2\r\nabtwo\r\n', '決めるまで、上書きしない');
+  key('w', 'cmd');
+  await sees('「note.txt」の変更を保存しますか？');
+  assert.throws(() => cli(['tab', 'close', tab]), /保存していない変更があります/);
+  click('button', 'キャンセル');
+  await gone('変更を保存しますか？');
+  restart();
+  await sees('● note.txt');
+  click('button', '上書き保存');
+  await gone('● note.txt');
+  assert.equal(text(), 'agent\r\nabctwo\r\n');
+  key('w', 'cmd');
+  await gone('note.txt を閉じる');
+  rmSync(at);
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');

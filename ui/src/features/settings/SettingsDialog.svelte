@@ -9,6 +9,7 @@
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
+  import EditorPage from './EditorPage.svelte';
   import NotificationsPage from './NotificationsPage.svelte';
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
@@ -18,7 +19,7 @@
   import Section from './Section.svelte';
   import UpdateSection from './UpdateSection.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'notifications' | 'plugins' | 'project' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -38,6 +39,7 @@
     { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
     { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
     { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal', group: t('settings-group-app') },
+    { id: 'editor', label: t('settings-page-editor'), icon: 'file', group: t('settings-group-app') },
     { id: 'notifications', label: t('settings-page-notifications'), icon: 'bell', group: t('settings-group-app') },
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
@@ -141,6 +143,8 @@
         {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
       </Section>
     </AppearancePage>
+  {:else if page === 'editor'}
+    <EditorPage />
   {:else if page === 'notifications'}
     <NotificationsPage />
   {:else if page === 'terminal'}
