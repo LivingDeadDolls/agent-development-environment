@@ -36,6 +36,7 @@ export const tauriFiles: FilesPort = {
   undo: (task) => invoke('undo_files', { task }),
   symbols: (path, text) => invoke('file_symbols', { path, text }),
   bytes: (task, path) => invoke('view_bytes', { task, path }),
+  online: (task, path, allow) => invoke('page_online', { task, path, allow }),
   lines: (task, path, from, count) => invoke('long_lines', { task, path, from, count }),
   archive: (task, path) => invoke('archive_entries', { task, path }),
   unlock: (task, path, name, password) => invoke('unlock_archive', { task, path, name, password }),

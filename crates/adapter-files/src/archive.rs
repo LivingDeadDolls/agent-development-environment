@@ -7,6 +7,7 @@ use std::{
     sync::LazyLock,
 };
 
+use files::plain;
 use regex::Regex;
 use serde::Serialize;
 use zip::{ZipArchive, read::ZipFile, result::ZipError};
@@ -54,26 +55,44 @@ fn open(file: &Path) -> Result<Archive, ArchiveError> {
     Ok(ZipArchive::new(BufReader::new(File::open(file).map_err(broken)?))?)
 }
 
+/// 中のものの名前（書いてある順）。UTF-8 でないもの（日本語の Windows で作ったものなど）は、全部をまとめて、文字コードを推測する。
+fn names(archive: &mut Archive) -> Result<Vec<String>, ArchiveError> {
+    let mut raw = vec![];
+    for i in 0..archive.len().min(MOST) {
+        // 中身は読まないので、パスワードは要らない
+        raw.push(archive.by_index_raw(i)?.name_raw().to_vec());
+    }
+    let odd: Vec<_> = raw.iter().filter(|name| std::str::from_utf8(name).is_err()).cloned().collect();
+    let guessed = plain(&odd.join(&b'\n')).map(|text| text.split('\n').map(str::to_owned).collect::<Vec<_>>());
+    let mut guessed = guessed.filter(|all| all.len() == odd.len()).unwrap_or_default().into_iter();
+    let lossy = |name: &[u8]| String::from_utf8_lossy(name).into_owned();
+    Ok(raw
+        .into_iter()
+        .map(|name| String::from_utf8(name).unwrap_or_else(|e| guessed.next().unwrap_or_else(|| lossy(e.as_bytes()))))
+        .collect())
+}
+
 /// 中のものの一覧（書いてある順）と、入れきれなかった数。
 pub fn entries(file: &Path) -> Result<(Vec<ArchiveEntry>, usize), ArchiveError> {
     let mut archive = open(file)?;
-    let count = archive.len();
     let mut all = vec![];
-    for i in 0..count.min(MOST) {
-        // 中身は読まないので、パスワードは要らない
+    for (i, name) in names(&mut archive)?.into_iter().enumerate() {
         let one = archive.by_index_raw(i)?;
-        let name = one.name()?.into_owned();
-        all.push(ArchiveEntry { name, folder: one.is_dir(), size: one.size(), locked: one.encrypted() });
+        all.push(ArchiveEntry { folder: name.ends_with('/'), name, size: one.size(), locked: one.encrypted() });
     }
-    Ok((all, count.saturating_sub(MOST)))
+    Ok((all, archive.len().saturating_sub(MOST)))
 }
 
-/// 中の 1 つの、中身。
+/// 中の 1 つの、中身。`name` は、一覧に出る名前。
 pub fn entry(file: &Path, name: &str, password: Option<&str>) -> Result<Vec<u8>, ArchiveError> {
     let mut archive = open(file)?;
+    let i = match archive.index_for_name(name) {
+        Some(i) => i,
+        None => names(&mut archive)?.iter().position(|one| one == name).ok_or(ArchiveError::Missing)?,
+    };
     match password {
-        Some(password) => read(archive.by_name_decrypt(name, password.as_bytes())?),
-        None => read(archive.by_name(name)?),
+        Some(password) => read(archive.by_index_decrypt(i, password.as_bytes())?),
+        None => read(archive.by_index(i)?),
     }
 }
 
@@ -172,6 +191,28 @@ mod tests {
         assert_eq!(entry(file.path(), "none", None), Err(ArchiveError::Missing));
         let broken = tempfile::NamedTempFile::new().unwrap();
         assert!(matches!(entries(broken.path()), Err(ArchiveError::Broken(_))));
+    }
+
+    #[test]
+    fn names_written_on_a_japanese_windows_are_readable() {
+        // 同じ長さの名前で作り、名前のバイト列だけを、Shift_JIS のものに置き換える
+        let (names, texts) = (["報告書の一覧.txt", "資料/見積書.txt"], ["一つ目", "二つ目"]);
+        let coded = names.map(|name| encoding_rs::SHIFT_JIS.encode(name).0.into_owned());
+        let plain = coded.clone().map(|name| "x".repeat(name.len() - 1));
+        let files = [0, 1].map(|i| (format!("{i}{}", plain[i]), texts[i]));
+        let file = archive(&[(&files[0].0, files[0].1, None), (&files[1].0, files[1].1, None)]);
+        let mut bytes = std::fs::read(file.path()).unwrap();
+        for ((name, _), coded) in files.iter().zip(&coded) {
+            while let Some(at) = bytes.windows(name.len()).position(|part| part == name.as_bytes()) {
+                bytes[at..at + name.len()].copy_from_slice(coded);
+            }
+        }
+        std::fs::write(file.path(), bytes).unwrap();
+        let (all, _) = entries(file.path()).unwrap();
+        assert_eq!(all.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(), names);
+        for (name, text) in names.iter().zip(texts) {
+            assert_eq!(entry(file.path(), name, None), Ok(text.as_bytes().to_vec()));
+        }
     }
 
     #[test]

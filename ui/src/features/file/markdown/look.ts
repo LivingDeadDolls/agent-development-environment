@@ -87,7 +87,9 @@ function decorations(view: EditorView, { image, check }: LookOptions): Decoratio
   /** 使っている所が触れているか */
   const near = (from: number, to: number) => view.hasFocus && selection.ranges.some((range) => range.from <= to && range.to >= from);
   const nearLine = (at: number) => near(doc.lineAt(at).from, doc.lineAt(at).to);
-  const hide = (from: number, to: number) => void (from < to && all.push(hidden.range(from, to)));
+  /** 置き換える。改行をまたぐと、CodeMirror が誤りにして、全体の見た目が付かなくなる */
+  const replace = (decoration: Decoration, from: number, to: number) => void (from < to && doc.lineAt(from).to >= to && all.push(decoration.range(from, to)));
+  const hide = (from: number, to: number) => replace(hidden, from, to);
   /** 後ろの空白 1 つも */
   const withSpace = (to: number) => (doc.sliceString(to, to + 1) === ' ' ? to + 1 : to);
   const dress = (name: string, from: number, to: number) => {
@@ -111,7 +113,7 @@ function decorations(view: EditorView, { image, check }: LookOptions): Decoratio
           dress('front', from, to);
           return false;
         } else if (name === 'HorizontalRule') {
-          if (!nearLine(from)) all.push(rule.range(from, to));
+          if (!nearLine(from)) replace(rule, from, to);
         } else if (name === 'HeaderMark') {
           // 見出しの下に引いた線（===）は、残す
           if (parent?.name.startsWith('ATX') && !nearLine(from)) hide(from, from === parent.from ? withSpace(to) : to);
@@ -124,13 +126,13 @@ function decorations(view: EditorView, { image, check }: LookOptions): Decoratio
         } else if (name === 'ListMark') {
           if (node.nextSibling?.name === 'Task') {
             if (!nearLine(from)) hide(from, withSpace(to));
-          } else if (parent?.parent?.name === 'BulletList' && !nearLine(from)) all.push(bullet.range(from, to));
+          } else if (parent?.parent?.name === 'BulletList' && !nearLine(from)) replace(bullet, from, to);
         } else if (name === 'TaskMarker') {
-          if (!near(from, to)) all.push(Decoration.replace({ widget: new Check(/x/i.test(doc.sliceString(from, to)), check) }).range(from, to));
+          if (!near(from, to)) replace(Decoration.replace({ widget: new Check(/x/i.test(doc.sliceString(from, to)), check) }), from, to);
         } else if (name === 'Link' && !near(from, to)) {
-          // [文字](URL) か [文字][名前] の、文字だけを残す
+          // [文字](URL) か [文字][名前] の、文字だけを残す。[必須] のように、かっこだけのものは、書いたまま
           const marks = node.getChildren('LinkMark');
-          if (marks.length > 1) {
+          if (marks.length > 1 && (node.getChild('URL') || node.getChild('LinkLabel'))) {
             hide(from, marks[0].to);
             hide(marks[1].from, to);
           }
@@ -138,7 +140,7 @@ function decorations(view: EditorView, { image, check }: LookOptions): Decoratio
           const source = node.getChild('URL');
           const url = source && image(doc.sliceString(source.from, source.to));
           const [start, end] = node.getChildren('LinkMark');
-          if (url && end && !near(from, to)) all.push(Decoration.replace({ widget: new Picture(url, doc.sliceString(start.to, end.from)) }).range(from, to));
+          if (url && end && !near(from, to)) replace(Decoration.replace({ widget: new Picture(url, doc.sliceString(start.to, end.from)) }), from, to);
           return false;
         }
         return undefined;

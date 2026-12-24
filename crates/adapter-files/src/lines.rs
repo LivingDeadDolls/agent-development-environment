@@ -7,6 +7,7 @@ use std::{
     time::SystemTime,
 };
 
+use files::Coding;
 use serde::Serialize;
 
 /// 行の始まりを、これだけおきに覚える
@@ -23,6 +24,7 @@ pub struct Lines {
     stamp: Stamp,
     /// `EVERY` 行ごとの、始まりの場所
     starts: Vec<u64>,
+    coding: Coding,
     count: usize,
 }
 
@@ -47,14 +49,18 @@ impl Lines {
         let stamp = stamp(file)?;
         let mut from = File::open(file)?;
         let (mut starts, mut count, mut at) = (vec![0], 1, 0u64);
+        let mut coding = Coding::of(b"");
         let mut chunk = vec![0; CHUNK];
         loop {
             let size = from.read(&mut chunk)?;
             if size == 0 {
                 break;
             }
-            if at == 0 && chunk[..size.min(8000)].contains(&0) {
-                return Err(io::ErrorKind::InvalidData.into());
+            if at == 0 {
+                coding = Coding::of(&chunk[..size]);
+                if coding.is_none() {
+                    break;
+                }
             }
             for (i, _) in chunk[..size].iter().enumerate().filter(|(_, byte)| **byte == b'\n') {
                 let next = at + i as u64 + 1;
@@ -68,7 +74,8 @@ impl Lines {
             }
             at += size as u64;
         }
-        Ok(Self { file: file.into(), stamp, starts, count })
+        let coding = coding.ok_or(io::ErrorKind::InvalidData)?;
+        Ok(Self { file: file.into(), stamp, starts, coding, count })
     }
 
     /// `file` の、今の中身のものか。
@@ -83,10 +90,10 @@ impl Lines {
             let mut file = BufReader::new(File::open(&self.file)?);
             file.seek(SeekFrom::Start(self.starts[from / EVERY]))?;
             for _ in 0..from % EVERY {
-                line(&mut file, 0)?;
+                line(&mut file, 0, self.coding)?;
             }
             for _ in from..self.count.min(from + count) {
-                lines.push(line(&mut file, WIDE)?);
+                lines.push(line(&mut file, WIDE, self.coding)?);
             }
         }
         Ok(Portion { lines, count: self.count })
@@ -94,7 +101,7 @@ impl Lines {
 }
 
 /// 次の行。`most` バイトより後ろは、読み捨てる（1 行だけの大きいファイルで、メモリを使い切らないように）。
-fn line(file: &mut impl BufRead, most: usize) -> io::Result<String> {
+fn line(file: &mut impl BufRead, most: usize, coding: Coding) -> io::Result<String> {
     let mut kept = vec![];
     loop {
         let buffer = file.fill_buf()?;
@@ -111,7 +118,7 @@ fn line(file: &mut impl BufRead, most: usize) -> io::Result<String> {
         kept.pop();
     }
     // 途中で切ると、文字の途中になることがある
-    Ok(String::from_utf8_lossy(&kept).trim_end_matches('\u{fffd}').to_owned())
+    Ok(coding.decode(&kept).trim_end_matches('\u{fffd}').to_owned())
 }
 
 #[cfg(test)]
@@ -148,6 +155,13 @@ mod tests {
         assert!(read.lines[0].chars().all(|c| c == 'あ'));
         fs::write(at("empty"), "").unwrap();
         assert_eq!(Lines::open(&at("empty")).unwrap().read(0, 5).unwrap().lines, [""]);
+        // Shift_JIS のファイルも、読む単位の途中で文字が切れていても、読める
+        let (text, ..) = encoding_rs::SHIFT_JIS.encode("日本語の記録\n");
+        fs::write(at("sjis"), text.repeat(CHUNK / text.len() + 9)).unwrap();
+        let lines = Lines::open(&at("sjis")).unwrap();
+        assert_eq!(lines.read(CHUNK / text.len(), 2).unwrap().lines, ["日本語の記録", "日本語の記録"]);
+        fs::write(at("utf8"), format!("a{}", "あ".repeat(CHUNK))).unwrap();
+        assert!(Lines::open(&at("utf8")).unwrap().read(0, 1).unwrap().lines[0].starts_with("aああ"));
         fs::write(at("binary"), [1, 0, 2]).unwrap();
         assert_eq!(Lines::open(&at("binary")).unwrap_err().kind(), io::ErrorKind::InvalidData);
     }

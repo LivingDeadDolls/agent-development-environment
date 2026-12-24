@@ -36,6 +36,8 @@ export class OpenFile {
   kept: unknown = null;
   /** 最後に動いた先（FileData の turn） */
   turn = 0;
+  /** 中のスクリプトを動かしてよい。アプリを開くたびに、選び直す（固まるものを、開き直したときにまた動かさないように） */
+  running = $state(false);
   readonly #port: FilesPort;
   readonly #settings: () => EditorConfig;
   readonly #views = new Set<FileView>();

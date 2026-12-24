@@ -39,8 +39,15 @@
   const viewer = $derived(viewerOf(path, file.document?.locked === 'large'));
   const modes = $derived(modesOf(viewer, file.document?.text != null));
   /** 選んでいなければ、種類ごとの初めの見せ方 */
-  const mode = $derived(modes.find((one) => one === at.mode) ?? modes.find((one) => viewer === 'markdown' && one === settings.config.editor.markdown) ?? modes[0]);
-  const choose = (next: Mode) => void onData({ ...at, mode: next }).catch(() => {});
+  const mode = $derived((viewer === 'page' && !file.running ? undefined : modes.find((one) => one === at.mode)) ?? modes.find((one) => viewer === 'markdown' && one === settings.config.editor.markdown) ?? modes[0]);
+  function choose(next: Mode) {
+    file.running = true;
+    void onData({ ...at, mode: next }).catch(() => {});
+  }
+  // 違いを見せるのは、文字を直す画面だけ
+  $effect(() => {
+    if (file.against !== null && mode === 'view' && modes.includes('source')) choose('source');
+  });
   // 行を指して開いたら（検索の結果など）、その行のある、元の文字を見せる
   $effect(() => {
     if (at.line && file.turn !== at.turn && mode === 'view' && modes.includes('source')) choose(modes.includes('both') ? 'both' : 'source');

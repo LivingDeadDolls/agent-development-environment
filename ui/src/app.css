@@ -124,6 +124,11 @@ body {
   user-select: none;
 }
 
+/* ブラウザーのページを見せる穴を、App.svelte が抜いて塗る */
+html.holed body {
+  background: none;
+}
+
 /* 継いだままだと、WebKit では入力できない */
 input,
 textarea {

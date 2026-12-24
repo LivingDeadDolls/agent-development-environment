@@ -1,34 +1,45 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { getTranslate } from '../../../app/context.ts';
+  import { tick, untrack } from 'svelte';
+  import { getHost, getTranslate } from '../../../app/context.ts';
+  import CellField from '../../../components/CellField.svelte';
   import ContextMenu from '../../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../../components/MenuList.svelte';
   import SearchField from '../../../components/SearchField.svelte';
   import VirtualRows from '../../../components/VirtualRows.svelte';
   import { addColumn, addRow, applied, parseTable, removeColumn, removeRow, separatorOf, setCell, shownRows, type Change } from '../../../domain/table.ts';
   import type { ViewProps } from './props.ts';
+  import { Steps } from './steps.ts';
   import TableCell from './TableCell.svelte';
+  import { takeFocus } from './take-focus.svelte.ts';
 
-  /** CSV・TSV を、表で見て直す。1 行目は見出し。直すと、元の文字の、そのセルの所だけが変わる。並べ替えと絞り込みは、見え方だけ。 */
+  /**
+   * CSV・TSV を、表で見て直す。1 行目は見出し。並べ替えと絞り込みは、見え方だけ。
+   * 打つたびに、元の文字の、そのセルの所だけを書き換える。保存・閉じる・外での書き換えは、文字を直すときと同じ扱いになる。
+   */
   let { file, focused }: ViewProps = $props();
   const t = getTranslate();
+  const { copy } = getHost();
   /** 1 行の高さ（px） */
   const HEIGHT = 26;
-  /** これより大きければ、見るだけにする（直すたびに、全体を読み直すため） */
+  /** これより大きければ、見るだけにする（打つたびに、全体を読み直すため） */
   const MOST = 1 << 20;
+  /** 描く列の数。何千もあると、画面が固まる */
+  const COLUMNS = 200;
   /** 列の幅を決めるために見る行の数と、幅の範囲（文字の数） */
   const [SAMPLE, NARROW, WIDE] = [200, 6, 40];
-  /** 元に戻せる回数 */
-  const BACK = 100;
 
   const text = $derived((void file.changes, file.text));
-  const separator = $derived(separatorOf(file.path, text));
+  // 直している間に、見出しの中の記号が増えても、区切りは変えない
+  const separator = untrack(() => separatorOf(file.path, file.text));
   const rows = $derived(parseTable(text, separator));
   const locked = $derived(!!file.document?.locked || text.length > MOST);
   let filter = $state('');
   let sort = $state<{ column: number; down: boolean } | null>(null);
-  const shown = $derived(shownRows(rows, filter, sort));
-  const columns = $derived(rows.slice(0, SAMPLE).reduce((most, row) => Math.max(most, row.length), 0));
+  /** 直している間の並び。直した行が、絞り込みや並べ替えのせいで、途中で消えたり動いたりしないように */
+  let still = $state.raw<number[] | null>(null);
+  const shown = $derived(still ?? shownRows(rows, filter, sort));
+  const most = $derived(rows.slice(0, SAMPLE).reduce((most, row) => Math.max(most, row.length), 0));
+  const columns = $derived(Math.min(COLUMNS, most));
   /** 列の幅（文字の数）。全角は 2 つ分 */
   const widths = $derived(
     Array.from({ length: columns }, (_, column) => {
@@ -38,63 +49,102 @@
   );
   const template = $derived(`56px ${widths.map((width) => `${width}ch`).join(' ')}`);
 
-  /** 選んでいるセル（row は rows の番号）と、直しているか。first は、打ち始めた文字 */
+  /** 選んでいるセル（row は rows の番号） */
   let at = $state({ row: 0, column: 0 });
-  let editing = $state<{ first: string | null } | null>(null);
+  /** 選んでいるセルに打っているもの。null なら、選んでいるだけ */
+  let typed = $state<string | null>(null);
+  /** 打ち始めてから、もう書き換えたか */
+  let wrote = false;
+  let field = $state<ReturnType<typeof CellField>>();
   let list = $state<ReturnType<typeof VirtualRows>>();
-  const past: string[] = [];
+  const own = $derived(rows[at.row]?.[at.column]?.text ?? '');
+  const steps = new Steps();
+  takeFocus(
+    () => focused,
+    () => field?.element(),
+  );
+  // 絞り込んで、選んでいた行が見えなくなった
   $effect(() => {
-    if (focused && !editing) list?.focus();
+    if (at.row && !shown.includes(at.row)) at = { ...at, row: shown[0] ?? 0 };
+  });
+  // 打っている間に、外のものに替わった（読み直した）
+  $effect(() => {
+    if (typed !== null && wrote && own !== typed) leave();
   });
 
-  function change(...changes: Change[]) {
-    past.push(text);
-    if (past.length > BACK) past.shift();
-    file.edit(applied(text, changes));
+  const change = (...changes: Change[]) => file.edit(steps.take(text, applied(text, changes)));
+  function undo() {
+    const before = steps.back(text);
+    if (before !== null) file.edit(before);
+  }
+
+  /** セルに打ち始める。 */
+  function begin(value: string) {
+    if (!locked && rows[at.row]) [still, typed, wrote] = [shown, value, false];
+  }
+  /** 打つのを終える。書き換えは、もう済んでいる。 */
+  function leave() {
+    [still, typed] = [null, null];
+  }
+  function write(value: string) {
+    if (typed === null) begin('');
+    if (typed === null) return;
+    typed = value;
+    file.edit(steps.take(text, applied(text, [setCell(rows, at.row, at.column, value, separator)]), wrote));
+    wrote = true;
+  }
+  /** 今の中身から直す。 */
+  async function open(all: boolean) {
+    begin(own);
+    await tick();
+    const element = field?.element();
+    element?.focus();
+    if (all) element?.select();
+    else element?.setSelectionRange(own.length, own.length);
   }
   async function move(down: number, right: number) {
     // 見出しの行は、いつも一番上にある
     const order = [0, ...shown];
-    const next = order[Math.max(0, Math.min(order.length - 1, order.indexOf(at.row) + down))] ?? 0;
-    at = { row: next, column: Math.max(0, Math.min(columns - 1, at.column + right)) };
+    const row = order[Math.max(0, Math.min(order.length - 1, order.indexOf(at.row) + down))] ?? 0;
+    typed = null;
+    // 同じ行の中では、並びを動かさない（直した行が、絞り込みから外れていても、続けて直せる）
+    if (row !== at.row) still = null;
+    at = { row, column: Math.max(0, Math.min(columns - 1, at.column + right)) };
     await tick();
-    if (next) list?.reveal(shown.indexOf(next));
+    field?.element()?.focus();
+    field?.element()?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  function edit(first: string | null = null) {
-    if (!locked && rows[at.row]) editing = { first };
-  }
-  /** 直し終えた。value が null なら、やめた */
-  async function done(value: string | null, down = 0, right = 0) {
-    const { row, column } = at;
-    editing = null;
-    if (value !== null && value !== (rows[row][column]?.text ?? '')) change(setCell(rows, row, column, value, separator));
-    await move(down, right);
-    list?.focus();
-  }
+
   function onkeydown(event: KeyboardEvent) {
-    if (editing) return;
+    // 日本語の変換の途中のキー
+    if (event.isComposing || event.keyCode === 229) return;
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
-    if (metaKey && key === 'z' && !shiftKey) {
-      const before = past.pop();
-      if (before !== undefined) file.edit(before);
-    } else if (metaKey || ctrlKey || altKey) return;
+    if (key === 'Tab') void move(0, shiftKey ? -1 : 1);
+    else if (typed !== null) {
+      // ⌥Enter は、セルの中の改行
+      if (key === 'Enter' && !altKey) void move(shiftKey ? -1 : 1, 0);
+      else if (key === 'Escape') {
+        if (wrote) undo();
+        leave();
+      } else return;
+    } else if (metaKey && key === 'z' && !shiftKey) undo();
+    else if (metaKey && key === 'c') copy(own);
+    else if (metaKey || ctrlKey || altKey) return;
     else if (key === 'Backspace' || key === 'Delete') {
-      if (!locked && rows[at.row]?.[at.column]?.text) change(setCell(rows, at.row, at.column, '', separator));
-    } else if (key === 'Enter' || key === 'F2') edit();
-    else if (key === 'Tab') void move(0, shiftKey ? -1 : 1);
+      if (!locked && own) change(setCell(rows, at.row, at.column, '', separator));
+    } else if (key === 'Enter' || key === 'F2') void open(false);
     else if (key.startsWith('Arrow')) void move({ ArrowDown: 1, ArrowUp: -1 }[key] ?? 0, { ArrowRight: 1, ArrowLeft: -1 }[key] ?? 0);
     else if (key === 'PageDown' || key === 'PageUp') void move((list?.page() ?? 1) * (key === 'PageDown' ? 1 : -1), 0);
-    // 打ち始めると、中身を入れ替える。日本語の変換は、欄を開いてから始まる
-    else if (key.length === 1 || event.keyCode === 229) return edit(event.keyCode === 229 ? '' : key);
+    // ほかは、そのまま入力欄に入る
     else return;
     event.preventDefault();
   }
 
-  const press = (row: number, column: number, twice: boolean) => {
+  function press(row: number, column: number, twice: boolean) {
+    leave();
     at = { row, column };
-    if (twice) edit();
-    else list?.focus();
-  };
+    void tick().then(() => (twice ? open(true) : field?.element()?.focus()));
+  }
   const menu = $derived<MenuItem[]>([
     { label: t('table-row-above'), onclick: () => change(addRow(text, rows, Math.max(1, at.row), separator)) },
     { label: t('table-row-below'), onclick: () => change(addRow(text, rows, at.row + 1, separator)) },
@@ -106,32 +156,28 @@
   /** 右クリックした所のセルを選ぶ */
   function oncontextmenu(event: MouseEvent) {
     const cell = (event.target as Element).closest<HTMLElement>('[data-column]');
+    leave();
     if (cell && !locked) at = { row: Number(cell.dataset.row), column: Number(cell.dataset.column) };
     else event.stopPropagation();
     if (!cell || locked) event.preventDefault();
   }
 </script>
 
+{#snippet over(top: number)}
+  <div class="row over" role="presentation" style:top="{top}px">
+    <div style:grid-column={at.column + 2}>
+      <CellField bind:this={field} value={typed ?? ''} idle={typed === null} readonly={locked} aria-label={[rows[0]?.[at.column]?.text, own].filter(Boolean).join(' ') || t('table-cell')} onInput={write} {onkeydown} onblur={leave} />
+    </div>
+  </div>
+{/snippet}
+
 <div class="table">
   <div class="tools">
     <SearchField label={t('table-filter')} bind:value={filter} />
-    <span role="status">{filter ? t('table-found', { count: shown.length, all: Math.max(0, rows.length - 1) }) : t('table-rows', { count: Math.max(0, rows.length - 1) })}{#if locked && text.length > MOST} ・ {t('table-large')}{/if}</span>
+    <span role="status">{filter ? t('table-found', { count: shown.length, all: Math.max(0, rows.length - 1) }) : t('table-rows', { count: Math.max(0, rows.length - 1) })}{#if most > columns} ・ {t('table-columns', { count: columns })}{/if}{#if locked && text.length > MOST} ・ {t('table-large')}{/if}</span>
   </div>
   <ContextMenu label={t('table-menu')} items={menu}>
-    <VirtualRows
-      bind:this={list}
-      rows={shown}
-      height={HEIGHT}
-      headHeight={HEIGHT}
-      role="grid"
-      tabindex={0}
-      aria-label={file.path}
-      aria-rowcount={rows.length}
-      aria-colcount={columns}
-      style="--columns: {template}"
-      {onkeydown}
-      {oncontextmenu}
-    >
+    <VirtualRows bind:this={list} rows={shown} height={HEIGHT} headHeight={HEIGHT} role="grid" aria-label={file.path} aria-rowcount={rows.length} aria-colcount={most} style="--columns: {template}" {oncontextmenu}>
       {#snippet head()}
         <div class="row head" role="row">
           <span class="number"></span>
@@ -141,23 +187,24 @@
               row={0}
               {column}
               selected={at.row === 0 && at.column === column}
-              editing={at.row === 0 && at.column === column ? editing : null}
               sorted={sort?.column === column ? (sort.down ? 'down' : 'up') : null}
               onSort={() => (sort = sort?.column !== column ? { column, down: false } : sort.down ? null : { column, down: true })}
               onPress={press}
-              onDone={done}
             />
           {/each}
         </div>
+        {#if at.row === 0}{@render over(0)}{/if}
       {/snippet}
       {#snippet row(row: number)}
         <div class="row" role="row" aria-rowindex={row + 1}>
           <span class="number" role="rowheader">{row}</span>
           {#each widths as _, column (column)}
-            <TableCell text={rows[row]?.[column]?.text ?? ''} {row} {column} selected={at.row === row && at.column === column} editing={at.row === row && at.column === column ? editing : null} onPress={press} onDone={done} />
+            <TableCell text={rows[row]?.[column]?.text ?? ''} {row} {column} selected={at.row === row && at.column === column} onPress={press} />
           {/each}
         </div>
       {/snippet}
+      <!-- 行と一緒に描くと、送って見えなくなったときに、打っている途中の欄ごと消える -->
+      {#snippet above()}{#if at.row}{@render over(Math.max(0, shown.indexOf(at.row)) * HEIGHT)}{/if}{/snippet}
     </VirtualRows>
   </ContextMenu>
 </div>
@@ -203,6 +250,17 @@
   /* 行に付けると、1 文字の幅（ch）が変わって、下の列とずれる */
   .head > :global(*) {
     font-weight: 600;
+  }
+
+  .over {
+    position: absolute;
+    left: 0;
+    border: 0;
+    pointer-events: none;
+  }
+
+  .over > div {
+    height: 26px;
   }
 
   .number {

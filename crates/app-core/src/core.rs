@@ -1,8 +1,11 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_agent_process::Programs;
@@ -14,6 +17,8 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId};
 use changes::Reviews;
 use chat::Chats;
 use config::{Config, Language, Settings};
@@ -107,12 +112,18 @@ pub struct Core {
     /// 画面で見せるために作り直した文書の置き場所と、今ある番号
     pub(crate) previews: PathBuf,
     pub(crate) converted: Mutex<Vec<u32>>,
+    /// 外の読み込みを許した、HTML のページ
+    pub(crate) online: Mutex<HashSet<(TaskId, String)>>,
     /// 開けた ZIP の、パスワード
     pub(crate) passwords: Mutex<HashMap<PathBuf, String>>,
     /// 見せている大きいファイルの、行の場所
     pub(crate) long: Mutex<Vec<Arc<Lines>>>,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -179,6 +190,8 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
@@ -196,9 +209,13 @@ impl Core {
             finder: Finder::default(),
             previews: data.join("previews"),
             converted: Mutex::default(),
+            online: Mutex::default(),
             passwords: Mutex::default(),
             long: Mutex::default(),
             watching: Mutex::default(),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -431,6 +448,7 @@ impl Core {
         if let Some(chat) = chat {
             self.release_chat(task, chat, &left);
         }
+        self.browser.close(PageId { task, pane });
         Ok(left)
     }
 

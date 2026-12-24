@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cellRange, columnAt, formatTable, isRow, isRule, nextCell, splitRow } from './markdown-table.ts';
+import { cellRange, columnAt, formatTable, isRow, isRule, leadOf, nextCell, splitRow } from './markdown-table.ts';
 
 test('行をセルに分ける。\\| は中身の文字', () => {
   assert.deepEqual(splitRow('| a | b \\| c |  |'), ['a', 'b \\| c', '']);
@@ -35,4 +35,8 @@ test('Tab で、見出しの下の行を飛ばして隣へ。最後の次は、�
   assert.deepEqual(nextCell(rows, { row: 2, column: 0 }, -1), { row: 0, column: 1, grown: false });
   assert.deepEqual(nextCell(rows, { row: 2, column: 1 }, 1), { row: 3, column: 0, grown: true });
   assert.equal(nextCell(rows, { row: 0, column: 0 }, -1), null);
+});
+
+test('表より前の部分（字下げ・引用・箇条書きの印）を、セルと間違えない', () => {
+  assert.deepEqual(['| a |', '  | a |', '> | a |', '- | a |', '  1. | a |', 'a | b', '- a | b'].map(leadOf), ['', '  ', '> ', '- ', '  1. ', '', '']);
 });

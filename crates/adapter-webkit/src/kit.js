@@ -1,0 +1,349 @@
+// ページの中で動く道具。ページのスクリプトからは見えない世界（WKContentWorld）に入れるので、ページは、ここを読めず、変えられない。
+// ページの文字と属性は信用しない。集めて返すだけで、動かさない。人に見せる文は、ここで作らない。
+// 場所は、見えている範囲の左上から、ページ（CSS）の px。失敗は、理由の名前を投げる（Rust の browser::Miss）。
+globalThis.kit ??= (() => {
+  /** 番号 → 要素。番号（e12）は、ページを読み直すまで同じ要素を指す */
+  const elements = new Map();
+  const numbers = new WeakMap();
+  let last = 0;
+  /** 離されたキーの数 */
+  let released = 0;
+  addEventListener('keyup', () => released++, true);
+  const ref = (el) => {
+    if (!numbers.has(el)) {
+      numbers.set(el, ++last);
+      elements.set(last, new WeakRef(el));
+    }
+    return `e${numbers.get(el)}`;
+  };
+  const squeeze = (text, most = 200) => {
+    const one = String(text ?? '').replace(/\s+/g, ' ').trim();
+    return one.length > most ? `${one.slice(0, most)}…` : one;
+  };
+  const visible = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+
+  /** 中の枠（iframe）にあるものも、一番外から見た場所にする。 */
+  function box(el) {
+    let { x, y, width, height } = el.getBoundingClientRect();
+    for (let frame = el.ownerDocument.defaultView?.frameElement; frame; frame = frame.ownerDocument.defaultView?.frameElement) {
+      const outer = frame.getBoundingClientRect();
+      x += outer.x + frame.clientLeft;
+      y += outer.y + frame.clientTop;
+    }
+    return { x, y, width, height };
+  }
+
+  /** その場所の、一番上の要素。shadow DOM と、同じサイトの枠の中も見る。 */
+  function at(x, y) {
+    let [from, el] = [document, null];
+    while (from) {
+      const next = from.elementFromPoint(x, y);
+      if (!next || next === el) break;
+      el = next;
+      if (el.shadowRoot) from = el.shadowRoot;
+      else if (el.tagName === 'IFRAME' && el.contentDocument) {
+        const outer = el.getBoundingClientRect();
+        [x, y, from] = [x - outer.x - el.clientLeft, y - outer.y - el.clientTop, el.contentDocument];
+      } else break;
+    }
+    return el;
+  }
+
+  const TYPES = { checkbox: 'checkbox', radio: 'radio', range: 'slider', button: 'button', submit: 'button', reset: 'button', image: 'button', file: 'file', hidden: null };
+  const TAGS = { BUTTON: 'button', SUMMARY: 'button', SELECT: 'combobox', TEXTAREA: 'textbox', IMG: 'image', NAV: 'navigation', MAIN: 'main', DIALOG: 'dialog', FORM: 'form', UL: 'list', OL: 'list', LI: 'listitem', TABLE: 'table', TR: 'row', TD: 'cell', TH: 'cell', IFRAME: 'iframe', VIDEO: 'video', AUDIO: 'audio', CANVAS: 'canvas' };
+  /** 押したり打ったりできるもの。番号を付けて出す */
+  const USABLE = new Set(['link', 'button', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'switch', 'slider', 'spinbutton', 'file', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'clickable', 'canvas', 'video', 'audio']);
+  /** 名前は付けず、中を字下げして出すもの */
+  const HOLDERS = new Set(['navigation', 'main', 'dialog', 'alertdialog', 'form', 'list', 'listitem', 'table', 'row', 'cell', 'menu', 'tablist', 'tree', 'listbox', 'radiogroup', 'group', 'region', 'iframe']);
+
+  function role(el) {
+    const written = el.getAttribute('role')?.trim().split(/\s+/)[0];
+    if (written && written !== 'presentation' && written !== 'none') return written;
+    if (el.tagName === 'A') return el.hasAttribute('href') ? 'link' : null;
+    if (el.tagName === 'INPUT') return el.type in TYPES ? TYPES[el.type] : 'textbox';
+    if (/^H[1-6]$/.test(el.tagName)) return 'heading';
+    if (el.isContentEditable && !el.parentElement?.isContentEditable) return 'textbox';
+    return TAGS[el.tagName] ?? (el.hasAttribute('onclick') || el.tabIndex >= 0 ? 'clickable' : null);
+  }
+
+  /** 読み上げの名前。 */
+  function name(el, what = role(el)) {
+    const by = el.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent);
+    const written = by?.filter(Boolean).join(' ') || el.getAttribute('aria-label');
+    if (written) return squeeze(written);
+    if (el.labels?.length) return squeeze([...el.labels].map((label) => label.innerText).join(' '));
+    if (el.tagName === 'INPUT' && TYPES[el.type] === 'button') return squeeze(el.value || el.alt || el.type);
+    const own = ['textbox', 'combobox', 'slider', 'file', 'searchbox', 'spinbutton'].includes(what) ? '' : el.innerText;
+    return squeeze(own || el.getAttribute('alt') || el.getAttribute('placeholder') || el.title || el.querySelector?.('img[alt], svg title')?.getAttribute?.('alt') || el.name);
+  }
+
+  /** 使える要素の、名前の後ろに出すもの。 */
+  function details(el, what) {
+    const more = [];
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') more.push('disabled');
+    if (el.checked || el.getAttribute('aria-checked') === 'true') more.push('checked');
+    if (el.getAttribute('aria-selected') === 'true') more.push('selected');
+    const open = el.getAttribute('aria-expanded');
+    if (open) more.push(open === 'true' ? 'expanded' : 'collapsed');
+    if (el.getRootNode().activeElement === el) more.push('focused');
+    const marks = more.length ? ` [${more.join('] [')}]` : '';
+    if (what === 'link') return `${marks} -> ${squeeze(el.getAttribute('href'))}`;
+    if (el.tagName === 'SELECT') return `${marks} = ${JSON.stringify(squeeze(el.selectedOptions[0]?.label))} (${squeeze([...el.options].map((one) => one.label).join(' | '), 400)})`;
+    if (what === 'textbox' || what === 'searchbox') {
+      const text = 'value' in el ? el.value : el.innerText;
+      // 打ってあるパスワードは出さない
+      if (text) return `${marks} = ${el.type === 'password' ? '•••' : JSON.stringify(squeeze(text))}`;
+    }
+    return marks;
+  }
+
+  /** 中を 1 行の文字にまとめてよいか（押せるものや、並びが入っていない）。 */
+  const PARTS = 'a[href], button, input, select, textarea, summary, img[alt], h1, h2, h3, h4, h5, h6, li, tr, iframe, video, audio, canvas, dialog, [role], [tabindex], [onclick], [contenteditable]';
+  const SKIPPED = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'LINK', 'META', 'SVG', 'BR', 'HR']);
+
+  /** 見えているものを、字下げした文字にする。押せるものには番号（[e12]）が付く。most 文字を超えたら、そこまで。 */
+  function outline(target, most = 20000) {
+    const lines = [];
+    let [size, cut] = [0, false];
+    const put = (depth, text) => {
+      size += depth * 2 + text.length + 3;
+      cut ||= size > most;
+      if (!cut) lines.push(`${'  '.repeat(depth)}- ${text}`);
+    };
+    const words = (depth, text) => {
+      for (const line of text.split('\n')) if (line.trim()) put(depth, squeeze(line, 1000));
+    };
+    const inside = (el, depth) => {
+      const frame = el.tagName === 'IFRAME' && el.contentDocument?.body;
+      const nodes = frame ? [frame] : el.shadowRoot ? el.shadowRoot.childNodes : el.tagName === 'SLOT' && el.assignedNodes().length ? el.assignedNodes({ flatten: true }) : el.childNodes;
+      for (const node of nodes) walk(node, depth);
+    };
+    const walk = (node, depth) => {
+      if (cut) return;
+      if (node.nodeType === Node.TEXT_NODE) return words(depth, node.data);
+      if (node.nodeType !== Node.ELEMENT_NODE || SKIPPED.has(node.tagName.toUpperCase()) || node.getAttribute('aria-hidden') === 'true') return;
+      // display: contents の要素は、見えないとみなされるが、中は見える
+      if (!visible(node) && getComputedStyle(node).display !== 'contents') return;
+      const what = role(node);
+      if (USABLE.has(what)) {
+        put(depth, `${what} ${JSON.stringify(name(node, what))} [${ref(node)}]${details(node, what)}`);
+        // 押せる札の中に、別のボタンがあることがある
+        if (what === 'clickable' && node.querySelector(PARTS)) inside(node, depth + 1);
+        return;
+      }
+      if (what === 'heading') return put(depth, `heading ${JSON.stringify(name(node, what))}`);
+      if (what === 'image') return void (node.alt && put(depth, `image ${JSON.stringify(squeeze(node.alt))}`));
+      if (HOLDERS.has(what)) {
+        const before = lines.length;
+        const label = squeeze(node.getAttribute('aria-label') ?? '');
+        put(depth, label ? `${what} ${JSON.stringify(label)}` : what);
+        inside(node, depth + 1);
+        // 中に何も無ければ、出さない。文字が 1 行だけなら、1 行にまとめる
+        if (lines.length === before + 1) lines.pop();
+        else if (lines.length === before + 2 && !lines[before + 1].includes(' [e')) lines.splice(before, 2, `${lines[before]}: ${lines[before + 1].trim().slice(2)}`);
+        return;
+      }
+      if (!node.shadowRoot && node.tagName !== 'SLOT' && !node.querySelector(PARTS) && !node.querySelector('slot')) return words(depth, node.innerText ?? '');
+      inside(node, depth);
+    };
+    walk(target ? find(target) : (document.body ?? document.documentElement), 0);
+    return { text: lines.join('\n'), cut };
+  }
+
+  /** 番号（e12）・場所（120,40）・見えている名前（text=送信）・CSS のセレクターの、どれかが指す要素。 */
+  function find(target) {
+    const number = /^e(\d+)$/.exec(target)?.[1];
+    if (number) {
+      const el = elements.get(Number(number))?.deref();
+      if (!el?.isConnected) throw 'gone';
+      return el;
+    }
+    const point = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(target);
+    const text = /^text=(.+)$/s.exec(target)?.[1];
+    let el = null;
+    if (point) el = at(Number(point[1]), Number(point[2]));
+    else if (text) el = named(text);
+    else {
+      try {
+        el = document.querySelector(target);
+      } catch {
+        throw 'selector';
+      }
+    }
+    if (!el) throw 'none';
+    return el;
+  }
+
+  /** その文字の要素。同じ文字のもの、使えるもの、中のほうのものを先にする。 */
+  function named(text) {
+    const wanted = squeeze(text);
+    const all = [...document.querySelectorAll('body *')].filter((el) => !SKIPPED.has(el.tagName) && visible(el));
+    const usable = all.filter((el) => USABLE.has(role(el)));
+    const matches = (part) => (el) => (part ? name(el).includes(wanted) : name(el) === wanted);
+    return usable.find(matches(false)) ?? usable.find(matches(true)) ?? all.findLast((el) => squeeze(el.innerText, 1000) === wanted) ?? all.findLast((el) => squeeze(el.innerText, 1000).includes(wanted)) ?? null;
+  }
+
+  /** 要素だけを指す、CSS のセレクター。 */
+  function selector(el) {
+    const root = el.getRootNode();
+    const only = (text) => root.querySelectorAll(text).length === 1;
+    const parts = [];
+    for (let one = el; one && one.nodeType === Node.ELEMENT_NODE; one = one.parentElement) {
+      const id = one.id && `#${CSS.escape(one.id)}`;
+      if (id && only(id)) {
+        parts.unshift(id);
+        break;
+      }
+      const tag = one.localName;
+      const same = [...(one.parentElement?.children ?? [])].filter((other) => other.localName === tag);
+      parts.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(one) + 1})` : tag);
+      if (only(parts.join(' > '))) break;
+    }
+    return parts.join(' > ');
+  }
+
+  /** 画面で見せる、要素の短い呼び方（button#go.primary）。 */
+  const label = (el) => squeeze(`${el.localName}${el.id ? `#${el.id}` : ''}${[...el.classList].slice(0, 3).map((one) => `.${one}`).join('')}`, 60);
+  const spot = (el) => ({ ref: ref(el), label: label(el), box: box(el) });
+
+  const STYLES = ['color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'text-align', 'display', 'position', 'gap', 'width', 'height', 'margin', 'padding', 'border', 'border-radius', 'opacity'];
+  const DULL = new Set(['none', 'normal', 'static', 'auto', '0px', 'rgba(0, 0, 0, 0)', 'start', '1']);
+  /** 要素の、エージェントに渡すこと。中の HTML は、長ければ途中まで。 */
+  function describe(target) {
+    const el = find(target);
+    const style = getComputedStyle(el);
+    const styles = STYLES.map((name) => [name, style.getPropertyValue(name)]).filter(([, value]) => value && !DULL.has(value) && !/^0px none/.test(value));
+    const copy = el.cloneNode(true);
+    for (const one of [copy, ...copy.querySelectorAll('*')]) {
+      if (one.type === 'password') one.removeAttribute('value');
+      // 埋め込んだ画像などは、文字にすると長いだけ
+      for (const { name, value } of [...(one.attributes ?? [])]) if (value.length > 300) one.setAttribute(name, `${value.slice(0, 60)}…`);
+    }
+    const html = copy.outerHTML;
+    return { ...spot(el), selector: selector(el), role: role(el) ?? '', name: name(el), text: squeeze(el.innerText, 500), html: html.length > 3000 ? `${html.slice(0, 3000)}…` : html, styles: Object.fromEntries(styles) };
+  }
+
+  /** 押す所を見える所に出し、その真ん中を返す。ほかのものに隠れていれば、隠しているもの。 */
+  async function aim(target) {
+    const point = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(target);
+    if (point) return { x: Number(point[1]), y: Number(point[2]), ...spot(find(target)) };
+    const el = find(target);
+    if (!visible(el)) throw 'hidden';
+    const seen = ({ x, y, width, height }) => x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight;
+    if (!seen(box(el))) {
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    const { x, y, width, height } = box(el);
+    const middle = { x: x + width / 2, y: y + height / 2 };
+    const top = at(middle.x, middle.y);
+    // 中のものか、外の札（label）でも、押したことは届く
+    const reaches = top && (el.contains(top) || top.contains(el) || top.closest?.('label')?.control === el || top.getRootNode().host === el);
+    return { ...middle, ...spot(el), over: reaches || !top ? null : label(top) };
+  }
+
+  /** 打ち込めるように、フォーカスを移し、中を選ぶ（all）か、終わりに置く。打って入れるものでなければ、値を直に入れて false を返す。 */
+  function ready(target, text, all) {
+    const el = target ? find(target) : (document.activeElement ?? document.body);
+    if (el.disabled || el.readOnly) throw 'disabled';
+    el.focus();
+    if (el.isContentEditable) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (!all) range.collapse(false);
+      const chosen = getSelection();
+      chosen.removeAllRanges();
+      chosen.addRange(range);
+      return true;
+    }
+    if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') throw 'untypable';
+    if (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range', 'number'].includes(el.type)) {
+      set(el, all ? text : el.value + text);
+      return false;
+    }
+    if (el.tagName === 'INPUT' && el.type in TYPES) throw 'untypable';
+    if (all) el.select();
+    else el.setSelectionRange(el.value.length, el.value.length);
+    return true;
+  }
+
+  /** React などが見張っている値も、打ったときと同じに変える。 */
+  function set(el, value) {
+    const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+    own.set.call(el, value);
+    for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+  }
+
+  /** 一覧から選ぶ（値か、見えている名前で）か、チェックを付ける・外す（on・off）。 */
+  function choose(target, value) {
+    const el = find(target);
+    if (el.disabled) throw 'disabled';
+    if (el.tagName === 'SELECT') {
+      const all = [...el.options];
+      const found = all.find((one) => one.value === value) ?? all.find((one) => squeeze(one.label) === squeeze(value));
+      if (!found) throw 'option';
+      return set(el, found.value);
+    }
+    const now = el.checked ?? el.getAttribute('aria-checked') === 'true';
+    if (!['on', 'off'].includes(value) || !['checkbox', 'radio', 'switch'].includes(role(el))) throw 'option';
+    if (now !== (value === 'on')) el.click();
+  }
+
+  /** その場所にある、送れるものを送る。target が無ければ、ページの全体。 */
+  function scroll(target, x, y) {
+    let el = target ? find(target) : null;
+    while (el && !((x && el.scrollWidth > el.clientWidth) || (y && el.scrollHeight > el.clientHeight && !/visible|hidden|clip/.test(getComputedStyle(el).overflowY)))) el = el.parentElement;
+    (el && el !== document.body && el !== document.documentElement ? el : window).scrollBy({ left: x, top: y, behavior: 'instant' });
+    return { x: scrollX, y: scrollY, height: document.documentElement.scrollHeight };
+  }
+
+  /** 待っているもの（どれも、書いたものだけを見る）が、全部そろったか。 */
+  function settled({ selector: css, text, gone, url }) {
+    const seen = (check) => {
+      try {
+        return check();
+      } catch (e) {
+        if (e === 'selector') throw e;
+        return false;
+      }
+    };
+    const has = (words) => (document.body?.innerText ?? '').includes(words);
+    return document.readyState !== 'loading' && (!css || seen(() => visible(find(css)))) && (!text || has(text)) && (!gone || !has(gone)) && (!url || location.href.includes(url));
+  }
+
+  return {
+    outline,
+    describe,
+    aim,
+    ready,
+    choose,
+    scroll,
+    settled,
+    at: (x, y) => {
+      const el = at(x, y);
+      return el && spot(el);
+    },
+    /** 親か、最初の子。無ければ、そのまま */
+    near: (target, inward) => {
+      const el = find(target);
+      return spot((inward ? el.firstElementChild : el.parentElement ?? el.getRootNode().host) ?? el);
+    },
+    /** 要素の今の場所。もう無ければ null */
+    boxes: (refs) => refs.map((one) => {
+      const el = elements.get(Number(one.slice(1)))?.deref();
+      return el?.isConnected ? box(el) : null;
+    }),
+    /** ほかのセレクターで指していた要素に、番号を付け直す（読み直した後の、メモの相手） */
+    again: (css) => {
+      try {
+        return spot(find(css));
+      } catch {
+        return null;
+      }
+    },
+    html: (target) => (target ? find(target) : document.documentElement).outerHTML,
+    size: () => ({ width: innerWidth, height: innerHeight, whole: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }, x: scrollX, y: scrollY }),
+    pressed: () => released,
+    unsaved: () => [...document.querySelectorAll('input, textarea')].some((el) => !(el.type in TYPES) && el.value !== el.defaultValue),
+  };
+})();
