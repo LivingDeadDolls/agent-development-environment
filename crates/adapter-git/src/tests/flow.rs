@@ -156,7 +156,7 @@ fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     assert_eq!((place.changes().doing, all(&place.changes().files)), (None, vec!["? A new +0 -0".to_owned()]));
     fs::remove_file(place.at("new")).unwrap();
     // マージしたコミットも打ち消せる
-    place.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
+    place.git(&["switch", "-q", "-c", "side", "HEAD~2"]);
     place.write("side", "x");
     place.commit("side");
     place.git(&["merge", "-q", "--no-edit", "fix"]);
