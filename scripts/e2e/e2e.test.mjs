@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -648,6 +649,8 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・�
   }
   await sees('プロジェクト・タスクを検索');
   assert.throws(wrong, /設定の項目が見つかりません/);
+});
+
 test('プラグインのページは、ターミナルと並べて開け、開き直しても残り、無効にしても閉じられる', async () => {
   const folder = join(data(), 'plugins/memo');
   mkdirSync(join(folder, 'page'), { recursive: true });
@@ -826,4 +829,45 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
+});
+
+test('新しい版は、押したときだけ入れ替わり、動いているものは続く。書き換えられたものは断る', async () => {
+  const tab = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'send', tab, '--enter', 'echo before; sleep 3000']);
+  const shop = await distribute('9.9.9');
+  try {
+    const list = () => rows('tab', 'list').map(([name, , command]) => (name === tab ? command : name));
+    const [tabs, rights] = [list(), signed()];
+    assert.ok(tabs.includes('sleep') && rights.includes('apple-events'));
+    await settings('一般');
+    click('button', '確認');
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の設定');
+    click('button', 'アップデート…');
+    // 聞くときに確かめ直し、済むまでは押せない
+    const start = () => until(() => click('button', 'アップデート'));
+    shop.fault = 'altered';
+    await start();
+    await sees('配布元のものか確認できない');
+    shop.fault = 'stuck';
+    await start();
+    await sees('ダウンロード中…');
+    shot('更新の途中');
+    click('button', 'キャンセル');
+    await gone('アップデートしますか？');
+    assert.equal(installed(), '0.0.0');
+    shop.fault = null;
+    click('button', 'アップデート…');
+    await reopened(start);
+    assert.equal(installed(), '9.9.9');
+    assert.equal(signed(), rights);
+    // 中身は同じ版なので、開いたときの確認で、また見つかる
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の知らせ');
+    assert.deepEqual(list(), tabs);
+    await reads(tab, '\nbefore');
+    cli(['tab', 'close', tab, '--force']);
+  } finally {
+    shop.close();
+  }
 });

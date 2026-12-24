@@ -8,6 +8,7 @@ mod glass;
 mod menu;
 mod pages;
 mod quit;
+mod update;
 
 use app_core::Core;
 use tauri::{
@@ -61,8 +62,12 @@ fn main() {
     let data = data_folder(&context.config().identifier);
     let language = app_core::language(&data);
     menu::set_system_defaults(language);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // 設定が無いのに入れると、起動に失敗する
+    if update::possible(context.config()) {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(pages::listener())
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
@@ -190,12 +195,17 @@ fn main() {
             commands::chat_items,
             commands::chat_detail,
             commands::wake_chat,
+            commands::can_update,
+            commands::check_update,
+            commands::install_update,
+            commands::cancel_update,
         ])
         .build(context)
         .expect("failed to start the app")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<Core>().quit_chats();
+                update::reopen(app);
             }
         });
 }

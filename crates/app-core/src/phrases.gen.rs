@@ -193,8 +193,8 @@ pub fn settings_version() -> Message {
     Message { key: "settings-version".into(), args: [].into() }
 }
 
-pub fn settings_update_soon() -> Message {
-    Message { key: "settings-update-soon".into(), args: [].into() }
+pub fn settings_update_unavailable() -> Message {
+    Message { key: "settings-update-unavailable".into(), args: [].into() }
 }
 
 pub fn settings_update_check() -> Message {
@@ -207,6 +207,38 @@ pub fn settings_update_auto() -> Message {
 
 pub fn settings_update_auto_detail() -> Message {
     Message { key: "settings-update-auto-detail".into(), args: [].into() }
+}
+
+pub fn update_checking() -> Message {
+    Message { key: "update-checking".into(), args: [].into() }
+}
+
+pub fn update_latest() -> Message {
+    Message { key: "update-latest".into(), args: [].into() }
+}
+
+pub fn update_found(arg_version: Arg) -> Message {
+    Message { key: "update-found".into(), args: [("version".into(), arg_version)].into() }
+}
+
+pub fn update_open() -> Message {
+    Message { key: "update-open".into(), args: [].into() }
+}
+
+pub fn update_title(arg_version: Arg) -> Message {
+    Message { key: "update-title".into(), args: [("version".into(), arg_version)].into() }
+}
+
+pub fn update_detail() -> Message {
+    Message { key: "update-detail".into(), args: [].into() }
+}
+
+pub fn update_submit() -> Message {
+    Message { key: "update-submit".into(), args: [].into() }
+}
+
+pub fn update_downloading(arg_percent: Arg) -> Message {
+    Message { key: "update-downloading".into(), args: [("percent".into(), arg_percent)].into() }
 }
 
 pub fn settings_confirm_close() -> Message {
@@ -1631,6 +1663,26 @@ pub fn error_terminal_version(arg_count: Arg) -> Message {
 
 pub fn error_terminal_stop() -> Message {
     Message { key: "error-terminal-stop".into(), args: [].into() }
+}
+
+pub fn error_update_network() -> Message {
+    Message { key: "error-update-network".into(), args: [].into() }
+}
+
+pub fn error_update_signature() -> Message {
+    Message { key: "error-update-signature".into(), args: [].into() }
+}
+
+pub fn error_update_place() -> Message {
+    Message { key: "error-update-place".into(), args: [].into() }
+}
+
+pub fn error_update_denied() -> Message {
+    Message { key: "error-update-denied".into(), args: [].into() }
+}
+
+pub fn error_update_failed() -> Message {
+    Message { key: "error-update-failed".into(), args: [].into() }
 }
 
 pub fn menu_about() -> Message {
