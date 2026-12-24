@@ -11,7 +11,7 @@ mod quit;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{AppHandle, Emitter, Manager, async_runtime::spawn_blocking, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, async_runtime::spawn_blocking, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -19,6 +19,8 @@ fn watch(app: AppHandle) {
         let mut badge = 0;
         loop {
             std::thread::sleep(Duration::from_secs(1));
+            // 保存できないことは、次に指示を送ったときに、画面が知らせる
+            let _ = app.state::<Core>().save_chats();
             let windows = app.webview_windows();
             let active = windows.values().any(|window| window.is_focused().unwrap_or(false));
             // 一覧を読めないことは、画面が知らせる
@@ -61,7 +63,9 @@ fn main() {
             move |app| menu::build(app, &messages)
         })
         .on_menu_event(move |app, event| {
-            if event.id() == menu::QUIT_ALL {
+            if event.id() == menu::QUIT {
+                quit::app(app.clone(), messages.clone());
+            } else if event.id() == menu::QUIT_ALL {
                 quit::all(app.clone(), messages.clone());
             } else if menu::FOR_SCREEN.contains(&event.id().as_ref()) {
                 // 送れないのは、画面がまだ無いとき
@@ -111,6 +115,7 @@ fn main() {
                 && let Some(core) = webview.try_state::<Core>()
             {
                 core.detach_all_terminals();
+                core.leave_all_chats();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -162,7 +167,17 @@ fn main() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::replace_terminals,
+            commands::listen_chat,
+            commands::leave_chat,
+            commands::chat_items,
+            commands::chat_detail,
+            commands::wake_chat,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start the app");
+        .build(tauri::generate_context!())
+        .expect("failed to start the app")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Core>().quit_chats();
+            }
+        });
 }

@@ -7,17 +7,19 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["project", "task", "place", "lines"];
+const NUMBERS: &[&str] = &["project", "task", "place", "lines", "turns", "seconds", "ask"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
-const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch", "kind", "data"];
+const OPTIONS: &[&str] = &[
+    "project", "task", "side", "lines", "folder", "branch", "kind", "data", "agent", "text", "turns", "seconds", "ask",
+];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force", "worktree", "keep"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
-const THIS_TASK: &[&str] = &["tab.open", "tab.equalize"];
+const THIS_TASK: &[&str] = &["tab.open", "tab.equalize", "chat.open"];
 
 /// 呼んだ所。`tab` は今いるタブの名前（`<タスク>.<ペイン>`）、`task` は今いるタスクの番号。
 #[derive(Clone, Copy)]
@@ -134,6 +136,9 @@ mod tests {
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
+        ok("chat open --agent x --text a_b", "chat.open", json!({ "task": 3, "agent": "x", "text": "a b" }));
+        ok("chat send 12 3", "chat.send", json!({ "chat": "12", "text": "3" }));
+        ok("chat wait 3.7 --seconds 5", "chat.wait", json!({ "chat": "3.7", "seconds": 5 }));
         let called = json!({ "args": ["--json", "a b"], "folder": "/w/web", "tab": "3.7", "task": 3 });
         ok("claude start --json a_b", "claude.start", called);
         ok("config reset terminal.font --project 2", "config.reset", json!({ "key": "terminal.font", "project": 2 }));

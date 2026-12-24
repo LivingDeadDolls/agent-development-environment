@@ -13,6 +13,7 @@ use plugin::{Manifest, Setting};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
+use terminal::TerminalId;
 
 use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
@@ -80,6 +81,7 @@ impl Core {
                         Ok(manifest) => (manifest, None),
                         Err(problem) => (Manifest { name: id.clone(), ..Manifest::default() }, Some(problem)),
                     };
+                    let agent = manifest.agent_run.is_some();
                     let Manifest { name, version, author, detail, programs, commands, settings, themes, pages, .. } =
                         manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
@@ -95,7 +97,7 @@ impl Core {
                     let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -211,16 +213,7 @@ impl Core {
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
-        // worktree の中でも、設定は元のプロジェクトのもの
-        let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
-        // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
-        for setting in &manifest.settings {
-            if let Some((key, value)) = misused(&config, project.as_deref(), id, setting) {
-                return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
-            }
-        }
-        let mut env = self.control.env(task, tab);
-        env.extend(self.given(&config, project.as_deref(), id, &manifest.settings));
+        let env = self.script_env(&config, &manifest, task, tab)?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -231,6 +224,27 @@ impl Core {
             phrases::error_plugin_failed(Arg::Text(name), Arg::Text(problem))
         })?;
         if said.is_empty() { DONE } else { Ok(said.into()) }
+    }
+
+    /// `task` のために動かすスクリプトの環境変数。`tab` は、呼んだ所。使えない設定の値があれば断る。
+    pub(crate) fn script_env(
+        &self,
+        config: &Config,
+        Manifest { id, settings, .. }: &Manifest,
+        task: Option<TaskId>,
+        tab: Option<TerminalId>,
+    ) -> Result<BTreeMap<String, String>, Message> {
+        // worktree の中でも、設定は元のプロジェクトのもの
+        let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
+        // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
+        for setting in settings {
+            if let Some((key, value)) = misused(config, project.as_deref(), id, setting) {
+                return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
+            }
+        }
+        let mut env = self.control.env(task, tab);
+        env.extend(self.given(config, project.as_deref(), id, settings));
+        Ok(env)
     }
 
     /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダ。
@@ -261,6 +275,6 @@ fn unknown(plugin: &str) -> Message {
     phrases::error_plugin_unknown(Arg::Text(plugin.into()))
 }
 
-pub(super) fn broken(plugin: &str, problem: String) -> Message {
+pub(crate) fn broken(plugin: &str, problem: String) -> Message {
     phrases::error_plugin_broken(Arg::Text(problem), Arg::Text(plugin.into()))
 }

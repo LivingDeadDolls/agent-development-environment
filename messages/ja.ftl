@@ -257,6 +257,9 @@ tab-close-detail = { $count ->
   }
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」で開けます
+chat-asks-permission = [{ $number }] 許可を求めています: { $what }
+chat-asks-question = [{ $number }] 質問: { $what }
+chat-failed = エラーが発生しました: { $detail }
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
 side-right = 右
 side-left = 左
@@ -332,6 +335,22 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
+    chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
+    chat open [--task 番号] [--agent 名前] [--text 指示]
+                                        会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
+                                        最後に使ったもの）、--text は、初めの指示
+    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
+                                        最後のその数のやり取りを、指示と作業も含めて出す
+    chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
+    chat answer <会話> <答え> [--ask 番号]
+                                        許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
+                                        空の文字を渡すと、質問に答えずに進める
+    chat stop <会話>                    作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める
+    chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
+    chat set <会話> <項目> <値>         選べる項目の値を変更
+    chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
+
     config list [--project 番号]        設定の一覧
     config set <項目> <値> [--project 番号]
                                         設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
@@ -346,8 +365,8 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
-    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] と tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
+    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
+    省略すると、[タブ] と tab・chat open の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
@@ -374,6 +393,14 @@ error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-chat-unknown = 会話が見つかりません: { $chat }
+error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
+error-chat-no-agent = 会話できるプラグインがありません。設定の「プラグイン」で、Claude Code や Codex を有効にしてください
+error-chat-blank = 送る内容を入力してください
+error-chat-not-asking = この会話は、答えを待っていません
+error-chat-answer = 選べない答えです。選び直してください
+error-chat-option = 選べる項目にありません: { $option }
+error-chat-value = 選べない値です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
@@ -449,6 +476,9 @@ menu-tab-next = 次のタブ
 menu-tab-previous = 前のタブ
 menu-terminals = 開いているターミナル…
 
+quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？
+quit-chats-detail = エージェントの作業は途中で止まります。次に開いたときに、続きから再開できます。
+quit-submit = 終了
 quit-all-title = 開いているターミナル { $count } 件を終了しますか？
 quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。
 quit-all-submit = 完全に終了

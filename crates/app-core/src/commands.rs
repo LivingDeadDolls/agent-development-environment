@@ -3,6 +3,7 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod chats;
 mod config;
 mod plugins;
 mod tabs;
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::{Core, phrases};
+pub(crate) use plugins::broken;
 pub(crate) use tabs::name;
 
 /// 外から頼めること 1 つ。
@@ -54,6 +56,16 @@ pub const COMMANDS: &[Command] = &[
     act("tab.detach", &["tab"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
+    act("chat.open", &[]),
+    act("chat.send", &["chat", "text"]),
+    act("chat.read", &["chat"]),
+    act("chat.wait", &["chat"]),
+    act("chat.answer", &["chat", "answer"]),
+    act("chat.stop", &["chat"]),
+    Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
+    act("chat.set", &["chat", "option", "value"]),
+    act("chat.setup", &["chat"]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
@@ -122,6 +134,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("chat", action)) => self.chat_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),

@@ -977,6 +977,18 @@ pub fn tab_none() -> Message {
     Message { key: "tab-none".into(), args: [].into() }
 }
 
+pub fn chat_asks_permission(arg_number: Arg, arg_what: Arg) -> Message {
+    Message { key: "chat-asks-permission".into(), args: [("number".into(), arg_number), ("what".into(), arg_what)].into() }
+}
+
+pub fn chat_asks_question(arg_number: Arg, arg_what: Arg) -> Message {
+    Message { key: "chat-asks-question".into(), args: [("number".into(), arg_number), ("what".into(), arg_what)].into() }
+}
+
+pub fn chat_failed(arg_detail: Arg) -> Message {
+    Message { key: "chat-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
 pub fn page_missing(arg_page: Arg) -> Message {
     Message { key: "page-missing".into(), args: [("page".into(), arg_page)].into() }
 }
@@ -1175,6 +1187,38 @@ pub fn error_tab_kind(arg_kind: Arg) -> Message {
 
 pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
     Message { key: "error-tab-not-terminal".into(), args: [("kind".into(), arg_kind), ("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_chat_unknown(arg_chat: Arg) -> Message {
+    Message { key: "error-chat-unknown".into(), args: [("chat".into(), arg_chat)].into() }
+}
+
+pub fn error_chat_agent(arg_agent: Arg) -> Message {
+    Message { key: "error-chat-agent".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn error_chat_no_agent() -> Message {
+    Message { key: "error-chat-no-agent".into(), args: [].into() }
+}
+
+pub fn error_chat_blank() -> Message {
+    Message { key: "error-chat-blank".into(), args: [].into() }
+}
+
+pub fn error_chat_not_asking() -> Message {
+    Message { key: "error-chat-not-asking".into(), args: [].into() }
+}
+
+pub fn error_chat_answer() -> Message {
+    Message { key: "error-chat-answer".into(), args: [].into() }
+}
+
+pub fn error_chat_option(arg_option: Arg) -> Message {
+    Message { key: "error-chat-option".into(), args: [("option".into(), arg_option)].into() }
+}
+
+pub fn error_chat_value() -> Message {
+    Message { key: "error-chat-value".into(), args: [].into() }
 }
 
 pub fn error_busy() -> Message {
@@ -1447,6 +1491,18 @@ pub fn menu_tab_previous() -> Message {
 
 pub fn menu_terminals() -> Message {
     Message { key: "menu-terminals".into(), args: [].into() }
+}
+
+pub fn quit_chats_title(arg_count: Arg) -> Message {
+    Message { key: "quit-chats-title".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn quit_chats_detail() -> Message {
+    Message { key: "quit-chats-detail".into(), args: [].into() }
+}
+
+pub fn quit_submit() -> Message {
+    Message { key: "quit-submit".into(), args: [].into() }
 }
 
 pub fn quit_all_title(arg_count: Arg) -> Message {

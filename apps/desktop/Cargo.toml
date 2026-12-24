@@ -16,6 +16,7 @@ message.workspace = true
 task.workspace = true
 layout.workspace = true
 terminal.workspace = true
+chat.workspace = true
 config.workspace = true
 app-core.workspace = true
 cli.workspace = true

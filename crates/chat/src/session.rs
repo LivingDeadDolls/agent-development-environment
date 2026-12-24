@@ -528,6 +528,13 @@ impl Session {
         self.tidy();
     }
 
+    /// アプリが終わる。終わったことにはせず、保存だけして、エージェントを手放す。
+    pub fn quit(&mut self) {
+        self.try_save();
+        self.agent = None;
+        self.run += 1;
+    }
+
     /// エージェントが、自分で終わった。
     pub fn exited(&mut self, Exit { code, said }: Exit) {
         let said = acp::plain(&said);

@@ -224,6 +224,17 @@ impl Chats {
         self.get(chat).map(|live| live.lock().front(seen)).unwrap_or_default()
     }
 
+    /// 状態を知らせている会話と、その状態。
+    pub fn fronts(&self) -> Result<Vec<(Chat, Front)>, StoreError> {
+        let all: Vec<_> = self.with_all(|all| all.values().cloned().collect())?;
+        let telling = |live: &Arc<Live>| {
+            let mut session = live.lock();
+            let front = session.front(false);
+            front.status.is_some().then(|| (session.chat.clone(), front))
+        };
+        Ok(all.iter().filter_map(telling).collect())
+    }
+
     /// 指示を受けて、作業しているか。
     pub fn is_busy(&self, chat: ChatId) -> bool {
         self.get(chat).is_ok_and(|live| live.lock().busy())
@@ -265,7 +276,13 @@ impl Chats {
         }
     }
 
-    /// 1 秒ごとと、アプリを終えるときに呼ぶ。届いたものを保存する。
+    /// アプリを終えるときに呼ぶ。届いたものを保存して、エージェントを止める。往復の途中だったことは、次に開いたときに分かる。
+    pub fn quit(&self) {
+        let all = self.with_all(|all| all.values().cloned().collect::<Vec<_>>());
+        all.into_iter().flatten().for_each(|live| live.lock().quit());
+    }
+
+    /// 1 秒ごとに呼ぶ。届いたものを保存する。
     pub fn save(&self) -> Result<(), StoreError> {
         let all: Vec<_> = self.with_all(|all| all.values().cloned().collect())?;
         // 1 つ保存できなくても、ほかのものは試す
