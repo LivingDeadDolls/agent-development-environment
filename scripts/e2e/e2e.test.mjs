@@ -200,6 +200,24 @@ test('タブを、番号のキーで選ぶ', async () => {
   assert.equal(front(1), tabs[1]);
 });
 
+test('分割した隣へ、矢印のキーで移る', async () => {
+  const left = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'focus', left]);
+  await wait(500);
+  key('d', 'cmd');
+  await until(() => assert.notEqual(front(1), left));
+  const right = front(1);
+  for (const [arrow, tab] of [['left', left], ['right', right]]) {
+    key(arrow, 'cmd', 'option');
+    await until(() => assert.equal(front(1), tab));
+  }
+  // 端では、何も起きない
+  key('right', 'cmd', 'option');
+  await wait(700);
+  assert.equal(front(1), right);
+  for (const tab of [left, right]) cli(['tab', 'close', tab, '--force']);
+});
+
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
   cli(['task', 'open', 1]);
   const first = front(1);

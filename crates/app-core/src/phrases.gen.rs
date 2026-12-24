@@ -1453,6 +1453,22 @@ pub fn menu_split_down() -> Message {
     Message { key: "menu-split-down".into(), args: [].into() }
 }
 
+pub fn menu_focus_left() -> Message {
+    Message { key: "menu-focus-left".into(), args: [].into() }
+}
+
+pub fn menu_focus_right() -> Message {
+    Message { key: "menu-focus-right".into(), args: [].into() }
+}
+
+pub fn menu_focus_up() -> Message {
+    Message { key: "menu-focus-up".into(), args: [].into() }
+}
+
+pub fn menu_focus_down() -> Message {
+    Message { key: "menu-focus-down".into(), args: [].into() }
+}
+
 pub fn menu_pane_zoom() -> Message {
     Message { key: "menu-pane-zoom".into(), args: [].into() }
 }
