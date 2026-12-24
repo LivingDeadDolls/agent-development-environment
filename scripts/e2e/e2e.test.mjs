@@ -1,7 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -335,9 +335,21 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+/** 何も動いていない。 */
+const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
+/** 最後に動いた、偽の claude・codex の会話の番号。 */
+const talk = (tab) => /会話: (\w+)/.exec(read(tab).split('引数:').at(-2))[1];
+/** これまでに動いた、偽の claude・codex の設定ディレクトリ（ホームからのパス。無ければ「なし」）。 */
+const accounts = (tab, ...expected) => until(() => assert.deepEqual([...read(tab).matchAll(/設定: (.*)/g)].map(([, folder]) => folder.replace(`${home}/`, '')), expected));
+/** 「+」の隣のメニューから開き、前に出たタブ。 */
+async function openFrom(task, item) {
+  const before = front(task);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', item);
+  return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
+}
+
 test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {
-  const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
-  const talk = (tab) => /会話: (s\d+)/.exec(read(tab).split('引数:').at(-2))[1];
   cli(['task', 'open', 1]);
   const first = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'send', first, '--enter', 'mkdir -p sub && cd sub && ~/bin/claude']);
@@ -375,6 +387,54 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   for (const tab of [first, second, shell]) cli(['tab', 'close', tab, '--force']);
   cli(['task', 'remove', other]);
   assert.ok(!existsSync(folder));
+});
+
+test('アカウントを名前で選んで起動し、分岐と再開も、元のアカウントで開く', async () => {
+  cli(['config', 'set', 'plugins.claude.accounts', '仕事=~/.claude-work, 個人=~/.claude-home']);
+  await settings('プラグイン');
+  click('button', 'Claude Code バージョン');
+  await sees('アカウントの登録');
+  click('popupbutton', 'アカウント');
+  click('statictext', '仕事');
+  await until(() => assert.match(config(), /config_dir = "~\/\.claude-work"/));
+  shot('アカウントの設定');
+  close();
+  await gone('設定の分類');
+  cli(['task', 'open', 3]);
+  const work = await openFrom(3, 'Claude Code');
+  await accounts(work, '.claude-work');
+  // このプロジェクトのものと違うアカウントを、一覧から選ぶ
+  const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）');
+  await reads(usual, '2  仕事  ~/.claude-work  （このプロジェクト）');
+  shot('アカウントを選ぶ');
+  type('1');
+  key('return');
+  await accounts(usual, 'なし');
+  await sees('claude 2 を閉じる');
+  menu('AXRadioButton', 'claude 2');
+  click('menuitem', '会話を分岐');
+  await until(() => assert.notEqual(front(3), usual));
+  const forked = front(3);
+  await reads(forked, `|--resume|${talk(usual)}|--fork-session`);
+  await accounts(forked, 'なし');
+  for (const tab of [work, forked]) cli(['tab', 'send', tab, '\x03']);
+  await idle(work);
+  await idle(forked);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Claude Code（中断した会話をすべて再開）');
+  await accounts(work, '.claude-work', '.claude-work');
+  await accounts(forked, 'なし', 'なし');
+  // 名前でも、会話の ID だけでも、そのアカウントで開く
+  const named = cli(['claude', 'start', '--account', '個人', '直して'], { from: 3 });
+  await reads(named, '|--|直して');
+  await accounts(named, '.claude-home');
+  assert.throws(() => cli(['claude', 'start', '--account', 'しごと'], { from: 3 }), /アカウントが見つかりません: しごと/);
+  mkdirSync(join(home, '.claude-home/projects/x'), { recursive: true });
+  writeFileSync(join(home, '.claude-home/projects/x/s7.jsonl'), '');
+  const resumed = cli(['claude', 'resume', 's7'], { from: 3 });
+  await accounts(resumed, '.claude-home');
+  for (const tab of [work, usual, forked, named, resumed]) cli(['tab', 'close', tab, '--force']);
+  for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
 });
 
 test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {

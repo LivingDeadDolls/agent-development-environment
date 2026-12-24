@@ -1,5 +1,5 @@
 #!/bin/sh
-# 今いるタブの会話を覚える。引数は、セッション ID とフォルダ。無ければ忘れる（terminal/remember.sh から呼ばれる）
+# 今いるタブの会話を覚える。引数は、セッション ID・フォルダ・設定ディレクトリ。無ければ忘れる（terminal/remember.sh から呼ばれる）
 set -eu
 mkdir -p "$TASK_PLUGIN_DATA/tabs"
 cd "$TASK_PLUGIN_DATA/tabs"

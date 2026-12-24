@@ -11,6 +11,12 @@ run = "./start.sh"
 menu = "tab-new"
 
 [[commands]]
+id = "pick"
+title = "Codex（アカウントを選ぶ）"
+run = "./pick.sh"
+menu = "tab-new"
+
+[[commands]]
 id = "resume"
 title = "Codex（会話を再開）"
 run = "./resume.sh"
@@ -55,12 +61,21 @@ detail = "例: --add-dir ../docs"
 default = ""
 project = true
 
+# アカウントは、設定ディレクトリ（CODEX_HOME）で分ける。値はフォルダのパスで、accounts に登録した名前で選べる
 [[settings]]
 key = "config_dir"
-title = "設定ディレクトリ"
-detail = "CODEX_HOME に使うフォルダです。先に作っておきます。"
+title = "アカウント"
+detail = "「アカウントの登録」に書いたものから選びます。"
 default = ""
+choices = [""]
+choices_run = "./choices.sh"
 project = true
+
+[[settings]]
+key = "accounts"
+title = "アカウントの登録"
+detail = "名前と設定ディレクトリです。例: 仕事=~/.codex-work, 個人=~/.codex-home"
+default = ""
 
 [[settings]]
 key = "command"

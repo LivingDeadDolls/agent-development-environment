@@ -1,0 +1,24 @@
+# アカウント（設定ディレクトリ）を扱う。ほかのスクリプトが、初めに読み込む
+home() {
+  case $1 in
+    "~" | "~/"*) printf %s "$HOME${1#?}" ;;
+    *) printf %s "$1" ;;
+  esac
+}
+
+# 登録したアカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。設定には「仕事=~/.codex-work, 個人=~/.codex-home」のように書いてある。
+# 相対パスのものは出さない（動かしたフォルダごとに、別の設定ディレクトリになる）
+accounts() {
+  printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | sed -n "s/^ *\([^=]*[^= ]\) *= *\([~/].*[^ ]\) *\$/\2$(printf '\t')\1/p"
+}
+
+# 引数が「--account <名前>」で始まっていれば、そのアカウントにして、引数から除く。名前が空なら、アカウントを指定しない。
+# 見つからなければ、ほかのアカウントで動かさずに断る
+if [ "${1-}" = --account ] && [ $# != 1 ]; then
+  PLUGIN_CONFIG_DIR=$(accounts | while IFS=$(printf '\t') read -r folder name; do [ "$name" != "$2" ] || printf '%s\n' "$folder"; done | head -n 1)
+  [ -z "$2" ] || [ -n "$PLUGIN_CONFIG_DIR" ] || {
+    echo "アカウントが見つかりません: $2" >&2
+    exit 1
+  }
+  shift 2
+fi

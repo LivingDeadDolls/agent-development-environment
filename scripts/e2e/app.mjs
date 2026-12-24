@@ -125,7 +125,7 @@ export function mainColor() {
   return [color >> 16, (color >> 8) & 255, color & 255];
 }
 
-/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。引数を出すだけの、偽の codex。 */
+/** 普段のシェルの設定の代わりと、偽の claude（状態を打ち込んで変えられる）・codex。どちらも、会話の番号・設定ディレクトリ・引数を出し、hook を本物のように呼ぶ。 */
 export function prepare() {
   const bin = join(home, 'bin');
   mkdirSync(join(bin, 'fake'), { recursive: true });
@@ -154,6 +154,7 @@ case "$*" in *--fork-session*) ;; *"--resume s"*) id=\${\${(M)@:#s<->}[1]} ;; es
 hook() { [ -z "\${CLAUDE_CODE_PLUGIN_DIRS-}" ] || printf '{"session_id":"%s","cwd":"%s"}' "$id" "$PWD" | CLAUDE_CODE_ENTRYPOINT=cli "$CLAUDE_CODE_PLUGIN_DIRS/remember.sh" "$@"; }
 hook
 echo "会話: $id、場所: \${PWD:t}"
+echo "設定: \${CLAUDE_CONFIG_DIR:-なし}"
 echo "引数: \${(j:|:)@}"
 while read -r state message; do
   [ "$state" = quit ] && { hook end; exit; }
@@ -165,7 +166,28 @@ done
   chmodSync(join(bin, 'claude'), 0o755);
   const model = (slug, priority, visibility, ...efforts) => ({ slug, display_name: slug.toUpperCase(), priority, visibility, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
   const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
-  writeFileSync(join(bin, 'codex'), `#!${bin}/fake/codex\n[ "$1" = debug ] && echo '${catalog}' && exit\nIFS='|'; echo "引数: $*"\ncat\n`);
+  writeFileSync(
+    join(bin, 'codex'),
+    `#!${bin}/fake/codex
+[ "$1" = debug ] && echo '${catalog}' && exit
+given=("$@")
+# 会話の番号。再開なら、元のまま
+id=c$$
+case "$*" in *"resume c"*) id=\${\${(M)@:#c<->}[1]} ;; esac
+# 本物は、引数で渡された hook を、sh で動かす
+hook() {
+  local found=\${(M)given:#hooks.$1=*}
+  [ -z "$found" ] || printf '{"session_id":"%s","cwd":"%s","hook_event_name":"%s"}' "$id" "$PWD" "$1" | sh -c "\${\${found#*command=\\'}%%\\'*}"
+}
+hook SessionStart
+echo "会話: $id、場所: \${PWD:t}"
+echo "設定: \${CODEX_HOME:-なし}"
+echo "引数: \${(j:|:)@}"
+while read -r word; do
+  [ "$word" = quit ] && { hook SessionEnd; exit; }
+done
+`,
+  );
   chmodSync(join(bin, 'codex'), 0o755);
   setVersion('1');
 }

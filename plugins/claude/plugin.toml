@@ -5,7 +5,8 @@ detail = "Claude Code をタブで開きます。"
 programs = ["claude"]
 branch_run = "./branch.sh"
 
-# タブの claude に、このアプリの操作のしかた（スキル）と、会話を覚える hook を読ませる。利用者の ~/.claude は変えない
+# タブの claude に、このアプリの操作のしかた（スキル）と、会話を覚える hook を読ませる。利用者の ~/.claude は変えない。
+# mod（hooks.json の modules）は入れない。claude は、読み込んだ mod のフォルダに型の宣言を書くので、.app の署名が壊れる
 [env]
 CLAUDE_CODE_PLUGIN_DIRS = "./terminal"
 
@@ -13,6 +14,12 @@ CLAUDE_CODE_PLUGIN_DIRS = "./terminal"
 id = "start"
 title = "Claude Code"
 run = "./start.sh"
+menu = "tab-new"
+
+[[commands]]
+id = "pick"
+title = "Claude Code（アカウントを選ぶ）"
+run = "./pick.sh"
 menu = "tab-new"
 
 [[commands]]
@@ -70,12 +77,21 @@ detail = "例: --add-dir ../docs"
 default = ""
 project = true
 
+# アカウントは、設定ディレクトリ（CLAUDE_CONFIG_DIR）で分ける。値はフォルダのパスで、accounts に登録した名前で選べる
 [[settings]]
 key = "config_dir"
-title = "設定ディレクトリ"
-detail = "CLAUDE_CONFIG_DIR に使うフォルダです。"
+title = "アカウント"
+detail = "「アカウントの登録」に書いたものから選びます。"
 default = ""
+choices = [""]
+choices_run = "./choices.sh"
 project = true
+
+[[settings]]
+key = "accounts"
+title = "アカウントの登録"
+detail = "名前と設定ディレクトリです。例: 仕事=~/.claude-work, 個人=~/.claude-home"
+default = ""
 
 [[settings]]
 key = "name_branches"
