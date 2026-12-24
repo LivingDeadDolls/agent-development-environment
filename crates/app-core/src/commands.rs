@@ -90,8 +90,9 @@ struct Ask<'a> {
 impl Ask<'_> {
     fn read<T: DeserializeOwned>(self) -> Result<T, Message> {
         let args = if self.args.is_null() { json!({}) } else { self.args };
-        serde_json::from_value(args).map_err(|e| {
-            log::error!("bad arguments for {}: {e}", self.id);
+        serde_json::from_value(args).map_err(|_| {
+            // 理由には、渡された値が入る
+            log::error!("bad arguments for {}", self.id);
             phrases::error_command_arguments(Arg::Text(self.id.into()))
         })
     }

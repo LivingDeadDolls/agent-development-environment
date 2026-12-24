@@ -52,8 +52,9 @@ pub fn open_store_error(e: StoreError, path: &Path) -> Message {
 }
 
 pub fn settings_error(e: StoreError, path: &Path) -> Message {
-    log::error!("settings failed: {e:?}");
-    let detail = if let StoreError::Failed(detail) = e { detail } else { String::new() };
+    let detail = if let StoreError::Failed(detail) = e { detail } else { format!("{e:?}") };
+    // 2 行目からは、書き間違えた行そのもの。トークンなどが入っていることがある
+    log::error!("settings failed: {}", detail.lines().next().unwrap_or_default());
     // 直すのは利用者なので、どの行の何が違うかも見せる
     phrases::error_settings(Arg::Text(detail.trim_end().into()), Arg::Text(path.display().to_string()))
 }

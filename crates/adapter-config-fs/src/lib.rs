@@ -43,6 +43,10 @@ impl ConfigFile for TomlFile {
         }
         // 付け替える前に、ディスクに書き終える。電源が落ちたときに、空のファイルが残らないように
         let write = |mut file: File| {
+            // 本人だけが読めるようにしてあるものを、付け替えて緩めない。権限の無い所（ネットワークの先など）では、そのまま続ける
+            if let Ok(old) = fs::metadata(&path) {
+                let _ = file.set_permissions(old.permissions());
+            }
             file.write_all(text.as_bytes())?;
             match file.sync_all() {
                 // ネットワークの先など、待つ手段が無い所がある（ENOTSUP・ENOTTY・EINVAL）
@@ -56,6 +60,8 @@ impl ConfigFile for TomlFile {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+
     use super::*;
 
     #[test]
@@ -71,6 +77,9 @@ mod tests {
         file.write("a = 2\n").unwrap();
         assert!(link.is_symlink());
         assert_eq!(fs::read_to_string(&real).unwrap(), "a = 2\n");
+        fs::set_permissions(&real, Permissions::from_mode(0o600)).unwrap();
+        file.write("a = 2\n").unwrap();
+        assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
         fs::remove_file(&real).unwrap();
         assert!(file.read().is_err() && file.write("a = 3\n").is_err());
         assert!(link.is_symlink());

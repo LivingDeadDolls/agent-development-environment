@@ -1,9 +1,9 @@
 //! ホストを起動する。
 
 use std::{
-    fs::{self, DirBuilder, OpenOptions},
+    fs::{self, DirBuilder, OpenOptions, Permissions},
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::{AtomicU32, Ordering},
@@ -34,7 +34,9 @@ impl Launcher {
         // 上書きすると、同じファイルから動いている前のホストが落ちるので、名前を付け替える
         let program = folder.join("terminal-host");
         let copy = folder.join(format!("terminal-host.{unique}"));
-        fs::copy(&self.program, &copy)?;
+        // 中身だけを写す。fs::copy は、ダウンロードした印（隔離属性）も写し、macOS がホストの起動を止めることがある
+        fs::write(&copy, fs::read(&self.program)?)?;
+        fs::set_permissions(&copy, Permissions::from_mode(0o700))?;
         fs::rename(&copy, &program)?;
 
         let job = folder.join(format!("{unique}.plist"));
