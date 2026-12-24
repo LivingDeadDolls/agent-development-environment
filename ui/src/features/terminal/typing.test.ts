@@ -25,7 +25,7 @@ function terminal() {
   const compose = (text: string) => {
     fire('compositionstart');
     change(textarea.value + text, 'insertCompositionText', text);
-    fire('compositionend');
+    fire('compositionend', { data: text });
   };
   return { fire, change, compose, taken: () => sent.splice(0) };
 }
@@ -36,7 +36,7 @@ test('確定した文字を、続けて確定しても 1 回ずつ送る', () =>
   compose('語');
   assert.deepEqual(taken(), ['日本', '語']);
   // 始まりの無い終わり
-  fire('compositionend');
+  fire('compositionend', { data: '語' });
   assert.deepEqual(taken(), []);
 });
 

@@ -4,6 +4,8 @@ pub mod notice;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
+use objc2_app_kit::NSWorkspace;
+use objc2_foundation::{NSString, NSURL};
 use open::{Kind, System};
 
 /// 実行する印（x）が無くても、既定のアプリで開くと、何かを動かす・設定を変える・別の所へつなぐもの。
@@ -42,10 +44,8 @@ const RUNS: &[&str] = &[
     "pkg",
     "prefpane",
     "provisionprofile",
-    "py",
     "pyc",
     "pyo",
-    "pyw",
     "rdp",
     "saver",
     "scpt",
@@ -66,6 +66,13 @@ const RUNS: &[&str] = &[
     "workflow",
 ];
 
+/// 既定のアプリが、動かすだけのもの（python.org の Python が入れる）か。`.py` は、ふだんはエディタで開く。
+fn is_launched(path: &Path) -> bool {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let app = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&url);
+    app.and_then(|app| app.lastPathComponent()).is_some_and(|name| name.to_string().contains("Launcher"))
+}
+
 pub struct MacOs;
 
 impl System for MacOs {
@@ -82,7 +89,7 @@ impl System for MacOs {
         if !info.is_file() {
             return None;
         }
-        let runs = named || is_alias(&path) || info.permissions().mode() & 0o111 != 0;
+        let runs = named || is_launched(&path) || is_alias(&path) || info.permissions().mode() & 0o111 != 0;
         Some(if !runs {
             Kind::File
         } else if is_text(&path) {

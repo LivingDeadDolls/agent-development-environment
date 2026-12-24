@@ -21,8 +21,6 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   let composing = false;
   /** keypress で送った文字。input でも、もう一度届く */
   let pressed = '';
-  /** 入力欄の中で、変換が始まった位置。⌘A で選んでいた文字は、変換に置き換わる */
-  let start = 0;
   /** 変わる前の入力欄と、カーソルの位置 */
   let before = { value: '', at: 0 };
   // xterm.js より先に受け取る
@@ -32,7 +30,7 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   host.addEventListener('keypress', ({ charCode }) => (pressed = String.fromCharCode(charCode)), early);
   host.addEventListener('keyup', () => (pressed = ''), early);
   host.addEventListener('beforeinput', () => (before = { value: textarea.value, at: textarea.selectionStart }), early);
-  host.addEventListener('compositionstart', () => ((composing = true), (start = textarea.selectionStart)), early);
+  host.addEventListener('compositionstart', () => (composing = true), early);
   host.addEventListener(
     'compositionend',
     (event) => {
@@ -45,11 +43,11 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   // こちらは、xterm.js が受け取った後に届く
   textarea.addEventListener(
     'compositionend',
-    () => {
+    // 入力欄からは読まない。文節を選んでいる途中や、カーソルを動かした後は、どこまでが変換したものか分からない
+    ({ data }) => {
       if (!helper._isSendingComposition) return;
       helper._isSendingComposition = false;
-      const text = textarea.value.slice(start, textarea.selectionEnd);
-      if (text) term.input(text);
+      if (data) term.input(data);
     },
     { signal },
   );

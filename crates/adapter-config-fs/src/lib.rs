@@ -54,6 +54,8 @@ impl ConfigFile for TomlFile {
                 done => done,
             }
         };
+        // 前に途中で失敗したもの。読むだけの権限で残っていると、上書きできない
+        let _ = fs::remove_file(&new);
         File::create(&new).and_then(write).and_then(|()| fs::rename(&new, &path)).map_err(failed)
     }
 }
@@ -78,6 +80,8 @@ mod tests {
         assert!(link.is_symlink());
         assert_eq!(fs::read_to_string(&real).unwrap(), "a = 2\n");
         fs::set_permissions(&real, Permissions::from_mode(0o600)).unwrap();
+        fs::write(real.with_extension("toml.new"), "").unwrap();
+        fs::set_permissions(real.with_extension("toml.new"), Permissions::from_mode(0o400)).unwrap();
         file.write("a = 2\n").unwrap();
         assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
         fs::remove_file(&real).unwrap();
