@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import type { TaskChanges } from '../../app/changes.svelte.ts';
   import { getAttempt, getTranslate } from '../../app/context.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import Dialog from '../../components/Dialog.svelte';
   import Icon from '../../components/Icon.svelte';
   import SearchField from '../../components/SearchField.svelte';
@@ -54,14 +55,19 @@
   }
 
   const run = () =>
-    attempt(() => {
+    attempt(async () => {
       const branch = found[at];
-      if (branch) return changes.must({ do: 'switch', branch: branch.name, remote: branch.remote });
-      return changes.must({ do: 'branch', name: typed.trim(), from: null, switch: true });
+      try {
+        if (branch) await changes.must({ do: 'switch', branch: branch.name, remote: branch.remote });
+        else await changes.must({ do: 'branch', name: typed.trim(), from: null, switch: true });
+      } catch (e) {
+        // 途中でやめた
+        if (toMessage(e).key !== 'error-change-stopped') throw e;
+      }
     });
 </script>
 
-<Dialog title={t('change-branch-title')} submit={at < found.length ? t('change-branch-switch') : t('change-branch-create')} cancel={t('dialog-cancel')} disabled={!count || (at < found.length && !usable(found[at]))} {run} {onClose}>
+<Dialog title={t('change-branch-title')} submit={at < found.length ? t('change-branch-switch') : t('change-branch-create')} cancel={t('dialog-cancel')} disabled={!count || (at < found.length && !usable(found[at]))} {run} stop={changes.stop} {onClose}>
   <SearchField label={t('change-branch-search')} bind:value={typed} {onkeydown} role="combobox" aria-expanded="true" aria-controls={id} aria-activedescendant={count ? `${id}-${at}` : undefined} />
   {#if error}<p role="alert">{error}</p>{/if}
   <div bind:this={list} {id} class="list" role="listbox" aria-label={t('change-branch-title')}>

@@ -31,6 +31,11 @@ struct Item {
 impl Hand<'_> {
     /// ステージしていない変更を破棄し、控えの番号を返す。まだ管理していないファイルは、無くなる。
     pub(crate) fn discard(&self, paths: Option<&[String]>) -> Result<String, ChangeError> {
+        // ほかの git が終わるのを待つ間に書き換わったものも、控えに入るように、控えを取る所からやり直す
+        self.patiently(|| self.discard_once(paths))
+    }
+
+    fn discard_once(&self, paths: Option<&[String]>) -> Result<String, ChangeError> {
         let mut files = self.pick(paths, &[Area::Unstaged, Area::Untracked])?;
         // 中のリポジトリの、どのコミットを使うかの違い。こちらの控えでは戻せない
         files.retain(|file| !file.submodule);
@@ -38,23 +43,36 @@ impl Hand<'_> {
             return Err(ChangeError::Moved);
         }
         // 消したファイルと同じ名前のフォルダができていると、git は、その中身ごと消して、ファイルを戻す（一覧には出ない）
-        if let Some(file) = files.iter().find(|file| fs::read_dir(self.at.top.join(&file.path)).is_ok()) {
+        let folder = |file: &&File| self.at.top.join(&file.path).symlink_metadata().is_ok_and(|info| info.is_dir());
+        if let Some(file) = files.iter().find(folder) {
             return Err(ChangeError::Overlaps(format!("{}/", file.path)));
         }
-        // `git add -N` しただけのものも、戻す中身がまだ無い
-        let (new, old): (Vec<&File>, Vec<_>) = files.iter().partition(|file| file.kind == Kind::Added);
-        let kept = self.at.keep(&files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>())?;
+        // 入っていたフォルダが、ファイルに替わっているときも、同じように消す。それも破棄するなら、控えに入る
+        let blocked = files.iter().filter_map(|file| self.at.blocked(&file.path));
+        if let Some(above) = blocked.into_iter().find(|above| !files.iter().any(|file| file.path == *above)) {
+            return Err(ChangeError::Overlaps(above));
+        }
+        // `git add -N` しただけのもの（`listed`）には、戻す中身がまだ無い。その名前に変えたことになっていれば、前の名前のものを戻す
+        let (mut old, mut listed, mut new): (Vec<&str>, Vec<_>, Vec<_>) = Default::default();
+        for File { area, path, kind, old: before, .. } in &files {
+            let moved = matches!(kind, Kind::Renamed | Kind::Copied);
+            match area {
+                Area::Untracked => new.push(path.as_str()),
+                _ if moved || *kind == Kind::Added => listed.push(path.as_str()),
+                _ => old.push(path),
+            }
+            old.extend(before.as_deref().filter(|_| *kind == Kind::Renamed));
+        }
+        let kept = self.at.keep(&[&old[..], &listed, &new].concat())?;
         // 管理しているものを先に戻す。できなければ、まだ管理していないものは消さない。途中まで変わっていることがあるので、控えは残す
-        let names = |files: &[&File]| files.iter().map(|file| file.path.clone()).collect::<Vec<_>>();
-        let git = |args: &[&str], files: &[&File]| {
-            let paths: Vec<_> = files.iter().map(|file| file.path.as_str()).collect();
-            if paths.is_empty() { Ok(()) } else { self.with(args, &paths) }
-        };
-        git(&["restore", "--worktree"], &old)?;
-        let listed: Vec<_> = new.iter().copied().filter(|file| file.area == Area::Unstaged).collect();
-        git(&["rm", "--cached", "-qf"], &listed)?;
-        for path in names(&new) {
-            self.at.remove(&path).map_err(said)?;
+        self.with_once(&["restore", "--worktree"], &old).inspect_err(|e| {
+            if matches!(e, ChangeError::Locked(_)) {
+                self.at.forget(&kept);
+            }
+        })?;
+        self.with(&["rm", "--cached", "-qf"], &listed)?;
+        for path in listed.into_iter().chain(new) {
+            self.at.remove(path).map_err(said)?;
         }
         Ok(kept)
     }
@@ -63,6 +81,11 @@ impl Hand<'_> {
     pub(crate) fn restore(&self, id: &str) -> Result<(), ChangeError> {
         let folder = self.at.kept(id)?;
         let items = read(&folder)?;
+        // 人の用意したリポジトリに、外を指す控えが入っていることがある
+        let plain = |file: &String| file.bytes().all(|byte| byte.is_ascii_digit());
+        if !items.iter().filter_map(|item| item.file.as_ref()).all(plain) {
+            return Err(ChangeError::Moved);
+        }
         self.at.keep(&items.iter().map(|item| item.path.as_str()).collect::<Vec<_>>())?;
         for Item { path, file } in &items {
             self.at.remove(path).map_err(said)?;
@@ -136,10 +159,21 @@ impl Repository {
         }
     }
 
+    /// `path` の入っているはずのフォルダのうち、フォルダでないもの（ファイルかリンクに替わっている）。
+    pub(crate) fn blocked(&self, path: &str) -> Option<String> {
+        let above = Path::new(path).ancestors().skip(1).filter(|above| !above.as_os_str().is_empty());
+        let mut above = above.filter(|above| self.top.join(above).symlink_metadata().is_ok_and(|info| !info.is_dir()));
+        above.next().map(|above| above.display().to_string())
+    }
+
     /// ファイルと、それで空になったフォルダを消す。
     fn remove(&self, path: &str) -> io::Result<()> {
         // 間のフォルダが無ければ、ファイルも無い
         let Ok(at) = self.inside(path) else { return Ok(()) };
+        // 先に戻したもののフォルダに、替わっている
+        if at.symlink_metadata().is_ok_and(|info| info.is_dir()) {
+            return Ok(());
+        }
         match fs::remove_file(&at) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}

@@ -219,7 +219,7 @@ mod tests {
         let patches = core.patches(task, (&listed.from, &listed.to), &wanted, true).unwrap();
         assert_eq!(patches[0].as_ref().unwrap().hunks[0].lines, ["+1"]);
         assert_eq!(core.change_text(task, &Point::Work, "a").unwrap().as_deref(), Some("1\n"));
-        let act = serde_json::json!({ "do": "commit", "message": "first", "staged": null, "amend": false });
+        let act = serde_json::json!({ "do": "commit", "message": "first", "staged": null, "amend": null });
         let commit = core.change(task, &serde_json::from_value(act).unwrap()).unwrap().unwrap();
         let after = core.changes(task).unwrap().unwrap();
         assert_eq!((after.head, after.files.len()), (Some(commit), 0));
@@ -256,7 +256,7 @@ mod tests {
         fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         fs::write(web.join("a"), "").unwrap();
         thread::scope(|scope| {
-            let act = Act::Commit { message: "x".into(), staged: None, amend: false };
+            let act = Act::Commit { message: "x".into(), staged: None, amend: None };
             let core = &core;
             let done = scope.spawn(move || core.change(task, &act));
             while !web.join("started").exists() {

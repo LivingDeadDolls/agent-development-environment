@@ -1,6 +1,7 @@
 //! 差分。
 
 use std::{
+    collections::HashMap,
     fs::File as Opened,
     io::Read,
     os::unix::ffi::OsStrExt,
@@ -12,7 +13,7 @@ use changes::{Area, ChangeError, File, Hunk, Kind, Listing, Patch, Point, Scope,
 
 use crate::{
     Repository, mark,
-    status::{MOST, added, binary, counts, kind},
+    status::{INNER, MOST, added, binary, counts, kind},
 };
 
 /// 同時に読む差分の数
@@ -21,21 +22,22 @@ const AT_ONCE: usize = 4;
 const PATCH: usize = 8 << 20;
 /// これより大きいファイルは、中身の全部を画面に渡さない
 const WHOLE: usize = 2 << 20;
+/// 文字でないファイルが、本当に変わったかを、中身で確かめる大きさ
+const HASHED: u64 = 64 << 20;
 
 impl Repository {
     /// `scope` で違うファイル。
     pub fn files(&self, scope: &Scope) -> Result<Listing, ChangeError> {
         let (from, to) = self.points(scope)?;
         let how = how(&from, &to)?;
-        let args =
-            [&how[..1], &["--raw", "--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv"], &how[1..]].concat();
-        let found = self.look.text(&args).map_err(ChangeError::Failed)?;
+        let kinds = ["--raw", "--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", INNER];
+        let found = self.look.text(&[&how[..1], &kinds, &how[1..]].concat()).map_err(ChangeError::Failed)?;
         let area = match scope {
             Scope::Staged => Area::Staged,
             Scope::Uncommitted | Scope::Unstaged => Area::Unstaged,
             Scope::Branch { .. } | Scope::Commit { .. } => Area::Committed,
         };
-        let mut files = read_files(&found, area);
+        let mut files = read_files(&found, area, |path, before| self.same(path, before));
         if *scope == Scope::Staged {
             files.retain(|file| file.area != Area::Conflicted);
         }
@@ -46,6 +48,12 @@ impl Repository {
         files.truncate(MOST);
         self.count(&mut files);
         Ok(Listing { from, to, files, more })
+    }
+
+    /// 作業フォルダの `path` が、`before` の中身のままか。大きすぎて確かめないものは、違うとみなす。
+    fn same(&self, path: &str, before: &str) -> bool {
+        let small = self.top.join(path).symlink_metadata().is_ok_and(|info| info.is_file() && info.len() <= HASHED);
+        small && self.look.text(&["hash-object", "--no-filters", "--", path]).is_ok_and(|now| now == before)
     }
 
     /// `scope` の、前と後。
@@ -97,7 +105,7 @@ impl Repository {
             return Ok(whole(&bytes, cut));
         }
         let how = how(from, to)?;
-        let fixed = ["-p", "-M", "--no-ext-diff", "--no-textconv", "--submodule=short", "--unified=3"];
+        let fixed = ["-p", "-M", "--no-ext-diff", "--no-textconv", INNER, "--submodule=short", "--unified=3"];
         let mut args = [&how[..1], &fixed].concat();
         if !spaces {
             args.push("--ignore-all-space");
@@ -181,18 +189,19 @@ fn how<'a>(from: &'a Point, to: &'a Point) -> Result<Vec<&'a str>, ChangeError> 
     })
 }
 
-/// `--raw --numstat -z` の結果。
-fn read_files(found: &str, area: Area) -> Vec<File> {
+/// `--raw --numstat -z` の結果。`same` は、作業フォルダのファイルが、前の番号の中身のままかを答えるもの。
+fn read_files(found: &str, area: Area, same: impl Fn(&str, &str) -> bool) -> Vec<File> {
     let mut files: Vec<File> = vec![];
     let mut records = found.split_terminator('\0');
     let mut rest = vec![];
+    let mut befores = HashMap::new();
     while let Some(record) = records.next() {
         let Some(line) = record.strip_prefix(':') else {
             rest.push(record);
             continue;
         };
         let fields: Vec<_> = line.split(' ').collect();
-        let (&[before, after, _, _, state], Some(path)) = (&fields[..], records.next()) else { continue };
+        let (&[before, after, old_id, new_id, state], Some(path)) = (&fields[..], records.next()) else { continue };
         let letter = state.chars().next().unwrap_or_default();
         let moved = matches!(letter, 'R' | 'C').then(|| records.next()).flatten();
         let (path, old) = moved.map_or((path, None), |new| (new, Some(path.to_owned())));
@@ -200,11 +209,18 @@ fn read_files(found: &str, area: Area) -> Vec<File> {
             Some(kind) => (area, kind),
             None => (Area::Conflicted, Kind::Changed),
         };
+        if before == after && new_id.bytes().all(|byte| byte == b'0') {
+            befores.insert(path.to_owned(), old_id);
+        }
         files.push(File { area, old, kind, submodule: [before, after].contains(&"160000"), ..added(path.into()) });
     }
     let counts = counts(rest);
-    // 時刻だけが変わったものは、中身を比べた結果（--numstat）に出てこない
-    files.retain(|file| counts.contains_key(&file.path) || file.area == Area::Conflicted);
+    // 時刻だけが変わったものは、中身を比べた結果（--numstat）に出てこない。文字でないものは、比べずに出てくる
+    let kept = |path: &String| match counts.get(path) {
+        Some((None, None)) => !befores.get(path).is_some_and(|before| same(path, before)),
+        found => found.is_some(),
+    };
+    files.retain(|file| file.area == Area::Conflicted || kept(&file.path));
     for file in &mut files {
         (file.added, file.deleted) = counts.get(&file.path).copied().unwrap_or_default();
     }

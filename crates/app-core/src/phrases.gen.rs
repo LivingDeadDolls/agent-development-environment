@@ -1605,6 +1605,10 @@ pub fn change_abort_detail() -> Message {
     Message { key: "change-abort-detail".into(), args: [].into() }
 }
 
+pub fn change_abort_steps() -> Message {
+    Message { key: "change-abort-steps".into(), args: [].into() }
+}
+
 pub fn change_abort_submit() -> Message {
     Message { key: "change-abort-submit".into(), args: [].into() }
 }
@@ -1711,6 +1715,10 @@ pub fn diff_gap_above(arg_count: Arg) -> Message {
 
 pub fn diff_gap_below(arg_count: Arg) -> Message {
     Message { key: "diff-gap-below".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn diff_gap_sealed() -> Message {
+    Message { key: "diff-gap-sealed".into(), args: [].into() }
 }
 
 pub fn diff_large() -> Message {
@@ -1987,6 +1995,10 @@ pub fn error_change_dirty() -> Message {
 
 pub fn error_change_detached() -> Message {
     Message { key: "error-change-detached".into(), args: [].into() }
+}
+
+pub fn error_change_alone(arg_count: Arg) -> Message {
+    Message { key: "error-change-alone".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn error_change_binary() -> Message {

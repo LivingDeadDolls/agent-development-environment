@@ -128,7 +128,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   for (const [busy, word] of Object.entries({ commit: 'committing', push: 'pushing', pull: 'pulling', sync: 'syncing', fetch: 'fetching', update: 'updating', step: 'stepping' })) assert.match(await panel({ busy }), new RegExp(`⟦change-${word}⟧.*⟦change-stop⟧`, 's'));
   const dialog = (name: string, props: object) => drawPart(`/src/features/changes/${name}.svelte`, { changes: state, now, ...props });
   assert.match(await dialog('BranchDialog', {}), /⟦change-branch-title⟧.*⟦change-branch-search⟧.*⟦change-branch-carry⟧.*⟦change-branch-create⟧/s);
-  assert.match(await dialog('DiscardDialog', { paths: null, files }), /⟦change-discard-title⟧.*⟦change-discard-fresh⟧.*⟦change-discard-detail⟧.*⟦change-discard-submit⟧/s);
+  assert.match(await dialog('DiscardDialog', { files }), /⟦change-discard-title⟧.*⟦change-discard-fresh⟧.*⟦change-discard-detail⟧.*⟦change-discard-submit⟧/s);
   assert.match(await dialog('ReplaceDialog', { upstream: now.upstream }), /⟦change-replace-title⟧.*⟦change-replace-detail⟧.*⟦change-replace-submit⟧/s);
   assert.match(await dialog('UpdateDialog', { now: { ...now, files: [] } }), /⟦change-update-title⟧.*⟦change-update-how⟧.*⟦change-update-rebase⟧.*⟦change-update-rebase-detail⟧.*⟦change-update-pushed⟧.*⟦change-update-submit⟧/s);
   // 差分
@@ -149,6 +149,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await section({ folded: true }), /⟦diff-unfold⟧/);
   const lines = { type: 'line', line: { kind: 'add', old: null, new: 1, text: '1', open: true }, part: null };
   assert.match(await drawPart('/src/features/changes/diff/Rows.svelte', { rows: [lines, { type: 'gap', gap: { old: 9, new: 9, count: 30, title: '' } }, { type: 'gap', gap: { old: 9, new: 9, count: null, title: '' } }], from: 0, height: 1, current: 0 }), /⟦diff-no-newline⟧.*⟦diff-gap-below⟧.*⟦diff-gap-above⟧.*⟦diff-gap⟧.*⟦diff-gap-rest⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/Rows.svelte', { rows: [{ type: 'gap', gap: { old: 9, new: 9, count: 30, title: '' } }], from: 0, height: 1, current: 0, sealed: true }), /⟦diff-gap-sealed⟧/);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);

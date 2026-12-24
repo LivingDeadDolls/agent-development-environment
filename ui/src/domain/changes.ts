@@ -108,7 +108,7 @@ export interface Branch {
 export type ChangeAct =
   | { do: 'stage' | 'unstage' | 'discard'; paths: string[] | null }
   | { do: 'restore'; id: string }
-  | { do: 'commit'; message: string; staged: string | null; amend: boolean }
+  | { do: 'commit'; message: string; staged: string | null; amend: string | null }
   | { do: 'fetch' | 'pull' | 'push' | 'sync' }
   | { do: 'replace'; tip: string }
   | { do: 'switch'; branch: string; remote: boolean }
@@ -194,5 +194,12 @@ export function changeRows(files: ChangedFile[], tree: boolean, closed: Readonly
   return rows;
 }
 
-/** 行に対する操作に渡すパス。フォルダなら、中の全部 */
-export const pathOf = (row: ChangeRow): string | null => (row.type === 'group' ? null : row.type === 'folder' ? row.path : row.file.path);
+/** 一緒に操作できる置き場所 */
+const together = (area: Area): Area[] => (area === 'unstaged' || area === 'untracked' ? ['unstaged', 'untracked'] : [area]);
+
+/** row に対する操作の相手になるファイル。選んでいる行を押したなら、一緒に操作できる、選んでいる行の全部。typed で絞っていれば、当たるものだけ */
+export function targetsOf(row: ChangeRow, rows: ChangeRow[], selected: ReadonlySet<string>, files: ChangedFile[], typed: string): ChangedFile[] {
+  const pressed = row.type !== 'group' && selected.has(row.id) ? rows.filter((one) => one.type !== 'group' && selected.has(one.id) && together(row.area).includes(one.area)) : [row];
+  const covers = (one: ChangeRow, file: ChangedFile) => one.area === file.area && (one.type === 'group' || (one.type === 'folder' ? file.path.startsWith(one.path) : one.file.path === file.path));
+  return matching(files, typed).filter((file) => pressed.some((one) => covers(one, file)));
+}

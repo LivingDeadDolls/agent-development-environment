@@ -39,7 +39,9 @@ impl Look {
         let mut look = Self { folder: folder.into(), off: vec![] };
         let ask = ["config", "--includes", "--show-scope", "--null", "--name-only", "--get-regexp"];
         // 1 つも無ければ、失敗として返る。設定が壊れているなら、続きのものも失敗する
-        let found = look.text(&[&ask[..], &[r"^filter\..*\.(clean|process|required)$"]].concat()).unwrap_or_default();
+        // Git LFS は、拡張として書かれたコマンドも動かす
+        let runs = r"^(filter\..*\.(clean|process|required)|lfs\.extension\..*\.clean)$";
+        let found = look.text(&[&ask[..], &[runs]].concat()).unwrap_or_default();
         let words: Vec<_> = found.split('\0').collect();
         // 利用者の設定にあるもの（Git LFS など）は、利用者が決めたことなので動かす
         let theirs = words.as_chunks::<2>().0.iter().filter(|[scope, _]| ["local", "worktree"].contains(scope));

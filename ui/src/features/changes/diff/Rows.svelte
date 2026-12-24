@@ -15,9 +15,11 @@
     nearby: Nearby;
     /** 今いる行の番号。このかたまりに無ければ null */
     current: number | null;
+    /** 隠れている行は、大きすぎて開けない */
+    sealed: boolean;
     onOpen: (gap: Gap, from: number, to: number) => void;
   }
-  let { rows, from, height, nearby, current, onOpen }: Props = $props();
+  let { rows, from, height, nearby, current, sealed, onOpen }: Props = $props();
   const t = getTranslate();
   let near = $state(false);
   let el = $state<HTMLElement>();
@@ -56,7 +58,7 @@
   {#if drawn}
     {#each rows as row, i (from + i)}
       {#if row.type === 'gap'}
-        <GapRow gap={row.gap} row={from + i} {onOpen} />
+        <GapRow gap={row.gap} row={from + i} {sealed} {onOpen} />
       {:else if row.type === 'line'}
         <div class={['row', row.line.kind, { current: current === from + i }]} data-row={from + i}>
           <span class="number">{row.line.old ?? ''}</span><span class="number">{row.line.new ?? ''}</span>{@render code(row.line, row.part)}

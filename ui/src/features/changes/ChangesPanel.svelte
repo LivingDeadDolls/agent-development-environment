@@ -22,7 +22,7 @@
   const conflicts = $derived(now?.files.filter(({ area }) => area === 'conflicted').length ?? 0);
   /** 絞り込む欄。出していなければ null */
   let typed = $state<string | null>(null);
-  let discarding = $state.raw<{ paths: string[] | null; files: ChangedFile[] } | null>(null);
+  let discarding = $state.raw<ChangedFile[] | null>(null);
   let error = $state<string | null>(null);
 
   onMount(() => changes.follow());
@@ -42,16 +42,16 @@
     {#if error}<p role="alert">{error}</p>{/if}
   </div>
 {:else if now}
-  <BranchBar {changes} {now} filtering={typed !== null} onFilter={() => (typed = typed === null ? '' : null)} onDiscardAll={() => (discarding = { paths: null, files: now.files.filter(({ area }) => area === 'unstaged' || area === 'untracked') })} />
+  <BranchBar {changes} {now} filtering={typed !== null} onFilter={() => (typed = typed === null ? '' : null)} onDiscardAll={() => (discarding = now.files.filter(({ area }) => area === 'unstaged' || area === 'untracked'))} />
   {#if now.doing}<DoingBand {changes} doing={now.doing} {conflicts} />{/if}
   <CommitBox {changes} {now} />
   {#if typed !== null}
     <!-- svelte-ignore a11y_autofocus -->
     <div class="filter"><SearchField label={t('change-filter')} bind:value={typed} autofocus onkeydown={(event) => event.key === 'Escape' && (typed = null)} /></div>
   {/if}
-  <ChangeList {changes} {now} tree={settings.config.changes.tree} typed={typed ?? ''} {focused} onDiscard={(paths, files) => (discarding = { paths, files })} />
+  <ChangeList {changes} {now} tree={settings.config.changes.tree} typed={typed ?? ''} {focused} onDiscard={(files) => (discarding = files)} />
 {/if}
-{#if discarding}<DiscardDialog {changes} {...discarding} onClose={() => (discarding = null)} />{/if}
+{#if discarding}<DiscardDialog {changes} files={discarding} onClose={() => (discarding = null)} />{/if}
 
 <style>
   p {

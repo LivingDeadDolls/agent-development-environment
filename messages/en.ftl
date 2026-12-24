@@ -444,6 +444,7 @@ change-skip = Skip
 change-abort = Abort…
 change-abort-title = Abort the operation in progress?
 change-abort-detail = Everything goes back to how it was before. You can restore files you fixed along the way for 30 days.
+change-abort-steps = What you resolved in the commits already continued will be lost.
 change-abort-submit = Abort
 change-stepping = Working…
 
@@ -478,6 +479,7 @@ diff-gap = { $count ->
 diff-gap-rest = Show the rest
 diff-gap-above = Show { $count } lines above
 diff-gap-below = Show { $count } lines below
+diff-gap-sealed = This file is too large to show the hidden lines
 diff-large = This diff is large
 diff-large-show = Show
 diff-failed = The diff couldn’t be loaded
@@ -633,6 +635,10 @@ error-change-no-remote = No remote is set up
 error-change-conflicted = There are conflicts. Resolve the conflicting files
 error-change-dirty = You have uncommitted changes. Commit or discard them first
 error-change-detached = Switch to a branch and try again
+error-change-alone = { $count ->
+    [1] 1 commit isn’t on any branch. Create a new branch for it first
+   *[other] { $count } commits aren’t on any branch. Create a new branch for them first
+  }
 error-change-binary = This isn’t a text file, so both changes can’t be kept
 error-change-no-base = No branch to compare with was found
 error-change-unknown = Not found: { $name }

@@ -70,6 +70,7 @@ pub fn change_error(e: ChangeError) -> Message {
         ChangeError::Unknown(name) => phrases::error_change_unknown(Arg::Text(name)),
         ChangeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
         ChangeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        ChangeError::Alone(count) => phrases::error_change_alone(Arg::Number(count.into())),
         ChangeError::Overlaps(files) => phrases::error_change_overlaps(Arg::Text(files)),
         ChangeError::Failed(said) => phrases::error_change_failed(Arg::Text(said)),
     }

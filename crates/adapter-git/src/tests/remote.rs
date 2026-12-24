@@ -124,3 +124,88 @@ fn branches_are_listed_made_and_switched_to_with_the_changes_carried_along() {
     place.does(|hand| hand.branch("again", Some(&first), true)).unwrap();
     assert_eq!(place.changes().branch.as_deref(), Some("again"));
 }
+
+#[test]
+fn commits_that_no_branch_has_are_not_left_behind() {
+    let place = Place::new();
+    place.write("a", "1\n");
+    place.commit("first");
+    let first = place.git(&["rev-parse", "HEAD"]);
+    place.git(&["switch", "-q", "--detach"]);
+    let switch = || place.does(|hand| hand.switch("main", false));
+    switch().unwrap();
+    place.git(&["switch", "-q", "--detach"]);
+    place.commit("alone");
+    assert_eq!(switch(), Err(ChangeError::Alone(1)));
+    assert_eq!(place.does(|hand| hand.detach(&first)), Err(ChangeError::Alone(1)));
+    assert_eq!(place.does(|hand| hand.branch("x", Some(&first), true)), Err(ChangeError::Alone(1)));
+    // 新しいブランチを作れば、残る
+    place.does(|hand| hand.branch("saved", None, true)).unwrap();
+    switch().unwrap();
+    assert_eq!(place.git(&["log", "-1", "--format=%s", "saved"]), "alone");
+}
+
+#[test]
+fn a_file_that_is_ignored_here_is_not_overwritten() {
+    let place = Place::new();
+    place.write("a", "1\n");
+    place.commit("first");
+    place.publish();
+    let own = || fs::read_to_string(place.at(".env")).unwrap();
+    // 相手のブランチでは、管理している
+    place.git(&["switch", "-q", "-c", "theirs"]);
+    place.write(".env", "theirs\n");
+    place.commit("env");
+    place.git(&["push", "-q", "origin", "theirs:main"]);
+    place.git(&["switch", "-q", "main"]);
+    place.write(".gitignore", ".env\n");
+    place.commit("ignore");
+    place.write(".env", "mine\n");
+    let refused = Err(ChangeError::Overlaps(".env".into()));
+    assert_eq!(place.does(|hand| hand.switch("theirs", false)), refused);
+    for merge in [true, false] {
+        assert_eq!(place.does(|hand| hand.update(merge)), refused);
+    }
+    assert_eq!(place.does(|hand| hand.pull()), refused);
+    assert_eq!(own(), "mine\n");
+
+    // こちらで管理をやめただけなら、取り込んでも触られない
+    fs::remove_file(place.at(".env")).unwrap();
+    place.does(|hand| hand.pull()).unwrap();
+    place.git(&["rm", "-q", "--cached", ".env"]);
+    place.commit("untrack");
+    place.write(".env", "mine\n");
+    place.someone_pushes("main", "b");
+    place.does(|hand| hand.pull()).unwrap();
+    assert_eq!((own().as_str(), place.at("b").exists()), ("mine\n", true));
+}
+
+#[test]
+fn what_is_pushed_goes_where_git_would_push() {
+    let place = Place::new();
+    place.write("a", "1\n");
+    place.commit("first");
+    place.publish();
+    let fork = place.root.path().canonicalize().unwrap().join("fork.git");
+    git(place.root.path(), &["init", "-q", "--bare", "-b", "main", fork.to_str().unwrap()]);
+    place.git(&["remote", "add", "fork", fork.to_str().unwrap()]);
+    place.git(&["config", "remote.pushDefault", "fork"]);
+    place.commit("second");
+    assert_eq!(place.changes().next, Some(Next::Publish), "まだ、そこには無い");
+    place.does(|hand| hand.push()).unwrap();
+    assert_eq!(git(&fork, &["log", "-1", "--format=%s", "main"]), "second");
+    assert_eq!(place.git(&["log", "-1", "--format=%s", "origin/main"]), "first");
+    let changes = place.changes();
+    assert_eq!((changes.upstream.unwrap().name.as_str(), changes.next), ("fork/main", None));
+
+    // フォークのプルリクエストを取り出したものは、行き先が URL で書かれている
+    place.git(&["config", "--unset", "remote.pushDefault"]);
+    place.git(&["switch", "-q", "-c", "theirs"]);
+    place.git(&["config", "branch.theirs.remote", fork.to_str().unwrap()]);
+    place.git(&["config", "branch.theirs.merge", "refs/heads/theirs"]);
+    place.commit("third");
+    let changes = place.changes();
+    assert_eq!((changes.upstream.unwrap().tip, changes.next), (None, None), "どこまで進んだかは、分からない");
+    place.does(|hand| hand.push()).unwrap();
+    assert_eq!(git(&fork, &["log", "-1", "--format=%s", "theirs"]), "third");
+}

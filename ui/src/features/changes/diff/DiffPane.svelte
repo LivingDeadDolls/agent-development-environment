@@ -84,18 +84,19 @@
     spaced = spaces;
     untrack(() => view.refresh());
   });
-  // 一覧でファイルを押した
+  // 一覧でファイルを押した。変わったばかりで、まだ読んでいないものなら、読んでから
   $effect(() => {
-    const { path } = at;
-    void [at.turn, view.loaded];
-    if (!path) return;
-    untrack(() => {
-      const one = view.files.find(({ file }) => file.path === path);
-      if (!one) return;
-      one.folded = false;
-      void tick().then(() => sections[one.key]?.show());
-    });
+    const [now, wanted] = [view, at];
+    untrack(() => goto(wanted.path) || void now.load(null).then(() => at === wanted && goto(wanted.path)));
   });
+  /** ファイルへ移る。無ければ false */
+  function goto(path: string | null | undefined): boolean {
+    const one = view.files.find(({ file }) => file.path === path);
+    if (!one) return !path;
+    one.folded = false;
+    void tick().then(() => sections[one.key]?.show());
+    return true;
+  }
   $effect(() => {
     if (focused) box?.focus({ preventScroll: true });
   });
@@ -103,8 +104,10 @@
   /** 前か次の変更箇所へ。折りたたんだファイルは飛ばす */
   async function step(by: 1 | -1) {
     const open = view.files.filter((one) => !one.folded && !one.large);
-    const from = open.findIndex(({ key }) => key === (spot?.key ?? topKey()));
-    let [i, row] = [Math.max(from, 0), spot ? (spot.row ?? -1) : by === 1 ? -1 : Infinity];
+    const top = topRow();
+    const from = open.findIndex(({ key }) => key === (spot?.key ?? top.key));
+    // 送ってあれば、見えている一番上の行から
+    let [i, row] = [Math.max(from, 0), spot ? (spot.row ?? -1) : by === 1 ? top.row - 1 : top.row];
     for (; open[i]; i += by, row = by === 1 ? -1 : Infinity) {
       const one = open[i]!;
       const all = changesIn(await rowsOf(one));
@@ -124,11 +127,13 @@
     return sections[one.key]?.now() ?? [];
   }
 
-  /** 一番上に見えているファイル */
-  function topKey(): string | undefined {
-    const top = box?.getBoundingClientRect().top ?? 0;
-    const path = [...(content?.querySelectorAll<HTMLElement>('section') ?? [])].find((el) => el.getBoundingClientRect().bottom > top + HEADER)?.dataset.path;
-    return view.files.find(({ file }) => file.path === path)?.key;
+  /** 一番上に見えているファイルと、その中の行。行が見えていなければ 0 */
+  function topRow(): { key: string | undefined; row: number } {
+    const top = (box?.getBoundingClientRect().top ?? 0) + HEADER;
+    const below = (el: Element) => el.getBoundingClientRect().bottom > top + 1;
+    const section = [...(content?.querySelectorAll<HTMLElement>('section') ?? [])].find(below);
+    const row = [...(section?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].find(below);
+    return { key: view.files.find(({ file }) => file.path === section?.dataset.path)?.key, row: Number(row?.dataset.row ?? 0) };
   }
 
   function onkeydown(event: KeyboardEvent) {

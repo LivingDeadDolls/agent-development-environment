@@ -16,7 +16,7 @@
   const settings = getSettings();
   const id = $props.id();
   /** 元に戻せるものを、並べる数 */
-  const LISTED = 10;
+  const LISTED = 100;
   let asking = $state<'branch' | 'replace' | 'update' | null>(null);
   let kept = $state.raw<Discarded[]>([]);
   const { branch, upstream, base, doing } = $derived(now);

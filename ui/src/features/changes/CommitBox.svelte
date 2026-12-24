@@ -15,9 +15,9 @@
   const { amending } = $derived(changes);
   const { ahead, behind } = $derived(upstream ?? { ahead: 0, behind: 0 });
   /** 途中の操作の間は、続けるかやめるかを先に決めてもらう。書きかけがあれば、欄は消さない */
-  const writing = $derived(!now.doing && (committing || amending || !!changes.message));
-  /** もう push してある */
-  const pushed = $derived(!!upstream?.tip && ahead === 0);
+  const writing = $derived(committing || amending || !!changes.message);
+  /** 今のコミットは、もう push してあるか、起点のブランチのもの */
+  const pushed = $derived(upstream?.tip ? ahead === 0 : now.base?.ahead === 0);
   const staged = $derived(now.files.filter(({ area }) => area === 'staged').length);
 
   const labels = (next: Next): string =>
