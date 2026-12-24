@@ -9,6 +9,10 @@ pub trait TaskRepository: Send + Sync {
     fn load(&self) -> Result<Board, StoreError>;
     /// 同じパスがもうあれば、足さずにその番号を返す。
     fn add_project(&self, path: &str) -> Result<ProjectId, StoreError>;
+    /// None なら、フォルダの名前に戻す。プロジェクトが無ければ false。
+    fn rename_project(&self, project: ProjectId, name: Option<&str>) -> Result<bool, StoreError>;
+    /// `image` は、一覧に出す画像の絶対パス。None なら、自動で探すものに戻す。プロジェクトが無ければ false。
+    fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError>;
     /// `folder` は、タスクだけの作業フォルダ。
     fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError>;
     /// タスクが無ければ false。
@@ -23,8 +27,10 @@ pub trait TaskRepository: Send + Sync {
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
 }
 
-/// プロジェクトの画像の探し先。
+/// プロジェクトの画像の探し先。返すのは、画像の URL（data: で、中身ごと）。
 pub trait ProjectImages: Send + Sync {
-    /// 画像の URL（data: で、中身ごと）。
+    /// フォルダの中から探す。
     fn find(&self, folder: &Path) -> Option<String>;
+    /// 利用者が選んだ画像。無いか、画像として使えなければ None。
+    fn read(&self, image: &Path) -> Option<String>;
 }

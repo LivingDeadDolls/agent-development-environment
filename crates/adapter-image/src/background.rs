@@ -8,8 +8,8 @@ use crate::{MAX_PIXELS, drawn, url};
 const MAX_GIF: u64 = 30 * 1024 * 1024;
 /// 収める大きさ（px）。大きな画面でも粗く見えず、写真を元の大きさで持つよりずっと軽い。
 const SIDE: u32 = 3840;
-/// 変換を待つ時間。4800 万画素の写真で 1 秒ほど。
-const PATIENCE: Duration = Duration::from_secs(15);
+/// 利用者が選んだ画像の、変換を待つ時間。4800 万画素の写真で 1 秒ほど。
+pub(crate) const PATIENCE: Duration = Duration::from_secs(15);
 
 /// 画面に出せる URL。使えないものなら None。GIF は、動くように、そのまま渡す。
 pub fn background(path: &Path) -> Option<String> {

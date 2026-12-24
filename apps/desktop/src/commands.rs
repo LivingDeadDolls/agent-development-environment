@@ -130,6 +130,26 @@ pub fn move_project(core: State<Core>, project: ProjectId, index: usize) -> Resu
     core.move_project(project, index)
 }
 
+/// 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す。
+#[command(async)]
+pub fn rename_project(core: State<Core>, project: ProjectId, name: &str) -> Result<Board, Message> {
+    core.rename_project(project, name)
+}
+
+/// 一覧に出す画像を選んでもらい、変えた後の一覧を返す。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_project_icon(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
+    let types = ["png", "jpg", "jpeg", "heic", "webp", "gif", "ico", "icns", "svg"];
+    let file = handle.dialog().file().add_filter("", &types).blocking_pick_file();
+    file.map(|file| core.set_project_icon(project, &file.to_string())).transpose()
+}
+
+/// 一覧に出す画像を、自動で探すものに戻し、変えた後の一覧を返す。
+#[command(async)]
+pub fn reset_project_icon(core: State<Core>, project: ProjectId) -> Result<Board, Message> {
+    core.set_project_icon(project, "")
+}
+
 /// 一覧に出す画像の URL。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
 #[command]
 pub async fn project_image(handle: AppHandle, project: ProjectId) -> Result<Option<String>, Message> {

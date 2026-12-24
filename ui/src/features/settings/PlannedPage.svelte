@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ValueField from '../../components/ValueField.svelte';
   import type { PlannedRow } from './planned.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
@@ -9,10 +8,7 @@
 </script>
 
 <Section>
-  {#each rows as { label, detail, example, keys } (label)}
-    <Row {label} {detail}>
-      {#if example}<ValueField {label} value="" placeholder={example} disabled commit={async () => {}} />{/if}
-      {#if keys}<kbd>{keys}</kbd>{/if}
-    </Row>
+  {#each rows as { label, keys } (label)}
+    <Row {label}><kbd>{keys}</kbd></Row>
   {/each}
 </Section>
