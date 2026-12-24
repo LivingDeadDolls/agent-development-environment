@@ -111,6 +111,9 @@ fn branches_are_listed_made_and_switched_to_with_the_changes_carried_along() {
     assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "3\n");
     place.git(&["restore", "."]);
     assert!(matches!(switch("other", false), Err(ChangeError::Failed(_))), "ほかの作業ツリーで使っている");
+    place.git(&["update-ref", "refs/heads/--detach", "HEAD"]);
+    assert_eq!(switch("--detach", false), Err(ChangeError::BranchName("--detach".into())));
+    assert_eq!(switch("none", false), Err(ChangeError::Unknown("refs/heads/none".into())));
     switch("origin/far", true).unwrap();
     assert_eq!(place.changes().upstream.unwrap().name, "origin/far");
     switch("origin/main", true).unwrap();

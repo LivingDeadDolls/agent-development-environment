@@ -53,6 +53,11 @@ impl Hand<'_> {
     /// `remote` なら、`origin/fix` から、手元の `fix` を作る。もうあれば、そちらに切り替える。
     pub(crate) fn switch(&self, name: &str, remote: bool) -> Result<(), ChangeError> {
         self.settled()?;
+        // 細工した名前（- で始まるもの）を、git の指定として読ませない
+        self.at.commit(&format!("refs/{}/{name}", if remote { "remotes" } else { "heads" }))?;
+        if name.starts_with('-') {
+            return Err(ChangeError::BranchName(name.into()));
+        }
         if !remote {
             return self.moving(&["switch", "--quiet", "--no-guess", name]);
         }

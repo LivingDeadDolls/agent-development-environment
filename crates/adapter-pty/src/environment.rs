@@ -26,7 +26,13 @@ pub fn environment(folder: &Path, shell: &str) -> BTreeMap<String, String> {
     let own = inherited();
     let shell = if shell.is_empty() { CommandBuilder::new_default_prog().get_shell() } else { shell.into() };
     let found = ask(folder, &shell, &own);
-    let mut env = found.inspect_err(|e| log::warn!("could not ask {shell} for the environment: {e}")).unwrap_or(own);
+    let found = found.inspect_err(|e| log::warn!("could not ask {shell} for the environment: {e}"));
+    let mut env = found.unwrap_or_else(|_| {
+        // Finder から開いたアプリの PATH には、Homebrew が無い
+        let path = own.get("PATH").map_or("/usr/bin:/bin", String::as_str);
+        let path = format!("{path}:/opt/homebrew/bin:/usr/local/bin");
+        own.into_iter().chain([("PATH".into(), path)]).collect()
+    });
     // そのシェルだけのもの
     for name in ["_", "PWD", "OLDPWD", "SHLVL"] {
         env.remove(name);
