@@ -71,8 +71,8 @@ pub(crate) fn misused<'a>(
     let own = project.and_then(|project| project.plugins.get(plugin)?.get(&setting.key));
     let name = format!("plugins.{plugin}.{}", setting.key);
     let found = match own {
-        // そのまま書き写せるように、TOML の書き方で囲む
-        Some(value) => (format!("projects.{}.{name}", Value::from(path.unwrap_or_default())), value),
+        // そのまま書き写せるように囲む（JSON の文字列は、TOML でも読める）
+        Some(value) => (format!("projects.{}.{name}", serde_json::Value::from(path.unwrap_or_default())), value),
         None => (name, config.plugins.settings.get(plugin)?.get(&setting.key)?),
     };
     Some(found).filter(|(_, value)| !setting.accepts(value))
@@ -117,7 +117,7 @@ mod tests {
         let toml = "id = \"hi\"\n[[settings]]\nkey = \"word\"\ntitle = \"\"\ndefault = \"\"\nproject = true";
         let setting = &plugin::read(toml, "hi", &[]).unwrap().settings[0];
         // 濁点の分かれた文字（Finder で作ったフォルダ）と、引用符
-        let path = "/w/フ\u{309a}ロ \"a\"";
+        let path = "/w/フ\u{309a}ロ it's \"a\"";
         let mut config = Config::default();
         put(&mut config, Some(path), "hi", "word", Some(1.into()));
         let (place, _) = misused(&config, Some(path), "hi", setting).unwrap();

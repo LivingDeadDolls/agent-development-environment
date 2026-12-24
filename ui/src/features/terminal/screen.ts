@@ -357,12 +357,15 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
         replaying = true;
         key = /^\x1b\]7999;\d+;\d+;(\d+)\x07/.exec(new TextDecoder().decode(seen.subarray(0, 64)))?.[1];
       });
-      term.write(read(seen), () => (replaying = false));
+      term.write(read(seen), () => {
+        replaying = false;
+        // 離れている間の出力（unseen）を描く前に戻す。後だと、増えた分だけずれる
+        if (reading) term.scrollLines(-reading);
+        reading = 0;
+      });
       term.write(read(unseen), () => {
         redraws--;
         refit();
-        if (reading) term.scrollLines(-reading);
-        reading = 0;
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
         if (!redraws) held.splice(0).forEach((send) => send());

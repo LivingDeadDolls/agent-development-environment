@@ -23,15 +23,15 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   let pressed = '';
   /** 入力欄の中で、変換が始まった位置。⌘A で選んでいた文字は、変換に置き換わる */
   let start = 0;
-  /** 変わる前の入力欄 */
-  let before = '';
+  /** 変わる前の入力欄と、カーソルの位置 */
+  let before = { value: '', at: 0 };
   // xterm.js より先に受け取る
   const early = { capture: true, signal };
 
   host.addEventListener('keydown', () => (pressed = ''), early);
   host.addEventListener('keypress', ({ charCode }) => (pressed = String.fromCharCode(charCode)), early);
   host.addEventListener('keyup', () => (pressed = ''), early);
-  host.addEventListener('beforeinput', () => (before = textarea.value), early);
+  host.addEventListener('beforeinput', () => (before = { value: textarea.value, at: textarea.selectionStart }), early);
   host.addEventListener('compositionstart', () => ((composing = true), (start = textarea.selectionStart)), early);
   host.addEventListener(
     'compositionend',
@@ -48,7 +48,7 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
     () => {
       if (!helper._isSendingComposition) return;
       helper._isSendingComposition = false;
-      const text = textarea.value.slice(start);
+      const text = textarea.value.slice(start, textarea.selectionEnd);
       if (text) term.input(text);
     },
     { signal },
@@ -66,9 +66,12 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
       if (rest) term.input(rest);
       pressed = '';
     }
-    // 韓国語は、打つたびに、前の文字を組み上げたものに置き換える。種類の無いものは、音声入力の、言い換えの候補が付いた文字
-    if (inputType === 'insertReplacementText' || !inputType) {
-      const [old, now] = [[...before], [...textarea.value]];
+    // 種類の無いものは、音声入力の、言い換えの候補が付いた文字
+    const spoken = inputType ? '' : textarea.value.slice(before.at, textarea.selectionEnd);
+    if (spoken) term.input(spoken);
+    // 韓国語は、打つたびに、前の文字を組み上げたものに置き換える
+    if (inputType === 'insertReplacementText') {
+      const [old, now] = [[...before.value], [...textarea.value]];
       const same = old.findIndex((letter, i) => letter !== now[i]);
       const kept = same < 0 ? old.length : same;
       term.input('\x7f'.repeat(old.length - kept) + now.slice(kept).join(''));

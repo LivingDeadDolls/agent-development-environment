@@ -27,5 +27,6 @@ tab=$("$TASK_CLI" tab open)
 # 打ち込む前に、前に出す。シェルの起動を待つ間に、ほかのタスクへ移った利用者を引き戻さない。
 # 中のターミナルから呼ばれたときは、使っているタブを前に出したままにする。ほかのエージェントが呼んだときに替えると、打っている続きが新しいタブに入る
 [ -n "${TASK_TAB-}" ] || "$TASK_CLI" tab focus "$tab"
-"$TASK_CLI" tab send "$tab" "$command" --enter
+# 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
+"$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
 echo "$tab"
