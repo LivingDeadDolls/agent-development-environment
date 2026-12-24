@@ -188,7 +188,8 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   await reads(tab(asked), '1 touch made');
   assert.ok(!existsSync(made(asked)));
   shot('セットアップの許可');
-  key('return');
+  // 前の試験が検索欄を使ったままだと、キーはターミナルに届かない（CLI で前に出しても、入力中の欄から奪わない）
+  cli(['tab', 'send', tab(asked), '--enter', '']);
   await until(() => assert.ok(existsSync(made(asked))));
   // 許可したものは、中身が変わるまで聞かない
   const allowed = add('--wait');
