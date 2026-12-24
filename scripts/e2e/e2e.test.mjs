@@ -302,7 +302,7 @@ test('プラグインを有効にし、メニューから開くと、設定し�
 });
 
 test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {
-  const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2], ''));
+  const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
   const talk = (tab) => /会話: (s\d+)/.exec(read(tab).split('引数:').at(-2))[1];
   cli(['task', 'open', 1]);
   const first = cli(['tab', 'open', '--task', 1]);
