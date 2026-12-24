@@ -24,7 +24,7 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, workspace, settings, plugins } = app;
+  const { format, words, workspace, settings, plugins } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
@@ -65,6 +65,7 @@
     app.host.onChange((change) => {
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
+      else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
         const { task } = change;
@@ -73,6 +74,16 @@
       }
     }),
   );
+  /** 今の画面の言語の設定 */
+  let spoken = untrack(() => settings.config.general.language);
+  // 言語を変えたら、画面の文と、プラグインの文を読み直す
+  $effect(() => {
+    const { language } = settings.config.general;
+    if (language === spoken) return;
+    spoken = language;
+    void words.load();
+    void plugins.load();
+  });
   // macOS の通知を押した。タブは、外からの変更として届く
   onMount(() =>
     app.host.onNoticeOpened(async () => {

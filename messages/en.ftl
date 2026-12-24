@@ -21,8 +21,6 @@ settings-inherit-value = Inherit ({ $value })
 settings-none = Not set
 settings-on = On
 settings-off = Off
-settings-soon = Soon
-settings-soon-note = This page isn’t available yet. You’ll be able to change these settings once the feature is ready.
 settings-shortcuts-note = These are the current shortcuts. They can’t be changed yet.
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
@@ -44,8 +42,10 @@ settings-unit-percent = %
 settings-unit-times = ×
 settings-unit-lines = lines
 settings-language = Display language
-settings-language-soon = Coming soon: only Japanese is available for now.
+settings-language-detail = Reopen the app to switch macOS dialogs too.
+settings-language-system = Match macOS
 settings-language-ja = 日本語
+settings-language-en = English
 settings-version = Version
 settings-update-soon = Coming soon: you’ll be able to check for updates once the app is released.
 settings-update-check = Check Now
@@ -59,10 +59,10 @@ settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
 settings-project-name = Display name
-settings-project-name-default = Folder name
 settings-project-icon = Icon
-settings-project-icon-detail = Path to the image shown in the sidebar.
-settings-project-icon-default = Found in the folder
+settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
+settings-project-icon-choose = Choose…
+settings-project-icon-remove = Remove
 settings-plugin-add = Add a plugin
 settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
 settings-plugin-folder = Open Folder
@@ -254,10 +254,11 @@ group-close-title = Close the tab group?
 tab-close-title = Close “{ $tab }”?
 tab-close-detail = { $count ->
     [1] The command running in it will end too.
-   *[other] All { $count } terminals will end, along with any commands running in them.
+   *[other] All { $count } tabs will close, and any commands running in them will end.
   }
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
+page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
 chat-asks-permission = [{ $number }] Asking for permission: { $what }
 chat-asks-question = [{ $number }] Question: { $what }
 chat-failed = Something went wrong: { $detail }
@@ -374,8 +375,10 @@ cli-misused = Invalid usage: { $words }. Run "{ $name } help" to see how to use 
 cli-usage =
     Usage: { $name } <object> <action> [arguments]
 
-    project list                        List projects (number, name, folder)
+    project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
+    project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
@@ -392,16 +395,22 @@ cli-usage =
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
-    tab open [--task number]            Open a tab and print its number
-    tab split [tab] [--side side]       Split a tab and print the number of the new one
+    tab open [--task number] [--kind kind] [--data JSON]
+                                        Open a tab and print its number. --kind is what to open (a terminal if omitted;
+                                        <plugin>.<page> for a plugin's page), and --data is a value that depends on the kind
+    tab split [tab] [--side side] [--kind kind] [--data JSON]
+                                        Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000)
-    tab move <tab> <position>           Move a tab to that position, counting from the left of the tab bar
+    tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
+                                        --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
     tab place <tab> <side>              Move a tab to that edge of its group
     tab detach <tab>                    Remove a tab from its group
+    tab resize <tab> <percent> [--side side]  Move the nearest split border so that the tab's side takes that share
+                                        (10-90 %). --side moves the border on that side of the tab instead
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
@@ -473,6 +482,9 @@ error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-kind = Couldn’t open this kind of tab: { $kind }
+error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.
@@ -484,6 +496,7 @@ error-task-chats = { $count ->
   }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }
+error-project-icon = This can’t be used as an icon: { $path }. PNG, JPEG, HEIC, WebP, GIF, ICO, and ICNS are supported, as well as simple SVGs.
 error-background = This can’t be used as a background image: { $path }. PNG, JPEG, HEIC, and WebP are supported, as well as GIFs up to 30 MB.
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
@@ -566,5 +579,5 @@ quit-all-title = { $count ->
     [one] End { $count } open terminal?
    *[other] End { $count } open terminals?
   }
-quit-all-detail = The work running in them will stop too. If you choose “Quit { -app }” instead, the work keeps going after the app closes.
+quit-all-detail = Any running work will stop too. If you choose “Quit { -app }” instead, it keeps going after the app closes.
 quit-all-submit = Quit and End Terminals

@@ -1,7 +1,7 @@
 id = "claude"
 name = "Claude Code"
 version = "1.0.0"
-detail = "Claude Code をタブで開きます。"
+detail = { ja = "Claude Code をタブで開きます。", en = "Opens Claude Code in a tab." }
 programs = ["claude"]
 branch_run = "./branch.sh"
 agent_run = "./agent.sh"
@@ -19,32 +19,32 @@ menu = "tab-new"
 
 [[commands]]
 id = "resume"
-title = "Claude Code（会話を再開）"
+title = { ja = "Claude Code（会話を再開）", en = "Claude Code (Resume a Conversation)" }
 run = "./resume.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "reopen"
-title = "Claude Code（中断した会話をすべて再開）"
+title = { ja = "Claude Code（中断した会話をすべて再開）", en = "Claude Code (Resume All Interrupted Conversations)" }
 run = "./reopen.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "fork"
-title = "会話を分岐"
+title = { ja = "会話を分岐", en = "Fork Conversation" }
 run = "./fork.sh"
 menu = "tab"
 
 [[commands]]
 id = "remember"
-title = "タブの会話を覚える（claude の hook が呼ぶ）"
+title = { ja = "タブの会話を覚える（claude の hook が呼ぶ）", en = "Remember the conversation in the tab (called by claude hooks)" }
 run = "./remember.sh"
 
 # 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている claude に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
 key = "model"
-title = "モデル"
+title = { ja = "モデル", en = "Model" }
 default = ""
 choices = ["", "fable", "opus", "sonnet", "haiku", "opusplan"]
 choices_run = "./choices.sh"
@@ -52,14 +52,14 @@ project = true
 
 [[settings]]
 key = "permission_mode"
-title = "権限モード"
+title = { ja = "権限モード", en = "Permission mode" }
 default = ""
 choices = ["", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"]
 project = true
 
 [[settings]]
 key = "effort"
-title = "effort レベル"
+title = { ja = "effort レベル", en = "Effort level" }
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
 choices_run = "./choices.sh"
@@ -67,27 +67,27 @@ project = true
 
 [[settings]]
 key = "args"
-title = "追加の引数"
-detail = "例: --add-dir ../docs"
+title = { ja = "追加の引数", en = "Additional arguments" }
+detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
 default = ""
 project = true
 
 [[settings]]
 key = "config_dir"
-title = "設定ディレクトリ"
-detail = "CLAUDE_CONFIG_DIR に使うフォルダです。"
+title = { ja = "設定ディレクトリ", en = "Config directory" }
+detail = { ja = "CLAUDE_CONFIG_DIR に使うフォルダです。", en = "The folder to use as CLAUDE_CONFIG_DIR." }
 default = ""
 project = true
 
 [[settings]]
 key = "name_branches"
-title = "ブランチ名を付ける"
-detail = "worktree を作るとき、タスク名を Claude に送って付けます。"
+title = { ja = "ブランチ名を付ける", en = "Name branches" }
+detail = { ja = "worktree を作るとき、タスク名を Claude に送って付けます。", en = "Sends the task name to Claude to name the branch of a new worktree." }
 default = true
 project = true
 
 [[settings]]
 key = "command"
-title = "実行ファイルのパス"
-detail = "空欄なら、ターミナルの claude を使います。"
+title = { ja = "実行ファイルのパス", en = "Path to the executable" }
+detail = { ja = "空欄なら、ターミナルの claude を使います。", en = "Leave blank to use claude from the terminal." }
 default = ""

@@ -7,7 +7,7 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["project", "task", "place", "lines", "turns", "seconds", "ask"];
+const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent", "turns", "seconds", "ask"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
@@ -15,7 +15,7 @@ const OPTIONS: &[&str] = &[
     "project", "task", "side", "lines", "folder", "branch", "kind", "data", "agent", "text", "turns", "seconds", "ask",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "keep"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -90,6 +90,11 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
     }
+    // 空は、元に戻す指定
+    if let Some(image) = args.get("image").and_then(Value::as_str).filter(|image| !image.is_empty()) {
+        let image = here.join(image);
+        args.insert("image".into(), json!(image.canonicalize().unwrap_or(image)));
+    }
     if THIS_TAB.contains(&id.as_str()) && !args.contains_key("tab") {
         let Some(tab) = tab else { return Some(Err(phrases::cli_no_tab())) };
         args.insert("tab".into(), json!(tab));
@@ -118,6 +123,10 @@ mod tests {
         ok("task list", "task.list", json!({}));
         ok("project add", "project.add", json!({ "folder": "/w/web" }));
         ok("project add ../api", "project.add", json!({ "folder": "/w/web/../api" }));
+        ok("project rename 2 12", "project.rename", json!({ "project": 2, "name": "12" }));
+        ok("project icon 2 a/logo.png", "project.icon", json!({ "project": 2, "image": "/w/web/a/logo.png" }));
+        ok("project icon 2 /logo.png", "project.icon", json!({ "project": 2, "image": "/logo.png" }));
+        ok("project icon 2 ", "project.icon", json!({ "project": 2, "image": "" }));
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
@@ -126,6 +135,9 @@ mod tests {
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
         ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
+        ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
+        let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
+        ok("tab resize 3.7 60 --side left", "tab.resize", resized);
         ok("config set terminal.padding 14", "config.set", json!({ "key": "terminal.padding", "value": "14" }));
         ok("tab open", "tab.open", json!({ "task": 3 }));
         ok("tab open --task 4", "tab.open", json!({ "task": 4 }));

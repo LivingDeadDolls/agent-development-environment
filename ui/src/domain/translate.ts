@@ -1,8 +1,9 @@
 import { FluentBundle, FluentNumber, FluentResource, type FluentVariable } from '@fluent/bundle';
 import type { MessageCall } from './messages.gen.ts';
 
-/** 文言の表 1 つ。先に渡したものから順に引く。 */
-export interface MessageLayer {
+/** 1 つの言語の、文言の表。どの言語かは core が決める。 */
+export interface MessageTable {
+  /** 言語の名前（`ja` など） */
   locale: string;
   /** Fluent（.ftl）の中身 */
   source: string;
@@ -26,41 +27,20 @@ export type Translate = (...call: MessageCall) => string;
 export type Format = (key: string, args?: Record<string, string | number>) => string;
 
 /**
- * キーが無い・値が足りない表は飛ばし、どの表でも作れなければキーをそのまま返す。
+ * キーが無いか、値が足りなければ、キーをそのまま返す。
  * 描画のたびに同期で引くので、Rust（crates/message）と同じ処理を持つ。crates/message/tests/cases.json を共有する。
  */
-export function createFormat(layers: MessageLayer[]): Format {
-  const bundles = layers.filter(({ locale }) => isLocale(locale)).map(({ locale, source }) => {
-    // 制御文字を入れると、コピーした文字に見えない文字が混ざる
-    const bundle = new FluentBundle(locale, { useIsolating: false, functions: { NUMBER: unsupported, DATETIME: unsupported } });
-    bundle.addResource(new FluentResource(source), { allowOverrides: true });
-    return bundle;
-  });
+export function createFormat({ locale, source }: MessageTable): Format {
+  // 制御文字を入れると、コピーした文字に見えない文字が混ざる
+  const bundle = new FluentBundle(locale, { useIsolating: false });
+  bundle.addResource(new FluentResource(source), { allowOverrides: true });
   return (key, args = {}) => {
     const values = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, toVariable(v)]));
-    for (const bundle of bundles) {
-      const pattern = bundle.getMessage(key)?.value;
-      if (!pattern) continue;
-      const errors: Error[] = [];
-      const text = bundle.formatPattern(pattern, values, errors);
-      if (errors.length === 0) return text;
-    }
-    return key;
+    const pattern = bundle.getMessage(key)?.value;
+    const errors: Error[] = [];
+    const text = pattern ? bundle.formatPattern(pattern, values, errors) : key;
+    return errors.length ? key : text;
   };
-}
-
-/** 正しい書き方（en-US など）だけを受ける。Rust と採否をそろえるため。 */
-function isLocale(locale: string): boolean {
-  try {
-    return new Intl.Locale(locale).baseName === locale;
-  } catch {
-    return false;
-  }
-}
-
-/** Rust 側に無い関数。使った文は、値が足りないときと同じく次の表に回す。 */
-function unsupported(): never {
-  throw new Error('unsupported');
 }
 
 // shortcut: Rust 側が言語ごとの数の書式（桁区切り）を持たないので、こちらも付けない。大きい数を見せるときに両方へ足す

@@ -11,12 +11,14 @@ import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
 import { Plugins } from './plugins.svelte.ts';
 import { Settings } from './settings.svelte.ts';
+import { Words } from './words.svelte.ts';
 import { Workspace } from './workspace.svelte.ts';
 
 /** ports の実装を選ぶ、ただ 1 つの場所。 */
 export const host: HostPort = tauriHost;
 export const layouts: LayoutPort = tauriLayout;
 export const terminals: TerminalPort = tauriTerminals;
+export const words = new Words(tauriHost);
 export const chats: ChatPort = tauriChats;
 export const workspace = new Workspace(tauriWorkspace);
 export const settings = new Settings(tauriConfig);

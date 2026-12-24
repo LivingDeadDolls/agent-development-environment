@@ -21,8 +21,6 @@ settings-inherit-value = 全体と同じ（{ $value }）
 settings-none = 指定なし
 settings-on = オン
 settings-off = オフ
-settings-soon = 準備中
-settings-soon-note = この画面はまだ使えません。機能ができると、変更できるようになります。
 settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
@@ -44,8 +42,10 @@ settings-unit-percent = %
 settings-unit-times = 倍
 settings-unit-lines = 行
 settings-language = 表示する言語
-settings-language-soon = 準備中: 今選べるのは日本語だけです。
+settings-language-detail = macOS の選択画面などは、開き直すと切り替わります。
+settings-language-system = macOS に合わせる
 settings-language-ja = 日本語
+settings-language-en = English
 settings-version = バージョン
 settings-update-soon = 準備中: アップデートの確認は、アプリの配布を始めてから使えます。
 settings-update-check = 確認
@@ -59,10 +59,10 @@ settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
-settings-project-name-default = フォルダの名前
 settings-project-icon = アイコン
-settings-project-icon-detail = サイドバーに出す画像のパスです。
-settings-project-icon-default = フォルダの中から探す
+settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
+settings-project-icon-choose = 選択…
+settings-project-icon-remove = 外す
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -368,8 +368,10 @@ cli-misused = 使い方が違います: { $words }。「{ $name } help」で使�
 cli-usage =
     使い方: { $name } <対象> <操作> [引数]
 
-    project list                        プロジェクトの一覧（番号、名前、フォルダ）
+    project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
+    project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
@@ -395,10 +397,12 @@ cli-usage =
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
-    tab move <タブ> <順番>              タブ列の左からその順番に動かす
+    tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
     tab detach <タブ>                   グループから外す
+    tab resize <タブ> <割合> [--side 向き]  一番近い分割の境目を動かし、タブの側をその割合（10〜90 %）にする。
+                                        --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
@@ -461,6 +465,7 @@ error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-chat-unknown = 会話が見つかりません: { $chat }
 error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
 error-chat-no-agent = 会話できるプラグインがありません。設定の「プラグイン」で有効にしてください
@@ -474,6 +479,7 @@ error-project-tasks = タスクが { $count } 件残っています。一緒に�
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
+error-project-icon = アイコンに使えません: { $path }。PNG・JPEG・HEIC・WebP・GIF・ICO・ICNS と、単純な SVG を使えます
 error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC・WebP と、30 MB までの GIF を使えます
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }

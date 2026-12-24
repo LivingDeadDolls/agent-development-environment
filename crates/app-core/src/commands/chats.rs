@@ -5,7 +5,6 @@ use std::time::Duration;
 use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Question};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content as Shown, Layout};
-use message::Messages;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -13,7 +12,6 @@ use super::{Ask, DONE, config::wrong};
 use crate::{
     Core,
     errors::{chat_error, store_error, task_error},
-    message_layers,
     panes::CHAT,
     phrases,
 };
@@ -82,10 +80,6 @@ struct Set {
     chat: String,
     option: String,
     value: Value,
-}
-
-fn text(message: Message) -> String {
-    Messages::new(&message_layers()).format(&message)
 }
 
 impl Core {
@@ -236,8 +230,10 @@ impl Core {
                 Item::User { text } if turns.is_some() => Some(quoted(&text)),
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Permission(asked) if asks.contains(&number) => Some(self.permission_text(chat, number, &asked)?),
-                Item::Question(asked) if asks.contains(&number) => Some(question_text(number, &asked)),
-                Item::End { detail, .. } if !detail.is_empty() => Some(text(phrases::chat_failed(Arg::Text(detail)))),
+                Item::Question(asked) if asks.contains(&number) => Some(self.question_text(number, &asked)),
+                Item::End { detail, .. } if !detail.is_empty() => {
+                    Some(self.text(&phrases::chat_failed(Arg::Text(detail))))
+                }
                 _ => None,
             };
             parts.extend(part.filter(|part| !part.trim().is_empty()));
@@ -251,7 +247,7 @@ impl Core {
             Some(Item::Tool(tool)) => tool.title,
             _ => String::new(),
         };
-        let mut lines = vec![text(phrases::chat_asks_permission(Arg::Number(number.into()), Arg::Text(title)))];
+        let mut lines = vec![self.text(&phrases::chat_asks_permission(Arg::Number(number.into()), Arg::Text(title)))];
         if let Some(detail) = self.chat_detail(chat.id, asked.tool)? {
             if !detail.input.is_null() {
                 lines.push(detail.input.to_string());
@@ -267,18 +263,18 @@ impl Core {
         lines.extend(asked.options.iter().map(|option| format!("- {}: {}", option.id, option.name)));
         Ok(lines.join("\n"))
     }
-}
 
-/// 質問と、欄ごとの選べるもの。
-fn question_text(number: u32, asked: &Question) -> String {
-    let mut lines =
-        vec![text(phrases::chat_asks_question(Arg::Number(number.into()), Arg::Text(asked.message.clone())))];
-    for field in &asked.fields {
-        let about = [&field.key, &field.title, &field.detail].into_iter().filter(|text| !text.is_empty());
-        lines.push(about.cloned().collect::<Vec<_>>().join(" / "));
-        lines.extend(field.picks.iter().map(|pick| format!("- {}: {}", pick.value, pick.detail)));
+    /// 質問と、欄ごとの選べるもの。
+    fn question_text(&self, number: u32, asked: &Question) -> String {
+        let title = phrases::chat_asks_question(Arg::Number(number.into()), Arg::Text(asked.message.clone()));
+        let mut lines = vec![self.text(&title)];
+        for field in &asked.fields {
+            let about = [&field.key, &field.title, &field.detail].into_iter().filter(|text| !text.is_empty());
+            lines.push(about.cloned().collect::<Vec<_>>().join(" / "));
+            lines.extend(field.picks.iter().map(|pick| format!("- {}: {}", pick.value, pick.detail)));
+        }
+        lines.join("\n")
     }
-    lines.join("\n")
 }
 
 /// 行ごとに、前に印を付ける。

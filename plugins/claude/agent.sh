@@ -13,10 +13,6 @@ fi
 exec >&3 2>&5 <&4 3>&- 4<&- 5>&-
 unset INSIDE
 here=$(cd "$(dirname "$0")" && pwd)
-fail() {
-  echo "$1" >&2
-  exit "${2-1}"
-}
 home() {
   case $1 in
     "~" | "~/"*) printf %s "$HOME${1#?}" ;;
@@ -25,7 +21,13 @@ home() {
 }
 
 major=$(node -p 'process.versions.node.split(".")[0]' 2> /dev/null) || major=0
-[ "$major" -ge 22 ] || fail 'Node.js 22 以降が必要です。https://nodejs.org からインストールして、もう一度お試しください'
+[ "$major" -ge 22 ] || {
+  case $TASK_LANGUAGE in
+    ja) echo "Node.js 22 以降が必要です。https://nodejs.org からインストールして、もう一度お試しください" ;;
+    *) echo "Node.js 22 or later is required. Install it from https://nodejs.org and try again" ;;
+  esac >&2
+  exit 1
+}
 adapter=$TASK_PLUGIN_DATA/acp-$(cksum < "$here/acp/package-lock.json" | cut -d ' ' -f 1)
 
 if [ "${1-}" = setup ]; then
@@ -41,9 +43,20 @@ if [ "${1-}" = setup ]; then
 fi
 
 claude=$(home "$PLUGIN_COMMAND")
-[ -n "$claude" ] || claude=$(PATH="$HOME/.local/bin:$PATH" && command -v claude) ||
-  fail 'claude が見つかりません。Claude Code をインストールするか、設定の「実行ファイルのパス」に入力してください'
-[ -d "$adapter" ] || fail 'Claude Code と会話するには、追加の部品が必要です（npm の @agentclientprotocol/claude-agent-acp）' 3
+[ -n "$claude" ] || claude=$(PATH="$HOME/.local/bin:$PATH" && command -v claude) || {
+  case $TASK_LANGUAGE in
+    ja) echo "claude が見つかりません。Claude Code をインストールするか、設定の「実行ファイルのパス」に入力してください" ;;
+    *) echo "Can't find claude. Install Claude Code, or enter the “Path to the executable” in Settings" ;;
+  esac >&2
+  exit 1
+}
+[ -d "$adapter" ] || {
+  case $TASK_LANGUAGE in
+    ja) echo "Claude Code と会話するには、追加の部品が必要です（npm の @agentclientprotocol/claude-agent-acp）" ;;
+    *) echo "Chatting with Claude Code needs an extra component (@agentclientprotocol/claude-agent-acp from npm)" ;;
+  esac >&2
+  exit 3
+}
 [ -z "$PLUGIN_CONFIG_DIR" ] || export CLAUDE_CONFIG_DIR="$(home "$PLUGIN_CONFIG_DIR")"
 
 # 設定の値で始める。名前が違うのは manual だけ
@@ -53,7 +66,13 @@ options=
 option() {
   case $2 in
     "") ;;
-    *[!A-Za-z0-9._:/@+[\]-]*) fail "使えない設定の値です: $2" ;;
+    *[!A-Za-z0-9._:/@+[\]-]*)
+      case $TASK_LANGUAGE in
+        ja) echo "使えない設定の値です: $2" ;;
+        *) echo "This setting can't be used: $2" ;;
+      esac >&2
+      exit 1
+      ;;
     *) options="$options${options:+,}\"$1\":\"$2\"" ;;
   esac
 }
@@ -62,6 +81,7 @@ option model "$PLUGIN_MODEL"
 option effort "$PLUGIN_EFFORT"
 [ -z "$options" ] || echo "{\"jsonrpc\":\"2.0\",\"method\":\"_options\",\"params\":{$options}}"
 # アダプターには、コマンドの引数を渡せない。黙って無視せず、会話の中で知らせる
+case $TASK_LANGUAGE in ja) name='追加の引数' ;; *) name='Additional arguments' ;; esac
 args=$(printf %s "$PLUGIN_ARGS" | tr -d '[:cntrl:]' | sed 's/[\\"]/\\&/g')
-[ -z "$args" ] || printf '{"jsonrpc":"2.0","method":"_options","params":{"追加の引数":"%s"}}\n' "$args"
+[ -z "$args" ] || printf '{"jsonrpc":"2.0","method":"_options","params":{"%s":"%s"}}\n' "$name" "$args"
 CLAUDE_CODE_EXECUTABLE=$claude exec node "$adapter/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"

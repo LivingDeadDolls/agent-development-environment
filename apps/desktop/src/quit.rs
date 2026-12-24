@@ -1,18 +1,16 @@
 //! 「終了」と「完全に終了…」。ふつうの終了では、ターミナルは裏で動き続け、会話のエージェントは止まる。
 
-use std::sync::Arc;
-
 use app_core::{Core, phrases};
 use kernel::{Arg, Message};
-use message::Messages;
 use tauri::{AppHandle, Manager, Wry, async_runtime::spawn_blocking};
 use tauri_plugin_dialog::{DialogExt, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind};
 
 /// 作業の途中の会話があれば、止まってよいか確かめてから終わる。Dock からの終了とログアウトでは、確かめられない
 /// （途中で止まったことは、次に開いたときに会話に出る）。
-pub fn app(app: AppHandle, messages: Arc<Messages>) {
+pub fn app(app: AppHandle) {
     spawn_blocking(move || {
-        if stop_chats(&app, |message| messages.format(&message)) {
+        let core = app.state::<Core>();
+        if stop_chats(&app, |message| core.text(&message)) {
             app.exit(0);
         }
     });
@@ -31,9 +29,10 @@ fn stop_chats(app: &AppHandle, t: impl Fn(Message) -> String) -> bool {
 }
 
 /// 動いているものがあれば確かめてから、全部止めて終わる。止められないか、分からなければ、終わらない。
-pub fn all(app: AppHandle, messages: Arc<Messages>) {
+pub fn all(app: AppHandle) {
     spawn_blocking(move || {
-        let t = |message: Message| messages.format(&message);
+        let core = app.state::<Core>();
+        let t = |message: Message| core.text(&message);
         match stop(&app, t) {
             Ok(true) => app.exit(0),
             Ok(false) => {}

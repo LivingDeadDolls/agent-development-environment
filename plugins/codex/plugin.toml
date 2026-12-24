@@ -1,7 +1,7 @@
 id = "codex"
 name = "Codex"
 version = "1.0.0"
-detail = "Codex をタブで開きます。"
+detail = { ja = "Codex をタブで開きます。", en = "Opens Codex in a tab." }
 programs = ["codex"]
 agent_run = "./agent.sh"
 agent_setup = "./setup.sh"
@@ -14,7 +14,7 @@ menu = "tab-new"
 
 [[commands]]
 id = "resume"
-title = "Codex（会話を再開）"
+title = { ja = "Codex（会話を再開）", en = "Codex (Resume a Conversation)" }
 run = "./resume.sh"
 menu = "tab-new"
 
@@ -22,7 +22,7 @@ menu = "tab-new"
 # モデルと effort は、入っている codex に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
 key = "model"
-title = "モデル"
+title = { ja = "モデル", en = "Model" }
 default = ""
 choices = ["", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]
 choices_run = "./choices.sh"
@@ -30,21 +30,21 @@ project = true
 
 [[settings]]
 key = "sandbox"
-title = "サンドボックス"
+title = { ja = "サンドボックス", en = "Sandbox" }
 default = ""
 choices = ["", "read-only", "workspace-write", "danger-full-access"]
 project = true
 
 [[settings]]
 key = "approval"
-title = "承認ポリシー"
+title = { ja = "承認ポリシー", en = "Approval policy" }
 default = ""
 choices = ["", "on-request", "never"]
 project = true
 
 [[settings]]
 key = "effort"
-title = "effort レベル"
+title = { ja = "effort レベル", en = "Effort level" }
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
 choices_run = "./choices.sh"
@@ -52,20 +52,20 @@ project = true
 
 [[settings]]
 key = "args"
-title = "追加の引数"
-detail = "例: --add-dir ../docs"
+title = { ja = "追加の引数", en = "Additional arguments" }
+detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
 default = ""
 project = true
 
 [[settings]]
 key = "config_dir"
-title = "設定ディレクトリ"
-detail = "CODEX_HOME に使うフォルダです。先に作っておきます。"
+title = { ja = "設定ディレクトリ", en = "Config directory" }
+detail = { ja = "CODEX_HOME に使うフォルダです。先に作っておきます。", en = "The folder to use as CODEX_HOME. Create it first." }
 default = ""
 project = true
 
 [[settings]]
 key = "command"
-title = "実行ファイルのパス"
-detail = "空欄なら、ターミナルの codex を使います。"
+title = { ja = "実行ファイルのパス", en = "Path to the executable" }
+detail = { ja = "空欄なら、ターミナルの codex を使います。", en = "Leave blank to use codex from the terminal." }
 default = ""

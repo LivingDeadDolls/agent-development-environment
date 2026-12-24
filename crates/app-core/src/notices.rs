@@ -8,11 +8,10 @@ use std::{
 use adapter_macos::notice;
 use config::{Active, Inactive, Notifications};
 use kernel::{Arg, Message};
-use message::Messages;
 use serde::Serialize;
 use terminal::{Front, News, Status, TerminalId, Watch};
 
-use crate::{Core, commands, message_layers, phrases};
+use crate::{Core, commands, phrases};
 
 /// 画面が、見ているペインを知らせてくる間隔（1 秒）より長くする。
 const LOOKING: Duration = Duration::from_millis(2500);
@@ -86,7 +85,6 @@ impl Core {
         if fronts.is_empty() {
             return Ok(0);
         }
-        let text = |message: Message| Messages::new(&message_layers()).format(&message);
         for (id, front) in fronts.iter().filter(|(id, _)| new.contains(id)) {
             let Some(status) = front.status else { continue };
             let (wanted, title) = match status {
@@ -117,8 +115,8 @@ impl Core {
             if outside {
                 notice::show(&notice::Notice {
                     id: &notice.tab,
-                    title: &text(title),
-                    subtitle: &text(phrases::notice_place(
+                    title: &self.text(&title),
+                    subtitle: &self.text(&phrases::notice_place(
                         Arg::Text(notice.project.clone()),
                         Arg::Text(notice.task.clone()),
                     )),

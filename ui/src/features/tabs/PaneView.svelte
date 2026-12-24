@@ -18,6 +18,13 @@
   const used = $derived(tabs.front?.focused === pane.id);
   const percent = (part: number) => `${part * 100}%`;
 
+  let section: HTMLElement;
+  // 中身がキーボードを受け取らなければ、ペインが受け取る。前に使っていたターミナルに、打ったものが入り続けないように。
+  // 中身の $effect は、これより先に動く。iframe の中のことは、ここからは分からないので、中身に任せる
+  $effect(() => {
+    if (focused && !section.contains(document.activeElement) && !section.querySelector('iframe')) section.focus({ preventScroll: true });
+  });
+
   /**
    * 中身が自分で終わったペインを閉じる。キーボードは、今ある所に残す（次に使うペインの中身が取るので、
    * 検索欄などで打っている続きが、そのターミナルに入ってしまう）。終わった中身にあったなら、次の中身に移る。
@@ -42,7 +49,10 @@
   }
 </script>
 
+<!-- tabindex: 中身のどこを押しても、使っているペインになる -->
 <section
+  bind:this={section}
+  tabindex="-1"
   class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
@@ -68,6 +78,7 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
+    outline: none;
     /* 中身の重なり順を、ペインの中で閉じる（低いペインからはみ出した xterm.js の透明な canvas が、下のペインのボタンを覆う） */
     isolation: isolate;
   }
