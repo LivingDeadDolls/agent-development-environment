@@ -256,7 +256,7 @@ impl Client {
         let Some(link) = self.connect(false)? else { return Ok(()) };
         link.send(&Request::Close { terminal }, &[]);
         // 同じ接続で頼んだことは、順に行われる。後から聞いたことに返事が来たら、もう止めている
-        Self::ask_front(&link, terminal, false).map(drop)
+        Self::ask_front(&link, terminal, false, None).map(drop)
     }
 
     /// タスクのシェルを全部止める。
@@ -271,7 +271,15 @@ impl Client {
 
     /// シェルの中で、何が動いているか。ホストがいなければ、何も動いていない。
     pub fn front<E>(&self, terminal: TerminalId) -> Result<Front, HostError<E>> {
-        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false))
+        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false, None))
+    }
+
+    /// 動いているコマンドに、短い文字を付ける。空なら外す。返すのは、付けた後の `front`（付けられない、前の版のホストなら、付いていない）。
+    pub fn label<E>(&self, terminal: TerminalId, text: &str) -> Result<Front, HostError<E>> {
+        let Some(link) = self.connect(false)? else { return Ok(Front::default()) };
+        Self::ask_front(&link, terminal, false, Some(text.into()))?;
+        // 返事は、同じシェルのことを聞いて待っている全員に渡る。先に聞かれていた分の、付ける前の返事だったかもしれないので、聞き直す
+        Self::ask_front(&link, terminal, false, None)
     }
 
     /// ホストが動いていれば、つなぐ。いなくても、起動はしない。つながっていれば true。
@@ -282,16 +290,21 @@ impl Client {
     /// それぞれのシェルの中で、何が動いているか。`seen` は、利用者が見ているもの。何度も聞かれるので、つながっていなければ、つなぎに行かない。
     pub fn fronts(&self, terminals: &[TerminalId], seen: &[TerminalId]) -> Vec<Front> {
         let ask = |link: Arc<Link>| {
-            let ask = |id: &TerminalId| Self::ask_front::<()>(&link, *id, seen.contains(id));
+            let ask = |id: &TerminalId| Self::ask_front::<()>(&link, *id, seen.contains(id), None);
             terminals.iter().map(ask).collect::<Result<_, _>>().ok()
         };
         self.current().and_then(ask).unwrap_or_else(|| vec![Front::default(); terminals.len()])
     }
 
-    fn ask_front<E>(link: &Link, terminal: TerminalId, seen: bool) -> Result<Front, HostError<E>> {
+    fn ask_front<E>(
+        link: &Link,
+        terminal: TerminalId,
+        seen: bool,
+        label: Option<String>,
+    ) -> Result<Front, HostError<E>> {
         let (waiting, answer) = channel();
         lock(&link.asked).entry(terminal).or_default().push(waiting);
-        link.send(&Request::Busy { terminal, seen }, &[]);
+        link.send(&Request::Busy { terminal, seen, label }, &[]);
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {
             return Ok(Front::default());
