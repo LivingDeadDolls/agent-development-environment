@@ -14,5 +14,19 @@ export const tauriFiles: FilesPort = {
       void invoke('unwatch_files', { watcher: changed.id });
     };
   },
+  show: (task, path, place, preview) => invoke('show_file', { task, path, place, preview }),
+  keep: (task, path) => invoke('keep_file', { task, path }),
+  read: (task, path) => invoke('read_file', { task, path }),
+  save: (task, path, text, format, base) => invoke('save_file', { task, path, text, format, base }),
+  draftPaths: (task) => invoke('draft_paths', { task }),
+  draft: (task, path) => invoke('draft', { task, path }),
+  keepDraft: (task, path, draft) => invoke('keep_draft', { task, path, draft }),
+  unsaved: (task, panes) => invoke('unsaved', { task, panes }),
+  create: (task, path, folder) => invoke('create_file', { task, path, folder }),
+  rename: (task, from, to) => invoke('rename_file', { task, from, to }),
+  shift: (task, paths, folder) => invoke('shift_files', { task, paths, folder }),
+  copy: (task, paths, folder) => invoke('copy_files', { task, paths, folder }),
+  trash: (task, paths) => invoke('trash_files', { task, paths }),
+  undo: (task) => invoke('undo_files', { task }),
   reveal: (task, path) => invoke('reveal_file', { task, path }),
 };

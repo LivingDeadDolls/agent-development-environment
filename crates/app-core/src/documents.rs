@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
-    Core,
+    Change, Core,
     errors::{file_error, store_error},
     panes::FILE,
 };
@@ -80,18 +80,21 @@ impl Core {
                 l.focus(before);
             }
         })?;
+        self.tell(Change::Layout { task });
         Ok((used, layout))
     }
 
     /// 仮のタブを、残すタブにする。
-    pub fn keep_file(&self, task: TaskId, path: &str) -> Result<Layout, Message> {
+    pub fn keep_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.arrange(task, |l| {
             for (pane, file) in files_in(l) {
                 if file.path == path && file.preview {
                     l.set_data(pane, json!(FileData { preview: false, ..file }));
                 }
             }
-        })
+        })?;
+        self.tell(Change::Layout { task });
+        Ok(())
     }
 
     /// 作業フォルダから見たパスにそろえる。外のファイルは、絶対パスのまま。無ければ失敗。
@@ -178,13 +181,16 @@ impl Core {
                 self.keep_draft(one.id, &path, None)?;
             }
             // 読めない並びのタスクは、飛ばす
-            let _ = self.arrange(one.id, |l| {
+            let arranged = self.arrange(one.id, |l| {
                 for (pane, file) in files_in(l) {
                     if let Some(path) = new(&file.path) {
                         l.set_data(pane, json!(FileData { path, ..file }));
                     }
                 }
             });
+            if arranged.is_ok() {
+                self.tell(Change::Layout { task: one.id });
+            }
         }
         Ok(())
     }
@@ -233,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_file_uses_the_tab_it_is_already_in_and_a_preview_is_replaced() {
-        let Open { core, task, work, .. } = open();
+        let Open { _data, core, task, work } = open();
         let show = |path: &str, preview: bool, front: bool| {
             core.show_file(task, path, Place { line: 3, column: 0 }, preview, front).unwrap().0
         };
@@ -258,7 +264,7 @@ mod tests {
 
     #[test]
     fn edits_that_are_not_saved_are_kept_and_follow_the_file() {
-        let Open { core, task, work, .. } = open();
+        let Open { _data, core, task, work } = open();
         let place = Place::default();
         let (pane, _) = core.show_file(task, "src/c.rs", place, true, true).unwrap();
         let Document { format, version, .. } = core.read_file(task, "src/c.rs").unwrap();

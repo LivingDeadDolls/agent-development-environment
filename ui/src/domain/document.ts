@@ -36,7 +36,7 @@ export interface Draft {
 export interface FileData {
   /** 作業フォルダから見たパス。外のファイルなら、絶対パス */
   path: string;
-  /** 初めに見せる行と桁（1 から）。turn が変わるたびに、そこへ動く */
+  /** 見せる行と桁（1 から。0 か無ければ、決めない）。turn が変わるたびに、そこへ動く */
   line?: number;
   column?: number;
   turn?: number;

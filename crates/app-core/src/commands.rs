@@ -148,7 +148,7 @@ impl Core {
     }
 
     /// 変わったことを、画面に知らせる。
-    fn tell(&self, change: Change) {
+    pub(crate) fn tell(&self, change: Change) {
         if let Some(changed) = self.changed.get() {
             changed(change);
         }

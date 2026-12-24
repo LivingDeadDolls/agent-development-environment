@@ -5,6 +5,7 @@ export interface Config {
   general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
+  editor: EditorConfig;
   notifications: NotificationsConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -14,7 +15,7 @@ export interface Config {
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'notifications']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;
@@ -54,6 +55,15 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+export interface EditorConfig {
+  autosave: boolean;
+  autosave_delay: number;
+  wrap: boolean;
+  whitespace: boolean;
+  font: string;
+  font_size: number;
 }
 
 export interface TerminalConfig {

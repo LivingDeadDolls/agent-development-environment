@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use terminal::TerminalId;
 
-use super::{Ask, Change, name};
+use super::{Ask, name};
 use crate::{Core, documents::Place};
 
 #[derive(Deserialize)]
@@ -28,7 +28,6 @@ impl Core {
                     if place == Place::default() { Err(e) } else { show(path, place) }
                 });
                 let (pane, _) = shown?;
-                self.tell(Change::Layout { task });
                 Ok(name(TerminalId { task, number: pane }).into())
             }
             _ => ask.unknown(),

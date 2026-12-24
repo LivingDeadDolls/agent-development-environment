@@ -342,13 +342,13 @@ pub fn unwatch_files(core: State<Core>, watcher: u32) {
 
 /// ファイルを、タスクのタブに開く。`preview` なら、次に開いたものと入れ替わる、仮のタブにする。
 #[command(async)]
-pub fn show_file(core: State<Core>, task: TaskId, path: &str, place: Place, preview: bool) -> Result<Layout, Message> {
-    core.show_file(task, path, place, preview, true).map(|(_, layout)| layout)
+pub fn show_file(core: State<Core>, task: TaskId, path: &str, place: Place, preview: bool) -> Result<(), Message> {
+    core.show_file(task, path, place, preview, true).map(drop)
 }
 
 /// 仮のタブを、残すタブにする。
 #[command(async)]
-pub fn keep_file(core: State<Core>, task: TaskId, path: &str) -> Result<Layout, Message> {
+pub fn keep_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
     core.keep_file(task, path)
 }
 
