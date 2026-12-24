@@ -1,0 +1,6 @@
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/remember.sh\"" }] }],
+    "SessionEnd": [{ "matcher": "prompt_input_exit|logout", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/remember.sh\" end" }] }]
+  }
+}

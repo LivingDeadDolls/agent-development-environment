@@ -315,12 +315,16 @@ impl Core {
         if self.layout(terminal.task)?.panes().iter().all(|pane| pane.id != terminal.number) {
             return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
         }
-        let shell = self.load_config().config.terminal.shell;
+        let config = self.load_config().config;
+        // アプリのもの（PATH や TASK_ID など）は、プラグインでは変えられない
+        let mut env = self.plugin_env(&config);
+        env.extend(self.control.terminal_env(terminal));
+        let shell = config.terminal.shell;
         // 渡すと、portable-pty は黙ってログインシェルを起動する
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        Ok(Start { folder, shell, env: self.control.terminal_env(terminal) })
+        Ok(Start { folder, shell, env })
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。

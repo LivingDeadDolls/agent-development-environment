@@ -58,6 +58,12 @@ fn rewrite(text: &str, config: &Config) -> Result<String, Box<dyn std::error::Er
     let [before, after, default] =
         [&parse(text)?, config, &Config::default()].map(toml_edit::ser::to_document).map(Result::unwrap_or_default);
     merge(document.as_table_mut(), Some(before.as_table()), after.as_table(), Some(default.as_table()));
+    // 消した配色は、知らない項目が残っていても、丸ごと消す。残すと、必須の項目が足りず、設定の全体が読めなくなる
+    if let Some(themes) = document.get_mut("themes").and_then(Item::as_table_like_mut) {
+        let gone = |id: &String| !config.themes.contains_key(id);
+        let gone: Vec<_> = themes.iter().map(|(id, _)| id.to_owned()).filter(gone).collect();
+        gone.iter().for_each(|id| drop(themes.remove(id)));
+    }
     Ok(document.to_string())
 }
 
@@ -239,8 +245,7 @@ mod tests {
 
     #[test]
     fn a_theme_is_kept_as_written_and_is_removed_whole() {
-        let text =
-            "[themes.night]\ntitle = \"夜\"\nbase = \"dark\"\n\n[themes.night.colors]\npanel = \"#101010\" # mine\n";
+        let text = "[themes.night]\nid = \"night\" # 知らない項目\ntitle = \"夜\"\nbase = \"dark\"\n\n[themes.night.colors]\npanel = \"#101010\" # mine\n";
         let (settings, file) = settings(text);
         let mut config = settings.get().unwrap();
         let day = CustomTheme { title: "昼".into(), base: kernel::Base::Light, colors: kernel::Colors::default() };

@@ -125,7 +125,7 @@ export function mainColor() {
   return [color >> 16, (color >> 8) & 255, color & 255];
 }
 
-/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。 */
+/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。引数を出すだけの、偽の codex。 */
 export function prepare() {
   const bin = join(home, 'bin');
   mkdirSync(join(bin, 'fake'), { recursive: true });
@@ -133,9 +133,11 @@ export function prepare() {
   const models = ['default', 'opus', 'haiku'].map((value) => ({ value, resolvedModel: `claude-${value === 'haiku' ? 'haiku-9' : 'opus-9-1'}`, supportedEffortLevels: value === 'haiku' ? ['low'] : ['low', 'high'] }));
   const answer = JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models } } });
   // タブの名前は、動いている実行ファイルの名前になる
-  copyFileSync('/bin/zsh', join(bin, 'fake/claude'));
-  // 写したものは、署名し直さないと macOS に止められる
-  execFileSync('codesign', ['--force', '--sign', '-', join(bin, 'fake/claude')], { stdio: 'pipe' });
+  for (const name of ['claude', 'codex']) {
+    copyFileSync('/bin/zsh', join(bin, 'fake', name));
+    // 写したものは、署名し直さないと macOS に止められる
+    execFileSync('codesign', ['--force', '--sign', '-', join(bin, 'fake', name)], { stdio: 'pipe' });
+  }
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec ${bin}/fake/claude ${bin}/fake/run.zsh "$@"\n`);
   writeFileSync(
     join(bin, 'fake/run.zsh'),
@@ -144,14 +146,25 @@ export function prepare() {
   *stream-json*) echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
 esac
 say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }
+# 会話の番号。分岐しない再開なら、元のまま
+id=s$$
+case "$*" in *--fork-session*) ;; *"--resume s"*) id=\${\${(M)@:#s<->}[1]} ;; esac
+# 本物は、プラグインの hooks.json に書いてあるものを呼ぶ
+hook() { [ -z "\${CLAUDE_CODE_PLUGIN_DIRS-}" ] || printf '{"session_id":"%s","cwd":"%s"}' "$id" "$PWD" | CLAUDE_CODE_ENTRYPOINT=cli "$CLAUDE_CODE_PLUGIN_DIRS/remember.sh" "$@"; }
+hook
+echo "会話: $id、場所: \${PWD:t}"
 echo "引数: \${(j:|:)@}"
 while read -r state message; do
-  [ "$state" = quit ] && exit
+  [ "$state" = quit ] && { hook end; exit; }
   say "$state" "$message"
 done
 `,
   );
   chmodSync(join(bin, 'claude'), 0o755);
+  const model = (slug, priority, visibility, ...efforts) => ({ slug, display_name: slug.toUpperCase(), priority, visibility, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
+  const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
+  writeFileSync(join(bin, 'codex'), `#!${bin}/fake/codex\n[ "$1" = debug ] && echo '${catalog}' && exit\nIFS='|'; echo "引数: $*"\ncat\n`);
+  chmodSync(join(bin, 'codex'), 0o755);
   setVersion('1');
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
