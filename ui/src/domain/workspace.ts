@@ -86,8 +86,24 @@ export interface View {
   width: number;
   /** 段の名前 → たたんでいるか。無ければ、初めの形 */
   folds: Record<string, boolean>;
+  /** まとめ方 */
+  group: 'project' | 'state' | 'none';
+  /** タスクの並べ方。attention は、確認の要るものから */
+  sort: 'manual' | 'name' | 'recent' | 'attention';
+  projectSort: 'manual' | 'recent';
+  /** 一覧に出さないプロジェクト */
+  hiddenProjects: number[];
+  /** かけている絞り込み */
+  filters: Filter[];
+  /** カードに出すもの */
+  items: CardItem[];
+  /** 名前だけの、詰めた形 */
+  compact: boolean;
 }
-export const FIRST_VIEW: View = { hidden: false, width: 260, folds: {} };
+/** 出すものを絞る条件。attention は未読・確認待ち・エラー、running は何かが動いているもの、worktree は専用の worktree のあるもの、mine は CLI で足したのではないもの */
+export type Filter = 'attention' | 'running' | 'worktree' | 'mine';
+export type CardItem = 'state' | 'note' | 'agents' | 'plugins' | 'branch' | 'ports' | 'time';
+export const FIRST_VIEW: View = { hidden: false, width: 260, folds: {}, group: 'project', sort: 'manual', projectSort: 'manual', hiddenProjects: [], filters: [], items: ['state', 'note', 'agents', 'plugins'], compact: false };
 
 /** 1 つを選ぶ所に出す名前。同じ名前のものがあれば、場所の後ろを、見分けられる分だけ付ける（全部を付けると、途中で切れて同じに見える）。 */
 export function projectLabel({ id, name, path }: Project, all: Project[]): string {

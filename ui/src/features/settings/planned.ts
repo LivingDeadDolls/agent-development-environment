@@ -15,9 +15,12 @@ export const SHORTCUTS = [
   ['menu-pane-close', '⌘W'],
   ['menu-find', '⌘F'],
   ['menu-sidebar', '⌘B'],
+  ['menu-projects-fold', '⌥⌘P'],
   ['menu-split-right', '⌘D'],
   ['menu-split-down', '⇧⌘D'],
   ['menu-pane-zoom', '⇧⌘↩'],
+  ['menu-task-back', '⌘['],
+  ['menu-task-forward', '⌘]'],
   ['menu-tab-next', '⌃⇥'],
   ['menu-tab-previous', '⌃⇧⇥'],
 ] as const;

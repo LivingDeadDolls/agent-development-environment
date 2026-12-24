@@ -15,13 +15,17 @@ export interface TaskOps {
   state: (tasks: Task[], state: string) => void;
   /** 元に戻すまでもない変更（未読・通知） */
   set: (tasks: Task[], change: TaskChange) => void;
+  /** null なら、親から出す */
+  nest: (tasks: Task[], parent: number | null) => void;
+  /** 下のタスクも、一緒に選ぶ */
+  choose: (task: Task) => void;
   rename: (task: Task) => void;
   copy: (text: string) => void;
   ask: (dialog: SidebarDialog) => void;
 }
 
 /** タスクの右クリックのメニュー。tasks は、選んだ全部。isNew は、未読か、まだ見ていない結果があるか。states は、設定で決めた状態の名前。 */
-export function taskMenu(t: Translate, tasks: Task[], { isNew, states, folderOf }: { isNew: (task: Task) => boolean; states: string[]; folderOf: (task: Task) => string }, ops: TaskOps): MenuItem[] {
+export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, states, folderOf }: { all: Task[]; isNew: (task: Task) => boolean; states: string[]; folderOf: (task: Task) => string }, ops: TaskOps): MenuItem[] {
   if (!tasks.length) return [];
   const all = (test: (task: Task) => boolean) => tasks.every(test);
   const badge = tasks.length > 1 ? String(tasks.length) : null;
@@ -37,6 +41,10 @@ export function taskMenu(t: Translate, tasks: Task[], { isNew, states, folderOf 
   const pinned = all((one) => one.pinned);
   const unread = all(isNew);
   const muted = all((one) => one.muted);
+  /** 親にできるもの。同じプロジェクトの、自分の下にないもの */
+  const under = (one: Task | undefined): boolean => !!one && (tasks.some(({ id }) => id === one.id) || under(board.find(({ id }) => id === one.parent)));
+  const parents = all((one) => one.project === task.project) ? board.filter((one) => one.project === task.project && one.archived === null && !under(one)) : [];
+  const children = tasks.length === 1 && board.some(({ parent }) => parent === task.id);
   return [
     ...(listed
       ? [
@@ -49,6 +57,16 @@ export function taskMenu(t: Translate, tasks: Task[], { isNew, states, folderOf 
         ]),
     ...(archived ? [] : [{ label: t('task-snooze'), icon: 'clock', submenu: snooze } satisfies MenuItem]),
     { label: t('task-state'), icon: 'circle-check', submenu: [...statesOf(states), ''].map((name, i) => ({ label: name ? stateLabel(t, name) : t('task-state-none'), selected: name === state, lined: !name && i > 0, onclick: () => ops.state(tasks, name) })) },
+    ...(parents.length || task.parent !== null
+      ? [
+          {
+            label: t('task-parent'),
+            icon: 'chevron-right',
+            submenu: [{ label: t('task-parent-none'), selected: all((one) => one.parent === null), onclick: () => ops.nest(tasks, null) }, ...parents.map(({ id, title }, i) => ({ label: title, lined: !i, selected: all((one) => one.parent === id), onclick: () => ops.nest(tasks, id) }))],
+          } satisfies MenuItem,
+        ]
+      : []),
+    ...(children ? [{ label: t('task-choose-children'), icon: 'check', onclick: () => ops.choose(task) } satisfies MenuItem] : []),
     { label: unread ? t('task-read') : t('task-unread'), icon: 'dot', badge, lined: true, onclick: () => ops.set(tasks, { unread: !unread }) },
     { label: muted ? t('task-unmute') : t('task-mute'), icon: muted ? 'bell' : 'bell-off', badge, onclick: () => ops.set(tasks, { muted: !muted }) },
     ...(tasks.length > 1

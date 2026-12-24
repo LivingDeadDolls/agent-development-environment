@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import type { Board, Task, TaskChange } from '../domain/workspace.ts';
+import { FIRST_VIEW, type Board, type Task, type TaskChange } from '../domain/workspace.ts';
 
 // ほかのテストと同時に動くので、キャッシュを分ける
 const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-tidy-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
@@ -77,12 +77,12 @@ test('動かしたものは、いくつでも元の並びに戻る', async () =>
   await tidy.move([2], 3);
   assert.equal(tidy.last, null, '元の場所に放した');
   // ほかの段に放した
-  await tidy.place([first[3]], false, 1);
+  await tidy.place([first[3]], { pinned: false }, 1);
   assert.deepEqual([ids(), workspace.board.tasks[0], tidy.last.act], [[4, 1, 2, 3, 5], { ...first[3], pinned: false, archived: null }, 'restore']);
   await tidy.undo();
   assert.deepEqual(workspace.board.tasks, first);
   // いくつかを一緒に。動かすものの前に放したら、その次のものの前に入る
-  await tidy.place([first[1], first[2]], true, 3);
+  await tidy.place([first[1], first[2]], { pinned: true }, 3);
   assert.deepEqual([ids(), tidy.last.act, tidy.last.tasks.length], [[1, 2, 3, 4, 5], 'pin', 2]);
   await tidy.undo();
   assert.deepEqual(workspace.board.tasks, first);
@@ -101,5 +101,5 @@ test('スヌーズも、開いていたら次へ移り、状態と一緒に、�
 
 test('サイドバーの見せ方は、覚えてあるものに、無い項目を足して使う', async () => {
   const { workspace } = await start();
-  assert.deepEqual(workspace.view.now, { hidden: false, width: 300, folds: {} });
+  assert.deepEqual(workspace.view.now, { ...FIRST_VIEW, width: 300 });
 });

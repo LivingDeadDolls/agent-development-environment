@@ -33,9 +33,9 @@
   }
 </script>
 
-<Dialog title={t('task-new')} submit={t('task-create')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={!title.trim()} {run} onClose={close}>
+<Dialog title={t('task-new')} submit={t('task-create')} working={t('task-creating')} cancel={t('dialog-cancel')} {run} onClose={close}>
   <SelectField label={t('task-project')} bind:value={chosen} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects) }))} />
-  <TextField label={t('task-title')} bind:value={title} autofocus placeholder={t('task-title-example')} required />
+  <TextField label={t('task-title')} bind:value={title} autofocus placeholder={t('task-title-example')} />
   {#await possible then can}
     {#if can}
       <SwitchField label={t('task-worktree')} bind:checked={worktree} />

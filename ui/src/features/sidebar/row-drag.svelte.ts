@@ -1,12 +1,12 @@
 import { Reorder } from '../../components/reorder.svelte.ts';
-import { ARCHIVED, landing, PINNED, spotOf, type Landing, type Section } from '../../domain/sections.ts';
+import { landing, spotOf, type Landing, type Section } from '../../domain/sections.ts';
 import type { Task } from '../../domain/workspace.ts';
-
-export type OpenSection = Section & { open: boolean };
 
 interface Shown {
   list: () => HTMLElement;
-  sections: () => OpenSection[];
+  sections: () => Section[];
+  /** 手で並べているか。そうでなければ、ほかの段へ移せるだけ */
+  manual: () => boolean;
   /** 全部のタスク */
   all: () => Task[];
   /** 一緒に動かすもの（つかんだものも入る） */
@@ -30,18 +30,19 @@ export class RowDrag {
       drawn,
       (id, index) => {
         const to = this.#landingAt(id, index);
-        if (to) shown.drop([PINNED, ARCHIVED].includes(to.section) ? shown.group(to.task) : shown.group(to.task).filter(({ project }) => project === to.task.project), to);
+        // プロジェクトの段には、そのプロジェクトのものだけが入る
+        if (to) shown.drop(to.section === `${to.task.project}` ? shown.group(to.task).filter(({ project }) => project === to.task.project) : shown.group(to.task), to);
       },
     );
   }
 
   /** 見えている段の見出しとタスクを、上から並べたもの */
-  readonly #spots = $derived.by(() => this.#shown.sections().flatMap(({ open, tasks }, i) => [spotOf(i), ...(open ? tasks.map(({ id }) => id) : [])]));
+  readonly #spots = $derived.by(() => this.#shown.sections().flatMap(({ open, rows }, i) => [spotOf(i), ...(open ? rows.map(({ task }) => task.id) : [])]));
 
   #landingAt(id: number, index: number) {
     const task = this.#shown.all().find((one) => one.id === id);
     const others = this.#spots.filter((spot) => spot !== id);
-    const to = task && landing(task, others, index, this.#shown.all(), this.#shown.sections());
+    const to = task && landing(task, others, index, this.#shown.all(), this.#shown.sections(), this.#shown.manual());
     return to ? { ...to, task, others } : null;
   }
 

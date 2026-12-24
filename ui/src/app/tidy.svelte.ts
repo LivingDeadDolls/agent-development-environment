@@ -4,7 +4,7 @@ import type { WorkspacePort } from '../ports/workspace.ts';
 import { toMessage } from './to-message.ts';
 
 /** 元に戻せる操作の種類 */
-export type Act = 'archive' | 'restore' | 'snooze' | 'pin' | 'unpin' | 'state' | 'move';
+export type Act = 'archive' | 'restore' | 'snooze' | 'pin' | 'unpin' | 'state' | 'parent' | 'move';
 
 interface Done {
   act: Act;
@@ -54,6 +54,8 @@ export class Tidy {
   /** 片付けたか、スヌーズしたものを、一覧に戻す。 */
   restore = (tasks: number[]) => this.#change('restore', tasks, { archived: null, snoozed: null });
   state = (tasks: number[], state: string) => this.#change('state', tasks, { state });
+  /** 親の下に入れる。null なら、出す。 */
+  nest = (tasks: number[], parent: number | null) => this.#change('parent', tasks, { parent });
 
   /** 並んでいる順のまま、before の前（null なら、最後）に動かす。 */
   move(tasks: number[], before: number | null): Promise<void> {
@@ -66,21 +68,22 @@ export class Tidy {
     });
   }
 
-  /** ほかの段から、一覧の（pinned なら、ピン留めの段の）before の前に動かす。 */
-  place(tasks: Task[], pinned: boolean, before: number | null): Promise<void> {
+  /** ほかの段から、一覧の before の前に動かす。to は、その段のものにする変更（ピン留め・状態）。move でなければ、並びは変えない。 */
+  place(tasks: Task[], to: Pick<TaskChange, 'pinned' | 'state'>, before: number | null, move = true): Promise<void> {
     const ids = idsOf(tasks);
     const all = this.#list.board.tasks;
     // 一緒に動かすものの前には、入れられない。その次のものの前にする
     const at = all.findIndex(({ id }) => id === before);
     const next = at < 0 ? null : (all.slice(at).find(({ id }) => !ids.includes(id))?.id ?? null);
-    const change = { pinned, archived: null, snoozed: null };
+    const change = { ...to, archived: null, snoozed: null };
     const others = tasks.filter((task) => !is(task, change));
-    if (!others.length) return this.move(ids, next);
+    if (!others.length) return move ? this.move(ids, next) : Promise.resolve();
     return this.#queue(async () => {
-      const act = others.some((task) => task.archived !== null || task.snoozed !== null) ? 'restore' : pinned ? 'pin' : 'unpin';
-      const back = [...this.#moveBack(ids), ...this.#changeBack(others, change)];
-      await this.#port.changeTasks(ids, change);
-      this.#done(await this.#port.moveTasks(ids, next), { act, tasks, back, left: null });
+      const back = others.some((task) => task.archived !== null || task.snoozed !== null);
+      const act = back ? 'restore' : others.some((task) => to.pinned !== undefined && task.pinned !== to.pinned) ? (to.pinned ? 'pin' : 'unpin') : 'state';
+      const steps = [...(move ? this.#moveBack(ids) : []), ...this.#changeBack(others, change)];
+      const changed = await this.#port.changeTasks(ids, change);
+      this.#done(move ? await this.#port.moveTasks(ids, next) : changed, { act, tasks, back: steps, left: null });
     });
   }
 

@@ -17,6 +17,8 @@
     close?: { label: string; onclick: (event: MouseEvent) => void };
     /** 上に区切りの線を引く */
     lined?: boolean;
+    /** 押しても、一覧を開いたままにする（オンとオフを、続けて切り替えるもの） */
+    keep?: boolean;
   }
 </script>
 
@@ -154,7 +156,7 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
-  {#each items as { label, badge, icon, onclick, selected, submenu, close, lined }, i}
+  {#each items as { label, badge, icon, onclick, selected, submenu, close, lined, keep }, i}
     <button
       type="button"
       class={{ closable: close, lined }}
@@ -166,7 +168,7 @@
       aria-current={!choice && selected ? 'true' : undefined}
       onclick={() => {
         if (submenu) return;
-        done();
+        if (!keep) done();
         onclick?.();
       }}
     >

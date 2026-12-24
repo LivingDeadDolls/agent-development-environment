@@ -39,6 +39,10 @@ pub const FOR_SCREEN: &[&str] = &[
     TASK_STOP,
     TASK_UP,
     TASK_DOWN,
+    TASK_BACK,
+    TASK_FORWARD,
+    TASK_REVEAL,
+    PROJECTS_FOLD,
 ];
 const SETTINGS: &str = "settings";
 const TAB_NEW: &str = "tab-new";
@@ -61,6 +65,10 @@ const TASK_NOTE: &str = "task-note";
 const TASK_STOP: &str = "task-stop";
 const TASK_UP: &str = "task-up";
 const TASK_DOWN: &str = "task-down";
+const TASK_BACK: &str = "task-back";
+const TASK_FORWARD: &str = "task-forward";
+const TASK_REVEAL: &str = "task-reveal";
+const PROJECTS_FOLD: &str = "projects-fold";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
 /// アクセント記号の一覧ではなく、続けて入力する（vim の j など）。メニューを作る前に呼ぶ。
@@ -162,6 +170,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 true,
                 &[
                     &MenuItem::with_id(app, SIDEBAR, t(phrases::menu_sidebar()), true, Some("Cmd+B"))?,
+                    &MenuItem::with_id(app, PROJECTS_FOLD, t(phrases::menu_projects_fold()), true, Some("Alt+Cmd+P"))?,
                     &line()?,
                     &MenuItem::with_id(app, SPLIT_RIGHT, t(phrases::menu_split_right()), true, Some("Cmd+D"))?,
                     &MenuItem::with_id(app, SPLIT_DOWN, t(phrases::menu_split_down()), true, Some("Cmd+Shift+D"))?,
@@ -185,6 +194,10 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &MenuItem::with_id(app, TASK_UP, t(phrases::menu_task_up()), true, None::<&str>)?,
                     &MenuItem::with_id(app, TASK_DOWN, t(phrases::menu_task_down()), true, None::<&str>)?,
+                    &line()?,
+                    &MenuItem::with_id(app, TASK_BACK, t(phrases::menu_task_back()), true, Some("Cmd+["))?,
+                    &MenuItem::with_id(app, TASK_FORWARD, t(phrases::menu_task_forward()), true, Some("Cmd+]"))?,
+                    &MenuItem::with_id(app, TASK_REVEAL, t(phrases::menu_task_reveal()), true, None::<&str>)?,
                     &line()?,
                     &MenuItem::with_id(app, TASK_STOP, t(phrases::menu_task_stop()), true, None::<&str>)?,
                 ],

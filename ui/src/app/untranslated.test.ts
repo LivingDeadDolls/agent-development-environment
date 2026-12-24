@@ -61,7 +61,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const draw = (state: object) => drawn(App, { app: app(state) });
   const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object) => drawn(Scene, { app: app(state, updates), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
-  const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null, pinned: false, archived: null, snoozed: null, unread: true, muted: true, state: 'in-review', note: '', active: 0, parent: null, by_cli: false, auto: false }] };
+  const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null, group: '' }], tasks: [{ id: 2, project: 1, title: '2', folder: null, pinned: false, archived: null, snoozed: null, unread: true, muted: true, state: 'in-review', note: '', active: 0, parent: null, by_cli: false, auto: false }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
@@ -72,7 +72,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/NoteDialog.svelte', { task: board.tasks[0] }), /⟦task-note-title⟧.*⟦task-note-label⟧.*⟦task-note-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/SnoozeDialog.svelte', {}), /⟦task-snooze-title⟧.*⟦task-snooze-time⟧.*⟦task-snooze⟧/s);
   const { taskMenu } = await vite.ssrLoadModule('/src/features/sidebar/task-menu.ts');
-  const menuOf = (more: object, times = 1) => taskMenu(mark, Array.from({ length: times }, () => ({ ...board.tasks[0], ...more })), { isNew: () => false, states: [], folderOf: () => '' }, {});
+  const menuOf = (more: object, times = 1) => taskMenu(mark, Array.from({ length: times }, () => ({ ...board.tasks[0], ...more })), { all: [{ ...board.tasks[0], id: 8, title: '8' }], isNew: () => false, states: [], folderOf: () => '' }, {});
   const items = (more: object, times?: number) => drawPart('/src/components/MenuList.svelte', { id: '1', label: '1', items: menuOf(more, times) });
   assert.match(await items({}), /⟦task-pin⟧.*⟦task-archive⟧.*⟦task-snooze⟧.*⟦task-snooze-pick⟧.*⟦task-state⟧.*⟦task-state-none⟧.*⟦task-unread⟧.*⟦task-unmute⟧.*⟦task-rename⟧.*⟦task-note⟧.*⟦task-copy-number⟧.*⟦task-stop⟧.*⟦task-remove⟧/s);
   assert.match(await items({ archived: 1, muted: false }), /^(?!.*⟦task-snooze⟧).*⟦task-restore⟧.*⟦task-mute⟧/s);

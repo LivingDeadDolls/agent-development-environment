@@ -5,11 +5,11 @@ import { SHORTCUTS } from './planned.ts';
 
 test('ショートカットの一覧は、メニューのキーと同じ', () => {
   const menu = readFileSync(new URL('../../../../apps/desktop/src/menu.rs', import.meta.url), 'utf8');
-  const marks: Record<string, string> = { Ctrl: '⌃', Shift: '⇧', Cmd: '⌘', Enter: '↩', Tab: '⇥' };
+  const marks: Record<string, string> = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘', Enter: '↩', Tab: '⇥' };
   const found = [...menu.matchAll(/phrases::(\w+)\(\)\),\s*true,\s*Some\("([^"]+)"\)/g)].map(([, name, keys]) => {
     const parts = keys.split('+').map((part) => marks[part] ?? part);
     // macOS が並べる順
-    const order = ['⌃', '⇧', '⌘'];
+    const order = ['⌃', '⌥', '⇧', '⌘'];
     return [name.replaceAll('_', '-'), [...order.filter((mark) => parts.includes(mark)), ...parts.filter((part) => !order.includes(part))].join('')];
   });
   assert.ok(found.length > 0);

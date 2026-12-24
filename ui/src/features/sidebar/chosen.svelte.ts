@@ -30,6 +30,11 @@ export class Chosen {
     this.#ids = new Set(a < 0 ? [id] : ids.slice(a, b + 1));
   }
 
+  only(ids: number[]): void {
+    this.#ids = new Set(ids);
+    this.#from = ids[0] ?? null;
+  }
+
   clear(): void {
     if (this.#ids.size) this.#ids = new Set();
     this.#from = null;

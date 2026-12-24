@@ -38,6 +38,29 @@ export class Workspace {
     return this.#task;
   }
   set task(task: number | null) {
+    if (this.#task !== null && task !== null && task !== this.#task) {
+      this.#past = [...this.#past.slice(-49), this.#task];
+      this.#future = [];
+    }
+    this.#open(task);
+  }
+
+  /** 前に開いていたタスクと、戻ったので次に進めるタスク。新しいものほど後ろ */
+  #past: number[] = [];
+  #future: number[] = [];
+  /** 前に開いていたタスクに戻る（by が 1 なら、進む）。もう無いものは飛ばす。 */
+  travel(by: 1 | -1): void {
+    const here = (id: number) => id !== this.#task && this.board.tasks.some((task) => task.id === id);
+    const [from, to] = by < 0 ? [this.#past, this.#future] : [this.#future, this.#past];
+    const at = from.findLastIndex(here);
+    if (at < 0) return;
+    const next = from[at];
+    from.length = at;
+    if (this.#task !== null) to.push(this.#task);
+    this.#open(next);
+  }
+
+  #open(task: number | null): void {
     this.#task = task;
     // 開くと、未読でなくなる（core でも消える）
     if (this.board.tasks.some(({ id, unread }) => id === task && unread)) this.board = { ...this.board, tasks: this.board.tasks.map((one) => (one.id === task ? { ...one, unread: false } : one)) };
