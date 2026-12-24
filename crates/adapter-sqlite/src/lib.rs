@@ -34,6 +34,8 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
     // タスクだけの作業フォルダ。NULL なら、プロジェクトのフォルダ
     "ALTER TABLE tasks ADD COLUMN folder TEXT",
+    // 利用者が決めた表示名と、一覧に出す画像の絶対パス。NULL なら、自動
+    "ALTER TABLE projects ADD COLUMN name TEXT; ALTER TABLE projects ADD COLUMN icon TEXT",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -126,7 +128,7 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), StoreError
 mod tests {
     use kernel::TaskId;
     use layout::{Layout, LayoutRepository};
-    use task::{Board, Project, Task, TaskRepository};
+    use task::{Board, Project, ProjectId, Task, TaskRepository};
 
     use super::*;
 
@@ -188,6 +190,41 @@ mod tests {
         old.execute_batch("INSERT INTO projects (path) VALUES ('/w/web'); PRAGMA user_version = 1;").unwrap();
         drop(old);
         assert_eq!(board(&Database::open(&path).unwrap()).unwrap().projects.len(), 1);
+    }
+
+    #[test]
+    fn data_from_before_names_and_icons_is_carried_over_as_it_was() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let mut old = Connection::open(&path).unwrap();
+        let before = &STEPS[..6];
+        migrate(&mut old, before).unwrap();
+        let mut layout = Layout::default();
+        layout.add("terminal");
+        old.execute_batch(
+            "INSERT INTO projects (path, position) VALUES ('/w/web', 1), ('/w/api', 0), ('/w/new', NULL);
+            INSERT INTO tasks (project, title, opened, folder) VALUES (1, 'a', 0, NULL), (2, 'b', 1, '/w/api.worktrees/b');",
+        )
+        .unwrap();
+        old.execute("INSERT INTO layouts VALUES (2, ?1)", [serde_json::to_string(&layout).unwrap()]).unwrap();
+        let db = Database::open(&path).unwrap();
+        let project = |id, path: &str| Project::new(ProjectId(id), path.into(), None, None);
+        let task = |id, title: &str, folder: Option<&str>| Task {
+            id: TaskId(id),
+            project: ProjectId(id),
+            title: title.into(),
+            folder: folder.map(Into::into),
+        };
+        assert_eq!(
+            board(&db).unwrap(),
+            Board {
+                projects: vec![project(2, "/w/api"), project(1, "/w/web"), project(3, "/w/new")],
+                tasks: vec![task(1, "a", None), task(2, "b", Some("/w/api.worktrees/b"))],
+                opened: Some(TaskId(2)),
+            }
+        );
+        assert_eq!(LayoutRepository::load(&db, TaskId(2)), Ok(Some(layout)));
+        assert_eq!(migrate(&mut old, before), Err(StoreError::Newer), "前の版のアプリには開かせない");
     }
 
     #[test]
@@ -259,13 +296,18 @@ mod tests {
         assert_eq!(board(&db).unwrap(), Board::default());
         let web = db.add_project("/w/web").unwrap();
         let api = db.add_project("/w/api").unwrap();
+        assert_eq!(db.rename_project(web, Some("サイト")), Ok(true));
+        assert_eq!(db.set_project_icon(api, Some("/w/logo.png")), Ok(true));
         assert_eq!(db.add_project("/w/web").unwrap(), web);
         let task = db.add_task(api, "ログインを直す", Some("/w/api.worktrees/a")).unwrap();
         drop(db);
         assert_eq!(
             board(&Database::open(&path).unwrap()).unwrap(),
             Board {
-                projects: vec![Project::new(web, "/w/web".into()), Project::new(api, "/w/api".into())],
+                projects: vec![
+                    Project::new(web, "/w/web".into(), Some("サイト".into()), None),
+                    Project::new(api, "/w/api".into(), None, Some("/w/logo.png".into())),
+                ],
                 tasks: vec![Task {
                     id: task,
                     project: api,
@@ -302,12 +344,20 @@ mod tests {
         assert_eq!(db.rename_task(d, "e"), Ok(true));
         db.remove_task(a).unwrap();
         assert_eq!(db.rename_task(a, "x"), Ok(false));
+        for project in [web, api] {
+            assert_eq!(db.rename_project(project, Some("x")), Ok(true));
+            assert_eq!(db.set_project_icon(project, Some("/x.png")), Ok(true));
+        }
+        assert_eq!((db.rename_project(api, None), db.set_project_icon(api, None)), (Ok(true), Ok(true)));
+        let kept = Project::new(web, "/w/web".into(), Some("x".into()), Some("/x.png".into()));
+        assert_eq!(board(&db).unwrap().projects[0], kept);
         assert_eq!(db.remove_project(web), Ok(vec![b, c]));
         assert_eq!(db.remove_project(web), Ok(vec![]));
+        assert_eq!((db.rename_project(web, None), db.set_project_icon(web, None)), (Ok(false), Ok(false)));
         assert_eq!(
             board(&db).unwrap(),
             Board {
-                projects: vec![Project::new(api, "/w/api".into())],
+                projects: vec![Project::new(api, "/w/api".into(), None, None)],
                 tasks: vec![Task { id: d, project: api, title: "e".into(), folder: None }],
                 opened: None,
             }

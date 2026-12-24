@@ -16,8 +16,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const board = {
   projects: [
-    { id: 1, name: 'web-app', path: '/work/web-app' },
-    { id: 2, name: '日本語 フォルダ', path: '/work/japanese' },
+    { id: 1, name: 'web-app', path: '/work/web-app', folder_name: 'web-app', icon: '/work/web-app/docs/logo.svg' },
+    { id: 2, name: '日本語 フォルダ', path: '/work/japanese', folder_name: 'japanese', icon: null },
   ],
   tasks: [
     { id: 1, project: 1, title: 'ログインを直す', folder: null },
@@ -25,9 +25,13 @@ const board = {
     { id: 3, project: 2, title: 'second', folder: '/work/japanese.worktrees/second' },
   ],
 };
+const drawing = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 const workspace = new Workspace({
-  // 1 つ目だけ画像がある（周りに透明の余白があるもの）
-  projectImage: async (id) => (id === 1 ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="2" fill="teal"/><path fill="orange" d="M5 3h2v4H5z"/></svg>')}` : null),
+  // 1 つ目は、周りに透明の余白があるもの。2 つ目は無く、settings-project-named のときだけ縦長のもの
+  projectImage: async (id) => {
+    if (id === 1) return drawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="2" fill="teal"/><path fill="orange" d="M5 3h2v4H5z"/></svg>');
+    return scene === 'settings-project-named' ? drawing('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20" viewBox="0 0 10 20"><path fill="teal" d="M0 0h10v10H0z"/><path fill="orange" d="M0 10h10v10H0z"/></svg>') : null;
+  },
   openTask: async () => {},
   canHaveWorktrees: async () => true,
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
@@ -96,7 +100,8 @@ if (scene.startsWith('settings')) {
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
-    [...document.querySelectorAll('dialog header [role="option"]')].at(1)?.click();
+    // 1 つ目は画像を選んだもの、2 つ目（named）は表示名を決めたもの
+    [...document.querySelectorAll('dialog header [role="option"]')].at(scene === 'settings-project-named' ? 2 : 1)?.click();
     await wait(50);
   }
   [...document.querySelectorAll('dialog nav button')].find((button) => button.textContent.trim().startsWith(t(`settings-page-${page}`)))?.click();

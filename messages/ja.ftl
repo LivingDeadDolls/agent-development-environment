@@ -21,8 +21,6 @@ settings-inherit-value = 全体と同じ（{ $value }）
 settings-none = 指定なし
 settings-on = オン
 settings-off = オフ
-settings-soon = 準備中
-settings-soon-note = この画面はまだ使えません。機能ができると、変更できるようになります。
 settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
@@ -69,10 +67,10 @@ settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
-settings-project-name-default = フォルダの名前
 settings-project-icon = アイコン
-settings-project-icon-detail = サイドバーに出す画像のパスです。
-settings-project-icon-default = フォルダの中から探す
+settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
+settings-project-icon-choose = 選択…
+settings-project-icon-remove = 外す
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -307,8 +305,10 @@ cli-misused = 使い方が違います: { $words }。「{ $name } help」で使�
 cli-usage =
     使い方: { $name } <対象> <操作> [引数]
 
-    project list                        プロジェクトの一覧（番号、名前、フォルダ）
+    project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
+    project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
@@ -386,6 +386,7 @@ error-busy = コマンドが動いています。止めてよければ、--force
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
+error-project-icon = アイコンに使えません: { $path }。PNG・JPEG・HEIC・WebP・GIF・ICO・ICNS と、単純な SVG を使えます
 error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC・WebP と、30 MB までの GIF を使えます
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
