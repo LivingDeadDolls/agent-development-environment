@@ -5,9 +5,10 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import { droppedText } from '../../domain/shell-path.ts';
+  import { themeCss } from '../../domain/theme.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
   import FindBar from './FindBar.svelte';
@@ -21,6 +22,7 @@
   const workspace = getWorkspace();
   const appHost = getHost();
   const settings = getSettings();
+  const plugins = getPlugins();
 
   /** 開いてからこれより早く、何も打たないうちに終わったシェルは、起動に失敗したとみなす（ms） */
   const SOON = 5000;
@@ -138,6 +140,12 @@
     // 画面がまだ無くても読む。読まないと、変わったときに呼ばれない
     const { terminal } = settings.config;
     shown?.configure(terminal);
+  });
+
+  const themed = $derived(themeCss(settings.config.appearance, plugins.all));
+  $effect(() => {
+    void themed;
+    shown?.recolor();
   });
 
   function endFind() {

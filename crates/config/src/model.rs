@@ -63,6 +63,9 @@ pub enum Cursor {
 #[serde(default)]
 pub struct Appearance {
     pub theme: Theme,
+    /// ライトとダークのときの配色（`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
+    pub light_theme: String,
+    pub dark_theme: String,
     /// 画面全体の拡大率（%）
     pub zoom: i64,
     /// ボタンの色などを、なめらかに変える
@@ -161,6 +164,8 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            light_theme: String::new(),
+            dark_theme: String::new(),
             zoom: 100,
             animation: false,
             dim_unused: true,

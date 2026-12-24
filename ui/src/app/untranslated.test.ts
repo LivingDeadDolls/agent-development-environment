@@ -73,7 +73,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { page });
   assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
-  assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
+  assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
   for (const [page, item] of Object.entries({ shortcuts: 'menu-settings', plugins: 'settings-plugin-add' })) {

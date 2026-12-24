@@ -311,7 +311,7 @@ mod tests {
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let folder = data.path().join("plugins/hi");
         std::fs::create_dir_all(&folder).unwrap();
-        let manifest = r#"
+        let manifest = r##"
             id = "hi"
             version = "1.2"
             author = "example"
@@ -331,7 +331,12 @@ mod tests {
             default = ""
             choices = ["", "low"]
             choices_run = "tones.sh"
-        "#;
+            [[themes]]
+            id = "night"
+            title = "Night"
+            base = "dark"
+            colors = { panel = "#000000" }
+        "##;
         std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
         let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
         std::fs::write(folder.join("say.sh"), script).unwrap();
@@ -418,6 +423,17 @@ mod tests {
         let said = say(json!({ "tab": format!("{task}.1"), "task": other }));
         assert_eq!(said, Ok(format!("hello you true {other} {task}.1").into()));
 
+        // 配色は、有効にしなくても選べる。無いものと、逆の明るさのものは断る
+        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        let theme = |key: &str, value: &str| run("config.set", json!({ "key": key, "value": value }));
+        assert_eq!(theme("appearance.dark_theme", "hi.night"), Ok(json!("hi.night")));
+        assert_eq!(theme("appearance.light_theme", "hi.night").unwrap_err().key, "error-config-value");
+        assert_eq!(theme("appearance.dark_theme", "hi.typo").unwrap_err().key, "error-config-value");
+        let listed = run("plugin.list", Value::Null).unwrap();
+        let night = json!([{ "id": "night", "title": "Night", "base": "dark", "colors": { "panel": "#000000" } }]);
+        assert_eq!(listed[0]["themes"], night);
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();
         assert_eq!(key("config.set", json!({ "key": "plugins.hi.word", "value": "x" })), "error-plugin-broken");
@@ -427,6 +443,8 @@ mod tests {
         assert!(run("plugin.list", Value::Null).unwrap()[0]["problem"].as_str().unwrap().contains("folder"));
         run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["enabled"], false);
+        assert_eq!(theme("terminal.font", "x"), Ok(json!("x")), "配色が無くなっても、ほかの設定は変えられる");
+        assert_eq!(theme("appearance.dark_theme", ""), Ok(json!("")));
         assert_eq!(key("plugin.enable", json!({ "plugin": "typo" })), "error-plugin-unknown");
         assert!(told.lock().unwrap().contains(&Change::Config));
     }

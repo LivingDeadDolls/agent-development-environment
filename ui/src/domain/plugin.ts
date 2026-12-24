@@ -17,6 +17,17 @@ export interface Plugin {
   programs: string[];
   commands: PluginCommand[];
   settings: PluginSetting[];
+  themes: PluginTheme[];
+}
+
+/** 配色 1 つ */
+export interface PluginTheme {
+  id: string;
+  title: string;
+  /** ライトとダークの、どちらのときに使うものか */
+  base: 'light' | 'dark';
+  /** 色の名前 → #rrggbb */
+  colors: Record<string, string>;
 }
 
 export interface PluginCommand {

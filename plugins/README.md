@@ -28,6 +28,28 @@ default = "こんにちは"            # 文字・整数・true / false。値の
 project = true                    # プロジェクトごとに変えられる
 ```
 
+配色だけのものなら、スクリプトは要らない。有効にしなくても、設定の「表示」の「ライトの配色」「ダークの配色」に並ぶ。CLI では `config set appearance.dark_theme hello.night`。
+
+```toml
+[[themes]]
+id = "night"
+title = "夜"
+base = "dark"                     # dark か light。どちらのときに使うか
+
+[themes.colors]                   # 書いた色だけが変わる。#rrggbb で書く
+panel = "#1d2433"
+blocked = "#ff9e64"
+```
+
+| 色 | 使う所 |
+|---|---|
+| `background`・`panel`・`raised` | 窓の地、ターミナルとダイアログ、ボタンや選んでいる行 |
+| `text`・`muted`・`line` | 文字、補足の文字、枠線 |
+| `accent`・`on_accent` | 強調の色と、その上の文字 |
+| `blocked`・`done`・`error` | 確認待ち・完了・エラーの印（`error` は、失敗の知らせにも使う） |
+| `match`・`match_current` | 検索で見つかった所と、そのうち今いる所の背景 |
+| `black`・`red`・`green`・`yellow`・`blue`・`magenta`・`cyan`・`white` と、頭に `bright_` を付けた 8 つ | ターミナルの 16 色 |
+
 `icon.svg`（か `icon.png`・`icon.webp`、256 KB まで）を入れると、メニューなどに出る。
 
 ```sh

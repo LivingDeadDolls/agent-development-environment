@@ -5,6 +5,7 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import type { MessageCall } from './domain/messages.gen.ts';
+  import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Notices from './features/notices/Notices.svelte';
@@ -68,6 +69,13 @@
       workspace.toTerminal();
     }),
   );
+  const themed = $derived(themeCss(settings.config.appearance, plugins.all));
+  // pre: ターミナルは、作るときに色を読む
+  $effect.pre(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(themed);
+    document.adoptedStyleSheets = [sheet];
+  });
   $effect(() => {
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);

@@ -102,6 +102,22 @@ export function shot(name) {
   driver('get_window_state', { ...target(), include_accessibility_tree: false, screenshot_out_file: join(output, `${name}.png`) });
 }
 
+/** 画面で一番広い色（[赤, 緑, 青]）。 */
+export function mainColor() {
+  shot('色');
+  const bmp = join(output, '色.bmp');
+  execFileSync('sips', ['-s', 'format', 'bmp', join(output, '色.png'), '--out', bmp], { stdio: 'ignore' });
+  const data = readFileSync(bmp);
+  const [start, step] = [data.readUInt32LE(10), data.readUInt16LE(28) / 8];
+  const counts = new Map();
+  for (let i = start; i + step <= data.length; i += step * 7) {
+    const color = data.readUIntLE(i, 3);
+    counts.set(color, (counts.get(color) ?? 0) + 1);
+  }
+  const [color] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+  return [color >> 16, (color >> 8) & 255, color & 255];
+}
+
 /** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。 */
 export function prepare() {
   const bin = join(home, 'bin');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, coveredBy, data, gone, key, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -149,6 +149,25 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   cli(['config', 'reset', 'appearance.status_marks']);
   close();
   await gone('設定の分類');
+});
+
+test('配色を選ぶと、窓の色が変わり、外すと戻る', async () => {
+  cli(['config', 'set', 'appearance.theme', 'dark']);
+  // 撮った画像の色は、モニターの設定で少しずれる
+  const near = (expected) => until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - expected[i]) < 12), `${mainColor()} が ${expected} でない`));
+  await near([0x15, 0x1a, 0x20]);
+  await settings('表示');
+  click('popupbutton', 'ダークの配色');
+  click('statictext', 'ブルーグレー');
+  await until(() => assert.match(config(), /dark_theme = "colors.blue-gray"/));
+  close();
+  await gone('設定の分類');
+  await near([0x3b, 0x42, 0x52]);
+  shot('配色');
+  assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
+  cli(['config', 'reset', 'appearance.dark_theme']);
+  await near([0x15, 0x1a, 0x20]);
+  cli(['config', 'reset', 'appearance.theme']);
 });
 
 test('プラグインを有効にし、メニューから開くと、設定した引数が付く', async () => {

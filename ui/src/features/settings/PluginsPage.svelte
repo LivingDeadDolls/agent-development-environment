@@ -53,8 +53,11 @@
   );
 </script>
 
-{#snippet toggle({ id, name, enabled, problem }: Plugin)}
-  <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
+{#snippet toggle({ id, name, enabled, problem, programs, commands, settings, themes }: Plugin)}
+  <!-- 配色だけのものは、有効にしなくても選べる -->
+  {#if !themes.length || programs.length || commands.length || settings.length}
+    <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
+  {/if}
 {/snippet}
 
 {#snippet item(plugin: Plugin)}
@@ -85,6 +88,13 @@
     <Section title={t('settings-section-plugin-commands')}>
       {#each detailed.commands as { id, title } (id)}
         <Row label={title}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
+      {/each}
+    </Section>
+  {/if}
+  {#if detailed.themes.length}
+    <Section title={t('settings-section-plugin-themes')}>
+      {#each detailed.themes as { id, title, base } (id)}
+        <Row label={title}><span>{base === 'light' ? t('settings-theme-light') : t('settings-theme-dark')}</span></Row>
       {/each}
     </Section>
   {/if}

@@ -1,5 +1,7 @@
 //! プラグインの宣言（`plugin.toml`）。
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 pub use toml::Value;
 
@@ -24,7 +26,37 @@ pub struct Manifest {
     pub commands: Vec<Command>,
     #[serde(default)]
     pub settings: Vec<Setting>,
+    #[serde(default)]
+    pub themes: Vec<Theme>,
 }
+
+/// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Theme {
+    pub id: String,
+    pub title: String,
+    pub base: Base,
+    /// 名前（`COLORS`）→ `#rrggbb`。書いていない色は、標準のまま
+    pub colors: BTreeMap<String, String>,
+}
+
+/// ライトとダークの、どちらのときに使うものか。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Base {
+    Light,
+    Dark,
+}
+
+/// 変えられる色。画面の変数との対応は ui/src/domain/theme.ts。
+#[rustfmt::skip]
+const COLORS: &[&str] = &[
+    "background", "panel", "raised", "text", "muted", "line", "accent", "on_accent", "error", "blocked", "done", "match", "match_current",
+    // ターミナルの 16 色
+    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    "bright_black", "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan", "bright_white",
+];
 
 /// できること 1 つ。画面からも CLI からも、同じ名前（`<プラグイン>.<id>`）で呼ぶ。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -80,7 +112,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, commands, settings, .. } = &mut manifest;
+    let Manifest { id, name, commands, settings, themes, .. } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -113,6 +145,25 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             ));
         }
     }
+    for (i, theme) in themes.iter().enumerate() {
+        if !word(&theme.id) || themes[..i].iter().any(|other| other.id == theme.id) {
+            return Err(format!("theme id {:?} cannot be used", theme.id));
+        }
+        for (name, color) in &theme.colors {
+            if !COLORS.contains(&name.as_str()) {
+                return Err(format!("color {name:?} of theme {:?} is not one of {}", theme.id, COLORS.join(", ")));
+            }
+            // 画面では、そのまま CSS に入れる
+            let hex =
+                color.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+            if hex.is_none() {
+                return Err(format!(
+                    "color {name:?} of theme {:?} must be written as #rrggbb, not {color:?}",
+                    theme.id
+                ));
+            }
+        }
+    }
     Ok(manifest)
 }
 
@@ -120,7 +171,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
 mod tests {
     use super::*;
 
-    const FULL: &str = r#"
+    const FULL: &str = r##"
         id = "x-1"
         [[commands]]
         id = "start"
@@ -133,7 +184,12 @@ mod tests {
         default = "a"
         choices = ["a", "b"]
         project = true
-    "#;
+        [[themes]]
+        id = "night"
+        title = "Night"
+        base = "dark"
+        colors = { panel = "#0A1b2c", bright_red = "#ff0000" }
+    "##;
 
     #[test]
     fn a_manifest_is_read_with_its_defaults() {
@@ -142,7 +198,8 @@ mod tests {
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
-        let found = read(&format!("{FULL}choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
+        assert_eq!((manifest.themes[0].base, manifest.themes[0].colors["panel"].as_str()), (Base::Dark, "#0A1b2c"));
+        let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
     }
 
@@ -160,5 +217,11 @@ mod tests {
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
         assert!(refused("choices = [\"a\", \"b\"]", "choices_run = \"./c.sh\"").contains("also needs choices"));
+        assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
+        assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
+        assert!(refused("bright_red", "pink").contains("bright_white"));
+        for color in ["red", "#fff", "#12345g", "#ff0000;}"] {
+            assert!(refused("#ff0000", color).contains("#rrggbb"), "{color}");
+        }
     }
 }

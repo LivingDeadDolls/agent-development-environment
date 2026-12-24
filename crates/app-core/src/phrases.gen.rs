@@ -141,6 +141,10 @@ pub fn settings_section_plugin_commands() -> Message {
     Message { key: "settings-section-plugin-commands".into(), args: [].into() }
 }
 
+pub fn settings_section_plugin_themes() -> Message {
+    Message { key: "settings-section-plugin-themes".into(), args: [].into() }
+}
+
 pub fn settings_section_start() -> Message {
     Message { key: "settings-section-start".into(), args: [].into() }
 }
@@ -367,6 +371,18 @@ pub fn settings_theme_light() -> Message {
 
 pub fn settings_theme_dark() -> Message {
     Message { key: "settings-theme-dark".into(), args: [].into() }
+}
+
+pub fn settings_theme_for_light() -> Message {
+    Message { key: "settings-theme-for-light".into(), args: [].into() }
+}
+
+pub fn settings_theme_for_dark() -> Message {
+    Message { key: "settings-theme-for-dark".into(), args: [].into() }
+}
+
+pub fn settings_theme_standard() -> Message {
+    Message { key: "settings-theme-standard".into(), args: [].into() }
 }
 
 pub fn settings_zoom() -> Message {

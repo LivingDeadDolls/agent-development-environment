@@ -6,6 +6,7 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalConfig } from '../../domain/config.ts';
 import { pastedText, replacedKey } from '../../domain/terminal-input.ts';
+import { ANSI } from '../../domain/theme.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
@@ -27,6 +28,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   configure(config: TerminalConfig): void;
   /** 下から何行さかのぼって読んでいるか */
   reading(): number;
+  /** 配色が変わった */
+  recolor(): void;
   dispose(): void;
 }
 
@@ -75,10 +78,13 @@ const uploadAgain = (webgl: WebglAddon) => {
 export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
-    const { backgroundColor: background, color } = getComputedStyle(host);
+    const style = getComputedStyle(host);
+    const { backgroundColor: background, color } = style;
+    // 配色で決めていない色は、xterm.js の既定のものになる
+    const ansi = Object.fromEntries(ANSI.map((name) => [name, style.getPropertyValue(`--ansi-${name}`).trim() || undefined]));
     // 選んだ範囲とカーソルの下の文字の既定の色は、暗い背景用。明るい背景では見えない
     const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
-    return { background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
+    return { ...ansi, background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
   };
   /** 片付けるときに、まとめて外す */
   const listeners = new AbortController();
@@ -405,6 +411,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       rebuild(font);
       refit();
     },
+    recolor,
     find(text, direction) {
       if (!text) {
         search.clearDecorations();

@@ -4,7 +4,7 @@ use std::sync::PoisonError;
 
 use config::Config;
 use kernel::{Arg, Message};
-use plugin::Setting;
+use plugin::{Base, Setting};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
@@ -123,6 +123,15 @@ impl Core {
         *item = typed(&value, is_text).ok_or_else(|| wrong(key, &value, switch, &[]))?;
         let changed: Config =
             serde_json::from_value(all).map_err(|e| wrong(key, &value, switch, &choices(&e.to_string())))?;
+        let base = match key {
+            "appearance.light_theme" => Some(Base::Light),
+            "appearance.dark_theme" => Some(Base::Dark),
+            _ => None,
+        };
+        let missing = |id: &str| !id.is_empty() && base.is_some_and(|base| !self.has_theme(id, base));
+        if value.as_str().is_some_and(missing) {
+            return Err(wrong(key, &value, false, &[]));
+        }
         let saved = json!(self.save_config(changed)?);
         self.tell(Change::Config);
         // 範囲の外の値は、直されている
