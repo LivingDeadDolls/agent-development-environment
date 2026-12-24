@@ -1225,6 +1225,10 @@ pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
 }
 
+pub fn error_tab_data() -> Message {
+    Message { key: "error-tab-data".into(), args: [].into() }
+}
+
 pub fn error_tab_kind(arg_kind: Arg) -> Message {
     Message { key: "error-tab-kind".into(), args: [("kind".into(), arg_kind)].into() }
 }

@@ -25,7 +25,8 @@
     // 変わったら（CLI から変えたときも）、対象のプロジェクトの値で読み直す
     void plugins.all;
     const asked = project;
-    void plugins.port.list(asked).then((all) => {
+    void act(async () => {
+      const all = await plugins.port.list(asked);
       if (asked === project) shown = all;
     });
   });

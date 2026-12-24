@@ -54,8 +54,17 @@ export class Tabs {
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));
   equalize = () => this.#change((port, task) => port.equalizePanes(task));
-  /** ペインが何を見せているかを変える。開き直しても残る。 */
-  setData = (pane: number, data: unknown) => this.#change((port, task) => port.setPaneData(task, pane, data));
+  /** ペインが何を見せているかを変える。開き直しても残る。失敗したら、画面に出してから reject する（覚えたつもりで先へ進まないように）。 */
+  setData = async (pane: number, data: unknown): Promise<void> => {
+    let failed: unknown;
+    await this.#change((port, task) =>
+      port.setPaneData(task, pane, data).catch((e) => {
+        failed = e;
+        throw e;
+      }),
+    );
+    if (failed) throw failed;
+  };
 
   /** タブを押して選ぶ。もう使っているペインでも、キーボードを向け直す（サイドバーの検索欄から戻るとき）。 */
   async pick(pane: number): Promise<void> {

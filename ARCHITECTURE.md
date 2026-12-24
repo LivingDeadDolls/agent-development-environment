@@ -101,7 +101,7 @@ components/  見た目だけの部品
 
 - 種類（`kind`）の名前は、標準のものが `terminal` など（`app-core/src/panes.rs` の `KINDS`）、プラグインのページが `<プラグイン>.<ページ>`。画面では、`App.svelte` の表が、種類から中身（Svelte の部品）・アイコン・名前（`TabKind`）を引く。
 - 何を見せているか（ファイルのパス、URL など）は、ペインの `data` に JSON で持つ。並びと一緒に保存するので、開き直しても残る。形は種類が決め、`layout` は読まない。CLI からは何でも渡せるので、使う側が形を確かめる。
-- 中身は、前に出ている間だけある。別のタブに移ると消え、戻ると作り直す。残したいものは、`data` か core に持つ。
+- 中身は、ふつうは前に出ている間だけある。別のタブに移ると消え、戻ると作り直す（ターミナルは、これで足りる。出力は端末ホストが持つ）。作り直すと書きかけのものが消える種類は、`TabKind` の `keep` を付けると、隠して残す。隠れている間も、動き、メモリを使う。
 - もう無い種類（無効にしたプラグインのページなど）のタブも、消さずに残し、閉じられるようにする。
 
 判断は core に置き、画面は表示と入力だけを受け持つ。**同じ規則を Rust と TS の両方に実装しない。** 例外は文言を引く処理だけ（描画のたびに同期で要るため）。期待値の `crates/message/tests/cases.json` を両方のテストで共有する。
@@ -213,7 +213,10 @@ HTML のページを足すときに守ること（実機で確認済み）:
 - **`plugin://` と本体のオリジンは必ず別にする。** 同じにすると、この sandbox の指定では iframe が親に触れる。
 - **Tauri は、登録した独自スキームのページを、本体と同じ扱いにする**（2.13.1 の `is_local_url`。権限の表では止まらない）。アプリの操作を守っているのは、本体の枠にだけ渡る呼び出しの鍵。鍵を持つスクリプトを、iframe に入れない。ページを、一番外の枠で開かない。
 - 中で起きたことは、本体に届かない。ショートカットは中からでも効くが（`apps/desktop/src/keys.rs`）、中を押してペインを使い始めたことと、日本語などを変換している途中かは、`apps/desktop/src/in-page.js` が知らせる。
-- 色は CSS 変数、言語と文言の表は core が渡す。
+- 隠れたページに、キーボードを残さない・渡さない（打ったものが、見えない所に入る）。WebKit は、見えない枠にもキーボードを残し、そこからの `focus()` も通すので、本体の側で取り戻す（`TabArea.svelte` と `PluginPage.svelte`）。
+- 色は CSS 変数で、言語は `lang` で、本体が渡す（`PluginPage.svelte` から `in-page.js` へ）。ページから頼めるのは、そのプラグインのコマンドと、タブに覚えておくことだけ（`window.plugin`）。
+- 届かないことは、触れてはいけないものに一通り触れようとするページで確かめている（`mise run e2e`。リリースビルド）。ページから使えるものを足したら、`scripts/e2e/attack/main.js` に、触れ方を足す。
+- 別のタブやタスクに移っても、ページは隠すだけで残す（`TabKind` の `keep`）。1 枚増えるごとに、軽いページで約 1 MB、重いページ（3,000 行の表と 20 万件のデータ）で約 55 MB 増える（`footprint` で測った。ページが無く、ターミナル 1 つなら、全体で 161 MB）。枚数の上限は付けていない（書きかけのものを、黙って消さないように）。
 - アイコンは、名前と線の座標（`<path>` の d）の表（`ui/src/components/icons.ts`）と同じ形で受け取る。SVG や HTML は受け取らない（プラグイン自身の `icon.svg` は、`<img>` で出すだけ）。
 
 ### 同梱のプラグイン
@@ -269,7 +272,6 @@ task-delete-confirm = { $title } を削除しますか？
 | 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側 |
 | メニューの操作を足す | `app-core/src/shortcuts.rs`（表） → `apps/desktop/src/menu.rs`（並べる所） → `ui/src/ports/host.ts` と、受ける画面 ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
-| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |
 | 製品名を変える | `brand.toml` だけ |
@@ -328,6 +330,4 @@ task-delete-confirm = { $title } を削除しますか？
 
 ## 8. 確かめていないこと
 
-- iframe が増えたときのメモリ（目標は全体で 150MB 以下）→ 画面の口を仕上げるときに測る
-- リリースビルドでの iframe の隔離（確かめたのは dev ビルド、Tauri 2.13.1）→ 同上
 - fluent-rs と @fluent/bundle は、最後の版が 2025 年。使う機能は形式の基本だけに留め、`message` の外に型を出さない（乗り換えられるように）

@@ -748,6 +748,9 @@ mod tests {
             (wrong.key.as_str(), &wrong.args["key"]),
             ("error-config-choice", &Arg::Text("plugins.hi.loud".into()))
         );
+        // 読めないだけなのに、無効になったと答えると、開いているページが消える
+        std::fs::write(&config, "[").unwrap();
+        assert_eq!(key("plugin.list", Value::Null), "error-settings");
         std::fs::write(&config, right).unwrap();
 
         // サイドバーの行。スクリプトは、見ているタスクの設定で動く

@@ -63,6 +63,18 @@ test('プロジェクトの画像は、選び直すと読み直し、待つ間�
   assert.deepEqual(slow.images, { 1: 'new' });
 });
 
+test('ペインに覚えさせられなければ、画面に出してから、頼んだほうにも返す', async () => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  const layout = { groups: [], active: null };
+  const failed: unknown[] = [];
+  const setPaneData = async (_task: number, _pane: number, data: unknown) => (data === 'large' ? Promise.reject({ key: 'error-tab-data' }) : layout);
+  const tabs = new Tabs(1, { setPaneData, layout: async () => layout }, (error: unknown) => failed.push(error), () => true);
+  await tabs.setData(1, 'small');
+  await assert.rejects(tabs.setData(1, 'large'), { key: 'error-tab-data' });
+  assert.deepEqual(failed, [{ key: 'error-tab-data' }]);
+  await tabs.setData(1, 'small');
+});
+
 test('その他を閉じるは、選んだペインだけを残し、何かが動いていれば先に確かめる', async () => {
   const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
