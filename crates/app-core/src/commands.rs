@@ -242,6 +242,8 @@ impl Core {
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use task::{Place, Plan};
+
     use super::*;
 
     const LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9'/></svg>";
@@ -294,9 +296,13 @@ mod tests {
         };
         git(&["init", "-q"]);
         git(&["commit", "-q", "--allow-empty", "-m", "a"]);
-        let apart = core.add_task(project, "apart", Some("")).unwrap().task;
+        core.run("task.add", json!({ "title": "apart", "project": project, "worktree": true })).unwrap();
+        let apart = core.board().unwrap().tasks.remove(0);
+        // worktree を、まだ作っていない
+        let place = Place::New { branch: String::new(), base: String::new() };
+        core.new_task(project, "making", Plan { place, launch: None }).unwrap();
         assert_eq!(open(&web).unwrap(), [Change::Board, Change::Project], "ここで作業しているものは無い");
-        let [first, second] = ["a", "b"].map(|title| core.add_task(project, title, None).unwrap().task.id);
+        let [first, second] = ["a", "b"].map(|title| core.new_task(project, title, Plan::default()).unwrap().id);
         assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: first }]);
         core.open_task(second).unwrap();
         assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: second }], "最後に使っていたもの");
