@@ -56,6 +56,8 @@
   --scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  /* タブ列の左に空ける幅。サイドバーを隠すと、信号機ボタンが重なる（App.svelte） */
+  --lights: 0px;
 
   /*
    * 窓の地の色。背景の画像や、窓の後ろを透かすときは、薄くする（domain/backdrop.ts）。

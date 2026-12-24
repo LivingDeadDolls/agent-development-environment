@@ -72,6 +72,17 @@ export interface Running {
   title: string | null;
 }
 
+/** 中で何かが動いているか、状態を知らせているペイン */
+export interface Active {
+  task: number;
+  pane: number;
+  command: string | null;
+  title: string | null;
+  status: Status | null;
+  /** 状態の説明 */
+  message: string | null;
+}
+
 /** ペインの名前の元。コマンドが動いていれば、その題か名前と、同じものの中での番号 */
 export type Label = Pick<Running, 'number' | 'command' | 'title'>;
 
