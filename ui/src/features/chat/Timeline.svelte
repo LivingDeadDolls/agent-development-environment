@@ -17,21 +17,21 @@
   const last = $derived(rows.at(-1));
   const working = $derived(chat.view?.phase === 'working' || chat.view?.phase === 'stopping');
 
-  /** 下の端からこれより近ければ、一番下にいるとみなす（px） */
-  const NEAR = 40;
   /** 上の端からこれより近づいたら、続きを読む（px） */
   const EARLY = 800;
 
   let box: HTMLDivElement;
   let content: HTMLDivElement;
   let following = true;
-  /** 最後に見た、送った量 */
-  let at = 0;
+  /** 最後に見た、送った量と、見える高さ */
+  let seen = { top: 0, view: 0 };
+  const look = () => (seen = { top: box.scrollTop, view: box.clientHeight });
 
   /** 一番下へ送り、そこから付いていく。 */
   export function toEnd() {
     following = true;
     box.scrollTop = box.scrollHeight;
+    look();
   }
 
   /** 続きを読む。上に足した分だけ、見ている所がずれないようにする（WebKit は、自分では直さない）。 */
@@ -45,17 +45,17 @@
 
   function onscroll() {
     const { scrollTop, scrollHeight, clientHeight } = box;
-    const rest = scrollHeight - scrollTop - clientHeight;
-    // 上に動かしたら、付いていくのをやめる。中身が伸びて下の端から離れただけなら、やめない
-    if (scrollTop < at && rest > 1) following = false;
-    else if (rest < NEAR) following = true;
-    at = scrollTop;
+    if (scrollHeight - scrollTop - clientHeight < 2) following = true;
+    // 上に動かしたら、付いていくのをやめる。見える高さも変わっていれば、許可の札などが出入りして、動いただけ
+    else if (scrollTop < seen.top && clientHeight === seen.view) following = false;
+    look();
     if (scrollTop < EARLY) void older();
   }
 
   onMount(() => {
     const resized = new ResizeObserver(() => {
       if (following) box.scrollTop = box.scrollHeight;
+      look();
       // 読んだ分が短くて、送る余地が無い
       if (box.scrollHeight < box.clientHeight + EARLY) void older();
     });
