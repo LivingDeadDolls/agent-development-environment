@@ -40,6 +40,10 @@ export class Tabs {
 
   load = () => this.#change((port, task) => port.layout(task));
   add = () => this.#change((port, task) => port.addGroup(task));
+  /** 使っているペインを分ける。 */
+  splitFocused(side: Side): void {
+    if (this.front) void this.split(this.front.focused, side);
+  }
   split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
   merge = (group: number, pane: number, side: Side) => this.#change((port, task) => port.mergeGroup(task, group, pane, side));
   place = (pane: number, side: Side) => this.#change((port, task) => port.placePane(task, pane, side));

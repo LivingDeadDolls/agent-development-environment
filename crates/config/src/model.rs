@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 use toml::Value;
 
@@ -11,6 +12,8 @@ pub struct Config {
     pub appearance: Appearance,
     pub terminal: Terminal,
     pub notifications: Notifications,
+    /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
+    pub themes: BTreeMap<String, CustomTheme>,
     pub plugins: Plugins,
     /// プロジェクトごとの設定（フォルダの絶対パス → 値）
     pub projects: BTreeMap<String, Project>,
@@ -50,6 +53,17 @@ pub enum Theme {
     Dark,
 }
 
+/// 利用者が作った配色。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomTheme {
+    /// 選ぶときに出す名前
+    pub title: String,
+    pub base: Base,
+    /// まだ何も変えていなければ、ファイルには書かれない
+    #[serde(default)]
+    pub colors: Colors,
+}
+
 /// 名前は xterm.js と同じ。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -63,7 +77,7 @@ pub enum Cursor {
 #[serde(default)]
 pub struct Appearance {
     pub theme: Theme,
-    /// ライトとダークのときの配色（`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
+    /// ライトとダークのときの配色（`themes` の名前か、`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
     pub light_theme: String,
     pub dark_theme: String,
     /// 画面全体の拡大率（%）

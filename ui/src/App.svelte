@@ -69,7 +69,7 @@
       workspace.toTerminal();
     }),
   );
-  const themed = $derived(themeCss(settings.config.appearance, plugins.all));
+  const themed = $derived(themeCss(settings.config, plugins.all));
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
     const sheet = new CSSStyleSheet();

@@ -6,8 +6,8 @@ use std::{
 };
 
 use config::{Config, PluginSettings, Value};
-use kernel::{Arg, Message};
-use plugin::{Base, Manifest, Setting};
+use kernel::{Arg, Base, Message};
+use plugin::{Manifest, Setting};
 
 use crate::{COMMANDS, Core, errors::open_error, phrases};
 
@@ -57,8 +57,11 @@ impl Core {
         on.flat_map(one).collect()
     }
 
-    /// `<プラグイン>.<配色>` の指す配色が、`base` のときに使うものか。
-    pub(crate) fn has_theme(&self, name: &str, base: Base) -> bool {
+    /// 利用者が作った配色か、`<プラグイン>.<配色>` の指す配色が、`base` のときに使うものか。
+    pub(crate) fn has_theme(&self, config: &Config, name: &str, base: Base) -> bool {
+        if let Some(theme) = config.themes.get(name) {
+            return theme.base == base;
+        }
         let Some((plugin, id)) = name.split_once('.') else { return false };
         let manifest = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok());
         manifest.is_some_and(|manifest| manifest.themes.iter().any(|theme| theme.id == id && theme.base == base))

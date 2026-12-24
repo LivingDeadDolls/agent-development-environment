@@ -1,7 +1,6 @@
 //! プラグインの宣言（`plugin.toml`）。
 
-use std::collections::BTreeMap;
-
+use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 pub use toml::Value;
 
@@ -40,26 +39,8 @@ pub struct Theme {
     pub id: String,
     pub title: String,
     pub base: Base,
-    /// 名前（`COLORS`）→ `#rrggbb`。書いていない色は、標準のまま
-    pub colors: BTreeMap<String, String>,
+    pub colors: Colors,
 }
-
-/// ライトとダークの、どちらのときに使うものか。
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Base {
-    Light,
-    Dark,
-}
-
-/// 変えられる色。画面の変数との対応は ui/src/domain/theme.ts。
-#[rustfmt::skip]
-const COLORS: &[&str] = &[
-    "background", "panel", "raised", "text", "muted", "line", "accent", "on_accent", "focus", "error", "blocked", "done", "match", "match_current",
-    // ターミナルの 16 色
-    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
-    "bright_black", "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan", "bright_white",
-];
 
 /// できること 1 つ。画面からも CLI からも、同じ名前（`<プラグイン>.<id>`）で呼ぶ。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -163,20 +144,6 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if !word(&theme.id) || themes[..i].iter().any(|other| other.id == theme.id) {
             return Err(format!("theme id {:?} cannot be used", theme.id));
         }
-        for (name, color) in &theme.colors {
-            if !COLORS.contains(&name.as_str()) {
-                return Err(format!("color {name:?} of theme {:?} is not one of {}", theme.id, COLORS.join(", ")));
-            }
-            // 画面では、そのまま CSS に入れる
-            let hex =
-                color.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
-            if hex.is_none() {
-                return Err(format!(
-                    "color {name:?} of theme {:?} must be written as #rrggbb, not {color:?}",
-                    theme.id
-                ));
-            }
-        }
     }
     Ok(manifest)
 }
@@ -213,7 +180,9 @@ mod tests {
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
-        assert_eq!((manifest.themes[0].base, manifest.themes[0].colors["panel"].as_str()), (Base::Dark, "#0A1b2c"));
+        let colors = [("bright_red", "#ff0000"), ("panel", "#0A1b2c")].map(|(name, color)| (name.into(), color.into()));
+        let colors = Colors::try_from(std::collections::BTreeMap::from(colors)).unwrap();
+        assert_eq!((manifest.themes[0].base, &manifest.themes[0].colors), (Base::Dark, &colors));
         let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
     }

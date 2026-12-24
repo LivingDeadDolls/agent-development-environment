@@ -12,14 +12,27 @@ use tauri::{
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
 /// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
-pub const FOR_SCREEN: &[&str] =
-    &[SETTINGS, TAB_NEW, TAB_NEXT, TAB_PREVIOUS, PANE_CLOSE, FIND, PANE_ZOOM, PANE_EQUALIZE, TERMINALS];
+pub const FOR_SCREEN: &[&str] = &[
+    SETTINGS,
+    TAB_NEW,
+    TAB_NEXT,
+    TAB_PREVIOUS,
+    PANE_CLOSE,
+    FIND,
+    SPLIT_RIGHT,
+    SPLIT_DOWN,
+    PANE_ZOOM,
+    PANE_EQUALIZE,
+    TERMINALS,
+];
 const SETTINGS: &str = "settings";
 const TAB_NEW: &str = "tab-new";
 const TAB_NEXT: &str = "tab-next";
 const TAB_PREVIOUS: &str = "tab-previous";
 const PANE_CLOSE: &str = "pane-close";
 const FIND: &str = "find";
+const SPLIT_RIGHT: &str = "split-right";
+const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const TERMINALS: &str = "terminals";
@@ -95,6 +108,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                 t(phrases::menu_pane()),
                 true,
                 &[
+                    &MenuItem::with_id(app, SPLIT_RIGHT, t(phrases::menu_split_right()), true, Some("Cmd+D"))?,
+                    &MenuItem::with_id(app, SPLIT_DOWN, t(phrases::menu_split_down()), true, Some("Cmd+Shift+D"))?,
+                    &line()?,
                     &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
                     &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
                 ],
