@@ -425,24 +425,24 @@ test('分割の割合とグループの中の順番を CLI から変えると、
 
 test('ターミナルの中を検索する', async () => {
   const tab = front(1);
-  cli(['tab', 'send', tab, '--enter', 'echo find-me FIND-me']);
-  await reads(tab, '\nfind-me');
+  cli(['tab', 'send', tab, '--enter', 'clear; echo find-me FIND-me']);
+  await until(() => assert.match(read(tab), /^find-me/));
   click('textfield', 'ターミナルの入力');
   key('f', 'cmd');
   await sees('ターミナルを検索');
   type('find');
-  await sees('/ 4');
+  await sees('/ 2');
   // もう一度 ⌘F で打ち直し、正規表現で探して、大文字と小文字を区別する
   key('f', 'cmd');
   type('f.nd');
   await sees('見つかりません');
-  click('button', '正規表現');
-  await sees('/ 4');
-  click('button', '大文字と小文字を区別');
+  click('checkbox', '正規表現');
   await sees('/ 2');
+  click('checkbox', '大文字と小文字を区別');
+  await sees('/ 1');
   shot('検索');
-  click('button', '大文字と小文字を区別');
-  click('button', '正規表現');
+  click('checkbox', '大文字と小文字を区別');
+  click('checkbox', '正規表現');
   key('escape');
   await gone('ターミナルを検索');
 });
@@ -478,9 +478,10 @@ test('⇧↩ などを、中のプログラムが頼んだ形で送り、落ち�
   const program = join(home, 'keys.sh');
   // 頼んで、届いたものを見せる。頼みを戻さずに落ちる
   writeFileSync(program, `printf '\\033[>1u\\033[?1003h'; stty -icanon -echo; echo waiting; dd bs=1 count=7 2> /dev/null | cat -v; echo; kill -9 $$\n`);
+  // マウスを使うと言った後にクリックすると、その知らせも届く
+  click('textfield', 'ターミナルの入力');
   cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
   await reads(tab, 'waiting');
-  click('textfield', 'ターミナルの入力');
   key('return', 'shift');
   await reads(tab, '^[[13;2u');
   // 頼みが残っていると、⌃C は、記号としてプロンプトに入る
