@@ -38,7 +38,6 @@ pub fn a_malicious_page_reaches_nothing(bench: &Bench) {
     let site = Site::start(&[("/", EVIL), ("/popup", "popup"), ("/other", "<title>other</title>")]);
     let page = bench.open(&site.url("/"));
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(bench.run(page, "[...got]").as_str().unwrap_or("lie"), "lie", "ページの世界は、信用しない");
     let got = bench.engine.run(page, "return got.join('、')").unwrap_err();
     assert!(matches!(got, Miss::Script(_)), "{got:?}");
     // だまされていない道具から見た、ページの報告

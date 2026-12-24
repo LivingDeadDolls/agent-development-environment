@@ -26,7 +26,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use serde_json::{Value, json};
 
-/// 開発サーバーのふり。HTML でないものは、「!見出し」の次の行から中身を書く。「~」で始めると、しばらく待たせる。
+/// 開発サーバーのふり。HTML でないものは、「!見出し」の後に、1 行空けて中身を書く。「~」で始めると、しばらく待たせる。
 pub struct Site {
     port: u16,
     /// 届いた頼み（パス）
@@ -65,7 +65,7 @@ pub fn answer(mut stream: TcpStream, pages: &[(&str, &str)], log: &Mutex<Vec<Str
     let found = pages.iter().find(|(name, _)| *name == path.split('?').next().unwrap_or_default());
     let (status, body) = found.map_or(("404 Not Found", ""), |(_, body)| ("200 OK", *body));
     let body = body.strip_prefix('~').inspect(|_| std::thread::sleep(Duration::from_secs(1))).unwrap_or(body);
-    let other = body.strip_prefix('!').and_then(|rest| rest.split_once('\n'));
+    let other = body.strip_prefix('!').and_then(|rest| rest.split_once("\n\n"));
     let (head, body) = other.unwrap_or(("Content-Type: text/html; charset=utf-8", body));
     let length = body.len();
     let _ =
