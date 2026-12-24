@@ -7,6 +7,8 @@ interface Opener {
   command: string;
   title: string;
   icon: string | null;
+  /** 横に並べて選んでもらうもの。選ばずに動かすなら null */
+  picks: PluginChoice[] | null;
 }
 
 /** 開けるページ 1 つ。 */
@@ -20,14 +22,14 @@ interface OpenPage {
   menu: 'tab-new' | null;
 }
 
-const listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
-  plugins.flatMap(({ id, icon, commands }) => commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon })));
-
 /** 置いてあるプラグイン。 */
 export class Plugins {
   all = $state.raw<Plugin[]>([]);
   /** 最後に聞いた選択肢（設定の名前 → 選択肢）。次に開いたとき、聞き終わるまで出しておく */
   readonly choices = $state<Record<string, PluginChoice[]>>({});
+  /** メニューで選んでもらうもの（<プラグイン>.<設定> → 選択肢）。メニューを開いてから届くと、押す行がずれるので、先に聞いておく */
+  #picks = $state.raw<Record<string, PluginChoice[]>>({});
+  #asked = 0;
   readonly port: PluginPort;
 
   constructor(port: PluginPort) {
@@ -37,6 +39,20 @@ export class Plugins {
   async load(): Promise<void> {
     this.all = await this.port.list(null);
   }
+
+  /** メニューで選んでもらうものを、聞き直す。今の値は、プロジェクトで変わる */
+  async askPicks(project: number | null): Promise<void> {
+    const turn = ++this.#asked;
+    const wanted = this.#usable.flatMap(({ id, commands }) => commands.flatMap(({ choices }) => (choices === null ? [] : [[id, choices] as const])));
+    const found = await Promise.all(wanted.map(async ([id, key]) => [`${id}.${key}`, await this.port.choices(id, key, project).catch(() => [])] as const));
+    // 先に聞いたものが、後から届くことがある
+    if (turn === this.#asked) this.#picks = Object.fromEntries(found);
+  }
+
+  #listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
+    plugins.flatMap(({ id, icon, commands }) =>
+      commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
+    );
 
   get #usable(): Plugin[] {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
@@ -60,9 +76,9 @@ export class Plugins {
 
   /** 「+」の隣に並べるコマンド。 */
   get openers(): Opener[] {
-    return listed(this.#usable, 'tab-new');
+    return this.#listed(this.#usable, 'tab-new');
   }
 
   /** そのコマンドが動いているタブの、右クリックのメニューに並べるコマンド。 */
-  actionsOf = (command: string | null): Opener[] => listed(this.#of(command), 'tab');
+  actionsOf = (command: string | null): Opener[] => this.#listed(this.#of(command), 'tab');
 }

@@ -382,6 +382,10 @@ impl PtyProcess for Shell {
         let members = members(front).into_iter().map(|(pid, _)| pid);
         std::iter::once(front).chain(members).find_map(name::command_name)
     }
+
+    fn group(&self) -> Option<i32> {
+        self.front()
+    }
 }
 
 #[cfg(test)]
@@ -520,9 +524,16 @@ mod tests {
         shell.write(b"sleep 30\r");
         until(true);
         assert!(!shell.stopped());
+        let group = shell.group();
         shell.write(b"\x1a");
         until(false);
-        assert!(shell.stopped());
+        assert!(shell.stopped() && shell.group().is_none());
+        // 戻っても、同じ番号
+        shell.write(b"fg\r");
+        until(true);
+        assert_eq!((shell.group(), group.is_some()), (group, true));
+        shell.write(b"\x1a");
+        until(false);
         shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
         seen.wait_for("gone-42");
         assert_eq!(shell.command(), None);

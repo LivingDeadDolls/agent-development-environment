@@ -32,11 +32,11 @@ export const bundle = () => globSync(join(work, 'build/release/bundle/macos/*.ap
 
 // 今いるターミナルのアプリではなく、試験用のものに頼む
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASK_')));
-/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from は、呼んだ所にするタスク。 */
-export function cli(words, { cwd = home, from } = {}) {
+/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from と tab は、呼んだ所にするタスクとタブ。 */
+export function cli(words, { cwd = home, from, tab } = {}) {
   const [program] = globSync(join(data(), 'bin/*'));
   try {
-    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
+    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }), ...(tab && { TASK_TAB: tab }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
   } catch (e) {
     throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
   }
@@ -160,7 +160,7 @@ export function colorOf(role, name, left) {
   return rgb(data.readUIntLE(start + (y * width + x) * step, 3));
 }
 
-/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。引数を出すだけの、偽の codex。 */
+/** 普段のシェルの設定の代わりと、偽の claude（状態を打ち込んで変えられる）・codex。どちらも、会話の番号・設定ディレクトリ・引数を出し、hook を本物のように呼ぶ。 */
 export function prepare() {
   const bin = join(home, 'bin');
   mkdirSync(join(bin, 'fake'), { recursive: true });
@@ -196,6 +196,7 @@ case "$*" in *--fork-session*) ;; *"--resume s"*) id=\${\${(M)@:#s<->}[1]} ;; es
 hook() { [ -z "\${CLAUDE_CODE_PLUGIN_DIRS-}" ] || printf '{"session_id":"%s","cwd":"%s"}' "$id" "$PWD" | CLAUDE_CODE_ENTRYPOINT=cli "$CLAUDE_CODE_PLUGIN_DIRS/remember.sh" "$@"; }
 hook
 echo "会話: $id、場所: \${PWD:t}"
+echo "設定: \${CLAUDE_CONFIG_DIR:-なし}"
 echo "引数: \${(j:|:)@}"
 while read -r state message; do
   [ "$state" = quit ] && { hook end; exit; }
@@ -210,6 +211,29 @@ done
   const window = (usedPercent, windowDurationMins) => ({ usedPercent, windowDurationMins, resetsAt: 1925167500 });
   const usage = JSON.stringify({ id: 2, result: { rateLimits: { primary: window(100, 300), secondary: window(7, 10080) } } });
   writeFileSync(join(bin, 'codex'), `#!${bin}/fake/codex\n[ "$1" = debug ] && echo '${catalog}' && exit\n[ "$1" = app-server ] && while read -r line; do case $line in *rateLimits*) echo '${usage}'; exit ;; esac; done\nIFS='|'; echo "引数: $*"\ncat\n`);
+  writeFileSync(
+    join(bin, 'codex'),
+    `#!${bin}/fake/codex
+# 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
+[ "\${1-}" = debug ] && echo '${catalog}' && exit
+given=("$@")
+# 会話の番号。再開なら、元のまま
+id=c$$
+case "$*" in *"resume c"*) id=\${\${(M)@:#c<->}[1]} ;; esac
+# 本物は、引数で渡された hook を、sh で動かす
+hook() {
+  local found=\${(M)given:#hooks.$1=*}
+  [ -z "$found" ] || printf '{"session_id":"%s","cwd":"%s","hook_event_name":"%s"}' "$id" "$PWD" "$1" | sh -c "\${\${found#*command=\\'}%%\\'*}"
+}
+hook SessionStart
+echo "会話: $id、場所: \${PWD:t}"
+echo "設定: \${CODEX_HOME:-なし}"
+echo "引数: \${(j:|:)@}"
+while read -r word; do
+  [ "$word" = quit ] && { hook SessionEnd; exit; }
+done
+`,
+  );
   chmodSync(join(bin, 'codex'), 0o755);
   setVersion('1');
 }

@@ -62,6 +62,8 @@ export interface PluginCommand {
   title: string;
   /** 画面で並べる所（crates/plugin/src/lib.rs の Menu） */
   menu: 'tab-new' | 'tab' | null;
+  /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
+  choices: string | null;
 }
 
 export type SettingValue = string | number | boolean;
@@ -70,6 +72,8 @@ export type SettingValue = string | number | boolean;
 export interface PluginChoice {
   value: string;
   title: string;
+  /** 今の値 */
+  selected: boolean;
 }
 
 export interface PluginSetting {

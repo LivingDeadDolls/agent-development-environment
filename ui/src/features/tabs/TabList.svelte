@@ -23,6 +23,7 @@
         const status = tabs.status(pane);
         return {
           label: title,
+          badge: tabs.badge(pane),
           icon: status ? { status, label: statusLabel(t, status) } : image ? { image } : kindOf(pane).icon,
           selected: group.id === active && pane.id === group.focused,
           // 分割したグループの前後
