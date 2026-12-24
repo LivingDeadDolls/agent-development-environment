@@ -140,7 +140,15 @@
       if (only.kind !== 'deleted' && !only.submodule) items.push({ label: t('change-open-file'), onclick: () => openFile(only.path) });
     }
     if (row.area === 'staged') items.push({ label: t('change-unstage'), lined: !!items.length, onclick: () => stage(row) });
-    else if (row.area !== 'conflicted') {
+    else if (only && row.area === 'conflicted') {
+      const { path } = only;
+      const take = (label: string, take: 'ours' | 'theirs' | 'both' | 'now', lined = false): MenuItem => ({ label, lined, onclick: () => void changes.act({ do: 'resolve', path, take }) });
+      // リベースでは、git の言う ours が取り込み先で、theirs が自分のコミット
+      const rebasing = now.doing?.operation === 'rebase';
+      items.push(take(rebasing ? t('change-take-onto') : t('change-take-current'), 'ours', true), take(rebasing ? t('change-take-own') : t('change-take-incoming'), 'theirs'));
+      if (only.sides?.ours !== 'deleted' && only.sides?.theirs !== 'deleted') items.push(take(t('change-take-both'), 'both'));
+      items.push(take(t('change-resolve'), 'now', true));
+    } else if (row.area !== 'conflicted') {
       items.push({ label: t('change-stage'), lined: !!items.length, onclick: () => stage(row) });
       if (!only?.submodule) items.push({ label: t('change-discard'), onclick: () => discard(row) });
     }
@@ -187,7 +195,7 @@
           selected={changes.selected.has(one.id)}
           disabled={!!changes.busy}
           onpress={(event) => press(one, event)}
-          onStage={() => stage(one)}
+          onStage={() => (one.area === 'conflicted' && one.type === 'file' ? void changes.act({ do: 'resolve', path: one.file.path, take: 'now' }) : stage(one))}
           onDiscard={() => discard(one)}
         />
       {/snippet}

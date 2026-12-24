@@ -118,7 +118,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     /⟦change-branch⟧.*⟦change-filter⟧.*⟦change-menu⟧.*⟦change-fetch⟧.*⟦change-replace⟧.*⟦change-update⟧.*⟦change-amend⟧.*⟦change-as-tree⟧.*⟦change-discard-all⟧.*⟦change-base⟧.*⟦change-update-short⟧.*⟦change-rewritten⟧.*⟦change-message⟧.*⟦change-commit⟧.*⟦error-change-failed⟧.*⟦change-discarded⟧.*⟦change-restore⟧/s,
   );
   const rows = await panel({});
-  assert.match(rows, /⟦change-area-conflicted⟧.*⟦change-area-staged⟧.*⟦change-unstage-all⟧.*⟦change-kind-renamed⟧.*⟦change-unstage-one⟧.*⟦change-kind-copied⟧.*⟦change-area-unstaged⟧.*⟦change-stage-all⟧.*⟦change-kind-retyped⟧.*⟦change-discard-one⟧.*⟦change-stage-one⟧.*⟦change-area-untracked⟧.*⟦file-tree-more⟧/s);
+  assert.match(rows, /⟦change-area-conflicted⟧.*⟦change-resolve-one⟧.*⟦change-area-staged⟧.*⟦change-unstage-all⟧.*⟦change-kind-renamed⟧.*⟦change-unstage-one⟧.*⟦change-kind-copied⟧.*⟦change-area-unstaged⟧.*⟦change-stage-all⟧.*⟦change-kind-retyped⟧.*⟦change-discard-one⟧.*⟦change-stage-one⟧.*⟦change-area-untracked⟧.*⟦file-tree-more⟧/s);
   assert.match(await panel({ now: null }), /⟦change-unmanaged⟧.*⟦change-start⟧/s);
   assert.match(await panel({ error: { key: 'error-change-failed' } }), /⟦error-change-failed⟧/);
   assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-none⟧/);

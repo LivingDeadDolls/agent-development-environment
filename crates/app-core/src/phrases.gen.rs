@@ -1549,6 +1549,34 @@ pub fn change_doing_conflicts(arg_count: Arg) -> Message {
     Message { key: "change-doing-conflicts".into(), args: [("count".into(), arg_count)].into() }
 }
 
+pub fn change_take_current() -> Message {
+    Message { key: "change-take-current".into(), args: [].into() }
+}
+
+pub fn change_take_incoming() -> Message {
+    Message { key: "change-take-incoming".into(), args: [].into() }
+}
+
+pub fn change_take_onto() -> Message {
+    Message { key: "change-take-onto".into(), args: [].into() }
+}
+
+pub fn change_take_own() -> Message {
+    Message { key: "change-take-own".into(), args: [].into() }
+}
+
+pub fn change_take_both() -> Message {
+    Message { key: "change-take-both".into(), args: [].into() }
+}
+
+pub fn change_resolve() -> Message {
+    Message { key: "change-resolve".into(), args: [].into() }
+}
+
+pub fn change_resolve_one(arg_file: Arg) -> Message {
+    Message { key: "change-resolve-one".into(), args: [("file".into(), arg_file)].into() }
+}
+
 pub fn change_continue() -> Message {
     Message { key: "change-continue".into(), args: [].into() }
 }

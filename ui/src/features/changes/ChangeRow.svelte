@@ -60,6 +60,8 @@
       {#if area === 'unstaged' || area === 'untracked'}
         {#if row.type !== 'file' || !row.file.submodule}<IconButton icon="undo" label={row.type === 'group' ? t('change-discard-all') : t('change-discard-one', { file: name })} {disabled} onclick={onDiscard} />{/if}
         <IconButton icon="plus" label={row.type === 'group' ? t('change-stage-all') : t('change-stage-one', { file: name })} {disabled} onclick={onStage} />
+      {:else if area === 'conflicted' && row.type === 'file'}
+        <IconButton icon="check" label={t('change-resolve-one', { file: name })} {disabled} onclick={onStage} />
       {:else if staged}
         <IconButton icon="minus" label={row.type === 'group' ? t('change-unstage-all') : t('change-unstage-one', { file: name })} {disabled} onclick={onStage} />
       {/if}

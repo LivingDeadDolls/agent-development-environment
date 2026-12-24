@@ -430,6 +430,13 @@ change-doing-conflicts = { $count ->
     [one] { $count } file has conflicts
    *[other] { $count } files have conflicts
   }
+change-take-current = Use Current Branch’s Version
+change-take-incoming = Use Incoming Version
+change-take-onto = Use Target Branch’s Version
+change-take-own = Use This Branch’s Commit
+change-take-both = Keep Both
+change-resolve = Mark as Resolved
+change-resolve-one = Mark { $file } as Resolved
 change-continue = Continue
 change-skip = Skip
 change-abort = Abort…
