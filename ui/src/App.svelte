@@ -5,11 +5,13 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
+  import { pageName, withoutHoles } from './domain/page.ts';
   import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import Browser from './features/browser/Browser.svelte';
   import Notices from './features/notices/Notices.svelte';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
@@ -24,11 +26,12 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins, updates } = app;
+  const { format, words, workspace, settings, plugins, pages, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    browser: ({ id, data }) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${workspace.task}.${id}`, data)) || t('browser-title') }),
   };
   /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
   function pageKind({ kind }: Pane): TabKind {
@@ -97,6 +100,12 @@
     sheet.replaceSync(themed);
     document.adoptedStyleSheets = [sheet];
   });
+  onMount(() => pages.start());
+  /** 穴の所を塗らない形 */
+  const clip = $derived(withoutHoles(pages.holes));
+  $effect(() => {
+    document.documentElement.classList.toggle('holed', !!clip);
+  });
   $effect(() => {
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);
@@ -117,7 +126,8 @@
 <!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
 <svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
 
-{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
+{#if clip}<div class="ground" style:clip-path={clip}></div>{/if}
+{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} style:clip-path={clip} />{/if}
 <div class="app">
   {#if !inUse}
     <ActivityBar onSettings={() => (shown = 'settings')} />
@@ -144,13 +154,21 @@
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
-  <div class="error" role="alert">
+  <div class="error" role="alert" {@attach pages.over}>
     <span>{format(error.key, error.args)}</span>
     <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = settings.error = null)} />
   </div>
 {/if}
 
 <style>
+  /* ブラウザーのページを見せる穴があるときだけ、body の代わりに塗る（app.css） */
+  .ground {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background: var(--ground);
+  }
+
   img {
     position: fixed;
     inset: 0;

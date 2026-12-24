@@ -1,7 +1,10 @@
 use std::{
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_config_fs::TomlFile;
@@ -11,6 +14,8 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId};
 use config::{Config, Language, Settings};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts};
@@ -66,6 +71,10 @@ pub struct Core {
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     pub(crate) links: Links,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -113,6 +122,8 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
@@ -122,6 +133,9 @@ impl Core {
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),
@@ -284,7 +298,9 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        self.arrange(task, |l| l.close(pane))
+        let left = self.arrange(task, |l| l.close(pane))?;
+        self.browser.close(PageId { task, pane });
+        Ok(left)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。

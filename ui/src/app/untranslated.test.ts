@@ -50,7 +50,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, pages: { holes: [], of: (_: string, page: object) => page }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -105,6 +105,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
+  const browser = (page: object) => drawPart('/src/features/browser/Browser.svelte', { data: { url: '', problem: null, ...page } });
+  assert.match(await browser({}), /⟦browser-back⟧.*⟦browser-forward⟧.*⟦browser-reload⟧.*⟦browser-address(-example)?⟧/s);
+  assert.match(await browser({ url: 'http://1', loading: true }), /⟦browser-stop⟧/);
+  assert.match(await browser({ url: 'http://1', problem: { key: 'browser-problem-refused' } }), /⟦browser-problem-refused⟧.*⟦browser-reload⟧/s);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);

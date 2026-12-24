@@ -13,5 +13,6 @@ impl Core {
             }
         }
         self.terminals.close_tasks(&removed);
+        self.browser.close_tasks(&removed);
     }
 }

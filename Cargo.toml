@@ -14,8 +14,10 @@ task = { path = "crates/task" }
 layout = { path = "crates/layout" }
 terminal = { path = "crates/terminal" }
 open = { path = "crates/open" }
+browser = { path = "crates/browser" }
 config = { path = "crates/config" }
 adapter-macos = { path = "crates/adapter-macos" }
+adapter-webkit = { path = "crates/adapter-webkit" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }
 adapter-image = { path = "crates/adapter-image" }

@@ -7,14 +7,19 @@ use crate::{Core, phrases};
 
 /// 標準の種類。足すときは、画面の表（ui/src/App.svelte）にも、同じ名前で足す。
 /// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
-pub const KINDS: &[&str] = &["terminal"];
+pub const KINDS: &[&str] = &["terminal", "browser"];
 /// ターミナル。中のターミナルの番号には、ペインの番号を使う。
 pub const TERMINAL: &str = KINDS[0];
+/// アプリの中のブラウザー。data は、開いている URL と題（`{ url, title }`。web.rs）。
+pub const BROWSER: &str = KINDS[1];
 
 impl Core {
     /// 開ける種類か確かめる。無ければ、ターミナル。
     pub fn content(&self, content: Option<Content>) -> Result<Content, Message> {
         let content = content.unwrap_or_else(|| TERMINAL.into());
+        if content.kind == BROWSER {
+            return self.web_content(content.data);
+        }
         if KINDS.contains(&content.kind.as_str()) || self.has_page(&content.kind) {
             return Ok(content);
         }

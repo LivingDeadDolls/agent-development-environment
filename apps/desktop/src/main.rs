@@ -101,6 +101,14 @@ fn main() {
                 // もう閉じたタブなら、アプリが前に出るだけ
                 let _ = opening.state::<Core>().run("tab.focus", serde_json::json!({ "tab": tab }));
             });
+            if let Some(window) = app.get_webview_window("main") {
+                let pages = app.handle().clone();
+                // SAFETY: 窓に入っている、画面の WKWebView
+                window.with_webview(move |screen| unsafe { pages.state::<Core>().attach_browser(screen.inner()) })?;
+            }
+            let pages = app.handle().clone();
+            // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
+            std::thread::spawn(move || pages.state::<Core>().serve_pages(|news| drop(pages.emit("page", news))));
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 handle.state::<Core>().renew_terminals();
@@ -119,6 +127,7 @@ fn main() {
                 && let Some(core) = webview.try_state::<Core>()
             {
                 core.detach_all_terminals();
+                core.place_pages(&[], &[], false);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -172,6 +181,8 @@ fn main() {
             commands::terminal_drawn,
             commands::write_terminal,
             commands::resize_terminal,
+            commands::place_pages,
+            commands::focus_page,
             commands::replace_terminals,
             commands::can_update,
             commands::check_update,

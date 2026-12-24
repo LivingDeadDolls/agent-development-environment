@@ -17,6 +17,11 @@ export const SHORTCUTS = [
   ['menu-split-right', '⌘D'],
   ['menu-split-down', '⇧⌘D'],
   ['menu-pane-zoom', '⇧⌘↩'],
+  ['menu-browser-new', '⇧⌘B'],
+  ['menu-page-address', '⇧⌘L'],
+  ['browser-reload', '⌘R'],
+  ['browser-back', '⌘['],
+  ['browser-forward', '⌘]'],
   ['menu-tab-next', '⌃⇥'],
   ['menu-tab-previous', '⌃⇧⇥'],
 ] as const;

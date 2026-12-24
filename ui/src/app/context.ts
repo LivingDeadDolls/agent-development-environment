@@ -3,6 +3,7 @@ import type { Format, Translate } from '../domain/translate.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
+import type { Pages } from './pages.svelte.ts';
 import type { Plugins } from './plugins.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
@@ -19,6 +20,7 @@ export interface AppContext {
   workspace: Workspace;
   settings: Settings;
   plugins: Plugins;
+  pages: Pages;
   updates: Updates;
   layouts: LayoutPort;
   terminals: TerminalPort;
@@ -33,6 +35,7 @@ export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
+export const getPages = () => getApp().pages;
 export const getUpdates = () => getApp().updates;
 export const getTerminals = () => getApp().terminals;
 export const getLayouts = () => getApp().layouts;
@@ -40,12 +43,14 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace, settings } = getApp();
+  const { layouts, workspace, settings, pages } = getApp();
   return (task) => new Tabs(
       task,
       layouts,
       (error) => (workspace.error = error),
       () => settings.config.general.confirm_close,
+      // ページは画面の外にあるので、そこで打っている間、画面の document は使われていないことになる
+      () => document.hasFocus() || pages.focused !== null,
     );
 }
 

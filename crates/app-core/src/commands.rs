@@ -3,6 +3,7 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod browser;
 mod config;
 mod plugins;
 mod tabs;
@@ -59,6 +60,13 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    list("browser.list", &["tab", "url", "title", "loading"]),
+    act("browser.open", &["url"]),
+    act("browser.go", &["tab", "url"]),
+    act("browser.back", &["tab"]),
+    act("browser.forward", &["tab"]),
+    act("browser.reload", &["tab"]),
+    act("browser.stop", &["tab"]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
@@ -131,6 +139,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("browser", action)) => self.browser_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
@@ -140,7 +149,7 @@ impl Core {
     }
 
     /// 変わったことを、画面に知らせる。
-    fn tell(&self, change: Change) {
+    pub(crate) fn tell(&self, change: Change) {
         if let Some(changed) = self.changed.get() {
             changed(change);
         }

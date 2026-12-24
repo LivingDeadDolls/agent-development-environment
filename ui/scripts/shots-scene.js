@@ -52,6 +52,8 @@ const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
 // 無効にしたプラグインのページ
 const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(1), { pane: { id: 2, kind: 'memo.main', number: 1 } }] } };
+/** ターミナルと、ブラウザーのページ。ページは画面の下に敷くものなので、穴の所は、ここでは白くなる */
+const web = (data) => ({ split: { id: 95, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'browser', number: 1, data } }] } });
 const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6, children: [pane(1), { split: { id: 98, direction: 'down', ratio: 0.5, children: [pane(3), pane(4)] } }] } }, focused: 1 };
 const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, children: [pane(5), pane(6)] } }, focused: 5 };
 const layout = {
@@ -67,6 +69,9 @@ const layout = {
   'plugin-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
+  browser: { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン' }), focused: 2 }], active: 100 },
+  'browser-new': { groups: [{ id: 100, root: web(), focused: 2 }], active: 100 },
+  'browser-problem': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/' }), focused: 2 }], active: 100 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
 }[scene];
@@ -87,7 +92,9 @@ const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 's
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, updates, layouts, terminals, host } } });
+const problem = scene === 'browser-problem' ? { key: 'browser-problem-refused', args: {} } : null;
+const pages = { holes: [], over: () => {}, open: () => () => {}, start: () => () => {}, port: { focus() {} }, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, ...data }) };
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, updates, layouts, terminals, host } } });
 if (scene === 'updating') {
   await wait(100);
   document.querySelector('dialog form')?.requestSubmit();

@@ -29,6 +29,11 @@ pub const FOR_SCREEN: &[&str] = &[
     PANE_ZOOM,
     PANE_EQUALIZE,
     TERMINALS,
+    BROWSER_NEW,
+    PAGE_ADDRESS,
+    PAGE_RELOAD,
+    PAGE_BACK,
+    PAGE_FORWARD,
 ];
 const SETTINGS: &str = "settings";
 const TAB_NEW: &str = "tab-new";
@@ -41,6 +46,11 @@ const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const TERMINALS: &str = "terminals";
+const BROWSER_NEW: &str = "browser-new";
+const PAGE_ADDRESS: &str = "page-address";
+const PAGE_RELOAD: &str = "page-reload";
+const PAGE_BACK: &str = "page-back";
+const PAGE_FORWARD: &str = "page-forward";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
 /// アクセント記号の一覧ではなく、続けて入力する（vim の j など）。メニューを作る前に呼ぶ。
@@ -146,6 +156,19 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
                     &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                t(phrases::browser_title()),
+                true,
+                &[
+                    &MenuItem::with_id(app, BROWSER_NEW, t(phrases::menu_browser_new()), true, Some("Cmd+Shift+B"))?,
+                    &line()?,
+                    &MenuItem::with_id(app, PAGE_ADDRESS, t(phrases::menu_page_address()), true, Some("Cmd+Shift+L"))?,
+                    &MenuItem::with_id(app, PAGE_RELOAD, t(phrases::browser_reload()), true, Some("Cmd+R"))?,
+                    &MenuItem::with_id(app, PAGE_BACK, t(phrases::browser_back()), true, Some("Cmd+["))?,
+                    &MenuItem::with_id(app, PAGE_FORWARD, t(phrases::browser_forward()), true, Some("Cmd+]"))?,
                 ],
             )?,
             &Submenu::with_items(

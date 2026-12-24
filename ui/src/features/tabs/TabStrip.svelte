@@ -48,7 +48,8 @@
     void plugins.all;
     void plugins.askPicks(project);
   });
-  const openers = $derived([...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
+  const browser: MenuItem = $derived({ label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) });
+  const openers = $derived([browser, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
@@ -249,7 +250,7 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
-  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />{/if}
+  <Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />
   {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 

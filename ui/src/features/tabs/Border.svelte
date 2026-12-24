@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { getPages } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import type { Rect, Split } from '../../domain/layout.ts';
 
   /** 分割の境目。つかんで動かす。at は、分けた 2 つを合わせた範囲。 */
   let { split, at, area, tabs }: { split: Split; at: Rect; area: HTMLElement | undefined; tabs: Tabs } = $props();
+  const pages = getPages();
   const sideways = $derived(split.direction === 'right');
   let dragging = $state(false);
 
@@ -52,6 +54,7 @@
   {onpointermove}
   onpointerup={drop}
   onpointercancel={drop}
+  {@attach pages.over}
 ></div>
 
 <style>

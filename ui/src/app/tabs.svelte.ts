@@ -28,14 +28,17 @@ export class Tabs {
   readonly #fail: (error: Message) => void;
   /** 動いているものを閉じる前に、確かめるか */
   readonly #confirms: () => boolean;
+  /** 利用者が、この窓を使っているか */
+  readonly #used: () => boolean;
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, used: () => boolean) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
     this.#confirms = confirms;
+    this.#used = used;
   }
 
   load = () => this.#change((port, task) => port.layout(task));
@@ -113,7 +116,7 @@ export class Tabs {
 
   /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {
-    if (!this.front || !document.hasFocus() || document.querySelector('dialog[open]')) return [];
+    if (!this.front || !this.#used() || document.querySelector('dialog[open]')) return [];
     return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
   }
 

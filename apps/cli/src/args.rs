@@ -13,11 +13,11 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch", "kind", "data"];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside", "fresh"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
-const THIS_TASK: &[&str] = &["tab.open", "tab.equalize"];
+const THIS_TASK: &[&str] = &["tab.open", "tab.equalize", "browser.open"];
 
 /// 呼んだ所。`tab` は今いるタブの名前（`<タスク>.<ペイン>`）、`task` は今いるタスクの番号。
 #[derive(Clone, Copy)]

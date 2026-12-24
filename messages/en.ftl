@@ -267,6 +267,24 @@ tab-close-detail = { $count ->
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
+browser-title = Browser
+menu-browser-new = New Browser Tab
+menu-page-address = Enter Address
+browser-back = Back
+browser-forward = Forward
+browser-reload = Reload
+browser-stop = Stop Loading
+browser-address = Address
+browser-address-example = Enter a URL or search terms
+browser-problem-address = This kind of URL can’t be opened.
+browser-problem-unknown = Couldn’t find this site. Check the URL.
+browser-problem-refused = Couldn’t connect to the server. Check that it’s running.
+browser-problem-offline = You’re not connected to the internet.
+browser-problem-timeout = The server didn’t respond.
+browser-problem-certificate = This page wasn’t opened because its certificate couldn’t be verified.
+browser-problem-content = This kind of file can’t be shown.
+browser-problem-crashed = The page stopped responding and was ended.
+browser-problem-failed = Couldn’t open the page.
 side-right = Right
 side-left = Left
 side-down = Down
@@ -348,6 +366,14 @@ cli-usage =
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
+    browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
+    browser open <url> [--task number]  Open a browser tab and print its number
+    browser go <tab> <url>              Open another page in the tab
+    browser back <tab>                  Go back to the previous page
+    browser forward <tab>               Go forward to the next page
+    browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
+    browser stop <tab>                  Stop loading
+
     config list [--project number]      List settings
     config set <key> <value> [--project number]
                                         Change a setting and print the saved value (e.g. config set terminal.font_size 14)
@@ -363,8 +389,8 @@ cli-usage =
 
 
     <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open and tab equalize means the current task
-    (tab list shows the tabs of every task), [folder] means the current folder,
+    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
+    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
@@ -392,6 +418,8 @@ error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-not-browser = Not a browser tab: { $tab }
+error-browser-address = Can’t open this URL: { $url }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.

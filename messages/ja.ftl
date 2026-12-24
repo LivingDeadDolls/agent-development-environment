@@ -266,6 +266,24 @@ tab-close-detail = { $count ->
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」で開けます
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
+browser-title = ブラウザー
+menu-browser-new = 新しいブラウザーのタブ
+menu-page-address = アドレスを入力
+browser-back = 戻る
+browser-forward = 進む
+browser-reload = 再読み込み
+browser-stop = 読み込みを中止
+browser-address = アドレス
+browser-address-example = URL を入力するか、言葉で検索
+browser-problem-address = この種類の URL は開けません
+browser-problem-unknown = サイトが見つかりません。URL を確認してください
+browser-problem-refused = サーバーに接続できません。動いているか確認してください
+browser-problem-offline = インターネットに接続していません
+browser-problem-timeout = サーバーから応答がありません
+browser-problem-certificate = 証明書を確認できないため、開いていません
+browser-problem-content = この種類のファイルは表示できません
+browser-problem-crashed = ページが応答しなくなり、終了しました
+browser-problem-failed = ページを開けませんでした
 side-right = 右
 side-left = 左
 side-down = 下
@@ -346,6 +364,14 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
+    browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
+    browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
+    browser go <タブ> <URL>             そのタブで、別のページを開く
+    browser back <タブ>                 前のページに戻る
+    browser forward <タブ>              次のページに進む
+    browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
+    browser stop <タブ>                 読み込みを中止する
+
     config list [--project 番号]        設定の一覧
     config set <項目> <値> [--project 番号]
                                         設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
@@ -361,8 +387,8 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] は今いるタブ、tab open と tab equalize の --task は今いるタスク
-    （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
+    省略すると、[タブ] は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
+    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
@@ -389,6 +415,8 @@ error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-tab-not-browser = ブラウザーのタブではありません: { $tab }
+error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください

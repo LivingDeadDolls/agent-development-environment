@@ -26,6 +26,8 @@
   /** 番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
   const drawn = $derived(arranged.panes.toSorted((a, b) => a.pane.id - b.pane.id));
   const percent = (part: number) => `${part * 100}%`;
+  /** 画面の下に敷いたものを見せるペインがある */
+  const holed = $derived(drawn.some(({ pane }) => kindOf(pane).bare));
 
   let area = $state<HTMLDivElement>();
 
@@ -62,6 +64,7 @@
       // ダイアログを出している間は、後ろのタブを動かさない
       if (document.querySelector('dialog[open]')) return;
       if (command === 'tab-new') void tabs.add();
+      else if (command === 'browser-new') void tabs.add({ kind: 'browser' });
       else if (command === 'tab-next') void tabs.step(1);
       else if (command === 'tab-previous') void tabs.step(-1);
       else if (command === 'pane-close') void tabs.closeFocused();
@@ -74,7 +77,7 @@
 
 <svelte:window {onkeydowncapture} />
 <TabStrip {task} {kindOf} {tabs} />
-<div class="area" bind:this={area}>
+<div class={["area", { holed }]} bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
   {#each drawn as { pane, at } (pane.id)}
     <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kindOf} {tabs} focused={front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
@@ -101,6 +104,10 @@
     flex-direction: column;
     min-height: 0;
     background: var(--panel-veil);
+  }
+
+  .holed {
+    background: none;
   }
 
   p {

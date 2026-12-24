@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getTranslate, getUpdates, getWorkspace } from '../../app/context.ts';
+  import { getHost, getPages, getTranslate, getUpdates, getWorkspace } from '../../app/context.ts';
   import { statusLabel } from '../../app/status-label.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
@@ -13,6 +13,7 @@
   const host = getHost();
   const workspace = getWorkspace();
   const updates = getUpdates();
+  const pages = getPages();
   /** 1 件を出しておく時間（ミリ秒） */
   const STAY = 8000;
   /** 一度に出す数。超えたら、古いものから消す */
@@ -58,7 +59,7 @@
 <!-- 押しても、使っているターミナルからキーボードを奪わない。
      pointerenter で見ないのは、WebKit が、止まっているマウスの下に出たときも知らせるため（打っている間、入力している所を覆ったまま消えない） -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="notices" role="status" onmousedown={(event) => event.preventDefault()} onpointermove={() => (held = true)} onpointerleave={() => (held = false)}>
+<div class="notices" role="status" {@attach pages.over} onmousedown={(event) => event.preventDefault()} onpointermove={() => (held = true)} onpointerleave={() => (held = false)}>
   {#each shown as notice (notice)}
     <div class={['notice', { pressed: pressed.includes(notice) }]} {@attach fade(notice)}>
       <StatusMark status={notice.status} label={statusLabel(t, notice.status)} />

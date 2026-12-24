@@ -3,6 +3,7 @@
 //! 入力は順番が変わると困るので付けない。
 
 use app_core::{Core, LoadedConfig, Running};
+use browser::{Hole, PageId, Rect};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Side};
@@ -378,6 +379,18 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 画面に開けた穴に、ブラウザーのページを置く。`over` は、穴の上に出している画面の部品。`covered` は、ダイアログなどを出している間。
+#[command]
+pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered: bool) {
+    core.place_pages(&holes, &over, covered);
+}
+
+/// キーボードを、そのペインのページに渡す。無ければ、画面に戻す。
+#[command]
+pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
+    core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。
