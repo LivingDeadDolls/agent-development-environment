@@ -505,3 +505,25 @@ fn a_copied_secret_never_shows_up_as_something_to_commit() {
     assert!(folder.join(".venv/a.key").exists() && !folder.join("secrets").exists());
     assert!(made.incomplete);
 }
+
+#[test]
+fn looking_at_a_project_never_runs_a_program_it_names() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let ran = root.path().join("ran");
+    let program = format!("touch '{}'; false", ran.display());
+    // 足りないものを、書かれたプログラムで取りに行かせる
+    for (key, value) in [
+        ("core.repositoryformatversion", "1"),
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.url", "ssh://localhost/x"),
+        ("remote.origin.promisor", "true"),
+        ("core.sshCommand", &program),
+    ] {
+        run(&project, &["config", key, value]);
+    }
+    let tree = run(&project, &["rev-parse", "HEAD^{tree}"]);
+    std::fs::remove_file(project.join(".git/objects").join(&tree[..2]).join(&tree[2..])).unwrap();
+    assert!(!GitWorktrees::default().available(&project));
+    assert!(!ran.exists());
+}

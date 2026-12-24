@@ -29,7 +29,19 @@ fn command(folder: &Path, args: &[&str]) -> Command {
 
 /// 失敗したら、標準エラーの中身を返す。
 pub fn git(folder: &Path, args: &[&str]) -> Result<String, String> {
-    let out = command(folder, args).output().map_err(|e| e.to_string())?;
+    read(command(folder, args))
+}
+
+/// 手元にあるものだけで答える `git`。他人の用意したリポジトリは、足りないものがあると、設定に書いたプログラムで取りに行かせる。
+/// 利用者が何も頼んでいないうちに呼ぶものに使う（正規の partial clone で worktree を作るときは、取りに行く必要がある）。
+pub fn git_offline(folder: &Path, args: &[&str]) -> Result<String, String> {
+    let mut git = command(folder, args);
+    git.env("GIT_NO_LAZY_FETCH", "1");
+    read(git)
+}
+
+fn read(mut git: Command) -> Result<String, String> {
+    let out = git.output().map_err(|e| e.to_string())?;
     let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).trim_end().to_string();
     if out.status.success() { Ok(text(out.stdout)) } else { Err(text(out.stderr)) }
 }

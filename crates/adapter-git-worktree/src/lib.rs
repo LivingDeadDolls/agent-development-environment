@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use git::{Tree, default_branch, exists, fetch, git, real, remote, trees};
+use git::{Tree, default_branch, exists, fetch, git, git_offline, real, remote, trees};
 use task::{Base, Branch, Made, WorktreeError, Worktrees};
 
 /// 置き場所の名前の終わり。`<リポジトリ>.worktrees`
@@ -135,7 +135,7 @@ impl Worktrees for GitWorktrees {
         // 開発の道具を入れていない Mac で git を呼ぶと、入れるかを聞く画面が出る。要らないときは呼ばない
         project.ancestors().any(|folder| folder.join(".git").exists())
             // 管理していないフォルダ（無視されているものなど）は、worktree には無い
-            && git(project, &["rev-parse", "--verify", "--quiet", "HEAD:./"]).is_ok()
+            && git_offline(project, &["rev-parse", "--verify", "--quiet", "HEAD:./"]).is_ok()
     }
 
     fn base(&self, project: &Path) -> Result<Base, WorktreeError> {
