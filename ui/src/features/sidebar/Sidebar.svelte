@@ -208,10 +208,12 @@
     // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
     if (project) workspace.creating = project;
   }
-  // サイドバーを隠していれば、隠したまま
+  // 作ったタスクは、開いてから見せる（開いているものは、絞り込みに合わなくても出るので、絞り込みを外さずに済む）。サイドバーを隠していれば、隠したまま
   $effect(() => {
     const { added } = workspace;
-    if (added !== null) untrack(() => void listing.reveal(taskOf(added)!, true));
+    if (added === null || added !== workspace.task) return;
+    workspace.added = null;
+    untrack(() => void listing.reveal(taskOf(added)!, true));
   });
 
   /** 押しても、使っているターミナルからキーボードを奪わない */
