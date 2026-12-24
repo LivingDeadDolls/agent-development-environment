@@ -11,7 +11,7 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
-use config::{Config, Settings};
+use config::{Config, Language, Settings};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts};
 use open::Links;
@@ -70,6 +70,8 @@ pub struct Core {
     pub(crate) links: Links,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
+    /// 最後に読めた、表示する言語の設定
+    pub(crate) language: Mutex<Language>,
     /// 設定を読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
@@ -124,6 +126,7 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
+            language: Mutex::default(),
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),

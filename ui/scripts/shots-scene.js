@@ -6,7 +6,12 @@ import '/src/app.css';
 import { Workspace } from '/src/app/workspace.svelte.ts';
 import { createFormat } from '/src/domain/translate.ts';
 
-const { scene, messages } = window.shot;
+const { scene, locale, messages } = window.shot;
+// 押す所は、文字ではなくキーで探す（どの言語でも撮れるように）
+const t = createFormat({ locale, source: messages });
+document.documentElement.lang = locale;
+/** プラグインは、文言の表を使わず、自分の中に言語ごとの文を持つ */
+const own = (ja, en) => (locale === 'ja' ? ja : en);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const board = {
@@ -67,24 +72,24 @@ if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
 const commands = ['split', 'status', 'symbols', 'icons', 'theme'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { statuses: async () => (['status', 'symbols', 'theme'].includes(scene) ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : []), running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
-const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
-const model = { key: 'model', title: 'モデル', detail: 'opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', choices: [], project: true, value: 'opus', own: null };
-const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: 'Claude Code を新しいタブで開きます。', enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new' }], settings: [model, { ...model, key: 'mode', title: '権限モード', detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }], themes: [] };
-const memo = { id: 'memo', programs: [], version: '0.3.0', author: 'example', name: 'メモ', detail: '思いついたことを、1 つのファイルに書き足します。', enabled: false, problem: null, commands: [], settings: [], themes: [] };
+const settings = { config: { general: { language: 'system', confirm_close: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const model = { key: 'model', title: own('モデル', 'Model'), detail: own('opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', 'Such as opus, sonnet, or haiku. Leave blank to follow the settings of Claude Code.'), choices: [], project: true, value: 'opus', own: null };
+const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: own('Claude Code を新しいタブで開きます。', 'Opens Claude Code in a new tab.'), enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new' }], settings: [model, { ...model, key: 'mode', title: own('権限モード', 'Permission mode'), detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: own('計画から始める', 'Start with a plan'), detail: '', value: false }], themes: [] };
+const memo = { id: 'memo', programs: [], version: '0.3.0', author: 'example', name: own('メモ', 'Memo'), detail: own('思いついたことを、1 つのファイルに書き足します。', 'Adds what comes to mind to a single file.'), enabled: false, problem: null, commands: [], settings: [], themes: [] };
 const broken = { id: 'mine', programs: [], version: '', author: '', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], settings: [], themes: [] };
-const colors = { ...memo, id: 'colors', builtin: true, version: '1.0.0', author: '', name: 'テーマ', detail: '設定の「表示」で選べるテーマです。', themes: [{ id: 'blue-gray', title: 'ブルーグレー', base: 'dark', colors: { background: '#2e3440', panel: '#3b4252', raised: '#434c5e', text: '#eceff4', muted: '#aab4c5', line: '#4c566a', accent: '#88c0d0', blocked: '#ebcb8b', red: '#e0808a', yellow: '#ebcb8b' } }, { id: 'cream', title: 'クリーム', base: 'light', colors: { background: '#eee8d5', panel: '#fdf6e3', raised: '#e4dcc4', text: '#3b4f56', muted: '#5a6f77', line: '#d9d0b6', accent: '#6cb4e8', done: '#6c7d00', red: '#c92a27', yellow: '#8f6b00' } }] };
-const plugins = { all: [colors], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: '会話を分岐', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: 'アイコンの無いもの', icon: null }] : [], port: { list: async () => [claude, colors, memo, broken] } };
+const colors = { ...memo, id: 'colors', builtin: true, version: '1.0.0', author: '', name: own('テーマ', 'Themes'), detail: own('設定の「表示」で選べるテーマです。', 'Themes you can choose under “Appearance” in Settings.'), themes: [{ id: 'blue-gray', title: own('ブルーグレー', 'Blue Gray'), base: 'dark', colors: { background: '#2e3440', panel: '#3b4252', raised: '#434c5e', text: '#eceff4', muted: '#aab4c5', line: '#4c566a', accent: '#88c0d0', blocked: '#ebcb8b', red: '#e0808a', yellow: '#ebcb8b' } }, { id: 'cream', title: own('クリーム', 'Cream'), base: 'light', colors: { background: '#eee8d5', panel: '#fdf6e3', raised: '#e4dcc4', text: '#3b4f56', muted: '#5a6f77', line: '#d9d0b6', accent: '#6cb4e8', done: '#6c7d00', red: '#c92a27', yellow: '#8f6b00' } }] };
+const plugins = { all: [colors], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' ? [{ title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { title: own('アイコンの無いもの', 'One without an icon'), icon: null }] : [], port: { list: async () => [claude, colors, memo, broken] } };
 const notices = [{ tab: '2.1', status: 'done', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { tab: '3.1', status: 'blocked', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: createFormat([{ locale: 'ja', source: messages }]), workspace, settings, plugins, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, layouts, terminals, host } } });
 
 // 設定の画面。前の版では押せないので、何も起きない
 if (scene.startsWith('settings')) {
   await wait(100);
-  document.querySelector('[aria-label^="設定"]').click();
+  document.querySelector(`[aria-label="${t('settings-open')}"]`).click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { appearance: '表示', theme: '表示', 'theme-end': '表示', 'theme-remove': '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', notifications: '通知', plugins: 'プラグイン', plugin: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
+  const page = { theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', plugin: 'plugins', language: 'general', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -92,16 +97,18 @@ if (scene.startsWith('settings')) {
     [...document.querySelectorAll('dialog header [role="option"]')].at(scene === 'settings-project-named' ? 2 : 1)?.click();
     await wait(50);
   }
-  if (page) [...document.querySelectorAll('dialog nav button')].find((button) => button.textContent.trim().startsWith(page))?.click();
+  [...document.querySelectorAll('dialog nav button')].find((button) => button.textContent.trim().startsWith(t(`settings-page-${page}`)))?.click();
   await wait(50);
+  // 言語を選ぶ一覧
+  if (scene === 'settings-language') document.querySelector('dialog .row [aria-haspopup="listbox"]')?.click();
   // 一覧から詳細を開く。前の版に無ければ、何もしない
   if (scene === 'settings-plugin') [...document.querySelectorAll('.item > button')].find((button) => button.textContent.includes('Claude'))?.click();
   // 作ったテーマの編集と、削除の確認
   if (scene.startsWith('settings-theme')) {
-    document.querySelector('[aria-label="「夜の海」を編集"]')?.click();
+    document.querySelector(`[aria-label="${t('settings-theme-edit-name', { theme: '夜の海' })}"]`)?.click();
     await wait(300);
     if (scene !== 'settings-theme') document.querySelector('dialog .scroll')?.scrollTo(0, 9999);
-    if (scene === 'settings-theme-remove') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === '削除')?.click();
+    if (scene === 'settings-theme-remove') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === t('settings-theme-remove-submit'))?.click();
   }
   if (scene === 'settings-terminal-end') document.querySelector('dialog .scroll')?.scrollTo(0, 9999);
 }
@@ -115,7 +122,7 @@ if (scene === 'close-tab') {
 // 保存に失敗したダイアログ
 if (scene === 'dialog') {
   await wait(100);
-  document.querySelector('nav button[aria-label*="新しいタスク"]').click();
+  document.querySelector(`nav button[aria-label="${t('task-new')}"]`).click();
   await wait(100);
   const input = document.querySelector('dialog input');
   input.value = 'x';
@@ -146,23 +153,23 @@ if (scene === 'tab-menu') {
 // 「+」の隣の、プラグインのメニュー
 if (scene === 'plugin-menu') {
   await wait(100);
-  document.querySelector('[aria-label="プラグインで開く"]')?.click();
+  document.querySelector(`[aria-label="${t('tab-new-other')}"]`)?.click();
 }
 
 // 1 つのペインだけを広げる
 if (scene === 'zoom') {
   await wait(100);
-  document.querySelector('[aria-label="このタブだけを広げる"]')?.click();
+  document.querySelector(`[aria-label="${t('pane-zoom')}"]`)?.click();
 }
 
 // 入りきらないタブの一覧。前の版に無ければ、何もしない
 if (scene === 'tab-list') {
   await wait(200);
-  document.querySelector('[aria-label^="開いているタブ"]')?.click();
+  document.querySelector('.title-row > button[popovertarget]')?.click();
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない
-if (scene === 'fold') document.querySelector('nav [aria-expanded][aria-label*="折りたたむ"]')?.click();
+if (scene === 'fold') document.querySelector('nav [aria-expanded="true"]')?.click();
 if (scene === 'search') {
   const input = document.querySelector('nav input');
   if (input) input.value = 'second';
@@ -172,13 +179,13 @@ if (scene === 'search') {
 // 乗せたときの説明
 if (scene === 'tooltip') {
   await wait(100);
-  document.querySelector('nav button[aria-label*="プロジェクトを追加"]')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+  document.querySelector(`nav button[aria-label="${t('project-add-hint')}"]`)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
 }
 
 // 新しいタスクのダイアログで、作る先の一覧を開く
 if (scene === 'select') {
   await wait(100);
-  document.querySelector('nav button[aria-label*="新しいタスク"]').click();
+  document.querySelector(`nav button[aria-label="${t('task-new')}"]`).click();
   await wait(50);
   document.querySelector('dialog [aria-haspopup="listbox"]')?.click();
 }

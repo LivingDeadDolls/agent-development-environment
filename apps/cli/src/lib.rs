@@ -22,13 +22,17 @@ pub fn run(words: &[String]) -> i32 {
         print(&rest.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" "));
         return 0;
     }
-    let messages = Messages::new(&app_core::message_layers());
-    let say = |message: Message| messages.format(&message);
+    let socket = std::env::var_os(app_core::SOCKET).unwrap_or_default();
+    let socket = Path::new(&socket);
+    // 言語を調べるのに 5 ms ほどかかるので、文を出すときだけ調べる
+    let say = |message: Message| {
+        // 設定ファイルは、アプリの受け口と同じフォルダにある。アプリが動いていなくても、設定した言語で答えられる
+        let language = app_core::language(socket.parent().unwrap_or(Path::new("/")));
+        Messages::new(&app_core::table(language)).format(&message)
+    };
     let [tab, task] = [app_core::TAB, app_core::TASK].map(|name| std::env::var(name).ok());
     let folder = std::env::current_dir().unwrap_or_default();
     let here = Here { folder: &folder, tab: tab.as_deref(), task: task.as_deref() };
-    let socket = std::env::var_os(app_core::SOCKET).unwrap_or_default();
-    let socket = Path::new(&socket);
     let Some(request) = args::parse(words, here) else {
         let name = Arg::Text(app_core::command_name());
         if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
@@ -125,7 +129,9 @@ mod tests {
     /// 表の語と列は、文字で書いてあるだけ。引数と結果の名前や、数で渡すもの（args.rs の NUMBERS）と食い違うと、CLI からだけ動かない。
     #[test]
     fn the_table_matches_what_each_command_takes_and_returns() {
-        let usage = Messages::new(&app_core::message_layers()).format(&phrases::cli_usage(Arg::Text("x".into())));
+        let usage =
+            |language| Messages::new(&app_core::table(language)).format(&phrases::cli_usage(Arg::Text("x".into())));
+        let usages = ["ja", "en"].map(usage);
         for command in COMMANDS {
             let data = tempfile::tempdir().unwrap();
             let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
@@ -139,6 +145,7 @@ mod tests {
                 "folder" => "/",
                 "plugin" => "claude",
                 "key" => "permission_mode",
+                "percent" => "50",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
@@ -152,9 +159,10 @@ mod tests {
                 "{}: 数で渡す引数は args.rs の NUMBERS に足す",
                 command.id
             );
+            let written = |usage: &String| usage.contains(&command.id.replace('.', " "));
             assert!(
-                usage.contains(&command.id.replace('.', " ")) || command.id == "command.list",
-                "{}: messages/ja.ftl の cli-usage に足す",
+                usages.iter().all(written) || command.id == "command.list",
+                "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
             for column in command.columns {

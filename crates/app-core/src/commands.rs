@@ -55,6 +55,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),
     act("tab.detach", &["tab"]),
+    act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
     list("config.list", &["key", "value"]),
@@ -375,8 +376,24 @@ mod tests {
         run("tab.join", json!({ "tab": tab(b), "to": tab(a) }));
         assert_eq!(ids(&core), [a, b], "同じグループの中");
         run("tab.place", json!({ "tab": tab(b), "side": "up" }));
-        run("tab.equalize", json!({ "task": task }));
         assert_eq!(ids(&core), [b, a]);
+        run("tab.move", json!({ "tab": tab(b), "place": 2, "inside": true }));
+        assert_eq!((groups(), ids(&core)), (1, vec![a, b]), "分割したまま、中の順だけが変わる");
+        let ratio = || match &core.layout(task).unwrap().groups[0].root {
+            layout::Node::Split(split) => split.ratio,
+            layout::Node::Pane(_) => panic!(),
+        };
+        run("tab.resize", json!({ "tab": tab(b), "percent": 75 }));
+        assert_eq!(ratio(), 0.25, "2 つ目の側が 75%");
+        run("tab.resize", json!({ "tab": tab(a), "percent": 60, "side": "down" }));
+        assert_eq!(ratio(), 0.6);
+        let refused = |args: Value| core.run("tab.resize", args).unwrap_err().key;
+        assert_eq!(refused(json!({ "tab": tab(a), "percent": 60, "side": "left" })), "error-tab-border");
+        for percent in [0, 9, 91, 300, -1] {
+            assert_eq!(refused(json!({ "tab": tab(a), "percent": percent })), "error-command-arguments", "{percent}");
+        }
+        run("tab.equalize", json!({ "task": task }));
+        assert_eq!(ratio(), 0.5);
         run("tab.detach", json!({ "tab": tab(b) }));
         run("tab.move", json!({ "tab": tab(b), "place": 1 }));
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
@@ -485,6 +502,40 @@ mod tests {
         assert!(core.run("config.set", json!({ "key": "appearance.zoom", "value": 110 })).is_ok());
         assert_eq!(set(""), Ok(json!("")));
         assert_eq!(core.background(), Ok(None));
+    }
+
+    #[test]
+    fn the_texts_of_a_plugin_follow_the_language() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args).unwrap();
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r##"
+            id = "hi"
+            name = { ja = "やあ", en = "Hi" }
+            detail = "same"
+            commands = [{ id = "say", title = { ja = "言う", en = "Say" }, run = "say.sh" }]
+            settings = [{ key = "word", title = { ja = "言葉", en = "Word" }, detail = { ja = "説明", en = "Detail" }, default = "" }]
+            themes = [{ id = "night", title = { ja = "夜", en = "Night" }, base = "dark", colors = {} }]
+        "##;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\necho \"$TASK_LANGUAGE\"\n").unwrap();
+        std::fs::set_permissions(folder.join("say.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        run("plugin.enable", json!({ "plugin": "hi" }));
+        for (language, texts) in [
+            ("ja", ["やあ", "same", "言う", "言葉", "説明", "夜"]),
+            ("en", ["Hi", "same", "Say", "Word", "Detail", "Night"]),
+        ] {
+            run("config.set", json!({ "key": "general.language", "value": language }));
+            let all = &run("plugin.list", Value::Null)[0];
+            let (setting, theme) = (&all["settings"][0], &all["themes"][0]);
+            let shown =
+                [&all["name"], &all["detail"], &all["commands"][0]["title"], &setting["title"], &setting["detail"]];
+            assert_eq!([shown.as_slice(), &[&theme["title"]]].concat(), texts);
+            assert_eq!(run("command.list", Value::Null)[0]["title"], texts[2]);
+            assert_eq!(run("hi.say", Value::Null), language, "スクリプトにも渡る");
+        }
     }
 
     #[test]

@@ -33,16 +33,16 @@
   const { general, appearance, terminal } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
-  const plugins = { id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more') } as const;
-  const everywhere = [
+  const plugins = $derived({ id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more') } as const);
+  const everywhere = $derived([
     { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
     { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
     { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal', group: t('settings-group-app') },
     { id: 'notifications', label: t('settings-page-notifications'), icon: 'bell', group: t('settings-group-app') },
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
-  ] as const;
-  const inProject = [{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, plugins] as const;
+  ] as const);
+  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, plugins] as const);
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
   const pages = $derived(scoped ? [...inProject] : [...everywhere]);
@@ -85,10 +85,18 @@
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
   {#if page === 'general'}
-    <!-- 2 つ目の言語ができたら、選んだものを設定に保存する -->
     <Section title={t('settings-section-language')}>
-      <Row label={t('settings-language')} soon={t('settings-language-soon')}>
-        <SelectField inline label={t('settings-language')} value="ja" options={[{ value: 'ja', label: t('settings-language-ja') }]} />
+      <Row label={t('settings-language')} detail={t('settings-language-detail')}>
+        <SelectField
+          inline
+          label={t('settings-language')}
+          bind:value={() => general.language, (language) => void setGeneral({ language })}
+          options={[
+            { value: 'system', label: t('settings-language-system') },
+            { value: 'ja', label: t('settings-language-ja') },
+            { value: 'en', label: t('settings-language-en') },
+          ]}
+        />
       </Row>
     </Section>
     <Section title={t('settings-section-confirm')}>

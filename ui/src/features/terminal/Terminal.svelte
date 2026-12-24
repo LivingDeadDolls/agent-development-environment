@@ -144,6 +144,12 @@
     shown?.configure(terminal);
   });
 
+  $effect(() => {
+    // 入力欄がまだ無くても引く。引かないと、開いたままで言語を変えたときに呼ばれない
+    const label = t('terminal-input');
+    host.querySelector('textarea')?.setAttribute('aria-label', label);
+  });
+
   const themed = $derived(themeCss(settings.config, plugins.all));
   const seeThrough = $derived(isSeeThrough(settings.config.appearance));
   $effect(() => {

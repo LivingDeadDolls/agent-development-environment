@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -54,6 +54,8 @@ const dot = (color) => Buffer.from(`47494638396101000100800000${color}0000002c00
 
 before(async () => {
   prepare();
+  // 下の試験は、日本語の文で探す
+  cli(['config', 'set', 'general.language', 'ja']);
   cli(['config', 'set', 'plugins.claude.command', '~/bin/claude']);
   cli(['config', 'set', 'plugins.codex.command', '~/bin/codex']);
   await sees('web-app');
@@ -202,6 +204,30 @@ test('キーで分割し、使うペインを閉じる', async () => {
   await until(() => assert.equal(count(), before + 1));
   key('w', 'cmd');
   await until(() => assert.equal(count(), before));
+});
+
+test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
+  cli(['task', 'open', 1]);
+  const first = front(1);
+  const second = cli(['tab', 'split', first]);
+  let asked = 0;
+  const width = async (tab) => {
+    const mark = `w${++asked}-`;
+    cli(['tab', 'send', tab, '--enter', `echo ${mark}$(tput cols)`]);
+    return until(() => Number(new RegExp(`\\n${mark}(\\d+)`).exec(read(tab))[1]));
+  };
+  const half = await width(second);
+  cli(['tab', 'resize', second, 75]);
+  await until(async () => assert.ok((await width(second)) > half * 1.4));
+  assert.throws(() => cli(['tab', 'resize', second, 75, '--side', 'up']), /境目がありません/);
+  const pair = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab).filter((tab) => [first, second].includes(tab));
+  assert.deepEqual(pair(), [first, second]);
+  cli(['tab', 'move', second, 1, '--inside']);
+  assert.deepEqual(pair(), [second, first]);
+  assert.equal(front(1), first, '使っているタブは、前に出たまま');
+  // 左の 25% に移った
+  await until(async () => assert.ok((await width(second)) < half * 0.6));
+  cli(['tab', 'close', second]);
 });
 
 test('ターミナルの中を検索する', async () => {
@@ -586,6 +612,42 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await until(() => assert.notEqual(front(1), started));
   await reads(front(1), `引数: ${options}|resume`);
   shot('Codex');
+});
+
+test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
+  const wrong = () => cli(['config', 'set', 'terminal.font_sise', 1]);
+  const tabs = () => rows('tab', 'list', '--task', 1).length;
+  cli(['task', 'open', 1]);
+  try {
+    await settings('一般');
+    click('popupbutton', '表示する言語');
+    click('statictext', 'English');
+    // 開いている設定の画面と、その後ろ
+    await sees('Settings categories');
+    await sees('Display language');
+    shot('英語');
+    click('button', 'Plugins');
+    await sees('Opens Claude Code in a tab.');
+    close();
+    await gone('Settings categories');
+    await sees('Search projects and tasks');
+    await sees('Terminal input');
+    const before = tabs();
+    choose('File', 'New Tab');
+    await until(() => assert.equal(tabs(), before + 1));
+    assert.throws(wrong, /Setting not found/);
+    assert.match(cli(['help']), /^Usage: /);
+    cli(['plugin', 'enable', 'claude']);
+    assert.throws(() => cli(['claude', 'fork', front(1)], { from: 1 }), /Can't tell which conversation/);
+    restart();
+    await sees('Search projects and tasks');
+    choose('File', 'Close Tab');
+    await until(() => assert.equal(tabs(), before));
+  } finally {
+    cli(['config', 'set', 'general.language', 'ja']);
+  }
+  await sees('プロジェクト・タスクを検索');
+  assert.throws(wrong, /設定の項目が見つかりません/);
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
