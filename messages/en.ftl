@@ -435,6 +435,27 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-change-unmanaged = This folder isn’t managed by Git
+error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
+error-change-doing = A merge or rebase is in progress. Continue or abort it, then try again
+error-change-moved = Something has changed since this was shown. Check it and try again
+error-change-stopped = Stopped
+error-change-nothing = There are no changes to commit
+error-change-nameless = Git doesn’t know your name and email address. Set user.name and user.email with git config --global in a terminal
+error-change-behind = The remote has commits you haven’t pulled yet
+error-change-no-remote = No remote is set up
+error-change-conflicted = There are conflicts. Resolve the conflicting files
+error-change-dirty = You have uncommitted changes. Commit or discard them first
+error-change-detached = Switch to a branch and try again
+error-change-binary = This isn’t a text file, so both changes can’t be kept
+error-change-no-base = No branch to compare with was found
+error-change-unknown = Not found: { $name }
+error-change-overlaps =
+    This would overwrite uncommitted changes. Commit or discard them first
+    { $files }
+error-change-failed =
+    git failed
+    { $detail }
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }

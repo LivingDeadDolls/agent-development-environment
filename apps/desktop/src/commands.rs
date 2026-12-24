@@ -5,6 +5,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Core, LoadedConfig, Running};
+use changes::{Act, Branch, Changes, Discarded, Listing as Differing, Patch, Point, Scope};
 use config::{Config, Theme};
 use files::{Listing, Mark};
 use kernel::{Message, TaskId};
@@ -344,6 +345,70 @@ pub fn unwatch_files(core: State<Core>, watcher: u32) {
 #[command(async)]
 pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
     core.reveal_file(task, path)
+}
+
+/// 作業フォルダの、git から見た今の様子。git で管理していなければ None。`project_image` と同じ理由で、別のスレッドで動かす。続きの 5 つも同じ。
+#[command]
+pub async fn changes(handle: AppHandle, task: TaskId) -> Result<Option<Changes>, Message> {
+    spawn_blocking(move || handle.state::<Core>().changes(task)).await.expect("changes panicked")
+}
+
+/// `scope` で違うファイル。
+#[command]
+pub async fn changed_files(handle: AppHandle, task: TaskId, scope: Scope) -> Result<Differing, Message> {
+    spawn_blocking(move || handle.state::<Core>().changed_files(task, &scope)).await.expect("changed_files panicked")
+}
+
+/// ファイル 1 つの差分。引数の意味は `Repository::patch`。
+#[command]
+#[allow(clippy::too_many_arguments, reason = "画面が渡すものと、1 つずつ突き合わせる")]
+pub async fn patch(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+    path: String,
+    old: Option<String>,
+    fresh: bool,
+    spaces: bool,
+) -> Result<Patch, Message> {
+    let read = move || handle.state::<Core>().patch(task, (&from, &to), &path, old.as_deref(), fresh, spaces);
+    spawn_blocking(read).await.expect("patch panicked")
+}
+
+/// 比べている片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
+#[command]
+pub async fn change_text(handle: AppHandle, task: TaskId, at: Point, path: String) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().change_text(task, &at, &path)).await.expect("change_text panicked")
+}
+
+#[command]
+pub async fn branches(handle: AppHandle, task: TaskId) -> Result<Vec<Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().branches(task)).await.expect("branches panicked")
+}
+
+/// 破棄した変更の控え。
+#[command]
+pub async fn discarded(handle: AppHandle, task: TaskId) -> Result<Vec<Discarded>, Message> {
+    spawn_blocking(move || handle.state::<Core>().discarded(task)).await.expect("discarded panicked")
+}
+
+/// 変更に、頼まれたことをする。フックや通信で、長くかかることがある。
+#[command]
+pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
+}
+
+/// 動いている `change` を、途中でやめる。
+#[command]
+pub fn stop_change(core: State<Core>, task: TaskId) {
+    core.stop_change(task);
+}
+
+/// 作業フォルダを、git で管理し始める。
+#[command]
+pub async fn start_managing(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().start_managing(task)).await.expect("start_managing panicked")
 }
 
 /// 動いているターミナルの全部。

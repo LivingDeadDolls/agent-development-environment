@@ -1349,6 +1349,74 @@ pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
 }
 
+pub fn error_change_unmanaged() -> Message {
+    Message { key: "error-change-unmanaged".into(), args: [].into() }
+}
+
+pub fn error_change_locked(arg_path: Arg) -> Message {
+    Message { key: "error-change-locked".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_change_doing() -> Message {
+    Message { key: "error-change-doing".into(), args: [].into() }
+}
+
+pub fn error_change_moved() -> Message {
+    Message { key: "error-change-moved".into(), args: [].into() }
+}
+
+pub fn error_change_stopped() -> Message {
+    Message { key: "error-change-stopped".into(), args: [].into() }
+}
+
+pub fn error_change_nothing() -> Message {
+    Message { key: "error-change-nothing".into(), args: [].into() }
+}
+
+pub fn error_change_nameless() -> Message {
+    Message { key: "error-change-nameless".into(), args: [].into() }
+}
+
+pub fn error_change_behind() -> Message {
+    Message { key: "error-change-behind".into(), args: [].into() }
+}
+
+pub fn error_change_no_remote() -> Message {
+    Message { key: "error-change-no-remote".into(), args: [].into() }
+}
+
+pub fn error_change_conflicted() -> Message {
+    Message { key: "error-change-conflicted".into(), args: [].into() }
+}
+
+pub fn error_change_dirty() -> Message {
+    Message { key: "error-change-dirty".into(), args: [].into() }
+}
+
+pub fn error_change_detached() -> Message {
+    Message { key: "error-change-detached".into(), args: [].into() }
+}
+
+pub fn error_change_binary() -> Message {
+    Message { key: "error-change-binary".into(), args: [].into() }
+}
+
+pub fn error_change_no_base() -> Message {
+    Message { key: "error-change-no-base".into(), args: [].into() }
+}
+
+pub fn error_change_unknown(arg_name: Arg) -> Message {
+    Message { key: "error-change-unknown".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_change_overlaps(arg_files: Arg) -> Message {
+    Message { key: "error-change-overlaps".into(), args: [("files".into(), arg_files)].into() }
+}
+
+pub fn error_change_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-change-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
 pub fn error_worktree_unavailable() -> Message {
     Message { key: "error-worktree-unavailable".into(), args: [].into() }
 }

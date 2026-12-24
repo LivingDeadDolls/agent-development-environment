@@ -18,6 +18,7 @@ layout.workspace = true
 terminal.workspace = true
 config.workspace = true
 files.workspace = true
+changes.workspace = true
 app-core.workspace = true
 cli.workspace = true
 log.workspace = true

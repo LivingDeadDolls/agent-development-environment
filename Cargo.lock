@@ -27,6 +27,7 @@ name = "adapter-files"
 version = "0.0.0"
 dependencies = [
  "files",
+ "git-command",
  "ignore",
  "log",
  "notify",
@@ -182,6 +183,7 @@ dependencies = [
  "adapter-config-fs",
  "adapter-control-socket",
  "adapter-files",
+ "adapter-git",
  "adapter-git-worktree",
  "adapter-image",
  "adapter-log-file",
@@ -190,6 +192,7 @@ dependencies = [
  "adapter-pty",
  "adapter-sqlite",
  "adapter-terminal-host",
+ "changes",
  "config",
  "files",
  "kernel",
@@ -785,6 +788,7 @@ name = "desktop"
 version = "0.0.0"
 dependencies = [
  "app-core",
+ "changes",
  "cli",
  "config",
  "files",

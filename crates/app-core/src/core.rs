@@ -23,7 +23,9 @@ use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST, commands,
+    Change, TERMINAL_HOST,
+    changes::Acting,
+    commands,
     control::Control,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,
@@ -71,6 +73,7 @@ pub struct Core {
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u32, Watch)>>,
+    pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -129,6 +132,7 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             watching: Mutex::default(),
+            acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),

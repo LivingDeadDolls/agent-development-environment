@@ -429,6 +429,27 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-change-unmanaged = Git で管理していないフォルダです
+error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
+error-change-doing = マージやリベースの途中です。続行するか中止してから、もう一度お試しください
+error-change-moved = 表示していた内容から変わっています。確認して、もう一度お試しください
+error-change-stopped = 中止しました
+error-change-nothing = コミットする変更がありません
+error-change-nameless = Git に名前とメールアドレスが設定されていません。ターミナルで git config --global の user.name と user.email を設定してください
+error-change-behind = リモートに、まだ取り込んでいないコミットがあります
+error-change-no-remote = リモートが設定されていません
+error-change-conflicted = 競合しています。競合したファイルを解決してください
+error-change-dirty = コミットしていない変更があります。先にコミットするか、破棄してください
+error-change-detached = ブランチに切り替えてから、もう一度お試しください
+error-change-binary = テキストファイルではないため、両方の変更は残せません
+error-change-no-base = 比較するブランチが見つかりません
+error-change-unknown = 見つかりません: { $name }
+error-change-overlaps =
+    コミットしていない変更と重なるため、できません。先にコミットするか、破棄してください
+    { $files }
+error-change-failed =
+    git でエラーが発生しました
+    { $detail }
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }

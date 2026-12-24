@@ -60,6 +60,11 @@ impl Stop {
         });
     }
 
+    /// 同じものを止める口か。
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn stopped(&self) -> bool {
         self.state().asked
     }
