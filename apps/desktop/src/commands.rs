@@ -319,25 +319,26 @@ pub async fn file_marks(handle: AppHandle, task: TaskId) -> Result<BTreeMap<Stri
     spawn_blocking(move || handle.state::<Core>().file_marks(task)).await.expect("file_marks panicked")
 }
 
-/// 作業フォルダの中で変わったもののパスを、`changed` に送り続ける。
+/// 作業フォルダの中で変わったもののパスを、`changed` に送り続ける。`id` は、頼んだ順に増える番号。
 #[command]
 pub async fn watch_files(
     handle: AppHandle,
+    id: u64,
     task: TaskId,
     changed: Channel<Option<Vec<String>>>,
 ) -> Result<(), Message> {
     // 送れないのは、画面がもう無いとき
     let watch = move || {
         let core = handle.state::<Core>();
-        core.watch_files(changed.id(), task, move |paths| drop(changed.send(paths)))
+        core.watch_files(id, task, move |paths| drop(changed.send(paths)))
     };
     spawn_blocking(watch).await.expect("watch_files panicked")
 }
 
-/// `watcher` は、`watch_files` に渡した `changed` の番号。
+/// `id` は、`watch_files` に渡した番号。
 #[command(async)]
-pub fn unwatch_files(core: State<Core>, watcher: u32) {
-    core.unwatch_files(watcher);
+pub fn unwatch_files(core: State<Core>, id: u64) {
+    core.unwatch_files(id);
 }
 
 /// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。

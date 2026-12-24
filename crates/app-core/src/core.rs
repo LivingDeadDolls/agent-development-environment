@@ -70,7 +70,7 @@ pub struct Core {
     pub(crate) links: Links,
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
-    pub(crate) watching: Mutex<Option<(u32, Watch)>>,
+    pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
