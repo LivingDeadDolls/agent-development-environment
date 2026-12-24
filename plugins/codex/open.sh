@@ -10,8 +10,8 @@ option() { [ -z "$2" ] || command="$command $1 $(quote "$2")"; }
 
 command=codex
 [ -z "$PLUGIN_COMMAND" ] || command=$(quote "$(home "$PLUGIN_COMMAND")")
-if [ -n "$PLUGIN_CONFIG_DIR" ]; then
-  dir=$(home "$PLUGIN_CONFIG_DIR")
+dir=$(home "$PLUGIN_CONFIG_DIR")
+if [ -n "$dir" ]; then
   # 無いフォルダを渡すと、codex は起動しない。登録したばかりのアカウントでも、開いてログインできるように作る
   case $dir in /*) mkdir -p -m 700 "$dir" ;; esac
   command="CODEX_HOME=$(quote "$dir") $command"
@@ -43,4 +43,5 @@ tab=${INTO:-$("$TASK_CLI" tab open)}
 [ -n "${TASK_TAB-}${INTO-}" ] || "$TASK_CLI" tab focus "$tab"
 # 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
 "$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
+show_account "$tab" "$(basename "${PLUGIN_COMMAND:-codex}")" "$dir"
 echo "$tab"

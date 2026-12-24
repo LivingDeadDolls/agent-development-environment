@@ -291,6 +291,7 @@ export type MessageCall =
   | [key: 'error-command-arguments', args: { command: string | number }]
   | [key: 'error-tab-unknown', args: { tab: string | number }]
   | [key: 'error-tab-elsewhere']
+  | [key: 'error-tab-label', args: { tab: string | number }]
   | [key: 'error-busy']
   | [key: 'error-project-tasks', args: { count: string | number }]
   | [key: 'error-project-unknown', args: { project: string | number }]

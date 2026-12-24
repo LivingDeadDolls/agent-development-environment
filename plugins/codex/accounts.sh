@@ -12,6 +12,27 @@ accounts() {
   printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | sed -n "s/^ *\([^=]*[^= ]\) *= *\([~/].*[^ ]\) *\$/\2$(printf '\t')\1/p"
 }
 
+# 設定ディレクトリ（引数）の、人に見せる名前。登録していなければ、フォルダの名前。指定していなければ、空
+name_of() {
+  [ -n "$1" ] || return 0
+  found=$(accounts | while IFS=$(printf '\t') read -r folder name; do [ "$(home "$folder")" != "$1" ] || printf '%s\n' "$name"; done | head -n 1)
+  printf %s "${found:-$(basename "$1")}"
+}
+
+# アカウントの名前を、タブの名前の後ろに出す。引数は、タブ・動かしたコマンドの名前・設定ディレクトリ。
+# 動き始めるまでは付けられないので、裏で待つ
+show_account() {
+  name=$(name_of "$3")
+  [ -n "$name" ] || return 0
+  {
+    for _ in $(seq 50); do
+      [ "$("$TASK_CLI" tab list | awk -F '\t' -v tab="$1" '$1 "" == tab "" { print $3 }')" != "$2" ] || break
+      sleep 0.2
+    done
+    "$TASK_CLI" tab label "$1" "$name"
+  } > /dev/null 2>&1 &
+}
+
 # タブ（引数）の会話を思い出し、$session と $FOLDER に入れる。アカウントも、その会話のものにする
 recall() {
   { IFS= read -r session && IFS= read -r FOLDER && IFS= read -r dir && PLUGIN_CONFIG_DIR=$dir; } 2> /dev/null < "$TASK_PLUGIN_DATA/tabs/$1"

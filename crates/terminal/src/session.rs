@@ -3,7 +3,7 @@
 use crate::{
     Front, PtyProcess, Size,
     history::{FLOWED, History, TAIL},
-    status::{ANSWER, Reader},
+    status::{self, ANSWER, Reader},
 };
 
 /// 描き終えていない出力がこれを超えた画面には、送るのをやめる。
@@ -92,6 +92,8 @@ pub struct Session {
     status: Reader,
     /// 前面のコマンドと、それが付けた題。シェル自身が付けたもの（`user@host` など）は、何をしているかではないので持たない
     title: Option<(String, String)>,
+    /// 前面のコマンドと、外から付けた短い文字
+    label: Option<(String, String)>,
     screens: Vec<Screen>,
     /// 付いたときに直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）。打ち込める
     glances: Vec<ListenerId>,
@@ -113,20 +115,24 @@ impl Session {
         if !busy {
             self.status.end();
         }
-        // 次に動かした同じコマンドに、付いていた題を残さない
+        // 次に動かした同じコマンドに、付いていた題と文字を残さない
         if !busy && !stopped {
-            self.title = None;
+            (self.title, self.label) = (None, None);
         }
         if seen {
             self.status.see();
         }
         let command = process.command();
-        let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
+        let own = |given: &Option<(String, String)>| {
+            given.as_ref().filter(|(to, _)| command.as_ref() == Some(to)).map(|(_, text)| text.clone())
+        };
+        let (title, label) = (own(&self.title), own(&self.label));
         let (status, message) = self.status.now().unzip();
         Front {
             busy: busy || stopped,
             command,
             title,
+            label,
             changes: self.status.changes(),
             status,
             message: message.flatten(),
@@ -177,6 +183,11 @@ impl Session {
 
     fn command(&self) -> Option<String> {
         self.process.as_ref().and_then(|process| process.command())
+    }
+
+    /// 前面のコマンドに、短い文字を付ける。空なら外す。
+    pub fn label(&mut self, text: &str) {
+        self.label = self.command().zip(status::label(text));
     }
 
     /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
@@ -390,6 +401,37 @@ mod tests {
         assert_eq!(title(&mut session), None);
         session.output(b"\x1b]0;a\x07\x1b]0;\x07");
         assert_eq!(title(&mut session), None);
+    }
+
+    #[test]
+    fn a_label_stays_with_the_command_until_it_ends() {
+        let front = Arc::new(Mutex::new(None));
+        let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
+        let mut session = Session::default();
+        session.started(Box::new(Named(front.clone(), Arc::default())));
+        let label = |session: &mut Session| session.front(false).label;
+        session.label("work");
+        set(Some("agent"));
+        assert_eq!(label(&mut session), None, "何も動いていないときには付かない");
+        session.label("work");
+        // 題が変わっても残る
+        session.output(b"\x1b]0;fix\x07");
+        assert_eq!(label(&mut session).as_deref(), Some("work"));
+        set(Some("other"));
+        assert_eq!(label(&mut session), None);
+        set(Some("agent"));
+        assert_eq!(label(&mut session).as_deref(), Some("work"), "中で動かしたものから戻った");
+        set(None);
+        assert_eq!(label(&mut session), None);
+        set(Some("agent"));
+        assert_eq!(label(&mut session), None, "終わった後の、同じコマンド");
+        for (text, expected) in
+            [("仕事\u{202e}", Some("仕事")), ("a\x1b[31m", None), ("", None), (&"x".repeat(99), Some(&*"x".repeat(30)))]
+        {
+            session.label("before");
+            session.label(text);
+            assert_eq!(label(&mut session).as_deref(), expected, "{text:?}");
+        }
     }
 
     #[test]
