@@ -34,9 +34,9 @@
   onMount(async () => void (error = await attempt(async () => void (all = await changes.port.branches(changes.task)))));
 
   const word = $derived(typed.trim().toLowerCase());
-  /** 手元に同じ名前のものがあれば、リモートのものは出さない */
+  /** 切り替えるときは、手元に同じ名前のものがあれば、リモートのものは出さない（起点なら、手元のものより新しいことがある） */
   const local = $derived(new Set(all?.filter(({ remote }) => !remote).map(({ name }) => name)));
-  const other = $derived(all?.filter(({ name, remote }) => name.toLowerCase().includes(word) && !(remote && local.has(name.slice(name.indexOf('/') + 1)))) ?? []);
+  const other = $derived(all?.filter(({ name, remote }) => name.toLowerCase().includes(word) && !(!base && remote && local.has(name.slice(name.indexOf('/') + 1)))) ?? []);
   const found = $derived([...other.filter(({ remote }) => !remote), ...other.filter(({ remote }) => remote)].slice(0, LISTED));
   /** 打った名前で、新しく作れる */
   const fresh = $derived(!base && !!word && all !== null && !all.some(({ name }) => name.toLowerCase() === word));

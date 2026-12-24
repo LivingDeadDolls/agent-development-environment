@@ -12,6 +12,9 @@ export interface Note {
   to: number;
   /** 付けた行の中身 */
   quote: string;
+  /** そのすぐ前とすぐ後の行。同じ中身の行（} など）と見分ける */
+  before: string[];
+  after: string[];
   text: string;
   /** エージェントに渡した時刻（1970 年からの秒）。まだなら null */
   sent: number | null;
@@ -43,7 +46,7 @@ export type ReviewAct =
 export type Places = Record<number, [number, number] | null>;
 
 /** メモを付ける行 */
-export type Picked = Pick<Note, 'old' | 'from' | 'to' | 'quote'>;
+export type Picked = Pick<Note, 'old' | 'from' | 'to' | 'quote' | 'before' | 'after'>;
 
 /** 書いている途中のメモ。note は、直しているメモの番号で、新しいものなら null */
 export type Writing = Picked & { note: number | null };
@@ -53,6 +56,9 @@ export type ShownRow = DiffRow | { type: 'note'; note: Note } | { type: 'write' 
 
 /** エージェントに渡す相手。動いているエージェントか会話のタブ（1.2 の形）か、新しく始めるエージェントのプラグイン。chat なら、ターミナルではなく会話で始める */
 export type Recipient = { tab: string } | { agent: string; chat: boolean };
+
+/** メモと一緒に覚える、前と後の行の数。crates/changes/src/review.rs の NEAR と同じ */
+const NEAR = 3;
 
 /** 行の範囲の書き方 */
 export const rangeOf = (from: number, to: number): string => (from === to ? String(from) : `${from}-${to}`);
@@ -67,7 +73,8 @@ function lineOn(row: ShownRow, old: boolean): Line | null {
 export function pickedIn(rows: ShownRow[], a: number, b: number, old: boolean): Picked | null {
   const by = b < a ? -1 : 1;
   const lines: Line[] = [];
-  for (let i = a; i !== b + by; i += by) {
+  let i = a;
+  for (; i !== b + by; i += by) {
     const row = rows[i];
     if (!row || row.type === 'gap') break;
     const line = lineOn(row, old);
@@ -77,7 +84,17 @@ export function pickedIn(rows: ShownRow[], a: number, b: number, old: boolean): 
   const [first, last] = [lines[0], lines.at(-1)];
   if (!first || !last) return null;
   const number = (line: Line) => (old ? line.old : line.new)!;
-  return { old, from: number(first), to: number(last), quote: lines.map(({ text }) => text).join('\n') };
+  const near = (at: number, step: 1 | -1): string[] => {
+    const found: string[] = [];
+    for (let row = rows[at]; row && row.type !== 'gap' && found.length < NEAR; row = rows[(at += step)]) {
+      const line = lineOn(row, old);
+      if (line) found.push(line.text);
+    }
+    return found;
+  };
+  // 選んだ範囲の、上と下の端（途中の隠れている行で止まっていれば、そこまで）
+  const [top, bottom] = by > 0 ? [a, i - by] : [i - by, a];
+  return { old, from: number(first), to: number(last), quote: lines.map(({ text }) => text).join('\n'), before: near(top - 1, -1).reverse(), after: near(bottom + 1, 1) };
 }
 
 /** メモの、今の行。聞くまでは、付けたときの行 */

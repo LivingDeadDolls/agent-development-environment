@@ -12,6 +12,7 @@ use serde_json::json;
 use crate::{
     Core,
     errors::{store_error, task_error},
+    events::By,
     phrases,
 };
 
@@ -28,6 +29,14 @@ pub enum Recipient<'a> {
     Chat(&'a str),
 }
 
+/// 頼んだ所。画面なら、どちらも空。
+#[derive(Clone, Copy)]
+pub(crate) struct Caller<'a> {
+    /// 中のターミナルから呼んだ CLI のいるタブ。あれば、始めたエージェントを前に出さない（利用者は、ほかの所を使っている）
+    pub tab: Option<&'a str>,
+    pub by: &'a By,
+}
+
 impl Core {
     pub fn review(&self, task: TaskId) -> Result<Review, Message> {
         self.tasks()?.folder(task).map_err(task_error)?;
@@ -37,10 +46,20 @@ impl Core {
     /// 付けたメモの番号を返す（付けたときだけ）。
     pub fn change_review(&self, task: TaskId, act: ReviewAct) -> Result<Option<u32>, Message> {
         self.tasks()?.folder(task).map_err(task_error)?;
+        // 直している間に、消されたかもしれない。書いたものが、黙って無くならないように断る
+        if let ReviewAct::Edit { note, .. } = &act {
+            self.known_note(task, *note)?;
+        }
         self.reviews()?.change(task, |review| review.apply(act)).map_err(store_error)
     }
 
+    pub(crate) fn known_note(&self, task: TaskId, note: u32) -> Result<(), Message> {
+        let known = self.review(task)?.notes.iter().any(|one| one.id == note);
+        known.then_some(()).ok_or_else(|| phrases::error_note_unknown(Arg::Number(note.into())))
+    }
+
     /// メモの番号 → 今の行（両端を含む）。`from` と `to` は、比べている前と後。書き換えられて見つからないものは、入れない。
+    /// 大きすぎて探せないファイルでは、付けたときの行のまま。
     pub fn note_places(&self, task: TaskId, from: &Point, to: &Point) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
         let notes = self.review(task)?.notes;
         // メモが無ければ、git を動かさない
@@ -50,15 +69,21 @@ impl Core {
         let repository = self.repository(task)?;
         let mut texts = BTreeMap::new();
         let place = |note: Note| {
-            let read = || repository.text(if note.old { from } else { to }, &note.path).ok().flatten();
-            let text = texts.entry((note.old, note.path.clone())).or_insert_with(read);
-            Some((note.id, note.place(text.as_deref()?)?))
+            let read = || repository.text(if note.old { from } else { to }, &note.path).ok();
+            let text = texts.entry((note.old, note.path.clone())).or_insert_with(read).as_ref()?;
+            Some((note.id, text.as_deref().map_or(Some((note.from, note.to)), |text| note.place(text))?))
         };
         Ok(notes.into_iter().filter_map(place).collect())
     }
 
     /// メモを、まとめて渡す。`notes` が None なら、まだ渡していないものの全部。
-    pub fn send_notes(&self, task: TaskId, to: Recipient, notes: Option<&[u32]>) -> Result<(), Message> {
+    pub(crate) fn send_notes(
+        &self,
+        task: TaskId,
+        to: Recipient,
+        notes: Option<&[u32]>,
+        caller: Caller,
+    ) -> Result<(), Message> {
         let mut chosen = self.review(task)?.notes;
         chosen.retain(|note| notes.map_or(note.sent.is_none(), |ids| ids.contains(&note.id)));
         if chosen.is_empty() {
@@ -67,9 +92,10 @@ impl Core {
         let text = self.told(task, &chosen);
         match to {
             Recipient::Tab(tab) => self.prompt(tab, &text)?,
-            Recipient::New(plugin) => self.start_agent(plugin, task, &text)?,
+            Recipient::New(plugin) => self.start_agent(plugin, task, &text, caller)?,
             Recipient::Chat(plugin) => {
-                self.run("chat.open", json!({ "task": task, "agent": plugin, "text": text })).map(drop)?;
+                let args = json!({ "task": task, "agent": plugin, "text": text, "by": caller.by.text() });
+                self.run("chat.open", args).map(drop)?;
             }
         }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
@@ -97,10 +123,11 @@ impl Core {
     }
 
     /// 初めの指示を付けて、エージェントを新しく始める。
-    fn start_agent(&self, plugin: &str, task: TaskId, text: &str) -> Result<(), Message> {
+    fn start_agent(&self, plugin: &str, task: TaskId, text: &str, caller: Caller) -> Result<(), Message> {
         let command = self.enabled(plugin).and_then(|(_, manifest)| manifest.commands.into_iter().find(|c| c.prompt));
         let command = command.ok_or_else(|| phrases::error_agent_unknown(Arg::Text(plugin.into())))?;
-        self.run(&format!("{plugin}.{}", command.id), json!({ "args": [text], "task": task })).map(drop)
+        let args = json!({ "args": [text], "task": task, "tab": caller.tab, "by": caller.by.text() });
+        self.run(&format!("{plugin}.{}", command.id), args).map(drop)
     }
 }
 
@@ -160,7 +187,7 @@ mod tests {
         let (data, core, task) = place();
         let add = |old, line: u32, quote: &str, text: &str| {
             let (path, quote, text) = ("a.rs".into(), quote.into(), text.into());
-            let note = NewNote { path, old, from: line, to: line, quote, text };
+            let note = NewNote { path, old, from: line, to: line, quote, before: vec![], after: vec![], text };
             core.change_review(task, ReviewAct::Note(note)).unwrap().unwrap()
         };
         let [first, second, gone] =
@@ -172,7 +199,10 @@ mod tests {
         let places = core.note_places(task, &listed.from, &listed.to).unwrap();
         assert_eq!(places, BTreeMap::from([(first, (3, 3)), (second, (3, 3))]));
 
-        let send = |to, notes: Option<&[u32]>| core.send_notes(task, to, notes).map_err(|e| e.key);
+        let caller = Caller { tab: None, by: &By::default() };
+        let send = |to, notes: Option<&[u32]>| core.send_notes(task, to, notes, caller).map_err(|e| e.key);
+        let edit = |note| core.change_review(task, ReviewAct::Edit { note, text: "x".into() }).map_err(|e| e.key);
+        assert_eq!(edit(gone), Err("error-note-unknown".into()));
         assert_eq!(send(Recipient::New("typo"), None), Err("error-agent-unknown".into()));
         assert_eq!(send(Recipient::Tab("1.1"), None), Err("error-tab-agent".into()), "シェルには、貼らない");
         assert!(core.review(task).unwrap().notes.iter().all(|note| note.sent.is_none()));

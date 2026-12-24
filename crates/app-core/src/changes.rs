@@ -119,11 +119,12 @@ impl Core {
 
     /// `scope` で違うファイル。
     pub fn changed_files(&self, task: TaskId, scope: &Scope) -> Result<Listing, Message> {
+        let repository = self.repository(task)?;
         let scope = match scope {
-            Scope::Branch { base: None } => &Scope::Branch { base: self.base(task) },
+            Scope::Branch { base: None } => &Scope::Branch { base: repository.base_name(self.base(task).as_deref()) },
             scope => scope,
         };
-        self.repository(task)?.files(scope).map_err(change_error)
+        repository.files(scope).map_err(change_error)
     }
 
     /// ファイルごとの差分。`sides` は、`changed_files` の返したもの（ほかは `Repository::patches`）。

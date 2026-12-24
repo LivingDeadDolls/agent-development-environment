@@ -21,6 +21,15 @@ use crate::{
     phrases,
 };
 
+/// 打ち込んだ後の Enter。
+#[derive(Clone, Copy, PartialEq)]
+enum Enter {
+    No,
+    Yes,
+    /// 打っている間に確認待ちになっていたら、押さない（答えたことになってしまう）
+    Free,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct List {
@@ -188,7 +197,7 @@ impl Core {
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
-                self.type_in(terminal, joined.listener, &text, enter)?;
+                self.type_in(terminal, joined.listener, &text, if enter { Enter::Yes } else { Enter::No })?;
                 DONE
             }
             "prompt" => {
@@ -286,14 +295,14 @@ impl Core {
             return Err(phrases::error_tab_blocked(Arg::Text(tab.into())));
         }
         let joined = self.join_terminal(terminal)?;
+        // 貼り付けを受け取らないものは、端末を読んでいない（`-p` を付けて動かしたものなど）。終わった後に、シェルがコマンドとして読む
+        if !terminal::pastes(&joined.output) {
+            self.terminals.detach(joined.listener, 0);
+            return Err(phrases::error_tab_agent(Arg::Text(tab.into())));
+        }
         // 制御文字は除く。写したファイルの中身に、貼り付けの終わりの印が混ざっていると、続きは打ったものになる
         let text: String = text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
-        let text = if terminal::pastes(&joined.output) {
-            format!("\x1b[200~{text}\x1b[201~")
-        } else {
-            text.replace(char::is_control, " ")
-        };
-        self.type_in(terminal, joined.listener, &text, true)
+        self.type_in(terminal, joined.listener, &format!("\x1b[200~{text}\x1b[201~"), Enter::Free)
     }
 
     /// 指示を打ち込める、エージェントのコマンドの名前。
@@ -305,21 +314,24 @@ impl Core {
     }
 
     /// 画面に出さずに付いたターミナルに打ち込んで、離れる。
-    fn type_in(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: bool) -> Result<(), Message> {
+    fn type_in(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: Enter) -> Result<(), Message> {
+        let blocked = || self.terminals.front(terminal).is_ok_and(|front| front.status == Some(Status::Blocked));
         let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
         self.terminals.write(listener, text.as_bytes(), false);
-        if enter {
-            // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
-            if !text.is_empty() {
-                std::thread::sleep(Duration::from_millis(200));
-            }
+        // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
+        if enter != Enter::No && !text.is_empty() {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let held = enter == Enter::Free && blocked();
+        if enter != Enter::No && !held {
             self.terminals.write(listener, b"\r", false);
         }
         drop(turn);
         // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
         self.terminals.detach(listener, 0);
         // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
-        self.terminals.front(terminal).map(drop).map_err(host_error)
+        self.terminals.front(terminal).map_err(host_error)?;
+        if held { Err(phrases::error_tab_blocked(Arg::Text(name(terminal)))) } else { Ok(()) }
     }
 
     /// 名前の指すタブ。もう無ければ失敗。

@@ -13,10 +13,12 @@ const BATCH = 20;
 /** 覚えておく差分の数（タスクと、比べる範囲ごと） */
 const KEPT = 12;
 
-const keyOf = ({ area, kind, path }: ChangedFile) => `${area === 'untracked' ? '?' : kind === 'deleted' ? '-' : ''}${path}`;
+
 
 /** 差分の中の、1 つのファイル。読み直しても、折りたたみと、開いた所は残る。 */
 export class FileDiff {
+  /** 一覧の中での名前。ステージしても、変わらない */
+  readonly key: string;
   file = $state.raw() as ChangedFile;
   /** まだ読んでいなければ null */
   patch = $state.raw<Patch | null>(null);
@@ -33,18 +35,28 @@ export class FileDiff {
   sealed = $state(false);
   /** 中身が古い。見える所に来たら、読み直す */
   stale = $state(true);
-  /** 書いている途中のメモの行と、打った文字。書いている間は、行が動かないように、読み直さない */
+  /** 頼んだものが、まだ届いていない */
+  asked = false;
+  /** メモの、この差分での行。差分と一緒に替わる */
+  places = $state.raw<Places>({});
+  /** 書いている途中のメモの行と、打った文字 */
   writing = $state.raw<Writing | null>(null);
   words = $state('');
+  /** メモを付ける行を、選んでいる途中 */
+  picking = $state(false);
   /** 前に見たときに、確認済みだった */
   viewed = false;
+  /** 一覧から選んで開いた。確認済みのものでも、読み終えたときに、たたまない */
+  wanted = false;
 
-  constructor(file: ChangedFile) {
+  constructor(file: ChangedFile, key: string) {
     this.file = file;
+    this.key = key;
   }
 
-  get key(): string {
-    return keyOf(this.file);
+  /** メモを書いているか、付ける行を選んでいる。行が動かないように、読み直さない。 */
+  get held(): boolean {
+    return this.picking || !!this.writing;
   }
 
   /** 変わった行が多いので、押すまで見せない。 */
@@ -65,7 +77,7 @@ export class DiffView {
   error = $state.raw<Message | null>(null);
   /** 見ていた所。画面が置いておく */
   scroll = 0;
-  /** メモの、この範囲での行。まだ聞いていないものは、入っていない */
+  /** メモの、この範囲での今の行。まだ聞いていないものは、入っていない */
   places = $state.raw<Places>({});
   readonly #port: ChangesPort;
   readonly #spaces: () => boolean;
@@ -86,6 +98,11 @@ export class DiffView {
     this.#spaced = spaces();
   }
 
+  /** 作業フォルダの、今の中身を見ている。 */
+  get live(): boolean {
+    return this.#listing?.to === 'work';
+  }
+
   /** 変わったファイルを読み直す。touched は、前に読んだ後に書き換えられたもの（リポジトリの一番上から見たパス。git の状態なら .git）。分からなければ null */
   load(touched: ReadonlySet<string> | null): Promise<void> {
     this.#turn = this.#turn.then(async () => {
@@ -98,15 +115,19 @@ export class DiffView {
         const moved = !touched || JSON.stringify([listing.from, listing.to]) !== JSON.stringify([this.#listing?.from, this.#listing?.to]) || (touched.has('.git') && [listing.from, listing.to].includes('index'));
         this.#listing = listing;
         const known = new Map(this.files.map((one) => [one.key, one]));
+        const keys = new Set<string>();
         const files = listing.files.map((file) => {
-          const one = known.get(keyOf(file));
-          if (!one) return new FileDiff(file);
+          // 管理から外したものは、消したものと、管理していないものの、2 つが並ぶ
+          const key = keys.has(file.path) ? `${file.path}/` : file.path;
+          keys.add(key);
+          const one = known.get(key);
+          if (!one) return new FileDiff(file, key);
           if (moved || touches(touched, file.path) || JSON.stringify(one.file) !== JSON.stringify(file)) one.stale = true;
           one.file = file;
           return one;
         });
         // メモを書いている途中に、変更が無くなっても、書いたものを消さない
-        this.files = [...files, ...this.files.filter((one) => one.writing && !files.includes(one))];
+        this.files = [...files, ...this.files.filter((one) => one.writing && one.words.trim() && !files.includes(one))];
         this.more = listing.more;
         this.error = null;
       } catch (e) {
@@ -128,7 +149,15 @@ export class DiffView {
     const [listing, { notes }] = [this.#listing, review.now];
     if (!listing) return;
     const found = notes.length ? await review.port.places(this.task, listing.from, listing.to).catch(() => null) : {};
-    if (found) this.places = Object.fromEntries(notes.map(({ id }) => [id, found[id] ?? null]));
+    // 聞いている間に比べるものが替わったら、替わったほうで聞いたものを使う
+    if (!found || listing !== this.#listing) return;
+    this.places = Object.fromEntries(notes.map(({ id }) => [id, found[id] ?? null]));
+    this.files.forEach((one) => this.#place(one));
+  }
+
+  /** メモの行を、差分に合わせる。差分が古い間は、差分と同じく、前のままにする。 */
+  #place(one: FileDiff): void {
+    if (!one.stale && !one.asked) one.places = this.places;
   }
 
   /** 差分を読む。続けて頼まれたものは、まとめて頼む。 */
@@ -146,17 +175,22 @@ export class DiffView {
       batch.forEach((one) => this.#wanted.delete(one));
       const { from, to } = this.#listing;
       const files = batch.map(({ file }) => file);
-      batch.forEach((one) => (one.stale = false));
+      for (const one of batch) [one.stale, one.asked] = [false, true];
       const patches = await this.#port.patches(this.task, from, to, files, this.#spaces()).catch(() => files.map(() => null));
       batch.forEach((one, i) => {
+        one.asked = false;
+        // 待っている間に、書き始めた。終わってから読み直す
+        if (one.held && one.patch) return void (one.stale = true);
         const patch = patches[i] ?? null;
         // 同じなら、描き直させない
-        if (patch && patch.version === one.patch?.version) return;
-        one.failed = !patch;
-        one.patch = patch ?? one.patch;
-        one.sealed = false;
-        // 開いた所を見せるために読んだ中身も、古くなった
-        if (one.text) void this.#read(one);
+        if (!patch || patch.version !== one.patch?.version) {
+          one.failed = !patch;
+          one.patch = patch ?? one.patch;
+          one.sealed = false;
+          // 開いた所を見せるために読んだ中身も、古くなった
+          if (one.text) void this.#read(one);
+        }
+        this.#place(one);
       });
     }
     this.#wanted.clear();
@@ -201,7 +235,11 @@ export class DiffStore {
 
   of(task: number, scope: Scope): DiffView {
     const view = this.#views.find((one) => one.task === task && sameScope(one.scope, scope)) ?? new DiffView(task, scope, this.#port, this.#spaces);
-    this.#views = [...this.#views.filter((one) => one !== view), view].slice(-KEPT);
+    const others = this.#views.filter((one) => one !== view);
+    // 書きかけのメモがあるものは、捨てない
+    const spare = others.filter(({ files }) => !files.some(({ writing }) => writing));
+    const gone = new Set(spare.slice(0, Math.max(spare.length - KEPT + 1, 0)));
+    this.#views = [...others.filter((one) => !gone.has(one)), view];
     return view;
   }
 }

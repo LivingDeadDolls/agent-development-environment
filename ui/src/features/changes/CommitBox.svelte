@@ -55,7 +55,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     // 変換を確定する Enter では、コミットしない
-    if (event.key !== 'Enter' || !event.metaKey || event.isComposing) return;
+    if (event.key !== 'Enter' || !event.metaKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     if (committing || amending) run();
   }

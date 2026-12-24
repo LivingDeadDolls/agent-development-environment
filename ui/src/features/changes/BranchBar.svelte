@@ -23,6 +23,8 @@
   const { branch, upstream, base, doing } = $derived(now);
   const { tree } = $derived(settings.config.changes);
   const busy = $derived(!!changes.busy);
+  /** 切り替えると、持っていくものがある */
+  const dirty = $derived(now.files.some(({ area }) => area !== 'untracked'));
   const review = untrack(() => getReviews().of(changes.task));
   /** 作業フォルダを、ほかのタスクと分け合っている。そちらでブランチを切り替えると、ここでも変わる */
   const shared = !getWorkspace().board.tasks.find(({ id }) => id === untrack(() => changes.task))?.folder;
@@ -73,7 +75,7 @@
 {#if before}
   <div class="base">
     <span data-tooltip={t('change-moved-detail', { branch: before })}>{t('change-moved', { branch: before })}</span>
-    <Button label={t('change-move-back')} size="small" onclick={() => void changes.act({ do: 'switch', branch: before, remote: false })} />
+    <Button label={t('change-move-back')} size="small" onclick={() => (dirty ? (asking = 'branch') : void changes.act({ do: 'switch', branch: before, remote: false }))} />
     <IconButton icon="close" size={12} label={t('change-move-keep')} onclick={() => remember(branch)} />
   </div>
 {/if}

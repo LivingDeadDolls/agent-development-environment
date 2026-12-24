@@ -1468,6 +1468,9 @@ test('差分の行にメモを付け、動いているエージェントにま�
   const agent = cli(['claude', 'start'], at);
   try {
     await until(() => assert.equal(rows('tab', 'list', '--task', from).find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    // 端末を読まないもの（-p など）に送ると、終わった後に、シェルがコマンドとして読む
+    assert.throws(() => cli(['tab', 'prompt', agent, 'x']), /指示を受け取れる/);
+    say(agent, 'paste');
     writeFileSync(join(folder, 'a.txt'), 'one\n2\nthree\n');
     cli(['tab', 'focus', cli(['diff', 'open', '--path', 'a.txt'], at)]);
     await sees('a.txt を折りたたむ');
