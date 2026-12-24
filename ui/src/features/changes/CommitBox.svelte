@@ -8,7 +8,7 @@
   import SplitButton from '../../components/SplitButton.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import type { Changes, Next } from '../../domain/changes.ts';
-  import { fenced } from '../../domain/review.ts';
+  import { fenced } from '../../domain/document.ts';
   import AskButton from './AskButton.svelte';
   import ShipDialog from './ShipDialog.svelte';
 

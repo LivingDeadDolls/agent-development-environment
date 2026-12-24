@@ -1,0 +1,102 @@
+<script lang="ts">
+  import { getPages, getTranslate } from '../../app/context.ts';
+  import IconButton from '../../components/IconButton.svelte';
+  import SearchField from '../../components/SearchField.svelte';
+  import { shownAddress, type Page } from '../../domain/page.ts';
+  import type { PageAct } from '../../ports/pages.ts';
+
+  /** ページの上の行。戻る・進む・読み直しと、アドレスの欄。 */
+  interface Props {
+    page: Page;
+    onGo: (typed: string) => void;
+    onAct: (act: PageAct) => void;
+    /** 欄を離れた。キーボードを、ページに戻す */
+    onLeave: () => void;
+  }
+  let { page, onGo, onAct, onLeave }: Props = $props();
+  const t = getTranslate();
+  const pages = getPages();
+
+  let bar: HTMLDivElement;
+  /** 打っている途中のもの。null なら、今のページの URL を見せる */
+  let typed = $state<string | null>(null);
+  /** 欄に入ったばかり */
+  let entered = false;
+  const input = () => bar.querySelector('input')!;
+
+  /** 欄に入り、すぐ打ち替えられるように、全部を選ぶ。 */
+  export function edit() {
+    // ページを使っていたなら、画面に戻さないと、打ったものがページに入り続ける
+    pages.port.focus(null);
+    input().focus();
+    input().select();
+  }
+
+  // 打っている間に、ページが URL を変えても、打ったものは消さない
+  $effect(() => {
+    void page.url;
+    if (document.activeElement !== input()) typed = null;
+  });
+
+  function leave() {
+    typed = null;
+    input().blur();
+    onLeave();
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    // 日本語の変換を確定する Enter や、やめる Escape（FindBar と同じ）
+    if (event.isComposing || event.keyCode === 229 || event.metaKey) return;
+    if (event.key === 'Escape') leave();
+    else if (event.key === 'Enter' && input().value.trim()) {
+      const { value } = input();
+      typed = null;
+      input().blur();
+      onGo(value);
+    } else return;
+    event.preventDefault();
+  }
+
+  /** 押して入ったら、全部を選ぶ。文字の間を押し直したときと、ドラッグで選んだときは、そのままにする */
+  function onmouseup() {
+    const { selectionStart, selectionEnd } = input();
+    if (entered && selectionStart === selectionEnd) input().select();
+    entered = false;
+  }
+</script>
+
+<div class="bar" bind:this={bar}>
+  <IconButton icon="arrow-left" label={t('browser-back')} disabled={!page.back} onclick={() => onAct('back')} />
+  <IconButton icon="arrow-right" label={t('browser-forward')} disabled={!page.forward} onclick={() => onAct('forward')} />
+  {#if page.loading}
+    <IconButton icon="close" label={t('browser-stop')} onclick={() => onAct('stop')} />
+  {:else}
+    <IconButton icon="reload" label={t('browser-reload')} disabled={!page.url} onclick={() => onAct('reload')} />
+  {/if}
+  <!-- type: 検索欄の「×」を出さない -->
+  <SearchField type="text" label={t('browser-address-example')} aria-label={t('browser-address')} bind:value={() => typed ?? shownAddress(page.url), (value) => (typed = value)} {onkeydown} {onmouseup} onfocus={() => (entered = true)} />
+  {#if page.loading}<div class="progress" style:width="{page.progress}%"></div>{/if}
+</div>
+
+<style>
+  .bar {
+    position: relative;
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+    align-items: center;
+    padding: var(--space-1) var(--space-2);
+    border-block-end: 1px solid var(--line);
+    background: var(--panel-veil);
+  }
+
+  /* 読み込みの進み。下の線に重ねる */
+  .progress {
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    background: var(--focus);
+    transition: width 200ms;
+  }
+</style>

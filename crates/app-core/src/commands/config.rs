@@ -20,7 +20,8 @@ use crate::{
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
+const SECTIONS: &[&str] =
+    &["general", "appearance", "terminal", "editor", "files", "notifications", "changes", "themes"];
 /// プロジェクトごとに決められる、標準の項目。起点のブランチは、プロジェクトごとにだけ決める
 const BASE: &str = "changes.base";
 const NOTE: &str = "changes.message_note";

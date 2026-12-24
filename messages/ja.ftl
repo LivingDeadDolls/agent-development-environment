@@ -32,6 +32,10 @@ settings-copy-words = クリップボード 自動コピー
 settings-paste-words = クリップボード ペースト マウス
 settings-trim-words = インデント 字下げ 空白
 settings-writer-words = コミットメッセージ コミット 生成 自動 AI git
+settings-autosave-words = オートセーブ
+settings-wrap-words = 改行 ワードラップ
+settings-whitespace-words = スペース タブ文字
+file-show-words = 隠しファイル ドットファイル gitignore エクスプローラー
 settings-notice-words = 通知 アラート お知らせ
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
@@ -40,6 +44,7 @@ settings-page-general = 一般
 settings-page-appearance = 表示
 settings-page-terminal = ターミナル
 settings-page-changes = ソース管理
+settings-page-editor = エディター
 settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
 settings-page-plugins = プラグイン
@@ -88,13 +93,16 @@ settings-section-plugin-settings = 設定
 settings-section-plugin-commands = コマンド
 settings-section-plugin-themes = テーマ
 settings-section-start = 起動
+settings-section-save = 保存
 settings-section-text = 文字と表示
+settings-section-files = ファイルの一覧
 settings-section-keys = キー入力
 settings-section-copy = コピーと貼り付け
 settings-unit-px = px
 settings-unit-percent = %
 settings-unit-times = 倍
 settings-unit-lines = 行
+settings-unit-ms = ミリ秒
 settings-language = 表示する言語
 settings-language-detail = macOS の選択画面などは、開き直すと切り替わります。
 settings-language-system = macOS に合わせる
@@ -237,6 +245,12 @@ settings-cursor-underline = 下線
 settings-cursor-blink = カーソルを点滅
 settings-scrollback = さかのぼれる行数
 settings-scrollback-detail = タブやタスクを切り替えた後と、アプリを開き直した後は、5000 行ほどまでです。
+settings-autosave = 自動で保存
+settings-autosave-detail = 入力が止まると、少し待ってから保存します。
+settings-autosave-delay = 保存するまでの時間
+settings-editor-font-detail = 空欄なら、ターミナルと同じです。
+settings-wrap = 長い行を折り返す
+settings-whitespace = 空白とタブを記号で表示
 settings-shift-enter = Shift+Enter で改行
 settings-shift-enter-detail = Claude Code などの入力欄で、送信せずに改行します。オフにすると Enter と同じ動きになります。
 settings-option = Option キーを Alt として使う
@@ -271,6 +285,26 @@ task-branch = ブランチ名
 task-branch-example = 空欄なら自動で付けます
 task-create = 作成
 task-creating = 作成中…
+task-open = 開く
+task-title-from-prompt = 空欄なら、指示の 1 行目を使います
+task-agent = エージェント
+task-agent-none = 使わない
+task-prompt = 最初の指示
+task-prompt-example = 例: 原因を調べて、直してください
+task-details = 詳細
+task-base = ベースブランチ
+task-base-example = 空欄なら origin の既定のブランチ
+task-branch-new = 新しいブランチを作る
+task-branch-used = このブランチは、タスク「{ $task }」で使っています。
+task-making = 「{ $task }」を準備しています
+task-making-stopped = 「{ $task }」を準備できませんでした
+task-making-interrupted = アプリを終了したため、途中で止まりました
+task-step-fetch = 最新のコミットを取得
+task-step-create = worktree を作成
+task-step-start = { $agent } を起動
+task-retry = 再試行
+task-skip-worktree = worktree なしで始める
+task-skip-start = 起動せずに開く
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、worktree にコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
@@ -308,6 +342,7 @@ task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
 task-remove-worktree = worktree も削除
+task-remove-unsaved = 保存していないファイルが { $count } 件あります。変更は失われます。
 task-remove-worktree-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
 task-removing = 削除中…
@@ -364,6 +399,11 @@ tab-close-detail = { $count ->
    *[other] タブ { $count } 件をすべて閉じます。中で動いているコマンドも終了します。
   }
 tab-close-submit = 閉じる
+save-title = 「{ $file }」の変更を保存しますか？
+save-title-many = { $count } 件のファイルの変更を保存しますか？
+save-detail = 保存しないと、変更は失われます。
+save-discard = 保存しない
+save-failed = 保存できないファイルがあります。タブを開いて確認してください
 tab-none = タブがありません。「+」で開けます
 chat-asks-permission = [{ $number }] 許可を求めています: { $what }
 chat-asks-question = [{ $number }] 質問: { $what }
@@ -436,6 +476,27 @@ chat-version-title = { $agent } のバージョンに対応していません
 chat-problem-title = { $agent } を起動できませんでした
 chat-retry = もう一度試す
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
+browser-title = ブラウザー
+menu-browser-new = 新しいブラウザーのタブ
+menu-page-address = アドレスを入力
+browser-back = 戻る
+browser-forward = 進む
+browser-reload = 再読み込み
+browser-stop = 読み込みを中止
+browser-address = アドレス
+browser-address-example = URL を入力するか、言葉で検索
+browser-problem-address = この種類の URL は開けません
+browser-problem-unknown = サイトが見つかりません。URL を確認してください
+browser-problem-refused = サーバーに接続できません。動いているか確認してください
+browser-problem-offline = インターネットに接続していません
+browser-problem-timeout = サーバーから応答がありません
+browser-problem-certificate = 証明書を確認できないため、開いていません
+browser-problem-crashed = ページが応答しなくなり、終了しました
+browser-problem-failed = ページを開けませんでした
+browser-asking = { $site } の内容
+browser-asking-ok = OK
+browser-downloaded = ダウンロードしました
+browser-download-failed = ダウンロードできませんでした
 side-right = 右
 side-left = 左
 side-down = 下
@@ -459,8 +520,10 @@ panel-label = サイドパネル
 panel-open = サイドパネルを開く
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
+panel-search = 検索
 panel-changes = ソース管理
 panel-no-task = タスクを開くと、ここに表示されます
+panel-making = タスクの準備が終わると、ここに表示されます
 
 file-tree = ファイルの一覧
 file-tree-empty = ファイルがありません
@@ -474,6 +537,70 @@ file-mark-letter-conflicted = !
 file-menu = { $file } のメニュー
 file-open = 開く
 file-reveal = Finder で表示
+file-none = 表示するファイルが指定されていません
+file-binary = この形式のファイルは、ここでは表示できません
+file-large = 大きすぎるため、ここでは表示できません
+file-open-outside = 既定のアプリで開く
+file-save = 保存
+file-conflict-changed = ほかで書き換えられました
+file-conflict-gone = このファイルは削除されています
+file-compare = 比較
+file-reload = 編集を破棄して読み直す
+file-overwrite = 上書き保存
+file-recreate = 作り直して保存
+file-later = 後で決める
+file-comparing = ほかで書き換えられた内容と比較しています
+file-compare-close = 比較をやめる
+file-keep-mine = 編集を残す
+file-take-theirs = 書き換えられた内容に戻す
+file-locked-outside = 閲覧のみ（作業フォルダの外）
+file-locked-denied = 閲覧のみ（書き込みの権限なし）
+file-locked-encoding = 閲覧のみ（保存すると元の文字が変わるため）
+file-bom = { $encoding }（BOM 付き）
+file-crlf = CRLF
+file-cursor = { $line } 行 { $column } 列
+file-selected = { $count } 文字を選択
+file-find = このファイルを検索
+file-search-in = このフォルダの中を検索
+quick-open = 名前でファイルを開く
+quick-open-hint = ファイル名（# で関数名、: で行番号）
+quick-open-wait = ファイルを調べています…
+symbol-letter-function = ƒ
+symbol-letter-type = T
+symbol-letter-value = =
+search-contents = すべてのファイルから検索
+search-results = 検索結果
+search-names = ファイル名
+search-count = { $lines } 件（{ $files } ファイル）
+search-running = 検索しています…
+search-more = 多すぎるため、途中までの結果です
+search-narrow = 検索するファイルを絞り込む
+search-include = 含めるファイル（例: *.ts, src）
+search-exclude = 除くファイル（例: *.test.ts, docs）
+search-ignored = git が無視するファイルも検索
+search-folder = { $folder } の中
+search-folder-clear = フォルダの指定をやめる
+error-search-regex = 正規表現の書き方が正しくありません: { $detail }
+error-search-glob = ファイル名の書き方が正しくありません: { $detail }
+file-unsaved = ● { $file }
+file-show-hidden = 「.」で始まるファイルを表示
+file-show-ignored = git が無視するファイルを表示
+file-collapse = フォルダをすべて閉じる
+file-tools = ファイルの一覧のメニュー
+file-new = 新しいファイル…
+folder-new = 新しいフォルダ…
+file-new-title = 新しいファイル
+folder-new-title = 新しいフォルダ
+file-new-submit = 作成
+file-name = 名前
+file-name-in = 名前（{ $folder } の中）
+file-rename = 名前を変更…
+file-rename-title = 名前を変更
+file-rename-submit = 変更
+file-duplicate = 複製
+file-trash = ゴミ箱に入れる
+file-copy = コピー
+file-paste = ペースト
 file-copy-path = パスをコピー
 file-copy-relative = 相対パスをコピー
 
@@ -699,6 +826,16 @@ find-count = { $index } / { $count }
 find-many = { $count } 件以上
 find-none = 見つかりません
 find-older = 上へ
+find-previous = 前へ
+find-next = 次へ
+find-invalid = 正規表現の間違い
+find-case = 大文字と小文字を区別
+find-word = 単語単位で検索
+find-regex = 正規表現を使う
+find-instead = 置換後の文字
+find-replace = 置換
+find-replace-all = すべて置換
+find-replace-toggle = 置換の欄を開く・閉じる
 find-newer = 下へ
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
@@ -713,19 +850,28 @@ cli-usage =
 
     project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project clone <URL> [--folder 場所] [--name 名前]
+                                        リポジトリを今いるフォルダ（か、その場所）にクローンして追加し、その番号を出す
+    project new <名前> [--folder 場所] [--plain]
+                                        新しいフォルダを作って追加し、その番号を出す。--plain を付けると、
+                                        Git のリポジトリにしない
+    project find [フォルダ]             フォルダの中（2 段下まで）にあるリポジトリの一覧
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
+    project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
                                         場所: ピン留めなら pinned、片付けたものは archived）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
-    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
-                                        タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
-                                        --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
+    task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
+                                        タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
+                                        タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
+    task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
+                                        専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
+                                        自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
+                                        ブランチ）。--checkout を付けると、今あるブランチの worktree を作る
+    task add … --wait                   プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
@@ -772,6 +918,16 @@ cli-usage =
                                         まだ送っていないメモを、エージェントか会話のタブに送る。--agent を付けると、新しく始めて送る
                                         （--chat を付けると、ターミナルではなく会話で始める）
 
+    file open <ファイル> [--task 番号]  ファイルをタブで開き、その番号を出す。a.rs:12 のように書くと、その行を見せる
+    browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
+    browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
+    browser go <タブ> <URL>             そのタブで、別のページを開く
+    browser back <タブ>                 前のページに戻る
+    browser forward <タブ>              次のページに進む
+    browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
+    browser stop <タブ>                 読み込みを中止する
+    browser answer <タブ> <yes|no> [--text 文字]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -788,7 +944,7 @@ cli-usage =
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
     text write <書き方> [--task 番号]   標準入力の材料から、短い文を書いて出す（設定の「ソース管理」で選んだプラグインに頼む）
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
@@ -808,6 +964,9 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
+    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
+    省略すると、[タブ] は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
+    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
@@ -837,17 +996,21 @@ error-config-shared = この設定は、プロジェクトごとには変えら�
 error-secret = キーチェーンに保存できませんでした: { $detail }
 error-config-project = この設定は、プロジェクトごとに決めます。--project を付けてください: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
+error-command-page-only = { $command } は、プラグインの画面で操作したときだけ実行できます
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-data = タブに保存する内容が大きすぎます（64 KB まで）
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-tab-not-browser = ブラウザーのタブではありません: { $tab }
+error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
 error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
 error-tab-border = 動かせる分割の境目がありません: { $tab }
+error-unsaved = 保存していない変更があります。失ってもよければ、--force を付けてください: { $files }
 error-chat-unknown = 会話が見つかりません: { $chat }
 error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
 error-chat-no-agent = 会話できるプラグインがありません。設定の「プラグイン」で有効にしてください
@@ -875,6 +1038,8 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-task-making = タスクを準備しています。終わってから、もう一度お試しください
+error-task-stopped = タスクの作成を中止しました
 error-change-unmanaged = Git で管理していないフォルダです
 error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
 error-change-doing = マージやリベースの途中です。続行するか中止してから、もう一度お試しください
@@ -906,7 +1071,9 @@ error-task-unprepared = タスク { $task } は作成しましたが、プラグ
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
-error-worktree-not-committed = worktree を作成できません。origin の既定のブランチに、このフォルダがまだありません: { $folder }
+error-worktree-branch-in-use = このブランチは、別の作業フォルダで使っています: { $folder }
+error-worktree-base = ブランチかコミットが見つかりません: { $base }
+error-worktree-not-committed = worktree を作成できません。ベースブランチに、このフォルダがまだありません: { $folder }
 error-worktree-failed = worktree を作成できませんでした。詳細は log.txt にあります
 error-worktree-changed = コミットしていない変更が残っています: { $folder }
 error-worktree-detached = どのブランチにも入っていないコミットがあります: { $folder }
@@ -924,10 +1091,22 @@ error-store-failed = データを読み書きできませんでした
 error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
 error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
+error-folder-exists = 同じ名前のフォルダがあります: { $path }
+error-folder-name = フォルダの名前に使えません: { $name }
+error-folder-make = フォルダを作成できませんでした。詳細は log.txt にあります: { $path }
+error-clone-address = リポジトリの URL を入力してください
+error-clone-refused = リポジトリが見つからないか、アクセスできません。URL と、Git の認証を確認してください
+error-clone-unreachable = 接続できませんでした。URL とインターネットの接続を確認してください
+error-clone-failed = クローンできませんでした。詳細は log.txt にあります
+error-clone-stopped = クローンを中止しました
 error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
+error-file-used = 作った後に中身が入っているため、元に戻しません: { $path }
+error-file-taken = 同じ名前のものが、すでにあります: { $path }
+error-file-changed = 開いた後に、ほかで書き換えられています: { $path }
+error-file-letter = 「{ $letter }」は、このファイルの文字コード（{ $encoding }）では保存できません
 error-file-failed = 読み書きできませんでした。詳細は log.txt にあります: { $path }
 error-panel-unknown = この名前の画面はありません: { $view }（使える名前: { $choices }）
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
@@ -957,6 +1136,8 @@ menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
 menu-pane-close = タブを閉じる
+menu-file-open = 名前でファイルを開く…
+menu-file-save = 保存
 menu-edit = 編集
 menu-undo = 取り消す
 menu-redo = やり直す
@@ -965,6 +1146,7 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-sidebar = サイドバーを表示・隠す
 menu-task = タスク

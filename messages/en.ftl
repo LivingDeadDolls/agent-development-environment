@@ -32,6 +32,10 @@ settings-copy-words = clipboard auto copy
 settings-paste-words = clipboard mouse
 settings-trim-words = indentation whitespace
 settings-writer-words = commit message generate automatic AI git
+settings-autosave-words = auto save
+settings-wrap-words = word wrap line break
+settings-whitespace-words = spaces tabs invisibles
+file-show-words = hidden dotfiles gitignore explorer
 settings-notice-words = notify alert
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
@@ -40,6 +44,7 @@ settings-page-general = General
 settings-page-appearance = Appearance
 settings-page-terminal = Terminal
 settings-page-changes = Source Control
+settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
 settings-page-plugins = Plugins
@@ -87,13 +92,16 @@ settings-section-plugins-builtin = Built-in
 settings-section-plugin-settings = Settings
 settings-section-plugin-commands = Commands
 settings-section-plugin-themes = Themes
+settings-section-save = Saving
 settings-section-start = Startup
+settings-section-files = File list
 settings-section-text = Text and display
 settings-section-keys = Keyboard
 settings-section-copy = Copy and paste
 settings-unit-px = px
 settings-unit-percent = %
 settings-unit-times = ×
+settings-unit-ms = ms
 settings-unit-lines = lines
 settings-language = Display language
 settings-language-detail = Reopen the app to switch macOS dialogs too.
@@ -237,6 +245,12 @@ settings-cursor-underline = Underline
 settings-cursor-blink = Blink the cursor
 settings-scrollback = Scrollback
 settings-scrollback-detail = After you switch tabs or tasks, or reopen the app, about 5000 lines are kept.
+settings-autosave = Save automatically
+settings-autosave-detail = Saves shortly after you stop typing.
+settings-autosave-delay = Time before saving
+settings-editor-font-detail = Leave blank to use the same as the terminal.
+settings-wrap = Wrap long lines
+settings-whitespace = Show spaces and tabs
 settings-shift-enter = Shift+Enter inserts a new line
 settings-shift-enter-detail = Adds a line in prompts such as Claude Code’s instead of sending. When this is off, it works like Enter.
 settings-option = Use Option as Alt
@@ -271,6 +285,26 @@ task-branch = Branch name
 task-branch-example = Leave blank to name it automatically
 task-create = Create
 task-creating = Creating…
+task-open = Open
+task-title-from-prompt = Leave blank to use the first line of the prompt
+task-agent = Agent
+task-agent-none = None
+task-prompt = First prompt
+task-prompt-example = e.g. Find out why this fails and fix it
+task-details = Details
+task-base = Base branch
+task-base-example = Blank for origin’s default branch
+task-branch-new = Create a new branch
+task-branch-used = This branch is already used by the task “{ $task }”.
+task-making = Getting “{ $task }” ready
+task-making-stopped = Couldn’t get “{ $task }” ready
+task-making-interrupted = It stopped partway because the app was quit
+task-step-fetch = Fetch the latest commits
+task-step-create = Create the worktree
+task-step-start = Start { $agent }
+task-retry = Try Again
+task-skip-worktree = Continue Without a Worktree
+task-skip-start = Open Without Starting
 task-worktree-incomplete = Some files listed in .worktreeinclude couldn’t be copied to the worktree. See log.txt for details.
 task-worktree-stale = Couldn’t fetch the latest commits. The worktree was created from the last commit fetched.
 task-menu = { $task } menu
@@ -308,6 +342,10 @@ task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
 task-remove-worktree = Delete the worktree too
+task-remove-unsaved = { $count ->
+    [one] { $count } file has unsaved changes, which will be lost.
+   *[other] { $count } files have unsaved changes, which will be lost.
+  }
 task-remove-worktree-detail = This deletes it along with its chats and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
 task-remove-submit = Delete
 task-removing = Deleting…
@@ -365,8 +403,34 @@ tab-close-detail = { $count ->
    *[other] All { $count } tabs will close, and any commands running in them will end.
   }
 tab-close-submit = Close
+save-title = Save changes to “{ $file }”?
+save-title-many = Save changes to { $count } files?
+save-detail = If you don’t save, your changes will be lost.
+save-discard = Don’t Save
+save-failed = Some files couldn’t be saved. Open their tabs to see why.
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
+browser-title = Browser
+menu-browser-new = New Browser Tab
+menu-page-address = Enter Address
+browser-back = Back
+browser-forward = Forward
+browser-reload = Reload
+browser-stop = Stop Loading
+browser-address = Address
+browser-address-example = Enter a URL or search terms
+browser-problem-address = This kind of URL can’t be opened.
+browser-problem-unknown = Couldn’t find this site. Check the URL.
+browser-problem-refused = Couldn’t connect to the server. Check that it’s running.
+browser-problem-offline = You’re not connected to the internet.
+browser-problem-timeout = The server didn’t respond.
+browser-problem-certificate = This page wasn’t opened because its certificate couldn’t be verified.
+browser-problem-crashed = The page stopped responding and was ended.
+browser-problem-failed = Couldn’t open the page.
+browser-asking = { $site } says:
+browser-asking-ok = OK
+browser-downloaded = Downloaded
+browser-download-failed = Couldn’t download
 chat-asks-permission = [{ $number }] Asking for permission: { $what }
 chat-asks-question = [{ $number }] Question: { $what }
 chat-failed = Something went wrong: { $detail }
@@ -465,9 +529,11 @@ running-stop = End
 panel-label = Side Panel
 panel-open = Open Side Panel
 panel-close = Close Side Panel
+panel-search = Search
 panel-files = Files
 panel-changes = Source Control
 panel-no-task = Open a task to see this
+panel-making = Shown here once the task is ready
 
 file-tree = File list
 file-tree-empty = No files
@@ -481,6 +547,76 @@ file-mark-letter-conflicted = !
 file-menu = { $file } menu
 file-open = Open
 file-reveal = Show in Finder
+file-none = No file to show
+file-binary = This kind of file can’t be shown here
+file-large = This file is too large to show here
+file-open-outside = Open in Default App
+file-save = Save
+file-conflict-changed = This file was changed elsewhere
+file-conflict-gone = This file has been deleted
+file-compare = Compare
+file-reload = Discard Edits and Reload
+file-overwrite = Overwrite
+file-recreate = Save as a New File
+file-later = Decide Later
+file-comparing = Comparing with the version changed elsewhere
+file-compare-close = Stop Comparing
+file-keep-mine = Keep my edit
+file-take-theirs = Use the other version
+file-locked-outside = View only (outside the folder of the task)
+file-locked-denied = View only (no permission to write)
+file-locked-encoding = View only (saving would change other characters)
+file-bom = { $encoding } with BOM
+file-crlf = CRLF
+file-cursor = Ln { $line }, Col { $column }
+file-selected = { $count } selected
+file-search-in = Find in Folder
+quick-open = Go to file
+quick-open-hint = File name (# for functions, : for a line)
+quick-open-wait = Looking for files…
+symbol-letter-function = ƒ
+symbol-letter-type = T
+symbol-letter-value = =
+search-contents = Find in files
+search-results = Search results
+search-names = File names
+search-count = { $lines ->
+    [one] 1 result
+   *[other] { $lines } results
+} in { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}
+search-running = Searching…
+search-more = Too many results. Showing only some of them.
+search-narrow = Choose which files to search
+search-include = Files to include (e.g. *.ts, src)
+search-exclude = Files to exclude (e.g. *.test.ts, docs)
+search-ignored = Include files ignored by git
+search-folder = In { $folder }
+search-folder-clear = Search all folders
+error-search-regex = Invalid regular expression: { $detail }
+error-search-glob = Invalid file name pattern: { $detail }
+file-find = Find in this file
+file-unsaved = ● { $file }
+file-show-hidden = Show files starting with “.”
+file-show-ignored = Show files ignored by git
+file-collapse = Collapse All Folders
+file-tools = File list menu
+file-new = New File…
+folder-new = New Folder…
+file-new-title = New File
+folder-new-title = New Folder
+file-new-submit = Create
+file-name = Name
+file-name-in = Name (in { $folder })
+file-rename = Rename…
+file-rename-title = Rename
+file-rename-submit = Rename
+file-duplicate = Duplicate
+file-trash = Move to Trash
+file-copy = Copy
+file-paste = Paste
 file-copy-path = Copy Path
 file-copy-relative = Copy Relative Path
 
@@ -729,6 +865,16 @@ find-count = { $index } of { $count }
 find-many = { $count }+ matches
 find-none = Not found
 find-older = Up
+find-previous = Previous
+find-next = Next
+find-invalid = Invalid regular expression
+find-case = Match Case
+find-word = Match Whole Word
+find-regex = Use Regular Expression
+find-instead = Replace with
+find-replace = Replace
+find-replace-all = Replace All
+find-replace-toggle = Show or Hide Replace
 find-newer = Down
 terminal-link = ⌘-click to open: { $link }
 terminal-lost = The background process ended, and the work in every tab has stopped.
@@ -743,19 +889,29 @@ cli-usage =
 
     project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project clone <URL> [--folder place] [--name name]
+                                        Clone a repository into the current folder (or that place), add it, and print its
+                                        number
+    project new <name> [--folder place] [--plain]
+                                        Create a folder, add it, and print its number. With --plain, it’s not made a Git
+                                        repository
+    project find [folder]               List repositories in a folder (two levels down)
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
+    project branches <number>           List branches a worktree can start from (name, working folder using it)
 
     task list                           List tasks (number, project, name, worktree folder, and place:
                                         pinned or archived)
-    task add <name> [--project number] [--worktree] [--branch name]
-    task list                           List tasks (number, project, name, worktree folder)
-    task add <name> [--project number] [--worktree] [--branch name] [--wait]
-                                        Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted).
-                                        With --wait, wait until plugins finish preparing it (such as the setup command)
+    task add <name> [--project number] [--agent plugin] [--prompt text]
+                                        Add a task and print its number. --agent starts that plugin in the first tab and
+                                        passes it the text of --prompt (if the name is '', its first line is used)
+    task add <name> --worktree [--branch name] [--base branch] [--checkout branch]
+                                        Also create a worktree for the task and work there. --branch names the branch
+                                        (automatic if omitted). --base is the branch or commit to start from (the
+                                        default branch of origin if omitted). --checkout uses a branch that already exists
+    task add … --wait                   Wait until plugins finish preparing the task (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
@@ -805,6 +961,16 @@ cli-usage =
                                         Send the notes not sent yet to the tab of a running agent or a chat. --agent starts a new
                                         one and sends them (with --chat, as a chat instead of in a terminal)
 
+    file open <file> [--task number]    Open a file in a tab and print its number. Write it as a.rs:12 to show that line
+    browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
+    browser open <url> [--task number]  Open a browser tab and print its number
+    browser go <tab> <url>              Open another page in the tab
+    browser back <tab>                  Go back to the previous page
+    browser forward <tab>               Go forward to the next page
+    browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
+    browser stop <tab>                  Stop loading
+    browser answer <tab> <yes|no> [--text text]
+                                        Answer a dialog shown by the page. --text goes into its text field
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
@@ -824,7 +990,7 @@ cli-usage =
     chat setup <chat>                   Install what the chat needs and start the agent
     text write <how> [--task id]        Write a short text from the material on standard input, using the plugin chosen in
                                         Source Control settings
-    panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -845,6 +1011,9 @@ cli-usage =
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
 
+    <tab> is a number like "3.7". <side> is right, left, up, or down.
+    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
+    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
     means the current task (tab list and chat list show those of every task), [folder] means the current folder,
@@ -876,6 +1045,7 @@ error-config-shared = This setting can’t be changed per project: { $key }
 error-secret = Couldn’t save to the keychain: { $detail }
 error-config-project = This setting is per project. Add --project: { $key }
 error-command-unknown = Command not found: { $command }
+error-command-page-only = { $command } only runs from the plugin’s own page.
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-chat-unknown = Chat not found: { $chat }
@@ -890,11 +1060,14 @@ error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-not-browser = Not a browser tab: { $tab }
+error-browser-address = Can’t open this URL: { $url }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
 error-tab-border = There is no split border to move: { $tab }
+error-unsaved = There are unsaved changes. To discard them, add --force: { $files }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.
@@ -920,6 +1093,8 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-making = The task is still being prepared. Try again when it’s ready
+error-task-stopped = Creating the task was canceled
 error-change-unmanaged = This folder isn’t managed by Git
 error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
 error-change-doing = A merge or rebase is in progress. Continue or abort it, then try again
@@ -954,7 +1129,9 @@ error-task-unprepared = Created task { $task }, but a plugin failed to prepare i
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }
-error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the default branch of origin yet: { $folder }
+error-worktree-branch-in-use = This branch is used by another working folder: { $folder }
+error-worktree-base = Branch or commit not found: { $base }
+error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the base branch yet: { $folder }
 error-worktree-failed = Couldn’t create the worktree. See log.txt for details.
 error-worktree-changed = There are uncommitted changes: { $folder }
 error-worktree-detached = There are commits that aren’t on any branch: { $folder }
@@ -972,10 +1149,22 @@ error-store-failed = Couldn’t read or write data
 error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
 error-folder-missing = Folder not found: { $path }
+error-folder-exists = There’s already a folder with this name: { $path }
+error-folder-name = This can’t be used as a folder name: { $name }
+error-folder-make = Couldn’t create the folder. See log.txt for details: { $path }
+error-clone-address = Enter the URL of a repository
+error-clone-refused = The repository wasn’t found, or you don’t have access to it. Check the URL and your Git credentials
+error-clone-unreachable = Couldn’t connect. Check the URL and your internet connection
+error-clone-failed = Couldn’t clone the repository. See log.txt for details
+error-clone-stopped = Cloning was canceled
 error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
+error-file-used = Not undone, because something was added after it was created: { $path }
+error-file-taken = Something with this name already exists: { $path }
+error-file-changed = This was changed elsewhere after you opened it: { $path }
+error-file-letter = “{ $letter }” can’t be saved in this file’s encoding ({ $encoding })
 error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
 error-panel-unknown = There’s no view with this name: { $view } (valid names: { $choices })
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
@@ -1006,6 +1195,8 @@ menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
 menu-pane-close = Close Tab
+menu-file-open = Go to File…
+menu-file-save = Save
 menu-edit = Edit
 menu-undo = Undo
 menu-redo = Redo
@@ -1013,6 +1204,7 @@ menu-cut = Cut
 menu-copy = Copy
 menu-paste = Paste
 menu-select-all = Select All
+menu-panel-search = Find in Files…
 menu-find = Find…
 menu-pane = View
 menu-sidebar = Show or Hide Sidebar

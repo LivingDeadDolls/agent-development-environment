@@ -60,6 +60,10 @@ uses = ["kernel"]
 [crates.open]
 role = "responsibility"
 
+[crates.browser]
+role = "responsibility"
+uses = ["kernel"]
+
 [crates.chat]
 role = "responsibility"
 uses = ["kernel"]
@@ -77,6 +81,7 @@ role = "responsibility"
 
 [crates.files]
 role = "responsibility"
+uses = ["kernel"]
 
 [crates.adapter-plugin-folder]
 role = "adapter"
@@ -89,9 +94,13 @@ uses = ["files", "git-command"]
 role = "adapter"
 uses = ["open"]
 
+[crates.adapter-webkit]
+role = "adapter"
+uses = ["browser"]
+
 [crates.adapter-sqlite]
 role = "adapter"
-uses = ["kernel", "task", "layout", "chat", "changes"]
+uses = ["kernel", "task", "layout", "chat", "changes", "files"]
 
 [crates.adapter-pty]
 role = "adapter"
@@ -136,7 +145,7 @@ uses = ["kernel", "config"]
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "chat", "config", "plugin", "shortcut", "files", "changes", "adapter-plugin-folder", "adapter-agent-process", "adapter-files", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-git", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "browser", "chat", "config", "plugin", "shortcut", "files", "changes", "adapter-plugin-folder", "adapter-agent-process", "adapter-files", "adapter-macos", "adapter-webkit", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-git", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
 
 [crates.cli]
 role = "app"
@@ -144,7 +153,7 @@ uses = ["kernel", "message", "app-core"]
 
 [crates.desktop]
 role = "app"
-uses = ["kernel", "message", "task", "layout", "terminal", "chat", "config", "shortcut", "files", "changes", "app-core", "cli"]
+uses = ["kernel", "message", "task", "layout", "terminal", "browser", "chat", "config", "shortcut", "files", "changes", "app-core", "cli"]
 
 [crates.terminal-host]
 role = "app"

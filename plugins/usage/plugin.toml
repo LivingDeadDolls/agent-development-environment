@@ -1,11 +1,47 @@
 id = "usage"
 name = { ja = "使用量", en = "Usage" }
-version = "1.0.0"
+version = "1.1.0"
 detail = { ja = "Claude Code と Codex の使用量を、サイドバーに出します。", en = "Shows your Claude Code and Codex usage in the sidebar." }
 
 [sidebar]
-run = "./usage.sh"
-every = 300
+run = "./rows.pl"
+# 文脈の量は、やり取りのたびに変わる。上限を聞くのは、保存したものが 4 分より古いときだけ（rows.pl）
+every = 60
+
+[[pages]]
+id = "main"
+title = { ja = "使用量", en = "Usage" }
+file = "./page/index.html"
+menu = "tab-new"
+
+# サイドバーの行と、ページから呼ぶ
+[[commands]]
+id = "open"
+title = { ja = "使用量を開く", en = "Open Usage" }
+run = "./open.pl"
+
+[[commands]]
+id = "limits"
+title = { ja = "使用量の一覧（JSON）", en = "List Usage (JSON)" }
+run = "./limits.pl"
+
+[[commands]]
+id = "tokens"
+title = { ja = "トークンと費用（JSON）", en = "Tokens and Cost (JSON)" }
+run = "./tokens.pl"
+
+[[commands]]
+id = "use"
+title = { ja = "使うアカウントを替える", en = "Switch Account" }
+run = "./use.pl"
+
+[[events]]
+on = "tab-done"
+run = "./watch.pl"
+
+[[events]]
+on = "tab-error"
+run = "./watch.pl"
 
 [[settings]]
 key = "claude"
@@ -16,3 +52,31 @@ default = true
 key = "codex"
 title = "Codex"
 default = true
+
+[[settings]]
+key = "remaining"
+title = { ja = "残りの割合で表示", en = "Show what’s left" }
+default = false
+
+[[settings]]
+key = "tokens"
+title = { ja = "トークンと費用を集計", en = "Count tokens and cost" }
+detail = { ja = "この Mac にある会話の記録から、トークンの数だけを取り出します。", en = "Reads only the token counts from the conversation logs on this Mac." }
+default = false
+
+[[settings]]
+key = "context"
+title = { ja = "文脈の量を表示", en = "Show the context size" }
+detail = { ja = "開いているタスクの直近の会話が、読み込んでいるトークンの数です。", en = "The number of tokens the latest conversation in the open task is carrying." }
+default = false
+
+[[settings]]
+key = "notify"
+title = { ja = "上限が近づいたら通知", en = "Notify near a limit" }
+default = true
+
+[[settings]]
+key = "auto_switch"
+title = { ja = "上限に達したらアカウントを自動で切り替え", en = "Switch accounts at a limit" }
+detail = { ja = "次に開く会話から、余裕のあるアカウントを使います。", en = "New conversations will use an account with room left." }
+default = false

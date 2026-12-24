@@ -1,0 +1,309 @@
+import { isError, type Document, type Draft, type Format } from '../domain/document.ts';
+import type { EditorConfig } from '../domain/config.ts';
+import type { Message } from '../domain/translate.ts';
+import type { FilesPort } from '../ports/files.ts';
+import { toMessage } from './to-message.ts';
+
+/** 打つ手が止まってから、直しを書き留めるまで（ミリ秒）。アプリが落ちても、これより前のものは残る */
+const PAUSE = 300;
+
+/** 開いているファイルを見せている画面。 */
+export interface FileView {
+  /** 今の中身 */
+  text(): string;
+  /** 中身を入れ替える。見ている所とカーソルは、できるだけ動かさない */
+  replace(text: string): void;
+}
+
+/** 開いているファイル 1 つ。別のタブに移って画面が消えても、直しと、見ていた所が残る。 */
+export class OpenFile {
+  readonly task: number;
+  readonly path: string;
+  /** ディスクにあるもの。読み終えるまで null */
+  document = $state.raw<Document | null>(null);
+  /** 読めない・保存できない理由 */
+  error = $state.raw<Message | null>(null);
+  /** 保存していない直しがある */
+  dirty = $state(false);
+  /** 直している間に、外で書き換えられた（changed）か、消された（gone）。どうするかを選ぶまで、保存しない */
+  conflict = $state<'changed' | 'gone' | null>(null);
+  /** 見比べている相手。ディスクにあるもの */
+  against = $state.raw<string | null>(null);
+  /** 画面が置いておくもの（直しの履歴・カーソル・見ていた所） */
+  kept: unknown = null;
+  /** 最後に動いた先（FileData の turn） */
+  turn = 0;
+  readonly #port: FilesPort;
+  readonly #settings: () => EditorConfig;
+  readonly #views = new Set<FileView>();
+  /** 画面が無い間の中身 */
+  #text = '';
+  /** 直し始めたときの版。保存するときに渡す */
+  #base = '';
+  /** 見比べている相手の版 */
+  #seen = '';
+  #format: Format | null = null;
+  #timer = 0;
+  #saving = 0;
+  /** 読む・保存するを、頼んだ順に行うための列 */
+  #turn: Promise<void>;
+
+  constructor(task: number, path: string, port: FilesPort, settings: () => EditorConfig) {
+    this.task = task;
+    this.path = path;
+    this.#port = port;
+    this.#settings = settings;
+    this.#turn = this.#load();
+  }
+
+  /** 今の中身。 */
+  get text(): string {
+    return this.#views.values().next().value?.text() ?? this.#text;
+  }
+
+  /** 画面が付いた。返した口で外す。 */
+  show(view: FileView): () => void {
+    this.#views.add(view);
+    return () => {
+      this.#text = view.text();
+      this.#views.delete(view);
+    };
+  }
+
+  /** 同じファイルを見せている、ほかの画面。 */
+  others = (view: FileView): FileView[] => [...this.#views].filter((one) => one !== view);
+
+  async #load(): Promise<void> {
+    const draft = await this.#port.draft(this.task, this.path).catch(() => null);
+    try {
+      const document = await this.#port.read(this.task, this.path);
+      this.#adopt(document);
+      if (draft && document.text !== null && draft.text !== document.text) this.#restore(draft, draft.version === document.version ? null : 'changed');
+      // 文字として読めなくなっていても（大きくなった、別のものに替わった）、直しは捨てない
+      else if (draft && document.text !== null) await this.#forget();
+    } catch (e) {
+      if (!draft || !isError(e, 'error-file-missing')) return void (this.error = toMessage(e));
+      this.document = { text: '', format: draft.format, version: '', size: 0, locked: null };
+      this.#restore(draft, 'gone');
+    }
+  }
+
+  /** 前に書き留めた直しに戻す。 */
+  #restore({ text, format, version }: Draft, conflict: OpenFile['conflict']): void {
+    this.#text = text;
+    this.#format = format;
+    this.#base = version;
+    this.dirty = true;
+    this.conflict = conflict;
+  }
+
+  /** ディスクのものに、そろえる。 */
+  #adopt(document: Document): void {
+    this.document = document;
+    this.#text = document.text ?? '';
+    this.#base = document.version;
+    this.#format = document.format;
+    this.error = this.conflict = this.against = null;
+    this.dirty = false;
+  }
+
+  /** 画面で直された。 */
+  edited(): void {
+    this.dirty = true;
+    clearTimeout(this.#timer);
+    this.#timer = window.setTimeout(() => void this.settle(), PAUSE);
+    clearTimeout(this.#saving);
+    const { autosave, autosave_delay } = this.#settings();
+    // 見比べている間は、どちらにするかを決めている途中
+    if (autosave && this.against === null) this.#saving = window.setTimeout(() => void this.save(), autosave_delay);
+  }
+
+  /** 直しを書き留める。取り消して元の中身に戻っていれば、直していないことにする。 */
+  settle(): Promise<void> {
+    if (!this.#timer) return this.#turn;
+    clearTimeout(this.#timer);
+    this.#timer = 0;
+    return this.#queue(async () => {
+      if (!this.#format || !this.dirty) return;
+      const text = this.text;
+      if (text === this.document?.text && this.conflict !== 'gone') {
+        this.#base = this.document.version;
+        this.conflict = this.against = null;
+        this.dirty = false;
+        return this.#forget();
+      }
+      await this.#port.keepDraft(this.task, this.path, { path: this.path, text, format: this.#format, version: this.#base });
+    });
+  }
+
+  #forget = (): Promise<void> => this.#port.keepDraft(this.task, this.path, null);
+
+  /** 保存する。外で書き換えられていたら、書かずに、どうするかを聞く（conflict）。 */
+  save(): Promise<void> {
+    clearTimeout(this.#saving);
+    return this.#queue(async () => {
+      if (!this.dirty || this.conflict || !this.document || !this.#format) return;
+      await this.#write(this.document, this.#format, this.against === null ? this.#base : this.#seen);
+    });
+  }
+
+  async #write(document: Document, format: Format, base: string | null): Promise<void> {
+    const text = this.text;
+    try {
+      const version = await this.#port.save(this.task, this.path, text, format, base);
+      this.document = { ...document, text, version };
+      this.#base = version;
+      this.error = this.conflict = null;
+      // 保存している間に打ったものは、残っている
+      this.dirty = this.text !== text;
+      if (!this.dirty) this.against = null;
+    } catch (e) {
+      if (isError(e, 'error-file-changed') || isError(e, 'error-file-missing')) await this.#look();
+      else this.error = toMessage(e);
+    }
+  }
+
+  /** ディスクのものが変わっていないか見る。直していなければ、そろえる。 */
+  check = (): Promise<void> => this.#queue(() => this.#look());
+
+  async #look(): Promise<void> {
+    if (!this.document) return this.#load();
+    let now: Document;
+    try {
+      now = await this.#port.read(this.task, this.path);
+    } catch (e) {
+      if (isError(e, 'error-file-missing')) this.conflict = 'gone';
+      else this.error = toMessage(e);
+      return;
+    }
+    if (now.version === this.#base && now.locked === this.document.locked) {
+      // 消したものが戻ったか、同じ中身に書き戻された
+      this.conflict = null;
+      return;
+    }
+    // 見比べている相手のまま
+    if (this.against !== null && now.version === this.#seen) return;
+    if (!this.dirty || now.text === this.text) {
+      const { dirty } = this;
+      this.#adopt(now);
+      this.#views.forEach((view) => view.replace(this.#text));
+      if (dirty) await this.#forget();
+      return;
+    }
+    this.document = now;
+    this.against = null;
+    this.conflict = 'changed';
+  }
+
+  /** 外のものに替えて、直しを捨てる。 */
+  reload = (): Promise<void> =>
+    this.#queue(async () => {
+      this.#adopt(await this.#port.read(this.task, this.path));
+      this.#views.forEach((view) => view.replace(this.#text));
+      await this.#forget();
+    });
+
+  /** 外のものと見比べる。この間の保存は、見比べている外のものを上書きする。自動では保存しない。 */
+  compare(): void {
+    if (!this.document) return;
+    clearTimeout(this.#saving);
+    this.#seen = this.document.version;
+    this.against = this.document.text;
+    this.conflict = null;
+  }
+
+  /** 見比べるのをやめる。どうするかは、まだ決めていない。 */
+  uncompare(): void {
+    this.against = null;
+    this.conflict = 'changed';
+  }
+
+  /** 外のものを、直しで上書きする。消されていたら、作り直す。 */
+  overwrite = (): Promise<void> =>
+    this.#queue(async () => {
+      if (this.document && this.#format) await this.#write(this.document, this.#format, this.conflict === 'gone' ? null : this.document.version);
+    });
+
+  /** 保存せずに閉じた。もう書き留めず、保存もしない（書き留めてあったものは、core が捨てる）。 */
+  drop(): void {
+    clearTimeout(this.#timer);
+    clearTimeout(this.#saving);
+    this.#timer = 0;
+    this.dirty = false;
+  }
+
+  #queue(act: () => Promise<void>): Promise<void> {
+    this.#turn = this.#turn.then(act).catch((e) => void (this.error = toMessage(e)));
+    return this.#turn;
+  }
+}
+
+/** 開いているファイルの全部。 */
+export class Documents {
+  /** 使っているペインが見せているファイルのパス。ファイルでなければ null */
+  front = $state<string | null>(null);
+  readonly #files = new Map<string, OpenFile>();
+  /** 直しのあるファイル（タスク → パス）。開き直した後、まだ読んでいないタブにも、印を出すため */
+  #drafts = $state.raw<Record<number, string[]>>({});
+  readonly #port: FilesPort;
+  readonly #settings: () => EditorConfig;
+
+  constructor(port: FilesPort, settings: () => EditorConfig) {
+    this.#port = port;
+    this.#settings = settings;
+  }
+
+  open(task: number, path: string): OpenFile {
+    const key = `${task}\n${path}`;
+    const file = this.#files.get(key) ?? new OpenFile(task, path, this.#port, this.#settings);
+    this.#files.set(key, file);
+    return file;
+  }
+
+  /** 保存していない直しがあるか。 */
+  isDirty(task: number, path: string): boolean {
+    return this.#files.get(`${task}\n${path}`)?.dirty ?? !!this.#drafts[task]?.includes(path);
+  }
+
+  async loadDrafts(task: number): Promise<void> {
+    const paths = await this.#port.draftPaths(task).catch(() => []);
+    this.#drafts = { ...this.#drafts, [task]: paths };
+  }
+
+  #of = (task: number): OpenFile[] => [...this.#files.values()].filter((file) => file.task === task);
+
+  /** 打ったばかりの直しも、書き留め終えるまで待つ。閉じてよいかや、動かしてよいかを core に聞く前に呼ぶ。 */
+  async settle(task: number): Promise<void> {
+    await Promise.all(this.#of(task).map((file) => file.settle()));
+  }
+
+  /** ペインのうち、閉じると直しが失われるファイル。 */
+  async unsaved(task: number, panes: number[]): Promise<string[]> {
+    await this.settle(task);
+    // ディスクがいっぱいで、書き留められていないことがある
+    const lost = () => this.#port.unsaved(task, panes, this.#of(task).filter(({ dirty }) => dirty).map(({ path }) => path));
+    const files = await lost();
+    // 自動で保存するなら、聞く前に保存する。できなかったものだけを聞く
+    if (!files.length || !this.#settings().autosave) return files;
+    await this.saveAll(task, files);
+    return lost();
+  }
+
+  /** 保存する。まだ画面に出していないタブのものも。できなかったものがあれば false。 */
+  async saveAll(task: number, paths: string[]): Promise<boolean> {
+    const files = paths.map((path) => this.open(task, path));
+    await Promise.all(files.map((file) => file.save()));
+    // 読めなかったファイルは、直しが残っているのに dirty でない
+    return files.every((file) => file.document && !file.error && !file.dirty);
+  }
+
+  /** 保存せずに閉じた。 */
+  drop(task: number, paths: string[]): void {
+    for (const file of this.#of(task)) if (paths.includes(file.path)) file.drop();
+  }
+
+  /** もうどのタブも見せていないものを忘れる。shown は、見せているパスの全部。 */
+  prune(task: number, shown: string[]): void {
+    for (const file of this.#of(task)) if (!shown.includes(file.path)) this.#files.delete(`${task}\n${file.path}`);
+  }
+}

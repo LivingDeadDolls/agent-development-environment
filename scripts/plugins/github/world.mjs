@@ -1,0 +1,91 @@
+// GitHub のプラグインのスクリプトを、アプリの代わりに動かす道具。gh も、アプリの CLI も、送り先のリポジトリも偽物で、外には何も届かない。
+import { execFile, execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gitHub, prepareGh, setGitHub } from './gh.mjs';
+import { REPO } from './github.mjs';
+
+export const plugin = fileURLToPath(new URL('../../../plugins/github', import.meta.url));
+const URL_OF = `https://github.com/${REPO}.git`;
+
+/** PR の試験に使うリポジトリ。送ると（git push）、隣のフォルダに入る。fix/login には、main に無いコミットが 2 つある */
+export function repository(folder) {
+  const bare = `${folder}.git`;
+  const git = (...words) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { encoding: 'utf8', stdio: 'pipe', env: { PATH: process.env.PATH, HOME: folder } }).trim();
+  mkdirSync(folder, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', bare], { stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  git('remote', 'add', 'origin', URL_OF);
+  // 読む先は GitHub のまま、送る先だけを隣のフォルダにする
+  git('config', `url.${bare}.pushInsteadOf`, URL_OF);
+  const commit = (title, body = '') => {
+    writeFileSync(join(folder, 'a.txt'), `${title}\n`);
+    git('add', '.');
+    git('commit', '-q', '-m', title, ...(body ? ['-m', body] : []));
+  };
+  commit('はじめ');
+  git('push', '-q', '-u', 'origin', 'main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('switch', '-q', '-c', 'fix/login');
+  commit('戻り先を覚える', '前のページの URL を、クエリで渡す。');
+  commit('試験を足す');
+  return { folder, bare, git, commit };
+}
+
+/** 偽のアプリの CLI。頼まれたことを 1 行ずつ記録し、決めた返事をする */
+function prepareApp(folder, answers) {
+  const [program, log, script] = ['app', 'app.txt', 'app.cjs'].map((name) => join(folder, name));
+  writeFileSync(log, '');
+  writeFileSync(
+    script,
+    `const words = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(words) + '\\n');
+const said = words[0] === 'quote' ? words.slice(1).map((word) => "'" + word + "'").join(' ') : ${JSON.stringify(answers)}[words.slice(0, 2).join(' ')];
+if (said !== undefined) console.log(typeof said === 'string' ? said : JSON.stringify(said));
+`,
+  );
+  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
+  chmodSync(program, 0o755);
+  return program;
+}
+
+/** 試験のための、ひとそろい。dispose で消す */
+export function world({ folder = mkdtempSync(join(tmpdir(), 'github-')), answers = {}, settings = {}, language = 'ja' } = {}) {
+  const at = (name) => join(folder, name);
+  mkdirSync(at('data'), { recursive: true });
+  const gh = prepareGh(at('gh'));
+  const work = repository(at('web-app'));
+  const cli = prepareApp(folder, { 'project list': [{ id: 1, name: 'web-app', path: work.folder }], 'tab list': [], 'tab open': '1.9', ...answers });
+  // ログインシェルの代わり。本物だと、PATH を足して、本物の gh を見つけてしまう
+  const shell = at('shell');
+  writeFileSync(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o755 });
+  const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME: folder, SHELL: shell, TASK_PLUGIN_DATA: at('data'), TASK_CLI: cli, TASK_ID: '1', TASK_LANGUAGE: language, PLUGIN_COMMAND: gh, PLUGIN_CONFIG_DIR: '', PLUGIN_DRAFT: 'false', ...settings };
+  /** プラグインのスクリプトを動かす。{ code, out, error } */
+  const run = (script, words = [], { cwd = work.folder, more = {} } = {}) =>
+    new Promise((done) => {
+      execFile(join(plugin, script), words.map(String), { cwd, env: { ...env, ...more }, encoding: 'utf8', maxBuffer: 1 << 26 }, (e, out, error) => done({ code: e ? e.code : 0, out, error: error.trimEnd() }));
+    });
+  return {
+    folder,
+    work,
+    gh: at('gh'),
+    env,
+    run,
+    /** load.pl の返事 */
+    load: async (most, name, ...words) => JSON.parse((await run('load.pl', [most, name, ...words])).out),
+    /** write.pl に頼む */
+    write: (act) => run('write.pl', [JSON.stringify(act)]),
+    /** GitHub の側にあるものを変える */
+    change: (act) => {
+      const state = gitHub(at('gh'));
+      act(state);
+      setGitHub(at('gh'), state);
+    },
+    /** アプリの CLI に頼まれたこと */
+    told: () => (existsSync(at('app.txt')) ? readFileSync(at('app.txt'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []),
+    dispose: () => rmSync(folder, { recursive: true, force: true }),
+  };
+}
