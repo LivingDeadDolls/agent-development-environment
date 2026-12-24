@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -44,9 +44,11 @@
   );
 
   // 足したものが、検索や折りたたみで隠れないように
-  function addProject() {
+  async function addProject() {
     query = '';
-    void workspace.addProject();
+    const project = await workspace.addProject();
+    // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
+    if (project) dialog = { kind: 'new-task', project };
   }
   function reveal(project: number) {
     query = '';
@@ -60,6 +62,13 @@
 
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
+  // タスクを開いていないときの「新しいタブ」。開いていれば、タブの側（TabArea）が受ける
+  const host = getHost();
+  onMount(() =>
+    host.onMenu((command) => {
+      if (command === 'tab-new' && workspace.task === null && current && !document.querySelector('dialog[open]')) dialog = { kind: 'new-task', project: current };
+    }),
+  );
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
