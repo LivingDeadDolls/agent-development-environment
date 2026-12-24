@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
@@ -301,7 +301,7 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
-test('会話を分岐し、新しい worktree で開き、中断した会話だけを元のタブで再開する', async () => {
+test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {
   const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2], ''));
   const talk = (tab) => /会話: (s\d+)/.exec(read(tab).split('引数:').at(-2))[1];
   cli(['task', 'open', 1]);
@@ -316,8 +316,16 @@ test('会話を分岐し、新しい worktree で開き、中断した会話だ�
   const second = front(1);
   await reads(second, `|--resume|${talk(first)}|--fork-session`);
   await reads(second, '場所: sub');
-  const third = cli(['claude', 'worktree', '直して'], { from: 1 });
-  await reads(third, '|--worktree|--|直して');
+  // スキルに書いてある形のまま、中のシェルで
+  const shell = cli(['tab', 'open', '--task', 3]);
+  const count = rows('task', 'list').length;
+  cli(['tab', 'send', shell, '--enter', `id=$("$TASK_CLI" task add 'other' --worktree) && TASK_ID=$id "$TASK_CLI" claude start '直して'`]);
+  await until(() => assert.equal(rows('task', 'list').length, count + 1), 20000);
+  const [other, , , folder] = rows('task', 'list').at(-1);
+  const [third] = await until(() => rows('tab', 'list', '--task', other).find(([, , command]) => command === 'claude') ?? assert.fail('claude が無い'), 20000);
+  await reads(third, `場所: ${basename(folder)}`);
+  await reads(third, '|--|直して');
+  assert.equal(front(1), second);
   // 自分で終えた会話と、動いているものは、開き直さない
   say(third, 'quit');
   await idle(third);
@@ -330,7 +338,9 @@ test('会話を分岐し、新しい worktree で開き、中断した会話だ�
   await reads(second, `引数: --model|haiku|--resume|${stopped}`);
   assert.equal(talk(second), stopped);
   await idle(third);
-  for (const tab of [first, second, third]) cli(['tab', 'close', tab, '--force']);
+  for (const tab of [first, second, shell]) cli(['tab', 'close', tab, '--force']);
+  cli(['task', 'remove', other]);
+  assert.ok(!existsSync(folder));
 });
 
 test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {

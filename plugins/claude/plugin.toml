@@ -28,12 +28,6 @@ run = "./reopen.sh"
 menu = "tab-new"
 
 [[commands]]
-id = "worktree"
-title = "Claude Code（新しい worktree）"
-run = "./worktree.sh"
-menu = "tab-new"
-
-[[commands]]
 id = "fork"
 title = "会話を分岐"
 run = "./fork.sh"
