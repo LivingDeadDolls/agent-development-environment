@@ -11,7 +11,7 @@ test('よく使うコマンドは、中身の 1 行目と、キーと、指示�
     workspace: { task: 2 as number | null, toTerminal: () => done.push('terminal') },
     quicks: { port: { list: async () => [quick('dev', 'npm ci\nnpm run dev\n'), quick('レビュー', '見て', 'x.start'), quick('.commands.toml', '', '', { key: 'error-quick-file' })] }, start: async (task: number, name: string) => void done.push(`${task} ${name}`) },
     settings: { shortcuts: async () => [{ id: 'quick.dev', keys: '⌘J' }] },
-    plugins: { prompts: [{ id: 'x.start', title: 'X', icon: 'icon' }] },
+    plugins: { starters: [{ id: 'x.start', title: 'X', icon: 'icon' }] },
   };
   const source = quickItems(app as unknown as AppContext);
   const all = await source.load!();

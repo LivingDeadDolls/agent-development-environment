@@ -61,10 +61,11 @@
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
-  /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
-  function pageKind({ kind }: Pane): TabKind {
+  /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする。ページが覚えたものに title があれば、それが名前 */
+  function pageKind({ kind, data }: Pane): TabKind {
     const page = plugins.pages.find((one) => one.kind === kind);
-    return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
+    const named = (data as { title?: unknown } | null | undefined)?.title;
+    return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => (typeof named === 'string' && named) || t('tab-command', { command: page?.title ?? kind, number }) };
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
@@ -130,6 +131,7 @@
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
       else if (change.kind === 'panel') void panel.load();
+      else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {

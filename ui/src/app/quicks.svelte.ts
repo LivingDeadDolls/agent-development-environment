@@ -43,17 +43,17 @@ export class Quicks {
 }
 
 /** 動かし方の選択肢。now は今の値で、もう使えないもの（消したプラグインのコマンドなど）でも、そのまま並べる。 */
-export function waysOf(t: Translate, { prompts }: Plugins, now: string): { value: string; label: string }[] {
+export function waysOf(t: Translate, { starters }: Plugins, now: string): { value: string; label: string }[] {
   const ways = [
     { value: '', label: t('quick-to-tab') },
     { value: INSERT, label: t('quick-to-insert') },
-    ...prompts.map(({ id, title }) => ({ value: id, label: t('quick-to-prompt', { title }) })),
+    ...starters.map(({ id, title }) => ({ value: id, label: t('quick-to-prompt', { title }) })),
   ];
   return ways.some(({ value }) => value === now) ? ways : [...ways, { value: now, label: now }];
 }
 
 /** 一覧に出すアイコン。エージェントへの指示なら、そのプラグインのもの。 */
-export function quickIcon({ to, problem }: Quick, { prompts }: Plugins): IconName | { image: string } {
-  const image = prompts.find(({ id }) => id === to)?.icon;
+export function quickIcon({ to, problem }: Quick, { starters }: Plugins): IconName | { image: string } {
+  const image = starters.find(({ id }) => id === to)?.icon;
   return problem ? 'circle-alert' : image ? { image } : 'play';
 }

@@ -48,6 +48,9 @@ pub struct Project {
     /// リポジトリに書いてある、よく使うコマンドのうち、利用者が中身を見て、動かしてよいとしたもの
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub allowed: Vec<Allowed>,
+    /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base: String,
 }
 
 /// 変更の一覧と、差分の見せ方。画面のメニューで変える。

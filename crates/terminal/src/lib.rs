@@ -7,7 +7,7 @@ mod session;
 mod status;
 mod watch;
 
-pub use history::text;
+pub use history::{pastes, text};
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use quote::quoted;
 pub use session::{Listener, ListenerId, Output};

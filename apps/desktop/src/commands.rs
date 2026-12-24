@@ -5,7 +5,9 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Running, Shortcut};
-use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
+use changes::{
+    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Quick, Theme};
 use files::{Listing, Mark};
@@ -142,6 +144,19 @@ pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<V
 #[command(async)]
 pub fn allow_quick(core: State<Core>, task: TaskId, name: &str, run: String, to: String) -> Result<(), Message> {
     core.allow_quick(task, name, Quick { run, to })
+}
+
+/// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。
+#[command]
+pub async fn run_page_command(
+    handle: AppHandle,
+    plugin: String,
+    command: String,
+    task: TaskId,
+    args: Vec<String>,
+) -> Result<Value, Message> {
+    let run = move || handle.state::<Core>().run_from_page(&plugin, &command, task, args);
+    spawn_blocking(run).await.expect("run_page_command panicked")
 }
 
 /// クリップボードに文字を入れる。
@@ -497,6 +512,29 @@ pub fn stop_change(core: State<Core>, task: TaskId) {
 #[command(async)]
 pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。
+#[command(async)]
+pub fn review(core: State<Core>, task: TaskId) -> Result<Review, Message> {
+    core.review(task)
+}
+
+#[command(async)]
+pub fn change_review(core: State<Core>, task: TaskId, act: ReviewAct) -> Result<(), Message> {
+    core.change_review(task, act).map(drop)
+}
+
+/// メモの番号 → 今の行。引数の意味は `patches` と同じ。
+#[command]
+pub async fn note_places(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
+    let find = move || handle.state::<Core>().note_places(task, &from, &to);
+    spawn_blocking(find).await.expect("note_places panicked")
 }
 
 /// 作業フォルダを、git で管理し始める。

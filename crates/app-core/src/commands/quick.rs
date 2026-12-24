@@ -157,10 +157,15 @@ impl Core {
     ) -> Result<Value, Message> {
         let Quick { run, to } = quick;
         if let Some((plugin, action)) = to.split_once('.') {
-            // 区切りが無いと、「-」で始まる指示が、オプションとして読まれる
-            let ask = Ask { id: to, args: json!({ "task": task, "tab": from, "args": ["--", run] }), by };
+            // 「-」で始まる指示は、スクリプトが、オプションとして読む
+            let run = if run.starts_with('-') { format!(" {run}") } else { run.clone() };
+            let ask = Ask { id: to, args: json!({ "task": task, "tab": from, "args": [run] }), by };
             // リポジトリに書いてあるもので、指示を受け取らないコマンドまで動かさない
-            return if self.prompts().contains(to) { self.call_plugin(plugin, action, ask) } else { ask.unknown() };
+            return if self.prompts().contains(to) {
+                self.call_plugin(plugin, action, ask, false)
+            } else {
+                ask.unknown()
+            };
         }
         let insert = to == Quick::INSERT;
         let text = quick.typed(quoted);
@@ -208,7 +213,7 @@ mod tests {
 
     use super::*;
 
-    /// 2 つのコマンド（say は指示を受け取る）を持つプラグイン。渡された引数と、動いたフォルダの名前を返す。
+    /// 2 つのコマンド（say は指示を受け取る）を持つプラグイン。1 つ目の引数と、動いたフォルダの名前を返す。
     const PLUGIN: &str = "id = 'hi'
 [[commands]]
 id = 'say'
@@ -231,7 +236,7 @@ run = 'say.sh'
         std::fs::create_dir_all(&web).unwrap();
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(plugin.join("plugin.toml"), PLUGIN).unwrap();
-        std::fs::write(plugin.join("say.sh"), "#!/bin/sh\necho \"$*, ${PWD##*/}\"\n").unwrap();
+        std::fs::write(plugin.join("say.sh"), "#!/bin/sh\necho \"$1, ${PWD##*/}\"\n").unwrap();
         std::fs::set_permissions(plugin.join("say.sh"), PermissionsExt::from_mode(0o755)).unwrap();
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         let project = run("project.add", json!({ "folder": web })).unwrap();
@@ -245,7 +250,7 @@ run = 'say.sh'
         let start = |name: &str| run("quick.run", json!({ "task": task, "name": name }));
         let allow = |name: &str, text: &str, to: &str| {
             let quick = Quick { run: text.into(), to: to.into() };
-            core.allow_quick(TaskId(task.as_i64().unwrap()), name, quick).map_err(|e| e.key)
+            core.allow_quick(TaskId(task.as_i64().unwrap()), name, quick).map(|()| Value::Null).map_err(|e| e.key)
         };
         let file = web.join(QUICK_FILE);
         let shared = |text: &str| std::fs::write(&file, text).unwrap();
@@ -255,7 +260,7 @@ run = 'say.sh'
         let greet = "[greet]\nrun = '-hello'\nto = 'hi.say'\n[other]\nrun = 'x'\nto = 'hi.other'\n";
         shared(greet);
         assert_eq!(names(json!({ "task": task })), named(&[("mine", true), ("greet", false), ("other", false)]));
-        assert_eq!(start("mine"), Ok(json!("-- one, web")));
+        assert_eq!(start("mine"), Ok(json!("one, web")));
         assert_eq!(start("greet"), failed("error-quick-unseen"));
         let by_itself = json!({ "task": task, "name": "greet", "run": "-hello", "to": "hi.say" });
         assert_eq!(run("quick.allow", by_itself), failed("error-command-unknown"), "許せるのは、画面だけ");
@@ -263,7 +268,7 @@ run = 'say.sh'
         assert_eq!(allow("greet", "hello", "hi.say"), failed("error-quick-changed"));
         assert_eq!(allow("greet", "-hello", ""), failed("error-quick-changed"));
         allow("greet", "-hello", "hi.say").unwrap();
-        assert_eq!(start("greet"), Ok(json!("-- -hello, web")));
+        assert_eq!(start("greet"), Ok(json!(" -hello, web")));
         allow("other", "x", "hi.other").unwrap();
         assert_eq!(start("other"), failed("error-command-unknown"), "指示を受け取らないコマンド");
         shared(&greet.replace("-hello", "bye"));
