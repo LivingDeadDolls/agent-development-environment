@@ -2,7 +2,7 @@ use std::path::Path;
 
 use kernel::{StoreError, TaskId};
 
-use crate::{Board, ProjectId};
+use crate::{Board, ProjectId, Task};
 
 /// 一覧の保存先。
 pub trait TaskRepository: Send + Sync {
@@ -19,12 +19,17 @@ pub trait TaskRepository: Send + Sync {
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
     /// 最後に開いたタスクとして覚える。もう無ければ、何も覚えていないことになる。
     fn open_task(&self, task: TaskId) -> Result<(), StoreError>;
+    /// 全部のタスクの整理（ピン留めなど）と並びを、`act` で変えて保存する。間に、ほかの変更は入らない。
+    fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError>;
     /// もう無ければ何もしない。
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// 一覧に出す順を覚える。`order` に無いものは、その後に足した順で出す。
     fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError>;
     /// 中のタスクも消し、消したタスクを返す。もう無ければ何もしない。
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
+    /// 一覧の見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ None。
+    fn load_view(&self) -> Result<Option<String>, StoreError>;
+    fn save_view(&self, view: &str) -> Result<(), StoreError>;
 }
 
 /// プロジェクトの画像の探し先。返すのは、画像の URL（data: で、中身ごと）。

@@ -15,6 +15,7 @@ mod plugins;
 mod reviews;
 mod routes;
 mod shortcuts;
+mod tidy;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
 /// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
@@ -22,7 +23,7 @@ mod shortcuts;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::{Core, LoadedConfig, Opened, Running};
+pub use self::core::{Active, Core, LoadedConfig, Opened, Running};
 pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
