@@ -324,11 +324,14 @@ impl Screen {
                     }
                 }
                 // 画面を消すと、上に足された空の行も、消した後の空きになる
-                (3, b'J') if self.held == b"\x1b[2" => {
+                // （左上からの「ここから下を消す」も、画面を消す。Node の console.clear() など）
+                (2 | 3, b'J') if matches!(&*self.held, b"\x1b[" | b"\x1b[0" | b"\x1b[2") => {
+                    let all = self.held == b"\x1b[2";
                     tamed.append(&mut self.held);
                     tamed.push(byte);
                     self.parser.process(&std::mem::take(&mut tamed));
-                    if !self.parser.screen().alternate_screen() {
+                    let screen = self.parser.screen();
+                    if !screen.alternate_screen() && (all || screen.cursor_position() == (0, 0)) {
                         self.parser.callbacks_mut().padding = 0;
                     }
                 }
@@ -689,7 +692,7 @@ mod tests {
         // 全画面の表示の間に広げた
         let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[?1049hfull"]);
         log.resize(high);
-        log.push(b"\x1b[?1049l", true);
+        log.push(b"\x1b[2J\x1b[?1049l", true);
         log.push(numbered(21..=60).as_bytes(), true);
         let expected = |last: usize| (1..=last).map(|n| n.to_string()).chain(["* working".into()]).collect::<Vec<_>>();
         assert_eq!(flowed(&mut log), expected(60));
@@ -701,14 +704,16 @@ mod tests {
             assert_eq!(flowed(&mut log), expected(more));
         }
         // 画面を消した後の空きには、前の行を出さない
-        let mut log = history(&[numbered(1..=20).as_bytes()]);
-        log.resize(high);
-        log.push(b"\x1b[H\x1b[2J\r\n\r\nprompt\r\n", true);
-        flowed(&mut log);
-        let (rows, cols) = cells(high);
-        let mut shown = vt100::Parser::new(rows, cols, 0);
-        shown.process(&log.replay().0);
-        assert!(shown.screen().contents().starts_with("\n\nprompt\n"), "{:?}", shown.screen().contents());
+        for clear in ["\x1b[H\x1b[2J", "\x1b[1;1H\x1b[0J", "\x1b[H\x1b[J"] {
+            let mut log = history(&[numbered(1..=20).as_bytes()]);
+            log.resize(high);
+            log.push(format!("{clear}\r\n\r\nprompt\r\n").as_bytes(), true);
+            flowed(&mut log);
+            let (rows, cols) = cells(high);
+            let mut shown = vt100::Parser::new(rows, cols, 0);
+            shown.process(&log.replay().0);
+            assert!(shown.screen().contents().starts_with("\n\nprompt\n"), "{clear:?} {:?}", shown.screen().contents());
+        }
     }
 
     #[test]

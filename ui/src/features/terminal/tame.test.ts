@@ -20,8 +20,15 @@ async function shown(output: string) {
 test('大きすぎる回数は抑え、ふつうの回数はそのまま', async () => {
   assert.equal(await shown('a\x1b[5000b'), 'a'.repeat(101));
   assert.equal(await shown('a\x1b[3b'), 'aaaa');
+  // 抑えないと、何秒も固まる
+  for (const final of 'STLMIZ') {
+    const start = performance.now();
+    await shown(`a\x1b[50000000${final}`);
+    assert.ok(performance.now() - start < 1000, final);
+  }
 });
 
 test('右下の隅から消しても、全部が消えて、続きを描く', async () => {
   for (const erase of ['\x1b[1J', '\x1b[?1J']) assert.equal(await shown(`abc\x1b[4;10H${erase}\x1b[Hnext`), 'next', JSON.stringify(erase));
+  assert.equal(await shown('abc\x1b[1;2H\x1b[1J'), '  c', '隅でなければ、そこまでだけ');
 });
