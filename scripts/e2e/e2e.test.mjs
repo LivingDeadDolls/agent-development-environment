@@ -1726,3 +1726,119 @@ test('差分の行にメモを付け、動いているエージェントにま�
     cli(['project', 'remove', project, '--force']);
   }
 });
+
+test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文字の大きさを変えられる', async () => {
+  const tab = front(1);
+  const cols = async (check) => {
+    cli(['tab', 'send', tab, '--enter', 'clear; echo "[$COLUMNS]"']);
+    return until(() => {
+      const count = Number(/\[(\d+)\]/.exec(read(tab))?.[1]);
+      assert.ok(count && check(count), read(tab));
+      return count;
+    });
+  };
+  const usual = await cols(() => true);
+  click('textfield', 'ターミナルの入力');
+  for (let i = 0; i < 3; i++) key('=', 'cmd');
+  const fewer = await cols((count) => count < usual);
+  // 開き直しても、そのまま
+  restart();
+  await sees('web-app');
+  assert.equal(await cols(() => true), fewer);
+  click('textfield', 'ターミナルの入力');
+  for (let i = 0; i < 4; i++) key('-', 'cmd');
+  await cols((count) => count > usual);
+  key('0', 'cmd');
+  await cols((count) => count === usual);
+});
+
+test('ターミナルの中に、画像を表示する', async () => {
+  const tab = front(1);
+  const program = join(home, 'image.sh');
+  // 16 × 16 の四角（RGB のままのデータ）を、20 桁 10 行に広げる。カーソルは動かさない
+  const data = Buffer.from('405060'.repeat(256), 'hex').toString('base64');
+  writeFileSync(program, `clear; printf '\\033_Ga=T,f=24,s=16,v=16,c=20,r=10,C=1;${data}\\033\\\\'; sleep 6; clear\n`);
+  cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
+  await until(() => similar(colorOf('AXTextArea', 'ターミナルの入力', 60), [0x40, 0x50, 0x60]));
+  shot('画像');
+  await wait(6000);
+});
+
+test('ポートの一覧に、タブで動かしたサーバーが出て、終了できる', async () => {
+  const tab = front(1);
+  cli(['tab', 'send', tab, '--enter', 'nc -lk 127.0.0.1 48123']);
+  const listed = (port) => rows('server', 'list').find(([found]) => found === String(port));
+  await until(() => assert.deepEqual(listed(48123), ['48123', 'nc', tab, 'http://localhost:48123']));
+  // このアプリの外のもの（この試験）は、確かめずに終了させない
+  const other = createServer();
+  await new Promise((done) => other.listen(48124, '127.0.0.1', done));
+  try {
+    await until(() => assert.equal(listed(48124)?.[2], ''));
+    assert.throws(() => cli(['server', 'stop', 48124]), /--force/);
+    cli(['panel', 'open', 'ports']);
+    await sees('48123');
+    await sees('ほかのアプリ');
+    shot('ポート');
+    click('button', 'nc を終了');
+    await until(() => assert.equal(listed(48123), undefined));
+    await gone('48123');
+    assert.throws(() => cli(['server', 'stop', 48123]), /ありません/);
+  } finally {
+    other.close();
+    cli(['panel', 'close']);
+  }
+});
+
+test('ほかのターミナルの設定を、確かめてから取り込む', async () => {
+  const folder = join(home, '.config/ghostty');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'config'), 'font-size = 15\npalette = 1=#aa0000\nbackground = #102030\nforeground = #f0f0f0\n');
+  await settings('ターミナル');
+  click('button', 'Ghostty');
+  await sees('Ghostty の設定を取り込みますか？');
+  await sees('文字の大きさ');
+  shot('取り込み');
+  click('button', '取り込む');
+  await until(() => assert.match(config(), /font_size = 15/));
+  assert.match(config(), /dark_theme = "ghostty-dark"/);
+  close();
+  assert.throws(() => cli(['config', 'import', 'kitty']), /見つかりません/);
+  for (const key of ['terminal.font_size', 'appearance.dark_theme']) cli(['config', 'reset', key]);
+  cli(['config', 'set', 'themes.ghostty-dark', 'null']);
+  rmSync(folder, { recursive: true });
+});
+
+test('テーマを、見本を見ながら、名前で探して選ぶ', async () => {
+  cli(['config', 'set', 'appearance.theme', 'dark']);
+  await settings('表示');
+  click('button', 'ダークのとき: ダーク');
+  await sees('Catppuccin Mocha');
+  shot('テーマ');
+  type('dracu');
+  await gone('Catppuccin Mocha');
+  key('return');
+  await until(() => assert.match(config(), /dark_theme = "colors.dracula"/));
+  close();
+  await near([0x28, 0x2a, 0x36]);
+  for (const key of ['appearance.dark_theme', 'appearance.theme']) cli(['config', 'reset', key]);
+});
+
+test('端末ホストごと終わっても、前の画面が、新しいシェルの上に残る', async () => {
+  const tab = front(1);
+  cli(['tab', 'send', tab, '--enter', 'clear; echo remember-$((40+2))']);
+  await reads(tab, 'remember-42');
+  // ログアウトと再起動のときの合図
+  execFileSync('pkill', ['-TERM', '-f', `^${data()}/terminals/terminal-host`]);
+  await sees('開き直す');
+  click('button', '開き直す');
+  await reads(tab, 'ここまでは、前に開いていたときの画面です');
+  assert.match(read(tab), /remember-42[^]*ここまでは[^]*%/);
+  shot('前の画面');
+  // 閉じたタブのものは残さない
+  const kept = join(data(), 'terminals/screens', tab);
+  await until(() => assert.ok(existsSync(kept)), 20000);
+  const other = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'close', tab, '--force']);
+  assert.ok(!existsSync(kept));
+  cli(['tab', 'focus', other]);
+});
