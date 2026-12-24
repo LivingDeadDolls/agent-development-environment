@@ -540,6 +540,7 @@ editor-cut = 切り取り
 editor-copy = コピー
 editor-copy-place = 場所を付けてコピー
 editor-copy-line = パスと行番号をコピー
+editor-note = メモを追加…
 editor-paste = 貼り付け
 definition-choose = 移動する定義を選択
 blame-line = { $author }、{ $when }: { $summary }

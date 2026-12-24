@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type StateCommand } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type Line, type StateCommand } from '@codemirror/state';
 import {
   drawSelection,
   dropCursor,
@@ -22,6 +22,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { indentOf, smallestChange, withPlace } from '../../domain/document.ts';
 import { findPanel } from './find-panel.svelte.ts';
 import { jumping, wordHere, type Jumps } from './jump.ts';
+import { noted, showNotes, type LineNote } from './notes.ts';
 import { loadLanguage } from './languages.ts';
 import { colors } from './syntax.ts';
 
@@ -62,6 +63,10 @@ export interface Editor {
   extend(extension: Extension): void;
   run(command: StateCommand): void;
   act(act: EditorAct): void;
+  /** 選んでいる行（無ければ、カーソルの行）。1 からで、両端を含む */
+  lines(): [from: number, to: number];
+  /** 行の下に、メモを出す */
+  note(notes: LineNote[], onEdit: (id: number) => void): void;
   close(): void;
 }
 
@@ -118,6 +123,7 @@ const always: Extension = [
   rectangularSelection({ eventFilter: (event) => event.altKey && event.shiftKey && !event.button }),
   highlightActiveLine(),
   highlightSelectionMatches(),
+  noted,
   colors,
   // ⌘F はメニューから届く（キーを変えられるように）。行へ移る欄（⌘⌥G）は英語なので使わない（⌘P に「:12」と打つ）
   keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap.filter(({ key }) => key !== 'Mod-f' && key !== 'Mod-Alt-g'), ...historyKeymap, ...foldKeymap, indentWithTab]),
@@ -141,12 +147,17 @@ function against(original: string | null, t: Translate): Extension {
   return unifiedMergeView({ original, mergeControls, highlightChanges: true });
 }
 
-/** 選んでいる行（無ければ、カーソルの行）を、場所つきの文字にする。 */
-function selectedLines(path: string, { doc, selection: { main } }: EditorState): string {
+/** 選んでいる行（無ければ、カーソルの行）の、初めと終わり。 */
+function chosenLines({ doc, selection: { main } }: EditorState): [Line, Line] {
   const [first, last] = [doc.lineAt(main.from), doc.lineAt(main.to)];
   // 行の頭まで選んだときは、その行を含めない
-  const end = last.from === main.to && last.number > first.number ? doc.line(last.number - 1) : last;
-  return withPlace(path, first.number, end.number, doc.sliceString(first.from, end.to));
+  return [first, last.from === main.to && last.number > first.number ? doc.line(last.number - 1) : last];
+}
+
+/** 選んでいる行を、場所つきの文字にする。 */
+function selectedLines(path: string, state: EditorState): string {
+  const [first, last] = chosenLines(state);
+  return withPlace(path, first.number, last.number, state.doc.sliceString(first.from, last.to));
 }
 
 export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor, onWrap, copy, jumps }: EditorOptions): Editor {
@@ -237,6 +248,11 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       // 選んでいなければ行の全部、いくつも選んでいればその全部、という決まりは、CodeMirror が持つ
       else document.execCommand(act);
     },
+    lines() {
+      const [first, last] = chosenLines(view.state);
+      return [first.number, last.number];
+    },
+    note: (notes, onEdit) => view.dispatch({ effects: showNotes.of({ notes, onEdit }) }),
     close() {
       closed = true;
       file.kept = { state: view.state, scroll: view.scrollSnapshot() } satisfies Kept;

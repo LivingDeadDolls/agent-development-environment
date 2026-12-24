@@ -6,15 +6,17 @@
   import type { OpenFile } from '../../app/documents.svelte.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
-  import { baseName, folderOf, type FileData } from '../../domain/document.ts';
+  import { baseName, folderOf, isInside, type FileData } from '../../domain/document.ts';
   import { linkedPath } from '../../domain/files.ts';
   import { viewerOf, viewUrl } from '../../domain/view.ts';
   import Definitions from './Definitions.svelte';
   import type { Cursor, Editor, EditorAct } from './editor.ts';
+  import type { LineNote } from './notes.ts';
 
   /** 文字のファイルを直す画面。中身（CodeMirror）は、初めて使うときに読み込む。 */
-  /** rich は、見た目のまま書く（Markdown だけ） */
-  let { file, at, focused, rich = false, onCursor }: { file: OpenFile; at: FileData; focused: boolean; rich?: boolean; onCursor: (cursor: Cursor) => void } = $props();
+  type Notes = { all: LineNote[]; onEdit: (id: number) => void };
+  /** rich は、見た目のまま書く（Markdown だけ）。notes は、行の下に出すメモ。onNote は、選んだ所にメモを付けるとき */
+  let { file, at, focused, rich = false, notes, onNote, onCursor }: { file: OpenFile; at: FileData; focused: boolean; rich?: boolean; notes?: Notes; onNote: () => void; onCursor: (cursor: Cursor) => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
   const { copy, paste } = getHost();
@@ -24,6 +26,7 @@
   let editor = $state.raw<Editor>();
   export const find = () => editor?.find();
   export const run = (command: StateCommand) => editor?.run(command);
+  export const lines = () => editor?.lines();
 
   const { port } = getFiles();
   const workspace = getWorkspace();
@@ -35,6 +38,7 @@
     { label: t('editor-copy'), lined: !!file.document?.locked, onclick: act('copy') },
     { label: t('editor-copy-place'), onclick: act('copy-place') },
     { label: t('editor-copy-line'), onclick: act('copy-line') },
+    ...(isInside(file.path) ? [{ label: t('editor-note'), lined: true, onclick: onNote }] : []),
     ...(file.document?.locked ? [] : [{ label: t('editor-paste'), onclick: () => (editor?.focus(), paste()) }]),
   ]);
   /** 貼り付けた画像を、ファイルの隣の images に置く */
@@ -90,6 +94,9 @@
   $effect(() => {
     void [file.conflict, file.against, file.error];
     if (focused && document.activeElement === document.body) untrack(() => editor)?.focus();
+  });
+  $effect(() => {
+    if (editor && notes) editor.note(notes.all, notes.onEdit);
   });
   $effect(() => editor?.configure(settings.config.editor, settings.config.terminal));
   $effect(() => {

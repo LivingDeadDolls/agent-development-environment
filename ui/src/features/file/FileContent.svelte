@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack, type ComponentProps } from 'svelte';
   import { getDocuments, getFiles, getFormat, getHost, getSettings, getTranslate } from '../../app/context.ts';
-  import type { FileData } from '../../domain/document.ts';
+  import { isInside, type FileData } from '../../domain/document.ts';
   import { isWithin } from '../../domain/files.ts';
   import { modesOf, viewerOf, viewUrl, type Mode } from '../../domain/view.ts';
   import type { Cursor } from './editor.ts';
+  import { linesIn } from './lines-in.ts';
   import FileBar from './FileBar.svelte';
+  import FileNotes from './FileNotes.svelte';
   import FileNotice from './FileNotice.svelte';
   import MarkdownTools from './markdown/MarkdownTools.svelte';
   import TextEditor from './TextEditor.svelte';
@@ -25,6 +27,14 @@
   const file = untrack(() => documents.open(task, path));
   let cursor = $state.raw<Cursor | null>(null);
   let editor = $state<ReturnType<typeof TextEditor>>();
+  let noting = $state<ReturnType<typeof FileNotes>>();
+  let notes = $state.raw<ComponentProps<typeof TextEditor>['notes']>();
+  let content = $state<HTMLElement>();
+  /** 選んだ所に、メモを付ける。見た目だけを出しているときは、選んだ段落に */
+  function note() {
+    const lines = mode === 'view' ? linesIn(content) : editor?.lines();
+    if (lines) noting?.add(...lines);
+  }
 
   const viewer = $derived(viewerOf(path, file.document?.locked === 'large'));
   const modes = $derived(modesOf(viewer, file.document?.text != null));
@@ -65,9 +75,12 @@
   /** ⌘⇧V で、見た目を横に出す・しまう */
   let before: Mode = 'source';
   function onkeydowncapture(event: KeyboardEvent) {
-    if (!focused || event.code !== 'KeyV' || !event.metaKey || !event.shiftKey || event.altKey || !modes.includes('both') || document.querySelector('dialog[open]')) return;
+    if (!focused || !event.metaKey || !event.shiftKey || event.altKey || document.querySelector('dialog[open]')) return;
+    const noted = event.code === 'KeyA' && file.document?.text != null && isInside(path);
+    if (!noted && (event.code !== 'KeyV' || !modes.includes('both'))) return;
     event.preventDefault();
     event.stopPropagation();
+    if (noted) return note();
     if (mode === 'both') return choose(before);
     before = mode;
     choose('both');
@@ -83,8 +96,8 @@
     {#if viewer === 'markdown' && mode !== 'view' && !file.document.locked}<MarkdownTools run={(command) => editor?.run(command)} />{/if}
   </ViewSwitch>
   {#if file.document.text !== null || viewer}
-    <div class="views">
-      {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} onCursor={(now) => (cursor = now)} />{/if}
+    <div bind:this={content} class="views">
+      {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} {notes} onNote={note} onCursor={(now) => (cursor = now)} />{/if}
       {#if viewer && (mode === 'view' || mode === 'both')}
         {#await views[viewer]() then { default: View }}
           <View {task} {file} {at} url={viewUrl(task, path, file.document.version)} {focused} line={mode === 'both' ? cursor?.line : undefined} />
@@ -94,7 +107,9 @@
   {:else}
     <Unshown {task} {path} reason={t('file-binary')} />
   {/if}
-  <FileBar {file} cursor={mode === 'view' ? null : cursor} />
+  <FileBar {file} cursor={mode === 'view' ? null : cursor}>
+    {#if isInside(path)}<FileNotes bind:this={noting} {task} {file} onNotes={(all, onEdit) => (notes = { all, onEdit })} />{/if}
+  </FileBar>
 {:else if file.error}
   <p role="alert">{format(file.error.key, file.error.args)}</p>
 {/if}

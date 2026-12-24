@@ -1,12 +1,13 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { ago } from '../../app/ago.ts';
   import { getChanges, getFiles, getTranslate } from '../../app/context.ts';
   import type { OpenFile } from '../../app/documents.svelte.ts';
   import { lineBefore, type Blame } from '../../domain/document.ts';
   import type { Cursor } from './editor.ts';
 
-  /** ファイルの下の細い帯。場所と、今いる所と、いつもと違うこと（直せない理由・文字コード・改行）。 */
-  let { file, cursor }: { file: OpenFile; cursor: Cursor | null } = $props();
+  /** ファイルの下の細い帯。children は、右の端に足すもの。場所と、今いる所と、いつもと違うこと（直せない理由・文字コード・改行）。 */
+  let { file, cursor, children }: { file: OpenFile; cursor: Cursor | null; children?: Snippet } = $props();
   const t = getTranslate();
   const locks = $derived({ binary: null, large: null, outside: t('file-locked-outside'), packed: t('file-locked-packed'), denied: t('file-locked-denied'), encoding: t('file-locked-encoding') });
   const lock = $derived(file.document?.locked && locks[file.document.locked]);
@@ -42,6 +43,7 @@
   {#if format && (format.encoding !== 'UTF-8' || format.bom)}<span>{format.bom ? t('file-bom', { encoding: format.encoding }) : format.encoding}</span>{/if}
   {#if format?.crlf}<span>{t('file-crlf')}</span>{/if}
   {#if cursor}<span>{cursor.selected ? t('file-selected', { count: cursor.selected }) : t('file-cursor', { line: cursor.line, column: cursor.column })}</span>{/if}
+  {@render children?.()}
 </footer>
 
 <style>

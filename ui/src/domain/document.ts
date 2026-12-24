@@ -54,6 +54,9 @@ export const baseName = (path: string): string => path.slice(path.lastIndexOf('/
 /** 入っているフォルダ。一番上なら空 */
 export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
+/** 作業フォルダの中の、ふつうのファイルか。外のもの（絶対パス）と、ZIP の中のものは違う */
+export const isInside = (path: string): boolean => !path.startsWith('/') && !path.includes('!/');
+
 /** 文字を、場所つきにする。エージェントに貼ると、どこのことかが伝わる */
 export function withPlace(path: string, from: number, to: number, text: string): string {
   // 中に ``` があれば、それより長い囲みにする

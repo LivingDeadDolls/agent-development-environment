@@ -555,6 +555,7 @@ editor-cut = Cut
 editor-copy = Copy
 editor-copy-place = Copy with Location
 editor-copy-line = Copy Path and Line Number
+editor-note = Add Note…
 editor-paste = Paste
 definition-choose = Choose a definition
 blame-line = { $author }, { $when }: { $summary }

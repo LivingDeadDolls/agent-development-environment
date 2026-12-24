@@ -153,6 +153,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
+  // ファイルに付けたメモ
+  const taken = { id: 1, path: '1', old: false, from: 1, to: 1, quote: '', before: [], after: [], text: '1', sent: null };
+  const noted = { of: () => ({ now: { notes: [taken, { ...taken, id: 2, sent: 1 }] }, port: {}, task: 1 }) };
+  assert.match(await drawPart('/src/features/file/FileNotes.svelte', { task: 1, file: { path: '1', text: '' }, onNotes: () => {} }, {}, {}, { reviews: noted, changes: { of: () => ({ port: {} }) } }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
   // 文字でないファイル
   const seen = (path: string, text: string | null = null) => ({ task: 1, url: '/1', focused: false, at: { path }, file: { path, text, changes: 0, kept: null, document: { text, locked: null } } });
   const seeing = (name: string, props: object) => drawPart(`/src/features/file/view/${name}.svelte`, props);
