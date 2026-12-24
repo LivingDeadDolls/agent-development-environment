@@ -36,6 +36,7 @@ export const tauriChats: ChatPort = {
   switchAgent: (chat, agent) => run('switch', chat, { agent }),
   hand: (chat, agent) => run('hand', chat, { agent }),
   side: (chat) => run('side', chat),
+  bring: (chat) => run('bring', chat),
   waitForQuota: (chat, on) => invoke('wait_for_quota', { chat, on }),
   plan: (chat, number) => invoke('plan_chat', { chat, number }),
   move: (chat, number, files, seen) => invoke('move_chat', { chat, number, files, seen }),

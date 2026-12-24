@@ -1617,6 +1617,10 @@ pub fn chat_origin_handed() -> Message {
     Message { key: "chat-origin-handed".into(), args: [].into() }
 }
 
+pub fn chat_origin_bring() -> Message {
+    Message { key: "chat-origin-bring".into(), args: [].into() }
+}
+
 pub fn chat_origin_briefing() -> Message {
     Message { key: "chat-origin-briefing".into(), args: [].into() }
 }

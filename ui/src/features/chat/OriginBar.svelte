@@ -14,6 +14,7 @@
 <div>
   <Icon name={{ fork: 'branch', handed: 'corner-up-right', side: 'chat' }[view.born] as IconName} size={13} />
   <span>{view.born === 'fork' ? t('chat-origin') : view.born === 'side' ? t('chat-origin-side') : view.briefing ? t('chat-origin-briefing') : t('chat-origin-handed')}</span>
+  {#if chat.entries.some(({ item }) => item.type === 'agent')}<Button label={t('chat-origin-bring')} size="small" onclick={() => chat.bring(origin)} />{/if}
   <Button label={t('chat-origin-open')} size="small" onclick={() => chat.show(origin)} />
 </div>
 

@@ -159,6 +159,8 @@ export class Chat {
   switchAgent = (agent: string) => this.#attempt(() => this.port.switchAgent(this.id, agent));
   waitForQuota = (on: boolean) => this.#attempt(() => this.port.waitForQuota(this.id, on));
   side = () => this.#attempt(async () => this.port.show(await this.port.side(this.id)));
+  /** 最後の返事を、元の会話の入力欄に足して、そちらを前に出す。 */
+  bring = (origin: number) => this.#attempt(async () => (await this.port.bring(this.id), this.port.show(origin)));
   /** 往復が終わった後も続いている道具（裏で動かしたコマンドなど）。 */
   get background(): Entry[] {
     return this.view?.phase === 'ready' ? this.entries.filter(({ item }) => item.type === 'tool' && !isOver(item.progress)) : [];

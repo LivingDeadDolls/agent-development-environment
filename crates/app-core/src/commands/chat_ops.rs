@@ -204,6 +204,12 @@ impl Core {
                 })?;
                 Ok(json!(new))
             }
+            "bring" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                let origin = chat.notes.origin.ok_or_else(|| chat_error(chat::ChatError::Unable, chat.id))?;
+                let reply = self.transcript(&chat, None, None)?;
+                done(origin, self.chats()?.insert(origin, &reply))
+            }
             "merge" => {
                 let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?.id;
                 done(chat, self.chats()?.change_queue(chat, QueueChange::Merge))

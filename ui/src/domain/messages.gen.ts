@@ -404,6 +404,7 @@ export type MessageCall =
   | [key: 'chat-origin']
   | [key: 'chat-origin-open']
   | [key: 'chat-origin-handed']
+  | [key: 'chat-origin-bring']
   | [key: 'chat-origin-briefing']
   | [key: 'chat-switch']
   | [key: 'chat-hand']

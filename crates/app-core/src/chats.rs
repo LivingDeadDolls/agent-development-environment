@@ -640,6 +640,12 @@ done
         assert_eq!(brief(&list[0]), (chat, json!("y"), json!("one")));
         assert_eq!(brief(&list[1]), (new, json!("y"), json!("three")));
         assert_ne!(list[0]["tab"], list[1]["tab"]);
+        // 返事を、元の会話の入力欄に持って帰る
+        let reply = room.run("chat.read", json!({ "chat": list[1]["chat"].to_string() })).unwrap();
+        room.run("chat.bring", json!({ "chat": list[1]["chat"].to_string() })).unwrap();
+        let draft = room.core.find_chat(ChatId(list[0]["chat"].as_i64().unwrap())).unwrap().notes.draft;
+        assert_eq!(json!(draft.text), reply);
+        assert_eq!(room.key("chat.bring", json!({ "chat": name })), "error-chat-unable");
     }
 
     #[test]

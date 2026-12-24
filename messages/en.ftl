@@ -462,6 +462,7 @@ chat-fork = Fork from Here
 chat-origin = Forked from another chat
 chat-origin-open = Open the Original Chat
 chat-origin-handed = Handed over from another chat
+chat-origin-bring = Take the Reply Back
 chat-origin-briefing = Handed over from another chat. Your first message will include a summary of it.
 chat-switch = Switch Agent
 chat-hand = Hand Over to a New Chat
@@ -1080,6 +1081,7 @@ cli-usage =
                                         a digest of the chat so far
     chat side <chat>                    Open a chat for a question on the side, to the right, and print its number. It knows
                                         what was said, and the work goes on. It goes away if closed unused
+    chat bring <chat>                   Add its last reply to the message box of the chat it came from
     chat hand <chat> [--agent name] [--text prompt]
                                         Open a new chat that takes over a digest of this one, and print its number.
                                         Without --agent, it is with the same agent

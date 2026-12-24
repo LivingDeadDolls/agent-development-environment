@@ -436,6 +436,7 @@ chat-fork = ここから分岐
 chat-origin = 分岐した会話
 chat-origin-open = 元の会話を開く
 chat-origin-handed = 引き継いだ会話
+chat-origin-bring = 返事を元の会話へ
 chat-origin-briefing = 引き継いだ会話。最初のメッセージに、元の会話の要点が付きます
 chat-switch = エージェントを切り替え
 chat-hand = 新しい会話に引き継ぐ
@@ -1028,6 +1029,7 @@ cli-usage =
     chat switch <会話> <エージェント>   相手のエージェントを切り替える。作業中なら、終わってから。次の指示に、これまでの要点が付く
     chat side <会話>                    横で質問する会話を、右に並べて開き、その番号を出す。元の会話の内容を引き継ぎ、
                                         作業は止まらない。何も話さずに閉じると消える
+    chat bring <会話>                   最後の返事を、分岐などをする前の、元の会話の入力欄に足す
     chat hand <会話> [--agent 名前] [--text 指示]
                                         会話の要点を引き継ぐ新しい会話を開き、その番号を出す。--agent を付けないと、同じ相手
     chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす

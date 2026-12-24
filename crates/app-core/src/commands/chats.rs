@@ -271,7 +271,7 @@ impl Core {
 
     /// 会話そのものか、`within` 番のサブエージェントのやり取りを、文字にする。`turns` が無ければ、最後の返事だけ。
     /// 答えを待っていれば、終わりに、その中身を足す。
-    fn transcript(&self, chat: &Chat, within: Option<u32>, turns: Option<usize>) -> Result<String, Message> {
+    pub(super) fn transcript(&self, chat: &Chat, within: Option<u32>, turns: Option<usize>) -> Result<String, Message> {
         let chats = self.chats()?;
         let failed = |e| chat_error(e, chat.id);
         let (mut all, mut left) = (vec![], turns.unwrap_or(1));

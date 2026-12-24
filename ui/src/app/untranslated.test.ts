@@ -288,7 +288,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('Queue', { chat, view: { ...waiting, phase: 'ready' } }, 'chat-queue-resume');
   await draws('Queue', { chat, view: { ...waiting, queue: [{ id: 1, text: '1', attachments: [] }, { id: 2, text: '2', attachments: [] }] } }, 'chat-queue-merge');
   await draws('QueueRow', { text: '1', attached: '', editing: true, now: true }, 'chat-queue-text', 'chat-queue-cancel', 'chat-queue-save');
-  await draws('OriginBar', { chat, view: talk, origin: 1 }, 'chat-origin', 'chat-origin-open');
+  await draws('OriginBar', { chat, view: talk, origin: 1 }, 'chat-origin', 'chat-origin-bring', 'chat-origin-open');
   await draws('OriginBar', { chat, view: { ...talk, born: 'handed' }, origin: 1 }, 'chat-origin-handed', 'chat-origin-open');
   await draws('OriginBar', { chat, view: { ...talk, born: 'handed', briefing: true }, origin: 1 }, 'chat-origin-briefing');
   await draws('OriginBar', { chat, view: { ...talk, born: 'side' }, origin: 1 }, 'chat-origin-side');

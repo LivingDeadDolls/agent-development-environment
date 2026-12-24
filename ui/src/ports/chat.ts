@@ -45,6 +45,8 @@ export interface ChatPort {
   hand(chat: number, agent: string): Promise<number>;
   /** 横で質問する会話を、右に並べて開いて、その番号を返す。元の作業は止まらない */
   side(chat: number): Promise<number>;
+  /** 最後の返事を、元の会話の入力欄に足す */
+  bring(chat: number): Promise<void>;
   /** 契約の枠を使い切った会話を、枠が戻ったら続けるか */
   waitForQuota(chat: number, on: boolean): Promise<void>;
   /** 会話を戻すと変わるファイル。記録が無ければ null。number は、どの指示の前まで戻すか。null なら、前に戻したのを、元に戻す */
