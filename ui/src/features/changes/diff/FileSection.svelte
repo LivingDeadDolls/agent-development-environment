@@ -66,6 +66,12 @@
   const guess = $derived(Math.min((file.added ?? 0) + (file.deleted ?? 0) + 6, 400) * height);
   const inside = (from: number) => current !== null && current >= from && current < from + PART;
 
+  /** 折りたたむ、折りたたんでいれば開く。途中まで送ってあるときに畳んだら、見出しに戻る（下のものが、数ファイル先まで上がってしまう） */
+  async function fold() {
+    diff.folded = !diff.folded;
+    await tick();
+    if (diff.folded) el?.scrollIntoView({ block: 'nearest' });
+  }
   const open = (gap: Gap, from: number, to: number) => void view.open(diff, { from: Math.max(from, gap.new), to });
 
   /** 行の中に出ていないメモ */
@@ -186,7 +192,7 @@
 
 <section bind:this={el} data-path={file.path} aria-label={file.path}>
   <header data-hold role="presentation" oncontextmenu={onmenu}>
-    <button type="button" aria-expanded={!diff.folded} aria-label={diff.folded ? t('diff-unfold', { file: name }) : t('diff-fold', { file: name })} onclick={() => (diff.folded = !diff.folded)}>
+    <button type="button" aria-expanded={!diff.folded} aria-label={diff.folded ? t('diff-unfold', { file: name }) : t('diff-fold', { file: name })} onclick={fold}>
       <span class={['chevron', { open: !diff.folded }]}><Icon name="chevron-right" size={12} /></span>
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
       <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
@@ -211,7 +217,7 @@
       <NoteCard {note} place={placeOf(note, view.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
     {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
-      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {picked} onPick={pick} onOpen={open} {below} />{/each}
+      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {below} />{/each}
     </div>
     {#if patch.cut}<div class="note">{t('diff-cut')}</div>{/if}
   {:else if diff.failed}

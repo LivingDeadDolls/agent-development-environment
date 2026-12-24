@@ -20,6 +20,12 @@ impl Repository {
         self.look.text(&["symbolic-ref", "--quiet", "--short", "HEAD"]).map_err(|_| ChangeError::Detached)
     }
 
+    /// 利用者が、取り込む先とは別に決めた、push する先のリモート。
+    pub(crate) fn push_remote(&self, branch: &str) -> Option<String> {
+        let ask = |key: &str| self.look.text(&["config", key]).ok().filter(|name| !name.is_empty());
+        ask(&format!("branch.{branch}.pushRemote")).or_else(|| ask("remote.pushDefault"))
+    }
+
     /// 初めて push する先のリモート。
     fn first_remote(&self) -> Result<String, ChangeError> {
         let remotes = self.remotes();
@@ -45,20 +51,32 @@ impl Hand<'_> {
     /// 取り込む。両方が進んでいたら、利用者の設定（`pull.rebase` など）に従い、無ければマージする。
     pub(crate) fn pull(&self) -> Result<(), ChangeError> {
         let branch = self.at.branch()?;
-        self.at.tracked(&branch).ok_or(ChangeError::NoRemote)?;
+        let (remote, _) = self.at.tracked(&branch).ok_or(ChangeError::NoRemote)?;
         // 決めていないと、git は聞くだけで何もしない
         let set = |key: &str| self.at.look.text(&["config", key]).is_ok();
         let chosen = set("pull.rebase") || set("pull.ff") || set(&format!("branch.{branch}.rebase"));
         let how: &[&str] = if chosen { &[] } else { &["--no-rebase"] };
-        self.halted(self.git(&[&["pull"], how].concat()))
+        let theirs = self.at.look.text(&["rev-parse", "--symbolic-full-name", "@{upstream}"]).ok();
+        let Some(theirs) = theirs.filter(|name| name.starts_with("refs/remotes/")) else {
+            return self.halted(self.git(&[&["pull"], how].concat()));
+        };
+        self.git(&["fetch", "--quiet", &remote])?;
+        let told = |key: &str| self.at.look.text(&["config", key]).ok();
+        let how_told = told(&format!("branch.{branch}.rebase")).or_else(|| told("pull.rebase")).unwrap_or_default();
+        let merge = ["", "false", "no", "off", "0"].contains(&how_told.to_lowercase().as_str());
+        self.keeps_ignored(&self.at.commit(&theirs)?, merge)?;
+        // もう取ってきてあるので、手元のものから取り込む
+        self.halted(self.git(&[&["pull"], how, &[".", &theirs]].concat()))
     }
 
     /// push する。初めてなら、リモートに同じ名前のブランチを作り、push する先として覚える。
     pub(crate) fn push(&self) -> Result<(), ChangeError> {
         let branch = self.at.branch()?;
-        let (remote, theirs, first) = match self.at.tracked(&branch) {
-            Some((remote, theirs)) => (remote, theirs, &[][..]),
-            None => (self.at.first_remote()?, format!("refs/heads/{branch}"), &["--set-upstream"][..]),
+        let own = self.at.push_remote(&branch);
+        let (remote, theirs, first) = match (self.at.tracked(&branch), own) {
+            (Some((remote, _)), Some(own)) if own != remote => (own, format!("refs/heads/{branch}"), &[][..]),
+            (Some((remote, theirs)), _) => (remote, theirs, &[][..]),
+            (None, _) => (self.at.first_remote()?, format!("refs/heads/{branch}"), &["--set-upstream"][..]),
         };
         self.send(first, &remote, &branch, &theirs)
     }

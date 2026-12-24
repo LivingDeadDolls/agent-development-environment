@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeRows, pathOf, type Area, type ChangedFile, type ChangeRow } from './changes.ts';
+import { changeRows, targetsOf, type Area, type ChangedFile, type ChangeRow } from './changes.ts';
 
 const file = (area: Area, path: string, more: Partial<ChangedFile> = {}): ChangedFile => ({ area, path, old: null, kind: 'changed', added: 1, deleted: 0, submodule: false, sides: null, ...more });
 const shown = (rows: ChangeRow[]) =>
@@ -22,7 +22,6 @@ test('木にすると、中身が 1 つだけのフォルダはつながり、�
   const unstaged = files.filter(({ area }) => area === 'unstaged');
   const rows = changeRows(unstaged, true, new Set());
   assert.deepEqual(shown(rows), ['[unstaged 3]', ' src/main/java/', '  x/', '   B.java', '  A.java', ' README']);
-  assert.deepEqual(rows.map(pathOf), [null, 'src/main/java/', 'src/main/java/x/', 'src/main/java/x/B.java', 'src/main/java/A.java', 'README']);
   assert.deepEqual(shown(changeRows(unstaged, true, new Set([rows[1].id]))), ['[unstaged 3]', ' src/main/java/ 閉', ' README']);
 });
 
@@ -30,4 +29,22 @@ test('打った文字で絞ると、前の名前でも見つかる', () => {
   const all = [...files, file('staged', 'new', { old: 'OLD', kind: 'renamed' })];
   assert.deepEqual(shown(changeRows(all, false, new Set(), ' old ')), ['[staged 1]', ' new']);
   assert.deepEqual(changeRows(all, false, new Set(), 'zzz'), []);
+});
+
+test('押した行の相手は、同じ置き場所の、見えているファイルだけ', () => {
+  const all = [...files, file('untracked', 'src/memo'), file('conflicted', 'src/x')];
+  const targets = (tree: boolean, pressed: string, chosen: string[] = [], typed = '') => {
+    const rows = changeRows(all, tree, new Set(), typed);
+    const row = rows.find(({ id }) => id === pressed)!;
+    return targetsOf(row, rows, new Set(chosen), all, typed).map(({ area, path }) => `${area} ${path}`);
+  };
+  assert.deepEqual(targets(false, 'conflicted src/x', ['conflicted src/x']), ['conflicted src/x']);
+  assert.deepEqual(targets(true, 'unstaged src/main/java/'), ['unstaged src/main/java/A.java', 'unstaged src/main/java/x/B.java'], 'ほかの置き場所の src/memo は、入れない');
+  assert.deepEqual(targets(false, 'unstaged', [], 'a.java'), ['unstaged src/main/java/A.java'], '絞り込んで隠れているものは、入れない');
+  assert.deepEqual(targets(false, 'untracked'), ['untracked b10', 'untracked b9', 'untracked src/memo']);
+  // 変更と追跡対象外は、一緒に選んでいれば、一緒に操作する
+  const chosen = ['unstaged README', 'untracked b9', 'staged src/main/java/A.java'];
+  assert.deepEqual(targets(false, 'untracked b9', chosen), ['untracked b9', 'unstaged README']);
+  assert.deepEqual(targets(false, 'untracked b10', chosen), ['untracked b10'], '選んでいない行を押した');
+  assert.deepEqual(targets(true, 'unstaged src/main/java/', ['unstaged src/main/java/', 'unstaged src/main/java/A.java']).length, 2, '重ねて選んでも、1 つずつ');
 });

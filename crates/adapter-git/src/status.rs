@@ -14,6 +14,8 @@ use crate::{Repository, mark};
 
 /// 一覧に入れる数。無視の書き忘れで、何万ものファイルが並んでも、画面が固まらないように
 pub(crate) const MOST: usize = 2000;
+/// サブモジュールの中では、git を動かさない（そちらの設定に書かれたプログラムは、止めていない）。使うコミットが変わったことだけを見る
+pub(crate) const INNER: &str = "--ignore-submodules=dirty";
 /// 行を数えるのに読む、まだ管理していないファイルの大きさと、数（どちらも、これより多ければ数えない）
 const COUNTED: (u64, usize) = (1 << 20, 300);
 /// ここまでに 0 のバイトがあれば、文字のファイルではない（git と同じ見分け方）
@@ -36,7 +38,7 @@ impl Repository {
                 has(Area::Staged).then(|| scope.spawn(|| self.counts(&["diff-index", "--cached", &self.head()?])));
             let unstaged = has(Area::Unstaged).then(|| scope.spawn(|| self.counts(&["diff-files"])));
             let base = scope.spawn(|| self.base(base));
-            let upstream = scope.spawn(|| self.upstream(branch.as_deref()?, upstream?));
+            let upstream = scope.spawn(|| self.upstream(branch.as_deref()?, upstream));
             let remote = look.text(&["remote"]).is_ok_and(|names| !names.is_empty());
             let counts =
                 [staged, unstaged].map(|counts| counts.and_then(|counts| join(counts).ok()).unwrap_or_default());
@@ -75,8 +77,7 @@ impl Repository {
         let (status, untracked) = thread::scope(|scope| {
             // どちらも、作業フォルダを全部見るので、時間がかかる
             let untracked = scope.spawn(|| self.untracked());
-            // サブモジュールの中では、git を動かさない（そちらの設定に書かれたプログラムは、止めていない）
-            let kinds = ["--untracked-files=no", "--ignore-submodules=dirty", "--find-renames", "--ahead-behind"];
+            let kinds = ["--untracked-files=no", INNER, "--find-renames", "--ahead-behind"];
             let status = self.look.text(&[&["status", "--porcelain=v2", "--branch", "-z"][..], &kinds].concat());
             (status, join(untracked))
         });
@@ -94,7 +95,7 @@ impl Repository {
 
     /// 比べて違うファイルの、行の数。`how` は、比べ方（`diff-index` など）。
     pub(crate) fn counts(&self, how: &[&str]) -> Result<Counts, ChangeError> {
-        let args = [&how[..1], &["--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv"], &how[1..]].concat();
+        let args = [&how[..1], &["--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", INNER], &how[1..]].concat();
         Ok(counts(self.look.text(&args).map_err(ChangeError::Failed)?.split_terminator('\0')))
     }
 
@@ -123,10 +124,16 @@ impl Repository {
 
     fn base(&self, chosen: Option<&str>) -> Option<Base> {
         let name = self.base_name(chosen)?;
-        let commit = self.commit(&name).ok()?;
+        let (ahead, behind) = self.apart(&name)?;
+        Some(Base { name, ahead, behind })
+    }
+
+    /// `name` から見て、進んだ数と遅れた数。
+    fn apart(&self, name: &str) -> Option<(u32, u32)> {
+        let commit = self.commit(name).ok()?;
         let count = self.look.text(&["rev-list", "--left-right", "--count", &format!("{commit}...HEAD")]).ok()?;
         let (behind, ahead) = count.split_once('\t')?;
-        Some(Base { name, ahead: ahead.parse().ok()?, behind: behind.parse().ok()? })
+        Some((ahead.parse().ok()?, behind.parse().ok()?))
     }
 
     /// 追いかけているブランチの、リモートと、そこでの名前。名前の違うブランチから始めただけ（`git switch -c fix origin/main`）の
@@ -139,9 +146,20 @@ impl Repository {
         (theirs == format!("refs/heads/{branch}") || named()).then_some((remote, theirs))
     }
 
-    /// push する先。
-    fn upstream(&self, branch: &str, (name, counts): Tracked) -> Option<Upstream> {
-        self.tracked(branch)?;
+    /// push する先。`found` は、追いかけているブランチ。
+    fn upstream(&self, branch: &str, found: Option<Tracked>) -> Option<Upstream> {
+        let (remote, _) = self.tracked(branch)?;
+        let (name, counts) = match (self.push_remote(branch).filter(|own| *own != remote), found) {
+            // 取り込む先とは別の所に push する。まだ無ければ、これから作る
+            (Some(own), _) => {
+                let name = format!("{own}/{branch}");
+                let counts = self.apart(&format!("refs/remotes/{name}"))?;
+                (name, Some(counts))
+            }
+            (None, Some(found)) => found,
+            // 場所が URL で書かれていて、向こうのことは分からない（フォークのプルリクエストを取り出したものなど）
+            (None, None) => (remote, None),
+        };
         let Some((ahead, behind)) = counts else {
             return Some(Upstream { name, tip: None, ahead: 0, behind: 0, rewritten: false });
         };
@@ -290,12 +308,13 @@ fn read(status: &str) -> Status {
             Some(File { area, old, kind, submodule: fields[1].starts_with('S'), ..added((*path).into()) })
         };
         if sort == "u" {
-            let side = |letter| match letter {
-                'A' => Side::Added,
-                'D' => Side::Deleted,
+            let side = |letter, other| match (letter, other) {
+                ('A', _) => Side::Added,
+                // 片方だけが足したもの（同じファイルを、別々の名前に変えたとき）は、もう片方には無い
+                ('D', _) | ('U', 'A') => Side::Deleted,
                 _ => Side::Changed,
             };
-            let sides = Some(Sides { ours: side(x), theirs: side(y) });
+            let sides = Some(Sides { ours: side(x, y), theirs: side(y, x) });
             conflicted.extend(file(Area::Conflicted, 'M').map(|file| File { sides, ..file }));
             continue;
         }

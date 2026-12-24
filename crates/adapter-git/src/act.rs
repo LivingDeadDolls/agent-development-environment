@@ -52,7 +52,7 @@ impl Hand<'_> {
             Act::Discard { paths } => return self.discard(paths.as_deref()).map(Some),
             Act::Restore { id } => self.restore(id),
             Act::Commit { message, staged, amend } => {
-                return self.commit(message, staged.as_deref(), *amend).map(Some);
+                return self.commit(message, staged.as_deref(), amend.as_deref()).map(Some);
             }
             Act::Fetch => self.fetch(),
             Act::Pull => self.pull(),
@@ -74,27 +74,44 @@ impl Hand<'_> {
         self.given(args, b"")
     }
 
-    /// `input` を標準入力に渡す。ほかの git が使っている間は、少し待って、やり直す。
+    /// `input` を標準入力に渡す。
     pub(crate) fn given(&self, args: &[&str], input: &[u8]) -> Result<String, ChangeError> {
+        self.patiently(|| self.once(args, input))
+    }
+
+    /// 1 回だけ頼む。ほかの git が使っていたら、`Locked`。
+    fn once(&self, args: &[&str], input: &[u8]) -> Result<String, ChangeError> {
+        act(&self.at.top, self.env, args, input, self.stop).map_err(|failure| match failure {
+            Failure::Said(said) if said.contains("index.lock") => {
+                ChangeError::Locked(self.at.git.join("index.lock").display().to_string())
+            }
+            failure => failed(failure),
+        })
+    }
+
+    /// ほかの git が使っている間は、少し待って、やり直す。
+    pub(crate) fn patiently<T>(&self, act: impl Fn() -> Result<T, ChangeError>) -> Result<T, ChangeError> {
         let end = Instant::now() + PATIENCE;
         loop {
-            match act(&self.at.top, self.env, args, input, self.stop) {
-                Err(Failure::Said(said)) if said.contains("index.lock") => {
-                    if Instant::now() > end {
-                        return Err(ChangeError::Locked(self.at.git.join("index.lock").display().to_string()));
-                    }
-                    thread::sleep(Duration::from_millis(200));
-                }
-                done => return done.map_err(failed),
+            match act() {
+                Err(ChangeError::Locked(_)) if Instant::now() < end => thread::sleep(Duration::from_millis(200)),
+                done => return done,
             }
         }
     }
 
     /// ファイルを渡して頼む。何千あっても渡せるように、標準入力に書く。
     pub(crate) fn with(&self, args: &[&str], paths: &[&str]) -> Result<(), ChangeError> {
+        self.patiently(|| self.with_once(args, paths))
+    }
+
+    pub(crate) fn with_once(&self, args: &[&str], paths: &[&str]) -> Result<(), ChangeError> {
+        if paths.is_empty() {
+            return Ok(());
+        }
         // フックに引き継がれると、中の git の * が効かなくなるので、ファイルを渡すものだけに付ける
         let args = [&["--literal-pathspecs"], args, &["--pathspec-from-file=-", "--pathspec-file-nul"]].concat();
-        self.given(&args, paths.join("\0").as_bytes()).map(drop)
+        self.once(&args, paths.join("\0").as_bytes()).map(drop)
     }
 
     /// 頼まれたもののうち、今も `areas` にあるもの。`paths` が無ければ全部。末尾が `/` のものは、フォルダの中の全部。
@@ -112,7 +129,13 @@ impl Hand<'_> {
     pub(crate) fn stage(&self, paths: Option<&[String]>) -> Result<(), ChangeError> {
         // `git add -A` に任せない。中に別のリポジトリがあると、その番号を入れるか、全体が失敗する
         let files = self.pick(paths, &[Area::Unstaged, Area::Untracked])?;
-        self.with(&["add", "-A"], &files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>())
+        let paths = files.iter().map(|file| file.path.as_str());
+        // 入っていたフォルダが、リンクかファイルに替わっていると、`git add` には渡せない
+        let (gone, paths): (Vec<_>, Vec<_>) = paths.partition(|path| self.at.blocked(path).is_some());
+        if !gone.is_empty() {
+            self.given(&["update-index", "--force-remove", "-z", "--stdin"], gone.join("\0").as_bytes())?;
+        }
+        self.with(&["add", "-A"], &paths)
     }
 
     /// ステージから外す。作業フォルダのファイルは変わらない。
@@ -127,10 +150,14 @@ impl Hand<'_> {
         self.with(if first { &["rm", "--cached", "-qf"] } else { &["restore", "--staged"] }, &paths)
     }
 
-    /// コミットし、その番号を返す。`amend` なら、前のコミットを直す。`seen` は、見ていた `Changes::staged` で、変わっていたら断る。
-    /// 無ければ、全部をステージしてからコミットする。
-    pub(crate) fn commit(&self, message: &str, seen: Option<&str>, amend: bool) -> Result<String, ChangeError> {
+    /// コミットし、その番号を返す。`amend` は、直す前のコミット（無ければ、新しく作る）。`seen` は、見ていた `Changes::staged`。
+    /// どちらも、見ていた後に変わっていたら断る。`seen` が無ければ、全部をステージしてからコミットする。
+    pub(crate) fn commit(&self, message: &str, seen: Option<&str>, amend: Option<&str>) -> Result<String, ChangeError> {
         let status = self.at.status()?;
+        // ほかの人（エージェントなど）が、その後にコミットしていると、そちらのメッセージを書き換えてしまう
+        if amend.is_some() && amend != status.head.as_deref() {
+            return Err(ChangeError::Moved);
+        }
         let has = |area| status.files.iter().any(|file| file.area == area);
         if has(Area::Conflicted) {
             return Err(ChangeError::Conflicted);
@@ -139,10 +166,12 @@ impl Hand<'_> {
             Some(seen) if seen != status.staged => return Err(ChangeError::Moved),
             None if has(Area::Unstaged) || has(Area::Untracked) => self.stage(None)?,
             // マージの途中なら、変わったものが無くてもコミットする
-            _ if !has(Area::Staged) && !amend && self.at.doing().is_none() => return Err(ChangeError::Nothing),
+            _ if !has(Area::Staged) && amend.is_none() && self.at.doing().is_none() => {
+                return Err(ChangeError::Nothing);
+            }
             _ => {}
         }
-        let amend: &[&str] = if amend { &["--amend"] } else { &[] };
+        let amend: &[&str] = if amend.is_some() { &["--amend"] } else { &[] };
         // 標準入力から渡すと、# で始まる行も残る
         self.given(&[&["commit", "--file=-"], amend].concat(), message.as_bytes()).map_err(|e| match e {
             ChangeError::Failed(said) if said.contains("Please tell me who you are") => ChangeError::Nameless,

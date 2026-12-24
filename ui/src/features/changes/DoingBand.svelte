@@ -29,6 +29,7 @@
 {#if giving}
   <Dialog title={t('change-abort-title')} submit={t('change-abort-submit')} cancel={t('dialog-cancel')} danger run={abort} onClose={() => (giving = false)}>
     <p>{t('change-abort-detail')}</p>
+    {#if step && step[0] > 1}<p>{t('change-abort-steps')}</p>{/if}
   </Dialog>
 {/if}
 

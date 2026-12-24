@@ -6,7 +6,7 @@
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import VirtualRows from '../../components/VirtualRows.svelte';
-  import { changeRows, matching, pathOf, type Changes, type ChangeRow } from '../../domain/changes.ts';
+  import { changeRows, targetsOf, type Changes, type ChangeRow } from '../../domain/changes.ts';
   import { shownName } from '../../domain/files.ts';
   import Row from './ChangeRow.svelte';
 
@@ -17,8 +17,8 @@
     tree: boolean;
     typed: string;
     focused: boolean;
-    /** 破棄してよいかを確かめる。paths が null なら全部 */
-    onDiscard: (paths: string[] | null, files: Changes['files']) => void;
+    /** 破棄してよいかを確かめる */
+    onDiscard: (files: Changes['files']) => void;
   }
   let { changes, now, tree, typed, focused, onDiscard }: Props = $props();
   const t = getTranslate();
@@ -49,27 +49,10 @@
     changes.selected = new Set([row.id]);
   }
 
-  /** 操作する行。選んでいるものの中を押したなら、同じ置き場所の、選んでいるもの全部 */
-  function targets(row: ChangeRow): ChangeRow[] {
-    if (row.type === 'group' || !changes.selected.has(row.id)) return [row];
-    const areas = row.area === 'staged' ? ['staged'] : ['unstaged', 'untracked'];
-    return rows.filter((one) => one.type !== 'group' && changes.selected.has(one.id) && areas.includes(one.area));
-  }
-
-  /** 見出しなら、その置き場所の全部。絞り込んでいる間は、当たるものだけ */
-  function pathsOf(row: ChangeRow): string[] {
-    if (row.type !== 'group') return targets(row).map((one) => pathOf(one)!);
-    return matching(now.files, typed).filter(({ area }) => area === row.area).map(({ path }) => path);
-  }
+  const targets = (row: ChangeRow) => targetsOf(row, rows, changes.selected, now.files, typed);
 
   function stage(row: ChangeRow) {
-    void changes.act({ do: row.area === 'staged' ? 'unstage' : 'stage', paths: pathsOf(row) });
-  }
-
-  function discard(row: ChangeRow) {
-    const paths = pathsOf(row);
-    const chosen = now.files.filter(({ area, path }) => (area === 'unstaged' || area === 'untracked') && paths.some((one) => one === path || (one.endsWith('/') && path.startsWith(one))));
-    onDiscard(paths, chosen);
+    void changes.act({ do: row.area === 'staged' ? 'unstage' : 'stage', paths: targets(row).map(({ path }) => path) });
   }
 
   /** 差分を見せる。ステージした分があるときは、それと分けて見せる */
@@ -150,7 +133,7 @@
       items.push(take(t('change-resolve'), 'now', true));
     } else if (row.area !== 'conflicted') {
       items.push({ label: t('change-stage'), lined: !!items.length, onclick: () => stage(row) });
-      if (!only?.submodule) items.push({ label: t('change-discard'), onclick: () => discard(row) });
+      if (!only?.submodule) items.push({ label: t('change-discard'), onclick: () => onDiscard(targets(row)) });
     }
     if (only) {
       items.push({ label: t('file-reveal'), lined: true, onclick: () => void files.port.reveal(changes.task, place(only.path)).catch(fail) });
@@ -196,7 +179,7 @@
           disabled={!!changes.busy}
           onpress={(event) => press(one, event)}
           onStage={() => (one.area === 'conflicted' && one.type === 'file' ? void changes.act({ do: 'resolve', path: one.file.path, take: 'now' }) : stage(one))}
-          onDiscard={() => discard(one)}
+          onDiscard={() => onDiscard(targets(one))}
         />
       {/snippet}
     </VirtualRows>

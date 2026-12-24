@@ -16,6 +16,8 @@
     nearby: Nearby;
     /** 今いる行の番号。このかたまりに無ければ null */
     current: number | null;
+    /** 隠れている行は、大きすぎて開けない */
+    sealed: boolean;
     /** メモを付けるために選んでいる行（[始まり, 終わり]） */
     picked: [number, number] | null;
     /** 行の番号を押した。left は、左右に並べたときの、左の側 */
@@ -24,7 +26,7 @@
     /** 行の下に入れるもの（メモと、書く欄） */
     below: Snippet<[ShownRow]>;
   }
-  let { rows, from, height, nearby, current, picked, onPick, onOpen, below }: Props = $props();
+  let { rows, from, height, nearby, current, sealed, picked, onPick, onOpen, below }: Props = $props();
   const t = getTranslate();
   let near = $state(false);
   let el = $state<HTMLElement>();
@@ -84,7 +86,7 @@
       {#if row.type === 'note' || row.type === 'write'}
         {@render below(row)}
       {:else if row.type === 'gap'}
-        <GapRow gap={row.gap} row={from + i} {onOpen} />
+        <GapRow gap={row.gap} row={from + i} {sealed} {onOpen} />
       {:else if row.type === 'line'}
         <div class={['row', row.line.kind, { current: current === from + i, picked: isPicked(from + i) }]} data-row={from + i}>
           {@render number(row.line.old, from + i, false)}{@render number(row.line.new, from + i, false, false)}{@render code(row.line, row.part)}

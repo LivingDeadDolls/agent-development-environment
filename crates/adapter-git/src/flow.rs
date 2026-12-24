@@ -2,15 +2,41 @@
 
 use std::{env::temp_dir, fs};
 
-use changes::{Area, ChangeError, Operation, Point, Side, Step, Take};
+use changes::{Area, ChangeError, Operation, Point, Step, Take};
 
-use crate::{act::Hand, status::binary};
+use crate::{Repository, act::Hand, status::binary};
+
+/// ぶつかったファイルの、こちらの側と、相手の側の番号。
+const OURS: &str = "2";
+const THEIRS: &str = "3";
+
+/// ぶつかったファイルの、片方の側。
+struct Blob {
+    number: String,
+    /// `100644` など。リンクは `120000`、サブモジュールは `160000`
+    kind: String,
+    id: String,
+}
+
+impl Repository {
+    /// ぶつかったファイルの、それぞれの側。消した側は、入らない。
+    fn sides(&self, path: &str) -> Result<Vec<Blob>, ChangeError> {
+        let found = self.look.text(&["ls-files", "--unmerged", "-z", "--", path]).map_err(ChangeError::Failed)?;
+        let one = |record: &str| {
+            let (fields, _) = record.split_once('\t')?;
+            let [kind, id, number] = fields.split(' ').collect::<Vec<_>>()[..] else { return None };
+            Some(Blob { number: number.into(), kind: kind.into(), id: id.into() })
+        };
+        Ok(found.split_terminator('\0').filter_map(one).collect())
+    }
+}
 
 impl Hand<'_> {
-    /// 途中で止まっていたら、そう返す。
+    /// ぶつかって止まっていたら、そう返す。ほかの理由（フックが断ったなど）は、git の言ったことを見せる。
     pub(crate) fn halted(&self, done: Result<String, ChangeError>) -> Result<(), ChangeError> {
+        let conflicted = || self.at.status().is_ok_and(|now| now.files.iter().any(|f| f.area == Area::Conflicted));
         match done {
-            Err(ChangeError::Failed(_)) if self.at.doing().is_some() => Err(ChangeError::Conflicted),
+            Err(ChangeError::Failed(_)) if conflicted() => Err(ChangeError::Conflicted),
             done => done.map(drop),
         }
     }
@@ -24,6 +50,7 @@ impl Hand<'_> {
             self.git(&["fetch", "--quiet", &remote])?;
         }
         let to = self.at.commit(&base)?;
+        self.keeps_ignored(&to, merge)?;
         // マージのコミットの題に、ブランチの名前が入るように
         let how: &[&str] = if merge { &["merge", "--no-edit", &base] } else { &["rebase", "--no-autostash", &to] };
         self.halted(self.git(how))
@@ -87,8 +114,7 @@ impl Hand<'_> {
     /// ぶつかったファイルを、1 つに決める。`Now` で、ぶつかった印が残っていれば断る。
     pub(crate) fn resolve(&self, path: &str, take: Take) -> Result<(), ChangeError> {
         let wanted = [path.to_owned()];
-        let file = self.pick(Some(&wanted), &[Area::Conflicted])?.remove(0);
-        let sides = file.sides.ok_or(ChangeError::Moved)?;
+        self.pick(Some(&wanted), &[Area::Conflicted])?;
         if take == Take::Now {
             let text = self.at.text(&Point::Work, path).unwrap_or_default().unwrap_or_default();
             if ["<<<<<<< ", ">>>>>>> "].iter().all(|mark| text.lines().any(|line| line.starts_with(mark))) {
@@ -96,15 +122,29 @@ impl Hand<'_> {
             }
             return self.with(&["add", "-A"], &[path]);
         }
+        let sides = self.at.sides(path)?;
+        let side = |number: &str| sides.iter().find(|side| side.number == number);
+        // リンクに書くと、指す先のファイルが書き換わる。サブモジュールは、中身の無い番号
+        let plain = |number: &str| side(number).is_some_and(|side| side.kind.starts_with("100"));
+        let link = self.at.inside(path).is_ok_and(|at| at.is_symlink());
+        if take == Take::Both && (link || !plain(OURS) || !plain(THEIRS)) {
+            return Err(ChangeError::Binary);
+        }
         // 手で直しかけた分も置き換わるので、控えを残す
         self.at.keep(&[path])?;
-        let (side, how) = if take == Take::Theirs { (sides.theirs, "--theirs") } else { (sides.ours, "--ours") };
-        match take {
-            Take::Both => {
+        let (number, how) = if take == Take::Theirs { (THEIRS, "--theirs") } else { (OURS, "--ours") };
+        match side(number) {
+            _ if take == Take::Both => {
                 let both = self.both(path)?;
                 fs::write(self.at.inside(path)?, both).map_err(|e| ChangeError::Failed(e.to_string()))?;
             }
-            _ if side == Side::Deleted => return self.with(&["rm", "-qf"], &[path]),
+            // そちらの側では、消している
+            None => return self.with(&["rm", "-qf"], &[path]),
+            // サブモジュールは、使うコミットだけを決める。`git checkout` では変わらない
+            Some(Blob { kind, id, .. }) if kind == "160000" => {
+                let chosen = format!("{kind},{id},{path}");
+                return self.git(&["update-index", "--add", "--cacheinfo", &chosen]).map(drop);
+            }
             _ => drop(self.git(&["--literal-pathspecs", "checkout", "--quiet", how, "--", path])?),
         }
         self.with(&["add", "-A"], &[path])

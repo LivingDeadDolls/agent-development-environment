@@ -1,5 +1,6 @@
 //! 一覧と並びを SQLite に保存する。
 
+mod chats;
 mod layouts;
 mod reviews;
 mod tasks;
@@ -42,6 +43,22 @@ const STEPS: &[&str] = &[
     "",
     // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
     "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    // 会話。detail は大きいことがあるので、一覧を読むときに触らないように、後ろの列に分ける
+    "
+    CREATE TABLE chats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        agent TEXT NOT NULL,
+        notes TEXT NOT NULL
+    );
+    CREATE TABLE chat_items (
+        chat INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        item TEXT NOT NULL,
+        detail TEXT,
+        PRIMARY KEY (chat, number)
+    );
+",
     // 差分のレビューの記録（メモなど）。data は JSON
     "CREATE TABLE reviews (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL)",
 ];

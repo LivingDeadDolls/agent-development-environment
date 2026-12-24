@@ -29,6 +29,8 @@ export class FileDiff {
   opened = $state.raw<Opened[]>([]);
   /** 後の側のファイルの行の全部。開くときに読む */
   text = $state.raw<string[] | null>(null);
+  /** 大きすぎるなどで、行の全部は読めない。隠れている行は、開けない */
+  sealed = $state(false);
   /** 中身が古い。見える所に来たら、読み直す */
   stale = $state(true);
   /** 書いている途中のメモの行と、打った文字。書いている間は、行が動かないように、読み直さない */
@@ -69,6 +71,8 @@ export class DiffView {
   readonly #spaces: () => boolean;
   #listing = $state.raw<Listing | null>(null);
   #wanted = new Set<FileDiff>();
+  /** 読んだときの、空白だけの違いも見せるか */
+  #spaced: boolean;
   /** 頼んだものが、全部届くまで。頼んでいなければ null */
   #asking: Promise<void> | null = null;
   /** 頼んだ順に読むための列 */
@@ -79,11 +83,14 @@ export class DiffView {
     this.scope = scope;
     this.#port = port;
     this.#spaces = spaces;
+    this.#spaced = spaces();
   }
 
   /** 変わったファイルを読み直す。touched は、前に読んだ後に書き換えられたもの（リポジトリの一番上から見たパス。git の状態なら .git）。分からなければ null */
   load(touched: ReadonlySet<string> | null): Promise<void> {
     this.#turn = this.#turn.then(async () => {
+      // ほかの範囲を見ている間に、見せ方が変わっていた
+      if (this.#spaced !== this.#spaces()) this.refresh();
       // コミットの中身は変わらない
       if (this.loaded && this.scope.kind === 'commit') return;
       try {
@@ -112,6 +119,7 @@ export class DiffView {
 
   /** 全部を読み直させる（見せ方を変えたとき）。 */
   refresh(): void {
+    this.#spaced = this.#spaces();
     for (const one of this.files) one.stale = true;
   }
 
@@ -146,6 +154,7 @@ export class DiffView {
         if (patch && patch.version === one.patch?.version) return;
         one.failed = !patch;
         one.patch = patch ?? one.patch;
+        one.sealed = false;
         // 開いた所を見せるために読んだ中身も、古くなった
         if (one.text) void this.#read(one);
       });
@@ -157,19 +166,22 @@ export class DiffView {
   async #read(one: FileDiff): Promise<void> {
     if (!this.#listing) return;
     const text = await this.#port.text(this.task, this.#listing.to, one.file.path).catch(() => null);
-    one.text = text === null ? [] : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
+    one.sealed = text === null;
+    one.text = text === null ? null : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
   }
 
   /** 隠れている行を開く。from と to は、後の側の行の番号。 */
   async open(one: FileDiff, opened: Opened): Promise<void> {
     if (!one.text) await this.#read(one);
-    one.opened = [...one.opened, opened];
+    if (one.text) one.opened = [...one.opened, opened];
   }
 }
 
 /** touched に、path か、それが入っているフォルダがあるか（まとめて知らされることがある）。 */
-function touches(touched: ReadonlySet<string> | null, path: string): boolean {
+function touches(touched: ReadonlySet<string> | null, from: string): boolean {
   if (!touched) return true;
+  // 濁点の分かれた名前は、知らせと git で、書き方が違う
+  const path = from.normalize('NFC');
   for (let at = path.length; at > 0; at = path.lastIndexOf('/', at - 1)) if (touched.has(path.slice(0, at))) return true;
   return touched.has('');
 }

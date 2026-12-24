@@ -5,7 +5,7 @@
   import { split, type ChangedFile } from '../../domain/changes.ts';
 
   /** 変更を破棄する前の確認。まだ管理していないファイルは、無くなると書く。 */
-  let { changes, paths, files, onClose }: { changes: TaskChanges; paths: string[] | null; files: ChangedFile[]; onClose: () => void } = $props();
+  let { changes, files, onClose }: { changes: TaskChanges; files: ChangedFile[]; onClose: () => void } = $props();
   const t = getTranslate();
   /** 並べる名前の数 */
   const LISTED = 8;
@@ -19,7 +19,8 @@
   cancel={t('dialog-cancel')}
   danger
   run={async () => {
-    void changes.discard(paths, count);
+    // 確かめている間に増えたものは、入れない
+    void changes.discard(files.map(({ path }) => path));
     return null;
   }}
   {onClose}

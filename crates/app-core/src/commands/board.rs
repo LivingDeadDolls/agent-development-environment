@@ -188,6 +188,10 @@ impl Core {
                 // force なら、並びを読めないタスクも消せる
                 if !force {
                     self.check_idle(task, &self.panes_of(task)?, force)?;
+                    let chats = self.chats_of(task)?;
+                    if chats > 0 {
+                        return Err(phrases::error_task_chats(Arg::Number(chats as i64)));
+                    }
                 }
                 self.remove_task_by(task, keep, by)?;
                 self.tell(Change::Board);

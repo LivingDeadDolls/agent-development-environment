@@ -274,7 +274,7 @@ impl Core {
         let terminal = self.terminal_tab(tab)?;
         let front = self.terminals.front(terminal).map_err(host_error)?;
         // シェルなどに貼ると、文の 1 行ずつが、コマンドとして動く
-        if !front.command.is_some_and(|command| self.agents().contains(&command)) {
+        if !front.command.is_some_and(|command| self.told_programs().contains(&command)) {
             return Err(phrases::error_tab_agent(Arg::Text(tab.into())));
         }
         // 選択肢を出しているときに送ると、最後の Enter で選んでしまう
@@ -293,7 +293,7 @@ impl Core {
     }
 
     /// 指示を打ち込める、エージェントのコマンドの名前。
-    fn agents(&self) -> Vec<String> {
+    fn told_programs(&self) -> Vec<String> {
         let enabled = self.load_config().config.plugins.enabled;
         let on = self.installed().into_iter().filter(|plugin| enabled.contains(&plugin.id));
         let agents = on.filter_map(|plugin| plugin.manifest.ok()).filter(|m| m.commands.iter().any(|c| c.prompt));
@@ -319,7 +319,7 @@ impl Core {
     }
 
     /// 名前の指すタブ。もう無ければ失敗。
-    pub(super) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
+    pub(crate) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
         let (task, number) = name.split_once('.').ok_or_else(unknown)?;
         let (task, number) = task.parse().ok().zip(number.parse().ok()).ok_or_else(unknown)?;
@@ -353,7 +353,7 @@ impl Core {
     }
 
     /// 新しいタブを開いて、ターミナルならシェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(
+    pub(super) fn open_behind(
         &self,
         task: TaskId,
         from: &str,
@@ -361,7 +361,7 @@ impl Core {
         by: &By,
         open: impl FnOnce(&mut Layout, Content),
     ) -> Result<Value, Message> {
-        let content = self.content(content)?;
+        let content = self.content(task, content)?;
         let shell = content.kind == TERMINAL;
         let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
         let mut added = None;

@@ -8,9 +8,11 @@ use std::{
 
 use adapter_terminal_host::HostError;
 use changes::ChangeError;
+use chat::{ChatError, ChatId};
 use files::FileError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
+use shortcut::Refused;
 use task::{TaskError, WorktreeError};
 use terminal::PtyError;
 
@@ -70,8 +72,20 @@ pub fn change_error(e: ChangeError) -> Message {
         ChangeError::Unknown(name) => phrases::error_change_unknown(Arg::Text(name)),
         ChangeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
         ChangeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        ChangeError::Alone(count) => phrases::error_change_alone(Arg::Number(count.into())),
         ChangeError::Overlaps(files) => phrases::error_change_overlaps(Arg::Text(files)),
         ChangeError::Failed(said) => phrases::error_change_failed(Arg::Text(said)),
+    }
+}
+
+pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
+    match e {
+        ChatError::Unknown => phrases::error_chat_unknown(Arg::Text(chat.0.to_string())),
+        ChatError::Blank => phrases::error_chat_blank(),
+        ChatError::NotAsking => phrases::error_chat_not_asking(),
+        ChatError::Answer => phrases::error_chat_answer(),
+        ChatError::Option => phrases::error_chat_value(),
+        ChatError::Store(e) => store_error(e),
     }
 }
 
@@ -139,6 +153,15 @@ pub fn file_error(e: FileError) -> Message {
 pub fn stop_error(e: std::io::Error) -> Message {
     log::error!("terminal host did not stop: {e}");
     phrases::error_terminal_stop()
+}
+
+pub fn shortcut_error(e: Refused) -> Message {
+    match e {
+        Refused::Unreadable(text) => phrases::error_shortcut_unreadable(Arg::Text(text)),
+        Refused::Input(keys) => phrases::error_shortcut_input(Arg::Text(keys.symbols())),
+        Refused::System(keys) => phrases::error_shortcut_system(Arg::Text(keys.symbols())),
+        Refused::Taken { keys, by } => phrases::error_shortcut_taken(Arg::Text(by), Arg::Text(keys.symbols())),
+    }
 }
 
 pub fn open_error(e: OpenError) -> Message {

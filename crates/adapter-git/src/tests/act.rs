@@ -59,10 +59,10 @@ fn a_commit_takes_what_was_seen_and_tells_what_a_hook_said() {
     let commit = |message: &str, seen: Option<&str>, amend| place.does(|hand| hand.commit(message, seen, amend));
     let subject = || place.git(&["log", "-1", "--format=%B"]);
     place.write("a", "1\n");
-    let head = commit("first\n\n# 12 を直す", None, false).unwrap();
+    let head = commit("first\n\n# 12 を直す", None, None).unwrap();
     assert_eq!((head, subject().as_str()), (place.git(&["rev-parse", "HEAD"]), "first\n\n# 12 を直す"));
     assert_eq!(place.repository().message("HEAD").unwrap(), "first\n\n# 12 を直す");
-    assert_eq!(commit("x", None, false), Err(ChangeError::Nothing));
+    assert_eq!(commit("x", None, None), Err(ChangeError::Nothing));
 
     place.write("a", "2\n");
     place.write("b", "1\n");
@@ -70,22 +70,25 @@ fn a_commit_takes_what_was_seen_and_tells_what_a_hook_said() {
     let seen = place.changes().staged;
     // 見た後に、エージェントがほかのものをステージした
     place.git(&["add", "b"]);
-    assert_eq!(commit("x", Some(&seen), false), Err(ChangeError::Moved));
+    assert_eq!(commit("x", Some(&seen), None), Err(ChangeError::Moved));
     place.git(&["restore", "--staged", "b"]);
-    commit("second", Some(&seen), false).unwrap();
+    commit("second", Some(&seen), None).unwrap();
     assert_eq!(files(&place), ["? A b +1 -0"]);
-    commit("again", Some(&place.changes().staged), true).unwrap();
+    let seen = place.changes().head;
+    commit("again", Some(&place.changes().staged), seen.as_deref()).unwrap();
     assert_eq!((subject().as_str(), place.git(&["rev-list", "--count", "HEAD"]).as_str()), ("again", "2"));
+    // 直し始めた後に、エージェントがコミットしていた
+    assert_eq!(commit("x", Some(&place.changes().staged), seen.as_deref()), Err(ChangeError::Moved));
 
     let hook = place.at(".git/hooks/pre-commit");
     fs::write(&hook, "#!/bin/sh\necho \"lint: b が違う\"; exit 1\n").unwrap();
     fs::set_permissions(&hook, PermissionsExt::from_mode(0o755)).unwrap();
-    assert_eq!(commit("x", None, false), Err(ChangeError::Failed("lint: b が違う".into())));
+    assert_eq!(commit("x", None, None), Err(ChangeError::Failed("lint: b が違う".into())));
     assert_eq!(files(&place), ["S A b +1 -0"]);
     fs::remove_file(hook).unwrap();
     place.git(&["config", "--unset", "user.email"]);
     place.git(&["config", "user.useConfigOnly", "true"]);
-    assert_eq!(commit("x", None, false), Err(ChangeError::Nameless));
+    assert_eq!(commit("x", None, None), Err(ChangeError::Nameless));
 }
 
 #[test]
@@ -108,6 +111,26 @@ fn a_lock_held_by_another_git_is_waited_for() {
     place.does(|hand| hand.stage(None)).unwrap();
     other.join().unwrap();
     assert_eq!(files(&place), ["S M a +1 -1", "S A new +1 -0"]);
+}
+
+#[test]
+fn what_was_written_while_waiting_for_a_lock_is_kept_too() {
+    let place = Place::new();
+    place.write("a", "1\n");
+    place.commit("first");
+    place.write("a", "2\n");
+    let (lock, a) = (place.at(".git/index.lock"), place.at("a"));
+    fs::write(&lock, "").unwrap();
+    let other = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        fs::write(a, "3\n").unwrap();
+        fs::remove_file(lock).unwrap();
+    });
+    let kept = place.does(|hand| hand.discard(None)).unwrap();
+    other.join().unwrap();
+    assert_eq!((files(&place), place.repository().discarded().len()), (vec![], 1));
+    place.does(|hand| hand.restore(&kept)).unwrap();
+    assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "3\n");
 }
 
 #[test]
@@ -154,7 +177,10 @@ fn discarded_changes_can_be_brought_back() {
     place.does(|hand| hand.restore(&newer.id)).unwrap();
     assert_eq!(fs::read_to_string(place.at("edited")).unwrap(), "newer\n");
 
-    for id in ["", "../..", "9", kept.as_str()] {
+    // 人の用意したリポジトリに入っていた、外を指す控え
+    fs::create_dir_all(place.at(".git/discarded/7")).unwrap();
+    fs::write(place.at(".git/discarded/7/list.json"), r#"[{"path":"x","file":"/etc/hosts"}]"#).unwrap();
+    for id in ["", "../..", "9", "7", kept.as_str()] {
         assert_eq!(place.does(|hand| hand.restore(id)), Err(ChangeError::Moved), "{id}");
     }
     // 古い控えは、次に破棄したときに片付く
@@ -183,4 +209,71 @@ fn a_folder_that_took_the_place_of_a_file_is_not_lost() {
     }
     assert!(place.at("b/c").exists() && place.at("b/x.log").exists());
     assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "2\n");
+}
+
+#[test]
+fn a_file_or_a_link_that_took_the_place_of_a_folder_is_not_lost() {
+    let place = Place::new();
+    place.write("d/a", "1\n");
+    place.write("e/b", "1\n");
+    place.write(".gitignore", "*.log\nd\n");
+    place.git(&["add", "-f", "d/a"]);
+    place.commit("first");
+    fs::remove_dir_all(place.at("d")).unwrap();
+    place.write("d", "secret");
+    // 無視しているので、一覧には出ない
+    assert_eq!(files(&place), ["U D d/a +0 -1"]);
+    assert_eq!(place.does(|hand| hand.discard(None)), Err(ChangeError::Overlaps("d".into())));
+    assert_eq!(fs::read_to_string(place.at("d")).unwrap(), "secret");
+    fs::remove_file(place.at("d")).unwrap();
+    place.does(|hand| hand.discard(None)).unwrap();
+
+    // 一覧に出るものなら、控えに入れて戻す。リンクの先のフォルダ（リポジトリの中のこともある）は、触らない
+    let elsewhere = place.at("d");
+    fs::write(elsewhere.join("b"), "theirs").unwrap();
+    fs::remove_dir_all(place.at("e")).unwrap();
+    symlink(&elsewhere, place.at("e")).unwrap();
+    symlink(&elsewhere, place.at("link")).unwrap();
+    assert_eq!(files(&place), ["U D e/b +0 -1", "? A e +1 -0", "? A link +1 -0"]);
+    let kept = place.does(|hand| hand.discard(None)).unwrap();
+    assert_eq!((files(&place), fs::read_to_string(place.at("e/b")).unwrap().as_str()), (vec![], "1\n"));
+    place.does(|hand| hand.restore(&kept)).unwrap();
+    assert_eq!(fs::read_link(place.at("link")).unwrap(), elsewhere);
+    assert_eq!(fs::read_link(place.at("e")).unwrap(), elsewhere);
+    assert_eq!(fs::read_to_string(elsewhere.join("b")).unwrap(), "theirs");
+    // 戻す先のフォルダが、その後にリンクに替わっていれば、断る
+    fs::remove_file(place.at("e")).unwrap();
+    place.write("e/b", "2\n");
+    let kept = place.does(|hand| hand.discard(Some(&paths(&["e/b"])))).unwrap();
+    fs::remove_dir_all(place.at("e")).unwrap();
+    symlink(&elsewhere, place.at("e")).unwrap();
+    assert_eq!(place.does(|hand| hand.restore(&kept)), Err(ChangeError::Overlaps("e".into())));
+    assert_eq!(fs::read_to_string(elsewhere.join("b")).unwrap(), "theirs");
+}
+
+#[test]
+fn a_folder_replaced_with_a_link_can_be_staged() {
+    let place = Place::new();
+    place.write("d/a", "1\n");
+    place.write("x", "1\n");
+    place.commit("first");
+    fs::remove_dir_all(place.at("d")).unwrap();
+    symlink("/etc", place.at("d")).unwrap();
+    place.write("x", "2\n");
+    place.does(|hand| hand.stage(None)).unwrap();
+    assert_eq!(files(&place), ["S A d +1 -0", "S D d/a +0 -1", "S M x +1 -1"]);
+}
+
+#[test]
+fn a_new_name_that_is_only_noted_goes_back_to_the_old_one() {
+    let place = Place::new();
+    place.write("old", "1\n2\n3\n");
+    place.commit("first");
+    fs::rename(place.at("old"), place.at("new")).unwrap();
+    place.git(&["add", "-N", "new"]);
+    assert_eq!(files(&place), ["U R old → new +0 -0"]);
+    let kept = place.does(|hand| hand.discard(None)).unwrap();
+    assert_eq!((files(&place), place.at("new").exists()), (vec![], false));
+    place.does(|hand| hand.restore(&kept)).unwrap();
+    assert_eq!((place.at("old").exists(), fs::read_to_string(place.at("new")).unwrap().as_str()), (false, "1\n2\n3\n"));
 }

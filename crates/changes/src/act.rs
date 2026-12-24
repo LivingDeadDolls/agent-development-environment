@@ -26,8 +26,8 @@ pub enum Act {
         message: String,
         /// 見ていた `Changes::staged`。無ければ、全部をステージしてからコミットする
         staged: Option<String>,
-        /// 前のコミットを直す
-        amend: bool,
+        /// 前のコミットを直す。見ていた、直す前のコミットの番号
+        amend: Option<String>,
     },
     /// リモートの新しいものを取ってくる。手元のブランチは変わらない
     Fetch,

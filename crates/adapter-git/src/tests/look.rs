@@ -32,6 +32,7 @@ fn every_kind_of_change_is_told_where_it_is() {
     for name in ["same", "both", "gone", "old", "kind", "mode", "touched", "日本語 の名前", "sub/deep"] {
         place.write(name, format!("{name}\n").repeat(9));
     }
+    place.write("same.png", b"\0\x01");
     place.commit("first");
     place.write("both", "1\n");
     place.git(&["add", "both"]);
@@ -44,6 +45,7 @@ fn every_kind_of_change_is_told_where_it_is() {
     place.write("日本語 の名前", b"\0\x01");
     // 時刻だけが変わった
     place.write("touched", "touched\n".repeat(9));
+    place.write("same.png", b"\0\x01");
     place.write("新しい/a b", "x\ny");
     symlink("/dev/zero", place.at("link")).unwrap();
     // 中にある別のリポジトリ。ステージすると、中身ではなく番号だけが入る
@@ -333,9 +335,21 @@ fn a_submodule_is_told_without_running_git_inside_it() {
     place.git(&["commit", "-qm", "module"]);
     commit("2");
     fs::write(inner.join("x"), "3").unwrap();
+    // 中の設定に書かれたプログラムも、動かさない
+    let ran = place.root.path().join("ran");
+    git(&inner, &["config", "filter.x.clean", &format!("touch '{}'; cat", ran.display())]);
+    fs::write(inner.join(".git/info/attributes"), "* filter=x\n").unwrap();
+    let repository = place.repository();
+    for scope in [Scope::Uncommitted, Scope::Unstaged] {
+        assert_eq!(all(&repository.files(&scope).unwrap().files), ["U M inner +1 -1 (sub)"]);
+    }
     let changes = place.changes();
     assert_eq!(all(&changes.files), ["U M inner +1 -1 (sub)"]);
-    let repository = place.repository();
     let patch = repository.patch((&Point::Index, &Point::Work), &wanted("inner", None, false), true).unwrap();
     assert!(patch.hunks[0].lines.iter().all(|line| line[1..].starts_with("Subproject commit ")), "{patch:?}");
+    // 使うコミットが同じなら、中のファイルが変わっていても、並べない
+    place.git(&["add", "inner"]);
+    fs::write(inner.join("x"), "4").unwrap();
+    assert_eq!(all(&repository.files(&Scope::Unstaged).unwrap().files), Vec::<String>::new());
+    assert!(!ran.exists());
 }

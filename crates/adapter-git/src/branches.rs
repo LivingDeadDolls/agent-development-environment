@@ -6,6 +6,8 @@ use crate::{Repository, act::Hand};
 
 /// 一覧に入れる数。
 const MOST: usize = 2000;
+/// 1 回に渡すパスの数。
+const PASSED: usize = 500;
 
 impl Repository {
     /// 手元とリモートのブランチ。新しいものから。
@@ -49,12 +51,42 @@ impl Hand<'_> {
         if self.at.doing().is_some() { Err(ChangeError::Doing) } else { Ok(()) }
     }
 
+    /// どのブランチにもいない間にしたコミットがあれば断る。離れると、どこからもたどれなくなる。
+    fn rooted(&self) -> Result<(), ChangeError> {
+        if self.at.look.text(&["symbolic-ref", "--quiet", "HEAD"]).is_ok() {
+            return Ok(());
+        }
+        let alone = ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"];
+        let alone = self.at.look.text(&alone).ok().and_then(|count| count.parse().ok()).unwrap_or(0);
+        if alone > 0 { Err(ChangeError::Alone(alone)) } else { Ok(()) }
+    }
+
+    /// 無視しているファイル（`.env` など）が、`to` のもので置き換わるなら断る。git は、要らないものとみなして、黙って上書きする。
+    /// `merge` なら、相手が分かれた後に足したものだけを見る（ほかは、触られない）。
+    pub(crate) fn keeps_ignored(&self, to: &str, merge: bool) -> Result<(), ChangeError> {
+        let Ok(head) = self.at.commit("HEAD") else { return Ok(()) };
+        let from = if merge { self.at.look.text(&["merge-base", &head, to]).unwrap_or(head) } else { head };
+        let args = ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", &from, to];
+        let added = self.at.look.text(&args).map_err(ChangeError::Failed)?;
+        let here = added.split_terminator('\0').filter(|path| self.at.top.join(path).symlink_metadata().is_ok());
+        let mut ignored = vec![];
+        for part in here.collect::<Vec<_>>().chunks(PASSED) {
+            // ほかのもの（管理していないだけのもの）は、git が断る
+            let ask = ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--"];
+            let found = self.at.look.text(&[&ask, part].concat()).map_err(ChangeError::Failed)?;
+            ignored.extend(found.split_terminator('\0').map(str::to_owned));
+        }
+        if ignored.is_empty() { Ok(()) } else { Err(ChangeError::Overlaps(ignored.join("\n"))) }
+    }
+
     /// ブランチを切り替える。コミットしていない変更は、持っていく（重なるものがあれば、切り替えずに断る）。
     /// `remote` なら、`origin/fix` から、手元の `fix` を作る。もうあれば、そちらに切り替える。
     pub(crate) fn switch(&self, name: &str, remote: bool) -> Result<(), ChangeError> {
         self.settled()?;
+        self.rooted()?;
+        let to = self.at.commit(&format!("refs/{}/{name}", if remote { "remotes" } else { "heads" }))?;
+        self.keeps_ignored(&to, false)?;
         // 細工した名前（- で始まるもの）を、git の指定として読ませない
-        self.at.commit(&format!("refs/{}/{name}", if remote { "remotes" } else { "heads" }))?;
         if name.starts_with('-') {
             return Err(ChangeError::BranchName(name.into()));
         }
@@ -79,13 +111,20 @@ impl Hand<'_> {
             return self.git(&[&["branch", "--no-track", name], &from[..]].concat()).map(drop);
         }
         self.settled()?;
+        if let [from] = from[..] {
+            self.rooted()?;
+            self.keeps_ignored(from, false)?;
+        }
         self.moving(&[&["switch", "--quiet", "--no-track", "--create", name], &from[..]].concat())
     }
 
     /// コミットを取り出す。どのブランチにもいない状態になる。
     pub(crate) fn detach(&self, commit: &str) -> Result<(), ChangeError> {
         self.settled()?;
-        self.moving(&["switch", "--quiet", "--detach", &self.at.commit(commit)?])
+        self.rooted()?;
+        let to = self.at.commit(commit)?;
+        self.keeps_ignored(&to, false)?;
+        self.moving(&["switch", "--quiet", "--detach", &to])
     }
 
     /// 作業フォルダのファイルを書き換えるもの。重なる変更があれば、git が何もせずに断る。

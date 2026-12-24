@@ -34,8 +34,9 @@ export class TaskChanges {
   message = $state('');
   /** 直前のコミットを修正している */
   amending = $state(false);
-  /** 修正を始めたときのメッセージ */
+  /** 修正を始めたときのメッセージと、直すコミット */
   #before = '';
+  #amended: string | null = null;
   /** 閉じている行 */
   closed = $state.raw<ReadonlySet<string>>(new Set());
   /** 選んでいる行と、キーボードのいる行 */
@@ -82,8 +83,9 @@ export class TaskChanges {
   changed(paths: string[] | null = null): void {
     this.#stale = true;
     const prefix = this.now?.prefix ?? '';
-    if (!paths) this.#touching = null;
-    else for (const path of paths) this.#touching?.add(path === '.git' ? path : `${prefix}${path}`);
+    // 作業フォルダがリポジトリの一部なら、外の変更も .git として届き、どれが変わったかは分からない
+    if (!paths || (prefix && paths.includes('.git'))) this.#touching = null;
+    else for (const path of paths) this.#touching?.add(path === '.git' ? path : `${prefix}${path}`.normalize('NFC'));
     if (!this.#resting) void this.#settle();
   }
 
@@ -146,9 +148,9 @@ export class TaskChanges {
   /** 動いている操作を、途中でやめる。 */
   stop = (): void => void this.port.stop(this.task);
 
-  async discard(paths: string[] | null, count: number): Promise<void> {
+  async discard(paths: string[]): Promise<void> {
     const id = await this.act({ do: 'discard', paths });
-    if (id) this.discarded = { id, count };
+    if (id) this.discarded = { id, count: paths.length };
   }
 
   /** 破棄したばかりのものを、元に戻す。 */
@@ -160,7 +162,7 @@ export class TaskChanges {
   async commit(): Promise<void> {
     const { now, message, amending } = this;
     if (!now || !message.trim()) return;
-    const done = await this.act({ do: 'commit', message, staged: now.next === 'commit-all' && !amending ? null : now.staged, amend: amending });
+    const done = await this.act({ do: 'commit', message, staged: now.next === 'commit-all' && !amending ? null : now.staged, amend: amending ? this.#amended : null });
     if (done === false) return;
     this.amending = false;
     // 待っている間に打ち足したものは、消さない
@@ -170,7 +172,8 @@ export class TaskChanges {
   /** 直前のコミットの修正を始める。書きかけが無ければ、前のメッセージを入れる。 */
   async amend(): Promise<void> {
     try {
-      this.#before = await this.port.message(this.task, 'HEAD');
+      this.#amended = this.now?.head ?? null;
+      this.#before = await this.port.message(this.task, this.#amended ?? 'HEAD');
       this.message ||= this.#before;
       this.amending = true;
     } catch (e) {
