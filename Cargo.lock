@@ -200,6 +200,7 @@ dependencies = [
  "plugin",
  "serde",
  "serde_json",
+ "shortcut",
  "task",
  "tempfile",
  "terminal",
@@ -788,6 +789,7 @@ name = "desktop"
 version = "0.0.0"
 dependencies = [
  "app-core",
+ "block2",
  "chat",
  "cli",
  "config",
@@ -801,6 +803,7 @@ dependencies = [
  "objc2-foundation",
  "percent-encoding",
  "serde_json",
+ "shortcut",
  "task",
  "tauri",
  "tauri-build",
@@ -3491,6 +3494,10 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "shortcut"
+version = "0.0.0"
 
 [[package]]
 name = "simd-adler32"

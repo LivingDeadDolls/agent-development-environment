@@ -201,12 +201,24 @@
 
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
+  /** 並んでいる順で、隣のタスクを開く（片付けたものは飛ばす）。端の次は、反対の端。折りたたんだ中のものは、広げて見せる */
+  async function step(by: 1 | -1) {
+    const all = sections.flatMap(({ key, tasks }) => (key === ARCHIVED ? [] : tasks));
+    const at = all.findIndex(({ id }) => id === workspace.task);
+    const next = all.at(at < 0 ? (by > 0 ? 0 : -1) : (at + by) % all.length);
+    if (!next) return;
+    workspace.toTerminal();
+    workspace.task = next.id;
+    await reveal(next);
+  }
   const host = getHost();
   onMount(() =>
     host.onMenu((command) => {
       if (document.querySelector('dialog[open]')) return;
       const task = workspace.board.tasks.find(({ id }) => id === workspace.task);
       if (command === 'sidebar') view.change({ hidden: !view.now.hidden });
+      else if (command === 'task-next') void step(1);
+      else if (command === 'task-previous') void step(-1);
       // 「新しいタブ」は、タスクを開いていれば、タブの側（TabArea）が受ける
       else if (!task) dialog = command === 'tab-new' && current ? { kind: 'new-task', project: current } : dialog;
       else if (command === 'task-rename') void rename(task);

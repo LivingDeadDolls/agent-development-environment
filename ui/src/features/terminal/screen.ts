@@ -168,7 +168,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       if (event.type === 'keydown') scroll();
       return false;
     }
-    // ⌘ を押しながらの Enter は、メニューのもの。xterm.js に渡すと、Enter として送り、メニューに届かなくなる
+    // ⌘ を押しながらの Enter は送らない。xterm.js に渡すと、ただの Enter になり、打ちかけのものが実行される
     if (event.metaKey && event.key === 'Enter') return false;
     // ダイアログを Esc で閉じると、WebKit は続きの keypress を、フォーカスの戻った先（ここ）に送る。
     // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない

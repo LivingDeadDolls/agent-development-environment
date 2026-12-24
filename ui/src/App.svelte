@@ -119,6 +119,11 @@
       workspace.toTerminal();
     }),
   );
+  /** 日本語などを変換している途中か。入力欄を離れると、変換は終わる（終わりの出来事が届かないことがある） */
+  let composing = false;
+  function compose(on: boolean) {
+    if (composing !== on) app.host.composing((composing = on));
+  }
   const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
@@ -144,7 +149,13 @@
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
 <!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
-<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
+<svelte:window
+  oncontextmenu={(event) => event.preventDefault()}
+  onfocus={reload}
+  oncompositionstartcapture={() => compose(true)}
+  oncompositionendcapture={() => compose(false)}
+  onfocusincapture={() => compose(false)}
+/>
 
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
 <div class={['app', { wide: workspace.view.now.hidden }]}>

@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Core, LoadedConfig, Running};
+use app_core::{Active, Core, LoadedConfig, Running, Shortcut};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
@@ -22,7 +22,11 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
-use crate::{clipboard, glass, menu, update};
+use crate::{
+    clipboard, glass,
+    keys::{self, Keyboard},
+    menu, update,
+};
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -54,6 +58,7 @@ pub fn apply(app: &AppHandle, config: &Config) {
             log::error!("could not change transparency: {e}");
         }
     }
+    keys::set(app, config);
 }
 
 #[command(async)]
@@ -94,6 +99,30 @@ pub fn open_config(core: State<Core>) -> Result<(), Message> {
 #[command(async)]
 pub fn open_plugins(core: State<Core>, plugin: Option<String>) -> Result<(), Message> {
     core.open_plugins(plugin.as_deref())
+}
+
+/// ショートカットを付けられる操作と、今のキー。
+#[command(async)]
+pub fn shortcuts(core: State<Core>) -> Vec<Shortcut> {
+    core.shortcuts(&core.load_config().config)
+}
+
+/// 次に打たれるキーを 1 つ、ほかに渡さずに受け取る（`cmd+shift+t` のような文字）。`stop_keys` で取りやめたら None。
+#[command]
+pub async fn next_keys(handle: AppHandle) -> Option<String> {
+    let next = handle.state::<Keyboard>().next();
+    spawn_blocking(move || next.recv().ok()).await.expect("next_keys panicked")
+}
+
+#[command]
+pub fn stop_keys(keyboard: State<Keyboard>) {
+    keyboard.stop();
+}
+
+/// 日本語などの変換を始めた・終えた。
+#[command]
+pub fn composing(keyboard: State<Keyboard>, on: bool) {
+    keyboard.compose(on);
 }
 
 /// CLI と同じ名前と引数で頼む。プラグインのスクリプトは長くかかることがあるので、ほかのコマンドと分け合わないスレッドで動かす。

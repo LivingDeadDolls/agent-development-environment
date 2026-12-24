@@ -21,7 +21,12 @@ settings-inherit-value = 全体と同じ（{ $value }）
 settings-none = 指定なし
 settings-on = オン
 settings-off = オフ
-settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
+settings-shortcuts-note = 変更する項目をクリックして、新しいキーの組み合わせを押します。
+settings-shortcut-press = キーを押してください
+settings-shortcut-none = 未設定
+settings-shortcut-clear = 「{ $title }」のキーを外す
+settings-shortcut-reset = 「{ $title }」を標準のキーに戻す
+settings-shortcut-taken = { $keys } は「{ $title }」で使っています
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
 settings-section-confirm = 確認
@@ -520,6 +525,7 @@ cli-usage =
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
+    ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
@@ -564,6 +570,10 @@ error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
+error-shortcut-unreadable = ショートカットの書き方が違います: { $keys }（例: cmd+shift+t）
+error-shortcut-input = { $keys } はターミナルの入力に使うため、設定できません。⌘ を含む組み合わせにしてください
+error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
+error-shortcut-taken = { $keys } は、すでに shortcuts.{ $by } で使っています
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
@@ -640,6 +650,10 @@ menu-task-up = 上へ移動
 menu-task-down = 下へ移動
 menu-split-right = 右に分割
 menu-split-down = 下に分割
+menu-focus-left = 左の分割を選択
+menu-focus-right = 右の分割を選択
+menu-focus-up = 上の分割を選択
+menu-focus-down = 下の分割を選択
 menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
 menu-panel = サイドパネルを開く・閉じる
@@ -649,6 +663,11 @@ menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
 menu-tab-next = 次のタブ
 menu-tab-previous = 前のタブ
+menu-tab-pick = タブを選択
+menu-tab-number = { $number } 番目のタブ
+menu-tab-last = 最後のタブ
+menu-task-next = 次のタスク
+menu-task-previous = 前のタスク
 menu-terminals = 開いているターミナル…
 
 quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？
