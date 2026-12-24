@@ -1481,6 +1481,18 @@ pub fn menu_tab_previous() -> Message {
     Message { key: "menu-tab-previous".into(), args: [].into() }
 }
 
+pub fn menu_tab_pick() -> Message {
+    Message { key: "menu-tab-pick".into(), args: [].into() }
+}
+
+pub fn menu_tab_number(arg_number: Arg) -> Message {
+    Message { key: "menu-tab-number".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn menu_tab_last() -> Message {
+    Message { key: "menu-tab-last".into(), args: [].into() }
+}
+
 pub fn menu_terminals() -> Message {
     Message { key: "menu-terminals".into(), args: [].into() }
 }

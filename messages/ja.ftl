@@ -457,6 +457,9 @@ menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
 menu-tab-next = 次のタブ
 menu-tab-previous = 前のタブ
+menu-tab-pick = タブを選択
+menu-tab-number = { $number } 番目のタブ
+menu-tab-last = 最後のタブ
 menu-terminals = 開いているターミナル…
 
 quit-all-title = 開いているターミナル { $count } 件を終了しますか？

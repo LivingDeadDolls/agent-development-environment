@@ -186,6 +186,20 @@ test('キーで分割し、使うペインを閉じる', async () => {
   await until(() => assert.equal(count(), before));
 });
 
+test('タブを、番号のキーで選ぶ', async () => {
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  const tabs = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  for (const [number, tab] of [['9', tabs.at(-1)], ['1', tabs[0]], ['2', tabs[1]]]) {
+    key(number, 'cmd');
+    await until(() => assert.equal(front(1), tab));
+  }
+  // 無い番号
+  key('8', 'cmd');
+  await wait(700);
+  assert.equal(front(1), tabs[1]);
+});
+
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
   cli(['task', 'open', 1]);
   const first = front(1);

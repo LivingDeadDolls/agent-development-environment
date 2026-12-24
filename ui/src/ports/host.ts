@@ -13,6 +13,8 @@ export type MenuCommand =
   | 'pane-equalize'
   | 'tab-next'
   | 'tab-previous'
+  | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
+  | 'tab-last'
   | 'terminals'
   | `${string}.${string}`;
 

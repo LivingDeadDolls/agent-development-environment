@@ -1,7 +1,7 @@
 //! キーを付けられる操作の表と、今のキー。
 
 use config::Config;
-use kernel::Message;
+use kernel::{Arg, Message};
 use plugin::{Manifest, Text};
 use serde::{Serialize, Serializer};
 use shortcut::{Assigned, Keys};
@@ -39,6 +39,15 @@ pub const OPERATIONS: &[Operation] = &[
     one("pane-equalize", "", phrases::menu_pane, phrases::menu_pane_equalize),
     one("tab-next", "ctrl+tab", phrases::menu_window, phrases::menu_tab_next),
     one("tab-previous", "ctrl+shift+tab", phrases::menu_window, phrases::menu_tab_previous),
+    one("tab-1", "cmd+1", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(1))),
+    one("tab-2", "cmd+2", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(2))),
+    one("tab-3", "cmd+3", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(3))),
+    one("tab-4", "cmd+4", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(4))),
+    one("tab-5", "cmd+5", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(5))),
+    one("tab-6", "cmd+6", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(6))),
+    one("tab-7", "cmd+7", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(7))),
+    one("tab-8", "cmd+8", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(8))),
+    one("tab-last", "cmd+9", phrases::menu_window, phrases::menu_tab_last),
     one("terminals", "", phrases::menu_window, phrases::menu_terminals),
 ];
 
