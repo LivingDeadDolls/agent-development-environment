@@ -240,6 +240,52 @@ test('タスクを、付けたキーで切り替え、続けて打てる', async
   cli(['task', 'open', 1]);
 });
 
+test('コマンドパレットで、前のタスクに戻り、ローマ字でも探して操作し、打った名前のタスクを作る', async () => {
+  const palette = async (text) => {
+    key('k', 'cmd');
+    await sees('移動先・操作を検索');
+    if (text) type(text);
+  };
+  // 打った文字が届くターミナルで、どのタスクが前に出ているかが分かる
+  const typed = async (task, letter) => {
+    await gone('移動先・操作を検索');
+    type(letter);
+    await reads(front(task), `% ${letter}`);
+    key('u', 'ctrl');
+  };
+  cli(['task', 'open', 1]);
+  cli(['task', 'open', 3]);
+  await palette();
+  shot('コマンドパレット');
+  key('return');
+  await typed(1, 'x');
+  await palette('nihon');
+  await sees('日本語 フォルダ');
+  // もう一度押すと閉じ、続きはターミナルに届く
+  key('k', 'cmd');
+  await typed(1, 'y');
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  await palette('migi');
+  await sees('右に分割');
+  shot('コマンドパレットで探す');
+  key('return');
+  await until(() => assert.equal(count(), before + 1));
+  key('w', 'cmd');
+  await until(() => assert.equal(count(), before));
+  // どれとも違う名前なら、一番下に、作る行が出る
+  await palette('brand new');
+  await sees('新しいタスク「brand new」を作成');
+  key('up');
+  key('return');
+  await sees('作成');
+  key('return');
+  await until(() => assert.equal(rows('task', 'list').at(-1)[2], 'brand new'));
+  await gone('ブランチ名');
+  cli(['task', 'remove', rows('task', 'list').at(-1)[0], '--force']);
+  cli(['task', 'open', 1]);
+});
+
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
   cli(['task', 'open', 1]);
   const first = front(1);

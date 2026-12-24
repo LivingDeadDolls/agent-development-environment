@@ -57,6 +57,8 @@ const SPELLINGS: [RegExp, string][] = [
   [/n+/g, 'n'],
   [/ou|oo/g, 'o'],
   [/([aeiu])\1/g, '$1'],
+  // macOS は「日本」を「にっぽん」と読む
+  [/nippon/g, 'nihon'],
 ];
 /** かなとローマ字を、そろえたローマ字にする。ほかの文字は消える */
 export function roman(text: string): string {

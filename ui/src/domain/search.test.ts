@@ -11,6 +11,7 @@ const readings = new Map(
     ウィンドウの透過: 'u~indou no touka',
     サーバーを足す: 'sābā wo tasu',
     金曜のメモ: "kin'you no memo",
+    日本語の資料: 'nippon go no shiryou',
   }).map(([label, words]) => [label, readingOf(words)]),
 );
 const labels = [...readings.keys(), 'fix login', 'web-app', 'CSV を出す'];
@@ -22,6 +23,7 @@ test('ひらがな・カタカナ・全角・半角・ローマ字の、どれ�
   for (const query of ['うぃんどう', 'windou', 'windo']) assert.deepEqual(found(query), ['ウィンドウの透過'], query);
   for (const query of ['さーばー', 'sa-ba-', 'saba']) assert.deepEqual(found(query), ['サーバーを足す'], query);
   for (const query of ['きんよう', 'kinyou', 'kinnyou', "kin'you"]) assert.deepEqual(found(query), ['金曜のメモ'], query);
+  for (const query of ['にほんご', 'nihongo', 'にっぽん']) assert.deepEqual(found(query), ['日本語の資料'], query);
   assert.deepEqual([found('ｃｓｖ'), found('WEB')], [['CSV を出す'], ['web-app']]);
 });
 

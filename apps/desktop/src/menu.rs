@@ -107,13 +107,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 app,
                 t(phrases::menu_file()),
                 true,
-                &[
-                    &item("tab-new")?,
-                    &item("task-new")?,
-                    &item("project-add")?,
-                    &line()?,
-                    &item("pane-close")?,
-                ],
+                &[&item("tab-new")?, &item("task-new")?, &item("project-add")?, &line()?, &item("pane-close")?],
             )?,
             &Submenu::with_items(
                 app,
