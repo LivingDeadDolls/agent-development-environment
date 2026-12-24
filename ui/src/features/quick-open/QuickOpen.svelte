@@ -33,6 +33,8 @@
   let query = $state('');
   let rows = $state.raw<Row[]>([]);
   let note = $state<string | null>(null);
+  /** rows は、どの文字の答えか */
+  let answered = $state<string | null>(null);
   let fresh = true;
   let turn = 0;
   const letters = $derived({ function: t('symbol-letter-function'), type: t('symbol-letter-type'), value: t('symbol-letter-value') });
@@ -53,13 +55,13 @@
       const { found, more } = await find(asked);
       // 待つ間に、続きを打った
       if (mine !== turn) return;
-      rows = found;
+      [rows, answered] = [found, asked];
       note = found.length ? null : more ? t('quick-open-wait') : t('find-none');
       if (more) setTimeout(() => mine === turn && void ask(asked), AGAIN);
     } catch (e) {
       if (mine !== turn) return;
       const { key, args } = toMessage(e);
-      [rows, note] = [[], format(key, args)];
+      [rows, note, answered] = [[], format(key, args), asked];
     }
   }
   $effect(() => {
@@ -80,7 +82,7 @@
   }
 </script>
 
-<PickDialog label={t('quick-open')} hint={t('quick-open-hint')} bind:query {rows} {note} onPick={open} {onClose}>
+<PickDialog label={t('quick-open')} hint={t('quick-open-hint')} bind:query {rows} stale={answered !== query} {note} onPick={open} {onClose}>
   {#snippet row({ path, marks, ignored, name, kind }: Row)}
     {#if name !== undefined && kind}
       <span class="letter">{letters[kind]}</span>

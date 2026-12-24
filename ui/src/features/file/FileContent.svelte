@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { getDocuments, getFiles, getFormat, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
@@ -24,8 +24,8 @@
   let editor = $state<ReturnType<typeof TextEditor>>();
 
   onMount(() => {
-    // 別のタブにいる間に、変わっていることがある
-    if (file.document) void file.check();
+    // 別のタブにいる間に、変わったか、読めるようになっていることがある
+    if (file.document || file.error) void file.check();
     return files.follow(task, (paths) => {
       if (!paths || paths.some((one) => isWithin(path, one))) void file.check();
     });
@@ -37,11 +37,11 @@
       else if (command === 'find') editor?.find();
     }),
   );
+  // ⌘P を出している間は、focused でなくなる。その間も「今のファイル」のままにする
   $effect(() => {
-    if (!focused) return;
-    documents.front = path;
-    return () => (documents.front = null);
+    if (focused) documents.front = path;
   });
+  onDestroy(() => documents.front === path && (documents.front = null));
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {
     if (file.dirty && at.preview) void files.port.keep(task, path);
@@ -52,7 +52,7 @@
 </script>
 
 <!-- 作業フォルダの外のファイルは、見張っていない -->
-<svelte:window onfocus={() => file.document && void file.check()} />
+<svelte:window onfocus={() => void file.check()} />
 
 {#if file.document}
   <FileNotice {file} />

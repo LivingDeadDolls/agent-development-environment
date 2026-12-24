@@ -270,6 +270,9 @@ test('ファイルを、名前でも、関数名でも、中身でも探して�
   shot('中身の検索');
   click('row', 'export function showView() {}');
   await sees('2 行 17 列');
+  // 仮のタブで見ている間も、続きは、検索の欄に打てる
+  type('x');
+  await sees('見つかりません');
   cli(['panel', 'close']);
   key('w', 'cmd');
   await gone('view.ts を閉じる');
@@ -289,6 +292,12 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   key('s', 'cmd');
   await gone('● note.txt');
   assert.equal(text(), 'one\r\nabtwo\r\n', '直していない所と、改行の形は変えない');
+  // 打つたびに、合う所へ移る。欄を離れても、もう一度押せば戻る
+  key('f', 'cmd');
+  await sees('このファイルを検索');
+  type('two');
+  await sees('1 / 1');
+  key('escape');
   // 直していなければ、外での書き換えにそろう
   writeFileSync(at, 'agent\r\nabtwo\r\n');
   await sees('agent');
@@ -310,8 +319,14 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   click('button', '上書き保存');
   await gone('● note.txt');
   assert.equal(text(), 'agent\r\nabctwo\r\n');
+  // Enter で選ばれるのは、直しが失われないほう
+  type('z');
+  await sees('● note.txt');
   key('w', 'cmd');
+  await sees('変更を保存しますか？');
+  key('return');
   await gone('note.txt を閉じる');
+  assert.match(text(), /z/);
   rmSync(at);
 });
 

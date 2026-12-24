@@ -11,6 +11,7 @@ mod symbols;
 mod text;
 mod tree;
 
+pub use change::Moved;
 pub use document::{Document, Locked};
 pub use draft::{Draft, Drafts, Recents};
 pub use marks::{Mark, marks};
@@ -40,6 +41,8 @@ pub enum FileError {
     Taken(String),
     /// 読んだ後に、外で書き換えられた
     Changed(String),
+    /// 作った後に、中身が入った
+    Used(String),
     /// 元の文字コードに無い文字がある
     Unwritable {
         letter: char,
@@ -91,6 +94,8 @@ pub trait Disk: Send + Sync {
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     /// 中身ごと写す。`to` がもうあれば失敗（AlreadyExists）。
     fn copy(&self, from: &Path, to: &Path) -> io::Result<()>;
+    /// `made`（作った空のもの）が空のままで、`top` までの途中のフォルダにも、ほかに何も入っていないか。
+    fn unused(&self, top: &Path, made: &Path) -> bool;
     /// ごみ箱に入れ、その中での場所を返す。
     fn trash(&self, path: &Path) -> io::Result<PathBuf>;
 }

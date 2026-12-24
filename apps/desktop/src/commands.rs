@@ -511,10 +511,10 @@ pub fn keep_draft(core: State<Core>, task: TaskId, path: &str, draft: Option<Dra
     core.keep_draft(task, path, draft.as_ref())
 }
 
-/// ペインのうち、閉じると直しが失われるファイル。
+/// ペインのうち、閉じると直しが失われるファイル。`dirty` は、画面で直しているもの。
 #[command(async)]
-pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<Vec<String>, Message> {
-    core.unsaved(task, &panes)
+pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>, dirty: Vec<String>) -> Result<Vec<String>, Message> {
+    core.unsaved(task, &panes, dirty)
 }
 
 /// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。

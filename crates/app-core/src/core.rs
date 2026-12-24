@@ -349,7 +349,7 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        let lost = self.unsaved(task, &[pane]).unwrap_or_default();
+        let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
         let layout = self.arrange(task, |l| l.close(pane))?;
         // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
         lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));

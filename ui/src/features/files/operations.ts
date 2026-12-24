@@ -61,7 +61,8 @@ export function createOperations(task: number, tree: FileTree) {
     duplicate: () =>
       run(async () => {
         const made: string[] = [];
-        for (const [folder, paths] of Map.groupBy(chosen(), folderOf)) made.push(...(await port.copy(task, paths, folder)));
+        const paths = chosen();
+        for (const folder of new Set(paths.map(folderOf))) made.push(...(await port.copy(task, paths.filter((path) => folderOf(path) === folder), folder)));
         return made;
       }),
     trash: () =>

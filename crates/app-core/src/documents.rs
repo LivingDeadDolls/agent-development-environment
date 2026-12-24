@@ -151,8 +151,11 @@ impl Core {
     }
 
     /// ペインのうち、閉じると直しが失われるもの。同じファイルを、ほかのタブでも見せていれば、失われない。
-    pub fn unsaved(&self, task: TaskId, panes: &[u32]) -> Result<Vec<String>, Message> {
-        let drafts = self.draft_paths(task)?;
+    /// `dirty` は、画面で直しているもの（書き留められていないことがある）。
+    pub fn unsaved(&self, task: TaskId, panes: &[u32], dirty: Vec<String>) -> Result<Vec<String>, Message> {
+        let mut drafts = self.draft_paths(task)?;
+        let more: Vec<_> = dirty.into_iter().filter(|path| !drafts.contains(path)).collect();
+        drafts.extend(more);
         let files = files_in(&self.layout(task)?);
         let lost = |path: &String| {
             let mut shown = files.iter().filter(|(_, file)| file.path == *path).peekable();
@@ -274,12 +277,22 @@ mod tests {
         let draft = Draft { path: "src/c.rs".into(), text: "mine".into(), format: format.clone(), version };
         core.keep_draft(task, "src/c.rs", Some(&draft)).unwrap();
         assert_ne!(core.show_file(task, "a.rs", place, true, true).unwrap().0, pane, "直しかけは、入れ替えない");
-        assert_eq!(core.unsaved(task, &[pane]).unwrap(), ["src/c.rs"]);
+        assert_eq!(core.unsaved(task, &[pane], vec!["src/c.rs".into()]).unwrap(), ["src/c.rs"]);
+        // 書き留められなかった直しも、画面から渡されれば数える。見せていないものは、数えない
+        assert_eq!(core.unsaved(task, &[pane], vec!["b.rs".into()]).unwrap(), ["src/c.rs"]);
         assert_eq!(
             core.run("tab.close", json!({ "tab": format!("{}.{pane}", task.0) })).unwrap_err().key,
             "error-unsaved"
         );
         assert_eq!(core.run("task.remove", json!({ "task": task })).unwrap_err().key, "error-unsaved");
+
+        // まとめて動かす途中で止まっても、動いた分は、タブと直しが付いていく
+        fs::create_dir(work.join("to")).unwrap();
+        fs::write(work.join("to/b.rs"), "other").unwrap();
+        let shifted = core.shift_files(task, &["src".into(), "b.rs".into()], "to");
+        assert_eq!(shifted.unwrap_err().key, "error-file-taken");
+        assert_eq!(core.draft_paths(task).unwrap(), ["to/src/c.rs"]);
+        core.undo_files(task).unwrap();
 
         core.rename_file(task, "src", "lib").unwrap();
         assert_eq!(shows(&core, task), ["terminal", "lib/c.rs?", "a.rs?*"]);

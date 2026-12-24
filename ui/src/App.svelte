@@ -188,7 +188,7 @@
 <Notices />
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
-{#if shown === 'file-open' && workspace.task !== null}<QuickOpen task={workspace.task} onClose={() => (shown = null)} />{/if}
+{#if shown === 'file-open' && workspace.task !== null}<QuickOpen task={workspace.task} onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert">

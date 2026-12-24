@@ -456,6 +456,7 @@ export type MessageCall =
   | [key: 'error-file-outside', args: { path: string | number }]
   | [key: 'error-file-missing', args: { path: string | number }]
   | [key: 'error-file-denied', args: { path: string | number }]
+  | [key: 'error-file-used', args: { path: string | number }]
   | [key: 'error-file-taken', args: { path: string | number }]
   | [key: 'error-file-changed', args: { path: string | number }]
   | [key: 'error-file-letter', args: { encoding: string | number; letter: string | number }]

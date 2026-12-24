@@ -167,7 +167,7 @@ impl Core {
         if force {
             return Ok(());
         }
-        match self.unsaved(task, panes)? {
+        match self.unsaved(task, panes, vec![])? {
             files if files.is_empty() => {}
             files => return Err(phrases::error_unsaved(Arg::Text(files.join(", ")))),
         }

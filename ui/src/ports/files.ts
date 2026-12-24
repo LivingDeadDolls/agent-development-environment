@@ -23,8 +23,8 @@ export interface FilesPort {
   draft(task: number, path: string): Promise<Draft | null>;
   /** 直しを書き留める。null なら、捨てる */
   keepDraft(task: number, path: string, draft: Draft | null): Promise<void>;
-  /** ペインのうち、閉じると直しが失われるファイル */
-  unsaved(task: number, panes: number[]): Promise<string[]>;
+  /** ペインのうち、閉じると直しが失われるファイル。dirty は、画面で直しているもの（書き留められていないことがある） */
+  unsaved(task: number, panes: number[], dirty: string[]): Promise<string[]>;
   /** 空のファイルかフォルダを作る。途中のフォルダも作る */
   create(task: number, path: string, folder: boolean): Promise<void>;
   /** 名前か場所を変える。見せているタブも付いてくる */

@@ -3,19 +3,18 @@
   import Dialog from '../../components/Dialog.svelte';
   import { baseName } from '../../domain/document.ts';
 
-  /** 保存していないファイルを閉じる前の確認。files は、そのパス。run は、保存したか、捨てた後にすること。 */
-  let { task, files, run, onClose }: { task: number; files: string[]; run: () => Promise<void>; onClose: () => void } = $props();
+  /** 保存していないファイルを閉じる前の確認。files は、そのパス。run は、保存したか、捨てると決めた後にすること。dropped は、閉じたら捨てるもの（続く確認で、やめることがある）。 */
+  let { task, files, run, onClose }: { task: number; files: string[]; run: (dropped: string[]) => Promise<void>; onClose: () => void } = $props();
   const t = getTranslate();
   const documents = getDocuments();
 
   async function save() {
     if (!(await documents.saveAll(task, files))) return t('save-failed');
-    await run();
+    await run([]);
     return null;
   }
   async function discard() {
-    await documents.discardAll(task, files);
-    await run();
+    await run(files);
     return null;
   }
 </script>

@@ -555,6 +555,7 @@ error-project-folder-missing = 作業するフォルダが見つかりません�
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
+error-file-used = 作った後に中身が入っているため、元に戻しません: { $path }
 error-file-taken = 同じ名前のものが、すでにあります: { $path }
 error-file-changed = 開いた後に、ほかで書き換えられています: { $path }
 error-file-letter = 「{ $letter }」は、このファイルの文字コード（{ $encoding }）では保存できません

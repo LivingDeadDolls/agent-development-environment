@@ -59,6 +59,7 @@ export function getOpenTabs(): (task: number) => Tabs {
       (error) => (workspace.error = error),
       () => settings.config.general.confirm_close,
       (panes) => documents.unsaved(task, panes),
+      (paths) => documents.drop(task, paths),
     );
 }
 

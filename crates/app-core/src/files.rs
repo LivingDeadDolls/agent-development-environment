@@ -7,7 +7,7 @@ use std::{
 };
 
 use adapter_files::{LocalDisk, changes, watch};
-use files::{FileError, Listing, Mark, listing, marks};
+use files::{FileError, Listing, Mark, Moved, listing, marks};
 use kernel::{Arg, Message, TaskId};
 
 use crate::{
@@ -77,13 +77,10 @@ impl Core {
 
     /// `folder`（空なら作業フォルダそのもの）の中へ動かし、動かした後のパスを返す。
     pub fn shift_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
-        let moved = self.files.shift(&self.work_folder(task)?, paths, folder).map_err(file_error)?;
-        // 初めからそこにあったものは、入っていない
-        let name = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
-        let from = |to: &String| paths.iter().find(|path| name(path) == name(to)).cloned();
-        let pairs: Vec<_> = moved.iter().filter_map(|to| Some((from(to)?, to.clone()))).collect();
-        self.follow(task, &pairs)?;
-        Ok(moved)
+        let Moved { moved, failed } = self.files.shift(&self.work_folder(task)?, paths, folder);
+        // 途中で止まっても、動いた分のタブと直しは、付いていかせる
+        self.follow(task, &moved)?;
+        failed.map_or_else(|| Ok(moved.into_iter().map(|(_, to)| to).collect()), |e| Err(file_error(e)))
     }
 
     /// `folder` の中へ写し、写した先のパスを返す。`paths` は、外のもの（絶対パス）でもよい。
@@ -98,8 +95,9 @@ impl Core {
 
     /// 上の 5 つのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
     pub fn undo_files(&self, task: TaskId) -> Result<bool, Message> {
-        let back = self.files.undo(&self.work_folder(task)?).map_err(file_error)?;
-        back.map_or(Ok(false), |moved| self.follow(task, &moved).map(|()| true))
+        let Some(Moved { moved, failed }) = self.files.undo(&self.work_folder(task)?) else { return Ok(false) };
+        self.follow(task, &moved)?;
+        failed.map_or(Ok(true), |e| Err(file_error(e)))
     }
 
     /// 既定のアプリで開く。

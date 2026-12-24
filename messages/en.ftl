@@ -571,6 +571,7 @@ error-project-folder-missing = The folder to work in can’t be found. Move it b
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
+error-file-used = Not undone, because something was added after it was created: { $path }
 error-file-taken = Something with this name already exists: { $path }
 error-file-changed = This was changed elsewhere after you opened it: { $path }
 error-file-letter = “{ $letter }” can’t be saved in this file’s encoding ({ $encoding })
