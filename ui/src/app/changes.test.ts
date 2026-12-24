@@ -18,13 +18,14 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const asked: unknown[] = [];
-  const state = { base: null as object | null, files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
+  const state = { offline: false, fetches: 0, base: null as object | null, files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
   const port = {
     read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, head: state.head, base: state.base, next: state.next, staged: 's1' }),
     files: async (_task: number, scope: { kind: string }) => (scope?.kind === 'committed' && asked.push('committed'), { from: state.from, to: 'work', files: state.files, more: 0 }),
     history: (_task: number, all: boolean, most: number) => (asked.push([all, most]), new Promise((done) => setTimeout(() => done({ head: state.head, branch: null, commits: [], more: true }), 5))),
     patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
     text: async () => state.text,
+    fetchBehind: async () => (state.fetches++, state.offline ? Promise.reject(new Error()) : undefined),
     message: async (_task: number, commit: string) => `before ${commit}`,
     write: async () => (asked.push('write'), await state.writing, 'written\n\nbody'),
     branchName: async (_task: number, title: string) => `fix/${title}`,
@@ -56,6 +57,22 @@ test('見ている間だけ git に聞き、続けて変わっても、間を空
   assert.ok(!watching.on);
   await new Promise((done) => setTimeout(done, 1700));
   assert.equal(asked.length, 1, '見ていなければ、聞かない');
+});
+
+test('裏で取ってくるのは、見ている間だけで、できなければ繰り返さない', async () => {
+  const { changes, state } = await place();
+  const look = async () => {
+    const stop = changes.follow();
+    await settled();
+    stop();
+  };
+  await changes.load();
+  assert.equal(state.fetches, 0, '見ていない');
+  await look();
+  state.offline = true;
+  await look();
+  await look();
+  assert.equal(state.fetches, 2);
 });
 
 test('コミットした分は、先端か起点が変わったときだけ読む', async () => {

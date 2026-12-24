@@ -3,6 +3,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import SelectField from '../../components/SelectField.svelte';
+  import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { ChangesConfig } from '../../domain/config.ts';
   import Row from './Row.svelte';
@@ -47,6 +48,11 @@
         { value: 'blue-orange', label: t('settings-diff-blue-orange') },
       ]}
     />
+  </Row>
+</Section>
+<Section title={t('settings-section-remote')}>
+  <Row label={t('settings-fetch')} detail={t('settings-fetch-detail')}>
+    <Switch label={t('settings-fetch')} checked={changes.fetch} onchange={(fetch) => void set({ fetch })} />
   </Row>
 </Section>
 <Section title={t('settings-section-writing')}>

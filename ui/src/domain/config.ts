@@ -71,6 +71,8 @@ export interface ChangesConfig {
   /** 差分の横に、変わったファイルの木を出す */
   files: boolean;
   colors: 'green-red' | 'blue-orange';
+  /** ソース管理を見ている間、リモートの新しいものを、ときどき取ってくる */
+  fetch: boolean;
   /** 文を書くプラグイン。空なら、先に有効にしたもの */
   writer: string;
   message_style: 'recent' | 'conventional' | 'plain';

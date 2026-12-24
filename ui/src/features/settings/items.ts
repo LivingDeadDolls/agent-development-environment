@@ -75,6 +75,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-trim', 'terminal.trim_indent_on_copy', 'settings-trim-words'],
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
   ['changes', 'settings-diff-colors', 'changes.colors', 'settings-diff-colors-words'],
+  ['changes', 'settings-fetch', 'changes.fetch', 'settings-fetch-words'],
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
   ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
   ['changes', 'settings-message-note', 'changes.message_note', 'settings-writer-words'],

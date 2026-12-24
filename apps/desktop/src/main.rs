@@ -212,6 +212,7 @@ fn main() {
             commands::show_changes,
             commands::history,
             commands::show_history,
+            commands::fetch_behind,
             commands::review,
             commands::change_review,
             commands::note_places,

@@ -30,7 +30,7 @@ pub fn init(folder: &Path, env: &BTreeMap<String, String>) -> Result<(), ChangeE
     act(folder, env, &["init", "--quiet"], b"", &Stop::default()).map(drop).map_err(failed)
 }
 
-fn failed(failure: Failure) -> ChangeError {
+pub(crate) fn failed(failure: Failure) -> ChangeError {
     match failure {
         Failure::Stopped => ChangeError::Stopped,
         Failure::Said(said) => ChangeError::Failed(said),

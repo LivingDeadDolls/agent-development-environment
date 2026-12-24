@@ -37,17 +37,20 @@ pub struct Look {
 impl Look {
     pub fn at(folder: &Path) -> Self {
         let mut look = Self { folder: folder.into(), off: vec![] };
-        let ask = ["config", "--includes", "--show-scope", "--null", "--name-only", "--get-regexp"];
-        // 1 つも無ければ、失敗として返る。設定が壊れているなら、続きのものも失敗する
         // Git LFS は、拡張として書かれたコマンドも動かす
-        let runs = r"^(filter\..*\.(clean|process|required)|lfs\.extension\..*\.clean)$";
-        let found = look.text(&[&ask[..], &[runs]].concat()).unwrap_or_default();
-        let words: Vec<_> = found.split('\0').collect();
-        // 利用者の設定にあるもの（Git LFS など）は、利用者が決めたことなので動かす
-        let theirs = words.as_chunks::<2>().0.iter().filter(|[scope, _]| ["local", "worktree"].contains(scope));
-        look.off =
-            theirs.map(|[_, name]| ((*name).into(), if name.ends_with("required") { "false" } else { "" })).collect();
+        let runs = look.own(r"^(filter\..*\.(clean|process|required)|lfs\.extension\..*\.clean)$").into_iter();
+        look.off = runs.map(|name| if name.ends_with("required") { (name, "false") } else { (name, "") }).collect();
         look
+    }
+
+    /// リポジトリの設定にある名前のうち、`pattern` に合うもの。利用者の設定にあるもの（Git LFS など）は、利用者が決めたことなので、入れない。
+    pub fn own(&self, pattern: &str) -> Vec<String> {
+        let ask = ["config", "--includes", "--show-scope", "--null", "--name-only", "--get-regexp", pattern];
+        // 1 つも無ければ、失敗として返る。設定が壊れているなら、続きのものも失敗する
+        let found = self.text(&ask).unwrap_or_default();
+        let words: Vec<_> = found.split('\0').collect();
+        let theirs = words.as_chunks::<2>().0.iter().filter(|[scope, _]| ["local", "worktree"].contains(scope));
+        theirs.map(|[_, name]| (*name).to_owned()).collect()
     }
 
     /// 同じリポジトリを、別のフォルダから見る。

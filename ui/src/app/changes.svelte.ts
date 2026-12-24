@@ -11,6 +11,9 @@ const REST = 1500;
 /** 聞くのにかかった時間の、何倍を空けるか（大きいリポジトリで、機械を占めないように） */
 const SHARE = 10;
 
+/** 裏で取ってくる間（ミリ秒） */
+const FETCH = 3 * 60 * 1000;
+
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** 1 つのタスクの作業フォルダの変更。サイドパネルをしまっても、打ちかけのメッセージと、閉じた行は残る。 */
@@ -63,6 +66,8 @@ export class TaskChanges {
   /** 今の様子が古い */
   #stale = false;
   #resting = false;
+  /** 裏で取ってこられなかった（つながらない、認証が要るなど）。何度も失敗させない */
+  #unreachable = false;
   /** 頼んだ順に読むための列。追い越されると、古い様子に戻ってしまう */
   #turn: Promise<void> = Promise.resolve();
 
@@ -79,9 +84,12 @@ export class TaskChanges {
     if (!this.#shown++) {
       const wake = () => !document.hidden && this.changed();
       const unfollow = this.#files.follow(this.task, (paths) => this.changed(paths));
+      const timer = setInterval(() => void this.#fetch(), FETCH);
       document.addEventListener('visibilitychange', wake);
+      void this.#fetch();
       this.#stop = () => {
         unfollow();
+        clearInterval(timer);
         document.removeEventListener('visibilitychange', wake);
       };
     }
@@ -101,6 +109,12 @@ export class TaskChanges {
     if (!paths || (prefix && paths.includes('.git'))) this.#touching = null;
     else for (const path of paths) this.#touching?.add(path === '.git' ? path : `${prefix}${path}`.normalize('NFC'));
     if (!this.#resting) void this.#settle();
+  }
+
+  /** 裏で取ってくる。新しいものがあれば、git の状態が変わったとして届く。 */
+  async #fetch(): Promise<void> {
+    if (document.hidden || this.busy || this.#unreachable) return;
+    await this.port.fetchBehind(this.task).catch(() => (this.#unreachable = true));
   }
 
   async #settle(): Promise<void> {

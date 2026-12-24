@@ -543,6 +543,12 @@ pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
 }
 
+/// リモートの新しいものを、裏で取ってくる。設定で選んでいなければ、何もしない。
+#[command]
+pub async fn fetch_behind(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().fetch_behind(task)).await.expect("fetch_behind panicked")
+}
+
 /// コミットの履歴。
 #[command]
 pub async fn history(handle: AppHandle, task: TaskId, all: bool, most: usize) -> Result<History, Message> {

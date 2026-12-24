@@ -51,7 +51,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true, tests: true, files: false, colors: 'green-red', writer: '', message_style: 'recent', message_note: '1' }, plugins: { enabled: [] }, projects: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true, tests: true, files: false, colors: 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '1' }, plugins: { enabled: [] }, projects: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,

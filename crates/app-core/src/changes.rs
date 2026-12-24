@@ -4,6 +4,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -19,7 +20,7 @@ use serde_json::json;
 
 use crate::{
     Change, Core,
-    errors::change_error,
+    errors::{change_error, task_error},
     panes::{DIFF, HISTORY},
     phrases,
 };
@@ -29,6 +30,11 @@ const FRESH: Duration = Duration::from_secs(10 * 60);
 
 /// 差分で見せる画像の、大きさの上限（バイト）
 const PICTURE: usize = 20 << 20;
+
+/// 裏で取ってくるのを、同じプロジェクトで、少なくとも空ける時間。画面が頼む間（ui/src/app/changes.svelte.ts の FETCH）より、少し短くする
+const AGAIN: Duration = Duration::from_secs(150);
+/// 裏で取ってくるのを、待つ時間
+const FETCHING: Duration = Duration::from_secs(60);
 
 /// 履歴の、一番多く読む数。
 const LOGGED: usize = 10_000;
@@ -45,11 +51,17 @@ pub(crate) struct Acting {
     running: Mutex<Vec<Stoppable>>,
     /// フォルダ → シェルの環境変数と、聞いた時刻
     shells: Mutex<HashMap<PathBuf, (Instant, Environment)>>,
+    /// プロジェクトのフォルダ → 裏で取ってきた時刻と、やめさせる口
+    fetched: Mutex<HashMap<PathBuf, (Instant, Stop)>>,
 }
 
 impl Acting {
     fn running(&self) -> MutexGuard<'_, Vec<Stoppable>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn fetched(&self) -> MutexGuard<'_, HashMap<PathBuf, (Instant, Stop)>> {
+        self.fetched.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `act` を、`stop_change` でやめられるようにして行う。
@@ -234,10 +246,37 @@ impl Core {
     pub fn change(&self, task: TaskId, act: &Act) -> Result<Option<String>, Message> {
         let folder = self.managed_folder(task)?;
         let repository = Repository::find(&folder).map_err(change_error)?;
+        // 裏で取ってきている途中だと、同じものを書き換えようとして、頼まれたほうが失敗することがある
+        self.acting.fetched().values().for_each(|(_, stop)| stop.stop());
         let stop = Stop::default();
         let stopping = stop.clone();
         let run = || repository.by(self.base(task).as_deref(), &self.shell_environment(&folder), &stop).run(act);
         self.acting.during(task, move || stopping.stop(), run).map_err(change_error)
+    }
+
+    /// リモートの新しいものを、利用者の見ていない所で取ってくる。設定で選んだときだけで、同じプロジェクトでは間を空ける。
+    pub fn fetch_behind(&self, task: TaskId) -> Result<(), Message> {
+        if !self.load_config().config.changes.fetch {
+            return Ok(());
+        }
+        let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+        let folder = self.managed_folder(task)?;
+        let stop = Stop::default();
+        {
+            let mut fetched = self.acting.fetched();
+            if fetched.get(&project).is_some_and(|(at, _)| at.elapsed() < AGAIN) {
+                return Ok(());
+            }
+            fetched.insert(project, (Instant::now(), stop.clone()));
+        }
+        let late = stop.clone();
+        thread::spawn(move || {
+            thread::sleep(FETCHING);
+            late.stop();
+        });
+        let repository = Repository::find(&folder).map_err(change_error)?;
+        let env = self.shell_environment(&folder);
+        repository.by(self.base(task).as_deref(), &env, &stop).fetch_behind().map_err(change_error)
     }
 
     /// タスクで動いている操作を、途中でやめる。
@@ -275,7 +314,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, process::Command, thread};
+    use std::{fs, process::Command};
 
     use changes::{Area, Next};
 

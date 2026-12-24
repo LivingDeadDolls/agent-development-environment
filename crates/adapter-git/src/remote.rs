@@ -1,8 +1,16 @@
 //! リモートとのやりとり。
 
 use changes::ChangeError;
+use git_command::act;
 
-use crate::{Repository, act::Hand};
+use crate::{
+    Repository,
+    act::{Hand, failed},
+};
+
+/// 通信のときに、git がプログラムを動かす設定。
+const RUNS: &str =
+    r"^(core\.(sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|remote\..*\.(uploadpack|vcs))$";
 
 impl Repository {
     pub(crate) fn remotes(&self) -> Vec<String> {
@@ -38,6 +46,26 @@ impl Repository {
 impl Hand<'_> {
     /// リモートの新しいものを取ってくる。手元のブランチは変えない。
     pub(crate) fn fetch(&self) -> Result<(), ChangeError> {
+        self.sources()?.iter().try_for_each(|remote| self.git(&["fetch", "--quiet", remote]).map(drop))
+    }
+
+    /// `fetch` と同じことを、利用者の見ていない所でする。リポジトリに書かれたプログラムは、フックも含めて動かさない（設定に、通信のときに
+    /// 動くものがあれば、何もせずに断る）。
+    pub fn fetch_behind(&self) -> Result<(), ChangeError> {
+        if let Some(name) = self.at.look.own(RUNS).into_iter().next() {
+            return Err(ChangeError::Failed(name));
+        }
+        // `ext::` で始まる URL は、コマンドを動かす
+        let env = self.env.iter().map(|(name, value)| (name.clone(), value.clone()));
+        let env = env.chain([("GIT_ALLOW_PROTOCOL".into(), "https:http:ssh:git:file".into())]).collect();
+        let fixed = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "fetch", "--quiet"];
+        let fixed = [&fixed[..], &["--no-recurse-submodules", "--no-auto-gc"]].concat();
+        let fetch = |remote: &String| act(&self.at.top, &env, &[&fixed[..], &[remote]].concat(), b"", self.stop);
+        self.sources()?.iter().try_for_each(|remote| fetch(remote).map(drop).map_err(failed))
+    }
+
+    /// 取ってくる先。今いるブランチのものと、起点のブランチのもの。
+    fn sources(&self) -> Result<Vec<String>, ChangeError> {
         let own = self.at.branch().ok().and_then(|branch| self.at.tracked(&branch)).map(|(remote, _)| remote);
         let base = self.at.base_name(self.base).and_then(|base| self.at.remote_of(&base));
         let mut remotes: Vec<_> = own.into_iter().chain(base).collect();
@@ -45,7 +73,7 @@ impl Hand<'_> {
         if remotes.is_empty() {
             remotes.push(self.at.first_remote()?);
         }
-        remotes.iter().try_for_each(|remote| self.git(&["fetch", "--quiet", remote]).map(drop))
+        Ok(remotes)
     }
 
     /// 取り込む。両方が進んでいたら、利用者の設定（`pull.rebase` など）に従い、無ければマージする。

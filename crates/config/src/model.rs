@@ -65,6 +65,8 @@ pub struct Changes {
     pub files: bool,
     /// 足した行と、消した行の色
     pub colors: DiffColors,
+    /// ソース管理を見ている間、リモートの新しいものを、ときどき取ってくる
+    pub fetch: bool,
     /// コミットメッセージやブランチの名前を書くプラグイン。空か、有効でなければ、先に有効にしたもの
     pub writer: String,
     /// 書いてもらうコミットメッセージの形
@@ -104,6 +106,7 @@ impl Default for Changes {
             tests: true,
             files: false,
             colors: DiffColors::GreenRed,
+            fetch: false,
             writer: String::new(),
             message_style: MessageStyle::Recent,
             message_note: String::new(),

@@ -137,6 +137,10 @@ pub fn settings_diff_colors_words() -> Message {
     Message { key: "settings-diff-colors-words".into(), args: [].into() }
 }
 
+pub fn settings_fetch_words() -> Message {
+    Message { key: "settings-fetch-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
@@ -231,6 +235,18 @@ pub fn settings_diff_green_red() -> Message {
 
 pub fn settings_diff_blue_orange() -> Message {
     Message { key: "settings-diff-blue-orange".into(), args: [].into() }
+}
+
+pub fn settings_section_remote() -> Message {
+    Message { key: "settings-section-remote".into(), args: [].into() }
+}
+
+pub fn settings_fetch() -> Message {
+    Message { key: "settings-fetch".into(), args: [].into() }
+}
+
+pub fn settings_fetch_detail() -> Message {
+    Message { key: "settings-fetch-detail".into(), args: [].into() }
 }
 
 pub fn settings_section_writing() -> Message {

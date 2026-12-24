@@ -21,6 +21,8 @@ export interface ChangesPort {
   commits(task: number, from: string | null, to: string): Promise<Commit[]>;
   /** 今いる所と、push する先と、起点のブランチまでの履歴。all なら、どのブランチとタグまでも。新しいものから most 件 */
   history(task: number, all: boolean, most: number): Promise<History>;
+  /** リモートの新しいものを、裏で取ってくる。設定で選んでいないか、取ってきたばかりなら、何もしない */
+  fetchBehind(task: number): Promise<void>;
   /** コミットのメッセージの全部。commit は、番号か HEAD */
   message(task: number, commit: string): Promise<string>;
   /** 破棄した変更の控え。新しいものから */

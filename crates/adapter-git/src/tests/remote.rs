@@ -5,6 +5,41 @@ use changes::{ChangeError, Next};
 use super::*;
 
 #[test]
+fn fetching_behind_runs_nothing_the_repository_brought() {
+    let place = Place::new();
+    place.commit("first");
+    place.publish();
+    place.someone_pushes("main", "a");
+    let behind = || place.changes().upstream.unwrap().behind;
+    let fetch = || place.does(|hand| hand.fetch_behind());
+    let ran = place.root.path().join("ran");
+    let program = format!("touch {}; false", ran.display());
+    // フックは、動かさずに取ってくる
+    let hook = place.at(".git/hooks/reference-transaction");
+    fs::write(&hook, format!("#!/bin/sh\n{program}\n")).unwrap();
+    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    fetch().unwrap();
+    assert_eq!((behind(), ran.exists()), (1, false));
+    // 通信のときに動くものがあれば、取ってこない
+    place.someone_pushes("main", "b");
+    for key in
+        ["core.sshCommand", "credential.helper", "credential.https://example.com.helper", "remote.origin.uploadpack"]
+    {
+        place.git(&["config", key, &program]);
+        assert!(matches!(fetch(), Err(ChangeError::Failed(_))), "{key}");
+        place.git(&["config", "--unset", key]);
+    }
+    place.git(&["config", "protocol.ext.allow", "always"]);
+    let url = place.git(&["config", "remote.origin.url"]);
+    place.git(&["config", "remote.origin.url", &format!("ext::sh -c {}", program.replace(' ', "% "))]);
+    assert!(fetch().is_err());
+    assert_eq!((behind(), ran.exists()), (1, false));
+    place.git(&["config", "remote.origin.url", &url]);
+    fetch().unwrap();
+    assert_eq!(behind(), 2);
+}
+
+#[test]
 fn a_branch_is_published_pushed_and_pulled() {
     let place = Place::new();
     place.write("a", "1\n");

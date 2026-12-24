@@ -11,6 +11,7 @@ export const tauriChanges: ChangesPort = {
   branches: (task) => invoke('branches', { task }),
   commits: (task, from, to) => invoke('commits', { task, from, to }),
   history: (task, all, most) => invoke('history', { task, all, most }),
+  fetchBehind: (task) => invoke('fetch_behind', { task }),
   message: (task, commit) => invoke('commit_message', { task, commit }),
   discarded: (task) => invoke('discarded', { task }),
   act: (task, act) => invoke('change', { task, act }),
