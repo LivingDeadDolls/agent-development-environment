@@ -37,12 +37,14 @@ const PATIENCE: Duration = Duration::from_secs(1);
 /// PNG に、これより多くの画素があれば、画面で直に描かない（小さなファイルでも、描くのに何秒もかかる）。
 const MAX_PIXELS: u64 = 4096 * 4096;
 
-/// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style などを無視して、透明や黒の絵を作る。
+/// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style・新しい色の書き方などを無視して、透明や黒の絵を作る。
 fn is_beyond_sips(svg: &str) -> bool {
     let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
     let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
     let late = svg.rfind("<style").is_some_and(|style| style > first);
-    late || ["<text", "<foreignObject", "@media", "/*", "mask-type"].iter().any(|part| svg.contains(part))
+    late || ["<text", "<foreignObject", "@media", "/*", "transparent", "hsl", "oklch", "transform-origin"]
+        .iter()
+        .any(|part| svg.contains(part))
 }
 
 /// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
