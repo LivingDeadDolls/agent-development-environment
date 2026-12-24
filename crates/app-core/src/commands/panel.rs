@@ -61,9 +61,9 @@ mod tests {
         assert!(!core.panel().unwrap().open, "初めは、しまってある");
         core.set_panel(&Panel { width: 444, ..Panel::default() }).unwrap();
         core.run("panel.open", json!({ "view": "files" })).unwrap();
-        assert_eq!(core.panel(), Ok(Panel { open: true, width: 444, view: "files".into() }));
+        assert_eq!(core.panel(), Ok(Panel { open: true, width: 444, view: "files".into(), ..Panel::default() }));
         core.run("panel.close", Value::Null).unwrap();
-        assert_eq!(core.panel(), Ok(Panel { open: false, width: 444, view: "files".into() }));
+        assert_eq!(core.panel(), Ok(Panel { width: 444, view: "files".into(), ..Panel::default() }));
         assert_eq!(core.run("panel.open", json!({ "view": "typo" })).unwrap_err().key, "error-panel-unknown");
     }
 }

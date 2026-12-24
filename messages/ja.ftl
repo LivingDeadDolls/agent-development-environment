@@ -200,6 +200,7 @@ settings-program-copy-detail = ターミナルの中のプログラムが、ク�
 sidebar-label = プロジェクトとタスク
 sidebar-search = プロジェクト・タスクを検索
 sidebar-search-none = 一致するプロジェクト・タスクはありません
+sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = 新しいタスク
@@ -223,6 +224,7 @@ task-remove-detail = 一覧から削除し、実行中のターミナルを終�
 task-remove-worktree = worktree も削除
 task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
+task-removing = 削除中…
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
 project-menu = { $project } のメニュー
@@ -491,9 +493,10 @@ cli-usage =
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
+    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）
+                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
+                                        --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task remove <番号> [--force] [--keep]
@@ -525,6 +528,8 @@ cli-usage =
 
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
     panel close                         サイドパネルを閉じる
+    notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
+                                        通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
 
     config list [--project 番号]        設定の一覧
     config set <項目> <値> [--project 番号]
@@ -534,6 +539,7 @@ cli-usage =
 
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
+    plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
@@ -541,7 +547,7 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] は今いるタブ、tab open と tab equalize の --task は今いるタスク
+    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open と tab equalize の --task は今いるタスク
     （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
@@ -567,6 +573,7 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-data = タブに保存する内容が大きすぎます（64 KB まで）
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
@@ -606,6 +613,7 @@ error-change-overlaps =
 error-change-failed =
     git でエラーが発生しました
     { $detail }
+error-task-unprepared = タスク { $task } は作成しましたが、プラグインの準備が失敗しました。理由は、タスクのタブか log.txt にあります
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }

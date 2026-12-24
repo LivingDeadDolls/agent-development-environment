@@ -25,7 +25,8 @@
     // 変わったら（CLI から変えたときも）、対象のプロジェクトの値で読み直す
     void plugins.all;
     const asked = project;
-    void plugins.port.list(asked).then((all) => {
+    void act(async () => {
+      const all = await plugins.port.list(asked);
       if (asked === project) shown = all;
     });
   });
@@ -42,9 +43,9 @@
   );
 </script>
 
-{#snippet toggle({ id, name, enabled, problem, programs, commands, settings, themes }: Plugin)}
+{#snippet toggle({ id, name, enabled, problem, programs, commands, events, settings, themes, pages, sidebar }: Plugin)}
   <!-- 配色だけのものは、有効にしなくても選べる -->
-  {#if !themes.length || programs.length || commands.length || settings.length}
+  {#if !themes.length || programs.length || commands.length || events.length || settings.length || pages.length || sidebar}
     <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
   {/if}
 {/snippet}

@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { FilesPort } from '../../ports/files.ts';
+import { nextTurn } from './turn.ts';
 
 export const tauriFiles: FilesPort = {
   folder: (task) => invoke('work_folder', { task }),
@@ -8,11 +9,13 @@ export const tauriFiles: FilesPort = {
   watch(task, act) {
     const changed = new Channel<string[] | null>();
     changed.onmessage = act;
-    void invoke('watch_files', { task, changed });
+    const id = nextTurn();
+    void invoke('watch_files', { id, task, changed });
     return () => {
       changed.onmessage = () => {};
-      void invoke('unwatch_files', { watcher: changed.id });
+      void invoke('unwatch_files', { id });
     };
   },
+  openOutside: (task, path) => invoke('open_file', { task, path }),
   reveal: (task, path) => invoke('reveal_file', { task, path }),
 };

@@ -801,6 +801,10 @@ pub fn sidebar_search_none() -> Message {
     Message { key: "sidebar-search-none".into(), args: [].into() }
 }
 
+pub fn sidebar_rows_failed() -> Message {
+    Message { key: "sidebar-rows-failed".into(), args: [].into() }
+}
+
 pub fn project_add() -> Message {
     Message { key: "project-add".into(), args: [].into() }
 }
@@ -891,6 +895,10 @@ pub fn task_remove_worktree_detail() -> Message {
 
 pub fn task_remove_submit() -> Message {
     Message { key: "task-remove-submit".into(), args: [].into() }
+}
+
+pub fn task_removing() -> Message {
+    Message { key: "task-removing".into(), args: [].into() }
 }
 
 pub fn project_fold(arg_project: Arg) -> Message {
@@ -1857,6 +1865,10 @@ pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
 }
 
+pub fn error_tab_data() -> Message {
+    Message { key: "error-tab-data".into(), args: [].into() }
+}
+
 pub fn error_tab_kind(arg_kind: Arg) -> Message {
     Message { key: "error-tab-kind".into(), args: [("kind".into(), arg_kind)].into() }
 }
@@ -1995,6 +2007,10 @@ pub fn error_change_overlaps(arg_files: Arg) -> Message {
 
 pub fn error_change_failed(arg_detail: Arg) -> Message {
     Message { key: "error-change-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_task_unprepared(arg_task: Arg) -> Message {
+    Message { key: "error-task-unprepared".into(), args: [("task".into(), arg_task)].into() }
 }
 
 pub fn error_worktree_unavailable() -> Message {
