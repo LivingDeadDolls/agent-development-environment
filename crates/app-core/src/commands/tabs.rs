@@ -315,14 +315,14 @@ impl Core {
 
     /// 画面に出さずに付いたターミナルに打ち込んで、離れる。
     fn type_in(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: Enter) -> Result<(), Message> {
-        let blocked = || self.terminals.front(terminal).is_ok_and(|front| front.status == Some(Status::Blocked));
+        let front = || self.terminals.front(terminal).map_err(host_error);
         let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
         self.terminals.write(listener, text.as_bytes(), false);
         // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
         if enter != Enter::No && !text.is_empty() {
             std::thread::sleep(Duration::from_millis(200));
         }
-        let held = enter == Enter::Free && blocked();
+        let held = enter == Enter::Free && front().is_ok_and(|front| front.status == Some(Status::Blocked));
         if enter != Enter::No && !held {
             self.terminals.write(listener, b"\r", false);
             self.typed.add(terminal.task);
@@ -331,7 +331,7 @@ impl Core {
         // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
         self.terminals.detach(listener, 0);
         // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
-        self.terminals.front(terminal).map_err(host_error)?;
+        front()?;
         if held { Err(phrases::error_tab_blocked(Arg::Text(name(terminal)))) } else { Ok(()) }
     }
 
