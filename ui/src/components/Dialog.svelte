@@ -9,8 +9,9 @@
    */
   interface Props {
     title: string;
-    /** 実行するボタンとやめるボタンの文字 */
+    /** 実行するボタンとやめるボタンの文字。working は、実行している間の、実行するボタンの文字 */
     submit?: string;
+    working?: string;
     cancel: string;
     /** 元に戻せない操作の確認。Enter で誤って実行しないように、最初のフォーカスは「やめる」に置かれる */
     danger?: boolean;
@@ -25,7 +26,7 @@
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, cancel, danger = false, disabled = false, run, other, stop, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, other, stop, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -93,7 +94,7 @@
     <div>
       {#if other}<span><Button label={other.label} disabled={busy} onclick={() => void act(other.run)} /></span>{/if}
       <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
-      {#if submit}<Button label={submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
+      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
     </div>
   </form>
 </dialog>

@@ -30,7 +30,7 @@ export interface AppContext {
   updates: Updates;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'onDrag' | 'dragFiles' | 'copy' | 'copyFiles' | 'pastedFiles' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'openNoticeSettings' | 'onDrop' | 'onDrag' | 'dragFiles' | 'copy' | 'copyFiles' | 'pastedFiles' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();

@@ -1,7 +1,8 @@
 //! ペインの中身の種類。
 
-use kernel::{Arg, Message};
-use layout::Content;
+use kernel::{Arg, Message, TaskId};
+use layout::{Content, Layout};
+use serde_json::Value;
 
 use crate::{Core, phrases};
 
@@ -13,10 +14,24 @@ pub const TERMINAL: &str = KINDS[0];
 /// ファイル。何を見せているかは `documents.rs` の `FileData`。
 pub const FILE: &str = KINDS[1];
 
+/// ペインが覚えておけるもの（`Pane::data`）の大きさの上限（バイト）。並びを変えるたびに、まとめて書くため。
+const DATA: usize = 64 * 1024;
+
+fn check_size(data: &Value) -> Result<(), Message> {
+    if data.to_string().len() > DATA { Err(phrases::error_tab_data()) } else { Ok(()) }
+}
+
 impl Core {
+    /// ペインが何を見せているかを変える。
+    pub fn set_pane_data(&self, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
+        check_size(&data)?;
+        self.arrange(task, |l| l.set_data(pane, data))
+    }
+
     /// 開ける種類か確かめる。無ければ、ターミナル。
     pub fn content(&self, content: Option<Content>) -> Result<Content, Message> {
         let content = content.unwrap_or_else(|| TERMINAL.into());
+        check_size(&content.data)?;
         if KINDS.contains(&content.kind.as_str()) || self.has_page(&content.kind) {
             return Ok(content);
         }
@@ -65,6 +80,10 @@ mod tests {
         for kind in ["hi.other", "hi", "other.main", ".", ""] {
             assert_eq!(key("tab.open", json!({ "task": task, "kind": kind })), "error-tab-kind", "{kind}");
         }
+
+        let large = json!("a".repeat(DATA));
+        assert_eq!(key("tab.open", json!({ "task": task, "kind": "hi.main", "data": large })), "error-tab-data");
+        assert_eq!(core.set_pane_data(task, 1, large).unwrap_err().key, "error-tab-data");
 
         // 端末ホストと話せなくても、開けて、閉じられる
         std::fs::create_dir(data.path().join("terminals")).unwrap();

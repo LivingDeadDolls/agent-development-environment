@@ -12,8 +12,8 @@ export interface PaneProps {
   data: unknown;
   /** キーボードの相手か。変わったら、自分で受け取りに行く */
   focused: boolean;
-  /** data を変える。開き直しても残る */
-  onData: (data: unknown) => void;
+  /** data を変える。開き直しても残る。失敗したら（大きすぎるなど）、画面に出してから reject する */
+  onData: (data: unknown) => Promise<void>;
   /** 中身が自分で終わった。ペインを閉じる */
   onExit: () => void;
 }
@@ -27,6 +27,11 @@ export interface TabKind {
   title: (label: Label) => string;
   /** 仮のもの。次に開いたものと入れ替わる（名前を斜めの字にする） */
   passing?: boolean;
+  /**
+   * 別のタブやタスクに移っても、隠すだけで作り直さない（入力の途中や、読んでいた所が残る）。隠れている間も動き、メモリも使う。
+   * 無ければ、移ると消えて、戻ると作り直す
+   */
+  keep?: boolean;
 }
 
 /** ペインから、その中身を引く。どのペインにも、必ず何かを返す（描けないと、閉じることもできない）。 */

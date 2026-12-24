@@ -10,8 +10,21 @@
   import SaveDialog from './SaveDialog.svelte';
   import TabStrip from './TabStrip.svelte';
 
-  /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
-  let { task, kindOf, changes, called, covered }: { task: number; kindOf: KindOf; changes: number; called: number; covered: boolean } = $props();
+  /**
+   * タスクのタブと分割。タスクごとに作る。active でないとき（ほかのタスクを開いている間）は、残す中身（TabKind の keep）だけを、隠して持つ。
+   * 残すものがあるかは、onKeep で知らせる。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。
+   * covered は、上にダイアログを出している間。
+   */
+  interface Props {
+    task: number;
+    active: boolean;
+    kindOf: KindOf;
+    changes: number;
+    called: number;
+    covered: boolean;
+    onKeep: (any: boolean) => void;
+  }
+  let { task, active, kindOf, changes, called, covered, onKeep }: Props = $props();
   const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
   const front = $derived(tabs.front);
@@ -25,13 +38,32 @@
     const target = arranged.panes.find(({ pane }) => pane.id === dropAt?.pane);
     return target && half(zoomed ? WHOLE : target.at, dropAt.side);
   });
-  /** 番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
-  const drawn = $derived(arranged.panes.toSorted((a, b) => a.pane.id - b.pane.id));
+  /** 残す中身のうち、もう出したもの */
+  let kept = $state.raw<number[]>([]);
+  /** 描くペイン。番号の順に描く。画面の順だと、位置を変えたときに要素が並べ直され、使っているターミナルからキーボードが外れる */
+  const drawn = $derived(
+    (tabs.layout?.groups ?? [])
+      .flatMap((group) => arrange(group.root).panes.map(({ pane, at }) => ({ pane, at, divided: 'split' in group.root, shown: active && group === front })))
+      .filter(({ pane, shown }) => shown || kept.includes(pane.id))
+      .toSorted((a, b) => a.pane.id - b.pane.id),
+  );
+  $effect(() => {
+    const keep = drawn.filter(({ pane }) => kindOf(pane).keep).map(({ pane }) => pane.id);
+    if (String(keep) !== String(kept)) kept = keep;
+  });
+  $effect(() => onKeep(kept.length > 0));
+  // WebKit は、ページからページへ直に移った後だと、隠した中身にキーボードを残す。移った先にタブが無いと、そこに打ててしまう
+  $effect(() => {
+    // 枠の中からは、blur() では外れない
+    if (!active && area?.contains(document.activeElement)) window.focus();
+  });
   const percent = (part: number) => `${part * 100}%`;
 
   let area = $state<HTMLDivElement>();
 
-  onMount(() => tabs.watchFronts());
+  /** 並びを読み直した。隠している間に、ほかで変わっていることがある */
+  let fresh = $state(false);
+  $effect(() => (active && fresh ? untrack(tabs.watchFronts) : undefined));
 
   const documents = getDocuments();
   // もうどのタブも見せていないファイルの、編集の履歴などを忘れる
@@ -42,12 +74,14 @@
   const host = getHost();
   $effect(() => {
     void changes;
-    void reload();
+    if (active) void reload();
+    else fresh = false;
   });
   /** 外からの操作で使うペインが替わっても、サイドバーの検索欄やファイルの一覧で打っている続きが、ターミナルに入らないようにする */
   async function reload() {
     const at = document.activeElement;
     await tabs.load();
+    fresh = active;
     await tick();
     if (at instanceof HTMLElement && (at instanceof HTMLInputElement || at.closest('aside')) && at.isConnected && !area?.contains(at)) at.focus();
   }
@@ -60,7 +94,7 @@
    * ターミナルにも渡さない（Tab と Shift+Tab として送られ、Claude Code では許可の仕方が変わる）
    */
   function onkeydowncapture(event: KeyboardEvent) {
-    if (event.key !== 'Tab' || !event.ctrlKey || document.querySelector('dialog[open]')) return;
+    if (!active || event.key !== 'Tab' || !event.ctrlKey || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     event.stopPropagation();
     void tabs.step(event.shiftKey ? -1 : 1);
@@ -68,7 +102,7 @@
   onMount(() => {
     return host.onMenu((command) => {
       // ダイアログを出している間は、後ろのタブを動かさない
-      if (document.querySelector('dialog[open]')) return;
+      if (!active || document.querySelector('dialog[open]')) return;
       if (command === 'tab-new') void tabs.add();
       else if (command === 'tab-next') void tabs.step(1);
       else if (command === 'tab-previous') void tabs.step(-1);
@@ -81,11 +115,11 @@
 </script>
 
 <svelte:window {onkeydowncapture} />
-<TabStrip {task} {kindOf} {tabs} />
-<div class="area" bind:this={area}>
+{#if active}<TabStrip {task} {kindOf} {tabs} />{/if}
+<div class={['area', { active }]} bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
-  {#each drawn as { pane, at } (pane.id)}
-    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kindOf} {tabs} focused={front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
+  {#each drawn as { pane, at, divided, shown } (pane.id)}
+    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {divided} {shown} {kindOf} {tabs} focused={shown && fresh && front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />
@@ -93,13 +127,13 @@
   {#if lit}
     <div class="lit" style:left={percent(lit.x)} style:top={percent(lit.y)} style:width={percent(lit.width)} style:height={percent(lit.height)}></div>
   {/if}
-  {#if tabs.layout && !front}
+  {#if active && tabs.layout && !front}
     <p>{t('tab-none')}</p>
   {/if}
 </div>
-{#if tabs.closing?.unsaved.length}
+{#if active && tabs.closing?.unsaved.length}
   <SaveDialog {task} files={tabs.closing.unsaved} run={tabs.unsavedDone} onClose={() => tabs.closing?.unsaved.length && (tabs.closing = null)} />
-{:else if tabs.closing}
+{:else if active && tabs.closing}
   <CloseTabDialog title={kindOf(tabs.closing.panes[0]).title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 
@@ -111,6 +145,13 @@
     flex-direction: column;
     min-height: 0;
     background: var(--panel-veil);
+  }
+
+  /* 残す中身の大きさが変わらないように、出ているときと同じ所に隠す（35px は、タブ列の .title-row） */
+  .area:not(.active) {
+    position: absolute;
+    inset: 35px 0 0;
+    visibility: hidden;
   }
 
   p {

@@ -3,7 +3,7 @@ import type { LayoutPort } from '../ports/layout.ts';
 
 /** 右のサイドパネル。どのタスクでも同じ。開いているか・幅・中身は、次に起動したときのために覚える。 */
 export class SidePanel {
-  #now = $state.raw<Panel>({ open: false, width: 300, view: '' });
+  #now = $state.raw<Panel>({ open: false, width: 300, view: '', data: {} });
   /** キーボードの相手か。中身は、なったら自分で受け取りに行く。受け取らなければ、枠（features/panel/SidePanel.svelte）が受け取る */
   focused = $state(false);
   readonly #port: LayoutPort;
@@ -22,6 +22,9 @@ export class SidePanel {
     return this.#now.view;
   }
 
+  /** その中身が覚えておいたもの。無ければ null */
+  data = (view: string): unknown => this.#now.data[view] ?? null;
+
   /** 覚えてあるものにする。読めなければ、今のまま（一覧を読めないことは、別に知らせている）。 */
   async load(): Promise<void> {
     this.#now = await this.#port.panel().catch(() => this.#now);
@@ -29,12 +32,12 @@ export class SidePanel {
   }
 
   toggle(): void {
-    this.#change({ open: !this.open });
+    void this.#change({ open: !this.open });
   }
 
   /** 中身を選んで開く。 */
   show(view: string): void {
-    this.#change({ open: true, view });
+    void this.#change({ open: true, view });
   }
 
   /** 中身を選んで開き、キーボードを向ける。 */
@@ -43,16 +46,21 @@ export class SidePanel {
     this.focused = true;
   }
 
+  /** 中身が、次に出したときのために覚えておく。 */
+  keep(view: string, data: unknown): Promise<void> {
+    return this.#change({ data: { ...this.#now.data, [view]: data } });
+  }
+
   /** 幅を変える。つかんで動かしている間は、keep を false にして、画面だけを変える。 */
   resize(width: number, keep: boolean): void {
-    if (keep) this.#change({ width });
+    if (keep) void this.#change({ width });
     else this.#now = { ...this.#now, width };
   }
 
-  #change(change: Partial<Panel>): void {
+  async #change(change: Partial<Panel>): Promise<void> {
     this.#now = { ...this.#now, ...change };
     if (!this.open) this.focused = false;
     // 覚えられなくても、次に開いたときに直すだけなので、知らせない
-    void this.#port.setPanel(this.#now).catch(() => {});
+    await this.#port.setPanel(this.#now).catch(() => {});
   }
 }

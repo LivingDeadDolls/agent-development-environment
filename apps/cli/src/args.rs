@@ -11,9 +11,9 @@ const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
-const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch", "kind", "data"];
+const OPTIONS: &[&str] = &["project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data"];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -105,7 +105,18 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
         args.insert("task".into(), json!(task));
     }
-    words.iter().all(|name| args.contains_key(*name)).then_some(Ok(Request { id, args, json }))
+    if !words.iter().all(|name| args.contains_key(*name)) {
+        return None;
+    }
+    // 押したときに移る所を書かなければ、今いるタブ。もう閉じていたときのために、タスクも渡す
+    if id == "notice.show" && !args.contains_key("tab") && !args.contains_key("task") {
+        if tab.is_none() && task.is_none() {
+            return Some(Err(phrases::cli_no_task()));
+        }
+        args.extend(tab.map(|tab| ("tab".into(), json!(tab))));
+        args.extend(task.map(|task| ("task".into(), json!(task))));
+    }
+    Some(Ok(Request { id, args, json }))
 }
 
 #[cfg(test)]
@@ -134,8 +145,8 @@ mod tests {
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
-        ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
+        ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
         let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
@@ -151,6 +162,9 @@ mod tests {
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
+        ok("notice show a_b", "notice.show", json!({ "title": "a b", "tab": "3.7", "task": 3 }));
+        ok("notice show a --detail b --task 4", "notice.show", json!({ "title": "a", "detail": "b", "task": 4 }));
+        ok("notice show a --tab 4.1", "notice.show", json!({ "title": "a", "tab": "4.1" }));
         let called = json!({ "args": ["--json", "a b"], "folder": "/w/web", "tab": "3.7", "task": 3 });
         ok("claude start --json a_b", "claude.start", called);
         ok("config reset terminal.font --project 2", "config.reset", json!({ "key": "terminal.font", "project": 2 }));
@@ -166,6 +180,7 @@ mod tests {
             "tab focus",
             "tab read 1 2",
             "tab read --lines x",
+            "notice show",
             "tab open --kind x.main --data {",
             "run a.b no",
         ] {
@@ -175,6 +190,10 @@ mod tests {
         // アプリの外のターミナルでは、足りないものを知らせる
         assert_eq!(super::parse(&["tab".into(), "read".into()], outside), Some(Err(phrases::cli_no_tab())));
         assert_eq!(super::parse(&["tab".into(), "open".into()], outside), Some(Err(phrases::cli_no_task())));
+        let notice = ["notice", "show", "a"].map(str::to_owned);
+        assert_eq!(super::parse(&notice, outside), Some(Err(phrases::cli_no_task())));
+        let in_task = super::parse(&notice, Here { task: Some("3"), ..outside }).unwrap().unwrap();
+        assert_eq!(Value::Object(in_task.args), json!({ "title": "a", "task": 3 }), "タスクの出来事のスクリプト");
         let plugin = super::parse(&["x".into(), "go".into()], outside).unwrap().unwrap();
         assert_eq!(Value::Object(plugin.args), json!({ "args": [], "folder": "/w" }));
     }
