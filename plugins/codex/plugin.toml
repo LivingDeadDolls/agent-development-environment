@@ -3,6 +3,8 @@ name = "Codex"
 version = "1.0.0"
 detail = "Codex をタブで開きます。"
 programs = ["codex"]
+agent_run = "./agent.sh"
+agent_setup = "./setup.sh"
 
 [[commands]]
 id = "start"

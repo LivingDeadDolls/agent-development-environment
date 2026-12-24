@@ -4,6 +4,8 @@ version = "1.0.0"
 detail = "Claude Code をタブで開きます。"
 programs = ["claude"]
 branch_run = "./branch.sh"
+agent_run = "./agent.sh"
+agent_setup = "./setup.sh"
 
 # タブの claude に、このアプリの操作のしかた（スキル）と、会話を覚える hook を読ませる。利用者の ~/.claude は変えない
 [env]

@@ -9,6 +9,7 @@
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
+  import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Notices from './features/notices/Notices.svelte';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
@@ -28,6 +29,10 @@
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    chat: ({ data }) => {
+      const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
+      return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
+    },
   };
   /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
   function pageKind({ kind }: Pane): TabKind {

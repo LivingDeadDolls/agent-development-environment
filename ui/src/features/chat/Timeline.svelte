@@ -1,0 +1,121 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import type { Chat, Entry } from '../../app/chat.svelte.ts';
+  import { getHost, getTranslate } from '../../app/context.ts';
+  import Markdown from '../../components/Markdown.svelte';
+  import { rowsOf } from '../../domain/chat.ts';
+  import End from './End.svelte';
+  import Notice from './Notice.svelte';
+  import Work from './Work.svelte';
+
+  /** やり取り。最後のほうだけを読んでおき、上にさかのぼると、続きを読む。一番下にいる間は、書かれるのに付いていく。 */
+  let { chat, openLink }: { chat: Chat; openLink: (href: string) => void } = $props();
+  const t = getTranslate();
+  const host = getHost();
+  const rows = $derived(rowsOf(chat.entries));
+  const working = $derived(chat.view?.phase === 'working' || chat.view?.phase === 'stopping');
+
+  /** 下の端からこれより近ければ、一番下にいるとみなす（px） */
+  const NEAR = 40;
+  /** 上の端からこれより近づいたら、続きを読む（px） */
+  const EARLY = 800;
+
+  let box: HTMLDivElement;
+  let content: HTMLDivElement;
+  let following = true;
+
+  /** 続きを読む。上に足した分だけ、見ている所がずれないようにする（WebKit は、自分では直さない）。 */
+  async function older() {
+    const last = content.lastElementChild;
+    const before = last?.getBoundingClientRect().top ?? 0;
+    await chat.older();
+    await tick();
+    if (last?.isConnected && !following) box.scrollTop += last.getBoundingClientRect().top - before;
+  }
+
+  function onscroll() {
+    following = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+    if (box.scrollTop < EARLY) void older();
+  }
+
+  onMount(() => {
+    const resized = new ResizeObserver(() => {
+      if (following) box.scrollTop = box.scrollHeight;
+      // 読んだ分が短くて、送る余地が無い
+      if (box.scrollHeight < box.clientHeight + EARLY) void older();
+    });
+    resized.observe(content);
+    resized.observe(box);
+    return () => resized.disconnect();
+  });
+</script>
+
+{#snippet said(entry: Entry)}
+  {#if entry.text.trim()}
+    <Markdown text={entry.text} copy={t('chat-copy')} onLink={openLink} onCopy={host.copy} />
+  {/if}
+{/snippet}
+
+<!-- tabindex: キーボードだけでも送れるように -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="box" bind:this={box} {onscroll} role="region" aria-label={t('chat-timeline')} tabindex="0">
+  <div class="content" bind:this={content}>
+    {#each rows as row, i (row.key)}
+      <div class="row">
+        {#if 'work' in row}
+          <Work {chat} entries={row.work} live={working && i === rows.length - 1} {openLink} />
+        {:else if row.entry.item.type === 'user'}
+          <p class="user">{row.entry.text}</p>
+        {:else if row.entry.item.type === 'agent'}
+          {@render said(row.entry)}
+        {:else if row.entry.item.type === 'end'}
+          <End {...row.entry.item} />
+        {:else if row.entry.item.type === 'notice' || row.entry.item.type === 'note'}
+          <Notice item={row.entry.item} />
+        {/if}
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .box {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    outline: none;
+    overflow-anchor: none;
+  }
+
+  .content {
+    box-sizing: border-box;
+    max-width: 800px;
+    min-height: 100%;
+    margin-inline: auto;
+    padding: var(--space-4) var(--space-4) var(--space-2);
+  }
+
+  /* 見えていないものは、配置を計算しない（長い会話で、打つのが遅くならないように） */
+  .row {
+    padding-block: 6px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 48px;
+  }
+
+  .row:empty {
+    display: none;
+  }
+
+  .user {
+    width: fit-content;
+    max-width: 85%;
+    margin: var(--space-2) 0 var(--space-2) auto;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-xl);
+    background: var(--raised);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+</style>

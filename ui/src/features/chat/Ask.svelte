@@ -1,0 +1,50 @@
+<script lang="ts">
+  import type { Chat } from '../../app/chat.svelte.ts';
+  import { getTranslate } from '../../app/context.ts';
+  import PermissionCard from './PermissionCard.svelte';
+  import QuestionCard from './QuestionCard.svelte';
+
+  /** エージェントが、答えを待っているもの。やり取りの number 番。 */
+  let { chat, number, openLink }: { chat: Chat; number: number; openLink: (href: string) => void } = $props();
+  const t = getTranslate();
+  const item = $derived(chat.item(number));
+  /** 送っている途中。二重に答えない */
+  let busy = $state(false);
+
+  async function answer(value: unknown) {
+    busy = true;
+    await chat.answer(number, value);
+    busy = false;
+  }
+</script>
+
+{#if item?.type === 'permission' || item?.type === 'question'}
+  <section aria-label={t('tab-blocked')}>
+    {#if item.type === 'permission'}
+      <PermissionCard {chat} permission={item} {busy} {openLink} onAnswer={answer} />
+    {:else}
+      <QuestionCard question={item} {busy} onAnswer={answer} />
+    {/if}
+    {#if chat.view && chat.view.asks.length > 1}<p>{t('chat-ask-more', { count: chat.view.asks.length - 1 })}</p>{/if}
+  </section>
+{/if}
+
+<style>
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius-l);
+    background: var(--panel);
+    font-size: var(--text-m);
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-s);
+  }
+</style>

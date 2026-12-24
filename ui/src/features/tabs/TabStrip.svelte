@@ -32,7 +32,9 @@
   }
   const item = (label: string, icon: string | null, onclick: () => void): MenuItem => ({ label, icon: icon ? { image: icon } : 'plug', onclick });
   const items = (commands: typeof plugins.openers, ...args: string[]) => commands.map(({ plugin, command, title, icon }) => item(title, icon, () => run(plugin, command, ...args)));
-  const openers = $derived([...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => item(title, icon, () => void tabs.add({ kind })))]);
+  /** 会話は、相手にできるプラグインがあるときだけ */
+  const chat = $derived<MenuItem[]>(plugins.agents.length ? [{ label: t('chat-new'), icon: 'chat', onclick: () => void tabs.add({ kind: 'chat' }) }] : []);
+  const openers = $derived([...chat, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => item(title, icon, () => void tabs.add({ kind })))]);
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
