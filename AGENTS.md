@@ -9,8 +9,8 @@ mise run check   # すべての検証。push の前に通す（CI は規約だ�
 mise run gen     # brand.toml か messages/ja.ftl を変えたら
 mise run start   # アプリを起動する（開発用。一覧は .app とは別に持つ）
 mise run build   # .app を作る（target/release/bundle/macos/）
-mise run shots   # 直す前後の見た目を撮って比べる
-mise run e2e     # 各機能を、画面と CLI から一通り操作して確かめる（2 分ほど。cua-driver が要る）
+mise run shots   # 直す前後の見た目を撮って比べる（Google Chrome が要る）
+mise run e2e     # 各機能を、画面と CLI から一通り操作して確かめる（3 分ほど。初めては、試験用のアプリのビルドの時間も足される。cua-driver が要る）
 mise run verify start   # 本物とは別のデータで .app を起動する
 ```
 
@@ -32,7 +32,7 @@ mise run verify start   # 本物とは別のデータで .app を起動する
 いくつもの作業が並んで `main` に push する。作業ごとに worktree とブランチを分け、`main` の作業ツリーでは直さない。
 
 1. `git fetch` して `origin/main` を取り込む。ぶつかったら、後から push するほうが、両方の変更を残して解消する。
-2. `mise run check` を通す。画面・ターミナル・データの保存を変えたら `mise run e2e` も通す（同時に動かしても、自動で順番を待つ）。
+2. `mise run check` を通す。画面・ターミナル・データの保存を変えたら `mise run e2e` も通す（同時に動かしても、自動で順番を待つ。外側を `lockf` で包まない。自分を待って止まる）。
 3. `git push origin HEAD:main`。先を越されていたら 1 から。
 
 マージは普通のマージだけ（squash と rebase は使わない）。`main` の強制 push はできない。リポジトリは公開なので、push したものは誰でも見られる。

@@ -37,7 +37,7 @@
       onpointerdown={(event) => !searching && reorder.press(event, project.id)}
       onclickcapture={reorder.swallow}
     >
-      <button aria-current={workspace.project === project.id && workspace.task === null} onclick={() => (workspace.project = project.id)}>
+      <button aria-current={workspace.project === project.id && workspace.task === null} data-tooltip={project.path} onclick={() => (workspace.project = project.id)}>
         <ProjectImage {project} /><span class="name">{project.name}</span>{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
       </button>
     </h2>
