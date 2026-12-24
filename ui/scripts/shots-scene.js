@@ -102,7 +102,7 @@ const talks = {
     items: [...asked, { type: 'question', message: '戻り先が無いときは、どこを開きますか？', fields: [{ key: 'to', title: '', detail: '', required: true, kind: 'one', picks: [{ value: '1', name: 'トップページ', detail: '今と同じ動きです' }, { value: '2', name: 'マイページ', detail: 'ログインした人の名前が出るページです' }], default: '1' }, { key: 'other', title: 'ほかの答え', detail: '', required: false, kind: 'text', picks: [], default: null }], answer: null }],
     view: { phase: 'working', asks: [6] },
   },
-  'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72 } },
+  'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, next: 'codex' } },
   'chat-queue': {
     items: [...asked, { type: 'compaction', progress: 'completed', summary: '戻り先の決まり方を調べ、`src/login.ts` を直した。', error: '', before: 142000, after: 18000 }, tool('execute', 'npm test -- login', 'cancelled'), { type: 'end', result: 'stopped', seconds: 72, detail: '', spot: {} }],
     view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], held: 1, origin: 7 },
@@ -125,6 +125,7 @@ const talks = {
   },
   'chat-subagent': { items: [...asked, helper(6)], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, subagents: [{ number: 6, item: helper(6) }] } },
   'chat-new': { items: [], view: { title: '' } },
+  'chat-switched': { items: [...asked, { type: 'end', result: 'limit', seconds: 72, detail: '' }, { type: 'note', note: 'switched', name: 'codex', value: 'claude' }], view: { agent: 'codex', briefing: true, origin: 7, handed: true } },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
 const choice = (id, category, name, value, ...names) => ({ id, name, detail: '', category, value, picks: [value, ...names].map((name) => ({ value: name, name, detail: '' })) });
@@ -133,7 +134,7 @@ const chats = {
     const { view } = talks[scene];
     // サブエージェントの中
     const items = within === null ? talks[scene].items : [{ type: 'user', text: 'ログインした後に元のページへ戻ることを確かめる試験を書いて、動かしてください。' }, tool('read', 'src/login.ts'), tool('edit', 'tests/login.spec.ts'), { type: 'agent', text: '試験を足しました。動かして確かめます。' }, tool('execute', 'npx playwright test login', 'in_progress')];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, undo: false, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, handed: false, undo: false, next: null, briefing: false, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
     return () => {};
   },
   items: async () => [],
@@ -161,6 +162,7 @@ const layout = {
   chat: alone,
   'chat-work': alone,
   'chat-new': alone,
+  'chat-switched': alone,
   'chat-queue': alone,
   'chat-stopped': alone,
   'chat-rewound': alone,

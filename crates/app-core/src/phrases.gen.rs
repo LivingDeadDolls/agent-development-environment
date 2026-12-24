@@ -1417,6 +1417,38 @@ pub fn chat_origin_open() -> Message {
     Message { key: "chat-origin-open".into(), args: [].into() }
 }
 
+pub fn chat_origin_handed() -> Message {
+    Message { key: "chat-origin-handed".into(), args: [].into() }
+}
+
+pub fn chat_origin_briefing() -> Message {
+    Message { key: "chat-origin-briefing".into(), args: [].into() }
+}
+
+pub fn chat_switch() -> Message {
+    Message { key: "chat-switch".into(), args: [].into() }
+}
+
+pub fn chat_hand() -> Message {
+    Message { key: "chat-hand".into(), args: [].into() }
+}
+
+pub fn chat_next(arg_agent: Arg) -> Message {
+    Message { key: "chat-next".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_next_cancel() -> Message {
+    Message { key: "chat-next-cancel".into(), args: [].into() }
+}
+
+pub fn chat_note_switched(arg_agent: Arg) -> Message {
+    Message { key: "chat-note-switched".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_brief(arg_chat: Arg) -> Message {
+    Message { key: "chat-brief".into(), args: [("chat".into(), arg_chat)].into() }
+}
+
 pub fn chat_more() -> Message {
     Message { key: "chat-more".into(), args: [].into() }
 }

@@ -409,6 +409,18 @@ chat-continue = Continue
 chat-fork = Fork from Here
 chat-origin = Forked from another chat
 chat-origin-open = Open the Original Chat
+chat-origin-handed = Handed over from another chat
+chat-origin-briefing = Handed over from another chat. Your first message will include a summary of it.
+chat-switch = Switch Agent
+chat-hand = Hand Over to a New Chat
+chat-next = Switching to { $agent } when the current work is done
+chat-next-cancel = Cancel
+chat-note-switched = Switched to { $agent }. Your next message will include a summary of the conversation so far.
+chat-brief =
+    This is a digest of the conversation so far. You are taking it over from here.
+    Lines starting with “>” were written by the user, lines starting with “- ” are work that was done, and the rest are the agent’s replies. “…” marks what didn’t fit.
+    Use the digest to understand the situation. The user’s current message comes right after it.
+    If you need more, `"$TASK_CLI" chat read { $chat } --turns 100` prints the earlier conversation.
 chat-more = More Actions
 chat-compact = Compact Conversation
 chat-restart = Restart Agent
@@ -899,6 +911,11 @@ cli-usage =
     chat undo <chat> [--files]          Undo the last rewind
     chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
                                         is the last to be carried over (a number from chat turns; the last one if omitted)
+    chat switch <chat> <agent>          Switch to another agent, after the work if it is working. The next prompt includes
+                                        a digest of the chat so far
+    chat hand <chat> [--agent name] [--text prompt]
+                                        Open a new chat that takes over a digest of this one, and print its number.
+                                        Without --agent, it is with the same agent
     chat compact <chat>                 Compact the chat so that the agent has less to remember
     chat clear <chat>                   Clear only the memory of the agent. What is shown stays
     chat restart <chat>                 Restart the agent. The chat goes on

@@ -139,6 +139,9 @@ export class Chat {
   /** 分岐した会話を、前に出す。 */
   fork = (number: number) => this.#attempt(async () => this.port.show(await this.port.fork(this.id, number)));
   show = (chat: number) => this.#attempt(() => this.port.show(chat));
+  switchAgent = (agent: string) => this.#attempt(() => this.port.switchAgent(this.id, agent));
+  /** 要点を引き継いだ新しい会話を、前に出す。 */
+  hand = (agent: string) => this.#attempt(async () => this.port.show(await this.port.hand(this.id, agent)));
   compact = () => this.#attempt(() => this.port.compact(this.id));
   clear = () => this.#attempt(() => this.port.clear(this.id));
   restart = () => this.#attempt(() => this.port.restart(this.id));

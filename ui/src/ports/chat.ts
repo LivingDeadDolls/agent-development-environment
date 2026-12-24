@@ -28,6 +28,10 @@ export interface ChatPort {
   resume(chat: number): Promise<void>;
   /** やり取りの number 番が入っている往復までを写した、新しい会話を作って、その番号を返す */
   fork(chat: number, number: number): Promise<number>;
+  /** 相手（プラグイン）を替える。作業の途中なら、終わってから。今の相手を選ぶと、替えるのをやめる */
+  switchAgent(chat: number, agent: string): Promise<void>;
+  /** 会話の要点を引き継ぐ、新しい会話を作って、その番号を返す */
+  hand(chat: number, agent: string): Promise<number>;
   /** 会話を戻すと変わるファイル。記録が無ければ null。number は、どの指示の前まで戻すか。null なら、前に戻したのを、元に戻す */
   plan(chat: number, number: number | null): Promise<Plan | null>;
   /** 会話を戻す。files は、一緒に戻すファイル、seen は、それを決めたときの様子。返すのは、戻した指示の文と、戻せなかったファイル */

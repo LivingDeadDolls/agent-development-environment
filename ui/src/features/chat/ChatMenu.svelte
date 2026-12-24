@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Chat } from '../../app/chat.svelte.ts';
-  import { getAttempt, getTranslate } from '../../app/context.ts';
+  import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
   import Dialog from '../../components/Dialog.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
@@ -11,7 +11,12 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const id = $props.id();
+  const plugins = getPlugins();
   let removing = $state(false);
+  /** 相手にできるものの一覧。selected は、もう選んであるもの */
+  const agents = (all: typeof plugins.agents, act: (agent: string) => void, selected: string | null = null): MenuItem[] =>
+    all.map(({ id, name, icon }) => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === selected, onclick: () => act(id) }));
+  const others = $derived(plugins.agents.filter(({ id }) => id !== view.agent));
   const items = $derived<MenuItem[]>([
     ...(view.can.compact && !working && !view.queue.length ? [{ label: t('chat-compact'), onclick: () => void chat.compact() }] : []),
     ...(working
@@ -20,6 +25,8 @@
           { label: t('chat-restart'), onclick: () => void chat.restart() },
           { label: t('chat-clear'), onclick: () => void chat.clear() },
         ]),
+    ...(others.length ? [{ label: t('chat-switch'), lined: true, submenu: agents(others, (agent) => void chat.switchAgent(agent), view.next) }] : []),
+    { label: t('chat-hand'), lined: !others.length, submenu: agents(plugins.agents, (agent) => void chat.hand(agent)) },
     { label: t('chat-remove'), lined: true, onclick: () => (removing = true) },
   ]);
 </script>

@@ -582,6 +582,37 @@ done
     }
 
     #[test]
+    fn a_chat_goes_on_with_another_agent_that_is_told_what_was_said() {
+        let room = Room::new();
+        ["x", "y"].iter().for_each(|id| room.plugin(id, AGENTS));
+        let chat = room.run("chat.open", json!({ "task": room.task, "agent": "x", "text": "one" })).unwrap();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        let wait = |name: &str| room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap();
+        assert_eq!(wait(&name), "done");
+        assert_eq!(room.key("chat.switch", json!({ "chat": name, "agent": "z" })), "error-chat-agent");
+        room.run("chat.switch", json!({ "chat": name, "agent": "y" })).unwrap();
+        // タブの印も替わる
+        let shown = room.run("tab.list", Value::Null).unwrap().as_array().unwrap().last().unwrap()["data"].clone();
+        assert_eq!(shown, json!({ "chat": chat, "agent": "y" }));
+        assert!(room.problem(&chat).is_some(), "新しい相手の部品は、まだ無い");
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        room.run("chat.send", json!({ "chat": name, "text": "two" })).unwrap();
+        assert_eq!(wait(&name), "done");
+        assert_eq!(room.run("chat.turns", json!({ "chat": name })).unwrap().as_array().unwrap().len(), 2);
+
+        // 引き継ぐと、元の会話はそのままで、別のタブに出る
+        let new = room.run("chat.hand", json!({ "chat": name, "text": "three" })).unwrap();
+        assert_eq!(wait(&new.to_string()), "done");
+        let list = room.run("chat.list", Value::Null).unwrap();
+        let brief = |one: &Value| (one["chat"].clone(), one["agent"].clone(), one["title"].clone());
+        assert_eq!(brief(&list[0]), (chat, json!("y"), json!("one")));
+        assert_eq!(brief(&list[1]), (new, json!("y"), json!("three")));
+        assert_ne!(list[0]["tab"], list[1]["tab"]);
+    }
+
+    #[test]
     fn an_unused_chat_goes_away_with_its_tab_and_its_agent_can_be_changed() {
         let room = Room::new();
         let task = TaskId(room.task);

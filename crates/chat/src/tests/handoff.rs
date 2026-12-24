@@ -40,7 +40,7 @@ fn a_new_agent_is_told_what_was_said_with_the_next_prompt() {
     let view = table.view();
     assert_eq!((view.agent.as_str(), view.phase, view.briefing), ("other", Phase::Idle, true));
     assert_eq!((table.chats.due(), table.chats.due()), (vec![table.chat], vec![]), "動かすのは 1 回だけ");
-    let switched = Item::Note { note: Note::Switched, name: "other".into(), value: "a".into() };
+    let switched = Item::Note { note: Note::Switched, name: "other".into(), value: "x".into() };
     assert_eq!(table.items().last(), Some(&switched));
     // 開き直しても、新しい相手のまま、新しい会話として始まる
     let table = table.reopened();
@@ -60,7 +60,7 @@ fn a_new_agent_is_told_what_was_said_with_the_next_prompt() {
     back(Aim::Before(number("/compact"))).unwrap();
     assert_eq!((table.agent().as_str(), table.view().briefing), ("other", true));
     back(Aim::Before(number("直して"))).unwrap();
-    assert_eq!((table.agent().as_str(), table.view().briefing), ("a", false));
+    assert_eq!((table.agent().as_str(), table.view().briefing), ("x", false));
     back(Aim::Undo).unwrap();
     assert_eq!((table.agent().as_str(), table.view().briefing), ("other", true));
 }
@@ -71,9 +71,9 @@ fn an_agent_is_changed_after_the_work_and_what_waits_goes_to_the_new_one() {
     table.opens("s1");
     table.chats.send(table.chat, "a").unwrap();
     table.switch("other");
-    assert_eq!((table.agent().as_str(), table.view().next.as_deref()), ("a", Some("other")));
+    assert_eq!((table.agent().as_str(), table.view().next.as_deref()), ("x", Some("other")));
     // やめるのは、今の相手を選び直すだけ
-    table.switch("a");
+    table.switch("x");
     assert_eq!(table.view().next, None);
     table.switch("other");
     table.chats.send(table.chat, "b").unwrap();

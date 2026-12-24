@@ -21,10 +21,16 @@ export interface View {
   subagents: Numbered[];
   problem: Problem | null;
   can: Can;
-  /** 分岐する前の会話 */
+  /** 分岐する前か、引き継ぐ前の会話 */
   origin: number | null;
+  /** 分岐ではなく、要点だけを引き継いだ */
+  handed: boolean;
   /** 最後に戻したのを、元に戻せる */
   undo: boolean;
+  /** 今の作業が終わったら替わる相手（プラグイン） */
+  next: string | null;
+  /** 次の指示に、これまでの要点が付く */
+  briefing: boolean;
 }
 
 /** 1 往復で、エージェントが変えたもの。from と to.tree は、作業フォルダの様子の記録（差分で比べる両側） */
@@ -105,8 +111,8 @@ export type Item =
   | ({ type: 'permission' } & Permission)
   | ({ type: 'question' } & Question)
   | { type: 'notice'; severity: string; title: string; detail: string }
-  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した */
-  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared' | 'unrecorded'; name: string; value: string }
+  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した。switched は、相手を name（プラグイン）に替えた */
+  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared' | 'unrecorded' | 'switched'; name: string; value: string }
   | ({ type: 'compaction' } & Compaction)
   | ({ type: 'subagent' } & Subagent)
   /** 会話を戻した。turns は、戻した往復の数 */

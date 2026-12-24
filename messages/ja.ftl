@@ -386,6 +386,18 @@ chat-continue = 続ける
 chat-fork = ここから分岐
 chat-origin = 分岐した会話
 chat-origin-open = 元の会話を開く
+chat-origin-handed = 引き継いだ会話
+chat-origin-briefing = 引き継いだ会話。最初のメッセージに、元の会話の要点が付きます
+chat-switch = エージェントを切り替え
+chat-hand = 新しい会話に引き継ぐ
+chat-next = 今の作業が終わったら、{ $agent } に切り替えます
+chat-next-cancel = 取り消す
+chat-note-switched = { $agent } に切り替えました。次のメッセージに、これまでの要点が付きます
+chat-brief =
+    これは、これまでの会話の記録の要点です。あなたは、ここから続きを引き受けます。
+    「>」で始まる行は利用者の書いたもの、「- 」で始まる行は実行した作業、ほかはエージェントの返事です。入りきらなかった所は「…」です。
+    記録は、状況を知るために使ってください。利用者の今の指示は、この次に届きます。
+    足りなければ、`"$TASK_CLI" chat read { $chat } --turns 100` で、前のやり取りを読めます。
 chat-more = その他の操作
 chat-compact = 会話を圧縮
 chat-restart = エージェントを再起動
@@ -858,6 +870,9 @@ cli-usage =
     chat undo <会話> [--files]          最後に戻したのを、元に戻す
     chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
                                         引き継ぐか（chat turns の番号。省略すると、最後まで）
+    chat switch <会話> <エージェント>   相手のエージェントを切り替える。作業中なら、終わってから。次の指示に、これまでの要点が付く
+    chat hand <会話> [--agent 名前] [--text 指示]
+                                        会話の要点を引き継ぐ新しい会話を開き、その番号を出す。--agent を付けないと、同じ相手
     chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
     chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
     chat restart <会話>                 エージェントを起動し直す。会話は続きから

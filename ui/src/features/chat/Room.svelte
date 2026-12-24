@@ -15,6 +15,7 @@
   import { message } from '../../domain/translate.ts';
   import Ask from './Ask.svelte';
   import Composer from './Composer.svelte';
+  import NextAgent from './NextAgent.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
   import ProblemCard from './ProblemCard.svelte';
@@ -45,8 +46,10 @@
   const terminals = getTerminals();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
+  /** 途中で替わることがある */
+  const talking = $derived(view?.agent ?? agent);
   /** 相手の表示名 */
-  const name = $derived(plugins.all.find((plugin) => plugin.id === agent)?.name ?? agent);
+  const name = $derived(plugins.all.find((plugin) => plugin.id === talking)?.name ?? talking);
   /** まだ何も話していない */
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
@@ -114,7 +117,7 @@
 <!-- 中のボタンやリンクを押しても、入力欄からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す） -->
 <div class="room" bind:this={root} role="presentation" {onkeydown} onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
   {#if view}
-    {#if view.origin !== null && !inside}<OriginBar {chat} origin={view.origin} />{/if}
+    {#if view.origin !== null && !inside}<OriginBar {chat} {view} origin={view.origin} />{/if}
     {#if inside}
       {#key inside.number}<SubagentView {chat} one={inside} {focused} {openLink} onOpen={(one) => look([...path, one])} onBack={() => look(path.slice(0, -1))} />{/key}
     {:else if fresh}
@@ -125,6 +128,7 @@
     <div class="dock">
       {#if !inside}<Now {chat} {view} />{/if}
       {#if !inside && view.subagents.length}<SubagentList {chat} {view} onOpen={(one) => look([one])} />{/if}
+      {#if view.next && !inside}<NextAgent {chat} {view} agent={view.next} />{/if}
       {#if view.problem && !inside}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
       {#if view.queue.length && !inside}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
@@ -135,7 +139,7 @@
         </div>
       {/if}
       <!-- サブエージェントには、親だけが頼める -->
-      {#if !inside}<Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />{/if}
+      {#if !inside}<Composer bind:this={composer} {chat} {view} agent={talking} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.handed ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>
