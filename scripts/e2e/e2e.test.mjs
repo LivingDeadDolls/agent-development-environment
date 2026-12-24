@@ -417,6 +417,11 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   const forked = front(3);
   await reads(forked, `|--resume|${talk(usual)}|--fork-session`);
   await accounts(forked, 'なし');
+  // 会話の中から任せると、同じアカウントになる。別のプロジェクトなら、そこに決めたもの
+  const [same, elsewhere] = [3, 1].map((from) => cli(['claude', 'start', '頼む'], { from, tab: usual }));
+  await accounts(same, 'なし');
+  await accounts(elsewhere, '.claude-work');
+  for (const tab of [same, elsewhere]) cli(['tab', 'close', tab, '--force']);
   for (const tab of [work, forked]) cli(['tab', 'send', tab, '\x03']);
   await idle(work);
   await idle(forked);
@@ -626,6 +631,12 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   await accounts(forked, '.codex-work', '.codex-work');
   await reads(forked, `|resume|${stopped}`);
   await idle(second);
+  // 中断した後に、自分で起動した codex（hook を持たない）を、前の会話と取り違えない
+  cli(['tab', 'send', forked, '\x03']);
+  await idle(forked);
+  cli(['tab', 'send', forked, '--enter', '~/bin/codex']);
+  await accounts(forked, '.codex-work', '.codex-work', 'なし');
+  assert.throws(() => cli(['codex', 'fork', forked]), /このタブの会話が分かりません/);
   for (const tab of [first, second, forked]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['accounts', 'remember']) cli(['config', 'reset', `plugins.codex.${item}`]);
 });

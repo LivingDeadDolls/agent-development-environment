@@ -90,7 +90,7 @@ project = true
 [[settings]]
 key = "accounts"
 title = "アカウントの登録"
-detail = "名前と設定ディレクトリです。例: 仕事=~/.claude-work, 個人=~/.claude-home"
+detail = "例: 仕事=~/.claude-work, 個人=~/.claude-home"
 default = ""
 
 [[settings]]

@@ -3,6 +3,7 @@
 set -eu
 here=$(dirname "$0")
 . "$here/accounts.sh"
+[ -n "$chosen" ] || inherit
 # 「review」のような 1 語の指示は、codex のサブコマンドとして読まれる。1 つだけなら、-- で区切る
 if [ $# = 1 ]; then
   case $1 in

@@ -31,11 +31,11 @@ export const data = () => globSync(join(home, 'Library/Application Support/*/sta
 
 // 今いるターミナルのアプリではなく、試験用のものに頼む
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASK_')));
-/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from は、呼んだ所にするタスク。 */
-export function cli(words, { cwd = home, from } = {}) {
+/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from と tab は、呼んだ所にするタスクとタブ。 */
+export function cli(words, { cwd = home, from, tab } = {}) {
   const [program] = globSync(join(data(), 'bin/*'));
   try {
-    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
+    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }), ...(tab && { TASK_TAB: tab }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
   } catch (e) {
     throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
   }

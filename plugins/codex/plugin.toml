@@ -91,7 +91,7 @@ project = true
 [[settings]]
 key = "accounts"
 title = "アカウントの登録"
-detail = "名前と設定ディレクトリです。例: 仕事=~/.codex-work, 個人=~/.codex-home"
+detail = "例: 仕事=~/.codex-work, 個人=~/.codex-home"
 default = ""
 
 [[settings]]
