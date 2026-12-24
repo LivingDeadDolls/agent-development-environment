@@ -138,6 +138,19 @@ pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<V
     spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
 }
 
+/// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。
+#[command]
+pub async fn run_page_command(
+    handle: AppHandle,
+    plugin: String,
+    command: String,
+    task: TaskId,
+    args: Vec<String>,
+) -> Result<Value, Message> {
+    let run = move || handle.state::<Core>().run_from_page(&plugin, &command, task, args);
+    spawn_blocking(run).await.expect("run_page_command panicked")
+}
+
 /// クリップボードに文字を入れる。
 #[command]
 pub fn copy_text(text: &str) {

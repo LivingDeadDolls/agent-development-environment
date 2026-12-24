@@ -744,6 +744,7 @@ error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違�
 error-plugin-failed = { $command } でエラーが発生しました: { $detail }
 error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
+error-command-page-only = { $command } は、プラグインの画面で操作したときだけ実行できます
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません

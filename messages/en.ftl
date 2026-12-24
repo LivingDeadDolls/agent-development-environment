@@ -779,6 +779,7 @@ error-plugin-broken = There’s a mistake in plugin.toml of the plugin “{ $plu
 error-plugin-failed = { $command } failed: { $detail }
 error-config-shared = This setting can’t be changed per project: { $key }
 error-command-unknown = Command not found: { $command }
+error-command-page-only = { $command } only runs from the plugin’s own page.
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-chat-unknown = Chat not found: { $chat }
