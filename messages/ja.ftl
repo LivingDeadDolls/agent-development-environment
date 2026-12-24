@@ -34,7 +34,7 @@ settings-section-plugins = インストール済み
 settings-section-plugins-builtin = 組み込み
 settings-section-plugin-settings = 設定
 settings-section-plugin-commands = コマンド
-settings-section-plugin-themes = 配色
+settings-section-plugin-themes = テーマ
 settings-section-start = 起動
 settings-section-text = 文字と表示
 settings-section-keys = キー入力
@@ -92,22 +92,21 @@ settings-theme = テーマ
 settings-theme-system = システムに合わせる
 settings-theme-light = ライト
 settings-theme-dark = ダーク
-settings-theme-for-light = ライトの配色
-settings-theme-for-dark = ダークの配色
-settings-theme-standard = 標準
-settings-section-themes = カスタムの配色
+settings-theme-for-light = ライトのとき
+settings-theme-for-dark = ダークのとき
+settings-section-themes = カスタムテーマ
 settings-theme-custom = カスタム { $number }
-settings-theme-create = 配色を作成
-settings-theme-create-detail = 今の画面の配色をコピーして作ります。
+settings-theme-create = テーマを作成
+settings-theme-create-detail = 今のテーマをコピーして作ります。
 settings-theme-create-submit = 作成
 settings-theme-edit = 編集
 settings-theme-edit-name = 「{ $theme }」を編集
 settings-theme-back = 表示の設定に戻る
 settings-theme-name = 名前
-settings-theme-remove = 配色を削除
+settings-theme-remove = テーマを削除
 settings-theme-remove-submit = 削除
 settings-theme-remove-title = 「{ $theme }」を削除しますか？
-settings-theme-remove-detail = 使っている場合は、標準の配色に戻ります。
+settings-theme-remove-detail = 使っている場合は、標準のテーマに戻ります。
 settings-section-colors-app = 画面の色
 settings-section-colors-terminal = ターミナルの色
 settings-color-background = 背景
@@ -326,7 +325,7 @@ cli-usage =
     省略すると、[タブ] と tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
-    配色は、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
+    テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。

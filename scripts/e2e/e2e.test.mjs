@@ -163,24 +163,32 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   await gone('設定の分類');
 });
 
-test('配色を選ぶと、窓の色が変わり、外すと戻る', async () => {
-  cli(['config', 'set', 'appearance.theme', 'dark']);
-  await near([0x15, 0x1a, 0x20]);
+test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
+  const choose = async (name, theme, chosen) => {
+    await settings('表示');
+    click('popupbutton', 'テーマ');
+    click('statictext', name);
+    await until(() => assert.match(config(), theme));
+    await until(() => chosen(config()));
+    // 明るいときと暗いときで分けて選ぶのは、システムに合わせるときだけ
+    await gone('ダークのとき');
+    close();
+    await gone('設定の分類');
+  };
   await settings('表示');
-  click('popupbutton', 'ダークの配色');
-  click('statictext', 'ブルーグレー');
-  await until(() => assert.match(config(), /dark_theme = "colors.blue-gray"/));
+  await sees('ダークのとき');
   close();
   await gone('設定の分類');
+  await choose('ブルーグレー', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.blue-gray"/));
   await near([0x3b, 0x42, 0x52]);
-  shot('配色');
+  shot('テーマ');
   assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
-  cli(['config', 'reset', 'appearance.dark_theme']);
+  await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
   await near([0x15, 0x1a, 0x20]);
   cli(['config', 'reset', 'appearance.theme']);
 });
 
-test('配色を作り、色と名前を変え、消すと標準に戻る', async () => {
+test('テーマを作り、色と名前を変え、消すと標準に戻る', async () => {
   cli(['config', 'set', 'appearance.theme', 'dark']);
   await settings('表示');
   click('button', '作成');
@@ -199,7 +207,10 @@ test('配色を作り、色と名前を変え、消すと標準に戻る', async
   await sees('"ターミナルとダイアログの背景" = "#3b4252"');
   fill('名前', 'night');
   await until(() => assert.match(config(), /title = "night"/));
-  shot('配色の編集');
+  shot('テーマの編集');
+  click('button', '表示の設定に戻る');
+  await sees('テーマ night');
+  shot('テーマの一覧');
   close();
   await gone('設定の分類');
   await near([0x3b, 0x42, 0x52]);
