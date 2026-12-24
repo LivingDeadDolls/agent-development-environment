@@ -8,12 +8,16 @@ use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, Bool},
+    sel,
 };
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSView};
-use objc2_foundation::{NSPoint, NSRect, NSUndoManager};
+use objc2_app_kit::{
+    NSApplication, NSEvent, NSEventModifierFlags, NSMenu, NSMenuItem, NSUserInterfaceItemIdentification, NSView,
+    NSWorkspace,
+};
+use objc2_foundation::{NSPoint, NSRect, NSString, NSURL, NSUndoManager, ns_string};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
-use crate::{asker::Asker, stage};
+use crate::{asker::Asker, stage, watcher::is_open};
 
 thread_local! {
     /// 扉を閉じておくか（ダイアログなどを出している間）と、穴の上に出している部品の場所（窓の中の座標）。
@@ -65,7 +69,12 @@ pub struct Inside {
     asker: Retained<Asker>,
     /// 取り消しの履歴。分けないと、⌘Z で、画面の欄や、ほかのページに打ったものが消える
     undo: Retained<NSUndoManager>,
+    /// 乗せているリンクの行き先
+    link: RefCell<Option<Retained<NSURL>>>,
 }
+
+/// リンクを右クリックしたときだけ、WebKit がメニューに入れる行（「リンクを開く」）。
+const OPEN_LINK: &str = "WKMenuItemIdentifierOpenLink";
 
 define_class!(
     /// ページを描く WKWebView。Tauri のものではないので、アプリの操作も、独自の種類の URL も持たない。
@@ -109,6 +118,21 @@ define_class!(
             }
         }
 
+        /// 右クリックのメニューは WebKit のもの。リンクなら、普段のブラウザーで開く行を足す。
+        #[unsafe(method(willOpenMenu:withEvent:))]
+        fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
+            // SAFETY: 受け取ったものを、そのまま親に渡す
+            let () = unsafe { msg_send![super(self), willOpenMenu: menu, withEvent: event] };
+            self.offer_outside(menu);
+        }
+
+        #[unsafe(method(openLinkOutside:))]
+        fn open_link_outside(&self, _: Option<&AnyObject>) {
+            if let Some(link) = &*self.ivars().link.borrow() {
+                NSWorkspace::sharedWorkspace().openURL(link);
+            }
+        }
+
         #[unsafe(method_id(undoManager))]
         fn undo_manager(&self) -> Option<Retained<NSUndoManager>> {
             Some(self.ivars().undo.clone())
@@ -143,7 +167,8 @@ impl PageView {
         asker: Retained<Asker>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
-        let view = Self::alloc(main).set_ivars(Inside { asker, undo: NSUndoManager::new(main) });
+        let inside = Inside { asker, undo: NSUndoManager::new(main), link: RefCell::default() };
+        let view = Self::alloc(main).set_ivars(inside);
         // SAFETY: WKWebView の決まった初期化
         unsafe { msg_send![super(view), initWithFrame: frame, configuration: settings] }
     }
@@ -151,10 +176,39 @@ impl PageView {
 
 impl PageView {
     pub fn hover(&self, link: Option<String>) {
+        let url = link.as_deref().filter(|link| is_open(link)).map(NSString::from_str);
+        self.ivars().link.replace(url.and_then(|url| NSURL::URLWithString(&url)));
         if let Some(page) = self.ivars().asker.page() {
             self.ivars().asker.tell(News::Hover { page, link });
         }
     }
+
+    fn offer_outside(&self, menu: &NSMenu) {
+        let all = menu.itemArray();
+        // SAFETY: 読むだけ
+        let own =
+            |item: &Retained<NSMenuItem>| unsafe { item.identifier() }.is_some_and(|id| id.to_string() == OPEN_LINK);
+        let link = self.ivars().link.borrow();
+        let app = link.as_ref().and_then(|link| app_for(link));
+        if let Some(((at, item), app)) = all.iter().enumerate().find(|(_, item)| own(item)).zip(app) {
+            let title = NSString::from_str(&format!("{} ({app})", item.title()));
+            // SAFETY: 口は、上にある。メニューは、開いている間だけのもの
+            let added = unsafe {
+                let action = Some(sel!(openLinkOutside:));
+                let added = NSMenuItem::alloc(self.mtm());
+                let added = NSMenuItem::initWithTitle_action_keyEquivalent(added, &title, action, ns_string!(""));
+                added.setTarget(Some(self));
+                added
+            };
+            menu.insertItem_atIndex(&added, at as isize + 1);
+        }
+    }
+}
+
+/// `url` を開くアプリの名前。http なら、普段のブラウザー。
+pub fn app_for(url: &NSURL) -> Option<String> {
+    let app = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(url)?;
+    Some(app.lastPathComponent()?.to_string().trim_end_matches(".app").into())
 }
 
 /// `view` か、その中のものが、キーボードを受け取っている。

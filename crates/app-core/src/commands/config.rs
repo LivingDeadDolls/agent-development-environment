@@ -21,8 +21,11 @@ use crate::{
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
 const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "browser", "changes", "themes"];
-/// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
+/// 変更を比べる、起点のブランチ。プロジェクトごとにだけ決める
 const BASE: &str = "changes.base";
+const PROFILE: &str = "browser.profile";
+/// プロジェクトだけの値にできる、標準の項目
+const OWN: [&str; 3] = [BASE, PROFILE, "browser.automation"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,8 +91,11 @@ impl Core {
                     }));
                 }
                 if let Some(path) = &project {
-                    let base = config.projects.get(path).map(|project| project.base.as_str());
-                    all.push(json!({ "key": BASE, "value": base.unwrap_or_default() }));
+                    let (own, usual) = (config.projects.get(path).cloned().unwrap_or_default(), &config.browser);
+                    let profile = own.browser.profile.as_ref().unwrap_or(&usual.profile);
+                    let automation = own.browser.automation.unwrap_or(usual.automation);
+                    let values = [json!(own.base), json!(profile), json!(automation)];
+                    all.extend(OWN.iter().zip(values).map(|(key, value)| json!({ "key": key, "value": value })));
                 }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
@@ -106,7 +112,7 @@ impl Core {
                 let Set { key, value, project } = ask.read()?;
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
-                    None if key == BASE => self.set_base(value.as_str().unwrap_or_default(), project),
+                    None if is_own(&key, project) => self.set_own(&key, Some(value), project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
@@ -114,8 +120,8 @@ impl Core {
             "reset" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
-                if key == BASE {
-                    return self.set_base("", project).and(DONE);
+                if is_own(&key, project) {
+                    return self.set_own(&key, None, project).and(DONE);
                 }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
@@ -136,16 +142,31 @@ impl Core {
         }
     }
 
-    /// 空なら、決めていないことにする。
-    fn set_base(&self, base: &str, project: Option<ProjectId>) -> Result<Value, Message> {
-        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(BASE.into())))?;
+    /// プロジェクトだけの値にする。None なら、決めていないことにする。
+    fn set_own(&self, key: &str, value: Option<Value>, project: Option<ProjectId>) -> Result<Value, Message> {
+        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.into())))?;
         let path = self.project_path(project)?;
         let mut config = self.config_now()?;
-        config.projects.entry(path).or_default().base = base.into();
+        let own = config.projects.entry(path).or_default();
+        let value =
+            value.map(|value| typed(&value, key != "browser.automation").ok_or_else(|| wrong(key, &value, true, &[])));
+        let value = value.transpose()?;
+        let text = value.as_ref().and_then(Value::as_str);
+        match key {
+            BASE => own.base = text.unwrap_or_default().into(),
+            PROFILE => {
+                text.filter(|id| !id.is_empty()).map_or(Ok(()), |id| self.known_profile(id))?;
+                own.browser.profile = text.map(str::to_owned);
+            }
+            _ => {
+                let switch = |value: &Value| value.as_bool().ok_or_else(|| wrong(key, value, true, &[]));
+                own.browser.automation = value.as_ref().map(switch).transpose()?;
+            }
+        }
         config.projects.retain(|_, project| *project != config::Project::default());
         self.save_config(config)?;
         self.tell(Change::Config);
-        Ok(base.into())
+        Ok(value.unwrap_or_default())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
@@ -259,6 +280,11 @@ impl Core {
         let loaded = self.load_config();
         loaded.error.map_or(Ok(loaded.config), Err)
     }
+}
+
+/// プロジェクトだけの値にするもの。
+fn is_own(key: &str, project: Option<ProjectId>) -> bool {
+    key == BASE || (project.is_some() && OWN.contains(&key))
 }
 
 fn pointer(key: &str) -> String {

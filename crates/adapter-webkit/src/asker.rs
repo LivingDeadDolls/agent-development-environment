@@ -27,6 +27,7 @@ use objc2_web_kit::{
 
 use crate::{
     stage,
+    view::app_for,
     watcher::{address, is_open},
 };
 
@@ -252,11 +253,10 @@ impl Asker {
 
     /// 別のアプリでリンクを開いてよいか聞く。開けるアプリが無ければ、何もしない。
     pub fn ask_app(&self, url: &NSURL, from: Option<&WKFrameInfo>) {
-        let Some(app) = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(url) else { return };
-        let name = app.lastPathComponent().map(|name| name.to_string()).unwrap_or_default();
+        let Some(app) = app_for(url) else { return };
         let site = from.map(site_of).unwrap_or_default();
         let link = url.absoluteString().map(|link| link.to_string()).unwrap_or_default();
-        self.ask(Question::App, &site, name.trim_end_matches(".app"), &link, Reply::App(url.retain()));
+        self.ask(Question::App, &site, &app, &link, Reply::App(url.retain()));
     }
 
     fn ask(&self, question: Question, (site, origin): &Site, text: &str, usual: &str, reply: Reply) {

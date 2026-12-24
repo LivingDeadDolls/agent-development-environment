@@ -60,8 +60,8 @@ export interface PagePort {
   renameProfile(profile: string, name: string): Promise<void>;
   /** 中の Cookie なども消える */
   removeProfile(profile: string): Promise<void>;
-  /** プロジェクトの新しいタブで使うもの。null なら、全体と同じ */
-  chooseProfile(project: number, profile: string | null): Promise<void>;
+  /** プロジェクトだけの、新しいタブのプロファイルと、CLI からの操作を許すか。null なら、全体と同じ */
+  setOwn(project: number, item: 'profile' | 'automation', value: string | boolean | null): Promise<void>;
   /** Cookie とサイトのデータを消す。空なら、標準のプロファイル */
   clear(profile: string): Promise<void>;
   sites(): Promise<AllowedSite[]>;

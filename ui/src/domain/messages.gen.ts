@@ -121,7 +121,7 @@ export type MessageCall =
   | [key: 'settings-browser-site-forget']
   | [key: 'settings-project-profile']
   | [key: 'settings-project-profile-detail']
-  | [key: 'settings-project-profile-same']
+  | [key: 'settings-project-automation']
   | [key: 'settings-section-start']
   | [key: 'settings-section-text']
   | [key: 'settings-section-keys']

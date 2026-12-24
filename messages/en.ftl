@@ -120,7 +120,7 @@ settings-browser-automation-words = agent automation Claude Codex
 settings-browser-site-forget = Reset
 settings-project-profile = Browser profile
 settings-project-profile-detail = Used for new tabs in this project
-settings-project-profile-same = Same as all projects
+settings-project-automation = Browser control from the CLI
 settings-section-start = Startup
 settings-section-text = Text and display
 settings-section-keys = Keyboard
@@ -981,8 +981,6 @@ cli-usage =
     browser profiles                    List profiles (separate cookies and site data)
     browser profile-add <name>          Create a profile and print its ID
     browser profile-rename <id> <name>  Rename it (browser profile-remove <id> deletes it with its cookies)
-    browser profile-use <project number> [--profile id]
-                                        Choose the profile for new tabs in that project (without it, same as everywhere)
     browser clear <id>                  Clear cookies and site data. An empty ID ('') means the default profile
     browser sites                       List sites allowed to use the camera and so on (browser site-forget <site> to ask again)
     browser read <tab> [--in target] [--html]
@@ -1057,7 +1055,8 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, chat open, and
     browser open means the current task (tab list, chat list, and browser list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
+    --project of the config commands sets a value for that project only (for plugin settings, changes.base (the base
+    branch), browser.profile, and browser.automation).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.

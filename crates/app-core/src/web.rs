@@ -570,7 +570,7 @@ mod tests {
         assert_eq!(run("browser.profiles", Value::Null), json!([{ "profile": work, "name": "仕事" }]));
         let new = || core.store_of(id(&run("tab.open", json!({ "task": task, "kind": "browser" }))));
         assert_eq!(new(), Store::Usual);
-        run("browser.profile-use", json!({ "project": 1, "profile": work }));
+        run("config.set", json!({ "key": "browser.profile", "value": work, "project": 1 }));
         let own = Store::Own(work.as_str().unwrap().into());
         assert_eq!(new(), own, "プロジェクトで決めたもの");
         let page = id(&run("browser.open", json!({ "task": task, "url": "a.example", "profile": "" })));
@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(refused.key, "error-page-profile");
         run("browser.profile-remove", json!({ "profile": work }));
         assert_eq!(run("browser.profiles", Value::Null), json!([]));
-        run("browser.profile-use", json!({ "project": 1 }));
+        run("config.reset", json!({ "key": "browser.profile", "project": 1 }));
         assert_eq!(new(), Store::Usual);
     }
 
@@ -598,6 +598,11 @@ mod tests {
         core.run("config.set", json!({ "key": "browser.automation", "value": false })).unwrap();
         let read = |id: &str| core.run_outside(id, json!({ "tab": tab })).unwrap_err().key;
         assert_eq!([read("browser.read"), read("browser.shot"), read("browser.log")], ["error-page-automation"; 3]);
+        // プロジェクトで決めていれば、それが先
+        core.run("config.set", json!({ "key": "browser.automation", "value": "true", "project": 1 })).unwrap();
+        assert_ne!(read("browser.read"), "error-page-automation");
+        core.run("config.reset", json!({ "key": "browser.automation", "project": 1 })).unwrap();
+        assert_eq!(read("browser.read"), "error-page-automation");
         core.run_outside("browser.reload", json!({ "tab": tab })).unwrap();
         core.run_outside("browser.list", Value::Null).unwrap();
     }

@@ -54,7 +54,7 @@ export const tauriPages: PagePort = {
   addProfile: (name) => run('browser.profile-add', { name }),
   renameProfile: (profile, name) => run('browser.profile-rename', { profile, name }),
   removeProfile: (profile) => run('browser.profile-remove', { profile }),
-  chooseProfile: (project, profile) => run('browser.profile-use', { project, profile }),
+  setOwn: (project, item, value) => run(value === null ? 'config.reset' : 'config.set', { key: `browser.${item}`, project, ...(value !== null && { value }) }),
   clear: (profile) => run('browser.clear', { profile }),
   sites: () => run<AllowedSite[]>('browser.sites', {}),
   forgetSite: (site) => run('browser.site-forget', { site }),

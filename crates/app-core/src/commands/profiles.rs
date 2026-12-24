@@ -6,7 +6,6 @@ use browser::{PageId, Store};
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use task::ProjectId;
 
 use super::{Ask, Change, DONE, Nothing};
 use crate::{Core, errors::store_error, phrases, web::PRIVATE};
@@ -29,13 +28,6 @@ struct Rename {
 struct Which {
     /// 空なら、標準のもの
     profile: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Use {
-    project: ProjectId,
-    profile: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -76,20 +68,6 @@ impl Core {
                 self.browser.engine().clear(&Store::Own(profile), true);
                 DONE
             }
-            // 値が無ければ、全体と同じにする
-            "profile-use" => {
-                let Use { project, profile } = ask.read()?;
-                if let Some(profile) = profile.as_deref().filter(|profile| !profile.is_empty()) {
-                    self.known_profile(profile)?;
-                }
-                let path = self.project_path(project)?;
-                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
-                let mut config = self.config_now()?;
-                config.projects.entry(path).or_default().browser.profile = profile;
-                self.save_config(config)?;
-                self.tell(Change::Config);
-                DONE
-            }
             "clear" => {
                 let Which { profile } = ask.read()?;
                 if !profile.is_empty() {
@@ -116,7 +94,7 @@ impl Core {
         }
     }
 
-    fn known_profile(&self, id: &str) -> Result<(), Message> {
+    pub(super) fn known_profile(&self, id: &str) -> Result<(), Message> {
         let known = self.config_now()?.browser.profiles.contains_key(id);
         known.then_some(()).ok_or_else(|| phrases::error_page_profile(Arg::Text(id.into())))
     }
@@ -140,9 +118,21 @@ impl Core {
     /// 新しいタブで使うプロファイル。プロジェクトで決めていれば、それ。
     pub(crate) fn usual_profile(&self, task: TaskId) -> String {
         let config = self.load_config().config;
+        self.own_browser(&config, task).profile.unwrap_or(config.browser.profile)
+    }
+
+    /// CLI から、ページを読み・操作してよいか。プロジェクトで決めていれば、それ。
+    pub(super) fn may_automate(&self, args: &Value) -> bool {
+        let config = self.load_config().config;
+        let tab = args["tab"].as_str().and_then(|tab| tab.split('.').next()?.parse().ok());
+        let own = args["task"].as_i64().or(tab).and_then(|task| self.own_browser(&config, TaskId(task)).automation);
+        own.unwrap_or(config.browser.automation)
+    }
+
+    /// タスクのプロジェクトだけの設定。
+    fn own_browser(&self, config: &config::Config, task: TaskId) -> config::ProjectBrowser {
         let folder = self.tasks().ok().and_then(|tasks| tasks.project_folder(task).ok());
-        let own = folder.and_then(|folder| config.projects.get(&folder)?.browser.profile.clone());
-        own.unwrap_or(config.browser.profile)
+        folder.and_then(|folder| config.projects.get(&folder)).map(|own| own.browser.clone()).unwrap_or_default()
     }
 }
 

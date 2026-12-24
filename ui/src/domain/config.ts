@@ -15,7 +15,7 @@ export interface Config {
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
   /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ */
-  projects: Record<string, { base?: string; browser: { profile?: string } }>;
+  projects: Record<string, { base?: string; browser: { profile?: string; automation?: boolean } }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */

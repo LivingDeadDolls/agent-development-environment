@@ -97,6 +97,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
   ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
+  ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
 ];
 
 export interface Item extends Sought {

@@ -120,7 +120,7 @@ settings-browser-automation-words = エージェント 自動操作 Claude Codex
 settings-browser-site-forget = 許可をリセット
 settings-project-profile = ブラウザーのプロファイル
 settings-project-profile-detail = このプロジェクトの新しいタブで使います
-settings-project-profile-same = すべてのプロジェクトと同じ
+settings-project-automation = CLI からのブラウザーの操作
 settings-section-start = 起動
 settings-section-text = 文字と表示
 settings-section-keys = キー入力
@@ -948,8 +948,6 @@ cli-usage =
     browser profiles                    プロファイル（Cookie などを分けたもの）の一覧
     browser profile-add <名前>          プロファイルを作り、その ID を出す
     browser profile-rename <ID> <名前>  名前を変える（browser profile-remove <ID> で、中の Cookie ごと消す）
-    browser profile-use <プロジェクトの番号> [--profile ID]
-                                        そのプロジェクトの新しいタブで使うプロファイルを決める（付けないと、全体と同じ）
     browser clear <ID>                  Cookie とサイトのデータを消す。ID が空（''）なら、標準のもの
     browser sites                       カメラなどを許したサイトの一覧（browser site-forget <サイト> で、また聞く）
     browser read <タブ> [--in 対象] [--html]
@@ -1019,7 +1017,8 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open・browser open の --task は今いるタスク
     （tab list・chat list・browser list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定、changes.base（起点のブランチ）、browser.profile、
+    browser.automation で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。

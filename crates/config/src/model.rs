@@ -49,9 +49,11 @@ pub struct Project {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectBrowser {
-    /// 新しいタブで使うプロファイル。無ければ、全体と同じ
+    /// どちらも、無ければ全体と同じ
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<bool>,
 }
 
 /// アプリの中のブラウザー。

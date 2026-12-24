@@ -14,10 +14,12 @@ globalThis.kit ??= (() => {
   const hover = (link) => {
     if (link === over) return;
     over = link;
-    webkit.messageHandlers.kit?.postMessage(link.slice(0, 500));
+    // 長すぎるものは、途中で切ると別の URL になるので、知らせない
+    webkit.messageHandlers.kit?.postMessage(link.length > 8000 ? '' : link);
   };
-  addEventListener('mouseover', (event) => hover(event.composedPath().find((el) => el.localName === 'a' && el.href)?.href?.toString() ?? ''), { capture: true, passive: true });
-  document.addEventListener('mouseleave', () => hover(''));
+  // ページが作った、うその出来事では動かない
+  addEventListener('mouseover', (event) => event.isTrusted && hover(event.composedPath().find((el) => el.localName === 'a' && el.href)?.href?.toString() ?? ''), { capture: true, passive: true });
+  document.addEventListener('mouseleave', (event) => event.isTrusted && hover(''));
   /** ページで起きたエラーと、console に出たもの（console.js を入れた後だけ）。新しい 200 件 */
   const logged = [];
   const log = (text) => {

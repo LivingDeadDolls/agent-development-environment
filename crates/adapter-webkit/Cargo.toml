@@ -19,7 +19,7 @@ serde_json.workspace = true
 [dependencies.objc2-app-kit]
 version = "0.3"
 default-features = false
-features = ["std", "block2", "objc2-core-foundation", "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSOpenPanel", "NSPanel", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSSavePanel", "NSUserInterfaceItemIdentification", "NSView", "NSWindow", "NSWorkspace"]
+features = ["std", "block2", "objc2-core-foundation", "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSSavePanel", "NSUserInterfaceItemIdentification", "NSView", "NSWindow", "NSWorkspace"]
 
 [dependencies.objc2-web-kit]
 version = "0.3"

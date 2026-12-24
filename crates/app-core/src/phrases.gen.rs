@@ -485,8 +485,8 @@ pub fn settings_project_profile_detail() -> Message {
     Message { key: "settings-project-profile-detail".into(), args: [].into() }
 }
 
-pub fn settings_project_profile_same() -> Message {
-    Message { key: "settings-project-profile-same".into(), args: [].into() }
+pub fn settings_project_automation() -> Message {
+    Message { key: "settings-project-automation".into(), args: [].into() }
 }
 
 pub fn settings_section_start() -> Message {

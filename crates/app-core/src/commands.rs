@@ -107,7 +107,6 @@ pub const COMMANDS: &[Command] = &[
     act("browser.profile-add", &["name"]),
     act("browser.profile-rename", &["profile", "name"]),
     act("browser.profile-remove", &["profile"]),
-    act("browser.profile-use", &["project"]),
     act("browser.clear", &["profile"]),
     list("browser.sites", &["site", "allows"]),
     act("browser.site-forget", &["site"]),
@@ -252,7 +251,7 @@ impl Core {
     /// CLI から頼まれたことをする。ブラウザーのページを読む・操作するものは、設定で断れる。
     pub fn run_outside(&self, id: &str, args: Value) -> Result<Value, Message> {
         let page = id.strip_prefix("browser.").is_some_and(|action| !PLAIN.contains(&action));
-        if page && !self.load_config().config.browser.automation {
+        if page && !self.may_automate(&args) {
             return Err(phrases::error_page_automation());
         }
         self.run(id, args)
