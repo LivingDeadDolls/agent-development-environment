@@ -71,11 +71,21 @@ export interface TerminalConfig {
   shell: string;
   font: string;
   font_size: number;
+  font_weight: number;
+  bold_weight: number;
+  ligatures: boolean;
   line_height: number;
   padding: number;
   cursor: 'block' | 'bar' | 'underline';
   cursor_blink: boolean;
+  /** 文字と背景の、色の差の下限。0 は自動、1 は変えない */
+  contrast: number;
+  bright_bold: boolean;
   scrollback: number;
+  scroll_speed: number;
+  scroll_fast: number;
+  scroll_programs: number;
+  scroll_on_input: boolean;
   shift_enter_newline: boolean;
   option_as_alt: boolean;
   yen_as_backslash: boolean;

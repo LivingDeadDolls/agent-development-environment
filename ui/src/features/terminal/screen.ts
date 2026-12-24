@@ -14,6 +14,7 @@ import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installComposition } from './composition.ts';
 import { installKeys } from './keys.ts';
+import { installLigatures } from './ligatures.ts';
 import { installLinks, type LinkActions } from './links.ts';
 import { speedUpSearch } from './search.ts';
 import { tame } from './tame.ts';
@@ -75,9 +76,9 @@ const LARGEST = 1000;
 const RETRY = 10_000;
 
 // shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
-const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, lineHeight: line_height });
+const fonts = ({ font, font_size, font_weight, bold_weight, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, fontWeight: font_weight as 400, fontWeightBold: bold_weight as 700, lineHeight: line_height });
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
-const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
+const options = ({ option_as_alt, cursor, cursor_blink, scrollback, bright_bold, scroll_speed, scroll_fast, scroll_on_input }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1), drawBoldTextInBrightColors: bright_bold, scrollSensitivity: scroll_speed, fastScrollSensitivity: scroll_fast, scrollOnUserInput: scroll_on_input });
 
 /**
  * 画像の大きさの上限。中のプログラム（外のサーバーや、開いたファイル）が送るものなので、メモリを使い切らせない。
@@ -120,7 +121,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   const early = { capture: true, signal: listeners.signal };
   const dark = matchMedia('(prefers-color-scheme: dark)');
   // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
-  const contrast = () => (dark.matches ? 1 : 4.5);
+  const contrast = () => config.contrast || (dark.matches ? 1 : 4.5);
   const term = new Terminal({
     ...fonts(config),
     ...options(config),
@@ -160,6 +161,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   if (seeThrough && webgl) paintThrough(webgl);
   let images = config.images ? new ImageAddon(IMAGES) : null;
   if (images) term.loadAddon(images);
+  let unjoin = config.ligatures ? installLigatures(term) : () => {};
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
@@ -203,7 +205,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (term.buffer.active.type !== 'alternate' || term.modes.mouseTrackingMode !== 'none' || event.shiftKey || !event.deltaY) return true;
     event.preventDefault();
     if (Math.sign(wheel) !== Math.sign(event.deltaY)) wheel = 0;
-    wheel += event.deltaY;
+    wheel += event.deltaY * config.scroll_programs;
     const height = term.element!.querySelector('.xterm-screen')!.clientHeight / term.rows;
     const lines = Math.trunc(wheel / height);
     wheel -= lines * height;
@@ -444,16 +446,20 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     configure(next) {
       const font = fonts(next);
       const redraw = Object.entries(font).some(([name, value]) => term.options[name as keyof typeof font] !== value);
+      const joins = next.ligatures !== config.ligatures || next.font !== config.font;
       config = next;
-      term.options = options(next);
+      term.options = { ...options(next), minimumContrastRatio: contrast() };
       if (!!images !== next.images) {
         images?.dispose();
         images = next.images ? new ImageAddon(IMAGES) : null;
         if (images) term.loadAddon(images);
       }
-      if (!redraw) return;
-      rebuild(font);
-      refit();
+      if (redraw) rebuild(font);
+      if (joins) {
+        unjoin();
+        unjoin = next.ligatures ? installLigatures(term) : () => {};
+      }
+      if (redraw) refit();
     },
     recolor(next) {
       const redraw = seeThrough !== next;

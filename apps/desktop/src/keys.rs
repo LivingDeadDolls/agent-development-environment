@@ -188,7 +188,10 @@ fn take(app: &AppHandle, event: &NSEvent) -> bool {
     if state.composing && !keys.cmd && keys.key != "tab" {
         return false;
     }
-    let Some(id) = [keys, other].iter().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
+    // 「+」は、英語の配列では ⇧ を押して打つ。macOS のほかのアプリと同じく、⌘= でも ⌘+ とみなす
+    let plus = (keys.key == "=").then(|| Keys { key: "+".into(), ..keys.clone() });
+    let typed = [Some(keys), Some(other), plus];
+    let Some(id) = typed.iter().flatten().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
     drop(state);
     // 押し続けても 1 回だけ。プラグインのエージェントや、終了の確認が、いくつも開く。探す画面は、開いてすぐ閉じる
     if !(again && (id.contains('.') || [menu::QUIT_ALL, "palette"].contains(&id.as_str()))) {

@@ -137,6 +137,10 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 &[
                     &item("palette")?,
                     &line()?,
+                    &item("text-bigger")?,
+                    &item("text-smaller")?,
+                    &item("text-reset")?,
+                    &line()?,
                     &item("split-right")?,
                     &item("split-down")?,
                     &line()?,

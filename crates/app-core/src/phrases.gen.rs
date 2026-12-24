@@ -837,6 +837,102 @@ pub fn settings_font_size() -> Message {
     Message { key: "settings-font-size".into(), args: [].into() }
 }
 
+pub fn settings_font_weight() -> Message {
+    Message { key: "settings-font-weight".into(), args: [].into() }
+}
+
+pub fn settings_bold_weight() -> Message {
+    Message { key: "settings-bold-weight".into(), args: [].into() }
+}
+
+pub fn settings_font_weight_words() -> Message {
+    Message { key: "settings-font-weight-words".into(), args: [].into() }
+}
+
+pub fn settings_ligatures() -> Message {
+    Message { key: "settings-ligatures".into(), args: [].into() }
+}
+
+pub fn settings_ligatures_detail() -> Message {
+    Message { key: "settings-ligatures-detail".into(), args: [].into() }
+}
+
+pub fn settings_ligatures_words() -> Message {
+    Message { key: "settings-ligatures-words".into(), args: [].into() }
+}
+
+pub fn settings_contrast() -> Message {
+    Message { key: "settings-contrast".into(), args: [].into() }
+}
+
+pub fn settings_contrast_detail() -> Message {
+    Message { key: "settings-contrast-detail".into(), args: [].into() }
+}
+
+pub fn settings_contrast_auto() -> Message {
+    Message { key: "settings-contrast-auto".into(), args: [].into() }
+}
+
+pub fn settings_contrast_ratio(arg_ratio: Arg) -> Message {
+    Message { key: "settings-contrast-ratio".into(), args: [("ratio".into(), arg_ratio)].into() }
+}
+
+pub fn settings_contrast_words() -> Message {
+    Message { key: "settings-contrast-words".into(), args: [].into() }
+}
+
+pub fn settings_bright_bold() -> Message {
+    Message { key: "settings-bright-bold".into(), args: [].into() }
+}
+
+pub fn settings_images() -> Message {
+    Message { key: "settings-images".into(), args: [].into() }
+}
+
+pub fn settings_images_detail() -> Message {
+    Message { key: "settings-images-detail".into(), args: [].into() }
+}
+
+pub fn settings_images_words() -> Message {
+    Message { key: "settings-images-words".into(), args: [].into() }
+}
+
+pub fn settings_section_screen() -> Message {
+    Message { key: "settings-section-screen".into(), args: [].into() }
+}
+
+pub fn settings_section_scroll() -> Message {
+    Message { key: "settings-section-scroll".into(), args: [].into() }
+}
+
+pub fn settings_scroll_speed() -> Message {
+    Message { key: "settings-scroll-speed".into(), args: [].into() }
+}
+
+pub fn settings_scroll_fast() -> Message {
+    Message { key: "settings-scroll-fast".into(), args: [].into() }
+}
+
+pub fn settings_scroll_fast_detail() -> Message {
+    Message { key: "settings-scroll-fast-detail".into(), args: [].into() }
+}
+
+pub fn settings_scroll_programs() -> Message {
+    Message { key: "settings-scroll-programs".into(), args: [].into() }
+}
+
+pub fn settings_scroll_programs_detail() -> Message {
+    Message { key: "settings-scroll-programs-detail".into(), args: [].into() }
+}
+
+pub fn settings_scroll_words() -> Message {
+    Message { key: "settings-scroll-words".into(), args: [].into() }
+}
+
+pub fn settings_scroll_input() -> Message {
+    Message { key: "settings-scroll-input".into(), args: [].into() }
+}
+
 pub fn settings_line_height() -> Message {
     Message { key: "settings-line-height".into(), args: [].into() }
 }
@@ -2787,6 +2883,18 @@ pub fn menu_pane() -> Message {
 
 pub fn menu_palette() -> Message {
     Message { key: "menu-palette".into(), args: [].into() }
+}
+
+pub fn menu_text_bigger() -> Message {
+    Message { key: "menu-text-bigger".into(), args: [].into() }
+}
+
+pub fn menu_text_smaller() -> Message {
+    Message { key: "menu-text-smaller".into(), args: [].into() }
+}
+
+pub fn menu_text_reset() -> Message {
+    Message { key: "menu-text-reset".into(), args: [].into() }
 }
 
 pub fn menu_split_right() -> Message {

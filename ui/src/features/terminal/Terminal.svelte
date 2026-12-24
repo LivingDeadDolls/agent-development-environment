@@ -19,7 +19,17 @@
   import Stopped from './Stopped.svelte';
 
   /** ペインの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。divided は、分割して並んでいるか。onExit は、シェルが自分で終わったとき。 */
-  let { task, pane, focused, divided, onExit }: { task: number; pane: number; focused: boolean; divided: boolean; onExit: () => void } = $props();
+  interface Props {
+    task: number;
+    pane: number;
+    /** このタブだけの、文字の大きさの差（px。`{ zoom: 2 }`）。CLI からは何でも届く */
+    data?: unknown;
+    focused: boolean;
+    divided: boolean;
+    onData: (data: unknown) => Promise<void>;
+    onExit: () => void;
+  }
+  let { task, pane, data, focused, divided, onData, onExit }: Props = $props();
   const t = getTranslate();
   const terminals = getTerminals();
   const workspace = getWorkspace();
@@ -31,6 +41,13 @@
   const SOON = 5000;
 
   const { padding } = $derived(settings.config.terminal);
+  const zoom = $derived(Math.round(Number((data as { zoom?: unknown } | null | undefined)?.zoom)) || 0);
+  const config = $derived({ ...settings.config.terminal, font_size: Math.min(Math.max(settings.config.terminal.font_size + zoom, 6), 48) });
+  /** 文字を大きく・小さくする。0 なら、設定の大きさに戻す。失敗は、onData が画面に出す */
+  function resize(by: number) {
+    const next = by && Math.min(Math.max(config.font_size + by, 6), 48) - settings.config.terminal.font_size;
+    if (next !== zoom) void onData(next ? { zoom: next } : null).catch(() => {});
+  }
 
   let panel: HTMLDivElement;
   let host: HTMLDivElement;
@@ -86,7 +103,7 @@
     const screen = createScreen(host, {
       reading: restart ? 0 : (readings.get(name) ?? 0),
       label: t('terminal-input'),
-      config: settings.config.terminal,
+      config,
       seeThrough: isSeeThrough(settings.config.appearance),
       clipboard: appHost,
       onInput: (data, reply) => {
@@ -170,8 +187,8 @@
 
   $effect(() => {
     // 画面がまだ無くても読む。読まないと、変わったときに呼ばれない
-    const { terminal } = settings.config;
-    shown?.configure(terminal);
+    const now = config;
+    shown?.configure(now);
   });
 
   $effect(() => {
@@ -222,6 +239,9 @@
       if (command === 'find') find();
       else if (command === 'screen-clear') tidy('clear');
       else if (command === 'terminal-reset') tidy('reset');
+      else if (command === 'text-bigger') resize(1);
+      else if (command === 'text-smaller') resize(-1);
+      else if (command === 'text-reset') resize(0);
     });
     return () => {
       stopMenu();
