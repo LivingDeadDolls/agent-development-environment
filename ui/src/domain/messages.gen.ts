@@ -274,6 +274,7 @@ export type MessageCall =
   | [key: 'palette-projects']
   | [key: 'palette-operations']
   | [key: 'palette-settings']
+  | [key: 'palette-theme']
   | [key: 'palette-more', args: { count: string | number }]
   | [key: 'palette-task-new', args: { title: string | number }]
   | [key: 'tab-new']

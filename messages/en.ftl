@@ -279,6 +279,7 @@ palette-tabs = Tabs
 palette-projects = Projects
 palette-operations = Actions
 palette-settings = Settings
+palette-theme = Change theme
 palette-more = { $count } more
 palette-task-new = New task “{ $title }”…
 

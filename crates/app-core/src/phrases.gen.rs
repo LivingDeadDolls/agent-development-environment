@@ -1097,6 +1097,10 @@ pub fn palette_settings() -> Message {
     Message { key: "palette-settings".into(), args: [].into() }
 }
 
+pub fn palette_theme() -> Message {
+    Message { key: "palette-theme".into(), args: [].into() }
+}
+
 pub fn palette_more(arg_count: Arg) -> Message {
     Message { key: "palette-more".into(), args: [("count".into(), arg_count)].into() }
 }

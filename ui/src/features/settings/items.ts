@@ -1,10 +1,11 @@
 import type { AppContext } from '../../app/context.ts';
-import type { Source } from '../../app/sources.ts';
+import type { Found, Source } from '../../app/sources.ts';
 import type { IconName } from '../../components/icons.ts';
 import type { MessageCall } from '../../domain/messages.gen.ts';
 import type { Plugin } from '../../domain/plugin.ts';
 import type { Sought } from '../../domain/search.ts';
 import type { Translate } from '../../domain/translate.ts';
+import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
 export type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
@@ -117,12 +118,19 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null)
   return [...standard, ...own];
 }
 
-/** 探す画面に出す、設定の項目。show は、設定の画面を開いて、その項目を見せる。 */
-export function settingItems({ format, plugins, workspace }: AppContext, show: (place: Place) => void): Source {
+/** 探す画面に出す、設定の項目。show は、設定の画面を開いて、その項目を見せる。テーマは、探す画面の中で変えられる。 */
+export function settingItems({ format, plugins, settings, workspace }: AppContext, show: (place: Place) => void): Source {
   const t = format as Translate;
+  function themes(): Found[] {
+    const { options, now } = themeChoices(t, settings.config, plugins.all);
+    return options.map(({ value, label }) => ({ id: value, label, icon: value === now ? 'check' : 'eye', run: () => settings.set('appearance', themeChange(value)) }));
+  }
   return {
     id: 'setting',
     title: () => t('palette-settings'),
-    load: () => itemsOf(t, plugins.all, workspace.project).map(({ place, ...item }) => ({ ...item, run: () => show(place) })),
+    load: () => [
+      { id: 'theme', label: t('palette-theme'), words: wordsOf('change theme', t('settings-theme-words')), icon: 'eye', next: themes },
+      ...itemsOf(t, plugins.all, workspace.project).map(({ place, ...item }): Found => ({ ...item, run: () => show(place) })),
+    ],
   };
 }
