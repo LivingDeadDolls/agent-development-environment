@@ -9,7 +9,7 @@
   import ProjectImage from '../../components/ProjectImage.svelte';
   import type { Reorder } from '../../components/reorder.svelte.ts';
   import StatusMark from '../../components/StatusMark.svelte';
-  import { ARCHIVED, type Section } from '../../domain/sections.ts';
+  import { ARCHIVED, PINNED, SNOOZED, type Section } from '../../domain/sections.ts';
   import type { SidebarDialog } from './dialog.ts';
   import type { RowActs } from './row-acts.ts';
   import TaskRow from './TaskRow.svelte';
@@ -32,7 +32,8 @@
   const t = getTranslate();
   const workspace = getWorkspace();
   const project = $derived(section.project);
-  const name = $derived(project?.name ?? (section.key === ARCHIVED ? t('sidebar-archived') : t('sidebar-pinned')));
+  const own = $derived(({ [PINNED]: { name: t('sidebar-pinned'), icon: 'pin' }, [SNOOZED]: { name: t('sidebar-snoozed'), icon: 'clock' }, [ARCHIVED]: { name: t('sidebar-archived'), icon: 'archive' } } as const)[section.key]);
+  const name = $derived(project?.name ?? own?.name ?? '');
   const chosen = $derived(!!project && workspace.project === project.id);
   /** 折りたたむとタスクの印が見えないので、まとめて出す */
   const hidden = $derived(open ? null : acts.statusOf(section.tasks.map(({ id }) => id)));
@@ -60,7 +61,7 @@
     {:else}
       <h2>
         <button aria-expanded={open} disabled={searching} onclick={onToggle}>
-          <span class="icon"><Icon name={section.key === ARCHIVED ? 'archive' : 'pin'} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
+          <span class="icon"><Icon name={own?.icon ?? 'pin'} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
           <span class={['fold', { open }]}><Icon name="chevron-down" size={14} /></span>
         </button>
       </h2>

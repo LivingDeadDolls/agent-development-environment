@@ -17,7 +17,7 @@ pub trait TaskRepository: Send + Sync {
     fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError>;
     /// タスクが無ければ false。
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
-    /// 最後に開いたタスクとして覚える。もう無ければ、何も覚えていないことになる。
+    /// 最後に開いたタスクとして覚え、未読の印を消す。もう無ければ、何も覚えていないことになる。
     fn open_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// 全部のタスクの整理（ピン留めなど）と並びを、`act` で変えて保存する。間に、ほかの変更は入らない。
     fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError>;

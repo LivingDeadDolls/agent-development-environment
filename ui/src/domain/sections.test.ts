@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { landing, sectionsOf, spotOf } from './sections.ts';
 import type { Board, Task } from './workspace.ts';
 
-const task = (id: number, project: number, title: string, more: Partial<Task> = {}): Task => ({ id, project, title, folder: null, pinned: false, archived: null, ...more });
+const task = (id: number, project: number, title: string, more: Partial<Task> = {}): Task => ({ id, project, title, folder: null, pinned: false, archived: null, snoozed: null, unread: false, muted: false, state: '', note: '', active: 0, ...more });
 const board: Board = {
   projects: ['web-app', 'cli', '\u30ab\u3099イド'].map((name, id) => ({ id, name, path: `/w/${name}`, folder_name: name, icon: null })),
   tasks: [task(1, 0, 'ログインを直す'), task(2, 0, 'CSV を出す'), task(3, 1, 'bump deps')],
@@ -28,6 +28,11 @@ test('ピン留めは上に、片付けたものは新しい順に下に出て�
   const tasks = [task(1, 0, 'a', { archived: 5 }), task(2, 0, 'b'), task(3, 1, 'c', { pinned: true }), task(4, 0, 'd', { pinned: true, archived: 9 }), task(5, 0, 'e', { pinned: true })];
   assert.deepEqual(found('', tasks), [['pinned', 3, 5], ['0', 2], ['1'], ['2'], ['archived', 4, 1]]);
   assert.deepEqual(found('web', tasks), [['pinned', 5], ['0', 2], ['archived', 4, 1]], 'プロジェクトの名前で、どの段のものも見つかる');
+});
+
+test('スヌーズ中は、片付け済みの上に、早く戻る順に出る', () => {
+  const tasks = [task(1, 0, 'a', { snoozed: 0 }), task(2, 0, 'b', { snoozed: 9, pinned: true }), task(3, 1, 'c', { snoozed: 5 }), task(4, 1, 'd', { snoozed: 5, archived: 1 }), task(5, 1, 'e', { snoozed: 0 })];
+  assert.deepEqual(found('', tasks), [['0'], ['1'], ['2'], ['snoozed', 3, 2, 1, 5], ['archived', 4]]);
 });
 
 test('ドラッグしたタスクは、ピン留め・自分のプロジェクト・片付け済みにだけ入る', () => {

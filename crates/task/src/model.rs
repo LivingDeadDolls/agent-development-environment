@@ -35,19 +35,62 @@ pub struct Task {
     pub pinned: bool,
     /// 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま
     pub archived: Option<i64>,
+    /// この時刻（UNIX 秒）まで、一覧の下にたたんでおく。0 なら、時刻を決めていない（中のプログラムが呼ぶまで）
+    pub snoozed: Option<i64>,
+    /// 後で見るための印。開くと消える
+    pub unread: bool,
+    /// 中のプログラムのことを知らせない
+    pub muted: bool,
+    /// 状態の名前。付けていなければ空
+    pub state: String,
+    /// 利用者やエージェントが書いたメモ
+    pub note: String,
+    /// 最後に、続きを頼まれたか、中のプログラムの状態が変わった時刻（UNIX 秒）
+    pub active: i64,
+}
+
+/// 一覧で出る段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    /// プロジェクトの中
+    Listed,
+    Pinned,
+    Snoozed,
+    Archived,
 }
 
 impl Task {
     /// まだ整理していないタスク。
     pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
-        Self { id, project, title, folder, pinned: false, archived: None }
+        Self {
+            id,
+            project,
+            title,
+            folder,
+            pinned: false,
+            archived: None,
+            snoozed: None,
+            unread: false,
+            muted: false,
+            state: String::new(),
+            note: String::new(),
+            active: 0,
+        }
     }
 
-    /// 一覧で、同じ段に並ぶか。ピン留めの段には、どのプロジェクトのものも並ぶ。
+    pub fn place(&self) -> Place {
+        match self {
+            Self { archived: Some(_), .. } => Place::Archived,
+            Self { snoozed: Some(_), .. } => Place::Snoozed,
+            Self { pinned: true, .. } => Place::Pinned,
+            _ => Place::Listed,
+        }
+    }
+
+    /// 一覧で、同じ段に並ぶか。プロジェクトの中でなければ、どのプロジェクトのものも一緒に並ぶ。
     pub(crate) fn beside(&self, other: &Self) -> bool {
-        self.archived.is_some() == other.archived.is_some()
-            && self.pinned == other.pinned
-            && (self.pinned || self.project == other.project)
+        self.place() == other.place() && (self.place() != Place::Listed || self.project == other.project)
     }
 }
 
@@ -58,6 +101,12 @@ pub struct TaskChange {
     pub pinned: Option<bool>,
     #[serde(deserialize_with = "written")]
     pub archived: Option<Option<i64>>,
+    #[serde(deserialize_with = "written")]
+    pub snoozed: Option<Option<i64>>,
+    pub unread: Option<bool>,
+    pub muted: Option<bool>,
+    pub state: Option<String>,
+    pub note: Option<String>,
 }
 
 /// null と書いてあるもの（空にする）を、書いていないもの（変えない）と分ける。
@@ -67,9 +116,14 @@ fn written<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Op
 
 impl TaskChange {
     pub(crate) fn apply(&self, task: &mut Task) {
-        let Self { pinned, archived } = self.clone();
+        let Self { pinned, archived, snoozed, unread, muted, state, note } = self.clone();
         task.pinned = pinned.unwrap_or(task.pinned);
         task.archived = archived.unwrap_or(task.archived);
+        task.snoozed = snoozed.unwrap_or(task.snoozed);
+        task.unread = unread.unwrap_or(task.unread);
+        task.muted = muted.unwrap_or(task.muted);
+        state.into_iter().for_each(|state| task.state = state);
+        note.into_iter().for_each(|note| task.note = note.trim_end().into());
     }
 }
 

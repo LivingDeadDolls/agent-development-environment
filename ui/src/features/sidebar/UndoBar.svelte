@@ -9,11 +9,11 @@
   const { tidy } = getWorkspace();
   /** 出しておく時間（ミリ秒） */
   const STAY = 8000;
-  const SAID = { archive: 'undo-archive', restore: 'undo-restore', pin: 'undo-pin', unpin: 'undo-unpin', move: 'undo-move' } as const;
+  const SAID = { archive: 'undo-archive', restore: 'undo-restore', snooze: 'undo-snooze', pin: 'undo-pin', unpin: 'undo-unpin', state: 'undo-state', move: 'undo-move' } as const;
   let held = $state(false);
   const count = $derived(tidy.last?.tasks.length ?? 0);
-  /** 片付けても、中のものは止まらない */
-  const programs = $derived(tidy.last?.act === 'archive' ? programsOf(tidy.last.tasks.map(({ id }) => id)) : []);
+  /** 一覧から除いても、中のものは止まらない */
+  const programs = $derived(tidy.last?.act === 'archive' || tidy.last?.act === 'snooze' ? programsOf(tidy.last.tasks.map(({ id }) => id)) : []);
 
   $effect(() => {
     if (!tidy.last || held) return;
@@ -21,22 +21,29 @@
     return () => clearTimeout(timer);
   });
 
+  /** 整理した後に、欄に打った。そのときの ⌘Z は、打った文字のもの */
+  let typed = false;
+  $effect(() => {
+    void tidy.last;
+    typed = false;
+  });
+  /** 文字を打つ欄か。ターミナルの入力欄は、⌘Z を使わない */
+  const isField = (at: EventTarget | null) => at instanceof HTMLElement && (at.matches('input, textarea') || at.isContentEditable) && !at.closest('.xterm');
+
   function undo() {
     held = false;
     void tidy.undo();
   }
   function onkeydowncapture(event: KeyboardEvent) {
     if (!tidy.last || event.key.toLowerCase() !== 'z' || !event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
-    const at = document.activeElement as HTMLElement | null;
-    // 打っている途中の欄では、打った文字を戻す。ターミナルの入力欄は、⌘Z を使わない
-    if (at && (at.matches('input, textarea') || at.isContentEditable) && !at.closest('.xterm')) return;
+    if (typed && isField(document.activeElement)) return;
     event.preventDefault();
     event.stopPropagation();
     undo();
   }
 </script>
 
-<svelte:window {onkeydowncapture} />
+<svelte:window {onkeydowncapture} oninputcapture={({ target }) => (typed ||= isField(target))} />
 <!-- 押そうとしている間に消えないように。pointerenter で見ないのは、止まっているマウスの下に出たときも知らされるため -->
 <div role="status" class={{ shown: tidy.last }} onpointermove={() => (held = true)} onpointerleave={() => (held = false)}>
   {#if tidy.last}

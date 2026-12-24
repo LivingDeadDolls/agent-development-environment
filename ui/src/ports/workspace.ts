@@ -25,10 +25,12 @@ export interface WorkspacePort {
   changeTasks(tasks: number[], change: TaskChange): Promise<Board>;
   /** 並んでいる順のまま、before の前（null なら、最後）に動かし、変えた後の一覧を返す */
   moveTasks(tasks: number[], before: number | null): Promise<Board>;
+  /** 中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる */
+  stopTasks(tasks: number[]): Promise<void>;
   /** 覚えてある、サイドバーの見せ方。無い項目もある（前の版が保存したもの）。まだ覚えていなければ null */
   view(): Promise<Partial<View> | null>;
   saveView(view: View): Promise<void>;
-  /** 次に起動したときに開くタスクとして覚える */
+  /** 次に起動したときに開くタスクとして覚え、未読の印を消す */
   openTask(task: number): Promise<void>;
   /** ターミナルも止め、worktree も消す。keep なら、worktree は残す */
   removeTask(task: number, keep: boolean): Promise<void>;

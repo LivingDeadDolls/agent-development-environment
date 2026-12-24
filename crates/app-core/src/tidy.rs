@@ -1,33 +1,60 @@
-//! タスクの整理（ピン留め・片付けなど）と、一覧に自動で戻すこと。
+//! タスクの整理（ピン留め・片付け・スヌーズ・状態・メモなど）と、決まりに沿って自動で行うこと。
 
 use std::{
-    collections::BTreeSet,
-    sync::{Mutex, PoisonError},
+    collections::{BTreeMap, BTreeSet},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::SystemTime,
 };
 
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use serde_json::Value;
-use task::{Board, TaskChange};
+use task::{Board, Place, Task, TaskChange};
 use terminal::{Front, Status, TerminalId};
 
-use crate::{Change, Core, errors::task_error};
+use crate::{
+    Change, Core,
+    errors::{host_error, task_error},
+    phrases,
+};
 
-/// 前に見たときから、中のターミナルに Enter が送られた（続きを頼まれた）タスク。
+/// 動いた時刻を書き直す間隔（秒）。1 秒ごとに書かないため
+const TOUCH: i64 = 60;
+const DAY: i64 = 24 * 60 * 60;
+/// 標準の状態の名前。画面での呼び方は、文言の表にある（ui/src/app/state-label.ts）
+pub const STATES: [&str; 4] = ["todo", "in-progress", "in-review", "done"];
+
+/// 前に見たときから、変わったことを知るためのもの。
 #[derive(Default)]
-pub(crate) struct Typed(Mutex<BTreeSet<TaskId>>);
+pub(crate) struct Watched(Mutex<Seen>);
 
-impl Typed {
-    pub fn add(&self, task: TaskId) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(task);
+#[derive(Default)]
+struct Seen {
+    /// 前に見たときから、中のターミナルに Enter が送られた（続きを頼まれた）タスク
+    typed: BTreeSet<TaskId>,
+    /// 前に見たときの、状態の変わった回数
+    changes: BTreeMap<TerminalId, u32>,
+}
+
+impl Watched {
+    fn lock(&self) -> MutexGuard<'_, Seen> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn forget(&self, tasks: &[TaskId]) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).retain(|task| !tasks.contains(task));
+    pub fn typed(&self, task: TaskId) {
+        self.lock().typed.insert(task);
     }
 
-    fn take(&self) -> BTreeSet<TaskId> {
-        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    /// 前に見たときから、続きを頼まれたタスクと、中のプログラムの状態が変わったタスク。
+    fn step(&self, fronts: &[(TerminalId, Front)]) -> (BTreeSet<TaskId>, BTreeSet<TaskId>) {
+        let mut seen = self.lock();
+        let now: BTreeMap<_, _> = fronts.iter().map(|(id, front)| (*id, front.changes)).collect();
+        // 初めて見るもの（アプリを開いたときなど）は、変わったとは言えない
+        let moved = |(id, now): (&TerminalId, &u32)| {
+            seen.changes.get(id).is_some_and(|before| before != now).then_some(id.task)
+        };
+        let moved = now.iter().filter_map(moved).collect();
+        seen.changes = now;
+        (std::mem::take(&mut seen.typed), moved)
     }
 }
 
@@ -39,14 +66,54 @@ pub(crate) fn now() -> i64 {
 impl Core {
     /// ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす。
     pub fn change_tasks(&self, tasks: &[TaskId], change: &TaskChange) -> Result<Board, Message> {
-        // 片付ける前に打ったもので、すぐに戻らないように
-        self.typed.forget(tasks);
+        {
+            let mut seen = self.watched.lock();
+            if change.archived == Some(None) || change.snoozed == Some(None) {
+                // 戻したものは、今動いたことにする（長く動いていなくても、すぐにまた片付けないように）
+                seen.typed.extend(tasks);
+            } else {
+                // 片付ける前に頼んだことで、すぐに戻らないように
+                seen.typed.retain(|task| !tasks.contains(task));
+            }
+        }
+        if change.unread == Some(false) {
+            // 作業の結果の印も、見たことにする
+            let panes = tasks.iter().filter_map(|&task| Some((task, self.panes_of(task).ok()?)));
+            let ids: Vec<_> =
+                panes.flat_map(|(task, panes)| panes.into_iter().map(move |number| TerminalId { task, number })).collect();
+            self.terminals.fronts(&ids, &ids);
+        }
         self.tasks()?.change_tasks(tasks, change).map_err(task_error)
     }
 
     /// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
     pub fn move_tasks(&self, tasks: &[TaskId], before: Option<TaskId>) -> Result<Board, Message> {
         self.tasks()?.move_tasks(tasks, before).map_err(task_error)
+    }
+
+    /// 中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる。画面に出しているものは、先に外しておく。
+    pub fn stop_tasks(&self, tasks: &[TaskId]) -> Result<(), Message> {
+        // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
+        self.tasks()?;
+        self.terminals.ready().map_err(host_error)?;
+        self.terminals.close_tasks(tasks);
+        Ok(())
+    }
+
+    /// 選べる状態の名前。
+    pub(crate) fn states(&self) -> Vec<String> {
+        let own = self.load_config().config.tasks.states;
+        if own.is_empty() { STATES.map(Into::into).into() } else { own }
+    }
+
+    /// 空なら、状態を外す。
+    pub(crate) fn state(&self, name: &str) -> Result<String, Message> {
+        let states = self.states();
+        if name.is_empty() || states.iter().any(|state| state == name) {
+            Ok(name.into())
+        } else {
+            Err(phrases::error_task_state(Arg::Text(states.join(", ")), Arg::Text(name.into())))
+        }
     }
 
     /// 一覧の見せ方。形は画面が決める。まだ覚えていないか、読めなければ null。
@@ -59,19 +126,45 @@ impl Core {
         self.tasks()?.save_view(&view.to_string()).map_err(task_error)
     }
 
-    /// 片付けたもののうち、続きを頼まれたものと、中のプログラムが新しく利用者の答えを待ったもの（`new` にある）を、一覧に戻す。
-    /// 1 秒ごとに呼ぶ。
-    pub(crate) fn bring_back(&self, fronts: &[(TerminalId, Front)], new: &[TerminalId]) -> Result<(), Message> {
-        let mut called = self.typed.take();
-        let waiting = |(id, front): &&(TerminalId, Front)| front.status == Some(Status::Blocked) && new.contains(id);
-        called.extend(fronts.iter().filter(waiting).map(|(id, _)| id.task));
-        if called.is_empty() {
-            return Ok(());
-        }
-        let away = |task: &task::Task| task.archived.is_some() && called.contains(&task.id);
-        let tasks: Vec<_> = self.board()?.tasks.iter().filter(|task| away(task)).map(|task| task.id).collect();
-        if !tasks.is_empty() {
-            self.change_tasks(&tasks, &TaskChange { archived: Some(None), ..TaskChange::default() })?;
+    /// 1 秒ごとに呼ぶ。`new` は、新しく利用者に知らせること。
+    /// - 片付けたか、スヌーズしたタスクを、続きを頼まれたか、中のプログラムが利用者を呼んだら、一覧に戻す
+    /// - スヌーズの時刻が来たら、未読にして戻す
+    /// - 動いた時刻を覚え、設定した日数だけ動きの無いものを片付ける
+    pub(crate) fn tidy(&self, fronts: &[(TerminalId, Front)], new: &[TerminalId], now: i64) -> Result<(), Message> {
+        let (typed, mut moved) = self.watched.step(fronts);
+        moved.extend(&typed);
+        let calls = |(id, front): &&(TerminalId, Front)| {
+            new.contains(id) && matches!(front.status, Some(Status::Blocked | Status::Error))
+        };
+        let mut called = typed;
+        called.extend(fronts.iter().filter(calls).map(|(id, _)| id.task));
+        let using = |(_, front): &&(TerminalId, Front)| matches!(front.status, Some(Status::Working | Status::Blocked));
+        let using: BTreeSet<_> = fronts.iter().filter(using).map(|(id, _)| id.task).collect();
+
+        let board = self.board()?;
+        // 設定を読めない間は、片付けない
+        let days = self.settings.get().map_or(0, |config| config.tasks.archive_after);
+        let tidied = |task: &Task| {
+            let mut task = task.clone();
+            if moved.contains(&task.id) && now - task.active >= TOUCH {
+                task.active = now;
+            }
+            if called.contains(&task.id) {
+                (task.archived, task.snoozed) = (None, None);
+            }
+            if task.snoozed.is_some_and(|until| until != 0 && until <= now) {
+                (task.snoozed, task.unread) = (None, true);
+                // 戻したばかりのものを、すぐに片付けない
+                task.active = now;
+            }
+            let quiet = days > 0 && now - task.active >= days * DAY && !using.contains(&task.id);
+            if quiet && !task.unread && task.place() == Place::Listed && board.opened != Some(task.id) {
+                task.archived = Some(now);
+            }
+            task
+        };
+        if board.tasks.iter().any(|task| tidied(task) != *task) {
+            self.tasks()?.tidy(|task| *task = tidied(task)).map_err(task_error)?;
             self.tell(Change::Board);
         }
         Ok(())
@@ -86,45 +179,109 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn what_was_put_away_comes_back_when_it_is_used_or_asks_for_the_user() {
+    const NOW: i64 = 1_800_000_000;
+
+    struct Scene {
+        core: Core,
+        told: Arc<Mutex<Vec<Change>>>,
+        tasks: [TaskId; 3],
+        _data: tempfile::TempDir,
+    }
+
+    fn scene() -> Scene {
         let data = tempfile::tempdir().unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         let told = Arc::new(Mutex::new(vec![]));
         let log = told.clone();
         let _ = core.changed.set(Box::new(move |change| log.lock().unwrap().push(change)));
         let project = core.add_project(data.path().to_str().unwrap()).unwrap().id;
-        let [a, b, c] = ["a", "b", "c"].map(|title| core.add_task(project, title, None).unwrap().task.id);
-        let away = || {
-            let tasks = core.board().unwrap().tasks;
-            tasks.into_iter().filter(|task| task.archived.is_some()).map(|task| task.id).collect::<Vec<_>>()
-        };
-        let put_away = TaskChange { archived: Some(Some(now())), ..TaskChange::default() };
-        // 打ったすぐ後に片付けても、戻らない
-        core.typed.add(a);
-        core.change_tasks(&[a, b, c], &put_away).unwrap();
-        let id = |task| TerminalId { task, number: 1 };
-        let front = |task, status| (id(task), Front { status: Some(status), ..Front::default() });
-        let fronts = [front(a, Status::Blocked), front(b, Status::Done), front(c, Status::Blocked)];
-        core.bring_back(&fronts, &[]).unwrap();
-        core.bring_back(&fronts, &[id(b)]).unwrap();
-        assert_eq!((away(), told.lock().unwrap().len()), (vec![a, b, c], 0), "前からの確認待ちと、完了では戻らない");
-        core.bring_back(&fronts, &[id(c)]).unwrap();
-        assert_eq!((away(), told.lock().unwrap().clone()), (vec![a, b], vec![Change::Board]));
-        core.typed.add(b);
-        core.bring_back(&[], &[]).unwrap();
-        assert_eq!(away(), [a]);
-        core.typed.add(b);
-        core.bring_back(&[], &[]).unwrap();
-        assert_eq!(told.lock().unwrap().len(), 2, "もう一覧にあるものでは、何も起きない");
+        let tasks = ["a", "b", "c"].map(|title| core.add_task(project, title, None).unwrap().task.id);
+        // 今を、決まった時刻にする
+        core.tasks().unwrap().tidy(|task| task.active = NOW).unwrap();
+        Scene { core, told, tasks, _data: data }
+    }
+
+    impl Scene {
+        fn places(&self) -> Vec<Place> {
+            self.core.board().unwrap().tasks.iter().map(Task::place).collect()
+        }
+        fn told(&self) -> usize {
+            self.told.lock().unwrap().len()
+        }
+    }
+
+    const fn id(task: TaskId) -> TerminalId {
+        TerminalId { task, number: 1 }
+    }
+    fn front(task: TaskId, status: Status, changes: u32) -> (TerminalId, Front) {
+        (id(task), Front { status: Some(status), changes, ..Front::default() })
+    }
+
+    #[test]
+    fn what_was_put_away_comes_back_when_it_is_used_or_calls_the_user() {
+        use Place::{Archived, Listed, Snoozed};
+        let s = scene();
+        let (core, [a, b, c]) = (&s.core, s.tasks);
+        // 頼んだすぐ後に片付けても、戻らない
+        core.watched.typed(a);
+        core.change_tasks(&[a, b], &TaskChange { archived: Some(Some(NOW)), ..TaskChange::default() }).unwrap();
+        core.change_tasks(&[c], &TaskChange { snoozed: Some(Some(0)), ..TaskChange::default() }).unwrap();
+        let fronts = [front(a, Status::Blocked, 1), front(b, Status::Done, 1), front(c, Status::Error, 1)];
+        core.tidy(&fronts, &[], NOW).unwrap();
+        core.tidy(&fronts, &[id(b)], NOW).unwrap();
+        assert_eq!((s.places(), s.told()), (vec![Archived, Archived, Snoozed], 0), "前からの確認待ちと、完了では戻らない");
+        core.tidy(&fronts, &[id(a), id(c)], NOW).unwrap();
+        assert_eq!((s.places(), s.told()), (vec![Listed, Archived, Listed], 1));
+        core.watched.typed(b);
+        core.tidy(&[], &[], NOW).unwrap();
+        assert_eq!((s.places(), s.told()), (vec![Listed; 3], 2));
+        core.watched.typed(b);
+        core.tidy(&[], &[], NOW).unwrap();
+        assert_eq!(s.told(), 2, "もう一覧にあるものでは、何も起きない");
+    }
+
+    #[test]
+    fn a_snoozed_task_comes_back_unread_when_its_time_comes() {
+        let s = scene();
+        let (core, [a, ..]) = (&s.core, s.tasks);
+        core.change_tasks(&[a], &TaskChange { snoozed: Some(Some(NOW + 10)), ..TaskChange::default() }).unwrap();
+        core.tidy(&[], &[], NOW + 9).unwrap();
+        assert_eq!(s.places()[0], Place::Snoozed);
+        core.tidy(&[], &[], NOW + 10).unwrap();
+        let back = &core.board().unwrap().tasks[0];
+        assert_eq!((back.place(), back.unread, back.active), (Place::Listed, true, NOW + 10));
+    }
+
+    #[test]
+    fn quiet_tasks_are_put_away_only_when_asked_and_never_while_in_use() {
+        let s = scene();
+        let (core, [a, b, c]) = (&s.core, s.tasks);
+        let later = NOW + 7 * DAY;
+        core.tidy(&[], &[], later).unwrap();
+        assert_eq!(s.places(), [Place::Listed; 3], "初めは、自動で片付けない");
+        core.change_config(json!({ "tasks": { "archive_after": 7 } })).unwrap();
+        core.open_task(c).unwrap();
+        core.tidy(&[front(b, Status::Working, 1)], &[], later - 1).unwrap();
+        assert_eq!(s.places(), [Place::Listed; 3]);
+        core.tidy(&[front(b, Status::Working, 1)], &[], later).unwrap();
+        assert_eq!(s.places(), [Place::Archived, Place::Listed, Place::Listed], "作業中と、開いているものは残す");
+        // 戻したら、また日数を数え直す
+        core.change_tasks(&[a], &TaskChange { archived: Some(None), ..TaskChange::default() }).unwrap();
+        core.tidy(&[front(b, Status::Done, 2)], &[], later).unwrap();
+        let active: Vec<_> = core.board().unwrap().tasks.iter().map(|task| task.active).collect();
+        assert_eq!((s.places(), active), (vec![Place::Listed; 3], vec![later, later, NOW]));
+        // 動いた時刻は、1 分に 1 回だけ書く
+        let told = s.told();
+        core.watched.typed(a);
+        core.tidy(&[], &[], later + TOUCH - 1).unwrap();
+        assert_eq!(s.told(), told);
     }
 
     #[test]
     fn the_view_is_kept_as_the_screen_wrote_it() {
-        let data = tempfile::tempdir().unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        assert_eq!(core.view(), Ok(Value::Null));
-        core.save_view(&json!({ "width": 300 })).unwrap();
-        assert_eq!(core.view(), Ok(json!({ "width": 300 })));
+        let s = scene();
+        assert_eq!(s.core.view(), Ok(Value::Null));
+        s.core.save_view(&json!({ "width": 300 })).unwrap();
+        assert_eq!(s.core.view(), Ok(json!({ "width": 300 })));
     }
 }

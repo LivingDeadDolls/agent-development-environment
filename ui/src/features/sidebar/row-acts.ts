@@ -6,14 +6,18 @@ export interface RowActs {
   statusOf: (tasks: number[]) => Status | null;
   /** 中で動いているものの名前 */
   programsOf: (tasks: number[]) => string[];
+  /** 未読か、まだ見ていない結果がある */
+  isNew: (task: Task) => boolean;
   /** Tab で止まる行（1 つだけ。ほかの行へは、矢印のキーで移る） */
   isStop: (task: Task) => boolean;
-  /** ドラッグの印（reorder.svelte.ts の marks と同じ形）。spot は、タスクの番号か、段の見出しの番号 */
+  /** まとめて操作するために選んでいる */
+  isChosen: (task: Task) => boolean;
+  /** ドラッグの印。spot は、タスクの番号か、段の見出しの番号 */
   marksOf: (spot: number) => Record<'dragged' | 'before' | 'after', boolean>;
   press: (event: PointerEvent, task: Task) => void;
-  /** ドラッグの後の、押したことにもなるのを捨てる */
   swallow: (event: MouseEvent) => void;
-  pick: (task: Task) => void;
+  /** 開く。⌘ か ⇧ を押しながらなら、選ぶ */
+  pick: (event: MouseEvent, task: Task) => void;
   archive: (event: MouseEvent, task: Task) => void;
   restore: (event: MouseEvent, task: Task) => void;
   /** 名前を変えている途中のタスク */

@@ -33,6 +33,10 @@ pub const FOR_SCREEN: &[&str] = &[
     TASK_RENAME,
     TASK_PIN,
     TASK_ARCHIVE,
+    TASK_SNOOZE,
+    TASK_UNREAD,
+    TASK_NOTE,
+    TASK_STOP,
     TASK_UP,
     TASK_DOWN,
 ];
@@ -51,6 +55,10 @@ const SIDEBAR: &str = "sidebar";
 const TASK_RENAME: &str = "task-rename";
 const TASK_PIN: &str = "task-pin";
 const TASK_ARCHIVE: &str = "task-archive";
+const TASK_SNOOZE: &str = "task-snooze";
+const TASK_UNREAD: &str = "task-unread";
+const TASK_NOTE: &str = "task-note";
+const TASK_STOP: &str = "task-stop";
 const TASK_UP: &str = "task-up";
 const TASK_DOWN: &str = "task-down";
 
@@ -168,11 +176,17 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 true,
                 &[
                     &MenuItem::with_id(app, TASK_RENAME, t(phrases::menu_task_rename()), true, None::<&str>)?,
+                    &MenuItem::with_id(app, TASK_NOTE, t(phrases::menu_task_note()), true, None::<&str>)?,
+                    &line()?,
                     &MenuItem::with_id(app, TASK_PIN, t(phrases::menu_task_pin()), true, None::<&str>)?,
                     &MenuItem::with_id(app, TASK_ARCHIVE, t(phrases::menu_task_archive()), true, None::<&str>)?,
+                    &MenuItem::with_id(app, TASK_SNOOZE, t(phrases::menu_task_snooze()), true, None::<&str>)?,
+                    &MenuItem::with_id(app, TASK_UNREAD, t(phrases::menu_task_unread()), true, None::<&str>)?,
                     &line()?,
                     &MenuItem::with_id(app, TASK_UP, t(phrases::menu_task_up()), true, None::<&str>)?,
                     &MenuItem::with_id(app, TASK_DOWN, t(phrases::menu_task_down()), true, None::<&str>)?,
+                    &line()?,
+                    &MenuItem::with_id(app, TASK_STOP, t(phrases::menu_task_stop()), true, None::<&str>)?,
                 ],
             )?,
             &Submenu::with_items(

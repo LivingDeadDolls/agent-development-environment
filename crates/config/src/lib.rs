@@ -4,7 +4,7 @@ mod model;
 
 pub use model::{
     Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
-    Plugins, Project, Terminal, Theme,
+    Plugins, Project, Tasks, Terminal, Theme,
 };
 pub use toml::Value;
 

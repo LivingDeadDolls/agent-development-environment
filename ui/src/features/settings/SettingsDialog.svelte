@@ -16,6 +16,7 @@
   import ProjectPage from './ProjectPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import TasksSection from './TasksSection.svelte';
   import UpdateSection from './UpdateSection.svelte';
 
   type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | PlannedPage;
@@ -102,6 +103,7 @@
     <Section title={t('settings-section-confirm')}>
       {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }))}
     </Section>
+    <TasksSection />
     <Section title={t('settings-section-file')}>
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
     </Section>

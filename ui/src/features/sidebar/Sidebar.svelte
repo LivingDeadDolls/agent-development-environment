@@ -1,29 +1,36 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { getHost, getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getLayouts, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import { single } from '../../components/clicks.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
   import { mostUrgent, type Active } from '../../domain/layout.ts';
-  import { ARCHIVED, foldedAtFirst, landing, nextAt, PINNED, sectionsOf, spotOf } from '../../domain/sections.ts';
+  import { ARCHIVED, foldedAtFirst, nextAt, PINNED, sectionsOf, SNOOZED, spotOf } from '../../domain/sections.ts';
   import type { Task } from '../../domain/workspace.ts';
+  import { Chosen } from './chosen.svelte.ts';
   import type { SidebarDialog } from './dialog.ts';
   import Edge from './Edge.svelte';
   import NewTaskDialog from './NewTaskDialog.svelte';
+  import NoteDialog from './NoteDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
   import type { RowActs } from './row-acts.ts';
+  import { RowDrag } from './row-drag.svelte.ts';
+  import SnoozeDialog from './SnoozeDialog.svelte';
+  import StopDialog from './StopDialog.svelte';
+  import { taskMenu, type TaskOps } from './task-menu.ts';
   import TaskSection from './TaskSection.svelte';
   import UndoBar from './UndoBar.svelte';
 
   const t = getTranslate();
   const workspace = getWorkspace();
+  const settings = getSettings();
+  const host = getHost();
   const { tidy, view } = workspace;
   let query = $state('');
   const searching = $derived(query.trim() !== '');
@@ -33,66 +40,87 @@
   const sections = $derived(sectionsOf(workspace.board, query).map((section) => ({ ...section, open: searching || !(view.now.folds[section.key] ?? foldedAtFirst(section.key)) })));
   const fold = (key: string, folded: boolean) => view.change({ folds: { ...view.now.folds, [key]: folded } });
   const sectionOf = (task: number) => sections.find(({ tasks }) => tasks.some(({ id }) => id === task));
-  /** 見えているタスクの、上からの順。片付けたものは除く */
-  const visible = $derived(sections.flatMap(({ key, open, tasks }) => (open && key !== ARCHIVED ? tasks : [])));
+  const shown = $derived(sections.flatMap(({ open, tasks }) => (open ? tasks : [])));
+  /** 見えているタスクのうち、一覧から除いていないもの */
+  const waiting = $derived(shown.filter(({ archived, snoozed }) => archived === null && snoozed === null));
 
   const layouts = getLayouts();
   let active = $state.raw<Active[]>([]);
   // 印が出ないだけなので、失敗は知らせない
   onMount(() => everySecond(async () => void (active = await layouts.active().catch(() => []))));
+  /** 作業の状態の印。開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
+  const statusOf = (tasks: number[]) => mostUrgent(active.flatMap(({ task, status }) => (status && tasks.includes(task) && (task !== workspace.task || status === 'working' || status === 'blocked') ? status : [])));
+  const programsOf = (tasks: number[]) => [...new Set(active.flatMap(({ task, command }) => (command && tasks.includes(task) ? command : [])))];
+  const isNew = ({ id, unread }: Task) => unread || ['done', 'error'].includes(statusOf([id]) ?? '');
 
   let list: HTMLDivElement;
+  const chosen = new Chosen(() => shown);
   const projects = new Reorder(
     'y',
     () => sections.flatMap(({ project }) => project?.id ?? []),
     () => list.querySelectorAll('section[data-project]'),
     (project, index) => void workspace.moveProject(project, index),
   );
-  /** ドラッグの行き先になるもの。見えている段の見出しとタスクを、上から並べたもの */
-  const spots = $derived(sections.flatMap(({ open, tasks }, i) => [spotOf(i), ...(open ? tasks.map(({ id }) => id) : [])]));
-  const drawn = () => [...list.querySelectorAll<HTMLElement>('[data-spot]')];
-  const rows = new Reorder('y', () => drawn().map(({ dataset }) => Number(dataset.spot)), drawn, drop);
-  function landingAt(id: number, index: number) {
-    const task = workspace.board.tasks.find((one) => one.id === id);
-    const others = spots.filter((spot) => spot !== id);
-    const to = task && landing(task, others, index, workspace.board.tasks, sections);
-    return to ? { ...to, task, others } : null;
-  }
-  /** ほかの段に放したら、その段のものにする。 */
-  function drop(id: number, index: number) {
-    const to = landingAt(id, index);
-    if (to?.section === ARCHIVED) archive(to.task);
-    else if (to) void tidy.place(to.task, to.section === PINNED, to.before);
-  }
-  /** ドラッグの印を付ける所 */
-  const marked = $derived.by((): Partial<Record<'dragged' | 'before' | 'after', number>> => {
-    const { dragging } = rows;
-    const to = dragging && dragging.index !== null && landingAt(dragging.id, dragging.index);
-    if (!to) return { dragged: dragging?.id };
-    const at = Math.max(dragging.index!, 1);
-    // 段の終わりに入るときは、次の段の見出しの上ではなく、最後のものの下に出す
-    return { dragged: dragging.id, ...(to.others[at] > 0 ? { before: to.others[at] } : { after: to.others[at - 1] }) };
+  const drag = new RowDrag({
+    list: () => list,
+    sections: () => sections,
+    all: () => workspace.board.tasks,
+    group: chosen.with,
+    // ほかの段に放したら、その段のものにする
+    drop(tasks, { section, before }) {
+      if (section === ARCHIVED) ops.archive(tasks);
+      else void tidy.place(tasks, section === PINNED, before);
+    },
   });
 
+  const idsOf = (tasks: Task[]) => tasks.map(({ id }) => id);
+  /** 開いているタスクを一覧から除いたら、続けて次のものを見られるように、すぐ下（無ければ上）のものを開く。 */
+  function nextTo(tasks: Task[]): number | null {
+    const at = waiting.findIndex(({ id }) => id === workspace.task);
+    const left = (task: Task) => !tasks.some(({ id }) => id === task.id);
+    return at < 0 ? null : ((waiting.slice(at).find(left) ?? waiting.slice(0, at).findLast(left))?.id ?? null);
+  }
+  /** 行った後は、選んだものを忘れる。続けて別のことをするつもりで、前に選んだものまで変えないように */
+  function once<A extends unknown[]>(act: (tasks: Task[], ...args: A) => void) {
+    return (tasks: Task[], ...args: A) => {
+      act(tasks, ...args);
+      chosen.clear();
+    };
+  }
+  const ops: TaskOps = {
+    pin: once((tasks, on: boolean) => void tidy.pin(idsOf(tasks), on)),
+    archive: once((tasks) => void tidy.archive(idsOf(tasks), nextTo(tasks))),
+    restore: once((tasks) => void tidy.restore(idsOf(tasks))),
+    snooze: once((tasks, until: number) => void tidy.snooze(idsOf(tasks), until, nextTo(tasks))),
+    state: once((tasks, state: string) => void tidy.state(idsOf(tasks), state)),
+    set: once((tasks, change) => void workspace.changeTasks(idsOf(tasks), change).catch((e) => (workspace.error = toMessage(e)))),
+    rename: (task) => void rename(task),
+    copy: (text) => host.copy(text),
+    ask: (asked) => (dialog = asked),
+  };
   const acts: RowActs = {
-    /** 開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
-    statusOf: (tasks) => mostUrgent(active.flatMap(({ task, status }) => (status && tasks.includes(task) && (task !== workspace.task || status === 'working' || status === 'blocked') ? status : []))),
-    programsOf: (tasks) => [...new Set(active.flatMap(({ task, command }) => (command && tasks.includes(task) ? command : [])))],
-    isStop: ({ id }) => id === (workspace.task ?? visible[0]?.id),
-    marksOf: (spot) => ({ dragged: marked.dragged === spot, before: marked.before === spot, after: marked.after === spot }),
-    press: (event, task) => {
-      if (!searching && !(event.target as Element).closest('.tool, input')) rows.press(event, task.id);
+    statusOf,
+    programsOf,
+    isNew,
+    isStop: ({ id }) => id === (workspace.task ?? shown[0]?.id),
+    isChosen: ({ id }) => chosen.has(id),
+    marksOf: drag.marks,
+    press(event, task) {
+      if (!searching && !(event.target as Element).closest('.tool, input')) drag.press(event, task.id);
     },
-    swallow: rows.swallow,
-    pick(task) {
+    swallow: drag.swallow,
+    pick(event, task) {
+      if (event.metaKey) return chosen.toggle(task.id);
+      if (event.shiftKey) return chosen.extend(task.id, workspace.task);
+      chosen.clear();
       workspace.toTerminal();
       workspace.task = task.id;
     },
     // 行が詰まって来るので、ダブルクリックの 2 回目は捨てる
-    archive: single(archive),
-    restore: single(restore),
+    archive: single((task: Task) => ops.archive([task])),
+    restore: single((task: Task) => ops.restore([task])),
     renaming: () => renaming,
-    rename: (task) => void rename(task),
+    rename: ops.rename,
     async renamed(task, title) {
       renaming = null;
       if (title !== null) await workspace.renameTask(task.id, title).catch((e) => (workspace.error = toMessage(e)));
@@ -103,15 +131,6 @@
       else focusRow(task.id);
     },
   };
-
-  function restore(task: Task) {
-    void tidy.restore([task.id]);
-  }
-  /** 開いているタスクを片付けたら、続けて次のものを見られるように、すぐ下（無ければ上）のタスクを開く。 */
-  function archive(task: Task) {
-    const at = visible.findIndex(({ id }) => id === task.id);
-    void tidy.archive([task.id], at < 0 ? null : ((visible[at + 1] ?? visible[at - 1])?.id ?? null));
-  }
 
   let renaming = $state<number | null>(null);
   /** 名前を変え始める前に、キーボードのあった所。行だったら null（行は作り直される） */
@@ -136,7 +155,8 @@
   async function shift(task: Task, by: 1 | -1) {
     const section = sectionOf(task.id);
     const to = section ? section.tasks.indexOf(task) + by : -1;
-    if (!section || searching || section.key === ARCHIVED || to < 0 || to >= section.tasks.length) return;
+    // 時刻の順に並ぶ段では、動かせない
+    if (!section || searching || [SNOOZED, ARCHIVED].includes(section.key) || to < 0 || to >= section.tasks.length) return;
     const focused = list.contains(document.activeElement);
     await tidy.move([task.id], nextAt(section, task.id, to, workspace.board.tasks));
     await reveal(task);
@@ -150,35 +170,35 @@
     event.preventDefault();
     // 移った先の行が、同じキーを受け取らないように
     event.stopPropagation();
-    if (visible[0]) focusRow(visible[0].id);
+    if (shown[0]) focusRow(shown[0].id);
   }
 
-  /** 行の間を、矢印のキーで移る。⌥ を付けると、行のほうを動かす。 */
+  /** 行の間を、矢印のキーで移る。⌥ を付けると行のほうを動かし、⇧ を付けると選ぶ。 */
   function onkeydown(event: KeyboardEvent) {
     const at = document.activeElement?.closest<HTMLElement>('[data-task]');
     const task = workspace.board.tasks.find(({ id }) => id === Number(at?.dataset.task));
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as 1 | -1 | undefined;
-    if (!task || !at || (!by && event.key !== 'F2')) return;
+    if (!task || !at || (!by && !['F2', 'Escape'].includes(event.key))) return;
     event.preventDefault();
+    if (event.key === 'F2') return ops.rename(task);
+    if (!by) return chosen.clear();
+    if (event.altKey) return void shift(task, by);
     const cards = [...list.querySelectorAll<HTMLElement>('[data-task]')];
-    if (!by) void rename(task);
-    else if (event.altKey) void shift(task, by);
-    else cards[cards.indexOf(at) + by]?.querySelector('button')?.focus();
+    const next = cards[cards.indexOf(at) + by];
+    next?.querySelector('button')?.focus();
+    if (event.shiftKey && next) chosen.extend(Number(next.dataset.task), task.id);
   }
 
-  /** 右クリックしたタスク */
-  let aimed = $state<number | null>(null);
-  const menu = $derived.by((): MenuItem[] => {
-    const task = workspace.board.tasks.find(({ id }) => id === aimed);
-    if (!task) return [];
-    const { pinned, archived } = task;
-    return [
-      ...(archived === null ? [{ label: pinned ? t('task-unpin') : t('task-pin'), onclick: () => void tidy.pin([task.id], !pinned) }] : []),
-      archived === null ? { label: t('task-archive'), onclick: () => archive(task) } : { label: t('task-restore'), onclick: () => restore(task) },
-      { label: t('task-rename'), onclick: () => void rename(task) },
-      { label: t('task-remove'), lined: true, onclick: () => (dialog = { kind: 'remove-task', task }) },
-    ];
-  });
+  /** 右クリックしたタスク。選んだ中の 1 つなら、選んだ全部 */
+  let aimed = $state.raw<Task[]>([]);
+  function aim({ target }: MouseEvent) {
+    const id = Number((target as Element).closest<HTMLElement>('[data-task]')?.dataset.task);
+    const task = workspace.board.tasks.find((one) => one.id === id);
+    aimed = task ? chosen.with(task) : [];
+    if (task && !chosen.has(id)) chosen.clear();
+  }
+  const folderOf = ({ project, folder }: Task) => folder ?? workspace.board.projects.find(({ id }) => id === project)?.path ?? '';
+  const menu = $derived(taskMenu(t, aimed, { isNew, states: settings.config.tasks.states, folderOf }, ops));
 
   // 足したものが、検索や折りたたみで隠れないように
   async function addProject() {
@@ -199,17 +219,21 @@
 
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
-  const host = getHost();
   onMount(() =>
     host.onMenu((command) => {
       if (document.querySelector('dialog[open]')) return;
       const task = workspace.board.tasks.find(({ id }) => id === workspace.task);
+      const away = !!task && (task.archived !== null || task.snoozed !== null);
       if (command === 'sidebar') view.change({ hidden: !view.now.hidden });
       // 「新しいタブ」は、タスクを開いていれば、タブの側（TabArea）が受ける
       else if (!task) dialog = command === 'tab-new' && current ? { kind: 'new-task', project: current } : dialog;
-      else if (command === 'task-rename') void rename(task);
-      else if (command === 'task-pin') void tidy.pin([task.id], !task.pinned);
-      else if (command === 'task-archive') void (task.archived === null ? archive(task) : restore(task));
+      else if (command === 'task-rename') ops.rename(task);
+      else if (command === 'task-pin') ops.pin([task], !task.pinned);
+      else if (command === 'task-archive') (away ? ops.restore : ops.archive)([task]);
+      else if (command === 'task-snooze') ops.ask({ kind: 'snooze', tasks: [task] });
+      else if (command === 'task-unread') ops.set([task], { unread: true });
+      else if (command === 'task-note') ops.ask({ kind: 'note', task });
+      else if (command === 'task-stop') ops.ask({ kind: 'stop', tasks: [task] });
       else if (command === 'task-up' || command === 'task-down') void shift(task, command === 'task-up' ? -1 : 1);
     }),
   );
@@ -228,9 +252,9 @@
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => (dialog = { kind: 'new-task', project: current })} />
       </div>
     {/if}
-    <ContextMenu label={t('task-menu', { task: workspace.board.tasks.find(({ id }) => id === aimed)?.title ?? '' })} items={menu}>
+    <ContextMenu label={t('task-menu', { task: aimed[0]?.title ?? '' })} items={menu}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="sections" bind:this={list} oncontextmenucapture={(event) => (aimed = Number((event.target as Element).closest<HTMLElement>('[data-task]')?.dataset.task) || null)}>
+      <div class="sections" bind:this={list} oncontextmenucapture={aim}>
         {#each sections as { open, ...section }, i (section.key)}
           <TaskSection {section} {open} spot={spotOf(i)} {searching} {projects} {acts} onToggle={() => fold(section.key, open)} onDialog={(d) => (dialog = d)} />
         {:else}
@@ -243,13 +267,16 @@
         {/each}
       </div>
     </ContextMenu>
-    <UndoBar programsOf={acts.programsOf} />
+    <UndoBar {programsOf} />
   </nav>
   <Edge {view} />
 </div>
 {#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} onCreate={show} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
-{:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog task={dialog.task} {onClose} />{/if}
+{:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog tasks={dialog.tasks} {onClose} />
+{:else if dialog?.kind === 'note'}<NoteDialog task={dialog.task} {onClose} />
+{:else if dialog?.kind === 'snooze'}<SnoozeDialog onSnooze={(until) => dialog?.kind === 'snooze' && ops.snooze(dialog.tasks, until)} {onClose} />
+{:else if dialog?.kind === 'stop'}<StopDialog tasks={dialog.tasks} programs={programsOf(idsOf(dialog.tasks))} {onClose} />{/if}
 
 <style>
   .sidebar {

@@ -105,6 +105,10 @@ pub fn settings_section_confirm() -> Message {
     Message { key: "settings-section-confirm".into(), args: [].into() }
 }
 
+pub fn settings_section_tasks() -> Message {
+    Message { key: "settings-section-tasks".into(), args: [].into() }
+}
+
 pub fn settings_section_file() -> Message {
     Message { key: "settings-section-file".into(), args: [].into() }
 }
@@ -243,6 +247,30 @@ pub fn update_downloading(arg_percent: Arg) -> Message {
 
 pub fn settings_confirm_close() -> Message {
     Message { key: "settings-confirm-close".into(), args: [].into() }
+}
+
+pub fn settings_archive_after() -> Message {
+    Message { key: "settings-archive-after".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_detail() -> Message {
+    Message { key: "settings-archive-after-detail".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_off() -> Message {
+    Message { key: "settings-archive-after-off".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_days(arg_days: Arg) -> Message {
+    Message { key: "settings-archive-after-days".into(), args: [("days".into(), arg_days)].into() }
+}
+
+pub fn settings_states() -> Message {
+    Message { key: "settings-states".into(), args: [].into() }
+}
+
+pub fn settings_states_detail() -> Message {
+    Message { key: "settings-states-detail".into(), args: [].into() }
 }
 
 pub fn settings_file() -> Message {
@@ -813,6 +841,10 @@ pub fn sidebar_pinned() -> Message {
     Message { key: "sidebar-pinned".into(), args: [].into() }
 }
 
+pub fn sidebar_snoozed() -> Message {
+    Message { key: "sidebar-snoozed".into(), args: [].into() }
+}
+
 pub fn sidebar_archived() -> Message {
     Message { key: "sidebar-archived".into(), args: [].into() }
 }
@@ -909,6 +941,154 @@ pub fn task_running(arg_programs: Arg) -> Message {
     Message { key: "task-running".into(), args: [("programs".into(), arg_programs)].into() }
 }
 
+pub fn task_unread() -> Message {
+    Message { key: "task-unread".into(), args: [].into() }
+}
+
+pub fn task_read() -> Message {
+    Message { key: "task-read".into(), args: [].into() }
+}
+
+pub fn task_unread_mark() -> Message {
+    Message { key: "task-unread-mark".into(), args: [].into() }
+}
+
+pub fn task_mute() -> Message {
+    Message { key: "task-mute".into(), args: [].into() }
+}
+
+pub fn task_unmute() -> Message {
+    Message { key: "task-unmute".into(), args: [].into() }
+}
+
+pub fn task_muted_mark() -> Message {
+    Message { key: "task-muted-mark".into(), args: [].into() }
+}
+
+pub fn task_snooze() -> Message {
+    Message { key: "task-snooze".into(), args: [].into() }
+}
+
+pub fn task_snooze_hour() -> Message {
+    Message { key: "task-snooze-hour".into(), args: [].into() }
+}
+
+pub fn task_snooze_hours() -> Message {
+    Message { key: "task-snooze-hours".into(), args: [].into() }
+}
+
+pub fn task_snooze_evening() -> Message {
+    Message { key: "task-snooze-evening".into(), args: [].into() }
+}
+
+pub fn task_snooze_tomorrow() -> Message {
+    Message { key: "task-snooze-tomorrow".into(), args: [].into() }
+}
+
+pub fn task_snooze_monday() -> Message {
+    Message { key: "task-snooze-monday".into(), args: [].into() }
+}
+
+pub fn task_snooze_pick() -> Message {
+    Message { key: "task-snooze-pick".into(), args: [].into() }
+}
+
+pub fn task_snooze_open() -> Message {
+    Message { key: "task-snooze-open".into(), args: [].into() }
+}
+
+pub fn task_snooze_title() -> Message {
+    Message { key: "task-snooze-title".into(), args: [].into() }
+}
+
+pub fn task_snooze_time() -> Message {
+    Message { key: "task-snooze-time".into(), args: [].into() }
+}
+
+pub fn task_snoozed_until(arg_time: Arg) -> Message {
+    Message { key: "task-snoozed-until".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn task_snoozed_open() -> Message {
+    Message { key: "task-snoozed-open".into(), args: [].into() }
+}
+
+pub fn task_wake() -> Message {
+    Message { key: "task-wake".into(), args: [].into() }
+}
+
+pub fn task_state() -> Message {
+    Message { key: "task-state".into(), args: [].into() }
+}
+
+pub fn task_state_none() -> Message {
+    Message { key: "task-state-none".into(), args: [].into() }
+}
+
+pub fn task_state_todo() -> Message {
+    Message { key: "task-state-todo".into(), args: [].into() }
+}
+
+pub fn task_state_in_progress() -> Message {
+    Message { key: "task-state-in-progress".into(), args: [].into() }
+}
+
+pub fn task_state_in_review() -> Message {
+    Message { key: "task-state-in-review".into(), args: [].into() }
+}
+
+pub fn task_state_done() -> Message {
+    Message { key: "task-state-done".into(), args: [].into() }
+}
+
+pub fn task_note() -> Message {
+    Message { key: "task-note".into(), args: [].into() }
+}
+
+pub fn task_note_title(arg_task: Arg) -> Message {
+    Message { key: "task-note-title".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_note_label() -> Message {
+    Message { key: "task-note-label".into(), args: [].into() }
+}
+
+pub fn task_note_submit() -> Message {
+    Message { key: "task-note-submit".into(), args: [].into() }
+}
+
+pub fn task_copy() -> Message {
+    Message { key: "task-copy".into(), args: [].into() }
+}
+
+pub fn task_copy_path() -> Message {
+    Message { key: "task-copy-path".into(), args: [].into() }
+}
+
+pub fn task_copy_name() -> Message {
+    Message { key: "task-copy-name".into(), args: [].into() }
+}
+
+pub fn task_copy_number() -> Message {
+    Message { key: "task-copy-number".into(), args: [].into() }
+}
+
+pub fn task_stop() -> Message {
+    Message { key: "task-stop".into(), args: [].into() }
+}
+
+pub fn task_stop_title(arg_count: Arg, arg_task: Arg) -> Message {
+    Message { key: "task-stop-title".into(), args: [("count".into(), arg_count), ("task".into(), arg_task)].into() }
+}
+
+pub fn task_stop_detail() -> Message {
+    Message { key: "task-stop-detail".into(), args: [].into() }
+}
+
+pub fn task_stop_submit() -> Message {
+    Message { key: "task-stop-submit".into(), args: [].into() }
+}
+
 pub fn undo_archive(arg_count: Arg) -> Message {
     Message { key: "undo-archive".into(), args: [("count".into(), arg_count)].into() }
 }
@@ -929,6 +1109,14 @@ pub fn undo_move(arg_count: Arg) -> Message {
     Message { key: "undo-move".into(), args: [("count".into(), arg_count)].into() }
 }
 
+pub fn undo_snooze(arg_count: Arg) -> Message {
+    Message { key: "undo-snooze".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_state(arg_count: Arg) -> Message {
+    Message { key: "undo-state".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn undo_running(arg_programs: Arg) -> Message {
     Message { key: "undo-running".into(), args: [("programs".into(), arg_programs)].into() }
 }
@@ -941,8 +1129,8 @@ pub fn task_remove() -> Message {
     Message { key: "task-remove".into(), args: [].into() }
 }
 
-pub fn task_remove_title(arg_task: Arg) -> Message {
-    Message { key: "task-remove-title".into(), args: [("task".into(), arg_task)].into() }
+pub fn task_remove_title(arg_count: Arg, arg_task: Arg) -> Message {
+    Message { key: "task-remove-title".into(), args: [("count".into(), arg_count), ("task".into(), arg_task)].into() }
 }
 
 pub fn task_remove_detail() -> Message {
@@ -1341,6 +1529,18 @@ pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
 }
 
+pub fn error_task_state(arg_choices: Arg, arg_state: Arg) -> Message {
+    Message { key: "error-task-state".into(), args: [("choices".into(), arg_choices), ("state".into(), arg_state)].into() }
+}
+
+pub fn error_task_note() -> Message {
+    Message { key: "error-task-note".into(), args: [].into() }
+}
+
+pub fn error_length(arg_length: Arg) -> Message {
+    Message { key: "error-length".into(), args: [("length".into(), arg_length)].into() }
+}
+
 pub fn error_worktree_unavailable() -> Message {
     Message { key: "error-worktree-unavailable".into(), args: [].into() }
 }
@@ -1559,6 +1759,22 @@ pub fn menu_task_pin() -> Message {
 
 pub fn menu_task_archive() -> Message {
     Message { key: "menu-task-archive".into(), args: [].into() }
+}
+
+pub fn menu_task_snooze() -> Message {
+    Message { key: "menu-task-snooze".into(), args: [].into() }
+}
+
+pub fn menu_task_unread() -> Message {
+    Message { key: "menu-task-unread".into(), args: [].into() }
+}
+
+pub fn menu_task_note() -> Message {
+    Message { key: "menu-task-note".into(), args: [].into() }
+}
+
+pub fn menu_task_stop() -> Message {
+    Message { key: "menu-task-stop".into(), args: [].into() }
 }
 
 pub fn menu_task_up() -> Message {

@@ -18,12 +18,29 @@ export interface Task {
   pinned: boolean;
   /** 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま */
   archived: number | null;
+  /** この時刻（UNIX 秒）まで、一覧の下にたたんでおく。0 なら、確認待ちになるまで */
+  snoozed: number | null;
+  /** 後で見るための印。開くと消える */
+  unread: boolean;
+  /** 中のプログラムのことを知らせない */
+  muted: boolean;
+  /** 状態の名前。付けていなければ空 */
+  state: string;
+  /** 利用者やエージェントが書いたメモ */
+  note: string;
+  /** 最後に、続きを頼まれたか、中のプログラムの状態が変わった時刻（UNIX 秒） */
+  active: number;
 }
 
 /** タスクの整理の変更。書いた項目だけを変える。 */
 export interface TaskChange {
   pinned?: boolean;
   archived?: number | null;
+  snoozed?: number | null;
+  unread?: boolean;
+  muted?: boolean;
+  state?: string;
+  note?: string;
 }
 
 /** 足したタスク。 */

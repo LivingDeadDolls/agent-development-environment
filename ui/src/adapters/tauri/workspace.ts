@@ -14,6 +14,7 @@ export const tauriWorkspace: WorkspacePort = {
   renameTask: (task, title) => invoke('rename_task', { task, title }),
   changeTasks: (tasks, change) => invoke('change_tasks', { tasks, change }),
   moveTasks: (tasks, before) => invoke('move_tasks', { tasks, before }),
+  stopTasks: (tasks) => invoke('stop_tasks', { tasks }),
   view: () => invoke('view'),
   saveView: (view) => invoke('save_view', { view }),
   openTask: (task) => invoke('open_task', { task }),

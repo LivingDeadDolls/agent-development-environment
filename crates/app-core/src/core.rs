@@ -27,7 +27,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
-    tidy::Typed,
+    tidy::Watched,
 };
 
 /// 動いているターミナル。
@@ -88,7 +88,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
-    pub(crate) typed: Typed,
+    pub(crate) watched: Watched,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -141,7 +141,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
-            typed: Typed::default(),
+            watched: Watched::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
@@ -451,7 +451,7 @@ impl Core {
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
         // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
         if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
-            self.typed.add(terminal.task);
+            self.watched.typed(terminal.task);
         }
         self.terminals.write(listener, data, reply);
     }

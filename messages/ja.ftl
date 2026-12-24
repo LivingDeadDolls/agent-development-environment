@@ -25,6 +25,7 @@ settings-shortcuts-note = 今使えるショートカットです。キーの変
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
 settings-section-confirm = 確認
+settings-section-tasks = タスク
 settings-section-file = 設定ファイル
 settings-section-cli = コマンドライン
 settings-section-update = アップデート
@@ -60,6 +61,12 @@ update-detail = アプリを開き直します。動いているコマンドは�
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
+settings-archive-after = 動きのないタスクを自動で片付ける
+settings-archive-after-detail = ピン留めしたもの、未読のもの、作業中のものは残します。
+settings-archive-after-off = しない
+settings-archive-after-days = { $days } 日後
+settings-states = 状態の名前
+settings-states-detail = 「、」で区切ります。空欄なら、標準の 4 つを使います。
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
@@ -203,6 +210,7 @@ sidebar-search-none = 一致するプロジェクト・タスクはありませ�
 sidebar-show = サイドバーを表示
 sidebar-hide = サイドバーを隠す
 sidebar-pinned = ピン留め
+sidebar-snoozed = スヌーズ中
 sidebar-archived = 片付け済み
 sidebar-more = さらに { $count } 件を表示
 project-add = プロジェクトを追加
@@ -227,6 +235,46 @@ task-restore = 一覧に戻す
 task-archive-named = 「{ $task }」を片付ける
 task-restore-named = 「{ $task }」を一覧に戻す
 task-running = 実行中: { $programs }
+task-unread = 未読にする
+task-read = 既読にする
+task-unread-mark = 未読
+task-mute = 通知を止める
+task-unmute = 通知を再開
+task-muted-mark = 通知を止めています
+task-snooze = スヌーズ
+task-snooze-hour = 1 時間後
+task-snooze-hours = 3 時間後
+task-snooze-evening = 今日の 18:00
+task-snooze-tomorrow = 明日の 9:00
+task-snooze-monday = 月曜日の 9:00
+task-snooze-pick = 日時を指定…
+task-snooze-open = 確認待ちになるまで
+task-snooze-title = いつまでスヌーズしますか？
+task-snooze-time = 日時
+task-snoozed-until = { $time } まで
+task-snoozed-open = 確認待ちになるまで
+task-wake = スヌーズを解除
+task-state = 状態
+task-state-none = なし
+task-state-todo = 未着手
+task-state-in-progress = 進行中
+task-state-in-review = レビュー中
+task-state-done = 完了
+task-note = メモ…
+task-note-title = 「{ $task }」のメモ
+task-note-label = メモ
+task-note-submit = 保存
+task-copy = コピー
+task-copy-path = フォルダのパス
+task-copy-name = 名前
+task-copy-number = 番号
+task-stop = ターミナルを終了…
+task-stop-title = { $count ->
+    [1] 「{ $task }」のターミナルを終了しますか？
+   *[other] { $count } 件のタスクのターミナルを終了しますか？
+  }
+task-stop-detail = 中で動いているコマンドも終了します。タブは残り、開くと新しいシェルで始まります。
+task-stop-submit = 終了
 undo-archive = { $count ->
     [1] 片付けました
    *[other] { $count } 件を片付けました
@@ -247,10 +295,21 @@ undo-move = { $count ->
     [1] 移動しました
    *[other] { $count } 件を移動しました
   }
+undo-snooze = { $count ->
+    [1] スヌーズしました
+   *[other] { $count } 件をスヌーズしました
+  }
+undo-state = { $count ->
+    [1] 状態を変更しました
+   *[other] { $count } 件の状態を変更しました
+  }
 undo-running = { $programs } は動いたままです
 undo-submit = 元に戻す
 task-remove = 削除…
-task-remove-title = 「{ $task }」を削除しますか？
+task-remove-title = { $count ->
+    [1] 「{ $task }」を削除しますか？
+   *[other] { $count } 件のタスクを削除しますか？
+  }
 task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
 task-remove-worktree = worktree も削除
 task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
@@ -346,7 +405,7 @@ cli-usage =
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: ピン留めなら pinned、片付けたものは archived）
+                                        場所: listed・pinned・snoozed・archived、状態、メモ）
     task add <名前> [--project 番号] [--worktree] [--branch 名前]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）
@@ -355,7 +414,13 @@ cli-usage =
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
     task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
     task archive <番号>                 片付ける（一覧の下にたたむ。中のターミナルは動き続ける）
-    task restore <番号>                 片付けたタスクを一覧に戻す
+    task snooze <番号> [--for 長さ]     スヌーズする（長さは 30m・2h・3d など。省略すると、確認待ちになるまで）
+    task restore <番号>                 片付けたか、スヌーズしたタスクを、一覧に戻す
+    task unread <番号>                  未読にする。task read で既読にする
+    task mute <番号>                    中のプログラムのことを通知しない。task unmute で戻す
+    task state <状態> [--task 番号]     状態を付ける（標準は todo・in-progress・in-review・done）。'' を渡すと外す
+    task note <メモ> [--task 番号]      今していることなどのメモを付ける。'' を渡すと消す
+    task stop <番号> [--force]          中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる
     task remove <番号> [--force] [--keep]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
@@ -398,12 +463,12 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] は今いるタブ、tab open と tab equalize の --task は今いるタスク
+    省略すると、[タブ] は今いるタブ、tab open・tab equalize・task state・task note の --task は今いるタスク
     （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
-    削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
+    削除・task stop・tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。
@@ -442,6 +507,9 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-task-state = 使えない状態です: { $state }（使える状態: { $choices }）
+error-task-note = メモが長すぎます。4000 文字までにしてください
+error-length = 長さの書き方が違います: { $length }。30m・2h・3d のように書いてください
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
@@ -503,6 +571,10 @@ menu-task = タスク
 menu-task-rename = 名前を変更
 menu-task-pin = ピン留め・外す
 menu-task-archive = 片付ける・戻す
+menu-task-snooze = スヌーズ…
+menu-task-unread = 未読にする
+menu-task-note = メモ…
+menu-task-stop = ターミナルを終了…
 menu-task-up = 上へ移動
 menu-task-down = 下へ移動
 menu-split-right = 右に分割

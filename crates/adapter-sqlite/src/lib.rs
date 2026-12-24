@@ -44,6 +44,15 @@ const STEPS: &[&str] = &[
     ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE tasks ADD COLUMN archived INTEGER;
     CREATE TABLE IF NOT EXISTS screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    // スヌーズが終わる時刻（0 なら、決めていない）・未読・知らせない・状態・メモ・最後に動いた時刻。前からあるタスクは、今動いたことにする
+    // （自動で片付けるまでの日数を、これから数える）
+    "ALTER TABLE tasks ADD COLUMN snoozed INTEGER;
+    ALTER TABLE tasks ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN state TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tasks ADD COLUMN active INTEGER NOT NULL DEFAULT 0;
+    UPDATE tasks SET active = unixepoch()",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -140,8 +149,13 @@ mod tests {
 
     use super::*;
 
+    /// 時刻は、試すたびに違う
     fn board(db: &Database) -> Result<Board, StoreError> {
-        TaskRepository::load(db)
+        let mut board = TaskRepository::load(db)?;
+        for task in &mut board.tasks {
+            assert!(std::mem::take(&mut task.active) > 1_700_000_000, "動いた時刻が無い");
+        }
+        Ok(board)
     }
 
     #[test]
@@ -262,8 +276,15 @@ mod tests {
             all.rotate_right(1);
             all[0].pinned = true;
             all[2].archived = Some(7);
+            let (state, note) = ("todo".into(), "メモ".into());
+            all[1] = Task { snoozed: Some(0), unread: true, muted: true, state, note, ..all[1].clone() };
         })
         .unwrap();
+        let arranged = board(&db).unwrap().tasks[1].clone();
+        assert!(arranged.snoozed == Some(0) && arranged.unread && arranged.muted && arranged.note == "メモ");
+        db.open_task(b).unwrap();
+        assert!(board(&db).unwrap().tasks[1].unread, "開いたのは、別のもの");
+        db.open_task(a).unwrap();
         db.save_view("{}").unwrap();
         db.save_view("[1]").unwrap();
         let d = db.add_task(project, "d", None).unwrap();
@@ -271,6 +292,7 @@ mod tests {
         drop(db);
         let db = Database::open(&path).unwrap();
         let tasks = board(&db).unwrap().tasks;
+        assert_eq!(tasks[1], Task { unread: false, ..arranged });
         let shown: Vec<_> = tasks.iter().map(|t| (t.id, t.title.as_str(), t.pinned, t.archived)).collect();
         assert_eq!(
             shown,

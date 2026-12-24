@@ -6,6 +6,7 @@ mod board;
 mod config;
 mod plugins;
 mod tabs;
+mod tidy;
 
 use kernel::{Arg, Message, TaskId};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -40,7 +41,7 @@ pub const COMMANDS: &[Command] = &[
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
-    list("task.list", &["id", "project", "title", "folder", "place"]),
+    list("task.list", &["id", "project", "title", "folder", "place", "state", "note"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
@@ -48,7 +49,15 @@ pub const COMMANDS: &[Command] = &[
     act("task.pin", &["task"]),
     act("task.unpin", &["task"]),
     act("task.archive", &["task"]),
+    act("task.snooze", &["task"]),
     act("task.restore", &["task"]),
+    act("task.unread", &["task"]),
+    act("task.read", &["task"]),
+    act("task.mute", &["task"]),
+    act("task.unmute", &["task"]),
+    act("task.state", &["state"]),
+    act("task.note", &["note"]),
+    act("task.stop", &["task"]),
     act("task.remove", &["task"]),
     list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
@@ -156,7 +165,7 @@ impl Core {
         if !force && self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
     }
 
-    fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
+    pub(crate) fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
         Ok(self.layout(task)?.panes().iter().map(|pane| pane.id).collect())
     }
 }
@@ -221,7 +230,7 @@ mod tests {
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "" })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "listed", "state": "", "note": "", "unread": false, "muted": false })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
@@ -247,7 +256,7 @@ mod tests {
             let one = |t: &Value| (t["id"].as_i64().unwrap(), t["place"].as_str().unwrap().to_owned());
             run("task.list", Value::Null).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
         };
-        let usual = |id| (id, String::new());
+        let usual = |id| (id, "listed".to_owned());
         told.lock().unwrap().clear();
         run("task.move", json!({ "task": c, "place": 1 })).unwrap();
         assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
@@ -257,11 +266,56 @@ mod tests {
         assert_eq!(shown(), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
         run("task.unpin", json!({ "task": b })).unwrap();
         run("task.restore", json!({ "task": a })).unwrap();
+        run("task.snooze", json!({ "task": c, "for": "2h" })).unwrap();
+        assert_eq!(shown(), [(c, "snoozed".into()), usual(a), usual(b)]);
+        let until = core.board().unwrap().tasks[0].snoozed.unwrap() - crate::tidy::now();
+        assert!((7100..=7200).contains(&until), "{until}");
+        run("task.snooze", json!({ "task": c })).unwrap();
+        assert_eq!(core.board().unwrap().tasks[0].snoozed, Some(0));
+        assert_eq!(run("task.snooze", json!({ "task": c, "for": "soon" })).unwrap_err().key, "error-length");
+        run("task.restore", json!({ "task": c })).unwrap();
         assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
-        for id in ["task.move", "task.pin", "task.unpin", "task.archive", "task.restore"] {
-            let args = if id == "task.move" { json!({ "task": 99, "place": 1 }) } else { json!({ "task": 99 }) };
+        for (id, more) in [
+            ("task.move", json!({ "place": 1 })),
+            ("task.state", json!({ "state": "todo" })),
+            ("task.note", json!({ "note": "x" })),
+            ("task.pin", json!({})),
+            ("task.archive", json!({})),
+            ("task.snooze", json!({})),
+            ("task.stop", json!({})),
+        ] {
+            let mut args = json!({ "task": 99 });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");
         }
+    }
+
+    #[test]
+    fn a_task_carries_a_state_and_a_note_for_others_to_read() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = run("task.add", json!({ "title": "a", "project": project })).unwrap();
+        let set = |state: &str| run("task.state", json!({ "task": task, "state": state })).map_err(|e| e.key);
+        let shown = || run("task.list", Value::Null).unwrap()[0].clone();
+        run("task.note", json!({ "task": task, "note": "再現した\n直している\n" })).unwrap();
+        assert_eq!((set("in-review"), set("typo")), (Ok(Value::Null), Err("error-task-state".into())));
+        assert_eq!([&shown()["state"], &shown()["note"]], ["in-review", "再現した\n直している"]);
+        run("task.unread", json!({ "task": task })).unwrap();
+        run("task.mute", json!({ "task": task })).unwrap();
+        assert_eq!([&shown()["unread"], &shown()["muted"]], [true, true]);
+        run("task.read", json!({ "task": task })).unwrap();
+        run("task.unmute", json!({ "task": task })).unwrap();
+        assert_eq!([&shown()["unread"], &shown()["muted"]], [false, false]);
+        // 状態の名前は、設定で変えられる。前の名前が付いたものは、そのまま残る
+        let states = json!(r#"[" 調査 ", "", "確認", "調査"]"#);
+        assert_eq!(run("config.set", json!({ "key": "tasks.states", "value": states })), Ok(json!(["調査", "確認"])));
+        assert_eq!((set("調査"), set("in-review")), (Ok(Value::Null), Err("error-task-state".into())));
+        assert_eq!(set(""), Ok(Value::Null));
+        assert_eq!(shown()["state"], "");
+        let long = "あ".repeat(4001);
+        assert_eq!(run("task.note", json!({ "task": task, "note": long })).unwrap_err().key, "error-task-note");
     }
 
     #[test]

@@ -11,6 +11,7 @@ pub struct Config {
     pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
+    pub tasks: Tasks,
     pub notifications: Notifications,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
@@ -45,6 +46,15 @@ pub struct General {
     pub confirm_close: bool,
     /// アプリを開いたときに、新しい版があるか確かめる
     pub check_updates: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tasks {
+    /// タスクに付ける状態の名前。空なら、標準のもの
+    pub states: Vec<String>,
+    /// この日数だけ動きが無ければ、片付ける。0 なら、しない
+    pub archive_after: i64,
 }
 
 /// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -258,6 +268,14 @@ impl Config {
         appearance.background_strength = appearance.background_strength.clamp(0, 100);
         // 全部は透かさない。窓がどこにあるか、分からなくなる
         appearance.transparency = appearance.transparency.clamp(0, 90);
+        let tasks = &mut self.tasks;
+        tasks.archive_after = tasks.archive_after.clamp(0, 365);
+        let names = std::mem::take(&mut tasks.states);
+        for name in names.iter().map(|name| name.trim()).filter(|name| !name.is_empty()) {
+            if !tasks.states.iter().any(|state| state == name) {
+                tasks.states.push(name.into());
+            }
+        }
         let terminal = &mut self.terminal;
         terminal.shell = terminal.shell.trim().into();
         terminal.font_size = terminal.font_size.clamp(8, 32);

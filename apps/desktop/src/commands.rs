@@ -193,6 +193,12 @@ pub fn move_tasks(core: State<Core>, tasks: Vec<TaskId>, before: Option<TaskId>)
     core.move_tasks(&tasks, before)
 }
 
+/// 中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる。
+#[command(async)]
+pub fn stop_tasks(core: State<Core>, tasks: Vec<TaskId>) -> Result<(), Message> {
+    core.stop_tasks(&tasks)
+}
+
 /// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
 #[command(async)]
 pub fn view(core: State<Core>) -> Result<Value, Message> {

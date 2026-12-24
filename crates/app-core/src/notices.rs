@@ -11,7 +11,7 @@ use kernel::{Arg, Message};
 use serde::Serialize;
 use terminal::{Front, News, Status, TerminalId, Watch};
 
-use crate::{Core, commands, phrases};
+use crate::{Core, commands, phrases, tidy::now};
 
 /// 画面が、見ているペインを知らせてくる間隔（1 秒）より長くする。
 const LOOKING: Duration = Duration::from_millis(2500);
@@ -61,18 +61,21 @@ impl Core {
         if !self.terminals.reach() {
             return Ok(0);
         }
-        let mut fronts = self.fronts()?;
-        fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
-        let now = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
+        let all = self.fronts()?;
+        let told = |(_, front): &&(TerminalId, Front)| front.status.is_some_and(|status| status != Status::Working);
+        let mut fronts: Vec<_> = all.iter().filter(told).collect();
+        let said = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
         let seen = if active { self.notices.seen() } else { vec![] };
-        let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
+        let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(said, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
-        self.bring_back(&fronts, &new)?;
+        self.tidy(&all, &new, now())?;
         // 知らせるものが無いときも読む。後で設定ファイルが壊れたときに使う
         let config = self.notifications();
         if fronts.is_empty() {
             return Ok(0);
         }
+        let board = self.board()?;
+        fronts.retain(|(id, _)| board.tasks.iter().any(|task| task.id == id.task && !task.muted));
         for (id, front) in fronts.iter().filter(|(id, _)| new.contains(id)) {
             let Some(status) = front.status else { continue };
             let (wanted, title) = match status {
@@ -84,14 +87,13 @@ impl Core {
             if !wanted {
                 continue;
             }
-            let board = self.board()?;
-            let Some(task) = board.tasks.into_iter().find(|task| task.id == id.task) else { continue };
-            let project = board.projects.into_iter().find(|project| project.id == task.project);
+            let Some(task) = board.tasks.iter().find(|task| task.id == id.task) else { continue };
+            let project = board.projects.iter().find(|project| project.id == task.project);
             let notice = Notice {
                 tab: commands::name(*id),
                 status,
-                project: project.map(|project| project.name).unwrap_or_default(),
-                task: task.title,
+                project: project.map(|project| project.name.clone()).unwrap_or_default(),
+                task: task.title.clone(),
                 detail: detail(front, config.content),
             };
             let (inside, outside) = match (active, config.active, config.inactive) {

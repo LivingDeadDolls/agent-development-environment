@@ -10,14 +10,25 @@ use crate::Database;
 const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
-    tx.prepare(
-        "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
-    )?
-    .query_map([], |r| {
-        let task = Task::new(TaskId(r.get(0)?), ProjectId(r.get(1)?), r.get(2)?, r.get(3)?);
-        Ok(Task { pinned: r.get(4)?, archived: r.get(5)?, ..task })
-    })?
-    .collect()
+    let columns = "id, project, title, folder, pinned, archived, snoozed, unread, muted, state, note, active";
+    tx.prepare(&format!("SELECT {columns} FROM tasks ORDER BY position IS NULL, position, id"))?
+        .query_map([], |r| {
+            Ok(Task {
+                id: TaskId(r.get(0)?),
+                project: ProjectId(r.get(1)?),
+                title: r.get(2)?,
+                folder: r.get(3)?,
+                pinned: r.get(4)?,
+                archived: r.get(5)?,
+                snoozed: r.get(6)?,
+                unread: r.get(7)?,
+                muted: r.get(8)?,
+                state: r.get(9)?,
+                note: r.get(10)?,
+                active: r.get(11)?,
+            })
+        })?
+        .collect()
 }
 
 impl TaskRepository for Database {
@@ -49,7 +60,8 @@ impl TaskRepository for Database {
 
     fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
         self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title, folder) VALUES (?1, ?2, ?3)", (project.0, title, folder))?;
+            let add = "INSERT INTO tasks (project, title, folder, active) VALUES (?1, ?2, ?3, unixepoch())";
+            tx.execute(add, (project.0, title, folder))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
     }
@@ -59,7 +71,8 @@ impl TaskRepository for Database {
     }
 
     fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
-        self.run(|tx| tx.execute("UPDATE tasks SET opened = (id = ?1) WHERE opened OR id = ?1", [task.0]).map(drop))
+        let open = "UPDATE tasks SET opened = (id = ?1), unread = (unread AND id != ?1) WHERE opened OR id = ?1";
+        self.run(|tx| tx.execute(open, [task.0]).map(drop))
     }
 
     fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError> {
@@ -68,11 +81,15 @@ impl TaskRepository for Database {
             let mut after = before.clone();
             act(&mut after);
             let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
-            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3 WHERE id = ?1")?;
+            let mut save = tx.prepare(
+                "UPDATE tasks SET pinned = ?2, archived = ?3, snoozed = ?4, unread = ?5, muted = ?6, state = ?7,
+                note = ?8, active = ?9 WHERE id = ?1",
+            )?;
             let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
             for (task, i) in after.iter().zip(0i64..) {
                 if !before.contains(task) {
-                    save.execute((task.id.0, task.pinned, task.archived))?;
+                    let Task { pinned, archived, snoozed, unread, muted, state, note, active, .. } = task;
+                    save.execute((task.id.0, pinned, archived, snoozed, unread, muted, state, note, active))?;
                 }
                 if moved {
                     place.execute((task.id.0, i))?;

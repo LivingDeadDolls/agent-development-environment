@@ -1,5 +1,6 @@
+import { tick } from 'svelte';
 import { message, type Message } from '../domain/translate.ts';
-import type { Board, Project } from '../domain/workspace.ts';
+import type { Board, Project, TaskChange } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { SidebarView } from './sidebar-view.svelte.ts';
 import { Tidy } from './tidy.svelte.ts';
@@ -38,6 +39,8 @@ export class Workspace {
   }
   set task(task: number | null) {
     this.#task = task;
+    // 開くと、未読でなくなる（core でも消える）
+    if (this.board.tasks.some(({ id, unread }) => id === task && unread)) this.board = { ...this.board, tasks: this.board.tasks.map((one) => (one.id === task ? { ...one, unread: false } : one)) };
     // 覚えられなくても、次に開いたときに選び直すだけなので、知らせない
     if (task !== null) void this.#port.openTask(task).catch(() => {});
   }
@@ -148,10 +151,24 @@ export class Workspace {
     return task.id;
   }
 
-  /** 失敗したら Message で reject する。下の 2 つも同じ。 */
+  /** 失敗したら Message で reject する。下のものも同じ。 */
   async renameTask(task: number, title: string): Promise<void> {
     const renamed = await this.#port.renameTask(task, title);
     this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
+  }
+
+  /** 元に戻すまでもない変更（未読・通知・メモ）。元に戻せるものは tidy。 */
+  async changeTasks(tasks: number[], change: TaskChange): Promise<void> {
+    this.board = await this.#port.changeTasks(tasks, change);
+  }
+
+  /** 中のターミナルを全部止める。開いているタスクなら、先に閉じる（出したまま止めると、終わったシェルのタブが閉じる）。 */
+  async stopTasks(tasks: number[]): Promise<void> {
+    if (this.task !== null && tasks.includes(this.task)) {
+      this.project = this.project;
+      await tick();
+    }
+    await this.#port.stopTasks(tasks);
   }
 
   async removeTask(task: number, keep: boolean): Promise<void> {

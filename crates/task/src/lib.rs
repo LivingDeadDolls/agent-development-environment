@@ -4,7 +4,7 @@ mod model;
 mod repository;
 mod worktree;
 
-pub use model::{Added, Board, Project, ProjectId, Task, TaskChange};
+pub use model::{Added, Board, Place, Project, ProjectId, Task, TaskChange};
 pub use repository::{ProjectImages, TaskRepository};
 pub use worktree::{Base, Branch, Made, WorktreeError, Worktrees};
 
@@ -19,6 +19,8 @@ pub enum TaskError {
     UnknownProject(ProjectId),
     /// 一覧に出せない画像
     UnusableImage(String),
+    /// メモが長すぎる
+    LongNote,
     Worktree(WorktreeError),
     Store(StoreError),
 }
@@ -34,6 +36,9 @@ impl From<WorktreeError> for TaskError {
         Self::Worktree(e)
     }
 }
+
+/// メモの文字数の上限。一覧と一緒に、いつも読み書きするため。
+const NOTE: usize = 4000;
 
 pub struct Tasks {
     repository: Box<dyn TaskRepository>,
@@ -116,7 +121,7 @@ impl Tasks {
         let title = named(title)?;
         let add = |folder: Option<String>| -> Result<Task, TaskError> {
             let id = self.repository.add_task(project, title, folder.as_deref())?;
-            Ok(Task::new(id, project, title.into(), folder))
+            self.find(id).map(|(task, _)| task)
         };
         let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false, incomplete: false }) };
         let path = self.path(project)?;
@@ -140,10 +145,18 @@ impl Tasks {
 
     /// ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす。
     pub fn change_tasks(&self, tasks: &[TaskId], change: &TaskChange) -> Result<Board, TaskError> {
+        if change.note.as_ref().is_some_and(|note| note.chars().count() > NOTE) {
+            return Err(TaskError::LongNote);
+        }
         self.repository.edit_tasks(&mut |all| {
             all.iter_mut().filter(|task| tasks.contains(&task.id)).for_each(|task| change.apply(task));
         })?;
         self.board()
+    }
+
+    /// 決まりに沿って、自動で変える。`act` は、全部のタスクを受け取る。
+    pub fn tidy(&self, mut act: impl FnMut(&mut Task)) -> Result<(), TaskError> {
+        Ok(self.repository.edit_tasks(&mut |all| all.iter_mut().for_each(&mut act))?)
     }
 
     /// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
@@ -306,6 +319,7 @@ mod tests {
         fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
             let board = &mut *self.0.lock().unwrap();
             board.opened = board.tasks.iter().map(|t| t.id).find(|id| *id == task);
+            board.tasks.iter_mut().filter(|t| t.id == task).for_each(|t| t.unread = false);
             Ok(())
         }
 
@@ -551,8 +565,16 @@ mod tests {
         let away = |task: &Task| Task { archived: Some(7), ..task.clone() };
         assert_eq!(after, [away(&a), b.clone(), Task { pinned: true, ..away(&c) }]);
         let after = t.change_tasks(&[a.id, c.id], &change(r#"{ "archived": null }"#)).unwrap().tasks;
-        assert_eq!(after, [a, b, Task { pinned: true, ..c }]);
+        assert_eq!(after, [a.clone(), b, Task { pinned: true, ..c }]);
         assert!(serde_json::from_str::<TaskChange>(r#"{ "title": "x" }"#).is_err());
+        let rest = r#"{ "snoozed": 0, "unread": true, "muted": true, "state": "todo", "note": " 1\n2\n " }"#;
+        let after = t.change_tasks(&[a.id], &change(rest)).unwrap().tasks;
+        let (state, note) = ("todo".into(), " 1\n2".into());
+        assert_eq!(after[0], Task { snoozed: Some(0), unread: true, muted: true, state, note, ..a.clone() });
+        t.open_task(a.id).unwrap();
+        assert!(!t.board().unwrap().tasks[0].unread, "開くと、未読でなくなる");
+        let long = TaskChange { note: Some("あ".repeat(NOTE + 1)), ..TaskChange::default() };
+        assert_eq!(t.change_tasks(&[a.id], &long), Err(TaskError::LongNote));
     }
 
     #[test]

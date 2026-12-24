@@ -22,6 +22,7 @@ pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};
 pub use notices::Notice;
+pub use tidy::STATES;
 
 use std::path::Path;
 

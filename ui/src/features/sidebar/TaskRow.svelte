@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { clock } from '../../app/clock.ts';
   import { getTranslate, getWorkspace } from '../../app/context.ts';
   import { listed } from '../../app/listed.ts';
+  import { stateLabel } from '../../app/state-label.ts';
   import { statusLabel } from '../../app/status-label.ts';
+  import Badge from '../../components/Badge.svelte';
+  import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import NameInput from '../../components/NameInput.svelte';
   import StatusMark from '../../components/StatusMark.svelte';
@@ -14,27 +18,35 @@
   const workspace = getWorkspace();
   const status = $derived(acts.statusOf([task.id]));
   const current = $derived(workspace.task === task.id);
+  const away = $derived(task.archived !== null || task.snoozed !== null);
+  /** 名前の下の補足。無いものは出さない */
   const project = $derived(placed ? workspace.board.projects.find(({ id }) => id === task.project)?.name : null);
-  /** 片付けたものは、止まっているとは限らない */
-  const programs = $derived(task.archived === null ? [] : acts.programsOf([task.id]));
+  const until = $derived(task.archived !== null || task.snoozed === null ? null : task.snoozed ? t('task-snoozed-until', { time: clock(task.snoozed) }) : t('task-snoozed-open'));
+  /** 一覧から除いたものは、止まっているとは限らない */
+  const programs = $derived(away ? acts.programsOf([task.id]) : []);
+  const note = $derived(task.note.trim().split('\n')[0]);
 </script>
 
 <li class={acts.marksOf(task.id)} data-spot={task.id}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class={['card', { current, away: task.archived !== null }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
+  <div class={['card', { current, away, chosen: acts.isChosen(task) }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
     {#if acts.renaming() === task.id}
       <div class="task"><NameInput label={t('task-title')} value={task.title} onDone={(title) => acts.renamed(task, title)} /></div>
     {:else}
-      <button class="task" tabindex={acts.isStop(task) ? 0 : -1} data-tooltip={task.title} aria-current={current} onclick={() => acts.pick(task)} ondblclick={() => acts.rename(task)}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{/if}{task.title}</button>
+      <button class={['task', { new: acts.isNew(task) }]} tabindex={acts.isStop(task) ? 0 : -1} data-tooltip={task.title} aria-current={current} onclick={(event) => acts.pick(event, task)} ondblclick={(event) => event.metaKey || event.shiftKey || acts.rename(task)}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{:else if task.unread}<span class="status"><span class="dot" role="img" aria-label={t('task-unread-mark')} data-tooltip={t('task-unread-mark')}></span></span>{/if}{task.title}</button>
       <span class="tool">
-        {#if task.archived === null}<IconButton icon="archive" label={t('task-archive-named', { task: task.title })} onclick={(event) => acts.archive(event, task)} />
-        {:else}<IconButton icon="undo" label={t('task-restore-named', { task: task.title })} onclick={(event) => acts.restore(event, task)} />{/if}
+        {#if away}<IconButton icon="undo" label={t('task-restore-named', { task: task.title })} onclick={(event) => acts.restore(event, task)} />
+        {:else}<IconButton icon="archive" label={t('task-archive-named', { task: task.title })} onclick={(event) => acts.archive(event, task)} />{/if}
       </span>
     {/if}
-    {#if project || programs.length}
+    {#if task.state || project || until || programs.length || note || task.muted}
       <p>
+        {#if task.state}<Badge text={stateLabel(t, task.state)} />{/if}
         {#if project}<span>{project}</span>{/if}
+        {#if until}<span class="whole">{until}</span>{/if}
         {#if programs.length}<span>{t('task-running', { programs: listed(programs) })}</span>{/if}
+        {#if note}<span>{note}</span>{/if}
+        {#if task.muted}<span class="muted" role="img" aria-label={t('task-muted-mark')}><Icon name="bell-off" size={12} /></span>{/if}
       </p>
     {/if}
   </div>
@@ -94,6 +106,12 @@
     color: var(--fg);
   }
 
+  .card.chosen {
+    border-color: var(--focus);
+    background: color-mix(in srgb, var(--focus) 12%, var(--raised));
+    color: var(--fg);
+  }
+
   .task {
     display: block;
     box-sizing: border-box;
@@ -106,6 +124,11 @@
     text-align: start;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .new {
+    color: var(--fg);
+    font-weight: 600;
   }
 
   /* 下の補足も含めて、カードのどこを押しても開く */
@@ -134,9 +157,19 @@
     height: 1lh;
   }
 
+  .dot {
+    display: block;
+    width: 7px;
+    height: 7px;
+    margin-inline-start: 3px;
+    border-radius: 50%;
+    background: var(--focus);
+  }
+
   p {
     display: flex;
     gap: var(--space-2);
+    align-items: center;
     margin: -6px 0 0;
     padding: 0 10px 6px 27px;
     color: var(--muted);
@@ -148,6 +181,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  p .whole,
+  p .muted {
+    flex: none;
+  }
+
+  .muted {
+    display: grid;
   }
 
   /* 右の端に、乗せたときだけ出す。名前とは重ねない */

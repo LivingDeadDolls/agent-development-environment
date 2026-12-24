@@ -25,6 +25,7 @@ settings-shortcuts-note = These are the current shortcuts. They can’t be chang
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
 settings-section-confirm = Confirmation
+settings-section-tasks = Tasks
 settings-section-file = Settings file
 settings-section-cli = Command line
 settings-section-update = Updates
@@ -60,6 +61,12 @@ update-detail = The app will reopen. Running commands keep going, but if nothing
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
+settings-archive-after = Archive quiet tasks automatically
+settings-archive-after-detail = Pinned, unread, and working tasks stay in the list.
+settings-archive-after-off = Never
+settings-archive-after-days = After { $days } days
+settings-states = Status names
+settings-states-detail = Separate them with commas. Leave blank to use the four standard ones.
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
 settings-file-open = Open
@@ -203,6 +210,7 @@ sidebar-search-none = No matching projects or tasks
 sidebar-show = Show Sidebar
 sidebar-hide = Hide Sidebar
 sidebar-pinned = Pinned
+sidebar-snoozed = Snoozed
 sidebar-archived = Archived
 sidebar-more = Show { $count } More
 project-add = Add Project
@@ -227,6 +235,46 @@ task-restore = Unarchive
 task-archive-named = Archive “{ $task }”
 task-restore-named = Unarchive “{ $task }”
 task-running = Running: { $programs }
+task-unread = Mark as Unread
+task-read = Mark as Read
+task-unread-mark = Unread
+task-mute = Mute Notifications
+task-unmute = Unmute Notifications
+task-muted-mark = Notifications muted
+task-snooze = Snooze
+task-snooze-hour = In 1 Hour
+task-snooze-hours = In 3 Hours
+task-snooze-evening = Today at 18:00
+task-snooze-tomorrow = Tomorrow at 9:00
+task-snooze-monday = Monday at 9:00
+task-snooze-pick = Pick a Time…
+task-snooze-open = Until It Needs You
+task-snooze-title = Snooze until when?
+task-snooze-time = Date and time
+task-snoozed-until = Until { $time }
+task-snoozed-open = Until it needs you
+task-wake = Unsnooze
+task-state = Status
+task-state-none = None
+task-state-todo = To do
+task-state-in-progress = In progress
+task-state-in-review = In review
+task-state-done = Done
+task-note = Note…
+task-note-title = Note for “{ $task }”
+task-note-label = Note
+task-note-submit = Save
+task-copy = Copy
+task-copy-path = Folder Path
+task-copy-name = Name
+task-copy-number = Number
+task-stop = End Terminals…
+task-stop-title = { $count ->
+    [1] End the terminals of “{ $task }”?
+   *[other] End the terminals of { $count } tasks?
+  }
+task-stop-detail = Commands running inside end too. The tabs stay, and start with a new shell when you open them.
+task-stop-submit = End
 undo-archive = { $count ->
     [1] Archived
    *[other] Archived { $count } tasks
@@ -247,10 +295,21 @@ undo-move = { $count ->
     [1] Moved
    *[other] Moved { $count } tasks
   }
+undo-snooze = { $count ->
+    [1] Snoozed
+   *[other] Snoozed { $count } tasks
+  }
+undo-state = { $count ->
+    [1] Changed the status
+   *[other] Changed the status of { $count } tasks
+  }
 undo-running = Still running: { $programs }
 undo-submit = Undo
 task-remove = Delete…
-task-remove-title = Delete “{ $task }”?
+task-remove-title = { $count ->
+    [1] Delete “{ $task }”?
+   *[other] Delete { $count } tasks?
+  }
 task-remove-detail = This removes it from the list and ends its running terminals. The folder and files are kept.
 task-remove-worktree = Delete the worktree too
 task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
@@ -347,7 +406,7 @@ cli-usage =
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
     task list                           List tasks (number, project, name, worktree folder, and place:
-                                        pinned or archived)
+                                        listed, pinned, snoozed, or archived, then status and note)
     task add <name> [--project number] [--worktree] [--branch name]
                                         Add a task and print its number. With --worktree, a worktree is created for the
                                         task and it works there. --branch names the branch (automatic if omitted)
@@ -356,7 +415,13 @@ cli-usage =
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
     task pin <number>                   Pin a task to the top of the list. task unpin undoes it
     task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
-    task restore <number>               Put an archived task back in the list
+    task snooze <number> [--for length] Snooze a task (length like 30m, 2h, or 3d; without it, until it needs you)
+    task restore <number>               Put an archived or snoozed task back in the list
+    task unread <number>                Mark a task as unread. task read marks it as read
+    task mute <number>                  Don't notify about the programs inside. task unmute undoes it
+    task state <status> [--task number] Set the status (todo, in-progress, in-review, or done by default). Pass '' to clear it
+    task note <text> [--task number]    Leave a note, such as what you are doing now. Pass '' to clear it
+    task stop <number> [--force]        End all terminals of a task. The tabs stay, and start with a new shell when opened
     task remove <number> [--force] [--keep]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
@@ -400,12 +465,12 @@ cli-usage =
 
 
     <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open and tab equalize means the current task
+    When omitted, [tab] means the current tab, --task of tab open, tab equalize, task state, and task note means the current task
     (tab list shows the tabs of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
-    Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
+    Deleting, task stop, and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
     Add --json to print the result as JSON.
@@ -448,6 +513,9 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-state = Status can’t be used: { $state } (choices: { $choices })
+error-task-note = The note is too long. Keep it within 4,000 characters
+error-length = Invalid length: { $length }. Write it like 30m, 2h, or 3d
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }
@@ -510,6 +578,10 @@ menu-task = Task
 menu-task-rename = Rename
 menu-task-pin = Pin or Unpin
 menu-task-archive = Archive or Unarchive
+menu-task-snooze = Snooze…
+menu-task-unread = Mark as Unread
+menu-task-note = Note…
+menu-task-stop = End Terminals…
 menu-task-up = Move Up
 menu-task-down = Move Down
 menu-split-right = Split Right

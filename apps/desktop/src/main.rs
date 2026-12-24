@@ -145,6 +145,7 @@ fn main() {
             commands::rename_task,
             commands::change_tasks,
             commands::move_tasks,
+            commands::stop_tasks,
             commands::view,
             commands::save_view,
             commands::open_task,
