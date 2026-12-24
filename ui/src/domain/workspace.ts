@@ -6,6 +6,8 @@ export interface Project {
   folder_name: string;
   /** 利用者が選んだ、一覧に出す画像のパス。もう無いこともある */
   icon: string | null;
+  /** まとめて出すグループの名前。入れていなければ空 */
+  group: string;
 }
 
 export interface Task {
@@ -30,6 +32,22 @@ export interface Task {
   note: string;
   /** 最後に、続きを頼まれたか、中のプログラムの状態が変わった時刻（UNIX 秒） */
   active: number;
+  /** このタスクから分けたもの。一覧では、その下に入れ子で出す。いつも同じプロジェクトのもの */
+  parent: number | null;
+  /** CLI から足した（エージェントが分けた仕事など） */
+  by_cli: boolean;
+  /** 名前を決めていないので、中のプログラムが付けた題に合わせる */
+  auto: boolean;
+}
+
+/** 中で動いているものが待ち受けているポート */
+export interface Port {
+  task: number;
+  /** 開いたペイン */
+  pane: number;
+  pid: number;
+  port: number;
+  program: string;
 }
 
 /** タスクの整理の変更。書いた項目だけを変える。 */
@@ -41,6 +59,7 @@ export interface TaskChange {
   muted?: boolean;
   state?: string;
   note?: string;
+  parent?: number | null;
 }
 
 /** 足したタスク。 */

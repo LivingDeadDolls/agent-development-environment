@@ -1,4 +1,4 @@
-import type { Added, Board, Project, TaskChange, View } from '../domain/workspace.ts';
+import type { Added, Board, Port, Project, TaskChange, View } from '../domain/workspace.ts';
 
 /** プロジェクトとタスクの一覧。失敗したら Message で reject する。 */
 export interface WorkspacePort {
@@ -19,14 +19,22 @@ export interface WorkspacePort {
   canHaveWorktrees(project: number): Promise<boolean>;
   /** worktree は、作る worktree のブランチの名前。空なら自動で付ける。null なら作らない */
   addTask(project: number, title: string, worktree: string | null): Promise<Added>;
-  /** 付けた名前を返す（前後の空白は除かれる） */
-  renameTask(task: number, title: string): Promise<string>;
+  /** 名前を変え、変えた後の一覧を返す。空なら、中の会話の題に合わせる */
+  renameTask(task: number, title: string): Promise<Board>;
   /** ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす */
   changeTasks(tasks: number[], change: TaskChange): Promise<Board>;
   /** 並んでいる順のまま、before の前（null なら、最後）に動かし、変えた後の一覧を返す */
   moveTasks(tasks: number[], before: number | null): Promise<Board>;
   /** 中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる */
   stopTasks(tasks: number[]): Promise<void>;
+  /** 空なら、グループから外す。変えた後の一覧を返す */
+  groupProject(project: number, group: string): Promise<Board>;
+  /** それぞれのタスクの作業フォルダで、今選んでいるブランチ */
+  branches(): Promise<[task: number, branch: string][]>;
+  /** 中で動いているものが待ち受けているポート。調べるのに 0.3 秒ほどかかる */
+  ports(): Promise<Port[]>;
+  /** そのポートを開いているプロセスを終わらせる */
+  stopPort(pid: number, port: number): Promise<void>;
   /** 覚えてある、サイドバーの見せ方。無い項目もある（前の版が保存したもの）。まだ覚えていなければ null */
   view(): Promise<Partial<View> | null>;
   saveView(view: View): Promise<void>;

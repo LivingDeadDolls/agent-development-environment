@@ -11,8 +11,8 @@ after(() => vite.close());
 /** core のふり。タスクは 1〜5 で、どれも同じプロジェクトのもの */
 async function start(more: Record<number, Partial<Task>> = {}) {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
-  let tasks: Task[] = [1, 2, 3, 4, 5].map((id) => ({ id, project: 9, title: `${id}`, folder: null, pinned: false, archived: null, snoozed: null, unread: false, muted: false, state: '', note: '', active: 0, ...more[id] }));
-  const board = (): Board => ({ projects: [{ id: 9, name: 'p', path: '/p', folder_name: 'p', icon: null }], tasks, opened: 2 });
+  let tasks: Task[] = [1, 2, 3, 4, 5].map((id) => ({ id, project: 9, title: `${id}`, folder: null, pinned: false, archived: null, snoozed: null, unread: false, muted: false, state: '', note: '', active: 0, parent: null, by_cli: false, auto: false, ...more[id] }));
+  const board = (): Board => ({ projects: [{ id: 9, name: 'p', path: '/p', folder_name: 'p', icon: null, group: '' }], tasks, opened: 2 });
   const asked: [number[], TaskChange][] = [];
   const workspace = new Workspace({
     board: async () => board(),

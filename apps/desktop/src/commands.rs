@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Active, Core, LoadedConfig, Running};
+use app_core::{Active, Core, LoadedConfig, Port, Running};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Side};
@@ -175,9 +175,9 @@ pub async fn add_task(
     spawn_blocking(add).await.expect("add_task panicked")
 }
 
-/// 付けた名前を返す。
+/// 名前を変え、変えた後の一覧を返す。空なら、中の会話の題に合わせる。
 #[command(async)]
-pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
+pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<Board, Message> {
     core.rename_task(task, title)
 }
 
@@ -199,6 +199,30 @@ pub fn stop_tasks(core: State<Core>, tasks: Vec<TaskId>) -> Result<(), Message> 
     core.stop_tasks(&tasks)
 }
 
+/// 空なら、グループから外す。変えた後の一覧を返す。
+#[command(async)]
+pub fn group_project(core: State<Core>, project: ProjectId, group: &str) -> Result<Board, Message> {
+    core.group_project(project, group)
+}
+
+/// それぞれのタスクの作業フォルダで、今選んでいるブランチ。つながらないフォルダがあると、長く待つ。
+#[command]
+pub async fn branches(handle: AppHandle) -> Result<Vec<(TaskId, String)>, Message> {
+    spawn_blocking(move || handle.state::<Core>().branches()).await.expect("branches panicked")
+}
+
+/// 中で動いているものが待ち受けているポート。調べるのに 0.3 秒ほどかかる。
+#[command]
+pub async fn ports(handle: AppHandle) -> Vec<Port> {
+    spawn_blocking(move || handle.state::<Core>().ports()).await.expect("ports panicked")
+}
+
+/// そのポートを開いているプロセスを終わらせる。
+#[command]
+pub async fn stop_port(handle: AppHandle, pid: u32, port: u16) {
+    spawn_blocking(move || handle.state::<Core>().stop_port(pid, port)).await.expect("stop_port panicked");
+}
+
 /// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
 #[command(async)]
 pub fn view(core: State<Core>) -> Result<Value, Message> {
@@ -216,15 +240,17 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
     core.open_task(task)
 }
 
+/// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
 pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
     let remove = move || handle.state::<Core>().remove_task(task, keep);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 
-#[command(async)]
-pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Message> {
-    core.remove_project(project)
+#[command]
+pub async fn remove_project(handle: AppHandle, project: ProjectId) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_project(project);
+    spawn_blocking(remove).await.expect("remove_project panicked")
 }
 
 /// タスクの、タブと分割の並び。変えるコマンドは、変えた後の並びを返す。
@@ -255,7 +281,7 @@ pub fn split_pane(
 /// ペインが何を見せているか（ファイルのパス、URL など）を変える。
 #[command(async)]
 pub fn set_pane_data(core: State<Core>, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.set_data(pane, data))
+    core.set_pane_data(task, pane, data)
 }
 
 /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
@@ -335,6 +361,12 @@ pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u
 #[command(async)]
 pub fn active(core: State<Core>) -> Result<Vec<Active>, Message> {
     core.active()
+}
+
+/// アプリの中の知らせが押された。そのタブかタスクを画面に出す。
+#[command(async)]
+pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
+    core.open_notice(id)
 }
 
 /// 通知の許可を変える、システム設定の画面を開く。

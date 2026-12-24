@@ -147,19 +147,23 @@ export class Workspace {
     const { task, stale, incomplete } = await this.#port.addTask(project, title, worktree);
     if (stale) this.error = message('task-worktree-stale');
     if (incomplete) this.error = message('task-worktree-incomplete');
-    this.board = { ...this.board, tasks: [...this.board.tasks, task] };
+    // 作ったことで動いたプラグインが、先に一覧を読み直させていることがある
+    this.board = { ...this.board, tasks: [...this.board.tasks.filter(({ id }) => id !== task.id), task] };
     return task.id;
   }
 
   /** 失敗したら Message で reject する。下のものも同じ。 */
   async renameTask(task: number, title: string): Promise<void> {
-    const renamed = await this.#port.renameTask(task, title);
-    this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
+    this.board = await this.#port.renameTask(task, title);
   }
 
   /** 元に戻すまでもない変更（未読・通知・メモ）。元に戻せるものは tidy。 */
   async changeTasks(tasks: number[], change: TaskChange): Promise<void> {
     this.board = await this.#port.changeTasks(tasks, change);
+  }
+
+  async groupProject(project: number, group: string): Promise<void> {
+    this.board = await this.#port.groupProject(project, group);
   }
 
   /** 中のターミナルを全部止める。開いているタスクなら、先に閉じる（出したまま止めると、終わったシェルのタブが閉じる）。 */

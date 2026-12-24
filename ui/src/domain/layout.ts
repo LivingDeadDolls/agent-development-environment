@@ -70,6 +70,8 @@ export interface Active {
   status: Status | null;
   /** 状態の説明 */
   message: string | null;
+  /** その状態になった時刻（UNIX 秒）。アプリを開く前からなら null */
+  since: number | null;
 }
 
 /** ペインの名前の元。コマンドが動いていれば、その題か名前と、同じものの中での番号 */

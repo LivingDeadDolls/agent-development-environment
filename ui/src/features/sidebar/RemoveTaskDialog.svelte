@@ -18,7 +18,7 @@
   }
 </script>
 
-<Dialog title={t('task-remove-title', { count: tasks.length, task: tasks[0].title })} submit={t('task-remove-submit')} cancel={t('dialog-cancel')} danger run={() => attempt(remove)} {onClose}>
+<Dialog title={t('task-remove-title', { count: tasks.length, task: tasks[0].title })} submit={t('task-remove-submit')} working={t('task-removing')} cancel={t('dialog-cancel')} danger run={() => attempt(remove)} {onClose}>
   {t(own && both ? 'task-remove-worktree-detail' : 'task-remove-detail')}
   {#if own}<SwitchField label={t('task-remove-worktree')} bind:checked={both} />{/if}
 </Dialog>

@@ -50,13 +50,15 @@ pub fn run(words: &[String]) -> i32 {
         complain(&say(phrases::cli_misused(name, Arg::Text(words))));
         return MISUSED;
     };
-    let request = match request {
+    let mut request = match request {
         Ok(request) => request,
         Err(e) => {
             complain(&say(e));
             return MISUSED;
         }
     };
+    // 出来事のスクリプトから呼ばれたら、そう伝える（したことで、同じプラグインをまた動かさないように）
+    request.args.extend(std::env::var(app_core::BY).ok().map(|by| ("by".into(), by.into())));
     match ask_app(socket, &request.id, Value::Object(request.args)) {
         Some(Ok(value)) => {
             show(&request.id, &value, request.json);

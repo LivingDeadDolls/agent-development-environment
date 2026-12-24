@@ -1157,6 +1157,10 @@ pub fn task_remove_submit() -> Message {
     Message { key: "task-remove-submit".into(), args: [].into() }
 }
 
+pub fn task_removing() -> Message {
+    Message { key: "task-removing".into(), args: [].into() }
+}
+
 pub fn project_fold(arg_project: Arg) -> Message {
     Message { key: "project-fold".into(), args: [("project".into(), arg_project)].into() }
 }
@@ -1465,6 +1469,10 @@ pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
 }
 
+pub fn error_tab_data() -> Message {
+    Message { key: "error-tab-data".into(), args: [].into() }
+}
+
 pub fn error_tab_kind(arg_kind: Arg) -> Message {
     Message { key: "error-tab-kind".into(), args: [("kind".into(), arg_kind)].into() }
 }
@@ -1551,6 +1559,10 @@ pub fn error_task_parent() -> Message {
 
 pub fn error_length(arg_length: Arg) -> Message {
     Message { key: "error-length".into(), args: [("length".into(), arg_length)].into() }
+}
+
+pub fn error_task_unprepared(arg_task: Arg) -> Message {
+    Message { key: "error-task-unprepared".into(), args: [("task".into(), arg_task)].into() }
 }
 
 pub fn error_worktree_unavailable() -> Message {

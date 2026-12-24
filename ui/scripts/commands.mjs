@@ -52,6 +52,7 @@ export const SHAPES = [
   ['crates/layout/src/model.rs', 'Split', 'ui/src/domain/layout.ts', 'Split'],
   ['crates/layout/src/model.rs', 'Content', 'ui/src/domain/layout.ts', 'Content'],
   ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
+  ['crates/app-core/src/ports.rs', 'Port', 'ui/src/domain/workspace.ts', 'Port'],
   ['crates/app-core/src/core.rs', 'Active', 'ui/src/domain/layout.ts', 'Active'],
   ['crates/app-core/src/core.rs', 'LoadedConfig', 'ui/src/domain/config.ts', 'LoadedConfig'],
   ['crates/config/src/model.rs', 'Config', 'ui/src/domain/config.ts', 'Config'],
@@ -65,7 +66,7 @@ export const SHAPES = [
   ['crates/plugin/src/lib.rs', 'Row', 'ui/src/domain/plugin.ts', 'PluginRow'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
-  ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'changes'],
+  ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'changes', 'result'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
 ];
 
