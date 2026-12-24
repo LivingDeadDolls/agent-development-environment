@@ -25,7 +25,8 @@ export function frozenText(path, source) {
   const problems = [];
   const visit = (node) => {
     const called = node.type === 'CallExpression' && node.callee.name;
-    if (called === '$derived' || /Function/.test(node.type)) return;
+    // $props() の既定値は、Svelte が計算し直す
+    if (called === '$derived' || /Function/.test(node.type) || node.init?.callee?.name === '$props') return;
     if (called === 't' || called === 'format') problems.push(`${path}:${lineOf(text, node.start)}: ここで引いた文は、言語を変えても替わらない。$derived(…) で包むか、使う所で引く`);
     children(node).forEach(visit);
   };

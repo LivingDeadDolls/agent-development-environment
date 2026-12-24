@@ -49,7 +49,10 @@ pub fn untranslated(files: &[File]) -> Vec<String> {
             Some((_, "toml")) => {
                 (|line| line.contains("ja = ") && line.contains("en = "), "{ ja = \"…\", en = \"…\" }")
             }
-            Some((_, "sh")) => (|line| line.starts_with("ja)"), "case $TASK_LANGUAGE in ja) … ;; *) … ;; esac"),
+            Some((_, "sh")) => (
+                |line| line.starts_with("ja)") || (line.contains(" ja)") && line.contains(" *)")),
+                "case $TASK_LANGUAGE in ja) … ;; *) … ;; esac",
+            ),
             _ => continue,
         };
         for (i, line) in f.text.lines().enumerate() {
@@ -96,6 +99,8 @@ mod tests {
             ("plugins/x/plugin.toml", "# 説明\ntitle = \"Claude Code\" # 説明"),
             ("plugins/x/plugin.toml", "title = { ja = \"モデル\", en = \"Model\" }"),
             ("plugins/x/a.sh", "home=${1#?} # 先頭を除く"),
+            ("plugins/x/a.sh", "case $TASK_LANGUAGE in ja) echo \"ありません\" ;; *) echo \"None\" ;; esac >&2"),
+            ("plugins/x/a.sh", "awk '\n  # 日本語の説明\n  { print }\n'"),
             ("plugins/x/a.sh", "case $TASK_LANGUAGE in\n  ja) echo \"ありません\" ;;\n  *) echo \"None\" ;;\nesac"),
             ("plugins/README.md", "日本語"),
         ] {

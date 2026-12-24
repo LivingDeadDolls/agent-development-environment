@@ -122,7 +122,7 @@ test('画面に直に書かれた文章を、英語も属性も見つける', ()
 });
 
 test('言語を変えても替わらない文を見つける', () => {
-  const lines = ["const a = t('a-a');", "const b = $derived(t('b-b'));", "const c = $derived([{ label: t('c-c') }]);", "const d = () => t('d-d');", 'function e() { return format(key); }', "let f = $state({ label: t('f-f') });"];
+  const lines = ["const a = t('a-a');", "const b = $derived(t('b-b'));", "const c = $derived([{ label: t('c-c') }]);", "const d = () => t('d-d');", 'function e() { return format(key); }', "let f = $state({ label: t('f-f') });", "let { h = t('h-h') } = $props();"];
   assert.deepEqual(places(frozenText('a.svelte', `<script lang="ts">\n${lines.join('\n')}\n</script>\n<p>{t('g-g')}</p>`)), ['a.svelte:2:', 'a.svelte:7:']);
 });
 
