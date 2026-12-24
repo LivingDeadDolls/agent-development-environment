@@ -5,7 +5,8 @@ detail = { ja = "Claude Code と Codex の使用量を、サイドバーに出�
 
 [sidebar]
 run = "./rows.pl"
-every = 300
+# 文脈の量は、やり取りのたびに変わる。上限を聞くのは、保存したものが 4 分より古いときだけ（rows.pl）
+every = 60
 
 [[pages]]
 id = "main"
@@ -61,6 +62,12 @@ default = false
 key = "tokens"
 title = { ja = "トークンと費用を集計", en = "Count tokens and cost" }
 detail = { ja = "この Mac にある会話の記録から、トークンの数だけを取り出します。", en = "Reads only the token counts from the conversation logs on this Mac." }
+default = false
+
+[[settings]]
+key = "context"
+title = { ja = "文脈の量を表示", en = "Show the context size" }
+detail = { ja = "開いているタスクの直近の会話が、読み込んでいるトークンの数です。", en = "The number of tokens the latest conversation in the open task is carrying." }
 default = false
 
 [[settings]]

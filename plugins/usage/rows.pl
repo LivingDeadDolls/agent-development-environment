@@ -3,7 +3,10 @@
 use strict;
 use warnings;
 use utf8;
+use Cwd 'getcwd';
 use FindBin '$Bin';
+# 開いているタスクのフォルダで動かされる
+my $here = getcwd();
 chdir $Bin;
 require './common.pl';
 our %NAMES;
@@ -25,6 +28,17 @@ for my $service (services()) {
     $$_{title} = join ' ', $NAMES{$service}, $$_{title} || ();
     $$_{detail} = "$name: $$_{detail}" if $name ne '';
     print join("\t", map { $_ // '' } @$_{qw(title value ratio detail tone mark)}), "\n", map { "$_\n" } @items;
+  }
+}
+
+if (defined $ENV{TASK_ID} && ($ENV{PLUGIN_CONTEXT} // '') eq 'true') {
+  require './context.pl';
+  # 分からなくても、上限の行は出す
+  my $context = eval { context_in($here) };
+  if ($context) {
+    my ($service, $tokens, $window) = @$context{qw(service tokens window)};
+    my $part = $window ? $tokens / $window * 100 : undef;
+    print join("\t", t('context', name => $NAMES{$service}), join(' ・ ', defined $part ? sprintf('%.0f%%', $part) : (), compact($tokens)), $part // '', t('contextDetail'), ($part // 0) >= 80 ? 'warning' : ''), "\n";
   }
 }
 

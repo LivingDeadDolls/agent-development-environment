@@ -1,7 +1,7 @@
 // 使用量のプラグイン（plugins/usage）の、トークンの数え方を、偽の会話の記録で試す
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -23,6 +23,7 @@ test('トークンは、同じ返事を 1 回だけ数え、増えた分だけ�
   const cli = put('cli', `#!/bin/sh
 case "$*" in
   "run plugin.list "*) /bin/cat ${put('settings.json', JSON.stringify(settings))} ;;
+  "task list") printf '5\\t1\\ta\\t\\n' ;;
   "config set plugins.usage.tokens true") echo "$*" > ${work}/set ;;
   *) echo "知らない: $*" >&2; exit 1 ;;
 esac
@@ -170,6 +171,33 @@ esac
   assert.match(rows()[0], /^今日の費用\t\$\d+\.\d\d ・ \d+\.\d万\t\tAPI/);
   assert.match(rows({ TASK_LANGUAGE: 'en' })[0], /^Today’s cost\t\$\d+\.\d\d ・ \d+\.\dM\t/);
   assert.ok(cell.length);
+
+  // 文脈の量は、開いているタスクのフォルダで一番後に動いた会話のもの
+  const place = join(work, '作業 場所');
+  mkdirSync(place);
+  const context = (env = {}, cwd = place) =>
+    execFileSync(join(folder, 'rows.pl'), [], { env: { ...environment, PLUGIN_TOKENS: 'false', PLUGIN_CONTEXT: 'true', TASK_ID: '5', PATH: '/nowhere', SHELL: '/usr/bin/false', ...env }, encoding: 'utf8', cwd })
+      .split('\n')
+      .filter((line) => line.startsWith('文脈'))
+      .map((line) => line.split('\t'));
+  assert.deepEqual(context(), []);
+  const real = realpathSync(place);
+  const slug = real.replace(/[^A-Za-z0-9]/g, '-');
+  const spoken = put(`other/projects/${slug}/s.jsonl`, lines(
+    reply('c1', 0, 'claude-opus-5-6', { input_tokens: 9 }),
+    reply('c2', 0, 'claude-opus-5-6', { input_tokens: 2, cache_read_input_tokens: 90_000, cache_creation_input_tokens: 1_000, output_tokens: 998 }),
+    reply('c3', 0, 'claude-opus-5-6', { input_tokens: 5 }, { isSidechain: true }),
+    { type: 'user', message: { role: 'user', content: 'x'.repeat(500_000) } },
+  ));
+  assert.deepEqual(context().map((row) => row.slice(0, 3)), [['文脈（Claude）', '9.2万', '']]);
+  utimesSync(spoken, new Date(now - hour), new Date(now - hour));
+  put('.codex/sessions/2026/12/24/other.jsonl', lines({ timestamp: at(0), type: 'session_meta', payload: { id: 'x', cwd: '/' } }, count(0, [1, 0, 0], [1, 0, 0])));
+  put('.codex/sessions/2026/12/24/here.jsonl', lines({ timestamp: at(0), type: 'session_meta', payload: { id: 'y', cwd: real } }, count(0, [500_000, 0, 20_000], [300_000, 200_000, 20_000]), count(0, null)));
+  assert.deepEqual(context().map((row) => [...row.slice(0, 3), row[4]]), [['文脈（Codex）', '80% ・ 32.0万', '80', 'warning']]);
+  assert.deepEqual(context({ PLUGIN_CODEX: 'false' }).map(([title]) => title), ['文脈（Claude）']);
+  assert.deepEqual([context({ PLUGIN_CONTEXT: 'false' }), context({}, '/usr')], [[], []]);
+  rmSync(join(work, '.codex/sessions/2026/12/24'), { recursive: true });
+  rmSync(join(work, 'other/projects', slug), { recursive: true });
 
   // 24 時間は 1 時間ごと。30 時間前のものは入らない
   found = report('24h');
