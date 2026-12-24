@@ -53,6 +53,10 @@ pub trait PtyProcess: Send {
     fn group(&self) -> Option<i32> {
         None
     }
+    /// 前面のコマンド（動いていなければ、シェル）の番号（プロセスグループ）。分からなければ None。
+    fn foreground(&self) -> Option<i32> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
