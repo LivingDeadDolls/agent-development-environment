@@ -121,6 +121,8 @@ const chats = {
 };
 const talked = { pane: { id: 1, kind: 'chat', number: 1, data: { chat: 1, agent: 'claude' } } };
 const alone = { groups: [{ id: 100, root: talked, focused: 1 }, single(2)], active: 100 };
+/** ファイルを 2 つ、横に並べる */
+const beside = (...all) => ({ groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.5, children: all.map((data, i) => ({ pane: { id: i + 1, kind: 'file', number: i + 1, data } })) } }, focused: 1 }], active: 100 });
 const layout = {
   chat: alone,
   'chat-work': alone,
@@ -134,6 +136,8 @@ const layout = {
   'quick-open': { groups: [single(1), single(2)], active: 101 },
   // 左にターミナル、右に開いたファイル
   file: { groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'file', number: 1, data: { path: 'src/greeting.ts', line: 4, turn: 1 } } }] } }, focused: 2 }, { id: 98, root: { pane: { id: 3, kind: 'file', number: 2, data: { path: 'README.md', preview: true } } }, focused: 3 }], active: 100 },
+  'view-markdown': beside({ path: 'docs/guide.md' }, { path: 'docs/guide.md', mode: 'view' }),
+  'view-table': beside({ path: 'data/items.csv' }, { path: 'docs/flow.mmd' }),
   split: { groups: [split, single(2), pair], active: 100 },
   symbols: { groups: [split, single(2), pair], active: 100 },
   theme: { groups: [split, single(2), pair], active: 100 },
@@ -217,7 +221,36 @@ export function greeting(name: string, times = 3): string {
   return words.filter((word) => /^\\d/.test(word)).join('\\n') ?? null;
 }
 `;
-const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : '# 題\n', format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {} };
+/** 種類ごとの、見本の中身 */
+const samples = {
+  'docs/guide.md': `---
+title: 使い方
+---
+
+# はじめに
+
+本文の **太字** と *斜体* と \`コード\` と [リンク](https://example.com)。
+
+- [ ] これからすること
+- [x] 済んだこと
+
+| 名前 | 数 |
+| --- | ---: |
+| りんご | 3 |
+| みかん | 12 |
+
+## 書き方
+
+\`\`\`ts
+export const answer: number = 42; // 答え
+\`\`\`
+
+> 引用した文
+`,
+  'data/items.csv': `名前,数,メモ\nりんご,3,"赤い, 丸い"\nみかん,12,\nぶどう,5,とても長い説明は、列の幅で切れる。全部は、セルを開くと見える\n`,
+  'docs/flow.mmd': 'graph TD\n  A[始め] --> B{選ぶ}\n  B -->|はい| C[終わり]\n  B -->|いいえ| A\n',
+};
+const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : (samples[path] ?? '# 題\n'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {} };
 const documents = new Documents(texts, () => settings.config.editor);
 const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {}, folder: async () => '/work/web-app', show: async () => {} }, () => settings.config.files);
 const hit = (line, text, word) => ({ line, column: text.indexOf(word) + 1, text, marks: [[text.indexOf(word), text.indexOf(word) + word.length]] });
@@ -229,6 +262,7 @@ const searches = new Searches({
 });
 const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
 if (scene === 'files') panel.show('files');
+if (scene === 'view-markdown') panel.show('outline');
 if (scene === 'find') {
   panel.show('search');
   searches.of(1).change({ text: 'greeting', folder: 'src', exclude: '*.test.ts' });
