@@ -4,7 +4,8 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Branch, Core, LoadedConfig, Opened, Running, Shortcut};
+use app_core::{Active, Core, LoadedConfig, Opened, Running, Shortcut};
+use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
@@ -12,7 +13,7 @@ use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
-use task::{Board, Plan, Project, ProjectId, Task};
+use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -20,7 +21,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_dialog::DialogExt;
-use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
+use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
     clipboard, glass,
@@ -262,8 +263,8 @@ pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result
 
 /// worktree の起点に選べるブランチ。
 #[command]
-pub async fn branches(handle: AppHandle, project: ProjectId) -> Result<Vec<Branch>, Message> {
-    spawn_blocking(move || handle.state::<Core>().branches(project)).await.expect("branches panicked")
+pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<Vec<app_core::Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().branches(project)).await.expect("project_branches panicked")
 }
 
 /// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。
@@ -293,6 +294,29 @@ fn make_task(handle: &AppHandle, task: TaskId, skip: bool) {
 #[command(async)]
 pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
     core.rename_task(task, title)
+}
+
+/// ピン留めなどを変え、変えた後の一覧を返す。`change` は、変える項目だけを書いたもの。
+#[command(async)]
+pub fn change_tasks(core: State<Core>, tasks: Vec<TaskId>, change: TaskChange) -> Result<Board, Message> {
+    core.change_tasks(&tasks, &change)
+}
+
+/// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
+#[command(async)]
+pub fn move_tasks(core: State<Core>, tasks: Vec<TaskId>, before: Option<TaskId>) -> Result<Board, Message> {
+    core.move_tasks(&tasks, before)
+}
+
+/// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
+#[command(async)]
+pub fn view(core: State<Core>) -> Result<Value, Message> {
+    core.view()
+}
+
+#[command(async)]
+pub fn save_view(core: State<Core>, view: Value) -> Result<(), Message> {
+    core.save_view(&view)
 }
 
 /// 次に起動したときに開くタスクとして覚える。
@@ -466,6 +490,90 @@ pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Me
     core.reveal_file(task, path)
 }
 
+/// 作業フォルダの、git から見た今の様子。git で管理していなければ None。`project_image` と同じ理由で、別のスレッドで動かす。続きの 5 つも同じ。
+#[command]
+pub async fn changes(handle: AppHandle, task: TaskId) -> Result<Option<Changes>, Message> {
+    spawn_blocking(move || handle.state::<Core>().changes(task)).await.expect("changes panicked")
+}
+
+/// `scope` で違うファイル。
+#[command]
+pub async fn changed_files(handle: AppHandle, task: TaskId, scope: Scope) -> Result<Differing, Message> {
+    spawn_blocking(move || handle.state::<Core>().changed_files(task, &scope)).await.expect("changed_files panicked")
+}
+
+/// ファイルごとの差分。引数の意味は `Repository::patches`。
+#[command]
+pub async fn patches(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+    files: Vec<Wanted>,
+    spaces: bool,
+) -> Result<Vec<Option<Patch>>, Message> {
+    let read = move || handle.state::<Core>().patches(task, (&from, &to), &files, spaces);
+    spawn_blocking(read).await.expect("patches panicked")
+}
+
+/// 比べている片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
+#[command]
+pub async fn change_text(handle: AppHandle, task: TaskId, at: Point, path: String) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().change_text(task, &at, &path)).await.expect("change_text panicked")
+}
+
+#[command]
+pub async fn branches(handle: AppHandle, task: TaskId) -> Result<Vec<Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().branches(task)).await.expect("branches panicked")
+}
+
+/// `to` までのコミットのうち、`from` に入っていないもの。新しいものから 100 件まで。
+#[command]
+pub async fn commits(
+    handle: AppHandle,
+    task: TaskId,
+    from: Option<String>,
+    to: String,
+) -> Result<Vec<Commit>, Message> {
+    spawn_blocking(move || handle.state::<Core>().commits(task, from.as_deref(), &to)).await.expect("commits panicked")
+}
+
+/// コミットのメッセージの全部。
+#[command]
+pub async fn commit_message(handle: AppHandle, task: TaskId, commit: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().commit_message(task, &commit)).await.expect("commit_message panicked")
+}
+
+/// 破棄した変更の控え。
+#[command]
+pub async fn discarded(handle: AppHandle, task: TaskId) -> Result<Vec<Discarded>, Message> {
+    spawn_blocking(move || handle.state::<Core>().discarded(task)).await.expect("discarded panicked")
+}
+
+/// 変更に、頼まれたことをする。フックや通信で、長くかかることがある。
+#[command]
+pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
+}
+
+/// 動いている `change` を、途中でやめる。
+#[command]
+pub fn stop_change(core: State<Core>, task: TaskId) {
+    core.stop_change(task);
+}
+
+/// 差分のタブを出す。もうあれば、そのタブを使う。
+#[command(async)]
+pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
+    core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// 作業フォルダを、git で管理し始める。
+#[command]
+pub async fn start_managing(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().start_managing(task)).await.expect("start_managing panicked")
+}
+
 /// 動いているターミナルの全部。
 #[command(async)]
 pub fn running(core: State<Core>) -> Result<Vec<Running>, Message> {
@@ -497,10 +605,10 @@ pub async fn readings(texts: Vec<String>) -> Vec<String> {
     spawn_blocking(move || app_core::readings(&texts)).await.expect("readings panicked")
 }
 
-/// 状態を知らせているペインの、タスクと状態（サイドバーに出す）。
+/// 中で何かが動いているか、状態を知らせているペインの全部（サイドバーに出す）。
 #[command(async)]
-pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
-    core.statuses()
+pub fn active(core: State<Core>) -> Result<Vec<Active>, Message> {
+    core.active()
 }
 
 /// アプリの中の知らせが押された。そのタブかタスクを画面に出す。

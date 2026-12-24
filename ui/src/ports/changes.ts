@@ -1,0 +1,29 @@
+import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Discarded } from '../domain/changes.ts';
+import type { Listing, Patch, Point, Scope } from '../domain/patch.ts';
+
+/** タスクの作業フォルダの変更（ソース管理）。失敗したら Message で reject する。 */
+export interface ChangesPort {
+  /** 今の様子。git で管理していなければ null */
+  read(task: number): Promise<Changes | null>;
+  /** scope で違うファイル */
+  files(task: number, scope: Scope): Promise<Listing>;
+  /** ファイルごとの差分（files の順）。from と to は、files() の返したもの。spaces が false なら、空白だけの違いを除く。読めないものは null */
+  patches(task: number, from: Point, to: Point, files: ChangedFile[], spaces: boolean): Promise<(Patch | null)[]>;
+  /** 片方の側の、中身の全部。文字のファイルでないか、大きすぎれば null */
+  text(task: number, at: Point, path: string): Promise<string | null>;
+  branches(task: number): Promise<Branch[]>;
+  /** to までのコミットのうち、from に入っていないもの（from が null なら全部）。新しいものから 100 件まで */
+  commits(task: number, from: string | null, to: string): Promise<Commit[]>;
+  /** コミットのメッセージの全部。commit は、番号か HEAD */
+  message(task: number, commit: string): Promise<string>;
+  /** 破棄した変更の控え。新しいものから */
+  discarded(task: number): Promise<Discarded[]>;
+  /** 頼まれたことをする。commit はコミットの番号、discard は控えの番号を返す。フックや通信で、長くかかることがある */
+  act(task: number, act: ChangeAct): Promise<string | null>;
+  /** 動いている act を、途中でやめる。act は、error-change-stopped で失敗する */
+  stop(task: number): Promise<void>;
+  /** git で管理し始める */
+  start(task: number): Promise<void>;
+  /** 差分のタブを出す。もうあれば、そのタブを使う */
+  show(task: number, scope: Scope, path: string | null): Promise<void>;
+}

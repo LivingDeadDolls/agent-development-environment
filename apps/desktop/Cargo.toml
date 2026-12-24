@@ -20,6 +20,7 @@ chat.workspace = true
 config.workspace = true
 shortcut.workspace = true
 files.workspace = true
+changes.workspace = true
 app-core.workspace = true
 cli.workspace = true
 log.workspace = true

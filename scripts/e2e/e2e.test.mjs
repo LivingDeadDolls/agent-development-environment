@@ -95,9 +95,9 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
   await gone('作成');
   await until(() => assert.equal(rows('task', 'list').length, 5));
   menu('AXButton', 'fix login');
-  click('menuitem', '名前を変更…');
-  await sees('タスクの名前を変更');
-  key('a', 'cmd');
+  click('menuitem', '名前を変更');
+  // その場で書き換える。初めは、全部を選んである
+  await sees('"タスク" = "fix login"');
   type('done');
   key('return');
   await until(() => assert.deepEqual(rows('task', 'list').map(([, , title]) => title).includes('done'), true));
@@ -226,6 +226,49 @@ test('選んだブランチから、エージェントへの最初の指示を�
     rmSync(hook);
     cli(['plugin', 'disable', 'claude']);
   }
+});
+
+test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
+  const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
+  await shows('1', '2', a, b);
+  menu('AXButton', 'beta');
+  click('menuitem', 'ピン留め');
+  await shows('1', '2', a, `${b} pinned`);
+  cli(['task', 'open', a]);
+  await until(() => assert.ok(front(a)));
+  choose('タスク', '上へ移動');
+  await shows('1', a, '2', `${b} pinned`);
+  // 片付けても、中のものは動いたまま。開いていたら、次のタスクを開く
+  cli(['tab', 'send', front(a), '--enter', 'sleep 300']);
+  await until(() => assert.equal(rows('tab', 'list', '--task', a)[0][2], 'sleep'));
+  await wait(1500);
+  choose('タスク', '片付ける・戻す');
+  await sees('sleep は動いたままです');
+  await shows('1', `${a} archived`, '2', `${b} pinned`);
+  assert.equal(rows('tab', 'list', '--task', a)[0][2], 'sleep');
+  shot('片付けたすぐ後');
+  key('z', 'cmd');
+  await shows('1', a, '2', `${b} pinned`);
+  // 片付けたものも開け、続きを頼むと、一覧に戻る
+  cli(['task', 'archive', a]);
+  click('button', '片付け済み');
+  await sees('実行中: sleep');
+  click('button', 'alpha');
+  await sees('sleep を閉じる');
+  await wait(1500);
+  await shows('1', `${a} archived`, '2', `${b} pinned`);
+  shot('片付け済み');
+  key('c', 'ctrl');
+  key('return');
+  await shows('1', a, '2', `${b} pinned`);
+  key('b', 'cmd');
+  await gone('プロジェクト・タスクを検索');
+  shot('サイドバーを隠す');
+  key('b', 'cmd');
+  await sees('プロジェクト・タスクを検索');
+  for (const task of [a, b]) cli(['task', 'remove', task]);
 });
 
 test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
@@ -1468,4 +1511,55 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
   } finally {
     shop.close();
   }
+});
+
+test('ソース管理で、変更をステージしてコミットし、差分を見て、プッシュし、破棄したものを元に戻す', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const write = (name, text) => writeFileSync(join(folder, name), text);
+  mkdirSync(folder);
+  git('init', '-q', '-b', 'main');
+  for (const [name, value] of [['user.name', 't'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) git('config', name, value);
+  write('a.txt', 'one\ntwo\nthree\n');
+  git('add', '.');
+  git('commit', '-qm', 'first');
+  git('init', '-q', '--bare', join(home, 'remote.git'));
+  git('remote', 'add', 'origin', join(home, 'remote.git'));
+  git('push', '-q', '-u', 'origin', 'main');
+  const task = cli(['task', 'add', 'review', '--project', cli(['project', 'add', folder])]);
+  cli(['task', 'open', task]);
+  cli(['panel', 'open', 'changes']);
+  await sees('変更はありません');
+
+  // 外で変わると、すぐに出る
+  write('a.txt', 'one\nTWO\nthree\n');
+  write('新しい.txt', 'new\n');
+  await sees('新しい.txt をステージ');
+  click('button', 'a.txt をステージ');
+  await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
+  await sees('a.txt のステージングを解除');
+  click('textarea', 'コミットメッセージ');
+  type('second');
+  key('return', 'cmd');
+  await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+  assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+
+  // 差分は、タブで開く
+  click('row', '新しい.txt 追跡対象外');
+  await sees('コミットしていない変更');
+  await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+
+  // 破棄しても、元に戻せる
+  click('button', '新しい.txt の変更を破棄…');
+  await sees('の変更を破棄しますか？');
+  act({ click: { role: 'button', name: '破棄' } });
+  await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
+  await sees('1 件の変更を破棄しました');
+  click('button', '元に戻す');
+  await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
+  rmSync(join(folder, '新しい.txt'));
+  await sees('プッシュ（1 件）');
+  click('button', 'プッシュ（1 件）');
+  await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+  cli(['panel', 'close']);
 });

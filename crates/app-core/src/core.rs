@@ -26,6 +26,7 @@ use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, Termina
 
 use crate::{
     Change, TERMINAL_HOST,
+    changes::Acting,
     chats::chat_in,
     commands,
     control::{Control, command_name},
@@ -35,6 +36,7 @@ use crate::{
     panes::TERMINAL,
     phrases,
     projects::Cloning,
+    tidy::Typed,
 };
 
 /// 動いているターミナル。
@@ -50,6 +52,17 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 中で何かが動いているか、状態を知らせているペイン。
+#[derive(Debug, Serialize)]
+pub struct Active {
+    pub task: TaskId,
+    pub pane: u32,
+    pub command: Option<String>,
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    pub message: Option<String>,
 }
 
 /// 開いているタブ 1 つと、その中で前面にあるもの。
@@ -88,6 +101,7 @@ pub struct Core {
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -99,6 +113,7 @@ pub struct Core {
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
     pub(crate) cloning: Cloning,
+    pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
@@ -165,6 +180,7 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             watching: Mutex::default(),
+            acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),
@@ -172,6 +188,7 @@ impl Core {
             typing: Mutex::default(),
             notices: Notices::default(),
             cloning: Cloning::default(),
+            typed: Typed::default(),
             events: Events::default(),
             program,
             control: Control::new(data),
@@ -409,13 +426,19 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 状態を知らせているペインの、タスクと状態。まだ使えないタスクは、用意の途中なら作業中、止まっていればエラー。
-    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
+    /// 中で何かが動いているか、状態を知らせているペインの全部。まだ使えないタスクは、用意の途中なら作業中、止まっていればエラー。
+    pub fn active(&self) -> Result<Vec<Active>, Message> {
+        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+            let Front { busy, command, title, status, message, .. } = front;
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+        };
         let making = self.board()?.tasks.into_iter().filter_map(|task| {
-            Some((task.id, if task.making?.step.is_some() { Status::Working } else { Status::Error }))
+            let status = if task.making?.step.is_some() { Status::Working } else { Status::Error };
+            let front = Front { status: Some(status), ..Front::default() };
+            Some((TerminalId { task: task.id, number: 0 }, front))
         });
         let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
-        Ok(making.chain(all.filter_map(|(id, front)| Some((id.task, front.status?)))).collect())
+        Ok(making.chain(all).filter_map(one).collect())
     }
 
     /// 裏で作っている worktree とクローンを、全部やめさせて片付ける。アプリを終える直前に呼ぶ。
@@ -544,6 +567,10 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
+            self.typed.add(terminal.task);
+        }
         self.terminals.write(listener, data, reply);
     }
 

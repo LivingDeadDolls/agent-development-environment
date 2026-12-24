@@ -25,7 +25,7 @@
   const possible = $derived(workspace.canHaveWorktrees(chosen));
   const starters = $derived(plugins.starters);
   /** 一緒に始めるもの。無効にしたプラグインのものを、前に選んでいることがある */
-  const starter = $derived(starters.some(({ command }) => command === workspace.starter) ? workspace.starter : '');
+  const starter = $derived(starters.find(({ command }) => command === workspace.view.now.starter)?.command ?? '');
   const { draft } = $derived(workspace);
   const named = $derived(draft.title.trim() !== '' || (starter !== '' && draft.prompt.trim() !== ''));
 
@@ -73,7 +73,7 @@
   <div class="row">
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects) }))} />
     {#if starters.length}
-      <SelectField label={t('task-agent')} bind:value={() => starter, (command) => (workspace.starter = command)} options={[{ value: '', label: t('task-agent-none') }, ...starters.map(({ command, title }) => ({ value: command, label: title }))]} />
+      <SelectField label={t('task-agent')} bind:value={() => starter, (command) => workspace.view.change({ starter: command })} options={[{ value: '', label: t('task-agent-none') }, ...starters.map(({ command, title }) => ({ value: command, label: title }))]} />
     {/if}
   </div>
   <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={starter ? t('task-title-from-prompt') : t('task-title-example')} />

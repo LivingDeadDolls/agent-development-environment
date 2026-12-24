@@ -235,6 +235,11 @@ mod tests {
             self.core.new_task(self.project, title, Plan { place, launch }).unwrap().id
         }
 
+        /// 状態の印の出ているタスク。
+        fn marked(&self) -> Vec<(TaskId, terminal::Status)> {
+            self.core.active().unwrap().into_iter().filter_map(|one| Some((one.task, one.status?))).collect()
+        }
+
         fn task(&self, task: TaskId) -> Task {
             self.core.board().unwrap().tasks.into_iter().find(|one| one.id == task).unwrap()
         }
@@ -256,7 +261,7 @@ mod tests {
         assert_eq!(room.task(task).title, "fix it");
         let waiting = room.core.run("tab.open", json!({ "task": task })).unwrap_err().key;
         assert_eq!(waiting, "error-task-making", "まだ、開く所が無い");
-        assert_eq!(room.core.statuses(), Ok(vec![(task, terminal::Status::Error)]), "始めていなければ、止まっている");
+        assert_eq!(room.marked(), [(task, terminal::Status::Error)], "始めていなければ、止まっている");
         room.core.make_task(task).unwrap();
         let folder = room.web().with_file_name("web.worktrees").join("fix-it");
         assert_eq!((room.task(task).making, room.task(task).folder.as_deref()), (None, folder.to_str()));
@@ -264,7 +269,7 @@ mod tests {
         assert_eq!(ran, format!("{}|-- fix it\nplease|{}\n", task.0, folder.display()));
         assert_eq!(room.core.layout(task).unwrap().panes().len(), 1, "何も開かれなければ、いつものターミナル");
         assert!(room.told.lock().unwrap().iter().all(|change| !matches!(change, Change::Made { .. })));
-        assert_eq!(room.core.statuses(), Ok(vec![]));
+        assert_eq!(room.marked(), []);
         // worktree も指示も無しでも、始められる
         let plain = room.new_task("b", Place::Project, Some(" "));
         let focus = || room.core.run("tab.focus", json!({ "tab": format!("{}.1", plain.0) })).unwrap();
@@ -346,7 +351,7 @@ mod tests {
             while room.task(slow).making.unwrap().step != Some(Step::Create) {
                 std::thread::yield_now();
             }
-            assert_eq!(room.core.statuses(), Ok(vec![(slow, terminal::Status::Working)]));
+            assert_eq!(room.marked(), [(slow, terminal::Status::Working)]);
             room.core.remove_task(slow, false).unwrap();
             assert_eq!(making.join().unwrap().unwrap_err().key, "error-task-stopped");
         });
