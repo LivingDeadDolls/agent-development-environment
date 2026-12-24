@@ -319,6 +319,26 @@ task-branch = Branch name
 task-branch-example = Leave blank to name it automatically
 task-create = Create
 task-creating = Creating…
+task-open = Open
+task-title-from-prompt = Leave blank to use the first line of the prompt
+task-agent = Agent
+task-agent-none = None
+task-prompt = First prompt
+task-prompt-example = e.g. Find out why this fails and fix it
+task-details = Details
+task-base = Base branch
+task-base-example = Blank for origin’s default branch
+task-branch-new = Create a new branch
+task-branch-used = This branch is already used by the task “{ $task }”.
+task-making = Getting “{ $task }” ready
+task-making-stopped = Couldn’t get “{ $task }” ready
+task-making-interrupted = It stopped partway because the app was quit
+task-step-fetch = Fetch the latest commits
+task-step-create = Create the worktree
+task-step-start = Start { $agent }
+task-retry = Try Again
+task-skip-worktree = Continue Without a Worktree
+task-skip-start = Open Without Starting
 task-worktree-incomplete = Some files listed in .worktreeinclude couldn’t be copied to the worktree. See log.txt for details.
 task-worktree-stale = Couldn’t fetch the latest commits. The worktree was created from the last commit fetched.
 task-menu = { $task } menu
@@ -655,6 +675,7 @@ panel-search = Search
 panel-files = Files
 panel-changes = Source Control
 panel-no-task = Open a task to see this
+panel-making = Shown here once the task is ready
 
 file-tree = File list
 file-tree-empty = No files
@@ -978,6 +999,9 @@ find-replace = Replace
 find-replace-all = Replace All
 find-replace-toggle = Show or Hide Replace
 find-newer = Down
+terminal-menu = Terminal menu
+terminal-copy-name = Copy Tab Number "{ $tab }"
+terminal-reset-detail = Use this when the keyboard, mouse, or display stops working properly.
 terminal-link = ⌘-click to open: { $link }
 terminal-lost = The background process ended, and the work in every tab has stopped.
 terminal-ended = The shell exited.
@@ -991,19 +1015,29 @@ cli-usage =
 
     project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project clone <URL> [--folder place] [--name name]
+                                        Clone a repository into the current folder (or that place), add it, and print its
+                                        number
+    project new <name> [--folder place] [--plain]
+                                        Create a folder, add it, and print its number. With --plain, it’s not made a Git
+                                        repository
+    project find [folder]               List repositories in a folder (two levels down)
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
+    project branches <number>           List branches a worktree can start from (name, working folder using it)
 
     task list                           List tasks (number, project, name, worktree folder, and place:
                                         pinned or archived)
-    task add <name> [--project number] [--worktree] [--branch name]
-    task list                           List tasks (number, project, name, worktree folder)
-    task add <name> [--project number] [--worktree] [--branch name] [--wait]
-                                        Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted).
-                                        With --wait, wait until plugins finish preparing it (such as the setup command)
+    task add <name> [--project number] [--agent plugin] [--prompt text]
+                                        Add a task and print its number. --agent starts that plugin in the first tab and
+                                        passes it the text of --prompt (if the name is '', its first line is used)
+    task add <name> --worktree [--branch name] [--base branch] [--checkout branch]
+                                        Also create a worktree for the task and work there. --branch names the branch
+                                        (automatic if omitted). --base is the branch or commit to start from (the
+                                        default branch of origin if omitted). --checkout uses a branch that already exists
+    task add … --wait                   Wait until plugins finish preparing the task (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
@@ -1030,6 +1064,10 @@ cli-usage =
                                         including those scrolled away (up to 10000)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
+    tab clear <tab>                     Clear the screen and what scrolled away, except the line with the cursor.
+                                        Refused in a full-screen program
+    tab reset <tab>                     Bring the keyboard, mouse, and display back to normal, such as after a crash.
+                                        What is running keeps running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
                                         --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
@@ -1231,6 +1269,7 @@ error-page-late = Timed out while waiting
 error-page-file = Couldn’t save the file: { $path }
 error-page-no-notes = There are no notes to send
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
+error-tab-full-screen = Can't clear the screen while a full-screen program is running: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
@@ -1261,6 +1300,8 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-making = The task is still being prepared. Try again when it’s ready
+error-task-stopped = Creating the task was canceled
 error-change-unmanaged = This folder isn’t managed by Git
 error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
 error-change-doing = A merge or rebase is in progress. Continue or abort it, then try again
@@ -1295,7 +1336,9 @@ error-task-unprepared = Created task { $task }, but a plugin failed to prepare i
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }
-error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the default branch of origin yet: { $folder }
+error-worktree-branch-in-use = This branch is used by another working folder: { $folder }
+error-worktree-base = Branch or commit not found: { $base }
+error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the base branch yet: { $folder }
 error-worktree-failed = Couldn’t create the worktree. See log.txt for details.
 error-worktree-changed = There are uncommitted changes: { $folder }
 error-worktree-detached = There are commits that aren’t on any branch: { $folder }
@@ -1313,6 +1356,14 @@ error-store-failed = Couldn’t read or write data
 error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
 error-folder-missing = Folder not found: { $path }
+error-folder-exists = There’s already a folder with this name: { $path }
+error-folder-name = This can’t be used as a folder name: { $name }
+error-folder-make = Couldn’t create the folder. See log.txt for details: { $path }
+error-clone-address = Enter the URL of a repository
+error-clone-refused = The repository wasn’t found, or you don’t have access to it. Check the URL and your Git credentials
+error-clone-unreachable = Couldn’t connect. Check the URL and your internet connection
+error-clone-failed = Couldn’t clone the repository. See log.txt for details
+error-clone-stopped = Cloning was canceled
 error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }
@@ -1326,6 +1377,7 @@ error-panel-unknown = There’s no view with this name: { $view } (valid names: 
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
+error-terminal-old = This terminal was opened by an earlier version. Open a new tab to use this
 error-terminal-lost = Couldn’t connect to the background process that runs terminals
 error-terminal-version = { $count ->
     [0] The previous version of { -app } is still open. Quit it, then open this one again.
@@ -1362,6 +1414,8 @@ menu-paste = Paste
 menu-select-all = Select All
 menu-panel-search = Find in Files…
 menu-find = Find…
+menu-screen-clear = Clear Screen
+menu-terminal-reset = Reset Terminal
 menu-pane = View
 menu-sidebar = Show or Hide Sidebar
 menu-task = Task

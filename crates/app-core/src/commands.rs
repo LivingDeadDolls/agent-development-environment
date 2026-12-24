@@ -48,10 +48,14 @@ const fn act(id: &'static str, words: &'static [&'static str]) -> Command {
 pub const COMMANDS: &[Command] = &[
     list("project.list", &["id", "name", "path", "icon"]),
     act("project.add", &["folder"]),
+    act("project.clone", &["url"]),
+    act("project.new", &["name"]),
+    list("project.find", &["folder"]),
     act("project.rename", &["project", "name"]),
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
+    Command { id: "project.branches", words: &["project"], columns: &["name", "folder"] },
     list("task.list", &["id", "project", "title", "folder", "place"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
@@ -70,6 +74,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
+    act("tab.clear", &["tab"]),
+    act("tab.reset", &["tab"]),
     act("tab.move", &["tab", "place"]),
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),
@@ -180,6 +186,11 @@ pub enum Change {
     /// このタスクを画面に出す
     Show {
         task: TaskId,
+    },
+    /// worktree ができたが、起点が最新でないか、写せなかったものがある
+    Made {
+        stale: bool,
+        incomplete: bool,
     },
     /// 右のサイドパネル
     Panel,
@@ -347,7 +358,7 @@ mod tests {
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "" })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "", "making": null })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();

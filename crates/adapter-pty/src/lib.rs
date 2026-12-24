@@ -465,7 +465,8 @@ mod tests {
         fn wait_for(&self, text: &str) {
             let start = Instant::now();
             while !self.text().contains(text) {
-                assert!(start.elapsed() < Duration::from_secs(10), "{text:?} が出ない: {:?}", self.text());
+                // 混んだ Mac では、シェルの起動だけで何秒もかかる
+                assert!(start.elapsed() < Duration::from_secs(30), "{text:?} が出ない: {:?}", self.text());
                 thread::sleep(Duration::from_millis(20));
             }
         }
@@ -576,52 +577,54 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
         let shell = LoginShell::default().spawn(&at(folder.path()), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
-        let until = |busy: bool| {
+        let wait = |done: &dyn Fn() -> bool, what: &str| {
             let start = Instant::now();
-            while shell.busy() != busy {
-                assert!(start.elapsed() < Duration::from_secs(10), "{busy} にならない: {:?}", seen.text());
+            while !done() {
+                let now = (shell.command(), shell.busy(), shell.group(), shell.stopped());
+                assert!(start.elapsed() < Duration::from_secs(30), "{what} にならない: {now:?} {:?}", seen.text());
                 thread::sleep(Duration::from_millis(20));
             }
         };
+        // 前面のものは、名前で見分ける。シェルがプロンプトの前後に動かすもの（$(…) など）も、少しの間、前面に来る。
+        // 名前が付くのは、シェルの写しから置き換わった後。その前に打った Ctrl-Z は、無くなることがある
+        let until = |name: Option<&str>| {
+            let front = || (shell.busy(), shell.group().is_some()) == (name.is_some(), name.is_some());
+            wait(&|| shell.command().as_deref() == name && front(), name.unwrap_or("プロンプト"));
+        };
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
-        until(false);
+        until(None);
         // Ctrl-Z で止めると、前面ではなくなる
         shell.write(b"sleep 30\r");
-        until(true);
+        until(Some("sleep"));
         assert!(!shell.stopped());
         let group = shell.group();
         shell.write(b"\x1a");
-        until(false);
-        assert!(shell.stopped() && shell.group().is_none());
+        until(None);
+        assert!(shell.stopped());
         // 戻っても、同じ番号
         shell.write(b"fg\r");
-        until(true);
-        assert_eq!((shell.group(), group.is_some()), (group, true));
+        until(Some("sleep"));
+        assert_eq!(shell.group(), group);
+        // 前面に戻ってから、続きが動き始める。その間に打った Ctrl-Z も、無くなる
+        wait(&|| !shell.stopped(), "続き");
         shell.write(b"\x1a");
-        until(false);
+        until(None);
         shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
         seen.wait_for("gone-42");
-        assert_eq!(shell.command(), None);
+        until(None);
         shell.write(b"cat\r");
-        until(true);
-        let start = Instant::now();
-        // 起動した直後は、まだシェルの名前
-        while shell.command().as_deref() != Some("cat") {
-            assert!(start.elapsed() < Duration::from_secs(10), "{:?}", shell.command());
-            thread::sleep(Duration::from_millis(20));
-        }
+        until(Some("cat"));
         shell.write(b"\x03");
-        until(false);
+        until(None);
         // 別のシェルに替わっても、打つのを待っている
         shell.write(b"exec /bin/bash\r");
         shell.write(b"echo bash-$((40+2))\r");
         seen.wait_for("bash-42");
-        until(false);
+        until(None);
         // ほかのプログラムに置き換わったら、動いている
         shell.write(b"exec cat\r");
-        until(true);
-        assert_eq!(shell.command().as_deref(), Some("cat"));
+        until(Some("cat"));
     }
 
     #[test]

@@ -10,7 +10,8 @@
   /** 押してから、離してメニューを開くまでの間 */
   let opening = false;
 
-  function open({ clientX, clientY }: MouseEvent) {
+  /** 中身が右クリックを自分で受け取ったときは、これで開く */
+  export function open({ clientX, clientY }: MouseEvent) {
     const show = () => {
       opening = false;
       if (items.length) list.openAt(clientX, clientY);

@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{Active, Core, LinkPreview, LoadedConfig, Opened, Picture, Place, Running, Shortcut, phrases};
 use browser::{Hole, PageId, Rect};
@@ -17,7 +17,7 @@ use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
 use serde_json::Value;
-use task::{Added, Board, Project, ProjectId, TaskChange};
+use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -28,7 +28,8 @@ use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
-    clipboard, drag, glass,
+    clipboard::{self, Dropped},
+    drag, glass,
     keys::{self, Keyboard},
     menu, update,
 };
@@ -167,6 +168,22 @@ pub fn paste_clipboard() {
     clipboard::paste();
 }
 
+/// クリップボードにあるファイルの絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。
+#[command]
+pub async fn clipboard_files(handle: AppHandle) -> Vec<String> {
+    let (to, from) = channel();
+    // 読むのは、メインスレッドで。画像の変換と書き込みは、画面を止めないように、別のスレッドで
+    let _ = handle.run_on_main_thread(move || drop(to.send(clipboard::read())));
+    let make = move || from.recv().ok().flatten().map(|held| clipboard::paths(&handle.config().identifier, held));
+    spawn_blocking(make).await.expect("clipboard_files panicked").unwrap_or_default()
+}
+
+/// 画面に落とされたファイルの、使うパス。すぐ消えるものは、写しておいたほう。
+#[command]
+pub fn keep_files(dropped: State<Dropped>, paths: Vec<String>) -> Vec<String> {
+    dropped.paths(paths)
+}
+
 /// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。
 #[command]
 pub fn copy_file_items(files: Vec<String>) {
@@ -202,6 +219,64 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
     core.board()?;
     let folder = handle.dialog().file().blocking_pick_folder();
     folder.map(|f| core.add_project(&f.to_string())).transpose()
+}
+
+/// フォルダを選んでもらう。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_folder(handle: AppHandle) -> Option<String> {
+    handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string())
+}
+
+/// `folder` を一覧に足す。もうあれば、その項目を返す。
+#[command(async)]
+pub fn add_folder(core: State<Core>, folder: &str) -> Result<Project, Message> {
+    core.run("project.add", serde_json::json!({ "folder": folder }))?;
+    core.add_project(folder)
+}
+
+/// `folder` の中にあるリポジトリ。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn find_repositories(handle: AppHandle, folder: String) -> Vec<String> {
+    let find = move || handle.state::<Core>().find_repositories(folder.as_ref());
+    spawn_blocking(find).await.expect("find_repositories panicked")
+}
+
+/// 新しいプロジェクトを置く所の、初めの候補。
+#[command(async)]
+pub fn usual_place(core: State<Core>) -> Result<String, Message> {
+    core.usual_place()
+}
+
+/// `parent` の中に新しいフォルダを作り、一覧に足す。
+#[command(async)]
+pub fn create_project(core: State<Core>, parent: &str, name: &str, repository: bool) -> Result<Project, Message> {
+    core.create_project(parent.as_ref(), name, repository)
+}
+
+/// クローンする先のフォルダ。使えない名前などなら、始める前に知らせる。
+#[command(async)]
+pub fn clone_target(core: State<Core>, url: &str, parent: &str, name: &str) -> Result<String, Message> {
+    core.clone_target(url, parent.as_ref(), name)
+}
+
+/// リポジトリを取ってきて、一覧に足す。`progress` には、済んだ割合（%）が届く。
+#[command]
+pub async fn clone_project(
+    handle: AppHandle,
+    id: u32,
+    url: String,
+    folder: String,
+    progress: Channel<u8>,
+) -> Result<Project, Message> {
+    // 送れないのは、画面がもう無いとき
+    let tell = move |percent| drop(progress.send(percent));
+    let take = move || handle.state::<Core>().clone_project(id, &url, &folder, tell);
+    spawn_blocking(take).await.expect("clone_project panicked")
+}
+
+#[command]
+pub fn cancel_clone(core: State<Core>, id: u32) {
+    core.cancel_clone(id);
 }
 
 /// プロジェクトを並べ替え、変えた後の一覧を返す。
@@ -243,16 +318,33 @@ pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result
     spawn_blocking(ask).await.expect("can_have_worktrees panicked")
 }
 
-/// worktree を作るなら、通信とファイルの取り出しで、長く待つことがある。
+/// worktree の起点に選べるブランチ。
 #[command]
-pub async fn add_task(
-    handle: AppHandle,
-    project: ProjectId,
-    title: String,
-    worktree: Option<String>,
-) -> Result<Added, Message> {
-    let add = move || handle.state::<Core>().add_task(project, &title, worktree.as_deref());
+pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<Vec<app_core::Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().project_branches(project)).await.expect("project_branches panicked")
+}
+
+/// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。
+#[command]
+pub async fn add_task(handle: AppHandle, project: ProjectId, title: String, plan: Plan) -> Result<Task, Message> {
+    let add = move || {
+        let task = handle.state::<Core>().new_task(project, &title, plan)?;
+        make_task(&handle, task.id, false);
+        Ok(task)
+    };
     spawn_blocking(add).await.expect("add_task panicked")
+}
+
+/// 止まったタスクの続きを、裏で始める。`skip` なら、止まった所を飛ばす。
+#[command]
+pub fn resume_task(handle: AppHandle, task: TaskId, skip: bool) {
+    make_task(&handle, task, skip);
+}
+
+/// 止まったときの理由は、一覧に出る。
+fn make_task(handle: &AppHandle, task: TaskId, skip: bool) {
+    let handle = handle.clone();
+    std::thread::spawn(move || handle.state::<Core>().resume_task(task, skip));
 }
 
 /// 付けた名前を返す。

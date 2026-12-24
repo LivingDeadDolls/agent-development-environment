@@ -10,6 +10,8 @@ export type MenuCommand =
   | 'file-save'
   | 'find'
   | 'panel-search'
+  | 'screen-clear'
+  | 'terminal-reset'
   | 'sidebar'
   | 'split-right'
   | 'split-down'
@@ -51,8 +53,8 @@ export type MenuCommand =
   | 'project-add'
   | `${string}.${string}`;
 
-/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' } | { kind: 'review'; task: number };
+/** 画面の外（CLI など）からの頼みや、裏で進めていることで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。made は、worktree ができたが、起点が古いか、写せなかったものがある。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'made'; stale: boolean; incomplete: boolean } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' } | { kind: 'review'; task: number };
 
 /** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
@@ -111,6 +113,10 @@ export interface HostPort {
   dragFiles(files: string[]): void;
   /** ファイルを持ったマウスが、窓の上のどこにいるかを受け取る。窓から出たら null。離したら、onDrop だけが届く。返した口で外す */
   onDrag(act: (at: { x: number; y: number } | null) => void): () => void;
+  /** クリップボードにあるファイル（Finder でコピーしたものなど）の絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。どちらも無ければ空 */
+  clipboardFiles(): Promise<string[]>;
+  /** 落とされたファイルのうち、すぐ消えるもの（撮ったばかりのスクリーンショットの札など）を、残る所に写す。渡した順に、使うパスを返す */
+  keepFiles(paths: string[]): Promise<string[]>;
   /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */
   onDrop(act: (paths: string[], x: number, y: number) => void): () => void;
 }
