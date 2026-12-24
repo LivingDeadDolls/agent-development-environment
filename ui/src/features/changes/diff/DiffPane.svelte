@@ -261,6 +261,10 @@
     background: var(--raised);
   }
 
+  .scope > :global(svg) {
+    flex: none;
+  }
+
   .scope span,
   small {
     overflow: hidden;

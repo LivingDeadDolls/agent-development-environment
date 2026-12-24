@@ -19,7 +19,6 @@
   /** もう push してある */
   const pushed = $derived(!!upstream?.tip && ahead === 0);
   const staged = $derived(now.files.filter(({ area }) => area === 'staged').length);
-  
 
   const labels = (next: Next): string =>
     ({ commit: t('change-commit'), 'commit-all': t('change-commit-all'), publish: t('change-publish'), push: t('change-push', { count: ahead }), pull: t('change-pull', { count: behind }), sync: t('change-sync', { ahead, behind }) })[next];

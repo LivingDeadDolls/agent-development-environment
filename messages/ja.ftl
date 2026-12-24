@@ -523,7 +523,7 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
     panel close                         サイドパネルを閉じる
 
     config list [--project 番号]        設定の一覧

@@ -547,7 +547,7 @@ cli-usage =
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
-    panel open <name>                   Open the side panel and show that view (files: Files)
+    panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control)
     panel close                         Close the side panel
 
     config list [--project number]      List settings
