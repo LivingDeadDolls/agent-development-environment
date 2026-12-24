@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use changes::Point;
 use files::{Document, Draft, FileError, Format};
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Pane};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -12,7 +13,11 @@ use crate::{
     Change, Core,
     errors::{file_error, store_error},
     panes::FILE,
+    phrases,
 };
+
+/// 前のコミットの中身の、大きさの上限（バイト）。画面で直せるファイルと同じくらい
+const COMMITTED: usize = 10 << 20;
 
 /// ファイルのペインの `data`。画面の側の形は ui/src/domain/document.ts の FileData。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -27,14 +32,17 @@ pub struct FileData {
     pub turn: u32,
     /// 仮のタブ。次に開いたファイルと入れ替わる
     pub preview: bool,
+    /// 前のコミットから変わった所を見せる
+    pub changes: bool,
 }
 
-/// 見せる行と桁（1 から。0 なら、決めない）。
+/// 見せる行と桁（1 から。0 なら、決めない）と、前のコミットから変わった所を見せるか。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Place {
     pub line: u32,
     pub column: u32,
+    pub changes: bool,
 }
 
 /// ペインが見せているファイル。ファイルのペインでなければ None。
@@ -63,11 +71,11 @@ impl Core {
             let same = files.iter().find(|(_, file)| file.path == path);
             let spare = || files.iter().find(|(_, file)| file.preview && !edited.contains(&file.path));
             let kept = same.or_else(|| spare().filter(|_| preview));
-            let Place { line, column } = place;
+            let Place { line, column, changes } = place;
             let turn = kept.map_or(0, |(_, file)| file.turn) + 1;
             // 仮でないタブを、仮に戻さない
             let preview = preview && same.is_none_or(|(_, file)| file.preview);
-            let data = json!(FileData { path: path.clone(), line, column, turn, preview });
+            let data = json!(FileData { path: path.clone(), line, column, turn, preview, changes });
             if let Some((pane, _)) = kept {
                 used = *pane;
                 l.set_data(used, data);
@@ -94,7 +102,7 @@ impl Core {
             return false;
         }
         let [line, column] = [0, 1].map(|i| at.get(i).copied().unwrap_or(0));
-        self.show_file(task, &path, Place { line, column }, false, true).is_ok()
+        self.show_file(task, &path, Place { line, column, ..Place::default() }, false, true).is_ok()
     }
 
     /// 仮のタブを、残すタブにする。
@@ -129,6 +137,20 @@ impl Core {
 
     pub fn read_file(&self, task: TaskId, path: &str) -> Result<Document, Message> {
         self.files.read(&self.work_folder(task)?, path).map_err(file_error)
+    }
+
+    /// 前のコミットの中身。まだコミットしていないファイルなら、空。
+    pub fn committed_text(&self, task: TaskId, path: &str) -> Result<String, Message> {
+        let repository = self.repository(task)?;
+        let outside = || phrases::error_change_outside(Arg::Text(path.into()));
+        let inner = repository.inner(Some(&self.work_folder(task)?), path).ok_or_else(outside)?;
+        let Ok(head) = repository.commit("HEAD") else { return Ok(String::new()) };
+        let Ok((bytes, cut)) = repository.content(&Point::Tree(head), &inner, COMMITTED) else {
+            return Ok(String::new());
+        };
+        // 画面の側と同じく、改行は \n だけにして比べる
+        let text = files::decode(&bytes).filter(|_| !cut).map(|decoded| decoded.text);
+        text.ok_or_else(phrases::error_change_text)
     }
 
     /// 新しい版を返す。`base` は、直し始めたときの版。外で書き換えられていれば、書かずに断る。
@@ -257,7 +279,7 @@ mod tests {
     fn a_file_uses_the_tab_it_is_already_in_and_a_preview_is_replaced() {
         let Open { _data, core, task, work } = open();
         let show = |path: &str, preview: bool, front: bool| {
-            core.show_file(task, path, Place { line: 3, column: 0 }, preview, front).unwrap().0
+            core.show_file(task, path, Place { line: 3, ..Place::default() }, preview, front).unwrap().0
         };
         let a = show("a.rs", true, true);
         assert_eq!(shows(&core, task), ["terminal", "a.rs?*"]);

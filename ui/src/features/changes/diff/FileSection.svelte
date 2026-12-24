@@ -34,8 +34,10 @@
     /** 今いる行。ほかのファイルにいれば null */
     current: number | null;
     onmenu: (event: MouseEvent) => void;
+    /** そのファイルを直しに行く。line は、見せる行 */
+    onEdit: (line: number) => void;
   }
-  let { view, review, diff, split, wrap, height, nearby, word, current, onmenu }: Props = $props();
+  let { view, review, diff, split, wrap, height, nearby, word, current, onmenu, onEdit }: Props = $props();
   const t = getTranslate();
   const changes = untrack(() => getChanges().of(view.task));
   /** 一度に描く行の数 */
@@ -232,6 +234,7 @@
     {/if}
     {#if notes.length}<span class="notes"><Icon name="chat" size={12} />{notes.length}</span>{/if}
     <FileCounts added={file.added} deleted={file.deleted} />
+    {#if view.live && file.kind !== 'deleted' && !file.submodule && !patch?.binary}<IconButton icon="compose" label={t('diff-edit', { file: name })} onclick={() => onEdit(patch?.hunks[0]?.new ?? 0)} />{/if}
     <span class={['viewed', { on: viewed }]}><IconButton icon="check" label={viewed ? t('diff-viewed') : t('diff-view')} aria-pressed={viewed} onclick={() => void mark(!viewed)} /></span>
   </header>
   {#if diff.folded}

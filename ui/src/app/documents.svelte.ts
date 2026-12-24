@@ -29,6 +29,8 @@ export class OpenFile {
   conflict = $state<'changed' | 'gone' | null>(null);
   /** 見比べている相手。ディスクにあるもの */
   against = $state.raw<string | null>(null);
+  /** 前のコミットの中身。変わった所を見せていなければ null */
+  committed = $state.raw<string | null>(null);
   /** 画面が置いておくもの（直しの履歴・カーソル・見ていた所） */
   kept: unknown = null;
   /** 最後に動いた先（FileData の turn） */
@@ -210,6 +212,15 @@ export class OpenFile {
     this.#seen = this.document.version;
     this.against = this.document.text;
     this.conflict = null;
+  }
+
+  /** 前のコミットから変わった所を見せる、やめる。直して保存するのは、いつもと同じ。 */
+  async mark(on: boolean): Promise<void> {
+    try {
+      this.committed = on ? await this.#port.committed(this.task, this.path) : null;
+    } catch (e) {
+      this.error = toMessage(e);
+    }
   }
 
   /** 見比べるのをやめる。どうするかは、まだ決めていない。 */

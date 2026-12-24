@@ -22,6 +22,14 @@ const theme = EditorView.theme({
   '&.cm-focused .cm-nonmatchingBracket': { color: 'var(--err)' },
   '.cm-foldPlaceholder': { border: '0', background: 'var(--raised)', color: 'var(--muted)' },
   '.cm-specialChar': { color: 'var(--err)' },
+  // 違いを見せるとき。色は、差分の画面と同じ
+  '&.cm-merge-b .cm-changedLine, .cm-inlineChangedLine': { background: 'color-mix(in srgb, var(--added) 14%, transparent)' },
+  '&.cm-merge-b .cm-changedText': { background: 'color-mix(in srgb, var(--added) 30%, transparent)' },
+  '.cm-deletedChunk': { background: 'color-mix(in srgb, var(--deleted) 12%, transparent)' },
+  '&.cm-merge-b .cm-deletedChunk .cm-deletedText': { background: 'color-mix(in srgb, var(--deleted) 30%, transparent)' },
+  '&.cm-merge-b .cm-changedLineGutter': { background: 'var(--added)' },
+  '&.cm-merge-b .cm-deletedLineGutter': { background: 'var(--deleted)' },
+  '.cm-deletedChunk button': { border: '1px solid var(--line)', borderRadius: 'var(--radius-s)', padding: '0 6px', background: 'var(--panel)', color: 'var(--fg)', fontSize: 'var(--text-s)' },
   '.cm-panels': { background: 'none', color: 'var(--fg)' },
   '.cm-panels-top': { border: '0' },
 });

@@ -11,11 +11,13 @@ export interface FilesPort {
   marks(task: number): Promise<Marks>;
   /** 中で変わったもののパスを受け取る（多すぎれば null、git の状態が変わったら .git）。受け取れるのは 1 つだけで、次に呼ぶと入れ替わる。返した口で外す */
   watch(task: number, act: (paths: string[] | null) => void): () => void;
-  /** タブに開く。もう開いていれば、そのタブを使う。preview なら、次に開いたものと入れ替わる仮のタブにする。line と column は、見せる所（1 から。0 なら決めない） */
-  show(task: number, path: string, place: { line: number; column: number }, preview: boolean): Promise<void>;
+  /** タブに開く。もう開いていれば、そのタブを使う。preview なら、次に開いたものと入れ替わる仮のタブにする。line と column は、見せる所（1 から。0 なら決めない）、changes は、前のコミットから変わった所を見せるか */
+  show(task: number, path: string, place: { line: number; column: number; changes?: boolean }, preview: boolean): Promise<void>;
   /** 仮のタブを、残すタブにする */
   keep(task: number, path: string): Promise<void>;
   read(task: number, path: string): Promise<Document>;
+  /** 前のコミットの中身。まだコミットしていないファイルなら空 */
+  committed(task: number, path: string): Promise<string>;
   /** 保存し、新しい版を返す。base は直し始めたときの版で、外で書き換えられていれば error-file-changed、消されていれば error-file-missing。null なら、新しいファイルを作る */
   save(task: number, path: string, text: string, format: Format, base: string | null): Promise<string>;
   /** 保存していない直しのあるファイル */

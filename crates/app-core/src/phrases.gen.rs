@@ -2053,6 +2053,14 @@ pub fn file_save() -> Message {
     Message { key: "file-save".into(), args: [].into() }
 }
 
+pub fn file_changes() -> Message {
+    Message { key: "file-changes".into(), args: [].into() }
+}
+
+pub fn file_revert() -> Message {
+    Message { key: "file-revert".into(), args: [].into() }
+}
+
 pub fn file_conflict_changed() -> Message {
     Message { key: "file-conflict-changed".into(), args: [].into() }
 }
@@ -3061,6 +3069,10 @@ pub fn diff_view() -> Message {
     Message { key: "diff-view".into(), args: [].into() }
 }
 
+pub fn diff_edit(arg_file: Arg) -> Message {
+    Message { key: "diff-edit".into(), args: [("file".into(), arg_file)].into() }
+}
+
 pub fn diff_viewed() -> Message {
     Message { key: "diff-viewed".into(), args: [].into() }
 }
@@ -3661,6 +3673,10 @@ pub fn error_change_outside(arg_path: Arg) -> Message {
     Message { key: "error-change-outside".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_change_text() -> Message {
+    Message { key: "error-change-text".into(), args: [].into() }
+}
+
 pub fn error_note_none() -> Message {
     Message { key: "error-note-none".into(), args: [].into() }
 }
@@ -4063,6 +4079,10 @@ pub fn menu_panel_changes() -> Message {
 
 pub fn menu_history() -> Message {
     Message { key: "menu-history".into(), args: [].into() }
+}
+
+pub fn menu_file_changes() -> Message {
+    Message { key: "menu-file-changes".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

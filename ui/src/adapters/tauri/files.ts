@@ -19,6 +19,7 @@ export const tauriFiles: FilesPort = {
   show: (task, path, place, preview) => invoke('show_file', { task, path, place, preview }),
   keep: (task, path) => invoke('keep_file', { task, path }),
   read: (task, path) => invoke('read_file', { task, path }),
+  committed: (task, path) => invoke('committed_text', { task, path }),
   save: (task, path, text, format, base) => invoke('save_file', { task, path, text, format, base }),
   draftPaths: (task) => invoke('draft_paths', { task }),
   draft: (task, path) => invoke('draft', { task, path }),

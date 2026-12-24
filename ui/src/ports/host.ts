@@ -23,6 +23,7 @@ export type MenuCommand =
   | 'panel-files'
   | 'panel-changes'
   | 'history'
+  | 'file-changes'
   | 'task-rename'
   | 'task-pin'
   | 'task-archive'

@@ -272,6 +272,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.match(await drawPart('/src/features/file/FileBar.svelte', { file: { ...file, document: { ...file.document, locked } }, cursor }), new RegExp(`⟦${word}⟧.*⟦file-cursor⟧`, 's'));
   }
   assert.match(await drawPart('/src/features/file/FileBar.svelte', { file, cursor: { ...cursor, selected: 2 } }), /⟦file-selected⟧/);
+  assert.match(await drawPart('/src/features/file/FileBar.svelte', { file: { ...file, document: { ...file.document, text: '1' }, committed: '1' }, cursor }), /⟦change-none⟧.*⟦file-changes⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2, others: true }), /⟦pane-close-others-title⟧/);

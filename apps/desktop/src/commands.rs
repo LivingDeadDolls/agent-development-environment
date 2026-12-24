@@ -806,6 +806,12 @@ pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
 }
 
+/// ファイルの、前のコミットの中身。
+#[command]
+pub async fn committed_text(handle: AppHandle, task: TaskId, path: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().committed_text(task, &path)).await.expect("committed_text panicked")
+}
+
 /// リモートの新しいものを、裏で取ってくる。設定で選んでいなければ、何もしない。
 #[command]
 pub async fn fetch_behind(handle: AppHandle, task: TaskId) -> Result<(), Message> {

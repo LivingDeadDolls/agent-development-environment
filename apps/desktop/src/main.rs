@@ -256,6 +256,7 @@ fn main() {
             commands::history,
             commands::show_history,
             commands::fetch_behind,
+            commands::committed_text,
             commands::review,
             commands::change_review,
             commands::note_places,

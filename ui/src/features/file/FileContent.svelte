@@ -28,12 +28,15 @@
     if (file.document || file.error) void file.check();
     return files.follow(task, (paths) => {
       if (!paths || paths.some((one) => isWithin(path, one))) void file.check();
+      // コミットか、ブランチの切り替え
+      if (file.committed !== null && (!paths || paths.includes('.git'))) void file.mark(true);
     });
   });
   onMount(() =>
     host.onMenu((command) => {
       if (!focused || document.querySelector('dialog[open]')) return;
       if (command === 'file-save') void file.save();
+      else if (command === 'file-changes') void file.mark(file.committed === null);
       else if (command === 'find') editor?.find();
     }),
   );
@@ -42,6 +45,11 @@
     if (focused) documents.front = path;
   });
   onDestroy(() => documents.front === path && (documents.front = null));
+  // 差分から開いた。開くたびに、変わった所を見せる
+  $effect(() => {
+    const { changes, turn } = at;
+    if (changes && turn !== undefined) untrack(() => void file.mark(true));
+  });
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {
     if (file.dirty && at.preview) void files.port.keep(task, path);

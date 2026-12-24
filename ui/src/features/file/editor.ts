@@ -52,7 +52,7 @@ export interface Editor {
   goto(line: number, column: number): void;
   find(): void;
   configure(editor: EditorConfig, terminal: TerminalConfig): void;
-  /** 直せるかと、見比べる相手（null なら、見比べない）を変える */
+  /** 直せるかと、見比べる相手を、file に合わせる */
   update(): void;
   close(): void;
 }
@@ -129,6 +129,22 @@ function against(original: string | null, t: Translate): Extension {
   return unifiedMergeView({ original, mergeControls, highlightChanges: true });
 }
 
+/** 前のコミットから変わった所を見せる。変えた所ごとに、元に戻すボタンを出す（⌘Z で、戻す前になる）。 */
+function since(original: string, locked: boolean, t: Translate): Extension {
+  const mergeControls = (type: 'accept' | 'reject', act: (event: MouseEvent) => void) => {
+    // 「このまま」のボタンは、意味が無いので出さない
+    if (type === 'accept') return document.createElement('span');
+    const button = document.createElement('button');
+    button.textContent = t('file-revert');
+    button.onmousedown = act;
+    return button;
+  };
+  return unifiedMergeView({ original, mergeControls: !locked && mergeControls, highlightChanges: true });
+}
+
+/** 見せる違い。外で書き換えられたものと見比べている間は、そちら */
+const compared = ({ against: theirs, committed, document: now }: OpenFile, t: Translate): Extension => (theirs === null && committed !== null ? since(committed, !!now?.locked, t) : against(theirs, t));
+
 /** 選んでいる行（無ければ、カーソルの行）を、場所つきの文字にする。 */
 function selectedLines(path: string, { doc, selection: { main } }: EditorState): string {
   const [first, last] = [doc.lineAt(main.from), doc.lineAt(main.to)];
@@ -159,7 +175,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       file.edited();
     }),
   ];
-  const extensions = [always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), own];
+  const extensions = [always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(compared(file, t)), own];
   const changed = kept && smallestChange(kept.state.doc.toString(), text);
   // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
   const state = kept
@@ -192,7 +208,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     },
     find: () => panel.open(view),
     configure: (nextEditor, nextTerminal) => view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) }),
-    update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
+    update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(compared(file, t))] }),
     close() {
       closed = true;
       file.kept = { state: view.state, scroll: view.scrollSnapshot() } satisfies Kept;

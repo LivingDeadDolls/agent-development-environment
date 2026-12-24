@@ -42,6 +42,8 @@ export interface FileData {
   turn?: number;
   /** 仮のタブ。次に開いたファイルと入れ替わる */
   preview?: boolean;
+  /** 前のコミットから変わった所を見せる */
+  changes?: boolean;
 }
 
 /** CLI からは何でも渡せるので、形を確かめる。 */

@@ -42,7 +42,7 @@
   });
   $effect(() => editor?.configure(settings.config.editor, settings.config.terminal));
   $effect(() => {
-    void [file.document?.locked, file.against];
+    void [file.document?.locked, file.against, file.committed];
     editor?.update();
   });
   // 開くたびに、その行へ。取っておいた所に戻ったときは、動かない

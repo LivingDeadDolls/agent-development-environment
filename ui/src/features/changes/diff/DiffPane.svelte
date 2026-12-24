@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { scopeLabel } from '../../../app/change-label.ts';
-  import { getChanges, getDiffs, getFormat, getHost, getReviews, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
+  import { getChanges, getDiffs, getFiles, getFormat, getHost, getReviews, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
   import { listed } from '../../../app/listed.ts';
   import { toMessage } from '../../../app/to-message.ts';
@@ -24,6 +24,7 @@
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
+  const folder = getFiles();
   const store = getDiffs();
   const terminals = getTerminals();
   const workspace = getWorkspace();
@@ -282,6 +283,14 @@
     void terminals.openLink(task, 0, `${now.top}/${path}`, line ? [line] : []).catch((e) => (workspace.error = toMessage(e)));
   }
 
+  /** 開いて、変わった所を見ながら直す。作業フォルダの外にあるものは、絶対パスで渡す */
+  function edit(path: string, line: number) {
+    const now = changes.now;
+    if (!now) return;
+    const place = path.startsWith(now.prefix) ? path.slice(now.prefix.length) : `${now.top}/${path}`;
+    void folder.port.show(task, place, { line, column: 0, changes: true }, false).catch((e) => (workspace.error = toMessage(e)));
+  }
+
   /** 右クリックしたファイル */
   let pointed = $state.raw<FileDiff | null>(null);
   const menu = $derived.by((): MenuItem[] => {
@@ -340,7 +349,7 @@
       <div bind:this={content}>
         {#if nearby}
           {#each files as diff (diff.key)}
-            <FileSection bind:this={sections[diff.key]} {view} {review} {diff} {split} {wrap} {height} {nearby} {word} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} />
+            <FileSection bind:this={sections[diff.key]} {view} {review} {diff} {split} {wrap} {height} {nearby} {word} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} onEdit={(line) => edit(diff.file.path, line)} />
           {/each}
         {/if}
       </div>

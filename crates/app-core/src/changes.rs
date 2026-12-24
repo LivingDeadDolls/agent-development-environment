@@ -364,6 +364,24 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_compared_with_the_last_commit() {
+        let (_data, web, core, task) = place();
+        core.start_managing(task).unwrap();
+        fs::write(web.join("a"), "1\r\n2\r\n").unwrap();
+        assert_eq!(core.committed_text(task, "a").as_deref(), Ok(""), "まだ 1 度もコミットしていない");
+        for args in [&["add", "."][..], &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "1"]]
+        {
+            let done = Command::new("git").arg("-C").arg(&web).args(["-c", "commit.gpgsign=false"]).args(args).status();
+            assert!(done.unwrap().success());
+        }
+        fs::write(web.join("a"), "3\n").unwrap();
+        fs::write(web.join("new"), "x").unwrap();
+        assert_eq!(core.committed_text(task, "a").as_deref(), Ok("1\n2\n"), "改行は、画面と同じにそろえる");
+        assert_eq!(core.committed_text(task, "new").as_deref(), Ok(""));
+        assert_eq!(core.committed_text(task, "/etc/hosts").unwrap_err().key, "error-change-outside");
+    }
+
+    #[test]
     fn one_tab_is_used_for_each_kind_of_difference() {
         let (_data, _web, core, task) = place();
         let show = |scope: Scope, path: Option<&str>, front| core.show_changes(task, scope, path, front).unwrap();
