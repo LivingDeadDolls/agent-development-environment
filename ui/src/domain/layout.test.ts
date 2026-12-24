@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, mostUrgent, half, labelOf, type LayoutNode, panesOf, resized, sideAt } from './layout.ts';
+import { arrange, mostUrgent, half, labelOf, type LayoutNode, neighbor, panesOf, resized, sideAt } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
@@ -31,6 +31,21 @@ test('入れ子の分割を、すき間なく並べる', () => {
     arrange(resized(root, 3, 0.1)).panes.map(({ at }) => at.height),
     [1, 0.1, 0.9],
   );
+});
+
+test('隣のペインは、向きの側で、真ん中に接しているもの', () => {
+  const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
+  const split = (direction: 'right' | 'down', ratio: number, ...children: [LayoutNode, LayoutNode]): LayoutNode => ({ split: { id: 9, direction, ratio, children } });
+  // 左に 1、右の上に 2、右の下に 3 と 4
+  const { panes } = arrange(split('right', 0.3, pane(1), split('down', 0.6, pane(2), split('right', 0.5, pane(3), pane(4)))));
+  const from = (id: number) => (['left', 'right', 'up', 'down'] as const).map((side) => neighbor(panes, id, side));
+  assert.deepEqual([1, 2, 3, 4].map(from), [
+    [undefined, 2, undefined, undefined],
+    [1, undefined, undefined, 4],
+    [1, 4, 2, undefined],
+    [3, undefined, 2, undefined],
+  ]);
+  assert.equal(neighbor(panes, 7, 'left'), undefined);
 });
 
 test('端に落とすとその側に分け、真ん中には落とせない', () => {

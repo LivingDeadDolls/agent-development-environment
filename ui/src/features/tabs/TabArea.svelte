@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
-  import { arrange, half } from '../../domain/layout.ts';
+  import { arrange, half, neighbor, type Side } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
   import type { KindOf } from './kind.ts';
@@ -81,20 +81,12 @@
   $effect(() => {
     if (called !== before) untrack(() => void tabs.refocus());
   });
-  /**
-   * 次のタブ・前のタブ。メニューにもあるが、このキーは WebKit からメニューへ戻らない。
-   * ターミナルにも渡さない（Tab と Shift+Tab として送られ、Claude Code では許可の仕方が変わる）
-   */
-  function onkeydowncapture(event: KeyboardEvent) {
-    if (!active || event.key !== 'Tab' || !event.ctrlKey || document.querySelector('dialog[open]')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    void tabs.step(event.shiftKey ? -1 : 1);
-  }
   onMount(() => {
     return host.onMenu((command) => {
       // ダイアログを出している間は、後ろのタブを動かさない
       if (!active || document.querySelector('dialog[open]')) return;
+      const number = /^tab-(\d)$/.exec(command)?.[1];
+      const side = /^focus-(left|right|up|down)$/.exec(command)?.[1];
       if (command === 'tab-new') void tabs.add();
       else if (command === 'tab-next') void tabs.step(1);
       else if (command === 'tab-previous') void tabs.step(-1);
@@ -102,11 +94,16 @@
       else if (command === 'split-right' || command === 'split-down') tabs.splitFocused(command === 'split-right' ? 'right' : 'down');
       else if (command === 'pane-zoom') tabs.zoom();
       else if (command === 'pane-equalize') void tabs.equalize();
+      else if (command === 'tab-last') void tabs.pickAt(-1);
+      else if (number) void tabs.pickAt(Number(number) - 1);
+      else if (side) {
+        const next = front && neighbor(arranged.panes, front.focused, side as Side);
+        if (next !== undefined) void tabs.focus(next);
+      }
     });
   });
 </script>
 
-<svelte:window {onkeydowncapture} />
 {#if active}<TabStrip {task} {kindOf} {tabs} />{/if}
 <div class={['area', { active }]} bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->

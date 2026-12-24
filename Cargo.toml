@@ -24,6 +24,7 @@ adapter-image = { path = "crates/adapter-image" }
 adapter-git-worktree = { path = "crates/adapter-git-worktree" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
 plugin = { path = "crates/plugin" }
+shortcut = { path = "crates/shortcut" }
 chat = { path = "crates/chat" }
 adapter-agent-process = { path = "crates/adapter-agent-process" }
 adapter-plugin-folder = { path = "crates/adapter-plugin-folder" }

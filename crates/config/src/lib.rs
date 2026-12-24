@@ -86,8 +86,11 @@ fn merge(
             let mut table = Table::new();
             // 中に表しか無い表の見出しは、書かない
             table.set_implicit(true);
-            let written = written.entry(key).or_insert(Item::Table(table));
-            if let Some(written) = written.as_table_like_mut() {
+            // 表でないものが書いてあれば（`[shortcuts]` に、プラグインの名前だけを書いたなど）、置き換える
+            if written.get(key).is_none_or(|item| !item.is_table_like()) {
+                written.insert(key, Item::Table(table));
+            }
+            if let Some(written) = written.get_mut(key).and_then(Item::as_table_like_mut) {
                 let [old, usual] = [old, usual].map(|item| item.and_then(Item::as_table_like));
                 merge(written, old, inner, usual);
             }
@@ -241,6 +244,41 @@ mod tests {
         config.plugins.enabled.clear();
         settings.save(config.clone()).unwrap();
         assert_eq!(settings.get().unwrap(), Config::default());
+    }
+
+    #[test]
+    fn shortcuts_are_kept_as_written_even_when_they_cannot_be_read() {
+        let text = "[terminal]\nfont_size = 14\n\n[shortcuts]\nfind = 3 # typo\ntab-new = \"cmd+shift+t\" # mine\ny = \"cmd+y\"\n\n[shortcuts.x]\ngo = \"cmd+g\"\n";
+        let (settings, file) = settings(text);
+        let mut config = settings.get().unwrap();
+        assert_eq!(config.terminal.font_size, 14);
+        let written = |config: &Config, id: &str| config.shortcut(id).unwrap_or("-".into());
+        let ids = ["find", "tab-new", "x.go", "x.typo", "typo", "find.x", "x"];
+        assert_eq!(
+            ids.map(|id| written(&config, id)),
+            ["3", "cmd+shift+t", "cmd+g", "-", "-", "-", "{ go = \"cmd+g\" }"]
+        );
+        config.set_shortcut("settings", Some("".into()));
+        config.set_shortcut("x.go", Some("cmd+j".into()));
+        config.set_shortcut("y.run", Some("cmd+r".into()));
+        settings.save(config.clone()).unwrap();
+        let after = file.read().unwrap();
+        for kept in [
+            "find = 3 # typo\n",
+            "tab-new = \"cmd+shift+t\" # mine\n",
+            "settings = \"\"\n",
+            "[shortcuts.x]\ngo = \"cmd+j\"\n",
+            "[shortcuts.y]\nrun = \"cmd+r\"\n",
+        ] {
+            assert!(after.contains(kept), "{kept}\n{after}");
+        }
+        assert_eq!(settings.get().unwrap(), config);
+        for id in ["find", "tab-new", "settings", "x.go", "y.run"] {
+            config.set_shortcut(id, None);
+        }
+        assert!(config.shortcuts.is_empty());
+        settings.save(config).unwrap();
+        assert!(!file.read().unwrap().contains("cmd"), "{}", file.read().unwrap());
     }
 
     #[test]
