@@ -32,6 +32,7 @@
     display: flex;
     flex: none;
     align-items: center;
+    max-width: 100%;
   }
 
   /* キーの名前と、打ち込むコマンド */

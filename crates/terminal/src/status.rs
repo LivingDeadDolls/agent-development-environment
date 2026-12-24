@@ -2,7 +2,10 @@
 //! 仕様: <https://www.superlogical.com/rex/docs/build/program-status>
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{IntoDeserializer, value::Error},
+};
 
 const ESC: u8 = 0x1b;
 const START: &[u8] = b"\x1b]7501;";
@@ -29,6 +32,12 @@ impl Status {
     pub fn is_result(self) -> bool {
         matches!(self, Self::Done | Self::Error)
     }
+}
+
+/// 知らない状態は、無いものとみなす。端末ホストのほうが新しいと、この版には無い状態が届く。読めないことにすると、つながりごと切れる。
+pub fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Status>, D::Error> {
+    let name = Option::<String>::deserialize(from)?;
+    Ok(name.and_then(|name| Status::deserialize(IntoDeserializer::<Error>::into_deserializer(name)).ok()))
 }
 
 /// 出力の中から、状態を読む。出力はどこで切れて届いてもよい。

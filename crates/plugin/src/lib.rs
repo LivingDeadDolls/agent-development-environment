@@ -101,6 +101,10 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if !word(&key.replace('_', "-")) || key.contains('-') || settings[..i].iter().any(|other| other.key == *key) {
             return Err(format!("setting key {key:?} cannot be used"));
         }
+        // 画面は、choices のあるものを、選ぶ欄で出す
+        if setting.choices_run.is_some() && setting.choices.is_empty() {
+            return Err(format!("setting {key:?} has choices_run, so it also needs choices to use when asking fails"));
+        }
         if !(setting.default.is_str() || setting.default.is_integer() || setting.default.is_bool())
             || !setting.accepts(&setting.default)
         {
@@ -155,5 +159,6 @@ mod tests {
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
+        assert!(refused("choices = [\"a\", \"b\"]", "choices_run = \"./c.sh\"").contains("also needs choices"));
     }
 }

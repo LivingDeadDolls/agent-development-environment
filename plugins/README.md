@@ -23,7 +23,7 @@ key = "word"
 title = "言葉"
 default = "こんにちは"            # 文字・整数・true / false。値の種類は、ここで決まる
 # choices = ["こんにちは", "やあ"]  # この中から選ぶ。"" は「指定なし」と表示される
-# choices_run = "./words.sh"      # 選択肢を調べる。1 行に 1 つ「値<タブ>表示名」を出す。引数は key。失敗したら choices を使う
+# choices_run = "./words.sh"      # 選択肢を調べる。1 行に 1 つ「値<タブ>表示名」を出す。引数は key。失敗したら choices を使う（choices も要る）
 project = true                    # プロジェクトごとに変えられる
 ```
 
@@ -57,3 +57,4 @@ tab=$("$TASK_CLI" tab open)
 - `.zshrc` などで足した PATH は、スクリプトには無い。そこにあるコマンドは、タブを開いて中で動かす。
 - ほかのプラグインも `"$TASK_CLI" <プラグイン> <操作>` で呼べる。
 - 動かしたプログラムが作業中か、終わったかは、`"$TASK_CLI" tab list` の最後の列で分かる（OSC 7501 で知らせるものだけ。Claude Code など）。
+  完了（`done`）とエラー（`error`）は、利用者がそのタブを見ると 1 秒ほどで消える。終わるのを待つなら、`working` になってから、`working` でも `blocked` でもなくなるまで待つ。

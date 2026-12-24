@@ -11,7 +11,7 @@
 </script>
 
 <span class={['summary', { large }]}>
-  <span class="art">{#if icon}<img src={icon} alt="" />{:else}<Icon name="plug" size={large ? 26 : 18} />{/if}</span>
+  <span class="art">{#if icon}<img src={icon} alt="" draggable="false" />{:else}<Icon name="plug" size={large ? 26 : 18} />{/if}</span>
   <span class="text">
     <b>{name}</b>
     {#each about as one (one)}<small>{one}</small>{/each}

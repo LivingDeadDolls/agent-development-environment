@@ -10,20 +10,33 @@
   let shown = $state.raw({ text: '', x: 0, y: 0, above: false });
   let over: HTMLElement | null = null;
   let timer = 0;
+  /** 最後にマウスが動いた場所 */
+  let spot = '';
+  /** マウスが止まったまま、中身のほうが動いて来た。次に動かすまで出さない */
+  let still = false;
 
   function onpointerover(event: PointerEvent) {
     const next = (event.target as Element).closest<HTMLElement>('[data-tooltip]');
     if (next === over) return;
     hide();
     over = next;
-    if (next) timer = window.setTimeout(show, DELAY);
+    // 中身が替わると、WebKit は、止まっているマウスの下に来たものも知らせる
+    still = spot === `${event.clientX},${event.clientY}`;
+    if (next && !still) timer = window.setTimeout(show, DELAY);
+  }
+
+  function onpointermove({ clientX, clientY }: PointerEvent) {
+    spot = `${clientX},${clientY}`;
+    if (still && over) timer = window.setTimeout(show, DELAY);
+    still = false;
   }
 
   function show() {
     const text = over?.dataset.tooltip;
     if (!over?.isConnected || !text) return;
     // 名前などの文字そのものは、途中で切れているときだけ出す
-    if (over.textContent.trim() === text && over.scrollWidth <= over.clientWidth) return;
+    const written = [...over.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() === text);
+    if (written && over.scrollWidth <= over.clientWidth) return;
     // メニューや一覧を開いている間は出さない（開いたものに重なる）
     if (document.querySelector('[popover="auto"]:popover-open')) return;
     const { left, width, top, bottom } = over.getBoundingClientRect();
@@ -35,6 +48,7 @@
   /** 押した後などは、一度離れるまで出さない */
   function hide() {
     clearTimeout(timer);
+    still = false;
     tip.hidePopover();
   }
 
@@ -47,7 +61,7 @@
 </script>
 
 <!-- 押したこと・打ったことは capture で受ける。途中の要素が伝わりを止めても（タブの閉じるボタン、xterm.js）、説明を消す -->
-<svelte:window {onpointerover} {onpointerout} onpointerdowncapture={hide} onkeydowncapture={hide} onblur={hide} onscrollcapture={hide} />
+<svelte:window {onpointermove} {onpointerover} {onpointerout} onpointerdowncapture={hide} onkeydowncapture={hide} onblur={hide} onscrollcapture={hide} />
 
 <div bind:this={tip} popover="manual" role="tooltip" class={{ above: shown.above }} style:--x="{shown.x}px" style:--y="{shown.y}px">{shown.text}</div>
 

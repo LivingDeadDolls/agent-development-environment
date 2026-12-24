@@ -29,6 +29,7 @@
   input {
     box-sizing: border-box;
     width: 200px;
+    max-width: 100%;
     padding: var(--space-1) var(--space-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-m);

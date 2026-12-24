@@ -18,7 +18,7 @@ function run([key, chosen]) {
     const model = models.find(({ value }) => value === chosen) ?? models.find(({ value }) => value === 'default') ?? {};
     return (model.supportedEffortLevels ?? []).join('\n');
   }
-  // disabled は、claude を更新しないと使えないもの。opusplan は、一覧に出ないが使える
-  const usable = models.filter(({ value, disabled }) => value !== 'default' && !disabled);
+  // disabled は、claude を更新しないと使えないもの。opusplan は、claude の設定で選んでいるときだけ一覧に出るが、いつでも使える
+  const usable = models.filter(({ value, disabled }) => !['default', 'opusplan'].includes(value) && !disabled);
   return [...usable.map((model) => `${model.value}\t${title(model)}`), 'opusplan'].join('\n');
 }

@@ -1,6 +1,9 @@
 //! タブと、中のターミナル。
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::PoisonError,
+    time::{Duration, Instant},
+};
 
 use kernel::{Arg, Message, TaskId};
 use layout::{Layout, Side};
@@ -128,6 +131,7 @@ impl Core {
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
+                let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
                 self.terminals.write(joined.listener, text.as_bytes(), false);
                 if enter {
                     // 文字と一緒に届くと、貼り付けとみなして、Enter を改行にするプログラムがある
@@ -136,6 +140,7 @@ impl Core {
                     }
                     self.terminals.write(joined.listener, b"\r", false);
                 }
+                drop(turn);
                 // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
                 self.terminals.detach(joined.listener, 0);
                 // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる

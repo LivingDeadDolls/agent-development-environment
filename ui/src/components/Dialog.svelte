@@ -51,13 +51,15 @@
 <!--
   外側（背景）を押しても閉じる。キーボードでは Escape で閉じる。実行中は閉じない（取り消せていないのに、取り消したように見える）。
   中の一覧（MenuList）を開いているときは、その一覧だけが閉じる。
-  click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう
+  click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう。
+  mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため
 -->
 <dialog
   bind:this={dialog}
   class={{ danger }}
   onclose={onClose}
   oncancel={(event) => busy && event.preventDefault()}
+  onmousedown={(event) => event.target === dialog && event.preventDefault()}
   onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && dialog.close()}
   aria-labelledby={id}
 >

@@ -42,7 +42,7 @@ pub struct Front {
     #[serde(default)]
     pub command: Option<String>,
     /// プログラムが知らせた状態
-    #[serde(default)]
+    #[serde(default, deserialize_with = "status::known")]
     pub status: Option<Status>,
     /// その状態の説明（何の確認を待っているかなど）
     #[serde(default)]

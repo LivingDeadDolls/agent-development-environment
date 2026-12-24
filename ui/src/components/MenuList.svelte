@@ -167,7 +167,7 @@
         onclick?.();
       }}
     >
-      {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" />{/if}
+      {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
       <span class="label">{label}</span>
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}

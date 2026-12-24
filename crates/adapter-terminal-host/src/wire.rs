@@ -262,6 +262,9 @@ mod tests {
         let busy = r#"{"Busy":{"terminal":{"task":2,"number":7},"busy":true}}"#;
         let Reply::Busy { front, .. } = serde_json::from_str(busy).unwrap() else { panic!() };
         assert_eq!(front, Front { busy: true, ..Front::default() });
+        let newer = r#"{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"status":"not-yet-known"}}"#;
+        let Reply::Busy { front, .. } = serde_json::from_str(newer).unwrap() else { panic!() };
+        assert_eq!(front, Front { busy: true, ..Front::default() }, "後の版で足した状態");
         let ask = r#"{"Busy":{"terminal":{"task":2,"number":7}}}"#;
         assert!(matches!(serde_json::from_str(ask).unwrap(), Request::Busy { seen: false, .. }));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
