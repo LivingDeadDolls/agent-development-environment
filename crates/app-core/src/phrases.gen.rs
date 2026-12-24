@@ -1985,6 +1985,10 @@ pub fn editor_copy_place() -> Message {
     Message { key: "editor-copy-place".into(), args: [].into() }
 }
 
+pub fn editor_copy_line() -> Message {
+    Message { key: "editor-copy-line".into(), args: [].into() }
+}
+
 pub fn editor_paste() -> Message {
     Message { key: "editor-paste".into(), args: [].into() }
 }

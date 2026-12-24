@@ -496,6 +496,7 @@ export type MessageCall =
   | [key: 'editor-cut']
   | [key: 'editor-copy']
   | [key: 'editor-copy-place']
+  | [key: 'editor-copy-line']
   | [key: 'editor-paste']
   | [key: 'definition-choose']
   | [key: 'blame-line', args: { author: string | number; summary: string | number; when: string | number }]

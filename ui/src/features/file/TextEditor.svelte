@@ -34,6 +34,7 @@
     ...(file.document?.locked ? [] : [{ label: t('editor-cut'), lined: true, onclick: act('cut') }]),
     { label: t('editor-copy'), lined: !!file.document?.locked, onclick: act('copy') },
     { label: t('editor-copy-place'), onclick: act('copy-place') },
+    { label: t('editor-copy-line'), onclick: act('copy-line') },
     ...(file.document?.locked ? [] : [{ label: t('editor-paste'), onclick: () => (editor?.focus(), paste()) }]),
   ]);
   /** 貼り付けた画像を、ファイルの隣の images に置く */

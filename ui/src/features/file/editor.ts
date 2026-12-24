@@ -47,7 +47,7 @@ export interface EditorOptions {
 }
 
 /** 右クリックのメニューですること */
-export type EditorAct = 'define' | 'use' | 'cut' | 'copy' | 'copy-place';
+export type EditorAct = 'define' | 'use' | 'cut' | 'copy' | 'copy-place' | 'copy-line';
 
 /** 直す画面。使うときに読み込む（CodeMirror は大きい）ので、import は型だけにするか、import() で行う。 */
 export interface Editor {
@@ -220,6 +220,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       if (act === 'define') here && jumps.define(here.word, here.line);
       else if (act === 'use') here && jumps.use(here.word);
       else if (act === 'copy-place') copy(selectedLines(file.path, view.state));
+      else if (act === 'copy-line') copy(`${file.path}:${cursorOf(view.state).line}`);
       // 選んでいなければ行の全部、いくつも選んでいればその全部、という決まりは、CodeMirror が持つ
       else document.execCommand(act);
     },
