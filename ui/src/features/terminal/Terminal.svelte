@@ -232,6 +232,8 @@
   .screen :global(.composition-tail) {
     position: absolute;
     z-index: 1;
+    /* 背景を透かしていると、ずらす前の文字が下に見える */
+    background: var(--panel);
   }
 
   .screen :global(.composition-tail[hidden]) {

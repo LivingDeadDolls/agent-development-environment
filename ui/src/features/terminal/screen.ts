@@ -76,6 +76,21 @@ const uploadAgain = (webgl: WebglAddon) => {
   renderer._requestRedrawViewport();
 };
 
+/** xterm.js の、文字の色の値にある「反転」と、背景の色の値にある「色の種類」（0 なら既定の色）。Constants.ts と同じ */
+const [INVERSE, COLOR_MODE] = [0x4000000, 0x3000000];
+/**
+ * 背景を透かしていると、xterm.js は、薄い文字・斜体・下線などの後ろを既定の色で四角く塗り、薄い文字をさらに薄くする。
+ * 塗らないものは幅を 0 にし、重ねた所が透けないようにする。描画を作るたびに、画面に付けた後で呼ぶ。
+ */
+const paintThrough = (webgl: WebglAddon) => {
+  type Draw = (vertices: unknown, offset: number, fg: number, bg: number, from: number, to: number, y: number) => void;
+  const { _renderer: renderer } = webgl as unknown as { _renderer: { _gl: WebGL2RenderingContext; _rectangleRenderer: { value: { _updateRectangle: Draw } } } };
+  const { _gl: gl, _rectangleRenderer: { value: boxes } } = renderer;
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const draw = boxes._updateRectangle;
+  boxes._updateRectangle = (vertices, offset, fg, bg, from, to, y) => draw.call(boxes, vertices, offset, fg, bg, from, fg & INVERSE || bg & COLOR_MODE ? to : from, y);
+};
+
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, config, seeThrough, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
@@ -134,6 +149,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   // 画面に付けるより先に読み込む。後にすると、xterm.js が標準の描画を先に作り、そのたびに WebKit のメモリが増える
   let webgl = accelerate();
   term.open(host);
+  if (seeThrough && webgl) paintThrough(webgl);
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
@@ -191,6 +207,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     release(() => webgl?.dispose());
     term.options = { letterSpacing: 0, ...font };
     webgl = accelerate();
+    if (seeThrough && webgl) paintThrough(webgl);
     ratio = devicePixelRatio;
   };
   // WebKit は、手放した WebGL も数に残していて、増えると、見えている画面のものまで捨てる。xterm.js に任せると、3 秒真っ白の後、標準の描画になる
