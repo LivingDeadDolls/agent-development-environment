@@ -145,6 +145,7 @@ impl Session {
             result: self.status.result(),
             reports: group.is_some() && group == self.reporter,
             output,
+            prompt: self.status.prompt(),
             status,
             message: message.flatten(),
         }

@@ -18,6 +18,8 @@ const START: &[u8] = b"\x1b]7501;";
 const TITLES: [&[u8]; 2] = [b"\x1b]0;", b"\x1b]2;"];
 /// シェルがプロンプトを出した（OSC 133）。中のプログラムは終わっている。ssh の先など、前面のコマンドでは分からないとき用
 const PROMPT: &[u8] = b"\x1b]133;A";
+/// 貼り付けの始まりと終わりに印を付ける頼み（bracketed paste）。続く h で頼み、l でやめる。シェルは、行を打つのを待つ間だけ頼む
+const PASTE: &[u8] = b"\x1b[?2004";
 /// 1 件の長さの上限（仕様の値）。
 const LIMIT: usize = 4096;
 /// 題の文字数の上限。長いものを、確認の文などにそのまま出さないように。
@@ -75,6 +77,8 @@ pub struct Reader {
     changes: u32,
     /// 前に `reported` を呼んだ後に、知らせがあった
     reported: bool,
+    /// 貼り付けの印（`PASTE`）を頼んでいるか。1 度も言わなければ None
+    pasting: Option<bool>,
     /// 最後の結果。利用者が見ても、プログラムが終わっても残り、次の状態が届くと消える
     result: Option<Status>,
     /// 前に `retitled` を呼んだ後に届いた題。取り消されたら、中身が None
@@ -118,6 +122,11 @@ impl Reader {
     /// 最後の結果。`now` と違い、見たかどうかに関わらない。
     pub fn result(&self) -> Option<Status> {
         self.result
+    }
+
+    /// 打つのを待っているシェルか（貼り付けの印を頼んでいる）。分からなければ None。
+    pub fn prompt(&self) -> Option<bool> {
+        self.pasting
     }
 
     /// 前に呼んだ後に題が変わっていれば、それ。取り消されたら Some(None)。
@@ -189,7 +198,11 @@ impl Reader {
                 if self.held == PROMPT {
                     self.end();
                 }
-                let known = [START, PROMPT, TITLES[0], TITLES[1]].iter().any(|start| start.starts_with(&self.held));
+                if let Some([mode @ (b'h' | b'l')]) = self.held.strip_prefix(PASTE) {
+                    self.pasting = Some(*mode == b'h');
+                }
+                let known = [START, PROMPT, PASTE, TITLES[0], TITLES[1]];
+                let known = known.iter().any(|start| start.starts_with(&self.held));
                 if !known || self.held == PROMPT {
                     self.held = if *byte == ESC { vec![ESC] } else { vec![] };
                 }
@@ -309,6 +322,21 @@ mod tests {
         assert_eq!(reader.result(), Some(Status::Error));
         told(&mut reader, "state=blocked:id=a");
         assert_eq!((status(&reader), reader.result()), (Some(Status::Blocked), None));
+    }
+
+    #[test]
+    fn a_shell_waiting_for_a_line_is_told_apart_wherever_the_output_is_cut() {
+        let mut reader = Reader::default();
+        reader.read(b"\x1b[?2004;1h\x1b[?200h% ");
+        assert_eq!(reader.prompt(), None);
+        for (output, expected) in [(&b"\x1b[?1h\x1b[?2004h% "[..], true), (b"ls\r\n\x1b[?2004l\r", false)] {
+            for cut in 0..=output.len() {
+                let mut reader = Reader { pasting: Some(!expected), ..Reader::default() };
+                reader.read(&output[..cut]);
+                reader.read(&output[cut..]);
+                assert_eq!(reader.prompt(), Some(expected), "{cut}");
+            }
+        }
     }
 
     #[test]

@@ -69,6 +69,10 @@ pub struct Front {
     /// 今までに出た量（バイト）。シェルを起動し直すと 0 から。前の版のホストからは 0
     #[serde(default)]
     pub output: usize,
+    /// シェルが、行を打つのを待っているか。シェルの中だけで動いているもの（`wait` など）は、`busy` では分からない。
+    /// 言わないシェル（macOS の bash など）と、前の版のホストからは None
+    #[serde(default)]
+    pub prompt: Option<bool>,
 }
 
 /// 明るい・暗いが切り替わった知らせ（mode 2031）の始まり。画面が送る（ui/src/features/terminal/screen.ts）。

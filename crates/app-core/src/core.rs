@@ -110,8 +110,8 @@ pub struct Core {
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
-    /// 値は、最後に打ち込む前の、出力の位置（`Front::output`）
-    pub(crate) typing: Mutex<BTreeMap<TerminalId, usize>>,
+    /// 値は、最後に打ち込んだ文字と、その前の、出力の位置（`Front::output`）
+    pub(crate) typing: Mutex<BTreeMap<TerminalId, (usize, String)>>,
     /// 外から頼まれた、画面で選ぶプロジェクト。画面がまだ読み込まれていないことがあるので、取りに来るまで持つ
     pub(crate) wanted: Mutex<Option<ProjectId>>,
     pub(crate) notices: Notices,

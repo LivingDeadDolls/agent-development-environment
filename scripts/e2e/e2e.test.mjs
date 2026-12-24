@@ -644,10 +644,15 @@ test('CLI で、コマンドの終わりと、エージェントの手が空く�
   const tab = cli(['tab', 'open', '--task', 'wait here']);
   assert.ok(tab.startsWith(`${task}.`));
   const place = cli(['tab', 'mark', tab]);
-  cli(['tab', 'send', tab, '--enter', 'sleep 1; echo fin-$((40+2)); sleep 1; echo end']);
-  assert.equal(cli(['tab', 'wait', tab, '--text', 'fin-42', '--since', place]), 'text');
+  // 打ち込んだ文字の中の「ready」には当たらない
+  cli(['tab', 'send', tab, '--enter', 'sleep 1; echo ready; sleep 60']);
+  assert.equal(cli(['tab', 'wait', tab, '--text', 'ready']), 'text');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nready$/);
+  cli(['tab', 'send', tab, '\x03']);
+  // シェルの中だけで待つものも、終わるまで待つ
+  cli(['tab', 'send', tab, '--enter', 'sleep 3 & wait; echo end']);
   assert.equal(cli(['tab', 'wait', tab]), 'idle');
-  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nfin-42\nend\n/);
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nend\n/);
   const { next } = JSON.parse(cli(['tab', 'read', tab, '--since', place, '--json']));
   cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
   await reads(tab, '引数:');
@@ -655,7 +660,7 @@ test('CLI で、コマンドの終わりと、エージェントの手が空く�
   assert.equal(cli(['tab', 'wait', tab, '--seconds', 1]), 'working');
   say(tab, 'blocked');
   assert.equal(cli(['tab', 'wait', tab]), 'blocked');
-  assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /fin-42/);
+  assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /ready/);
   cli(['task', 'remove', task, '--force']);
 });
 

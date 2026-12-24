@@ -23,6 +23,11 @@ pub(super) fn nearest<T>(folder: &str, places: impl Iterator<Item = (T, String)>
     around.into_iter().filter(|(_, depth)| Some(*depth) == inner).map(|(id, _)| id).collect()
 }
 
+/// 同じ名前か。フォルダの名前は、濁点の分かれた形のことがある。
+fn same(one: &str, other: &str) -> bool {
+    adapter_macos::composed(one) == adapter_macos::composed(other)
+}
+
 impl Core {
     /// 引数の `task` と `project` が、番号でなく文字なら、それが指すものの番号にする。
     pub(super) fn select(&self, args: &mut Value) -> Result<(), Message> {
@@ -52,11 +57,11 @@ impl Core {
             Some(("path", at)) => nearest(at, tasks.iter().map(|task| (task, folder(task)))),
             Some(("branch", branch)) => {
                 let all = self.tasks()?;
-                tasks.iter().filter(|task| all.branch(task.id).as_deref() == Some(branch)).collect()
+                tasks.iter().filter(|task| all.branch(task.id).is_some_and(|on| same(&on, branch))).collect()
             }
             _ => {
                 let title = text.strip_prefix("name:").unwrap_or(text);
-                tasks.iter().filter(|task| task.title == title).collect()
+                tasks.iter().filter(|task| same(&task.title, title)).collect()
             }
         };
         // 片付けたものは、ほかに無いときだけ
@@ -78,7 +83,13 @@ impl Core {
             return self.project_at(at).map(|project| vec![project.0]);
         }
         let name = text.strip_prefix("name:").unwrap_or(text);
-        Ok(self.board()?.projects.iter().filter(|project| project.name == name).map(|project| project.id.0).collect())
+        Ok(self
+            .board()?
+            .projects
+            .iter()
+            .filter(|project| same(&project.name, name))
+            .map(|project| project.id.0)
+            .collect())
     }
 }
 
@@ -121,6 +132,11 @@ mod tests {
         assert_eq!(core.select(&mut args).unwrap_err().key, "error-project-outside");
         let many = phrases::error_select_many(Arg::Text("2, 3".into()), Arg::Text("same".into()));
         assert_eq!(at("same"), Err(many));
+        core.run("project.rename", json!({ "project": 2, "name": "フ\u{3099}ログ" })).unwrap();
+        let mut args = json!({ "project": "ブログ" });
+        core.select(&mut args).unwrap();
+        assert_eq!(args["project"], 2);
+        core.run("project.rename", json!({ "project": 2, "name": "" })).unwrap();
         // 番号は、そのまま
         let mut args = json!({ "task": 9, "project": "api" });
         core.select(&mut args).unwrap();

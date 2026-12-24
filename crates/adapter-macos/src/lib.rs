@@ -88,6 +88,11 @@ pub fn language<'a>(offered: &[&'a str]) -> Option<&'a str> {
     offered.iter().copied().find(|name| *name == chosen)
 }
 
+/// 濁点などの分かれた文字（Finder で作ったフォルダの名前）を、キーボードで打った文字と同じ形にする。
+pub fn composed(text: &str) -> String {
+    NSString::from_str(text).precomposedStringWithCanonicalMapping().to_string()
+}
+
 pub struct MacOs;
 
 impl System for MacOs {
@@ -169,6 +174,11 @@ mod tests {
     use std::fs::{Permissions, create_dir_all, set_permissions, write};
 
     use super::*;
+
+    #[test]
+    fn a_name_made_in_finder_is_the_same_as_the_typed_one() {
+        assert_eq!(composed("フ\u{3099}ログ é"), "ブログ é");
+    }
 
     #[test]
     fn a_script_reaches_the_shell_as_it_is() {

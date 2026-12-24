@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use terminal::{Front, TerminalId};
 
-use super::{Ask, Change, DONE, OfTask};
+use super::{Ask, Change, DONE, OfTask, wait::text_after};
 use crate::{
     Core,
     errors::{host_error, task_error},
@@ -185,7 +185,7 @@ impl Core {
                 }
                 let before = self.terminals.front(terminal).map_err(host_error)?.output;
                 let mut turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
-                turn.insert(terminal, before);
+                turn.insert(terminal, (before, text.clone()));
                 self.terminals.write(joined.listener, text.as_bytes(), false);
                 if enter {
                     // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
@@ -207,8 +207,7 @@ impl Core {
                 let terminal = self.terminal_tab(&tab)?;
                 if let Some(since) = since {
                     let (output, size, next) = self.output_since(terminal, since)?;
-                    let text = terminal::text(&output, size, Some(lines.unwrap_or(usize::MAX)));
-                    return Ok(json!({ "text": text, "next": next }));
+                    return Ok(json!({ "text": text_after(&output, size, lines), "next": next }));
                 }
                 let joined = self.join_terminal(terminal, None)?;
                 self.terminals.detach(joined.listener, 0);

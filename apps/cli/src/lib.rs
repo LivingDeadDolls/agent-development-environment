@@ -136,9 +136,13 @@ fn manual(usage: &str) -> Vec<Value> {
     let lines: Vec<_> = usage.lines().collect();
     let one = |command: &app_core::Command| {
         let name = command.id.replace('.', " ");
-        let at = lines.iter().position(|line| line.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' ')))?;
+        let own = lines.iter().position(|line| line.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' ')));
+        // 対になるもの（task unpin など）は、相手の説明の中に書いてある
+        let at = own.or_else(|| lines.iter().position(|line| line.contains(&name)))?;
         // 書き方と説明は、2 つ以上の空白で分かれている。長いものは、説明が次の行から始まる
         let (form, first) = lines[at].split_once("  ").unwrap_or((lines[at], ""));
+        let words = || command.words.iter().fold(name.clone(), |all, word| format!("{all} <{word}>"));
+        let form = own.map_or_else(words, |_| form.into());
         let more = lines[at + 1..].iter().take_while(|line| line.starts_with("        "));
         let detail = std::iter::once(&first).chain(more).map(|line| line.trim()).fold(String::new(), |all, line| {
             let gap = if all.ends_with(|c: char| c.is_ascii()) { " " } else { "" };

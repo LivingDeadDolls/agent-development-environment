@@ -654,8 +654,6 @@ cli-usage =
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
                                         場所: ピン留めなら pinned、片付けたものは archived）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
-    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
     task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）。

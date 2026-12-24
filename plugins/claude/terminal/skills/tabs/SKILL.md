@@ -26,6 +26,7 @@ done=$(mktemp -d)/code; to=$("$TASK_CLI" quote "$done")
 "$TASK_CLI" tab read "$tab" --since "$at"; cat "$done"
 ```
 
+`&` で裏に回したものは待たない。
 終わらないもの（開発サーバーなど）は、`tab wait "$tab" --text 'ready in'`（打ち込んだ後の出力に、その文字が出るまで）か、`--quiet 3`（出力が 3 秒止まるまで）で待つ。
 
 ## 別の Claude Code に任せる

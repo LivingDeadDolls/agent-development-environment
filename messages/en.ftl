@@ -683,8 +683,6 @@ cli-usage =
 
     task list                           List tasks (number, project, name, worktree folder, and place:
                                         pinned or archived)
-    task add <name> [--project number] [--worktree] [--branch name]
-    task list                           List tasks (number, project, name, worktree folder)
     task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
                                         task and it works there. --branch names the branch (automatic if omitted).

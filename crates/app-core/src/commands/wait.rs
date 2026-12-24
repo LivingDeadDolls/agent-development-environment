@@ -31,6 +31,8 @@ struct Wait {
 const EVERY: Duration = Duration::from_millis(250);
 /// これだけ同じ様子が続いたら、本当とみなす。コマンドの始まる前や合間と、エージェントが次の作業に移るときに、一瞬だけ終わって見える。
 const SETTLED: Duration = Duration::from_secs(2);
+/// 打つのを待っているかを言わないシェルでは、長めに見る。起動の途中と、シェルの中だけで動いているもの（`wait` など）を、見分けられない。
+const UNSURE: Duration = Duration::from_secs(5);
 /// 何も書かなかったときに、諦めるまで。
 const PATIENCE: u32 = 600;
 /// 探す文字が、2 回に分かれて届いても見つかるように、覚えておく量（バイト）。
@@ -41,8 +43,9 @@ fn rest(front: &Front) -> Option<&'static str> {
     // 前の版のホストは、知らせてくるものかどうかを言わない。状態を知らせたことがあれば、そうみなす
     let old = front.output == 0;
     let reports = front.reports || (old && (front.status.is_some() || front.changes > 0));
-    // 前に終わったものの結果が残っていても、今動いているものが終わったのではない
-    if front.busy && !reports {
+    // 前に終わったものの結果が残っていても、今動いているもの（シェルの中だけのものも）が終わったのではない
+    let running = if front.busy { !reports } else { front.prompt == Some(false) };
+    if running {
         return None;
     }
     // 利用者が見て消えた結果も、そのコマンドが動いている間は、そのコマンドのもの
@@ -77,8 +80,10 @@ impl Core {
     pub(super) fn wait(&self, ask: Ask) -> Result<Value, Message> {
         let Wait { tab, text, since, quiet, seconds } = ask.read()?;
         let (start, limit) = (Instant::now(), Duration::from_secs(seconds.unwrap_or(PATIENCE).into()));
-        let typed = |id| self.typing.lock().unwrap_or_else(PoisonError::into_inner).get(&id).copied();
-        let mut since = since.or_else(|| typed(self.terminal_tab(&tab).ok()?)).unwrap_or_default();
+        let typed = self.typing.lock().unwrap_or_else(PoisonError::into_inner).get(&self.terminal_tab(&tab)?).cloned();
+        let mut since = since.unwrap_or(typed.as_ref().map_or(0, |(at, _)| *at));
+        // 打ち込んだ文字も、シェルが画面に出す。まだ動いていないのに、その中の文字に当たらないように、1 度だけ除く
+        let echo = typed.filter(|(at, _)| *at >= since).map(|(_, text)| text.trim_matches(char::is_control).to_owned());
         let (mut resting, mut output, mut tail) = ((None, start), (None, start), vec![]);
         loop {
             // 待っている間に、閉じられることがある
@@ -93,7 +98,7 @@ impl Core {
             {
                 let (more, size, next) = self.output_since(terminal, since)?;
                 tail.extend(more);
-                if text_after(&tail, size, None).contains(text) {
+                if text_after(&tail, size, None).replacen(echo.as_deref().unwrap_or_default(), "", 1).contains(text) {
                     return Ok("text".into());
                 }
                 tail.drain(..tail.len().saturating_sub(KEPT));
@@ -103,7 +108,8 @@ impl Core {
             if resting.0 != now {
                 resting = (now, Instant::now());
             }
-            if let Some(state) = now.filter(|_| resting.1.elapsed() >= SETTLED) {
+            let unsure = !front.busy && front.output > 0 && front.prompt.is_none();
+            if let Some(state) = now.filter(|_| resting.1.elapsed() >= if unsure { UNSURE } else { SETTLED }) {
                 return Ok(state.into());
             }
             // 出た量が分からなければ（前の版のホスト）、止まったかも分からない
@@ -133,6 +139,8 @@ mod tests {
         assert_eq!(state(true, true, Some(Status::Blocked)), Some("blocked"));
         assert_eq!(state(false, false, Some(Status::Done)), Some("done"));
         assert_eq!(state(true, false, Some(Status::Done)), None, "前に終わったものの結果");
+        let shell = |prompt| rest(&Front { prompt, output: 9, ..Front::default() });
+        assert_eq!([shell(Some(true)), shell(Some(false)), shell(None)], [Some("idle"), None, Some("idle")]);
         let seen =
             |busy| rest(&Front { busy, reports: busy, result: Some(Status::Error), output: 9, ..Front::default() });
         assert_eq!([seen(true), seen(false)], [Some("error"), Some("idle")], "利用者が見て、印は消えている");
