@@ -160,9 +160,7 @@ mod tests {
             std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
             // 差分に付けたメモ
-            let git = std::process::Command::new("git").args(["init", "-q"]).arg(data.path()).status();
-            assert!(git.unwrap().success());
-            std::fs::write(data.path().join("1"), "1").unwrap();
+            std::fs::write(web.path().join("1"), "1").unwrap();
             core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
             let sample = |name: &&str| match *name {
