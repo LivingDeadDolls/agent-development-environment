@@ -4,13 +4,19 @@ mod change;
 mod document;
 mod draft;
 mod marks;
+mod names;
 mod place;
+mod search;
+mod symbols;
 mod text;
 mod tree;
 
 pub use document::{Document, Locked};
 pub use draft::{Draft, Drafts};
 pub use marks::{Mark, marks};
+pub use names::{Found, Name, find};
+pub use search::{Hit, Hits, Query, Searched, cut, globs};
+pub use symbols::{Symbol, SymbolKind, has_symbols, symbols};
 pub use text::Format;
 pub use tree::{Entry, Folders, Item, Listing, listing};
 

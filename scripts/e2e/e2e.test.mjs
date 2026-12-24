@@ -915,7 +915,8 @@ addEventListener('keydown', ({ key }) => (document.querySelector('p').textConten
   cli(['plugin', 'enable', 'memo']);
   cli(['panel', 'open', 'memo.side']);
   await sees('横のメモ');
-  await until(() => assert.equal(screen().split('動いた plugin://memo').length, 3), 10000);
+  // 左のページは、打ったので「書いた …」に変わっている
+  await sees('動いた plugin://memo');
   shot('サイドパネルのページ');
   cli(['panel', 'close']);
   restart();
