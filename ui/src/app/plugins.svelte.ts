@@ -82,10 +82,13 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
-  /** 新しいタスクで、一緒に始めるものとして選べるコマンド（頼むときの名前と、画面に出す名前）。 */
-  get starters(): { command: string; title: string }[] {
-    return this.#usable.flatMap(({ id, commands }) => commands.filter(({ prompt }) => prompt).map((command) => ({ command: `${id}.${command.id}`, title: command.title })));
+  /** 指示を渡して始められる、エージェント。新しいタスクで、一緒に始めるものとして選べる。command は、頼むときの名前（`claude.start`）。 */
+  get starters(): { plugin: string; command: string; title: string; icon: string | null }[] {
+    return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ id, title }) => ({ plugin, command: `${plugin}.${id}`, title, icon })));
   }
+
+  /** 指示を打ち込める、エージェントのコマンドか。 */
+  isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ prompt }) => prompt));
 
   /** 「+」の隣に並べるコマンド。 */
   get openers(): Opener[] {

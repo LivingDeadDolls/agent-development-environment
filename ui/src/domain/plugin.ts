@@ -83,7 +83,7 @@ export interface PluginCommand {
   menu: 'tab-new' | 'tab' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
-  /** 新しいタスクで、一緒に始めるものとして選べる */
+  /** エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる */
   prompt: boolean;
 }
 

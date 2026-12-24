@@ -2,6 +2,7 @@
 
 mod chats;
 mod layouts;
+mod reviews;
 mod tasks;
 
 use std::{
@@ -62,6 +63,8 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN position INTEGER;
     ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE tasks ADD COLUMN archived INTEGER",
+    // 差分のレビューの記録（メモなど）。data は JSON
+    "CREATE TABLE reviews (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL)",
     // まだ使えないタスクの、残っていること（JSON）。使えるなら NULL
     "ALTER TABLE tasks ADD COLUMN plan TEXT",
 ];

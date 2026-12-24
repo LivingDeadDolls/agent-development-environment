@@ -136,7 +136,8 @@ impl Core {
             self.close_pane(task, pane.id)?;
         }
         // 「- 」で始まる箇条書きなどが、オプションとして読まれないように
-        let args = if prompt.trim().is_empty() { vec![] } else { vec!["--", prompt.trim()] };
+        let prompt = format!("{}{}", if prompt.trim().starts_with('-') { " " } else { "" }, prompt.trim());
+        let args: Vec<_> = Some(prompt).filter(|prompt| !prompt.is_empty()).into_iter().collect();
         let by = asked.by.env().map(|(_, by)| by);
         let started = self.run(command, json!({ "task": task, "tab": asked.tab, "args": args, "by": by })).map(drop);
         // 何も開かれなければ、いつものターミナルを出す
@@ -266,7 +267,7 @@ mod tests {
         let folder = room.web().with_file_name("web.worktrees").join("fix-it");
         assert_eq!((room.task(task).making, room.task(task).folder.as_deref()), (None, folder.to_str()));
         let ran = std::fs::read_to_string(room.ran()).unwrap();
-        assert_eq!(ran, format!("{}|-- fix it\nplease|{}\n", task.0, folder.display()));
+        assert_eq!(ran, format!("{}|fix it\nplease|{}\n", task.0, folder.display()));
         assert_eq!(room.core.layout(task).unwrap().panes().len(), 1, "何も開かれなければ、いつものターミナル");
         assert!(room.told.lock().unwrap().iter().all(|change| !matches!(change, Change::Made { .. })));
         assert_eq!(room.marked(), []);
@@ -311,10 +312,10 @@ mod tests {
     #[test]
     fn a_task_made_from_outside_is_ready_or_leaves_nothing() {
         let room = Room::new();
-        let task = room.add(json!({ "title": "a", "base": "dev", "agent": "x", "prompt": "go" })).unwrap();
+        let task = room.add(json!({ "title": "a", "base": "dev", "agent": "x", "prompt": "- go" })).unwrap();
         let listed = room.core.run("task.list", Value::Null).unwrap()[0].clone();
         assert_eq!((&listed["id"], &listed["making"]), (&task, &Value::Null));
-        assert!(std::fs::read_to_string(room.ran()).unwrap().contains("|-- go|"));
+        assert!(std::fs::read_to_string(room.ran()).unwrap().contains("| - go|"), "オプションとして読まれない形で渡る");
         let going_on = room.add(json!({ "title": "b", "checkout": "dev" })).unwrap();
         let used = room.core.run("project.branches", json!({ "project": room.project })).unwrap();
         let used = used.as_array().unwrap().iter().find(|branch| branch["name"] == "dev").unwrap().clone();

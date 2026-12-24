@@ -116,6 +116,7 @@
       else if (change.kind === 'board') void workspace.reload();
       else if (change.kind === 'made') workspace.made(change.stale, change.incomplete);
       else if (change.kind === 'panel') void panel.load();
+      else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
