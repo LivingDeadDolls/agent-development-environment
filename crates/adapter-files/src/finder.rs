@@ -69,7 +69,7 @@ impl Index {
 pub struct Finder {
     index: Mutex<Option<Arc<Index>>>,
     /// 動いている中身の検索（頼んだ番号と、やめる印）
-    searching: Mutex<(u32, Arc<AtomicBool>)>,
+    searching: Mutex<(u64, Arc<AtomicBool>)>,
 }
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -123,7 +123,7 @@ impl Finder {
     /// `id` は、頼んだ順に増える番号（頼みは、順に届くとは限らない）。
     pub fn search(
         &self,
-        id: u32,
+        id: u64,
         root: &Path,
         query: &Query,
         tell: impl FnMut(Vec<Hits>),
@@ -203,7 +203,7 @@ mod tests {
     fn only_the_newest_search_goes_on() {
         let folder = folder(&[("a.txt", "one\ntwo\n")]);
         let finder = Finder::default();
-        let search = |id: u32, text: &str| {
+        let search = |id: u64, text: &str| {
             let mut found = 0;
             let query = Query { text: text.into(), ..Query::default() };
             finder.search(id, folder.path(), &query, |hits| found += hits.len()).unwrap();

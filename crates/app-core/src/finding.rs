@@ -27,7 +27,7 @@ impl Core {
     /// `id` は、頼んだ順に増える番号。
     pub fn search_files(
         &self,
-        id: u32,
+        id: u64,
         task: TaskId,
         query: &Query,
         tell: impl FnMut(Vec<Hits>),
