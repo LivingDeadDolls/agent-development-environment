@@ -22,9 +22,12 @@ if [ -n "$ask" ]; then
   [ $# = 0 ] || "$TASK_CLI" setup trust "$@" || exit
 fi
 mark working
-# このタブで動いているシェル。$SHELL とは違うことがある（.zshrc の終わりで、別のシェルに替えているなど）
+# このタブで動いているシェル。$SHELL とは違うことがある（.zshrc の終わりで、別のシェルに替えているなど）。
+# 同じなら、PATH に無くても動くように、$SHELL を使う
 shell=$(ps -o comm= -p $PPID)
-"${shell#-}" -lic "$command" && mark done || {
+shell=${shell#-}
+[ "${shell##*/}" != "${SHELL##*/}" ] || shell=$SHELL
+"$shell" -lic "$command" && mark done || {
   code=$?
   mark error
   exit $code
