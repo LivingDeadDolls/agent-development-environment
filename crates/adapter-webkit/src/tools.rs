@@ -8,7 +8,7 @@ use std::{
 use block2::RcBlock;
 use browser::{Miss, PageId, Rect, Shot};
 use objc2::{
-    AnyThread, MainThreadMarker, MainThreadOnly,
+    MainThreadMarker, MainThreadOnly,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject},
 };
