@@ -1,14 +1,39 @@
 #!/bin/sh
-# worktree を作ったタスクで、設定のコマンドを、新しいタブで動かす。使っているタブは、前に出たまま
+# worktree を作ったタスクで、設定のコマンドか、リポジトリの .worktreesetup を、新しいタブで動かす。使っているタブは、前に出たまま。
+# リポジトリのファイルは、ほかの人が書いたものかもしれない。初めてのときと中身が変わったときは、見せて、許可されてから動かす
 set -eu
 case $PLUGIN_RUN in auto | ask) ;; *) exit 0 ;; esac
-[ -n "${TASK_WORKTREE-}" ] && [ -n "$PLUGIN_COMMAND" ] || exit 0
-command=$PLUGIN_COMMAND
+[ -n "${TASK_WORKTREE-}" ] || exit 0
+files=
+if [ -n "$PLUGIN_COMMAND" ]; then
+  # 自分で決めたプロジェクトでは、リポジトリのファイルは使わない
+  command=$PLUGIN_COMMAND
+else
+  # リポジトリの中のフォルダがプロジェクトでも、ファイルは、リポジトリの一番上にある
+  up=$(git rev-parse --show-cdup)
+  review() { [ ! -f "$up$1" ] || "${0%/*}/trust.sh" --check "$up$1" || files="$files $up$1"; }
+  # 毎回確認するなら、許可してあっても見せる
+  if [ "$PLUGIN_RUN" = ask ] && [ -f "$up.worktreesetup" ]; then files=" $up.worktreesetup"; else review .worktreesetup; fi
+  review .worktreecleanup
+  if [ -f "$up.worktreesetup" ]; then
+    command="${up:+cd $up && }sh -e .worktreesetup"
+  elif [ -n "$files" ]; then
+    # 消す前のものだけなら、許可するかを聞くだけ
+    command=":$files"
+  else
+    exit 0
+  fi
+fi
 set -- "$command"
 if [ "$PLUGIN_RUN" = ask ]; then
   case $TASK_LANGUAGE in
-    ja) set -- "$command" 'Enter を押すと実行します（Ctrl+C で中止）' ;;
-    *) set -- "$command" 'Press Enter to run (Ctrl+C to cancel)' ;;
+    ja) set -- "$command" 'Enter を押すと実行します（Ctrl+C で中止）' $files ;;
+    *) set -- "$command" 'Press Enter to run (Ctrl+C to cancel)' $files ;;
+  esac
+elif [ -n "$files" ]; then
+  case $TASK_LANGUAGE in
+    ja) set -- "$command" 'Enter を押すと、中身が変わるまで許可します（Ctrl+C で中止）' $files ;;
+    *) set -- "$command" 'Press Enter to allow this until it changes (Ctrl+C to cancel)' $files ;;
   esac
 fi
 tab=$("$TASK_CLI" tab open)

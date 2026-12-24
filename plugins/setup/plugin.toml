@@ -15,10 +15,15 @@ run = "./setup.sh"
 on = "task-removing"
 run = "./cleanup.sh"
 
+[[commands]]
+id = "trust"
+title = { ja = "リポジトリのファイルの実行を許可（in-tab.sh が呼ぶ）", en = "Allow files in the repository to run (called by in-tab.sh)" }
+run = "./trust.sh"
+
 [[settings]]
 key = "command"
 title = { ja = "作ったときのコマンド", en = "Command on creation" }
-detail = { ja = "例: pnpm install", en = "e.g. pnpm install" }
+detail = { ja = "空欄なら .worktreesetup と .worktreecleanup を使用", en = "If blank, uses .worktreesetup and .worktreecleanup" }
 default = ""
 project = true
 

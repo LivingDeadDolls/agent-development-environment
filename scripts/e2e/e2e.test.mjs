@@ -150,26 +150,33 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['plugin', 'enable', 'setup']);
   cli(['config', 'set', 'notifications.done', 'false']);
   cli(['config', 'set', 'plugins.setup.command', 'touch made', '--project', 2]);
-  cli(['config', 'set', 'plugins.setup.cleanup', 'basename "$PWD" >> ../removed', '--project', 2]);
-  const auto = add('--wait');
-  assert.ok(existsSync(made(auto)), '終わるまで待つ');
-  assert.equal(statusOf(tab(auto)), 'done');
-  // 毎回聞くなら、Enter を押すまで動かない
-  cli(['config', 'set', 'plugins.setup.run', 'ask', '--project', 2]);
+  const own = add('--wait');
+  assert.ok(existsSync(made(own)), '終わるまで待つ');
+  // リポジトリのファイルは、中身を見て許可するまで動かない
+  cli(['config', 'reset', 'plugins.setup.command', '--project', 2]);
+  writeFileSync(join(project, '.worktreesetup'), 'touch made\n');
+  writeFileSync(join(project, '.worktreecleanup'), 'basename "$PWD" >> ../removed\n');
+  git('add', '-f', '.worktreesetup', '.worktreecleanup');
+  git('commit', '-q', '-m', 'setup');
   const asked = add();
   await until(() => assert.equal(statusOf(tab(asked)), 'blocked'));
   assert.notEqual(front(asked), tab(asked), '利用者が使うタブは、前に出たまま');
   cli(['tab', 'focus', tab(asked)]);
   await sees('確認待ち sh');
+  await reads(tab(asked), '1 touch made');
   assert.ok(!existsSync(made(asked)));
+  shot('セットアップの許可');
   key('return');
   await until(() => assert.ok(existsSync(made(asked))));
-  for (const task of [auto, asked]) {
+  // 許可したものは、中身が変わるまで聞かない
+  const allowed = add('--wait');
+  assert.ok(existsSync(made(allowed)));
+  assert.equal(statusOf(tab(allowed)), 'done');
+  for (const task of [own, asked, allowed]) {
     rmSync(made(task));
     cli(['task', 'remove', task]);
   }
-  assert.equal(readFileSync(removed, 'utf8'), 'deps\ndeps-2\n');
-  for (const name of ['command', 'run', 'cleanup']) cli(['config', 'reset', `plugins.setup.${name}`, '--project', 2]);
+  assert.equal(readFileSync(removed, 'utf8'), 'deps-2\ndeps-3\n');
   cli(['config', 'reset', 'notifications.done']);
   cli(['plugin', 'disable', 'setup']);
 });
