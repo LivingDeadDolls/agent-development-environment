@@ -23,6 +23,14 @@ export interface Pane {
   kind: string;
   /** タスクの中の、同じ種類の中での番号 */
   number: number;
+  /** 何を見せているか（ファイルのパス、URL など）。形は種類が決める */
+  data?: unknown;
+}
+
+/** これから開くペインの中身。項目の意味は Pane と同じ */
+export interface Content {
+  kind: string;
+  data?: unknown;
 }
 
 export interface Split {

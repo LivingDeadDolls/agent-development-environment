@@ -6,7 +6,7 @@ use std::{
 };
 
 use kernel::{Arg, Message, TaskId};
-use layout::{Layout, Side};
+use layout::{Content, Layout, Pane, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use terminal::{Front, TerminalId};
@@ -14,8 +14,8 @@ use terminal::{Front, TerminalId};
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
     Core,
-    core::TERMINAL,
     errors::{host_error, task_error},
+    panes::TERMINAL,
     phrases,
 };
 
@@ -31,11 +31,24 @@ struct OfTab {
     tab: String,
 }
 
+/// `kind` と `data` は、開くものの種類と、何を見せるか（`layout::Content`）。無ければ、ターミナル。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Open {
+    task: TaskId,
+    kind: Option<String>,
+    #[serde(default)]
+    data: Value,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Split {
     tab: String,
     side: Option<Side>,
+    kind: Option<String>,
+    #[serde(default)]
+    data: Value,
 }
 
 #[derive(Deserialize)]
@@ -103,14 +116,15 @@ impl Core {
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {
-                let OfTask { task } = ask.read()?;
+                let Open { task, kind, data } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                self.open_behind(task, "", |l| l.add(TERMINAL))
+                self.open_behind(task, "", kind.map(|kind| Content { kind, data }), Layout::add)
             }
             "split" => {
-                let Split { tab, side } = ask.read()?;
+                let Split { tab, side, kind, data } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
-                self.open_behind(task, &tab, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
+                let content = kind.map(|kind| Content { kind, data });
+                self.open_behind(task, &tab, content, |l, new| l.split(number, side.unwrap_or(Side::Right), new))
             }
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
@@ -123,7 +137,7 @@ impl Core {
             }
             "send" => {
                 let Send { tab, text, enter } = ask.read()?;
-                let terminal = self.tab(&tab)?;
+                let terminal = self.terminal_tab(&tab)?;
                 let mut joined = self.join_terminal(terminal)?;
                 // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
                 let start = Instant::now();
@@ -153,7 +167,7 @@ impl Core {
             }
             "read" => {
                 let Read { tab, lines } = ask.read()?;
-                let joined = self.join_terminal(self.tab(&tab)?)?;
+                let joined = self.join_terminal(self.terminal_tab(&tab)?)?;
                 self.terminals.detach(joined.listener, 0);
                 Ok(terminal::text(&joined.output, joined.size, lines).into())
             }
@@ -216,31 +230,53 @@ impl Core {
         found.then_some(terminal).ok_or_else(unknown)
     }
 
+    /// 名前の指す、ターミナルのタブ。
+    fn terminal_tab(&self, name: &str) -> Result<TerminalId, Message> {
+        let terminal = self.tab(name)?;
+        let layout = self.layout(terminal.task)?;
+        match layout.panes().iter().find(|pane| pane.id == terminal.number && pane.kind != TERMINAL) {
+            Some(pane) => Err(phrases::error_tab_not_terminal(Arg::Text(pane.kind.clone()), Arg::Text(name.into()))),
+            None => Ok(terminal),
+        }
+    }
+
     fn tabs_of(&self, task: TaskId) -> Result<Vec<Value>, Message> {
         let layout = self.layout(task)?;
         let front = focused(&layout);
         let panes: Vec<_> = layout.panes().iter().map(|pane| pane.id).collect();
         let fronts = self.pane_fronts(task, &panes, &[]);
-        let one = |(number, now): (&u32, Front)| {
-            let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status, "message": now.message })
+        let one = |(pane, now): (&Pane, Front)| {
+            let tab = name(TerminalId { task, number: pane.id });
+            json!({ "tab": tab, "front": Some(pane.id) == front, "command": now.command, "status": now.status, "message": now.message, "kind": pane.kind, "data": pane.data })
         };
-        Ok(panes.iter().zip(fronts).map(one).collect())
+        Ok(layout.panes().into_iter().zip(fronts).map(one).collect())
     }
 
-    /// 新しいタブを開いて、シェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(&self, task: TaskId, from: &str, open: impl FnOnce(&mut Layout)) -> Result<Value, Message> {
+    /// 新しいタブを開いて、ターミナルならシェルを起動する。`from` は、分けるタブの名前。
+    fn open_behind(
+        &self,
+        task: TaskId,
+        from: &str,
+        content: Option<Content>,
+        open: impl FnOnce(&mut Layout, Content),
+    ) -> Result<Value, Message> {
+        let content = self.content(content)?;
+        let shell = content.kind == TERMINAL;
         let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
         let mut added = None;
         self.arrange(task, |layout| {
             let last = newest(layout);
-            keeping_front(layout, open);
+            keeping_front(layout, |layout| open(layout, content));
             // 番号は増えていくだけなので、一番大きいものが、今足したもの。分けるタブがその間に閉じられたら、足されていない
             added = newest(layout).filter(|_| newest(layout) != last);
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
-        let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
+        let opened = if shell {
+            self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0))
+        } else {
+            Ok(())
+        };
         if opened.is_err() {
             self.arrange(task, |layout| layout.close(new))?;
         }
@@ -284,7 +320,7 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         // tab() で確かめた後に、99 が閉じられた
-        let got = core.open_behind(task, "1.99", |l| l.split(99, Side::Right, TERMINAL)).unwrap_err().key;
+        let got = core.open_behind(task, "1.99", None, |l, new| l.split(99, Side::Right, new)).unwrap_err().key;
         let left = core.layout(task).unwrap().panes().len();
         assert_eq!((got.as_str(), left), ("error-tab-unknown", 1));
     }

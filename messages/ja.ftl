@@ -253,10 +253,11 @@ group-close-title = タブグループを閉じますか？
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = { $count ->
     [1] 中で動いているコマンドも終了します。
-   *[other] ターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
+   *[other] タブ { $count } 件をすべて閉じます。中で動いているコマンドも終了します。
   }
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」で開けます
+page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
 side-right = 右
 side-left = 左
 side-down = 下
@@ -315,8 +316,11 @@ cli-usage =
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
-    tab open [--task 番号]              タブを開き、その番号を出す
-    tab split [タブ] [--side 向き]      タブを分割して開き、その番号を出す
+    tab open [--task 番号] [--kind 種類] [--data JSON]
+                                        タブを開き、その番号を出す。--kind は、開くものの種類（省略するとターミナル。
+                                        プラグインのページは <プラグイン>.<ページ>）、--data は、種類ごとに決まっている値
+    tab split [タブ] [--side 向き] [--kind 種類] [--data JSON]
+                                        タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
@@ -368,6 +372,8 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-kind = この種類のタブは開けません: { $kind }
+error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }

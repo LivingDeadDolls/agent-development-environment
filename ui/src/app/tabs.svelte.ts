@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -39,7 +39,8 @@ export class Tabs {
   }
 
   load = () => this.#change((port, task) => port.layout(task));
-  add = () => this.#change((port, task) => port.addGroup(task));
+  /** content が無ければ、ターミナル。 */
+  add = (content?: Content) => this.#change((port, task) => port.addGroup(task, content));
   /** 使っているペインを分ける。 */
   splitFocused(side: Side): void {
     if (this.front) void this.split(this.front.focused, side);
@@ -53,6 +54,8 @@ export class Tabs {
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));
   equalize = () => this.#change((port, task) => port.equalizePanes(task));
+  /** ペインが何を見せているかを変える。開き直しても残る。 */
+  setData = (pane: number, data: unknown) => this.#change((port, task) => port.setPaneData(task, pane, data));
 
   /** タブを押して選ぶ。もう使っているペインでも、キーボードを向け直す（サイドバーの検索欄から戻るとき）。 */
   async pick(pane: number): Promise<void> {

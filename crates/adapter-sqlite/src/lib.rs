@@ -34,6 +34,9 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
     // タスクだけの作業フォルダ。NULL なら、プロジェクトのフォルダ
     "ALTER TABLE tasks ADD COLUMN folder TEXT",
+    // 表は変わらず、layouts.data のペインに、ターミナルでない種類と、見せているもの（data）が入るようになった。
+    // 前の版は、知らない種類のタブを描けず、そのタスクの画面が出なくなるので、開かせない
+    "",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

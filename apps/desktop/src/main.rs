@@ -6,11 +6,12 @@ mod clipboard;
 mod commands;
 mod glass;
 mod menu;
+mod pages;
 mod quit;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{AppHandle, Emitter, Manager, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Manager, async_runtime::spawn_blocking, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -50,6 +51,11 @@ fn main() {
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            // ファイルを読むのを待つ間、画面を止めない
+            spawn_blocking(move || responder.respond(pages::answer(&app.state::<Core>(), request.uri())));
+        })
         .menu({
             let messages = messages.clone();
             move |app| menu::build(app, &messages)
@@ -142,6 +148,7 @@ fn main() {
             commands::move_group,
             commands::equalize_panes,
             commands::resize_split,
+            commands::set_pane_data,
             commands::running,
             commands::panes_busy,
             commands::pane_fronts,
