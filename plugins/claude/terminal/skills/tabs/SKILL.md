@@ -1,6 +1,6 @@
 ---
 name: tabs
-description: 今いるターミナルのアプリのタブ・タスク・プロジェクトを、環境変数 TASK_CLI の CLI で操作する。開発サーバーや長いコマンドを利用者に見える別のタブで動かすとき、ほかのタブの画面を読むとき、別のタブの Claude Code に仕事を任せるとき（新しい worktree で、この会話を分岐して、も）、「タブで開いて」「タスクに追加して」「タスクの名前を変えて」と言われたときに使う。
+description: 今いるターミナルのアプリのタブ・タスク・プロジェクトを、環境変数 TASK_CLI の CLI で操作する。開発サーバーや長いコマンドを利用者に見える別のタブで動かすとき、ほかのタブの画面を読むとき、別のタブの Claude Code に仕事を任せるとき（専用の worktree で、この会話を分岐して、も）、「タブで開いて」「タスクに追加して」「タスクの名前を変えて」と言われたときに使う。
 ---
 
 # タブとタスクを操作する
@@ -30,9 +30,13 @@ for _ in $(seq 600); do [ -s "$done" ] && break; sleep 1; done; cat "$done"
 
 ```sh
 "$TASK_CLI" claude start '指示'              # 同じフォルダ
-"$TASK_CLI" claude worktree '指示'           # 新しい worktree。同じファイルを触るなら、こちら
-"$TASK_CLI" claude fork "$TASK_TAB" '指示'   # ここまでの会話を引き継ぐ
+"$TASK_CLI" claude fork "$TASK_TAB" '指示'   # 同じフォルダで、ここまでの会話を引き継ぐ
+# 同じファイルを触りそうなら、タスクを分けて、専用の worktree とブランチで
+id=$("$TASK_CLI" task add 'タスクの名前' --worktree) && TASK_ID=$id "$TASK_CLI" claude start '指示'
 ```
+
+worktree は、origin の既定のブランチの最新から作る。手元だけの変更や、ほかのブランチのコミットは入らないので、要るなら同じフォルダで任せる。
+作るのに 10 秒ほどかかることがあり、git で管理していないフォルダでは断られる。
 
 様子は `tab list` の最後の列（`working`・`blocked`・`done`・`error`。`done` と `error` は、利用者が見ると消える）と `tab read` で分かる。
 結果を知らせてほしいときは、セッション間のメッセージで返すように、指示に書いておく。
@@ -42,3 +46,4 @@ for _ in $(seq 600); do [ -s "$done" ] && break; sleep 1; done; cat "$done"
 - 利用者が開いたタブには、頼まれずに打ち込まない・閉じない。
 - `blocked` は、人の答えを待っている。`tab send` で代わりに答えず、利用者に伝える。
 - 自分で開いたタブは、用が済んだら `tab close` で閉じる。結果を見せたいものは残す。
+- 自分で作ったタスクは、利用者に確かめてから `task remove` で消す。worktree も一緒に消える。
