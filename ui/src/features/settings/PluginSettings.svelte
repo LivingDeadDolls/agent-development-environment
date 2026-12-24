@@ -50,7 +50,7 @@
 
 <Section {title}>
   {#each settings as setting (setting.key)}
-    <Row label={setting.title} detail={setting.detail}>{@render control(setting)}</Row>
+    <Row label={setting.title} item="{plugin.id}.{setting.key}" detail={setting.detail}>{@render control(setting)}</Row>
   {/each}
 </Section>
 

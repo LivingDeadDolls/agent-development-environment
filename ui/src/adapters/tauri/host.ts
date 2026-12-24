@@ -6,6 +6,7 @@ import type { Change, HostPort, MenuCommand, Notice } from '../../ports/host.ts'
 export const tauriHost: HostPort = {
   messages: () => invoke('messages'),
   version: getVersion,
+  readings: (texts) => invoke('readings', { texts }),
   // 記録に失敗したことを記録しようとして、繰り返さないように
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => void invoke('copy_text', { text }),
@@ -14,6 +15,7 @@ export const tauriHost: HostPort = {
     const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
   },
+  act: (id) => void invoke('act', { id }),
   nextKeys: () => invoke('next_keys'),
   stopKeys: () => void invoke('stop_keys'),
   composing: (on) => void invoke('composing', { on }),
@@ -30,6 +32,7 @@ export const tauriHost: HostPort = {
     return () => void listening.then((stop) => stop());
   },
   openNotice: (id) => invoke('open_notice', { id }),
+  showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
   copyFiles: (files) => void invoke('copy_file_items', { files }),
   pastedFiles: () => invoke('pasted_files'),

@@ -4,7 +4,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import Icon from '../../components/Icon.svelte';
   import Marked from '../../components/Marked.svelte';
-  import PickDialog from '../../components/PickDialog.svelte';
+  import PickDialog, { type PickRow } from '../../components/PickDialog.svelte';
   import { baseName, folderOf } from '../../domain/document.ts';
   import { shownName } from '../../domain/files.ts';
   import { splitPlace, type FoundSymbol, type Mark } from '../../domain/find.ts';
@@ -21,7 +21,7 @@
   const AGAIN = 300;
 
   /** 1 行。marks は path の中か、関数などなら name の中 */
-  interface Row {
+  interface Found {
     path: string;
     marks: Mark[];
     line: number;
@@ -30,6 +30,7 @@
     name?: string;
     kind?: FoundSymbol['kind'];
   }
+  type Row = PickRow & Found;
   let query = $state('');
   let rows = $state.raw<Row[]>([]);
   let note = $state<string | null>(null);
@@ -39,7 +40,7 @@
   let turn = 0;
   const letters = $derived({ function: t('symbol-letter-function'), type: t('symbol-letter-type'), value: t('symbol-letter-value') });
 
-  async function find(asked: string): Promise<{ found: Row[]; more: boolean }> {
+  async function find(asked: string): Promise<{ found: Found[]; more: boolean }> {
     const first = fresh;
     fresh = false;
     if (asked.startsWith('#')) return { found: await finder.symbols(task, asked.slice(1), first), more: false };
@@ -55,7 +56,7 @@
       const { found, more } = await find(asked);
       // 待つ間に、続きを打った
       if (mine !== turn) return;
-      [rows, answered] = [found, asked];
+      [rows, answered] = [found.map((one, i) => ({ ...one, id: `${asked}:${i}`, label: one.name ?? one.path, icon: 'file' })), asked];
       note = found.length ? null : more ? t('quick-open-wait') : t('find-none');
       if (more) setTimeout(() => mine === turn && void ask(asked), AGAIN);
     } catch (e) {
@@ -82,8 +83,8 @@
   }
 </script>
 
-<PickDialog label={t('quick-open')} hint={t('quick-open-hint')} bind:query {rows} stale={answered !== query} {note} onPick={open} {onClose}>
-  {#snippet row({ path, marks, ignored, name, kind }: Row)}
+<PickDialog label={t('quick-open')} hint={t('quick-open-hint')} bind:value={query} groups={[{ title: '', rows }]} stale={answered !== query} none={note ?? ''} onPick={open} {onClose}>
+  {#snippet content({ path, marks, ignored, name, kind }: Row)}
     {#if name !== undefined && kind}
       <span class="letter">{letters[kind]}</span>
       <span class="name"><Marked text={name} {marks} /></span>

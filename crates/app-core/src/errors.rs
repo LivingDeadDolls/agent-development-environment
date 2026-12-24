@@ -7,6 +7,7 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
+use changes::ChangeError;
 use chat::{ChatError, ChatId};
 use files::FileError;
 use kernel::{Arg, Message, StoreError};
@@ -48,6 +49,32 @@ fn worktree_error(e: WorktreeError) -> Message {
             log::error!("could not remove a worktree: {detail}");
             phrases::error_worktree_stuck(Arg::Text(folder))
         }
+    }
+}
+
+/// git とフックが出したものは、直すのが利用者なので、見せる。
+pub fn change_error(e: ChangeError) -> Message {
+    match e {
+        ChangeError::Unmanaged => phrases::error_change_unmanaged(),
+        ChangeError::Locked(path) => phrases::error_change_locked(Arg::Text(path)),
+        ChangeError::Doing => phrases::error_change_doing(),
+        ChangeError::Moved => phrases::error_change_moved(),
+        ChangeError::Stopped => phrases::error_change_stopped(),
+        ChangeError::Nothing => phrases::error_change_nothing(),
+        ChangeError::Nameless => phrases::error_change_nameless(),
+        ChangeError::Behind => phrases::error_change_behind(),
+        ChangeError::NoRemote => phrases::error_change_no_remote(),
+        ChangeError::Conflicted => phrases::error_change_conflicted(),
+        ChangeError::Dirty => phrases::error_change_dirty(),
+        ChangeError::Detached => phrases::error_change_detached(),
+        ChangeError::Binary => phrases::error_change_binary(),
+        ChangeError::NoBase => phrases::error_change_no_base(),
+        ChangeError::Unknown(name) => phrases::error_change_unknown(Arg::Text(name)),
+        ChangeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
+        ChangeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        ChangeError::Alone(count) => phrases::error_change_alone(Arg::Number(count.into())),
+        ChangeError::Overlaps(files) => phrases::error_change_overlaps(Arg::Text(files)),
+        ChangeError::Failed(said) => phrases::error_change_failed(Arg::Text(said)),
     }
 }
 

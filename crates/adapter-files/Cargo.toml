@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 files.workspace = true
+git-command.workspace = true
 log.workspace = true
 globset = "0.4.22"
 grep-matcher = "0.1.10"
