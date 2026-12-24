@@ -25,12 +25,13 @@
   /** アイコンだけにする */
   const bare = $derived(!settings.config.appearance.tab_names);
   const workspace = getWorkspace();
-  function open(plugin: string, command: string) {
+  function run(plugin: string, command: string, ...args: string[]) {
     // 開いたタブは外からの変更として届くので、検索欄に残っていると、続きがそこに入る（TabArea の reload）
     workspace.toTerminal();
-    void plugins.port.run(plugin, command, task).catch((e) => (workspace.error = toMessage(e)));
+    void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
   }
-  const openers = $derived(plugins.openers.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : ('plug' as const), onclick: () => open(plugin, command) })));
+  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] => commands.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : 'plug', onclick: () => run(plugin, command, ...args) }));
+  const openers = $derived(items(plugins.openers));
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
@@ -153,6 +154,7 @@
           { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
         ] satisfies MenuItem[])
       : []),
+    ...items(plugins.actionsOf(tabs.label(pane).command), `${task}.${pane.id}`).map((item, i) => ({ ...item, lined: i === 0 })),
     { label: t('pane-close'), icon: 'close', lined: true, onclick: () => tabs.closePane(pane) },
     ...(groups.length > 1 || divided(group) ? [{ label: t('pane-close-others'), icon: 'close', onclick: () => tabs.closeOthers(pane) } satisfies MenuItem] : []),
     ...(divided(group) ? [{ label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) } satisfies MenuItem] : []),

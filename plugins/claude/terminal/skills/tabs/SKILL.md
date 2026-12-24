@@ -1,0 +1,44 @@
+---
+name: tabs
+description: 今いるターミナルのアプリのタブ・タスク・プロジェクトを、環境変数 TASK_CLI の CLI で操作する。開発サーバーや長いコマンドを利用者に見える別のタブで動かすとき、ほかのタブの画面を読むとき、別のタブの Claude Code に仕事を任せるとき（新しい worktree で、この会話を分岐して、も）、「タブで開いて」「タスクに追加して」「タスクの名前を変えて」と言われたときに使う。
+---
+
+# タブとタスクを操作する
+
+`"$TASK_CLI" help` で、できることの全部が出る。変数が無ければ、このアプリの中ではないので使えない。
+今いるタブは `$TASK_TAB`（`3.7` のような番号）、タスクは `$TASK_ID`。一覧は `"$TASK_CLI" tab list`・`task list`・`project list`。
+
+## コマンドを別のタブで動かす
+
+```sh
+tab=$("$TASK_CLI" tab open)              # 利用者が使っているタブは、前に出たまま
+"$TASK_CLI" tab send "$tab" 'npm run dev' --enter
+"$TASK_CLI" tab read "$tab" --lines 50   # 出力を見る
+```
+
+終わりを待つなら、終わったときにファイルへ書かせる。
+
+```sh
+done=$(mktemp -d)/code
+"$TASK_CLI" tab send "$tab" "npm test; echo \$? > $("$TASK_CLI" quote "$done")" --enter
+for _ in $(seq 600); do [ -s "$done" ] && break; sleep 1; done; cat "$done"
+```
+
+## 別の Claude Code に任せる
+
+どれも、新しいタブで開いて、その番号を返す。モデルや権限モードは、利用者が決めた設定になる。
+
+```sh
+"$TASK_CLI" claude start '指示'              # 同じフォルダ
+"$TASK_CLI" claude worktree '指示'           # 新しい worktree。同じファイルを触るなら、こちら
+"$TASK_CLI" claude fork "$TASK_TAB" '指示'   # ここまでの会話を引き継ぐ
+```
+
+様子は `tab list` の最後の列（`working`・`blocked`・`done`・`error`。`done` と `error` は、利用者が見ると消える）と `tab read` で分かる。
+結果を知らせてほしいときは、セッション間のメッセージで返すように、指示に書いておく。
+
+## 守ること
+
+- 利用者が開いたタブには、頼まれずに打ち込まない・閉じない。
+- `blocked` は、人の答えを待っている。`tab send` で代わりに答えず、利用者に伝える。
+- 自分で開いたタブは、用が済んだら `tab close` で閉じる。結果を見せたいものは残す。
