@@ -5,6 +5,7 @@ use super::*;
 mod branch;
 mod handoff;
 mod queue;
+mod quota;
 mod rewind;
 mod team;
 

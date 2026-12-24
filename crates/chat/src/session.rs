@@ -24,6 +24,7 @@ use crate::{
 mod branch;
 mod handoff;
 mod queue;
+mod quota;
 mod record;
 mod rewind;
 mod team;
@@ -43,6 +44,7 @@ const AUTH_REQUIRED: i64 = -32000;
 const NOT_FOUND: i64 = -32002;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
+const QUOTA_EXCEEDED: i64 = -32003;
 
 /// 画面に届くもの。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -97,6 +99,19 @@ enum Asked {
     },
     /// 別の会話を写して始める
     Fork,
+}
+
+/// 利用者が触らなくても、すること。するかどうかを設定で決めるものは、つなぐ側が決める。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Due {
+    /// 相手が替わったので、動かす
+    Start,
+    /// 契約の枠が戻ったので、続ける
+    GoOn,
+    /// 契約の枠を使い切った。戻ったら続けるか
+    RanOut,
+    /// アプリを終えたときに、作業の途中だった。続けるか
+    Interrupted,
 }
 
 /// 手元に置いている、やり取り 1 つ。
@@ -166,8 +181,7 @@ pub(crate) struct Session {
     unsaved: bool,
     /// 替えた相手を、まだ保存していない
     agent_unsaved: bool,
-    /// 利用者が触らなくても、エージェントを動かしてよい（相手を替えた後など）
-    pub due: bool,
+    due: Option<Due>,
     /// 付いている画面と、見ているサブエージェント（会話そのものなら None）
     listeners: Vec<(ListenerId, Option<u32>, Listener)>,
     /// 最後に待たせた指示の番号
@@ -245,7 +259,7 @@ impl Session {
             changes: 0,
             unsaved: false,
             agent_unsaved: false,
-            due: false,
+            due: None,
             listeners: vec![],
             last_waiting: 0,
             held: None,
@@ -280,9 +294,10 @@ impl Session {
             problem: self.problem.clone(),
             can: self.chat.notes.can,
             origin: self.chat.notes.origin,
-            handed: self.chat.notes.handed,
+            born: self.chat.notes.born,
             next: self.chat.notes.next.as_ref().map(|next| next.agent.clone()),
             briefing: self.chat.notes.brief.as_ref().is_some_and(|brief| brief.given.is_none()),
+            quota: self.chat.notes.quota.clone(),
             undo: self.chat.notes.undo.is_some(),
         }
     }
@@ -470,8 +485,7 @@ impl Session {
         }
         self.finish(End::Closed, String::new());
         self.change_over();
-        // 開いただけでは、動かさない
-        self.due = false;
+        self.due = Some(Due::Interrupted);
         self.save()?;
         self.tidy();
         Ok(())
@@ -646,7 +660,7 @@ impl Session {
     /// 起動した。`folder` は、エージェントが作業するフォルダ。
     pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String) {
         (self.agent, self.folder) = (Some(agent), folder);
-        (self.phase, self.problem, self.due) = (Phase::Starting, None, false);
+        (self.phase, self.problem, self.due) = (Phase::Starting, None, None);
         // 前に選んだ値のまま、続ける
         self.wanted = self.chat.notes.options.iter().map(|one| (one.id.clone(), one.value.clone())).collect();
         self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client));
@@ -889,8 +903,15 @@ impl Session {
                         _ => (End::Done, String::new()),
                     },
                     Err(_) if self.phase == Phase::Stopping => (End::Stopped, String::new()),
+                    Err(error) if error["code"] == QUOTA_EXCEEDED => {
+                        self.ran_out(error);
+                        (End::Quota, explained(error))
+                    }
                     Err(error) => (End::Failed, explained(error)),
                 };
+                if end != End::Quota {
+                    self.chat.notes.quota = None;
+                }
                 self.phase = Phase::Ready;
                 self.finish(end, detail);
                 // 止めた後に待っているのは、止めてから送ったもの。失敗した後は、次に送るまで待つ（同じ理由で、続けて失敗しやすい）
@@ -1012,6 +1033,7 @@ impl Session {
 
     /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
+        self.stop_waiting();
         let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
         if self.drop_prepared() {
             self.finish(End::Stopped, String::new());

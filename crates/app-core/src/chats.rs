@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use chat::{Chat, ChatId, Chats, Detail, Listener, ListenerId, Numbered, QueueChange, Start};
+use chat::{Chat, ChatId, Chats, Detail, Due, Listener, ListenerId, Numbered, QueueChange, Start};
 use kernel::{Arg, Message, TaskId};
 use layout::{Layout, Pane};
 use serde::Deserialize;
@@ -231,7 +231,7 @@ impl Core {
 
     /// 届いたものを保存する。1 秒ごとに呼ぶ。
     pub fn save_chats(&self) -> Result<(), Message> {
-        self.start_due_chats();
+        self.run_due_chats();
         // 保存先を開けていないことは、一覧が知らせている
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))
     }
@@ -241,18 +241,39 @@ impl Core {
         self.text(&phrases::chat_brief(Arg::Number(chat.0)))
     }
 
-    /// 相手を替えた会話などの、エージェントを動かす。タブに出ていなければ、次に指示を送ったときに動く。
-    pub(crate) fn start_due_chats(&self) {
-        let due = self.chats().map(Chats::due).unwrap_or_default();
-        for (chat, tab) in due.into_iter().filter_map(|chat| Some((chat, self.chat_tab(&self.find_chat(chat).ok()?)?)))
-        {
-            // タブに出ている、相手の印も替える
-            let shown = self.set_pane_data(tab.task, tab.number, json!({ "chat": chat }));
-            self.tell(Change::Layout { task: tab.task });
-            if let Err(e) = shown.map(drop).and_then(|()| self.wake_chat(chat)) {
-                log::warn!("could not start the new agent of a chat: {}", e.key);
+    /// 利用者が触らなくても進めるもの（相手を替えた後、枠が戻った後など）を進める。タブに出ていない会話は、動かさない。
+    pub(crate) fn run_due_chats(&self) {
+        for (chat, due) in self.chats().map(Chats::due).unwrap_or_default() {
+            let Some(tab) = self.find_chat(chat).ok().and_then(|chat| self.chat_tab(&chat)) else { continue };
+            if let Err(e) = self.run_due_chat(chat, tab, due) {
+                log::warn!("could not go on with chat {}: {}", chat.0, e.key);
             }
         }
+    }
+
+    fn run_due_chat(&self, chat: ChatId, tab: TerminalId, due: Due) -> Result<(), Message> {
+        let settings = self.load_config().config.chat;
+        let failed = |e| chat_error(e, chat);
+        match due {
+            Due::Start => {
+                // タブに出ている、相手の印も替える
+                self.set_pane_data(tab.task, tab.number, json!({ "chat": chat }))?;
+                self.tell(Change::Layout { task: tab.task });
+                self.wake_chat(chat)
+            }
+            Due::RanOut if settings.continue_after_limit => self.chats()?.wait_for_quota(chat, true).map_err(failed),
+            Due::Interrupted if !settings.continue_after_restart => Ok(()),
+            Due::GoOn | Due::Interrupted => {
+                self.wake_chat(chat)?;
+                self.chats()?.go_on(chat, &self.text(&phrases::chat_continue_prompt())).map_err(failed)
+            }
+            Due::RanOut => Ok(()),
+        }
+    }
+
+    /// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
+    pub fn wait_for_quota(&self, chat: ChatId, on: bool) -> Result<(), Message> {
+        self.chats()?.wait_for_quota(chat, on).map_err(|e| chat_error(e, chat))
     }
 
     /// タスクの、話したことのある会話の数。

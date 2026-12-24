@@ -4,10 +4,10 @@ use std::mem;
 
 use kernel::StoreError;
 
-use super::{PAGE, Session};
+use super::{Due, PAGE, Session, branch::Copied};
 use crate::{
     ChatError, acp,
-    model::{Brief, Can, Compaction, Item, Next, Note, Progress, Question, Tool},
+    model::{Born, Brief, Can, Compaction, Item, Next, Note, Notes, Progress, Question, Spot, Tool},
     ports::Numbered,
 };
 
@@ -39,13 +39,38 @@ impl Session {
         let before = self.become_agent(agent.clone());
         let notes = &mut self.chat.notes;
         (notes.session, notes.from, notes.end) = (None, None, None);
-        // まだ何も話していなければ、渡すものが無い
         if !notes.title.is_empty() {
             notes.brief = Some(Brief { chat: self.chat.id, last, intro, given: None });
             self.push(Item::Note { note: Note::Switched, name: agent, value: before }, None);
+        } else if let Some(brief) = &mut notes.brief {
+            // まだ何も話していない。元の会話から引き継いだものは、写しではなく、要点で渡す
+            brief.given = None;
         }
-        (self.problem, self.due) = (None, true);
+        (self.problem, self.due) = (None, Some(Due::Start));
         self.show();
+    }
+
+    /// 作業を止めずに、横で質問するための会話のもと。最後に終わった往復までを写し、写せなければ、要点を渡す。
+    pub fn aside(&mut self, intro: String) -> Result<Notes, ChatError> {
+        self.save()?;
+        let Copied { last, spot } = self.end_of(None).unwrap_or(Copied { last: self.chat.last, spot: None });
+        let notes = &self.chat.notes;
+        let whole =
+            notes.session.clone().filter(|_| notes.turn.is_none()).map(|session| Spot { session, cursor: None });
+        let from = spot.or(whole).filter(|_| notes.can.fork);
+        // 写したものは、もう覚えている。写せなかったら、また渡す（`start_over`）
+        let given = from.is_some().then_some(0);
+        Ok(Notes {
+            options: notes.options.clone(),
+            can: notes.can,
+            seen: true,
+            end: from.clone().filter(|from| from.cursor.is_some()),
+            from,
+            origin: Some(self.chat.id),
+            born: Born::Side,
+            brief: Some(Brief { chat: self.chat.id, last, intro, given }),
+            ..Notes::default()
+        })
     }
 
     /// 相手だけを替えて、前の相手を返す。選ばせるものの値は、相手ごとに違う。

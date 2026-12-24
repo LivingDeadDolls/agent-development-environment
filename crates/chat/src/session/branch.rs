@@ -8,6 +8,12 @@ use crate::{
     model::{Compaction, Item, Note, Notes, Progress, Spot},
 };
 
+/// 写す範囲。`last` 番までで、エージェントの側では `spot` まで。
+pub(super) struct Copied {
+    pub last: u32,
+    pub spot: Option<Spot>,
+}
+
 /// 今の要約の、エージェントが付けた番号と、やり取りの中の番号。
 pub(super) type Compacting = (String, u32);
 
@@ -42,8 +48,8 @@ impl Session {
     /// 返すのは、写すやり取りの最後の番号と、新しい会話の `Notes` と、そのときの相手。
     pub fn branch(&mut self, at: Option<u32>) -> Result<(u32, Notes, String), ChatError> {
         self.save()?;
-        let (last, spot) = self.end_of(at)?;
-        let (newest, _) = self.end_of(None)?;
+        let Copied { last, spot } = self.end_of(at)?;
+        let newest = self.end_of(None)?.last;
         let notes = &self.chat.notes;
         // 一番終わりなら、位置を知らされていなくても写せる
         let whole = last == newest && notes.turn.is_none() && notes.can.fork;
@@ -67,7 +73,7 @@ impl Session {
     }
 
     /// `at` 番か、その後で、初めに往復が終わった所。無ければ、最後に終わった所。
-    fn end_of(&self, at: Option<u32>) -> Result<(u32, Option<Spot>), ChatError> {
+    pub(super) fn end_of(&self, at: Option<u32>) -> Result<Copied, ChatError> {
         let (mut before, mut found) = (u32::MAX, None);
         loop {
             // 新しいほうから見ていく
@@ -78,7 +84,7 @@ impl Session {
                     return found.ok_or(ChatError::Unable);
                 }
                 if let Item::End { spot, .. } = one.item {
-                    found = Some((one.number, spot));
+                    found = Some(Copied { last: one.number, spot });
                     if at.is_none() {
                         return found.ok_or(ChatError::Unable);
                     }

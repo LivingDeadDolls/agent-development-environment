@@ -56,6 +56,19 @@ fn waiting_prompts_are_rewritten_moved_and_removed_before_they_are_sent() {
 }
 
 #[test]
+fn waiting_prompts_are_put_together_into_one() {
+    let table = Table::working(true, &["a"]);
+    assert_eq!(table.change(QueueChange::Merge), Err(ChatError::NotWaiting));
+    ["b\n", "c"].iter().for_each(|text| table.chats.send(table.chat, text).unwrap());
+    let (second, _) = table.queue()[1];
+    table.change(QueueChange::Hold { id: Some(second) }).unwrap();
+    assert_eq!(table.change(QueueChange::Merge), Err(ChatError::NotWaiting), "直している途中");
+    table.change(QueueChange::Hold { id: None }).unwrap();
+    table.change(QueueChange::Merge).unwrap();
+    assert_eq!(texts(&table.queue()), ["a\n\nb\n\nc"]);
+}
+
+#[test]
 fn a_prompt_being_rewritten_is_not_sent_under_the_hands_of_the_user() {
     let table = Table::working(false, &["a", "b"]);
     let (first, _) = table.queue()[0];

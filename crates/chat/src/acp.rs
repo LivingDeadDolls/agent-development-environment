@@ -3,6 +3,7 @@
 //! 知らないものは読み飛ばす（新しい版のエージェントとも話せるように）。エージェントの書いた文字は、信用しない。
 
 use serde_json::{Value, json};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::model::{
     Allow, Can, Choice, Compaction, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Subagent, Tool,
@@ -40,6 +41,11 @@ pub fn can(hello: &Value) -> Can {
         fork: hello["agentCapabilities"]["sessionCapabilities"]["fork"].is_object(),
         compact: false,
     }
+}
+
+/// 時刻（RFC 3339）を、UNIX 秒にする。
+pub fn time(value: &Value) -> Option<i64> {
+    Some(OffsetDateTime::parse(value.as_str()?, &Rfc3339).ok()?.unix_timestamp())
 }
 
 /// 使えるコマンド（`available_commands_update`）に、会話の要約があるか。

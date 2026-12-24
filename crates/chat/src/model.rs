@@ -63,10 +63,38 @@ pub struct Notes {
     pub subagents: BTreeMap<String, u32>,
     /// 前のやり取りを覚えていない相手に、指示と一緒に渡す要点（相手を替えたときと、別の会話から引き継いだとき）
     pub brief: Option<Brief>,
-    /// 別の会話から引き継いで始めた
-    pub handed: bool,
+    /// 元の会話（`origin`）から、どう始めたか
+    pub born: Born,
     /// 今の作業が終わったら替える相手
     pub next: Option<Next>,
+    /// 契約の枠を使い切っている。ほかの終わり方をした往復で消える
+    pub quota: Option<Quota>,
+}
+
+/// 元の会話からの、始め方。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Born {
+    /// やり取りごと写した
+    #[default]
+    Fork,
+    /// 要点だけを引き継いだ
+    Handed,
+    /// 元の作業を止めずに、横で質問する。文脈だけを引き継ぐ
+    Side,
+}
+
+/// 契約の枠を使い切ったこと。時刻は UNIX 秒。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Quota {
+    /// 枠が戻る時刻。分からなければ None
+    pub resets: Option<i64>,
+    /// 続けて断られた回数（初めは 0）
+    pub tries: usize,
+    /// 戻ったら続けるように、利用者が決めた
+    pub auto: bool,
+    /// 自動で続ける時刻
+    pub retry: Option<i64>,
 }
 
 /// これまでの会話の要点。中身は、渡すときに作る。
@@ -276,6 +304,8 @@ pub enum End {
     Limit,
     /// エージェントが断った
     Refused,
+    /// 契約の枠を使い切った
+    Quota,
     Failed,
     /// 途中でアプリが終わった
     Closed,
@@ -475,14 +505,14 @@ pub struct View {
     pub can: Can,
     /// 分岐する前か、引き継ぐ前の会話
     pub origin: Option<ChatId>,
-    /// 分岐ではなく、要点だけを引き継いだ
-    pub handed: bool,
+    pub born: Born,
     /// 最後に戻したのを、元に戻せる
     pub undo: bool,
     /// 今の作業が終わったら替わる相手
     pub next: Option<String>,
     /// 次の指示に、これまでの要点が付く
     pub briefing: bool,
+    pub quota: Option<Quota>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -534,7 +564,7 @@ impl End {
         match self {
             Self::Done => Some(Status::Done),
             Self::Stopped => None,
-            Self::Limit | Self::Refused | Self::Failed | Self::Closed => Some(Status::Error),
+            Self::Limit | Self::Refused | Self::Quota | Self::Failed | Self::Closed => Some(Status::Error),
         }
     }
 }

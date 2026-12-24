@@ -9,12 +9,12 @@ mod session;
 
 pub use checkpoint::{Changed, Checkpoints, How, Plan, Planned, Snapshot, Span, Work};
 pub use model::{
-    Allow, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held, Item,
-    Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step,
-    Subagent, Tool, Undo, View, Waiting,
+    Allow, Born, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held,
+    Item, Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Quota, Spot,
+    Status, Step, Subagent, Tool, Undo, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Swap, Written};
-pub use session::{Aim, Change, Listener, ListenerId};
+pub use session::{Aim, Change, Due, Listener, ListenerId};
 
 use std::{
     collections::BTreeMap,
@@ -82,6 +82,8 @@ pub enum QueueChange {
     Deliver {
         id: u64,
     },
+    /// 全部を、1 つにまとめる
+    Merge,
     /// 利用者が直している間、送らずに待つ。None なら、直すのをやめた
     Hold {
         id: Option<u64>,
@@ -375,6 +377,7 @@ impl Chats {
             QueueChange::Move { id, place } => session.move_waiting(id, place),
             QueueChange::Remove { id } => session.withdraw(id),
             QueueChange::Deliver { id } => session.deliver(id),
+            QueueChange::Merge => session.merge(),
             QueueChange::Hold { id } => session.hold(id),
         })
     }
@@ -420,7 +423,19 @@ impl Chats {
         let read = |session: &mut Session| session.save().map(|()| (session.chat.task, session.chat.last));
         let (task, last) = self.get(chat)?.with(read)?;
         let brief = Some(Brief { chat, last, intro, given: None });
-        let notes = Notes { brief, origin: Some(chat), handed: true, ..Notes::default() };
+        self.start_from(task, agent, Notes { brief, origin: Some(chat), born: Born::Handed, ..Notes::default() })
+    }
+
+    /// 元の作業を止めずに、横で質問するための、新しい会話を足す。最後に終わった往復までの文脈を引き継ぐ。
+    pub fn aside(&self, chat: ChatId, intro: String) -> Result<ChatId, ChatError> {
+        let read = |session: &mut Session| {
+            session.aside(intro).map(|notes| (session.chat.task, session.chat.agent.clone(), notes))
+        };
+        let (task, agent, notes) = self.get(chat)?.with(read)?;
+        self.start_from(task, &agent, notes)
+    }
+
+    fn start_from(&self, task: TaskId, agent: &str, notes: Notes) -> Result<ChatId, ChatError> {
         self.with_all(|all| {
             let id = self.repository.add(task, agent)?;
             self.repository.save(id, &notes, &[])?;
@@ -430,12 +445,22 @@ impl Chats {
         })?
     }
 
-    /// 利用者が触らなくても、動かし始めてよい会話（相手を替えた後など）。1 回だけ返す。
-    pub fn due(&self) -> Vec<ChatId> {
+    /// 途中で終わった作業を続ける。待っている指示があっても、先に `text` を送る。
+    pub fn go_on(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.go_on(text))
+    }
+
+    /// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
+    pub fn wait_for_quota(&self, chat: ChatId, on: bool) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.wait_for_quota(on))
+    }
+
+    /// 利用者が触らなくても、今すること。1 回だけ返す。
+    pub fn due(&self) -> Vec<(ChatId, Due)> {
         let all = self.with_all(|all| all.values().cloned().collect::<Vec<_>>()).unwrap_or_default();
         let due = |live: Arc<Live>| {
             let mut session = live.lock();
-            std::mem::take(&mut session.due).then_some(session.chat.id)
+            session.take_due().map(|due| (session.chat.id, due))
         };
         all.into_iter().filter_map(due).collect()
     }

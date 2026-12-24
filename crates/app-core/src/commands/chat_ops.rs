@@ -2,7 +2,7 @@
 
 use chat::{Chat, ChatId, Item, Numbered, QueueChange};
 use kernel::{Arg, Message};
-use layout::{Content, Layout};
+use layout::{Content, Layout, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -52,6 +52,15 @@ struct Fork {
     chat: String,
     /// どの往復まで写すか（`chat.turns` の番号）。無ければ、最後に終わったものまで
     at: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GoOn {
+    chat: String,
+    /// 契約の枠が戻ってから続ける
+    #[serde(default)]
+    later: bool,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +153,11 @@ impl Core {
                 done(chat, self.chats()?.change_queue(chat, QueueChange::Remove { id }))
             }
             "continue" => {
-                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
+                let GoOn { chat, later } = ask.read()?;
+                let chat = self.shown_chat(&chat, by)?;
+                if later {
+                    return self.wait_for_quota(chat, true).map(|()| Value::Null);
+                }
                 self.wake_chat(chat)?;
                 let resumed = self.chats()?.resume(chat, &self.text(&phrases::chat_continue_prompt()));
                 resumed.map_err(|e| chat_error(e, chat))?;
@@ -175,8 +188,25 @@ impl Core {
                 let chat = self.shown_chat(&chat, by)?;
                 let (agent, intro) = (self.pick_agent(Some(agent))?, self.brief_intro(chat));
                 self.chats()?.switch(chat, &agent, intro).map_err(|e| chat_error(e, chat))?;
-                self.start_due_chats();
+                self.run_due_chats();
                 DONE
+            }
+            "side" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                let intro = self.brief_intro(chat.id);
+                let new = self.chats()?.aside(chat.id, intro).map_err(|e| chat_error(e, chat.id))?;
+                let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
+                // 元の会話の右に並べる。閉じてあれば、ふつうのタブで開く
+                let beside = self.chat_tab(&chat).map(|tab| tab.number);
+                self.open_behind(chat.task, "", Some(content), by, |layout, new| match beside {
+                    Some(pane) => layout.split(pane, Side::Right, new),
+                    None => layout.add(new),
+                })?;
+                Ok(json!(new))
+            }
+            "merge" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?.id;
+                done(chat, self.chats()?.change_queue(chat, QueueChange::Merge))
             }
             "hand" => {
                 let Hand { chat, agent, text } = ask.read()?;

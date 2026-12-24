@@ -13,6 +13,29 @@ impl Session {
     pub fn send(&mut self, text: &str) -> Result<(), ChatError> {
         self.line_up(text)?;
         self.paused = false;
+        self.stop_waiting();
+        self.advance()
+    }
+
+    /// 途中で終わった作業を続ける。待っている指示より先に、`text` を送る。
+    pub fn go_on(&mut self, text: &str) -> Result<(), ChatError> {
+        if self.busy() {
+            return Err(ChatError::Busy);
+        }
+        let id = self.line_up(text)?;
+        self.paused = false;
+        self.move_waiting(id, 0)
+    }
+
+    /// 待っている指示を、1 つにまとめる。直している途中か、渡している途中のものがあれば断る。
+    pub fn merge(&mut self) -> Result<(), ChatError> {
+        let queue = &mut self.chat.notes.queue;
+        if self.held.is_some() || queue.len() < 2 || queue.iter().any(|one| one.handed) {
+            return Err(ChatError::NotWaiting);
+        }
+        let texts: Vec<_> = queue.iter().map(|one| one.text.as_str()).collect();
+        queue[0].text = texts.join("\n\n");
+        queue.truncate(1);
         self.advance()
     }
 

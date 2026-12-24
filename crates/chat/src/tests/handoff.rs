@@ -39,7 +39,7 @@ fn a_new_agent_is_told_what_was_said_with_the_next_prompt() {
     table.switch("other");
     let view = table.view();
     assert_eq!((view.agent.as_str(), view.phase, view.briefing), ("other", Phase::Idle, true));
-    assert_eq!((table.chats.due(), table.chats.due()), (vec![table.chat], vec![]), "動かすのは 1 回だけ");
+    assert_eq!((table.chats.due(), table.chats.due()), (vec![(table.chat, Due::Start)], vec![]), "動かすのは 1 回だけ");
     let switched = Item::Note { note: Note::Switched, name: "other".into(), value: "x".into() };
     assert_eq!(table.items().last(), Some(&switched));
     // 開き直しても、新しい相手のまま、新しい会話として始まる
@@ -80,7 +80,7 @@ fn an_agent_is_changed_after_the_work_and_what_waits_goes_to_the_new_one() {
     table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
     assert_eq!((table.agent().as_str(), table.view().queue.len()), ("other", 1));
     assert!(table.heard().iter().all(|one| one["method"] != "session/prompt"), "前の相手には送らない");
-    assert_eq!(table.chats.due(), [table.chat]);
+    assert_eq!(table.chats.due(), [(table.chat, Due::Start)]);
     table.opens("s2");
     let prompt = table.heard().into_iter().rfind(|one| one["method"] == "session/prompt").unwrap();
     assert_eq!(prompt["params"]["prompt"][1]["text"], "b");
@@ -102,7 +102,8 @@ fn a_long_chat_is_handed_over_from_its_newest_end() {
     }
     let new = table.chats.hand(table.chat, "other", "説明".into()).unwrap();
     let view = table.chats.view(new).unwrap();
-    assert_eq!((view.origin, view.handed, view.briefing, view.title.as_str()), (Some(table.chat), true, true, ""));
+    assert_eq!((view.origin, view.born, view.briefing), (Some(table.chat), Born::Handed, true));
+    assert_eq!(view.title, "");
     let table = Table { chat: new, ..table };
     table.opens("s2");
     let told = table.asks("続けて", "はい");
@@ -122,4 +123,38 @@ fn a_long_chat_is_handed_over_from_its_newest_end() {
     table.switch("other");
     table.opens("s2");
     assert_eq!(table.asks("続けて", "はい")[0], "説明\n\nまとめ");
+}
+
+#[test]
+fn a_question_on_the_side_starts_from_what_was_said_without_stopping_the_work() {
+    let table = Table::new();
+    table.opens("s1");
+    let at = |id: &str| json!({ "sessionUpdate": "cursor_update", "cursorId": id, "anchor": {}, "capabilities": { "fork": {} } });
+    table.chats.send(table.chat, "a").unwrap();
+    table.update(message("はい"));
+    table.update(at("after a"));
+    table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
+    table.chats.send(table.chat, "b").unwrap();
+    let side = table.chats.aside(table.chat, "説明".into()).unwrap();
+    let view = table.chats.view(side).unwrap();
+    assert_eq!((view.origin, view.born, view.briefing), (Some(table.chat), Born::Side, false));
+    assert_eq!((table.view().phase, table.chats.items(side, None, u32::MAX, 9).unwrap()), (Phase::Working, vec![]));
+    // 終わった所までを写して始める。写せない相手なら、要点を渡す
+    let table = Table { chat: side, ..table };
+    for fork in [true, false] {
+        table.chats.close(side).unwrap();
+        table.start();
+        let can = if fork { json!({ "fork": {} }) } else { json!({}) };
+        table
+            .answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": { "sessionCapabilities": can } }));
+        if fork {
+            let asked = table.heard().into_iter().next().unwrap();
+            assert_eq!(
+                (&asked["params"]["sessionId"], &asked["params"]["cursorId"]),
+                (&json!("s1"), &json!("after a"))
+            );
+        }
+    }
+    table.answer("session/new", json!({ "sessionId": "s2" }));
+    assert_eq!(table.asks("何?", "はい")[0], "説明\n\n> a\n\nはい");
 }

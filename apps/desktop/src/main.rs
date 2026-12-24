@@ -243,6 +243,7 @@ fn main() {
             commands::chat_detail,
             commands::wake_chat,
             commands::hold_waiting,
+            commands::wait_for_quota,
             commands::plan_chat,
             commands::move_chat,
             commands::can_update,

@@ -726,6 +726,12 @@ pub async fn move_chat(
     spawn_blocking(go).await.expect("move_chat panicked")
 }
 
+/// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
+#[command(async)]
+pub fn wait_for_quota(core: State<Core>, chat: ChatId, on: bool) -> Result<(), Message> {
+    core.wait_for_quota(chat, on)
+}
+
 /// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。
 #[command(async)]
 pub fn hold_waiting(core: State<Core>, chat: ChatId, id: Option<u64>) -> Result<(), Message> {
