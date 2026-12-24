@@ -148,7 +148,8 @@ export class DiffView {
   async locate(review: TaskReview): Promise<void> {
     const [listing, { notes }] = [this.#listing, review.now];
     if (!listing) return;
-    const found = notes.length ? await review.port.places(this.task, listing.from, listing.to).catch(() => null) : {};
+    // メモが無くても、1 度待つ。待たずに続けると、下で読み書きするものまで、呼んだ $effect が見張り、終わらなくなる
+    const found = await (notes.length ? review.port.places(this.task, listing.from, listing.to).catch(() => null) : ({} as Record<number, [number, number]>));
     // 聞いている間に比べるものが替わったら、替わったほうで聞いたものを使う
     if (!found || listing !== this.#listing) return;
     this.places = Object.fromEntries(notes.map(({ id }) => [id, found[id] ?? null]));
