@@ -17,7 +17,8 @@ const test = (name, body) =>
     try {
       await body();
     } catch (e) {
-      shot(`落ちた-${name.slice(0, 20)}`);
+      // 名前に / があると、ファイルにできない
+      shot(`落ちた-${name.slice(0, 20).replaceAll('/', '／')}`);
       const by = coveredBy();
       if (by) e.message = `試験用の窓が ${by} の窓に隠れていて、画面が止まっている。少しでも見えるようにするか、E2E_AT=<x>,<y> で空いている所に置く\n${e.message}`;
       throw e;
@@ -1474,7 +1475,8 @@ test('会話に画像とファイルを付け、/ の候補から選んで送れ
   await sees('変更を見直す');
   shot('会話の候補');
   press('down', 'return');
-  await input('/release-notes ');
+  // 後ろの空白は、画面の読み取りでは落ちる
+  await input('/release-notes');
   press('x', 'return');
   await sees('/release-notes x を');
   cli(['chat', 'wait', chat]);
@@ -1483,7 +1485,8 @@ test('会話に画像とファイルを付け、/ の候補から選んで送れ
   press('up');
   await input('look');
   press('down', 'down');
-  await gone('AXTextArea "メッセージ" = "');
+  // 空になると、例の文が出る
+  await sees('AXTextArea "メッセージ" = "メッセージを入力');
 });
 
 test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
