@@ -262,10 +262,11 @@ group-close-title = Close the tab group?
 tab-close-title = Close “{ $tab }”?
 tab-close-detail = { $count ->
     [1] The command running in it will end too.
-   *[other] All { $count } terminals will end, along with any commands running in them.
+   *[other] All { $count } tabs will close, and any commands running in them will end.
   }
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
+page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
 side-right = Right
 side-left = Left
 side-down = Down
@@ -284,6 +285,27 @@ running-place = { $project } / { $task }
 running-busy = Running a command
 running-idle = Idle
 running-stop = End
+
+panel-label = Side Panel
+panel-open = Open Side Panel
+panel-close = Close Side Panel
+panel-files = Files
+panel-no-task = Open a task to see this
+
+file-tree = File list
+file-tree-empty = No files
+file-tree-more = { $count } more
+file-mark-changed = Modified
+file-mark-added = New
+file-mark-conflicted = Conflicted
+file-mark-letter-changed = M
+file-mark-letter-added = A
+file-mark-letter-conflicted = !
+file-menu = { $file } menu
+file-open = Open
+file-reveal = Show in Finder
+file-copy-path = Copy Path
+file-copy-relative = Copy Relative Path
 
 terminal-input = Terminal input
 terminal-none = No task is open. Select a task in the sidebar.
@@ -326,8 +348,11 @@ cli-usage =
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
-    tab open [--task number]            Open a tab and print its number
-    tab split [tab] [--side side]       Split a tab and print the number of the new one
+    tab open [--task number] [--kind kind] [--data JSON]
+                                        Open a tab and print its number. --kind is what to open (a terminal if omitted;
+                                        <plugin>.<page> for a plugin's page), and --data is a value that depends on the kind
+    tab split [tab] [--side side] [--kind kind] [--data JSON]
+                                        Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
@@ -343,6 +368,9 @@ cli-usage =
                                         (10-90 %). --side moves the border on that side of the tab instead
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
+
+    panel open <name>                   Open the side panel and show that view (files: Files)
+    panel close                         Close the side panel
 
     config list [--project number]      List settings
     config set <key> <value> [--project number]
@@ -386,6 +414,8 @@ error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-kind = Couldn’t open this kind of tab: { $kind }
+error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.
@@ -427,6 +457,11 @@ error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
 error-folder-missing = Folder not found: { $path }
 error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
+error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
+error-file-missing = Not found. It may have been moved or deleted: { $path }
+error-file-denied = You don’t have permission to access this: { $path }
+error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
+error-panel-unknown = There’s no view with this name: { $view } (valid names: { $choices })
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
@@ -466,6 +501,8 @@ menu-split-right = Split Right
 menu-split-down = Split Down
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
+menu-panel = Open or Close Side Panel
+menu-panel-files = Show Files
 menu-window = Window
 menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen

@@ -5,6 +5,7 @@ use std::{
 };
 
 use adapter_config_fs::TomlFile;
+use adapter_files::{LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -12,8 +13,9 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Language, Settings};
+use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts};
+use layout::{Layout, Layouts, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
@@ -25,11 +27,9 @@ use crate::{
     control::Control,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,
+    panes::TERMINAL,
     phrases,
 };
-
-/// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
-pub const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
 #[derive(Debug, Serialize)]
@@ -68,6 +68,9 @@ pub struct Core {
     pub(crate) turn: Result<File, StoreError>,
     pub(crate) terminals: Client,
     pub(crate) links: Links,
+    pub(crate) files: Files,
+    /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
+    pub(crate) watching: Mutex<Option<(u32, Watch)>>,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -124,6 +127,8 @@ impl Core {
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
+            files: Files::new(Box::new(LocalDisk)),
+            watching: Mutex::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),
@@ -279,12 +284,31 @@ impl Core {
         self.layouts()?.focus(task, pane).map_err(store_error)
     }
 
+    /// 右のサイドパネル。どのタスクでも同じ。
+    pub fn panel(&self) -> Result<Panel, Message> {
+        self.layouts()?.panel().map_err(store_error)
+    }
+
+    pub fn set_panel(&self, panel: &Panel) -> Result<(), Message> {
+        self.layouts()?.set_panel(panel).map_err(store_error)
+    }
+
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
-        self.terminals.close(TerminalId { task, number: pane }).map_err(host_error)?;
+        for terminal in self.terminals_in(task, &[pane]) {
+            self.terminals.close(terminal).map_err(host_error)?;
+        }
         self.arrange(task, |l| l.close(pane))
+    }
+
+    /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
+    fn terminals_in(&self, task: TaskId, panes: &[u32]) -> Vec<TerminalId> {
+        let layout = self.layout(task).unwrap_or_default();
+        let others: Vec<_> = layout.panes().iter().filter(|pane| pane.kind != TERMINAL).map(|pane| pane.id).collect();
+        let terminals = panes.iter().filter(|pane| !others.contains(pane));
+        terminals.map(|&number| TerminalId { task, number }).collect()
     }
 
     /// 動いているターミナルの全部。一覧の順に並べる。
@@ -309,8 +333,8 @@ impl Core {
 
     /// ペインのどれかの中で、何かが動いている途中か。
     pub fn panes_busy(&self, task: TaskId, panes: &[u32]) -> Result<bool, Message> {
-        for &number in panes {
-            if self.terminals.front(TerminalId { task, number }).map_err(host_error)?.busy {
+        for terminal in self.terminals_in(task, panes) {
+            if self.terminals.front(terminal).map_err(host_error)?.busy {
                 return Ok(true);
             }
         }
@@ -375,7 +399,8 @@ impl Core {
     fn start(&self, terminal: TerminalId) -> Result<Start, Message> {
         let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
         // 使おうとしている間に閉じられたタブのシェルは、どこからも見えないまま残る
-        if self.layout(terminal.task)?.panes().iter().all(|pane| pane.id != terminal.number) {
+        let here = |pane: &&layout::Pane| pane.id == terminal.number && pane.kind == TERMINAL;
+        if !self.layout(terminal.task)?.panes().iter().any(here) {
             return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
         }
         let config = self.load_config().config;

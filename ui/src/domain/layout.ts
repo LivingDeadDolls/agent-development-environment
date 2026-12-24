@@ -23,6 +23,14 @@ export interface Pane {
   kind: string;
   /** タスクの中の、同じ種類の中での番号 */
   number: number;
+  /** 何を見せているか（ファイルのパス、URL など）。形は種類が決める */
+  data?: unknown;
+}
+
+/** これから開くペインの中身。項目の意味は Pane と同じ */
+export interface Content {
+  kind: string;
+  data?: unknown;
 }
 
 export interface Split {
@@ -38,6 +46,15 @@ export type Direction = 'right' | 'down';
 
 /** ペインのどの側か */
 export type Side = 'left' | 'right' | 'up' | 'down';
+
+/** 右のサイドパネル。どのタスクでも同じ */
+export interface Panel {
+  open: boolean;
+  /** 幅（px） */
+  width: number;
+  /** 前に出している中身の名前 */
+  view: string;
+}
 
 /** 動いているターミナル */
 export interface Running {

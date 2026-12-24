@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod panel;
 mod plugins;
 mod tabs;
 
@@ -59,6 +60,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("panel.open", &["view"]),
+    act("panel.close", &[]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
@@ -88,6 +91,8 @@ pub enum Change {
     Show {
         task: TaskId,
     },
+    /// 右のサイドパネル
+    Panel,
 }
 
 /// 頼まれたこと 1 つ。
@@ -131,6 +136,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("panel", action)) => self.panel_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
@@ -345,8 +351,7 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first =
-            json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null, "kind": "terminal", "data": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -369,7 +374,7 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
-        core.arrange(task, |l| l.add(crate::TERMINAL)).unwrap();
+        core.arrange(task, |l| l.add(crate::panes::TERMINAL)).unwrap();
         let [a, b] = ids(&core)[..] else { panic!() };
         core.arrange(task, |l| l.focus(a)).unwrap();
         let tab = |number: u32| format!("{}.{number}", task.0);
@@ -403,7 +408,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "kind": "terminal", "data": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);

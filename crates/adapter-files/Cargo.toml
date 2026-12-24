@@ -1,0 +1,17 @@
+[package]
+name = "adapter-files"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+files.workspace = true
+log.workspace = true
+ignore = "0.4.35"
+notify = "8.2"
+
+[dev-dependencies]
+tempfile.workspace = true

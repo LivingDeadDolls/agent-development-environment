@@ -73,6 +73,12 @@ impl Links {
         };
         opened.map_err(OpenError::Failed)
     }
+
+    /// Finder で場所を示す。
+    pub fn reveal(&self, path: &Path) -> Result<(), OpenError> {
+        self.system.kind(path).ok_or(OpenError::Unknown)?;
+        self.system.reveal(path).map_err(OpenError::Failed)
+    }
 }
 
 /// `file://<ホスト>/<パス>` のパス。ホストは見ない（この Mac に同じパスがあるときだけ開く）。

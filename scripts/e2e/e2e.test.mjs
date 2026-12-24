@@ -167,6 +167,38 @@ test('プロジェクトを折りたたみ、広げる', async () => {
   await sees('web-app のタスク一覧を折りたたむ');
 });
 
+test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わる', async () => {
+  const web = join(home, 'work/web-app');
+  mkdirSync(join(web, 'src/main'), { recursive: true });
+  writeFileSync(join(web, 'src/main/a10.txt'), '');
+  cli(['task', 'open', 1]);
+  assert.ok(!screen().includes('ファイルの一覧'), '初めは、しまってある');
+  click('button', 'サイドパネルを開く');
+  await sees('ファイルの一覧');
+  // 中身がフォルダ 1 つだけのフォルダは、つながって 1 行になる
+  click('row', 'src/main');
+  await sees('a10.txt');
+  writeFileSync(join(web, 'src/main/a9.txt'), '');
+  await sees('a9.txt');
+  assert.ok(screen().indexOf('a9.txt') < screen().indexOf('a10.txt'), '数字は、大きさの順');
+  menu('AXRow', 'a10.txt');
+  await sees('Finder で表示');
+  shot('ファイルの一覧');
+  key('escape');
+  // ⌘L で開け閉めしても、打ったものはターミナルに入る
+  key('l', 'cmd');
+  await gone('ファイルの一覧');
+  key('e', 'cmd', 'shift');
+  await sees('ファイルの一覧');
+  key('l', 'cmd');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  await gone('ファイルの一覧');
+  assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
+  rmSync(join(web, 'src'), { recursive: true });
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');
@@ -665,8 +697,12 @@ test('アプリを開き直しても、動いているものと並びが残る',
   await has(tab, 'working');
   cli(['tab', 'label', tab, 'mine']);
   const tabs = rows('tab', 'list').map(([name]) => name);
+  cli(['panel', 'open', 'files']);
   restart();
   await sees('web-app');
+  await sees('ファイルの一覧');
+  cli(['panel', 'close']);
+  await gone('ファイルの一覧');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
@@ -774,6 +810,88 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・�
   }
   await sees('プロジェクト・タスクを検索');
   assert.throws(wrong, /設定の項目が見つかりません/);
+});
+
+test('プラグインのページは、ターミナルと並べて開け、開き直しても残り、無効にしても閉じられる', async () => {
+  const folder = join(data(), 'plugins/memo');
+  mkdirSync(join(folder, 'page'), { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), 'id = "memo"\n[[pages]]\nid = "main"\ntitle = "メモ帳"\nfile = "./page/メモ.html"\nmenu = "tab-new"\n');
+  writeFileSync(join(folder, 'page/メモ.html'), '<!doctype html><h1>まだ</h1><input aria-label="書く所"><p></p><script src="main.js"></script>');
+  writeFileSync(
+    join(folder, 'page/main.js'),
+    `const h1 = document.querySelector('h1');
+h1.textContent = '動いた ' + location.origin;
+document.querySelector('input').oninput = (event) => (h1.textContent = '書いた ' + event.target.value);
+addEventListener('keydown', ({ key }) => (document.querySelector('p').textContent = '押した ' + key));
+`,
+  );
+  cli(['plugin', 'enable', 'memo']);
+  cli(['task', 'open', 1]);
+  const tabs = () => JSON.parse(cli(['tab', 'list', '--task', 1, '--json']));
+  const before = tabs().length;
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'メモ帳');
+  await sees('動いた plugin://memo');
+  await sees('メモ帳 を閉じる');
+  const page = tabs().find(({ front }) => front);
+  assert.equal(page.kind, 'memo.main');
+  assert.throws(() => cli(['tab', 'send', page.tab, 'x']), /ターミナルのタブではありません/);
+  assert.throws(() => cli(['tab', 'open', '--task', 1, '--kind', 'memo.typo']), /memo\.typo/);
+  // ページの入力欄に打て、⌃Tab で隣のタブへ移れる
+  click('textfield', '書く所');
+  type('ab');
+  await sees('書いた ab');
+  key('tab', 'ctrl', 'shift');
+  await until(() => assert.notEqual(front(1), page.tab));
+  key('tab', 'ctrl');
+  await until(() => assert.equal(front(1), page.tab));
+  // ページを 2 つ並べても、中を押したほうが使っているほうになり、タブで移れば、移ったほうに打てる
+  const other = cli(['tab', 'split', page.tab, '--kind', 'memo.main']);
+  await sees('メモ帳 2 を閉じる');
+  act({ click: { role: 'textfield', name: '書く所', nth: 1 } });
+  await until(() => assert.equal(front(1), other));
+  act({ click: { role: 'textfield', name: '書く所', nth: 0 } });
+  await until(() => assert.equal(front(1), page.tab));
+  for (const [tab, letter] of [['メモ帳 2', 'z'], ['メモ帳', 'q']]) {
+    click('AXRadioButton', tab);
+    await wait(500);
+    key(letter);
+    await sees(`押した ${letter}`);
+  }
+  await sees('押した z');
+  cli(['tab', 'close', other]);
+  // 分けた隣は、ターミナル
+  key('d', 'cmd');
+  await until(() => assert.equal(tabs().length, before + 2));
+  const beside = front(1);
+  await reads(beside, '%');
+  type('abc');
+  await reads(beside, 'abc');
+  shot('ページ');
+  // 右のサイドパネルにも出せる
+  const manifest = join(folder, 'plugin.toml');
+  writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/メモ.html"\nmenu = "panel"\n`);
+  cli(['panel', 'open', 'memo.side']);
+  key('l', 'cmd');
+  cli(['plugin', 'enable', 'memo']);
+  cli(['panel', 'open', 'memo.side']);
+  await sees('横のメモ');
+  await until(() => assert.equal(screen().split('動いた plugin://memo').length, 3), 10000);
+  shot('サイドパネルのページ');
+  cli(['panel', 'close']);
+  restart();
+  await sees('動いた plugin://memo');
+  cli(['plugin', 'disable', 'memo']);
+  await sees('「memo.main」を表示できません');
+  // キーボードを受け取らない中身に移ったら、前に使っていたターミナルにも入らない
+  cli(['tab', 'focus', page.tab]);
+  await wait(500);
+  type('xyz');
+  await wait(1000);
+  assert.ok(!read(beside).includes('x'), read(beside));
+  key('w', 'cmd');
+  await until(() => assert.equal(tabs().length, before + 1));
+  cli(['tab', 'close', beside]);
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {

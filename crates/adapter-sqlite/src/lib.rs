@@ -36,6 +36,11 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN folder TEXT",
     // 利用者が決めた表示名と、一覧に出す画像の絶対パス。NULL なら、自動
     "ALTER TABLE projects ADD COLUMN name TEXT; ALTER TABLE projects ADD COLUMN icon TEXT",
+    // 表は変わらず、layouts.data のペインに、ターミナルでない種類と、見せているもの（data）が入るようになった。
+    // 前の版は、知らない種類のタブを描けず、そのタスクの画面が出なくなるので、開かせない
+    "",
+    // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
+    "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

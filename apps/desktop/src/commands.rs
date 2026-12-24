@@ -2,10 +2,13 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running, TERMINAL};
+use std::{collections::BTreeMap, path::PathBuf};
+
+use app_core::{Core, LoadedConfig, Running};
 use config::{Config, Theme};
+use files::{Listing, Mark};
 use kernel::{Message, TaskId};
-use layout::{Layout, Side};
+use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
@@ -204,14 +207,29 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
     core.layout(task)
 }
 
+/// `content` が無ければ、ターミナルを開く。`split_pane` も同じ。
 #[command(async)]
-pub fn add_group(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.add(TERMINAL))
+pub fn add_group(core: State<Core>, task: TaskId, content: Option<Content>) -> Result<Layout, Message> {
+    let content = core.content(content)?;
+    core.arrange(task, |l| l.add(content))
 }
 
 #[command(async)]
-pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.split(pane, side, TERMINAL))
+pub fn split_pane(
+    core: State<Core>,
+    task: TaskId,
+    pane: u32,
+    side: Side,
+    content: Option<Content>,
+) -> Result<Layout, Message> {
+    let content = core.content(content)?;
+    core.arrange(task, |l| l.split(pane, side, content))
+}
+
+/// ペインが何を見せているか（ファイルのパス、URL など）を変える。
+#[command(async)]
+pub fn set_pane_data(core: State<Core>, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
+    core.arrange(task, |l| l.set_data(pane, data))
 }
 
 /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
@@ -266,6 +284,66 @@ pub fn equalize_panes(core: State<Core>, task: TaskId) -> Result<Layout, Message
 #[command(async)]
 pub fn resize_split(core: State<Core>, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
     core.arrange(task, |l| l.resize(split, ratio))
+}
+
+/// 右のサイドパネル。
+#[command(async)]
+pub fn panel(core: State<Core>) -> Result<Panel, Message> {
+    core.panel()
+}
+
+#[command(async)]
+pub fn set_panel(core: State<Core>, panel: Panel) -> Result<(), Message> {
+    core.set_panel(&panel)
+}
+
+/// タスクの作業フォルダの、絶対パス。
+#[command(async)]
+pub fn work_folder(core: State<Core>, task: TaskId) -> Result<PathBuf, Message> {
+    core.work_folder(task)
+}
+
+/// フォルダの中のファイル（`folders` の順）。`project_image` と同じ理由で、別のスレッドで動かす。`file_marks` も同じ。
+#[command]
+pub async fn list_files(
+    handle: AppHandle,
+    task: TaskId,
+    folders: Vec<String>,
+) -> Result<Vec<Option<Listing>>, Message> {
+    spawn_blocking(move || handle.state::<Core>().list_files(task, &folders)).await.expect("list_files panicked")
+}
+
+/// git から見て変わったファイルと、それが入っているフォルダの印。
+#[command]
+pub async fn file_marks(handle: AppHandle, task: TaskId) -> Result<BTreeMap<String, Mark>, Message> {
+    spawn_blocking(move || handle.state::<Core>().file_marks(task)).await.expect("file_marks panicked")
+}
+
+/// 作業フォルダの中で変わったもののパスを、`changed` に送り続ける。
+#[command]
+pub async fn watch_files(
+    handle: AppHandle,
+    task: TaskId,
+    changed: Channel<Option<Vec<String>>>,
+) -> Result<(), Message> {
+    // 送れないのは、画面がもう無いとき
+    let watch = move || {
+        let core = handle.state::<Core>();
+        core.watch_files(changed.id(), task, move |paths| drop(changed.send(paths)))
+    };
+    spawn_blocking(watch).await.expect("watch_files panicked")
+}
+
+/// `watcher` は、`watch_files` に渡した `changed` の番号。
+#[command(async)]
+pub fn unwatch_files(core: State<Core>, watcher: u32) {
+    core.unwatch_files(watcher);
+}
+
+/// Finder で場所を示す。
+#[command(async)]
+pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    core.reveal_file(task, path)
 }
 
 /// 動いているターミナルの全部。

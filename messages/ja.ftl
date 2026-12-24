@@ -261,10 +261,11 @@ group-close-title = タブグループを閉じますか？
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = { $count ->
     [1] 中で動いているコマンドも終了します。
-   *[other] ターミナル { $count } 件がすべて終了します。中で動いているコマンドも終了します。
+   *[other] タブ { $count } 件をすべて閉じます。中で動いているコマンドも終了します。
   }
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」で開けます
+page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
 side-right = 右
 side-left = 左
 side-down = 下
@@ -283,6 +284,27 @@ running-place = { $project } / { $task }
 running-busy = コマンドを実行中
 running-idle = 入力待ち
 running-stop = 終了
+
+panel-label = サイドパネル
+panel-open = サイドパネルを開く
+panel-close = サイドパネルを閉じる
+panel-files = ファイル
+panel-no-task = タスクを開くと、ここに表示されます
+
+file-tree = ファイルの一覧
+file-tree-empty = ファイルがありません
+file-tree-more = ほかに { $count } 件あります
+file-mark-changed = 変更あり
+file-mark-added = 新規
+file-mark-conflicted = 競合
+file-mark-letter-changed = M
+file-mark-letter-added = A
+file-mark-letter-conflicted = !
+file-menu = { $file } のメニュー
+file-open = 開く
+file-reveal = Finder で表示
+file-copy-path = パスをコピー
+file-copy-relative = 相対パスをコピー
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
@@ -325,8 +347,11 @@ cli-usage =
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
-    tab open [--task 番号]              タブを開き、その番号を出す
-    tab split [タブ] [--side 向き]      タブを分割して開き、その番号を出す
+    tab open [--task 番号] [--kind 種類] [--data JSON]
+                                        タブを開き、その番号を出す。--kind は、開くものの種類（省略するとターミナル。
+                                        プラグインのページは <プラグイン>.<ページ>）、--data は、種類ごとに決まっている値
+    tab split [タブ] [--side 向き] [--kind 種類] [--data JSON]
+                                        タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
@@ -341,6 +366,9 @@ cli-usage =
                                         --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
+
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル）
+    panel close                         サイドパネルを閉じる
 
     config list [--project 番号]        設定の一覧
     config set <項目> <値> [--project 番号]
@@ -383,6 +411,8 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-kind = この種類のタブは開けません: { $kind }
+error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
@@ -421,6 +451,11 @@ error-store-open = データのファイルを開けませんでした。壊れ�
 error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
 error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
+error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
+error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
+error-file-denied = アクセス権がありません: { $path }
+error-file-failed = 読み書きできませんでした。詳細は log.txt にあります: { $path }
+error-panel-unknown = この名前の画面はありません: { $view }（使える名前: { $choices }）
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
@@ -459,6 +494,8 @@ menu-split-right = 右に分割
 menu-split-down = 下に分割
 menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
+menu-panel = サイドパネルを開く・閉じる
+menu-panel-files = ファイルの一覧
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
