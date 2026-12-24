@@ -8,7 +8,7 @@ use std::{
     process::Command,
 };
 
-use files::{Contents, Disk, Document, FileError, Files, Format, Locked};
+use files::{Contents, Disk, Document, FileError, Files, Format, Locked, Moved};
 
 use crate::LocalDisk;
 
@@ -16,6 +16,9 @@ use crate::LocalDisk;
 struct Bin(PathBuf);
 
 impl Disk for Bin {
+    fn unused(&self, top: &Path, made: &Path) -> bool {
+        LocalDisk.unused(top, made)
+    }
     fn trash(&self, path: &Path) -> io::Result<PathBuf> {
         let kept = self.0.join(format!("{}", fs::read_dir(&self.0)?.count()));
         fs::rename(path, &kept).map(|()| kept)
@@ -200,19 +203,23 @@ fn files_are_made_moved_and_copied_without_overwriting_and_can_be_put_back() {
     let place = Place::new();
     let (files, root) = (&place.files, &place.root);
     let texts = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect::<Vec<_>>();
+    let shift = |paths: &[&str], folder: &str| {
+        let Moved { moved, failed } = files.shift(root, &texts(paths), folder);
+        failed.map_or_else(|| Ok(moved.into_iter().map(|(_, to)| to).collect::<Vec<_>>()), Err)
+    };
     files.create(root, "new/deep/a.txt", false).unwrap();
     files.create(root, "b", true).unwrap();
     assert_eq!(files.create(root, "b", true), Err(FileError::Taken("b".into())));
     place.write("b/a.txt", "other");
     // 動かす先に同じ名前があれば、どちらも変えない
-    assert_eq!(files.shift(root, &texts(&["new/deep/a.txt"]), "b"), Err(FileError::Taken("b/a.txt".into())));
+    assert_eq!(shift(&["new/deep/a.txt"], "b"), Err(FileError::Taken("b/a.txt".into())));
     assert_eq!(files.rename(root, "new/deep/a.txt", "b/a.txt"), Err(FileError::Taken("b/a.txt".into())));
     assert_eq!(place.text("b/a.txt"), "other");
     files.rename(root, "b/a.txt", "b/A.txt").unwrap();
     assert!(place.all().contains(&"b/A.txt".into()), "大文字と小文字だけも変えられる");
-    assert_eq!(files.shift(root, &texts(&["new", "b"]), ""), Ok(vec![]), "同じ所なら、何もしない");
-    assert_eq!(files.shift(root, &texts(&["new"]), "b"), Ok(texts(&["b/new"])));
-    assert!(files.shift(root, &texts(&["b"]), "b/new").is_err(), "自分の中へは動かせない");
+    assert_eq!(shift(&["new", "b"], ""), Ok(vec![]), "同じ所なら、何もしない");
+    assert_eq!(shift(&["new"], "b"), Ok(texts(&["b/new"])));
+    assert!(shift(&["b"], "b/new").is_err(), "自分の中へは動かせない");
     assert_eq!(files.copy(root, &texts(&["b/A.txt"]), "b"), Ok(texts(&["b/A copy.txt"])));
     assert_eq!(files.copy(root, &texts(&["b"]), ""), Ok(texts(&["b copy"])));
     assert!(files.copy(root, &texts(&["b"]), "b").is_err(), "自分の中へは写せない");
@@ -220,9 +227,37 @@ fn files_are_made_moved_and_copied_without_overwriting_and_can_be_put_back() {
         ["b", "b copy", "b copy/A copy.txt", "b copy/A.txt", "b copy/new", "b copy/new/deep", "b copy/new/deep/a.txt"];
     assert_eq!(place.all()[..7], expected);
     // 新しいものから順に戻る
-    for left in [6, 5, 5, 5, 3, 0] {
-        assert!(files.undo(root).unwrap().is_some());
+    for left in [6, 5, 5, 5] {
+        assert_eq!(files.undo(root).unwrap().failed, None);
         assert_eq!(place.all().len(), left, "{:?}", place.all());
+    }
+    // b を作った後に、a.txt を入れてある
+    assert_eq!(files.undo(root).unwrap().failed, Some(FileError::Used("b".into())), "後から入れたものは、消さない");
+    assert_eq!(files.undo(root).unwrap().failed, None);
+    assert_eq!(place.all(), ["b", "b/a.txt"], "空のままのものは、途中のフォルダごと消える");
+}
+
+#[test]
+fn what_was_moved_before_a_failure_is_told_and_undoing_can_be_tried_again() {
+    let place = Place::new();
+    let (files, root) = (&place.files, &place.root);
+    for (path, text) in [("a", "1"), ("b", "2"), ("to/b", "other")] {
+        place.write(path, text);
+    }
+    let Moved { moved, failed } = files.shift(root, &["a".into(), "b".into()], "to");
+    assert_eq!((moved, failed), (vec![("a".into(), "to/a".into())], Some(FileError::Taken("to/b".into()))));
+    // 元の所に、別のものが置かれた
+    place.write("a", "new");
+    assert_eq!(files.undo(root).unwrap().failed, Some(FileError::Taken("a".into())));
+    fs::remove_file(place.at("a")).unwrap();
+    let Moved { moved, failed } = files.undo(root).unwrap();
+    assert_eq!((moved, failed, place.text("a")), (vec![("to/a".into(), "a".into())], None, "1".into()));
+    // 作った後に書いた中身も、途中のフォルダに足されたものも、消さない
+    for (made, more) in [("new/x.txt", "new/x.txt"), ("other/y.txt", "other/z.txt")] {
+        files.create(root, made, false).unwrap();
+        place.write(more, "agent");
+        assert_eq!(files.undo(root).unwrap().failed, Some(FileError::Used(made.into())));
+        assert_eq!(place.text(more), "agent");
     }
 }
 
@@ -241,27 +276,27 @@ fn what_is_put_in_the_trash_comes_back_and_nothing_outside_is_touched() {
         assert!(files.rename(root, path, "x").is_err(), "{why}");
     }
     assert!(files.create(root, "link/new", false).is_err());
-    assert!(files.shift(root, &path("src/a.rs"), "link").is_err());
+    assert!(files.shift(root, &path("src/a.rs"), "link").failed.is_some());
     assert!(files.copy(root, &path("src/a.rs"), "../outside").is_err());
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
 
     files.trash(root, &["src".into(), "link".into()]).unwrap();
     assert_eq!(place.all(), Vec::<String>::new());
     assert!(outside.join("a").exists(), "消すのは、リンクだけ");
-    assert_eq!(files.undo(root), Ok(Some(vec![])), "ごみ箱の中のことは、伝えない");
+    assert_eq!(files.undo(root), Some(Moved { moved: vec![], failed: None }), "ごみ箱の中のことは、伝えない");
     assert_eq!(
         (place.all(), place.text("src/a.rs").as_str()),
         (path("link").into_iter().chain(["src".into(), "src/a.rs".into()]).collect(), "a")
     );
-    assert_eq!(files.undo(root), Ok(None));
+    assert_eq!(files.undo(root), None);
     files.rename(root, "src/a.rs", "b.rs").unwrap();
-    assert_eq!(files.undo(root), Ok(Some(vec![("b.rs".into(), "src/a.rs".into())])));
+    assert_eq!(files.undo(root).unwrap().moved, [("b.rs".into(), "src/a.rs".into())]);
 
     // 外のものを、写して入れる
     let from = outside.to_str().unwrap().to_owned();
     assert_eq!(files.copy(root, &[from], "src"), Ok(path("src/outside")));
     assert_eq!(place.text("src/outside/a"), "secret");
-    assert_eq!(files.undo(Path::new("/other")), Ok(None), "ほかの作業フォルダの操作は戻さない");
+    assert_eq!(files.undo(Path::new("/other")), None, "ほかの作業フォルダの操作は戻さない");
 }
 
 #[test]

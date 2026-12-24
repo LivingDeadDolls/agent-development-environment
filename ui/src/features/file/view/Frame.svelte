@@ -19,7 +19,7 @@
   function onmessage({ source, data }: MessageEvent) {
     if (!frame || source !== frame.contentWindow) return;
     if (typeof data?.link === 'string' && /^(https?|mailto):/.test(data.link)) link = data.link;
-    if (data?.tab) frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: data.tab === 'previous', bubbles: true }));
+    if (typeof data?.composing === 'boolean') frame.dispatchEvent(new CompositionEvent(data.composing ? 'compositionstart' : 'compositionend', { bubbles: true }));
     // このペインを使い始めた（PaneView）
     if (data?.focus === true && !focused) frame.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   }

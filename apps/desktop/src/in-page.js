@@ -7,17 +7,9 @@ if (parent !== window && parent === top) {
   addEventListener('focus', () => tell({ focus: true }));
   addEventListener('blur', () => tell({ focus: false }));
   if (document.hasFocus()) tell({ focus: true });
-  // メニューのキー（⌘T など）は、ここからでも効く。⌃Tab だけは、メニューに戻らない
-  addEventListener(
-    'keydown',
-    (event) => {
-      if (event.key !== 'Tab' || !event.ctrlKey) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      tell({ tab: event.shiftKey ? 'previous' : 'next' });
-    },
-    true,
-  );
+  // 日本語などを変換している間は、⌘ の付かないショートカットを受け取らせない（keys.rs）
+  addEventListener('compositionstart', () => tell({ composing: true }), true);
+  addEventListener('compositionend', () => tell({ composing: false }), true);
   // 作業フォルダの HTML のページ（work.rs）の、外のリンク。枠の中で開かずに、本体が確かめてから、ブラウザーで開く
   if (location.protocol === 'work:') {
     addEventListener('click', (event) => {

@@ -94,7 +94,7 @@
     <div>
       {#if other}<span><Button label={other.label} disabled={busy} onclick={() => void act(other.run)} /></span>{/if}
       <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
-      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
+      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} autofocus={!!other} disabled={disabled || busy} />{/if}
     </div>
   </form>
 </dialog>

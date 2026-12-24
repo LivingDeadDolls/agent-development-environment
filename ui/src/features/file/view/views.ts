@@ -8,7 +8,9 @@ export const views: Partial<Record<Viewer, () => Promise<{ default: Component<Vi
   media: () => import('./MediaView.svelte'),
   pdf: () => import('./PdfView.svelte'),
   page: () => import('./PageView.svelte'),
+  markdown: () => import('./MarkdownView.svelte'),
   table: () => import('./TableView.svelte'),
+  diagram: () => import('./DiagramView.svelte'),
   font: () => import('./FontView.svelte'),
   office: () => import('./OfficeView.svelte'),
 };

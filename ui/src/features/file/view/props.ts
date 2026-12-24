@@ -8,4 +8,6 @@ export interface ViewProps {
   url: string;
   /** 使っているペインか */
   focused: boolean;
+  /** 横に並べているときの、カーソルの行（1 から） */
+  line?: number;
 }

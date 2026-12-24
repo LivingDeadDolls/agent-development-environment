@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { below, foldersAbove, inOrder, isWithin, rowsOf, sameNames, shownName, type Entry, type Listing } from './files.ts';
+import { below, linkedPath, foldersAbove, inOrder, isWithin, rowsOf, sameNames, shownName, type Entry, type Listing } from './files.ts';
 
 const entry = (path: string, more: Partial<Entry> = {}): Entry => ({ path, name: path.split('/').at(-1)!, folder: false, link: false, ignored: false, ...more });
 const folder = (path: string, more: Partial<Entry> = {}) => entry(path, { folder: true, ...more });
@@ -50,4 +50,6 @@ test('フォルダの中かは、名前の区切りで見る', () => {
 test('書いてある場所を、作業フォルダから見たパスにする', () => {
   assert.deepEqual([below('docs/a', '../img/x.png'), below('', './x.png'), below('docs', 'images//x.png')], ['docs/img/x.png', 'x.png', 'docs/images/x.png']);
   assert.equal(below('docs', '../../x.png'), null);
+  const linked = ['a%20b.png?x=1#y', '/img/a.png', 'https://a.example/x.png', '//a.example/x.png', '#top', 'data:image/png;base64,AA', '%zz', ''];
+  assert.deepEqual(linked.map((one) => linkedPath('docs', one)), ['docs/a b.png', 'img/a.png', null, null, null, null, null, null]);
 });

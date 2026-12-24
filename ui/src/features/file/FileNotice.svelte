@@ -27,7 +27,7 @@
   <div>
     <span>{t('file-comparing')}</span>
     <Button label={t('file-save')} size="small" onclick={() => void file.save()} />
-    <IconButton icon="close" size={12} label={t('file-compare-close')} onclick={() => (file.against = null)} />
+    <IconButton icon="close" size={12} label={t('file-compare-close')} onclick={() => file.uncompare()} />
   </div>
 {/if}
 {#if file.error}

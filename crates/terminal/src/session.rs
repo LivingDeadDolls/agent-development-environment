@@ -135,6 +135,7 @@ impl Session {
             command,
             title,
             label,
+            foreground: process.foreground(),
             changes: self.status.changes(),
             result: self.status.result(),
             status,

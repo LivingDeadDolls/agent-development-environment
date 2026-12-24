@@ -12,10 +12,20 @@ const MOST: usize = 100;
 
 /// 1 回の操作の、戻し方。
 pub(crate) enum Undo {
-    /// 作ったもの。ごみ箱に入れる
+    /// 作った空のもの（途中で作った一番上のフォルダと、作ったもの）。後から中身が入っていたら、戻さない
+    Unmake { top: PathBuf, made: PathBuf },
+    /// 写したもの。ごみ箱に入れる
     Remove(Vec<PathBuf>),
     /// 動かしたもの（今ある所、元の所）
     Return(Vec<(PathBuf, PathBuf)>),
+}
+
+/// 動かした結果。途中で止まっても、そこまでの分は動いている。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moved {
+    /// 作業フォルダの中で動いたもの（前のパスと、後のパス）
+    pub moved: Vec<(String, String)>,
+    pub failed: Option<FileError>,
 }
 
 impl Files {
@@ -26,7 +36,7 @@ impl Files {
         let top = at.ancestors().take_while(|above| self.disk.real(above).is_err()).last().unwrap_or(&at).to_owned();
         let made = if folder { self.disk.create_folder(&at) } else { self.disk.create(&at, b"") };
         made.map_err(|e| FileError::new(path, &e))?;
-        self.remember(root, Undo::Remove(vec![top]));
+        self.remember(root, Undo::Unmake { top, made: at });
         Ok(())
     }
 
@@ -46,28 +56,27 @@ impl Files {
         Ok(())
     }
 
-    /// `folder`（空なら作業フォルダそのもの）の中へ動かし、動かした後のパスを返す。同じ名前のものがあれば、そこで止まる。
-    pub fn shift(&self, root: &Path, paths: &[String], folder: &str) -> Result<Vec<String>, FileError> {
+    /// `folder`（空なら作業フォルダそのもの）の中へ動かす。同じ名前のものがあれば、そこで止まる。
+    pub fn shift(&self, root: &Path, paths: &[String], folder: &str) -> Moved {
         let (mut moved, mut undo) = (vec![], vec![]);
-        let one = |path: &String| {
+        let one = |path: &String, to: &str| {
+            let (now, new) = (self.entry(root, path)?, self.room(root, to)?);
+            self.disk.rename(&now, &new).map_err(|e| moving_error(path, to, &e))?;
+            Ok((new, now))
+        };
+        let mut failed = None;
+        for path in paths {
             let to = below(folder, name_of(path));
             if to == *path {
-                return Ok(None);
+                continue;
             }
-            let (now, new) = (self.entry(root, path)?, self.room(root, &to)?);
-            self.disk.rename(&now, &new).map_err(|e| moving_error(path, &to, &e))?;
-            Ok(Some((to, (new, now))))
-        };
-        let mut done = Ok(());
-        for path in paths {
-            match one(path) {
-                Ok(Some((to, back))) => {
-                    moved.push(to);
+            match one(path, &to) {
+                Ok(back) => {
+                    moved.push((path.clone(), to));
                     undo.push(back);
                 }
-                Ok(None) => {}
                 Err(e) => {
-                    done = Err(e);
+                    failed = Some(e);
                     break;
                 }
             }
@@ -76,7 +85,7 @@ impl Files {
         if !undo.is_empty() {
             self.remember(root, Undo::Return(undo));
         }
-        done.map(|()| moved)
+        Moved { moved, failed }
     }
 
     /// `folder` の中へ写し、写した先のパスを返す。同じ名前のものがあれば、別の名前を付ける。`paths` は、外のもの（絶対パス）でもよい。
@@ -139,10 +148,9 @@ impl Files {
     }
 
     /// この作業フォルダでした最後の操作を、元に戻す。戻すものが無ければ None。
-    /// 返すのは、作業フォルダの中で動いたもの（前のパスと、後のパス）。
-    pub fn undo(&self, root: &Path) -> Result<Option<Vec<(String, String)>>, FileError> {
+    pub fn undo(&self, root: &Path) -> Option<Moved> {
         let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(last) = done.iter().rposition(|(place, _)| place == root) else { return Ok(None) };
+        let last = done.iter().rposition(|(place, _)| place == root)?;
         let (_, undo) = done.remove(last);
         drop(done);
         let real = self.disk.real(root).unwrap_or_else(|_| root.into());
@@ -151,21 +159,31 @@ impl Files {
             let rest = at.strip_prefix(root).or_else(|_| at.strip_prefix(&real));
             rest.ok().map(|rest| rest.to_string_lossy().into_owned())
         };
-        let failed = |at: &Path, e| FileError::new(&within(at).unwrap_or_else(|| at.display().to_string()), &e);
+        let named = |at: &Path| within(at).unwrap_or_else(|| at.display().to_string());
         let mut back = vec![];
-        match undo {
-            Undo::Remove(made) => {
-                made.iter().try_for_each(|at| self.disk.trash(at).map(drop).map_err(|e| failed(at, e)))?
-            }
+        let failed = match undo {
+            // 後から書いた中身や、足されたものまで消さない
+            Undo::Unmake { top, made } if !self.disk.unused(&top, &made) => Some(FileError::Used(named(&made))),
+            Undo::Unmake { top, .. } => self.discard(&[top], named),
+            Undo::Remove(made) => self.discard(&made, named),
             // 後から動かしたものから戻す
-            Undo::Return(moved) => {
-                for (now, before) in moved.iter().rev() {
-                    self.disk.rename(now, before).map_err(|e| failed(before, e))?;
-                    back.extend(within(now).zip(within(before)));
+            Undo::Return(mut moved) => loop {
+                let Some((now, before)) = moved.pop() else { break None };
+                if let Err(e) = self.disk.rename(&now, &before) {
+                    let failed = FileError::new(&named(&before), &e);
+                    // 邪魔なものをどければ、もう一度できる
+                    moved.push((now, before));
+                    self.remember(root, Undo::Return(moved));
+                    break Some(failed);
                 }
-            }
-        }
-        Ok(Some(back))
+                back.extend(within(&now).zip(within(&before)));
+            },
+        };
+        Some(Moved { moved: back, failed })
+    }
+
+    fn discard(&self, made: &[PathBuf], named: impl Fn(&Path) -> String) -> Option<FileError> {
+        made.iter().find_map(|at| self.disk.trash(at).err().map(|e| FileError::new(&named(at), &e)))
     }
 
     fn remember(&self, root: &Path, undo: Undo) {

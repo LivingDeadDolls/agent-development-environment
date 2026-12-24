@@ -111,6 +111,20 @@ export function menu(role, name) {
 }
 /** メニューバーの項目を選ぶ。 */
 export const choose = (...path) => driver('invoke_menu', { ...target(), path });
+/**
+ * ターミナルのカーソルのすぐ左にあるリンクを、⌘ を押しながらクリックする。裏では、乗せることも、⌘ を押したクリックも送れないが、
+ * ドラッグなら届く: 中ボタンで運んで乗せ、⌘ を押した左ボタンで、ほとんど動かさずに押す。hovered は、乗せた後に呼ぶ。
+ */
+export async function openLinkAtCursor(hovered) {
+  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: 'ターミナルの入力', max_elements: 2000, timeout_ms: 5000, screenshot_out_file: join(output, 'link.png') });
+  const [{ frame: window }] = state.elements;
+  const { frame } = state.elements.find((one) => one.label === 'ターミナルの入力');
+  const [x, y, cell] = [frame.x - window.x - frame.w * 1.5, frame.y - window.y + frame.h / 2, frame.w].map((at) => (at * state.screenshot_width) / window.w);
+  const drag = (from, more) => driver('drag', { ...target(), from_x: from, from_y: y, to_x: x, to_y: y, duration_ms: 200, steps: 5, ...more });
+  drag(x - cell * 2, { button: 'middle' });
+  await hovered();
+  drag(x - 1, { modifier: ['cmd'] });
+}
 export const key = (key, ...modifiers) => act({ press_key: { key, modifiers } });
 /** 使っている所に、1 文字ずつ打つ。 */
 export const type = (text) => act(...[...text].map((letter) => ({ press_key: letter === ' ' ? { key: 'space' } : { key: letter } })));
@@ -239,7 +253,25 @@ done
 `,
   );
   chmodSync(join(bin, 'codex'), 0o755);
+  // 引数を出すだけの、偽のエディター
+  writeFileSync(join(bin, 'vim'), `#!/bin/sh\nIFS='|'; echo "引数: $*"\ncat\n`);
+  chmodSync(join(bin, 'vim'), 0o755);
   setVersion('1');
+}
+/** 決まった返事をする偽のエージェント（agent.mjs）と会話するプラグイン。初めは、部品が足りない。始めるときの値は、モデル B。 */
+export function addParrot() {
+  const folder = join(data(), 'plugins/parrot');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), 'id = "parrot"\nname = "オウム"\nagent_run = "./agent.sh"\nagent_setup = "./setup.sh"\n');
+  const script = (name, ...lines) => writeFileSync(join(folder, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
+  script('setup.sh', ': > "$TASK_PLUGIN_DATA/ready"');
+  script(
+    'agent.sh',
+    `[ -e "$TASK_PLUGIN_DATA/ready" ] || { echo '偽の部品を入れます' >&2; exit 3; }`,
+    `echo '{"jsonrpc":"2.0","method":"_options","params":{"model":"b"}}'`,
+    `exec '${process.execPath}' '${join(root, 'scripts/e2e/agent.mjs')}'`,
+  );
+  cli(['plugin', 'enable', 'parrot']);
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
 /** claude に、モデルの一覧（what なら使用量など）を聞いた回数。 */

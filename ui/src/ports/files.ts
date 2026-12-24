@@ -23,8 +23,8 @@ export interface FilesPort {
   draft(task: number, path: string): Promise<Draft | null>;
   /** 直しを書き留める。null なら、捨てる */
   keepDraft(task: number, path: string, draft: Draft | null): Promise<void>;
-  /** ペインのうち、閉じると直しが失われるファイル */
-  unsaved(task: number, panes: number[]): Promise<string[]>;
+  /** ペインのうち、閉じると直しが失われるファイル。dirty は、画面で直しているもの（書き留められていないことがある） */
+  unsaved(task: number, panes: number[], dirty: string[]): Promise<string[]>;
   /** 空のファイルかフォルダを作る。途中のフォルダも作る */
   create(task: number, path: string, folder: boolean): Promise<void>;
   /** 中身のある新しいファイルを作る（貼り付けた画像など）。途中のフォルダも作る。もうあれば error-file-taken */
@@ -45,6 +45,8 @@ export interface FilesPort {
   convert(task: number, path: string): Promise<{ url: string; plain: boolean }>;
   /** 画像を、クリップボードに入れる */
   copyImage(task: number, path: string): Promise<void>;
+  /** 画面で描いた画像（PNG）を、クリップボードに入れる */
+  copyPicture(png: Uint8Array): Promise<void>;
   /** 外のページを、既定のブラウザーで開く */
   openLink(url: string): Promise<void>;
   /** 既定のアプリで開く */

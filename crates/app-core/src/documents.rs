@@ -90,6 +90,17 @@ impl Core {
         Ok((used, layout))
     }
 
+    /// 出力に出てきたファイルを、中で見られるなら、タブに開く。`at` は、パスに付いていた行と桁。
+    /// 見られないもの（文字でないもの、大きすぎるもの）は false で、既定のアプリに任せる。
+    pub(crate) fn open_inside(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
+        let path = path.to_string_lossy();
+        if !self.read_file(task, &path).is_ok_and(|document| document.text.is_some()) {
+            return false;
+        }
+        let [line, column] = [0, 1].map(|i| at.get(i).copied().unwrap_or(0));
+        self.show_file(task, &path, Place { line, column }, false, true).is_ok()
+    }
+
     /// 仮のタブを、残すタブにする。
     pub fn keep_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.arrange(task, |l| {
@@ -155,8 +166,11 @@ impl Core {
     }
 
     /// ペインのうち、閉じると直しが失われるもの。同じファイルを、ほかのタブでも見せていれば、失われない。
-    pub fn unsaved(&self, task: TaskId, panes: &[u32]) -> Result<Vec<String>, Message> {
-        let drafts = self.draft_paths(task)?;
+    /// `dirty` は、画面で直しているもの（書き留められていないことがある）。
+    pub fn unsaved(&self, task: TaskId, panes: &[u32], dirty: Vec<String>) -> Result<Vec<String>, Message> {
+        let mut drafts = self.draft_paths(task)?;
+        let more: Vec<_> = dirty.into_iter().filter(|path| !drafts.contains(path)).collect();
+        drafts.extend(more);
         let files = files_in(&self.layout(task)?);
         let lost = |path: &String| {
             let mut shown = files.iter().filter(|(_, file)| file.path == *path).peekable();
@@ -269,6 +283,23 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_the_output_opens_at_its_line_if_it_is_text() {
+        let Open { _data, core, task, work } = open();
+        fs::write(work.join("a.bin"), [0; 9]).unwrap();
+        fs::write(work.with_file_name("outside.txt"), "x").unwrap();
+        assert!(core.open_inside(task, &work.join("src/c.rs"), &[12, 5]));
+        assert!(core.open_inside(task, &work.with_file_name("outside.txt"), &[]), "外のものは、見るだけ");
+        for name in ["a.bin", "none", "src"] {
+            assert!(!core.open_inside(task, &work.join(name), &[]), "{name}");
+        }
+        let layout = core.layout(task).unwrap();
+        let shown: Vec<_> =
+            files_in(&layout).into_iter().map(|(_, file)| (file.path, file.line, file.column)).collect();
+        assert_eq!(shown[0], ("src/c.rs".into(), 12, 5));
+        assert!(shown[1].0.ends_with("/outside.txt") && shown.len() == 2);
+    }
+
+    #[test]
     fn edits_that_are_not_saved_are_kept_and_follow_the_file() {
         let Open { _data, core, task, work } = open();
         let place = Place::default();
@@ -278,12 +309,22 @@ mod tests {
         let draft = Draft { path: "src/c.rs".into(), text: "mine".into(), format: format.clone(), version };
         core.keep_draft(task, "src/c.rs", Some(&draft)).unwrap();
         assert_ne!(core.show_file(task, "a.rs", place, true, true).unwrap().0, pane, "直しかけは、入れ替えない");
-        assert_eq!(core.unsaved(task, &[pane]).unwrap(), ["src/c.rs"]);
+        assert_eq!(core.unsaved(task, &[pane], vec!["src/c.rs".into()]).unwrap(), ["src/c.rs"]);
+        // 書き留められなかった直しも、画面から渡されれば数える。見せていないものは、数えない
+        assert_eq!(core.unsaved(task, &[pane], vec!["b.rs".into()]).unwrap(), ["src/c.rs"]);
         assert_eq!(
             core.run("tab.close", json!({ "tab": format!("{}.{pane}", task.0) })).unwrap_err().key,
             "error-unsaved"
         );
         assert_eq!(core.run("task.remove", json!({ "task": task })).unwrap_err().key, "error-unsaved");
+
+        // まとめて動かす途中で止まっても、動いた分は、タブと直しが付いていく
+        fs::create_dir(work.join("to")).unwrap();
+        fs::write(work.join("to/b.rs"), "other").unwrap();
+        let shifted = core.shift_files(task, &["src".into(), "b.rs".into()], "to");
+        assert_eq!(shifted.unwrap_err().key, "error-file-taken");
+        assert_eq!(core.draft_paths(task).unwrap(), ["to/src/c.rs"]);
+        core.undo_files(task).unwrap();
 
         core.rename_file(task, "src", "lib").unwrap();
         assert_eq!(shows(&core, task), ["terminal", "lib/c.rs?", "a.rs?*"]);

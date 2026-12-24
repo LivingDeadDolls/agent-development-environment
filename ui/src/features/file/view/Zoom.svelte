@@ -6,9 +6,9 @@
 
   /**
    * 絵を、拡大・縮小して見る枠。⌘ を押しながらのスクロールか、ピンチで大きさを変え、ドラッグで動かす。ダブルクリックで、枠に合わせるか実際の大きさ。
-   * width と height は、絵の実際の大きさ（分からない間は 0）。tools は、右下に足すボタン。
+   * plain は、透明な所の市松模様を出さない。tools は、右下に足すボタン。
    */
-  let { src, alt, tools }: { src: string; alt: string; tools?: Snippet } = $props();
+  let { src, alt, plain = false, tools }: { src: string; alt: string; plain?: boolean; tools?: Snippet } = $props();
   const t = getTranslate();
   const [LEAST, MOST] = [0.05, 32];
   let box: HTMLDivElement;
@@ -75,7 +75,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={box}
-    class="box"
+    class={['box', { plain }]}
     bind:clientWidth={room.width}
     bind:clientHeight={room.height}
     {@attach listen}
@@ -117,6 +117,10 @@
     overflow: auto;
     /* 透明な所が分かるように */
     background: repeating-conic-gradient(color-mix(in srgb, var(--muted) 12%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  }
+
+  .plain {
+    background: none;
   }
 
   img {

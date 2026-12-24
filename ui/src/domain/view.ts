@@ -1,5 +1,5 @@
 /** 文字を直す画面のほかの、ファイルの見せ方 */
-export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'font' | 'office';
+export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'font' | 'office';
 /** 見た目のまま書く（Markdown だけ）・元の文字を直す・横に並べる・見た目 */
 export type Mode = 'rich' | 'source' | 'both' | 'view';
 
@@ -11,6 +11,7 @@ const EXTENSIONS: Record<Viewer, string> = {
   page: 'html htm xhtml',
   markdown: 'md markdown mdx',
   table: 'csv tsv',
+  diagram: 'mmd mermaid',
   font: 'ttf otf woff woff2',
   office: 'docx doc docm rtf rtfd odt xlsx xls xlsm pptx ppt pptm pages numbers key',
 };
@@ -28,10 +29,11 @@ export const isSound = (path: string): boolean => 'mp3 m4a aac wav aif aiff flac
 const MODES: Partial<Record<Viewer, Mode[]>> = {
   image: ['view', 'source'],
   page: ['source', 'both', 'view'],
-  markdown: ['rich', 'source'],
+  markdown: ['rich', 'source', 'both', 'view'],
   table: ['view', 'source'],
+  diagram: ['both', 'source', 'view'],
 };
-/** 選べる見せ方。1 つ目が、初めの見せ方。文字のファイルでなければ、見た目だけ */
+/** 選べる見せ方。1 つ目が、初めの見せ方（Markdown は、設定で選べる）。文字のファイルでなければ、見た目だけ */
 export const modesOf = (viewer: Viewer | null, text: boolean): Mode[] => (!viewer ? ['source'] : text ? (MODES[viewer] ?? ['source']) : ['view']);
 
 /** ファイルをそのまま見せるときの URL（配るのは apps/desktop/src/work.rs）。外のファイル（絶対パス）は `//` から始まる。version が替わると、読み直す */

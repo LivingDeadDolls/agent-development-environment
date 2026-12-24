@@ -49,12 +49,16 @@
     return { count, index };
   });
 
-  export function focus() {
+  /** 欄に戻る。again なら、選んでいる文字（1 行のとき）を探す */
+  export function focus(again = false) {
+    const { from, to } = view.state.selection.main;
+    const chosen = view.state.sliceDoc(from, to);
+    if (again && chosen && !chosen.includes('\n')) text = chosen;
     const input = bar.querySelector('input');
     input?.focus();
     input?.select();
   }
-  onMount(focus);
+  onMount(() => focus());
 
   function onkeydown(event: KeyboardEvent) {
     // 日本語の変換の途中のキーと、メニューのキーは、ここでは受けない

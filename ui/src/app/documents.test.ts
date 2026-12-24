@@ -26,12 +26,14 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
       if (now === null || now === undefined ? base !== null : base === null) return refuse(base === null ? 'error-file-taken' : 'error-file-missing');
       if (base !== null && base !== `v:${now}`) return refuse('error-file-changed');
       texts[path] = text;
+      // 書き留めた直しは、core が消す
+      delete drafts[path];
       return `v:${text}`;
     },
     draft: async (_: number, path: string) => drafts[path] ?? null,
     draftPaths: async () => Object.keys(drafts),
     keepDraft: async (_: number, path: string, draft: (typeof drafts)[string] | null) => void (draft ? (drafts[path] = draft) : delete drafts[path]),
-    unsaved: async () => Object.keys(drafts),
+    unsaved: async (_: number, __: number[], dirty: string[]) => [...new Set([...Object.keys(drafts), ...dirty])],
   };
   const documents = new Documents(port, () => editor);
   /** 画面のふり。edit は、利用者が直すこと */
@@ -46,7 +48,7 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
     await file.settle();
     return file;
   };
-  return { documents, texts, drafts, view, ready };
+  return { documents, texts, drafts, view, ready, port };
 }
 
 test('直していなければ、外での書き換えにそろえ、直していれば、上書きせずに聞く', async () => {
@@ -202,8 +204,77 @@ test('閉じる前の「保存」と「保存しない」は、まだ画面に�
   texts.b = 'agent';
   assert.equal(await documents.saveAll(1, ['a', 'b']), false, '外で変わったものは、保存できない');
   assert.deepEqual([texts.a, texts.b], ['a mine', 'agent']);
-  await documents.discardAll(1, ['c']);
-  assert.deepEqual([texts.c, drafts.c], ['three', undefined]);
+  documents.drop(1, ['c']);
+  assert.equal(texts.c, 'three');
   documents.prune(1, ['b']);
   assert.ok(documents.open(1, 'b').conflict && !documents.open(1, 'a').document, '見せていないものだけを忘れる');
+});
+
+test('見比べている間は、まだ決めていないので、自動では保存せず、やめると、また聞く', async () => {
+  const { texts, drafts, view, ready } = await open({ a: 'one' }, { autosave: true, autosave_delay: 20 });
+  const file = await ready('a');
+  const screen = view(file);
+  screen.edit('mine');
+  texts.a = 'agent';
+  await file.save();
+  file.compare();
+  screen.edit('mine and a part of agent');
+  await pause(400);
+  assert.deepEqual([texts.a, file.against], ['agent', 'agent']);
+  assert.equal(drafts.a.version, 'v:one', '開き直しても、また聞く');
+  // 相手が変わらなければ、見比べたまま
+  await file.check();
+  assert.equal(file.against, 'agent');
+  file.uncompare();
+  await file.save();
+  assert.deepEqual([texts.a, file.conflict], ['agent', 'changed']);
+  file.compare();
+  texts.a = 'agent 2';
+  await file.check();
+  assert.deepEqual([file.against, file.conflict], [null, 'changed']);
+  // 全部を、外のものにそろえた
+  file.compare();
+  screen.edit('agent 2');
+  await file.settle();
+  assert.deepEqual([file.against, file.conflict, file.dirty, drafts], [null, null, false, {}]);
+});
+
+test('書き留められない直しも、閉じる前に聞く。保存せずに閉じるまでは、直しを捨てない', async () => {
+  const { documents, texts, drafts, view, ready, port } = await open({ a: 'one' });
+  const file = await ready('a');
+  port.keepDraft = () => Promise.reject({ key: 'error-store-full' });
+  view(file).edit('mine');
+  assert.deepEqual([await documents.unsaved(1, [1]), drafts], [['a'], {}]);
+  // 続く確認で、やめた
+  assert.deepEqual([file.text, file.dirty], ['mine', true]);
+  await file.save();
+  assert.equal(texts.a, 'mine');
+});
+
+test('自動で保存するなら、閉じる前に保存し、できなかったものだけを聞く', async () => {
+  const { documents, texts, view, ready } = await open({ a: 'one', b: 'two' }, { autosave: true, autosave_delay: 60_000 });
+  view(await ready('a')).edit('mine');
+  view(await ready('b')).edit('mine');
+  texts.b = 'agent';
+  assert.deepEqual(await documents.unsaved(1, [1, 2]), ['b']);
+  assert.deepEqual(texts, { a: 'mine', b: 'agent' });
+  documents.drop(1, ['b']);
+  await pause(400);
+  assert.equal(texts.b, 'agent');
+});
+
+test('読めないファイルは「保存できた」とみなさず、文字でなくなったファイルの直しも捨てない', async () => {
+  const { documents, drafts, ready, port, texts } = await open({ a: 'one', b: 'two' });
+  drafts.a = { path: 'a', text: 'mine', format: FORMAT, version: 'v:one' };
+  drafts.b = { path: 'b', text: 'mine', format: FORMAT, version: 'v:two' };
+  const { read } = port;
+  port.read = (task: number, path: string) => (path === 'a' ? Promise.reject({ key: 'error-file-denied' }) : (Promise.resolve({ text: null, format: null, version: '', size: 1e9, locked: 'large' }) as never));
+  assert.equal(await documents.saveAll(1, ['a']), false);
+  const file = await ready('b');
+  assert.deepEqual([file.document.locked, Object.keys(drafts)], ['large', ['a', 'b']]);
+  // 読めるようになったら、直しも戻る
+  port.read = read;
+  const again = documents.open(1, 'a');
+  await again.check();
+  assert.deepEqual([again.text, again.dirty, texts.a], ['mine', true, 'one']);
 });

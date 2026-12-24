@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
-  import { getDocuments, getFiles, getFormat, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import { getDocuments, getFiles, getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import type { FileData } from '../../domain/document.ts';
@@ -22,6 +22,7 @@
   const documents = getDocuments();
   const workspace = getWorkspace();
   const host = getHost();
+  const settings = getSettings();
   const { path } = untrack(() => at);
   const file = untrack(() => documents.open(task, path));
   let cursor = $state.raw<Cursor | null>(null);
@@ -29,7 +30,8 @@
 
   const viewer = viewerOf(path);
   const modes = $derived(modesOf(viewer, file.document?.text != null));
-  const mode = $derived(modes.find((one) => one === at.mode) ?? modes[0]);
+  /** 選んでいなければ、種類ごとの初めの見せ方 */
+  const mode = $derived(modes.find((one) => one === at.mode) ?? modes.find((one) => viewer === 'markdown' && one === settings.config.editor.markdown) ?? modes[0]);
   const choose = (next: Mode) => void onData({ ...at, mode: next }).catch(() => {});
   // 行を指して開いたら（検索の結果など）、その行のある、元の文字を見せる
   $effect(() => {
@@ -37,8 +39,8 @@
   });
 
   onMount(() => {
-    // 別のタブにいる間に、変わっていることがある
-    if (file.document) void file.check();
+    // 別のタブにいる間に、変わったか、読めるようになっていることがある
+    if (file.document || file.error) void file.check();
     return files.follow(task, (paths) => {
       if (!paths || paths.some((one) => isWithin(path, one))) void file.check();
     });
@@ -50,22 +52,32 @@
       else if (command === 'find') editor?.find();
     }),
   );
+  // ⌘P を出している間は、focused でなくなる。その間も「今のファイル」のままにする
   $effect(() => {
-    if (!focused) return;
-    documents.front = path;
-    return () => (documents.front = null);
+    if (focused) documents.front = path;
   });
+  onDestroy(() => documents.front === path && (documents.front = null));
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {
     if (file.dirty && at.preview) void files.port.keep(task, path);
   });
+  /** ⌘⇧V で、見た目を横に出す・しまう */
+  let before: Mode = 'source';
+  function onkeydowncapture(event: KeyboardEvent) {
+    if (!focused || event.code !== 'KeyV' || !event.metaKey || !event.shiftKey || event.altKey || !modes.includes('both') || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (mode === 'both') return choose(before);
+    before = mode;
+    choose('both');
+  }
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
   const openOutside = () => void files.port.openOutside(task, path).catch(fail);
   const reveal = () => void files.port.reveal(task, path).catch(fail);
 </script>
 
 <!-- 作業フォルダの外のファイルは、見張っていない -->
-<svelte:window onfocus={() => file.document && void file.check()} />
+<svelte:window onfocus={() => void file.check()} {onkeydowncapture} />
 
 {#if file.document}
   <FileNotice {file} />
@@ -77,7 +89,7 @@
       {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} onCursor={(now) => (cursor = now)} />{/if}
       {#if viewer && (mode === 'view' || mode === 'both')}
         {#await views[viewer]!() then { default: View }}
-          <View {task} {file} url={viewUrl(task, path, file.document.version || `${file.document.size}`)} {focused} />
+          <View {task} {file} url={viewUrl(task, path, file.document.version || `${file.document.size}`)} {focused} line={mode === 'both' ? cursor?.line : undefined} />
         {/await}
       {/if}
     </div>

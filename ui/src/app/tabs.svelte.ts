@@ -17,8 +17,8 @@ export class Tabs {
   pointed = $state<number | null>(null);
   /** ドラッグしているものを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
-  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき。unsaved は、閉じると直しが失われるファイルで、busy は、何かが動いている */
-  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean; unsaved: string[]; busy: boolean } | null>(null);
+  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき。unsaved は、閉じると直しが失われるファイルで、busy は、何かが動いている。dropped は、保存せずに閉じると決めたもの */
+  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean; unsaved: string[]; busy: boolean; dropped?: string[] } | null>(null);
   /** タブを押して選んでいる途中 */
   picking = $state(false);
   /** 確かめ終わって、閉じている途中 */
@@ -30,15 +30,18 @@ export class Tabs {
   readonly #confirms: () => boolean;
   /** ペインのうち、閉じると直しが失われるファイル */
   readonly #unsaved: (panes: number[]) => Promise<string[]>;
+  /** 保存せずに閉じたファイルを、忘れる */
+  readonly #drop: (paths: string[]) => void;
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => []) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => [], drop: (paths: string[]) => void = () => {}) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
     this.#confirms = confirms;
     this.#unsaved = unsaved;
+    this.#drop = drop;
   }
 
   load = () => this.#change((port, task) => port.layout(task));
@@ -93,6 +96,12 @@ export class Tabs {
     const all = this.#all;
     const at = all.findIndex(({ id }) => id === this.front?.focused);
     if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
+  }
+
+  /** タブ列の `index` 番目（0 から。負なら後ろから）のタブを選ぶ。無ければ、何もしない。 */
+  async pickAt(index: number): Promise<void> {
+    const pane = this.#all.at(index);
+    if (pane) await this.pick(pane.id);
   }
 
   /** 今使っているペインを広げる。もう広げていれば、元に戻す。 */
@@ -179,16 +188,20 @@ export class Tabs {
     }
   }
 
-  /** 直しを、保存したか、捨てると決めた。何かが動いていれば、続けて確かめる。 */
-  unsavedDone = async (): Promise<void> => {
-    if (this.closing?.busy) this.closing = { ...this.closing, unsaved: [] };
-    else await this.closeAsked();
+  /** 直しを、保存したか、捨てると決めた（dropped）。何かが動いていれば、続けて確かめる。 */
+  unsavedDone = async (dropped: string[]): Promise<void> => {
+    if (!this.closing) return;
+    this.closing = { ...this.closing, dropped, ...(this.closing.busy && { unsaved: [] }) };
+    if (!this.closing.busy) await this.closeAsked();
   };
 
   /** 確かめているものを閉じる。 */
   closeAsked = async (): Promise<void> => {
     this.#closingNow = true;
+    // 閉じる前に忘れると、閉じられなかったときに、直しが失われる
+    const dropped = this.closing?.dropped ?? [];
     await this.closing?.run();
+    this.#drop(dropped);
     this.#closingNow = false;
   };
 

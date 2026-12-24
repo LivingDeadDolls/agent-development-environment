@@ -22,7 +22,12 @@ settings-inherit-value = 全体と同じ（{ $value }）
 settings-none = 指定なし
 settings-on = オン
 settings-off = オフ
-settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
+settings-shortcuts-note = 変更する項目をクリックして、新しいキーの組み合わせを押します。
+settings-shortcut-press = キーを押してください
+settings-shortcut-none = 未設定
+settings-shortcut-clear = 「{ $title }」のキーを外す
+settings-shortcut-reset = 「{ $title }」を標準のキーに戻す
+settings-shortcut-taken = { $keys } は「{ $title }」で使っています
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
 settings-section-confirm = 確認
@@ -60,7 +65,7 @@ update-latest = 最新のバージョンです。
 update-found = バージョン { $version } を使えます。
 update-open = アップデート…
 update-title = バージョン { $version } にアップデートしますか？
-update-detail = アプリを開き直します。動いているコマンドは続きますが、何も動いていないときは、ターミナルの表示が消えることがあります。
+update-detail = アプリを開き直します。動いているコマンドは続きますが、会話の作業は途中で止まります。何も動いていないときは、ターミナルの表示が消えることがあります。
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
@@ -192,6 +197,7 @@ settings-autosave-detail = 入力が止まると、少し待ってから保存�
 settings-autosave-delay = 保存するまでの時間
 settings-editor-font-detail = 空欄なら、ターミナルと同じです。
 settings-wrap = 長い行を折り返す
+settings-markdown = Markdown の表示
 settings-whitespace = 空白とタブを記号で表示
 settings-shift-enter = Shift+Enter で改行
 settings-shift-enter-detail = Claude Code などの入力欄で、送信せずに改行します。オフにすると Enter と同じ動きになります。
@@ -230,10 +236,10 @@ task-rename-title = タスクの名前を変更
 task-rename-submit = 変更
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
-task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
 task-remove-worktree = worktree も削除
-task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-unsaved = 保存していないファイルが { $count } 件あります。変更は失われます。
+task-remove-worktree-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
 task-removing = 削除中…
 project-fold = { $project } のタスク一覧を折りたたむ
@@ -243,7 +249,7 @@ project-remove = 一覧から削除…
 project-remove-title = 「{ $project }」を一覧から削除しますか？
 project-remove-detail = { $count ->
     [0] フォルダとファイルは残ります。
-   *[other] このプロジェクトのタスク { $count } 件も一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+   *[other] このプロジェクトのタスク { $count } 件も、会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
   }
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
@@ -283,6 +289,76 @@ save-detail = 保存しないと、変更は失われます。
 save-discard = 保存しない
 save-failed = 保存できないファイルがあります。タブを開いて確認してください
 tab-none = タブがありません。「+」で開けます
+chat-asks-permission = [{ $number }] 許可を求めています: { $what }
+chat-asks-question = [{ $number }] 質問: { $what }
+chat-failed = エラーが発生しました: { $detail }
+chat-new = 新しい会話
+tab-chat = { $number ->
+    [1] 会話
+   *[other] 会話 { $number }
+  }
+chat-missing = 会話が見つかりません
+chat-welcome = { $agent } に何を頼みますか？
+chat-past = 前の会話
+chat-timeline = やり取り
+chat-copy = コピー
+chat-input = メッセージ
+chat-input-example = メッセージを入力（Shift + Enter で改行）
+chat-agent = エージェント
+chat-mode = モード
+chat-send = 送信
+chat-send-later = 今の作業が終わったら送信
+chat-stop = 停止
+chat-stop-force = 強制的に停止
+chat-queue = 送信待ち
+chat-queue-back = 送信をやめて入力欄に戻す
+chat-starting = 起動中
+chat-stopping = 停止中
+chat-took = { $minutes ->
+    [0] { $seconds } 秒
+   *[other] { $minutes } 分 { $seconds } 秒
+  }
+chat-work = 作業 { $count } 件
+chat-thought = 考えた内容
+chat-work-execute = コマンドの実行
+chat-work-edit = ファイルの変更
+chat-work-read = ファイルの読み取り
+chat-work-search = 検索
+chat-work-other = その他
+chat-plan = 作業リスト（{ $count } 件中 { $done } 件完了）
+chat-tool-failed = 失敗
+chat-tool-cancelled = 中止
+chat-content-other = この内容は表示できません（{ $kind }）
+chat-open-file = ファイルを開く
+chat-permission-title = この操作を許可しますか？
+chat-permission-plan = この計画で進めますか？
+chat-permission-waiting = 許可の確認待ち
+chat-permission-none = 許可の確認（答えずに終了）
+chat-permission-allowed = 許可: { $choice }
+chat-permission-rejected = 拒否: { $choice }
+chat-allow-once = 許可
+chat-allow-always = 今後も許可
+chat-reject-once = 拒否
+chat-reject-always = 今後も拒否
+chat-ask-more = ほかに { $count } 件の確認があります
+chat-question-submit = 回答
+chat-question-skip = 答えずに進める
+chat-question-skipped = 答えずに進めました
+chat-end-stopped = 停止しました
+chat-end-limit = エージェントの上限に達したため、途中で終わりました
+chat-end-refused = エージェントが、この依頼には応じられないと返しました
+chat-end-failed = エラーで終わりました
+chat-end-closed = 途中で終わりました。メッセージを送ると、続きから再開します
+chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
+chat-note-unset = 「{ $name }」を { $value } にできませんでした
+chat-setup-title = { $agent } と会話するための部品をインストールします
+chat-setup-submit = インストール
+chat-setup-busy = インストール中…
+chat-auth-title = { $agent } にログインしていません
+chat-auth-detail = ターミナルで { $agent } を起動してログインしてから、もう一度試してください
+chat-version-title = { $agent } のバージョンに対応していません
+chat-problem-title = { $agent } を起動できませんでした
+chat-retry = もう一度試す
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
 side-right = 右
 side-left = 左
@@ -377,6 +453,8 @@ zoom-actual = 実際の大きさ
 zoom-scale = { $percent }%
 zoom-size = { $width } × { $height }
 image-copy = 画像をコピー
+diagram-label = 図
+diagram-problem = 図の書き方に間違いがあります: { $detail }
 media-failed = この形式は、ここでは再生できません
 office-wait = 表示の準備をしています…
 font-sample = いろはにほへと The quick brown fox 0123456789
@@ -515,6 +593,21 @@ cli-usage =
     tab close <タブ> [--force]          タブを閉じる
 
     file open <ファイル> [--task 番号]  ファイルをタブで開き、その番号を出す。a.rs:12 のように書くと、その行を見せる
+    chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
+    chat open [--task 番号] [--agent 名前] [--text 指示]
+                                        会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
+                                        最後に使ったもの）、--text は、初めの指示
+    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
+                                        最後のその数のやり取りを、指示と作業も含めて出す
+    chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
+    chat answer <会話> <答え> [--ask 番号]
+                                        許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
+                                        空の文字を渡すと、質問に答えずに進める
+    chat stop <会話>                    作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める
+    chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
+    chat set <会話> <項目> <値>         選べる項目の値を変更
+    chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
@@ -535,12 +628,13 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
-    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open と tab equalize の --task は今いるタスク
-    （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
+    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
+    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
+    （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
+    ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
@@ -568,8 +662,17 @@ error-tab-not-terminal = ターミナルのタブではありません: { $tab }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-unsaved = 保存していない変更があります。失ってもよければ、--force を付けてください: { $files }
+error-chat-unknown = 会話が見つかりません: { $chat }
+error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
+error-chat-no-agent = 会話できるプラグインがありません。設定の「プラグイン」で有効にしてください
+error-chat-blank = 送る内容を入力してください
+error-chat-not-asking = この会話は、答えを待っていません
+error-chat-answer = 選べない答えです。選び直してください
+error-chat-option = 選べる項目にありません: { $option }
+error-chat-value = 選べない値です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
+error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
 error-project-icon = アイコンに使えません: { $path }。PNG・JPEG・HEIC・WebP・GIF・ICO・ICNS と、単純な SVG を使えます
@@ -577,6 +680,10 @@ error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
+error-shortcut-unreadable = ショートカットの書き方が違います: { $keys }（例: cmd+shift+t）
+error-shortcut-input = { $keys } はターミナルの入力に使うため、設定できません。⌘ を含む組み合わせにしてください
+error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
+error-shortcut-taken = { $keys } は、すでに shortcuts.{ $by } で使っています
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
@@ -608,6 +715,7 @@ error-project-folder-missing = 作業するフォルダが見つかりません�
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
+error-file-used = 作った後に中身が入っているため、元に戻しません: { $path }
 error-file-taken = 同じ名前のものが、すでにあります: { $path }
 error-file-changed = 開いた後に、ほかで書き換えられています: { $path }
 error-file-letter = 「{ $letter }」は、このファイルの文字コード（{ $encoding }）では保存できません
@@ -652,6 +760,10 @@ menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-split-right = 右に分割
 menu-split-down = 下に分割
+menu-focus-left = 左の分割を選択
+menu-focus-right = 右の分割を選択
+menu-focus-up = 上の分割を選択
+menu-focus-down = 下の分割を選択
 menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
 menu-panel = サイドパネルを開く・閉じる
@@ -661,8 +773,16 @@ menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
 menu-tab-next = 次のタブ
 menu-tab-previous = 前のタブ
+menu-tab-pick = タブを選択
+menu-tab-number = { $number } 番目のタブ
+menu-tab-last = 最後のタブ
+menu-task-next = 次のタスク
+menu-task-previous = 前のタスク
 menu-terminals = 開いているターミナル…
 
+quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？
+quit-chats-detail = エージェントの作業は途中で止まります。次に開いたときに、続きから再開できます。
+quit-submit = 終了
 quit-all-title = 開いているターミナル { $count } 件を終了しますか？
 quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。
 quit-all-submit = 完全に終了

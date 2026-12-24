@@ -7,9 +7,11 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
+use chat::{ChatError, ChatId};
 use files::FileError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
+use shortcut::Refused;
 use task::{TaskError, WorktreeError};
 use terminal::PtyError;
 
@@ -46,6 +48,17 @@ fn worktree_error(e: WorktreeError) -> Message {
             log::error!("could not remove a worktree: {detail}");
             phrases::error_worktree_stuck(Arg::Text(folder))
         }
+    }
+}
+
+pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
+    match e {
+        ChatError::Unknown => phrases::error_chat_unknown(Arg::Text(chat.0.to_string())),
+        ChatError::Blank => phrases::error_chat_blank(),
+        ChatError::NotAsking => phrases::error_chat_not_asking(),
+        ChatError::Answer => phrases::error_chat_answer(),
+        ChatError::Option => phrases::error_chat_value(),
+        ChatError::Store(e) => store_error(e),
     }
 }
 
@@ -105,6 +118,7 @@ pub fn file_error(e: FileError) -> Message {
         FileError::Denied(path) => phrases::error_file_denied(Arg::Text(path)),
         FileError::Taken(path) => phrases::error_file_taken(Arg::Text(path)),
         FileError::Changed(path) => phrases::error_file_changed(Arg::Text(path)),
+        FileError::Used(path) => phrases::error_file_used(Arg::Text(path)),
         FileError::Unwritable { letter, encoding } => {
             phrases::error_file_letter(Arg::Text(encoding), Arg::Text(letter.into()))
         }
@@ -119,6 +133,15 @@ pub fn file_error(e: FileError) -> Message {
 pub fn stop_error(e: std::io::Error) -> Message {
     log::error!("terminal host did not stop: {e}");
     phrases::error_terminal_stop()
+}
+
+pub fn shortcut_error(e: Refused) -> Message {
+    match e {
+        Refused::Unreadable(text) => phrases::error_shortcut_unreadable(Arg::Text(text)),
+        Refused::Input(keys) => phrases::error_shortcut_input(Arg::Text(keys.symbols())),
+        Refused::System(keys) => phrases::error_shortcut_system(Arg::Text(keys.symbols())),
+        Refused::Taken { keys, by } => phrases::error_shortcut_taken(Arg::Text(by), Arg::Text(keys.symbols())),
+    }
 }
 
 pub fn open_error(e: OpenError) -> Message {

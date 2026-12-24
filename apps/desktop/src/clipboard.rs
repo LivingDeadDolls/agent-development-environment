@@ -9,8 +9,8 @@ use objc2::{
     runtime::{AnyObject, ProtocolObject},
     sel,
 };
-use objc2_app_kit::{NSApplication, NSImage, NSPasteboard, NSPasteboardTypeString};
-use objc2_foundation::{NSArray, NSString, NSURL};
+use objc2_app_kit::{NSApplication, NSImage, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString};
+use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 
 pub fn copy(text: &str) {
     let board = NSPasteboard::generalPasteboard();
@@ -34,6 +34,14 @@ pub fn copy_image(file: &Path) -> bool {
     let board = NSPasteboard::generalPasteboard();
     board.clearContents();
     board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(image)]))
+}
+
+/// PNG の画像を入れる。
+pub fn copy_png(png: &[u8]) {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    // SAFETY: AppKit が持つ、変わらない文字列
+    board.setData_forType(Some(&NSData::with_bytes(png)), unsafe { NSPasteboardTypePNG });
 }
 
 /// 入っているファイルの、絶対パス。ファイルが入っていなければ、空。

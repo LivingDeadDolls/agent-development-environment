@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "adapter-agent-process"
+version = "0.0.0"
+dependencies = [
+ "chat",
+ "libc",
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-config-fs"
 version = "0.0.0"
 dependencies = [
@@ -104,9 +113,11 @@ dependencies = [
 name = "adapter-sqlite"
 version = "0.0.0"
 dependencies = [
+ "chat",
  "files",
  "kernel",
  "layout",
+ "log",
  "rusqlite",
  "serde_json",
  "task",
@@ -175,6 +186,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 name = "app-core"
 version = "0.0.0"
 dependencies = [
+ "adapter-agent-process",
  "adapter-config-fs",
  "adapter-control-socket",
  "adapter-files",
@@ -186,6 +198,7 @@ dependencies = [
  "adapter-pty",
  "adapter-sqlite",
  "adapter-terminal-host",
+ "chat",
  "config",
  "files",
  "kernel",
@@ -196,6 +209,7 @@ dependencies = [
  "plugin",
  "serde",
  "serde_json",
+ "shortcut",
  "task",
  "tempfile",
  "terminal",
@@ -501,6 +515,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "chat"
+version = "0.0.0"
+dependencies = [
+ "kernel",
+ "log",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "checks"
 version = "0.0.0"
 dependencies = [
@@ -792,6 +816,8 @@ name = "desktop"
 version = "0.0.0"
 dependencies = [
  "app-core",
+ "block2",
+ "chat",
  "cli",
  "config",
  "files",
@@ -804,6 +830,7 @@ dependencies = [
  "objc2-foundation",
  "percent-encoding",
  "serde_json",
+ "shortcut",
  "task",
  "tauri",
  "tauri-build",
@@ -3574,6 +3601,10 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "shortcut"
+version = "0.0.0"
 
 [[package]]
 name = "simd-adler32"

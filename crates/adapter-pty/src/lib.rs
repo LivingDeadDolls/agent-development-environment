@@ -301,7 +301,7 @@ fn with_descendants(group: i32, mut pids: Vec<i32>) -> Vec<i32> {
 impl Shell {
     /// 前面のコマンドのプロセスグループ。シェルが待っているときは None。
     fn front(&self) -> Option<i32> {
-        let front = self.master.process_group_leader().filter(|_| !self.ended.load(Ordering::SeqCst))?;
+        let front = self.foreground()?;
         (Some(front) != self.pid.map(|pid| pid as i32) || self.replaced(front)).then_some(front)
     }
 
@@ -377,15 +377,37 @@ impl PtyProcess for Shell {
     }
 
     fn command(&self) -> Option<String> {
-        let front = self.front()?;
-        // パイプの先頭は、先に終わっていることがある
-        let members = members(front).into_iter().map(|(pid, _)| pid);
-        std::iter::once(front).chain(members).find_map(name::command_name)
+        first_known(self.front()?, name::command_name)
     }
 
     fn group(&self) -> Option<i32> {
         self.front()
     }
+
+    fn foreground(&self) -> Option<i32> {
+        self.master.process_group_leader().filter(|_| !self.ended.load(Ordering::SeqCst))
+    }
+}
+
+/// プロセスグループ（`Front::foreground`）が今いるフォルダ。つながらないネットワークのフォルダにいると、いつまでも待つことがある。
+/// ほかの利用者のプロセス（sudo など）のものは分からない。
+pub fn folder(group: i32) -> Option<String> {
+    first_known(group, folder_of)
+}
+
+/// プロセスグループの先頭から順に聞いて、初めに分かったもの。パイプの先頭は、先に終わっていることがある。
+fn first_known<T>(group: i32, ask: impl FnMut(i32) -> Option<T>) -> Option<T> {
+    let members = members(group).into_iter().map(|(pid, _)| pid);
+    std::iter::once(group).chain(members).find_map(ask)
+}
+
+fn folder_of(pid: i32) -> Option<String> {
+    // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = size_of_val(&info) as i32;
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&raw mut info).cast(), size) };
+    let path = info.pvi_cdir.vip_path.as_flattened().iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    String::from_utf8(path).ok().filter(|path| read == size && !path.is_empty())
 }
 
 #[cfg(test)]
@@ -556,6 +578,35 @@ mod tests {
         shell.write(b"exec cat\r");
         until(true);
         assert_eq!(shell.command().as_deref(), Some("cat"));
+    }
+
+    #[test]
+    fn the_folder_is_that_of_the_command_in_front_or_of_the_waiting_shell() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let [inner, other] = ["日本語 フォルダ", "other"].map(|name| root.join(name));
+        std::fs::create_dir(&inner).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let mut command = CommandBuilder::new("/bin/sh");
+        command.arg("-i");
+        command.cwd(&root);
+        let shell = start(command, SIZE, Box::new(|_| {}), Box::new(|| {}), Closing::default()).unwrap();
+        let now = || shell.foreground().and_then(folder);
+        let until = |expected: &Path| {
+            let start = Instant::now();
+            while now().as_deref() != expected.to_str() {
+                assert!(start.elapsed() < Duration::from_secs(10), "{:?}", now());
+                thread::sleep(Duration::from_millis(20));
+            }
+        };
+        until(&root);
+        shell.write("cd 日*\r".as_bytes());
+        until(&inner);
+        // シェルは動かずに、中のコマンドだけが別の所で動く。先頭はすぐに終わる
+        shell.write(b"(cd ../other; exec true) | (cd ../other; exec cat /dev/tty)\r");
+        until(&other);
+        shell.write(b"\x03");
+        until(&inner);
     }
 
     #[test]

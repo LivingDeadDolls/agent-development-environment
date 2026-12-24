@@ -5,7 +5,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import type { OpenFile } from '../../app/documents.svelte.ts';
   import { baseName, folderOf, type FileData } from '../../domain/document.ts';
-  import { below } from '../../domain/files.ts';
+  import { linkedPath } from '../../domain/files.ts';
   import { viewerOf, viewUrl } from '../../domain/view.ts';
   import type { Cursor, Editor } from './editor.ts';
 
@@ -22,12 +22,6 @@
 
   const { port } = getFiles();
   const workspace = getWorkspace();
-  /** 書いてある場所を、作業フォルダから見たパスにする。外のものなら null */
-  function within(source: string): string | null {
-    if (/^[a-z][a-z\d+.-]*:|^\/\//i.test(source)) return null;
-    const path = decodeURI(source.replace(/[?#].*$/, ''));
-    return below(path.startsWith('/') ? '' : folderOf(file.path), path);
-  }
   /** 貼り付けた画像を、ファイルの隣の images に置く */
   async function onImage(image: File): Promise<string | null> {
     const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
@@ -44,7 +38,7 @@
     if (!editor || viewerOf(file.path) !== 'markdown') return;
     const [own, on] = [editor, rich];
     const image = (source: string) => {
-      const path = within(source);
+      const path = linkedPath(folderOf(file.path), source);
       return path && viewUrl(file.task, path, '');
     };
     let gone = false;
@@ -57,7 +51,11 @@
     void import('./editor.ts').then(({ createEditor }) => {
       if (gone) return;
       const { editor: looks, terminal } = settings.config;
-      editor = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor, onWrap: () => void settings.set('editor', { wrap: !settings.config.editor.wrap }), copy });
+      const opened = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor, onWrap: () => void settings.set('editor', { wrap: !settings.config.editor.wrap }), copy });
+      editor = opened;
+      // 読み込む間に、ほかの所（ファイルの一覧や検索欄）で打ち始めていたら、奪わない
+      const at = document.activeElement;
+      if (focused && (at === document.body || host.closest('section')?.contains(at))) opened.focus();
     });
     return () => {
       gone = true;
@@ -67,7 +65,7 @@
 
   $effect(() => {
     // もうこの中（探す欄など）にあるなら、奪わない
-    if (editor && focused && !host.contains(document.activeElement)) editor.focus();
+    if (focused && !host.contains(document.activeElement)) untrack(() => editor)?.focus();
   });
   $effect(() => editor?.configure(settings.config.editor, settings.config.terminal));
   $effect(() => {

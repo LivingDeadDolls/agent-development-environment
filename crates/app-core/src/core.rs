@@ -4,6 +4,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
 };
 
+use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
 use adapter_files::{Finder, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
@@ -12,6 +13,7 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use chat::Chats;
 use config::{Config, Language, Settings};
 use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
@@ -23,8 +25,10 @@ use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST, commands,
-    control::Control,
+    Change, TERMINAL_HOST,
+    chats::chat_in,
+    commands,
+    control::{Control, command_name},
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     events::{By, Events},
     notices::Notices,
@@ -60,6 +64,7 @@ struct Saved {
     layouts: Layouts,
     drafts: Box<dyn Drafts>,
     recents: Box<dyn Recents>,
+    chats: Chats,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -108,6 +113,22 @@ pub(crate) struct Joined {
     pub ended: bool,
 }
 
+/// 出力の相対パスを見る所の順。`now` は、中で動いているものが今いるフォルダ（リンクをたどった先で届く）。
+/// 別の作業ツリーにいれば（タスクのものではない worktree など）、そちらが先。逆だと、どちらにもある名前の、違うほうを開く。
+/// 同じ作業ツリーの中のフォルダなら、タスクのフォルダが先（git は、どこで動かしても、一番上からのパスを出すことが多い）。
+fn folders(task: PathBuf, now: Option<PathBuf>) -> Vec<PathBuf> {
+    let real = task.canonicalize().unwrap_or_else(|_| task.clone());
+    let Some(now) = now.filter(|now| *now != real) else { return vec![task] };
+    // 書き方は、タスクのほうにそろえる（エディターが、同じファイルを、別のものとして開かないように）
+    let named = |folder: &Path| folder.strip_prefix(&real).map_or(folder.into(), |inside| task.join(inside));
+    let top = now.ancestors().take_while(|folder| *folder != real).find(|folder| folder.join(".git").exists());
+    match top {
+        Some(top) => vec![named(&now), named(top), task],
+        None if now.starts_with(&real) => vec![task.clone(), named(&now)],
+        None => vec![now, task],
+    }
+}
+
 pub(crate) fn background(path: &str) -> Result<String, Message> {
     let unusable = || phrases::error_background(Arg::Text(path.into()));
     adapter_image::background(Path::new(path)).ok_or_else(unusable)
@@ -132,7 +153,8 @@ impl Core {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
                 drafts: Box::new(r.clone()),
-                recents: Box::new(r),
+                recents: Box::new(r.clone()),
+                chats: Chats::new(Arc::new(r), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
@@ -194,7 +216,7 @@ impl Core {
     pub fn open_config(&self) -> Result<(), Message> {
         let failed = |e: std::io::Error| settings_error(StoreError::Failed(e.to_string()), &self.settings_path);
         File::options().append(true).create(true).open(&self.settings_path).map_err(failed)?;
-        self.links.open(Path::new("/"), &self.settings_path.to_string_lossy()).map_err(open_error)
+        self.links.open(&["/".into()], &self.settings_path.to_string_lossy(), |_| false).map_err(open_error)
     }
 
     pub(crate) fn tasks(&self) -> Result<&Tasks, Message> {
@@ -213,6 +235,10 @@ impl Core {
     /// 最近開いたファイル。
     pub(crate) fn recents(&self) -> Result<&dyn Recents, Message> {
         self.saved.as_ref().map(|saved| &*saved.recents).map_err(Clone::clone)
+    }
+
+    pub(crate) fn chats(&self) -> Result<&Chats, Message> {
+        self.saved.as_ref().map(|saved| &saved.chats).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -307,6 +333,7 @@ impl Core {
             for terminal in running.into_iter().filter(|terminal| terminal.task == task) {
                 self.terminals.close(terminal).map_err(host_error)?;
             }
+            self.chats()?.close_task(task).map_err(store_error)?;
             tasks.remove_worktree(task).map_err(task_error)?;
         }
         tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
@@ -348,17 +375,22 @@ impl Core {
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
+    /// 会話のエージェントは、アプリと一緒に終わるので、消してから止める。会話は残る。
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        let lost = self.unsaved(task, &[pane]).unwrap_or_default();
-        let layout = self.arrange(task, |l| l.close(pane))?;
+        let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
+        let chat = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).and_then(chat_in);
+        let left = self.arrange(task, |l| l.close(pane))?;
         // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
         lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
-        Ok(layout)
+        if let Some(chat) = chat {
+            self.release_chat(task, chat, &left);
+        }
+        Ok(left)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
@@ -396,13 +428,16 @@ impl Core {
                 return Ok(true);
             }
         }
-        Ok(false)
+        Ok(self.chats_busy(task, panes))
     }
 
     /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
-        self.terminals.fronts(&ids(panes), &ids(seen)).unwrap_or_else(|| vec![Front::default(); panes.len()])
+        let terminals = self.terminals.fronts(&ids(panes), &ids(seen));
+        let mut fronts = terminals.unwrap_or_else(|| vec![Front::default(); panes.len()]);
+        self.fill_chat_fronts(task, panes, seen, &mut fronts);
+        fronts
     }
 
     /// 利用者が今見ているペイン。離れたら、空で呼ぶ（離れた後のことは、知らせる）。
@@ -412,8 +447,8 @@ impl Core {
 
     /// 状態を知らせているペインの、タスクと状態。
     pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
-        let fronts = self.fronts()?.unwrap_or_default();
-        Ok(fronts.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
+        Ok(all.filter_map(|(id, front)| Some((id.task, front.status?))).collect())
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
@@ -433,17 +468,25 @@ impl Core {
         Ok(ids)
     }
 
-    /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
-    // shortcut: 相対パスは、タスクのフォルダから見る。シェルの中で cd した先のものは見つからない。困ったら、端末ホストに今のフォルダを聞く
-    pub fn find_files(&self, task: TaskId, texts: &[String]) -> Result<Vec<bool>, Message> {
-        let folder = self.tasks()?.folder(task).map_err(task_error)?;
-        Ok(texts.iter().map(|text| self.links.find(Path::new(&folder), text).is_some()).collect())
+    /// ターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
+    pub fn find_files(&self, terminal: TerminalId, texts: &[String]) -> Result<Vec<bool>, Message> {
+        let folders = self.folders_of(terminal)?;
+        Ok(texts.iter().map(|text| self.links.find(&folders, text).is_some()).collect())
     }
 
-    /// 出力にあるリンク（URL かファイルのパス）を開く。
-    pub fn open_link(&self, task: TaskId, link: &str) -> Result<(), Message> {
-        let folder = self.tasks()?.folder(task).map_err(task_error)?;
-        self.links.open(Path::new(&folder), link).map_err(open_error)
+    /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
+    pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
+        let task = terminal.task;
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at) || self.open_inside(task, path, at);
+        self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
+    }
+
+    /// 出力の相対パスを見る所。分からないことがあっても（前の版のホストなど）、タスクのフォルダからは見る。
+    // shortcut: 前の出力の後で cd していると、見つからないか、別のものが見つかる。困ったら、出力ごとに覚える
+    fn folders_of(&self, terminal: TerminalId) -> Result<Vec<PathBuf>, Message> {
+        let task = self.tasks()?.folder(terminal.task).map_err(task_error)?;
+        let now = self.terminals.front::<()>(terminal).ok().and_then(|front| adapter_pty::folder(front.foreground?));
+        Ok(folders(task.into(), now.map(PathBuf::from)))
     }
 
     pub fn open_terminal(
@@ -598,6 +641,27 @@ mod tests {
         assert_eq!(add(&link), add(&real));
         assert_ne!(add(&link), add(&other));
         assert_eq!(core.board().unwrap().projects.len(), 2);
+    }
+
+    #[test]
+    fn a_relative_path_is_looked_up_first_in_the_working_tree_the_program_is_in() {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path().canonicalize().unwrap();
+        let [real, link, other] = ["web", "link", "other"].map(|name| root.join(name));
+        std::fs::create_dir_all(real.join("src")).unwrap();
+        std::fs::create_dir_all(real.join(".trees/fix/src")).unwrap();
+        std::fs::write(real.join(".trees/fix/.git"), "gitdir: x").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let at = |now: &Path| folders(link.clone(), Some(now.into()));
+        assert_eq!(at(&real.join("src")), [link.clone(), link.join("src")]);
+        assert_eq!(at(&other), [other.clone(), link.clone()]);
+        // 中と、隣にある worktree。git が出すパスのために、その一番上も見る
+        let fix = Path::new(".trees/fix");
+        assert_eq!(at(&real.join(fix).join("src")), [link.join(fix).join("src"), link.join(fix), link.clone()]);
+        std::fs::create_dir_all(other.join("src")).unwrap();
+        std::fs::write(other.join(".git"), "gitdir: x").unwrap();
+        assert_eq!(at(&other.join("src")), [other.join("src"), other.clone(), link.clone()]);
+        assert_eq!([at(&real), folders(link.clone(), None)], [[link.clone()], [link]]);
     }
 
     #[test]

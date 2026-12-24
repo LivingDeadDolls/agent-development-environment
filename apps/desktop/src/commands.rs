@@ -4,7 +4,8 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Converted, Core, LoadedConfig, Place, Running, phrases};
+use app_core::{Converted, Core, LoadedConfig, Place, Running, Shortcut, phrases};
+use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
@@ -22,7 +23,11 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, drag, glass, menu, update};
+use crate::{
+    clipboard, drag, glass,
+    keys::{self, Keyboard},
+    menu, update,
+};
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -54,6 +59,7 @@ pub fn apply(app: &AppHandle, config: &Config) {
             log::error!("could not change transparency: {e}");
         }
     }
+    keys::set(app, config);
 }
 
 #[command(async)]
@@ -94,6 +100,30 @@ pub fn open_config(core: State<Core>) -> Result<(), Message> {
 #[command(async)]
 pub fn open_plugins(core: State<Core>, plugin: Option<String>) -> Result<(), Message> {
     core.open_plugins(plugin.as_deref())
+}
+
+/// ショートカットを付けられる操作と、今のキー。
+#[command(async)]
+pub fn shortcuts(core: State<Core>) -> Vec<Shortcut> {
+    core.shortcuts(&core.load_config().config)
+}
+
+/// 次に打たれるキーを 1 つ、ほかに渡さずに受け取る（`cmd+shift+t` のような文字）。`stop_keys` で取りやめたら None。
+#[command]
+pub async fn next_keys(handle: AppHandle) -> Option<String> {
+    let next = handle.state::<Keyboard>().next();
+    spawn_blocking(move || next.recv().ok()).await.expect("next_keys panicked")
+}
+
+#[command]
+pub fn stop_keys(keyboard: State<Keyboard>) {
+    keyboard.stop();
+}
+
+/// 日本語などの変換を始めた・終えた。
+#[command]
+pub fn composing(keyboard: State<Keyboard>, on: bool) {
+    keyboard.compose(on);
 }
 
 /// CLI と同じ名前と引数で頼む。プラグインのスクリプトは長くかかることがあるので、ほかのコマンドと分け合わないスレッドで動かす。
@@ -236,7 +266,7 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 /// `content` が無ければ、ターミナルを開く。`split_pane` も同じ。
 #[command(async)]
 pub fn add_group(core: State<Core>, task: TaskId, content: Option<Content>) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.add(content))
 }
 
@@ -248,7 +278,7 @@ pub fn split_pane(
     side: Side,
     content: Option<Content>,
 ) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.split(pane, side, content))
 }
 
@@ -473,6 +503,12 @@ pub fn copy_image(core: State<Core>, task: TaskId, path: &str) -> Result<(), Mes
     if clipboard::copy_image(&file) { Ok(()) } else { Err(phrases::error_view_image()) }
 }
 
+/// 画面で描いた画像（PNG）を、クリップボードに入れる。
+#[command]
+pub fn copy_picture(png: Vec<u8>) {
+    clipboard::copy_png(&png);
+}
+
 /// 外のページを、既定のブラウザーで開く。
 #[command(async)]
 pub fn open_url(core: State<Core>, url: &str) -> Result<(), Message> {
@@ -543,10 +579,10 @@ pub fn keep_draft(core: State<Core>, task: TaskId, path: &str, draft: Option<Dra
     core.keep_draft(task, path, draft.as_ref())
 }
 
-/// ペインのうち、閉じると直しが失われるファイル。
+/// ペインのうち、閉じると直しが失われるファイル。`dirty` は、画面で直しているもの。
 #[command(async)]
-pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<Vec<String>, Message> {
-    core.unsaved(task, &panes)
+pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>, dirty: Vec<String>) -> Result<Vec<String>, Message> {
+    core.unsaved(task, &panes, dirty)
 }
 
 /// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。
@@ -600,14 +636,16 @@ pub fn open_notice_settings(core: State<Core>) {
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。
 #[command]
-pub async fn find_files(handle: AppHandle, task: TaskId, texts: Vec<String>) -> Result<Vec<bool>, Message> {
-    spawn_blocking(move || handle.state::<Core>().find_files(task, &texts)).await.expect("find_files panicked")
+pub async fn find_files(handle: AppHandle, task: TaskId, pane: u32, texts: Vec<String>) -> Result<Vec<bool>, Message> {
+    let terminal = TerminalId { task, number: pane };
+    spawn_blocking(move || handle.state::<Core>().find_files(terminal, &texts)).await.expect("find_files panicked")
 }
 
-/// 出力にあるリンク（URL かファイルのパス）を開く。
+/// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
 #[command]
-pub async fn open_link(handle: AppHandle, task: TaskId, link: String) -> Result<(), Message> {
-    spawn_blocking(move || handle.state::<Core>().open_link(task, &link)).await.expect("open_link panicked")
+pub async fn open_link(handle: AppHandle, task: TaskId, pane: u32, link: String, at: Vec<u32>) -> Result<(), Message> {
+    let terminal = TerminalId { task, number: pane };
+    spawn_blocking(move || handle.state::<Core>().open_link(terminal, &link, &at)).await.expect("open_link panicked")
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
@@ -662,6 +700,40 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
+#[command(async)]
+pub fn listen_chat(core: State<Core>, chat: ChatId, screen: Channel) -> Result<chat::ListenerId, Message> {
+    let listener = move |change: &Change| {
+        let change = serde_json::to_string(change).expect("plain data");
+        // 送れないのは、画面がもう無いとき
+        let _ = screen.send(InvokeResponseBody::Json(change));
+    };
+    core.listen_chat(chat, Box::new(listener))
+}
+
+#[command(async)]
+pub fn leave_chat(core: State<Core>, chat: ChatId, listener: chat::ListenerId) {
+    core.leave_chat(chat, listener);
+}
+
+/// `before` 番より前のやり取りを、新しいほうから 1 画面分。
+#[command(async)]
+pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.chat_items(chat, before)
+}
+
+/// 道具の呼び出しの中身（渡したものと、返ってきたもの）。
+#[command(async)]
+pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Option<Detail>, Message> {
+    core.chat_detail(chat, number)
+}
+
+/// エージェントが動いていなければ、動かす。
+#[command(async)]
+pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
+    core.wake_chat(chat)
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

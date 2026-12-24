@@ -10,6 +10,8 @@ workspace = true
 [dependencies]
 files.workspace = true
 kernel.workspace = true
+chat.workspace = true
+log.workspace = true
 layout.workspace = true
 task.workspace = true
 serde_json.workspace = true

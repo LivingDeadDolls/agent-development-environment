@@ -2,7 +2,7 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { unifiedMergeView } from '@codemirror/merge';
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type StateCommand } from '@codemirror/state';
 import {
   crosshairCursor,
@@ -143,13 +143,17 @@ function selectedLines(path: string, { doc, selection: { main } }: EditorState):
 
 export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor, onWrap, copy }: EditorOptions): Editor {
   const text = file.text;
+  const panel = findPanel(t);
   const kept = file.kept as Kept | null;
   const readOnly = () => EditorState.readOnly.of(!!file.document?.locked);
   const own: Extension = [
     EditorView.contentAttributes.of({ 'aria-label': label }),
-    search(findPanel(t)),
+    panel.extension,
+    EditorView.domEventHandlers({
+      // ⌥ だけと一緒の文字のキーは、macOS では文字（Ω など）を打つものなので、keymap では受けられない
+      keydown: ({ altKey, metaKey, ctrlKey, shiftKey, code }) => altKey && !metaKey && !ctrlKey && !shiftKey && code === 'KeyZ' && (onWrap(), true),
+    }),
     keymap.of([
-      { key: 'Alt-z', run: () => (onWrap(), true) },
       { key: 'Mod-Alt-c', run: ({ state }) => (copy(selectedLines(file.path, state)), true) },
     ]),
     EditorView.updateListener.of((update) => {
@@ -190,7 +194,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       const at = Math.min(to, from + Math.max(0, column - 1));
       view.dispatch({ selection: EditorSelection.cursor(at), effects: EditorView.scrollIntoView(at, { y: 'center' }) });
     },
-    find: () => void openSearchPanel(view),
+    find: () => panel.open(view),
     configure: (nextEditor, nextTerminal) => view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) }),
     update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
     extend: (extension) => view.dispatch({ effects: extra.reconfigure(extension) }),

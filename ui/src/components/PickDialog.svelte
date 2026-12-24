@@ -9,13 +9,15 @@
     query: string;
     rows: T[];
     row: Snippet<[row: T]>;
+    /** rows は、まだ前に打ったものの答え。この間の Enter は、答えが届いてから、一番上のものを選ぶ */
+    stale: boolean;
     /** 行の上に出す文（見つからない、失敗した） */
     note: string | null;
     /** 閉じた後に呼ばれる */
     onPick: (row: T) => void;
     onClose: () => void;
   }
-  let { label, hint, query = $bindable(), rows, row, note, onPick, onClose }: Props = $props();
+  let { label, hint, query = $bindable(), rows, stale, row, note, onPick, onClose }: Props = $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
   let list: HTMLDivElement;
@@ -26,6 +28,13 @@
     at = 0;
   });
   onMount(() => dialog.showModal());
+  /** 答えを待って、選ぶ */
+  let wanted = $state(false);
+  $effect(() => {
+    if (stale || !wanted) return;
+    wanted = false;
+    pick(rows[0]);
+  });
 
   function pick(one: T | undefined) {
     if (one === undefined) return;
@@ -54,7 +63,8 @@
   <form
     onsubmit={(event) => {
       event.preventDefault();
-      pick(rows[at]);
+      if (stale) wanted = true;
+      else pick(rows[at]);
     }}
   >
     <input

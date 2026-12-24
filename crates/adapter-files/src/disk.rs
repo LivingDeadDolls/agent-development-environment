@@ -84,6 +84,18 @@ impl Disk for LocalDisk {
         NSFileManager::defaultManager().copyItemAtURL_toURL_error(&url(from), &url(to)).map_err(|e| failed(&e))
     }
 
+    fn unused(&self, top: &Path, made: &Path) -> bool {
+        // Finder で開いただけで、置かれるもの
+        let left = |folder: &Path| {
+            let all = fs::read_dir(folder).into_iter().flatten().flatten();
+            all.filter(|entry| entry.file_name() != ".DS_Store").count()
+        };
+        let info = made.symlink_metadata();
+        let empty = info.is_ok_and(|info| if info.is_dir() { left(made) == 0 } else { info.len() == 0 });
+        let above = made.ancestors().skip(1).take_while(|above| above.starts_with(top));
+        empty && above.map(left).all(|count| count == 1)
+    }
+
     fn trash(&self, path: &Path) -> io::Result<PathBuf> {
         let mut kept = None;
         let manager = NSFileManager::defaultManager();

@@ -56,6 +56,18 @@ export function below(folder: string, path: string): string | null {
   return parts.join('/');
 }
 
+/** ファイルの中に書いてある場所（リンクや画像）を、作業フォルダから見たパスにする。folder は、そのファイルのフォルダ。外のもの（https: など）と、読めないものは null */
+export function linkedPath(folder: string, source: string): string | null {
+  if (!source || /^[a-z][a-z\d+.-]*:|^\/\/|^#/i.test(source)) return null;
+  try {
+    const path = decodeURIComponent(source.replace(/[?#].*$/, ''));
+    return below(path.startsWith('/') ? '' : folder, path);
+  } catch {
+    // % の書き方が崩れている
+    return null;
+  }
+}
+
 /** パスの途中のフォルダの全部。`a/b/c` なら `a` と `a/b` */
 export const foldersAbove = (path: string): string[] => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
 
