@@ -11,9 +11,16 @@
   const workspace = getWorkspace();
   /** もう無いもの（無効にしたプラグインのものなど）を覚えていたら、先頭のもの */
   const current = $derived(views.find(({ id }) => id === panel.view) ?? views[0]);
+  let frame: HTMLElement;
+  // 中身に受け取る所が無くても（ファイルが 1 つも無いなど）、キーボードはここに来る。来ないままだと、
+  // ターミナルで打っている途中に中身が現れたとき、そこから奪う。中身の $effect は、これより先に動く
+  $effect(() => {
+    if (panel.focused && !frame.contains(document.activeElement)) frame.focus();
+  });
 </script>
 
-<aside aria-label={t('panel-label')} style:--width="{panel.width}px" onfocusout={() => (panel.focused = false)}>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<aside bind:this={frame} aria-label={t('panel-label')} tabindex="-1" style:--width="{panel.width}px" onfocusout={() => (panel.focused = false)}>
   <div class="title-row" data-tauri-drag-region>
     <!-- 押しても、ターミナルからキーボードを奪わない -->
     <div class="tabs" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()}>
@@ -42,6 +49,7 @@
     flex: none;
     flex-direction: column;
     box-sizing: border-box;
+    outline: none;
     /* 窓を狭めても、タブの側に 200px は残す（左の帯とサイドバーが 300px） */
     width: min(var(--width), max(200px, 100vw - 500px));
     border-inline-start: 1px solid var(--line);

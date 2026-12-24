@@ -45,19 +45,29 @@ export const isWithin = (path: string, folder: string): boolean => !folder || pa
 /** パスの途中のフォルダの全部。`a/b/c` なら `a` と `a/b` */
 export const foldersAbove = (path: string): string[] => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
 
-/** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）。空の名前が、一番上。 */
+/** 名前の書き方をそろえる。macOS のディスクの名前は、濁点が分かれていることがあり（か + ゛）、git は分けずに返す */
+const same = (path: string): string => path.normalize('NFC');
+export const sameNames = (marks: Marks): Marks => Object.fromEntries(Object.entries(marks).map(([path, mark]) => [same(path), mark]));
+
+/** marks は、sameNames でそろえたもの。中がまるごと新しいフォルダ（末尾が / ）の中のものは、1 つずつは入っていない。 */
+function markOf(marks: Marks, path: string): Mark | null {
+  const own = same(path);
+  return marks[own] ?? (['', ...foldersAbove(own)].some((folder) => `${folder}/` in marks) ? 'added' : null);
+}
+
+/** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）で、まだ読んでいないものは、閉じて見せる。空の名前が、一番上。 */
 export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks): Row[] {
   const rows: Row[] = [];
-  /** ignored と added は、入っているフォルダがまるごとそうであること */
-  const visit = (folder: string, depth: number, ignored: boolean, added: boolean) => {
+  /** ignored は、入っているフォルダが、まるごと無視されていること */
+  const visit = (folder: string, depth: number, ignored: boolean) => {
     const list = lists[folder];
     for (const entry of list?.entries ?? []) {
-      const own = { ...entry, depth, open: entry.folder && open.has(entry.path), ignored: ignored || entry.ignored, mark: marks[entry.path] ?? (added ? 'added' : null) };
+      const own = { ...entry, depth, open: entry.folder && open.has(entry.path) && !!lists[entry.path], ignored: ignored || entry.ignored, mark: markOf(marks, entry.path) };
       rows.push(own);
-      if (own.open) visit(entry.path, depth + 1, own.ignored, added || `${entry.path}/` in marks);
+      if (own.open) visit(entry.path, depth + 1, own.ignored);
     }
     if (list?.more) rows.push({ path: `${folder}/`, name: '', folder: false, link: false, ignored, depth, open: false, mark: null, more: list.more });
   };
-  visit('', 0, false, false);
+  visit('', 0, false);
   return rows;
 }

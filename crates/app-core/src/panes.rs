@@ -22,7 +22,7 @@ impl Core {
     }
 
     /// 有効なプラグインのページか。
-    pub(crate) fn has_page(&self, kind: &str) -> bool {
+    fn has_page(&self, kind: &str) -> bool {
         let Some((plugin, id)) = kind.split_once('.') else { return false };
         self.enabled(plugin).is_some_and(|(_, manifest)| manifest.pages.iter().any(|page| page.id == id))
     }

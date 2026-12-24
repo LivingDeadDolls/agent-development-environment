@@ -48,11 +48,13 @@ impl Core {
         task: TaskId,
         tell: impl Fn(Option<Vec<String>>) + Send + 'static,
     ) -> Result<(), Message> {
-        let folder = self.work_folder(task)?;
+        // 見張れなくても、読み直せば使える。つながらないフォルダでは長く待つので、鍵を持たずに行う
+        let new = watch(&self.work_folder(task)?, tell).map_err(|e| log::warn!("could not watch files: {e}"));
         let mut watching = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
-        // 見張れなくても、読み直せば使える
-        let new = watch(&folder, tell).map_err(|e| log::warn!("could not watch files: {e}"));
-        *watching = new.ok().map(|watch| (id, watch));
+        // 待つ間に、新しい頼みが先に始まっていれば、そちらを残す（番号は、頼んだ順に増える）
+        if watching.as_ref().is_none_or(|(newer, _)| *newer < id) {
+            *watching = new.ok().map(|watch| (id, watch));
+        }
         Ok(())
     }
 

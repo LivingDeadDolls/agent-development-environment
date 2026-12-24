@@ -296,10 +296,18 @@ pub async fn file_marks(handle: AppHandle, task: TaskId) -> Result<BTreeMap<Stri
 }
 
 /// 作業フォルダの中で変わったもののパスを、`changed` に送り続ける。
-#[command(async)]
-pub fn watch_files(core: State<Core>, task: TaskId, changed: Channel<Option<Vec<String>>>) -> Result<(), Message> {
+#[command]
+pub async fn watch_files(
+    handle: AppHandle,
+    task: TaskId,
+    changed: Channel<Option<Vec<String>>>,
+) -> Result<(), Message> {
     // 送れないのは、画面がもう無いとき
-    core.watch_files(changed.id(), task, move |paths| drop(changed.send(paths)))
+    let watch = move || {
+        let core = handle.state::<Core>();
+        core.watch_files(changed.id(), task, move |paths| drop(changed.send(paths)))
+    };
+    spawn_blocking(watch).await.expect("watch_files panicked")
 }
 
 /// `watcher` は、`watch_files` に渡した `changed` の番号。

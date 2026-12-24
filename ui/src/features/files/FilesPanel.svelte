@@ -38,7 +38,8 @@
   });
 
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
-  const open = (row: Row) => void terminals.openLink(task, row.path).catch(fail);
+  // ./: 名前が ~ のフォルダを、ホームとみなさないように
+  const open = (row: Row) => void terminals.openLink(task, `./${row.path}`).catch(fail);
   const act = (row: Row) => (row.folder ? void tree.toggle(row) : open(row));
 
   async function select(index: number) {
@@ -62,8 +63,9 @@
       if (row.open) void select(at + 1);
       else void tree.toggle(row);
     } else if (event.key === 'ArrowLeft' && row) {
+      const above = tree.rows.findLastIndex((one, i) => i < at && one.depth < row.depth);
       if (row.open) void tree.toggle(row);
-      else void select(tree.rows.findLastIndex((above, i) => i < at && above.depth < row.depth));
+      else if (above >= 0) void select(above);
     } else if (event.key === 'Enter' && row) act(row);
     // 空白は、名前の途中で打ったときだけ文字とみなす
     else if (event.key.length === 1 && event.keyCode !== 229 && (event.key !== ' ' || typed)) {

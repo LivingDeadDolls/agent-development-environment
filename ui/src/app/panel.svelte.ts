@@ -4,7 +4,7 @@ import type { LayoutPort } from '../ports/layout.ts';
 /** 右のサイドパネル。どのタスクでも同じ。開いているか・幅・中身は、次に起動したときのために覚える。 */
 export class SidePanel {
   #now = $state.raw<Panel>({ open: false, width: 300, view: '' });
-  /** キーボードの相手か。中身は、なったら自分で受け取りに行く */
+  /** キーボードの相手か。中身は、なったら自分で受け取りに行く。受け取らなければ、枠（features/panel/SidePanel.svelte）が受け取る */
   focused = $state(false);
   readonly #port: LayoutPort;
 
@@ -25,6 +25,7 @@ export class SidePanel {
   /** 覚えてあるものにする。読めなければ、今のまま（一覧を読めないことは、別に知らせている）。 */
   async load(): Promise<void> {
     this.#now = await this.#port.panel().catch(() => this.#now);
+    if (!this.open) this.focused = false;
   }
 
   toggle(): void {
