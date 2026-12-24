@@ -108,13 +108,14 @@
         {#each rows as server (`${server.port} ${server.pid}`)}
           {const where = $derived(place(server))}
           <li class={{ ending: ending.includes(server.pid) }}>
-            <button type="button" class="open" data-tooltip={t('port-open', { url: server.url })} aria-label={`${server.port} ${server.command}`} onclick={() => void servers.open(server).catch(fail)}>
+            <button type="button" class="open" data-tooltip={t('port-open', { url: server.url })} aria-label={`${server.port} ${server.command}`} onclick={() => void servers.open(server, task).catch(fail)}>
               <b>{server.port}</b>
               <span class="command">{server.command}</span>
               {#if where}<span class="place">{where}</span>{/if}
             </button>
             {#if server.shared}<span class="shared" role="img" aria-label={t('port-shared')} data-tooltip={t('port-shared')}><Icon name="wifi" size={12} /></span>{/if}
             <span class="tools">
+              <IconButton icon="globe" label={t('port-open-outside')} onclick={() => void servers.openOutside(server).catch(fail)} />
               <IconButton icon="copy" label={t('port-copy')} onclick={() => host.copy(server.url)} />
               {#if server.tab}<IconButton icon="terminal" label={t('port-tab')} onclick={() => host.showTab(server.tab!)} />{/if}
               <IconButton icon="close" label={t('port-stop', { command: server.command })} disabled={ending.includes(server.pid)} onclick={() => stop(server)} />

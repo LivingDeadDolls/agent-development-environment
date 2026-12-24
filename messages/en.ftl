@@ -496,7 +496,8 @@ ports-here = This Task
 ports-tasks = Other Tasks
 ports-apps = Other Apps
 ports-none = No servers are running
-port-open = Open { $url } in the browser
+port-open = Open { $url }
+port-open-outside = Open in Default Browser
 port-shared = Other devices can connect too
 port-copy = Copy URL
 port-tab = Show Terminal
@@ -847,7 +848,7 @@ cli-usage =
                                         one and sends them (with --chat, as a chat instead of in a terminal)
 
     server list [--task number]         List running servers (port, command, tab, URL), including those of other apps
-    server open <port>                  Open in the browser
+    server open <port>                  Open in the default browser. Use browser open to open it in a tab of this app
     server stop <port> [--force]        End a server. Refuses one that was not started in a tab of this app, without --force
 
     browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)

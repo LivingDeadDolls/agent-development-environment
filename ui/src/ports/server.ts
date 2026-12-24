@@ -15,8 +15,10 @@ export interface Server {
 export interface ServerPort {
   /** ポートの番号の順 */
   list(): Promise<Server[]>;
+  /** タスク task のタブで開いて、見せる */
+  open(server: Server, task: number): Promise<void>;
   /** 既定のブラウザで開く */
-  open(server: Server): Promise<void>;
+  openOutside(server: Server): Promise<void>;
   /** 終了させて、ポートが空くまで待つ。ほかのアプリのものでも終了させる */
   stop(server: Server): Promise<void>;
 }

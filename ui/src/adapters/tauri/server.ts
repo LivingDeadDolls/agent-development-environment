@@ -5,6 +5,10 @@ const run = <T = void>(action: string, args: object = {}) => invoke<T>('run_comm
 
 export const tauriServers: ServerPort = {
   list: () => run('list'),
-  open: ({ port, pid }) => run('open', { port, pid }),
+  async open({ url }, task) {
+    const tab = await invoke<string>('run_command', { id: 'browser.open', args: { task, url } });
+    await invoke('run_command', { id: 'tab.focus', args: { tab } });
+  },
+  openOutside: ({ port, pid }) => run('open', { port, pid }),
   stop: ({ port, pid }) => run('stop', { port, pid, force: true }),
 };

@@ -454,6 +454,7 @@ export type MessageCall =
   | [key: 'ports-apps']
   | [key: 'ports-none']
   | [key: 'port-open', args: { url: string | number }]
+  | [key: 'port-open-outside']
   | [key: 'port-shared']
   | [key: 'port-copy']
   | [key: 'port-tab']

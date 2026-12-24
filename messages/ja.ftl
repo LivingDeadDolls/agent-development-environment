@@ -489,7 +489,8 @@ ports-here = このタスク
 ports-tasks = ほかのタスク
 ports-apps = ほかのアプリ
 ports-none = 動いているサーバーはありません
-port-open = { $url } をブラウザで開く
+port-open = { $url } を開く
+port-open-outside = 既定のブラウザで開く
 port-shared = ほかの機器からも接続できます
 port-copy = URL をコピー
 port-tab = ターミナルを表示
@@ -812,7 +813,7 @@ cli-usage =
                                         （--chat を付けると、ターミナルではなく会話で始める）
 
     server list [--task 番号]           動いているサーバーの一覧（ポート、コマンド、タブ、URL）。ほかのアプリのものも出す
-    server open <ポート>                ブラウザで開く
+    server open <ポート>                既定のブラウザで開く。このアプリのタブで開くには browser open を使う
     server stop <ポート> [--force]      サーバーを終了する。このアプリのタブで動かしたものでなければ、--force を付けないと断る
 
     browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）

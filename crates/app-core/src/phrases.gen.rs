@@ -1817,6 +1817,10 @@ pub fn port_open(arg_url: Arg) -> Message {
     Message { key: "port-open".into(), args: [("url".into(), arg_url)].into() }
 }
 
+pub fn port_open_outside() -> Message {
+    Message { key: "port-open-outside".into(), args: [].into() }
+}
+
 pub fn port_shared() -> Message {
     Message { key: "port-shared".into(), args: [].into() }
 }
