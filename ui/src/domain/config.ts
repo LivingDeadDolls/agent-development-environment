@@ -99,6 +99,14 @@ export interface TerminalConfig {
   images: boolean;
 }
 
+/** ほかのターミナルの設定から取り込めるもの 1 つ。themes. で始まるものの値は、CustomTheme */
+export interface Importable {
+  app: string;
+  title: string;
+  key: string;
+  value: unknown;
+}
+
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */
 export interface LoadedConfig {
   config: Config;

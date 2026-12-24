@@ -1,15 +1,15 @@
 //! 設定。標準の項目は `<分類>.<項目>`、プラグインのものは `plugins.<プラグイン>.<項目>`。
 
-use std::sync::PoisonError;
+use std::{path::Path, sync::PoisonError};
 
 use config::{Config, CustomTheme};
 use kernel::{Arg, Base, Message};
 use plugin::Setting;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use task::ProjectId;
 
-use super::{Ask, Change, DONE, plugins::broken};
+use super::{Ask, Change, DONE, Nothing, plugins::broken};
 use crate::{
     Core, Shortcut,
     core::background,
@@ -44,6 +44,26 @@ struct Set {
 struct Reset {
     key: String,
     project: Option<ProjectId>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Import {
+    app: String,
+}
+
+/// ほかのターミナル `app` の設定を取り込むときの、`change_config` に渡す形。取り込めるものが無ければ None。
+fn importable(app: &str) -> Option<Value> {
+    let read = |path: &Path| std::fs::read_to_string(path).ok();
+    let import::Imported { terminal, themes } = import::read(app, &std::env::home_dir()?, &read)?;
+    let (mut made, mut chosen) = (Map::new(), Map::new());
+    for import::Theme { title, dark, colors } in themes {
+        let base = if dark { "dark" } else { "light" };
+        let id = format!("{app}-{base}");
+        chosen.insert(format!("{base}_theme"), json!(id));
+        made.insert(id, json!({ "title": title, "base": base, "colors": colors }));
+    }
+    Some(json!({ "terminal": terminal, "themes": made, "appearance": chosen }))
 }
 
 impl Core {
@@ -119,6 +139,26 @@ impl Core {
                     return self.set_standard(&key, usual.unwrap_or_default()).map(drop).and(DONE);
                 }
                 self.save_config(config)?;
+                self.tell(Change::Config);
+                DONE
+            }
+            "importable" => {
+                let Nothing {} = ask.read()?;
+                let mut all = vec![];
+                for (app, title) in import::APPS {
+                    let Some(change) = importable(app) else { continue };
+                    for section in ["terminal", "themes"] {
+                        let items = change[section].as_object().into_iter().flatten();
+                        let row = |(item, value): (&String, &Value)| json!({ "app": app, "title": title, "key": format!("{section}.{item}"), "value": value });
+                        all.extend(items.map(row));
+                    }
+                }
+                Ok(all.into())
+            }
+            "import" => {
+                let Import { app } = ask.read()?;
+                let change = importable(&app).ok_or_else(|| phrases::error_import(Arg::Text(app)))?;
+                self.change_config(change)?;
                 self.tell(Change::Config);
                 DONE
             }

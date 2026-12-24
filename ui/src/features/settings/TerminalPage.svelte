@@ -5,6 +5,7 @@
   import ValueField from '../../components/ValueField.svelte';
   import type { TerminalConfig } from '../../domain/config.ts';
   import { joinArguments, splitArguments } from '../../domain/arguments.ts';
+  import ImportRow from './ImportRow.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
@@ -38,6 +39,7 @@
     <ValueField label={t('settings-shell-args')} value={joinArguments(terminal.shell_args)} placeholder={t('settings-shell-args-example')} commit={(text) => set({ shell_args: splitArguments(text) })} />
   </Row>
   {@render toggle(t('settings-restore'), terminal.restore_screen, (restore_screen) => set({ restore_screen }), t('settings-restore-detail'))}
+  <ImportRow />
 </Section>
 <Section title={t('settings-section-text')}>
   <Row label={t('settings-font')} detail={t('settings-font-detail')}>

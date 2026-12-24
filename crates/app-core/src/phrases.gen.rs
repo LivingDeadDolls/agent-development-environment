@@ -845,6 +845,26 @@ pub fn settings_restore_words() -> Message {
     Message { key: "settings-restore-words".into(), args: [].into() }
 }
 
+pub fn settings_import() -> Message {
+    Message { key: "settings-import".into(), args: [].into() }
+}
+
+pub fn settings_import_none() -> Message {
+    Message { key: "settings-import-none".into(), args: [].into() }
+}
+
+pub fn settings_import_title(arg_app: Arg) -> Message {
+    Message { key: "settings-import-title".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn settings_import_submit() -> Message {
+    Message { key: "settings-import-submit".into(), args: [].into() }
+}
+
+pub fn settings_import_words() -> Message {
+    Message { key: "settings-import-words".into(), args: [].into() }
+}
+
 pub fn settings_font() -> Message {
     Message { key: "settings-font".into(), args: [].into() }
 }
@@ -2827,6 +2847,10 @@ pub fn error_file_denied(arg_path: Arg) -> Message {
 
 pub fn error_file_failed(arg_path: Arg) -> Message {
     Message { key: "error-file-failed".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_import(arg_app: Arg) -> Message {
+    Message { key: "error-import".into(), args: [("app".into(), arg_app)].into() }
 }
 
 pub fn error_servers() -> Message {

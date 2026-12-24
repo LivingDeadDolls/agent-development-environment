@@ -1,4 +1,4 @@
-import type { Config, ConfigChange } from '../domain/config.ts';
+import type { Config, ConfigChange, Importable } from '../domain/config.ts';
 import type { Shortcut } from '../domain/shortcut.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ConfigPort } from '../ports/config.ts';
@@ -51,6 +51,11 @@ export class Settings {
   shortcuts = (): Promise<Shortcut[]> => this.#port.shortcuts();
   /** 空なら外し、null なら標準に戻す。付けられなければ Message で reject する。変わったことは、外からの変更と同じく届く */
   setShortcut = (id: string, keys: string | null): Promise<void> => this.#port.setShortcut(id, keys);
+
+  /** ほかのターミナルの設定から取り込めるもの。 */
+  importable = (): Promise<Importable[]> => this.#port.importable();
+  /** 取り込めなければ Message で reject する */
+  import = (app: string): Promise<void> => this.#port.import(app);
 
   /** 窓の背景にする画像を選んでもらう。 */
   chooseBackground(): Promise<void> {

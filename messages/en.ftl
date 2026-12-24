@@ -210,6 +210,11 @@ settings-shell-args-example = e.g. --login
 settings-restore = Show the Previous Screen
 settings-restore-detail = Keeps earlier output above the new shell, even after you restart your Mac.
 settings-restore-words = restore restart reboot history scrollback
+settings-import = Import from Another Terminal
+settings-import-none = Settings of Ghostty, Kitty, or Alacritty can be imported from here if you have any.
+settings-import-title = Import the settings of { $app }?
+settings-import-submit = Import
+settings-import-words = migrate Ghostty Kitty Alacritty
 settings-font = Font
 settings-font-detail = Menlo is used if this is blank or the font isn’t found.
 settings-font-default = Menlo
@@ -766,6 +771,8 @@ cli-usage =
                                         Change a setting and print the saved value (e.g. config set terminal.font_size 14)
     config reset <key> [--project number]
                                         Reset a setting
+    config importable                   List what can be imported from other terminals (app, key, value)
+    config import <app>                 Import the settings and themes of another terminal (ghostty, kitty, alacritty)
 
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
@@ -897,6 +904,7 @@ error-file-outside = This can’t be changed because it’s outside the folder o
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
 error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
+error-import = No settings to import were found: { $app } (use ghostty, kitty, or alacritty)
 error-servers = Couldn’t check which ports are in use
 error-server-unknown = No server is running on port { $port }
 error-server-elsewhere = Port { $port } isn’t used by a terminal in this app. Add --force to end it

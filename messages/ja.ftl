@@ -210,6 +210,11 @@ settings-shell-args-example = 例: --login
 settings-restore = 前の画面を表示
 settings-restore-detail = Mac を再起動した後も、前の出力が新しいシェルの上に残ります。
 settings-restore-words = 復元 再起動 履歴
+settings-import = ほかのターミナルの設定を取り込む
+settings-import-none = Ghostty・Kitty・Alacritty の設定があると、ここから取り込めます。
+settings-import-title = { $app } の設定を取り込みますか？
+settings-import-submit = 取り込む
+settings-import-words = インポート 移行 Ghostty Kitty Alacritty
 settings-font = フォント
 settings-font-detail = 空欄か、見つからないフォントなら Menlo で表示します。
 settings-font-default = Menlo
@@ -730,6 +735,8 @@ cli-usage =
                                         設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
     config reset <項目> [--project 番号]
                                         設定を元に戻す
+    config importable                   ほかのターミナルの設定から取り込めるものの一覧（アプリ、項目、値）
+    config import <アプリ>              ほかのターミナル（ghostty・kitty・alacritty）の設定とテーマを取り込む
 
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
@@ -850,6 +857,7 @@ error-file-outside = 作業フォルダの外にあるため、変更できま�
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
 error-file-failed = 読み書きできませんでした。詳細は log.txt にあります: { $path }
+error-import = 取り込める設定が見つかりません: { $app }（使える名前: ghostty, kitty, alacritty）
 error-servers = 使われているポートを確認できませんでした
 error-server-unknown = ポート { $port } で動いているサーバーはありません
 error-server-elsewhere = ポート { $port } は、このアプリのターミナルで動かしたものではありません。終了するには --force を付けてください

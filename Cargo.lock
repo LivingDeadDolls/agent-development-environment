@@ -218,6 +218,7 @@ dependencies = [
  "chat",
  "config",
  "files",
+ "import",
  "kernel",
  "layout",
  "log",
@@ -1865,6 +1866,14 @@ dependencies = [
  "same-file",
  "walkdir",
  "winapi-util",
+]
+
+[[package]]
+name = "import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

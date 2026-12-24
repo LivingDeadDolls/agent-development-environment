@@ -85,6 +85,8 @@ pub const COMMANDS: &[Command] = &[
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
+    list("config.importable", &["app", "key", "value"]),
+    act("config.import", &["app"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
     Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },

@@ -1,4 +1,4 @@
-import type { Config, ConfigChange, LoadedConfig } from '../domain/config.ts';
+import type { Config, ConfigChange, Importable, LoadedConfig } from '../domain/config.ts';
 import type { Shortcut } from '../domain/shortcut.ts';
 
 /** 設定の保存先。 */
@@ -14,6 +14,10 @@ export interface ConfigPort {
   chooseBackground(): Promise<[config: Config, url: string] | null>;
   /** 窓の背景にする画像の URL。選んでいなければ null。読めなければ Message で reject する */
   background(): Promise<string | null>;
+  /** ほかのターミナルの設定から取り込めるもの */
+  importable(): Promise<Importable[]>;
+  /** ほかのターミナルの設定を取り込む。変わったことは、外からの変更として届く。失敗したら Message で reject する */
+  import(app: string): Promise<void>;
   /** 設定ファイルを、文字を編集するアプリで開く。失敗したら Message で reject する */
   open(): Promise<void>;
 }

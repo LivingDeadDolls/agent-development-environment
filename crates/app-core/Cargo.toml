@@ -19,6 +19,7 @@ config.workspace = true
 plugin.workspace = true
 shortcut.workspace = true
 files.workspace = true
+import.workspace = true
 changes.workspace = true
 adapter-plugin-folder.workspace = true
 adapter-files.workspace = true

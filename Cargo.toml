@@ -17,6 +17,7 @@ terminal = { path = "crates/terminal" }
 open = { path = "crates/open" }
 config = { path = "crates/config" }
 files = { path = "crates/files" }
+import = { path = "crates/import" }
 adapter-macos = { path = "crates/adapter-macos" }
 adapter-files = { path = "crates/adapter-files" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }

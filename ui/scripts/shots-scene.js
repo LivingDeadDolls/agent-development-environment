@@ -170,6 +170,10 @@ settings.shortcuts = async () => [
   shortcut('claude.start', 'Claude Code', 'Claude Code', '⌃⇧C', { changed: true }),
   shortcut('claude.resume', 'Claude Code', own('Claude Code（会話を再開）', 'Claude Code (Resume)'), null),
 ];
+// ほかのターミナルの設定。前の版では使われない
+const found = (key, value) => ({ app: 'ghostty', title: 'Ghostty', key, value });
+const sixteen = { black: '#21222c', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd', white: '#f8f8f2', bright_black: '#6272a4', bright_red: '#ff6e6e', bright_green: '#69ff94', bright_yellow: '#ffffa5', bright_blue: '#d6acff', bright_magenta: '#ff92df', bright_cyan: '#a4ffff', bright_white: '#ffffff' };
+settings.importable = async () => [found('terminal.font', 'JetBrains Mono'), found('terminal.font_size', 13), found('terminal.cursor', 'bar'), found('terminal.option_as_alt', true), found('terminal.shell_args', ['--login', '-i']), found('themes.ghostty-dark', { title: 'Dracula', base: 'dark', colors: { panel: '#282a36', text: '#f8f8f2', ...sixteen } }), { app: 'kitty', title: 'Kitty', key: 'terminal.font_size', value: 12 }];
 settings.setShortcut = () => Promise.reject(phrase('error-shortcut-taken', { keys: '⌘W', by: 'pane-close' }));
 /** 新しいキーを聞かれた回数 */
 let keyed = 0;
@@ -295,7 +299,7 @@ if (scene.startsWith('settings')) {
   document.querySelector(`[aria-label="${t('settings-open')}"]`).click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', 'shortcuts-change': 'shortcuts', plugin: 'plugins', language: 'general', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
+  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', 'shortcuts-change': 'shortcuts', plugin: 'plugins', language: 'general', import: 'terminal', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -313,6 +317,8 @@ if (scene.startsWith('settings')) {
     await wait(50);
     if (scene === 'settings-found') document.querySelector('dialog nav button')?.click();
   }
+  // ほかのターミナルの設定を取り込む確認
+  if (scene === 'settings-import') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === 'Ghostty')?.click();
   // 言語を選ぶ一覧
   if (scene === 'settings-language') document.querySelector('dialog .row [aria-haspopup="listbox"]')?.click();
   // 一覧から詳細を開く。前の版に無ければ、何もしない
