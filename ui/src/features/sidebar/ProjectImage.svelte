@@ -38,6 +38,8 @@
 <style>
   span {
     display: grid;
+    /* 書かないと、縦長の画像の高さに合わせて伸び、下が切れる */
+    grid-template: 100% / 100%;
     flex: none;
     place-items: center;
     overflow: hidden;
