@@ -103,7 +103,8 @@ pub fn a_page_closes_only_what_it_opened(bench: &Bench) {
     bench.click(page, "#b");
     let (new, url) = bench.opened(page);
     assert_eq!(url, "about:blank");
-    assert_eq!(bench.state(new, "書いた中身", |state| state.title == "空").url, "about:blank");
+    // 書いたのは元のページなので、URL も、元のページのものになる（HTML の決まり）
+    assert_eq!(bench.state(new, "書いた中身", |state| state.title == "空").url, site.url("/"));
     bench.engine.close(new);
 
     // 利用者が開いたタブは、閉じられない
