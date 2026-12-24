@@ -116,6 +116,9 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("project-add")?,
                     &item("quick-edit")?,
                     &line()?,
+                    &item("file-open")?,
+                    &item("file-save")?,
+                    &line()?,
                     &item("pane-close")?,
                 ],
             )?,
@@ -133,6 +136,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
                     &line()?,
                     &item("find")?,
+                    &item("panel-search")?,
                 ],
             )?,
             &Submenu::with_items(

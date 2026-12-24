@@ -6,6 +6,7 @@ import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
 import type { ChangeStore } from './changes.svelte.ts';
 import type { DiffStore } from './diffs.svelte.ts';
+import type { Documents } from './documents.svelte.ts';
 import type { Files } from './files.svelte.ts';
 import type { SidePanel } from './panel.svelte.ts';
 import type { Pages } from './pages.svelte.ts';
@@ -13,6 +14,7 @@ import type { Plugins } from './plugins.svelte.ts';
 import type { Quicks } from './quicks.svelte.ts';
 import type { Readings } from './readings.svelte.ts';
 import type { ReviewStore } from './reviews.svelte.ts';
+import type { Searches } from './search.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
@@ -30,6 +32,8 @@ export interface AppContext {
   plugins: Plugins;
   pages: Pages;
   files: Files;
+  documents: Documents;
+  searches: Searches;
   changes: ChangeStore;
   diffs: DiffStore;
   reviews: ReviewStore;
@@ -40,7 +44,7 @@ export interface AppContext {
   layouts: LayoutPort;
   terminals: TerminalPort;
   chats: ChatPort;
-  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'onDrag' | 'dragFiles' | 'copy' | 'copyFiles' | 'pastedFiles' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -53,6 +57,8 @@ export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
 export const getPages = () => getApp().pages;
 export const getFiles = () => getApp().files;
+export const getDocuments = () => getApp().documents;
+export const getSearches = () => getApp().searches;
 export const getChanges = () => getApp().changes;
 export const getDiffs = () => getApp().diffs;
 export const getReviews = () => getApp().reviews;
@@ -67,7 +73,7 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace, settings, pages } = getApp();
+  const { layouts, workspace, settings, documents, pages } = getApp();
   return (task) => new Tabs(
       task,
       layouts,
@@ -75,6 +81,8 @@ export function getOpenTabs(): (task: number) => Tabs {
       () => settings.config.general.confirm_close,
       // ページは画面の外にあるので、そこで打っている間、画面の document は使われていないことになる
       () => document.hasFocus() || pages.focused !== null,
+      (panes) => documents.unsaved(task, panes),
+      (paths) => documents.drop(task, paths),
     );
 }
 

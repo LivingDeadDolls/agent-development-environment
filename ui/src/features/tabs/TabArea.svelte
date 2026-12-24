@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
-  import { arrange, half, neighbor, type Side } from '../../domain/layout.ts';
+  import { getDocuments, getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
+  import { fileData } from '../../domain/document.ts';
+  import { arrange, half, neighbor, panesOf, type Side } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
   import type { KindOf } from './kind.ts';
   import PaneView from './PaneView.svelte';
+  import SaveDialog from './SaveDialog.svelte';
   import TabStrip from './TabStrip.svelte';
 
   /**
@@ -65,6 +67,12 @@
   let fresh = $state(false);
   $effect(() => (active && fresh ? untrack(tabs.watchFronts) : undefined));
 
+  const documents = getDocuments();
+  // もうどのタブも見せていないファイルの、編集の履歴などを忘れる
+  $effect(() => {
+    if (tabs.layout) documents.prune(task, tabs.layout.groups.flatMap(panesOf).flatMap(({ data }) => fileData(data)?.path ?? []));
+  });
+
   const host = getHost();
   $effect(() => {
     void changes;
@@ -123,7 +131,9 @@
     <p>{t('tab-none')}</p>
   {/if}
 </div>
-{#if active && tabs.closing}
+{#if active && tabs.closing?.unsaved.length}
+  <SaveDialog {task} files={tabs.closing.unsaved} run={tabs.unsavedDone} onClose={() => tabs.closing?.unsaved.length && (tabs.closing = null)} />
+{:else if active && tabs.closing}
   <CloseTabDialog title={kindOf(tabs.closing.panes[0]).title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 

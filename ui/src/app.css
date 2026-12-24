@@ -44,6 +44,13 @@
   /* 検索で見つかった所と、そのうち今いる所の背景 */
   --match: light-dark(#ccfbf1, #134e4a);
   --match-current: light-dark(#5eead4, #0f766e);
+  /* ファイルの中身の色分け。テーマがターミナルの色を決めていれば、それに合わせる。コメントは --muted */
+  --syntax-keyword: var(--ansi-magenta, light-dark(#8250df, #c4a7f5));
+  --syntax-string: var(--ansi-green, light-dark(#116329, #9bd4a0));
+  --syntax-constant: var(--ansi-yellow, light-dark(#953800, #f0b27a));
+  --syntax-function: var(--ansi-blue, light-dark(#0550ae, #8ec5ff));
+  --syntax-type: var(--ansi-cyan, light-dark(#0f6a75, #7fd6e0));
+  --syntax-property: light-dark(#24527a, #b9cbe0);
   /* スイッチのつまみ */
   --knob: #ffffff;
   --scrim: rgb(0 0 0 / 0.5);

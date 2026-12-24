@@ -47,13 +47,13 @@ export function waysOf(t: Translate, { starters }: Plugins, now: string): { valu
   const ways = [
     { value: '', label: t('quick-to-tab') },
     { value: INSERT, label: t('quick-to-insert') },
-    ...starters.map(({ id, title }) => ({ value: id, label: t('quick-to-prompt', { title }) })),
+    ...starters.map(({ command, title }) => ({ value: command, label: t('quick-to-prompt', { title }) })),
   ];
   return ways.some(({ value }) => value === now) ? ways : [...ways, { value: now, label: now }];
 }
 
 /** 一覧に出すアイコン。エージェントへの指示なら、そのプラグインのもの。 */
 export function quickIcon({ to, problem }: Quick, { starters }: Plugins): IconName | { image: string } {
-  const image = starters.find(({ id }) => id === to)?.icon;
+  const image = starters.find(({ command }) => command === to)?.icon;
   return problem ? 'circle-alert' : image ? { image } : 'play';
 }

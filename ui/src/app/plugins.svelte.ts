@@ -87,9 +87,9 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
-  /** 指示を渡して始められる、エージェント。id は、始めるコマンド（`<プラグイン>.<コマンド>`） */
-  get starters(): (Pick<Opener, 'plugin' | 'title' | 'icon'> & { id: string })[] {
-    return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ id, title }) => ({ id: `${plugin}.${id}`, plugin, title, icon })));
+  /** 指示を渡して始められる、エージェント。新しいタスクで、一緒に始めるものとして選べる。command は、頼むときの名前（`claude.start`）。 */
+  get starters(): { plugin: string; command: string; title: string; icon: string | null }[] {
+    return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ id, title }) => ({ plugin, command: `${plugin}.${id}`, title, icon })));
   }
 
   /** 指示を打ち込める、エージェントのコマンドか。 */
