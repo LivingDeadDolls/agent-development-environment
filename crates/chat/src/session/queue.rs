@@ -74,7 +74,7 @@ impl Session {
             self.leave_unanswered(ask);
         }
         // すぐには渡さない。断ると往復ごと止める相手では、渡したものも一緒に捨てられる
-        self.instead = Some(id).filter(|_| self.chat.notes.can.steer);
+        self.instead = self.chat.notes.can.steer.then_some(id);
         self.move_waiting(id, 0)
     }
 
