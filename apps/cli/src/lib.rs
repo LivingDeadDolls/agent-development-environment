@@ -192,8 +192,9 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            // chat.options は、エージェントが動いていないと空。列は app-core の試験（commands/chats.rs）が見る
-            for column in command.columns.iter().filter(|_| command.id != "chat.options") {
+            // 話していない会話では、空か、断られる。列は app-core の試験（chats.rs）が見る
+            let talked = ["chat.options", "chat.queue", "chat.turns"];
+            for column in command.columns.iter().filter(|_| !talked.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }
