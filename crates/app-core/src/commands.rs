@@ -676,7 +676,7 @@ mod tests {
         let saying = std::fs::read(folder.join("say.sh")).unwrap();
         std::fs::write(folder.join("say.sh"), "#!/bin/sh\n[ \"$PLUGIN_WORD\" = bad ] && { echo why >&2; exit 1; }\nprintf '%s\\t%s\\t50\\n' \"$PLUGIN_WORD\" \"${TASK_ID-}\"\n").unwrap();
         let rows = |args: Value| run("plugin.rows", args);
-        let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null }]);
+        let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null, "mark": null, "items": [] }]);
         assert_eq!(rows(json!({ "plugin": "hi" })), Ok(row("hello", "")));
         run("config.set", json!({ "key": "plugins.hi.word", "value": "yo", "project": project })).unwrap();
         assert_eq!(rows(json!({ "plugin": "hi", "task": task })), Ok(row("yo", &task.to_string())));
