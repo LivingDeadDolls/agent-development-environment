@@ -10,7 +10,7 @@ use config::{Active, Inactive, Notifications};
 use kernel::{Arg, Message};
 use message::Messages;
 use serde::Serialize;
-use terminal::{News, Status, TerminalId, Watch};
+use terminal::{Front, News, Status, TerminalId, Watch};
 
 use crate::{Core, commands, message_layers, phrases};
 
@@ -25,8 +25,14 @@ pub struct Notice {
     pub status: Status,
     pub project: String,
     pub task: String,
-    /// プログラムの説明か、コマンドの名前
+    /// プログラムの説明、付けた題、コマンドの名前のうち、初めにあるもの
     pub detail: String,
+}
+
+/// 知らせの本文。説明と題からは、何をしているかが分かるので、`content` を切ってあれば使わない。
+fn detail(front: &Front, content: bool) -> String {
+    let said = front.message.as_ref().or(front.title.as_ref()).filter(|_| content);
+    said.or(front.command.as_ref()).cloned().unwrap_or_default()
 }
 
 #[derive(Default)]
@@ -82,13 +88,12 @@ impl Core {
             let board = self.board()?;
             let Some(task) = board.tasks.into_iter().find(|task| task.id == id.task) else { continue };
             let project = board.projects.into_iter().find(|project| project.id == task.project);
-            let message = front.message.clone().filter(|_| config.content);
             let notice = Notice {
                 tab: commands::name(*id),
                 status,
                 project: project.map(|project| project.name).unwrap_or_default(),
                 task: task.title,
-                detail: message.or(front.command.clone()).unwrap_or_default(),
+                detail: detail(front, config.content),
             };
             let (inside, outside) = match (active, config.active, config.inactive) {
                 (true, Active::App, _) => (true, false),
@@ -147,6 +152,20 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_text_is_what_was_said_or_the_title_and_neither_when_the_content_is_off() {
+        for (message, title, shown) in [
+            (Some("ok?"), Some("fix"), "ok?"),
+            (Some("ok?"), None, "ok?"),
+            (None, Some("fix"), "fix"),
+            (None, None, "x"),
+        ] {
+            let [command, message, title] = [Some("x"), message, title].map(|text| text.map(str::to_owned));
+            let front = Front { command, message, title, ..Front::default() };
+            assert_eq!([detail(&front, true), detail(&front, false)], [shown, "x"]);
+        }
+    }
 
     #[test]
     fn what_was_turned_off_stays_off_while_the_settings_are_broken() {

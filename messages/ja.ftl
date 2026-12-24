@@ -323,10 +323,12 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
-    tab move <タブ> <順番>              タブ列の左からその順番に動かす
+    tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
     tab detach <タブ>                   グループから外す
+    tab resize <タブ> <割合> [--side 向き]  一番近い分割の境目を動かし、タブの側をその割合（10〜90 %）にする。
+                                        --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
@@ -345,7 +347,8 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] と tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
+    省略すると、[タブ] は今いるタブ、tab open と tab equalize の --task は今いるタスク
+    （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
@@ -371,6 +374,7 @@ error-command-arguments = コマンドの引数が正しくありません: { $c
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
