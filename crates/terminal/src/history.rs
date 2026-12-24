@@ -267,12 +267,23 @@ struct Screen {
     held: Vec<u8>,
     /// プログラムが最後に覚えさせたカーソルの位置（行と桁）
     saved: Option<(u16, u16)>,
+    /// 流れて消えた行のうち、残す数
+    scrollback: usize,
 }
 
 impl Screen {
     fn new(rows: NonZeroU16, cols: NonZeroU16, scrollback: usize) -> Self {
         let parser = vt100::Parser::new_with_callbacks(rows, cols, scrollback, Flowed::default());
-        Self { parser, held: vec![], saved: None }
+        Self { parser, held: vec![], saved: None, scrollback }
+    }
+
+    /// 流れて消えた行を捨てる。vt100 は、それを消す出力（ESC [ 3 J）を知らないので、今の画面だけを、新しいものに写す。
+    fn forget(&mut self) {
+        if self.parser.screen().scrollback_len() > 0 {
+            let ((rows, cols), state) = (self.parser.screen().size(), self.parser.screen().state_formatted());
+            self.parser = vt100::Parser::new_with_callbacks(rows, cols, self.scrollback, Flowed::default());
+            self.parser.process(&state);
+        }
     }
 
     fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
@@ -332,6 +343,7 @@ impl Screen {
                     // 全画面の表示の中で消しても、裏の行は残る
                     self.saved.take_if(|_| byte == b'c');
                     if byte == b'c' || !self.parser.screen().alternate_screen() {
+                        self.forget();
                         *self.parser.callbacks_mut() = Flowed::default();
                     }
                 }
@@ -481,7 +493,7 @@ pub fn cleared(output: &[u8], size: Size) -> Option<String> {
         row -= 1;
     }
     let up = if row > 0 { format!("\x1b[{row}S\x1b[{row}A") } else { String::new() };
-    (!screen.alternate_screen()).then(|| format!("\x1b[3J{up}"))
+    (!screen.alternate_screen()).then(|| format!("{up}\x1b[3J"))
 }
 
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
@@ -616,6 +628,7 @@ mod tests {
         assert!(String::from_utf8(log.replay().0).unwrap().contains("\x1b[31mline 1"));
         // clear（流れた行も消すもの）の後と、全画面の表示の中身は残らない
         log.push(b"\x1b[H\x1b[2J\x1b[3J", true);
+        assert_eq!(read(&mut log), "", "まだ捨てていない分も読めない");
         log.push("\x1b[?1049hfull\r\n".repeat(TAIL / 8).as_bytes(), true);
         assert!(!read(&mut log).contains("line 1") && !read(&mut log).contains("full\nfull\nfull\nfull\nfull\nfull"));
     }
