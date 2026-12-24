@@ -79,6 +79,7 @@ interface Kept {
 /** ほかの画面での直しを写したもの、ディスクのものにそろえたもの。書き留めず、写し返さない */
 const synced = Annotation.define<boolean>();
 
+const typing = new Compartment();
 const looks = new Compartment();
 const language = new Compartment();
 const access = new Compartment();
@@ -175,7 +176,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       file.edited();
     }),
   ];
-  const extensions = [always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
+  const extensions = [typing.of([]), always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
   const changed = kept && smallestChange(kept.state.doc.toString(), text);
   // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
   const state = kept
@@ -194,6 +195,12 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
   const hide = file.show(shown);
   onCursor(cursorOf(view.state));
   let closed = false;
+  /** Vim の操作にするか、やめる */
+  async function type({ vim }: EditorConfig) {
+    const keys = vim && (await import('./vim.ts')).vimKeys(view, () => void file.save());
+    if (!closed) view.dispatch({ effects: typing.reconfigure(keys || []) });
+  }
+  if (editor.vim) void type(editor);
   void loadLanguage(file.path, view.state.doc.line(1).text).then((found) => {
     if (!closed && found) view.dispatch({ effects: language.reconfigure(found) });
   });
@@ -207,7 +214,11 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       view.dispatch({ selection: EditorSelection.cursor(at), effects: EditorView.scrollIntoView(at, { y: 'center' }) });
     },
     find: () => panel.open(view),
-    configure: (nextEditor, nextTerminal) => view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) }),
+    configure(nextEditor, nextTerminal) {
+      view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) });
+      if (nextEditor.vim !== editor.vim) void type(nextEditor);
+      editor = nextEditor;
+    },
     update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
     extend: (extension) => view.dispatch({ effects: extra.reconfigure(extension) }),
     run(command) {

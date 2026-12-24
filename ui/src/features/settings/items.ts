@@ -80,6 +80,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['editor', 'settings-font', 'editor.font', 'settings-font-words'],
   ['editor', 'settings-font-size', 'editor.font_size', 'settings-font-size-words'],
   ['editor', 'settings-wrap', 'editor.wrap', 'settings-wrap-words'],
+  ['editor', 'settings-vim', 'editor.vim', 'settings-vim-words'],
   ['editor', 'settings-whitespace', 'editor.whitespace', 'settings-whitespace-words'],
   ['editor', 'settings-markdown', 'editor.markdown', 'settings-markdown-words'],
   ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],

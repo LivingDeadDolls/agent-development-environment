@@ -157,6 +157,10 @@ pub fn settings_format_words() -> Message {
     Message { key: "settings-format-words".into(), args: [].into() }
 }
 
+pub fn settings_vim_words() -> Message {
+    Message { key: "settings-vim-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
@@ -955,6 +959,10 @@ pub fn settings_format_hint() -> Message {
 
 pub fn settings_format_note() -> Message {
     Message { key: "settings-format-note".into(), args: [].into() }
+}
+
+pub fn settings_vim() -> Message {
+    Message { key: "settings-vim".into(), args: [].into() }
 }
 
 pub fn settings_markdown() -> Message {

@@ -120,7 +120,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-section-themes⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-theme-back⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
-  assert.match(await settingsPage('editor'), new RegExp(`${pages}⟦settings-autosave⟧.*⟦settings-autosave-delay⟧.*⟦settings-final-newline⟧.*⟦settings-editor-font-detail⟧.*⟦settings-wrap⟧.*⟦settings-whitespace⟧.*⟦file-show-ignored⟧`, 's'));
+  assert.match(await settingsPage('editor'), new RegExp(`${pages}⟦settings-autosave⟧.*⟦settings-autosave-delay⟧.*⟦settings-final-newline⟧.*⟦settings-editor-font-detail⟧.*⟦settings-wrap⟧.*⟦settings-vim⟧.*⟦settings-whitespace⟧.*⟦file-show-ignored⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));

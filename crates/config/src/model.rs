@@ -276,6 +276,8 @@ pub struct Editor {
     pub markdown: Reading,
     /// 保存するとき、最後が改行でなければ足す
     pub final_newline: bool,
+    /// Vim の操作で直す
+    pub vim: bool,
 }
 
 /// Markdown の見せ方。
@@ -304,6 +306,7 @@ impl Default for Editor {
             font_size: 0,
             markdown: Reading::Rich,
             final_newline: false,
+            vim: false,
         }
     }
 }

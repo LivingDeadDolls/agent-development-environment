@@ -69,6 +69,9 @@
       ]}
     />
   </Row>
+  <Row label={t('settings-vim')}>
+    <Switch label={t('settings-vim')} checked={editor.vim} onchange={(vim) => void set({ vim })} />
+  </Row>
   <Row label={t('settings-whitespace')}>
     <Switch label={t('settings-whitespace')} checked={editor.whitespace} onchange={(whitespace) => void set({ whitespace })} />
   </Row>
