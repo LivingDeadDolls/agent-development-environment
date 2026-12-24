@@ -1,7 +1,11 @@
 export interface Project {
   id: number;
+  /** 利用者が決めた名前。決めていなければ、フォルダの名前 */
   name: string;
   path: string;
+  folder_name: string;
+  /** 利用者が選んだ、一覧に出す画像のパス。もう無いこともある */
+  icon: string | null;
 }
 
 export interface Task {

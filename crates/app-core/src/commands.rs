@@ -10,6 +10,7 @@ mod tabs;
 use kernel::{Arg, Message, TaskId};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use task::ProjectId;
 
 use crate::{Core, phrases};
 pub(crate) use tabs::name;
@@ -33,8 +34,10 @@ const fn act(id: &'static str, words: &'static [&'static str]) -> Command {
 
 /// 頼めることの全部。足すときは、ここと、対象ごとのファイル（すること）と、`cli-usage`（説明）に足す。
 pub const COMMANDS: &[Command] = &[
-    list("project.list", &["id", "name", "path"]),
+    list("project.list", &["id", "name", "path", "icon"]),
     act("project.add", &["folder"]),
+    act("project.rename", &["project", "name"]),
+    act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
     list("task.list", &["id", "project", "title", "folder"]),
@@ -70,6 +73,10 @@ pub const COMMANDS: &[Command] = &[
 pub enum Change {
     /// プロジェクトとタスクの一覧
     Board,
+    /// 一覧に出す、プロジェクトの画像
+    Icon {
+        project: ProjectId,
+    },
     Config,
     /// タスクの、タブと分割の並び
     Layout {
@@ -220,6 +227,48 @@ mod tests {
     }
 
     #[test]
+    fn a_project_is_shown_by_the_name_and_the_image_given_to_it() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        // フォルダの名前は同じ
+        let [a, b] = ["a/web", "b/web"].map(|name| {
+            let folder = data.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            run("project.add", json!({ "folder": folder })).unwrap()
+        });
+        let shown = || {
+            let all = run("project.list", Value::Null).unwrap();
+            let one = |project: &Value| (project["id"].clone(), project["name"].clone(), project["icon"].clone());
+            all.as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+        };
+        let usual = [(a.clone(), json!("web"), Value::Null), (b.clone(), json!("web"), Value::Null)];
+        assert_eq!(shown(), usual);
+        told.lock().unwrap().clear();
+        run("project.rename", json!({ "project": b, "name": " サイト " })).unwrap();
+        let logo = data.path().join("logo.svg");
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9'/></svg>";
+        std::fs::write(&logo, svg).unwrap();
+        run("project.icon", json!({ "project": b, "image": logo })).unwrap();
+        let project = ProjectId(b.as_i64().unwrap());
+        assert_eq!(*told.lock().unwrap(), [Change::Board, Change::Board, Change::Icon { project }]);
+        let changed = [usual[0].clone(), (b.clone(), json!("サイト"), json!(logo))];
+        assert_eq!(shown(), changed);
+        assert!(core.project_image(project).unwrap().is_some());
+
+        let refused = run("project.icon", json!({ "project": b, "image": data.path().join("none.png") })).unwrap_err();
+        assert_eq!(refused.key, "error-project-icon");
+        std::fs::remove_file(&logo).unwrap();
+        assert_eq!((core.project_image(project), shown()), (Ok(None), changed.into()), "後から消えた画像");
+        run("project.rename", json!({ "project": b, "name": "" })).unwrap();
+        run("project.icon", json!({ "project": b, "image": "" })).unwrap();
+        assert_eq!(shown(), usual);
+        for (id, arg) in [("project.rename", "name"), ("project.icon", "image")] {
+            assert_eq!(run(id, json!({ "project": 99, arg: "" })).unwrap_err().key, "error-project-unknown");
+        }
+    }
+
+    #[test]
     fn a_task_with_a_worktree_works_there_with_the_settings_of_its_project() {
         let data = tempfile::tempdir().unwrap();
         let (core, _) = core(&data);
@@ -227,6 +276,8 @@ mod tests {
         let web = data.path().canonicalize().unwrap().join("web");
         std::fs::create_dir(&web).unwrap();
         let project = run("project.add", json!({ "folder": web })).unwrap();
+        // 表示名は、worktree の場所にも、設定の引き方にも関係しない
+        run("project.rename", json!({ "project": project, "name": "サイト" })).unwrap();
         let refused = run("task.add", json!({ "title": "a", "project": project, "worktree": true }));
         assert_eq!(refused.unwrap_err().key, "error-worktree-unavailable");
         let git = |args: &[&str]| {

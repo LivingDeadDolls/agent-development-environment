@@ -194,6 +194,16 @@ impl Core {
         self.tasks()?.move_project(project, index).map_err(task_error)
     }
 
+    /// 空なら、フォルダの名前に戻す。変えた後の一覧を返す。
+    pub fn rename_project(&self, project: ProjectId, name: &str) -> Result<Board, Message> {
+        self.tasks()?.rename_project(project, name).map_err(task_error)
+    }
+
+    /// `image` は、一覧に出す画像の絶対パス。空なら、自動で探すものに戻す。変えた後の一覧を返す。
+    pub fn set_project_icon(&self, project: ProjectId, image: &str) -> Result<Board, Message> {
+        self.tasks()?.set_project_icon(project, image).map_err(task_error)
+    }
+
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, Message> {
         self.tasks()?.project_image(project).map_err(task_error)
     }

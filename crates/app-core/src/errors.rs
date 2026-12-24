@@ -19,6 +19,7 @@ pub fn task_error(e: TaskError) -> Message {
         TaskError::BlankTitle => phrases::error_task_title_blank(),
         TaskError::UnknownTask => phrases::error_task_unknown(),
         TaskError::UnknownProject(project) => phrases::error_project_unknown(Arg::Number(project.0)),
+        TaskError::UnusableImage(path) => phrases::error_project_icon(Arg::Text(path)),
         TaskError::Worktree(e) => worktree_error(e),
         TaskError::Store(e) => store_error(e),
     }

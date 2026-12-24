@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -28,9 +28,29 @@ const settings = async (page) => {
   await sees('設定の分類');
   click('button', page);
 };
+/** 設定を開き、そのプロジェクトを対象にする。 */
+const projectSettings = async (label) => {
+  key(',', 'cmd');
+  await sees('設定の分類');
+  click('popupbutton', '設定の対象');
+  click('statictext', label);
+  await sees(`「${label}」だけに使う設定です`);
+};
 const close = () => key('escape');
-/** 窓で一番広い色（ターミナルの背景）。撮った画像の色は、モニターの設定で少しずれる。設定を開いていると、背景が暗くなっていて測れない */
-const near = (expected) => until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - expected[i]) < 12), `${mainColor()} が ${expected} でない`));
+/** 入力欄を、打った文字に置き換える。空なら、消すだけ */
+const fill = (name, text) => {
+  click('textfield', name);
+  key('a', 'cmd');
+  if (text) type(text);
+  else key('delete');
+  key('return');
+};
+/** 撮った画像の色は、モニターの設定で少しずれる */
+const similar = (color, expected) => assert.ok(color.every((value, i) => Math.abs(value - expected[i]) < 12), `${color} が ${expected} でない`);
+/** 窓で一番広い色（ターミナルの背景）。設定を開いていると、背景が暗くなっていて測れない */
+const near = (expected) => until(() => similar(mainColor(), expected));
+/** 1 画素の GIF。color は 16 進の 6 桁 */
+const dot = (color) => Buffer.from(`47494638396101000100800000${color}0000002c00000000010001000002024401003b`, 'hex');
 
 before(async () => {
   prepare();
@@ -249,12 +269,6 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
   click('button', '作成');
   await sees('ターミナルの色');
   await until(() => assert.match(config(), /dark_theme = "custom-1"[^]*\[themes.custom-1\]\ntitle = "カスタム 1"\nbase = "dark"/));
-  const fill = (name, text) => {
-    click('textfield', name);
-    key('a', 'cmd');
-    type(text);
-    key('return');
-  };
   fill('ターミナルとダイアログの背景', '3b4252');
   await until(() => assert.match(config(), /panel = "#3b4252"/));
   // 色として読めないものは、元の値に戻る
@@ -284,9 +298,8 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
 
 test('背景の画像は、開いてあるターミナルでも透けて見え、外すと戻る', async () => {
   cli(['config', 'set', 'appearance.theme', 'dark']);
-  // 1 画素の GIF（#607080）
   const image = join(home, '背景.gif');
-  writeFileSync(image, Buffer.from('47494638396101000100800000607080000000' + '2c00000000010001000002024401003b', 'hex'));
+  writeFileSync(image, dot('607080'));
   cli(['config', 'set', 'appearance.background_image', image]);
   cli(['config', 'set', 'appearance.background_strength', 50]);
   await near([0x3a, 0x45, 0x50]);
@@ -451,6 +464,87 @@ test('別のタスクの確認待ちは、アプリの中で知らせ、押す�
   say(tab, 'blocked', 'again');
   await wait(3500);
   assert.ok(!screen('again').includes('AXStaticText = "again"'), '見ているタブのことを知らせた');
+});
+
+test('プロジェクトの表示名は、名前の出る所すべてで変わり、空にすると戻る', async () => {
+  const names = () => rows('project', 'list').map(([, name]) => name);
+  await projectSettings('web-app');
+  fill('表示名', 'site');
+  await sees('「site」だけに使う設定です');
+  await sees('設定の対象 site');
+  assert.deepEqual(names(), ['site', '日本語 フォルダ']);
+  shot('プロジェクトの表示名');
+  close();
+  await sees('site のタスク一覧を折りたたむ');
+  click('textfield', 'プロジェクト・タスクを検索');
+  type('sit');
+  await gone('日本語 フォルダ のタスク一覧');
+  assert.ok(screen().includes('site のタスク一覧'));
+  key('escape');
+  click('button', '新しいタスク');
+  await sees('プロジェクト site');
+  key('escape');
+  // 別のタスクの知らせ
+  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  cli(['task', 'open', 1]);
+  key('shift');
+  await wait(1500);
+  say(tab, 'blocked', 'run ls');
+  await sees('site ・ second');
+  shot('表示名の知らせ');
+  click('button', '閉じる');
+  say(tab, 'idle');
+  // 同じ名前にしても、場所で見分けられ、選んだほうだけが変わる
+  cli(['project', 'rename', 2, 'site']);
+  await projectSettings('site (日本語 フォルダ)');
+  shot('同じ表示名');
+  fill('表示名', 'other');
+  await until(() => assert.deepEqual(names(), ['site', 'other']));
+  fill('表示名', '');
+  await until(() => assert.deepEqual(names(), ['site', '日本語 フォルダ']));
+  close();
+  cli(['project', 'rename', 1, '']);
+  await sees('web-app のタスク一覧を折りたたむ');
+});
+
+test('プロジェクトのアイコンは、選んだ画像になり、読めなくなるか外すと、自動の表示に戻る', async () => {
+  const folder = join(home, 'work/web-app');
+  const [chosen, found] = [join(folder, 'mark.gif'), join(folder, 'favicon.png')];
+  const icon = (expected) => until(() => similar(colorOf('AXButton', 'web-app', 10), expected));
+  const path = () => rows('project', 'list')[0][3];
+  writeFileSync(chosen, dot('607090'));
+  execFileSync('sips', ['-s', 'format', 'png', chosen, '--out', found], { stdio: 'ignore' });
+  writeFileSync(chosen, dot('906070'));
+  cli(['project', 'icon', 1, 'mark.gif'], { cwd: folder });
+  await icon([0x90, 0x60, 0x70]);
+  assert.ok(path().endsWith('web-app/mark.gif'), path());
+  shot('プロジェクトのアイコン');
+  // 縦長の写真も、枠に収まる（左右が空く）
+  const tall = join(folder, 'tall.png');
+  execFileSync('sips', ['-s', 'format', 'png', '-z', '40', '10', chosen, '--out', tall], { stdio: 'ignore' });
+  cli(['project', 'icon', 1, tall]);
+  await until(() => assert.throws(() => similar(colorOf('AXButton', 'web-app', 3), [0x90, 0x60, 0x70])));
+  await icon([0x90, 0x60, 0x70]);
+  // 使えないファイルは断り、前のものを残す
+  assert.throws(() => cli(['project', 'icon', 1, join(home, '.zshrc')]), /アイコンに使えません/);
+  assert.ok(path().endsWith('web-app/tall.png'), path());
+  // 同じファイルでも、中身を変えて指定し直すと変わる
+  writeFileSync(chosen, dot('709060'));
+  cli(['project', 'icon', 1, chosen]);
+  await icon([0x70, 0x90, 0x60]);
+  rmSync(chosen);
+  await projectSettings('web-app');
+  await sees('mark.gif');
+  shot('プロジェクトの設定');
+  close();
+  await icon([0x60, 0x70, 0x90]);
+  await projectSettings('web-app');
+  click('button', '外す');
+  await gone('mark.gif');
+  assert.equal(path(), '');
+  close();
+  await icon([0x60, 0x70, 0x90]);
+  rmSync(found);
 });
 
 test('通知の種類と内容は、設定で変わる', async () => {

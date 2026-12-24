@@ -1,14 +1,15 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { getTranslate, getWorkspace } from '../../app/context.ts';
   import { statusLabel } from '../../app/status-label.ts';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
+  import ProjectImage from '../../components/ProjectImage.svelte';
   import type { Reorder } from '../../components/reorder.svelte.ts';
   import StatusMark from '../../components/StatusMark.svelte';
   import type { Status } from '../../domain/layout.ts';
   import type { Project, Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
-  import ProjectImage from './ProjectImage.svelte';
   import TaskRow from './TaskRow.svelte';
 
   /** プロジェクトの行と、その下のタスク。 */
@@ -29,6 +30,7 @@
   const workspace = getWorkspace();
   /** 折りたたむとタスクの印が見えないので、まとめて出す */
   const hidden = $derived(open ? null : statusOf(tasks.map(({ id }) => id)));
+  onMount(() => void workspace.loadImage(project.id));
 </script>
 
 <section class={[{ current: workspace.project === project.id }, reorder.classes(project.id)]}>
@@ -38,7 +40,7 @@
       onclickcapture={reorder.swallow}
     >
       <button aria-current={workspace.project === project.id && workspace.task === null} data-tooltip={project.path} onclick={() => (workspace.project = project.id)}>
-        <ProjectImage {project} /><span class="name">{project.name}</span>{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
+        <ProjectImage src={workspace.images[project.id]} name={project.name} /><span class="name">{project.name}</span>{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
       </button>
     </h2>
     <span class={['fold', { open }]}>

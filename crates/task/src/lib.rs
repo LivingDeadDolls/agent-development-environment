@@ -17,6 +17,8 @@ pub enum TaskError {
     BlankTitle,
     UnknownTask,
     UnknownProject(ProjectId),
+    /// 一覧に出せない画像
+    UnusableImage(String),
     Worktree(WorktreeError),
     Store(StoreError),
 }
@@ -57,7 +59,25 @@ impl Tasks {
         // 末尾の / の有無だけが違うものは、同じフォルダ
         let trimmed = path.trim_end_matches('/');
         let path = if trimmed.is_empty() { path } else { trimmed };
-        Ok(Project::new(self.repository.add_project(path)?, path.into()))
+        let project = self.repository.add_project(path)?;
+        self.project(project)?.ok_or(TaskError::UnknownProject(project))
+    }
+
+    /// 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す。
+    pub fn rename_project(&self, project: ProjectId, name: &str) -> Result<Board, TaskError> {
+        let name = Some(name.trim()).filter(|name| !name.is_empty());
+        let found = self.repository.rename_project(project, name)?;
+        if found { self.board() } else { Err(TaskError::UnknownProject(project)) }
+    }
+
+    /// 一覧に出す画像（絶対パス）を決め、変えた後の一覧を返す。空なら、自動で探すものに戻す。
+    pub fn set_project_icon(&self, project: ProjectId, image: &str) -> Result<Board, TaskError> {
+        let image = Some(image).filter(|image| !image.is_empty());
+        if let Some(image) = image.filter(|image| self.images.read(Path::new(image)).is_none()) {
+            return Err(TaskError::UnusableImage(image.into()));
+        }
+        let found = self.repository.set_project_icon(project, image)?;
+        if found { self.board() } else { Err(TaskError::UnknownProject(project)) }
     }
 
     /// プロジェクトを並べ替え、変えた後の一覧を返す。`index` は、自分を除いた並びでの場所。
@@ -71,10 +91,12 @@ impl Tasks {
         self.board()
     }
 
-    /// 一覧に出す画像の URL。フォルダを読むので、時間がかかることがある。
+    /// 一覧に出す画像の URL。選んだものが使えなければ、フォルダの中から探す。ファイルを読むので、時間がかかることがある。
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, TaskError> {
-        let project = self.repository.load()?.projects.into_iter().find(|p| p.id == project);
-        Ok(project.and_then(|p| self.images.find(Path::new(&p.path))))
+        Ok(self.project(project)?.and_then(|Project { path, icon, .. }| {
+            let chosen = icon.and_then(|icon| self.images.read(Path::new(&icon)));
+            chosen.or_else(|| self.images.find(Path::new(&path)))
+        }))
     }
 
     /// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
@@ -171,9 +193,12 @@ impl Tasks {
         Ok((task, project.path))
     }
 
+    fn project(&self, project: ProjectId) -> Result<Option<Project>, TaskError> {
+        Ok(self.repository.load()?.projects.into_iter().find(|p| p.id == project))
+    }
+
     fn path(&self, project: ProjectId) -> Result<String, TaskError> {
-        let found = self.repository.load()?.projects.into_iter().find(|p| p.id == project);
-        found.map(|p| p.path).ok_or(TaskError::UnknownProject(project))
+        self.project(project)?.map(|p| p.path).ok_or(TaskError::UnknownProject(project))
     }
 }
 
@@ -202,8 +227,20 @@ mod tests {
                 return Ok(p.id);
             }
             let id = ProjectId(projects.len() as i64 + 1);
-            projects.push(Project::new(id, path.into()));
+            projects.push(Project::new(id, path.into(), None, None));
             Ok(id)
+        }
+
+        fn rename_project(&self, project: ProjectId, name: Option<&str>) -> Result<bool, StoreError> {
+            let projects = &mut self.0.lock().unwrap().projects;
+            let found = projects.iter_mut().find(|p| p.id == project);
+            Ok(found.map(|p| p.name = name.unwrap_or(&p.folder_name).into()).is_some())
+        }
+
+        fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError> {
+            let projects = &mut self.0.lock().unwrap().projects;
+            let found = projects.iter_mut().find(|p| p.id == project);
+            Ok(found.map(|p| p.icon = image.map(Into::into)).is_some())
         }
 
         fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
@@ -246,11 +283,18 @@ mod tests {
         }
     }
 
-    struct NamedAfterFolder;
+    /// フォルダの中の画像は、いつもある。選んで使えるのは、並べてあるものだけ。
+    #[derive(Default, Clone)]
+    struct Images(Arc<Mutex<Vec<&'static str>>>);
 
-    impl ProjectImages for NamedAfterFolder {
+    impl ProjectImages for Images {
         fn find(&self, folder: &Path) -> Option<String> {
             Some(format!("{}.png", folder.display()))
+        }
+
+        fn read(&self, image: &Path) -> Option<String> {
+            let usable = self.0.lock().unwrap().iter().any(|path| Path::new(path) == image);
+            usable.then(|| format!("read {}", image.display()))
         }
     }
 
@@ -286,7 +330,7 @@ mod tests {
     }
 
     fn tasks() -> Tasks {
-        Tasks::new(Box::<InMemory>::default(), Box::new(NamedAfterFolder), Box::<Shelf>::default())
+        Tasks::new(Box::<InMemory>::default(), Box::<Images>::default(), Box::<Shelf>::default())
     }
 
     fn add(t: &Tasks, project: ProjectId, title: &str) -> Task {
@@ -296,7 +340,7 @@ mod tests {
     #[test]
     fn a_task_can_have_a_folder_of_its_own_and_keeps_the_settings_of_its_project() {
         let shelf = Shelf::default();
-        let t = Tasks::new(Box::<InMemory>::default(), Box::new(NamedAfterFolder), Box::new(shelf.clone()));
+        let t = Tasks::new(Box::<InMemory>::default(), Box::<Images>::default(), Box::new(shelf.clone()));
         let [web, plain] = ["/w/web", "/w/plain"].map(|path| t.add_project(path).unwrap().id);
         assert_eq!([web, plain].map(|p| t.can_have_worktrees(p)), [Ok(true), Ok(false)]);
         let made = t.add_task(web, " a ", Some(" "), || None).unwrap();
@@ -329,6 +373,38 @@ mod tests {
         let api = t.add_project("/w/api").unwrap().id;
         assert_eq!(t.project_image(api), Ok(Some("/w/api.png".into())));
         assert_eq!(t.project_image(ProjectId(99)), Ok(None));
+    }
+
+    #[test]
+    fn the_chosen_image_is_used_while_it_can_be_read() {
+        let images = Images::default();
+        let t = Tasks::new(Box::<InMemory>::default(), Box::new(images.clone()), Box::<Shelf>::default());
+        t.add_project("/w/web").unwrap();
+        let api = t.add_project("/w/api").unwrap().id;
+        let icons = |board: Board| board.projects.into_iter().map(|p| p.icon).collect::<Vec<_>>();
+        images.0.lock().unwrap().push("/a.png");
+        assert_eq!(icons(t.set_project_icon(api, "/a.png").unwrap()), [None, Some("/a.png".into())]);
+        assert_eq!(t.project_image(api), Ok(Some("read /a.png".into())));
+        // 使えないものを選んでも、前のものが残る
+        assert_eq!(t.set_project_icon(api, "/b.png"), Err(TaskError::UnusableImage("/b.png".into())));
+        assert_eq!(t.project_image(api), Ok(Some("read /a.png".into())));
+        images.0.lock().unwrap().clear();
+        assert_eq!(t.project_image(api), Ok(Some("/w/api.png".into())), "後から消えた");
+        assert_eq!(icons(t.set_project_icon(api, "").unwrap()), [None, None]);
+        assert_eq!(t.set_project_icon(ProjectId(99), ""), Err(TaskError::UnknownProject(ProjectId(99))));
+    }
+
+    #[test]
+    fn a_project_is_shown_by_the_name_given_to_it_until_it_is_blank() {
+        let t = tasks();
+        let [a, b] = ["/a/web", "/b/web"].map(|path| t.add_project(path).unwrap().id);
+        let names = |board: Board| board.projects.into_iter().map(|p| p.name).collect::<Vec<_>>();
+        assert_eq!(names(t.rename_project(a, " site ").unwrap()), ["site", "web"]);
+        assert_eq!(t.add_project("/a/web/").unwrap().name, "site", "同じフォルダを足し直した");
+        assert_eq!(names(t.rename_project(b, "site").unwrap()), ["site", "site"]);
+        // 全角の空白だけの名前も、空とみなす
+        assert_eq!(names(t.rename_project(a, "\u{3000}").unwrap()), ["web", "site"]);
+        assert_eq!(t.rename_project(ProjectId(99), "x"), Err(TaskError::UnknownProject(ProjectId(99))));
     }
 
     #[test]
