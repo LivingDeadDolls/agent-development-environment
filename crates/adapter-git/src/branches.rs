@@ -51,7 +51,7 @@ impl Hand<'_> {
 
     /// ブランチを切り替える。コミットしていない変更は、持っていく（重なるものがあれば、切り替えずに断る）。
     /// `remote` なら、`origin/fix` から、手元の `fix` を作る。もうあれば、そちらに切り替える。
-    pub fn switch(&self, name: &str, remote: bool) -> Result<(), ChangeError> {
+    pub(crate) fn switch(&self, name: &str, remote: bool) -> Result<(), ChangeError> {
         self.settled()?;
         if !remote {
             return self.moving(&["switch", "--quiet", "--no-guess", name]);
@@ -66,7 +66,7 @@ impl Hand<'_> {
     }
 
     /// 新しいブランチを `from`（無ければ、今いる所）から作り、`switch` なら切り替える。
-    pub fn branch(&self, name: &str, from: Option<&str>, switch: bool) -> Result<(), ChangeError> {
+    pub(crate) fn branch(&self, name: &str, from: Option<&str>, switch: bool) -> Result<(), ChangeError> {
         self.at.check_name(name)?;
         let from = from.map(|from| self.at.commit(from)).transpose()?;
         let from: Vec<_> = from.iter().map(String::as_str).collect();
@@ -78,7 +78,7 @@ impl Hand<'_> {
     }
 
     /// コミットを取り出す。どのブランチにもいない状態になる。
-    pub fn detach(&self, commit: &str) -> Result<(), ChangeError> {
+    pub(crate) fn detach(&self, commit: &str) -> Result<(), ChangeError> {
         self.settled()?;
         self.moving(&["switch", "--quiet", "--detach", &self.at.commit(commit)?])
     }

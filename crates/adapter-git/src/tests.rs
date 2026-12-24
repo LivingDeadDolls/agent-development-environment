@@ -82,7 +82,7 @@ impl Place {
         // 試す人の設定を使わない
         let env = [("PATH", std::env::var("PATH").unwrap()), ("GIT_CONFIG_GLOBAL", "/dev/null".into())];
         let env = env.map(|(name, value)| (name.into(), value)).into();
-        act(&self.repository().by(&env, &Stop::default()))
+        act(&self.repository().by(None, &env, &Stop::default()))
     }
 
     fn changes(&self) -> Changes {

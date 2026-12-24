@@ -2,33 +2,9 @@
 
 use std::{env::temp_dir, fs};
 
-use changes::{Area, ChangeError, Operation, Point, Side};
-use serde::Deserialize;
+use changes::{Area, ChangeError, Operation, Point, Side, Step, Take};
 
 use crate::{act::Hand, status::binary};
-
-/// 止まっている操作を、どうするか。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Step {
-    Continue,
-    /// 今のコミットを入れずに、次へ進む
-    Skip,
-    /// やめて、始める前に戻す
-    Abort,
-}
-
-/// ぶつかったファイルを、どれにするか。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Take {
-    Ours,
-    Theirs,
-    /// 両方の行を残す
-    Both,
-    /// 今のファイルのまま
-    Now,
-}
 
 impl Hand<'_> {
     /// 途中で止まっていたら、そう返す。
@@ -40,10 +16,10 @@ impl Hand<'_> {
     }
 
     /// 起点のブランチの新しい分を取り込む。`merge` でなければ、その上に付け直す（リベース）。
-    pub fn update(&self, base: Option<&str>, merge: bool) -> Result<(), ChangeError> {
+    pub(crate) fn update(&self, merge: bool) -> Result<(), ChangeError> {
         self.settled()?;
         self.clean()?;
-        let base = self.at.base_name(base).ok_or(ChangeError::NoBase)?;
+        let base = self.at.base_name(self.base).ok_or(ChangeError::NoBase)?;
         if let Some(remote) = self.at.remote_of(&base) {
             self.git(&["fetch", "--quiet", &remote])?;
         }
@@ -60,7 +36,7 @@ impl Hand<'_> {
     }
 
     /// ほかのコミットの変更を、今の先端に足す。`undo` なら、逆の変更を足す（打ち消す）。
-    pub fn pick_commit(&self, commit: &str, undo: bool) -> Result<(), ChangeError> {
+    pub(crate) fn pick_commit(&self, commit: &str, undo: bool) -> Result<(), ChangeError> {
         self.settled()?;
         self.clean()?;
         let commit = self.at.commit(commit)?;
@@ -72,7 +48,7 @@ impl Hand<'_> {
     }
 
     /// 止まっている操作を続ける・飛ばす・やめる。
-    pub fn step(&self, step: Step) -> Result<(), ChangeError> {
+    pub(crate) fn step(&self, step: Step) -> Result<(), ChangeError> {
         let doing = self.at.doing().ok_or(ChangeError::Moved)?;
         let name = match doing.operation {
             Operation::Merge => "merge",
@@ -109,7 +85,7 @@ impl Hand<'_> {
     }
 
     /// ぶつかったファイルを、1 つに決める。`Now` で、ぶつかった印が残っていれば断る。
-    pub fn resolve(&self, path: &str, take: Take) -> Result<(), ChangeError> {
+    pub(crate) fn resolve(&self, path: &str, take: Take) -> Result<(), ChangeError> {
         let wanted = [path.to_owned()];
         let file = self.pick(Some(&wanted), &[Area::Conflicted])?.remove(0);
         let sides = file.sides.ok_or(ChangeError::Moved)?;

@@ -1,4 +1,4 @@
-//! 利用者が頼んだこと: ステージとコミット。
+//! 利用者が頼んだことをする口と、ステージ・コミット。
 
 use std::{
     collections::BTreeMap,
@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use changes::{Area, ChangeError, File};
+use changes::{Act, Area, ChangeError, File};
 use git_command::{Failure, Stop, act};
 
 use crate::Repository;
@@ -18,18 +18,11 @@ const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 800 } else { 50
 /// 利用者が頼んだことをする口。
 pub struct Hand<'a> {
     pub(crate) at: &'a Repository,
+    /// 起点のブランチ。無ければ、リモートの既定のブランチ
+    pub(crate) base: Option<&'a str>,
     /// 環境変数の全部。フックが、利用者の入れた道具を見つけられるように、シェルのもの
     pub(crate) env: &'a BTreeMap<String, String>,
     pub(crate) stop: &'a Stop,
-}
-
-/// 何をコミットするか。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Commit<'a> {
-    /// ステージした分。`Changes::staged` を渡し、見た後に変わっていたら断る
-    Staged(&'a str),
-    /// 全部をステージしてから
-    All,
 }
 
 /// `git init`。
@@ -45,12 +38,38 @@ fn failed(failure: Failure) -> ChangeError {
 }
 
 impl Repository {
-    pub fn by<'a>(&'a self, env: &'a BTreeMap<String, String>, stop: &'a Stop) -> Hand<'a> {
-        Hand { at: self, env, stop }
+    pub fn by<'a>(&'a self, base: Option<&'a str>, env: &'a BTreeMap<String, String>, stop: &'a Stop) -> Hand<'a> {
+        Hand { at: self, base, env, stop }
     }
 }
 
 impl Hand<'_> {
+    /// 頼まれたことをする。コミットしたら、その番号、破棄したら、控えの番号を返す。
+    pub fn run(&self, act: &Act) -> Result<Option<String>, ChangeError> {
+        match act {
+            Act::Stage { paths } => self.stage(paths.as_deref()),
+            Act::Unstage { paths } => self.unstage(paths.as_deref()),
+            Act::Discard { paths } => return self.discard(paths.as_deref()).map(Some),
+            Act::Restore { id } => self.restore(id),
+            Act::Commit { message, staged, amend } => {
+                return self.commit(message, staged.as_deref(), *amend).map(Some);
+            }
+            Act::Fetch => self.fetch(),
+            Act::Pull => self.pull(),
+            Act::Push => self.push(),
+            Act::Sync => self.pull().and_then(|()| self.push()),
+            Act::Replace { tip } => self.replace(tip),
+            Act::Switch { branch, remote } => self.switch(branch, *remote),
+            Act::Branch { name, from, switch } => self.branch(name, from.as_deref(), *switch),
+            Act::Detach { commit } => self.detach(commit),
+            Act::Update { merge } => self.update(*merge),
+            Act::Pick { commit, undo } => self.pick_commit(commit, *undo),
+            Act::Step { step } => self.step(*step),
+            Act::Resolve { path, take } => self.resolve(path, *take),
+        }
+        .map(|()| None)
+    }
+
     pub(crate) fn git(&self, args: &[&str]) -> Result<String, ChangeError> {
         self.given(args, b"")
     }
@@ -90,14 +109,14 @@ impl Hand<'_> {
     }
 
     /// ステージする。`paths` が無ければ全部。ぶつかっているものは、入れない（直したことになってしまう）。
-    pub fn stage(&self, paths: Option<&[String]>) -> Result<(), ChangeError> {
+    pub(crate) fn stage(&self, paths: Option<&[String]>) -> Result<(), ChangeError> {
         // `git add -A` に任せない。中に別のリポジトリがあると、その番号を入れるか、全体が失敗する
         let files = self.pick(paths, &[Area::Unstaged, Area::Untracked])?;
         self.with(&["add", "-A"], &files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>())
     }
 
     /// ステージから外す。作業フォルダのファイルは変わらない。
-    pub fn unstage(&self, paths: Option<&[String]>) -> Result<(), ChangeError> {
+    pub(crate) fn unstage(&self, paths: Option<&[String]>) -> Result<(), ChangeError> {
         // `git reset` に任せない。途中のマージまで、無かったことになる
         let files = self.pick(paths, &[Area::Staged])?;
         // 名前を変えたものは、前の名前のほうも戻す
@@ -108,16 +127,17 @@ impl Hand<'_> {
         self.with(if first { &["rm", "--cached", "-qf"] } else { &["restore", "--staged"] }, &paths)
     }
 
-    /// コミットし、その番号を返す。`amend` なら、前のコミットを直す。
-    pub fn commit(&self, message: &str, what: Commit, amend: bool) -> Result<String, ChangeError> {
+    /// コミットし、その番号を返す。`amend` なら、前のコミットを直す。`seen` は、見ていた `Changes::staged` で、変わっていたら断る。
+    /// 無ければ、全部をステージしてからコミットする。
+    pub(crate) fn commit(&self, message: &str, seen: Option<&str>, amend: bool) -> Result<String, ChangeError> {
         let status = self.at.status()?;
         let has = |area| status.files.iter().any(|file| file.area == area);
         if has(Area::Conflicted) {
             return Err(ChangeError::Conflicted);
         }
-        match what {
-            Commit::Staged(seen) if seen != status.staged => return Err(ChangeError::Moved),
-            Commit::All if has(Area::Unstaged) || has(Area::Untracked) => self.stage(None)?,
+        match seen {
+            Some(seen) if seen != status.staged => return Err(ChangeError::Moved),
+            None if has(Area::Unstaged) || has(Area::Untracked) => self.stage(None)?,
             // マージの途中なら、変わったものが無くてもコミットする
             _ if !has(Area::Staged) && !amend && self.at.doing().is_none() => return Err(ChangeError::Nothing),
             _ => {}

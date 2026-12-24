@@ -1,6 +1,9 @@
 //! 本物の PTY でログインシェルを動かす。
 
+mod environment;
 mod name;
+
+pub use environment::environment;
 
 use std::{
     collections::BTreeMap,

@@ -9,7 +9,6 @@ use std::{
 use changes::ChangeError;
 
 use super::*;
-use crate::Commit;
 
 fn files(place: &Place) -> Vec<String> {
     all(&place.changes().files)
@@ -57,12 +56,12 @@ fn files_are_staged_and_unstaged_by_name_by_folder_and_all_at_once() {
 #[test]
 fn a_commit_takes_what_was_seen_and_tells_what_a_hook_said() {
     let place = Place::new();
-    let commit = |message: &str, what: Commit, amend| place.does(|hand| hand.commit(message, what, amend));
+    let commit = |message: &str, seen: Option<&str>, amend| place.does(|hand| hand.commit(message, seen, amend));
     let subject = || place.git(&["log", "-1", "--format=%B"]);
     place.write("a", "1\n");
-    let head = commit("first\n\n# 12 を直す", Commit::All, false).unwrap();
+    let head = commit("first\n\n# 12 を直す", None, false).unwrap();
     assert_eq!((head, subject().as_str()), (place.git(&["rev-parse", "HEAD"]), "first\n\n# 12 を直す"));
-    assert_eq!(commit("x", Commit::All, false), Err(ChangeError::Nothing));
+    assert_eq!(commit("x", None, false), Err(ChangeError::Nothing));
 
     place.write("a", "2\n");
     place.write("b", "1\n");
@@ -70,22 +69,22 @@ fn a_commit_takes_what_was_seen_and_tells_what_a_hook_said() {
     let seen = place.changes().staged;
     // 見た後に、エージェントがほかのものをステージした
     place.git(&["add", "b"]);
-    assert_eq!(commit("x", Commit::Staged(&seen), false), Err(ChangeError::Moved));
+    assert_eq!(commit("x", Some(&seen), false), Err(ChangeError::Moved));
     place.git(&["restore", "--staged", "b"]);
-    commit("second", Commit::Staged(&seen), false).unwrap();
+    commit("second", Some(&seen), false).unwrap();
     assert_eq!(files(&place), ["? A b +1 -0"]);
-    commit("again", Commit::Staged(&place.changes().staged), true).unwrap();
+    commit("again", Some(&place.changes().staged), true).unwrap();
     assert_eq!((subject().as_str(), place.git(&["rev-list", "--count", "HEAD"]).as_str()), ("again", "2"));
 
     let hook = place.at(".git/hooks/pre-commit");
     fs::write(&hook, "#!/bin/sh\necho \"lint: b が違う\"; exit 1\n").unwrap();
     fs::set_permissions(&hook, PermissionsExt::from_mode(0o755)).unwrap();
-    assert_eq!(commit("x", Commit::All, false), Err(ChangeError::Failed("lint: b が違う".into())));
+    assert_eq!(commit("x", None, false), Err(ChangeError::Failed("lint: b が違う".into())));
     assert_eq!(files(&place), ["S A b +1 -0"]);
     fs::remove_file(hook).unwrap();
     place.git(&["config", "--unset", "user.email"]);
     place.git(&["config", "user.useConfigOnly", "true"]);
-    assert_eq!(commit("x", Commit::All, false), Err(ChangeError::Nameless));
+    assert_eq!(commit("x", None, false), Err(ChangeError::Nameless));
 }
 
 #[test]

@@ -21,7 +21,7 @@ fn a_branch_is_published_pushed_and_pulled() {
 
     place.someone_pushes("fix", "b");
     assert_eq!(place.changes().next, None);
-    place.does(|hand| hand.fetch(None)).unwrap();
+    place.does(|hand| hand.fetch()).unwrap();
     assert_eq!(place.changes().next, Some(Next::Pull));
     place.does(|hand| hand.pull()).unwrap();
     assert!(place.at("b").exists());
@@ -52,7 +52,7 @@ fn a_rewritten_branch_is_replaced_only_while_nobody_else_pushed() {
     place.someone_pushes("main", "theirs");
     // 手元の記録が新しくなっても（裏で取ってきた）、見たものと違えば置き換えない
     assert_eq!(replace(), Err(ChangeError::Behind));
-    place.does(|hand| hand.fetch(None)).unwrap();
+    place.does(|hand| hand.fetch()).unwrap();
     assert_eq!(replace(), Err(ChangeError::Behind));
     let theirs = place.changes().upstream.unwrap();
     assert!(!theirs.rewritten);

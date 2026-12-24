@@ -30,10 +30,10 @@ impl Repository {
 }
 
 impl Hand<'_> {
-    /// リモートの新しいものを取ってくる。手元のブランチは変えない。`base` は、起点のブランチ。
-    pub fn fetch(&self, base: Option<&str>) -> Result<(), ChangeError> {
+    /// リモートの新しいものを取ってくる。手元のブランチは変えない。
+    pub(crate) fn fetch(&self) -> Result<(), ChangeError> {
         let own = self.at.branch().ok().and_then(|branch| self.at.tracked(&branch)).map(|(remote, _)| remote);
-        let base = self.at.base_name(base).and_then(|base| self.at.remote_of(&base));
+        let base = self.at.base_name(self.base).and_then(|base| self.at.remote_of(&base));
         let mut remotes: Vec<_> = own.into_iter().chain(base).collect();
         remotes.dedup();
         if remotes.is_empty() {
@@ -43,7 +43,7 @@ impl Hand<'_> {
     }
 
     /// 取り込む。両方が進んでいたら、利用者の設定（`pull.rebase` など）に従い、無ければマージする。
-    pub fn pull(&self) -> Result<(), ChangeError> {
+    pub(crate) fn pull(&self) -> Result<(), ChangeError> {
         let branch = self.at.branch()?;
         self.at.tracked(&branch).ok_or(ChangeError::NoRemote)?;
         // 決めていないと、git は聞くだけで何もしない
@@ -54,7 +54,7 @@ impl Hand<'_> {
     }
 
     /// push する。初めてなら、リモートに同じ名前のブランチを作り、push する先として覚える。
-    pub fn push(&self) -> Result<(), ChangeError> {
+    pub(crate) fn push(&self) -> Result<(), ChangeError> {
         let branch = self.at.branch()?;
         let (remote, theirs, first) = match self.at.tracked(&branch) {
             Some((remote, theirs)) => (remote, theirs, &[][..]),
@@ -64,7 +64,7 @@ impl Hand<'_> {
     }
 
     /// 書き換えた後の push。リモートの先端が `tip`（利用者が見たもの）で、それを自分が前に持っていたときだけ、置き換える。
-    pub fn replace(&self, tip: &str) -> Result<(), ChangeError> {
+    pub(crate) fn replace(&self, tip: &str) -> Result<(), ChangeError> {
         let branch = self.at.branch()?;
         let (remote, theirs) = self.at.tracked(&branch).ok_or(ChangeError::NoRemote)?;
         // git の --force-if-includes は、先端を指定すると何も見ないので、こちらで見る

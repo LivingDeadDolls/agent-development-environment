@@ -8,8 +8,7 @@ mod flow;
 mod remote;
 mod status;
 
-pub use act::{Commit, Hand, init};
-pub use flow::{Step, Take};
+pub use act::{Hand, init};
 pub use git_command::Stop;
 
 use std::{

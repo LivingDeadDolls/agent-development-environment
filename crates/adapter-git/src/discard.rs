@@ -30,7 +30,7 @@ struct Item {
 
 impl Hand<'_> {
     /// ステージしていない変更を破棄し、控えの番号を返す。まだ管理していないファイルは、無くなる。
-    pub fn discard(&self, paths: Option<&[String]>) -> Result<String, ChangeError> {
+    pub(crate) fn discard(&self, paths: Option<&[String]>) -> Result<String, ChangeError> {
         let mut files = self.pick(paths, &[Area::Unstaged, Area::Untracked])?;
         // 中のリポジトリの、どのコミットを使うかの違い。こちらの控えでは戻せない
         files.retain(|file| !file.submodule);
@@ -60,7 +60,7 @@ impl Hand<'_> {
     }
 
     /// 破棄したものを、元に戻す。その後に変えたものは、別の控えに残す。
-    pub fn restore(&self, id: &str) -> Result<(), ChangeError> {
+    pub(crate) fn restore(&self, id: &str) -> Result<(), ChangeError> {
         let folder = self.at.kept(id)?;
         let items = read(&folder)?;
         self.at.keep(&items.iter().map(|item| item.path.as_str()).collect::<Vec<_>>())?;

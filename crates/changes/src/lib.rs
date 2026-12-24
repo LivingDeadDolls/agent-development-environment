@@ -1,8 +1,10 @@
 //! 作業フォルダの変更（ソース管理）。
 
+mod act;
 mod diff;
 mod state;
 
+pub use act::{Act, Step, Take};
 pub use diff::{Hunk, Listing, Patch, Point, Scope};
 pub use state::{Area, Base, Branch, Changes, Discarded, Doing, File, Kind, Next, Operation, Side, Sides, Upstream};
 

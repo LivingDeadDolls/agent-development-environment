@@ -1,9 +1,8 @@
 //! 途中で止まることのある操作。
 
-use changes::ChangeError;
+use changes::{ChangeError, Step, Take};
 
 use super::*;
-use crate::{Step, Take};
 
 /// `main` と `fix` が、`a` の同じ行を変えている。
 fn clashing() -> Place {
@@ -32,7 +31,7 @@ fn the_new_commits_of_the_base_are_taken_in_and_a_clash_is_settled_file_by_file(
     let place = clashing();
     place.write("c", "x");
     place.git(&["add", "c"]);
-    let update = |merge| place.does(|hand| hand.update(Some("main"), merge));
+    let update = |merge| place.does(|hand| hand.update(merge));
     assert_eq!(update(false), Err(ChangeError::Dirty));
     place.git(&["restore", "--staged", "c"]);
     // 通信する先が無くても、手元のブランチからなら取り込める
@@ -59,7 +58,7 @@ fn the_new_commits_of_the_base_are_taken_in_and_a_clash_is_settled_file_by_file(
 #[test]
 fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
     let place = clashing();
-    let update = || place.does(|hand| hand.update(Some("main"), true));
+    let update = || place.does(|hand| hand.update(true));
     let resolve = |path: &str, take: Take| place.does(|hand| hand.resolve(path, take));
     assert_eq!(update(), Err(ChangeError::Conflicted));
     resolve("a", Take::Both).unwrap();
