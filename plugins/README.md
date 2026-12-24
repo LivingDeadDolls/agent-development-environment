@@ -91,10 +91,10 @@ tab=$("$TASK_CLI" tab open)
 - 呼んだ側を途中で止めても（Ctrl-C など）、スクリプトは最後まで動く。
 - ほかのプラグインも `"$TASK_CLI" <プラグイン> <操作>` で呼べる。
 - 動かしたプログラムが作業中か、終わったかは、`"$TASK_CLI" tab list` の最後の列で分かる（OSC 7501 で知らせるものだけ。Claude Code・Codex など）。`done` と `error` は、人がそのタブを見ると消える。待つなら、`working` になった後に、2 秒続けて `working` でも `blocked` でもなくなるまで（作業の途中で、一瞬だけ `done` になるものがある）。裏の作業が残っている間は `working` のままのものもあるので、待つ時間に上限を付ける。何をしているかの説明は、`tab list --json` の `message` に出る。
-- ふつうのコマンドの終わりは、コマンドの最後でファイルに書かせて待つ。`tab list` の「動いているコマンド」は、始まる前や合間にも空になる。
+- ふつうのコマンドの終わりは、コマンドの最後でファイルに書かせて待つ（`$?` は fish では使えず、コマンドごと動かない）。`tab list` の「動いているコマンド」は、始まる前や合間にも空になる。
 
   ```sh
-  f=$(mktemp -d)/code
-  "$TASK_CLI" tab send "$tab" "npm test; echo \$? > $("$TASK_CLI" quote "$f")" --enter
+  f=$(mktemp -d)/code; to=$("$TASK_CLI" quote "$f")
+  "$TASK_CLI" tab send "$tab" "npm test && echo 0 > $to || echo 1 > $to" --enter
   for _ in $(seq 600); do [ -s "$f" ] && break; sleep 1; done  # Ctrl-C で止められると書かれないので、上限を付ける
   ```

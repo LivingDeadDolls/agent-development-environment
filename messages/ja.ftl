@@ -353,7 +353,7 @@ cli-usage =
     --json を付けると、結果を JSON で出します。
     終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
     tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
-    ファイルに書かせます（例: tab send 3.7 'npm test; echo $? > /tmp/done' --enter）。
+    ファイルに書かせます（例: tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter）。
 
 cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
 cli-no-tab = どのタブか分かりません。番号を指定してください

@@ -16,11 +16,11 @@ tab=$("$TASK_CLI" tab open)              # 利用者が使っているタブは�
 "$TASK_CLI" tab read "$tab" --lines 50   # 出力を見る
 ```
 
-終わりを待つなら、終わったときにファイルへ書かせる。
+終わりを待つなら、終わったときにファイルへ書かせる（成功なら 0、失敗なら 1。`$?` は fish では使えず、コマンドごと動かない）。
 
 ```sh
-done=$(mktemp -d)/code
-"$TASK_CLI" tab send "$tab" "npm test; echo \$? > $("$TASK_CLI" quote "$done")" --enter
+done=$(mktemp -d)/code; to=$("$TASK_CLI" quote "$done")
+"$TASK_CLI" tab send "$tab" "npm test && echo 0 > $to || echo 1 > $to" --enter
 for _ in $(seq 600); do [ -s "$done" ] && break; sleep 1; done; cat "$done"
 ```
 
