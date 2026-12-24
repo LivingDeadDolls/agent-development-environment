@@ -156,7 +156,8 @@ export type Row<E> = { key: number; entry: E } | { key: number; work: E[] };
 /** 作業のまとまりに入れるもの。答えを待っている確認は、入力欄の上に出すので、ここには並べない */
 const FOLDED = new Set<Item['type']>(['thought', 'tool', 'plan', 'permission', 'question']);
 
-export function rowsOf<E extends { number: number; item: Item }>(entries: E[]): Row<E>[] {
+/** before は、前に並べたもの。変わっていない行は、同じものを返す（1 つ増えるたびに、長い会話の全部を描き直さないように）。 */
+export function rowsOf<E extends { number: number; item: Item }>(entries: E[], before: Row<E>[] = []): Row<E>[] {
   const rows: Row<E>[] = [];
   for (const entry of entries) {
     const last = rows.at(-1);
@@ -164,8 +165,14 @@ export function rowsOf<E extends { number: number; item: Item }>(entries: E[]): 
     else if (last && 'work' in last) last.work.push(entry);
     else rows.push({ key: entry.number, work: [entry] });
   }
-  return rows;
+  const known = new Map(before.map((row) => [row.key, row]));
+  return rows.map((row) => {
+    const old = known.get(row.key);
+    return old && same(contentOf(old), contentOf(row)) ? old : row;
+  });
 }
+const contentOf = <E>(row: Row<E>): E[] => ('work' in row ? row.work : [row.entry]);
+const same = <E>(a: E[], b: E[]): boolean => a.length === b.length && a.every((one, i) => one === b[i]);
 
 /** 種類ごとの数。並びは、いつも同じ */
 export function countWorks(items: Item[]): [work: Work, count: number][] {

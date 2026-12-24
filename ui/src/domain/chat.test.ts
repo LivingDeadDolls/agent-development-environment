@@ -16,6 +16,14 @@ test('続けて行った作業は 1 つにまとまり、発言で分かれる',
   assert.deepEqual(rows.map(({ key }) => key), [1, 2, 5, 6, 7]);
 });
 
+test('1 つ増えても、変わっていない行は同じものを返す', () => {
+  const entries = [said('user'), tool('read'), said('agent'), tool('edit'), tool('read')].map((item, i) => ({ number: i + 1, item }));
+  const before = rowsOf(entries.slice(0, 4));
+  const after = rowsOf(entries, before);
+  assert.deepEqual(after.map((row, i) => row === before[i]), [true, true, true, false]);
+  assert.deepEqual(after, rowsOf(entries));
+});
+
 test('作業の数は、種類ごとに、決まった順で数える', () => {
   assert.deepEqual(countWorks([tool('fetch'), tool('delete'), tool('execute'), tool('edit'), said('thought'), tool('think')]), [
     ['execute', 1],

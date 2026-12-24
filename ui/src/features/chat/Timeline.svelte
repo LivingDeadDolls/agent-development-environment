@@ -3,7 +3,7 @@
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getHost, getTranslate } from '../../app/context.ts';
   import Markdown from '../../components/Markdown.svelte';
-  import { rowsOf } from '../../domain/chat.ts';
+  import { rowsOf, type Row } from '../../domain/chat.ts';
   import End from './End.svelte';
   import Notice from './Notice.svelte';
   import Work from './Work.svelte';
@@ -12,7 +12,9 @@
   let { chat, openLink }: { chat: Chat; openLink: (href: string) => void } = $props();
   const t = getTranslate();
   const host = getHost();
-  const rows = $derived(rowsOf(chat.entries));
+  let shown: Row<Entry>[] = [];
+  const rows = $derived.by(() => (shown = rowsOf(chat.entries, shown)));
+  const last = $derived(rows.at(-1));
   const working = $derived(chat.view?.phase === 'working' || chat.view?.phase === 'stopping');
 
   /** 下の端からこれより近ければ、一番下にいるとみなす（px） */
@@ -67,10 +69,10 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="box" bind:this={box} {onscroll} role="region" aria-label={t('chat-timeline')} tabindex="0">
   <div class="content" bind:this={content}>
-    {#each rows as row, i (row.key)}
+    {#each rows as row (row.key)}
       <div class="row">
         {#if 'work' in row}
-          <Work {chat} entries={row.work} live={working && i === rows.length - 1} {openLink} />
+          <Work {chat} entries={row.work} live={working && row === last} {openLink} />
         {:else if row.entry.item.type === 'user'}
           <p class="user">{row.entry.text}</p>
         {:else if row.entry.item.type === 'agent'}
