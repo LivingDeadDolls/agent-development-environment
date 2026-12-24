@@ -11,7 +11,7 @@
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
-  import type { TabKind } from './kind.ts';
+  import type { KindOf } from './kind.ts';
   import TabIcon from './TabIcon.svelte';
   import TabList from './TabList.svelte';
 
@@ -19,7 +19,7 @@
    * タブ列。ペイン 1 つがタブ 1 つで、一緒に見せるペイン（グループ）は枠で囲む。
    * ドラッグで、並べ替える・ほかのタブに重ねるか見えているペインの端へ落としてグループにする・グループの中の表示位置を変える。
    */
-  let { task, kinds, tabs }: { task: number; kinds: Record<string, TabKind>; tabs: Tabs } = $props();
+  let { task, kindOf, tabs }: { task: number; kindOf: KindOf; tabs: Tabs } = $props();
   const t = getTranslate();
   const plugins = getPlugins();
   const settings = getSettings();
@@ -31,13 +31,14 @@
     workspace.toTerminal();
     void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
   }
+  const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
   const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
     commands
       // 選べるものが 1 つだけなら、選んでもらう意味が無い
       .filter(({ picks }) => !picks || picks.length > 1)
       .map(({ plugin, command, title, icon, picks }) => ({
         label: title,
-        icon: icon ? { image: icon } : 'plug',
+        icon: face(icon),
         onclick: () => run(plugin, command, ...args),
         submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
       }));
@@ -47,14 +48,14 @@
     void plugins.all;
     void plugins.askPicks(project);
   });
-  const openers = $derived(items(plugins.openers));
+  const openers = $derived([...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
   /** 1 つずつのタブに出すもの */
   const tabsOf = (group: Group) =>
     panesOf(group).map((pane) => {
-      const [title, badge] = [kinds[pane.kind].title(tabs.label(pane)), tabs.badge(pane)];
+      const [title, badge] = [kindOf(pane).title(tabs.label(pane)), tabs.badge(pane)];
       return {
         pane,
         title,
@@ -62,7 +63,7 @@
         // アイコンだけのときの、乗せたときの説明と読み上げ
         full: badge ? `${title} ${badge}` : title,
         command: tabs.label(pane).command,
-        icon: kinds[pane.kind].icon,
+        icon: kindOf(pane).icon,
         status: tabs.status(pane),
         message: tabs.message(pane),
         active: group.id === tabs.layout?.active && pane.id === group.focused,
@@ -249,7 +250,7 @@
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
   {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />{/if}
-  {#if crowded}<TabList {kinds} {tabs} />{/if}
+  {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 
 <style>

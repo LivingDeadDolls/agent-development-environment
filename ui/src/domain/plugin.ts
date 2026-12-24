@@ -18,7 +18,34 @@ export interface Plugin {
   commands: PluginCommand[];
   settings: PluginSetting[];
   themes: PluginTheme[];
+  pages: PluginPage[];
+  /** サイドバーに行を出すもの。every は、聞き直す間隔（秒） */
+  sidebar: { every: number } | null;
 }
+
+/** サイドバーの行 1 つ */
+export interface PluginRow {
+  title: string;
+  value: string;
+  /** 棒の長さ（0〜100）。無ければ、棒を出さない */
+  ratio: number | null;
+  /** 乗せたときに出す説明 */
+  detail: string;
+  tone: 'warning' | 'error' | null;
+}
+
+/** タブとして開く HTML のページ 1 つ */
+export interface PluginPage {
+  id: string;
+  title: string;
+  /** HTML のファイル（プラグインのフォルダから見たパス） */
+  file: string;
+  /** 画面で並べる所 */
+  menu: 'tab-new' | null;
+}
+
+/** ページの URL（apps/desktop/src/pages.rs が配る）。プラグインごとに、別のオリジンになる。 */
+export const pageUrl = (plugin: string, file: string): string => `plugin://${plugin}/${file.replace(/^\.\//, '').split('/').map(encodeURIComponent).join('/')}`;
 
 /** 配色 1 つ */
 export interface PluginTheme {
