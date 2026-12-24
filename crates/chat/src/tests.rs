@@ -2,11 +2,13 @@ use std::{sync::Weak, thread};
 
 use super::*;
 
+type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
+
 /// 手元だけの保存先。`full` の間は、書けない。
 #[derive(Default)]
 struct Memory {
     chats: Mutex<BTreeMap<ChatId, Chat>>,
-    items: Mutex<BTreeMap<(ChatId, u32), (Item, Option<Detail>)>>,
+    items: Mutex<Kept>,
     full: Mutex<bool>,
 }
 
@@ -148,7 +150,9 @@ impl Table {
 
     fn refuse(&self, method: &str, code: i64) {
         let asked = self.heard().into_iter().rfind(|one| one["method"] == method).expect(method);
-        self.say(json!({ "id": asked["id"], "error": { "code": code, "message": "no", "data": { "details": "why" } } }));
+        self.say(
+            json!({ "id": asked["id"], "error": { "code": code, "message": "no", "data": { "details": "why" } } }),
+        );
     }
 
     /// 指示を受けられるまで進める。
@@ -269,7 +273,9 @@ fn an_agent_that_does_not_stop_is_let_go_and_what_it_says_later_is_ignored() {
     let table = Table::new();
     table.ready(json!([]));
     table.chats.send(table.chat, "a").unwrap();
-    table.update(json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "npm test", "status": "in_progress" }));
+    table.update(
+        json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "npm test", "status": "in_progress" }),
+    );
     assert_eq!(table.status(false).1.as_deref(), Some("npm test"));
     table.chats.stop(table.chat).unwrap();
     assert!(lock(&table.fakes.0)[0].alive.upgrade().is_some());
@@ -291,7 +297,8 @@ fn a_permission_is_asked_with_what_is_wanted_and_answered_once() {
         { "optionId": "y", "name": "Allow once", "kind": "allow_once" },
         { "optionId": "n", "name": "Reject", "kind": "reject_once" },
     ]);
-    let call = json!({ "toolCallId": "t", "title": "`rm -rf build`", "kind": "execute", "rawInput": { "command": "rm" } });
+    let call =
+        json!({ "toolCallId": "t", "title": "`rm -rf build`", "kind": "execute", "rawInput": { "command": "rm" } });
     let ask = |id: Value, session: &str| {
         let params = json!({ "sessionId": session, "toolCall": call, "options": options });
         table.say(json!({ "id": id, "method": "session/request_permission", "params": params }));
@@ -358,7 +365,9 @@ fn a_conversation_goes_on_after_the_app_is_reopened() {
     table.chats.choose(table.chat, "mode", json!("plan")).unwrap();
     table.chats.send(table.chat, "a").unwrap();
     table.chats.send(table.chat, "b").unwrap();
-    table.update(json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "npm test", "status": "in_progress" }));
+    table.update(
+        json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "npm test", "status": "in_progress" }),
+    );
     let table = table.reopened();
     // 途中で終わったことが分かる
     let [_, Item::Tool(tool), Item::End { result: End::Closed, .. }] = &table.items()[..] else { panic!() };
@@ -370,7 +379,8 @@ fn a_conversation_goes_on_after_the_app_is_reopened() {
     table.update(message("前の返事"));
     let load = table.answer("session/load", json!({ "configOptions": [select("mode", "ask", &["ask", "plan"])] }));
     assert_eq!(load["sessionId"], "s1");
-    let set = table.answer("session/set_config_option", json!({ "configOptions": [select("mode", "plan", &["ask", "plan"])] }));
+    let set = table
+        .answer("session/set_config_option", json!({ "configOptions": [select("mode", "plan", &["ask", "plan"])] }));
     assert_eq!(set, json!({ "sessionId": "s1", "configId": "mode", "value": "plan" }));
     let prompt = table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
     assert_eq!(prompt["prompt"][0]["text"], "b");
@@ -447,7 +457,11 @@ fn values_wanted_from_the_start_are_set_in_the_order_the_agent_lists_them() {
     table.say(json!({ "method": "_options", "params": wanted }));
     table.say(json!("not a message"));
     let options = |model: &str, efforts: &[&str]| {
-        json!([select("model", model, &["small", "big"]), select("effort", "low", efforts), select("mode", "ask", &["ask"])])
+        json!([
+            select("model", model, &["small", "big"]),
+            select("effort", "low", efforts),
+            select("mode", "ask", &["ask"])
+        ])
     };
     table.answer("initialize", json!({ "protocolVersion": 1 }));
     table.answer("session/new", json!({ "sessionId": "s1", "configOptions": options("small", &["low"]) }));
@@ -510,7 +524,8 @@ fn a_tool_that_goes_on_after_the_turn_is_still_updated() {
     table.ready(json!([]));
     table.chats.send(table.chat, "a").unwrap();
     let tool = |id: &str, status: &str, title: Value| {
-        table.update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "title": title, "status": status }));
+        table
+            .update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "title": title, "status": status }));
     };
     tool("t", "in_progress", json!("server"));
     tool("u", "completed", json!("build"));
@@ -520,7 +535,8 @@ fn a_tool_that_goes_on_after_the_turn_is_still_updated() {
     tool("u", "failed", Value::Null);
     tool("unknown", "completed", Value::Null);
     let items = table.items();
-    let progress = |item: &Item| if let Item::Tool(tool) = item { Some((tool.title.clone(), tool.progress)) } else { None };
+    let progress =
+        |item: &Item| if let Item::Tool(tool) = item { Some((tool.title.clone(), tool.progress)) } else { None };
     let tools: Vec<_> = items.iter().filter_map(progress).collect();
     assert_eq!(tools, [("server".into(), Progress::Completed), ("build".into(), Progress::Failed)]);
 }

@@ -23,8 +23,9 @@ use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST, commands,
+    Change, TERMINAL_HOST,
     chats::chat_in,
+    commands,
     control::{Control, command_name},
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,

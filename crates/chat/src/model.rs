@@ -241,7 +241,8 @@ pub struct Question {
 impl Question {
     /// 答えとして渡せる値か。
     pub fn takes(&self, answer: &Map<String, Value>) -> bool {
-        let fits = |(key, value): (&String, &Value)| self.fields.iter().any(|field| field.key == *key && field.takes(value));
+        let fits =
+            |(key, value): (&String, &Value)| self.fields.iter().any(|field| field.key == *key && field.takes(value));
         let filled = |field: &Field| !field.required || answer.contains_key(&field.key);
         answer.iter().all(fits) && self.fields.iter().all(filled)
     }

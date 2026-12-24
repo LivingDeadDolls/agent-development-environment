@@ -1,7 +1,12 @@
 import { marked, type Token, type Tokens } from 'marked';
 
 /** 文の中のもの。 */
-export type Inline = { type: 'text' | 'code'; text: string } | { type: 'strong' | 'em' | 'del'; of: Inline[] } | { type: 'link'; href: string; of: Inline[] } | { type: 'break' };
+export type Inline =
+  | { type: 'text'; text: string }
+  | { type: 'code'; text: string }
+  | { type: 'strong' | 'em' | 'del'; of: Inline[] }
+  | { type: 'link'; href: string; of: Inline[] }
+  | { type: 'break' };
 
 /** 段落など。 */
 export type Block =
@@ -23,6 +28,9 @@ export type Align = 'left' | 'center' | 'right' | null;
 
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
 
+/** 中に入っているもの。無い種類もある */
+const inside = (token: Token): Token[] | undefined => ('tokens' in token ? token.tokens : undefined);
+
 /** 文字参照（&amp; など）を、文字にする。marked は、HTML に入れる前提で、残したまま返す。 */
 const decoded = (text: string): string =>
   text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (whole, decimal, hex, name) => {
@@ -34,10 +42,11 @@ const decoded = (text: string): string =>
 function inline(tokens: Token[] = []): Inline[] {
   return tokens.flatMap((token): Inline[] => {
     const { type } = token;
-    if (type === 'strong' || type === 'em' || type === 'del') return [{ type, of: inline(token.tokens) }];
+    const of = inside(token);
+    if (type === 'strong' || type === 'em' || type === 'del') return [{ type, of: inline(of) }];
     if (type === 'codespan') return [{ type: 'code', text: (token as Tokens.Codespan).text }];
     if (type === 'br') return [{ type: 'break' }];
-    if (type === 'link') return [{ type: 'link', href: (token as Tokens.Link).href, of: inline(token.tokens) }];
+    if (type === 'link') return [{ type: 'link', href: decoded((token as Tokens.Link).href), of: inline(of) }];
     // 外の画像は読みに行かない（読むだけで、書かれた URL に中身が伝わることがある）。リンクにする
     if (type === 'image') {
       const { href, text } = token as Tokens.Image;
@@ -45,26 +54,27 @@ function inline(tokens: Token[] = []): Inline[] {
     }
     // HTML は、書いたままの文字にする
     if (type === 'html') return [{ type: 'text', text: token.raw }];
-    if (token.tokens?.length) return inline(token.tokens);
+    if (of?.length) return inline(of);
     return [{ type: 'text', text: decoded((token as Tokens.Text).text ?? token.raw) }];
   });
 }
 
 function blocks(tokens: Token[]): Block[] {
   return tokens.flatMap((token): Block[] => {
+    const of = inside(token);
     switch (token.type) {
       case 'space':
       case 'def':
       case 'checkbox':
         return [];
       case 'heading':
-        return [{ type: 'heading', depth: (token as Tokens.Heading).depth, of: inline(token.tokens) }];
+        return [{ type: 'heading', depth: (token as Tokens.Heading).depth, of: inline(of) }];
       case 'code': {
         const { lang, text } = token as Tokens.Code;
         return [{ type: 'code', lang: lang?.trim().split(/\s/)[0] ?? '', text }];
       }
       case 'blockquote':
-        return [{ type: 'quote', of: blocks(token.tokens ?? []) }];
+        return [{ type: 'quote', of: blocks(of ?? []) }];
       case 'list': {
         const { ordered, start, items } = token as Tokens.List;
         return [{ type: 'list', ordered, start: Number(start) || 1, items: items.map((item) => ({ checked: item.task ? !!item.checked : null, of: blocks(item.tokens) })) }];
@@ -79,7 +89,7 @@ function blocks(tokens: Token[]): Block[] {
       case 'html':
         return [{ type: 'paragraph', of: [{ type: 'text', text: token.raw.trimEnd() }] }];
       default:
-        return [{ type: 'paragraph', of: token.tokens?.length ? inline(token.tokens) : [{ type: 'text', text: decoded(token.raw) }] }];
+        return [{ type: 'paragraph', of: of?.length ? inline(of) : [{ type: 'text', text: decoded(token.raw) }] }];
     }
   });
 }

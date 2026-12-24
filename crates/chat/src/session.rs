@@ -38,12 +38,21 @@ const INVALID_PARAMS: i64 = -32602;
 #[serde(rename_all = "snake_case")]
 pub enum Change<'a> {
     /// 付いたときに、必ず最初に届く。今の状態と、最後のほうのやり取り
-    Start { view: View, items: Vec<Numbered> },
+    Start {
+        view: View,
+        items: Vec<Numbered>,
+    },
     View(&'a View),
     /// 足したか、変わった
-    Item { number: u32, item: &'a Item },
+    Item {
+        number: u32,
+        item: &'a Item,
+    },
     /// 返事か、考えている内容の続き
-    Text { number: u32, text: &'a str },
+    Text {
+        number: u32,
+        text: &'a str,
+    },
 }
 
 pub type Listener = Box<dyn Fn(&Change) + Send>;

@@ -162,12 +162,20 @@ impl Chats {
                 &start,
                 Box::new(move |text| {
                     if let Some(live) = line.upgrade() {
-                        live.with(|session| if session.run == run { session.receive(text) });
+                        live.with(|session| {
+                            if session.run == run {
+                                session.receive(text)
+                            }
+                        });
                     }
                 }),
                 Box::new(move |said| {
                     if let Some(live) = exit.upgrade() {
-                        live.with(|session| if session.run == run { session.exited(said) });
+                        live.with(|session| {
+                            if session.run == run {
+                                session.exited(said)
+                            }
+                        });
                     }
                 }),
             );

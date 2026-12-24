@@ -23,6 +23,8 @@
   let box: HTMLDivElement;
   let content: HTMLDivElement;
   let following = true;
+  /** 最後に見た、送った量 */
+  let at = 0;
 
   /** 続きを読む。上に足した分だけ、見ている所がずれないようにする（WebKit は、自分では直さない）。 */
   async function older() {
@@ -34,8 +36,13 @@
   }
 
   function onscroll() {
-    following = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
-    if (box.scrollTop < EARLY) void older();
+    const { scrollTop, scrollHeight, clientHeight } = box;
+    const rest = scrollHeight - scrollTop - clientHeight;
+    // 上に動かしたら、付いていくのをやめる。中身が伸びて下の端から離れただけなら、やめない
+    if (scrollTop < at && rest > 1) following = false;
+    else if (rest < NEAR) following = true;
+    at = scrollTop;
+    if (scrollTop < EARLY) void older();
   }
 
   onMount(() => {

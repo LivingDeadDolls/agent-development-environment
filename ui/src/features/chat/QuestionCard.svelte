@@ -48,7 +48,8 @@
           {#if title && detail}<small>{detail}</small>{/if}
           <PickList label={title || question.message} {picks} many={kind === 'many'} bind:chosen={typed[key] as string[]} />
         {:else if kind === 'switch'}
-          <SwitchField label={title || detail || key} {detail} bind:checked={typed[key] as boolean} />
+          <SwitchField label={title || detail || key} bind:checked={typed[key] as boolean} />
+          {#if title && detail}<small>{detail}</small>{/if}
         {:else}
           <TextField label={detail || title || key} type={kind === 'text' ? 'text' : 'number'} step={kind === 'integer' ? 1 : 'any'} bind:value={typed[key] as string} />
         {/if}
@@ -66,7 +67,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    min-height: 0;
   }
 
   b {
@@ -81,8 +81,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    overflow-y: auto;
-    min-height: 0;
   }
 
   .field {
@@ -103,7 +101,6 @@
 
   .buttons {
     display: flex;
-    flex: none;
     gap: var(--space-2);
     justify-content: flex-end;
   }

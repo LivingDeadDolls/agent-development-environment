@@ -261,6 +261,78 @@ tab-none = No tabs. Click “+” to open one.
 chat-asks-permission = [{ $number }] Asking for permission: { $what }
 chat-asks-question = [{ $number }] Question: { $what }
 chat-failed = Something went wrong: { $detail }
+chat-new = New Chat
+tab-chat = { $number ->
+    [1] Chat
+   *[other] Chat { $number }
+  }
+chat-missing = Chat not found
+chat-welcome = What should { $agent } work on?
+chat-past = Previous chats
+chat-timeline = Conversation
+chat-copy = Copy
+chat-input = Message
+chat-input-example = Type a message (Shift + Enter for a new line)
+chat-agent = Agent
+chat-mode = Mode
+chat-send = Send
+chat-send-later = Send After the Current Work
+chat-stop = Stop
+chat-stop-force = Force Stop
+chat-queue = Waiting to be sent
+chat-starting = Starting
+chat-stopping = Stopping
+chat-took = { $minutes ->
+    [0] { $seconds } sec
+   *[other] { $minutes } min { $seconds } sec
+  }
+chat-work = { $count ->
+    [one] { $count } step
+   *[other] { $count } steps
+  }
+chat-thought = Thinking
+chat-work-execute = Commands run
+chat-work-edit = Files changed
+chat-work-read = Files read
+chat-work-search = Searches
+chat-work-other = Other
+chat-plan = To-do list ({ $done } of { $count } done)
+chat-tool-failed = Failed
+chat-tool-cancelled = Cancelled
+chat-content-other = This can’t be shown ({ $kind })
+chat-open-file = Open File
+chat-permission-title = Allow this?
+chat-permission-plan = Go ahead with this plan?
+chat-permission-waiting = Waiting for permission
+chat-permission-none = Permission request (ended without an answer)
+chat-permission-allowed = Allowed: { $choice }
+chat-permission-rejected = Rejected: { $choice }
+chat-allow-once = Allow
+chat-allow-always = Always allow
+chat-reject-once = Reject
+chat-reject-always = Always reject
+chat-ask-more = { $count ->
+    [one] { $count } more request is waiting
+   *[other] { $count } more requests are waiting
+  }
+chat-question-submit = Answer
+chat-question-skip = Continue Without Answering
+chat-question-skipped = Continued without an answer
+chat-end-stopped = Stopped
+chat-end-limit = Stopped partway because the agent reached a limit
+chat-end-refused = The agent declined this request
+chat-end-failed = Ended with an error
+chat-end-closed = Ended partway. Send a message to continue where it left off.
+chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
+chat-note-unset = Couldn’t set “{ $name }” to { $value }
+chat-setup-title = Install what’s needed to chat with { $agent }
+chat-setup-submit = Install
+chat-setup-busy = Installing…
+chat-auth-title = You’re not signed in to { $agent }
+chat-auth-detail = Start { $agent } in a terminal and sign in, then try again
+chat-version-title = This version of { $agent } isn’t supported
+chat-problem-title = Couldn’t start { $agent }
+chat-retry = Try Again
 side-right = Right
 side-left = Left
 side-down = Down
@@ -393,7 +465,7 @@ error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-chat-unknown = Chat not found: { $chat }
 error-chat-agent = You can’t chat with “{ $agent }”. Check that the plugin is enabled.
-error-chat-no-agent = No plugin to chat with is enabled. Enable Claude Code or Codex under “Plugins” in Settings.
+error-chat-no-agent = No plugin to chat with is enabled. Enable one under “Plugins” in Settings.
 error-chat-blank = Enter something to send
 error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.

@@ -268,7 +268,10 @@ mod tests {
             ],
         });
         update_tool(&end, &mut tool, &mut detail);
-        assert_eq!((tool.title.as_str(), tool.kind.as_str(), tool.progress), ("npm test", "execute", Progress::Completed));
+        assert_eq!(
+            (tool.title.as_str(), tool.kind.as_str(), tool.progress),
+            ("npm test", "execute", Progress::Completed)
+        );
         assert_eq!(tool.places, [Place { path: "/w/a.ts".into(), line: Some(3) }]);
         assert_eq!(detail.input, json!({ "command": "npm test" }));
         let other = |kind: &str| Content::Other { kind: kind.into() };

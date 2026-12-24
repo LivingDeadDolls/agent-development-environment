@@ -353,7 +353,8 @@ done
         let said = format!("plan {task} {} extra work", tab["tab"].as_str().unwrap());
         assert_eq!(room.run("chat.read", json!({ "chat": tab["tab"] })).unwrap(), said);
         assert_eq!(room.run("chat.read", json!({ "chat": name, "turns": 5 })).unwrap(), format!("> hi\n\n{said}"));
-        let listed = json!([{ "chat": chat, "task": task, "tab": tab["tab"], "agent": "x", "status": "done", "title": "hi" }]);
+        let listed =
+            json!([{ "chat": chat, "task": task, "tab": tab["tab"], "agent": "x", "status": "done", "title": "hi" }]);
         let mut list = room.run("chat.list", json!({ "task": task })).unwrap();
         list[0].as_object_mut().unwrap().remove("updated");
         assert_eq!(list, listed);

@@ -21,7 +21,7 @@
     }
   });
   const past = $derived(all.filter(({ chat, tab, updated }) => chat !== current && !tab && updated > 0).toSorted((a, b) => b.updated - a.updated).slice(0, MOST));
-  const when = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(document.documentElement.lang || undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 </script>
 
 <div class="welcome">
@@ -31,7 +31,7 @@
       <h3 id="chat-past-{current}">{t('chat-past')}</h3>
       <ul>
         {#each past as { chat, title, updated } (chat)}
-          <li><button type="button" tabindex="0" onclick={() => onOpen(chat)}><span>{title}</span><time>{when.format(updated * 1000)}</time></button></li>
+          <li><button type="button" tabindex="0" onclick={() => onOpen(chat)}><span>{title}</span><time>{when(updated)}</time></button></li>
         {/each}
       </ul>
     </section>

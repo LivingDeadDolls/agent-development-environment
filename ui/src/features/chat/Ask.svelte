@@ -34,7 +34,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    min-height: 0;
+    /* 低いペインでは、上（頼まれた中身）から順に見せて、全体を送る */
+    overflow-y: auto;
     padding: var(--space-3);
     border: 1px solid var(--warn);
     border-radius: var(--radius-l);

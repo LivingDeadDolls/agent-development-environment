@@ -4,6 +4,7 @@
   import { getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
+  import { targetOf } from '../../domain/links.ts';
   import Ask from './Ask.svelte';
   import Composer from './Composer.svelte';
   import Now from './Now.svelte';
@@ -52,7 +53,7 @@
   });
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
-  const openLink = (href: string) => void terminals.openLink(task, decodeURI(href)).catch((e) => (workspace.error = toMessage(e)));
+  const openLink = (href: string) => void terminals.openLink(task, targetOf(href)).catch((e) => (workspace.error = toMessage(e)));
 </script>
 
 <!-- ダイアログを出している間に使うペインが替わると、閉じたときに、フォーカスの戻る所が無い -->
@@ -70,8 +71,8 @@
       {#if view.problem}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
       {#if view.queue.length}
-        <ul aria-label={t('chat-queue')}>
-          {#each view.queue as { id, text } (id)}<li>{text}</li>{/each}
+        <ul>
+          {#each view.queue as { id, text } (id)}<li><span>{text}</span><small>{t('chat-queue')}</small></li>{/each}
         </ul>
       {/if}
       {#if chat.error}
@@ -105,14 +106,14 @@
     box-sizing: border-box;
     width: 100%;
     max-width: 800px;
-    /* 確認の中身が長くても、やり取りが少しは見えるように */
-    max-height: 75%;
+    max-height: 100%;
     margin-inline: auto;
     padding: 0 var(--space-4) var(--space-3);
   }
 
   ul {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
     overflow-y: auto;
     max-height: 20vh;
@@ -126,9 +127,21 @@
   }
 
   li {
+    display: flex;
+    gap: var(--space-3);
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  li span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  small {
+    flex: none;
+    font-size: var(--text-s);
   }
 
   .error {

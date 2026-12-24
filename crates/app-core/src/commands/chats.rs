@@ -227,9 +227,7 @@ impl Core {
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Permission(asked) if asks.contains(&number) => Some(self.permission_text(chat, number, &asked)?),
                 Item::Question(asked) if asks.contains(&number) => Some(question_text(number, &asked)),
-                Item::End { detail, .. } if !detail.is_empty() => {
-                    Some(text(phrases::chat_failed(Arg::Text(detail))))
-                }
+                Item::End { detail, .. } if !detail.is_empty() => Some(text(phrases::chat_failed(Arg::Text(detail)))),
                 _ => None,
             };
             parts.extend(part.filter(|part| !part.trim().is_empty()));
@@ -261,7 +259,8 @@ impl Core {
 
 /// 質問と、欄ごとの選べるもの。
 fn question_text(number: u32, asked: &Question) -> String {
-    let mut lines = vec![text(phrases::chat_asks_question(Arg::Number(number.into()), Arg::Text(asked.message.clone())))];
+    let mut lines =
+        vec![text(phrases::chat_asks_question(Arg::Number(number.into()), Arg::Text(asked.message.clone())))];
     for field in &asked.fields {
         let about = [&field.key, &field.title, &field.detail].into_iter().filter(|text| !text.is_empty());
         lines.push(about.cloned().collect::<Vec<_>>().join(" / "));

@@ -36,12 +36,14 @@
     font-weight: 600;
   }
 
+  /* 縮めない。頼まれた中身が見えないまま、許可を押せてしまう */
   .what {
     display: flex;
+    flex: none;
     flex-direction: column;
     gap: var(--space-2);
     overflow: auto;
-    min-height: 0;
+    max-height: 40vh;
   }
 
   pre {

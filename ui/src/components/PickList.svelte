@@ -19,10 +19,9 @@
 
 <div role={many ? 'group' : 'radiogroup'} aria-label={label}>
   {#each picks as { value, name, detail } (value)}
-    {@const on = chosen.includes(value)}
     <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-    <button type="button" tabindex="0" role={many ? 'checkbox' : 'radio'} aria-checked={on} onclick={() => toggle(value)}>
-      <span class={['mark', { many }]}>{#if on}<Icon name="check" size={10} />{/if}</span>
+    <button type="button" tabindex="0" role={many ? 'checkbox' : 'radio'} aria-checked={chosen.includes(value)} onclick={() => toggle(value)}>
+      <span class={['mark', { many }]}>{#if chosen.includes(value)}<Icon name="check" size={10} />{/if}</span>
       <span class="text">{name}{#if detail && detail !== name}<small>{detail}</small>{/if}</span>
     </button>
   {/each}
