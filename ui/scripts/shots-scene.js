@@ -8,7 +8,8 @@ import { DiffStore } from '/src/app/diffs.svelte.ts';
 import { Documents } from '/src/app/documents.svelte.ts';
 import { Files } from '/src/app/files.svelte.ts';
 import { SidePanel } from '/src/app/panel.svelte.ts';
-import { SearchesReviewStore } from '/src/app/search.svelte.ts';'/src/app/reviews.svelte.ts';
+import { ReviewStore } from '/src/app/reviews.svelte.ts';
+import { Searches } from '/src/app/search.svelte.ts';
 import { Workspace } from '/src/app/workspace.svelte.ts';
 import { createFormat } from '/src/domain/translate.ts';
 
