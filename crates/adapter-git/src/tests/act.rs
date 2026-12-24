@@ -228,9 +228,8 @@ fn a_file_or_a_link_that_took_the_place_of_a_folder_is_not_lost() {
     fs::remove_file(place.at("d")).unwrap();
     place.does(|hand| hand.discard(None)).unwrap();
 
-    // 一覧に出るものなら、控えに入れて戻す。リンクの先のフォルダは、触らない
-    let elsewhere = place.root.path().join("elsewhere");
-    fs::create_dir(&elsewhere).unwrap();
+    // 一覧に出るものなら、控えに入れて戻す。リンクの先のフォルダ（リポジトリの中のこともある）は、触らない
+    let elsewhere = place.at("d");
     fs::write(elsewhere.join("b"), "theirs").unwrap();
     fs::remove_dir_all(place.at("e")).unwrap();
     symlink(&elsewhere, place.at("e")).unwrap();
@@ -240,6 +239,15 @@ fn a_file_or_a_link_that_took_the_place_of_a_folder_is_not_lost() {
     assert_eq!((files(&place), fs::read_to_string(place.at("e/b")).unwrap().as_str()), (vec![], "1\n"));
     place.does(|hand| hand.restore(&kept)).unwrap();
     assert_eq!(fs::read_link(place.at("link")).unwrap(), elsewhere);
+    assert_eq!(fs::read_link(place.at("e")).unwrap(), elsewhere);
+    assert_eq!(fs::read_to_string(elsewhere.join("b")).unwrap(), "theirs");
+    // 戻す先のフォルダが、その後にリンクに替わっていれば、断る
+    fs::remove_file(place.at("e")).unwrap();
+    place.write("e/b", "2\n");
+    let kept = place.does(|hand| hand.discard(Some(&paths(&["e/b"])))).unwrap();
+    fs::remove_dir_all(place.at("e")).unwrap();
+    symlink(&elsewhere, place.at("e")).unwrap();
+    assert_eq!(place.does(|hand| hand.restore(&kept)), Err(ChangeError::Overlaps("e".into())));
     assert_eq!(fs::read_to_string(elsewhere.join("b")).unwrap(), "theirs");
 }
 

@@ -11,6 +11,7 @@
   import { diffData } from './domain/patch.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
+  import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
@@ -36,6 +37,10 @@
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    chat: ({ data }) => {
+      const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
+      return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
+    },
     diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
   };
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
@@ -121,6 +126,11 @@
       workspace.toTerminal();
     }),
   );
+  /** 日本語などを変換している途中か。入力欄を離れると、変換は終わる（終わりの出来事が届かないことがある） */
+  let composing = false;
+  function compose(on: boolean) {
+    if (composing !== on) app.host.composing((composing = on));
+  }
   const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
@@ -146,7 +156,13 @@
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
 <!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
-<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
+<svelte:window
+  oncontextmenu={(event) => event.preventDefault()}
+  onfocus={reload}
+  oncompositionstartcapture={() => compose(true)}
+  oncompositionendcapture={() => compose(false)}
+  onfocusincapture={() => compose(false)}
+/>
 
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
 <div class="app">

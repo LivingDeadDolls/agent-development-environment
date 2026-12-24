@@ -6,6 +6,8 @@ use crate::{Repository, act::Hand};
 
 /// 一覧に入れる数。
 const MOST: usize = 2000;
+/// 1 回に渡すパスの数。
+const PASSED: usize = 500;
 
 impl Repository {
     /// 手元とリモートのブランチ。新しいものから。
@@ -67,11 +69,14 @@ impl Hand<'_> {
         let args = ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", &from, to];
         let added = self.at.look.text(&args).map_err(ChangeError::Failed)?;
         let here = added.split_terminator('\0').filter(|path| self.at.top.join(path).symlink_metadata().is_ok());
-        // ほかのものは、git が断る
-        let here = here.collect::<Vec<_>>().join("\0");
-        let ignored = self.at.look.given(&["check-ignore", "-z", "--stdin"], here.as_bytes()).unwrap_or_default();
-        let ignored = String::from_utf8_lossy(&ignored).trim_end_matches('\0').replace('\0', "\n");
-        if ignored.is_empty() { Ok(()) } else { Err(ChangeError::Overlaps(ignored)) }
+        let mut ignored = vec![];
+        for part in here.collect::<Vec<_>>().chunks(PASSED) {
+            // ほかのもの（管理していないだけのもの）は、git が断る
+            let ask = ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--"];
+            let found = self.at.look.text(&[&ask, part].concat()).map_err(ChangeError::Failed)?;
+            ignored.extend(found.split_terminator('\0').map(str::to_owned));
+        }
+        if ignored.is_empty() { Ok(()) } else { Err(ChangeError::Overlaps(ignored.join("\n"))) }
     }
 
     /// ブランチを切り替える。コミットしていない変更は、持っていく（重なるものがあれば、切り替えずに断る）。

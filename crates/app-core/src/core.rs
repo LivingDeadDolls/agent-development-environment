@@ -4,6 +4,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
 };
 
+use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
 use adapter_files::{LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
@@ -12,6 +13,7 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use chat::Chats;
 use config::{Config, Language, Settings};
 use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
@@ -25,8 +27,9 @@ use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, Termina
 use crate::{
     Change, TERMINAL_HOST,
     changes::Acting,
+    chats::chat_in,
     commands,
-    control::Control,
+    control::{Control, command_name},
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     events::{By, Events},
     notices::Notices,
@@ -60,6 +63,7 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    chats: Chats,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -127,7 +131,8 @@ impl Core {
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
-                layouts: Layouts::new(Box::new(r), TERMINAL),
+                layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                chats: Chats::new(Arc::new(r), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
@@ -196,6 +201,10 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    pub(crate) fn chats(&self) -> Result<&Chats, Message> {
+        self.saved.as_ref().map(|saved| &saved.chats).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -290,6 +299,7 @@ impl Core {
             for terminal in running.into_iter().filter(|terminal| terminal.task == task) {
                 self.terminals.close(terminal).map_err(host_error)?;
             }
+            self.chats()?.close_task(task).map_err(store_error)?;
             tasks.remove_worktree(task).map_err(task_error)?;
         }
         tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
@@ -331,13 +341,19 @@ impl Core {
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
+    /// 会話のエージェントは、アプリと一緒に終わるので、消してから止める。会話は残る。
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        self.arrange(task, |l| l.close(pane))
+        let chat = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).and_then(chat_in);
+        let left = self.arrange(task, |l| l.close(pane))?;
+        if let Some(chat) = chat {
+            self.release_chat(task, chat, &left);
+        }
+        Ok(left)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
@@ -375,13 +391,16 @@ impl Core {
                 return Ok(true);
             }
         }
-        Ok(false)
+        Ok(self.chats_busy(task, panes))
     }
 
     /// それぞれのペインの中で動いているコマンドと、その状態。`seen` は、利用者が見ているペイン（作業の結果は、見たら消える）。
     pub fn pane_fronts(&self, task: TaskId, panes: &[u32], seen: &[u32]) -> Vec<Front> {
         let ids = |panes: &[u32]| panes.iter().map(|&number| TerminalId { task, number }).collect::<Vec<_>>();
-        self.terminals.fronts(&ids(panes), &ids(seen)).unwrap_or_else(|| vec![Front::default(); panes.len()])
+        let terminals = self.terminals.fronts(&ids(panes), &ids(seen));
+        let mut fronts = terminals.unwrap_or_else(|| vec![Front::default(); panes.len()]);
+        self.fill_chat_fronts(task, panes, seen, &mut fronts);
+        fronts
     }
 
     /// 利用者が今見ているペイン。離れたら、空で呼ぶ（離れた後のことは、知らせる）。
@@ -391,8 +410,8 @@ impl Core {
 
     /// 状態を知らせているペインの、タスクと状態。
     pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
-        let fronts = self.fronts()?.unwrap_or_default();
-        Ok(fronts.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
+        Ok(all.filter_map(|(id, front)| Some((id.task, front.status?))).collect())
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。

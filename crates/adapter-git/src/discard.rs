@@ -86,6 +86,10 @@ impl Hand<'_> {
         if !items.iter().filter_map(|item| item.file.as_ref()).all(plain) {
             return Err(ChangeError::Moved);
         }
+        let blocked = items.iter().filter(|item| item.file.is_some()).filter_map(|item| self.at.blocked(&item.path));
+        if let Some(above) = blocked.into_iter().find(|above| !items.iter().any(|item| item.path == *above)) {
+            return Err(ChangeError::Overlaps(above));
+        }
         self.at.keep(&items.iter().map(|item| item.path.as_str()).collect::<Vec<_>>())?;
         for Item { path, file } in &items {
             self.at.remove(path).map_err(said)?;
@@ -140,7 +144,8 @@ impl Repository {
             let mut items = vec![];
             for (i, path) in paths.iter().enumerate() {
                 let (at, file) = (self.top.join(path), i.to_string());
-                let here = at.symlink_metadata().is_ok_and(|info| !info.is_dir());
+                // 入っていたフォルダがリンクに替わっていると、その先の、別のファイルが見える
+                let here = self.blocked(path).is_none() && at.symlink_metadata().is_ok_and(|info| !info.is_dir());
                 if here {
                     copy(&at, &folder.join(&file))?;
                 }
@@ -168,8 +173,8 @@ impl Repository {
 
     /// ファイルと、それで空になったフォルダを消す。
     fn remove(&self, path: &str) -> io::Result<()> {
-        // 間のフォルダが無ければ、ファイルも無い
-        let Ok(at) = self.inside(path) else { return Ok(()) };
+        // 間のフォルダが無ければ、ファイルも無い。リンクに替わっていれば、その先にあるのは、別のファイル
+        let Some(at) = self.inside(path).ok().filter(|_| self.blocked(path).is_none()) else { return Ok(()) };
         // 先に戻したもののフォルダに、替わっている
         if at.symlink_metadata().is_ok_and(|info| info.is_dir()) {
             return Ok(());

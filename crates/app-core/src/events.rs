@@ -66,6 +66,8 @@ impl By {
 pub(crate) struct Events {
     /// 中のプログラムの状態のうち、もう出来事にしたもの
     watch: Mutex<Watch>,
+    /// 会話のもの。端末ホストにつながっているかに関わらず、いつも見られるので、分けて覚える
+    chats: Mutex<Watch>,
     /// 出来事のスクリプトが作ったタブ
     // shortcut: アプリを開き直すと忘れるので、その後に終わった作業では、もう 1 回だけ動く。困ったら、並びと一緒に保存する
     made: Mutex<BTreeMap<TerminalId, By>>,
@@ -93,13 +95,22 @@ impl Events {
 impl Core {
     /// 中のプログラムの状態のうち、変わって落ち着いたものを配る。1 秒ごとに呼ぶ。知らせと違い、利用者が見ているタブのことも配る。
     pub(crate) fn settle(&self, fronts: &[(TerminalId, Front)]) {
+        self.settle_in(&self.events.watch, fronts);
+    }
+
+    /// 会話の状態で、`settle` と同じことをする。
+    pub(crate) fn settle_chats(&self, fronts: &[(TerminalId, Front)]) {
+        self.settle_in(&self.events.chats, fronts);
+    }
+
+    fn settle_in(&self, watch: &Mutex<Watch>, fronts: &[(TerminalId, Front)]) {
         let one = |(id, front): &(TerminalId, Front)| {
             // `status` だけを見ると、見ているタブの結果は、気づく前に消えている
             let status = front.result.or(front.status).filter(|status| *status != Status::Working)?;
             Some((*id, (status, front.message.clone(), front.changes)))
         };
         let now: BTreeMap<_, _> = fronts.iter().filter_map(one).collect();
-        let settled = lock(&self.events.watch).step(now.clone(), &[]).new;
+        let settled = lock(watch).step(now.clone(), &[]).new;
         settled.into_iter().for_each(|tab| self.route_status(tab, now[&tab].0));
     }
 

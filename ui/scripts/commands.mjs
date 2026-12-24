@@ -75,11 +75,14 @@ export const SHAPES = [
   ['crates/changes/src/diff.rs', 'Patch', 'ui/src/domain/patch.ts', 'Patch'],
   ['crates/changes/src/diff.rs', 'Hunk', 'ui/src/domain/patch.ts', 'Hunk'],
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
+  ['crates/app-core/src/shortcuts.rs', 'Shortcut', 'ui/src/domain/shortcut.ts', 'Shortcut'],
   ['crates/plugin/src/lib.rs', 'Row', 'ui/src/domain/plugin.ts', 'PluginRow'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'changes', 'result'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
+  ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
+  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
 ];
 
 const fields = (source, start, field, rename = (name) => name) => {

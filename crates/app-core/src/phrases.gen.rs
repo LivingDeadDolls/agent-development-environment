@@ -93,6 +93,26 @@ pub fn settings_shortcuts_note() -> Message {
     Message { key: "settings-shortcuts-note".into(), args: [].into() }
 }
 
+pub fn settings_shortcut_press() -> Message {
+    Message { key: "settings-shortcut-press".into(), args: [].into() }
+}
+
+pub fn settings_shortcut_none() -> Message {
+    Message { key: "settings-shortcut-none".into(), args: [].into() }
+}
+
+pub fn settings_shortcut_clear(arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-clear".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn settings_shortcut_reset(arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-reset".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn settings_shortcut_taken(arg_keys: Arg, arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-taken".into(), args: [("keys".into(), arg_keys), ("title".into(), arg_title)].into() }
+}
+
 pub fn settings_project_note(arg_project: Arg) -> Message {
     Message { key: "settings-project-note".into(), args: [("project".into(), arg_project)].into() }
 }
@@ -1017,6 +1037,262 @@ pub fn tab_none() -> Message {
     Message { key: "tab-none".into(), args: [].into() }
 }
 
+pub fn chat_asks_permission(arg_number: Arg, arg_what: Arg) -> Message {
+    Message { key: "chat-asks-permission".into(), args: [("number".into(), arg_number), ("what".into(), arg_what)].into() }
+}
+
+pub fn chat_asks_question(arg_number: Arg, arg_what: Arg) -> Message {
+    Message { key: "chat-asks-question".into(), args: [("number".into(), arg_number), ("what".into(), arg_what)].into() }
+}
+
+pub fn chat_failed(arg_detail: Arg) -> Message {
+    Message { key: "chat-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn chat_new() -> Message {
+    Message { key: "chat-new".into(), args: [].into() }
+}
+
+pub fn tab_chat(arg_number: Arg) -> Message {
+    Message { key: "tab-chat".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn chat_missing() -> Message {
+    Message { key: "chat-missing".into(), args: [].into() }
+}
+
+pub fn chat_welcome(arg_agent: Arg) -> Message {
+    Message { key: "chat-welcome".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_past() -> Message {
+    Message { key: "chat-past".into(), args: [].into() }
+}
+
+pub fn chat_timeline() -> Message {
+    Message { key: "chat-timeline".into(), args: [].into() }
+}
+
+pub fn chat_copy() -> Message {
+    Message { key: "chat-copy".into(), args: [].into() }
+}
+
+pub fn chat_input() -> Message {
+    Message { key: "chat-input".into(), args: [].into() }
+}
+
+pub fn chat_input_example() -> Message {
+    Message { key: "chat-input-example".into(), args: [].into() }
+}
+
+pub fn chat_agent() -> Message {
+    Message { key: "chat-agent".into(), args: [].into() }
+}
+
+pub fn chat_mode() -> Message {
+    Message { key: "chat-mode".into(), args: [].into() }
+}
+
+pub fn chat_send() -> Message {
+    Message { key: "chat-send".into(), args: [].into() }
+}
+
+pub fn chat_send_later() -> Message {
+    Message { key: "chat-send-later".into(), args: [].into() }
+}
+
+pub fn chat_stop() -> Message {
+    Message { key: "chat-stop".into(), args: [].into() }
+}
+
+pub fn chat_stop_force() -> Message {
+    Message { key: "chat-stop-force".into(), args: [].into() }
+}
+
+pub fn chat_queue() -> Message {
+    Message { key: "chat-queue".into(), args: [].into() }
+}
+
+pub fn chat_queue_back() -> Message {
+    Message { key: "chat-queue-back".into(), args: [].into() }
+}
+
+pub fn chat_starting() -> Message {
+    Message { key: "chat-starting".into(), args: [].into() }
+}
+
+pub fn chat_stopping() -> Message {
+    Message { key: "chat-stopping".into(), args: [].into() }
+}
+
+pub fn chat_took(arg_minutes: Arg, arg_seconds: Arg) -> Message {
+    Message { key: "chat-took".into(), args: [("minutes".into(), arg_minutes), ("seconds".into(), arg_seconds)].into() }
+}
+
+pub fn chat_work(arg_count: Arg) -> Message {
+    Message { key: "chat-work".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn chat_thought() -> Message {
+    Message { key: "chat-thought".into(), args: [].into() }
+}
+
+pub fn chat_work_execute() -> Message {
+    Message { key: "chat-work-execute".into(), args: [].into() }
+}
+
+pub fn chat_work_edit() -> Message {
+    Message { key: "chat-work-edit".into(), args: [].into() }
+}
+
+pub fn chat_work_read() -> Message {
+    Message { key: "chat-work-read".into(), args: [].into() }
+}
+
+pub fn chat_work_search() -> Message {
+    Message { key: "chat-work-search".into(), args: [].into() }
+}
+
+pub fn chat_work_other() -> Message {
+    Message { key: "chat-work-other".into(), args: [].into() }
+}
+
+pub fn chat_plan(arg_count: Arg, arg_done: Arg) -> Message {
+    Message { key: "chat-plan".into(), args: [("count".into(), arg_count), ("done".into(), arg_done)].into() }
+}
+
+pub fn chat_tool_failed() -> Message {
+    Message { key: "chat-tool-failed".into(), args: [].into() }
+}
+
+pub fn chat_tool_cancelled() -> Message {
+    Message { key: "chat-tool-cancelled".into(), args: [].into() }
+}
+
+pub fn chat_content_other(arg_kind: Arg) -> Message {
+    Message { key: "chat-content-other".into(), args: [("kind".into(), arg_kind)].into() }
+}
+
+pub fn chat_open_file() -> Message {
+    Message { key: "chat-open-file".into(), args: [].into() }
+}
+
+pub fn chat_permission_title() -> Message {
+    Message { key: "chat-permission-title".into(), args: [].into() }
+}
+
+pub fn chat_permission_plan() -> Message {
+    Message { key: "chat-permission-plan".into(), args: [].into() }
+}
+
+pub fn chat_permission_waiting() -> Message {
+    Message { key: "chat-permission-waiting".into(), args: [].into() }
+}
+
+pub fn chat_permission_none() -> Message {
+    Message { key: "chat-permission-none".into(), args: [].into() }
+}
+
+pub fn chat_permission_allowed(arg_choice: Arg) -> Message {
+    Message { key: "chat-permission-allowed".into(), args: [("choice".into(), arg_choice)].into() }
+}
+
+pub fn chat_permission_rejected(arg_choice: Arg) -> Message {
+    Message { key: "chat-permission-rejected".into(), args: [("choice".into(), arg_choice)].into() }
+}
+
+pub fn chat_allow_once() -> Message {
+    Message { key: "chat-allow-once".into(), args: [].into() }
+}
+
+pub fn chat_allow_always() -> Message {
+    Message { key: "chat-allow-always".into(), args: [].into() }
+}
+
+pub fn chat_reject_once() -> Message {
+    Message { key: "chat-reject-once".into(), args: [].into() }
+}
+
+pub fn chat_reject_always() -> Message {
+    Message { key: "chat-reject-always".into(), args: [].into() }
+}
+
+pub fn chat_ask_more(arg_count: Arg) -> Message {
+    Message { key: "chat-ask-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn chat_question_submit() -> Message {
+    Message { key: "chat-question-submit".into(), args: [].into() }
+}
+
+pub fn chat_question_skip() -> Message {
+    Message { key: "chat-question-skip".into(), args: [].into() }
+}
+
+pub fn chat_question_skipped() -> Message {
+    Message { key: "chat-question-skipped".into(), args: [].into() }
+}
+
+pub fn chat_end_stopped() -> Message {
+    Message { key: "chat-end-stopped".into(), args: [].into() }
+}
+
+pub fn chat_end_limit() -> Message {
+    Message { key: "chat-end-limit".into(), args: [].into() }
+}
+
+pub fn chat_end_refused() -> Message {
+    Message { key: "chat-end-refused".into(), args: [].into() }
+}
+
+pub fn chat_end_failed() -> Message {
+    Message { key: "chat-end-failed".into(), args: [].into() }
+}
+
+pub fn chat_end_closed() -> Message {
+    Message { key: "chat-end-closed".into(), args: [].into() }
+}
+
+pub fn chat_note_fresh() -> Message {
+    Message { key: "chat-note-fresh".into(), args: [].into() }
+}
+
+pub fn chat_note_unset(arg_name: Arg, arg_value: Arg) -> Message {
+    Message { key: "chat-note-unset".into(), args: [("name".into(), arg_name), ("value".into(), arg_value)].into() }
+}
+
+pub fn chat_setup_title(arg_agent: Arg) -> Message {
+    Message { key: "chat-setup-title".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_setup_submit() -> Message {
+    Message { key: "chat-setup-submit".into(), args: [].into() }
+}
+
+pub fn chat_setup_busy() -> Message {
+    Message { key: "chat-setup-busy".into(), args: [].into() }
+}
+
+pub fn chat_auth_title(arg_agent: Arg) -> Message {
+    Message { key: "chat-auth-title".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_auth_detail(arg_agent: Arg) -> Message {
+    Message { key: "chat-auth-detail".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_version_title(arg_agent: Arg) -> Message {
+    Message { key: "chat-version-title".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_problem_title(arg_agent: Arg) -> Message {
+    Message { key: "chat-problem-title".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_retry() -> Message {
+    Message { key: "chat-retry".into(), args: [].into() }
+}
+
 pub fn page_missing(arg_page: Arg) -> Message {
     Message { key: "page-missing".into(), args: [("page".into(), arg_page)].into() }
 }
@@ -1893,12 +2169,48 @@ pub fn error_tab_border(arg_tab: Arg) -> Message {
     Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_chat_unknown(arg_chat: Arg) -> Message {
+    Message { key: "error-chat-unknown".into(), args: [("chat".into(), arg_chat)].into() }
+}
+
+pub fn error_chat_agent(arg_agent: Arg) -> Message {
+    Message { key: "error-chat-agent".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn error_chat_no_agent() -> Message {
+    Message { key: "error-chat-no-agent".into(), args: [].into() }
+}
+
+pub fn error_chat_blank() -> Message {
+    Message { key: "error-chat-blank".into(), args: [].into() }
+}
+
+pub fn error_chat_not_asking() -> Message {
+    Message { key: "error-chat-not-asking".into(), args: [].into() }
+}
+
+pub fn error_chat_answer() -> Message {
+    Message { key: "error-chat-answer".into(), args: [].into() }
+}
+
+pub fn error_chat_option(arg_option: Arg) -> Message {
+    Message { key: "error-chat-option".into(), args: [("option".into(), arg_option)].into() }
+}
+
+pub fn error_chat_value() -> Message {
+    Message { key: "error-chat-value".into(), args: [].into() }
+}
+
 pub fn error_busy() -> Message {
     Message { key: "error-busy".into(), args: [].into() }
 }
 
 pub fn error_project_tasks(arg_count: Arg) -> Message {
     Message { key: "error-project-tasks".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_task_chats(arg_count: Arg) -> Message {
+    Message { key: "error-task-chats".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn error_project_unknown(arg_project: Arg) -> Message {
@@ -1927,6 +2239,22 @@ pub fn error_config_value(arg_key: Arg, arg_value: Arg) -> Message {
 
 pub fn error_config_choice(arg_choices: Arg, arg_key: Arg, arg_value: Arg) -> Message {
     Message { key: "error-config-choice".into(), args: [("choices".into(), arg_choices), ("key".into(), arg_key), ("value".into(), arg_value)].into() }
+}
+
+pub fn error_shortcut_unreadable(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-unreadable".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_input(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-input".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_system(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-system".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_taken(arg_by: Arg, arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-taken".into(), args: [("by".into(), arg_by), ("keys".into(), arg_keys)].into() }
 }
 
 pub fn error_tab_ended(arg_tab: Arg) -> Message {
@@ -2253,6 +2581,22 @@ pub fn menu_split_down() -> Message {
     Message { key: "menu-split-down".into(), args: [].into() }
 }
 
+pub fn menu_focus_left() -> Message {
+    Message { key: "menu-focus-left".into(), args: [].into() }
+}
+
+pub fn menu_focus_right() -> Message {
+    Message { key: "menu-focus-right".into(), args: [].into() }
+}
+
+pub fn menu_focus_up() -> Message {
+    Message { key: "menu-focus-up".into(), args: [].into() }
+}
+
+pub fn menu_focus_down() -> Message {
+    Message { key: "menu-focus-down".into(), args: [].into() }
+}
+
 pub fn menu_pane_zoom() -> Message {
     Message { key: "menu-pane-zoom".into(), args: [].into() }
 }
@@ -2293,8 +2637,40 @@ pub fn menu_tab_previous() -> Message {
     Message { key: "menu-tab-previous".into(), args: [].into() }
 }
 
+pub fn menu_tab_pick() -> Message {
+    Message { key: "menu-tab-pick".into(), args: [].into() }
+}
+
+pub fn menu_tab_number(arg_number: Arg) -> Message {
+    Message { key: "menu-tab-number".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn menu_tab_last() -> Message {
+    Message { key: "menu-tab-last".into(), args: [].into() }
+}
+
+pub fn menu_task_next() -> Message {
+    Message { key: "menu-task-next".into(), args: [].into() }
+}
+
+pub fn menu_task_previous() -> Message {
+    Message { key: "menu-task-previous".into(), args: [].into() }
+}
+
 pub fn menu_terminals() -> Message {
     Message { key: "menu-terminals".into(), args: [].into() }
+}
+
+pub fn quit_chats_title(arg_count: Arg) -> Message {
+    Message { key: "quit-chats-title".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn quit_chats_detail() -> Message {
+    Message { key: "quit-chats-detail".into(), args: [].into() }
+}
+
+pub fn quit_submit() -> Message {
+    Message { key: "quit-submit".into(), args: [].into() }
 }
 
 pub fn quit_all_title(arg_count: Arg) -> Message {

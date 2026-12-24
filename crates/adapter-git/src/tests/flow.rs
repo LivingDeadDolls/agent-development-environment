@@ -178,14 +178,14 @@ fn the_commit_of_a_submodule_is_taken_from_the_chosen_side() {
     place.git(&["-c", "advice.addEmbeddedRepo=false", "add", "inner"]);
     clashed(
         &place,
-        || drop(commit("ours")),
+        || {
+            // 別の枝に進める。続きなら、git が新しいほうに決める
+            git(&inner, &["reset", "-q", "--hard", "kept~1"]);
+            commit("ours");
+        },
         || {
             commit("theirs");
             git(&inner, &["branch", "kept"]);
-            place.git(&["add", "inner"]);
-            git(&inner, &["reset", "-q", "--hard", "HEAD~1"]);
-            // clashed は全部をステージするので、もう 1 度そろえておく
-            git(&inner, &["reset", "-q", "--hard", "kept"]);
         },
     );
     let theirs = git(&inner, &["rev-parse", "kept"]);
