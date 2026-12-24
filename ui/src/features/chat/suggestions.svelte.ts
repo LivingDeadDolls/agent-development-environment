@@ -1,6 +1,5 @@
 import type { SuggestRow } from '../../components/SuggestList.svelte';
 import { mentionOf, triggerAt, type Command, type Trigger } from '../../domain/draft.ts';
-import { find } from '../../domain/search.ts';
 
 /** 候補 1 つ。text は、選ぶと入る文字 */
 export interface Suggestion extends SuggestRow {
@@ -87,7 +86,7 @@ export class Suggestions {
 
   close(): void {
     this.#turn++;
-    this.#trigger = null;
+    this.#trigger = this.#dismissed = null;
     this.rows = [];
   }
 
@@ -98,9 +97,11 @@ export class Suggestions {
   }
 }
 
+/** 名前に query の入ったもの。それで始まるものが先。説明や似た名前で当てると、一覧に無いコマンドを打ったときに、別のものに替わってしまう */
 function commandRows(commands: Command[], query: string): Suggestion[] {
-  const all = commands.map(({ name, detail, hint }) => ({ id: name, label: name, detail: [hint, detail].filter(Boolean).join(' — ') }));
-  return (query ? find(all, query) : all).map((row) => ({ ...row, label: `/${row.label}`, icon: 'command', text: `/${row.label}`, deeper: false }));
+  const at = ({ name }: Command) => name.toLowerCase().indexOf(query.toLowerCase());
+  const found = commands.filter((one) => at(one) >= 0).toSorted((a, b) => Number(at(a) > 0) - Number(at(b) > 0));
+  return found.map(({ name, detail, hint }) => ({ id: name, label: `/${name}`, detail: [hint, detail].filter(Boolean).join(' — '), icon: 'command', text: `/${name}`, deeper: false }));
 }
 
 function fileRow({ path, folder }: { path: string; folder: boolean }): Suggestion {

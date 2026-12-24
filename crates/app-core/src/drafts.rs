@@ -60,11 +60,13 @@ impl Core {
 
     /// 付けた画像の URL。`small` なら、小さいもの。画像でなければ None。
     pub fn attached_image(&self, chat: ChatId, id: u32, small: bool) -> Result<Option<String>, Message> {
-        let body = self.chats()?.body(chat, id).map_err(|e| chat_error(e, chat))?;
-        let url = |Body { mime, data, small: thumbnail }: Body| {
-            if small { format!("data:image/jpeg;base64,{thumbnail}") } else { format!("data:{mime};base64,{data}") }
-        };
-        Ok(body.map(url))
+        let (chats, failed) = (self.chats()?, |e| chat_error(e, chat));
+        if small {
+            let small = chats.small(chat, id).map_err(failed)?;
+            return Ok(small.map(|data| format!("data:image/jpeg;base64,{data}")));
+        }
+        let body = chats.body(chat, id).map_err(failed)?;
+        Ok(body.map(|Body { mime, data, .. }| format!("data:{mime};base64,{data}")))
     }
 
     /// 書きかけの文を覚える。
@@ -73,7 +75,11 @@ impl Core {
     }
 
     /// 書きかけの指示を、付けたものと一緒に送る。`text` は、画面が持っている今の文。
+    /// 画像の変換を待つ間に、タブを閉じていたら、送らずに書きかけのまま残す（見えない所で動くと、確認待ちに気づけない）。
     pub fn send_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
+        if self.chat_tab(&self.find_chat(chat)?).is_none() {
+            return self.keep_draft(chat, text);
+        }
         self.wake_chat(chat)?;
         self.chats()?.send_draft(chat, text).map_err(|e| chat_error(e, chat))?;
         self.typed.add(self.find_chat(chat)?.task);
@@ -137,7 +143,11 @@ mod tests {
         // タブを閉じても、書きかけは残る。空にして閉じると、会話ごと消える
         run("tab.close", json!({ "tab": tab })).unwrap();
         assert_eq!((&list()[0]["tab"], &list()[0]["draft"]), (&Value::Null, &json!(true)));
+        assert_eq!(core.chats_of(task), Ok(1), "タスクを消す前に、確かめる");
         let id = ChatId(moved["chat"].as_i64().unwrap());
+        // 閉じた後に届いた頼みでは、動き出さない
+        core.send_draft(id, "書き足した").unwrap();
+        assert_eq!((&list()[0]["title"], list()[0]["updated"].as_i64()), (&json!("書き足した"), Some(0)));
         let draft = core.find_chat(id).unwrap().notes.draft;
         let Attached::File { path, folder: false } = &draft.attachments[0].kind else { panic!() };
         assert_eq!(path, file.to_str().unwrap());

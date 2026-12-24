@@ -48,6 +48,3 @@ export function triggerAt(text: string, caret: number): Trigger | null {
 
 /** 指示の中での、ファイルの指し方。path は、作業フォルダから見たもの。空白や、文の続きと見分けられない文字があれば、囲む。 */
 export const mentionOf = (path: string): string => (/[\s"'(),;、。，．「」（）]/.test(path) ? `@"${path}"` : `@${path}`);
-
-/** カーソルが、初めの行（up）か終わりの行にあるか。そこから先へは、前後の指示に移る */
-export const isAtEdge = (text: string, caret: number, up: boolean): boolean => !(up ? text.slice(0, caret) : text.slice(caret)).includes('\n');

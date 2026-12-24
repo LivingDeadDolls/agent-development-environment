@@ -50,10 +50,12 @@ fn uri(path: &str) -> String {
 /// 指示（`session/prompt` の prompt）。`body` は、添付の中身を引く口で、引けないものがあれば None。
 /// 文を先頭に置く。エージェントは、先頭の文が / で始まるかで、コマンドを見分ける。
 pub fn prompt(text: &str, attachments: &[Attachment], body: impl Fn(u32) -> Option<Body>) -> Option<Value> {
-    let link = |name: &str, path: &str| json!({ "type": "resource_link", "name": plain(name), "uri": uri(path) });
+    // 名前は、文の中のリンクになる。改行があると、続きが利用者の指示に見える
+    let link = |name: &str, path: &str| json!({ "type": "resource_link", "name": plain(name).replace(['\n', '\t'], " "), "uri": uri(path) });
+    let words = json!({ "type": "text", "text": text });
     let mut blocks = vec![];
     if !text.is_empty() {
-        blocks.push(json!({ "type": "text", "text": text }));
+        blocks.push(words.clone());
     }
     for Attachment { id, name, kind } in attachments {
         match kind {
@@ -66,6 +68,10 @@ pub fn prompt(text: &str, attachments: &[Attachment], body: impl Fn(u32) -> Opti
             Attached::File { path, .. } => blocks.push(link(name, path)),
         }
     }
+    // コマンドを、先頭で見分けるエージェントと、最後で見分けるエージェントがある。付けたものがあれば、両方に置く
+    if text.starts_with('/') && blocks.len() > 1 {
+        blocks.push(words);
+    }
     Some(blocks.into())
 }
 
@@ -76,7 +82,13 @@ pub fn commands(given: &Value) -> Vec<Command> {
         let detail = text(&one["description"]).unwrap_or_default();
         Some(Command { name, detail, hint: text(&one["input"]["hint"]).unwrap_or_default() })
     };
-    list(given).filter_map(command).collect()
+    let mut all: Vec<Command> = vec![];
+    for command in list(given).filter_map(command) {
+        if all.iter().all(|one| one.name != command.name) {
+            all.push(command);
+        }
+    }
+    all
 }
 
 /// 利用者に見せる文字。並びを逆にする・見えないなど、中身を偽れる文字と、改行とタブのほかの制御文字は除く。
@@ -342,14 +354,18 @@ mod tests {
         let linked = |name: &str, uri: &str| json!({ "type": "resource_link", "name": name, "uri": uri });
         let pasted = |data: &str| json!({ "type": "image", "mimeType": "image/png", "data": data });
         let expected = json!([
-            { "type": "text", "text": "/review" }, pasted("d1"), linked("a.png", "file:///w/a.png"), pasted("d2"),
+            { "type": "text", "text": "直して" }, pasted("d1"), linked("a.png", "file:///w/a.png"), pasted("d2"),
             linked("資料 1.pdf", "file:///w/資料 1.pdf"),
         ]);
-        assert_eq!(prompt("/review", &all, body), Some(expected));
+        assert_eq!(prompt("直して", &all, body), Some(expected));
+        // コマンドは、先頭と最後の、どちらで見分けるエージェントにも届く
+        let command = json!({ "type": "text", "text": "/review main" });
+        assert_eq!(prompt("/review main", &all[..1], body), Some(json!([command, pasted("d1"), command])));
+        assert_eq!(prompt("/review main", &[], body), Some(json!([command])));
         // 画像だけでも送れる。名前で、文を差し込めない
         assert_eq!(prompt("", &[image(1, None)], body), Some(json!([pasted("d1")])));
         let odd = file("a\nb\u{202e}#%.txt", "/w/a\nb#%.txt");
-        assert_eq!(prompt("", &[odd], body), Some(json!([linked("a\nb#%.txt", "file:///w/a%0Ab%23%25.txt")])));
+        assert_eq!(prompt("", &[odd], body), Some(json!([linked("a b#%.txt", "file:///w/a%0Ab%23%25.txt")])));
         assert_eq!(prompt("x", &[image(5, None)], body), None, "中身を引けない");
     }
 
@@ -359,6 +375,7 @@ mod tests {
             { "name": "review", "description": "Review\u{202e} changes", "input": { "hint": "branch" } },
             { "name": "$skill", "description": "A skill", "input": null },
             { "name": "two words", "description": "" }, { "name": "" }, { "description": "x" },
+            { "name": "review", "description": "Another" },
         ]);
         let command = |name: &str, detail: &str, hint: &str| Command {
             name: name.into(),

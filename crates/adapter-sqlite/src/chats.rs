@@ -97,6 +97,11 @@ impl ChatRepository for Database {
         self.run(|tx| tx.query_row(one, (chat.0, id), read).optional())
     }
 
+    fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, StoreError> {
+        let one = "SELECT small FROM chat_bodies WHERE chat = ?1 AND id = ?2";
+        self.run(|tx| tx.query_row(one, (chat.0, id), |r| r.get(0)).optional())
+    }
+
     fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM chat_bodies WHERE chat = ?1 AND id = ?2", (chat.0, id)).map(drop))
     }
@@ -170,6 +175,7 @@ mod tests {
             db.put_body(one, id, &body(data)).unwrap();
         }
         assert_eq!((db.body(one, 1), db.body(two, 1)), (Ok(Some(body("new"))), Ok(None)));
+        assert_eq!((db.small(one, 1), db.small(two, 1)), (Ok(Some("s".into())), Ok(None)));
         db.remove_body(one, 2).unwrap();
         db.move_bodies(one, two).unwrap();
         assert_eq!([db.body(one, 1), db.body(two, 1), db.body(two, 2)], [Ok(None), Ok(Some(body("new"))), Ok(None)]);

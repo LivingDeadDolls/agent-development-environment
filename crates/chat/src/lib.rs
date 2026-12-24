@@ -295,6 +295,11 @@ impl Chats {
         Ok(self.repository.body(chat, id)?)
     }
 
+    /// 添付の画像の、小さく見せるもの。
+    pub fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, ChatError> {
+        Ok(self.repository.small(chat, id)?)
+    }
+
     /// 書きかけの指示を、まだ何も書いていない、ほかの会話に移す。
     pub fn move_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
         let (old, new) = (self.get(from)?, self.get(to)?);

@@ -17,6 +17,14 @@
   const t = getTranslate();
   let shown = $state.raw<{ name: string; url: string } | null>(null);
 
+  /** 小さい画像。変わらないので、1 回だけ読む（状態が届くたびに読み直すと、消えて見える） */
+  const pictures = new Map<number, Promise<string | null>>();
+  function pictureOf(id: number): Promise<string | null> {
+    const found = pictures.get(id) ?? chat.port.image(chat.id, id, true).catch(() => null);
+    pictures.set(id, found);
+    return found;
+  }
+
   async function show({ id, name }: Attachment) {
     const url = await chat.port.image(chat.id, id, false).catch(() => null);
     if (url) shown = { name, url };
@@ -29,7 +37,7 @@
       {#if item.type === 'image'}
         <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
         <button type="button" class="picture" tabindex="0" aria-label={item.name} data-tooltip={item.name} onclick={() => show(item)}>
-          {#await chat.port.image(chat.id, item.id, true) then url}{#if url}<img src={url} alt="" draggable="false" />{/if}{/await}
+          {#await pictureOf(item.id) then url}{#if url}<img src={url} alt="" draggable="false" />{/if}{/await}
         </button>
       {:else}
         <span class="file" data-tooltip={item.path}><Icon name={item.folder ? 'folder' : 'file'} size={14} /><span class="name">{item.name}</span></span>

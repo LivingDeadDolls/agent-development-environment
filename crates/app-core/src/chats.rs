@@ -239,10 +239,11 @@ impl Core {
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))
     }
 
-    /// タスクの、話したことのある会話の数。
+    /// タスクの、話したことがあるか、書きかけの指示がある会話の数。
     pub(crate) fn chats_of(&self, task: TaskId) -> Result<usize, Message> {
         let chats = self.chats()?.list().map_err(store_error)?;
-        Ok(chats.iter().filter(|chat| chat.task == task && chat.notes.updated > 0).count())
+        let kept = |chat: &&Chat| chat.task == task && (chat.notes.updated > 0 || !chat.notes.draft.is_empty());
+        Ok(chats.iter().filter(kept).count())
     }
 
     /// アプリを終えると止まる、作業の途中の会話の数。

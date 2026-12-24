@@ -17,6 +17,8 @@ export class Draft {
   commands = $state.raw<Command[]>([]);
   /** 画像の変換などを待っている、付けるものの数 */
   adding = $state(0);
+  /** 付け終わるのを待って、送ろうとしている */
+  sending = $state(false);
   readonly #chat: number;
   readonly #port: ChatPort;
   readonly #fail: (error: Message) => void;
@@ -78,6 +80,12 @@ export class Draft {
   addFiles = (paths: string[]): Promise<void> => this.#add(() => this.#port.attachFiles(this.#chat, paths));
   /** ファイルになっていない画像を付ける。 */
   addImage = (image: File): Promise<void> => this.#add(async () => this.#port.attachImage(this.#chat, image.name, await base64(image)));
+  /** 付けている途中のものと、書き留めている途中のものが、済むまで待つ。 */
+  async settle(): Promise<void> {
+    await this.#added;
+    this.flush();
+    await written(this.#chat);
+  }
   /** 選んでもらって付ける。 */
   choose = async (): Promise<void> => {
     const paths = await this.#port.chooseAttachments();
@@ -86,11 +94,16 @@ export class Draft {
 
   /** 送る。付けている途中のものがあれば、終わるのを待つ。送れなければ、打ったものを戻して false を返す。 */
   async send(): Promise<boolean> {
+    // 待つ間にアプリが終わっても、文が残るように
+    this.flush();
     const { text } = this;
-    clearTimeout(this.#timer);
+    const added = this.#added;
     this.text = this.#kept = '';
-    const sent = async () => (await this.#added) && (await this.#inTurn(() => this.#port.sendDraft(this.#chat, text).then(() => true)));
-    if (await sent().catch((e) => (this.#fail(toMessage(e)), false))) return true;
+    this.sending = true;
+    // 列に並んだまま待つ。待つ間に打った続きは、送った後に書き留められる
+    const sent = await this.#inTurn(async () => (await added) && (await this.#port.sendDraft(this.#chat, text), true)).catch((e) => (this.#fail(toMessage(e)), false));
+    this.sending = false;
+    if (sent) return true;
     // 待つ間に打った続きは、後ろに残す
     this.text = [text, this.text].filter(Boolean).join('\n');
     this.touch();

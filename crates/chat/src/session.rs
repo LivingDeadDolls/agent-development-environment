@@ -42,7 +42,7 @@ const INVALID_PARAMS: i64 = -32602;
 pub enum Change<'a> {
     /// 付いたときに、必ず最初に届く。今の状態と、最後のほうのやり取り
     Start {
-        view: View,
+        view: Box<View>,
         items: Vec<Numbered>,
         /// 書きかけの指示の文。この後は、画面が持つ
         draft: String,
@@ -218,7 +218,7 @@ impl Session {
     pub fn listen(&mut self, id: ListenerId, listener: Listener) -> Result<(), StoreError> {
         let items = self.items(u32::MAX, PAGE)?;
         let (draft, commands) = (self.chat.notes.draft.text.clone(), self.commands.clone());
-        listener(&Change::Start { view: self.view(), items, draft, commands });
+        listener(&Change::Start { view: Box::new(self.view()), items, draft, commands });
         self.listeners.push((id, listener));
         Ok(())
     }

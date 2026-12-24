@@ -38,6 +38,8 @@ pub trait ChatRepository: Send + Sync {
     /// 添付の中身を書く。会話が無くなれば、一緒に消える。
     fn put_body(&self, chat: ChatId, id: u32, body: &Body) -> Result<(), StoreError>;
     fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, StoreError>;
+    /// `Body` の `small` だけ。
+    fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, StoreError>;
     fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError>;
     /// 添付の中身を全部、ほかの会話のものにする。
     fn move_bodies(&self, from: ChatId, to: ChatId) -> Result<(), StoreError>;

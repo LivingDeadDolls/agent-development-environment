@@ -1,14 +1,13 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
-  import { written } from '../../app/draft.svelte.ts';
   import ChoiceButton from '../../components/ChoiceButton.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import SuggestList from '../../components/SuggestList.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import { isOver, type Choice, type View } from '../../domain/chat.ts';
-  import { isAtEdge } from '../../domain/draft.ts';
   import type { Plugin } from '../../domain/plugin.ts';
   import Attachments from './Attachments.svelte';
   import { Recall } from './recall.ts';
@@ -49,7 +48,7 @@
   // `/` を打った後に届いたら、出し直す
   $effect(() => {
     void draft.commands;
-    if (suggestions.kind === 'command') suggestions.refresh();
+    untrack(() => suggestions.refresh());
   });
 
   /** 往復が終わった後に、エージェントが自分で続けている作業。見るのは、最後のほうだけ */
@@ -57,7 +56,7 @@
   const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0) || going);
   /** 画像を受け取れない相手に、画像を付けている */
   const refused = $derived(view.takes?.images === false && view.attachments.some(({ type }) => type === 'image'));
-  const ready = $derived(!refused && (!!draft.text.trim() || view.attachments.length > 0 || draft.adding > 0));
+  const ready = $derived(!refused && (!!draft.text.trim() || (!draft.sending && (view.attachments.length > 0 || draft.adding > 0))));
 
   async function send() {
     if (!ready) return;
@@ -73,10 +72,9 @@
     if (waiting.length) draft.text = [...waiting, draft.text].filter(Boolean).join('\n\n');
   }
 
-  /** 相手を替えると、別の会話になる。書きかけの指示は、core がそこへ移すので、先に書き留める */
+  /** 相手を替えると、別の会話になる。書きかけの指示は、core がそこへ移すので、先に全部を届ける */
   async function change(id: string) {
-    draft.flush();
-    await written(chat.id);
+    await draft.settle();
     onAgent(id);
   }
 
@@ -100,20 +98,25 @@
     suggestions.close();
   }
 
+  /** 矢印で、前後の指示に移るか。呼び出した指示が何行もあれば、端に着くまでは、その中を動く */
+  function leaves(up: boolean): boolean {
+    const { text } = draft;
+    return (up && !text) || (recall.shows(text) && (area.isOneLine() || area.caret() === (up ? 0 : text.length)));
+  }
+
   function onkeydown(event: KeyboardEvent) {
     // 日本語の変換を確定する Enter や、やめる Escape、変換の候補を選ぶ矢印では動かさない
     // （WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
     if (event.isComposing || event.keyCode === 229) return;
     const { key } = event;
     const step = event.shiftKey || event.altKey || event.metaKey || event.ctrlKey ? undefined : { ArrowDown: 1, ArrowUp: -1 }[key];
-    const caret = area.caret();
     if (suggested && step) suggestions.move(step);
     else if (suggested && key === 'Escape') suggestions.dismiss();
     // もう全部打ってあれば、Enter は送る
     else if (suggested && (key === 'Tab' || (key === 'Enter' && !suggestions.isTyped(draft.text)))) pick(suggestions.rows[suggestions.at]!);
     else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send();
     else if (key === 'Escape' && working && !draft.text) void stop();
-    else if (step && caret !== null && ((step < 0 && !draft.text) || recall.shows(draft.text)) && isAtEdge(draft.text, caret, step < 0)) void older(step < 0);
+    else if (step && leaves(step < 0)) void older(step < 0);
     else return;
     event.preventDefault();
   }

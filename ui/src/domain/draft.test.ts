@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isAtEdge, mentionOf, triggerAt } from './draft.ts';
+import { mentionOf, triggerAt } from './draft.ts';
 
 /** `|` をカーソルとして、候補を出す所を「種類 打った文字 置き換える文字」で返す */
 function look(marked: string): string | null {
@@ -36,10 +36,4 @@ test('空白のある名前は、囲んで指す', () => {
   assert.equal(mentionOf('src/login.ts'), '@src/login.ts');
   assert.equal(mentionOf('日本語 フォルダ/a.md'), '@"日本語 フォルダ/a.md"');
   assert.equal(mentionOf('a(1).txt'), '@"a(1).txt"');
-});
-
-test('前の指示へ移るのは、初めの行にいるときだけ', () => {
-  assert.deepEqual([isAtEdge('a\nb', 1, true), isAtEdge('a\nb', 2, true)], [true, false]);
-  assert.deepEqual([isAtEdge('a\nb', 1, false), isAtEdge('a\nb', 2, false)], [false, true]);
-  assert.ok(isAtEdge('', 0, true));
 });

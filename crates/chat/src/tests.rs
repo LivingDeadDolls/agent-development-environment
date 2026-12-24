@@ -75,6 +75,9 @@ impl ChatRepository for Memory {
     fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, StoreError> {
         Ok(lock(&self.bodies).get(&(chat, id)).cloned())
     }
+    fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, StoreError> {
+        Ok(self.body(chat, id)?.map(|body| body.small))
+    }
     fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError> {
         lock(&self.bodies).remove(&(chat, id));
         Ok(())
