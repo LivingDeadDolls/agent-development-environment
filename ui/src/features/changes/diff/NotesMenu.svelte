@@ -47,7 +47,7 @@
 
 {#if notes.length}
   <button type="button" class={{ left }} popovertarget={id} aria-haspopup="menu" aria-label={t('note-menu', { count: left })} data-tooltip={t('note-menu', { count: left })} disabled={sending} onpointerdowncapture={(event) => event.preventDefault()} onpointerdown={look} onkeydown={look}>
-    <Icon name="comment" size={14} />{#if left}{left}{/if}
+    <Icon name="chat" size={14} />{#if left}{left}{/if}
   </button>
   <MenuList {id} label={t('note-menu', { count: left })} {items} />
 {/if}

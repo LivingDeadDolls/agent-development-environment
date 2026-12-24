@@ -9,6 +9,7 @@ import type { DiffStore } from './diffs.svelte.ts';
 import type { Files } from './files.svelte.ts';
 import type { SidePanel } from './panel.svelte.ts';
 import type { Plugins } from './plugins.svelte.ts';
+import type { Readings } from './readings.svelte.ts';
 import type { ReviewStore } from './reviews.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
@@ -31,10 +32,11 @@ export interface AppContext {
   reviews: ReviewStore;
   panel: SidePanel;
   updates: Updates;
+  readings: Readings;
   layouts: LayoutPort;
   terminals: TerminalPort;
   chats: ChatPort;
-  host: Pick<HostPort, 'version' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -51,6 +53,7 @@ export const getDiffs = () => getApp().diffs;
 export const getReviews = () => getApp().reviews;
 export const getPanel = () => getApp().panel;
 export const getUpdates = () => getApp().updates;
+export const getReadings = () => getApp().readings;
 export const getTerminals = () => getApp().terminals;
 export const getChats = () => getApp().chats;
 export const getLayouts = () => getApp().layouts;

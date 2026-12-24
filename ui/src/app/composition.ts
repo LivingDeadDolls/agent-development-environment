@@ -18,6 +18,7 @@ import { DiffStore } from './diffs.svelte.ts';
 import { Files } from './files.svelte.ts';
 import { SidePanel } from './panel.svelte.ts';
 import { Plugins } from './plugins.svelte.ts';
+import { Readings } from './readings.svelte.ts';
 import { ReviewStore } from './reviews.svelte.ts';
 import { Settings } from './settings.svelte.ts';
 import { Updates } from './updates.svelte.ts';
@@ -39,3 +40,4 @@ export const diffs = new DiffStore(tauriChanges, () => settings.config.changes.s
 export const reviews = new ReviewStore(tauriReview, (error) => (workspace.error = error));
 export const panel = new SidePanel(tauriLayout);
 export const updates = new Updates(tauriUpdate);
+export const readings = new Readings(tauriHost);

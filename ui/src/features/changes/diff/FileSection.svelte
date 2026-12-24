@@ -197,7 +197,7 @@
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
       <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
     </button>
-    {#if notes.length}<span class="notes"><Icon name="comment" size={12} />{notes.length}</span>{/if}
+    {#if notes.length}<span class="notes"><Icon name="chat" size={12} />{notes.length}</span>{/if}
     <FileCounts added={file.added} deleted={file.deleted} />
     <span class={['viewed', { on: viewed }]}><IconButton icon="check" label={viewed ? t('diff-viewed') : t('diff-view')} aria-pressed={viewed} onclick={() => void mark(!viewed)} /></span>
   </header>

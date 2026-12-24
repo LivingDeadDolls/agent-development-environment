@@ -402,7 +402,7 @@ fn keeping_front(layout: &mut Layout, act: impl FnOnce(&mut Layout)) {
 }
 
 /// 使っているペイン。
-fn focused(layout: &Layout) -> Option<u32> {
+pub(crate) fn focused(layout: &Layout) -> Option<u32> {
     layout.groups.iter().find(|group| Some(group.id) == layout.active).map(|group| group.focused)
 }
 
