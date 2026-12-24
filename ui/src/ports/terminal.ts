@@ -39,6 +39,8 @@ export interface TerminalPort {
   findFiles(task: number, pane: number, texts: string[]): Promise<boolean[]>;
   /** 出力にあるリンク（URL かファイルのパス）を開く。at は、パスに付いていた行と桁。失敗したら Message で reject する */
   openLink(task: number, pane: number, link: string, at: number[]): Promise<void>;
+  /** clear は、画面と流れた分を消す。reset は、落ちたプログラムなどが変えたままの、入力の形と表示を元に戻す。tab は `<タスク>.<ペイン>`。失敗したら Message で reject する */
+  tidy(tab: string, how: 'clear' | 'reset'): Promise<void>;
   /** 前のバージョンのために開けなかったとき、その相手を、中の作業ごと止める。失敗したら Message で reject する */
   replaceHost(): Promise<void>;
 }

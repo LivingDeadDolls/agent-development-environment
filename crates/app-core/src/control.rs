@@ -50,6 +50,8 @@ impl Control {
             (TASK, terminal.task.0.to_string()),
             (SOCKET, text(&self.socket)),
             (COMMAND, text(&self.bin.join(command_name()))),
+            // 端末の名前。リンク（OSC 8）を使わせる FORCE_HYPERLINK は渡さない（ファイルやパイプへの出力にも、制御文字が混ざる）
+            ("TERM_PROGRAM", english(&phrases::app_name())),
             ("PATH", path),
         ];
         values.map(|(name, value)| (name.into(), value)).into()
@@ -90,7 +92,11 @@ impl Control {
 
 /// CLI の名前。どの言語でも同じ。
 pub fn command_name() -> String {
-    Messages::new(&table("en")).format(&phrases::command_name())
+    english(&phrases::command_name())
+}
+
+fn english(message: &Message) -> String {
+    Messages::new(&table("en")).format(message)
 }
 
 impl Core {
@@ -149,6 +155,7 @@ mod tests {
         let tab = TerminalId { task: TaskId(3), number: 7 };
         let env = control.terminal_env(tab);
         assert_eq!((env[TAB].as_str(), env[TASK].as_str()), ("3.7", "3"));
+        assert_eq!(env["TERM_PROGRAM"], english(&phrases::app_name()));
         let script = control.env(Some(TaskId(3)), None);
         assert_eq!((script.get(TAB), script[TASK].as_str()), (None, "3"));
         assert_eq!(control.env(None, None).get(TASK), None);

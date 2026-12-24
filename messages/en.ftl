@@ -958,6 +958,9 @@ find-replace = Replace
 find-replace-all = Replace All
 find-replace-toggle = Show or Hide Replace
 find-newer = Down
+terminal-menu = Terminal menu
+terminal-copy-name = Copy Tab Number "{ $tab }"
+terminal-reset-detail = Use this when the keyboard, mouse, or display stops working properly.
 terminal-link = ⌘-click to open: { $link }
 terminal-lost = The background process ended, and the work in every tab has stopped.
 terminal-ended = The shell exited.
@@ -1032,6 +1035,10 @@ cli-usage =
                                         including those scrolled away (up to 10000)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
+    tab clear <tab>                     Clear the screen and what scrolled away, except the line with the cursor.
+                                        Refused in a full-screen program
+    tab reset <tab>                     Bring the keyboard, mouse, and display back to normal, such as after a crash.
+                                        What is running keeps running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
                                         --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
@@ -1149,6 +1156,7 @@ error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-not-browser = Not a browser tab: { $tab }
 error-browser-address = Can’t open this URL: { $url }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
+error-tab-full-screen = Can't clear the screen while a full-screen program is running: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
@@ -1260,6 +1268,7 @@ error-panel-unknown = There’s no view with this name: { $view } (valid names: 
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
+error-terminal-old = This terminal was opened by an earlier version. Open a new tab to use this
 error-terminal-lost = Couldn’t connect to the background process that runs terminals
 error-terminal-version = { $count ->
     [0] The previous version of { -app } is still open. Quit it, then open this one again.
@@ -1296,6 +1305,8 @@ menu-paste = Paste
 menu-select-all = Select All
 menu-panel-search = Find in Files…
 menu-find = Find…
+menu-screen-clear = Clear Screen
+menu-terminal-reset = Reset Terminal
 menu-pane = View
 menu-sidebar = Show or Hide Sidebar
 menu-task = Task

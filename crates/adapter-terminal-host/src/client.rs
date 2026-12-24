@@ -59,8 +59,8 @@ struct Link {
     left_running: Vec<TerminalId>,
 }
 
-/// 動いているかを聞いて、返事を待っている相手。切れたら空になる。
-type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<Front>>>>;
+/// 動いているかを聞いて、返事（と、出力を足せる版のホストか）を待っている相手。切れたら空になる。
+type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<(Front, bool)>>>>;
 
 /// ホストを見分けるもの。ソケットのファイルの番号と、作られた時刻（ホストは、始まるたびに作り直す）。
 type Identity = (u64, i64, i64);
@@ -297,6 +297,20 @@ impl Client {
         Self::ask_front(&link, terminal, false, None)
     }
 
+    /// 中のプログラムの出力として足す。足せない、前の版のホストなら false。
+    pub fn show<E>(&self, terminal: TerminalId, output: String) -> Result<bool, HostError<E>> {
+        let Some(link) = self.connect(false)? else { return Ok(true) };
+        Self::ask(&link, terminal, false, None, Some(output)).map(|(_, shows)| shows)
+    }
+
+    /// このアプリの、今の画面にだけ、出力として足す。
+    pub fn show_here(&self, terminal: TerminalId, output: &str) {
+        let Some(link) = self.current() else { return };
+        for (&screen, _) in lock(&self.shown).iter().filter(|(_, (shown, _))| *shown == terminal) {
+            receive(&link.screens, Reply::Data { screen }, output.as_bytes());
+        }
+    }
+
     /// ホストが動いていれば、つなぐ。いなくても、起動はしない。つながっていれば true。
     pub fn reach(&self) -> bool {
         self.connect::<()>(false).is_ok_and(|link| link.is_some())
@@ -318,17 +332,28 @@ impl Client {
         seen: bool,
         label: Option<String>,
     ) -> Result<Front, HostError<E>> {
+        Self::ask(link, terminal, seen, label, None).map(|(front, _)| front)
+    }
+
+    fn ask<E>(
+        link: &Link,
+        terminal: TerminalId,
+        seen: bool,
+        label: Option<String>,
+        show: Option<String>,
+    ) -> Result<(Front, bool), HostError<E>> {
+        // 切れたので、シェルも終わっている
+        let ended = || (Front::default(), true);
         let (waiting, answer) = channel();
         lock(&link.asked).entry(terminal).or_default().push(waiting);
-        link.send(&Request::Busy { terminal, seen, label }, &[]);
+        link.send(&Request::Busy { terminal, seen, label, show }, &[]);
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {
-            return Ok(Front::default());
+            return Ok(ended());
         }
         match answer.recv_timeout(PATIENCE) {
-            Ok(front) => Ok(front),
-            // 切れたので、シェルも終わっている
-            Err(RecvTimeoutError::Disconnected) => Ok(Front::default()),
+            Ok(answer) => Ok(answer),
+            Err(RecvTimeoutError::Disconnected) => Ok(ended()),
             Err(RecvTimeoutError::Timeout) => Err(HostError::Lost("the host does not answer".into())),
         }
     }
@@ -511,10 +536,10 @@ impl Link {
             let mut reader = io::BufReader::new(&stream);
             while let Ok((reply, body)) = wire::read(&mut reader) {
                 match reply {
-                    Reply::Busy { terminal, front } => {
+                    Reply::Busy { terminal, shows, front } => {
                         let waiting = lock(&answered).remove(&terminal).unwrap_or_default();
                         for asker in waiting {
-                            let _ = asker.send(front.clone());
+                            let _ = asker.send((front.clone(), shows));
                         }
                     }
                     reply => receive(&receiving, reply, &body),

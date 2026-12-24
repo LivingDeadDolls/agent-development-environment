@@ -3405,6 +3405,18 @@ pub fn find_newer() -> Message {
     Message { key: "find-newer".into(), args: [].into() }
 }
 
+pub fn terminal_menu() -> Message {
+    Message { key: "terminal-menu".into(), args: [].into() }
+}
+
+pub fn terminal_copy_name(arg_tab: Arg) -> Message {
+    Message { key: "terminal-copy-name".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn terminal_reset_detail() -> Message {
+    Message { key: "terminal-reset-detail".into(), args: [].into() }
+}
+
 pub fn terminal_link(arg_link: Arg) -> Message {
     Message { key: "terminal-link".into(), args: [("link".into(), arg_link)].into() }
 }
@@ -3515,6 +3527,10 @@ pub fn error_browser_address(arg_url: Arg) -> Message {
 
 pub fn error_tab_label(arg_tab: Arg) -> Message {
     Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_full_screen(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-full-screen".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
 pub fn error_tab_agent(arg_tab: Arg) -> Message {
@@ -3933,6 +3949,10 @@ pub fn error_terminal_failed() -> Message {
     Message { key: "error-terminal-failed".into(), args: [].into() }
 }
 
+pub fn error_terminal_old() -> Message {
+    Message { key: "error-terminal-old".into(), args: [].into() }
+}
+
 pub fn error_terminal_lost() -> Message {
     Message { key: "error-terminal-lost".into(), args: [].into() }
 }
@@ -4051,6 +4071,14 @@ pub fn menu_select_all() -> Message {
 
 pub fn menu_find() -> Message {
     Message { key: "menu-find".into(), args: [].into() }
+}
+
+pub fn menu_screen_clear() -> Message {
+    Message { key: "menu-screen-clear".into(), args: [].into() }
+}
+
+pub fn menu_terminal_reset() -> Message {
+    Message { key: "menu-terminal-reset".into(), args: [].into() }
 }
 
 pub fn menu_panel_search() -> Message {

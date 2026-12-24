@@ -81,6 +81,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
+    act("tab.clear", &["tab"]),
+    act("tab.reset", &["tab"]),
     act("tab.move", &["tab", "place"]),
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),

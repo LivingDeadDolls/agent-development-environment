@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Place, Port, Running, Shortcut};
 use browser::{Hole, PageId, Rect};
@@ -28,7 +28,8 @@ use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
-    clipboard, drag, glass,
+    clipboard::{self, Dropped},
+    drag, glass,
     keys::{self, Keyboard},
     menu, update,
 };
@@ -165,6 +166,22 @@ pub fn copy_text(text: &str) {
 #[command]
 pub fn paste_clipboard() {
     clipboard::paste();
+}
+
+/// クリップボードにあるファイルの絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。
+#[command]
+pub async fn clipboard_files(handle: AppHandle) -> Vec<String> {
+    let (to, from) = channel();
+    // 読むのは、メインスレッドで。画像の変換と書き込みは、画面を止めないように、別のスレッドで
+    let _ = handle.run_on_main_thread(move || drop(to.send(clipboard::read())));
+    let make = move || from.recv().ok().flatten().map(|held| clipboard::paths(&handle.config().identifier, held));
+    spawn_blocking(make).await.expect("clipboard_files panicked").unwrap_or_default()
+}
+
+/// 画面に落とされたファイルの、使うパス。すぐ消えるものは、写しておいたほう。
+#[command]
+pub fn keep_files(dropped: State<Dropped>, paths: Vec<String>) -> Vec<String> {
+    dropped.paths(paths)
 }
 
 /// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。

@@ -622,6 +622,13 @@ impl Core {
         Ok(Joined { listener, size, output, ended })
     }
 
+    /// 直前までの出力を読む。シェルが無ければ起動する。
+    pub(crate) fn glance_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let joined = self.join_terminal(terminal)?;
+        self.terminals.detach(joined.listener, 0);
+        Ok(joined)
+    }
+
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
         self.terminals.detach(listener, drawn);
     }
