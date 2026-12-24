@@ -18,7 +18,7 @@ use chat::Chats;
 use config::{Config, Language, Settings};
 use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts, Panel};
+use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
@@ -27,6 +27,7 @@ use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, Termina
 
 use crate::{
     Change, TERMINAL_HOST,
+    changes::Acting,
     chats::chat_in,
     commands,
     control::{Control, command_name},
@@ -35,6 +36,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    tidy::Typed,
 };
 
 /// 動いているターミナル。
@@ -50,6 +52,27 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 中で何かが動いているか、状態を知らせているペイン。
+#[derive(Debug, Serialize)]
+pub struct Active {
+    pub task: TaskId,
+    pub pane: u32,
+    pub command: Option<String>,
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    pub message: Option<String>,
+}
+
+/// 開いているタブ 1 つと、その中で前面にあるもの。
+#[derive(Debug, Serialize)]
+pub struct Opened {
+    pub task: TaskId,
+    pub pane: Pane,
+    /// そのタスクで使っている
+    pub used: bool,
+    pub front: Front,
 }
 
 /// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
@@ -88,6 +111,7 @@ pub struct Core {
     pub(crate) long: Mutex<Vec<Arc<Lines>>>,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -98,6 +122,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
@@ -171,12 +196,14 @@ impl Core {
             passwords: Mutex::default(),
             long: Mutex::default(),
             watching: Mutex::default(),
+            acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            typed: Typed::default(),
             events: Events::default(),
             program,
             control: Control::new(data),
@@ -452,10 +479,14 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 状態を知らせているペインの、タスクと状態。
-    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
+    /// 中で何かが動いているか、状態を知らせているペインの全部。
+    pub fn active(&self) -> Result<Vec<Active>, Message> {
+        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+            let Front { busy, command, title, status, message, .. } = front;
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+        };
         let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
-        Ok(all.filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        Ok(all.filter_map(one).collect())
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
@@ -466,13 +497,29 @@ impl Core {
 
     /// 全部のペイン。
     fn panes(&self) -> Result<Vec<TerminalId>, Message> {
-        let mut ids = vec![];
+        let ids = |(task, _, pane): (TaskId, bool, Pane)| TerminalId { task, number: pane.id };
+        Ok(self.all_panes()?.into_iter().map(ids).collect())
+    }
+
+    /// 全部のタスクのペインと、そのタスクで使っているものか。
+    fn all_panes(&self) -> Result<Vec<(TaskId, bool, Pane)>, Message> {
+        let mut all = vec![];
         for task in self.board()?.tasks {
             // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
-            ids.extend(layout.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
+            let used = commands::focused(&layout);
+            all.extend(layout.panes().into_iter().map(|pane| (task.id, Some(pane.id) == used, pane.clone())));
         }
-        Ok(ids)
+        Ok(all)
+    }
+
+    /// 全部のタスクの、開いているタブ。中のことが分からなければ、何も動いていないものとして返す。
+    pub fn tabs(&self) -> Result<Vec<Opened>, Message> {
+        let panes = self.all_panes()?;
+        let ids: Vec<_> = panes.iter().map(|(task, _, pane)| TerminalId { task: *task, number: pane.id }).collect();
+        let fronts = self.terminals.fronts(&ids, &[]).unwrap_or_else(|| vec![Front::default(); ids.len()]);
+        let one = |((task, used, pane), front)| Opened { task, pane, used, front };
+        Ok(panes.into_iter().zip(fronts).map(one).collect())
     }
 
     /// ターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
@@ -561,6 +608,10 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
+            self.typed.add(terminal.task);
+        }
         self.terminals.write(listener, data, reply);
     }
 

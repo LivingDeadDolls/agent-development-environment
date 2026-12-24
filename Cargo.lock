@@ -37,6 +37,7 @@ version = "0.0.0"
 dependencies = [
  "encoding_rs",
  "files",
+ "git-command",
  "globset",
  "grep-matcher",
  "grep-regex",
@@ -52,6 +53,18 @@ dependencies = [
  "serde",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "adapter-git"
+version = "0.0.0"
+dependencies = [
+ "changes",
+ "git-command",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -89,6 +102,7 @@ dependencies = [
  "log",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
  "objc2-foundation",
  "objc2-user-notifications",
  "open",
@@ -108,6 +122,7 @@ name = "adapter-pty"
 version = "0.0.0"
 dependencies = [
  "libc",
+ "log",
  "portable-pty",
  "tempfile",
  "terminal",
@@ -206,6 +221,7 @@ dependencies = [
  "adapter-config-fs",
  "adapter-control-socket",
  "adapter-files",
+ "adapter-git",
  "adapter-git-worktree",
  "adapter-image",
  "adapter-log-file",
@@ -214,6 +230,7 @@ dependencies = [
  "adapter-pty",
  "adapter-sqlite",
  "adapter-terminal-host",
+ "changes",
  "chat",
  "config",
  "files",
@@ -519,6 +536,13 @@ name = "cfg_aliases"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+
+[[package]]
+name = "changes"
+version = "0.0.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "chardetng"
@@ -865,6 +889,7 @@ version = "0.0.0"
 dependencies = [
  "app-core",
  "block2",
+ "changes",
  "chat",
  "cli",
  "config",
@@ -1517,6 +1542,14 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "git-command"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "tempfile",
 ]
 
 [[package]]
@@ -4003,6 +4036,7 @@ version = "0.0.0"
 dependencies = [
  "kernel",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

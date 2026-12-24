@@ -94,7 +94,8 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
 
 /// EPUB の章（読む順。中のパス）。
 pub fn chapters(file: &Path) -> Result<Vec<String>, ArchiveError> {
-    static TAGS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<(?:\w+:)?(rootfile|item|itemref)\s[^>]*>").expect("valid"));
+    static TAGS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?s)<(?:\w+:)?(rootfile|item|itemref)\s[^>]*>").expect("valid"));
     let text = |name: &str| entry(file, name, None).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     let tags = |text: &str, kind: &str| -> Vec<String> {
         TAGS.captures_iter(text).filter(|found| &found[1] == kind).map(|found| found[0].to_owned()).collect()
@@ -104,10 +105,8 @@ pub fn chapters(file: &Path) -> Result<Vec<String>, ArchiveError> {
     let book = book.ok_or(ArchiveError::Broken("no rootfile".into()))?;
     let folder = book.rsplit_once('/').map_or(String::new(), |(folder, _)| format!("{folder}/"));
     let listed = text(&book)?;
-    let items: Vec<_> = tags(&listed, "item")
-        .iter()
-        .filter_map(|tag| Some((attribute(tag, "id")?, attribute(tag, "href")?)))
-        .collect();
+    let items: Vec<_> =
+        tags(&listed, "item").iter().filter_map(|tag| Some((attribute(tag, "id")?, attribute(tag, "href")?))).collect();
     let found = |tag: String| {
         let id = attribute(&tag, "idref")?;
         let (_, href) = items.iter().find(|(own, _)| *own == id)?;
@@ -161,7 +160,10 @@ mod tests {
         let file = archive(&[("docs/", "", None), ("docs/日本語.txt", "中身", None), ("key", "secret", Some("pass"))]);
         let (all, more) = entries(file.path()).unwrap();
         let entry_of = |name: &str, folder, size, locked| ArchiveEntry { name: name.into(), folder, size, locked };
-        assert_eq!((&all[0], &all[1], more), (&entry_of("docs/", true, 0, false), &entry_of("docs/日本語.txt", false, 6, false), 0));
+        assert_eq!(
+            (&all[0], &all[1], more),
+            (&entry_of("docs/", true, 0, false), &entry_of("docs/日本語.txt", false, 6, false), 0)
+        );
         assert!(all[2].locked);
         assert_eq!(entry(file.path(), "docs/日本語.txt", None), Ok("中身".as_bytes().to_vec()));
         assert_eq!(entry(file.path(), "key", None), Err(ArchiveError::Password));
@@ -182,7 +184,11 @@ mod tests {
     #[test]
     fn the_chapters_of_a_book_come_in_reading_order() {
         let file = archive(&[
-            ("META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"OEBPS/book.opf\"/></rootfiles></container>", None),
+            (
+                "META-INF/container.xml",
+                "<container><rootfiles><rootfile full-path=\"OEBPS/book.opf\"/></rootfiles></container>",
+                None,
+            ),
             (
                 "OEBPS/book.opf",
                 "<package><manifest><item id='b' href='b%20c.xhtml'/><item href=\"a.xhtml\" id=\"a\"/><item id='css' href='x.css'/></manifest><spine><itemref idref=\"a\"/><itemref idref='b'/><itemref idref='none'/></spine></package>",

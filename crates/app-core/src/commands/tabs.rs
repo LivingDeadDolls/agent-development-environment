@@ -189,6 +189,7 @@ impl Core {
                         std::thread::sleep(Duration::from_millis(200));
                     }
                     self.terminals.write(joined.listener, b"\r", false);
+                    self.typed.add(terminal.task);
                 }
                 drop(turn);
                 // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
@@ -354,7 +355,7 @@ fn keeping_front(layout: &mut Layout, act: impl FnOnce(&mut Layout)) {
 }
 
 /// 使っているペイン。
-fn focused(layout: &Layout) -> Option<u32> {
+pub(crate) fn focused(layout: &Layout) -> Option<u32> {
     layout.groups.iter().find(|group| Some(group.id) == layout.active).map(|group| group.focused)
 }
 

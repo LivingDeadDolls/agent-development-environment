@@ -7,7 +7,9 @@ use std::{
     sync::{Arc, PoisonError},
 };
 
-use adapter_files::{ArchiveEntry, ArchiveError, DataRows, DataTable, Lines, Portion, chapters, entries, entry, rows, tables};
+use adapter_files::{
+    ArchiveEntry, ArchiveError, DataRows, DataTable, Lines, Portion, chapters, entries, entry, rows, tables,
+};
 use files::FileError;
 use kernel::{Message, TaskId};
 use serde::Serialize;

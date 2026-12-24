@@ -10,6 +10,7 @@ export type MenuCommand =
   | 'file-save'
   | 'find'
   | 'panel-search'
+  | 'sidebar'
   | 'split-right'
   | 'split-down'
   | 'focus-left'
@@ -21,6 +22,12 @@ export type MenuCommand =
   | 'panel'
   | 'panel-files'
   | 'panel-outline'
+  | 'panel-changes'
+  | 'task-rename'
+  | 'task-pin'
+  | 'task-archive'
+  | 'task-up'
+  | 'task-down'
   | 'tab-next'
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
@@ -28,6 +35,11 @@ export type MenuCommand =
   | 'task-next'
   | 'task-previous'
   | 'terminals'
+  | 'palette'
+  | 'panel'
+  | 'panel-files'
+  | 'task-new'
+  | 'project-add'
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
@@ -53,10 +65,14 @@ export interface HostPort {
   messages(): Promise<MessageTable>;
   /** アプリの版 */
   version(): Promise<string>;
+  /** それぞれの日本語の読み。`rogu in wo naosu` のような、単語ごとのローマ字 */
+  readings(texts: string[]): Promise<string[]>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */
   logError(message: string): Promise<void>;
   /** メニューかショートカットで選ばれた操作を受け取る。返した口で外す */
   onMenu(act: (command: MenuCommand) => void): () => void;
+  /** メニューにある操作をする。メニューで選んだときと同じく、onMenu に届く（「完全に終了」のように、画面の外でするものもある） */
+  act(operation: string): void;
   /** 次に打たれるキーを 1 つ、ショートカットにもターミナルにも渡さずに受け取る（`cmd+shift+t` のような文字）。stopKeys か、次の nextKeys で取りやめると null */
   nextKeys(): Promise<string | null>;
   stopKeys(): void;
@@ -70,6 +86,8 @@ export interface HostPort {
   onNoticeOpened(act: () => void): () => void;
   /** 知らせのタブかタスクを画面に出す。もう無ければ Message で reject する */
   openNotice(id: string): Promise<void>;
+  /** タブ（`<タスク>.<ペイン>`）を画面に出す。もう無ければ Message で reject する */
+  showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
   /** クリップボードに文字を入れる */

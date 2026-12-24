@@ -66,7 +66,9 @@ impl Core {
             None => (None, 0, size),
         };
         let bytes = match content {
-            Content::File(file) => part(&file, start, end).map_err(|e| log::warn!("could not read {path}: {e}")).ok()?,
+            Content::File(file) => {
+                part(&file, start, end).map_err(|e| log::warn!("could not read {path}: {e}")).ok()?
+            }
             Content::Inside(bytes) => bytes[start as usize..end as usize].to_vec(),
         };
         Some(Part { bytes, from, size, mime: mime(path) })

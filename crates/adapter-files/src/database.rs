@@ -102,11 +102,20 @@ mod tests {
         drop(own);
         let names = ["names", "変な\"名前"].map(str::to_owned);
         let found = tables(&at).unwrap();
-        assert_eq!(found, [(&names[0], true), (&names[1], false)].map(|(name, view)| DataTable { name: name.clone(), view }));
+        assert_eq!(
+            found,
+            [(&names[0], true), (&names[1], false)].map(|(name, view)| DataTable { name: name.clone(), view })
+        );
         let text = |text: &str| Cell::Text(text.into());
         let read = rows(&at, &names[1], 0, 2).unwrap();
         assert_eq!(read.columns, ["id", "name", "data", "size"]);
-        assert_eq!(read.rows, [vec![text("1"), text("a"), Cell::Blob { bytes: 2 }, text("1.5")], vec![text("2"), Cell::Null, Cell::Null, Cell::Null]]);
+        assert_eq!(
+            read.rows,
+            [
+                vec![text("1"), text("a"), Cell::Blob { bytes: 2 }, text("1.5")],
+                vec![text("2"), Cell::Null, Cell::Null, Cell::Null]
+            ]
+        );
         assert_eq!(rows(&at, "names", 2, 9).unwrap().rows, [[text("c")]]);
         assert!(rows(&at, "none", 0, 1).is_err());
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
@@ -130,7 +139,10 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let at = folder.path().join("a.db");
         let own = Connection::open(&at).unwrap();
-        own.execute_batch("CREATE VIEW slow AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) FROM n").unwrap();
+        own.execute_batch(
+            "CREATE VIEW slow AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) FROM n",
+        )
+        .unwrap();
         drop(own);
         assert!(rows(&at, "slow", 0, 1).is_err());
     }

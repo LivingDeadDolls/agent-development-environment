@@ -5,6 +5,41 @@ activity-bar-label = Activity Bar
 settings-open = Settings
 settings-title = Settings
 settings-pages = Settings categories
+settings-search = Search settings
+settings-place = { $page } / { $part }
+settings-search-none = No results
+settings-language-words = locale japanese english
+settings-confirm-close-words = warn dialog quit
+settings-file-words = edit export backup
+settings-cli-words = command line script automation
+settings-version-words = upgrade latest release
+settings-theme-words = color scheme colour look dark mode light mode
+settings-background-words = wallpaper picture photo
+settings-transparency-words = opacity translucent blur
+settings-zoom-words = scale bigger smaller text size
+settings-marks-words = state indicator icon
+settings-tab-names-words = title icon
+settings-dim-words = inactive fade
+settings-shell-words = zsh bash fish login
+settings-font-words = typeface
+settings-font-size-words = text size
+settings-line-height-words = leading spacing
+settings-padding-words = margin gap
+settings-scrollback-words = history buffer
+settings-yen-words = backslash jis
+settings-option-words = meta key
+settings-copy-words = clipboard auto copy
+settings-paste-words = clipboard mouse
+settings-trim-words = indentation whitespace
+settings-autosave-words = auto save
+settings-wrap-words = word wrap line break
+settings-whitespace-words = spaces tabs invisibles
+file-show-words = hidden dotfiles gitignore explorer
+settings-markdown-words = preview source md
+settings-notice-words = notify alert
+settings-notice-sound-words = audio alert
+settings-project-name-words = title rename
+settings-project-icon-words = image logo
 settings-page-general = General
 settings-page-appearance = Appearance
 settings-page-terminal = Terminal
@@ -216,6 +251,11 @@ settings-program-copy-detail = Lets programs in the terminal write to the clipbo
 sidebar-label = Projects and tasks
 sidebar-search = Search projects and tasks
 sidebar-search-none = No matching projects or tasks
+sidebar-show = Show Sidebar
+sidebar-hide = Hide Sidebar
+sidebar-pinned = Pinned
+sidebar-archived = Archived
+sidebar-more = Show { $count } More
 sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
@@ -231,9 +271,36 @@ task-creating = Creating…
 task-worktree-incomplete = Some files listed in .worktreeinclude couldn’t be copied to the worktree. See log.txt for details.
 task-worktree-stale = Couldn’t fetch the latest commits. The worktree was created from the last commit fetched.
 task-menu = { $task } menu
-task-rename = Rename…
-task-rename-title = Rename Task
-task-rename-submit = Rename
+task-rename = Rename
+task-pin = Pin
+task-unpin = Unpin
+task-archive = Archive
+task-restore = Unarchive
+task-archive-named = Archive “{ $task }”
+task-restore-named = Unarchive “{ $task }”
+task-running = Running: { $programs }
+undo-archive = { $count ->
+    [1] Archived
+   *[other] Archived { $count } tasks
+  }
+undo-restore = { $count ->
+    [1] Unarchived
+   *[other] Unarchived { $count } tasks
+  }
+undo-pin = { $count ->
+    [1] Pinned
+   *[other] Pinned { $count } tasks
+  }
+undo-unpin = { $count ->
+    [1] Unpinned
+   *[other] Unpinned { $count } tasks
+  }
+undo-move = { $count ->
+    [1] Moved
+   *[other] Moved { $count } tasks
+  }
+undo-running = Still running: { $programs }
+undo-submit = Undo
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
@@ -258,6 +325,18 @@ project-remove-detail = { $count ->
 project-remove-submit = Remove from List
 dialog-cancel = Cancel
 dialog-close = Close
+
+palette-search = Search places and actions
+palette-none = No results
+palette-back = Back
+palette-tasks = Tasks
+palette-tabs = Tabs
+palette-projects = Projects
+palette-operations = Actions
+palette-settings = Settings
+palette-theme = Change theme
+palette-more = { $count } more
+palette-task-new = New task “{ $title }”…
 
 tab-new = New Tab
 tab-new-other = Open with a Plugin
@@ -395,6 +474,7 @@ panel-close = Close Side Panel
 panel-outline = Outline
 panel-search = Search
 panel-files = Files
+panel-changes = Source Control
 panel-no-task = Open a task to see this
 
 file-tree = File list
@@ -571,6 +651,185 @@ file-paste = Paste
 file-copy-path = Copy Path
 file-copy-relative = Copy Relative Path
 
+change-list = Changes
+change-none = No changes
+change-filter = Filter by File Name
+change-filter-none = No matching files
+change-menu = Source Control Menu
+change-unmanaged = This folder isn’t managed by Git
+change-start = Initialize Repository
+change-as-tree = View as Tree
+change-as-list = View as List
+change-area-conflicted = Conflicts
+change-area-staged = Staged
+change-area-unstaged = Changes
+change-area-untracked = Untracked
+change-area-committed = Committed
+change-kind-added = Added
+change-kind-changed = Modified
+change-kind-deleted = Deleted
+change-kind-renamed = Renamed from { $old }
+change-kind-copied = Copied from { $old }
+change-kind-retyped = Type changed
+change-open = Open Changes
+change-open-file = Open File
+change-stage = Stage
+change-stage-one = Stage { $file }
+change-stage-all = Stage All
+change-unstage = Unstage
+change-unstage-one = Unstage { $file }
+change-unstage-all = Unstage All
+change-discard = Discard Changes…
+change-discard-one = Discard Changes in { $file }…
+change-discard-all = Discard All Changes…
+change-discard-title = { $count ->
+    [1] Discard the changes in “{ $file }”?
+   *[other] Discard the changes in { $count } files?
+  }
+change-discard-fresh = { $count ->
+    [one] { $count } untracked file will be deleted from the folder.
+   *[other] { $count } untracked files will be deleted from the folder.
+  }
+change-discard-detail = You can restore them from the Source Control menu for 30 days.
+change-discard-submit = Discard
+change-discarded = { $count ->
+    [one] Discarded { $count } change
+   *[other] Discarded { $count } changes
+  }
+change-restore = Restore
+change-restore-kept = Restore Discarded Changes
+change-kept = { $count ->
+    [0] { $time } { $file }
+   *[other] { $time } { $file } and { $count } more
+  }
+change-message = Commit message
+change-message-hint = Commit message (⌘↩ to commit)
+change-commit = Commit
+change-commit-all = Commit All
+change-committing = Committing…
+change-amend = Amend Last Commit
+change-amend-submit = Amend Commit
+change-amend-stop = Cancel Amend
+change-amend-detail = { $count ->
+    [0] Only the message will change.
+    [one] { $count } staged file will be added to the last commit.
+   *[other] { $count } staged files will be added to the last commit.
+  }
+change-amend-pushed = This commit is already pushed. After amending, you’ll need to force push.
+change-publish = Publish Branch
+change-push = Push ({ $count })
+change-push-now = Push
+change-pushing = Pushing…
+change-pull = Pull ({ $count })
+change-pull-now = Pull
+change-pulling = Pulling…
+change-sync = Sync Changes (↓{ $behind } ↑{ $ahead })
+change-sync-now = Sync
+change-syncing = Syncing…
+change-fetch = Fetch
+change-fetching = Fetching…
+change-stop = Stop
+change-branch = Branch: { $branch }
+change-branch-none = Not on any branch
+change-branch-title = Switch Branch
+change-branch-search = Search branches, or type a new name
+change-branch-switch = Switch
+change-branch-create = Create
+change-branch-new = Create branch “{ $name }”
+change-branch-current = Current
+change-branch-elsewhere = Used by another worktree
+change-branch-carry = Your uncommitted changes will come along to the other branch.
+change-base = ↑{ $ahead } ↓{ $behind } from { $branch }
+change-base-detail = { $ahead } ahead of and { $behind } behind { $branch }
+change-update = Update from { $branch }…
+change-update-short = Update…
+change-update-title = Take in the new commits from { $branch }?
+change-update-how = Method
+change-update-rebase = Rebase
+change-update-rebase-detail = { $count ->
+    [one] Moves { $count } commit on this branch on top of the latest commit.
+   *[other] Moves { $count } commits on this branch on top of the latest commit.
+  }
+change-update-merge = Merge
+change-update-merge-detail = Takes them in with a merge commit.
+change-update-pushed = If any of your commits are already pushed, you’ll need to force push next.
+change-update-submit = Update
+change-updating = Updating…
+change-rewritten = { $branch } still has the commits from before you rewrote them
+change-replace = Force Push…
+change-replace-title = Force push to { $branch }?
+change-replace-detail = { $count ->
+    [one] This commit will be removed from the remote branch.
+   *[other] These { $count } commits will be removed from the remote branch.
+  }
+change-replace-submit = Force Push
+change-doing-merge = Merge in progress
+change-doing-rebase = Rebase in progress
+change-doing-pick = Cherry-pick in progress
+change-doing-revert = Revert in progress
+change-doing-bisect = git bisect in progress
+change-doing-step = { $now } / { $all }
+change-doing-conflicts = { $count ->
+    [one] { $count } file has conflicts
+   *[other] { $count } files have conflicts
+  }
+change-take-current = Use Current Branch’s Version
+change-take-incoming = Use Incoming Version
+change-take-onto = Use Target Branch’s Version
+change-take-own = Use This Branch’s Commit
+change-take-both = Keep Both
+change-resolve = Mark as Resolved
+change-resolve-one = Mark { $file } as Resolved
+change-continue = Continue
+change-skip = Skip
+change-abort = Abort…
+change-abort-title = Abort the operation in progress?
+change-abort-detail = Everything goes back to how it was before. You can restore files you fixed along the way for 30 days.
+change-abort-steps = What you resolved in the commits already continued will be lost.
+change-abort-submit = Abort
+change-stepping = Working…
+
+diff-scope = What to compare
+diff-scope-uncommitted = Uncommitted Changes
+diff-scope-staged = Staged Changes
+diff-scope-unstaged = Unstaged Changes
+diff-scope-base = Changes from the Default Branch
+diff-scope-branch = Changes from { $branch }
+diff-scope-commit = Commit { $commit }
+diff-scope-commits = Choose a Commit
+diff-none = No changes
+diff-files = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+  }
+diff-menu = Diff view
+diff-inline = Inline View
+diff-split = Side-by-Side View
+diff-wrap = Word Wrap
+diff-spaces = Hide Whitespace Changes
+diff-fold-all = Collapse All
+diff-unfold-all = Expand All
+diff-fold = Collapse { $file }
+diff-unfold = Expand { $file }
+diff-next = Next Change
+diff-previous = Previous Change
+diff-gap = { $count ->
+    [one] Show { $count } line
+   *[other] Show { $count } lines
+  }
+diff-gap-rest = Show the rest
+diff-gap-above = Show { $count } lines above
+diff-gap-below = Show { $count } lines below
+diff-gap-sealed = This file is too large to show the hidden lines
+diff-large = This diff is large
+diff-large-show = Show
+diff-failed = The diff couldn’t be loaded
+diff-cut = Too large to show in full
+diff-binary = This isn’t a text file, so there’s no diff to show
+diff-same = The contents haven’t changed
+diff-modes = File type: { $before } → { $after }
+diff-no-newline = No newline at end of file
+
 terminal-input = Terminal input
 terminal-none = No task is open. Select a task in the sidebar.
 terminal-no-project = No projects yet. Click “Add Project” in the sidebar to add one.
@@ -609,6 +868,9 @@ cli-usage =
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
+    task list                           List tasks (number, project, name, worktree folder, and place:
+                                        pinned or archived)
+    task add <name> [--project number] [--worktree] [--branch name]
     task list                           List tasks (number, project, name, worktree folder)
     task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
@@ -616,6 +878,10 @@ cli-usage =
                                         With --wait, wait until plugins finish preparing it (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
+    task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
+    task pin <number>                   Pin a task to the top of the list. task unpin undoes it
+    task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
+    task restore <number>               Put an archived task back in the list
     task remove <number> [--force] [--keep]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
@@ -662,7 +928,7 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, outline: Outline)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -752,6 +1018,31 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-change-unmanaged = This folder isn’t managed by Git
+error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
+error-change-doing = A merge or rebase is in progress. Continue or abort it, then try again
+error-change-moved = Something has changed since this was shown. Check it and try again
+error-change-stopped = Stopped
+error-change-nothing = There are no changes to commit
+error-change-nameless = Git doesn’t know your name and email address. Set user.name and user.email with git config --global in a terminal
+error-change-behind = The remote has commits you haven’t pulled yet
+error-change-no-remote = No remote is set up
+error-change-conflicted = There are conflicts. Resolve the conflicting files
+error-change-dirty = You have uncommitted changes. Commit or discard them first
+error-change-detached = Switch to a branch and try again
+error-change-alone = { $count ->
+    [1] 1 commit isn’t on any branch. Create a new branch for it first
+   *[other] { $count } commits aren’t on any branch. Create a new branch for them first
+  }
+error-change-binary = This isn’t a text file, so both changes can’t be kept
+error-change-no-base = No branch to compare with was found
+error-change-unknown = Not found: { $name }
+error-change-overlaps =
+    This would overwrite uncommitted changes. Commit or discard them first
+    { $files }
+error-change-failed =
+    git failed
+    { $detail }
 error-task-unprepared = Created task { $task }, but a plugin failed to prepare it. See its tabs or log.txt for the reason
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
@@ -809,6 +1100,8 @@ menu-quit = Quit { -app }
 menu-quit-all = Quit and End Terminals…
 menu-file = File
 menu-tab-new = New Tab
+menu-task-new = New Task…
+menu-project-add = Add Project…
 menu-pane-close = Close Tab
 menu-file-open = Go to File…
 menu-file-save = Save
@@ -822,6 +1115,14 @@ menu-select-all = Select All
 menu-panel-search = Find in Files…
 menu-find = Find…
 menu-pane = View
+menu-sidebar = Show or Hide Sidebar
+menu-task = Task
+menu-task-rename = Rename
+menu-task-pin = Pin or Unpin
+menu-task-archive = Archive or Unarchive
+menu-task-up = Move Up
+menu-task-down = Move Down
+menu-palette = Command Palette…
 menu-split-right = Split Right
 menu-split-down = Split Down
 menu-focus-left = Select Split Left
@@ -833,6 +1134,7 @@ menu-pane-equalize = Equalize Splits
 menu-panel = Open or Close Side Panel
 menu-panel-outline = Show Outline
 menu-panel-files = Show Files
+menu-panel-changes = Show Source Control
 menu-window = Window
 menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen

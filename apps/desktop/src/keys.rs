@@ -190,8 +190,8 @@ fn take(app: &AppHandle, event: &NSEvent) -> bool {
     }
     let Some(id) = [keys, other].iter().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
     drop(state);
-    // 押し続けても 1 回だけ。プラグインのエージェントや、終了の確認が、いくつも開く
-    if !(again && (id.contains('.') || id == menu::QUIT_ALL)) {
+    // 押し続けても 1 回だけ。プラグインのエージェントや、終了の確認が、いくつも開く。探す画面は、開いてすぐ閉じる
+    if !(again && (id.contains('.') || [menu::QUIT_ALL, "palette"].contains(&id.as_str()))) {
         menu::act(app, &id);
     }
     true
