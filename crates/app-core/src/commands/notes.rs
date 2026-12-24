@@ -68,6 +68,9 @@ struct Send {
     tab: Option<String>,
     /// 新しく始めるエージェントの、プラグイン
     agent: Option<String>,
+    /// ターミナルではなく、会話で始める
+    #[serde(default)]
+    chat: bool,
     /// 無ければ、まだ渡していないものの全部
     note: Option<u32>,
 }
@@ -129,9 +132,10 @@ impl Core {
                 self.review_changed(task, ReviewAct::Remove { notes: Some(vec![note]) }).and(DONE)
             }
             "send" => {
-                let Send { task, tab, agent, note } = ask.read()?;
+                let Send { task, tab, agent, chat, note } = ask.read()?;
                 let to = match (&tab, &agent) {
-                    (Some(tab), None) => Recipient::Tab(tab),
+                    (Some(tab), None) if !chat => Recipient::Tab(tab),
+                    (None, Some(agent)) if chat => Recipient::Chat(agent),
                     (None, Some(agent)) => Recipient::New(agent),
                     _ => return Err(phrases::error_note_recipient()),
                 };

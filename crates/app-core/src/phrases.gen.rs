@@ -2277,6 +2277,10 @@ pub fn note_send_new(arg_name: Arg) -> Message {
     Message { key: "note-send-new".into(), args: [("name".into(), arg_name)].into() }
 }
 
+pub fn note_send_chat(arg_name: Arg) -> Message {
+    Message { key: "note-send-chat".into(), args: [("name".into(), arg_name)].into() }
+}
+
 pub fn note_remove_sent() -> Message {
     Message { key: "note-remove-sent".into(), args: [].into() }
 }

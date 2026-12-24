@@ -17,7 +17,7 @@ const OPTIONS: &[&str] = &[
     "seconds", "ask", "path", "commit", "note",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "staged"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。

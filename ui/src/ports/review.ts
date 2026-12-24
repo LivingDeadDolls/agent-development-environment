@@ -1,5 +1,5 @@
 import type { Point } from '../domain/patch.ts';
-import type { Review, ReviewAct } from '../domain/review.ts';
+import type { Recipient, Review, ReviewAct } from '../domain/review.ts';
 
 /** タスクのレビューの記録。失敗したら Message で reject する。 */
 export interface ReviewPort {
@@ -9,6 +9,6 @@ export interface ReviewPort {
   places(task: number, from: Point, to: Point): Promise<Record<number, [number, number]>>;
   /** プロジェクトの、起点のブランチの既定を変える。null なら、リモートの既定のブランチ */
   usualBase(project: number, name: string | null): Promise<void>;
-  /** まだ渡していないメモを、まとめて渡す。to は、動いているエージェントのタブか、新しく始めるエージェントのプラグイン */
-  send(task: number, to: { tab: string } | { agent: string }): Promise<void>;
+  /** まだ渡していないメモを、まとめて渡す */
+  send(task: number, to: Recipient): Promise<void>;
 }

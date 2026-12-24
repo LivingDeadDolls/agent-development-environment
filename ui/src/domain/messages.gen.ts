@@ -569,6 +569,7 @@ export type MessageCall =
   | [key: 'note-list']
   | [key: 'note-send', args: { name: string | number }]
   | [key: 'note-send-new', args: { name: string | number }]
+  | [key: 'note-send-chat', args: { name: string | number }]
   | [key: 'note-remove-sent']
   | [key: 'note-request']
   | [key: 'note-removed', args: { place: string | number }]

@@ -160,12 +160,7 @@ impl Core {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
-                chats: Chats::new(
-                    Arc::new(r.clone()),
-                    Box::new(Programs),
-                    &command_name(),
-                    env!("CARGO_PKG_VERSION"),
-                ),
+                chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
                 reviews: Reviews::new(Box::new(r)),
             }),
             turn,

@@ -17,7 +17,7 @@ use crate::{
     Core,
     errors::{host_error, task_error},
     events::By,
-    panes::TERMINAL,
+    panes::{CHAT, TERMINAL},
     phrases,
 };
 
@@ -269,8 +269,12 @@ impl Core {
         }
     }
 
-    /// 中で動いているエージェントの入力欄に、文を貼り付けて送る。
+    /// 中で動いているエージェントの入力欄に、文を貼り付けて送る。会話のタブなら、そのまま送る。
     pub(crate) fn prompt(&self, tab: &str, text: &str) -> Result<(), Message> {
+        let TerminalId { task, number } = self.tab(tab)?;
+        if self.layout(task)?.panes().iter().any(|pane| pane.id == number && pane.kind == CHAT) {
+            return self.run("chat.send", json!({ "chat": tab, "text": text })).map(drop);
+        }
         let terminal = self.terminal_tab(tab)?;
         let front = self.terminals.front(terminal).map_err(host_error)?;
         // シェルなどに貼ると、文の 1 行ずつが、コマンドとして動く

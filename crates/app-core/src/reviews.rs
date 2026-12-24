@@ -20,10 +20,12 @@ const QUOTED: usize = 10;
 
 /// メモを渡す相手。
 pub enum Recipient<'a> {
-    /// 動いているエージェントの、タブの名前
+    /// 動いているエージェントか、会話の、タブの名前
     Tab(&'a str),
-    /// 新しく始めるエージェントの、プラグイン
+    /// 新しいターミナルで始めるエージェントの、プラグイン
     New(&'a str),
+    /// 新しく会話を始める相手の、プラグイン
+    Chat(&'a str),
 }
 
 impl Core {
@@ -66,6 +68,9 @@ impl Core {
         match to {
             Recipient::Tab(tab) => self.prompt(tab, &text)?,
             Recipient::New(plugin) => self.start_agent(plugin, task, &text)?,
+            Recipient::Chat(plugin) => {
+                self.run("chat.open", json!({ "task": task, "agent": plugin, "text": text })).map(drop)?;
+            }
         }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let sent = |note: &Note| chosen.iter().any(|one| one.id == note.id && one.text == note.text);

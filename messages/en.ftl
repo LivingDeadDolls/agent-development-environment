@@ -636,6 +636,7 @@ note-menu = { $count ->
 note-list = List of Notes
 note-send = Send to { $name }
 note-send-new = Send to a New { $name }
+note-send-chat = Send to a New Chat with { $name }
 note-remove-sent = Delete Sent Notes
 note-request = Please address the following comments.
 note-removed = { $place } (deleted line)
@@ -714,8 +715,9 @@ cli-usage =
                                         Rewrite a note
     note remove <number> [--task number]
                                         Delete a note
-    note send [--tab tab] [--agent plugin] [--note number] [--task number]
-                                        Send the notes not sent yet to the tab of a running agent, or to a new agent
+    note send [--tab tab] [--agent plugin [--chat]] [--note number] [--task number]
+                                        Send the notes not sent yet to the tab of a running agent or a chat. --agent starts a new
+                                        one and sends them (with --chat, as a chat instead of in a terminal)
 
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]

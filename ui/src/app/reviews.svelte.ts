@@ -1,4 +1,4 @@
-import type { Review, ReviewAct } from '../domain/review.ts';
+import type { Recipient, Review, ReviewAct } from '../domain/review.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ReviewPort } from '../ports/review.ts';
 import { toMessage } from './to-message.ts';
@@ -55,8 +55,8 @@ export class TaskReview {
     if (draft !== this.now.draft) this.#timer = window.setTimeout(() => void this.act({ do: 'draft', text: draft }), SETTLE);
   }
 
-  /** まだ渡していないメモを、まとめて渡す。to は、動いているエージェントのタブか、新しく始めるエージェントのプラグイン。 */
-  async send(to: { tab: string } | { agent: string }): Promise<void> {
+  /** まだ渡していないメモを、まとめて渡す。 */
+  async send(to: Recipient): Promise<void> {
     try {
       await this.port.send(this.task, to);
     } catch (e) {

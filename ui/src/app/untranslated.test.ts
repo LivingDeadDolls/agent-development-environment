@@ -179,7 +179,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await section({ patch: { ...read, version: '5' } }), /⟦diff-viewed⟧/);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: null }, text: '' }), /⟦note-on⟧.*⟦note-text⟧.*⟦note-hint⟧.*⟦dialog-cancel⟧.*⟦note-add⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: 1 }, text: '' }), /⟦note-save⟧/);
-  assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-send-chat⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
   assert.match(await section({ patch: { ...read, hunks: [], modes: null } }), /⟦diff-same⟧/);
   assert.match(await section({ patch: { ...read, binary: true } }), /⟦diff-binary⟧/);
   assert.match(await section({ large: true }), /⟦diff-large⟧.*⟦diff-large-show⟧/s);

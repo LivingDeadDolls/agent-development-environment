@@ -48,6 +48,9 @@ export type Writing = Picked & { note: number | null };
 /** 差分の行と、その下に入れるもの。write は、メモを書く欄 */
 export type ShownRow = DiffRow | { type: 'note'; note: Note } | { type: 'write' };
 
+/** エージェントに渡す相手。動いているエージェントか会話のタブ（1.2 の形）か、新しく始めるエージェントのプラグイン。chat なら、ターミナルではなく会話で始める */
+export type Recipient = { tab: string } | { agent: string; chat: boolean };
+
 /** 行の範囲の書き方 */
 export const rangeOf = (from: number, to: number): string => (from === to ? String(from) : `${from}-${to}`);
 
