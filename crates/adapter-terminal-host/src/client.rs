@@ -595,7 +595,7 @@ mod tests {
     fn a_host_that_does_not_answer_has_not_closed_the_shell() {
         let (app, mut host) = UnixStream::pair().unwrap();
         io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
-        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[] };
+        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new("/no/such".into(), launcher);
         *lock(&client.link) = Some(Link::new(app).unwrap());
         let closed = client.close::<()>(TerminalId { task: TaskId(1), number: 1 });
@@ -607,7 +607,7 @@ mod tests {
     fn a_shell_that_starts_while_the_host_is_being_asked_is_counted() {
         let folder = tempfile::tempdir().unwrap();
         let listener = wire::through_short_path(folder.path(), |path| UnixListener::bind(path)).unwrap();
-        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[] };
+        let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new(folder.path().into(), launcher);
         client.starting.store(1, Ordering::SeqCst);
         thread::scope(|scope| {

@@ -8,5 +8,16 @@
 	<!-- 中のコマンドの録音（音声入力など） -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- 中のコマンドが、カメラ・連絡先・カレンダーとリマインダー・位置情報・写真を使う -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+	<key>com.apple.security.personal-information.photos-library</key>
+	<true/>
 </dict>
 </plist>

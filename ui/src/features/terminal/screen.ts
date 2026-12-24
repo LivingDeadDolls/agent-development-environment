@@ -13,6 +13,7 @@ import { installComposition } from './composition.ts';
 import { installLinks, type LinkActions } from './links.ts';
 import { speedUpSearch } from './search.ts';
 import { tame } from './tame.ts';
+import { installTyping } from './typing.ts';
 
 /** 端末の画面。xterm.js を知っているのは、このファイルと、ここから使う隣のファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
@@ -120,6 +121,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   let webgl = accelerate();
   term.open(host);
   installLinks(term, links);
+  installTyping(term, host, listeners.signal);
   const stopComposition = installComposition(term);
   const search = new SearchAddon();
   term.loadAddon(search);

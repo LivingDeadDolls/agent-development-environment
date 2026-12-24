@@ -43,8 +43,16 @@ export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkA
   const activate = (event: MouseEvent, link: string) => {
     if (event.metaKey) open(link);
   };
-  const hover = (_: MouseEvent, link: string) => onHover(link);
-  const leave = () => onHover(null);
+  let leaving = 0;
+  const hover = (_: MouseEvent, link: string) => {
+    clearTimeout(leaving);
+    onHover(link);
+  };
+  // 近くの行が描き直されるたびに、離れてすぐ乗り直したことになる。すぐに消すと、行き先がちらつく
+  const leave = () => {
+    clearTimeout(leaving);
+    leaving = window.setTimeout(onHover, 150, null);
+  };
   // 出力が付けたリンク（OSC 8）。見えている文字と行き先が違うことがあるので、乗せたときに行き先を見せる
   term.options.linkHandler = { activate, hover, leave, allowNonHttpProtocols: true };
   return term.registerLinkProvider({

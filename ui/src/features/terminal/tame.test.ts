@@ -28,6 +28,20 @@ test('大きすぎる回数は抑え、ふつうの回数はそのまま', async
   }
 });
 
+test('行数を減らして増やした後も、全画面のプログラムを描く', async () => {
+  const term = new Terminal({ cols: 10, rows: 40, allowProposedApi: true });
+  tame(term, 100);
+  const write = (output: string) => new Promise<void>((done) => term.write(output, done));
+  term.resize(10, 10);
+  await write(`\x1b[?1049h${'x\r\n'.repeat(60)}`);
+  const { alt } = term._core.buffers;
+  assert.equal(alt.lines.maxLength, 10);
+  for (const rows of [30, 12, 35]) term.resize(10, rows);
+  await write('\x1b[35;1Hlast');
+  assert.equal(term.buffer.active.getLine(34)?.translateToString(true), 'last');
+  term.dispose();
+});
+
 test('右下の隅から消しても、全部が消えて、続きを描く', async () => {
   for (const erase of ['\x1b[1J', '\x1b[?1J']) assert.equal(await shown(`abc\x1b[4;10H${erase}\x1b[Hnext`), 'next', JSON.stringify(erase));
   assert.equal(await shown('abc\x1b[1;2H\x1b[1J'), '  c', '隅でなければ、そこまでだけ');

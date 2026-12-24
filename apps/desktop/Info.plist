@@ -8,5 +8,8 @@
 	<array>
 		<string>ja</string>
 	</array>
+	<!-- 端末ホストの許可を、このアプリの名前で尋ねるとき（launch.rs の AssociatedBundleIdentifiers） -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。</string>
 </dict>
 </plist>

@@ -102,7 +102,9 @@ impl Core {
         // 開発用の起動では、一緒に作り直されないので使わない
         let host = program.with_file_name("terminal-host");
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
-        let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED };
+        // データの置き場所の名前が、アプリの ID
+        let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(store_error).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages)),

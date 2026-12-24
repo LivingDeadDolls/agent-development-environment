@@ -70,7 +70,7 @@ fn host_process() {
 }
 
 fn launcher(program: PathBuf) -> Launcher {
-    Launcher { program, argument: "tests::host_process", environment: &["HOME"] }
+    Launcher { program, argument: "tests::host_process", environment: &["HOME"], app: "test".into() }
 }
 
 fn client(folder: &Path, program: PathBuf) -> Client {

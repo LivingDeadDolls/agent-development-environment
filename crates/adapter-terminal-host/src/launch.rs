@@ -16,6 +16,8 @@ pub struct Launcher {
     pub argument: &'static str,
     /// ホストに渡す環境変数の名前
     pub environment: &'static [&'static str],
+    /// アプリの ID。macOS は、ホストが使うものの許可を、このアプリのものとして扱う
+    pub app: String,
 }
 
 const LABEL: &str = "terminal-host.";
@@ -65,12 +67,14 @@ impl Launcher {
             .iter()
             .filter_map(|name| Some(format!("<key>{name}</key><string>{}</string>", text(&std::env::var(name).ok()?))))
             .collect();
+        let app = text(&self.app);
         // Interactive: 裏の仕事として遅くされないように
         // NumberOfFiles: launchd の既定は 256。シェル 1 つにファイルを 3 つ使うので、足さないと 82 個目から開けない
         format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>Label</key><string>{label}</string>
+<key>AssociatedBundleIdentifiers</key><string>{app}</string>
 <key>ProgramArguments</key><array>{arguments}</array>
 <key>EnvironmentVariables</key><dict>{environment}</dict>
 <key>RunAtLoad</key><true/>
