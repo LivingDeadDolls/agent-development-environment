@@ -84,7 +84,8 @@ impl Core {
             "list" => {
                 let List { project, icons } = ask.read()?;
                 let project = project.map(|project| self.project_path(project)).transpose()?;
-                let config = self.load_config().config;
+                // 読めない間を「全部が無効」と返すと、開いているページが、書きかけのまま消える
+                let config = self.config_now()?;
                 let language = self.language();
                 let one = |Installed { id, folder, builtin, manifest }: Installed| {
                     let enabled = config.plugins.enabled.contains(&id);

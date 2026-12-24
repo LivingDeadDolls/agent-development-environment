@@ -494,6 +494,7 @@ error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }

@@ -21,7 +21,7 @@
     /** キーボードの相手か */
     focused: boolean;
     /** 見せる会話を変える。`{ chat }` なら、その会話。`{ agent }` なら、その相手との新しい会話 */
-    onData: (data: unknown) => void;
+    onData: (data: unknown) => Promise<void>;
   }
   let { id, agent, task, focused, onData }: Props = $props();
   const t = getTranslate();
@@ -37,6 +37,8 @@
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
   onMount(() => chat.open());
+  /** 失敗は、渡した先が画面に出す */
+  const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
   let woken = false;
   $effect(() => {
@@ -69,7 +71,7 @@
 <div class="room" bind:this={root} role="presentation" onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
   {#if view}
     {#if fresh}
-      <Welcome {task} {name} current={id} onOpen={(old) => onData({ chat: old })} />
+      <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
       <Timeline bind:this={timeline} {chat} {openLink} />
     {/if}
@@ -88,7 +90,7 @@
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => onData({ agent })} onSend={() => timeline?.toEnd()} />
+      <Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

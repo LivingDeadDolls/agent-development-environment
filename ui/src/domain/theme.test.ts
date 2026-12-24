@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Config, CustomTheme } from './config.ts';
 import type { Plugin } from './plugin.ts';
-import { ANSI, standardColors, themeCss, themesFor } from './theme.ts';
+import { ANSI, pageCss, standardColors, themeCss, themesFor } from './theme.ts';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 /** core が受け取る色の名前 */
@@ -34,6 +34,12 @@ test('編集の画面に出す標準の値が、app.css と xterm.js の値と�
     const value = light[name] === dark[name] ? light[name] : `light-dark(${light[name]}, ${dark[name]})`;
     assert.ok(read('../app.css').includes(`\n  ${variable}: ${value};\n`), `${variable}: ${value}`);
   }
+});
+
+test('ページに渡す色は、画面の色の全部で、選んだ配色が後に来る', () => {
+  const text = pageCss({ appearance: { light_theme: '', dark_theme: 'mine' } as Config['appearance'], themes: own({ panel: '#111111' }) }, []);
+  for (const [, variable] of css('x.one', '', {}, [plugin('light')]).matchAll(/(--(?!ansi)[\w-]+):/g)) assert.ok(text.includes(`${variable}: light-dark(`), variable);
+  assert.ok(text.indexOf('--panel: #111111') > text.indexOf('--panel: light-dark('));
 });
 
 test('枠の色は、書いていなければ強調の色になる', () => {

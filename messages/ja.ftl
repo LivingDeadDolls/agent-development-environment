@@ -475,6 +475,7 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-data = タブに保存する内容が大きすぎます（64 KB まで）
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }

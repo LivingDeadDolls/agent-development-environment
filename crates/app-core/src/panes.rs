@@ -14,10 +14,18 @@ pub const TERMINAL: &str = KINDS[0];
 /// エージェントとの会話。data は、どの会話か（`{ chat, agent }`。chats.rs）。
 pub const CHAT: &str = KINDS[1];
 
+/// ペインが覚えておけるもの（`Pane::data`）の大きさの上限（バイト）。並びを変えるたびに、まとめて書くため。
+const DATA: usize = 64 * 1024;
+
+fn check_size(data: &Value) -> Result<(), Message> {
+    if data.to_string().len() > DATA { Err(phrases::error_tab_data()) } else { Ok(()) }
+}
+
 impl Core {
     /// `task` で開ける種類か確かめる。無ければ、ターミナル。
     pub fn content(&self, task: TaskId, content: Option<Content>) -> Result<Content, Message> {
         let content = content.unwrap_or_else(|| TERMINAL.into());
+        check_size(&content.data)?;
         if content.kind == CHAT {
             return Ok(Content { data: self.chat_content(task, content.data)?, ..content });
         }
@@ -27,13 +35,15 @@ impl Core {
         Err(phrases::error_tab_kind(Arg::Text(content.kind)))
     }
 
-    /// ペインが見せているものを変える。
+    /// ペインが何を見せているかを変える。
     pub fn set_pane_data(&self, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
+        check_size(&data)?;
         let before = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).cloned();
-        let Some(before) = before else { return self.layout(task) };
-        let content = self.content(task, Some(Content { kind: before.kind.clone(), data }))?;
-        let layout = self.arrange(task, |l| l.set_data(pane, content.data))?;
-        if let Some(chat) = chat_in(&before) {
+        let chat = before.as_ref().and_then(chat_in);
+        let talks = before.is_some_and(|before| before.kind == CHAT);
+        let data = if talks { self.chat_content(task, data)? } else { data };
+        let layout = self.arrange(task, |l| l.set_data(pane, data))?;
+        if let Some(chat) = chat {
             self.release_chat(task, chat, &layout);
         }
         Ok(layout)
@@ -81,6 +91,10 @@ mod tests {
         for kind in ["hi.other", "hi", "other.main", ".", ""] {
             assert_eq!(key("tab.open", json!({ "task": task, "kind": kind })), "error-tab-kind", "{kind}");
         }
+
+        let large = json!("a".repeat(DATA));
+        assert_eq!(key("tab.open", json!({ "task": task, "kind": "hi.main", "data": large })), "error-tab-data");
+        assert_eq!(core.set_pane_data(task, 1, large).unwrap_err().key, "error-tab-data");
 
         // 端末ホストと話せなくても、開けて、閉じられる
         std::fs::create_dir(data.path().join("terminals")).unwrap();

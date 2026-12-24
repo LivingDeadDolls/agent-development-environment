@@ -7,7 +7,7 @@
     task: number;
     data: unknown;
     focused: boolean;
-    onData: (data: unknown) => void;
+    onData: (data: unknown) => Promise<void>;
   }
   let { task, data, focused, onData }: Props = $props();
   const t = getTranslate();
