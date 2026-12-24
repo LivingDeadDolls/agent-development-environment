@@ -46,6 +46,7 @@ blocked = "#ff9e64"
 | `background`・`panel`・`raised` | 窓の地、ターミナルとダイアログ、ボタンや選んでいる行 |
 | `text`・`muted`・`line` | 文字、補足の文字、枠線 |
 | `accent`・`on_accent` | 強調の色と、その上の文字 |
+| `focus` | キーボードのある所の枠と線。書かなければ `accent` と同じ |
 | `blocked`・`done`・`error` | 確認待ち・完了・エラーの印（`error` は、失敗の知らせにも使う） |
 | `match`・`match_current` | 検索で見つかった所と、そのうち今いる所の背景 |
 | `black`・`red`・`green`・`yellow`・`blue`・`magenta`・`cyan`・`white` と、頭に `bright_` を付けた 8 つ | ターミナルの 16 色 |

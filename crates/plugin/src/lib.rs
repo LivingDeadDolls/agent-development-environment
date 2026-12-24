@@ -52,7 +52,7 @@ pub enum Base {
 /// 変えられる色。画面の変数との対応は ui/src/domain/theme.ts。
 #[rustfmt::skip]
 const COLORS: &[&str] = &[
-    "background", "panel", "raised", "text", "muted", "line", "accent", "on_accent", "error", "blocked", "done", "match", "match_current",
+    "background", "panel", "raised", "text", "muted", "line", "accent", "on_accent", "focus", "error", "blocked", "done", "match", "match_current",
     // ターミナルの 16 色
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
     "bright_black", "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan", "bright_white",

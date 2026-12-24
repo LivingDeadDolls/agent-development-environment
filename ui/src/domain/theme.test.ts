@@ -17,6 +17,13 @@ test('core が受け取る色は、どれも、画面かターミナルの色に
   assert.deepEqual(used.filter((variable) => !known.includes(variable)), []);
 });
 
+test('枠の色は、書いていなければ強調の色になる', () => {
+  const css = (colors: Record<string, string>) => themeCss({ light_theme: '', dark_theme: 'x.one' }, [{ id: 'x', themes: [{ id: 'one', title: '', base: 'dark', colors }] } as unknown as Plugin]);
+  assert.match(css({ accent: '#111111' }), /--focus: #111111;/);
+  assert.match(css({ accent: '#111111', focus: '#222222' }), /--focus: #222222;/);
+  assert.doesNotMatch(css({ panel: '#111111' }), /--focus/);
+});
+
 test('明るさの合うものだけを選べ、選んでいなければ何も変えない', () => {
   assert.deepEqual(themesFor('light', [plugin('dark')]), []);
   for (const chosen of ['', 'x.two', 'x.one']) {

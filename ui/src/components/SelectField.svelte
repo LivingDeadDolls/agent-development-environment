@@ -59,10 +59,6 @@
     min-width: 0;
   }
 
-  .inline {
-    min-width: 0;
-  }
-
   /* ValueField とそろえる */
   .inline button {
     box-sizing: border-box;

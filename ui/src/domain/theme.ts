@@ -11,6 +11,7 @@ const VARIABLES: Record<string, string> = {
   line: '--line',
   accent: '--accent',
   on_accent: '--on-accent',
+  focus: '--focus',
   error: '--err',
   blocked: '--warn',
   done: '--done',
@@ -28,7 +29,9 @@ export const themesFor = (base: PluginTheme['base'], plugins: Plugin[]): { id: s
 /** 選んだ配色の CSS。ライトとダークの切り替えは、標準の色と同じく、窓の外観に任せる。値は core が確かめてある。 */
 export function themeCss({ light_theme, dark_theme }: Pick<AppearanceConfig, 'light_theme' | 'dark_theme'>, plugins: Plugin[]): string {
   const rule = (base: PluginTheme['base'], chosen: string) => {
-    const colors = Object.entries(themesFor(base, plugins).find(({ id }) => id === chosen)?.colors ?? {});
+    const written = themesFor(base, plugins).find(({ id }) => id === chosen)?.colors ?? {};
+    // 書いていなければ、枠も強調の色にそろえる
+    const colors = Object.entries(written.accent ? { focus: written.accent, ...written } : written);
     const variable = (name: string) => VARIABLES[name] ?? `--ansi-${name.replace(/_(.)/, (_, letter: string) => letter.toUpperCase())}`;
     return `@media (prefers-color-scheme: ${base}) { :root { ${colors.map(([name, color]) => `${variable(name)}: ${color};`).join(' ')} } }`;
   };
