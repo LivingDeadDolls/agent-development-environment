@@ -43,6 +43,7 @@ export function compareCommands(commands, calls) {
 export const SHAPES = [
   ['crates/task/src/model.rs', 'Project', 'ui/src/domain/workspace.ts', 'Project'],
   ['crates/task/src/model.rs', 'Task', 'ui/src/domain/workspace.ts', 'Task'],
+  ['crates/task/src/model.rs', 'TaskChange', 'ui/src/domain/workspace.ts', 'TaskChange'],
   ['crates/task/src/model.rs', 'Added', 'ui/src/domain/workspace.ts', 'Added'],
   ['crates/task/src/model.rs', 'Board', 'ui/src/domain/workspace.ts', 'Board'],
   ['crates/layout/src/model.rs', 'Layout', 'ui/src/domain/layout.ts', 'Layout'],
@@ -54,6 +55,7 @@ export const SHAPES = [
   ['crates/files/src/tree.rs', 'Listing', 'ui/src/domain/files.ts', 'Listing'],
   ['crates/layout/src/model.rs', 'Content', 'ui/src/domain/layout.ts', 'Content'],
   ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
+  ['crates/app-core/src/core.rs', 'Active', 'ui/src/domain/layout.ts', 'Active'],
   ['crates/app-core/src/core.rs', 'Opened', 'ui/src/domain/layout.ts', 'Opened'],
   ['crates/app-core/src/core.rs', 'LoadedConfig', 'ui/src/domain/config.ts', 'LoadedConfig'],
   ['crates/config/src/model.rs', 'Config', 'ui/src/domain/config.ts', 'Config'],

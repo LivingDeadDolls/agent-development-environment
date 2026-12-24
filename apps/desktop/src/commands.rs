@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{CommandLink, Core, LoadedConfig, Opened, Running, Shortcut};
+use app_core::{Active, CommandLink, Core, LoadedConfig, Opened, Running, Shortcut};
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
@@ -13,7 +13,7 @@ use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
-use task::{Added, Board, Project, ProjectId};
+use task::{Added, Board, Project, ProjectId, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -21,7 +21,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_dialog::DialogExt;
-use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
+use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
     clipboard, glass,
@@ -219,6 +219,29 @@ pub async fn add_task(
 #[command(async)]
 pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
     core.rename_task(task, title)
+}
+
+/// ピン留めなどを変え、変えた後の一覧を返す。`change` は、変える項目だけを書いたもの。
+#[command(async)]
+pub fn change_tasks(core: State<Core>, tasks: Vec<TaskId>, change: TaskChange) -> Result<Board, Message> {
+    core.change_tasks(&tasks, &change)
+}
+
+/// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
+#[command(async)]
+pub fn move_tasks(core: State<Core>, tasks: Vec<TaskId>, before: Option<TaskId>) -> Result<Board, Message> {
+    core.move_tasks(&tasks, before)
+}
+
+/// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
+#[command(async)]
+pub fn view(core: State<Core>) -> Result<Value, Message> {
+    core.view()
+}
+
+#[command(async)]
+pub fn save_view(core: State<Core>, view: Value) -> Result<(), Message> {
+    core.save_view(&view)
 }
 
 /// 次に起動したときに開くタスクとして覚える。
@@ -507,10 +530,10 @@ pub async fn readings(texts: Vec<String>) -> Vec<String> {
     spawn_blocking(move || app_core::readings(&texts)).await.expect("readings panicked")
 }
 
-/// 状態を知らせているペインの、タスクと状態（サイドバーに出す）。
+/// 中で何かが動いているか、状態を知らせているペインの全部（サイドバーに出す）。
 #[command(async)]
-pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
-    core.statuses()
+pub fn active(core: State<Core>) -> Result<Vec<Active>, Message> {
+    core.active()
 }
 
 /// アプリの中の知らせが押された。そのタブかタスクを画面に出す。

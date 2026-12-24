@@ -4,7 +4,7 @@ use std::path::Path;
 
 use kernel::{Arg, Message, TaskId};
 use serde_json::{Value, json};
-use task::Board;
+use task::{Board, Task};
 
 use crate::{Core, phrases};
 
@@ -44,22 +44,26 @@ impl Core {
 
     fn tasks_at(&self, text: &str) -> Result<Vec<i64>, Message> {
         let Board { projects, tasks, .. } = self.board()?;
-        let folder = |task: &task::Task| {
+        let folder = |task: &Task| {
             let project = || projects.iter().find(|p| p.id == task.project).map(|p| p.path.clone());
             task.folder.clone().or_else(project).unwrap_or_default()
         };
-        Ok(match text.split_once(':') {
-            Some(("path", at)) => nearest(at, tasks.iter().map(|task| (task.id.0, folder(task)))),
+        let mut found: Vec<&Task> = match text.split_once(':') {
+            Some(("path", at)) => nearest(at, tasks.iter().map(|task| (task, folder(task)))),
             Some(("branch", branch)) => {
                 let all = self.tasks()?;
-                let on = |task: &task::Task| all.branch(task.id).as_deref() == Some(branch);
-                tasks.iter().filter(|task| on(task)).map(|task| task.id.0).collect()
+                tasks.iter().filter(|task| all.branch(task.id).as_deref() == Some(branch)).collect()
             }
             _ => {
                 let title = text.strip_prefix("name:").unwrap_or(text);
-                tasks.iter().filter(|task| task.title == title).map(|task| task.id.0).collect()
+                tasks.iter().filter(|task| task.title == title).collect()
             }
-        })
+        };
+        // 片付けたものは、ほかに無いときだけ
+        if found.iter().any(|task| task.archived.is_none()) {
+            found.retain(|task| task.archived.is_none());
+        }
+        Ok(found.iter().map(|task| task.id.0).collect())
     }
 
     /// `folder` で作業しているタスクが 1 つだけなら、それ。
@@ -111,6 +115,9 @@ mod tests {
         for text in ["fix", "branch:main", "path:/", "", "path:web", &gone[0], &gone[1]] {
             assert_eq!(at(text), Err(phrases::error_select_none(Arg::Text(text.into()))));
         }
+        core.run("task.add", json!({ "title": "fix: a", "project": "web" })).unwrap();
+        core.run("task.archive", json!({ "task": 4 })).unwrap();
+        assert_eq!((at("fix: a"), at(&inside)), (Ok(1), Ok(1)), "片付けたものは、数えない");
         let mut args = json!({ "project": gone[1] });
         assert_eq!(core.select(&mut args).unwrap_err().key, "error-project-outside");
         let many = phrases::error_select_many(Arg::Text("2, 3".into()), Arg::Text("same".into()));
