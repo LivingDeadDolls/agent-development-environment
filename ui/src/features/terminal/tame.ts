@@ -4,8 +4,9 @@ import type { Terminal } from '@xterm/xterm';
 export function tame(term: Terminal, largest: number): void {
   // 公開の registerCsiHandler は引数の写ししか渡さないので、内部の口を使う（tame.test.ts で気づける）
   const { _core: core } = term as unknown as { _core: { buffers: { alt: { lines: { length: number; maxLength: number } } }; registerCsiHandler(id: { prefix?: string; final: string }, act: (args: { params: Int32Array }) => boolean): void } };
-  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し、タブの移動）は、その数だけ繰り返し、画面全体が固まる
-  for (const final of 'STLMbIZ') core.registerCsiHandler({ final }, ({ params }) => ((params[0] = Math.min(params[0]!, largest)), false));
+  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し、タブの移動）は、その数だけ繰り返し、画面全体が固まる。
+  // 行のものは特に遅く、画面の行数を超えた分は、何も変えない
+  for (const final of 'STLMbIZ') core.registerCsiHandler({ final }, ({ params }) => ((params[0] = Math.min(params[0]!, 'STLM'.includes(final) ? term.rows : largest)), false));
   // 右下の隅での「ここまでを消す」（1）は、例外が出て続きを描かなくなることがある。同じ意味の「全部を消す」（2）にする
   for (const prefix of [undefined, '?'])
     core.registerCsiHandler({ prefix, final: 'J' }, ({ params }) => {

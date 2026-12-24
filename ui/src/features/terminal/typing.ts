@@ -18,7 +18,8 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   const textarea = term.textarea!;
   const { _compositionHelper: helper } = (term as unknown as { _core: { _compositionHelper: CompositionHelper } })._core;
   helper._handleAnyTextareaChanges = () => {};
-  let composing = false;
+  /** 変換中の文字。変換していなければ null */
+  let composing: string | null = null;
   /** keypress で送った文字。input でも、もう一度届く */
   let pressed = '';
   /** 変わる前の入力欄と、カーソルの位置 */
@@ -30,13 +31,14 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
   host.addEventListener('keypress', ({ charCode }) => (pressed = String.fromCharCode(charCode)), early);
   host.addEventListener('keyup', () => (pressed = ''), early);
   host.addEventListener('beforeinput', () => (before = { value: textarea.value, at: textarea.selectionStart }), early);
-  host.addEventListener('compositionstart', () => (composing = true), early);
+  host.addEventListener('compositionstart', () => (composing = ''), early);
+  host.addEventListener('compositionupdate', ({ data }) => (composing = data), early);
   host.addEventListener(
     'compositionend',
     (event) => {
       // 始まりの無い終わりが届くことがある。渡すと、前に確定した文字をもう一度送る
-      if (!composing) event.stopPropagation();
-      composing = false;
+      if (composing === null) event.stopPropagation();
+      composing = null;
     },
     early,
   );
@@ -51,6 +53,8 @@ export function installTyping(term: Terminal, host: HTMLElement, signal: AbortSi
     },
     { signal },
   );
+  // 変換の途中で、画面ごと片付けられた（タブを押して移ったときなど）。終わりは、もう届かない
+  signal.addEventListener('abort', () => composing && term.input(composing));
 
   /** 変換せずに入った文字を送る */
   const typed = (event: InputEvent) => {

@@ -18,10 +18,19 @@
   const MOST = 3;
 
   let shown = $state.raw<Notice[]>([]);
+  /** 押したもの。見えなくして少し置いてから消す。すぐに消すと、ダブルクリックの 2 回目が、詰まって来た隣の知らせや、下のターミナルに当たる */
+  let pressed = $state.raw<Notice[]>([]);
   let held = $state(false);
   const drop = (notice: Notice) => (shown = shown.filter((one) => one !== notice));
-  // 同じタブのものは、新しいものに替える
-  onMount(() => host.onNotice((notice) => (shown = [...shown.filter(({ tab }) => tab !== notice.tab), notice].slice(-MOST))));
+  function close(notice: Notice) {
+    pressed = [...pressed, notice];
+    setTimeout(() => {
+      drop(notice);
+      pressed = pressed.filter((one) => one !== notice);
+    }, 250);
+  }
+  // 同じタブのものは、新しいものに替える。上に足し、乗せている間は減らさない: 押そうとしている「開く」が、ほかの知らせのものに替わらないように
+  onMount(() => host.onNotice((notice) => (shown = [notice, ...shown.filter(({ tab }) => tab !== notice.tab)].slice(0, held ? undefined : MOST))));
 
   const fade = (notice: Notice) => () => {
     $effect(() => {
@@ -37,18 +46,20 @@
   };
 
   async function open(notice: Notice) {
-    drop(notice);
+    if (pressed.includes(notice)) return;
+    close(notice);
     held = false;
     workspace.toTerminal();
     await host.showTab(notice.tab).catch((e) => (workspace.error = toMessage(e)));
   }
 </script>
 
-<!-- 押しても、使っているターミナルからキーボードを奪わない -->
+<!-- 押しても、使っているターミナルからキーボードを奪わない。
+     pointerenter で見ないのは、WebKit が、止まっているマウスの下に出たときも知らせるため（打っている間、入力している所を覆ったまま消えない） -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="notices" role="status" onmousedown={(event) => event.preventDefault()} onpointerenter={() => (held = true)} onpointerleave={() => (held = false)}>
+<div class="notices" role="status" onmousedown={(event) => event.preventDefault()} onpointermove={() => (held = true)} onpointerleave={() => (held = false)}>
   {#each shown as notice (notice)}
-    <div class="notice" {@attach fade(notice)}>
+    <div class={['notice', { pressed: pressed.includes(notice) }]} {@attach fade(notice)}>
       <StatusMark status={notice.status} label={statusLabel(t, notice.status)} />
       <div class="text">
         <b>{statusLabel(t, notice.status)}</b>
@@ -56,7 +67,7 @@
         {#if notice.detail}<span>{notice.detail}</span>{/if}
       </div>
       <Button label={t('notice-open')} size="small" onclick={() => void open(notice)} />
-      <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => drop(notice)} />
+      <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => close(notice)} />
     </div>
   {/each}
 </div>
@@ -85,6 +96,10 @@
     line-height: 1.5;
   }
 
+  .pressed {
+    opacity: 0;
+  }
+
   /* 1 行目の文字と、高さをそろえる */
   .notice > :global([role='img']) {
     margin-block-start: 2px;
@@ -100,8 +115,10 @@
     font-weight: 600;
   }
 
+  /* 高さも決める: nowrap でも折り返す文字（U+2028 など）があり、説明は中のプログラムが決める */
   span {
     overflow: hidden;
+    height: 1lh;
     color: var(--muted);
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -138,8 +138,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   speedUpSearch(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
   term.attachCustomKeyEventHandler((event) => {
-    // 変換中に ⌘ だけを押すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
-    if (event.key === 'Meta') return false;
+    // 変換中の、日本語入力が使わなかったキー（⌘ だけや、⌘F など）。渡すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
+    if (event.isComposing && event.keyCode !== 229) return false;
     const scroll = event.metaKey && { Home: () => term.scrollToTop(), End: () => term.scrollToBottom(), PageUp: () => term.scrollPages(-1), PageDown: () => term.scrollPages(1) }[event.key];
     if (scroll) {
       event.preventDefault();

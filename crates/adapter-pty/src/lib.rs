@@ -141,22 +141,36 @@ fn start(
         // SAFETY: 開いている端末から読むだけ
         let shell_in_front = |t: &File| pid == u32::try_from(unsafe { libc::tcgetpgrp(t.as_raw_fd()) }).ok();
         let mut ready = false;
+        // Enter まで打った
+        let mut entered = false;
         for data in typed {
+            let begun = Instant::now();
+            // 1 行が長すぎると、待たなければ必ず切れる
+            let long = data.split_inclusive(|b| b"\r\n".contains(b)).any(|line| line.len() >= LINE);
             // 短いものを打つときにも見る。シェルが一度始めていれば、後で動かしたもの（cat など）に貼るときは待たない。
             // .zshrc の途中で動くもの（1 文字を聞く read -k、端末に問い合わせるもの）と、取り違えない
-            ready = ready || (shell_in_front(&writer) && without(&writer, libc::ICANON | libc::ECHO));
+            // 始めてすぐに、先に打ってあった行のコマンドを動かすと、始めた所を見逃す。打った行がもう読まれていて、
+            // シェルでないものが前面にいれば、始めた後
+            let mut started_editing = || {
+                let front = shell_in_front(&writer);
+                ready = ready
+                    || if front { without(&writer, libc::ICANON | libc::ECHO) } else { entered && all_read(&writer) };
+                (ready, front)
+            };
+            started_editing();
             // 行の編集を始める前の端末は、1 行を 1024 バイトまでしか受け取らず、残りを捨てる（終わりの Enter も）。
             // 始めた後でも、シェルが exec で替わると、もう一度起きる
             while data.len() >= LINE
                 && !without(&writer, libc::ICANON)
-                && (!ready || shell_in_front(&writer))
-                && started.elapsed() < READY
+                && matches!(started_editing(), (false, _) | (_, true))
+                && (started.elapsed() < READY || long && begun.elapsed() < READY)
             {
                 thread::sleep(Duration::from_millis(20));
             }
             if writer.write_all(&data).and_then(|()| writer.flush()).is_err() {
                 break;
             }
+            entered |= data.ends_with(b"\r");
         }
     });
     Ok(Box::new(Shell { master: pair.master, input, killer, pid, name, ended, closing }))
@@ -198,6 +212,13 @@ fn without(terminal: &File, flags: libc::tcflag_t) -> bool {
     let mut state: libc::termios = unsafe { std::mem::zeroed() };
     let read = unsafe { libc::tcgetattr(terminal.as_raw_fd(), &mut state) };
     read == 0 && state.c_lflag & flags == 0
+}
+
+/// 打ち込んだ行が、全部読まれた。
+fn all_read(terminal: &File) -> bool {
+    let mut left: libc::c_int = 0;
+    // SAFETY: 開いている端末に、残りのバイト数を聞くだけ
+    unsafe { libc::ioctl(terminal.as_raw_fd(), libc::FIONREAD, &raw mut left) == 0 && left == 0 }
 }
 
 /// 出力をまとめて渡す。読み取りが終わったら戻る。

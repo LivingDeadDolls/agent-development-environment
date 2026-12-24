@@ -141,7 +141,10 @@ impl Core {
             "remove" => {
                 let RemoveTask { task, force, keep } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                self.check_idle(task, &self.panes_of(task)?, force)?;
+                // force なら、並びを読めないタスクも消せる
+                if !force {
+                    self.check_idle(task, &self.panes_of(task)?, force)?;
+                }
                 self.remove_task(task, keep)?;
                 self.tell(Change::Board);
                 DONE
