@@ -175,7 +175,7 @@ impl Core {
     pub fn open_config(&self) -> Result<(), Message> {
         let failed = |e: std::io::Error| settings_error(StoreError::Failed(e.to_string()), &self.settings_path);
         File::options().append(true).create(true).open(&self.settings_path).map_err(failed)?;
-        self.links.open(Path::new("/"), &self.settings_path.to_string_lossy()).map_err(open_error)
+        self.links.open(Path::new("/"), &self.settings_path.to_string_lossy(), |_| false).map_err(open_error)
     }
 
     pub(crate) fn tasks(&self) -> Result<&Tasks, Message> {
@@ -352,10 +352,11 @@ impl Core {
         Ok(texts.iter().map(|text| self.links.find(Path::new(&folder), text).is_some()).collect())
     }
 
-    /// 出力にあるリンク（URL かファイルのパス）を開く。
-    pub fn open_link(&self, task: TaskId, link: &str) -> Result<(), Message> {
+    /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
+    pub fn open_link(&self, task: TaskId, link: &str, at: &[u32]) -> Result<(), Message> {
         let folder = self.tasks()?.folder(task).map_err(task_error)?;
-        self.links.open(Path::new(&folder), link).map_err(open_error)
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at);
+        self.links.open(Path::new(&folder), link, chosen).map_err(open_error)
     }
 
     pub fn open_terminal(

@@ -40,6 +40,6 @@ export const tauriTerminals: TerminalPort = {
     };
   },
   findFiles: (task, texts) => invoke('find_files', { task, texts }),
-  openLink: (task, link) => invoke('open_link', { task, link }),
+  openLink: (task, link, at) => invoke('open_link', { task, link, at }),
   replaceHost: () => invoke('replace_terminals'),
 };
