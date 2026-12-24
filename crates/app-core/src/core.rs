@@ -42,7 +42,7 @@ use crate::{
     panes::TERMINAL,
     phrases,
     projects::Cloning,
-    tidy::Watched,
+    tidy::{Watched, enters},
 };
 
 /// 動いているターミナル。
@@ -643,7 +643,7 @@ impl Core {
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
         // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
-        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && enters(data)) {
             self.watched.typed(terminal.task);
         }
         self.terminals.write(listener, data, reply);

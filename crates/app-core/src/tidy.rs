@@ -23,6 +23,11 @@ const DAY: i64 = 24 * 60 * 60;
 /// 標準の状態の名前。画面での呼び方は、文言の表にある（ui/src/app/state-label.ts）
 pub const STATES: [&str; 4] = ["todo", "in-progress", "in-review", "done"];
 
+/// 送るキーに、Enter が入っているか。キーを全部、番号で送るように頼むプログラムには、`ESC [ 13 u` で届く（ui/src/domain/kitty-keys.ts）。
+pub(crate) fn enters(data: &[u8]) -> bool {
+    data.contains(&b'\r') || data.windows(5).any(|part| part == b"\x1b[13u")
+}
+
 /// 前に見たときから、変わったことを知るためのもの。
 #[derive(Default)]
 pub(crate) struct Watched(Mutex<Seen>);
@@ -303,6 +308,9 @@ mod tests {
         core.watched.typed(b);
         core.look(&[], &[], NOW);
         assert_eq!(s.told(), 2, "もう一覧にあるものでは、何も起きない");
+        // 改行を足すだけの ⇧Enter と、矢印のキーは、続きを頼むキーではない
+        let keys: [&[u8]; 6] = [b"\r", b"ls\r", b"\x1b[13u", b"\x1b[13;2u", b"\x1b[A", b"a"];
+        assert_eq!(keys.map(enters), [true, true, true, false, false, false]);
     }
 
     #[test]
