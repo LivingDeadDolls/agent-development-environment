@@ -40,6 +40,13 @@ impl Core {
         self.installed().into_iter().find(|plugin| plugin.id == id)
     }
 
+    /// 有効なプラグインの、フォルダと宣言。
+    pub(crate) fn enabled(&self, id: &str) -> Option<(PathBuf, Manifest)> {
+        let on = self.load_config().config.plugins.enabled.iter().any(|enabled| enabled == id);
+        let Installed { folder, manifest, .. } = self.plugin(id).filter(|_| on)?;
+        Some((folder, manifest.ok()?))
+    }
+
     /// 有効なプラグインが、新しいタブの環境変数に足すもの。
     pub(crate) fn plugin_env(&self, config: &Config) -> BTreeMap<String, String> {
         let on = self.installed().into_iter().filter(|plugin| config.plugins.enabled.contains(&plugin.id));

@@ -25,11 +25,9 @@ use crate::{
     control::Control,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     notices::Notices,
+    panes::TERMINAL,
     phrases,
 };
-
-/// ターミナルのペインの種類。中身の番号には、ペインの番号を使う。
-pub const TERMINAL: &str = "terminal";
 
 /// 動いているターミナル。
 #[derive(Debug, Serialize)]
@@ -299,8 +297,18 @@ impl Core {
     pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
-        self.terminals.close(TerminalId { task, number: pane }).map_err(host_error)?;
+        for terminal in self.terminals_in(task, &[pane]) {
+            self.terminals.close(terminal).map_err(host_error)?;
+        }
         self.arrange(task, |l| l.close(pane))
+    }
+
+    /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
+    fn terminals_in(&self, task: TaskId, panes: &[u32]) -> Vec<TerminalId> {
+        let layout = self.layout(task).unwrap_or_default();
+        let others: Vec<_> = layout.panes().iter().filter(|pane| pane.kind != TERMINAL).map(|pane| pane.id).collect();
+        let terminals = panes.iter().filter(|pane| !others.contains(pane));
+        terminals.map(|&number| TerminalId { task, number }).collect()
     }
 
     /// 動いているターミナルの全部。一覧の順に並べる。
@@ -325,8 +333,8 @@ impl Core {
 
     /// ペインのどれかの中で、何かが動いている途中か。
     pub fn panes_busy(&self, task: TaskId, panes: &[u32]) -> Result<bool, Message> {
-        for &number in panes {
-            if self.terminals.front(TerminalId { task, number }).map_err(host_error)?.busy {
+        for terminal in self.terminals_in(task, panes) {
+            if self.terminals.front(terminal).map_err(host_error)?.busy {
                 return Ok(true);
             }
         }
@@ -398,7 +406,8 @@ impl Core {
     fn start(&self, terminal: TerminalId) -> Result<Start, Message> {
         let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
         // 使おうとしている間に閉じられたタブのシェルは、どこからも見えないまま残る
-        if self.layout(terminal.task)?.panes().iter().all(|pane| pane.id != terminal.number) {
+        let here = |pane: &&layout::Pane| pane.id == terminal.number && pane.kind == TERMINAL;
+        if !self.layout(terminal.task)?.panes().iter().any(here) {
             return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
         }
         let config = self.load_config().config;
