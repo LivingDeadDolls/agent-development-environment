@@ -199,8 +199,9 @@ esac
   rmSync(join(work, '.codex/sessions/2026/12/24'), { recursive: true });
   rmSync(join(work, 'other/projects', slug), { recursive: true });
 
-  // 24 時間は 1 時間ごと。30 時間前のものは入らない
-  found = report('24h');
+  // 24 時間は 1 時間ごと。30 時間前のものは入らない。途中で時が変わってもずれないように、試験を始めた時刻で数える
+  put('Stopped.pm', `package Stopped; BEGIN { *CORE::GLOBAL::time = sub () { ${Math.floor(now / 1000)} } } 1;\n`);
+  found = report('24h', { PERL5LIB: work, PERL5OPT: '-MStopped' });
   assert.equal(found.buckets.length, 24);
   assert.equal(by(found, 3)['claude-opus-4-5'], undefined);
   assert.deepEqual([...new Set(found.cells.map(([place]) => place))].sort((a, b) => a - b), [21, 22, 23]);

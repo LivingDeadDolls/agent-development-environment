@@ -18,7 +18,8 @@ test('使用量の行と一覧は、取れたものと取れないものを言�
     return join(work, name);
   };
   const minute = 60_000;
-  const now = Date.now();
+  // スクリプトの時計は、ここで止める。試験の間に作るファイルが、いつも過去のものになるように、1 分だけ先
+  const now = Math.floor(Date.now() / 1000) * 1000 + minute;
   const clock = (at) => {
     const day = new Date(at);
     const time = `${day.getHours()}:${String(day.getMinutes()).padStart(2, '0')}`;
@@ -77,7 +78,9 @@ echo '{"id":2,"error":{"code":1,"message":"閉じられた"}}'
 `);
   const lines = (name) => (existsSync(join(work, name)) ? readFileSync(join(work, name), 'utf8').trim().split('\n') : []);
   const asked = () => lines('asked');
-  const environment = { HOME: work, SHELL: '/bin/zsh', PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TASK_CLI: cli, TASK_PLUGIN_DATA: join(work, 'data'), TASK_LANGUAGE: 'ja', PLUGIN_CLAUDE: 'true', PLUGIN_CODEX: 'true', PLUGIN_REMAINING: 'false' };
+  // 使い切る見込みの時刻は、今の時刻から計算するので、混んでいると、分の境目で食い違う
+  put('Stopped.pm', `package Stopped; BEGIN { *CORE::GLOBAL::time = sub () { ${now / 1000} } } 1;\n`);
+  const environment = { PERL5LIB: work, PERL5OPT: '-MStopped', HOME: work, SHELL: '/bin/zsh', PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TASK_CLI: cli, TASK_PLUGIN_DATA: join(work, 'data'), TASK_LANGUAGE: 'ja', PLUGIN_CLAUDE: 'true', PLUGIN_CODEX: 'true', PLUGIN_REMAINING: 'false' };
   const go = (script, args = [], env = {}) => execFileSync(join(folder, script), args, { env: { ...environment, ...env }, encoding: 'utf8', cwd: '/', stdio: ['ignore', 'pipe', 'pipe'] });
   /** 行と、その行を押したときの項目 */
   const run = (env = {}) => {
