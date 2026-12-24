@@ -538,7 +538,7 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   shot('Codex');
 });
 
-test('言語を選ぶと、開き直さずに、画面・メニュー・CLI の文が替わる', async () => {
+test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
   const wrong = () => cli(['config', 'set', 'terminal.font_sise', 1]);
   const tabs = () => rows('tab', 'list', '--task', 1).length;
   cli(['task', 'open', 1]);
@@ -550,6 +550,8 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI の�
     await sees('Settings categories');
     await sees('Display language');
     shot('英語');
+    click('button', 'Plugins');
+    await sees('Opens Claude Code in a tab.');
     close();
     await gone('Settings categories');
     await sees('Search projects and tasks');
@@ -559,6 +561,8 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI の�
     await until(() => assert.equal(tabs(), before + 1));
     assert.throws(wrong, /Setting not found/);
     assert.match(cli(['help']), /^Usage: /);
+    cli(['plugin', 'enable', 'claude']);
+    assert.throws(() => cli(['claude', 'fork', front(1)], { from: 1 }), /Can't tell which conversation/);
     restart();
     await sees('Search projects and tasks');
     choose('File', 'Close Tab');

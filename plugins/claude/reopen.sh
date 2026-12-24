@@ -14,17 +14,20 @@ tabs=$("$TASK_CLI" tab list)
 found=
 for tab in *; do
   # "" を付けないと、数として比べられて、3.1 と 3.10 が同じになる
-  case $(printf '%s\n' "$tabs" | awk -F '\t' -v tab="$tab" '$1 "" == tab "" { print "開いている" $3 }') in
+  case $(printf '%s\n' "$tabs" | awk -F '\t' -v tab="$tab" '$1 "" == tab "" { print "open:" $3 }') in
     # もう閉じたタブ
     "") rm -f "$tab" ;;
     # 何も動いていない。設定は、そのタブのタスクのもの
-    "開いている")
+    "open:")
       found=1
       TASK_ID=${tab%.*} "$TASK_CLI" claude reopen "$tab"
       ;;
   esac
 done
 [ -n "$found" ] || {
-  echo "中断した会話はありません" >&2
+  case $TASK_LANGUAGE in
+    ja) echo "中断した会話はありません" ;;
+    *) echo "There are no interrupted conversations" ;;
+  esac >&2
   exit 1
 }

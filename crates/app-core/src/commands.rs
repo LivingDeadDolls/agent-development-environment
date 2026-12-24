@@ -429,6 +429,40 @@ mod tests {
     }
 
     #[test]
+    fn the_texts_of_a_plugin_follow_the_language() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args).unwrap();
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r##"
+            id = "hi"
+            name = { ja = "やあ", en = "Hi" }
+            detail = "same"
+            commands = [{ id = "say", title = { ja = "言う", en = "Say" }, run = "say.sh" }]
+            settings = [{ key = "word", title = { ja = "言葉", en = "Word" }, detail = { ja = "説明", en = "Detail" }, default = "" }]
+            themes = [{ id = "night", title = { ja = "夜", en = "Night" }, base = "dark", colors = {} }]
+        "##;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\necho \"$TASK_LANGUAGE\"\n").unwrap();
+        std::fs::set_permissions(folder.join("say.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        run("plugin.enable", json!({ "plugin": "hi" }));
+        for (language, texts) in [
+            ("ja", ["やあ", "same", "言う", "言葉", "説明", "夜"]),
+            ("en", ["Hi", "same", "Say", "Word", "Detail", "Night"]),
+        ] {
+            run("config.set", json!({ "key": "general.language", "value": language }));
+            let all = &run("plugin.list", Value::Null)[0];
+            let (setting, theme) = (&all["settings"][0], &all["themes"][0]);
+            let shown =
+                [&all["name"], &all["detail"], &all["commands"][0]["title"], &setting["title"], &setting["detail"]];
+            assert_eq!([shown.as_slice(), &[&theme["title"]]].concat(), texts);
+            assert_eq!(run("command.list", Value::Null)[0]["title"], texts[2]);
+            assert_eq!(run("hi.say", Value::Null), language, "スクリプトにも渡る");
+        }
+    }
+
+    #[test]
     fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
