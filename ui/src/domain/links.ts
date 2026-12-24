@@ -61,6 +61,19 @@ export function findPaths(text: string): FoundLink[] {
   return [...found.values()];
 }
 
+/** Markdown のリンクの行き先を、開く相手（URL か、書かれたとおりのパス）にする。行番号（:12、#L12）は除く。 */
+export function targetOf(href: string): string {
+  if (/^https?:/i.test(href)) return href;
+  const path = href.replace(/#.*$/, '').replace(PLACE, '') || href;
+  // file:// は、開く側が %20 などを戻す
+  if (path.startsWith('file://')) return path;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 /** 重なるものは、長いほうだけを残す。 */
 export function longest(links: FoundLink[]): FoundLink[] {
   const kept: FoundLink[] = [];

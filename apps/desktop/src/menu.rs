@@ -48,16 +48,18 @@ pub fn set_system_defaults(language: &str) {
     unsafe { defaults.setVolatileDomain_forName(&arguments, domain) };
 }
 
-/// 「完全に終了…」。ほかの操作は、画面がする。
+/// 「終了」。macOS が用意したものは、押したら必ず終わるので、確かめてから終わるものを作る。キー（⌘Q）は、変えられない。
+const QUIT: &str = "quit";
+/// 「完全に終了…」。
 pub const QUIT_ALL: &str = "quit-all";
 
-/// 操作をする。メニューで選んだときも、キーを打ったときも、ここを通る。
+/// 操作をする。メニューで選んだときも、キーを打ったときも、ここを通る。終了のほかは、画面がする。
 pub fn act(app: &AppHandle, id: &str) {
-    if id == QUIT_ALL {
-        quit::all(app.clone());
-    } else {
+    match id {
+        QUIT => quit::app(app.clone()),
+        QUIT_ALL => quit::all(app.clone()),
         // 送れないのは、画面がまだ無いとき
-        let _ = app.emit("menu", id);
+        _ => drop(app.emit("menu", id)),
     }
 }
 
@@ -99,7 +101,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::hide_others(app, Some(&t(phrases::menu_hide_others())))?,
                     &Item::show_all(app, Some(&t(phrases::menu_show_all())))?,
                     &line()?,
-                    &Item::quit(app, Some(&t(phrases::menu_quit())))?,
+                    &MenuItem::with_id(app, QUIT, t(phrases::menu_quit()), true, Some("Cmd+Q"))?,
                     &item(QUIT_ALL)?,
                 ],
             )?,

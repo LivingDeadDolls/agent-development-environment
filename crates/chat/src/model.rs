@@ -1,0 +1,377 @@
+//! 会話の形。保存先と画面に、この形のまま渡す（画面の側は ui/src/domain/chat.ts）。
+
+use kernel::TaskId;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// 会話の番号。消しても、ほかの会話に使い回さない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ChatId(pub i64);
+
+/// 1 つの会話。やり取り（`Item`）は別に持つ。長い会話でも、一覧や印を出すたびに読まずに済むように。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chat {
+    pub id: ChatId,
+    pub task: TaskId,
+    /// 相手のエージェント。プラグインの名前
+    pub agent: String,
+    pub notes: Notes,
+    /// やり取りの、最後の番号（1 から）
+    pub last: u32,
+}
+
+/// 会話について覚えておくこと。項目を足すときは、既定の値で読めるようにする（前の版が保存したものには無い）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notes {
+    /// エージェントの側での番号。続きを始めるのに使う
+    pub session: Option<String>,
+    /// 名前。初めの指示か、エージェントが付けたもの
+    pub title: String,
+    pub options: Vec<Choice>,
+    /// 順番を待っている指示
+    pub queue: Vec<Waiting>,
+    /// 今の往復が始まった時刻（UNIX 秒）。開いたときに残っていたら、途中でアプリが終わっている
+    pub turn: Option<i64>,
+    /// 最後の往復の結果
+    pub ended: Option<End>,
+    /// その結果を、利用者が見た
+    pub seen: bool,
+    /// 最後に指示を送ったか、往復が終わった時刻（UNIX 秒）
+    pub updated: i64,
+}
+
+/// 順番を待っている指示 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub id: u64,
+    pub text: String,
+}
+
+/// エージェントが選ばせるもの 1 つ（モデル、権限モードなど）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub id: String,
+    pub name: String,
+    pub detail: String,
+    /// 何の選択か（ACP の category。mode・model・thought_level など）。分からなければ空
+    pub category: String,
+    /// 今の値。文字か、オンとオフ
+    pub value: Value,
+    /// 選べるもの。オンとオフなら空
+    pub picks: Vec<Pick>,
+}
+
+impl Choice {
+    pub fn takes(&self, value: &Value) -> bool {
+        match value {
+            Value::Bool(_) => self.value.is_boolean(),
+            Value::String(value) => self.picks.iter().any(|pick| pick.value == *value),
+            _ => false,
+        }
+    }
+}
+
+/// 選べるもの 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pick {
+    pub value: String,
+    pub name: String,
+    pub detail: String,
+}
+
+/// やり取りに並ぶもの 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Item {
+    /// 利用者の指示
+    User {
+        text: String,
+    },
+    /// エージェントの返事（Markdown）
+    Agent {
+        text: String,
+    },
+    /// 考えている内容
+    Thought {
+        text: String,
+    },
+    Tool(Tool),
+    /// 作業リスト
+    Plan {
+        steps: Vec<Step>,
+    },
+    Permission(Permission),
+    Question(Question),
+    /// エージェントからの知らせ。severity は info・warning・error
+    Notice {
+        severity: String,
+        title: String,
+        detail: String,
+    },
+    /// アプリからの知らせ。name と value は、`Unset` のときの、選ばせるものの名前と値
+    Note {
+        note: Note,
+        name: String,
+        value: String,
+    },
+    /// 往復の終わり。detail は、エージェントが返した失敗の説明
+    End {
+        result: End,
+        seconds: i64,
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Note {
+    /// 前のやり取りを引き継げず、エージェントの側では、ここから新しい会話になった
+    Fresh,
+    /// 選んであった値にできなかった
+    Unset,
+}
+
+/// 往復の終わり方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum End {
+    Done,
+    /// 利用者が止めた
+    Stopped,
+    /// 1 回に書ける量か、1 回にできる回数の上限に達した
+    Limit,
+    /// エージェントが断った
+    Refused,
+    Failed,
+    /// 途中でアプリが終わった
+    Closed,
+}
+
+/// 道具の呼び出し（コマンド、ファイルの変更、読み取りなど）。中身は `Detail`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tool {
+    pub title: String,
+    /// 種類（ACP の ToolKind。read・edit・execute など）
+    pub kind: String,
+    pub progress: Progress,
+    /// 触っているファイル
+    pub places: Vec<Place>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Progress {
+    Pending,
+    InProgress,
+    Completed,
+    Failed,
+    /// 終わる前に止められた
+    Cancelled,
+}
+
+impl Progress {
+    pub fn is_over(self) -> bool {
+        !matches!(self, Self::Pending | Self::InProgress)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// 作業するフォルダの中なら、そこから見たパス
+    pub path: String,
+    pub line: Option<u64>,
+}
+
+/// 道具の呼び出しの中身。大きいことがあるので、利用者が開いたときだけ読む。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Detail {
+    pub content: Vec<Content>,
+    /// 動かしたコマンドの出力。書かれるそばから伸びる
+    #[serde(default)]
+    pub log: String,
+    /// 道具に渡したものと、返ってきたもの。形は道具が決める
+    pub input: Value,
+    pub output: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Content {
+    /// Markdown
+    Text { text: String },
+    /// ファイルの変更。old が None なら、新しいファイル。path は `Place` と同じ
+    Diff { path: String, old: Option<String>, new: String },
+    /// まだ画面に出せないもの（画像など）と、大きすぎる差分。kind は ACP での種類
+    Other { kind: String },
+}
+
+/// 作業リストの 1 行。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    pub text: String,
+    pub progress: Progress,
+}
+
+/// 許可の確認。計画の確認も、これで来る。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Permission {
+    /// どの呼び出しのことか（やり取りの中の番号）。頼まれた中身は、そこにある
+    pub tool: u32,
+    pub options: Vec<Allow>,
+    /// 選んだもの。答えを待っているか、答えずに終わったら None
+    pub answer: Option<String>,
+}
+
+/// 許可の選び方 1 つ。どこまで許可するかは、エージェントが name に書く。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Allow {
+    pub id: String,
+    pub name: String,
+    /// allow_once・allow_always・reject_once・reject_always
+    pub kind: String,
+}
+
+/// 質問。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Question {
+    pub message: String,
+    pub fields: Vec<Field>,
+    /// 答え（key → 値）。答えないことにしたら空。答えを待っているか、答えずに終わったら None
+    pub answer: Option<Map<String, Value>>,
+}
+
+impl Question {
+    /// 答えとして渡せる値か。
+    pub fn takes(&self, answer: &Map<String, Value>) -> bool {
+        let fits =
+            |(key, value): (&String, &Value)| self.fields.iter().any(|field| field.key == *key && field.takes(value));
+        let filled = |field: &Field| !field.required || answer.contains_key(&field.key);
+        answer.iter().all(fits) && self.fields.iter().all(filled)
+    }
+}
+
+/// 質問の欄 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Field {
+    pub key: String,
+    pub title: String,
+    pub detail: String,
+    pub required: bool,
+    pub kind: FieldKind,
+    /// `One` と `Many` で選べるもの
+    pub picks: Vec<Pick>,
+    /// 初めから入れておく値。無ければ null
+    pub default: Value,
+}
+
+impl Field {
+    fn takes(&self, value: &Value) -> bool {
+        let known = |value: &Value| self.picks.iter().any(|pick| *value == pick.value);
+        match self.kind {
+            FieldKind::Text => value.is_string(),
+            FieldKind::Number => value.is_number(),
+            FieldKind::Integer => value.is_i64(),
+            FieldKind::Switch => value.is_boolean(),
+            FieldKind::One => known(value),
+            FieldKind::Many => value.as_array().is_some_and(|all| all.iter().all(known)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldKind {
+    Text,
+    Number,
+    Integer,
+    Switch,
+    /// 1 つを選ぶ
+    One,
+    /// いくつでも選ぶ
+    Many,
+}
+
+/// 画面に出す、会話の今。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct View {
+    pub agent: String,
+    pub title: String,
+    pub phase: Phase,
+    /// 今の往復が始まった時刻（UNIX 秒）
+    pub since: Option<i64>,
+    pub options: Vec<Choice>,
+    pub queue: Vec<Waiting>,
+    /// 答えを待っているもの（やり取りの中の番号）
+    pub asks: Vec<u32>,
+    pub problem: Option<Problem>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// エージェントが動いていない。指示を送ると起動する
+    #[default]
+    Idle,
+    Starting,
+    /// 指示を待っている
+    Ready,
+    Working,
+    /// 止めるように頼んで、終わるのを待っている
+    Stopping,
+}
+
+/// エージェントを始められなかったか、途中で終わった理由。detail は、エージェントが出した説明。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Problem {
+    pub kind: ProblemKind,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemKind {
+    Failed,
+    /// 足りないものを入れると、始められる
+    Setup,
+    /// サインインが要る
+    Auth,
+    /// 話す形の版が違う
+    Version,
+}
+
+/// タブとサイドバーに出す状態。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Working,
+    /// 利用者の答えを待っている
+    Blocked,
+    Done,
+    Error,
+}
+
+impl End {
+    pub fn status(self) -> Option<Status> {
+        match self {
+            Self::Done => Some(Status::Done),
+            Self::Stopped => None,
+            Self::Limit | Self::Refused | Self::Failed | Self::Closed => Some(Status::Error),
+        }
+    }
+}
+
+/// タブに出すもの。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Front {
+    /// 名前。まだ付いていなければ None
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    /// 状態の説明（何の許可を待っているか、返事の初めの部分）
+    pub message: Option<String>,
+    /// 状態が変わった回数
+    pub changes: u32,
+    /// アプリを開いてからの、最後の結果。`status` と違い、利用者が見ても残る。次の作業が始まるまで
+    pub result: Option<Status>,
+}
