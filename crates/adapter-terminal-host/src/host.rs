@@ -26,15 +26,18 @@ const IDLE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 /// 前のホストが終わりかけているときに、入れ替わりを待つ時間。
 const HANDOVER: Duration = Duration::from_secs(2);
 
-/// 出力が続いて落ち着かないターミナルでも、控えをこの間隔では残す。
+/// 出力がこれだけ止まったら、画面の控えを残す。残すたびに、全部を描き直すので、急がない（ログアウトなどでは、終わる前に全部残す）。
+const CALM: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
+/// 出力が止まらないターミナルでも、控えをこの間隔では残す。
 const LONGEST: Duration = Duration::from_secs(600);
 
 /// 画面の控えを、どこまで残したか。数は、`Terminals::received`。
 struct Progress {
     saved: usize,
-    at: Instant,
-    /// 前に見たときの数。変わっていなければ、出力が落ち着いている
+    saved_at: Instant,
+    /// 前に見たときの数と、それが変わった時刻
     seen: usize,
+    seen_at: Instant,
 }
 
 struct Host {
@@ -167,13 +170,15 @@ enum Screen {
 }
 
 impl Host {
-    /// 画面の控えを残す。`all` でなければ、出力が落ち着いたものと、長く残していないものだけ。
+    /// 画面の控えを残す。`all` でなければ、出力が止まったものと、長く残していないものだけ。
     fn save(&self, all: bool) {
         let mut due = vec![];
-        for (&terminal, Progress { saved, at, seen }) in &mut *lock(&self.saving) {
+        for (&terminal, one) in &mut *lock(&self.saving) {
             let received = self.terminals.received(terminal).unwrap_or_default();
-            let calm = std::mem::replace(seen, received) == received;
-            if received != *saved && (all || calm || at.elapsed() > LONGEST) {
+            if received != one.seen {
+                (one.seen, one.seen_at) = (received, Instant::now());
+            }
+            if received != one.saved && (all || one.seen_at.elapsed() > CALM || one.saved_at.elapsed() > LONGEST) {
                 due.push((terminal, received));
             }
         }
@@ -183,7 +188,7 @@ impl Host {
             // 待つ間に閉じられていたら、残さない
             let Some(progress) = saving.get_mut(&terminal) else { continue };
             // 書けなくても、同じものを繰り返し書こうとしない
-            (progress.saved, progress.at) = (received, Instant::now());
+            (progress.saved, progress.saved_at) = (received, Instant::now());
             if let Err(e) = kept::write(&self.folder, terminal, &lines) {
                 log::error!("could not keep a screen: {e}");
             }
@@ -194,7 +199,8 @@ impl Host {
     fn keep(&self, terminal: TerminalId, on: bool) {
         let mut saving = lock(&self.saving);
         if on {
-            saving.entry(terminal).or_insert_with(|| Progress { saved: 0, at: Instant::now(), seen: 0 });
+            let now = Instant::now();
+            saving.entry(terminal).or_insert(Progress { saved: 0, saved_at: now, seen: 0, seen_at: now });
         } else {
             saving.remove(&terminal);
             kept::remove(&self.folder, terminal);

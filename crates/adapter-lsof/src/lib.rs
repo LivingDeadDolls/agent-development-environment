@@ -23,7 +23,8 @@ pub struct Listening {
 /// 待ち受けている TCP のポート。番号の順。
 pub fn listening() -> io::Result<Vec<Listening>> {
     let mut lsof = Command::new("/usr/sbin/lsof");
-    lsof.args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"]).stdin(Stdio::null()).stderr(Stdio::null());
+    // -bw: つながらないネットワークのディスクがあっても、待たない
+    lsof.args(["-bw", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"]).stdin(Stdio::null()).stderr(Stdio::null());
     // 1 つも無いときと、調べられないプロセスがあるときも、終了コードは 1
     Ok(read(&String::from_utf8_lossy(&lsof.output()?.stdout)))
 }

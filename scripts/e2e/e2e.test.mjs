@@ -1802,8 +1802,9 @@ test('ほかのターミナルの設定を、確かめてから取り込む', as
   await until(() => assert.match(config(), /font_size = 15/));
   assert.match(config(), /dark_theme = "ghostty-dark"/);
   close();
+  await near([0x10, 0x20, 0x30]);
   assert.throws(() => cli(['config', 'import', 'kitty']), /見つかりません/);
-  for (const key of ['terminal.font_size', 'appearance.dark_theme']) cli(['config', 'reset', key]);
+  for (const key of ['terminal.font_size', 'appearance.dark_theme', 'appearance.theme']) cli(['config', 'reset', key]);
   cli(['config', 'set', 'themes.ghostty-dark', 'null']);
   rmSync(folder, { recursive: true });
 });

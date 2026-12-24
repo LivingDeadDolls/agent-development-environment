@@ -59,8 +59,11 @@ fn importable(app: &str) -> Option<Value> {
     let read = |path: &Path| std::fs::read_to_string(path).ok();
     let import::Imported { terminal, themes } = import::read(app, &std::env::home_dir()?, &read)?;
     let (mut made, mut chosen) = (Map::new(), Map::new());
+    let one = themes.len() == 1;
     for import::Theme { title, dark, colors } in themes {
         let base = if dark { "dark" } else { "light" };
+        // 元のアプリでも、1 つだけなら、macOS が明るくても暗くても同じ色になる
+        chosen.insert("theme".into(), json!(if one { base } else { "system" }));
         let id = format!("{app}-{base}");
         chosen.insert(format!("{base}_theme"), json!(id));
         made.insert(id, json!({ "title": title, "base": base, "colors": colors }));
