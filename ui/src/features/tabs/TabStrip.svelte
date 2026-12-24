@@ -167,8 +167,8 @@
     away = false;
     show();
     $effect(() => {
-      // 数のボタンが出入りすると、列の幅が変わる
-      void [titles, crowded];
+      // 数のボタンが出入りすると、列の幅が変わる。名前を出すかを替えると、タブの幅が変わる
+      void [titles, crowded, bare];
       // 窓を広げて全部入ったときなど、送らなくても、また見えていることがある
       away &&= hidden();
       if (!away) show();

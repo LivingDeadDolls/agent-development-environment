@@ -5,6 +5,8 @@
   /** 見出しの付いた、1 つを選ぶ欄。inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。 */
   let { label, value = $bindable(), options, inline = false, disabled = false }: { label: string; value: T; options: { value: T; label: string }[]; inline?: boolean; disabled?: boolean } = $props();
   const id = $props.id();
+  /** 一覧を開いたときの選択肢。開いている間に替わっても（後から調べて届くなど）、押す行をずらさない */
+  let opened = $state.raw<typeof options | null>(null);
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -13,14 +15,14 @@
   }
 </script>
 
-<div class={{ inline }}>
+<div class={{ inline }} onbeforetogglecapture={({ newState }) => (opened = newState === 'open' ? options : null)}>
   <span id="{id}-label" hidden={inline}>{label}</span>
   <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
   <button type="button" id="{id}-button" {disabled} tabindex="0" popovertarget={id} aria-haspopup="listbox" aria-labelledby="{id}-label {id}-button" {onkeydown}>
     <span class="value">{options.find((option) => option.value === value)?.label}</span>
     <Icon name="chevron-down" size={14} />
   </button>
-  <MenuList {id} {label} choice items={options.map((option) => ({ label: option.label, selected: option.value === value, onclick: () => (value = option.value) }))} />
+  <MenuList {id} {label} choice items={(opened ?? options).map((option) => ({ label: option.label, selected: option.value === value, onclick: () => (value = option.value) }))} />
 </div>
 
 <style>
@@ -51,6 +53,10 @@
 
   button:focus {
     border-color: var(--focus);
+  }
+
+  .inline {
+    min-width: 0;
   }
 
   .inline {

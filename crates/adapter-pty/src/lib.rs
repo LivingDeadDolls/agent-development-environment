@@ -137,14 +137,21 @@ fn start(
     let (input, typed) = channel::<Vec<u8>>();
     thread::spawn(move || {
         let started = Instant::now();
+        // SAFETY: 開いている端末から読むだけ
+        let shell_in_front = |t: &File| pid == u32::try_from(unsafe { libc::tcgetpgrp(t.as_raw_fd()) }).ok();
         let mut ready = false;
         for data in typed {
-            // 短いものを打つときにも見る。一度始めていれば、後で動かしたもの（cat など）に貼るときは待たない
-            ready = ready || edits(&writer);
-            // 行の編集を始める前の端末は、1 行を 1024 バイトまでしか受け取らず、残りを捨てる（終わりの Enter も）
-            while data.len() >= LINE && !ready && started.elapsed() < READY {
+            // 短いものを打つときにも見る。シェルが一度始めていれば、後で動かしたもの（cat など）に貼るときは待たない。
+            // .zshrc の途中で動くもの（1 文字を聞く read -k、端末に問い合わせるもの）と、取り違えない
+            ready = ready || (shell_in_front(&writer) && without(&writer, libc::ICANON | libc::ECHO));
+            // 行の編集を始める前の端末は、1 行を 1024 バイトまでしか受け取らず、残りを捨てる（終わりの Enter も）。
+            // 始めた後でも、シェルが exec で替わると、もう一度起きる
+            while data.len() >= LINE
+                && !without(&writer, libc::ICANON)
+                && (!ready || shell_in_front(&writer))
+                && started.elapsed() < READY
+            {
                 thread::sleep(Duration::from_millis(20));
-                ready = edits(&writer);
             }
             if writer.write_all(&data).and_then(|()| writer.flush()).is_err() {
                 break;
@@ -172,12 +179,13 @@ fn erase_whole_characters(terminal: &File) {
     }
 }
 
-/// 中のプログラムが、打たれたものを 1 文字ずつ受け取っている（シェルなら、行の編集をしている）。
-fn edits(terminal: &File) -> bool {
+/// 端末の設定で、`flags` のどれも立っていない。ICANON が無ければ、打たれたものを 1 文字ずつ受け取っている
+/// （シェルなら、行の編集をしている。そのときは ECHO も無い）。
+fn without(terminal: &File, flags: libc::tcflag_t) -> bool {
     // SAFETY: 0 で埋めてよい型で、開いている端末から読む
     let mut state: libc::termios = unsafe { std::mem::zeroed() };
     let read = unsafe { libc::tcgetattr(terminal.as_raw_fd(), &mut state) };
-    read == 0 && state.c_lflag & libc::ICANON == 0
+    read == 0 && state.c_lflag & flags == 0
 }
 
 /// 出力をまとめて渡す。読み取りが終わったら戻る。

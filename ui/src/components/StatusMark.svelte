@@ -8,7 +8,10 @@
   const symbol = $derived(SYMBOLS[status]);
 </script>
 
-<span class={status} role="img" aria-label={label} data-tooltip={detail ? `${label}: ${detail}` : label} style:width="{size}px" style:height="{size}px">{#if symbol}<Icon name={symbol} {size} />{/if}</span>
+<!-- 変わったら作り直す: 出ている説明（Tooltip）が、前のまま残らないように -->
+{#key `${status} ${detail}`}
+  <span class={status} role="img" aria-label={label} data-tooltip={detail ? `${label}: ${detail}` : label} style:width="{size}px" style:height="{size}px">{#if symbol}<Icon name={symbol} {size} />{/if}</span>
+{/key}
 
 <style>
   span {

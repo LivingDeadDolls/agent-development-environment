@@ -51,7 +51,7 @@
   onclose={onClose}
   oncancel={leave}
   onmousedown={(event) => event.target === dialog && event.preventDefault()}
-  onpointerdown={(event) => event.target === dialog && event.timeStamp - opened > 250 && !dialog.querySelector(':popover-open') && shut()}
+  onpointerdown={(event) => event.target === dialog && performance.now() - opened > 250 && !dialog.querySelector(':popover-open') && shut()}
   aria-labelledby={id}
 >
   <div class="frame">
