@@ -8,7 +8,7 @@ use std::{
 
 use serde::Serialize;
 
-use crate::{drawn, is_beyond_sips, url};
+use crate::{drawn, ended, is_beyond_sips, url};
 
 /// 見せる大きさ（px）。これより大きいものは縮める。
 const SIDE: u32 = 1600;
@@ -36,16 +36,18 @@ pub fn picture(name: &str, bytes: &[u8]) -> Option<Picture> {
     if extension.eq_ignore_ascii_case("svg") && is_beyond_sips(std::str::from_utf8(bytes).ok()?) {
         return None;
     }
-    let (width, height) = size(&path)?;
+    let (width, height) = size(&path, PATIENCE)?;
     // 小さいものは、拡大させない
     let png = drawn(&path, SIDE.min(width.max(height)), "png", PATIENCE)?;
     Some(Picture { url: url("image/png", &png), width, height })
 }
 
-fn size(path: &Path) -> Option<(u32, u32)> {
+/// 縦と横の画素の数。聞くだけでも、終わらない画像がある。
+fn size(path: &Path, patience: Duration) -> Option<(u32, u32)> {
     let mut sips = Command::new("/usr/bin/sips");
-    sips.args(["-g", "pixelWidth", "-g", "pixelHeight"]).arg(path).stdin(Stdio::null());
-    let said = String::from_utf8(sips.output().ok()?.stdout).ok()?;
+    sips.args(["-g", "pixelWidth", "-g", "pixelHeight"]).arg(path);
+    let sips = sips.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let said = String::from_utf8(ended(sips, patience)?.wait_with_output().ok()?.stdout).ok()?;
     let side = |name: &str| said.lines().find_map(|line| line.trim().strip_prefix(name)?.trim().parse().ok());
     Some((side("pixelWidth:")?, side("pixelHeight:")?)).filter(|(width, height)| *width > 0 && *height > 0)
 }
@@ -66,5 +68,14 @@ mod tests {
         }
         let text = SVG.replace("</svg>", "<text>a</text></svg>");
         assert_eq!(picture("a.svg", text.as_bytes()), None, "sips が正しく描けないもの");
+
+        // 大きさを聞くだけでも終わらないもの
+        let nested = |i: usize| format!("<g id='a{}'>{}</g>", i + 1, format!("<use href='#a{i}'/>").repeat(10));
+        let nested: String = (0..12).map(nested).collect();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.svg");
+        std::fs::write(&path, SVG.replace("<rect", "<rect id='a0'").replace("</svg>", &format!("{nested}</svg>")))
+            .unwrap();
+        assert_eq!(size(&path, Duration::from_millis(500)), None);
     }
 }

@@ -5,7 +5,7 @@ mod picture;
 
 use std::{
     path::Path,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
 
@@ -109,7 +109,12 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
     let made = folder.path().join("image");
     let mut sips = Command::new("/usr/bin/sips");
     sips.args(["-Z", &side.to_string(), "-s", "format", format]).arg(image).arg("--out").arg(&made);
-    let mut sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    ended(sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?, patience)?;
+    std::fs::read(&made).ok()
+}
+
+/// 終わったもの。`patience` を過ぎても終わらなければ、止める。
+fn ended(mut sips: Child, patience: Duration) -> Option<Child> {
     let start = Instant::now();
     while sips.try_wait().ok()?.is_none() {
         if start.elapsed() > patience {
@@ -119,7 +124,7 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    std::fs::read(&made).ok()
+    Some(sips)
 }
 
 fn url(mime: &str, bytes: &[u8]) -> String {
