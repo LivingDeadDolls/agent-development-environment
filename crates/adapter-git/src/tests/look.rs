@@ -171,6 +171,37 @@ fn what_was_stopped_halfway_is_told() {
     assert_eq!(place.changes().doing, None);
 }
 
+#[test]
+fn a_conflicted_file_is_compared_with_our_side() {
+    let place = Place::new();
+    for name in ["both", "ours", "theirs"] {
+        place.write(name, "0\n");
+    }
+    place.commit("first");
+    place.git(&["switch", "-q", "-c", "other"]);
+    place.write("both", "2\n");
+    place.write("theirs", "2\n");
+    fs::remove_file(place.at("ours")).unwrap();
+    place.commit("other");
+    place.git(&["switch", "-q", "main"]);
+    place.write("both", "1\n");
+    place.write("ours", "1\n");
+    fs::remove_file(place.at("theirs")).unwrap();
+    place.commit("main");
+    let merged = Command::new("git").arg("-C").arg(place.at("")).args(["merge", "other"]).output().unwrap();
+    assert!(!merged.status.success());
+
+    let repository = place.repository();
+    let listed = repository.files(&Scope::Unstaged).unwrap();
+    assert_eq!(all(&listed.files), ["! M both +4 -0", "! M ours +0 -0", "! M theirs +0 -0"]);
+    let patch =
+        |path: &str| lines(&repository.patch((&listed.from, &listed.to), &wanted(path, None, false), true).unwrap());
+    assert_eq!(patch("both"), "@1 1 \n+<<<<<<< HEAD\n 1\n+=======\n+2\n+>>>>>>> other\n");
+    assert_eq!(patch("ours"), "", "残っているのは、こちらの側のもの");
+    assert_eq!(patch("theirs"), "@0 1 \n+2\n", "こちらの側では消していた");
+    assert_eq!(all(&repository.files(&Scope::Staged).unwrap().files), Vec::<String>::new());
+}
+
 /// 差分を、git の書き方で。
 fn lines(patch: &Patch) -> String {
     let one = |hunk: &changes::Hunk| format!("@{} {} {}\n{}\n", hunk.old, hunk.new, hunk.title, hunk.lines.join("\n"));

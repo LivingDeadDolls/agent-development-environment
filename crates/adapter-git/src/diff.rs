@@ -36,6 +36,9 @@ impl Repository {
             Scope::Branch { .. } | Scope::Commit { .. } => Area::Committed,
         };
         let mut files = read_files(&found, area);
+        if *scope == Scope::Staged {
+            files.retain(|file| file.area != Area::Conflicted);
+        }
         if to == Point::Work {
             files.extend(self.untracked()?.into_iter().map(added));
         }
@@ -102,7 +105,19 @@ impl Repository {
         args.extend(&how[1..]);
         args.extend(["--", path]);
         args.extend(old.as_deref());
-        let (found, cut) = self.look.some(&args, PATCH).map_err(ChangeError::Failed)?;
+        let read = |args: &[&str]| self.look.some(args, PATCH).map_err(ChangeError::Failed);
+        let (mut found, mut cut) = read(&args)?;
+        // ぶつかっているものは、両方の側と重ねて比べた形で返ってくる。こちらの側とだけ、比べ直す
+        if found.starts_with(b"diff --cc ") {
+            args.insert(1, "--ours");
+            (found, cut) = read(&args)?;
+        } else if found.starts_with(b"* Unmerged path ")
+            && self.look.text(&["rev-parse", "--verify", "--quiet", &format!(":2:{path}")]).is_err()
+        {
+            // こちらの側では消していた
+            let (bytes, cut) = self.content(to, path, PATCH)?;
+            return Ok(whole(&bytes, cut));
+        }
         Ok(Patch { cut, version: mark(&found), ..read_patch(&String::from_utf8_lossy(&found)) })
     }
 

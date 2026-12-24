@@ -970,7 +970,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   click('button', 'a.txt をステージ');
   await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
   await sees('a.txt のステージングを解除');
-  click('textfield', 'コミットメッセージ');
+  click('textarea', 'コミットメッセージ');
   type('second');
   key('return', 'cmd');
   await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
