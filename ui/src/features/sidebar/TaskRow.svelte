@@ -32,7 +32,8 @@
   const until = $derived(task.archived !== null || task.snoozed === null ? null : task.snoozed ? t('task-snoozed-until', { time: clock(task.snoozed) }) : t('task-snoozed-open'));
   /** 一覧から除いたものは、止まっているとは限らない */
   const programs = $derived(away ? live.programsOf([task.id]) : []);
-  const state = $derived(shows('state') ? task.state : '');
+  /** 状態でまとめていれば、見出しで分かる */
+  const state = $derived(shows('state') && (view.group !== 'state' || task.pinned || away) ? task.state : '');
   const note = $derived(shows('note') ? task.note.trim().split('\n')[0] : '');
   const time = $derived(shows('time') ? (elapsed(task.active, live.now) ?? t('time-now')) : null);
   const branch = $derived(shows('branch') ? live.branchOf(task.id) : undefined);
@@ -43,7 +44,7 @@
 <!-- 分けたタスクは、親より右に下げる。深いものは、そこで止める（名前が読めなくなる） -->
 <li class={acts.marksOf(task.id)} data-spot={task.id} style:margin-inline-start="{Math.min(row.depth, 4) * 12}px">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class={['card', { current, away, chosen: acts.isChosen(task) }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
+  <div class={['card', { current, away, chosen: acts.isChosen(task), compact: view.compact }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
     {#if acts.renaming() === task.id}
       <div class="task"><NameInput label={t('task-title')} value={task.title} onDone={(title) => acts.renamed(task, title)} /></div>
     {:else}
@@ -153,6 +154,10 @@
     white-space: nowrap;
   }
 
+  .compact .task {
+    padding-block: var(--space-1);
+  }
+
   .new {
     color: var(--fg);
     font-weight: 600;
@@ -182,6 +187,18 @@
     display: grid;
     align-items: center;
     height: 1lh;
+  }
+
+  .compact .status {
+    inset-block-start: var(--space-1);
+  }
+
+  .compact p {
+    margin-block-start: -4px;
+  }
+
+  .compact .tool {
+    inset-block-start: 1px;
   }
 
   .dot {

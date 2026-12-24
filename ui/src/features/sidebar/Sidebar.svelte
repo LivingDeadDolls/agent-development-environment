@@ -9,7 +9,7 @@
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
   import { ARCHIVED, childrenKey, PINNED, spotOf, stateOf } from '../../domain/sections.ts';
-  import type { Task } from '../../domain/workspace.ts';
+  import { filterCount, type Task } from '../../domain/workspace.ts';
   import { Chosen } from './chosen.svelte.ts';
   import type { SidebarDialog } from './dialog.ts';
   import Edge from './Edge.svelte';
@@ -39,10 +39,11 @@
   const plugins = getPlugins();
   const { tidy, view } = workspace;
   const live = new Live(getLayouts(), workspace, plugins);
-  onMount(live.watch);
+  onMount(() => live.watch());
   let list: HTMLDivElement;
   const listing = new Listing(workspace, settings, live, () => list);
   const manual = $derived(view.now.sort === 'manual');
+  const filtering = $derived(filterCount(view.now, workspace.board.projects));
   /** 新しいタスクを足す先の、最初の選択。絞り込んでいれば、出しているものから */
   const current = $derived.by(() => {
     const seen = workspace.board.projects.filter(({ id }) => !view.now.hiddenProjects.includes(id));
@@ -270,13 +271,19 @@
   <nav aria-label={t('sidebar-label')} hidden={view.now.hidden} {onmousedown} {onkeydown}>
     <div class="title-row title" data-tauri-drag-region>
       <h1 data-tauri-drag-region>{t('app-name')}</h1>
+      {#if workspace.board.projects.length}<ViewMenu onFoldAll={(folded) => listing.foldAll(folded)} />{/if}
     </div>
     {#if workspace.board.projects.length}
       <div class="tools">
         <SearchField label={t('sidebar-search')} bind:value={listing.query} onkeydown={toList} />
-        <ViewMenu onFoldAll={(folded) => listing.foldAll(folded)} />
         <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => newTask()} />
+      </div>
+    {/if}
+    {#if filtering}
+      <div class="filtering">
+        {t('view-filtering', { count: filtering })}
+        <Button label={t('view-filter-clear')} size="small" onclick={() => view.change({ filters: [], hiddenProjects: [] })} />
       </div>
     {/if}
     <ContextMenu label={t('task-menu', { task: aimed[0]?.title ?? '' })} items={menu}>
@@ -330,10 +337,18 @@
 
   .tools {
     display: flex;
-    flex-wrap: wrap;
     gap: var(--space-1);
     align-items: center;
     padding: var(--space-1) var(--space-2) var(--space-2);
+  }
+
+  .filtering {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-2) var(--space-2) var(--space-4);
+    color: var(--muted);
+    font-size: var(--text-s);
   }
 
   p {

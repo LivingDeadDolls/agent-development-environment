@@ -1,18 +1,15 @@
 <script lang="ts">
   import { getTranslate, getWorkspace } from '../../app/context.ts';
-  import Button from '../../components/Button.svelte';
   import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { projectLabel, type CardItem, type Filter, type View } from '../../domain/workspace.ts';
 
-  /** 一覧の見せ方（まとめ方・並べ方・絞り込み・カードに出すもの）を選ぶメニュー。絞り込んでいる間は、その数と、外すボタンも出す。 */
+  /** 一覧の見せ方（まとめ方・並べ方・絞り込み・カードに出すもの）を選ぶメニュー。 */
   let { onFoldAll }: { onFoldAll: (folded: boolean) => void } = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
   const { view } = workspace;
   const projects = $derived(workspace.board.projects);
-  const hidden = $derived(projects.filter(({ id }) => view.now.hiddenProjects.includes(id)));
-  const count = $derived(view.now.filters.length + (hidden.length ? 1 : 0));
 
   /** 1 つを選ぶもの */
   const one = <K extends 'group' | 'sort' | 'projectSort'>(key: K, choices: [View[K], string][]): MenuItem[] => choices.map(([value, label]) => ({ label, selected: view.now[key] === value, onclick: () => view.change({ [key]: value }) }));
@@ -50,22 +47,3 @@
 </script>
 
 <Menu icon="sliders" label={t('view-menu')} {items} />
-{#if count}
-  <div>
-    <span>{t('view-filtering', { count })}</span>
-    <Button label={t('view-filter-clear')} size="small" onclick={() => view.change({ filters: [], hiddenProjects: [] })} />
-  </div>
-{/if}
-
-<style>
-  /* 検索欄の下に、1 行で出す（置く側の折り返しで、次の行に送る） */
-  div {
-    display: flex;
-    flex-basis: 100%;
-    align-items: center;
-    justify-content: space-between;
-    padding-inline-start: var(--space-1);
-    color: var(--muted);
-    font-size: var(--text-s);
-  }
-</style>

@@ -47,8 +47,7 @@
   const canShow = (row: HTMLElement) => row.isConnected && !row.querySelector('input') && !document.querySelector('[popover="auto"]:popover-open, dialog[open], .dragging');
 
   function show(row: HTMLElement) {
-    const { right, top } = row.getBoundingClientRect();
-    at = { id: Number(row.dataset.task), x: right, y: top };
+    at = { id: Number(row.dataset.task), x: row.closest('nav')!.getBoundingClientRect().right, y: row.getBoundingClientRect().top };
     live.detailed = true;
     void live.lookSlowly();
   }
@@ -128,7 +127,7 @@
       {#if project}<dt>{t('task-project')}</dt><dd>{project.name}</dd>{/if}
       {#if task.state}<dt>{t('task-state')}</dt><dd>{stateLabel(t, task.state)}</dd>{/if}
       {#if parent}<dt>{t('task-parent')}</dt><dd>{parent.title}</dd>{/if}
-      <dt>{t('task-folder')}</dt><dd class="path">{folder}</dd>{@render copy(t('task-copy-path'), folder)}
+      <dt>{t('task-folder')}</dt><dd class="path"><bdi>{folder}</bdi></dd>{@render copy(t('task-copy-path'), folder)}
       {#if branch}<dt>{t('view-item-branch')}</dt><dd>{branch}</dd>{@render copy(t('task-copy-branch'), branch)}{/if}
       <dt>{t('view-item-time')}</dt><dd>{clock(task.active)}</dd>
       {#each ports as port (`${port.pid} ${port.port}`)}
@@ -156,7 +155,7 @@
     flex-direction: column;
     gap: var(--space-2);
     width: 320px;
-    max-height: min(60vh, 480px);
+    max-height: min(70vh, 560px);
     margin: 0;
     padding: var(--space-3);
     outline: none;
@@ -207,10 +206,10 @@
     white-space: nowrap;
   }
 
-  /* 見分けたいのは、後ろのほう */
+  /* 見分けたいのは後ろのほうなので、入りきらないときは、前を切る */
   .path {
     direction: rtl;
-    text-align: start;
+    text-align: end;
   }
 
   dd span {

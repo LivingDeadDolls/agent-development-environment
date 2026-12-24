@@ -77,7 +77,7 @@
   onMount(() => void (project && workspace.loadImage(project.id)));
 </script>
 
-<section class={[{ current: chosen, grouped: section.grouped }, project && projects.classes(project.id)]} data-project={project?.id}>
+<section class={[{ current: chosen, grouped: section.grouped, heading: section.heading }, project && projects.classes(project.id)]} data-project={project?.id}>
   <div class={['head', { into: acts.marksOf(spot).after }]} data-spot={spot}>
     {#if project}
       <h2 onpointerdown={(event) => !searching && view.now.projectSort === 'manual' && projects.press(event, project.id)} onclickcapture={projects.swallow}>
@@ -115,6 +115,10 @@
     position: relative;
     margin-block-end: var(--space-2);
     border-radius: var(--radius-l);
+  }
+
+  .heading {
+    margin-block-end: 0;
   }
 
   /* グループの中のプロジェクトは、見出しより右に下げる */

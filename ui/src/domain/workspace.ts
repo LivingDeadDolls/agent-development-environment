@@ -105,6 +105,9 @@ export type Filter = 'attention' | 'running' | 'worktree' | 'mine';
 export type CardItem = 'state' | 'note' | 'agents' | 'plugins' | 'branch' | 'ports' | 'time';
 export const FIRST_VIEW: View = { hidden: false, width: 260, folds: {}, group: 'project', sort: 'manual', projectSort: 'manual', hiddenProjects: [], filters: [], items: ['state', 'note', 'agents', 'plugins'], compact: false };
 
+/** かけている絞り込みの数。プロジェクトを隠しているのは、まとめて 1 つ */
+export const filterCount = ({ filters, hiddenProjects }: View, projects: Project[]): number => filters.length + Number(projects.some(({ id }) => hiddenProjects.includes(id)));
+
 /** 1 つを選ぶ所に出す名前。同じ名前のものがあれば、場所の後ろを、見分けられる分だけ付ける（全部を付けると、途中で切れて同じに見える）。 */
 export function projectLabel({ id, name, path }: Project, all: Project[]): string {
   const same = all.filter((other) => other.id !== id && other.name === name);

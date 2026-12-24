@@ -41,6 +41,8 @@ export const PAGES = {
 export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['general', 'settings-language', 'general.language', 'settings-language-words'],
   ['general', 'settings-confirm-close', 'general.confirm_close', 'settings-confirm-close-words'],
+  ['general', 'settings-archive-after', 'tasks.archive_after', 'settings-archive-after-words'],
+  ['general', 'settings-states', 'tasks.states', 'settings-states-words'],
   ['general', 'settings-file', 'config.toml', 'settings-file-words'],
   ['general', 'settings-cli', 'cli', 'settings-cli-words'],
   ['general', 'settings-version', 'version update', 'settings-version-words'],

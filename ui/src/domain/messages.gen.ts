@@ -17,6 +17,8 @@ export type MessageCall =
   | [key: 'settings-file-words']
   | [key: 'settings-cli-words']
   | [key: 'settings-version-words']
+  | [key: 'settings-archive-after-words']
+  | [key: 'settings-states-words']
   | [key: 'settings-theme-words']
   | [key: 'settings-background-words']
   | [key: 'settings-transparency-words']

@@ -69,6 +69,14 @@ pub fn settings_version_words() -> Message {
     Message { key: "settings-version-words".into(), args: [].into() }
 }
 
+pub fn settings_archive_after_words() -> Message {
+    Message { key: "settings-archive-after-words".into(), args: [].into() }
+}
+
+pub fn settings_states_words() -> Message {
+    Message { key: "settings-states-words".into(), args: [].into() }
+}
+
 pub fn settings_theme_words() -> Message {
     Message { key: "settings-theme-words".into(), args: [].into() }
 }

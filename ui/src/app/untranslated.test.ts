@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { FIRST_VIEW } from '../domain/workspace.ts';
 
 /** 部品を 1 つだけ描く場面。開くまで出ないもの（ダイアログなど）を描くため。 */
 const SCENE = '/src/scene.svelte';
@@ -49,18 +50,16 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, tasks: { states: [], archive_after: 0 }, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, tasks: { states: [], archive_after: 0 }, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     settings,
-    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] },
+    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], carding: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     updates: { possible: true, port: {}, ...updates },
@@ -80,27 +79,38 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null, group: '' }], tasks: [{ id: 2, project: 1, title: '2', folder: null, pinned: false, archived: null, snoozed: null, unread: true, muted: true, state: 'in-review', note: '', active: 0, parent: null, by_cli: false, auto: false }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
-  assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
+  assert.match(await draw({}), /⟦help-menu⟧.*⟦help-shortcuts⟧.*⟦help-update⟧.*⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/StopDialog.svelte', { tasks: board.tasks, programs: ['1'] }), /⟦task-stop-title⟧.*⟦task-stop-detail⟧.*⟦task-running⟧.*⟦task-stop-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/NoteDialog.svelte', { task: board.tasks[0] }), /⟦task-note-title⟧.*⟦task-note-label⟧.*⟦task-note-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/SnoozeDialog.svelte', {}), /⟦task-snooze-title⟧.*⟦task-snooze-time⟧.*⟦task-snooze⟧/s);
   const { taskMenu } = await vite.ssrLoadModule('/src/features/sidebar/task-menu.ts');
   const menuOf = (more: object, times = 1) => taskMenu(mark, Array.from({ length: times }, () => ({ ...board.tasks[0], ...more })), { all: [{ ...board.tasks[0], id: 8, title: '8' }], isNew: () => false, states: [], folderOf: () => '' }, {});
-  const items = (more: object, times?: number) => drawPart('/src/components/MenuList.svelte', { id: '1', label: '1', items: menuOf(more, times) });
-  assert.match(await items({}), /⟦task-pin⟧.*⟦task-archive⟧.*⟦task-snooze⟧.*⟦task-snooze-pick⟧.*⟦task-state⟧.*⟦task-state-none⟧.*⟦task-unread⟧.*⟦task-unmute⟧.*⟦task-rename⟧.*⟦task-note⟧.*⟦task-copy-number⟧.*⟦task-stop⟧.*⟦task-remove⟧/s);
-  assert.match(await items({ archived: 1, muted: false }), /^(?!.*⟦task-snooze⟧).*⟦task-restore⟧.*⟦task-mute⟧/s);
-  assert.match(await items({ snoozed: 1 }), /⟦task-wake⟧.*⟦task-archive⟧/s);
-  assert.match(await items({ pinned: true }, 2), /^(?!.*⟦task-rename⟧).*⟦task-unpin⟧/s);
+  const taskItems = (more: object, times?: number) => drawPart('/src/components/MenuList.svelte', { id: '1', label: '1', items: menuOf(more, times) });
+  assert.match(await taskItems({}), /⟦task-pin⟧.*⟦task-archive⟧.*⟦task-snooze⟧.*⟦task-snooze-pick⟧.*⟦task-state⟧.*⟦task-state-none⟧.*⟦task-parent⟧.*⟦task-parent-none⟧.*⟦task-unread⟧.*⟦task-unmute⟧.*⟦task-details⟧.*⟦task-rename⟧.*⟦task-note⟧.*⟦task-copy-number⟧.*⟦task-stop⟧.*⟦task-remove⟧/s);
+  assert.match(await taskItems({ archived: 1, muted: false }), /^(?!.*⟦task-snooze⟧).*⟦task-restore⟧.*⟦task-mute⟧/s);
+  assert.match(await taskItems({ snoozed: 1 }), /⟦task-wake⟧.*⟦task-archive⟧/s);
+  assert.match(await taskItems({ id: 1, parent: 8 }), /^(?!.*⟦task-choose-children⟧).*⟦task-parent⟧/s);
+  assert.match(await taskItems({ pinned: true }, 2), /^(?!.*⟦task-rename⟧).*⟦task-unpin⟧/s);
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
   const arranged = { ...board, tasks: [{ ...task, pinned: true }, { ...task, id: 3, archived: 1 }, { ...task, id: 4, snoozed: 0 }, { ...task, id: 5, snoozed: 1 }] };
-  assert.match(await draw({ board: arranged, view: { now: { hidden: false, width: 1, folds: { archived: false, snoozed: false } } } }), /⟦sidebar-hide⟧.*⟦sidebar-pinned⟧.*⟦task-unread-mark⟧.*⟦task-state-in-review⟧.*⟦task-muted-mark⟧.*⟦sidebar-snoozed⟧.*⟦task-snoozed-until⟧.*⟦task-snoozed-open⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧/s);
-  assert.match(await draw({ view: { now: { hidden: true, width: 1, folds: {} } } }), /⟦sidebar-show⟧/);
-  for (const act of ['archive', 'restore', 'snooze', 'pin', 'unpin', 'state', 'move']) {
+  assert.match(await draw({ board: arranged, view: { now: { ...FIRST_VIEW, folds: { archived: false, snoozed: false } } } }), /⟦sidebar-hide⟧.*⟦sidebar-pinned⟧.*⟦task-unread-mark⟧.*⟦task-state-in-review⟧.*⟦task-muted-mark⟧.*⟦sidebar-snoozed⟧.*⟦task-snoozed-until⟧.*⟦task-snoozed-open⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧/s);
+  assert.match(await draw({ view: { now: { ...FIRST_VIEW, hidden: true } } }), /⟦sidebar-show⟧/);
+  // まとめ方と、カードに出すもの
+  const grouped = (now: object, more: object = {}) => draw({ board: { projects: [{ ...board.projects[0], group: '9' }], tasks: [{ ...task, state: '' }, { ...task, id: 3, parent: 2 }] }, view: { now: { ...FIRST_VIEW, ...now } }, ...more });
+  assert.match(await grouped({}), /⟦view-menu⟧.*⟦view-group⟧.*⟦view-group-state⟧.*⟦view-sort-attention⟧.*⟦view-filter-mine⟧.*⟦view-items⟧.*⟦view-item-ports⟧.*⟦view-compact⟧.*⟦view-unfold-all⟧.*⟦project-group-rename⟧.*⟦project-group-dissolve⟧.*⟦project-group-new⟧.*⟦project-group-leave⟧.*⟦project-hide⟧.*⟦task-children⟧/s);
+  assert.match(await grouped({ group: 'state', filters: ['worktree'] }, { task: 2 }), /⟦view-filtering⟧.*⟦view-filter-clear⟧.*⟦sidebar-no-state⟧/s);
+  assert.match(await grouped({ group: 'none' }), /⟦sidebar-all⟧/);
+  assert.match(await drawPart('/src/features/sidebar/GroupDialog.svelte', { projects: board.projects }), /⟦project-group-title⟧.*⟦project-group-label⟧.*⟦project-group-submit⟧/s);
+  const agent = { task: 2, pane: 1, command: '1', agent: null, title: '3', status: 'blocked', message: '4', since: 0 };
+  const live = { now: 0, statusOf: () => null, isNew: () => false, programsOf: () => [], agentsOf: () => [agent, { ...agent, pane: 2, status: null }], nameOf: () => '1', iconOf: () => null, branchOf: () => '5', portsOf: () => [{ pid: 1, port: 6, program: '7' }], cardsOf: () => [{ text: '8', detail: '', tone: null, url: '9' }] };
+  const acts = { isStop: () => true, isChosen: () => false, marksOf: () => ({}), renaming: () => null };
+  const everything = { board, view: { now: { ...FIRST_VIEW, items: ['agents', 'branch', 'ports', 'time', 'plugins'] } } };
+  assert.match(await drawPart('/src/features/sidebar/TaskRow.svelte', { row: { task, parent: null, depth: 0, children: 1, folded: true }, placed: true, live, acts }, everything), /⟦port-open⟧.*⟦time-now⟧.*⟦tab-blocked⟧.*⟦agents-idle⟧.*⟦task-children⟧/s);
+  for (const act of ['archive', 'restore', 'snooze', 'pin', 'unpin', 'state', 'parent', 'move']) {
     assert.match(await drawPart('/src/features/sidebar/UndoBar.svelte', { programsOf: () => ['1'] }, { tidy: { last: { act, tasks: board.tasks } } }), new RegExp(`⟦undo-${act}⟧${['archive', 'snooze'].includes(act) ? '.*⟦undo-running⟧' : ''}.*⟦undo-submit⟧`, 's'));
   }
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
