@@ -16,7 +16,7 @@ pub struct Launcher {
     pub argument: &'static str,
     /// ホストに渡す環境変数の名前
     pub environment: &'static [&'static str],
-    /// アプリの ID。macOS は、ホストが使うものの許可を、このアプリのものとして扱う
+    /// アプリの ID。macOS は、ホストのローカルネットワークの許可を、このアプリのものとして扱う
     pub app: String,
 }
 

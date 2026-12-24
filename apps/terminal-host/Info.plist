@@ -29,5 +29,7 @@
 	<string>ターミナルで実行したコマンドが、音声認識を使います。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>ターミナルで実行したコマンドが、Mac で再生中の音を録音します。</string>
 </dict>
 </plist>
