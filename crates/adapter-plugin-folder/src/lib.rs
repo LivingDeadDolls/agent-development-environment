@@ -2,14 +2,21 @@
 
 use std::{
     collections::BTreeMap,
+    io::Read,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{Arc, Mutex, PoisonError, mpsc::channel},
+    thread,
+    time::{Duration, Instant},
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 /// アイコンの大きさの上限（バイト）。
 const ICON: u64 = 256 * 1024;
+/// 失敗の理由にする、標準エラー出力の終わりの長さ（バイト）。
+const REASON: usize = 2048;
 /// 宣言のファイル。
 const MANIFEST: &str = "plugin.toml";
 
@@ -46,17 +53,67 @@ pub fn icon(folder: &Path) -> Option<String> {
     })
 }
 
+fn command(program: &Path, cwd: &Path, env: &BTreeMap<String, String>) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
+    command
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim_end().to_owned()
+}
+
 /// スクリプトを動かして、終わるまで待つ。返すのは標準出力。失敗したら、標準エラー出力か、動かせなかった理由。
 pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
-    let mut command = Command::new(program);
-    command.args(args).current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
-    let output = command.output().map_err(|e| format!("{}: {e}", program.display()))?;
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_owned();
+    let output = command(program, cwd, env).args(args).output().map_err(|e| format!("{}: {e}", program.display()))?;
     if output.status.success() {
         return Ok(text(&output.stdout));
     }
     let said = text(&output.stderr);
     Err(if said.is_empty() { output.status.to_string() } else { said })
+}
+
+/// 誰も結果を待たないスクリプトを動かして、終わるまで待つ。出力がいくら多くても、終わりだけを持つ。
+/// `limit` で終わらなければ、中で動かしたものごと止める。失敗したら、その理由と、標準エラー出力の終わり。
+pub fn run_within(limit: Duration, program: &Path, cwd: &Path, env: &BTreeMap<String, String>) -> Result<(), String> {
+    let mut script = command(program, cwd, env);
+    // 止めるときに、中で動かしたものを、まとめて指せるように
+    script.process_group(0).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut script = script.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
+    let said = Arc::new(Mutex::new(vec![]));
+    let (reading, read) = channel::<()>();
+    if let Some(mut stderr) = script.stderr.take() {
+        let said = said.clone();
+        thread::spawn(move || {
+            let _reading = reading;
+            let mut buffer = [0; REASON];
+            while let Ok(n @ 1..) = stderr.read(&mut buffer) {
+                let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
+                said.extend(&buffer[..n]);
+                let over = said.len().saturating_sub(REASON);
+                said.drain(..over);
+            }
+        });
+    }
+    let start = Instant::now();
+    let why = loop {
+        match script.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => break status.to_string(),
+            Ok(None) if start.elapsed() < limit => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let group = format!("-{}", script.id());
+                let _ = Command::new("/bin/kill").args(["-KILL", "--", &group]).output();
+                let _ = script.kill();
+                let _ = script.wait();
+                break format!("stopped because it did not end in {} seconds", limit.as_secs());
+            }
+        }
+    };
+    // 終わりまで読めるのを待つ。裏に残したものが出力をつかんでいると、いつまでも終わらない
+    let _ = read.recv_timeout(Duration::from_secs(1));
+    let said = text(&said.lock().unwrap_or_else(PoisonError::into_inner));
+    Err(if said.is_empty() { why } else { format!("{why}: {said}") })
 }
 
 #[cfg(test)]
@@ -102,5 +159,36 @@ mod tests {
         assert_eq!(go("a b"), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
         assert_eq!(go("bad"), Err("no".into()));
         assert!(go("quiet").unwrap_err().contains('3'));
+    }
+
+    #[test]
+    fn a_script_nobody_waits_for_is_stopped_with_what_it_started_and_leaves_a_short_reason() {
+        let root = tempfile::tempdir().unwrap();
+        let env = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+        let go = |body: &str, limit| {
+            let script = root.path().join("s.sh");
+            std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+            run_within(Duration::from_millis(limit), &script, root.path(), &env)
+        };
+        assert_eq!(go("yes | head -c 9000000; pwd > ran", 20_000), Ok(()));
+        assert!(root.path().join("ran").exists());
+        // 出力が多くても、終わりだけが残る
+        let long = go("yes x | head -c 9000000 >&2; echo 'why' >&2; exit 3", 20_000).unwrap_err();
+        assert!(long.starts_with("exit status: 3: ") && long.ends_with("\nwhy") && long.len() < 2 * REASON, "{long}");
+        // 裏に残したものが、出力をつかんでいる
+        let start = Instant::now();
+        assert!(go("sleep 30 & echo why >&2; exit 1", 20_000).unwrap_err().ends_with("why"));
+        assert!(start.elapsed() < Duration::from_secs(25), "残したものを待った");
+        let stopped = go("echo start >&2; sleep 600 & echo $! > pid; wait", 3000).unwrap_err();
+        assert!(stopped.starts_with("stopped") && stopped.ends_with(": start"), "{stopped}");
+        let pid = std::fs::read_to_string(root.path().join("pid")).unwrap();
+        let alive = || Command::new("/bin/kill").args(["-0", pid.trim()]).output().unwrap().status.success();
+        // 止めたものを、親が片付けるまでは、まだあるように見える
+        let start = Instant::now();
+        while alive() {
+            assert!(start.elapsed() < Duration::from_secs(20), "中で動かしたものが残った");
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 }

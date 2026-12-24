@@ -23,6 +23,8 @@ pub const TASK: &str = "TASK_ID";
 pub const SOCKET: &str = "TASK_SOCKET";
 /// CLI の場所。スクリプトが、製品名を知らなくても呼べるように。
 const COMMAND: &str = "TASK_CLI";
+/// 出来事のスクリプトの中にだけある、そこまでに動いたプラグイン。CLI は、そのまま引数の `by` にする（`events::By`）。
+pub const BY: &str = "TASK_BY";
 
 /// 外からの頼みを受ける所。
 pub(crate) struct Control {

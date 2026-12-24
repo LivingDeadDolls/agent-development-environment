@@ -42,9 +42,9 @@
   );
 </script>
 
-{#snippet toggle({ id, name, enabled, problem, programs, commands, settings, themes }: Plugin)}
+{#snippet toggle({ id, name, enabled, problem, programs, commands, events, settings, themes }: Plugin)}
   <!-- 配色だけのものは、有効にしなくても選べる -->
-  {#if !themes.length || programs.length || commands.length || settings.length}
+  {#if !themes.length || programs.length || commands.length || events.length || settings.length}
     <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
   {/if}
 {/snippet}

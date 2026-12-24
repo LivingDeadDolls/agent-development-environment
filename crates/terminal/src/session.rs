@@ -128,6 +128,7 @@ impl Session {
             command,
             title,
             changes: self.status.changes(),
+            result: self.status.result(),
             status,
             message: message.flatten(),
         }

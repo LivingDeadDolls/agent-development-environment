@@ -216,6 +216,7 @@ mod tests {
             status: Some(terminal::Status::Done),
             message: Some("m".into()),
             changes: 2,
+            result: Some(terminal::Status::Error),
         };
         let mut replies = vec![
             Reply::Opened { screen, result: Ok(()), size: Some(size) },
@@ -246,7 +247,7 @@ mod tests {
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","title":"t","status":"done","message":"m","changes":2}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","title":"t","status":"done","message":"m","changes":2,"result":"error"}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
             )

@@ -16,6 +16,8 @@ export interface Plugin {
   /** このコマンドが動いているタブに、アイコンを出す */
   programs: string[];
   commands: PluginCommand[];
+  /** 自動で動かす出来事の名前 */
+  events: string[];
   settings: PluginSetting[];
   themes: PluginTheme[];
 }

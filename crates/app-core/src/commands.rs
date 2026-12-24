@@ -11,7 +11,7 @@ use kernel::{Arg, Message, TaskId};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::{Core, phrases};
+use crate::{Core, events::By, phrases};
 pub(crate) use tabs::name;
 
 /// 外から頼めること 1 つ。
@@ -85,6 +85,8 @@ pub enum Change {
 struct Ask<'a> {
     id: &'a str,
     args: Value,
+    /// 頼んだのが出来事のスクリプトなら、そこまでに動いたプラグイン
+    by: &'a By,
 }
 
 impl Ask<'_> {
@@ -116,8 +118,9 @@ const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
     /// 名前で頼まれたことをする。返す形は外との約束なので、内の型をそのまま出さない。
-    pub fn run(&self, id: &str, args: Value) -> Result<Value, Message> {
-        let ask = Ask { id, args };
+    pub fn run(&self, id: &str, mut args: Value) -> Result<Value, Message> {
+        let by = &By::take(&mut args);
+        let ask = Ask { id, args, by };
         match id.split_once('.') {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),

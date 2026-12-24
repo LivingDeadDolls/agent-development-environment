@@ -1,10 +1,19 @@
 //! 出来事の配り先。何が起きたら何が動くかは、ここだけを見れば分かる（ほかの場所で受け手を登録しない）。
+//! `run_hooks` が、プラグインの宣言の `[[events]]` に書いたスクリプトを動かす。`by` は、したのが出来事のスクリプトなら、そのプラグイン。
 
-use kernel::Event;
+use std::time::{Duration, Instant};
 
-use crate::Core;
+use kernel::{Event, TaskId};
+use plugin::On;
+use terminal::{Status, TerminalId};
+
+use crate::{Core, events::By};
+
+/// タスクを消す前に、プラグインの片付けを待つ時間。
+const TIDYING: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 10 });
 
 impl Core {
+    /// 責務の crate が返した、済んだこと。
     pub(crate) fn route(&self, events: Vec<Event>) {
         let mut removed = vec![];
         for event in events {
@@ -13,5 +22,31 @@ impl Core {
             }
         }
         self.terminals.close_tasks(&removed);
+    }
+
+    /// タスクを作った。worktree を作るなら、できた後。
+    pub(crate) fn route_added(&self, task: TaskId, by: &By) {
+        drop(self.run_hooks(On::TaskAdded, task, None, by));
+    }
+
+    /// これからタスクを消す。片付けが間に合わなければ、スクリプトは動かしたままで戻る。
+    pub(crate) fn route_removing(&self, tasks: &[TaskId], by: &By) {
+        let tidying: Vec<_> = tasks.iter().map(|task| self.run_hooks(On::TaskRemoving, *task, None, by)).collect();
+        let start = Instant::now();
+        for one in tidying {
+            // 終わると切れる
+            let _ = one.recv_timeout(TIDYING.saturating_sub(start.elapsed()));
+        }
+    }
+
+    /// 中のプログラムの状態が変わって、落ち着いた。
+    pub(crate) fn route_status(&self, tab: TerminalId, status: Status) {
+        let on = match status {
+            Status::Working => return,
+            Status::Blocked => On::TabBlocked,
+            Status::Done => On::TabDone,
+            Status::Error => On::TabError,
+        };
+        drop(self.run_hooks(on, tab.task, Some(tab), &self.events.maker(tab)));
     }
 }

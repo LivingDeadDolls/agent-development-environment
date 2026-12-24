@@ -1,7 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -482,6 +482,35 @@ test('通知の種類と内容は、設定で変わる', async () => {
   assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
   for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);
   say(tab, 'idle');
+});
+
+test('プラグインは、作業が終わったときに 1 回だけ動き、自分のしたことでは動かない', async () => {
+  const folder = join(data(), 'plugins/watcher');
+  const log = () => readFileSync(join(data(), 'plugin-data/watcher/log'), 'utf8').trim().split('\n');
+  const events = ['task-added', 'tab-done', 'tab-error'].map((on) => `[[events]]\non = "${on}"\nrun = "./go.sh"\n`);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), `id = "watcher"\n${events.join('')}`);
+  // タスクを作ると、もう 1 つ作る
+  const script = ['echo "$TASK_EVENT ${TASK_TAB-$TASK_ID}" >> "$TASK_PLUGIN_DATA/log"', '[ "$TASK_EVENT" != tab-error ] || { echo why >&2; exit 3; }', '[ "$TASK_EVENT" != task-added ] || "$TASK_CLI" task add again'];
+  writeFileSync(join(folder, 'go.sh'), `#!/bin/sh\n${script.join('\n')}\n`, { mode: 0o755 });
+  cli(['plugin', 'enable', 'watcher']);
+  const count = rows('task', 'list').length;
+  const made = cli(['task', 'add', 'loop', '--project', 1]);
+  await until(() => assert.equal(rows('task', 'list').length, count + 2));
+  // 見ているタブでも動く。作業の途中で、一瞬だけ完了になっても、最後の 1 回だけ
+  cli(['task', 'open', 1]);
+  const tab = front(1);
+  const say = (state) => `printf '\\e]7501;state=${state}\\a'`;
+  cli(['tab', 'send', tab, '--enter', `for i in 1 2 3 4 5; do ${say('working')}; sleep 0.3; ${say('done')}; sleep 0.3; done`]);
+  await until(() => assert.deepEqual(log(), [`task-added ${made}`, `tab-done ${tab}`]), 15000);
+  // 失敗の理由は、記録に残る
+  cli(['tab', 'send', tab, '--enter', say('error')]);
+  await until(() => assert.match(readFileSync(join(data(), 'log.txt'), 'utf8'), /the event tab-error failed in the plugin watcher: exit status: 3: why/));
+  await wait(2500);
+  assert.deepEqual(log(), [`task-added ${made}`, `tab-done ${tab}`, `tab-error ${tab}`]);
+  assert.equal(rows('task', 'list').length, count + 2);
+  for (const [task] of rows('task', 'list').slice(count)) cli(['task', 'remove', task]);
+  cli(['plugin', 'disable', 'watcher']);
 });
 
 test('入りきらないタブは、状態の印と一緒に一覧に出る', async () => {

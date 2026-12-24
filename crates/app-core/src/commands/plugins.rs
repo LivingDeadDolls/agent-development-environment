@@ -80,8 +80,11 @@ impl Core {
                         Ok(manifest) => (manifest, None),
                         Err(problem) => (Manifest { name: id.clone(), ..Manifest::default() }, Some(problem)),
                     };
-                    let Manifest { name, version, author, detail, programs, commands, settings, themes, .. } = manifest;
+                    let Manifest {
+                        name, version, author, detail, programs, commands, events, settings, themes, ..
+                    } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
+                    let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
                     let setting = |s: plugin::Setting| {
                         json!({
                             "key": s.key, "title": s.title, "detail": s.detail, "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
@@ -91,7 +94,7 @@ impl Core {
                     };
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "themes": themes })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -201,7 +204,7 @@ impl Core {
         }
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
-        let name = ask.id.to_owned();
+        let (name, by) = (ask.id.to_owned(), ask.by);
         let Call { args, tab, task, folder: from } = ask.read()?;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
@@ -217,6 +220,7 @@ impl Core {
         }
         let mut env = self.control.env(task, tab);
         env.extend(self.given(&config, project.as_deref(), id, &manifest.settings));
+        env.extend(by.env());
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -230,7 +234,7 @@ impl Core {
     }
 
     /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダ。
-    fn given(
+    pub(crate) fn given(
         &self,
         config: &Config,
         project: Option<&str>,

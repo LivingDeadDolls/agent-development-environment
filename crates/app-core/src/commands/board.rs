@@ -91,6 +91,7 @@ impl Core {
                 DONE
             }
             "remove" => {
+                let by = ask.by;
                 let Remove { project, force } = ask.read()?;
                 self.known(project)?;
                 let tasks: Vec<_> = self.board()?.tasks.into_iter().filter(|task| task.project == project).collect();
@@ -98,7 +99,7 @@ impl Core {
                 if !force && !tasks.is_empty() {
                     return Err(phrases::error_project_tasks(Arg::Number(tasks.len() as i64)));
                 }
-                self.remove_project(project)?;
+                self.remove_project_by(project, by)?;
                 self.tell(Change::Board);
                 DONE
             }
@@ -114,13 +115,14 @@ impl Core {
                 Ok(self.board()?.tasks.into_iter().map(one).collect())
             }
             "add" => {
+                let by = ask.by;
                 let AddTask { title, project, folder, worktree, branch } = ask.read()?;
                 let project = match project {
                     Some(project) => self.known(project)?,
                     None => self.project_at(&folder)?,
                 };
                 let branch = branch.or(worktree.then(String::new));
-                let added = self.add_task(project, &title, branch.as_deref())?;
+                let added = self.add_task_by(project, &title, branch.as_deref(), by)?;
                 self.tell(Change::Board);
                 Ok(json!(added.task.id))
             }
@@ -139,13 +141,14 @@ impl Core {
                 DONE
             }
             "remove" => {
+                let by = ask.by;
                 let RemoveTask { task, force, keep } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 // force なら、並びを読めないタスクも消せる
                 if !force {
                     self.check_idle(task, &self.panes_of(task)?, force)?;
                 }
-                self.remove_task(task, keep)?;
+                self.remove_task_by(task, keep, by)?;
                 self.tell(Change::Board);
                 DONE
             }

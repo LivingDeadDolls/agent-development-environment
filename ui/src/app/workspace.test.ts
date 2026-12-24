@@ -40,6 +40,21 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.equal(workspace.project, null);
 });
 
+test('作ったタスクは、返事より先に一覧を読み直しても、1 つだけ並ぶ', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const task = { id: 3, project: 1, title: 'a', folder: null };
+  const board = { opened: null, projects: [{ id: 1, name: '1', path: '/1' }], tasks: [task] };
+  const workspace = new Workspace({
+    board: async () => board,
+    addTask: async () => {
+      await workspace.reload();
+      return { task, stale: false, incomplete: false };
+    },
+  });
+  assert.equal(await workspace.addTask(1, 'a', null), 3);
+  assert.deepEqual(workspace.board.tasks, [task]);
+});
+
 test('その他を閉じるは、選んだペインだけを残し、何かが動いていれば先に確かめる', async () => {
   const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });

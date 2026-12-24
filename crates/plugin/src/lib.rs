@@ -31,6 +31,8 @@ pub struct Manifest {
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]
+    pub events: Vec<Hook>,
+    #[serde(default)]
     pub settings: Vec<Setting>,
     #[serde(default)]
     pub themes: Vec<Theme>,
@@ -65,6 +67,31 @@ pub enum Menu {
     TabNew,
     /// `programs` のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの名前が渡る
     Tab,
+}
+
+/// 出来事が起きたときに、自動で動かすもの 1 つ。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hook {
+    pub on: On,
+    /// 動かすファイル（プラグインのフォルダから見たパス）
+    pub run: String,
+}
+
+/// 出来事。スクリプトにも、環境変数で同じ名前が渡る。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum On {
+    /// タスクを作った。worktree を作るなら、できた後
+    TaskAdded,
+    /// これからタスクを消す。worktree もターミナルも、まだある
+    TaskRemoving,
+    /// タブの中のプログラムが、利用者の答えを待っている
+    TabBlocked,
+    /// タブの中のプログラムの作業が終わった
+    TabDone,
+    /// タブの中のプログラムの作業が失敗した
+    TabError,
 }
 
 /// 設定の項目 1 つ。値の種類（文字・整数・オンとオフ）は、`default` で決まる。
@@ -164,6 +191,9 @@ mod tests {
         title = "Start"
         run = "./start.sh"
         menu = "tab-new"
+        [[events]]
+        on = "task-added"
+        run = "./prepare.sh"
         [[settings]]
         key = "model_name"
         title = "Model"
@@ -181,6 +211,7 @@ mod tests {
     fn a_manifest_is_read_with_its_defaults() {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.as_str(), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
+        assert_eq!(manifest.events, [Hook { on: On::TaskAdded, run: "./prepare.sh".into() }]);
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
@@ -204,6 +235,7 @@ mod tests {
             assert!(refused("X_1", name).contains("name of a variable"), "{name}");
         }
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
+        assert!(refused("\"task-added\"", "\"task-made\"").contains("`tab-blocked`"), "使える名前を並べる");
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));

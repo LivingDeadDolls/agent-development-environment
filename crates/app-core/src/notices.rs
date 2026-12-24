@@ -56,7 +56,9 @@ impl Core {
         if !self.terminals.reach() {
             return Ok(0);
         }
-        let mut fronts = self.fronts()?;
+        // 答えが無い間は、前に見たものを覚えたままにする。忘れると、次に答えたときに、全部をもう一度知らせる
+        let Some(mut fronts) = self.fronts()? else { return Ok(0) };
+        self.settle(&fronts);
         fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
         let now = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
         let seen = if active { self.notices.seen() } else { vec![] };

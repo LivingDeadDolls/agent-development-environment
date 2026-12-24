@@ -16,6 +16,7 @@ use crate::{
     Core,
     core::TERMINAL,
     errors::{host_error, task_error},
+    events::By,
     phrases,
 };
 
@@ -103,14 +104,16 @@ impl Core {
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {
+                let by = ask.by;
                 let OfTask { task } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                self.open_behind(task, "", |l| l.add(TERMINAL))
+                self.open_behind(task, "", by, |l| l.add(TERMINAL))
             }
             "split" => {
+                let by = ask.by;
                 let Split { tab, side } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
-                self.open_behind(task, &tab, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
+                self.open_behind(task, &tab, by, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
             }
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
@@ -229,7 +232,7 @@ impl Core {
     }
 
     /// 新しいタブを開いて、シェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(&self, task: TaskId, from: &str, open: impl FnOnce(&mut Layout)) -> Result<Value, Message> {
+    fn open_behind(&self, task: TaskId, from: &str, by: &By, open: impl FnOnce(&mut Layout)) -> Result<Value, Message> {
         let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
         let mut added = None;
         self.arrange(task, |layout| {
@@ -240,6 +243,7 @@ impl Core {
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
+        self.events.made(terminal, by);
         let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
         if opened.is_err() {
             self.arrange(task, |layout| layout.close(new))?;
@@ -284,7 +288,8 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         // tab() で確かめた後に、99 が閉じられた
-        let got = core.open_behind(task, "1.99", |l| l.split(99, Side::Right, TERMINAL)).unwrap_err().key;
+        let split = |l: &mut Layout| l.split(99, Side::Right, TERMINAL);
+        let got = core.open_behind(task, "1.99", &By::default(), split).unwrap_err().key;
         let left = core.layout(task).unwrap().panes().len();
         assert_eq!((got.as_str(), left), ("error-tab-unknown", 1));
     }

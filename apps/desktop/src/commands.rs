@@ -163,15 +163,17 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
     core.open_task(task)
 }
 
+/// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
 pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
     let remove = move || handle.state::<Core>().remove_task(task, keep);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 
-#[command(async)]
-pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Message> {
-    core.remove_project(project)
+#[command]
+pub async fn remove_project(handle: AppHandle, project: ProjectId) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_project(project);
+    spawn_blocking(remove).await.expect("remove_project panicked")
 }
 
 /// タスクの、タブと分割の並び。変えるコマンドは、変えた後の並びを返す。
