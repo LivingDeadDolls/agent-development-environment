@@ -466,10 +466,15 @@ test('通知の種類と内容は、設定で変わる', async () => {
     await wait(3500);
     return screen();
   };
+  // 説明が無ければ、タブの名前と同じ題を出す
+  say(tab, 'title', 'fix login');
+  assert.ok((await notice('blocked')).includes('fix login'));
+  click('button', '閉じる');
   cli(['config', 'set', 'notifications.content', 'false']);
   const hidden = await notice('blocked', 'secret');
-  assert.ok(hidden.includes('web-app ・ second') && !hidden.includes('secret'));
+  assert.ok(hidden.includes('web-app ・ second') && !/secret|fix login/.test(hidden));
   click('button', '閉じる');
+  say(tab, 'title');
   cli(['config', 'set', 'notifications.blocked', 'false']);
   assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
   assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
