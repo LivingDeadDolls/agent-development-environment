@@ -21,7 +21,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, glass, menu};
+use crate::{clipboard, glass, menu, update};
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -550,4 +550,28 @@ pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
 #[command(async)]
 pub fn replace_terminals(core: State<Core>) -> Result<(), Message> {
     core.replace_terminals()
+}
+
+/// 新しい版を確かめられるビルドか。
+#[command]
+pub fn can_update(app: AppHandle) -> bool {
+    update::possible(app.config())
+}
+
+/// 今より新しい版。無ければ None。
+#[command]
+pub async fn check_update(handle: AppHandle) -> Result<Option<String>, Message> {
+    update::check(&handle).await
+}
+
+/// 見つけた版をダウンロードして入れ替え、開き直す。`progress` には、済んだ割合（%）が届く。
+#[command]
+pub async fn install_update(handle: AppHandle, progress: Channel<u64>) -> Result<(), Message> {
+    update::install(handle, progress).await
+}
+
+/// ダウンロードをやめる。`install_update` は、何もせずに終わる。
+#[command]
+pub fn cancel_update() {
+    update::cancel();
 }
