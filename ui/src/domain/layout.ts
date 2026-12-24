@@ -49,10 +49,12 @@ export interface Running {
   busy: boolean;
   /** そのコマンドの名前 */
   command: string | null;
+  /** そのコマンドが付けた題 */
+  title: string | null;
 }
 
-/** ペインの名前の元。コマンドが動いていれば、その名前と、同じ名前の中での番号 */
-export type Label = Pick<Running, 'number' | 'command'>;
+/** ペインの名前の元。コマンドが動いていれば、その題か名前と、同じものの中での番号 */
+export type Label = Pick<Running, 'number' | 'command' | 'title'>;
 
 /** プログラムが知らせた状態。blocked は、利用者の答えを待っている */
 export type Status = 'working' | 'blocked' | 'done' | 'error';
@@ -65,15 +67,22 @@ export const mostUrgent = (all: Status[]): Status | null => URGENT.find((status)
 export interface Front {
   /** 動いていないか、分からなければ null */
   command: string | null;
+  /** そのコマンドが付けた題 */
+  title: string | null;
   status: Status | null;
   /** その説明（何の確認を待っているかなど） */
   message: string | null;
 }
 
+/** 動いているものの呼び方。何も動いていなければ null */
+export const nameOf = ({ command, title }: Label): string | null => title ?? command;
+
 /** panes は、同じタスクのペインの全部。 */
-export function labelOf({ number, command }: Label, panes: Label[]): Label {
-  const before = panes.filter((other) => other.command === command && other.number < number);
-  return { number: command ? before.length + 1 : number, command };
+export function labelOf(label: Label, panes: Label[]): Label {
+  const { number, command, title } = label;
+  const name = nameOf(label);
+  const before = panes.filter((other) => nameOf(other) === name && other.number < number);
+  return { number: name ? before.length + 1 : number, command, title };
 }
 
 /** 全体を 1 とした位置と大きさ */

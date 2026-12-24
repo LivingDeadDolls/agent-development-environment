@@ -42,6 +42,8 @@ pub struct Running {
     pub busy: bool,
     /// そのコマンドの名前
     pub command: Option<String>,
+    /// そのコマンドが付けた題
+    pub title: Option<String>,
 }
 
 /// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
@@ -276,8 +278,8 @@ impl Core {
             };
             for (pane, number) in panes.into_iter().filter(|(id, _)| here.clone().any(|here| here == *id)) {
                 let terminal = TerminalId { task: task.id, number: pane };
-                let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
-                all.push(Running { task: task.id, pane, number, busy, command });
+                let Front { busy, command, title, .. } = self.terminals.front(terminal).map_err(host_error)?;
+                all.push(Running { task: task.id, pane, number, busy, command, title });
             }
         }
         Ok(all)

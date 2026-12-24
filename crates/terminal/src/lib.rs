@@ -41,6 +41,9 @@ pub struct Front {
     /// そのコマンドの名前。動いていないか、分からなければ None
     #[serde(default)]
     pub command: Option<String>,
+    /// そのコマンドが付けた題。付けていなければ None
+    #[serde(default)]
+    pub title: Option<String>,
     /// プログラムが知らせた状態
     #[serde(default, deserialize_with = "status::known")]
     pub status: Option<Status>,

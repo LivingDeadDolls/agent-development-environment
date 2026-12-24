@@ -40,16 +40,12 @@ test('端に落とすとその側に分け、真ん中には落とせない', ()
   assert.deepEqual(half(at, 'down'), { x: 0.5, y: 0.5, width: 0.5, height: 0.5 });
 });
 
-test('同じコマンドが動いているペインは、その中での番号で見分ける', () => {
-  const panes = [
-    { number: 3, command: 'claude' },
-    { number: 1, command: 'claude' },
-    { number: 2, command: null },
-    { number: 4, command: 'vim' },
-  ];
+test('同じ名前のペインは、その中での番号で見分ける', () => {
+  const pane = (number: number, command: string | null, title: string | null = null) => ({ number, command, title });
+  const panes = [pane(3, 'claude'), pane(1, 'claude'), pane(2, null), pane(4, 'vim'), pane(5, 'claude', '直す'), pane(6, 'codex', '直す'), pane(7, 'claude')];
   assert.deepEqual(
     panes.map((pane) => labelOf(pane, panes).number),
-    [2, 1, 2, 1],
+    [2, 1, 2, 1, 1, 2, 3],
   );
 });
 
