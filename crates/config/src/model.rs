@@ -210,6 +210,8 @@ pub struct Terminal {
     pub trim_indent_on_copy: bool,
     /// 中のプログラムが、クリップボードに書くのを許す（OSC 52）
     pub program_can_copy: bool,
+    /// 中のプログラムが送った画像（kitty・Sixel・iTerm2 の形）を表示する
+    pub images: bool,
 }
 
 impl Default for General {
@@ -270,6 +272,7 @@ impl Default for Terminal {
             paste_on_middle_click: false,
             trim_indent_on_copy: false,
             program_can_copy: false,
+            images: true,
         }
     }
 }

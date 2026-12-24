@@ -1,4 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit';
+import { ImageAddon } from '@xterm/addon-image';
 import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -64,7 +65,7 @@ interface Options {
 }
 
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
-const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|\[\?\d+u|[\]P].)/;
+const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIOt]|\[\?[\d;]+[uS]|[\]P_].)/;
 
 /** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 ; 合言葉 BEL`。crates/terminal/src/history.rs と同じ） */
 const RESIZED = 7999;
@@ -79,15 +80,10 @@ const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamil
 const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
 
 /**
- * 描いた文字の絵の表が、いっぱいになって詰め直された後、GPU に古い絵が残り、別の文字に化けることがある。上げ直して描き直す。
- * 表は画面どうしで分け合っているので、空にすると（公開の clearTextureAtlas）、ほかの画面が化ける。
- * shortcut: https://github.com/xtermjs/xterm.js/pull/5883 が入った版にしたら消す
+ * 画像の大きさの上限。中のプログラム（外のサーバーや、開いたファイル）が送るものなので、メモリを使い切らせない。
+ * 1 枚は 4096 × 4096 まで、送られてくるのは 16 MB まで、1 つの画面が持つのは 64 MB まで（越えたら、古いものから捨てる）
  */
-const uploadAgain = (webgl: WebglAddon) => {
-  const { _renderer: renderer } = webgl as unknown as { _renderer: { _refreshCharAtlas(): void; _requestRedrawViewport(): void } };
-  renderer._refreshCharAtlas();
-  renderer._requestRedrawViewport();
-};
+const IMAGES = { pixelLimit: 4096 * 4096, storageLimit: 64, sixelSizeLimit: 16e6, iipSizeLimit: 16e6, kittySizeLimit: 16e6 };
 
 /** xterm.js の、文字の色の値にある「反転」と、背景の色の値にある「色の種類」（0 なら既定の色）。Constants.ts と同じ */
 const [INVERSE, COLOR_MODE] = [0x4000000, 0x3000000];
@@ -137,22 +133,19 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     allowProposedApi: true,
     // 幅が決まっていない文字（①など）を、1 ますに収める。隣の文字に重なって読めない
     rescaleOverlappingGlyphs: true,
+    // 明暗の切り替わりは、下で自分で知らせる（頼んだプログラムが終わった後のものを、core が捨てられるように）
+    vtExtensions: { colorSchemeQuery: false },
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
   // 絵文字を 2 ますで数える。既定の古い表では 1 ますで、シェルや macOS の数え方とずれる
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = '11';
-  /** 今使っている描画。片付けた後は null */
-  const used = () => (listeners.signal.aborted ? null : webgl);
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
   const accelerate = () => {
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
-      let again = 0;
-      // 詰め直しは、描いている途中に起きる
-      webgl.onRemoveTextureAtlasCanvas(() => (again ||= window.setTimeout(() => ((again = 0), webgl === used() && uploadAgain(webgl)))));
       evenCellWidth(term);
       term.loadAddon(webgl);
       return webgl;
@@ -165,6 +158,8 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   let webgl = accelerate();
   term.open(host);
   if (seeThrough && webgl) paintThrough(webgl);
+  let images = config.images ? new ImageAddon(IMAGES) : null;
+  if (images) term.loadAddon(images);
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
@@ -215,17 +210,11 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (lines) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${lines < 0 ? 'A' : 'B'}`.repeat(Math.abs(lines)));
     return false;
   });
-  /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
-  const release = (end: () => void) => {
-    const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
-    end();
-    contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
-  };
   /** 描画を作ったときの、画素の比。画面の拡大率でも変わる */
   let ratio = devicePixelRatio;
   /** 描画を作り直す。WebGL を付けたまま字間を変えると、描画が止まる */
   const rebuild = (font: ReturnType<typeof fonts>) => {
-    release(() => webgl?.dispose());
+    webgl?.dispose();
     term.options = { letterSpacing: 0, ...font };
     webgl = accelerate();
     if (seeThrough && webgl) paintThrough(webgl);
@@ -457,6 +446,11 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       const redraw = Object.entries(font).some(([name, value]) => term.options[name as keyof typeof font] !== value);
       config = next;
       term.options = options(next);
+      if (!!images !== next.images) {
+        images?.dispose();
+        images = next.images ? new ImageAddon(IMAGES) : null;
+        if (images) term.loadAddon(images);
+      }
       if (!redraw) return;
       rebuild(font);
       refit();
@@ -506,7 +500,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       resized.disconnect();
       clearTimeout(restoring);
       listeners.abort();
-      release(() => term.dispose());
+      term.dispose();
     },
   };
 }

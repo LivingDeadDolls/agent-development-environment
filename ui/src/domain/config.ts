@@ -84,6 +84,7 @@ export interface TerminalConfig {
   paste_on_middle_click: boolean;
   trim_indent_on_copy: boolean;
   program_can_copy: boolean;
+  images: boolean;
 }
 
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */

@@ -7,7 +7,7 @@ const MOST = 16;
 
 /**
  * 中のプログラムが頼んだ、キーの送り方（kitty の形）を覚え、その形にする。頼まれていなければ、いつも null を返す。
- * xterm.js は、この頼みを知らない（6.0.0）。
+ * xterm.js のもの（vtExtensions.kittyKeyboard）は使わない。日本語の配列・変換・⌘ の付くキー・テンキーの扱いが合わない。
  */
 export function installKeys(term: Terminal): (event: KeyboardEvent, config: TerminalConfig) => string | null {
   /** 積まれた頼み。最後のものが今の頼み。ふつうの画面と全画面で、別々に積む */
