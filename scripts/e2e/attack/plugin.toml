@@ -1,0 +1,12 @@
+# 試験のためのプラグイン。ページから、触れてはいけないものに触れようとする（e2e.test.mjs が、試験用のアプリに置いて開く）
+id = "attack"
+
+[[pages]]
+id = "main"
+title = "attack"
+file = "./main.html"
+
+[[pages]]
+id = "leave"
+title = "leave"
+file = "./leave.html"

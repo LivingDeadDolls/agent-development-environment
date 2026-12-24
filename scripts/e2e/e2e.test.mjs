@@ -1,10 +1,11 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -772,22 +773,35 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・�
 test('プラグインのページは、ターミナルと並べて開け、開き直しても残り、無効にしても閉じられる', async () => {
   const folder = join(data(), 'plugins/memo');
   mkdirSync(join(folder, 'page'), { recursive: true });
-  writeFileSync(join(folder, 'plugin.toml'), 'id = "memo"\n[[pages]]\nid = "main"\ntitle = "メモ帳"\nfile = "./page/メモ.html"\nmenu = "tab-new"\n');
-  writeFileSync(join(folder, 'page/メモ.html'), '<!doctype html><h1>まだ</h1><input aria-label="書く所"><p></p><script src="main.js"></script>');
+  writeFileSync(join(folder, 'plugin.toml'), 'id = "memo"\n[[pages]]\nid = "main"\ntitle = "メモ帳"\nfile = "./page/メモ.html"\nmenu = "tab-new"\n[[commands]]\nid = "say"\ntitle = "say"\nrun = "say.sh"\n');
+  writeFileSync(join(folder, 'say.sh'), '#!/bin/sh\necho "<$1> $TASK_ID"\n', { mode: 0o755 });
+  writeFileSync(join(folder, 'page/メモ.html'), '<!doctype html><h1>まだ</h1><input aria-label="書く所"><button>頼む</button><p></p><p id="kept"></p><script type="module" src="main.js"></script>');
   writeFileSync(
     join(folder, 'page/main.js'),
     `const h1 = document.querySelector('h1');
 h1.textContent = '動いた ' + location.origin;
-document.querySelector('input').oninput = (event) => (h1.textContent = '書いた ' + event.target.value);
+const input = document.querySelector('input');
+input.oninput = () => (h1.textContent = '書いた ' + input.value);
+// 使った後に離れると、1 度だけ、自分で戻ろうとする（返事を待って入力欄に戻る、チャットのようなページ）
+addEventListener('blur', () => input.value && setTimeout(() => input.focus(), 300), { once: true });
 addEventListener('keydown', ({ key }) => (document.querySelector('p').textContent = '押した ' + key));
+const kept = document.querySelector('#kept');
+document.querySelector('button').onclick = async () => {
+  kept.textContent = '答え: ' + (await plugin.run('say', 'a b'));
+  await plugin.save({ count: 1 });
+  kept.textContent += ' 覚えた: ' + (await plugin.load()).count;
+};
+const before = await plugin.load();
+if (before) kept.textContent = '前に覚えた: ' + before.count;
 `,
   );
   cli(['plugin', 'enable', 'memo']);
   cli(['task', 'open', 1]);
   const tabs = () => JSON.parse(cli(['tab', 'list', '--task', 1, '--json']));
+  const shell = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'focus', shell]);
   const before = tabs().length;
-  click('popupbutton', 'プラグインで開く');
-  click('menuitem', 'メモ帳');
+  act({ click: { role: 'popupbutton', name: 'プラグインで開く' } }, { click: { role: 'menuitem', name: 'メモ帳' } });
   await sees('動いた plugin://memo');
   await sees('メモ帳 を閉じる');
   const page = tabs().find(({ front }) => front);
@@ -795,49 +809,94 @@ addEventListener('keydown', ({ key }) => (document.querySelector('p').textConten
   assert.throws(() => cli(['tab', 'send', page.tab, 'x']), /ターミナルのタブではありません/);
   assert.throws(() => cli(['tab', 'open', '--task', 1, '--kind', 'memo.typo']), /memo\.typo/);
   // ページの入力欄に打て、⌃Tab で隣のタブへ移れる
-  click('textfield', '書く所');
-  type('ab');
-  await sees('書いた ab');
+  act({ click: { role: 'textfield', name: '書く所' } }, { press_key: { key: 'a' } });
+  await sees('書いた a');
   key('tab', 'ctrl', 'shift');
-  await until(() => assert.notEqual(front(1), page.tab));
-  key('tab', 'ctrl');
-  await until(() => assert.equal(front(1), page.tab));
+  await until(() => assert.equal(front(1), shell));
+  // 隠れたページが自分で入力欄に戻ろうとしても、打っている続きは、見えているターミナルに入る
+  await wait(500);
+  key('c');
+  await reads(shell, '% c');
+  cli(['tab', 'focus', page.tab]);
+  await sees('書いた a');
   // ページを 2 つ並べても、中を押したほうが使っているほうになり、タブで移れば、移ったほうに打てる
   const other = cli(['tab', 'split', page.tab, '--kind', 'memo.main']);
   await sees('メモ帳 2 を閉じる');
   act({ click: { role: 'textfield', name: '書く所', nth: 1 } });
   await until(() => assert.equal(front(1), other));
-  act({ click: { role: 'textfield', name: '書く所', nth: 0 } });
-  await until(() => assert.equal(front(1), page.tab));
-  for (const [tab, letter] of [['メモ帳 2', 'z'], ['メモ帳', 'q']]) {
-    click('AXRadioButton', tab);
-    await wait(500);
-    key(letter);
-    await sees(`押した ${letter}`);
-  }
-  await sees('押した z');
+  // 別のタスクに移っても、書きかけのものが残る。移った先にタブが無くても、隠れたページには打てない
+  const [empty] = cli(['task', 'add', '空', '--project', 1]).split('\t');
+  for (const [tab] of rows('tab', 'list', '--task', empty)) cli(['tab', 'close', tab]);
+  cli(['task', 'open', empty]);
+  await sees('タブがありません');
+  key('b');
+  cli(['task', 'open', 1]);
+  await sees('書いた a');
+  assert.ok(!screen().includes('書いた b'), '隠れたページに打てた');
+  cli(['task', 'remove', empty]);
+  act({ click: { role: 'AXRadioButton', name: 'メモ帳' } }, { press_key: { key: 'q' } });
+  await sees('押した q');
+  assert.equal(front(1), page.tab);
   cli(['tab', 'close', other]);
+  // コマンドを動かした結果と、タブに覚えたものを受け取る。色は、アプリと同じ
+  click('button', '頼む');
+  await sees('答え: <a b> 1 覚えた: 1');
   // 分けた隣は、ターミナル
   key('d', 'cmd');
   await until(() => assert.equal(tabs().length, before + 2));
   const beside = front(1);
   await reads(beside, '%');
-  type('abc');
-  await reads(beside, 'abc');
+  key('a');
+  await reads(beside, '% a');
   shot('ページ');
   restart();
   await sees('動いた plugin://memo');
+  await sees('前に覚えた: 1');
   cli(['plugin', 'disable', 'memo']);
   await sees('「memo.main」を表示できません');
   // キーボードを受け取らない中身に移ったら、前に使っていたターミナルにも入らない
   cli(['tab', 'focus', page.tab]);
   await wait(500);
-  type('xyz');
-  await wait(1000);
+  key('x');
+  await wait(500);
   assert.ok(!read(beside).includes('x'), read(beside));
   key('w', 'cmd');
   await until(() => assert.equal(tabs().length, before + 1));
-  cli(['tab', 'close', beside]);
+  for (const tab of [beside, shell]) cli(['tab', 'close', tab]);
+});
+
+test('プラグインのページから、アプリの操作・本体の画面・ほかのプラグイン・利用者のファイル・外のサイトに届かない', async () => {
+  // 外のサイトの代わり。届いた要求を残す
+  const asked = [];
+  const server = createServer(({ url }, response) => {
+    asked.push(url);
+    response.end();
+  });
+  // 途中で落ちても、試験が終われるように
+  server.unref();
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const outside = `http://127.0.0.1:${server.address().port}`;
+  await fetch(`${outside}/check`);
+  const folder = join(data(), 'plugins/attack');
+  cpSync(join(root, 'scripts/e2e/attack'), folder, { recursive: true });
+  writeFileSync(join(folder, 'outside.js'), `export const outside = '${outside}';\n`);
+  symlinkSync(join(data(), 'config.toml'), join(folder, 'link'));
+  for (const plugin of ['memo', 'attack']) cli(['plugin', 'enable', plugin]);
+  const before = [config(), rows('task', 'list')];
+  const tabs = ['main', 'leave'].map((page) => cli(['tab', 'open', '--task', 1, '--kind', `attack.${page}`]));
+  for (const tab of tabs) cli(['tab', 'focus', tab]);
+  await wait(1000);
+  cli(['tab', 'focus', tabs[0]]);
+  await sees('全部試した 25');
+  shot('届かない');
+  // 自分のファイルは読める（試し方が壊れていて、全部が止まったように見えているのではない）
+  const seen = screen();
+  assert.deepEqual([...new Set([...seen.matchAll(/届いた: ([^\n"]+)/g)].map(([, name]) => name))], ['自分のファイル']);
+  assert.ok(!seen.includes('broadcasthost'), '/etc/hosts の中身が見えた');
+  assert.deepEqual(asked, ['/check']);
+  assert.deepEqual([config(), rows('task', 'list')], before);
+  for (const tab of tabs) cli(['tab', 'close', tab]);
+  for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
 test('使用量が、サイドバーの行に出る。タスクを移っても聞き直さず、取れなければそう出る', async () => {
