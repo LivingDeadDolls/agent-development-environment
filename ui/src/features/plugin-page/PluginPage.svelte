@@ -25,7 +25,7 @@
   /** ページの中で起きたこと（apps/desktop/src/in-page.js が知らせる）を、ここで起きたのと同じに扱う。 */
   function onmessage({ source, data }: MessageEvent) {
     if (!frame || source !== frame.contentWindow) return;
-    if (data?.tab) frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: data.tab === 'previous', bubbles: true }));
+    if (typeof data?.composing === 'boolean') frame.dispatchEvent(new CompositionEvent(data.composing ? 'compositionstart' : 'compositionend', { bubbles: true }));
     if (typeof data?.focus !== 'boolean') return;
     inside = data.focus;
     if (!inside) return;

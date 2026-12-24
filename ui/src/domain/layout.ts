@@ -142,6 +142,16 @@ export function arrange(root: LayoutNode, at: Rect = { x: 0, y: 0, width: 1, hei
 /** グループのペイン。画面の順 */
 export const panesOf = (group: Group): Pane[] => arrange(group.root).panes.map(({ pane }) => pane);
 
+/** `from` の `side` の側で、隣り合うペイン。いくつか並んでいれば、`from` の真ん中に接しているもの。無ければ undefined */
+export function neighbor(panes: Arranged['panes'], from: number, side: Side): number | undefined {
+  const here = panes.find(({ pane }) => pane.id === from)?.at;
+  if (!here) return;
+  const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[side];
+  // 真ん中から、境目を少しだけ越えた所
+  const [x, y] = [here.x + here.width * (0.5 + 0.501 * dx), here.y + here.height * (0.5 + 0.501 * dy)];
+  return panes.find(({ at }) => at.x <= x && x < at.x + at.width && at.y <= y && y < at.y + at.height)?.pane.id;
+}
+
 /** 1 つの境目だけを動かした並び。 */
 export function resized(root: LayoutNode, split: number, ratio: number): LayoutNode {
   if ('pane' in root) return root;

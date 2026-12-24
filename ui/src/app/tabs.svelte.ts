@@ -83,6 +83,12 @@ export class Tabs {
     if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
   }
 
+  /** タブ列の `index` 番目（0 から。負なら後ろから）のタブを選ぶ。無ければ、何もしない。 */
+  async pickAt(index: number): Promise<void> {
+    const pane = this.#all.at(index);
+    if (pane) await this.pick(pane.id);
+  }
+
   /** 今使っているペインを広げる。もう広げていれば、元に戻す。 */
   zoom(): void {
     this.zoomed = this.zoomed === null ? (this.front?.focused ?? null) : null;

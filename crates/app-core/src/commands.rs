@@ -483,6 +483,87 @@ mod tests {
     }
 
     #[test]
+    fn shortcuts_are_changed_by_name_and_never_taken_from_another() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let folder = data.path().join("plugins/x");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = "
+            id = 'x'
+            commands = [
+                { id = 'go', title = 'Go', run = 'a', menu = 'tab-new' },
+                { id = 'hook', title = 'Hook', run = 'a' },
+                { id = 'pick', title = 'Pick', run = 'a', menu = 'tab-new', choices = 'word' },
+            ]
+            settings = [{ key = 'word', title = 'Word', default = 'a', choices = ['a', 'b'] }]
+        ";
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        let set = |id: &str, keys: Value| {
+            core.run("config.set", json!({ "key": format!("shortcuts.{id}"), "value": keys })).map_err(|e| e.key)
+        };
+        let reset = |id: &str| core.run("config.reset", json!({ "key": format!("shortcuts.{id}") })).map_err(|e| e.key);
+        let now = |id: &str| {
+            let all = core.run("config.list", Value::Null).unwrap();
+            let found = all.as_array().unwrap().iter().find(|one| one["key"] == format!("shortcuts.{id}"));
+            found.map(|one| one["value"].as_str().unwrap().to_owned())
+        };
+        let written = || std::fs::read_to_string(data.path().join("config.toml")).unwrap_or_default();
+        let key = |key: &str| Err(key.to_owned());
+
+        assert_eq!(now("tab-new").as_deref(), Some("cmd+t"));
+        assert_eq!(set("tab-new", json!("Shift+Cmd+T")), Ok(json!("cmd+shift+t")));
+        assert_eq!(now("tab-new").as_deref(), Some("cmd+shift+t"));
+        assert_eq!(*told.lock().unwrap(), [Change::Config]);
+        // 有効にしたプラグインの、画面のメニューから、そのまま動かせるコマンドだけ
+        assert_eq!((set("x.go", json!("cmd+t")), now("x.go")), (key("error-config-unknown"), None));
+        core.run("plugin.enable", json!({ "plugin": "x" })).unwrap();
+        for id in ["x.hook", "x.pick"] {
+            assert_eq!(set(id, json!("cmd+t")), key("error-config-unknown"), "{id}");
+        }
+        assert_eq!(set("x.go", json!("cmd+t")), Ok(json!("cmd+t")));
+        // ほかの操作のキーは、標準に戻すときも奪わない
+        assert_eq!(set("find", json!("cmd+t")), key("error-shortcut-taken"));
+        assert_eq!(reset("tab-new"), key("error-shortcut-taken"));
+        assert_eq!((now("find").as_deref(), now("x.go").as_deref()), (Some("cmd+f"), Some("cmd+t")));
+        let taken = core.run("config.set", json!({ "key": "shortcuts.find", "value": "cmd+t" })).unwrap_err();
+        assert_eq!(
+            [&taken.args["by"], &taken.args["keys"]],
+            ["x.go", "⌘T"].map(|text| Arg::Text(text.into())).each_ref()
+        );
+        assert_eq!(set("x.go", json!("")), Ok(json!("")));
+        assert_eq!((reset("tab-new"), now("tab-new").as_deref()), (Ok(Value::Null), Some("cmd+t")));
+        assert_eq!(set("find", json!("")), Ok(json!("")));
+        assert_eq!(now("find").as_deref(), Some(""));
+        assert!(written().contains("[shortcuts]\nfind = \"\"\n") && !written().contains("tab-new"), "{}", written());
+        for (keys, expected) in [
+            (json!("a"), "error-shortcut-input"),
+            (json!("cmd+c"), "error-shortcut-system"),
+            (json!("cmd-t"), "error-shortcut-unreadable"),
+            (json!(1), "error-config-value"),
+        ] {
+            assert_eq!(set("find", keys), key(expected));
+        }
+        assert_eq!(set("typo", json!("cmd+k")), key("error-config-unknown"));
+
+        // 手で書いた間違い。ほかのキーと設定は、そのまま使える
+        let text = "[terminal]\nfont_size = 15\n[shortcuts]\nfind = 3\nsettings = \"cmd+w\"\nterminals = \"cmd+k\"\n";
+        std::fs::write(data.path().join("config.toml"), text).unwrap();
+        let loaded = core.load_config();
+        assert_eq!((loaded.error, loaded.config.terminal.font_size), (None, 15));
+        let all = core.shortcuts(&loaded.config);
+        let one = |id: &str| {
+            let one = all.iter().find(|one| one.id == id).unwrap();
+            (one.keys.as_ref().map(ToString::to_string), one.problem.as_ref().map(|problem| problem.key.as_str()))
+        };
+        assert_eq!(one("find"), (Some("cmd+f".into()), Some("error-shortcut-input")));
+        assert_eq!(one("settings"), (Some("cmd+w".into()), None));
+        assert_eq!(one("pane-close"), (None, Some("error-shortcut-taken")));
+        assert_eq!(one("terminals"), (Some("cmd+k".into()), None));
+        assert_eq!(set("terminals", json!("cmd+j")), Ok(json!("cmd+j")));
+        assert!(written().contains("find = 3\n"), "直していないものは、書いてあるまま");
+    }
+
+    #[test]
     fn only_an_image_can_be_the_background() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);

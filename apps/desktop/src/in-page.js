@@ -6,17 +6,9 @@ if (parent !== window && parent === top) {
   addEventListener('focus', () => tell({ focus: true }));
   addEventListener('blur', () => tell({ focus: false }));
   if (document.hasFocus()) tell({ focus: true });
-  // メニューのキー（⌘T など）は、ここからでも効く。⌃Tab だけは、メニューに戻らない
-  addEventListener(
-    'keydown',
-    (event) => {
-      if (event.key !== 'Tab' || !event.ctrlKey) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      tell({ tab: event.shiftKey ? 'previous' : 'next' });
-    },
-    true,
-  );
+  // 日本語などを変換している間は、⌘ の付かないショートカットを受け取らせない（keys.rs）
+  addEventListener('compositionstart', () => tell({ composing: true }), true);
+  addEventListener('compositionend', () => tell({ composing: false }), true);
   // WebKit が最初から持つメニュー（再読み込みなど）は、本体と同じく出さない
   addEventListener('contextmenu', (event) => event.preventDefault());
 }

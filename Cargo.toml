@@ -22,6 +22,7 @@ adapter-image = { path = "crates/adapter-image" }
 adapter-git-worktree = { path = "crates/adapter-git-worktree" }
 adapter-terminal-host = { path = "crates/adapter-terminal-host" }
 plugin = { path = "crates/plugin" }
+shortcut = { path = "crates/shortcut" }
 adapter-plugin-folder = { path = "crates/adapter-plugin-folder" }
 adapter-control-socket = { path = "crates/adapter-control-socket" }
 adapter-config-fs = { path = "crates/adapter-config-fs" }

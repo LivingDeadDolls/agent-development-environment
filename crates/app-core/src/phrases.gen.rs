@@ -93,6 +93,26 @@ pub fn settings_shortcuts_note() -> Message {
     Message { key: "settings-shortcuts-note".into(), args: [].into() }
 }
 
+pub fn settings_shortcut_press() -> Message {
+    Message { key: "settings-shortcut-press".into(), args: [].into() }
+}
+
+pub fn settings_shortcut_none() -> Message {
+    Message { key: "settings-shortcut-none".into(), args: [].into() }
+}
+
+pub fn settings_shortcut_clear(arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-clear".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn settings_shortcut_reset(arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-reset".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn settings_shortcut_taken(arg_keys: Arg, arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-taken".into(), args: [("keys".into(), arg_keys), ("title".into(), arg_title)].into() }
+}
+
 pub fn settings_project_note(arg_project: Arg) -> Message {
     Message { key: "settings-project-note".into(), args: [("project".into(), arg_project)].into() }
 }
@@ -1253,6 +1273,22 @@ pub fn error_config_choice(arg_choices: Arg, arg_key: Arg, arg_value: Arg) -> Me
     Message { key: "error-config-choice".into(), args: [("choices".into(), arg_choices), ("key".into(), arg_key), ("value".into(), arg_value)].into() }
 }
 
+pub fn error_shortcut_unreadable(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-unreadable".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_input(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-input".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_system(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-system".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_taken(arg_by: Arg, arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-taken".into(), args: [("by".into(), arg_by), ("keys".into(), arg_keys)].into() }
+}
+
 pub fn error_tab_ended(arg_tab: Arg) -> Message {
     Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
 }
@@ -1481,6 +1517,22 @@ pub fn menu_split_down() -> Message {
     Message { key: "menu-split-down".into(), args: [].into() }
 }
 
+pub fn menu_focus_left() -> Message {
+    Message { key: "menu-focus-left".into(), args: [].into() }
+}
+
+pub fn menu_focus_right() -> Message {
+    Message { key: "menu-focus-right".into(), args: [].into() }
+}
+
+pub fn menu_focus_up() -> Message {
+    Message { key: "menu-focus-up".into(), args: [].into() }
+}
+
+pub fn menu_focus_down() -> Message {
+    Message { key: "menu-focus-down".into(), args: [].into() }
+}
+
 pub fn menu_pane_zoom() -> Message {
     Message { key: "menu-pane-zoom".into(), args: [].into() }
 }
@@ -1507,6 +1559,26 @@ pub fn menu_tab_next() -> Message {
 
 pub fn menu_tab_previous() -> Message {
     Message { key: "menu-tab-previous".into(), args: [].into() }
+}
+
+pub fn menu_tab_pick() -> Message {
+    Message { key: "menu-tab-pick".into(), args: [].into() }
+}
+
+pub fn menu_tab_number(arg_number: Arg) -> Message {
+    Message { key: "menu-tab-number".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn menu_tab_last() -> Message {
+    Message { key: "menu-tab-last".into(), args: [].into() }
+}
+
+pub fn menu_task_next() -> Message {
+    Message { key: "menu-task-next".into(), args: [].into() }
+}
+
+pub fn menu_task_previous() -> Message {
+    Message { key: "menu-task-previous".into(), args: [].into() }
 }
 
 pub fn menu_terminals() -> Message {
