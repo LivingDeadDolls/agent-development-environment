@@ -205,11 +205,12 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
     await gone('設定の分類');
   }
   await settings('表示');
+  click('checkbox', 'タブに名前を表示');
+  await until(() => assert.match(config(), /tab_names = false/));
+  // 上の操作で、ここまで送られている。隠れている欄を押すと、送る動きで、開いた一覧が閉じる
   click('popupbutton', '作業の印');
   click('statictext', '記号');
   await until(() => assert.match(config(), /status_marks = "symbol"/));
-  click('checkbox', 'タブに名前を表示');
-  await until(() => assert.match(config(), /tab_names = false/));
   shot('設定');
   cli(['config', 'reset', 'appearance.tab_names']);
   cli(['config', 'reset', 'appearance.status_marks']);
