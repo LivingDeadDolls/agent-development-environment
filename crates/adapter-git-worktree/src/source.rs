@@ -175,7 +175,7 @@ mod tests {
 
     use super::*;
 
-    const GO: AtomicBool = AtomicBool::new(false);
+    static GO: AtomicBool = AtomicBool::new(false);
 
     fn repository(folder: &Path) {
         std::fs::create_dir_all(folder).unwrap();

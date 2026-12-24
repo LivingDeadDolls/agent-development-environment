@@ -2,7 +2,7 @@ use std::{sync::atomic::Ordering, time::Duration};
 
 use super::*;
 
-const GO: AtomicBool = AtomicBool::new(false);
+static GO: AtomicBool = AtomicBool::new(false);
 
 /// 1 回コミットしたリポジトリ。
 fn repository(root: &Path) -> PathBuf {
