@@ -46,7 +46,9 @@
     void plugins.all;
     void plugins.askPicks(project);
   });
-  const openers = $derived([...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
+  /** 会話は、相手にできるプラグインがあるときだけ */
+  const chat = $derived<MenuItem[]>(plugins.agents.length ? [{ label: t('chat-new'), icon: 'chat', onclick: () => void tabs.add({ kind: 'chat' }) }] : []);
+  const openers = $derived([...chat, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
   /** ショートカットで選ばれた、プラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
   const host = getHost();
   onMount(() =>

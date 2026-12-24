@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -1204,6 +1204,98 @@ test('プラグインのページから、アプリの操作・本体の画面�
   assert.deepEqual([config(), rows('task', 'list')], before);
   for (const tab of tabs) cli(['tab', 'close', tab]);
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
+});
+
+/** 会話の番号と、出ているタブ */
+const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));
+
+test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
+  addParrot();
+  cli(['task', 'open', 1]);
+  const press = (role, name) => ({ click: { role, name } });
+  act(
+    press('popupbutton', 'プラグインで開く'),
+    press('menuitem', '新しい会話'),
+    press('popupbutton', 'エージェント'),
+    press('menuitem', 'オウム'),
+    press('button', 'インストール'),
+    // 始めるときの値は、プラグインが決める
+    press('popupbutton', 'モデル モデル B'),
+    press('menuitem', 'モデル A'),
+    press('textfield', 'メッセージ'),
+    ...[...'hi', 'return'].map((key) => ({ press_key: { key } })),
+  );
+  await sees('hi を a が受け取りました');
+  // 作業はまとまって出て、開くと中身が見える
+  const { chat } = chats().at(-1);
+  cli(['chat', 'send', chat, 'plan']);
+  await sees('戻り先を直す を閉じる');
+  cli(['chat', 'wait', chat]);
+  click('button', '作業 1 件');
+  click('button', 'src/login.ts');
+  await sees('redirect("/");');
+  shot('会話');
+});
+
+test('会話の許可と質問に答えると続き、止めると、待たせた指示が入力欄に戻る', async () => {
+  const { chat } = chats().at(-1);
+  const send = (text) => cli(['chat', 'send', chat, text]);
+  send('permit');
+  await sees('この操作を許可しますか？');
+  await sees('確認待ち 戻り先を直す');
+  shot('許可');
+  click('button', '許可 Yes');
+  await sees('答え: yes');
+  send('question');
+  await sees('どちらにしますか？');
+  click('radiobutton', '右');
+  click('button', '回答');
+  await sees('答え: accept {"which":"right"}');
+  send('wait');
+  await sees('sleep 1000');
+  send('next');
+  await sees('送信待ち');
+  click('button', '停止');
+  await sees('AXTextArea "メッセージ" = "next"');
+  assert.equal(cli(['chat', 'wait', chat]), '');
+});
+
+test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
+  cli(['task', 'open', 2]);
+  key('shift');
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'permit']);
+  // 作業の途中で送ったものは、終わってから届く
+  cli(['chat', 'send', chat, 'last']);
+  assert.equal(cli(['chat', 'wait', chat]), 'blocked');
+  assert.match(cli(['chat', 'read', chat]), /rm -rf dist[^]*- no: No/);
+  await sees('AXStaticText = "rm -rf dist"');
+  cli(['chat', 'answer', chat, 'No']);
+  assert.equal(cli(['chat', 'wait', chat]), 'done');
+  assert.match(cli(['chat', 'read', chat, '--turns', 2]), /> permit[^]*答え: no[^]*> last[^]*受け取りました/);
+  assert.throws(() => cli(['chat', 'set', chat, 'model', 'c']), /a, b/);
+  cli(['chat', 'send', chat, 'fail']);
+  assert.equal(cli(['chat', 'wait', chat]), 'error');
+  assert.match(cli(['chat', 'read', chat]), /使える回数の上限に達しました/);
+});
+
+test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
+  const { chat, tab } = chats().at(-1);
+  cli(['chat', 'send', chat, 'wait']);
+  await has(tab, 'working');
+  restart();
+  cli(['tab', 'focus', tab]);
+  await sees('途中で終わりました');
+  cli(['chat', 'send', chat, 'back']);
+  await sees('続き: ');
+  cli(['tab', 'close', tab]);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', '新しい会話');
+  await sees('前の会話');
+  click('button', 'permit');
+  await sees('続き: ');
+  // 話さなかった会話は残らない
+  await until(() => assert.equal(chats().at(-1).chat, chat));
+  cli(['tab', 'close', chats().at(-1).tab]);
 });
 
 test('使用量が、サイドバーの行に出る。タスクを移っても聞き直さず、取れなければそう出る', async () => {

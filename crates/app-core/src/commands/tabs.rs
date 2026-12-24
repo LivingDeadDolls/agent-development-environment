@@ -271,7 +271,7 @@ impl Core {
     }
 
     /// 名前の指すタブ。もう無ければ失敗。
-    pub(super) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
+    pub(crate) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
         let (task, number) = name.split_once('.').ok_or_else(unknown)?;
         let (task, number) = task.parse().ok().zip(number.parse().ok()).ok_or_else(unknown)?;
@@ -305,7 +305,7 @@ impl Core {
     }
 
     /// 新しいタブを開いて、ターミナルならシェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(
+    pub(super) fn open_behind(
         &self,
         task: TaskId,
         from: &str,
@@ -313,7 +313,7 @@ impl Core {
         by: &By,
         open: impl FnOnce(&mut Layout, Content),
     ) -> Result<Value, Message> {
-        let content = self.content(content)?;
+        let content = self.content(task, content)?;
         let shell = content.kind == TERMINAL;
         let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
         let mut added = None;

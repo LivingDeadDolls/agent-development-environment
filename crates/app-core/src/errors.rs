@@ -7,6 +7,7 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
+use chat::{ChatError, ChatId};
 use files::FileError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
@@ -47,6 +48,17 @@ fn worktree_error(e: WorktreeError) -> Message {
             log::error!("could not remove a worktree: {detail}");
             phrases::error_worktree_stuck(Arg::Text(folder))
         }
+    }
+}
+
+pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
+    match e {
+        ChatError::Unknown => phrases::error_chat_unknown(Arg::Text(chat.0.to_string())),
+        ChatError::Blank => phrases::error_chat_blank(),
+        ChatError::NotAsking => phrases::error_chat_not_asking(),
+        ChatError::Answer => phrases::error_chat_answer(),
+        ChatError::Option => phrases::error_chat_value(),
+        ChatError::Store(e) => store_error(e),
     }
 }
 

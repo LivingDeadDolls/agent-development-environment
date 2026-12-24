@@ -48,12 +48,16 @@ pub fn set_system_defaults(language: &str) {
     unsafe { defaults.setVolatileDomain_forName(&arguments, domain) };
 }
 
+/// 「終了」。macOS が用意したものは、押したら必ず終わるので、確かめてから終わるものを作る。
+const QUIT: &str = "quit";
 /// 「完全に終了…」。ほかの操作は、画面がする。
 pub const QUIT_ALL: &str = "quit-all";
 
 /// 操作をする。メニューで選んだときも、キーを打ったときも、ここを通る。
 pub fn act(app: &AppHandle, id: &str) {
-    if id == QUIT_ALL {
+    if id == QUIT {
+        quit::app(app.clone());
+    } else if id == QUIT_ALL {
         quit::all(app.clone());
     } else {
         // 送れないのは、画面がまだ無いとき
@@ -99,7 +103,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::hide_others(app, Some(&t(phrases::menu_hide_others())))?,
                     &Item::show_all(app, Some(&t(phrases::menu_show_all())))?,
                     &line()?,
-                    &Item::quit(app, Some(&t(phrases::menu_quit())))?,
+                    &MenuItem::with_id(app, QUIT, t(phrases::menu_quit()), true, Some("Cmd+Q"))?,
                     &item(QUIT_ALL)?,
                 ],
             )?,
