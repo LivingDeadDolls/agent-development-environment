@@ -36,7 +36,8 @@ pub fn git(folder: &Path, args: &[&str]) -> Result<String, String> {
 /// 利用者が何も頼んでいないうちに呼ぶものに使う（正規の partial clone で worktree を作るときは、取りに行く必要がある）。
 pub fn git_offline(folder: &Path, args: &[&str]) -> Result<String, String> {
     let mut git = command(folder, args);
-    git.env("GIT_NO_LAZY_FETCH", "1");
+    // 2 つ目は、1 つ目を知らない古い git（2.39.3 など）のため。どこからも取らせない
+    git.env("GIT_NO_LAZY_FETCH", "1").env("GIT_ALLOW_PROTOCOL", "");
     read(git)
 }
 
