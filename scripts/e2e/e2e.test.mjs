@@ -432,7 +432,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   const work = await openFrom(3, 'Claude Code');
   await accounts(work, '.claude-work');
   await badge(work, '仕事');
-  await sees('"仕事"');
+  await sees('"claude 仕事"');
   shot('タブのアカウント');
   // このプロジェクトのものと違うアカウントを、メニューで選ぶ
   const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '指定なし');
@@ -623,7 +623,7 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
   await badge(tab, 'mine');
-  await sees('"mine"');
+  await sees('claude mine"');
   cli(['tab', 'label', tab, '']);
   await badge(tab, null);
   await reads(tab, '引数:');
@@ -664,8 +664,8 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   await accounts(second, '.codex-work');
   await badge(second, '仕事');
   cli(['tab', 'focus', second]);
-  await sees('codex 2 を閉じる');
-  menu('AXRadioButton', 'codex 2');
+  await sees('"codex 2 仕事"');
+  menu('AXRadioButton', 'codex 2 仕事');
   click('menuitem', '会話を分岐');
   await until(() => assert.notEqual(front(3), second));
   const forked = front(3);
