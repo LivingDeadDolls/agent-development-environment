@@ -2,6 +2,7 @@
   import { getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import Badge from '../../components/Badge.svelte';
   import { single } from '../../components/clicks.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -30,22 +31,43 @@
     workspace.toTerminal();
     void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
   }
-  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] => commands.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : 'plug', onclick: () => run(plugin, command, ...args) }));
+  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
+    commands
+      // 選べるものが 1 つだけなら、選んでもらう意味が無い
+      .filter(({ picks }) => !picks || picks.length > 1)
+      .map(({ plugin, command, title, icon, picks }) => ({
+        label: title,
+        icon: icon ? { image: icon } : 'plug',
+        onclick: () => run(plugin, command, ...args),
+        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
+      }));
+  const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
+  $effect(() => {
+    // 設定が変わると読み直されるので、選べるものと今の値も聞き直す
+    void plugins.all;
+    void plugins.askPicks(project);
+  });
   const openers = $derived(items(plugins.openers));
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
   /** 1 つずつのタブに出すもの */
   const tabsOf = (group: Group) =>
-    panesOf(group).map((pane) => ({
-      pane,
-      title: kinds[pane.kind].title(tabs.label(pane)),
-      command: tabs.label(pane).command,
-      icon: kinds[pane.kind].icon,
-      status: tabs.status(pane),
-      message: tabs.message(pane),
-      active: group.id === tabs.layout?.active && pane.id === group.focused,
-    }));
+    panesOf(group).map((pane) => {
+      const [title, badge] = [kinds[pane.kind].title(tabs.label(pane)), tabs.badge(pane)];
+      return {
+        pane,
+        title,
+        badge,
+        // アイコンだけのときの、乗せたときの説明と読み上げ
+        full: badge ? `${title} ${badge}` : title,
+        command: tabs.label(pane).command,
+        icon: kinds[pane.kind].icon,
+        status: tabs.status(pane),
+        message: tabs.message(pane),
+        active: group.id === tabs.layout?.active && pane.id === group.focused,
+      };
+    });
 
   let row: HTMLDivElement;
   let strip: HTMLDivElement;
@@ -161,7 +183,7 @@
   ];
 
   /** 名前が後から届くと、幅が変わって、見える所から外れる */
-  const titles = $derived(groups.flatMap(tabsOf).map(({ title }) => title).join('\n'));
+  const titles = $derived(groups.flatMap(tabsOf).flatMap(({ title, badge }) => [title, badge]).join('\n'));
   /** 前に出ているタブを、手で送って見えなくした。その間は、名前や並びが変わっても、列を戻さない */
   let away = false;
   const reveal = (el: HTMLElement) => {
@@ -208,12 +230,12 @@
         onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
-        {#each tabsOf(group) as { pane, title, command, icon, status, message, active } (pane.id)}
+        {#each tabsOf(group) as { pane, title, badge, full, command, icon, status, message, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
             <div class={['tab', { active, bare, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
-              <button type="button" role="tab" aria-selected={active} data-tooltip={bare ? title : undefined} onclick={() => tabs.pick(pane.id)}>
-                <TabIcon {icon} {command} {status} {message} corner={bare} size={bare ? 16 : 13} /><span class="name" data-tooltip={title}>{title}</span>
+              <button type="button" role="tab" aria-selected={active} data-tooltip={bare ? full : undefined} onclick={() => tabs.pick(pane.id)}>
+                <TabIcon {icon} {command} {status} {message} corner={bare} size={bare ? 16 : 13} /><span class="name" data-tooltip={title}>{bare ? full : title}</span>{#if badge && !bare}<Badge text={badge} />{/if}
               </button>
               <!-- アイコンだけのときは、押し間違えないように、右クリックのメニューと ⌘W で閉じる -->
               <button type="button" class="close" hidden={bare} aria-label={t('tab-close', { tab: title })} data-tooltip={t('tab-close', { tab: title })} onpointerdown={(event) => event.stopPropagation()} onclick={(event) => close(event, pane)}>

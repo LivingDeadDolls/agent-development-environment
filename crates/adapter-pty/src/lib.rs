@@ -301,7 +301,7 @@ fn with_descendants(group: i32, mut pids: Vec<i32>) -> Vec<i32> {
 impl Shell {
     /// 前面のコマンドのプロセスグループ。シェルが待っているときは None。
     fn front(&self) -> Option<i32> {
-        let front = self.group()?;
+        let front = self.foreground()?;
         (Some(front) != self.pid.map(|pid| pid as i32) || self.replaced(front)).then_some(front)
     }
 
@@ -381,11 +381,15 @@ impl PtyProcess for Shell {
     }
 
     fn group(&self) -> Option<i32> {
+        self.front()
+    }
+
+    fn foreground(&self) -> Option<i32> {
         self.master.process_group_leader().filter(|_| !self.ended.load(Ordering::SeqCst))
     }
 }
 
-/// プロセスグループ（`Front::group`）が今いるフォルダ。つながらないネットワークのフォルダにいると、いつまでも待つことがある。
+/// プロセスグループ（`Front::foreground`）が今いるフォルダ。つながらないネットワークのフォルダにいると、いつまでも待つことがある。
 /// ほかの利用者のプロセス（sudo など）のものは分からない。
 pub fn folder(group: i32) -> Option<String> {
     first_known(group, folder_of)
@@ -542,9 +546,16 @@ mod tests {
         shell.write(b"sleep 30\r");
         until(true);
         assert!(!shell.stopped());
+        let group = shell.group();
         shell.write(b"\x1a");
         until(false);
-        assert!(shell.stopped());
+        assert!(shell.stopped() && shell.group().is_none());
+        // 戻っても、同じ番号
+        shell.write(b"fg\r");
+        until(true);
+        assert_eq!((shell.group(), group.is_some()), (group, true));
+        shell.write(b"\x1a");
+        until(false);
         shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
         seen.wait_for("gone-42");
         assert_eq!(shell.command(), None);
@@ -580,7 +591,7 @@ mod tests {
         command.arg("-i");
         command.cwd(&root);
         let shell = start(command, SIZE, Box::new(|_| {}), Box::new(|| {}), Closing::default()).unwrap();
-        let now = || shell.group().and_then(folder);
+        let now = || shell.foreground().and_then(folder);
         let until = |expected: &Path| {
             let start = Instant::now();
             while now().as_deref() != expected.to_str() {

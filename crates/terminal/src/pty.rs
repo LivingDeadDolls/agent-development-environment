@@ -49,8 +49,12 @@ pub trait PtyProcess: Send {
     }
     /// 前面のコマンドの名前。動いていないか、分からなければ None。
     fn command(&self) -> Option<String>;
-    /// 前面のコマンド（動いていなければ、シェル）のプロセスグループ。分からなければ None。
+    /// 前面のコマンドの番号（プロセスグループ）。止めて（Ctrl-Z）戻っても変わらない。動いていなければ None。
     fn group(&self) -> Option<i32> {
+        None
+    }
+    /// 前面のコマンド（動いていなければ、シェル）の番号（プロセスグループ）。分からなければ None。
+    fn foreground(&self) -> Option<i32> {
         None
     }
 }

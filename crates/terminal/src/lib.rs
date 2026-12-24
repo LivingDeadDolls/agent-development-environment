@@ -44,6 +44,9 @@ pub struct Front {
     /// そのコマンドが付けた題。付けていなければ None
     #[serde(default)]
     pub title: Option<String>,
+    /// 外（プラグインなど）から、そのコマンドに付けた短い文字（使っているアカウントの名前など）
+    #[serde(default)]
+    pub label: Option<String>,
     /// プログラムが知らせた状態
     #[serde(default, deserialize_with = "status::known")]
     pub status: Option<Status>,
@@ -53,7 +56,7 @@ pub struct Front {
     /// そのコマンド（動いていなければ、シェル）のプロセスグループ。前の版のホストからは None。今いるフォルダは、これを使って
     /// アプリの側で調べる。つながらないネットワークのフォルダにいると返事が無く、ホストで調べると、ほかのシェルまで止まる
     #[serde(default)]
-    pub group: Option<i32>,
+    pub foreground: Option<i32>,
     /// 状態か説明が変わった回数。前の版のホストからは 0
     #[serde(default)]
     pub changes: u32,
@@ -242,6 +245,11 @@ impl Terminals {
     /// `seen` は、利用者がこのターミナルを見ているか。見たら、作業の結果（完了・エラー）は消える。
     pub fn front(&self, terminal: TerminalId, seen: bool) -> Front {
         self.with(terminal, |s| s.front(seen)).unwrap_or_default()
+    }
+
+    /// 今動いているコマンドに、短い文字を付ける。空なら外す。何も動いていなければ、付かない。
+    pub fn label(&self, terminal: TerminalId, text: &str) {
+        self.with(terminal, |s| s.label(text));
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。

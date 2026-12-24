@@ -377,7 +377,7 @@ impl Core {
     // shortcut: 前の出力の後で cd していると、見つからないか、別のものが見つかる。困ったら、出力ごとに覚える
     fn folders_of(&self, terminal: TerminalId) -> Result<Vec<PathBuf>, Message> {
         let task = self.tasks()?.folder(terminal.task).map_err(task_error)?;
-        let now = self.terminals.front::<()>(terminal).ok().and_then(|front| adapter_pty::folder(front.group?));
+        let now = self.terminals.front::<()>(terminal).ok().and_then(|front| adapter_pty::folder(front.foreground?));
         Ok(folders(task.into(), now.map(PathBuf::from)))
     }
 

@@ -1,10 +1,5 @@
 # 入っている claude を探し、$claude に入れる。タブを開かずに claude に聞くスクリプトが、初めに読み込む
-home() {
-  case $1 in
-    "~" | "~/"*) printf %s "$HOME${1#?}" ;;
-    *) printf %s "$1" ;;
-  esac
-}
+. "$(dirname "$0")/accounts.sh"
 
 claude=$(home "$PLUGIN_COMMAND")
 # スクリプトの PATH には、利用者が .zshrc などで足した場所が無い

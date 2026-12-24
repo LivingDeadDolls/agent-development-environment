@@ -1197,6 +1197,10 @@ pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
 }
 
+pub fn error_tab_label(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn error_tab_border(arg_tab: Arg) -> Message {
     Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
 }
