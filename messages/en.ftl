@@ -210,6 +210,7 @@ settings-program-copy-detail = Lets programs in the terminal write to the clipbo
 sidebar-label = Projects and tasks
 sidebar-search = Search projects and tasks
 sidebar-search-none = No matching projects or tasks
+sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
 task-new = New Task
@@ -481,6 +482,7 @@ cli-usage =
 
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
+    plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     <plugin> <action> [arguments]       Run a plugin's command
