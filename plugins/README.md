@@ -63,7 +63,7 @@ tab=$("$TASK_CLI" tab open)
 - ふつうのコマンドの終わりは、コマンドの最後でファイルに書かせて待つ。`tab list` の「動いているコマンド」は、始まる前や合間にも空になる。
 
   ```sh
-  f=$(mktemp)
+  f=$(mktemp -d)/code
   "$TASK_CLI" tab send "$tab" "npm test; echo \$? > $("$TASK_CLI" quote "$f")" --enter
-  until [ -s "$f" ]; do sleep 1; done
+  for _ in $(seq 600); do [ -s "$f" ] && break; sleep 1; done  # Ctrl-C で止められると書かれないので、上限を付ける
   ```

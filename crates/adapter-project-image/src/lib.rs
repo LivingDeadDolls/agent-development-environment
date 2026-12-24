@@ -52,8 +52,8 @@ const PLAIN: &[&str] = &[
     "line",
     "polyline",
     "polygon",
-    "linearGradient",
-    "radialGradient",
+    "lineargradient",
+    "radialgradient",
     "stop",
     "text",
     "tspan",
@@ -61,22 +61,46 @@ const PLAIN: &[&str] = &[
 /// PNG に、これより多くの画素があれば、画面で直に描かない（小さなファイルでも、描くのに何秒もかかる）。
 const MAX_PIXELS: u64 = 4096 * 4096;
 
-/// 画面で直に描いてよい SVG か。
+/// 画面で直に描いてよい SVG か。危ないものを数え上げると漏れるので、知っている形だけを通す。
 fn is_plain(svg: &str) -> bool {
+    let svg = svg.to_ascii_lowercase();
     let known = |tag: &str| {
         let name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || "/>".contains(c)).next();
-        tag.starts_with('?') || tag.starts_with("!--") || name.is_some_and(|name| PLAIN.contains(&name))
+        tag.starts_with("?xml ") || tag.starts_with("!--") || name.is_some_and(|name| PLAIN.contains(&name))
     };
-    // 値や書き方だけで、手間が増えるもの。\ は、CSS の中で名前を隠せる
-    let heavy = ["filter", "dash", "shadow", "var(", "\\"].iter().any(|word| svg.contains(word));
+    // 値だけで手間が増えるもの。& は、ほかの文字を隠せる
+    let heavy = ["filter", "dash", "shadow", "var(", "&"].iter().any(|word| svg.contains(word));
+    // 絵の外を読むもの。中に、別の SVG を書ける
+    let inside = svg.split("url").skip(1).all(|rest| rest.starts_with("(#"));
+    // style が出てくるのは、部品か、属性か、名前（font-style: など）
+    let styles = svg.match_indices("style").all(|(at, word)| {
+        let rest = &svg[at + word.len()..];
+        let css = |end: &str| rest[1..].split(end).next().is_some_and(is_simple);
+        match rest.bytes().next() {
+            Some(b'>') if svg[..at].ends_with('<') => css("</style>"),
+            Some(b'>') => svg[..at].ends_with("</"),
+            Some(b'=') if rest.starts_with("=\"") => rest[2..].split('"').next().is_some_and(is_simple),
+            next => next == Some(b':'),
+        }
+    });
     let max = if svg.contains("<style") { MAX_STYLED } else { MAX_PLAIN };
-    let style =
-        |rest: &str| rest.split_once('>').is_some_and(|(_, css)| is_simple(css.split('<').next().unwrap_or(css)));
-    svg.len() <= max && !heavy && svg.split('<').skip(1).all(known) && svg.split("<style").skip(1).all(style)
+    svg.len() <= max && !heavy && inside && styles && svg.split('<').skip(1).all(known)
+}
+
+/// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style などを無視して、透明や黒の絵を作る。
+fn is_beyond_sips(svg: &str) -> bool {
+    let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
+    let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
+    let late = svg.rfind("<style").is_some_and(|style| style > first);
+    late || ["<text", "<foreignObject", "@media", "/*"].iter().any(|part| svg.contains(part))
 }
 
 /// 名前とクラスで選ぶだけの規則と、外観の切り替えだけの CSS か。規則の入れ子や `:has` は、数百文字でも画面を固まらせられる。
 fn is_simple(css: &str) -> bool {
+    // 引用符・コメント・\\ などで、ほかのものを隠せないように
+    if !css.chars().all(|c| c.is_ascii_alphanumeric() || c.is_ascii_whitespace() || ".,:;#%()-_*{}@!".contains(c)) {
+        return false;
+    }
     let (mut rule, mut media) = (false, false);
     css.split_inclusive(['{', '}']).all(|part| {
         if let Some(head) = part.strip_suffix('{') {
@@ -90,15 +114,11 @@ fn is_simple(css: &str) -> bool {
     })
 }
 
-/// `sips` が正しく描けない SVG か。後ろにある style・外観の切り替え・文字を無視して、透明や黒の絵を作る。
-fn is_beyond_sips(svg: &str) -> bool {
-    ["<style", "<text", "<foreignObject"].iter().any(|part| svg.contains(part))
-}
-
-/// PNG の画素の数。
-fn pixels(png: &[u8]) -> Option<u64> {
-    let side = |at: usize| Some(u64::from(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?)));
-    Some(side(16)? * side(20)?)
+/// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
+fn pixels(image: &[u8]) -> u64 {
+    let side = |at: usize| image.get(at..at + 4).map_or(0, |b| u64::from(u32::from_be_bytes([b[0], b[1], b[2], b[3]])));
+    let headers = image.windows(4).enumerate().filter(|(_, name)| name == b"IHDR");
+    headers.map(|(at, _)| side(at + 4) * side(at + 8)).max().unwrap_or_default()
 }
 
 /// 一覧に出せる形（種類と中身）。
@@ -112,8 +132,7 @@ fn image(path: &Path, extension: &str, mime: &'static str) -> Option<(&'static s
             }
             is_plain(svg)
         }
-        "png" => pixels(&bytes)? <= MAX_PIXELS,
-        _ => true,
+        _ => pixels(&bytes) <= MAX_PIXELS,
     };
     if direct { Some((mime, bytes)) } else { Some(("image/png", drawn(path)?)) }
 }
@@ -196,20 +215,45 @@ mod tests {
         assert_eq!(image().as_deref(), Some("data:image/x-icon;base64,d2Vi"));
         put("favicon.svg", svg("<clipPath id='a'/><rect width='9' height='9'/>").as_bytes());
         assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"));
-        // 短くても画面が固まる、style の書き方
+        // 画面が固まる書き方は、SVG のまま渡さない
+        let raw = |text: String| {
+            put("favicon.svg", text.as_bytes());
+            image().is_some_and(|image| image.starts_with("data:image/svg"))
+        };
         for css in [
             "g:has(g) { }",
             "g { g { } }",
             "g { @media (prefers-color-scheme: dark) { } }",
             "@import 'a'; g:not(g) { }",
+            "g{}<!-- -->g{g{}}",
+            "g&#123;g&#123;}}",
+            "g { background: url(data:image/svg+xml,a) }",
+            "g { STROKE-DASHARRAY: .001 }",
+            "/**/ g { }",
         ] {
-            put("favicon.svg", svg(&format!("<style>{css}</style><g/>")).as_bytes());
-            assert_eq!(image().as_deref(), Some("data:image/x-icon;base64,d2Vi"), "{css}");
+            assert!(!raw(svg(&format!("<style>{css}</style><g/>"))), "{css}");
         }
+        for body in [
+            "<g style=\"background:url(data:,a)\"/>",
+            "<g STYLE = \"a\"/>",
+            "<g fill='URL( data:,a)'/>",
+            "<use href='#a'/>",
+            "<svg:use/>",
+        ] {
+            assert!(!raw(svg(body)), "{body}");
+        }
+        assert!(!raw(format!("<?xml-stylesheet href='data:text/css,a'?>{}", svg("<g/>"))));
+        assert!(raw(format!("<?xml version='1.0' encoding='UTF-8'?>{}", svg("<g/>"))));
+        // 先頭の style は、sips でも描ける
+        put(
+            "favicon.svg",
+            svg("<style><![CDATA[.a{fill:#f00}]]></style><rect class='a' width='9' height='9'/>").as_bytes(),
+        );
+        assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"));
         // 画面で直に描けるもの
         for body in [
             "<path d='M0 0h9v9z'/><style> path, .a #b { fill: red } @media (prefers-color-scheme: dark) { path { fill: #fff } } g { }</style>",
-            "<!-- a --><text y='.9em'>🎯</text>",
+            "<!-- a --><text y='.9em' style=\"font-style:italic;fill:url(#a)\">🎯</text>",
         ] {
             put("favicon.svg", svg(body).as_bytes());
             assert!(image().unwrap().starts_with("data:image/svg+xml;base64,"), "{body}");

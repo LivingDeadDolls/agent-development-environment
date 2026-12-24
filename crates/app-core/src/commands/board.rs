@@ -86,9 +86,7 @@ impl Core {
                 let Remove { project, force } = ask.read()?;
                 self.known(project)?;
                 let tasks: Vec<_> = self.board()?.tasks.into_iter().filter(|task| task.project == project).collect();
-                for task in &tasks {
-                    self.check_idle(task.id, &self.panes_of(task.id)?, force)?;
-                }
+                // タスクが残っていれば断るので、動いているかは見なくてよい
                 if !force && !tasks.is_empty() {
                     return Err(phrases::error_project_tasks(Arg::Number(tasks.len() as i64)));
                 }

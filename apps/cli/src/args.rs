@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &["project", "task", "place", "lines"];
 /// 名前を付けて渡す引数。
-const OPTIONS: &[&str] = &["project", "task", "side", "lines"];
+const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder"];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
@@ -112,6 +112,7 @@ mod tests {
         ok("project add ../api", "project.add", json!({ "folder": "/w/web/../api" }));
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
+        ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("config set terminal.padding 14", "config.set", json!({ "key": "terminal.padding", "value": "14" }));
