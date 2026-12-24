@@ -15,6 +15,7 @@ use terminal::{Front, ListenerId, Status, TerminalId};
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
     Core,
+    core::Joined,
     errors::{host_error, task_error},
     events::By,
     panes::{CHAT, TERMINAL},
@@ -177,9 +178,13 @@ impl Core {
                     return DONE;
                 }
                 self.focus_pane(task, number)?;
+                self.tell(Change::Layout { task });
+                // 新しいタスクで始めている途中。待つ間に別のタスクへ移った利用者を、引き戻さない（打っている続きが、新しいタブに入る）
+                if self.board()?.tasks.iter().any(|one| one.id == task && one.making.is_some()) {
+                    return DONE;
+                }
                 // 画面がまだ読み込まれていなければ、これで開く。保存できなくても、下の知らせで移る
                 let _ = self.open_task(task);
-                self.tell(Change::Layout { task });
                 self.tell(Change::Show { task });
                 DONE
             }
@@ -207,9 +212,8 @@ impl Core {
             }
             "read" => {
                 let Read { tab, lines } = ask.read()?;
-                let joined = self.join_terminal(self.terminal_tab(&tab)?)?;
-                self.terminals.detach(joined.listener, 0);
-                Ok(terminal::text(&joined.output, joined.size, lines).into())
+                let Joined { output, size, .. } = self.glance_terminal(self.terminal_tab(&tab)?)?;
+                Ok(terminal::text(&output, size, lines).into())
             }
             "label" => {
                 let Label { tab, text } = ask.read()?;
@@ -217,6 +221,24 @@ impl Core {
                 // 動き始める前に頼まれたものは、付かない。付くまで頼み直せるように、失敗にする
                 if front.label.is_none() && !text.is_empty() {
                     return Err(phrases::error_tab_label(Arg::Text(tab)));
+                }
+                DONE
+            }
+            "clear" => {
+                let OfTab { tab } = ask.read()?;
+                let terminal = self.terminal_tab(&tab)?;
+                let output = terminal::cleared(&self.glance_terminal(terminal)?.output);
+                let output = output.ok_or_else(|| phrases::error_tab_full_screen(Arg::Text(tab)))?;
+                let shown = self.terminals.show(terminal, output.into()).map_err(host_error)?;
+                if shown { DONE } else { Err(phrases::error_terminal_old()) }
+            }
+            "reset" => {
+                let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
+                let idle = !self.terminals.front(terminal).map_err(host_error)?.busy;
+                let output = terminal::reset(&self.glance_terminal(terminal)?.output, idle);
+                // 前の版の端末ホストは、出力を足せない。キーが効かないままにならないように、今の画面だけでも戻す
+                if !self.terminals.show(terminal, output.clone()).map_err(host_error)? {
+                    self.terminals.show_here(terminal, &output);
                 }
                 DONE
             }

@@ -28,7 +28,7 @@ use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
-use task::{Added, Board, Project, ProjectId, Tasks};
+use task::{Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
@@ -42,6 +42,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    projects::Cloning,
     tidy::Typed,
 };
 
@@ -135,6 +136,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) cloning: Cloning,
     pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
@@ -223,6 +225,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            cloning: Cloning::default(),
             typed: Typed::default(),
             events: Events::default(),
             program,
@@ -338,33 +341,6 @@ impl Core {
         self.tasks()?.can_have_worktrees(project).map_err(task_error)
     }
 
-    /// `worktree` は、作る worktree のブランチの名前。空なら、プラグインに付けてもらうか、題名から付ける。None なら作らない。
-    pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
-        self.add_task_by(project, title, worktree, &By::default()).map(|(added, _)| added)
-    }
-
-    /// 2 つ目に返すものは、プラグインの準備が 1 つ失敗するたびに届き、全部が終わると切れる。
-    pub(crate) fn add_task_by(
-        &self,
-        project: ProjectId,
-        title: &str,
-        worktree: Option<&str>,
-        by: &By,
-    ) -> Result<(Added, Receiver<()>), Message> {
-        // origin に最新のものを聞いている間に、付けてもらう
-        let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
-        let naming = unnamed.then(|| self.name_branch(project, title));
-        let suggest = || naming.and_then(|wait| wait());
-        let added = self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)?;
-        let task = added.task.id;
-        if !by.is_empty() {
-            // 初めからあるタブも、スクリプトが作ったもの
-            let layout = self.layout(task).unwrap_or_default();
-            layout.panes().iter().for_each(|pane| self.events.made(TerminalId { task, number: pane.id }, by));
-        }
-        Ok((added, self.route_added(task, by)))
-    }
-
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
         self.tasks()?.rename_task(task, title).map_err(task_error)
     }
@@ -383,6 +359,8 @@ impl Core {
     pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
+        // まだ作っている途中なら、先にやめさせる。できてしまうと、一覧に無い worktree が残る
+        tasks.stop_making(Some(task));
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -504,14 +482,27 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 中で何かが動いているか、状態を知らせているペインの全部。
+    /// 中で何かが動いているか、状態を知らせているペインの全部。まだ使えないタスクは、用意の途中なら作業中、止まっていればエラー。
     pub fn active(&self) -> Result<Vec<Active>, Message> {
         let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
             let Front { busy, command, title, status, message, .. } = front;
             (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
         };
+        let making = self.board()?.tasks.into_iter().filter_map(|task| {
+            let status = if task.making?.step.is_some() { Status::Working } else { Status::Error };
+            let front = Front { status: Some(status), ..Front::default() };
+            Some((TerminalId { task: task.id, number: 0 }, front))
+        });
         let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
-        Ok(all.filter_map(one).collect())
+        Ok(making.chain(all).filter_map(one).collect())
+    }
+
+    /// 裏で作っている worktree とクローンを、全部やめさせて片付ける。アプリを終える直前に呼ぶ。
+    pub fn stop_making(&self) {
+        self.cloning.stop(None);
+        if let Ok(tasks) = self.tasks() {
+            tasks.stop_making(None);
+        }
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
@@ -618,6 +609,13 @@ impl Core {
         // 直前までの出力は、開けたという返事より先に届いている
         let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
         Ok(Joined { listener, size, output, ended })
+    }
+
+    /// 直前までの出力を読む。シェルが無ければ起動する。
+    pub(crate) fn glance_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let joined = self.join_terminal(terminal)?;
+        self.terminals.detach(joined.listener, 0);
+        Ok(joined)
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {

@@ -202,6 +202,33 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
 }
 
 #[test]
+fn what_is_shown_as_output_reaches_every_screen_and_stays() {
+    let place = Place::new();
+    let (app, other) = (place.client(), place.client());
+    let ((listener, seen), (behind, unseen)) = (new_screen(), new_screen());
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
+    other.open(FIRST, home, SIZE, false, behind).unwrap();
+    app.write(screen, b"one", false);
+    for seen in [&seen, &unseen] {
+        shows(seen, "<|>one");
+    }
+    assert_eq!(app.show::<()>(FIRST, "\x1b[<u".into()), Ok(true));
+    for seen in [&seen, &unseen] {
+        shows(seen, "<|>one\x1b[<u");
+    }
+    // 出力を足せない、前の版のホストのときのもの
+    app.show_here(FIRST, "here");
+    app.show_here(SECOND, "elsewhere");
+    shows(&seen, "<|>one\x1b[<uhere");
+    let (listener, again) = new_screen();
+    app.open::<()>(FIRST, || unreachable!("もう動いている"), SIZE, false, listener).unwrap();
+    shows(&again, "<one\x1b[<u|>");
+    assert_eq!(*unseen.lock().unwrap(), "<|>one\x1b[<u");
+    // シェルが無ければ、何もしない
+    assert_eq!(app.show::<()>(SECOND, "x".into()), Ok(true));
+}
+
+#[test]
 fn joining_does_not_undo_a_resize_made_meanwhile() {
     let place = Place::new();
     let app = place.client();

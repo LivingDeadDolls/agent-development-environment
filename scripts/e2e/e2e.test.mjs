@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
 import { serve } from './site.mjs';
@@ -32,7 +32,7 @@ const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', statu
 const project = join(home, 'work/日本語 フォルダ');
 /** 先の試験が落ちて、まだリポジトリになっていなくても、外側（作業中のリポジトリ）に書かない。 */
 const git = (...words) =>
-  execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe', env: { ...process.env, GIT_CEILING_DIRECTORIES: join(home, 'work') } });
+  execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe', encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: join(home, 'work') } }).trim();
 const settings = async (page) => {
   key(',', 'cmd');
   await sees('設定の分類');
@@ -117,6 +117,13 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
   await until(() => assert.equal(rows('task', 'list').length, 4));
 });
 
+/** 一覧の最後のタスクの、番号と worktree。できるまで待つ */
+const made = () =>
+  until(() => {
+    const [id, , , folder] = rows('task', 'list').at(-1);
+    assert.ok(folder, 'まだ worktree が無い');
+    return [id, folder];
+  }, 20000);
 test('タスクに worktree を作り、そこで作業し、変更が残っていれば消さない', async () => {
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
@@ -131,11 +138,10 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
   await sees('worktree を作る');
-  await sees('ブランチ名');
   type('tree');
   key('return');
   await until(() => assert.equal(rows('task', 'list').length, 5));
-  const [id, , , folder] = rows('task', 'list').at(-1);
+  const [id, folder] = await made();
   assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
   assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
   assert.ok(!existsSync(join(folder, '.other')));
@@ -165,6 +171,64 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
   cli(['plugin', 'disable', 'claude']);
+});
+
+test('選んだブランチから、エージェントへの最初の指示を付けて作る。作る間もほかのタスクを使え、途中でやめられる', async () => {
+  git('switch', '-q', '-c', 'dev');
+  git('commit', '-q', '--allow-empty', '-m', 'from dev');
+  git('switch', '-q', '-');
+  // 許すまで、作り終わらないようにする
+  const [go, hook] = [join(home, 'go'), join(project, '.git/hooks/post-checkout')];
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\nuntil [ -e '${go}' ]; do sleep 0.1; done\n`, { mode: 0o755 });
+  cli(['plugin', 'enable', 'claude']);
+  const count = rows('task', 'list').length;
+  const ask = async () => {
+    cli(['task', 'open', 3]);
+    click('button', '新しいタスク');
+    await sees('詳細');
+  };
+  try {
+    await ask();
+    click('popupbutton', 'エージェント');
+    click('statictext', 'Claude Code');
+    click('textarea', '最初の指示');
+    type('fix it');
+    click('button', '詳細');
+    click('combobox', 'ベースブランチ');
+    type('dev');
+    shot('新しいタスク');
+    key('return');
+    await sees('Claude Code を起動');
+    await sees('worktree を作成');
+    shot('準備中');
+    // その間に、別のタスクを使う
+    cli(['task', 'open', 1]);
+    await gone('worktree を作成');
+    writeFileSync(go, '');
+    const [id, folder] = await made();
+    const tab = await until(() => rows('tab', 'list', '--task', id).find(([, , command]) => command === 'claude')?.[0] ?? assert.fail('claude が無い'), 15000);
+    await reads(tab, '引数: --|fix it');
+    assert.equal(rows('tab', 'list', '--task', id).length, 1, '1 つ目のタブで始まる');
+    assert.equal(execFileSync('git', ['-C', folder, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
+    // 画面が切り替わるなら、すぐに切り替わる
+    await wait(1500);
+    assert.ok(!screen().includes('claude を閉じる'), '見ている所が変わった');
+    cli(['task', 'remove', id, '--force']);
+    rmSync(go);
+    await ask();
+    type('slow');
+    key('return');
+    await sees('worktree を作成');
+    click('button', 'キャンセル');
+    await until(() => assert.equal(rows('task', 'list').length, count));
+    assert.equal(git('branch', '--list', 'slow', 'fix/named'), '');
+  } finally {
+    // 待たせているものを、先へ進める
+    writeFileSync(go, '');
+    rmSync(hook);
+    cli(['plugin', 'disable', 'claude']);
+  }
 });
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
@@ -595,15 +659,73 @@ test('分割の割合とグループの中の順番を CLI から変えると、
 
 test('ターミナルの中を検索する', async () => {
   const tab = front(1);
-  cli(['tab', 'send', tab, '--enter', 'echo find-me']);
-  await reads(tab, '\nfind-me');
+  cli(['tab', 'send', tab, '--enter', 'clear; echo find-me FIND-me']);
+  await until(() => assert.match(read(tab), /^find-me/));
   click('textfield', 'ターミナルの入力');
   key('f', 'cmd');
   await sees('ターミナルを検索');
   type('find');
   await sees('/ 2');
+  // もう一度 ⌘F で打ち直し、正規表現で探して、大文字と小文字を区別する
+  key('f', 'cmd');
+  type('f.nd');
+  await sees('見つかりません');
+  click('checkbox', '正規表現を使う');
+  await sees('/ 2');
+  click('checkbox', '大文字と小文字を区別');
+  await sees('/ 1');
+  shot('検索');
+  click('checkbox', '大文字と小文字を区別');
+  click('checkbox', '正規表現を使う');
   key('escape');
   await gone('ターミナルを検索');
+});
+
+test('ターミナルの右クリックで、分割し、画面を消せる', async () => {
+  const tab = front(1);
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  const pick = (item) => {
+    menu('AXTextArea', 'ターミナルの入力');
+    click('menuitem', item);
+  };
+  cli(['tab', 'send', tab, '--enter', 'seq 100; echo end-$((40+2))']);
+  await reads(tab, 'end-42');
+  assert.match(cli(['tab', 'read', tab, '--lines', 200]), /^1\n2\n/m);
+  pick('画面をクリア');
+  // プロンプトの行だけが残る
+  await until(() => assert.match(cli(['tab', 'read', tab, '--lines', 200]), /^[^\n]*% ?$/));
+  menu('AXTextArea', 'ターミナルの入力');
+  await sees('ターミナルをリセット');
+  shot('ターミナルのメニュー');
+  click('menuitem', '右に分割');
+  await until(() => assert.equal(count(), before + 1));
+  cli(['tab', 'close', front(1), '--force']);
+  cli(['tab', 'send', tab, '--enter', 'less +G /etc/services']);
+  await reads(tab, 'END');
+  assert.throws(() => cli(['tab', 'clear', tab]), /全画面のプログラム/);
+  cli(['tab', 'send', tab, 'q']);
+});
+
+test('⇧↩ などを、中のプログラムが頼んだ形で送り、落ちた後は元に戻る', async () => {
+  const tab = front(1);
+  const program = join(home, 'keys.sh');
+  // 頼んで、届いたものを見せる。頼みを戻さずに落ちる
+  writeFileSync(program, `printf '\\033[>1u\\033[?1003h'; stty -icanon -echo; echo waiting; dd bs=1 count=7 2> /dev/null | cat -v; echo; kill -9 $$\n`);
+  // マウスを使うと言った後にクリックすると、その知らせも届く
+  click('textfield', 'ターミナルの入力');
+  cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
+  await reads(tab, 'waiting');
+  key('return', 'shift');
+  await reads(tab, '^[[13;2u');
+  // 頼みが残っていると、⌃C は、記号としてプロンプトに入る
+  await wait(1500);
+  cli(['tab', 'send', tab, '--enter', 'stty sane; echo back-$((40+2))']);
+  await reads(tab, 'back-42');
+  key('c', 'ctrl');
+  cli(['tab', 'send', tab, '--enter', 'echo typed-$((40+2))']);
+  await reads(tab, '% echo typed');
+  assert.ok(!read(tab).includes(';5u'), read(tab));
 });
 
 test('設定の画面は、どの分類も開き、変えたものが保存されて反映される', async () => {
@@ -1563,6 +1685,8 @@ const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }))
 
 test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
   addParrot();
+  // 相手を選ぶ欄は、2 つ以上あるときだけ出る
+  cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 1]);
   const press = (role, name) => ({ click: { role, name } });
   act(
@@ -1639,6 +1763,8 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('途中で終わりました');
   cli(['chat', 'send', chat, 'back']);
   await sees('続き: ');
+  // 返事は、作業の途中から見える。終わるまでは閉じられない
+  cli(['chat', 'wait', chat]);
   cli(['tab', 'close', tab]);
   click('popupbutton', 'プラグインで開く');
   click('menuitem', '新しい会話');

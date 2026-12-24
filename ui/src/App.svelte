@@ -18,6 +18,8 @@
   import type { Translate } from './domain/translate.ts';
   import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import MakingView from './features/new-task/MakingView.svelte';
+  import NewTaskDialog from './features/new-task/NewTaskDialog.svelte';
   import Browser from './features/browser/Browser.svelte';
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
@@ -98,7 +100,7 @@
   /** 残す中身（TabKind の keep）が開いているタスク */
   let kept = $state.raw<number[]>([]);
   /** 描くタスク。開いているものと、残すもの。番号の順に描く（並べ直すと、残した中身が作り直される） */
-  const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null ? [] : [workspace.task])])].toSorted((a, b) => a - b));
+  const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null || workspace.making ? [] : [workspace.task])])].toSorted((a, b) => a - b));
   const keep = (task: number, any: boolean) => (kept = [...kept.filter((id) => id !== task), ...(any ? [task] : [])]);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
@@ -137,6 +139,7 @@
     app.host.onChange((change) => {
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
+      else if (change.kind === 'made') workspace.made(change.stale, change.incomplete);
       else if (change.kind === 'panel') void panel.load();
       else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
@@ -220,6 +223,7 @@
     <Sidebar bind:this={sidebar} />
   {/if}
   <main class={{ alone: !panel.open }}>
+    {#if workspace.task !== null && workspace.making}<MakingView task={workspace.task} making={workspace.making} />{/if}
     {#each areas as task (task)}
       <TabArea {task} active={task === workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} onKeep={(any) => untrack(() => keep(task, any))} />
     {/each}
@@ -240,6 +244,7 @@
 </div>
 <Tooltip />
 <Notices />
+{#if workspace.creating}<NewTaskDialog project={workspace.creating} onClose={() => (workspace.creating = null)} />{/if}
 {#if shown === 'palette'}
   <Palette
     {sources}

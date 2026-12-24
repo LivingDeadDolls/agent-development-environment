@@ -74,12 +74,6 @@
       await review.must({ do: 'note', path, old, from, to, quote, before, after, text: text.trim() });
     });
   const remove = () => attempt(() => review.must({ do: 'remove', notes: [writing!.note!] }));
-  function onkeydown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
-    // 変換の途中の Enter は、変換のもの
-    if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter' || !event.metaKey) return;
-    event.preventDefault();
-    event.currentTarget.form?.requestSubmit();
-  }
 
   /** ほかのファイルに付けたものも、一覧から開ける */
   function show(note: Note) {
@@ -104,7 +98,7 @@
     onClose={() => (writing = null)}
   >
     {#if writing.quote.trim()}<pre>{writing.quote}</pre>{/if}
-    <div class="field"><TextArea label={t('note-text')} placeholder={t('note-hint')} bind:value={text} {onkeydown} /></div>
+    <div class="field"><TextArea label={t('note-text')} placeholder={t('note-hint')} bind:value={text} /></div>
   </Dialog>
 {/if}
 

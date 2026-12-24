@@ -45,6 +45,8 @@
       return { label: title, selected: on, onclick: () => (!on || all.filter((view) => !panel.hidden.includes(view.id)).length > 1) && toggle(id) };
     }),
   );
+  /** 開いているタスクの作業フォルダは、まだできていない */
+  const homeless = $derived(workspace.making !== null && workspace.making.plan.place.kind !== 'project');
   let frame: HTMLElement;
   // 中身に受け取る所が無くても（ファイルが 1 つも無いなど）、キーボードはここに来る。来ないままだと、
   // ターミナルで打っている途中に中身が現れたとき、そこから奪う。中身の $effect は、これより先に動く
@@ -68,8 +70,8 @@
     </div>
     </ContextMenu>
   </div>
-  {#if workspace.task === null}
-    <p>{t('panel-no-task')}</p>
+  {#if workspace.task === null || homeless}
+    <p>{homeless ? t('panel-making') : t('panel-no-task')}</p>
   {:else}
     {#key `${workspace.task} ${current.id}`}
       <current.view task={workspace.task} kind={current.id} focused={panel.focused} data={panel.data(current.id)} onData={(data) => panel.keep(current.id, data)} />

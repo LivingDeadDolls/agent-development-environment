@@ -137,11 +137,19 @@ mod tests {
         let usage =
             |language| Messages::new(&app_core::table(language)).format(&phrases::cli_usage(Arg::Text("x".into())));
         let usages = ["ja", "en"].map(usage);
+        let web = tempfile::tempdir().unwrap();
+        let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "first"]] {
+            let git = std::process::Command::new("git").arg("-C").arg(web.path()).args(who).args(args).status();
+            assert!(git.unwrap().success());
+        }
         for command in COMMANDS {
             let data = tempfile::tempdir().unwrap();
             let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
             let core = app_core::Core::open(data.path(), "/no/such/program".into(), bundled);
-            core.run("project.add", json!({ "folder": data.path() })).unwrap();
+            core.run("project.add", json!({ "folder": web.path() })).unwrap();
+            // project.find で見つかるもの
+            std::fs::create_dir_all(data.path().join("a/.git")).unwrap();
             core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
             core.run("tab.open", json!({ "task": 1, "kind": "browser" })).unwrap();
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
@@ -153,9 +161,7 @@ mod tests {
             std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
             // 差分に付けたメモ
-            let git = std::process::Command::new("git").args(["init", "-q"]).arg(data.path()).status();
-            assert!(git.unwrap().success());
-            std::fs::write(data.path().join("1"), "1").unwrap();
+            std::fs::write(web.path().join("1"), "1").unwrap();
             core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
             let sample = |name: &&str| match *name {

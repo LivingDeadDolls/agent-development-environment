@@ -80,6 +80,8 @@ const STEPS: &[&str] = &[
         turn INTEGER NOT NULL,
         PRIMARY KEY (task, path)
     )",
+    // まだ使えないタスクの、残っていること（JSON）。使えるなら NULL
+    "ALTER TABLE tasks ADD COLUMN plan TEXT",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -172,7 +174,7 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), StoreError
 mod tests {
     use kernel::TaskId;
     use layout::{Layout, LayoutRepository};
-    use task::{Board, Project, ProjectId, Task, TaskRepository};
+    use task::{Board, Plan, Project, ProjectId, Task, TaskRepository};
 
     use super::*;
 
@@ -393,7 +395,18 @@ mod tests {
         assert_eq!(db.rename_project(web, Some("サイト")), Ok(true));
         assert_eq!(db.set_project_icon(api, Some("/w/logo.png")), Ok(true));
         assert_eq!(db.add_project("/w/web").unwrap(), web);
-        let task = db.add_task(api, "ログインを直す", Some("/w/api.worktrees/a")).unwrap();
+        let launch = task::Launch { command: "x.start".into(), prompt: "直して\n\"急ぎ\"".into() };
+        let place = task::Place::New { branch: "fix/a".into(), base: "origin/dev".into() };
+        let plan = Plan { place, launch: Some(launch) };
+        let task = db.add_task(api, "ログインを直す", Some(&plan)).unwrap();
+        let folder = "/w/api.worktrees/a";
+        let ready = db.add_task(api, "b", Some(&plan)).unwrap();
+        assert_eq!(db.settle_task(ready, Some(folder), None), Ok(true));
+        assert_eq!(db.settle_task(TaskId(99), Some(folder), None), Ok(false));
+        // 後の版が書いた、読めないもの
+        let odd = db.add_task(api, "c", Some(&plan)).unwrap();
+        let edit = "UPDATE tasks SET plan = '{\"place\":{\"kind\":\"moon\"}}' WHERE id = ?1";
+        db.0.lock().unwrap().execute(edit, [odd.0]).unwrap();
         drop(db);
         assert_eq!(
             board(&Database::open(&path).unwrap()).unwrap(),
@@ -402,7 +415,11 @@ mod tests {
                     Project::new(web, "/w/web".into(), Some("サイト".into()), None),
                     Project::new(api, "/w/api".into(), None, Some("/w/logo.png".into())),
                 ],
-                tasks: vec![Task::new(task, api, "ログインを直す".into(), Some("/w/api.worktrees/a".into()))],
+                tasks: vec![
+                    Task { making: Some(plan.into()), ..Task::new(task, api, "ログインを直す".into(), None) },
+                    Task::new(ready, api, "b".into(), Some(folder.into())),
+                    Task { making: Some(tasks::unknown().into()), ..Task::new(odd, api, "c".into(), None) },
+                ],
                 opened: None,
             }
         );
