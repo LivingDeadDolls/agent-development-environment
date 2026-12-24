@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AppContext } from '../../app/context.ts';
 import type { Found, Source } from '../../app/sources.ts';
-import type { Opened, Status } from '../../domain/layout.ts';
+import type { Opened } from '../../domain/layout.ts';
 import { operations } from './operations.ts';
 import { projects, tabs, tasks } from './places.ts';
 
@@ -24,7 +24,7 @@ const app = {
     toTerminal: () => done.push('terminal'),
   },
   layouts: {
-    statuses: async () => [[1, 'done'], [1, 'blocked']] as [number, Status][],
+    active: async () => [{ task: 1, status: 'done' }, { task: 1, status: 'blocked' }, { task: 2, status: null }],
     tabs: async () => [tab(1, 1), tab(1, 2, { command: 'vim' }), tab(2, 1, {}, 'terminal', true), tab(2, 2, { command: 'agent', title: '調査', label: '仕事', status: 'done' }), tab(3, 1, { command: 'agent', status: 'blocked' }), tab(3, 2, {}, 'x.page')],
     addGroup: async () => ({ groups: [{ id: 1, focused: 1 }, { id: 9, focused: 5 }], active: 9 }),
   },
