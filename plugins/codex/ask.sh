@@ -1,20 +1,22 @@
 #!/bin/sh
 # タブの中で、どのアカウントで起動するかを選んでもらう（pick.sh が打ち込む）。引数は、このプロジェクトのもの（設定の config_dir）と、
-# 登録したもの（設定の accounts）
+# 登録したもの（設定の accounts）と、画面の言語
 set -eu
 now=$1
 PLUGIN_ACCOUNTS=$2
+TASK_LANGUAGE=$3
 . "$(dirname "$0")/accounts.sh"
 
+say() { case $TASK_LANGUAGE in ja) printf "$1" ;; *) printf "$2" ;; esac; }
 # 設定に、登録していないフォルダが書いてあれば、それも並べる
-list=$({ printf '\t指定なし\n'; accounts; printf '%s\t\n' "$now"; } | awk -F '\t' '!seen[$1]++')
+list=$({ say '\t指定なし\n' '\tNot set\n'; accounts; printf '%s\t\n' "$now"; } | awk -F '\t' '!seen[$1]++')
 clear || :
-printf 'Codex のアカウント\n\n'
-printf '%s\n' "$list" | now=$now awk -F '\t' '{ print "  " NR ($2 == "" ? "" : "  " $2) ($1 == "" ? "" : "  " $1) ($1 == ENVIRON["now"] ? "  （このプロジェクト）" : "") }'
-[ -n "$(accounts)" ] || printf '\n設定の「プラグイン」→「Codex」の「アカウントの登録」に書くと、ここに並びます。\n'
+say 'Codex のアカウント\n\n' 'Codex accounts\n\n'
+printf '%s\n' "$list" | now=$now mark=$(say '（このプロジェクト）' '(this project)') awk -F '\t' '{ print "  " NR ($2 == "" ? "" : "  " $2) ($1 == "" ? "" : "  " $1) ($1 == ENVIRON["now"] ? "  " ENVIRON["mark"] : "") }'
+[ -n "$(accounts)" ] || say '\n設定の「プラグイン」→「Codex」の「アカウントの登録」に書くと、ここに並びます。\n' '\nAdd accounts under Plugins > Codex > Registered accounts in the settings to list them here.\n'
 echo
 while :; do
-  printf '番号（Enter だけなら、このプロジェクトのもの）: '
+  say '番号（Enter だけなら、このプロジェクトのもの）: ' 'Number (Enter for the one of this project): '
   IFS= read -r number || exit 0
   [ -n "$number" ] || { folder=$now && break; }
   # 番号は、文字として比べる

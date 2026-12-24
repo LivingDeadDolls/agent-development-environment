@@ -5,7 +5,7 @@ import { importsOf, toComponents } from './imports.mjs';
 import { compare, readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { stringsOf } from './strings.mjs';
 import { styleProblems } from './style.mjs';
-import { agentNames, japanese, visibleText } from './text.mjs';
+import { agentNames, frozenText, japanese, visibleText } from './text.mjs';
 
 /** 違反の文から、場所だけを取り出す */
 const places = (problems) => problems.map((p) => p.match(/^\S+?:(?:\d+:)?/)[0]);
@@ -119,6 +119,11 @@ test('画面に直に書かれた文章を、英語も属性も見つける', ()
   const found = visibleText('a.svelte', shown).map((p) => p.match(/「(.*?)」/)[1]);
   assert.deepEqual(found.sort(), ['Or', 'Raw', 'Tip', 'x']);
   assert.deepEqual(visibleText('a.html', '<!doctype html>\n<html><head><style>p { color: red }</style></head><body><script>f()</script></body></html>'), []);
+});
+
+test('言語を変えても替わらない文を見つける', () => {
+  const lines = ["const a = t('a-a');", "const b = $derived(t('b-b'));", "const c = $derived([{ label: t('c-c') }]);", "const d = () => t('d-d');", 'function e() { return format(key); }', "let f = $state({ label: t('f-f') });", "let { h = t('h-h') } = $props();"];
+  assert.deepEqual(places(frozenText('a.svelte', `<script lang="ts">\n${lines.join('\n')}\n</script>\n<p>{t('g-g')}</p>`)), ['a.svelte:2:', 'a.svelte:7:']);
 });
 
 test('.svelte の import を、型だけのものも取り出す', () => {

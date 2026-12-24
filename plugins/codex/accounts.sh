@@ -6,6 +6,15 @@ home() {
   esac
 }
 
+# 画面の言語に合わせて理由を出し、失敗で終える。引数は、日本語と英語
+fail() {
+  case $TASK_LANGUAGE in
+    ja) echo "$1" ;;
+    *) echo "$2" ;;
+  esac >&2
+  exit 1
+}
+
 # 登録したアカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。設定には「仕事=~/.codex-work, 個人=~/.codex-home」のように書いてある。
 # 相対パスのものは出さない（動かしたフォルダごとに、別の設定ディレクトリになる）
 accounts() {
@@ -40,9 +49,6 @@ chosen=
 if [ "${1-}" = --account ] && [ $# != 1 ]; then
   chosen=1
   PLUGIN_CONFIG_DIR=$(accounts | while IFS=$(printf '\t') read -r folder name; do [ "$name" != "$2" ] || printf '%s\n' "$folder"; done | head -n 1)
-  [ -z "$2" ] || [ -n "$PLUGIN_CONFIG_DIR" ] || {
-    echo "アカウントが見つかりません: $2" >&2
-    exit 1
-  }
+  [ -z "$2" ] || [ -n "$PLUGIN_CONFIG_DIR" ] || fail "アカウントが見つかりません: $2" "Account not found: $2"
   shift 2
 fi

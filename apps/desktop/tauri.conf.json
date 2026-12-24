@@ -40,7 +40,8 @@
       "minimumSystemVersion": "14.0",
       "signingIdentity": "-",
       "files": {
-        "Resources/plugins": "../../plugins"
+        "Resources/plugins": "../../plugins",
+        "Resources/ja.lproj": "ja.lproj"
       }
     }
   },

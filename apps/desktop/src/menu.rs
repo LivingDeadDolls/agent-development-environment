@@ -1,11 +1,16 @@
 //! macOS のメニューバー。Tauri の既定のメニューは英語の固定なので、文言の表から作る。
 
-use app_core::phrases;
+use std::sync::{Mutex, PoisonError};
+
+use app_core::{Core, phrases};
 use kernel::Message;
 use message::Messages;
-use objc2_foundation::{NSDictionary, NSNumber, NSUserDefaults, ns_string};
+use objc2_foundation::{
+    NSArgumentDomain, NSDictionary, NSLocale, NSMutableArray, NSMutableDictionary, NSNumber, NSString, NSUserDefaults,
+    ns_string,
+};
 use tauri::{
-    AppHandle, Result, Runtime,
+    AppHandle, Manager, Result, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem as Item, Submenu},
 };
 
@@ -40,7 +45,8 @@ const TERMINALS: &str = "terminals";
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
 /// アクセント記号の一覧ではなく、続けて入力する（vim の j など）。メニューを作る前に呼ぶ。
 /// 初めの 2 つのキーは Apple の文書に無い。macOS の更新で効かなくなっても、項目がまた出るだけ。
-pub fn set_system_defaults() {
+/// macOS が出すもの（ファイルを選ぶ画面など）の言語は、`language` にする。こちらは、アプリを作った後では変えられない。
+pub fn set_system_defaults(language: &str) {
     let values = NSDictionary::from_slices(
         &[
             ns_string!("NSMenuDoesNotAutomaticallyInsertWritingToolsItems"),
@@ -51,11 +57,38 @@ pub fn set_system_defaults() {
         ],
         &[true, false, true, true, false].map(NSNumber::new_bool).each_ref().map(|n| n.as_ref()),
     );
+    let defaults = NSUserDefaults::standardUserDefaults();
     // SAFETY: 値は、設定に入れてよい型（NSNumber）だけ
-    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&values) };
+    unsafe { defaults.registerDefaults(&values) };
+    // 起動の引数（-AppleLanguages）で渡したのと同じにする。どこにも保存しない（利用者が「システム設定」でこのアプリに選んだ言語を、消さないように）
+    // SAFETY: Foundation が持つ、変わらない文字列
+    let domain = unsafe { NSArgumentDomain };
+    let arguments = NSMutableDictionary::dictionaryWithDictionary(&defaults.volatileDomainForName(domain));
+    // 利用者の言語も残す。無いと、英語を選んだ画面で、日本語の漢字が中国語の字形になる
+    let languages = NSMutableArray::arrayWithArray(&NSLocale::preferredLanguages());
+    languages.insert(0, &NSString::from_str(language));
+    arguments.insert(ns_string!("AppleLanguages"), &languages);
+    // 先に消さないと、断られる
+    defaults.removeVolatileDomainForName(domain);
+    // SAFETY: 値は、設定に入れてよい型（文字の並び）だけ
+    unsafe { defaults.setVolatileDomain_forName(&arguments, domain) };
 }
 
-pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu<R>> {
+/// 今のメニューの言語。
+static SHOWN: Mutex<&str> = Mutex::new("");
+
+/// メニューを、今の設定の言語にする。同じ言語なら、作り直さない（設定は、窓に戻るたびに読み直される）。
+pub fn translate(app: &AppHandle) -> Result<()> {
+    let language = app.state::<Core>().language();
+    if *SHOWN.lock().unwrap_or_else(PoisonError::into_inner) != language {
+        app.set_menu(build(app, language)?)?;
+    }
+    Ok(())
+}
+
+pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
+    *SHOWN.lock().unwrap_or_else(PoisonError::into_inner) = language;
+    let messages = Messages::new(&app_core::table(language));
     let t = |message: Message| messages.format(&message);
     let line = || Item::separator(app);
     Menu::with_items(

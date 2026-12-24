@@ -1,7 +1,7 @@
 id = "codex"
 name = "Codex"
 version = "1.0.0"
-detail = "Codex をタブで開きます。"
+detail = { ja = "Codex をタブで開きます。", en = "Opens Codex in a tab." }
 programs = ["codex"]
 
 [[commands]]
@@ -12,38 +12,38 @@ menu = "tab-new"
 
 [[commands]]
 id = "pick"
-title = "Codex（アカウントを選ぶ）"
+title = { ja = "Codex（アカウントを選ぶ）", en = "Codex (Choose an Account)" }
 run = "./pick.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "resume"
-title = "Codex（会話を再開）"
+title = { ja = "Codex（会話を再開）", en = "Codex (Resume a Conversation)" }
 run = "./resume.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "reopen"
-title = "Codex（中断した会話をすべて再開）"
+title = { ja = "Codex（中断した会話をすべて再開）", en = "Codex (Resume All Interrupted Conversations)" }
 run = "./reopen.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "fork"
-title = "会話を分岐"
+title = { ja = "会話を分岐", en = "Fork Conversation" }
 run = "./fork.sh"
 menu = "tab"
 
 [[commands]]
 id = "remember"
-title = "タブの会話を覚える（codex の hook が呼ぶ）"
+title = { ja = "タブの会話を覚える（codex の hook が呼ぶ）", en = "Remember the conversation in the tab (called by codex hooks)" }
 run = "./remember.sh"
 
 # 選択肢は、codex の引数と同じ（codex --help）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている codex に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
 key = "model"
-title = "モデル"
+title = { ja = "モデル", en = "Model" }
 default = ""
 choices = ["", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]
 choices_run = "./choices.sh"
@@ -51,21 +51,21 @@ project = true
 
 [[settings]]
 key = "sandbox"
-title = "サンドボックス"
+title = { ja = "サンドボックス", en = "Sandbox" }
 default = ""
 choices = ["", "read-only", "workspace-write", "danger-full-access"]
 project = true
 
 [[settings]]
 key = "approval"
-title = "承認ポリシー"
+title = { ja = "承認ポリシー", en = "Approval policy" }
 default = ""
 choices = ["", "on-request", "never"]
 project = true
 
 [[settings]]
 key = "effort"
-title = "effort レベル"
+title = { ja = "effort レベル", en = "Effort level" }
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
 choices_run = "./choices.sh"
@@ -73,16 +73,16 @@ project = true
 
 [[settings]]
 key = "args"
-title = "追加の引数"
-detail = "例: --add-dir ../docs"
+title = { ja = "追加の引数", en = "Additional arguments" }
+detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
 default = ""
 project = true
 
 # アカウントは、設定ディレクトリ（CODEX_HOME）で分ける。値はフォルダのパスで、accounts に登録した名前で選べる
 [[settings]]
 key = "config_dir"
-title = "アカウント"
-detail = "「アカウントの登録」に書いたものから選びます。"
+title = { ja = "アカウント", en = "Account" }
+detail = { ja = "「アカウントの登録」に書いたものから選びます。", en = "Choose from the accounts in “Registered accounts”." }
 default = ""
 choices = [""]
 choices_run = "./choices.sh"
@@ -90,18 +90,18 @@ project = true
 
 [[settings]]
 key = "accounts"
-title = "アカウントの登録"
-detail = "例: 仕事=~/.codex-work, 個人=~/.codex-home"
+title = { ja = "アカウントの登録", en = "Registered accounts" }
+detail = { ja = "例: 仕事=~/.codex-work, 個人=~/.codex-home", en = "e.g. work=~/.codex-work, home=~/.codex-home" }
 default = ""
 
 [[settings]]
 key = "remember"
-title = "会話をタブごとに覚える"
-detail = "分岐と、中断した会話の再開に使います。初めに、Codex の確認が出ます。"
+title = { ja = "会話をタブごとに覚える", en = "Remember conversations per tab" }
+detail = { ja = "分岐と、中断した会話の再開に使います。初めに、Codex の確認が出ます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
 default = false
 
 [[settings]]
 key = "command"
-title = "実行ファイルのパス"
-detail = "空欄なら、ターミナルの codex を使います。"
+title = { ja = "実行ファイルのパス", en = "Path to the executable" }
+detail = { ja = "空欄なら、ターミナルの codex を使います。", en = "Leave blank to use codex from the terminal." }
 default = ""

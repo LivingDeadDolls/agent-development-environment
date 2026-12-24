@@ -8,7 +8,7 @@ if [ $# = 0 ]; then
   tab=$("$TASK_CLI" tab open)
   [ -n "${TASK_TAB-}" ] || "$TASK_CLI" tab focus "$tab"
   # 先に打たれていた文字を、⌃U で消す
-  "$TASK_CLI" tab send "$tab" "$(printf '\025')$("$TASK_CLI" quote "$here/ask.sh" "$PLUGIN_CONFIG_DIR" "$PLUGIN_ACCOUNTS")" --enter
+  "$TASK_CLI" tab send "$tab" "$(printf '\025')$("$TASK_CLI" quote "$here/ask.sh" "$PLUGIN_CONFIG_DIR" "$PLUGIN_ACCOUNTS" "$TASK_LANGUAGE")" --enter
   echo "$tab"
   exit
 fi
