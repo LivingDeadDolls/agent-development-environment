@@ -53,16 +53,21 @@
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
   /** 1 つずつのタブに出すもの */
   const tabsOf = (group: Group) =>
-    panesOf(group).map((pane) => ({
-      pane,
-      title: kinds[pane.kind].title(tabs.label(pane)),
-      badge: tabs.badge(pane),
-      command: tabs.label(pane).command,
-      icon: kinds[pane.kind].icon,
-      status: tabs.status(pane),
-      message: tabs.message(pane),
-      active: group.id === tabs.layout?.active && pane.id === group.focused,
-    }));
+    panesOf(group).map((pane) => {
+      const [title, badge] = [kinds[pane.kind].title(tabs.label(pane)), tabs.badge(pane)];
+      return {
+        pane,
+        title,
+        badge,
+        // アイコンだけのときの、乗せたときの説明と読み上げ
+        full: badge ? `${title} ${badge}` : title,
+        command: tabs.label(pane).command,
+        icon: kinds[pane.kind].icon,
+        status: tabs.status(pane),
+        message: tabs.message(pane),
+        active: group.id === tabs.layout?.active && pane.id === group.focused,
+      };
+    });
 
   let row: HTMLDivElement;
   let strip: HTMLDivElement;
@@ -225,9 +230,7 @@
         onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
-        {#each tabsOf(group) as { pane, title, badge, command, icon, status, message, active } (pane.id)}
-          <!-- アイコンだけのときは、乗せたときの説明と読み上げに入れる -->
-          {@const full = badge ? `${title} ${badge}` : title}
+        {#each tabsOf(group) as { pane, title, badge, full, command, icon, status, message, active } (pane.id)}
           <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
             <div class={['tab', { active, bare, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
