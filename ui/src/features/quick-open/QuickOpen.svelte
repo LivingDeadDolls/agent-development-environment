@@ -74,6 +74,8 @@
   });
 
   function open({ path, line, column }: Row) {
+    // PickDialog は、選んだときには、閉じたことを知らせない
+    onClose();
     void documents.go(task, path, { line, column }, false).then(
       // 閉じると、キーボードは開く前の所に戻る。その後で、開いたファイルに向ける
       () => tick().then(() => workspace.toTerminal()),
