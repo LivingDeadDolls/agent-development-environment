@@ -97,7 +97,7 @@ pub fn keeping_profiles_apart(bench: &Bench) {
     let [work, home] = [browser::new_store(), browser::new_store()].map(Store::Own);
     let open = |store: &Store| {
         let page = bench.page();
-        bench.engine.load(page, &site.url("/"), store.clone());
+        bench.engine.load(page, &site.url("/"), store.clone(), Look::default());
         bench.state(page, "開いた", |state| !state.loading && state.progress == 100);
         page
     };
@@ -127,10 +127,10 @@ pub fn logging_in_to_a_server(bench: &Bench) {
     let asked = || bench.state(page, "ログイン", |state| state.asking.is_some()).asking.unwrap();
     let asking = asked();
     assert_eq!((asking.question, asking.text.as_str()), (Question::Login, "test"));
-    bench.engine.answer(page, true, Some("u\nちがう".into()));
+    bench.answer(page, true, Some("u\nちがう"));
     bench.state(page, "聞き終えた", |state| state.asking.is_none());
     assert_eq!(asked().question, Question::Login, "間違えたら、聞き直す");
-    bench.engine.answer(page, true, Some("u\np:1".into()));
+    bench.answer(page, true, Some("u\np:1"));
     bench.state(page, "入れた", |state| state.title == "入れた");
     bench.engine.close(page);
 }

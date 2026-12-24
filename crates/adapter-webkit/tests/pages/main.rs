@@ -3,6 +3,7 @@
 //! 1 つだけ動かすなら: cargo test -p adapter-webkit --test pages <名前の一部>
 #![allow(clippy::unwrap_used)]
 
+mod asks;
 mod tools;
 mod trust;
 mod using;
@@ -19,7 +20,7 @@ use std::{
 };
 
 use adapter_webkit::WebKit;
-use browser::{Engine, Gesture, News, PageId, State, Store};
+use browser::{Engine, Gesture, Look, News, PageId, State, Store};
 use kernel::TaskId;
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSWindow, NSWindowStyleMask};
@@ -90,6 +91,8 @@ pub struct Bench {
     pub engine: WebKit,
     news: Receiver<News>,
     last: Cell<u32>,
+    /// 最後に届いた問い
+    turn: Cell<u32>,
 }
 
 impl Bench {
@@ -112,20 +115,27 @@ impl Bench {
     }
 
     pub fn state(&self, page: PageId, what: &str, found: impl Fn(&State) -> bool) -> State {
-        self.until(what, |news| match news {
+        let state = self.until(what, |news| match news {
             News::State(id, state) if *id == page && found(state) => Some(state.clone()),
             _ => None,
-        })
+        });
+        state.asking.iter().for_each(|asking| self.turn.set(asking.turn));
+        state
+    }
+
+    /// 最後に届いた問いに答える。
+    pub fn answer(&self, page: PageId, yes: bool, text: Option<&str>) {
+        self.engine.answer(page, self.turn.get(), yes, text.map(str::to_owned));
     }
 
     pub fn go(&self, page: PageId, url: &str) {
-        self.engine.load(page, url, Store::Usual);
+        self.engine.load(page, url, Store::Usual, Look::default());
     }
 
     /// 開いて、読み終えるまで待つ。
     pub fn open(&self, url: &str) -> PageId {
         let page = self.page();
-        self.engine.load(page, url, Store::Usual);
+        self.go(page, url);
         self.state(page, url, |state| !state.loading && state.progress == 100);
         page
     }
@@ -176,6 +186,9 @@ const TESTS: &[Test] = &[
     ("画面の大きさと明暗", tools::looking_like_another_screen),
     ("プロファイルを分ける", tools::keeping_profiles_apart),
     ("ログインする", tools::logging_in_to_a_server),
+    ("答えは、その問いにだけ届く", asks::an_answer_goes_only_to_its_question),
+    ("利用者の画面に、何も出さない", asks::nothing_opens_on_the_screen_of_the_user),
+    ("初めから、残してある見え方で開く", asks::a_page_starts_with_its_look_and_what_was_typed_is_noticed),
     ("悪意のあるページ", trust::a_malicious_page_reaches_nothing),
     ("見えているページの URL を出す", trust::the_address_is_of_the_page_on_the_screen),
     ("自分で開いて閉じる", trust::a_page_closes_only_what_it_opened),
@@ -219,7 +232,7 @@ fn main() {
         }
     }));
     std::thread::spawn(move || {
-        let bench = Bench { engine, news, last: Cell::new(0) };
+        let bench = Bench { engine, news, last: Cell::new(0), turn: Cell::new(0) };
         let mut failed = 0;
         for (name, test) in TESTS.iter().filter(|(name, _)| only.as_ref().is_none_or(|only| name.contains(only))) {
             let start = Instant::now();

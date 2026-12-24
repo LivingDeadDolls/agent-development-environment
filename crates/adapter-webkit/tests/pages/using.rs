@@ -141,6 +141,7 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
     let click = std::thread::spawn(move || engine.gesture(page, spot));
     let origin = site.url("/").trim_end_matches('/').to_owned();
     let first = Asking {
+        turn: 1,
         question: Question::Confirm,
         site: origin.trim_start_matches("http://").into(),
         origin,
@@ -148,13 +149,13 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
         usual: "".into(),
     };
     assert_eq!(asked("消しますか？"), first);
-    bench.engine.answer(page, true, None);
+    bench.answer(page, true, None);
     assert_eq!(asked("名前").usual, "山田");
-    bench.engine.answer(page, true, None);
+    bench.answer(page, true, None);
     assert_eq!(asked("もう一度").question, Question::Prompt);
-    bench.engine.answer(page, false, Some("x".into()));
+    bench.answer(page, false, Some("x"));
     assert_eq!(asked("終わり").question, Question::Alert);
-    bench.engine.answer(page, true, None);
+    bench.answer(page, true, None);
     click.join().unwrap().unwrap();
     assert_eq!(bench.run(page, "done.splice(0)"), json!([true, "山田", null, null]));
 
