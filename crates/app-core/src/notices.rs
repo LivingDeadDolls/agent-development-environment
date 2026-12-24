@@ -41,6 +41,8 @@ fn detail(front: &Front, content: bool) -> String {
 #[derive(Default)]
 pub(crate) struct Notices {
     watch: Mutex<Watch>,
+    /// 会話のもの。端末ホストにつながっているかに関わらず、いつも見られるので、分けて覚える
+    chats: Mutex<Watch>,
     /// 利用者が最後に見ていたペインと、その時刻
     looking: Mutex<Option<(Instant, Vec<TerminalId>)>>,
     /// 最後に読めた設定
@@ -98,17 +100,32 @@ impl Core {
             let title = notice.title.clone();
             self.deliver(notice, &title, active, &config, &screen);
         }
+        let chats = self.chat_fronts()?;
+        self.settle_chats(&chats);
+        let chats = self.announce(&self.notices.chats, chats, active, &config, &screen)?;
         // つながる前は、前から出ていた状態と、今変わった状態を見分けられない
         if !self.terminals.reach() {
-            return Ok(0);
+            return Ok(chats);
         }
         // 答えが無い間は、前に見たものを覚えたままにする。忘れると、次に答えたときに、全部をもう一度知らせる
-        let Some(mut fronts) = self.fronts()? else { return Ok(0) };
+        let Some(fronts) = self.fronts()? else { return Ok(chats) };
         self.settle(&fronts);
+        Ok(chats + self.announce(&self.notices.watch, fronts, active, &config, &screen)?)
+    }
+
+    /// 前に見たときから変わったものを知らせる。返すのは、Dock に出す件数。
+    fn announce(
+        &self,
+        watch: &Mutex<Watch>,
+        mut fronts: Vec<(TerminalId, Front)>,
+        active: bool,
+        config: &Notifications,
+        screen: &impl Fn(Notice),
+    ) -> Result<usize, Message> {
         fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
         let now = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
         let seen = if active { self.notices.seen() } else { vec![] };
-        let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
+        let News { new, gone } = watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
         if fronts.is_empty() {
             return Ok(0);
@@ -133,7 +150,7 @@ impl Core {
                 task,
                 detail: detail(front, config.content),
             };
-            self.deliver(notice, &self.text(&title), active, &config, &screen);
+            self.deliver(notice, &self.text(&title), active, config, screen);
         }
         Ok(if config.badge { fronts.len() } else { 0 })
     }

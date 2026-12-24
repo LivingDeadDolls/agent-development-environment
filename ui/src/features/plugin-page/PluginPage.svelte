@@ -58,12 +58,13 @@
   function onmessage({ source, origin, data: what }: MessageEvent) {
     // 中で、ほかのプラグインのページに移ることもできる
     if (!frame || source !== frame.contentWindow || origin !== pageOrigin(plugin) || typeof what !== 'object' || !what) return;
-    const { ready: began, id, run, args, load, tab, focus } = what;
+    const { ready: began, id, run, args, load, composing, focus } = what;
     if (began) ready++;
     if (typeof run === 'string') void answer(id, () => plugins.port.run(plugin, run, task, args).then((said) => said ?? ''));
     if (load) void answer(id, async () => data);
     if ('save' in what) void answer(id, () => onData(what.save));
-    if (tab) frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: tab === 'previous', bubbles: true }));
+    // 変換できるのは、キーボードを持っているページだけ。隠れたページに、ショートカットを止めさせない
+    if (composing === false || (composing === true && inside)) frame.dispatchEvent(new CompositionEvent(composing ? 'compositionstart' : 'compositionend', { bubbles: true }));
     if (typeof focus !== 'boolean') return;
     if (focus && getComputedStyle(frame).visibility === 'hidden') {
       // 隠れている間に、自分で取りに来た（返事が届くと、入力欄に戻るなど）。打っている続きが入らないように、元の所に返す

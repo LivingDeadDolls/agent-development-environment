@@ -11,6 +11,7 @@
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
+  import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import FilePane from './features/file/FilePane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
@@ -42,6 +43,10 @@
       const name = at ? shownName(baseName(at.path)) : t('panel-files');
       const dirty = at && workspace.task !== null && documents.isDirty(workspace.task, at.path);
       return { view: FilePane, icon: 'file', title: () => (dirty ? t('file-unsaved', { file: name }) : name), passing: at?.preview };
+    },
+    chat: ({ data }) => {
+      const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
+      return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
     },
   };
   // 開き直した後も、保存していないものに印を出す
@@ -132,6 +137,11 @@
       workspace.toTerminal();
     }),
   );
+  /** 日本語などを変換している途中か。入力欄を離れると、変換は終わる（終わりの出来事が届かないことがある） */
+  let composing = false;
+  function compose(on: boolean) {
+    if (composing !== on) app.host.composing((composing = on));
+  }
   const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
@@ -157,7 +167,13 @@
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
 <!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
-<svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
+<svelte:window
+  oncontextmenu={(event) => event.preventDefault()}
+  onfocus={reload}
+  oncompositionstartcapture={() => compose(true)}
+  oncompositionendcapture={() => compose(false)}
+  onfocusincapture={() => compose(false)}
+/>
 
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
 <div class="app">

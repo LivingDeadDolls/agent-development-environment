@@ -14,6 +14,9 @@ export const tauriHost: HostPort = {
     const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
   },
+  nextKeys: () => invoke('next_keys'),
+  stopKeys: () => void invoke('stop_keys'),
+  composing: (on) => void invoke('composing', { on }),
   onChange(act) {
     const listening = listen<Change>('changed', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());

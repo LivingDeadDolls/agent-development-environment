@@ -15,6 +15,8 @@ export interface Plugin {
   problem: string | null;
   /** このコマンドが動いているタブに、アイコンを出す */
   programs: string[];
+  /** 会話の相手になる */
+  agent: boolean;
   commands: PluginCommand[];
   /** 自動で動かす出来事の名前 */
   events: string[];
