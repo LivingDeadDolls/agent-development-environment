@@ -42,6 +42,7 @@ const workspace = new Workspace({
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
+else if (scene === 'welcome') workspace.board = { projects: [], tasks: [] };
 else workspace.board = board;
 
 const terminals = {
@@ -163,7 +164,10 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, projects: {}, general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, projects: {}, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+// 標準の値。文字の大きさだけ変えてあると、戻すボタンが出る
+settings.usual = structuredClone(settings.config);
+if (scene === 'settings-terminal') settings.usual.terminal.font_size = 13;
 const phrase = (key, args) => ({ key, args });
 const shortcut = (id, group, title, keys, more) => ({ id, group, title, keys, changed: false, problem: null, ...more });
 settings.shortcuts = async () => [
@@ -174,6 +178,7 @@ settings.shortcuts = async () => [
   shortcut('find', phrase('menu-edit'), phrase('menu-find'), '⌘F', { changed: true, problem: phrase('error-shortcut-unreadable', { keys: 'cmd-f' }) }),
   shortcut('split-right', phrase('menu-pane'), phrase('menu-split-right'), '⌘D'),
   shortcut('pane-zoom', phrase('menu-pane'), phrase('menu-pane-zoom'), '⇧⌘↩'),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((number) => shortcut(`tab-${number}`, phrase('menu-window'), phrase('menu-tab-number', { number }), `⌘${number}`)),
   shortcut('claude.start', 'Claude Code', 'Claude Code', '⌃⇧C', { changed: true }),
   shortcut('claude.resume', 'Claude Code', own('Claude Code（会話を再開）', 'Claude Code (Resume)'), null),
 ];
@@ -187,7 +192,7 @@ const broken = { id: 'mine', programs: [], version: '', author: '', name: 'mine'
 const colors = { ...memo, id: 'colors', builtin: true, version: '1.0.0', author: '', name: own('テーマ', 'Themes'), detail: own('設定の「表示」で選べるテーマです。', 'Themes you can choose under “Appearance” in Settings.'), themes: [{ id: 'blue-gray', title: own('ブルーグレー', 'Blue Gray'), base: 'dark', colors: { background: '#2e3440', panel: '#3b4252', raised: '#434c5e', text: '#eceff4', muted: '#aab4c5', line: '#4c566a', accent: '#88c0d0', blocked: '#ebcb8b', red: '#e0808a', yellow: '#ebcb8b' } }, { id: 'cream', title: own('クリーム', 'Cream'), base: 'light', colors: { background: '#eee8d5', panel: '#fdf6e3', raised: '#e4dcc4', text: '#3b4f56', muted: '#5a6f77', line: '#d9d0b6', accent: '#6cb4e8', done: '#6c7d00', red: '#c92a27', yellow: '#8f6b00' } }] };
 const row = (title, value, ratio, tone = null) => ({ title, value, ratio, detail: '', tone });
 const rows = [row('Claude 5 時間', '42% ・ 14:30', 42), row('Claude 週', '81% ・ 1/3 9:00', 81, 'warning'), row('Claude 週（とても長い名前のモデル）', '7% ・ 1/3 9:00', 7), row('Codex 5 時間', '100% ・ 16:05', 100, 'error'), row('Codex 週', '枠なし', null)];
-const plugins = { all: [colors, claude], prompts: [{ id: 'claude.start', title: 'Claude Code', icon: drawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>') }], pages: [], agents: [claude, { id: 'codex', name: 'Codex', icon: null }], sidebars: scene === 'rows' ? [{ id: 'usage', name: '使用量', settings: [], sidebar: { every: 60 } }, { id: 'broken', name: '天気', settings: [], sidebar: { every: 60 } }] : [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' || scene.startsWith('palette') ? [{ plugin: 'claude', command: 'start', picks: null, title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { plugin: 'colors', command: 'pick', title: own('アイコンの無いもの', 'One without an icon'), icon: null, picks: [{ value: '', title: '', selected: false }, { value: 'a', title: own('仕事', 'Work'), selected: true }, { value: 'b', title: own('個人', 'Personal'), selected: false }] }] : [], askPicks: async () => {}, port: { list: async () => [claude, colors, memo, broken], rows: async (id) => (id === 'usage' ? rows : Promise.reject({ key: 'error-plugin-failed', args: { command: '天気', detail: 'no network' } })) } };
+const plugins = { all: [colors, claude], forAgents: [{ ...claude, icon: drawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>'), enabled: scene === 'welcome-again' }, { id: 'codex', name: 'Codex', icon: null, enabled: false }], prompts: [{ id: 'claude.start', title: 'Claude Code', icon: drawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>') }], pages: [], agents: [claude, { id: 'codex', name: 'Codex', icon: null }], sidebars: scene === 'rows' ? [{ id: 'usage', name: '使用量', settings: [], sidebar: { every: 60 } }, { id: 'broken', name: '天気', settings: [], sidebar: { every: 60 } }] : [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' || scene.startsWith('palette') ? [{ plugin: 'claude', command: 'start', picks: null, title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { plugin: 'colors', command: 'pick', title: own('アイコンの無いもの', 'One without an icon'), icon: null, picks: [{ value: '', title: '', selected: false }, { value: 'a', title: own('仕事', 'Work'), selected: true }, { value: 'b', title: own('個人', 'Personal'), selected: false }] }] : [], askPicks: async () => {}, port: { list: async () => [claude, colors, memo, broken], rows: async (id) => (id === 'usage' ? rows : Promise.reject({ key: 'error-plugin-failed', args: { command: '天気', detail: 'no network' } })) } };
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 /** メニューで選ばれた操作を受け取るもの */
 const chosen = new Set();
@@ -243,9 +248,10 @@ const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const readings = { all: new Map(), learn: async () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, panel, updates, readings, quicks, layouts, terminals, chats, host } } });
-const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
+const called = { running: 'terminals', palette: 'palette', 'welcome-again': 'welcome', 'quit-again': 'quit-again' }[scene.startsWith('palette') ? 'palette' : scene];
 if (called) {
-  await wait(100);
+  // 2 秒で消える案内は、撮る直前に出す（shots.mjs の --virtual-time-budget）
+  await wait(scene === 'quit-again' ? 5000 : 100);
   [...chosen].forEach((act) => act(called));
 }
 
@@ -417,6 +423,12 @@ if (['palette-typed', 'palette-none', 'palette-inside'].includes(scene)) {
   input?.dispatchEvent(new Event('input', { bubbles: true }));
   await wait(50);
   if (scene === 'palette-inside') input?.form.requestSubmit();
+}
+
+// 探す画面で、⌘ を押している間
+if (scene === 'palette-numbers') {
+  await wait(300);
+  document.querySelector('dialog input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', metaKey: true, bubbles: true }));
 }
 
 // 新しいタスクのダイアログで、作る先の一覧を開く

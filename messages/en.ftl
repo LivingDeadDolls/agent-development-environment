@@ -10,6 +10,7 @@ settings-place = { $page } / { $part }
 settings-search-none = No results
 settings-language-words = locale japanese english
 settings-confirm-close-words = warn dialog quit
+settings-quit-twice-words = exit close confirm accident
 settings-file-words = edit export backup
 settings-cli-words = command line script automation
 settings-version-words = upgrade latest release
@@ -96,6 +97,9 @@ update-detail = The app will reopen. Running commands keep going, but the work o
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
+settings-quit-twice = Press ⌘Q twice to quit
+settings-quit-twice-detail = Keeps you from quitting by accident.
+settings-reset = Reset “{ $name }” to default
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
 settings-file-open = Open
@@ -285,6 +289,16 @@ project-remove-detail = { $count ->
 project-remove-submit = Remove from List
 dialog-cancel = Cancel
 dialog-close = Close
+
+welcome-title = Getting Started
+welcome-done = Done
+welcome-project = Project
+welcome-project-detail = Choose the folder you want to work in.
+welcome-project-choose = Choose Folder…
+welcome-agent = Agents
+welcome-agent-detail = Turn on the ones you use. You can change this later in Settings.
+welcome-task = Create a Task…
+welcome-skip = Skip
 
 quick-title = Quick commands
 quick-add-title = Add a quick command
@@ -898,6 +912,7 @@ error-update-denied = Stopped updating because the app can’t be changed withou
 error-update-failed = Couldn’t update. See log.txt for details.
 
 menu-about = About { -app }
+menu-welcome = Getting Started…
 menu-settings = Settings…
 menu-hide = Hide { -app }
 menu-hide-others = Hide Others
@@ -909,6 +924,8 @@ menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
 menu-quick-edit = Edit Quick Commands…
+menu-task-rename = Rename Task…
+menu-task-remove = Delete Task…
 menu-pane-close = Close Tab
 menu-edit = Edit
 menu-undo = Undo
@@ -948,6 +965,7 @@ quit-chats-title = { $count ->
    *[other] { $count } agents are still working. Quit anyway?
   }
 quit-chats-detail = Their work stops partway. You can continue the chats the next time you open the app.
+quit-again = Press ⌘Q again to quit
 quit-submit = Quit
 quit-all-title = { $count ->
     [one] End { $count } open terminal?

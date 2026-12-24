@@ -4,6 +4,9 @@ import type { MessageCall } from '../../domain/messages.gen.ts';
 import { textOf, type Shortcut } from '../../domain/shortcut.ts';
 import type { Translate } from '../../domain/translate.ts';
 
+/** 開いているタスクに対してするもの。開いていなければ、何も起きない */
+const OF_TASK = /^(tab|pane|split|focus|find|task-rename|task-remove)(-|$)/;
+
 /** メニューにある操作と、会話と、プラグインのコマンド。名前とキーは、ショートカットの表（crates/app-core/src/shortcuts.rs）のもの。 */
 export function operations({ format, workspace, settings, plugins, layouts, host }: AppContext): Source {
   const t = format as Translate;
@@ -52,7 +55,7 @@ export function operations({ format, workspace, settings, plugins, layouts, host
       const { task } = workspace;
       const all = await settings.shortcuts();
       // 番号で選ぶものは、タブそのものを探せるので出さない
-      const listed = all.filter(({ id }) => !id.includes('.') && id !== 'palette' && !/^tab-\d$/.test(id));
+      const listed = all.filter(({ id }) => !id.includes('.') && id !== 'palette' && !/^tab-\d$/.test(id) && (task !== null || !OF_TASK.test(id)));
       // アプリのメニューのもの（設定、完全に終了）は、後ろに置く
       const ofApp = ({ group }: Shortcut) => typeof group !== 'string' && group.key === ('app-name' satisfies MessageCall[0]);
       const standard = [...listed.filter((one) => !ofApp(one)), ...listed.filter(ofApp)];

@@ -353,6 +353,25 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   cli(['task', 'open', 1]);
 });
 
+test('初めての案内は、後からも開け、エージェントを選んで、タスクを作る画面へ進める', async () => {
+  const on = () => rows('plugin', 'list').find(([id]) => id === 'codex')[1];
+  assert.equal(on(), 'false');
+  key('k', 'cmd');
+  await sees('移動先・操作を検索');
+  type('hajimeni');
+  await sees('はじめに…');
+  key('return');
+  await sees('使うものをオンにしてください');
+  shot('初めての案内');
+  click('checkbox', 'Codex');
+  await until(() => assert.equal(on(), 'true'));
+  click('button', 'タスクを作成…');
+  await sees('キャンセル');
+  close();
+  await gone('キャンセル');
+  cli(['plugin', 'disable', 'codex']);
+});
+
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
   cli(['task', 'open', 1]);
   const first = front(1);
@@ -433,7 +452,10 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   shot('設定の検索');
   key('return');
   await change('4', /padding = 4/);
-  for (const item of ['line_height', 'padding']) cli(['config', 'reset', `terminal.${item}`]);
+  // 変えた項目には、標準に戻すボタンが付く
+  click('button', '「余白」を標準に戻す');
+  await until(() => assert.doesNotMatch(config(), /padding/));
+  cli(['config', 'reset', 'terminal.line_height']);
   close();
   await gone('設定の分類');
   key('k', 'cmd');
@@ -464,7 +486,7 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   await until(() => assert.deepEqual(rows('quick', 'list'), [['where', 'everywhere', 'pwd']]));
   close();
   await gone('設定の分類');
-  click('button', 'よく使うコマンド');
+  click('popupbutton', 'よく使うコマンド');
   click('menuitem', 'where');
   await until(() => assert.notEqual(front(1), first));
   await reads(front(1), '/work/web-app');
@@ -1000,6 +1022,15 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   await gone('開いているタブ（');
   cli(['config', 'reset', 'appearance.status_marks']);
   say(tab, 'idle');
+});
+
+test('⌘Q を 2 回押す設定にすると、1 回目では終わらない', async () => {
+  cli(['config', 'set', 'general.quit_twice', 'true']);
+  await wait(500);
+  key('q', 'cmd');
+  await sees('もう一度 ⌘Q を押すと終了します');
+  await gone('もう一度 ⌘Q を押すと終了します');
+  cli(['config', 'reset', 'general.quit_twice']);
 });
 
 test('アプリを開き直しても、動いているものと並びが残る', async () => {

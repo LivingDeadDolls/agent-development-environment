@@ -29,11 +29,14 @@ const fn one(id: &'static str, keys: &'static str, menu: fn() -> Message, title:
 #[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
     one("settings", "cmd+,", phrases::app_name, phrases::menu_settings),
+    one("welcome", "", phrases::app_name, phrases::menu_welcome),
     one("quit-all", "", phrases::app_name, phrases::menu_quit_all),
     one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
     one("task-new", "", phrases::menu_file, phrases::menu_task_new),
     one("project-add", "", phrases::menu_file, phrases::menu_project_add),
     one("quick-edit", "", phrases::menu_file, phrases::menu_quick_edit),
+    one("task-rename", "", phrases::menu_file, phrases::menu_task_rename),
+    one("task-remove", "", phrases::menu_file, phrases::menu_task_remove),
     one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
     one("find", "cmd+f", phrases::menu_edit, phrases::menu_find),
     one("palette", "cmd+k", phrases::menu_pane, phrases::menu_palette),

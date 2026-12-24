@@ -78,6 +78,10 @@ pub struct General {
     pub confirm_close: bool,
     /// アプリを開いたときに、新しい版があるか確かめる
     pub check_updates: bool,
+    /// ⌘Q は、続けて 2 回で終わる
+    pub quit_twice: bool,
+    /// 初めての案内を、まだ出していない（プロジェクトが 1 つも無いときに、1 回だけ出す）
+    pub welcome: bool,
 }
 
 /// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -223,7 +227,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { language: Language::System, confirm_close: true, check_updates: true }
+        Self { language: Language::System, confirm_close: true, check_updates: true, quit_twice: false, welcome: true }
     }
 }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getReadings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getReadings, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import type { Found, Source } from '../../app/sources.ts';
   import { toMessage } from '../../app/to-message.ts';
   import PickDialog from '../../components/PickDialog.svelte';
@@ -19,6 +19,7 @@
   const readings = getReadings();
   const workspace = getWorkspace();
   const host = getHost();
+  const settings = getSettings();
   let picker: ReturnType<typeof PickDialog>;
 
   let query = $state('');
@@ -30,8 +31,13 @@
   let path = $state.raw<{ title: string; found: Found[]; before: string }[]>([]);
   const inside = $derived(path.at(-1));
 
+  /** 番号のタブに移るキー（⌘1 など）。開いている間は、上から番号の行を選ぶ */
+  let numbers = $state.raw<(string | null)[]>([]);
+  const numbered = /^tab-(\d)$/;
+
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
   onMount(() => {
+    settings.shortcuts().then((all) => (numbers = all.filter(({ id }) => numbered.test(id)).map(({ keys }) => keys)), fail);
     for (const { id, load } of sources) {
       void (async () => {
         const found = (await load?.()) ?? [];
@@ -39,8 +45,12 @@
         await readings.learn(found.map(({ label }) => label));
       })().catch(fail);
     }
-    // もう一度押したら、閉じる
-    return host.onMenu((command) => command === 'palette' && picker.close());
+    return host.onMenu((command) => {
+      const [, number] = numbered.exec(command) ?? [];
+      if (number) picker.pickAt(Number(number) - 1);
+      // もう一度押したら、閉じる
+      else if (command === 'palette') picker.close();
+    });
   });
 
   /** 打つのが止まってから聞くまで（ミリ秒） */
@@ -99,6 +109,7 @@
   bind:value={query}
   {groups}
   none={t('palette-none')}
+  {numbers}
   inside={inside && { title: inside.title, back: t('palette-back'), onBack: back }}
   onPick={pick}
   onClose={() => onClose()}

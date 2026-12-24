@@ -13,12 +13,14 @@
   import { diffData } from './domain/patch.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
+  import type { Project } from './domain/workspace.ts';
   import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
+  import QuitHint from './features/notices/QuitHint.svelte';
   import { operations } from './features/palette/operations.ts';
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
@@ -35,6 +37,7 @@
   import type { TabKind } from './features/tabs/kind.ts';
   import Terminal from './features/terminal/Terminal.svelte';
   import UpdateDialog from './features/update/UpdateDialog.svelte';
+  import WelcomeDialog from './features/welcome/WelcomeDialog.svelte';
 
   let props: { app: AppContext } = $props();
   // 起動のときに 1 回だけ渡され、変わらない
@@ -67,8 +70,8 @@
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
-  /** 出している画面（探す画面か、動いているターミナルの一覧か、設定） */
-  let shown = $state<'palette' | 'terminals' | 'settings' | null>(null);
+  /** 出している画面（探す画面か、動いているターミナルの一覧か、初めての案内か、設定） */
+  let shown = $state<'palette' | 'terminals' | 'welcome' | 'settings' | null>(null);
   /** 設定を開いたときに見せる所 */
   let place = $state.raw<Place>();
   function showSetting(at?: Place) {
@@ -100,7 +103,7 @@
       if (inUse || document.querySelector('dialog[open]')) return;
       if (command === 'settings') showSetting();
       else if (command === 'quick-edit') editQuicks();
-      else if (command === 'palette' || command === 'terminals') shown = command;
+      else if (command === 'palette' || command === 'terminals' || command === 'welcome') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-changes') panel.enter('changes');
@@ -178,6 +181,13 @@
   // 一覧は、描く前に 1 回だけ読む（main.ts）
   const failed = untrack(() => workspace.error);
   const inUse = failed?.key === ('error-store-in-use' satisfies MessageCall[0]);
+  // 初めて開いた人にだけ、案内を出す。前から使っている人には、プロジェクトがある
+  if (!failed && !settings.error && settings.config.general.welcome && !workspace.board.projects.length) shown = 'welcome';
+  /** 案内を閉じる。もう自分からは出さない（メニューから開ける）。project があれば、その中のタスクを作る画面へ進む */
+  function closeWelcome(project: Project | null) {
+    if (settings.config.general.welcome) void settings.set('general', { welcome: false });
+    void closeShown().then(() => project && sidebar?.newTask('', project));
+  }
   // 設定を読めなければ、確かめない（切ってあるかもしれない）
   onMount(() => void (inUse || updates.start(!settings.error && settings.config.general.check_updates)));
   /** 開いているタスクが無いときの案内。一覧を読めなかったときは、消えたように見えるので「ありません」と書かない */
@@ -221,6 +231,7 @@
 </div>
 <Tooltip />
 <Notices />
+<QuitHint />
 {#if shown === 'palette'}
   <Palette
     {sources}
@@ -229,6 +240,7 @@
   />
 {/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
+{#if shown === 'welcome'}<WelcomeDialog onClose={closeWelcome} />{/if}
 {#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
 {#if quicks.asking}<AllowDialog quick={quicks.asking.quick} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}

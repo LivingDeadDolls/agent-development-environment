@@ -95,5 +95,5 @@ test('操作は、メニューの表と、今のタブで使えるプラグイ�
   assert.deepEqual(done.splice(0), ['terminal', 'x fork 2 2.2']);
   app.layouts.tabs = before;
   app.workspace.task = null;
-  assert.deepEqual((await load(source)).map(({ id }) => id), ['tab-last', 'settings'], 'タスクを開いていない');
+  assert.deepEqual((await load(source)).map(({ id }) => id), ['settings'], 'タスクを開いていない');
 });

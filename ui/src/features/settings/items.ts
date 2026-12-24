@@ -42,6 +42,7 @@ export const PAGES = {
 export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['general', 'settings-language', 'general.language', 'settings-language-words'],
   ['general', 'settings-confirm-close', 'general.confirm_close', 'settings-confirm-close-words'],
+  ['general', 'settings-quit-twice', 'general.quit_twice', 'settings-quit-twice-words'],
   ['general', 'settings-file', 'config.toml', 'settings-file-words'],
   ['general', 'settings-cli', 'cli', 'settings-cli-words'],
   ['general', 'settings-version', 'version update', 'settings-version-words'],
@@ -93,6 +94,14 @@ export interface Item extends Sought {
   id: string;
   icon: IconName;
   place: Place;
+}
+
+/** 項目（行の data-item）の、設定ファイルでの場所。`terminal.font_size` なら ['terminal', 'font_size']。設定ファイルの値でないものなら undefined */
+export function placeOf(t: Translate, item: string): string[] | undefined {
+  const say = t as (key: Plain) => string;
+  const [, , key] = ITEMS.find(([, label]) => say(label) === item) ?? [];
+  // 選んだ画像は、専用のボタンで外す
+  return key?.includes('.') && !['config.toml', 'appearance.background_image'].includes(key) ? key.split('.') : undefined;
 }
 
 /** 名前は `terminal.font_size` のようなものなので、区切った言葉でも見つかるようにする */

@@ -66,6 +66,8 @@ pub struct Opened {
 #[derive(Debug, Serialize)]
 pub struct LoadedConfig {
     pub config: Config,
+    /// 標準の値
+    pub usual: Config,
     pub error: Option<Message>,
 }
 
@@ -190,9 +192,12 @@ impl Core {
     }
 
     pub fn load_config(&self) -> LoadedConfig {
+        let usual = Config::default();
         match self.settings.get() {
-            Ok(config) => LoadedConfig { config, error: None },
-            Err(e) => LoadedConfig { config: Config::default(), error: Some(settings_error(e, &self.settings_path)) },
+            Ok(config) => LoadedConfig { config, usual, error: None },
+            Err(e) => {
+                LoadedConfig { config: usual.clone(), usual, error: Some(settings_error(e, &self.settings_path)) }
+            }
         }
     }
 

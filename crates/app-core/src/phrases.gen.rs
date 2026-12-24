@@ -45,6 +45,10 @@ pub fn settings_confirm_close_words() -> Message {
     Message { key: "settings-confirm-close-words".into(), args: [].into() }
 }
 
+pub fn settings_quit_twice_words() -> Message {
+    Message { key: "settings-quit-twice-words".into(), args: [].into() }
+}
+
 pub fn settings_file_words() -> Message {
     Message { key: "settings-file-words".into(), args: [].into() }
 }
@@ -387,6 +391,18 @@ pub fn update_downloading(arg_percent: Arg) -> Message {
 
 pub fn settings_confirm_close() -> Message {
     Message { key: "settings-confirm-close".into(), args: [].into() }
+}
+
+pub fn settings_quit_twice() -> Message {
+    Message { key: "settings-quit-twice".into(), args: [].into() }
+}
+
+pub fn settings_quit_twice_detail() -> Message {
+    Message { key: "settings-quit-twice-detail".into(), args: [].into() }
+}
+
+pub fn settings_reset(arg_name: Arg) -> Message {
+    Message { key: "settings-reset".into(), args: [("name".into(), arg_name)].into() }
 }
 
 pub fn settings_file() -> Message {
@@ -1123,6 +1139,42 @@ pub fn dialog_cancel() -> Message {
 
 pub fn dialog_close() -> Message {
     Message { key: "dialog-close".into(), args: [].into() }
+}
+
+pub fn welcome_title() -> Message {
+    Message { key: "welcome-title".into(), args: [].into() }
+}
+
+pub fn welcome_done() -> Message {
+    Message { key: "welcome-done".into(), args: [].into() }
+}
+
+pub fn welcome_project() -> Message {
+    Message { key: "welcome-project".into(), args: [].into() }
+}
+
+pub fn welcome_project_detail() -> Message {
+    Message { key: "welcome-project-detail".into(), args: [].into() }
+}
+
+pub fn welcome_project_choose() -> Message {
+    Message { key: "welcome-project-choose".into(), args: [].into() }
+}
+
+pub fn welcome_agent() -> Message {
+    Message { key: "welcome-agent".into(), args: [].into() }
+}
+
+pub fn welcome_agent_detail() -> Message {
+    Message { key: "welcome-agent-detail".into(), args: [].into() }
+}
+
+pub fn welcome_task() -> Message {
+    Message { key: "welcome-task".into(), args: [].into() }
+}
+
+pub fn welcome_skip() -> Message {
+    Message { key: "welcome-skip".into(), args: [].into() }
 }
 
 pub fn quick_title() -> Message {
@@ -2805,6 +2857,10 @@ pub fn menu_about() -> Message {
     Message { key: "menu-about".into(), args: [].into() }
 }
 
+pub fn menu_welcome() -> Message {
+    Message { key: "menu-welcome".into(), args: [].into() }
+}
+
 pub fn menu_settings() -> Message {
     Message { key: "menu-settings".into(), args: [].into() }
 }
@@ -2847,6 +2903,14 @@ pub fn menu_project_add() -> Message {
 
 pub fn menu_quick_edit() -> Message {
     Message { key: "menu-quick-edit".into(), args: [].into() }
+}
+
+pub fn menu_task_rename() -> Message {
+    Message { key: "menu-task-rename".into(), args: [].into() }
+}
+
+pub fn menu_task_remove() -> Message {
+    Message { key: "menu-task-remove".into(), args: [].into() }
 }
 
 pub fn menu_pane_close() -> Message {
@@ -2987,6 +3051,10 @@ pub fn quit_chats_title(arg_count: Arg) -> Message {
 
 pub fn quit_chats_detail() -> Message {
     Message { key: "quit-chats-detail".into(), args: [].into() }
+}
+
+pub fn quit_again() -> Message {
+    Message { key: "quit-again".into(), args: [].into() }
 }
 
 pub fn quit_submit() -> Message {

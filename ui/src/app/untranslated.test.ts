@@ -63,13 +63,15 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     },
     error: { key: 'error-settings' },
   };
+  /** 標準の値。1 つだけ違うので、戻すボタンが 1 つ出る */
+  const usual = { ...settings.config, general: { language: 'en' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
-    settings,
-    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], prompts: [{ id: '1.2', title: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] },
+    settings: { ...settings, usual },
+    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], prompts: [{ id: '1.2', title: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     updates: { possible: true, port: {}, ...updates },
@@ -85,11 +87,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.deepEqual(untranslated(head + body), []);
     return body;
   };
-  const draw = (state: object) => drawn(App, { app: app(state) });
+  const draw = (state: object, config: object = {}) => drawn(App, { app: { ...app(state), settings: { ...settings, error: null, config: { ...settings.config, ...config } } } });
   const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object, more?: object) => drawn(Scene, { app: app(state, updates, more), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
+  assert.match(await draw({}, { general: { welcome: true } }), /⟦welcome-title⟧.*⟦welcome-project-detail⟧.*⟦welcome-project-choose⟧.*⟦welcome-agent-detail⟧.*⟦welcome-skip⟧.*⟦welcome-task⟧/s);
+  assert.doesNotMatch(await draw({ board }, { general: { welcome: true } }), /⟦welcome-title⟧/, '前から使っている人には出さない');
+  assert.match(await drawPart('/src/features/welcome/WelcomeDialog.svelte', {}, { board }), /⟦welcome-done⟧.*⟦dialog-close⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
@@ -105,7 +110,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/components/PickDialog.svelte', picking), /⟦palette-back⟧.*⟦palette-tasks⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { at: page && { page } });
-  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
+  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-reset⟧.*⟦settings-confirm-close⟧.*⟦settings-quit-twice⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
   const updating = (updates: object) => drawPart('/src/features/settings/UpdateSection.svelte', {}, undefined, updates);
   assert.match(await updating({ possible: false }), /⟦settings-update-unavailable⟧.*disabled.*⟦settings-update-check⟧.*disabled/s);
   assert.match(await updating({ checking: true }), /⟦update-checking⟧/);

@@ -41,6 +41,10 @@ export interface GeneralConfig {
   language: 'system' | 'ja' | 'en';
   confirm_close: boolean;
   check_updates: boolean;
+  /** ⌘Q は、続けて 2 回で終わる */
+  quit_twice: boolean;
+  /** 初めての案内を、まだ出していない */
+  welcome: boolean;
 }
 
 export interface AppearanceConfig {
@@ -98,5 +102,7 @@ export interface TerminalConfig {
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */
 export interface LoadedConfig {
   config: Config;
+  /** 標準の値 */
+  usual: Config;
   error: Message | null;
 }

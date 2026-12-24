@@ -41,6 +41,8 @@
     groups: PickGroup<R>[];
     /** 1 つも無いときの文 */
     none: string;
+    /** 上から順に、その行を選ぶキー（⌘1 など）。⌘ を押している間だけ見せる。選ぶのは、使う側が pickAt で行う */
+    numbers?: (string | null)[];
     /** 続けて選んでいる途中なら、何を選んでいるか（label の代わりに出す）と、戻る口 */
     inside?: { title: string; back: string; onBack: () => void } | null;
     /** 閉じた後に呼ばれる（deeper の行なら、開いたまま） */
@@ -48,7 +50,7 @@
     /** 選ばずに閉じた */
     onClose: () => void;
   }
-  let { label, value = $bindable(), groups, none, inside = null, onPick, onClose }: Props = $props();
+  let { label, value = $bindable(), groups, none, numbers = [], inside = null, onPick, onClose }: Props = $props();
   const id = $props.id();
   const asking = $derived(inside?.title ?? label);
   let dialog: HTMLDialogElement;
@@ -78,6 +80,10 @@
   /** 閉じ終わったら渡すもの */
   let picked: R | null = null;
   export const close = () => dialog.close();
+  /** 上から n 番目（0 から）を選ぶ */
+  export const pickAt = (n: number) => pick(rows[n]);
+  /** ⌘ を押している */
+  let held = $state(false);
   /** 押し続けている Enter の続きを捨てる。閉じた後に、下のターミナル（エージェントの確認など）へ届かないように */
   function dropHeld() {
     const drop = (event: KeyboardEvent) => {
@@ -120,6 +126,7 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={({ metaKey }) => (held = metaKey)} onkeyupcapture={({ metaKey }) => (held = metaKey)} onblur={() => (held = false)} />
 <!-- 外側（背景）を押しても閉じる。mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため（Dialog.svelte と同じ） -->
 <dialog
   bind:this={dialog}
@@ -172,7 +179,7 @@
             {#if row.detail}<span class="detail">{row.detail}</span>{/if}
             <span class="end">
               {#if row.status}<StatusMark {...row.status} />{/if}
-              {#if row.keys}<kbd>{row.keys}</kbd>{/if}
+              {#if held && numbers[n]}<kbd>{numbers[n]}</kbd>{:else if row.keys}<kbd>{row.keys}</kbd>{/if}
               {#if row.deeper}<Icon name="chevron-right" size={14} />{/if}
             </span>
           </div>

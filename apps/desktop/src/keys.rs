@@ -10,6 +10,7 @@ use std::{
         Mutex, MutexGuard, PoisonError,
         mpsc::{Receiver, Sender, channel},
     },
+    time::{Duration, Instant},
 };
 
 use app_core::{Core, Label, Shortcut};
@@ -20,7 +21,7 @@ use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags as Flags, NSMenu};
 use objc2_foundation::NSString;
 use shortcut::Keys;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::menu;
 
@@ -45,6 +46,8 @@ const NAMED: &[(&str, char)] = &[
 const F1: u32 = 0xf704;
 /// 英数・かなのキーの番号。文字は、空白として届く。
 const EISU_KANA: [u16; 2] = [0x66, 0x68];
+/// ⌘Q を続けて打ったとみなす間。画面の案内（QuitHint.svelte）も、この間だけ出す。
+const QUIT_AGAIN: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct State {
@@ -54,6 +57,10 @@ struct State {
     operations: HashMap<Keys, String>,
     /// 日本語などを変換している途中
     composing: bool,
+    /// ⌘Q は、続けて 2 回で終わる（設定の `general.quit_twice`）
+    quit_twice: bool,
+    /// 1 回目の ⌘Q が打たれた時
+    quitting: Option<Instant>,
     /// 次に打たれるキーを待っている所（設定で、新しいキーを打ってもらうとき）
     next: Option<Sender<String>>,
 }
@@ -102,6 +109,7 @@ pub fn set(app: &AppHandle, config: &Config) {
     let now = (core.language(), core.shortcuts(config));
     let keyboard = app.state::<Keyboard>();
     let mut state = keyboard.state();
+    state.quit_twice = config.general.quit_twice;
     // 設定は、窓に戻るたびに読み直される
     if state.now == now {
         return;
@@ -187,6 +195,17 @@ fn take(app: &AppHandle, event: &NSEvent) -> bool {
     // 変換の途中の、⌘ の付かないキー（⌃⇧K でカタカナにするなど）は、日本語入力のもの。⌃⇥ は使われず、画面に渡すと消える
     if state.composing && !keys.cmd && keys.key != "tab" {
         return false;
+    }
+    if state.quit_twice && keys.to_string() == "cmd+q" {
+        // 押し続けている間の繰り返しは、2 回目に数えない
+        let second = !again && state.quitting.replace(Instant::now()).is_some_and(|at| at.elapsed() < QUIT_AGAIN);
+        drop(state);
+        if !second && !again {
+            // 送れないのは、画面がまだ無いとき
+            let _ = app.emit("menu", "quit-again");
+        }
+        // 2 回目は、メニューの ⌘Q に任せる
+        return !second;
     }
     let Some(id) = [keys, other].iter().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
     drop(state);

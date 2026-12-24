@@ -67,8 +67,8 @@
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
   /** 新しいタスクを作る画面を出す。プロジェクトが無ければ、先に追加してもらう */
-  export function newTask(title = '') {
-    if (current) dialog = { kind: 'new-task', project: current, title };
+  export function newTask(title = '', project = current) {
+    if (project) dialog = { kind: 'new-task', project, title };
     else void addProject();
   }
   /** 並んでいる順で、隣のタスクを開く。端の次は、反対の端。折りたたんだ中のものは、広げて見せる */
@@ -92,6 +92,10 @@
       else if (command === 'project-add') void addProject();
       else if (command === 'task-next') void step(1);
       else if (command === 'task-previous') void step(-1);
+      else if (command === 'task-rename' || command === 'task-remove') {
+        const task = workspace.board.tasks.find(({ id }) => id === workspace.task);
+        if (task) dialog = { kind: command === 'task-rename' ? 'rename-task' : 'remove-task', task };
+      }
     }),
   );
 </script>

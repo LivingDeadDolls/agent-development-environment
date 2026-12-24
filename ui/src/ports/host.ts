@@ -29,8 +29,13 @@ export type MenuCommand =
   | 'panel'
   | 'panel-files'
   | 'task-new'
+  | 'task-rename'
+  | 'task-remove'
   | 'project-add'
   | 'quick-edit'
+  | 'welcome'
+  /** 操作ではなく、⌘Q の 1 回目が打たれた（2 回で終わる設定のとき） */
+  | 'quit-again'
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
