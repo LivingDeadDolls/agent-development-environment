@@ -345,8 +345,8 @@ cli-usage =
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
-    task list [--all]                   タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: ピン留めなら pinned、片付けたものは archived）。--all を付けると、片付けたものも出す
+    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
+                                        場所: ピン留めなら pinned、片付けたものは archived）
     task add <名前> [--project 番号] [--worktree] [--branch 名前]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）

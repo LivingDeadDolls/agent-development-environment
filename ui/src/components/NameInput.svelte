@@ -13,14 +13,12 @@
     onDone(kept && text.trim() && text !== value ? text : null);
   }
   function onkeydown(event: KeyboardEvent) {
-    // 日本語の変換をやめる Escape では、終わらない
-    if (event.key === 'Escape' && !event.isComposing) finish(false);
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      finish(true);
-    }
     // 並べ替えなど、行のキーにしない
     event.stopPropagation();
+    // 日本語の変換のキーでは、終わらない（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
+    if (event.isComposing || event.keyCode === 229 || !['Escape', 'Tab'].includes(event.key)) return;
+    event.preventDefault();
+    finish(event.key === 'Tab');
   }
   /** 押さずに離れるのは、開いたばかりのターミナルなどが取ったとき。取り返す */
   const keep = ({ currentTarget }: FocusEvent) => setTimeout(() => !finished && document.hasFocus() && (currentTarget as HTMLElement).focus());

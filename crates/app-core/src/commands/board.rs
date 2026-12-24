@@ -51,14 +51,6 @@ struct Remove {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct List {
-    /// 片付けたものも
-    #[serde(default)]
-    all: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct MoveTask {
     task: TaskId,
     /// 画面で一緒に並んでいるものの中で、上から何番目か（1 から）
@@ -155,7 +147,8 @@ impl Core {
     pub(super) fn task_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "list" => {
-                let List { all } = ask.read()?;
+                let Nothing {} = ask.read()?;
+                // 片付けたものも出す。番号から引くスクリプトが、無いものと取り違えないように
                 let one = |t: Task| {
                     let place = match t {
                         Task { archived: Some(_), .. } => "archived",
@@ -164,8 +157,7 @@ impl Core {
                     };
                     json!({ "id": t.id, "project": t.project, "title": t.title, "folder": t.folder, "place": place })
                 };
-                let shown = self.board()?.tasks.into_iter().filter(|t| all || t.archived.is_none());
-                Ok(shown.map(one).collect())
+                Ok(self.board()?.tasks.into_iter().map(one).collect())
             }
             "add" => {
                 let AddTask { title, project, folder, worktree, branch } = ask.read()?;

@@ -449,7 +449,8 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
-        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply) {
+        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
             self.typed.add(terminal.task);
         }
         self.terminals.write(listener, data, reply);

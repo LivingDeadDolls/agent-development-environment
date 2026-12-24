@@ -4,6 +4,7 @@
   import { everySecond } from '../../app/every-second.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
+  import { single } from '../../components/clicks.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
@@ -87,8 +88,9 @@
       workspace.toTerminal();
       workspace.task = task.id;
     },
-    archive,
-    restore: (task) => void tidy.restore([task.id]),
+    // 行が詰まって来るので、ダブルクリックの 2 回目は捨てる
+    archive: single(archive),
+    restore: single(restore),
     renaming: () => renaming,
     rename: (task) => void rename(task),
     async renamed(task, title) {
@@ -102,6 +104,9 @@
     },
   };
 
+  function restore(task: Task) {
+    void tidy.restore([task.id]);
+  }
   /** 開いているタスクを片付けたら、続けて次のものを見られるように、すぐ下（無ければ上）のタスクを開く。 */
   function archive(task: Task) {
     const at = visible.findIndex(({ id }) => id === task.id);
@@ -139,6 +144,15 @@
   }
   const focusRow = (task: number) => list.querySelector<HTMLElement>(`[data-task="${task}"] button`)?.focus();
 
+  /** 検索欄から、見つかった 1 つ目の行へ移る。 */
+  function toList(event: KeyboardEvent) {
+    if (event.key !== 'ArrowDown' || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    // 移った先の行が、同じキーを受け取らないように
+    event.stopPropagation();
+    if (visible[0]) focusRow(visible[0].id);
+  }
+
   /** 行の間を、矢印のキーで移る。⌥ を付けると、行のほうを動かす。 */
   function onkeydown(event: KeyboardEvent) {
     const at = document.activeElement?.closest<HTMLElement>('[data-task]');
@@ -160,7 +174,7 @@
     const { pinned, archived } = task;
     return [
       ...(archived === null ? [{ label: pinned ? t('task-unpin') : t('task-pin'), onclick: () => void tidy.pin([task.id], !pinned) }] : []),
-      archived === null ? { label: t('task-archive'), onclick: () => archive(task) } : { label: t('task-restore'), onclick: () => acts.restore(task) },
+      archived === null ? { label: t('task-archive'), onclick: () => archive(task) } : { label: t('task-restore'), onclick: () => restore(task) },
       { label: t('task-rename'), onclick: () => void rename(task) },
       { label: t('task-remove'), lined: true, onclick: () => (dialog = { kind: 'remove-task', task }) },
     ];
@@ -195,7 +209,7 @@
       else if (!task) dialog = command === 'tab-new' && current ? { kind: 'new-task', project: current } : dialog;
       else if (command === 'task-rename') void rename(task);
       else if (command === 'task-pin') void tidy.pin([task.id], !task.pinned);
-      else if (command === 'task-archive') void (task.archived === null ? archive(task) : acts.restore(task));
+      else if (command === 'task-archive') void (task.archived === null ? archive(task) : restore(task));
       else if (command === 'task-up' || command === 'task-down') void shift(task, command === 'task-up' ? -1 : 1);
     }),
   );
@@ -209,7 +223,7 @@
     </div>
     {#if workspace.board.projects.length}
       <div class="tools">
-        <SearchField label={t('sidebar-search')} bind:value={query} onkeydown={(event) => event.key === 'ArrowDown' && !event.isComposing && (event.preventDefault(), focusRow(visible[0]?.id))} />
+        <SearchField label={t('sidebar-search')} bind:value={query} onkeydown={toList} />
         <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => (dialog = { kind: 'new-task', project: current })} />
       </div>

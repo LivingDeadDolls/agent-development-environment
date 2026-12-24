@@ -243,22 +243,21 @@ mod tests {
         let project = run("project.add", json!({ "folder": data.path() })).unwrap();
         let [a, b, c] = ["a", "b", "c"]
             .map(|title| run("task.add", json!({ "title": title, "project": project })).unwrap().as_i64().unwrap());
-        let shown = |args: Value| {
+        let shown = || {
             let one = |t: &Value| (t["id"].as_i64().unwrap(), t["place"].as_str().unwrap().to_owned());
-            run("task.list", args).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+            run("task.list", Value::Null).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
         };
         let usual = |id| (id, String::new());
         told.lock().unwrap().clear();
         run("task.move", json!({ "task": c, "place": 1 })).unwrap();
-        assert_eq!(shown(Value::Null), [usual(c), usual(a), usual(b)]);
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
         run("task.pin", json!({ "task": b })).unwrap();
         run("task.archive", json!({ "task": a })).unwrap();
         assert_eq!(*told.lock().unwrap(), [Change::Board; 3]);
-        assert_eq!(shown(Value::Null), [usual(c), (b, "pinned".into())]);
-        assert_eq!(shown(json!({ "all": true })), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
+        assert_eq!(shown(), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
         run("task.unpin", json!({ "task": b })).unwrap();
         run("task.restore", json!({ "task": a })).unwrap();
-        assert_eq!(shown(Value::Null), [usual(c), usual(a), usual(b)]);
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
         for id in ["task.move", "task.pin", "task.unpin", "task.archive", "task.restore"] {
             let args = if id == "task.move" { json!({ "task": 99, "place": 1 }) } else { json!({ "task": 99 }) };
             assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");

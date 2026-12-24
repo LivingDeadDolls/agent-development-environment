@@ -27,8 +27,8 @@
     {:else}
       <button class="task" tabindex={acts.isStop(task) ? 0 : -1} data-tooltip={task.title} aria-current={current} onclick={() => acts.pick(task)} ondblclick={() => acts.rename(task)}>{#if status}<span class="status"><StatusMark {status} label={statusLabel(t, status)} /></span>{/if}{task.title}</button>
       <span class="tool">
-        {#if task.archived === null}<IconButton icon="archive" label={t('task-archive-named', { task: task.title })} onclick={() => acts.archive(task)} />
-        {:else}<IconButton icon="undo" label={t('task-restore-named', { task: task.title })} onclick={() => acts.restore(task)} />{/if}
+        {#if task.archived === null}<IconButton icon="archive" label={t('task-archive-named', { task: task.title })} onclick={(event) => acts.archive(event, task)} />
+        {:else}<IconButton icon="undo" label={t('task-restore-named', { task: task.title })} onclick={(event) => acts.restore(event, task)} />{/if}
       </span>
     {/if}
     {#if project || programs.length}

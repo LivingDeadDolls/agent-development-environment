@@ -162,7 +162,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
   const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
-  const listed = () => rows('task', 'list', '--all').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
   const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
   await shows('1', '2', a, b);
   menu('AXButton', 'beta');
@@ -183,7 +183,7 @@ test('タスクをピン留めし、並べ替え、片付け、元に戻す。�
   shot('片付けたすぐ後');
   key('z', 'cmd');
   await shows('1', a, '2', `${b} pinned`);
-  // 片付けたものも開け、続きを打つと、一覧に戻る
+  // 片付けたものも開け、続きを頼むと、一覧に戻る
   cli(['task', 'archive', a]);
   click('button', '片付け済み');
   await sees('実行中: sleep');
@@ -193,6 +193,7 @@ test('タスクをピン留めし、並べ替え、片付け、元に戻す。�
   await shows('1', `${a} archived`, '2', `${b} pinned`);
   shot('片付け済み');
   key('c', 'ctrl');
+  key('return');
   await shows('1', a, '2', `${b} pinned`);
   key('b', 'cmd');
   await gone('プロジェクト・タスクを検索');

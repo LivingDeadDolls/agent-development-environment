@@ -13,7 +13,7 @@ use terminal::{Front, Status, TerminalId};
 
 use crate::{Change, Core, errors::task_error};
 
-/// 前に見たときから、利用者が中のターミナルに打ったタスク。
+/// 前に見たときから、中のターミナルに Enter が送られた（続きを頼まれた）タスク。
 #[derive(Default)]
 pub(crate) struct Typed(Mutex<BTreeSet<TaskId>>);
 
@@ -59,7 +59,7 @@ impl Core {
         self.tasks()?.save_view(&view.to_string()).map_err(task_error)
     }
 
-    /// 片付けたもののうち、利用者が続きを打ったものと、中のプログラムが新しく利用者の答えを待ったもの（`new` にある）を、一覧に戻す。
+    /// 片付けたもののうち、続きを頼まれたものと、中のプログラムが新しく利用者の答えを待ったもの（`new` にある）を、一覧に戻す。
     /// 1 秒ごとに呼ぶ。
     pub(crate) fn bring_back(&self, fronts: &[(TerminalId, Front)], new: &[TerminalId]) -> Result<(), Message> {
         let mut called = self.typed.take();

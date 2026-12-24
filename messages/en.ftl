@@ -346,8 +346,8 @@ cli-usage =
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
-    task list [--all]                   List tasks (number, project, name, worktree folder, and place:
-                                        pinned or archived). Archived tasks are listed only with --all
+    task list                           List tasks (number, project, name, worktree folder, and place:
+                                        pinned or archived)
     task add <name> [--project number] [--worktree] [--branch name]
                                         Add a task and print its number. With --worktree, a worktree is created for the
                                         task and it works there. --branch names the branch (automatic if omitted)

@@ -14,8 +14,8 @@ export interface RowActs {
   /** ドラッグの後の、押したことにもなるのを捨てる */
   swallow: (event: MouseEvent) => void;
   pick: (task: Task) => void;
-  archive: (task: Task) => void;
-  restore: (task: Task) => void;
+  archive: (event: MouseEvent, task: Task) => void;
+  restore: (event: MouseEvent, task: Task) => void;
   /** 名前を変えている途中のタスク */
   renaming: () => number | null;
   rename: (task: Task) => void;
