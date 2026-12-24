@@ -21,22 +21,29 @@
     return () => clearTimeout(timer);
   });
 
+  /** 整理した後に、欄に打った。そのときの ⌘Z は、打った文字のもの */
+  let typed = false;
+  $effect(() => {
+    void tidy.last;
+    typed = false;
+  });
+  /** 文字を打つ欄か。ターミナルの入力欄は、⌘Z を使わない */
+  const isField = (at: EventTarget | null) => at instanceof HTMLElement && (at.matches('input, textarea') || at.isContentEditable) && !at.closest('.xterm');
+
   function undo() {
     held = false;
     void tidy.undo();
   }
   function onkeydowncapture(event: KeyboardEvent) {
     if (!tidy.last || event.key.toLowerCase() !== 'z' || !event.metaKey || event.shiftKey || document.querySelector('dialog[open]')) return;
-    const at = document.activeElement as HTMLElement | null;
-    // 打っている途中の欄では、打った文字を戻す。ターミナルの入力欄は、⌘Z を使わない
-    if (at && (at.matches('input, textarea') || at.isContentEditable) && !at.closest('.xterm')) return;
+    if (typed && isField(document.activeElement)) return;
     event.preventDefault();
     event.stopPropagation();
     undo();
   }
 </script>
 
-<svelte:window {onkeydowncapture} />
+<svelte:window {onkeydowncapture} oninputcapture={({ target }) => (typed ||= isField(target))} />
 <!-- 押そうとしている間に消えないように。pointerenter で見ないのは、止まっているマウスの下に出たときも知らされるため -->
 <div role="status" class={{ shown: tidy.last }} onpointermove={() => (held = true)} onpointerleave={() => (held = false)}>
   {#if tidy.last}
