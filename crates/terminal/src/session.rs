@@ -77,6 +77,7 @@ impl Screen {
 
 /// 明暗の切り替わりを知らせる頼み（mode 2031）。
 const SCHEMES: &[u8] = b"\x1b[?2031h";
+const SHELL_SCHEMES: &[u8] = b"\x1b[?2004h\x1b[?2031h";
 
 fn has(data: &[u8], ask: &[u8]) -> bool {
     data.windows(ask.len()).any(|part| part == ask)
@@ -94,7 +95,7 @@ pub struct Session {
     glances: Vec<ListenerId>,
     /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
     asker: Option<String>,
-    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None
+    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わっていれば空
     scheme_asker: Option<String>,
 }
 
@@ -221,7 +222,10 @@ impl Session {
             self.forget_ended_asker();
         }
         if has(data, SCHEMES) {
-            self.scheme_asker = self.command();
+            // 出力はまとめて届くので、すぐ終わるプログラムが頼んだものは、もうシェルが前面にいる。シェル自身が頼んだと
+            // みなすのは、行の編集を始めるときの並び（fish）だけ
+            let shell = has(data, SHELL_SCHEMES);
+            self.scheme_asker = self.command().or_else(|| (!shell).then(String::new));
         }
         let mut seen = false;
         for screen in &mut self.screens {
