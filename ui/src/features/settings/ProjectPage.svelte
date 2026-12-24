@@ -15,7 +15,9 @@
   const workspace = getWorkspace();
   const { id, name, folder_name, icon } = $derived(project);
   let error = $state<string | null>(null);
-  const act = async (what: () => Promise<void>) => void (error = await attempt(what));
+  /** 頼んだ順に行うための列（大きな写真は、選んだ後の変換に時間がかかる） */
+  let turn = Promise.resolve();
+  const act = (what: () => Promise<void>) => (turn = turn.then(async () => void (error = await attempt(what))));
   /** 画像を選んでもらっている（選ぶ画面を 2 つ開かないため） */
   let choosing = false;
   async function choose() {
