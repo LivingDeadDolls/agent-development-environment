@@ -60,7 +60,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     settings,
     plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] },
-    panel: { open: true, width: 1, view: 'files', data: () => null },
+    panel: { open: true, width: 1, view: 'files', order: [], hidden: [], data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     updates: { possible: true, port: {}, ...updates },
     readings: { all: new Map() },

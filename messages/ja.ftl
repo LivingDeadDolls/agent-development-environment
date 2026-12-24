@@ -468,6 +468,7 @@ running-stop = 終了
 
 panel-label = サイドパネル
 panel-open = サイドパネルを開く
+panel-choose = サイドパネルに出すもの
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
 panel-outline = 見出し

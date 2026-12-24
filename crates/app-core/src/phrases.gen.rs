@@ -1725,6 +1725,10 @@ pub fn panel_open() -> Message {
     Message { key: "panel-open".into(), args: [].into() }
 }
 
+pub fn panel_choose() -> Message {
+    Message { key: "panel-choose".into(), args: [].into() }
+}
+
 pub fn panel_close() -> Message {
     Message { key: "panel-close".into(), args: [].into() }
 }

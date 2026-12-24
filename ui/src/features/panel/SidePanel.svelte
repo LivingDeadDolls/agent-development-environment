@@ -1,16 +1,50 @@
 <script lang="ts">
   import { getPanel, getTranslate, getWorkspace } from '../../app/context.ts';
+  import ContextMenu from '../../components/ContextMenu.svelte';
   import Icon from '../../components/Icon.svelte';
+  import { Reorder } from '../../components/reorder.svelte.ts';
+  import { inOrderOf } from '../../domain/layout.ts';
   import PanelGrip from './PanelGrip.svelte';
   import type { PanelView } from './view.ts';
 
-  /** 右のサイドパネル。上のタブで中身を選ぶ。右上の角は、開け閉めのボタン（App.svelte）のために空けておく。 */
+  /** 右のサイドパネル。上のタブで中身を選ぶ。タブは、ドラッグで並べ替え、右クリックで出すものを選べる。右上の角は、開け閉めのボタン（App.svelte）のために空けておく。 */
   let { views }: { views: PanelView[] } = $props();
   const t = getTranslate();
   const panel = getPanel();
   const workspace = getWorkspace();
   /** もう無いもの（無効にしたプラグインのものなど）を覚えていたら、先頭のもの */
-  const current = $derived(views.find(({ id }) => id === panel.view) ?? views[0]);
+  const all = $derived(inOrderOf(views, panel.order));
+  const current = $derived(all.find(({ id }) => id === panel.view) ?? all.find(({ id }) => !panel.hidden.includes(id)) ?? all[0]);
+  /** 隠していても、キーで出している間は、タブに出す */
+  const shown = $derived(all.filter((view) => view === current || !panel.hidden.includes(view.id)));
+
+  let strip = $state<HTMLElement>();
+  /** 番号は、views の中のもの */
+  const numberOf = (id: string) => views.findIndex((view) => view.id === id);
+  const reorder = new Reorder(
+    'x',
+    () => shown.map(({ id }) => numberOf(id)),
+    () => strip?.querySelectorAll('[role="tab"]') ?? [],
+    (id, index) => {
+      const moved = views[id].id;
+      const order = shown.map((view) => view.id).filter((one) => one !== moved).toSpliced(index, 0, moved);
+      // 隠しているものは、後ろに置く
+      panel.arrange({ order: [...order, ...all.map((view) => view.id).filter((one) => !order.includes(one))] });
+    },
+  );
+  function toggle(id: string) {
+    const { hidden } = panel;
+    // 出しているものを隠したら、隣のものを出す
+    if (id === current.id && !hidden.includes(id)) panel.show(all.find((view) => view.id !== id && !hidden.includes(view.id))!.id);
+    panel.arrange({ hidden: hidden.includes(id) ? hidden.filter((one) => one !== id) : [...hidden, id] });
+  }
+  const items = $derived(
+    all.map(({ id, title }) => {
+      const on = !panel.hidden.includes(id);
+      // 最後の 1 つは、隠さない
+      return { label: title, selected: on, onclick: () => (!on || all.filter((view) => !panel.hidden.includes(view.id)).length > 1) && toggle(id) };
+    }),
+  );
   let frame: HTMLElement;
   // 中身に受け取る所が無くても（ファイルが 1 つも無いなど）、キーボードはここに来る。来ないままだと、
   // ターミナルで打っている途中に中身が現れたとき、そこから奪う。中身の $effect は、これより先に動く
@@ -23,14 +57,16 @@
 <aside bind:this={frame} aria-label={t('panel-label')} tabindex="-1" style:--width="{panel.width}px" onfocusout={() => (panel.focused = false)}>
   <div class="title-row" data-tauri-drag-region>
     <!-- 押しても、ターミナルからキーボードを奪わない -->
-    <div class="tabs" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()}>
-      {#each views as { id, title, icon } (id)}
-        <button type="button" role="tab" aria-selected={id === current.id} aria-label={title} data-tooltip={id === current.id ? undefined : title} onclick={() => panel.show(id)}>
+    <ContextMenu label={t('panel-choose')} {items}>
+    <div bind:this={strip} class="tabs" role="tablist" tabindex="-1" onmousedown={(event) => event.preventDefault()} onclickcapture={reorder.swallow}>
+      {#each shown as { id, title, icon } (id)}
+        <button type="button" role="tab" class={reorder.classes(numberOf(id))} aria-selected={id === current.id} aria-label={title} data-tooltip={id === current.id ? undefined : title} onpointerdown={(event) => reorder.press(event, numberOf(id))} onclick={() => panel.show(id)}>
           {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
           {#if id === current.id}<span>{title}</span>{/if}
         </button>
       {/each}
     </div>
+    </ContextMenu>
   </div>
   {#if workspace.task === null}
     <p>{t('panel-no-task')}</p>
@@ -80,6 +116,19 @@
     border-radius: var(--radius-s);
     color: var(--muted);
     font-size: var(--text-s);
+  }
+
+  .dragged {
+    opacity: 0.4;
+  }
+
+  /* 入る場所の線 */
+  .before {
+    box-shadow: -2px 0 var(--accent);
+  }
+
+  .after {
+    box-shadow: 2px 0 var(--accent);
   }
 
   button:hover {

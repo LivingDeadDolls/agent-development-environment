@@ -478,6 +478,7 @@ running-stop = End
 
 panel-label = Side Panel
 panel-open = Open Side Panel
+panel-choose = Side Panel Items
 panel-close = Close Side Panel
 panel-outline = Outline
 panel-search = Search

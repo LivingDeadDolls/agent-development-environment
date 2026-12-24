@@ -431,6 +431,7 @@ export type MessageCall =
   | [key: 'running-stop']
   | [key: 'panel-label']
   | [key: 'panel-open']
+  | [key: 'panel-choose']
   | [key: 'panel-close']
   | [key: 'panel-files']
   | [key: 'panel-outline']
