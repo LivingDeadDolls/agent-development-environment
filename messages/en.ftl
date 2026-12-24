@@ -580,6 +580,8 @@ database-before = Previous Rows
 database-after = Next Rows
 database-null = NULL
 database-bytes = Binary ({ $size })
+page-offline = Loading from other sites is blocked
+page-online = Allow and Load
 font-sample = The quick brown fox jumps over the lazy dog 0123456789
 font-letters = Ææ Œœ ßç ñü “…” – €£
 font-failed = This file can’t be read as a font
@@ -616,6 +618,7 @@ table-rows = { $count ->
    *[other] { $count } rows
 }
 table-found = { $count } of { $all } rows
+table-columns = Showing the first { $count } columns
 table-large = Too large to edit here
 table-menu = Table menu
 table-cell = Cell content

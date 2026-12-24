@@ -9,7 +9,7 @@
   import type { ViewProps } from './props.ts';
   import Unshown from './Unshown.svelte';
 
-  /** 電子書籍（EPUB）。章ごとに、本の中のページをそのまま見せる。 */
+  /** 電子書籍（EPUB）。章ごとに、本の中のページをそのまま見せる。スクリプトは動かさない（終わらないものがあると、画面全体が固まる）。 */
   let { task, file, url, focused }: ViewProps = $props();
   const t = getTranslate();
   const format = getFormat();
@@ -31,7 +31,7 @@
         <span role="status">{t('book-place', { at: at + 1, all: chapters.length })}</span>
         <IconButton icon="chevron-right" label={t('book-after')} disabled={at >= chapters.length - 1} onclick={() => at++} />
       </div>
-      <Frame src={viewUrl(task, inside(file.path, chapters[Math.min(at, chapters.length - 1)]), file.document?.version ?? '')} label={baseName(file.path)} {focused} scripts />
+      <Frame src={viewUrl(task, inside(file.path, chapters[Math.min(at, chapters.length - 1)]), file.document?.version ?? '')} label={baseName(file.path)} {focused} />
     </div>
   {:else}
     <Unshown {task} path={file.path} reason={t('error-view-archive')} />

@@ -11,8 +11,10 @@
     /** 送っても、いつも上に残すもの（表の見出し）と、その高さ */
     head?: Snippet;
     headHeight?: number;
+    /** 行に重ねて、いつも描いておくもの（打っている途中の欄など）。場所は、行の一番上から数えて、自分で決める */
+    above?: Snippet;
   }
-  let { rows, height, row, head, headHeight = 0, ...rest }: Props = $props();
+  let { rows, height, row, head, headHeight = 0, above, ...rest }: Props = $props();
   /** 見えている所の前後に、余分に描く行の数 */
   const SPARE = 10;
   let box: HTMLDivElement;
@@ -40,6 +42,7 @@
     <div class="shown" role="presentation" style:top="{first * height}px">
       {#each shown as one, i (first + i)}{@render row(one, first + i)}{/each}
     </div>
+    {@render above?.()}
   </div>
 </div>
 

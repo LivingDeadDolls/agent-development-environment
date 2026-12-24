@@ -35,6 +35,8 @@ pub struct Part {
     /// ファイル全部の大きさ
     pub size: u64,
     pub mime: &'static str,
+    /// 外の読み込みを許した
+    pub online: bool,
 }
 
 /// 画面で見せられる形に作り直した文書。
@@ -71,7 +73,20 @@ impl Core {
             }
             Content::Inside(bytes) => bytes[start as usize..end as usize].to_vec(),
         };
-        Some(Part { bytes, from, size, mime: mime(path) })
+        let online = host.parse().is_ok_and(|task| self.is_online(TaskId(task), path));
+        Some(Part { bytes, from, size, mime: mime(path), online })
+    }
+
+    fn is_online(&self, task: TaskId, path: &str) -> bool {
+        self.online.lock().unwrap_or_else(PoisonError::into_inner).contains(&(task, path.into()))
+    }
+
+    /// HTML のページに、外（CDN など）の読み込みを許す。アプリを終えるまで。`allow` でなければ、聞くだけ。許しているかを返す。
+    pub fn page_online(&self, task: TaskId, path: &str, allow: bool) -> bool {
+        if allow {
+            self.online.lock().unwrap_or_else(PoisonError::into_inner).insert((task, path.into()));
+        }
+        self.is_online(task, path)
     }
 
     /// 見せてよいファイルの、絶対パス。
@@ -172,7 +187,7 @@ pub(crate) mod tests {
         symlink(&outside, work.join("link.png")).unwrap();
         let host = task.0.to_string();
         let view = |path: &str, asked: Option<&str>| {
-            let Part { bytes, from, size, mime } = core.view_part(&host, path, asked)?;
+            let Part { bytes, from, size, mime, .. } = core.view_part(&host, path, asked)?;
             Some((String::from_utf8(bytes).unwrap(), from, size, mime))
         };
         assert_eq!(view("/src/a.png", None), Some(("0123456789".into(), None, 10, "image/png")));

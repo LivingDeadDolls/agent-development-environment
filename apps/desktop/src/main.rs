@@ -216,6 +216,7 @@ fn main() {
             commands::file_symbols,
             commands::view_bytes,
             commands::convert_file,
+            commands::page_online,
             commands::archive_entries,
             commands::unlock_archive,
             commands::book_chapters,

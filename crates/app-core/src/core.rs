@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
@@ -107,6 +107,8 @@ pub struct Core {
     /// 画面で見せるために作り直した文書の置き場所と、今ある番号
     pub(crate) previews: PathBuf,
     pub(crate) converted: Mutex<Vec<u32>>,
+    /// 外の読み込みを許した、HTML のページ
+    pub(crate) online: Mutex<HashSet<(TaskId, String)>>,
     /// 開けた ZIP の、パスワード
     pub(crate) passwords: Mutex<HashMap<PathBuf, String>>,
     /// 見せている大きいファイルの、行の場所
@@ -196,6 +198,7 @@ impl Core {
             finder: Finder::default(),
             previews: data.join("previews"),
             converted: Mutex::default(),
+            online: Mutex::default(),
             passwords: Mutex::default(),
             long: Mutex::default(),
             watching: Mutex::default(),

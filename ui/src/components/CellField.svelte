@@ -1,36 +1,22 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import type { HTMLTextareaAttributes } from 'svelte/elements';
 
-  /** 表のセルの中の入力欄。置くと、すぐに打てる。Enter と Tab で決めて次のセルへ、Escape でやめる。ほかの所を押すと、決める。 */
-  let { value, label, select, onDone }: { value: string; label: string; select: boolean; onDone: (value: string | null, down?: number, right?: number) => void } = $props();
-  let text = $state(untrack(() => value));
-  let field: HTMLTextAreaElement;
-  /** 2 度は知らせない（閉じるときにも、フォーカスが外れる） */
-  let over = false;
-  onMount(() => {
-    field.focus();
-    if (select) field.select();
-    else field.setSelectionRange(text.length, text.length);
-  });
-  function done(...args: Parameters<typeof onDone>) {
-    if (over) return;
-    over = true;
-    onDone(...args);
+  /**
+   * 表の、選んでいるセルに重ねておく入力欄。idle の間は見えないが、いつもキーボードを受けている。
+   * 打ち始めてから欄を作ると、1 文字目が二重に入り、日本語の変換も始まらない。
+   */
+  interface Props extends Omit<HTMLTextareaAttributes, 'value' | 'class' | 'style' | 'title' | 'oninput'> {
+    value: string;
+    idle: boolean;
+    onInput: (value: string) => void;
   }
-  function onkeydown(event: KeyboardEvent) {
-    // 日本語の変換を確定する Enter では、決めない
-    if (event.isComposing || event.keyCode === 229) return;
-    // ⌥Enter は、セルの中の改行
-    if (event.key === 'Enter' && !event.altKey) done(text, event.shiftKey ? -1 : 1);
-    else if (event.key === 'Tab') done(text, 0, event.shiftKey ? -1 : 1);
-    else if (event.key === 'Escape') done(null);
-    else return event.stopPropagation();
-    event.preventDefault();
-    event.stopPropagation();
-  }
+  let { value, idle, onInput, ...rest }: Props = $props();
+  let field = $state<HTMLTextAreaElement>();
+  /** フォーカスと、見える所へ送るのに使う */
+  export const element = () => field;
 </script>
 
-<textarea bind:this={field} bind:value={text} rows="1" aria-label={label} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {onkeydown} onblur={() => done(text)}></textarea>
+<textarea bind:this={field} {value} class={{ idle }} rows="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} oninput={() => onInput(field!.value)} {...rest}></textarea>
 
 <style>
   textarea {
@@ -47,5 +33,13 @@
     line-height: 16px;
     resize: none;
     white-space: pre;
+    /* 見えていない所へ移ったら、表の見出しと行の番号に隠れない所まで送る */
+    scroll-margin-block: 26px 0;
+    scroll-margin-inline: 60px 0;
+  }
+
+  .idle {
+    opacity: 0;
+    pointer-events: none;
   }
 </style>

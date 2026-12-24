@@ -1,3 +1,6 @@
+/** 表の行の、表より前の部分。字下げ・引用の印・（1 行目なら）箇条書きの印 */
+export const leadOf = (line: string): string => /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+(?=\|))?/.exec(line)![0];
+
 /** Markdown の表の 1 行を、セルに分ける。`\|` は、区切りではなく、中身の文字。 */
 export function splitRow(line: string): string[] {
   const inner = line.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1');

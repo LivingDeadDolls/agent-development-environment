@@ -3,6 +3,7 @@
   import { toMessage } from '../../../app/to-message.ts';
   import { longPlace } from '../../../domain/view.ts';
   import type { ViewProps } from './props.ts';
+  import { takeFocus } from './take-focus.svelte.ts';
   import Unshown from './Unshown.svelte';
 
   /** 大きい文字のファイル。見えている分だけを読む。見るだけで、直せない。 */
@@ -60,9 +61,10 @@
     file.turn = turn;
     box.scrollTop = place.top(line - 1 - Math.floor(page / 2));
   });
-  $effect(() => {
-    if (focused) box?.focus();
-  });
+  takeFocus(
+    () => focused,
+    () => box,
+  );
 </script>
 
 {#if error && !count}

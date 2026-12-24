@@ -1,24 +1,20 @@
 <script lang="ts">
   import { on } from 'svelte/events';
   import { getTranslate } from '../../../app/context.ts';
-  import CellField from '../../../components/CellField.svelte';
   import IconButton from '../../../components/IconButton.svelte';
 
-  /** 表のセル 1 つ。editing の間は、入力欄になる（first は、打ち始めた文字。null なら、今の中身から直す）。 */
+  /** 表のセル 1 つ。打つ欄は、選んでいるセルに重ねてある（TableView.svelte）。 */
   interface Props {
     text: string;
     row: number;
     column: number;
     selected: boolean;
-    editing: { first: string | null } | null;
     sorted?: 'up' | 'down' | null;
     /** 見出しのセルだけ */
     onSort?: () => void;
     onPress: (row: number, column: number, twice: boolean) => void;
-    /** 直し終えた。value が null なら、やめた。down と right は、次に選ぶセルまで */
-    onDone: (value: string | null, down?: number, right?: number) => void;
   }
-  let { text, row, column, selected, editing, sorted = null, onSort, onPress, onDone }: Props = $props();
+  let { text, row, column, selected, sorted = null, onSort, onPress }: Props = $props();
   const t = getTranslate();
 </script>
 
@@ -32,15 +28,11 @@
   aria-sort={sorted === 'up' ? 'ascending' : sorted === 'down' ? 'descending' : undefined}
   data-row={row}
   data-column={column}
-  {@attach (el: HTMLElement) => on(el, 'click', ({ detail }) => !editing && onPress(row, column, detail === 2))}
+  {@attach (el: HTMLElement) => on(el, 'click', ({ detail }) => onPress(row, column, detail === 2))}
 >
-  {#if editing}
-    <CellField value={editing.first ?? text} label={t('table-cell')} select={editing.first === null} {onDone} />
-  {:else}
-    <span data-tooltip={text}>{text}</span>
-    {#if onSort}
-      <IconButton icon={sorted === 'down' ? 'arrow-down' : 'arrow-up'} size={11} label={t('table-sort')} aria-pressed={!!sorted} onclick={(event) => (event.stopPropagation(), onSort())} />
-    {/if}
+  <span data-tooltip={text}>{text}</span>
+  {#if onSort}
+    <IconButton icon={sorted === 'down' ? 'arrow-down' : 'arrow-up'} size={11} label={t('table-sort')} aria-pressed={!!sorted} onclick={(event) => (event.stopPropagation(), onSort())} />
   {/if}
 </div>
 

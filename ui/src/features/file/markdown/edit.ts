@@ -2,7 +2,7 @@ import { autocompletion, type Completion, type CompletionContext, type Completio
 import { syntaxTree } from '@codemirror/language';
 import { EditorSelection, Prec, type EditorState, type Extension, type StateCommand, type TransactionSpec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { cellRange, columnAt, formatTable, isRow, isRule, nextCell, splitRow, type At } from '../../../domain/markdown-table.ts';
+import { cellRange, columnAt, formatTable, isRow, isRule, leadOf, nextCell, splitRow, type At } from '../../../domain/markdown-table.ts';
 import type { Translate } from '../../../domain/translate.ts';
 
 /** 選んだ文字を、印で囲む。もう囲んであれば外す。何も選んでいなければ、印の間にカーソルを置く。 */
@@ -57,29 +57,42 @@ export const link: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
-/** カーソルのある表。first は、見出しの行の番号 */
-function tableAt({ doc, selection: { main } }: EditorState): { first: number; rows: string[][]; at: At } | null {
+/** カーソルのある表 */
+interface Table {
+  /** 見出しの行の番号 */
+  first: number;
+  rows: string[][];
+  at: At;
+  /** 見出しの行と、ほかの行の、表より前の部分（字下げなど） */
+  leads: [string, string];
+}
+
+function tableAt({ doc, selection: { main } }: EditorState): Table | null {
   const line = doc.lineAt(main.head);
   if (!isRow(line.text)) return null;
   let [first, last] = [line.number, line.number];
   while (first > 1 && isRow(doc.line(first - 1).text)) first--;
   while (last < doc.lines && isRow(doc.line(last + 1).text)) last++;
-  if (last === first || !isRule(doc.line(first + 1).text)) return null;
-  const rows = Array.from({ length: last - first + 1 }, (_, i) => splitRow(doc.line(first + i).text));
-  return { first, rows, at: { row: line.number - first, column: columnAt(line.text, main.head - line.from) } };
+  const lines = Array.from({ length: last - first + 1 }, (_, i) => doc.line(first + i).text);
+  const [head, below] = [leadOf(lines[0]), leadOf(lines[1] ?? '')];
+  const inside = (text: string) => text.slice(leadOf(text).length);
+  if (last === first || !isRule(inside(lines[1]))) return null;
+  const lead = leadOf(line.text).length;
+  return { first, rows: lines.map(inside).map(splitRow), at: { row: line.number - first, column: columnAt(line.text.slice(lead), Math.max(0, main.head - line.from - lead)) }, leads: [head, below] };
 }
 
 /** 表を書き直し、セルの中身を選ぶ。 */
-function redraw({ doc }: EditorState, first: number, count: number, rows: string[][], { row, column }: At): TransactionSpec {
-  const lines = formatTable(rows);
+function redraw({ doc }: EditorState, { first, rows: { length: count }, leads: [head, below] }: Table, rows: string[][], { row, column }: At): TransactionSpec {
+  const cells = formatTable(rows);
+  const lines = cells.map((line, i) => (i ? below : head) + line);
   const from = doc.line(first).from;
-  const start = from + lines.slice(0, row).reduce((all, line) => all + line.length + 1, 0);
-  const cell = cellRange(lines[row], column);
+  const start = from + lines.slice(0, row).reduce((all, line) => all + line.length + 1, 0) + (row ? below : head).length;
+  const cell = cellRange(cells[row], column);
   return { changes: { from, to: doc.line(first + count - 1).to, insert: lines.join('\n') }, selection: EditorSelection.range(start + cell.from, start + cell.to), scrollIntoView: true, userEvent: 'input' };
 }
 
 /** 表の中の Tab と ⇧Tab。隣のセルへ移り、桁をそろえる。 */
-const step =
+export const step =
   (by: 1 | -1): StateCommand =>
   ({ state, dispatch }) => {
     const table = tableAt(state);
@@ -87,7 +100,7 @@ const step =
     if (!table) return false;
     if (!next) return true;
     const rows = next.grown ? [...table.rows, table.rows[0].map(() => '')] : table.rows;
-    dispatch(state.update(redraw(state, table.first, table.rows.length, rows, next)));
+    dispatch(state.update(redraw(state, table, rows, next)));
     return true;
   };
 
@@ -103,7 +116,7 @@ const down: StateCommand = ({ state, dispatch }) => {
   }
   const row = Math.max(2, at.row + 1);
   const grown = row >= rows.length ? [...rows, rows[0].map(() => '')] : rows;
-  dispatch(state.update(redraw(state, first, rows.length, grown, { row, column: at.column })));
+  dispatch(state.update(redraw(state, table, grown, { row, column: at.column })));
   return true;
 };
 
@@ -113,7 +126,7 @@ export const reshape =
   ({ state, dispatch }) => {
     const table = tableAt(state);
     if (!table) return false;
-    const { first, rows, at } = table;
+    const { rows, at } = table;
     const row = Math.max(1, at.row);
     let next = rows;
     let to = at;
@@ -121,24 +134,26 @@ export const reshape =
     else if (what === 'column') [next, to] = [rows.map((cells, i) => cells.toSpliced(at.column + 1, 0, i === 1 ? '---' : '')), { ...at, column: at.column + 1 }];
     else if (what === 'no-row' && at.row > 1) [next, to] = [rows.toSpliced(at.row, 1), { ...at, row: at.row < rows.length - 1 ? at.row : at.row === 2 ? 0 : at.row - 1 }];
     else if (what === 'no-column' && rows[0].length > 1) [next, to] = [rows.map((cells) => cells.toSpliced(at.column, 1)), { ...at, column: Math.max(0, at.column - 1) }];
-    dispatch(state.update(redraw(state, first, rows.length, next, to)));
+    dispatch(state.update(redraw(state, table, next, to)));
     return true;
   };
 
-/** 「/」で入れるもの。text の `|` が、入れた後のカーソルの場所 */
+/** 入れた後の、カーソルの場所の印。文書には出てこない文字 */
+const HERE = '\ue000';
+/** 「/」で入れるもの。 */
 const pieces = (t: Translate): [label: string, text: string][] => [
-  [t('md-h1'), '# |'],
-  [t('md-h2'), '## |'],
-  [t('md-h3'), '### |'],
-  [t('md-list'), '- |'],
-  [t('md-numbers'), '1. |'],
-  [t('md-checks'), '- [ ] |'],
-  [t('md-quote'), '> |'],
-  [t('md-code-block'), '```|\n\n```'],
-  [t('md-table'), '| | |  |\n| --- | --- |\n|  |  |'],
-  [t('md-diagram'), '```mermaid\nflowchart LR\n  A[|] --> B\n```'],
-  [t('md-fold'), '<details>\n<summary>|</summary>\n\n\n\n</details>'],
-  [t('md-rule'), '---\n|'],
+  [t('md-h1'), `# ${HERE}`],
+  [t('md-h2'), `## ${HERE}`],
+  [t('md-h3'), `### ${HERE}`],
+  [t('md-list'), `- ${HERE}`],
+  [t('md-numbers'), `1. ${HERE}`],
+  [t('md-checks'), `- [ ] ${HERE}`],
+  [t('md-quote'), `> ${HERE}`],
+  [t('md-code-block'), `\`\`\`${HERE}\n\n\`\`\``],
+  [t('md-table'), `| ${HERE} |  |\n| --- | --- |\n|  |  |`],
+  [t('md-diagram'), `\`\`\`mermaid\nflowchart LR\n  A[${HERE}] --> B\n\`\`\``],
+  [t('md-fold'), `<details>\n<summary>${HERE}</summary>\n\n\n\n</details>`],
+  [t('md-rule'), `---\n${HERE}`],
 ];
 
 /** 行の頭で「/」を打つと出る一覧。日本語の名前でも、英語の名前でも絞り込める。 */
@@ -155,8 +170,8 @@ const slash =
       label: `/${label}`,
       displayLabel: label,
       apply(view, _, start, end) {
-        const at = text.indexOf('|');
-        view.dispatch({ changes: { from: start, to: end, insert: text.replace('|', '') }, selection: { anchor: start + at }, userEvent: 'input.complete', scrollIntoView: true });
+        const at = text.indexOf(HERE);
+        view.dispatch({ changes: { from: start, to: end, insert: text.replace(HERE, '') }, selection: { anchor: start + at }, userEvent: 'input.complete', scrollIntoView: true });
       },
     });
     return { from, options: pieces(t).map(option), validFor: /^\/\S*$/ };

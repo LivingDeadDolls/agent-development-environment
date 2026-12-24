@@ -71,6 +71,8 @@ export interface DataTable {
 export interface DataRows {
   columns: string[];
   rows: (string | null | { bytes: number })[][];
+  /** 列の、本当の数。多すぎると、columns には全部は入らない */
+  width: number;
 }
 
 /** 「1.2 MB」のように書く */

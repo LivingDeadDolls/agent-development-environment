@@ -2,6 +2,7 @@
   import { getFiles, getTranslate, getWorkspace } from '../../../app/context.ts';
   import { toMessage } from '../../../app/to-message.ts';
   import Dialog from '../../../components/Dialog.svelte';
+  import { takeFocus } from './take-focus.svelte.ts';
 
   /**
    * 本体と別のオリジンの枠。scripts なら、中のスクリプトを動かす（それでも、どのオリジンのものでもないので、本体にも、ほかのファイルの中身にも触れない）。
@@ -12,6 +13,14 @@
   const { port } = getFiles();
   const workspace = getWorkspace();
   let frame = $state<HTMLIFrameElement>();
+  takeFocus(
+    () => focused,
+    () => frame,
+  );
+  /** 中を押すと、本体はキーボードを失い、枠がその相手になる。中でスクリプトを動かさないもの（PDF など）は、これで気づく */
+  function onblur() {
+    if (!focused && document.activeElement === frame) frame?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  }
   /** 開いてよいかを聞いている、外のリンク */
   let link = $state<string | null>(null);
 
@@ -29,7 +38,7 @@
   };
 </script>
 
-<svelte:window {onmessage} />
+<svelte:window {onmessage} {onblur} />
 <!-- svelte-ignore a11y_missing_attribute -->
 <iframe bind:this={frame} {src} aria-label={label} sandbox={plain ? undefined : scripts ? 'allow-scripts' : ''}></iframe>
 {#if link}

@@ -44,6 +44,8 @@ export interface FilesPort {
   symbols(path: string, text: string): Promise<{ name: string; kind: 'function' | 'type' | 'value'; line: number; column: number }[]>;
   /** 中身の全部（フォントなど、画面が自分で読むもの） */
   bytes(task: number, path: string): Promise<ArrayBuffer>;
+  /** HTML のページに、外（CDN など）の読み込みを許す（アプリを終えるまで）。allow でなければ、聞くだけ。許しているかを返す */
+  online(task: number, path: string, allow: boolean): Promise<boolean>;
   /** 大きい文字のファイルの、from（0 から）からの行。count は、全部の行の数 */
   lines(task: number, path: string, from: number, count: number): Promise<{ lines: string[]; count: number }>;
   /** ZIP の中のもの。more は、入れきれなかった数。中のものは、`a.zip!/中のパス` として、ほかのファイルと同じように読める */

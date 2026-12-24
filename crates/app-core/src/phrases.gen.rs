@@ -2097,6 +2097,14 @@ pub fn database_bytes(arg_size: Arg) -> Message {
     Message { key: "database-bytes".into(), args: [("size".into(), arg_size)].into() }
 }
 
+pub fn page_offline() -> Message {
+    Message { key: "page-offline".into(), args: [].into() }
+}
+
+pub fn page_online() -> Message {
+    Message { key: "page-online".into(), args: [].into() }
+}
+
 pub fn font_sample() -> Message {
     Message { key: "font-sample".into(), args: [].into() }
 }
@@ -2227,6 +2235,10 @@ pub fn table_rows(arg_count: Arg) -> Message {
 
 pub fn table_found(arg_all: Arg, arg_count: Arg) -> Message {
     Message { key: "table-found".into(), args: [("all".into(), arg_all), ("count".into(), arg_count)].into() }
+}
+
+pub fn table_columns(arg_count: Arg) -> Message {
+    Message { key: "table-columns".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn table_large() -> Message {

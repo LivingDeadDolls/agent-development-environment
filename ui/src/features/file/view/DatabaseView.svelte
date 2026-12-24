@@ -5,6 +5,7 @@
   import SelectField from '../../../components/SelectField.svelte';
   import { byteSize, type DataRows, type DataTable } from '../../../domain/view.ts';
   import type { ViewProps } from './props.ts';
+  import { takeFocus } from './take-focus.svelte.ts';
   import Unshown from './Unshown.svelte';
 
   /** SQLite のデータベースの、表の中身。見るだけ。 */
@@ -19,8 +20,10 @@
   let from = $state(0);
   let read = $state.raw<DataRows | null>(null);
   let error = $state<string | null>(null);
+  /** 選んだ表を読めなかった理由 */
+  let unread = $state<string | null>(null);
   let box = $state<HTMLDivElement>();
-  const fail = (e: unknown) => (error = format(toMessage(e).key, toMessage(e).args));
+  const reason = (e: unknown) => format(toMessage(e).key, toMessage(e).args);
 
   $effect(() => {
     void url;
@@ -32,7 +35,7 @@
         [tables, error] = [all, null];
         if (!all.some(({ name }) => name === table)) table = all[0]?.name ?? '';
       })
-      .catch((e) => gone || fail(e));
+      .catch((e) => gone || (error = reason(e)));
     return () => (gone = true);
   });
   $effect(() => {
@@ -41,13 +44,14 @@
     let gone = false;
     void port
       .rows(task, file.path, table, from, COUNT)
-      .then((rows) => gone || ([read, error] = [rows, null]))
-      .catch((e) => gone || fail(e));
+      .then((rows) => gone || ([read, unread] = [rows, null]))
+      .catch((e) => gone || ([read, unread] = [null, reason(e)]));
     return () => (gone = true);
   });
-  $effect(() => {
-    if (focused) box?.focus();
-  });
+  takeFocus(
+    () => focused,
+    () => box,
+  );
   function turn(to: number) {
     from = to;
     box?.scrollTo({ top: 0 });
@@ -66,8 +70,10 @@
         <IconButton icon="chevron-left" label={t('database-before')} disabled={from === 0} onclick={() => turn(Math.max(0, from - COUNT))} />
         <span role="status">{read.rows.length ? t('database-rows', { from: from + 1, to: from + read.rows.length }) : t('database-none')}</span>
         <IconButton icon="chevron-right" label={t('database-after')} disabled={read.rows.length < COUNT} onclick={() => turn(from + COUNT)} />
+        {#if read.width > read.columns.length}<span>{t('table-columns', { count: read.columns.length })}</span>{/if}
       {/if}
     </div>
+    {#if unread}<p role="alert">{unread}</p>{/if}
     <!-- tabindex: 矢印などで、そのまま送れるように -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div bind:this={box} class="box" tabindex="0" role="region" aria-label={table}>
@@ -135,6 +141,14 @@
     border-inline-end: 1px solid var(--line);
     text-overflow: ellipsis;
     white-space: nowrap;
+    user-select: text;
+  }
+
+  p {
+    margin: 0;
+    padding: var(--space-3);
+    color: var(--err);
+    font-size: var(--text-m);
     user-select: text;
   }
 

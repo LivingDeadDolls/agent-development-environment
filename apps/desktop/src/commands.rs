@@ -537,6 +537,12 @@ pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Resu
     spawn_blocking(move || handle.state::<Core>().convert_file(task, &path)).await.expect("convert_file panicked")
 }
 
+/// HTML のページに、外の読み込みを許す。`allow` でなければ、聞くだけ。許しているかを返す。
+#[command]
+pub fn page_online(core: State<Core>, task: TaskId, path: &str, allow: bool) -> bool {
+    core.page_online(task, path, allow)
+}
+
 /// ZIP の中のものの一覧。
 #[command]
 pub async fn archive_entries(handle: AppHandle, task: TaskId, path: String) -> Result<Archive, Message> {

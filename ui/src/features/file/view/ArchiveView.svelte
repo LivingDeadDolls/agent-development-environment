@@ -9,6 +9,7 @@
   import { shownName } from '../../../domain/files.ts';
   import { byteSize, inside, type ArchiveEntry } from '../../../domain/view.ts';
   import type { ViewProps } from './props.ts';
+  import { takeFocus } from './take-focus.svelte.ts';
   import Unshown from './Unshown.svelte';
 
   /** ZIP の中のものの一覧。押すと、取り出さずに、別のタブで見る。 */
@@ -41,11 +42,17 @@
       .catch((e) => gone || (error = format(toMessage(e).key, toMessage(e).args)));
     return () => (gone = true);
   });
-  $effect(() => {
-    if (focused && entries) list?.focus();
-  });
+  let area = $state<HTMLElement>();
+  takeFocus(
+    () => focused,
+    () => area?.querySelector<HTMLElement>('[role="listbox"]'),
+  );
 
-  const show = (entry: ArchiveEntry) => port.show(task, inside(file.path, entry.name), { line: 0, column: 0 }, true);
+  async function show(entry: ArchiveEntry) {
+    // 一覧が仮のタブなら、残すタブにする。しないと、中身と入れ替わる
+    await port.keep(task, file.path);
+    await port.show(task, inside(file.path, entry.name), { line: 0, column: 0 }, true);
+  }
   async function open(entry: ArchiveEntry | undefined) {
     if (!entry) return;
     try {
@@ -78,7 +85,7 @@
 {#if error}
   <Unshown {task} path={file.path} reason={error} />
 {:else if entries}
-  <div class="archive">
+  <div bind:this={area} class="archive">
     <div class="tools">
       <SearchField label={t('archive-filter')} bind:value={filter} />
       <span role="status">{t('archive-count', { count: rows.length })}{#if more} ・ {t('archive-more', { count: more })}{/if}</span>
