@@ -971,8 +971,7 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理、ports: ポート）
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理、ports: ポート）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
