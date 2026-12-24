@@ -1,7 +1,7 @@
 id = "usage"
-name = "使用量"
+name = { ja = "使用量", en = "Usage" }
 version = "1.0.0"
-detail = "Claude Code と Codex の使用量を、サイドバーに出します。"
+detail = { ja = "Claude Code と Codex の使用量を、サイドバーに出します。", en = "Shows your Claude Code and Codex usage in the sidebar." }
 
 [sidebar]
 run = "./usage.sh"

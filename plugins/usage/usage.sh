@@ -46,7 +46,7 @@ ask_codex() {
 # 引数は、コマンドの名前と、設定ディレクトリを渡す環境変数の名前
 rows() {
   place=$(setting "$1" config_dir)
-  saved=$TASK_PLUGIN_DATA/$1-$(printf %s "$place" | cksum | cut -d ' ' -f 1)
+  saved=$TASK_PLUGIN_DATA/$1-$TASK_LANGUAGE-$(printf %s "$place" | cksum | cut -d ' ' -f 1)
   if [ -z "$(find "$saved" -mmin -4 2> /dev/null)" ]; then
     program=$(home "$(setting "$1" command)")
     [ -n "$program" ] || program=$(find_command "$1")
@@ -57,7 +57,7 @@ rows() {
       # npm で入れたものは、隣にある node で動く
       PATH="$(dirname "$program"):$PATH"
       "ask_$1" "$program" 2> /dev/null
-    ) | osascript -l JavaScript rows.js "$1" "$place" "$(setting "$1" accounts)" > "$new"
+    ) | osascript -l JavaScript rows.js "$1" "$place" "$(setting "$1" accounts)" "$TASK_LANGUAGE" > "$new"
     mv "$new" "$saved"
   fi
   cat "$saved"
