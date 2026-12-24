@@ -215,6 +215,7 @@ task-remove-detail = 一覧から削除し、実行中のターミナルを終�
 task-remove-worktree = worktree も削除
 task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
+task-removing = 削除中…
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
 project-menu = { $project } のメニュー

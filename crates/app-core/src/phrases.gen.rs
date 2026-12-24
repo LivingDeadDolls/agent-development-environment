@@ -861,6 +861,10 @@ pub fn task_remove_submit() -> Message {
     Message { key: "task-remove-submit".into(), args: [].into() }
 }
 
+pub fn task_removing() -> Message {
+    Message { key: "task-removing".into(), args: [].into() }
+}
+
 pub fn project_fold(arg_project: Arg) -> Message {
     Message { key: "project-fold".into(), args: [("project".into(), arg_project)].into() }
 }

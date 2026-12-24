@@ -215,6 +215,7 @@ export type MessageCall =
   | [key: 'task-remove-worktree']
   | [key: 'task-remove-worktree-detail']
   | [key: 'task-remove-submit']
+  | [key: 'task-removing']
   | [key: 'project-fold', args: { project: string | number }]
   | [key: 'project-unfold', args: { project: string | number }]
   | [key: 'project-menu', args: { project: string | number }]
