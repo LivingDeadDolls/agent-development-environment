@@ -543,8 +543,8 @@ mod tests {
             "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\" | tee \"$TASK_PLUGIN_DATA/last\"\n";
         std::fs::write(folder.join("tones.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let [tone, mid] = [("tone", "High true"), ("mid", "mid")]
-            .map(|(v, t)| json!({ "value": v, "title": t, "selected": false }));
+        let [tone, mid] =
+            [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t, "selected": false }));
         assert_eq!(tones(), Ok(json!([unset, tone, mid])));
         assert!(data.path().join("plugin-data/hi/last").exists());
         assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
