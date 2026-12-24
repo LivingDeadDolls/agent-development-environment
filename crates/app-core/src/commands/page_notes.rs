@@ -226,7 +226,7 @@ impl Core {
             let seen =
                 self.element(page, selector).unwrap_or_else(|_| format!("element: {label}\nselector: {selector}"));
             all.push(quote(&seen));
-            let shot = self.shoot_element(page, selector).and_then(|png| self.keep_file(&png, None, "png"));
+            let shot = self.shoot_element(page, selector).and_then(|png| self.keep_shot(&png, None, "png"));
             all.extend(shot.ok().as_ref().and_then(Value::as_str).map(picture));
         }
         Ok(all.join("\n"))

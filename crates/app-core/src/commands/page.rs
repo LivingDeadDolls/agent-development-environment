@@ -224,7 +224,7 @@ impl Core {
             "pdf" => {
                 let Print { tab, file } = ask.read()?;
                 let pdf = self.browser.engine().shoot(self.ready_page(&tab)?, Shot::Pdf).map_err(page_miss)?;
-                self.keep_file(&pdf, file, "pdf")
+                self.keep_shot(&pdf, file, "pdf")
             }
             "eval" => {
                 let Run { tab, script } = ask.read()?;
@@ -370,7 +370,7 @@ impl Core {
                 self.browser.engine().shoot(page, shot).map_err(page_miss)?
             }
         };
-        self.keep_file(&png, file, "png")
+        self.keep_shot(&png, file, "png")
     }
 
     /// 要素だけを撮る。見えていなければ、見える所に出す。
@@ -382,7 +382,7 @@ impl Core {
     }
 
     /// 撮ったものを、ファイルにして、その場所を返す。`file` が無ければ、アプリのデータを置く所の中に、時刻の名前で。
-    pub(crate) fn keep_file(&self, bytes: &[u8], file: Option<PathBuf>, extension: &str) -> Result<Value, Message> {
+    pub(crate) fn keep_shot(&self, bytes: &[u8], file: Option<PathBuf>, extension: &str) -> Result<Value, Message> {
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis();
         let file = file.unwrap_or_else(|| self.shots.join(format!("{now}.{extension}")));
         let path = file.display().to_string();

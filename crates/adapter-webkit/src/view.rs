@@ -185,9 +185,7 @@ impl PageView {
 
     fn offer_outside(&self, menu: &NSMenu) {
         let all = menu.itemArray();
-        // SAFETY: 読むだけ
-        let own =
-            |item: &Retained<NSMenuItem>| unsafe { item.identifier() }.is_some_and(|id| id.to_string() == OPEN_LINK);
+        let own = |item: &Retained<NSMenuItem>| item.identifier().is_some_and(|id| id.to_string() == OPEN_LINK);
         let link = self.ivars().link.borrow();
         let app = link.as_ref().and_then(|link| app_for(link));
         if let Some(((at, item), app)) = all.iter().enumerate().find(|(_, item)| own(item)).zip(app) {

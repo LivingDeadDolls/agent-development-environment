@@ -432,12 +432,12 @@ impl Core {
 
     /// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
     pub fn keep_recording(&self, movie: &[u8]) -> Result<String, Message> {
-        Ok(self.keep_file(movie, None, "mp4")?.as_str().unwrap_or_default().into())
+        Ok(self.keep_shot(movie, None, "mp4")?.as_str().unwrap_or_default().into())
     }
 
     /// 撮ったか、書き込んだ画像（PNG）を、エージェントに渡せるように、ファイルにする。
     pub fn keep_picture(&self, png: &[u8]) -> Result<Picture, Message> {
-        let file = self.keep_file(png, None, "png")?;
+        let file = self.keep_shot(png, None, "png")?;
         Ok(Picture { file: file.as_str().unwrap_or_default().into(), url: adapter_image::url("image/png", png) })
     }
 
