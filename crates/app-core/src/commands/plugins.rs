@@ -80,7 +80,8 @@ impl Core {
                         Ok(manifest) => (manifest, None),
                         Err(problem) => (Manifest { name: id.clone(), ..Manifest::default() }, Some(problem)),
                     };
-                    let Manifest { name, version, author, detail, programs, commands, settings, themes, .. } = manifest;
+                    let Manifest { name, version, author, detail, programs, commands, settings, themes, pages, .. } =
+                        manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
                     let setting = |s: plugin::Setting| {
                         json!({
@@ -89,9 +90,12 @@ impl Core {
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })
                     };
+                    let page =
+                        |p: plugin::Page| json!({ "id": p.id, "title": p.title, "file": p.file, "menu": p.menu });
+                    let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }

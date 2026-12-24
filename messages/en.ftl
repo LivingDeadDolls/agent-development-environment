@@ -254,10 +254,11 @@ group-close-title = Close the tab group?
 tab-close-title = Close “{ $tab }”?
 tab-close-detail = { $count ->
     [1] The command running in it will end too.
-   *[other] All { $count } terminals will end, along with any commands running in them.
+   *[other] All { $count } tabs will close, and any commands running in them will end.
   }
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
+page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
 side-right = Right
 side-left = Left
 side-down = Down
@@ -337,16 +338,22 @@ cli-usage =
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
-    tab open [--task number]            Open a tab and print its number
-    tab split [tab] [--side side]       Split a tab and print the number of the new one
+    tab open [--task number] [--kind kind] [--data JSON]
+                                        Open a tab and print its number. --kind is what to open (a terminal if omitted;
+                                        <plugin>.<page> for a plugin's page), and --data is a value that depends on the kind
+    tab split [tab] [--side side] [--kind kind] [--data JSON]
+                                        Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000)
-    tab move <tab> <position>           Move a tab to that position, counting from the left of the tab bar
+    tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
+                                        --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
     tab place <tab> <side>              Move a tab to that edge of its group
     tab detach <tab>                    Remove a tab from its group
+    tab resize <tab> <percent> [--side side]  Move the nearest split border so that the tab's side takes that share
+                                        (10-90 %). --side moves the border on that side of the tab instead
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
@@ -395,6 +402,9 @@ error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-kind = Couldn’t open this kind of tab: { $kind }
+error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.

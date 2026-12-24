@@ -1,9 +1,6 @@
 //! ファイルを開いて、直したものを保存する。
 
-use std::{
-    path::Path,
-    sync::PoisonError,
-};
+use std::{path::Path, sync::PoisonError};
 
 use serde::Serialize;
 
@@ -51,7 +48,13 @@ impl Files {
         let failed = |e| FileError::new(path, &e);
         let Contents { bytes, size, writable } = self.disk.read(&at, MOST).map_err(failed)?;
         let Some(bytes) = bytes else {
-            return Ok(Document { text: None, format: None, version: String::new(), size, locked: Some(Locked::Large) });
+            return Ok(Document {
+                text: None,
+                format: None,
+                version: String::new(),
+                size,
+                locked: Some(Locked::Large),
+            });
         };
         let within = self.disk.real(&at).map_err(failed)?.starts_with(self.disk.real(root).map_err(failed)?);
         let version = version(&bytes);

@@ -138,7 +138,9 @@ impl Files {
         drop(done);
         let failed = |at: &Path, e| FileError::new(&at.strip_prefix(root).unwrap_or(at).to_string_lossy(), &e);
         match undo {
-            Undo::Remove(made) => made.iter().try_for_each(|at| self.disk.trash(at).map(drop).map_err(|e| failed(at, e)))?,
+            Undo::Remove(made) => {
+                made.iter().try_for_each(|at| self.disk.trash(at).map(drop).map_err(|e| failed(at, e)))?
+            }
             // 後から動かしたものから戻す
             Undo::Return(moved) => moved
                 .iter()

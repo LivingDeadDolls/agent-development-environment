@@ -9,6 +9,7 @@ use super::{Ask, Change, DONE, Nothing};
 use crate::{Core, phrases};
 
 /// 標準の中身。足すときは、画面の表（ui/src/App.svelte の views）にも、同じ名前で足す。
+/// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
 const VIEWS: &[&str] = &["files"];
 
 #[derive(Deserialize)]
@@ -23,7 +24,7 @@ impl Core {
         let panel = match action {
             "open" => {
                 let Open { view } = ask.read()?;
-                if !VIEWS.contains(&view.as_str()) {
+                if !VIEWS.contains(&view.as_str()) && !self.has_page(&view) {
                     return Err(phrases::error_panel_unknown(Arg::Text(VIEWS.join(", ")), Arg::Text(view)));
                 }
                 Panel { open: true, view, ..self.panel()? }

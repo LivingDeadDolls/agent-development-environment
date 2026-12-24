@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::saved::Saved;
 
@@ -38,6 +39,23 @@ pub struct Pane {
     pub kind: String,
     /// タスクの中の、同じ種類の中での番号（名前に付ける）。空いている一番小さいもの
     pub number: u32,
+    /// 何を見せているか（ファイルのパス、URL など）。形は種類が決め、ここでは読まない。無ければ null
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub data: Value,
+}
+
+/// これから開くペインの中身。項目の意味は `Pane` と同じ。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Content {
+    pub kind: String,
+    #[serde(default)]
+    pub data: Value,
+}
+
+impl From<&str> for Content {
+    fn from(kind: &str) -> Self {
+        Self { kind: kind.into(), data: Value::Null }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,18 +94,18 @@ impl Side {
 
 impl Layout {
     /// 前に出ているグループの次に、分割の無いグループを足し、前に出す。
-    pub fn add(&mut self, kind: &str) {
-        let pane = self.pane(kind);
+    pub fn add(&mut self, content: impl Into<Content>) {
+        let pane = self.pane(content.into());
         let at = self.active.and_then(|id| self.position(id)).map_or(self.groups.len(), |at| at + 1);
         self.insert(at, pane);
     }
 
     /// ペインを 2 つに分け、`side` の側に新しいペインを開く。同じ向きに並んでいるものは、同じ大きさにする。
-    pub fn split(&mut self, pane: u32, side: Side, kind: &str) {
+    pub fn split(&mut self, pane: u32, side: Side, content: impl Into<Content>) {
         if self.group_of(pane).is_none() {
             return;
         }
-        let (new, id) = (self.pane(kind), self.number());
+        let (new, id) = (self.pane(content.into()), self.number());
         if let Some(group) = self.group_of(pane) {
             group.focused = new.id;
             group.root.put_beside(pane, side, id, Node::Pane(new));
@@ -169,6 +187,13 @@ impl Layout {
         }
     }
 
+    /// ペインが見せているものを変える。
+    pub fn set_data(&mut self, pane: u32, data: Value) {
+        if let Some(Node::Pane(found)) = self.groups.iter_mut().find_map(|group| group.root.find(pane)) {
+            found.data = data;
+        }
+    }
+
     /// グループを、`index` 番目に動かす。
     pub fn move_group(&mut self, group: u32, index: usize) {
         let Some(at) = self.position(group) else { return };
@@ -189,6 +214,16 @@ impl Layout {
             // 数でないもの（0 で割ったなど）は、clamp も通り抜ける。どこまで狭めてよいかは、大きさを知っている画面が決める
             split.ratio = if ratio.is_finite() { ratio.clamp(0.0, 1.0) } else { split.ratio };
         }
+    }
+
+    /// `pane` に一番近い分割の境目を動かし、`pane` のいる側を、分けた 2 つのうちの `share` にする。`side` があれば、その側にある境目。
+    /// 無ければ、何もせずに false。
+    pub fn resize_pane(&mut self, pane: u32, side: Option<Side>, share: f64) -> bool {
+        let border = self.group_of(pane).and_then(|group| group.root.border(pane, side));
+        if let Some((split, first)) = border {
+            self.resize(split, if first { share } else { 1.0 - share });
+        }
+        border.is_some()
     }
 
     /// 全部のペイン。タブ列の順で、中は画面の順。
@@ -223,10 +258,10 @@ impl Layout {
         self.last
     }
 
-    fn pane(&mut self, kind: &str) -> Pane {
+    fn pane(&mut self, Content { kind, data }: Content) -> Pane {
         let taken: Vec<_> = self.panes().into_iter().filter(|p| p.kind == kind).map(|p| p.number).collect();
         let number = (1..).find(|n| !taken.contains(n)).unwrap_or_default();
-        Pane { id: self.number(), kind: kind.into(), number }
+        Pane { id: self.number(), kind, number, data }
     }
 
     fn position(&self, group: u32) -> Option<usize> {
@@ -246,16 +281,38 @@ impl Group {
     }
 
     pub(crate) fn has(&self, pane: u32) -> bool {
-        self.panes().iter().any(|p| p.id == pane)
+        self.root.has(pane)
     }
 }
 
 impl Node {
+    fn has(&self, pane: u32) -> bool {
+        match self {
+            Self::Pane(found) => found.id == pane,
+            Self::Split(split) => split.children.iter().any(|child| child.has(pane)),
+        }
+    }
+
+    /// 中にある `pane` に、一番近い境目。`side` があれば、その側にあるもの。返すのは、分割の番号と、`pane` が 1 つ目の側にいるか。
+    fn border(&self, pane: u32, side: Option<Side>) -> Option<(u32, bool)> {
+        let Self::Split(split) = self else { return None };
+        let [first, second] = &*split.children;
+        let is_first = first.has(pane);
+        let here = match (split.direction, is_first) {
+            (Direction::Right, true) => Side::Right,
+            (Direction::Right, false) => Side::Left,
+            (Direction::Down, true) => Side::Down,
+            (Direction::Down, false) => Side::Up,
+        };
+        let nearer = if is_first { first } else { second }.border(pane, side);
+        nearer.or(side.is_none_or(|side| side == here).then_some((split.id, is_first)))
+    }
+
     /// `pane` を 2 つに分け、`side` の側に `new` を置く。`id` は、分割の番号。
     fn put_beside(&mut self, pane: u32, side: Side, id: u32, new: Self) {
         let Some(old) = self.find(pane) else { return };
         // 置き換えるまでの間だけの、仮のもの
-        let hole = Self::Pane(Pane { id: 0, kind: String::new(), number: 0 });
+        let hole = Self::Pane(Pane { id: 0, kind: String::new(), number: 0, data: Value::Null });
         *old = std::mem::replace(old, hole).beside(side, id, new);
         self.level_around(pane, side.direction());
     }
@@ -598,6 +655,35 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_pane_takes_a_share_of_the_nearest_border_or_the_one_on_a_side() {
+        let mut l = layout(2);
+        l.split(1, Side::Right, "t");
+        l.split(5, Side::Down, "t");
+        l.split(7, Side::Right, "t");
+        assert_eq!(show(&l), "[(1 | (5 / (7 | 9!)))]* [3]");
+        // 外側の横、縦、内側の横の順
+        for (pane, side, expected) in [
+            (1, None, [0.75, 0.5, 0.5]),
+            (5, None, [0.5, 0.75, 0.5]),
+            (9, None, [0.5, 0.5, 0.25]),
+            (9, Some(Side::Left), [0.5, 0.5, 0.25]),
+            (9, Some(Side::Up), [0.5, 0.25, 0.5]),
+            (7, Some(Side::Left), [0.25, 0.5, 0.5]),
+            (7, Some(Side::Right), [0.5, 0.5, 0.75]),
+        ] {
+            let mut l = l.clone();
+            assert!(l.resize_pane(pane, side, 0.75));
+            assert_eq!(ratios(&l.groups[0].root), expected, "{pane} {side:?}");
+        }
+        let before = l.clone();
+        // 動かないもの: その側に境目が無い、分割していない、無い
+        for (pane, side) in [(9, Some(Side::Right)), (1, Some(Side::Up)), (3, None), (99, None)] {
+            assert!(!l.resize_pane(pane, side, 0.75), "{pane} {side:?}");
+        }
+        assert_eq!(l, before);
+    }
+
+    #[test]
     fn panes_of_the_same_kind_take_the_smallest_free_number_in_the_task() {
         let mut l = Layout::default();
         l.add("t");
@@ -607,5 +693,21 @@ pub(crate) mod tests {
         l.split(5, Side::Right, "t");
         let numbers: Vec<_> = l.panes().iter().map(|p| (p.kind.as_str(), p.number)).collect();
         assert_eq!(numbers, [("d", 1), ("t", 2), ("t", 1)]);
+    }
+
+    #[test]
+    fn what_a_pane_shows_stays_with_it_wherever_it_goes() {
+        let page = |path: &str| Content { kind: "page".into(), data: serde_json::json!({ "path": path }) };
+        let mut l = Layout::default();
+        l.add(page("a"));
+        l.split(1, Side::Right, page("b"));
+        l.set_data(1, "c".into());
+        l.set_data(99, "d".into());
+        l.place(1, Side::Down);
+        l.detach(3);
+        let again: Layout = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+        assert_eq!(again, l);
+        let shown: Vec<_> = again.panes().iter().map(|p| (p.id, p.data.clone())).collect();
+        assert_eq!(shown, [(1, "c".into()), (3, page("b").data)]);
     }
 }

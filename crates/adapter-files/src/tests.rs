@@ -46,9 +46,11 @@ impl Place {
     }
     /// 中にあるもの全部。
     fn all(&self) -> Vec<String> {
-        let out = Command::new("find").arg(self.root.canonicalize().unwrap()).args(["-mindepth", "1"]).output().unwrap();
+        let out =
+            Command::new("find").arg(self.root.canonicalize().unwrap()).args(["-mindepth", "1"]).output().unwrap();
         let top = format!("{}/", self.root.canonicalize().unwrap().display());
-        let mut all: Vec<_> = String::from_utf8(out.stdout).unwrap().lines().map(|line| line.replace(&top, "")).collect();
+        let mut all: Vec<_> =
+            String::from_utf8(out.stdout).unwrap().lines().map(|line| line.replace(&top, "")).collect();
         all.sort();
         all
     }
@@ -213,7 +215,10 @@ fn what_is_put_in_the_trash_comes_back_and_nothing_outside_is_touched() {
     assert_eq!(place.all(), Vec::<String>::new());
     assert!(outside.join("a").exists(), "消すのは、リンクだけ");
     assert_eq!(files.undo(root), Ok(true));
-    assert_eq!((place.all(), place.text("src/a.rs").as_str()), (path("link").into_iter().chain(["src".into(), "src/a.rs".into()]).collect(), "a"));
+    assert_eq!(
+        (place.all(), place.text("src/a.rs").as_str()),
+        (path("link").into_iter().chain(["src".into(), "src/a.rs".into()]).collect(), "a")
+    );
     assert_eq!(files.undo(root), Ok(false));
 
     // 外のものを、写して入れる

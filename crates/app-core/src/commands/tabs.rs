@@ -1,12 +1,13 @@
 //! タブと、中のターミナル。
 
 use std::{
+    ops::RangeInclusive,
     sync::PoisonError,
     time::{Duration, Instant},
 };
 
 use kernel::{Arg, Message, TaskId};
-use layout::{Layout, Side};
+use layout::{Content, Layout, Pane, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use terminal::{Front, TerminalId};
@@ -14,8 +15,8 @@ use terminal::{Front, TerminalId};
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
     Core,
-    core::TERMINAL,
     errors::{host_error, task_error},
+    panes::TERMINAL,
     phrases,
 };
 
@@ -31,11 +32,24 @@ struct OfTab {
     tab: String,
 }
 
+/// `kind` と `data` は、開くものの種類と、何を見せるか（`layout::Content`）。無ければ、ターミナル。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Open {
+    task: TaskId,
+    kind: Option<String>,
+    #[serde(default)]
+    data: Value,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Split {
     tab: String,
     side: Option<Side>,
+    kind: Option<String>,
+    #[serde(default)]
+    data: Value,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +75,9 @@ struct Move {
     tab: String,
     /// タブ列の左から何番目か（1 から。分割したものは、まとめて 1 つ）
     place: usize,
+    /// タブ列ではなく、グループの中で何番目か（画面の順）
+    #[serde(default)]
+    inside: bool,
 }
 
 #[derive(Deserialize)]
@@ -80,11 +97,24 @@ struct Join {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Resize {
+    tab: String,
+    /// 境目で分けた 2 つを合わせた中で、タブのいる側が占める割合
+    percent: u8,
+    /// どの側の境目を動かすか。無ければ、一番近いもの
+    side: Option<Side>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Close {
     tab: String,
     #[serde(default)]
     force: bool,
 }
+
+/// 分割の割合にできるもの（%）。画面では、狭めても 100px は残る。ここでは大きさが分からないので、既定の窓でそれに近い所までにする。
+const SHARES: RangeInclusive<u8> = 10..=90;
 
 /// 外でのタブの名前（`<タスク>.<ペイン>`）。
 pub(crate) fn name(TerminalId { task, number }: TerminalId) -> String {
@@ -103,14 +133,15 @@ impl Core {
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {
-                let OfTask { task } = ask.read()?;
+                let Open { task, kind, data } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                self.open_behind(task, "", |l| l.add(TERMINAL))
+                self.open_behind(task, "", kind.map(|kind| Content { kind, data }), Layout::add)
             }
             "split" => {
-                let Split { tab, side } = ask.read()?;
+                let Split { tab, side, kind, data } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
-                self.open_behind(task, &tab, |l| l.split(number, side.unwrap_or(Side::Right), TERMINAL))
+                let content = kind.map(|kind| Content { kind, data });
+                self.open_behind(task, &tab, content, |l, new| l.split(number, side.unwrap_or(Side::Right), new))
             }
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
@@ -123,7 +154,7 @@ impl Core {
             }
             "send" => {
                 let Send { tab, text, enter } = ask.read()?;
-                let terminal = self.tab(&tab)?;
+                let terminal = self.terminal_tab(&tab)?;
                 let mut joined = self.join_terminal(terminal)?;
                 // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
                 let start = Instant::now();
@@ -153,17 +184,17 @@ impl Core {
             }
             "read" => {
                 let Read { tab, lines } = ask.read()?;
-                let joined = self.join_terminal(self.tab(&tab)?)?;
+                let joined = self.join_terminal(self.terminal_tab(&tab)?)?;
                 self.terminals.detach(joined.listener, 0);
                 Ok(terminal::text(&joined.output, joined.size, lines).into())
             }
             "move" => {
-                let Move { tab, place } = ask.read()?;
+                let Move { tab, place, inside } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
-                self.arrange_behind(task, |l| {
-                    if let Some(group) = group_of(l, number) {
-                        l.move_group(group, place.saturating_sub(1));
-                    }
+                let index = place.saturating_sub(1);
+                self.arrange_behind(task, |l| match group_of(l, number) {
+                    Some(group) if !inside => l.move_group(group, index),
+                    _ => l.move_pane(number, index),
                 })
             }
             "place" => {
@@ -186,6 +217,17 @@ impl Core {
             "detach" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
                 self.arrange_behind(task, |l| l.detach(number))
+            }
+            "resize" => {
+                let id = ask.id;
+                let Resize { tab, percent, side } = ask.read()?;
+                if !SHARES.contains(&percent) {
+                    return Err(phrases::error_command_arguments(Arg::Text(id.into())));
+                }
+                let TerminalId { task, number } = self.tab(&tab)?;
+                let mut moved = false;
+                self.arrange_behind(task, |l| moved = l.resize_pane(number, side, f64::from(percent) / 100.0))?;
+                if moved { DONE } else { Err(phrases::error_tab_border(Arg::Text(tab))) }
             }
             "equalize" => {
                 let OfTask { task } = ask.read()?;
@@ -216,31 +258,53 @@ impl Core {
         found.then_some(terminal).ok_or_else(unknown)
     }
 
+    /// 名前の指す、ターミナルのタブ。
+    fn terminal_tab(&self, name: &str) -> Result<TerminalId, Message> {
+        let terminal = self.tab(name)?;
+        let layout = self.layout(terminal.task)?;
+        match layout.panes().iter().find(|pane| pane.id == terminal.number && pane.kind != TERMINAL) {
+            Some(pane) => Err(phrases::error_tab_not_terminal(Arg::Text(pane.kind.clone()), Arg::Text(name.into()))),
+            None => Ok(terminal),
+        }
+    }
+
     fn tabs_of(&self, task: TaskId) -> Result<Vec<Value>, Message> {
         let layout = self.layout(task)?;
         let front = focused(&layout);
         let panes: Vec<_> = layout.panes().iter().map(|pane| pane.id).collect();
         let fronts = self.pane_fronts(task, &panes, &[]);
-        let one = |(number, now): (&u32, Front)| {
-            let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status, "message": now.message })
+        let one = |(pane, now): (&Pane, Front)| {
+            let tab = name(TerminalId { task, number: pane.id });
+            json!({ "tab": tab, "front": Some(pane.id) == front, "command": now.command, "status": now.status, "message": now.message, "kind": pane.kind, "data": pane.data })
         };
-        Ok(panes.iter().zip(fronts).map(one).collect())
+        Ok(layout.panes().into_iter().zip(fronts).map(one).collect())
     }
 
-    /// 新しいタブを開いて、シェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(&self, task: TaskId, from: &str, open: impl FnOnce(&mut Layout)) -> Result<Value, Message> {
+    /// 新しいタブを開いて、ターミナルならシェルを起動する。`from` は、分けるタブの名前。
+    fn open_behind(
+        &self,
+        task: TaskId,
+        from: &str,
+        content: Option<Content>,
+        open: impl FnOnce(&mut Layout, Content),
+    ) -> Result<Value, Message> {
+        let content = self.content(content)?;
+        let shell = content.kind == TERMINAL;
         let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
         let mut added = None;
         self.arrange(task, |layout| {
             let last = newest(layout);
-            keeping_front(layout, open);
+            keeping_front(layout, |layout| open(layout, content));
             // 番号は増えていくだけなので、一番大きいものが、今足したもの。分けるタブがその間に閉じられたら、足されていない
             added = newest(layout).filter(|_| newest(layout) != last);
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
-        let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
+        let opened = if shell {
+            self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0))
+        } else {
+            Ok(())
+        };
         if opened.is_err() {
             self.arrange(task, |layout| layout.close(new))?;
         }
@@ -255,13 +319,12 @@ impl Core {
     }
 }
 
-/// 使っているタブを、前に出したままにする（打っている途中のことがある）。
+/// 使っているタブを、前に出したままにする（打っている途中のことがある）。後ろのグループで最後に使っていたタブも変えない
+/// （前のものを閉じると、続きがそこに打たれる）。
 fn keeping_front(layout: &mut Layout, act: impl FnOnce(&mut Layout)) {
-    let front = focused(layout);
+    let used: Vec<_> = layout.groups.iter().map(|group| group.focused).chain(focused(layout)).collect();
     act(layout);
-    if let Some(front) = front {
-        layout.focus(front);
-    }
+    used.into_iter().for_each(|pane| layout.focus(pane));
 }
 
 /// 使っているペイン。
@@ -278,13 +341,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn changing_a_group_behind_does_not_change_the_tab_used_last_in_it() {
+        let mut layout = Layout::default();
+        layout.add("t");
+        layout.add("t");
+        let used = |layout: &Layout| layout.groups.iter().map(|group| group.focused).collect::<Vec<_>>();
+        let [front, behind] = used(&layout)[..] else { panic!() };
+        layout.split(behind, Side::Right, "t");
+        let beside = focused(&layout).unwrap();
+        layout.focus(behind);
+        layout.focus(front);
+        keeping_front(&mut layout, |l| l.move_pane(beside, 0));
+        keeping_front(&mut layout, |l| l.split(beside, Side::Down, "t"));
+        assert_eq!((focused(&layout), used(&layout)), (Some(front), vec![front, behind]));
+        // 最後に使っていたものが閉じられたら、残りのもの
+        keeping_front(&mut layout, |l| l.close(behind));
+        assert_eq!((focused(&layout), used(&layout)), (Some(front), vec![front, beside]));
+    }
+
+    #[test]
     fn a_tab_that_vanished_while_being_split_is_not_answered_with_another() {
         let data = tempfile::tempdir().unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         // tab() で確かめた後に、99 が閉じられた
-        let got = core.open_behind(task, "1.99", |l| l.split(99, Side::Right, TERMINAL)).unwrap_err().key;
+        let got = core.open_behind(task, "1.99", None, |l, new| l.split(99, Side::Right, new)).unwrap_err().key;
         let left = core.layout(task).unwrap().panes().len();
         assert_eq!((got.as_str(), left), ("error-tab-unknown", 1));
     }

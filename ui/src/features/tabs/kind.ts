@@ -1,12 +1,31 @@
 import type { Component } from 'svelte';
 import type { IconName } from '../../components/icons.ts';
-import type { Label } from '../../domain/layout.ts';
+import type { Label, Pane } from '../../domain/layout.ts';
 
-/** ペインの中身の種類。足すときは App.svelte の表に 1 行足す（タブの側は、種類の名前で分岐しない）。 */
+/** ペインの中身に渡すもの。 */
+export interface PaneProps {
+  task: number;
+  /** ペインの番号。中のターミナルの番号でもある */
+  pane: number;
+  kind: string;
+  /** 何を見せているか（ファイルのパス、URL など）。無ければ undefined */
+  data: unknown;
+  /** キーボードの相手か。変わったら、自分で受け取りに行く */
+  focused: boolean;
+  /** data を変える。開き直しても残る */
+  onData: (data: unknown) => void;
+  /** 中身が自分で終わった。ペインを閉じる */
+  onExit: () => void;
+}
+
+/** ペインの中身。足すときは App.svelte の表に 1 行足す（タブの側は、種類の名前で分岐しない）。 */
 export interface TabKind {
-  /** onExit は、中身が自分で終わったとき。ペインを閉じる */
-  view: Component<{ task: number; pane: number; focused: boolean; onExit: () => void }>;
-  icon: IconName;
+  view: Component<PaneProps>;
+  /** 表のアイコンか、画像の URL */
+  icon: IconName | { image: string };
   /** ペインの名前 */
   title: (label: Label) => string;
 }
+
+/** ペインから、その中身を引く。どのペインにも、必ず何かを返す（描けないと、閉じることもできない）。 */
+export type KindOf = (pane: Pane) => TabKind;
