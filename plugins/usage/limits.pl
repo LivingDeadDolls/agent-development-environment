@@ -13,20 +13,19 @@ our %NAMES;
 my @accounts;
 for my $service (services()) {
   my $used = setting($service, 'config_dir');
-  my @folders = map { $$_[1] } registered($service);
-  # 登録していないものを使っていれば、それも
-  unshift @folders, $used unless grep { $_ eq $used } @folders;
-  push @accounts, map { { service => $service, folder => $_, active => $_ eq $used ? JSON::PP::true : JSON::PP::false } } @folders;
+  push @accounts, map { { service => $service, folder => $_, active => $_ eq $used ? JSON::PP::true : JSON::PP::false } } folders_of($service);
 }
 refresh(($ARGV[0] // '') eq 'now' ? 0 : 4, map { [@$_{qw(service folder)}] } @accounts);
 for (@accounts) {
   my $usage = usage_of(@$_{qw(service folder)});
   $$_{name} = $NAMES{ $$_{service} };
   $$_{account} = name_of(@$_{qw(service folder)});
+  $$_{account} = t('unset') if $$_{folder} eq '' && registered($$_{service});
   $$_{rows} = [map { row_of($_) } @{ $$usage{windows} }];
   $$_{note} = t($$usage{reason} // 'none') . t('gap') . t(($$usage{reason} // 'none') . 'Detail', command => $$_{service}) unless @{ $$_{rows} };
   $$_{at} = clock($$usage{at}) if $$usage{at};
   $$_{most} = max(-1, map { $$_{percent} } @{ $$usage{windows} });
 }
-# 桁を数として渡す（文字だと、ページで比べられない）
+# 指定なしは、使っていなければ、枠のあるときだけ
+@accounts = grep { $$_{folder} ne '' || $$_{active} || @{ $$_{rows} } } @accounts;
 print JSON::PP->new->canonical->encode([sort { $$b{most} <=> $$a{most} } @accounts]);

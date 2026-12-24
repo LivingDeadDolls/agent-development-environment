@@ -80,6 +80,13 @@ sub services { return grep { ($ENV{ 'PLUGIN_' . uc } // '') ne 'false' } qw(clau
 # 登録したアカウント（「仕事=~/.claude-work, 個人=~/.claude-home」）を、[名前, 設定ディレクトリ] で
 sub registered { return map { /^\s*([^=]*[^=\s])\s*=\s*(\S.*?)\s*\z/ ? [$1, $2] : () } split /,/, setting($_[0], 'accounts') }
 
+# 使えるアカウントの設定ディレクトリ。登録したものと、使っているものと、指定なし
+sub folders_of {
+  my ($service) = @_;
+  my %seen;
+  return grep { !$seen{$_}++ } (map { $$_[1] } registered($service)), setting($service, 'config_dir'), '';
+}
+
 # アカウントの呼び名。登録していなければ、設定ディレクトリ。指定していなければ、空
 sub name_of {
   my ($service, $folder) = @_;
@@ -243,6 +250,20 @@ sub usage_of {
   my $age = age($place);
   return { reason => slurp("$place.failed") // 'failed', windows => [] } if !defined $age || $age >= 60;
   return { windows => decode_json(slurp($place)), at => int(time - $age * 60) };
+}
+
+# 使うアカウントを替える。次に開く会話から変わる。このプロジェクトだけの値で動いているなら、それを替える
+sub switch_to {
+  my ($service, $folder) = @_;
+  my $key = "plugins.$service.config_dir";
+  my %everywhere = settings();
+  if (!defined $project || setting($service, 'config_dir') eq ($everywhere{$key} // '')) {
+    app('config', 'set', $key, $folder);
+    return unless defined $project;
+    my %here = settings('--project', $project);
+    return if $here{$key} eq $folder;
+  }
+  app('config', 'set', $key, $folder, '--project', $project);
 }
 
 # 時刻。今日でなければ、日付も付ける

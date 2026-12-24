@@ -1240,11 +1240,19 @@ test('使用量が、サイドバーの行に出る。押すとアカウント�
   await until(() => assert.match(cli(['config', 'list']), /^plugins\.claude\.config_dir\t~\/work-account$/m));
   await press('詳しく見る');
   for (const text of ['プランの上限', '使用中']) await sees(text);
+  // 会話の記録は、押すまで読まない。費用は 100 万トークン × $4
+  mkdirSync(join(home, '.claude/projects/web'), { recursive: true });
+  writeFileSync(join(home, '.claude/projects/web/a.jsonl'), `${JSON.stringify({ cwd: join(home, 'work/web-app'), message: { id: 'm1', role: 'assistant', model: 'claude-opus-5-6', usage: { input_tokens: 1e6 } }, timestamp: new Date().toISOString() })}\n`);
+  click('button', '集計を始める');
+  await sees('費用の目安');
+  for (const text of ['$4.00', 'claude-opus-5-6']) assert.ok(screen().includes(text), `「${text}」が無い`);
   shot('使用量のページ');
   const page = front(3);
   cli(['usage', 'open'], { from: 3 });
   assert.equal(front(3), page, '開いてあれば、それを使う');
   cli(['tab', 'close', page]);
+  await sees('今日の費用');
+  cli(['config', 'reset', 'plugins.usage.tokens']);
   for (const name of ['accounts', 'config_dir']) cli(['config', 'reset', `plugins.claude.${name}`]);
   cli(['config', 'set', 'plugins.usage.codex', 'false']);
   await gone('Codex 5 時間');

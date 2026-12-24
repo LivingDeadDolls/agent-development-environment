@@ -25,9 +25,22 @@ title = { ja = "使用量の一覧（JSON）", en = "List Usage (JSON)" }
 run = "./limits.pl"
 
 [[commands]]
+id = "tokens"
+title = { ja = "トークンと費用（JSON）", en = "Tokens and Cost (JSON)" }
+run = "./tokens.pl"
+
+[[commands]]
 id = "use"
 title = { ja = "使うアカウントを替える", en = "Switch Account" }
 run = "./use.pl"
+
+[[events]]
+on = "tab-done"
+run = "./watch.pl"
+
+[[events]]
+on = "tab-error"
+run = "./watch.pl"
 
 [[settings]]
 key = "claude"
@@ -42,4 +55,21 @@ default = true
 [[settings]]
 key = "remaining"
 title = { ja = "残りの割合で表示", en = "Show what’s left" }
+default = false
+
+[[settings]]
+key = "tokens"
+title = { ja = "トークンと費用を集計", en = "Count tokens and cost" }
+detail = { ja = "この Mac にある会話の記録から、トークンの数だけを取り出します。", en = "Reads only the token counts from the conversation logs on this Mac." }
+default = false
+
+[[settings]]
+key = "notify"
+title = { ja = "上限が近づいたら通知", en = "Notify near a limit" }
+default = true
+
+[[settings]]
+key = "auto_switch"
+title = { ja = "上限に達したらアカウントを自動で切り替え", en = "Switch accounts at a limit" }
+detail = { ja = "次に開く会話から、余裕のあるアカウントを使います。", en = "New conversations will use an account with room left." }
 default = false

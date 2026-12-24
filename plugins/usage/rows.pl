@@ -27,3 +27,19 @@ for my $service (services()) {
     print join("\t", map { $_ // '' } @$_{qw(title value ratio detail tone mark)}), "\n", map { "$_\n" } @items;
   }
 }
+
+if (($ENV{PLUGIN_TOKENS} // '') eq 'true') {
+  require './count.pl';
+  my $today = today();
+  print join("\t", t('today'), sprintf('$%.2f', $$today{cost}) . ' ・ ' . compact($$today{tokens}), '', t('todayDetail')), "\n\t", t('open'), "\t\topen\n" if $today;
+}
+
+# 1234567 を、123.5万 や 1.2M に
+sub compact {
+  my ($count) = @_;
+  for (split / /, t('compact')) {
+    my ($unit, $size) = split /:/;
+    return sprintf('%.1f', $count / $size) . $unit if $count >= $size;
+  }
+  return $count;
+}

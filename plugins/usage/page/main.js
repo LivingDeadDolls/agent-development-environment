@@ -1,86 +1,57 @@
-// 使用量のページ。調べて言葉にするのは limits.pl で、ここは並べるだけ
+// 使用量のページ。上限（limits.js）と、トークンと費用（tokens.js）を並べる
+import { account } from './limits.js';
+import { t } from './parts.js';
+import { tokens } from './tokens.js';
+
 const $ = (id) => document.getElementById(id);
-/** 画面の言語。アプリが、開いた後に付ける */
-const lang = await new Promise((done) => {
-  const root = document.documentElement;
-  const look = () => root.lang && done(root.lang);
-  new MutationObserver(look).observe(root, { attributeFilter: ['lang'] });
-  look();
-});
-const all = await (await fetch('/texts.json')).json();
-const texts = (all[lang] ?? all.en).page;
+/** 選んでいるもの。タブに覚えておく。サイドパネルには覚える所が無いので、失敗してもよい */
+let view = { span: '7d', by: 'model', unit: 'cost', ...(await plugin.load()) };
+let found = null;
+let timer = 0;
 
-/** 要素を作る。props は、そのまま持たせる（文字は textContent で入るので、名前に何が書いてあっても安全） */
-function make(tag, props = {}, ...children) {
-  const element = Object.assign(document.createElement(tag), props);
-  element.append(...children.filter((child) => child != null));
-  return element;
-}
-
-/** 割合の棒。目印は、均等に使ったときに今いるはずの所 */
-function meter({ ratio, mark }) {
-  const fill = make('i');
-  fill.style.width = `${ratio}%`;
-  const line = mark === null ? null : make('b');
-  if (line) line.style.left = `${mark}%`;
-  const bar = make('div', { className: 'meter' }, fill, line);
-  bar.setAttribute('aria-hidden', 'true');
-  return bar;
-}
-
-const row = (one) =>
-  make('div', { className: `window ${one.tone}`, title: one.detail }, make('span', {}, one.title), meter(one), make('span', { className: 'value' }, one.value), one.pace && make('span', { className: 'pace' }, one.pace));
-
-function account({ service, name, account, folder, active, at, rows, note }) {
-  const use = make('button', { type: 'button', onclick: () => act(() => plugin.run('use', service, folder)) }, texts.use);
-  return make(
-    'li',
-    { className: 'account' },
-    make(
-      'div',
-      { className: 'head' },
-      make('h3', {}, name),
-      account ? make('span', { className: 'name' }, account) : null,
-      active ? make('span', { className: 'active' }, texts.active) : null,
-      make('span', { className: 'at' }, at ? texts.checked.replace('{time}', at) : ''),
-      active ? null : use,
-    ),
-    ...rows.map(row),
-    note ? make('p', { className: 'note' }, note) : null,
-  );
-}
-
-/** 調べて、並べる。調べている間は、前のものを薄く残す */
-async function refresh(...args) {
-  document.body.classList.add('busy');
-  $('refresh').disabled = true;
+/** 調べている間は、前のものを薄く残す */
+async function during(element, act) {
+  element.classList.add('busy');
   try {
-    $('limits').replaceChildren(...JSON.parse(await plugin.run('limits', ...args)).map(account));
+    await act();
     $('error').textContent = '';
   } catch (e) {
     $('error').textContent = e.message;
   }
-  document.body.classList.remove('busy');
-  $('refresh').disabled = false;
+  element.classList.remove('busy');
 }
 
-/** 前のものが終わってから始める。後から頼んだほうの結果が残るように */
-let turn = null;
-const load = (...args) => (turn = Promise.resolve(turn).then(() => refresh(...args)));
+const loadLimits = (...args) =>
+  during($('limits'), async () => {
+    const accounts = JSON.parse(await plugin.run('limits', ...args));
+    $('limits').replaceChildren(...accounts.map((one) => account(one, use)));
+  });
+const use = (service, folder) => during($('limits'), () => plugin.run('use', service, folder)).then(() => loadLimits());
 
-/** 頼んだことを済ませてから、読み直す */
-async function act(what) {
-  try {
-    await what();
-  } catch (e) {
-    $('error').textContent = e.message;
-    return;
-  }
-  await load();
+const draw = () => $('tokens').replaceChildren(...tokens(found, view, pick, () => during($('tokens'), () => plugin.run('tokens', 'allow')).then(loadTokens)));
+const loadTokens = () =>
+  during($('tokens'), async () => {
+    clearTimeout(timer);
+    const { span } = view;
+    const answer = JSON.parse(await plugin.run('tokens', span));
+    // 待つ間に、ほかの期間を選んだ
+    if (span !== view.span) return;
+    found = answer;
+    draw();
+    if (found.counting) timer = setTimeout(loadTokens, 1500);
+  });
+function pick(change) {
+  view = { ...view, ...change };
+  plugin.save(view).catch(() => {});
+  draw();
+  if (change.span) void loadTokens();
 }
 
-for (const element of document.querySelectorAll('[data-text]')) element.textContent = texts[element.dataset.text];
+for (const element of document.querySelectorAll('[data-text]')) element.textContent = t(element.dataset.text);
 document.body.hidden = false;
+/** 続けて頼まれても、1 つずつ */
+let turn = Promise.resolve();
+const load = (...args) => (turn = turn.then(() => Promise.all([loadLimits(...args), loadTokens()])));
 $('refresh').onclick = () => load('now');
 await load();
 // 見に戻ったときに読み直す。間隔を決めて動かさないのは、隠れている間も、エージェントに聞き続けてしまうため
