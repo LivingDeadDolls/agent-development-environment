@@ -18,7 +18,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::clipboard;
+use crate::{clipboard, glass};
 
 #[command]
 pub fn message_layers() -> Vec<Layer> {
@@ -38,10 +38,13 @@ pub fn apply(app: &AppHandle, config: &Config) {
         Theme::Light => Some(Appearance::Light),
         Theme::Dark => Some(Appearance::Dark),
     });
-    if let Some(window) = app.get_webview_window("main")
-        && let Err(e) = window.set_zoom(config.appearance.zoom as f64 / 100.0)
-    {
-        log::error!("could not zoom: {e}");
+    if let Some(window) = app.get_webview_window("main") {
+        if let Err(e) = window.set_zoom(config.appearance.zoom as f64 / 100.0) {
+            log::error!("could not zoom: {e}");
+        }
+        if let Err(e) = glass::set(&window, config.appearance.transparency > 0) {
+            log::error!("could not change transparency: {e}");
+        }
     }
 }
 
@@ -59,6 +62,20 @@ pub fn load_config(app: AppHandle, core: State<Core>) -> LoadedConfig {
 #[command(async)]
 pub fn change_config(app: AppHandle, core: State<Core>, change: Value) -> Result<Config, Message> {
     core.change_config(change).inspect(|config| apply(&app, config))
+}
+
+/// 窓の背景にする画像を選んでもらい、設定に書く。変えた後の設定と、画像の URL を返す。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_background(handle: AppHandle, core: State<Core>) -> Result<Option<(Config, String)>, Message> {
+    let types = ["png", "jpg", "jpeg", "heic", "webp", "gif"];
+    let file = handle.dialog().file().add_filter("", &types).blocking_pick_file();
+    file.map(|file| core.set_background(&file.to_string())).transpose()
+}
+
+/// 窓の背景にする画像の URL。大きな写真の変換に時間がかかるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn background(handle: AppHandle) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().background()).await.expect("background panicked")
 }
 
 #[command(async)]

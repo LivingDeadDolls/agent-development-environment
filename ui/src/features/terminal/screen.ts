@@ -28,8 +28,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   configure(config: TerminalConfig): void;
   /** 下から何行さかのぼって読んでいるか */
   reading(): number;
-  /** 配色が変わった */
-  recolor(): void;
+  /** 配色か、背景を透かすかが変わった */
+  recolor(seeThrough: boolean): void;
   dispose(): void;
 }
 
@@ -37,6 +37,8 @@ interface Options {
   /** 読み上げの名前 */
   label: string;
   config: TerminalConfig;
+  /** 背景を塗らずに、下を見せる */
+  seeThrough: boolean;
   clipboard: Pick<HostPort, 'copy' | 'paste'>;
   /** 利用者が打った・貼った・マウスで操作したもの */
   onInput(data: Uint8Array, reply: boolean): void;
@@ -75,16 +77,16 @@ const uploadAgain = (webgl: WebglAddon) => {
 };
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, config, seeThrough, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const style = getComputedStyle(host);
-    const { backgroundColor: background, color } = style;
+    const { borderTopColor: panel, color } = style;
     // 配色で決めていない色は、xterm.js の既定のものになる
     const ansi = Object.fromEntries(ANSI.map((name) => [name, style.getPropertyValue(`--ansi-${name}`).trim() || undefined]));
     // 選んだ範囲とカーソルの下の文字の既定の色は、暗い背景用。明るい背景では見えない
-    const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
-    return { ...ansi, background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
+    const thin = (rgb: string, alpha: number) => rgb.replace(/^rgb\((.+)\)$/, `rgba($1, ${alpha})`);
+    return { ...ansi, background: seeThrough ? thin(panel, 0) : panel, foreground: color, cursor: color, cursorAccent: panel, selectionBackground: thin(color, 0.3) };
   };
   /** 片付けるときに、まとめて外す */
   const listeners = new AbortController();
@@ -98,6 +100,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     ...options(config),
     rightClickSelectsWord: false,
     theme: theme(),
+    // 塗らない分、描くのが重くなるので、要るときだけ
+    allowTransparency: seeThrough,
     minimumContrastRatio: contrast(),
     // 検索の印（decoration）と、文字の幅の表に要る
     allowProposedApi: true,
@@ -410,7 +414,15 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       rebuild(font);
       refit();
     },
-    recolor,
+    recolor(next) {
+      const redraw = seeThrough !== next;
+      seeThrough = next;
+      recolor();
+      if (!redraw) return;
+      term.options.allowTransparency = seeThrough;
+      rebuild(fonts(config));
+      refit();
+    },
     find(text, direction) {
       if (!text) {
         search.clearDecorations();

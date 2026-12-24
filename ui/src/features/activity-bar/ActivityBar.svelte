@@ -20,6 +20,7 @@
     flex: none;
     flex-direction: column;
     width: 40px;
+    background: var(--bg-veil);
   }
 
   .items {

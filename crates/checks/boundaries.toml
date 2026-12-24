@@ -90,7 +90,7 @@ uses = ["kernel", "unix-socket"]
 role = "adapter"
 uses = ["kernel", "terminal", "unix-socket"]
 
-[crates.adapter-project-image]
+[crates.adapter-image]
 role = "adapter"
 uses = ["task"]
 
@@ -107,7 +107,7 @@ uses = ["kernel", "config"]
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "plugin", "adapter-plugin-folder", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-project-image", "adapter-git-worktree", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "plugin", "adapter-plugin-folder", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
 
 [crates.cli]
 role = "app"

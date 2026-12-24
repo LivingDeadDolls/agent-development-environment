@@ -80,6 +80,12 @@ pub struct Appearance {
     /// ライトとダークのときの配色（`themes` の名前か、`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
     pub light_theme: String,
     pub dark_theme: String,
+    /// 窓の背景にする画像の、絶対パス。空なら、無し
+    pub background_image: String,
+    /// 背景の画像の濃さ（%）。濃いほど、文字は読みにくい
+    pub background_strength: i64,
+    /// 窓の後ろを透かす度合い（%）。0 なら、透けない
+    pub transparency: i64,
     /// 画面全体の拡大率（%）
     pub zoom: i64,
     /// ボタンの色などを、なめらかに変える
@@ -180,6 +186,9 @@ impl Default for Appearance {
             theme: Theme::System,
             light_theme: String::new(),
             dark_theme: String::new(),
+            background_image: String::new(),
+            background_strength: 30,
+            transparency: 0,
             zoom: 100,
             animation: false,
             dim_unused: true,
@@ -230,7 +239,11 @@ impl Default for Terminal {
 impl Config {
     /// 使える値に直す。
     pub fn checked(mut self) -> Self {
-        self.appearance.zoom = self.appearance.zoom.clamp(50, 200);
+        let appearance = &mut self.appearance;
+        appearance.zoom = appearance.zoom.clamp(50, 200);
+        appearance.background_strength = appearance.background_strength.clamp(0, 100);
+        // 全部は透かさない。窓がどこにあるか、分からなくなる
+        appearance.transparency = appearance.transparency.clamp(0, 90);
         let terminal = &mut self.terminal;
         terminal.shell = terminal.shell.trim().into();
         terminal.font_size = terminal.font_size.clamp(8, 32);

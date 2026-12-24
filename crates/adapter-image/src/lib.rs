@@ -1,4 +1,6 @@
-//! プロジェクトのフォルダの中から、一覧に出す画像を探す。
+//! 画像のファイルを、画面に出せる形にする。ここは、プロジェクトのフォルダの中から探す、一覧の画像。
+
+mod background;
 
 use std::{
     path::Path,
@@ -8,6 +10,8 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use task::ProjectImages;
+
+pub use background::background;
 
 /// 探す所。先にあるものを使う。
 const PLACES: &[&str] = &[
@@ -31,7 +35,7 @@ const TYPES: &[(&str, &str)] =
     &[("svg", "image/svg+xml"), ("png", "image/png"), ("webp", "image/webp"), ("ico", "image/x-icon")];
 /// これより大きい画像は使わない。
 const MAX_BYTES: u64 = 256 * 1024;
-/// 変換を待つ時間。ふつうは 0.1 秒もかからない。
+/// 一覧の画像の変換を待つ時間。ふつうは 0.1 秒もかからない。
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// PNG に、これより多くの画素があれば、画面で直に描かない（小さなファイルでも、描くのに何秒もかかる）。
@@ -91,27 +95,31 @@ fn image(path: &Path, mime: &'static str) -> Option<(&'static str, Vec<u8>)> {
         return Some((mime, bytes));
     }
     let beyond = mime == "image/svg+xml" && is_beyond_sips(str::from_utf8(&bytes).ok()?);
-    if beyond { None } else { Some(("image/png", drawn(path)?)) }
+    // 拡大して表示しても、ぼやけない大きさ
+    if beyond { None } else { Some(("image/png", drawn(path, 128, "png", PATIENCE)?)) }
 }
 
-/// 別のプロセスで PNG にする。画面で描くと固まるものも、時間がかかれば止められる。
-fn drawn(image: &Path) -> Option<Vec<u8>> {
+/// 別のプロセスで、縦も横も `side` に収まる `format` の画像にする。画面で描くと固まるものも、時間がかかれば止められる。
+fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Vec<u8>> {
     let folder = tempfile::tempdir().ok()?;
-    let png = folder.path().join("image.png");
+    let made = folder.path().join("image");
     let mut sips = Command::new("/usr/bin/sips");
-    // 拡大して表示しても、ぼやけない大きさ
-    sips.args(["-Z", "128", "-s", "format", "png"]).arg(image).arg("--out").arg(&png);
+    sips.args(["-Z", &side.to_string(), "-s", "format", format]).arg(image).arg("--out").arg(&made);
     let mut sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
     let start = Instant::now();
     while sips.try_wait().ok()?.is_none() {
-        if start.elapsed() > PATIENCE {
+        if start.elapsed() > patience {
             let _ = sips.kill();
             let _ = sips.wait();
             return None;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    std::fs::read(&png).ok()
+    std::fs::read(&made).ok()
+}
+
+fn url(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", STANDARD.encode(bytes))
 }
 
 pub struct FolderImages;
@@ -124,7 +132,7 @@ impl ProjectImages for FolderImages {
                 // ふつうのファイルだけ（パイプなどを読むと、終わらない）
                 std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES)?;
                 let (mime, bytes) = image(&path, mime)?;
-                Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+                Some(url(mime, &bytes))
             })
         })
     }

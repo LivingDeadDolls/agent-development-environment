@@ -385,6 +385,10 @@ pub fn settings_section_themes() -> Message {
     Message { key: "settings-section-themes".into(), args: [].into() }
 }
 
+pub fn settings_section_background() -> Message {
+    Message { key: "settings-section-background".into(), args: [].into() }
+}
+
 pub fn settings_theme_custom(arg_number: Arg) -> Message {
     Message { key: "settings-theme-custom".into(), args: [("number".into(), arg_number)].into() }
 }
@@ -559,6 +563,34 @@ pub fn settings_color_bright_cyan() -> Message {
 
 pub fn settings_color_bright_white() -> Message {
     Message { key: "settings-color-bright-white".into(), args: [].into() }
+}
+
+pub fn settings_background() -> Message {
+    Message { key: "settings-background".into(), args: [].into() }
+}
+
+pub fn settings_background_none() -> Message {
+    Message { key: "settings-background-none".into(), args: [].into() }
+}
+
+pub fn settings_background_choose() -> Message {
+    Message { key: "settings-background-choose".into(), args: [].into() }
+}
+
+pub fn settings_background_remove() -> Message {
+    Message { key: "settings-background-remove".into(), args: [].into() }
+}
+
+pub fn settings_background_strength() -> Message {
+    Message { key: "settings-background-strength".into(), args: [].into() }
+}
+
+pub fn settings_transparency() -> Message {
+    Message { key: "settings-transparency".into(), args: [].into() }
+}
+
+pub fn settings_transparency_detail() -> Message {
+    Message { key: "settings-transparency-detail".into(), args: [].into() }
 }
 
 pub fn settings_zoom() -> Message {
@@ -1143,6 +1175,10 @@ pub fn error_project_unknown(arg_project: Arg) -> Message {
 
 pub fn error_project_outside(arg_folder: Arg) -> Message {
     Message { key: "error-project-outside".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_background(arg_path: Arg) -> Message {
+    Message { key: "error-background".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_config_unknown(arg_key: Arg) -> Message {

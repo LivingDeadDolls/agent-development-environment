@@ -11,7 +11,9 @@ use task::ProjectId;
 
 use super::{Ask, Change, DONE, plugins::broken};
 use crate::{
-    Core, phrases,
+    Core,
+    core::background,
+    phrases,
     plugins::{own, put, shared},
 };
 
@@ -138,6 +140,9 @@ impl Core {
         let missing = |id: &str| !id.is_empty() && base.is_some_and(|base| !self.has_theme(&changed, id, base));
         if value.as_str().is_some_and(missing) {
             return Err(wrong(key, &value, false, &[]));
+        }
+        if let Some(path) = value.as_str().filter(|path| key == "appearance.background_image" && !path.is_empty()) {
+            background(path)?;
         }
         let saved = json!(self.save_config(changed)?);
         self.tell(Change::Config);

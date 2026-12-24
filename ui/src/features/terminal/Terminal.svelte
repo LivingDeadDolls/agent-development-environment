@@ -8,6 +8,7 @@
   import { getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import { droppedText } from '../../domain/shell-path.ts';
+  import { isSeeThrough } from '../../domain/backdrop.ts';
   import { themeCss } from '../../domain/theme.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
@@ -60,6 +61,7 @@
       reading: restart ? 0 : (readings.get(place) ?? 0),
       label: t('terminal-input'),
       config: settings.config.terminal,
+      seeThrough: isSeeThrough(settings.config.appearance),
       clipboard: appHost,
       onInput: (data, reply) => {
         used ||= !reply;
@@ -143,9 +145,11 @@
   });
 
   const themed = $derived(themeCss(settings.config, plugins.all));
+  const seeThrough = $derived(isSeeThrough(settings.config.appearance));
   $effect(() => {
     void themed;
-    shown?.recolor();
+    void seeThrough;
+    shown?.recolor(seeThrough);
   });
 
   function endFind() {
@@ -200,14 +204,13 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    background: var(--panel);
   }
 
-  /* 色は xterm.js の画面にも使う（screen.ts） */
+  /* 色は xterm.js の画面に使う（screen.ts）。背景は、塗らずに、線の無い枠の色として渡す（透かすとき、下と二重に塗らないように） */
   .screen {
     flex: 1;
     min-height: 0;
-    background: var(--panel);
+    border-color: var(--panel);
     color: var(--fg);
   }
 
@@ -219,6 +222,11 @@
     text-underline-offset: 2px;
     /* 既定の nowrap は、端の空白を詰める */
     white-space: pre;
+  }
+
+  /* xterm.js の、もう使われていない下敷き。黒く塗ってあり、スクロールバーもあるので、透かすと見えてしまう */
+  .screen :global(.xterm-viewport) {
+    visibility: hidden;
   }
 
   .screen :global(.composition-tail) {

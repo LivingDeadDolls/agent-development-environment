@@ -9,6 +9,10 @@ export class Settings {
   config = $state.raw() as Config;
   /** 最後の読み書きの失敗 */
   error = $state.raw<Message | null>(null);
+  /** 窓の背景の画像の URL。無いか、まだ読めていなければ null */
+  background = $state.raw<string | null>(null);
+  /** background を読んだときの、設定の値 */
+  #image = '';
   readonly #port: ConfigPort;
   /** 頼んだ順に保存するための列 */
   #turn: Promise<void> = Promise.resolve();
@@ -18,7 +22,9 @@ export class Settings {
   }
 
   async load(): Promise<void> {
-    ({ config: this.config, error: this.error } = await this.#port.load());
+    const { config, error } = await this.#port.load();
+    this.error = error;
+    this.#use(config);
   }
 
   /** 設定ファイルが直接書き換えられていたら、合わせる。読めなければ、今の設定のままにする。 */
@@ -26,7 +32,7 @@ export class Settings {
     return this.#queue(async () => {
       const { config, error } = await this.#port.load();
       this.error = error;
-      if (!error) this.config = config;
+      if (!error) this.#use(config);
     });
   }
 
@@ -35,9 +41,39 @@ export class Settings {
 
   set<S extends keyof ConfigChange>(section: S, change: ConfigChange[S]): Promise<void> {
     return this.#queue(async () => {
-      this.config = await this.#port.change({ [section]: change });
+      this.#use(await this.#port.change({ [section]: change }));
       this.error = null;
     });
+  }
+
+  /** 窓の背景にする画像を選んでもらう。 */
+  chooseBackground(): Promise<void> {
+    return this.#queue(async () => {
+      const chosen = await this.#port.chooseBackground();
+      if (!chosen) return;
+      const [config, url] = chosen;
+      // もう読んであるので、#use に読ませない
+      this.#image = config.appearance.background_image;
+      this.#use(config);
+      this.background = url;
+      this.error = null;
+    });
+  }
+
+  /** 設定を入れ替える。背景の画像は、変わったときだけ、後から読む（大きな写真は、1 秒ほどかかる） */
+  #use(config: Config): void {
+    this.config = config;
+    const { background_image: image } = config.appearance;
+    if (this.#image === image) return;
+    this.#image = image;
+    const show = (url: string | null, error?: Message) => {
+      // 待つ間に、ほかの画像を選んだ
+      if (this.#image !== image) return;
+      this.background = url;
+      if (error) this.error = error;
+    };
+    if (!image) return show(null);
+    this.#port.background().then(show, (e) => show(null, toMessage(e)));
   }
 
   #queue(act: () => Promise<void>): Promise<void> {

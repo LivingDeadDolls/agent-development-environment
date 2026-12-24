@@ -32,6 +32,9 @@ export interface AppearanceConfig {
   theme: 'system' | 'light' | 'dark';
   light_theme: string;
   dark_theme: string;
+  background_image: string;
+  background_strength: number;
+  transparency: number;
   zoom: number;
   animation: boolean;
   dim_unused: boolean;
