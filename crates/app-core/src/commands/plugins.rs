@@ -3,7 +3,11 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{PoisonError, mpsc::channel},
+    sync::{
+        PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{RecvTimeoutError, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -19,6 +23,7 @@ use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
     Core,
     errors::task_error,
+    events::By,
     phrases,
     plugins::{Installed, misused, own, shared},
 };
@@ -200,13 +205,30 @@ impl Core {
         let commands = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, commands, .. }| {
             let one =
                 move |c: plugin::Command| json!({ "command": format!("{id} {}", c.id), "title": c.title.of(language) });
-            commands.into_iter().map(one)
+            commands.into_iter().filter(|command| !command.page_only).map(one)
         });
         Ok(commands.collect())
     }
 
-    /// ブランチの名前を付けてもらい始める。返す関数は、付くまで待つ。付けるものが無いか、間に合わなければ None。
-    pub(crate) fn name_branch(&self, project: ProjectId, title: &str) -> impl FnOnce() -> Option<String> + use<> {
+    /// `<プラグイン>` か `<プラグイン>.<コマンド>` の指す、新しいタスクで一緒に始められるコマンド。
+    pub(crate) fn starter(&self, name: &str) -> Result<String, Message> {
+        let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
+        let Installed { manifest, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
+        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
+            return Err(phrases::error_plugin_off(Arg::Text(id.into())));
+        }
+        let commands = manifest.map_err(|problem| broken(id, problem))?.commands;
+        let found = commands.into_iter().find(|one| one.prompt && command.is_none_or(|command| command == one.id));
+        let found = found.map(|one| format!("{id}.{}", one.id));
+        found.ok_or_else(|| phrases::error_command_unknown(Arg::Text(name.into())))
+    }
+
+    /// ブランチの名前を付けてもらい始める。返す関数は、付くか、印が立つまで待つ。付けるものが無いか、間に合わなければ None。
+    pub(crate) fn name_branch(
+        &self,
+        project: ProjectId,
+        title: &str,
+    ) -> impl FnOnce(&AtomicBool) -> Option<String> + use<> {
         let (tell, named) = channel();
         let start = Instant::now();
         if let Some((script, folder, env)) = self.branch_namer(project) {
@@ -217,9 +239,12 @@ impl Core {
                 Err(e) => log::warn!("could not name a branch: {e}"),
             });
         }
-        move || {
-            let name = named.recv_timeout(NAMING.saturating_sub(start.elapsed())).ok();
-            name.filter(|name| !name.is_empty())
+        move |stop| {
+            let mut name = Err(RecvTimeoutError::Timeout);
+            while name == Err(RecvTimeoutError::Timeout) && start.elapsed() < NAMING && !stop.load(Ordering::Relaxed) {
+                name = named.recv_timeout(Duration::from_millis(50));
+            }
+            name.ok().filter(|name| !name.is_empty())
         }
     }
 
@@ -274,8 +299,22 @@ impl Core {
         DONE
     }
 
-    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。
-    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask) -> Result<Value, Message> {
+    /// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。`page_only` のものが動くのは、ここからだけ。
+    /// CLI・メニュー・標準のコマンドの中からは、どれも `run` を通る。
+    pub fn run_from_page(
+        &self,
+        plugin: &str,
+        command: &str,
+        task: TaskId,
+        args: Vec<String>,
+    ) -> Result<Value, Message> {
+        let id = format!("{plugin}.{command}");
+        let ask = Ask { id: &id, args: json!({ "task": task, "args": args }), by: &By::default() };
+        self.call_plugin(plugin, command, ask, true)
+    }
+
+    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。`page` は、そのプラグインのページが頼んだか。
+    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask, page: bool) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
         if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
@@ -283,6 +322,9 @@ impl Core {
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
         let (name, by) = (ask.id.to_owned(), ask.by);
+        if command.page_only && !page {
+            return Err(phrases::error_command_page_only(Arg::Text(name)));
+        }
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
         let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;

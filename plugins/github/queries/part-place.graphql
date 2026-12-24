@@ -1,0 +1,13 @@
+fragment Place on Repository {
+  id
+  nameWithOwner
+  url
+  viewerPermission
+  defaultBranchRef { name }
+  mergeCommitAllowed
+  squashMergeAllowed
+  rebaseMergeAllowed
+  autoMergeAllowed
+  viewerDefaultMergeMethod
+  deleteBranchOnMerge
+}

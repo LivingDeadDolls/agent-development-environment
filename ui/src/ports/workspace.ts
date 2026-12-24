@@ -1,4 +1,4 @@
-import type { Added, Board, Port, Project, TaskChange, View } from '../domain/workspace.ts';
+import type { Board, Branch, Plan, Port, Project, Task, TaskChange, View } from '../domain/workspace.ts';
 
 /** プロジェクトとタスクの一覧。失敗したら Message で reject する。 */
 export interface WorkspacePort {
@@ -17,8 +17,12 @@ export interface WorkspacePort {
   projectImage(project: number): Promise<string | null>;
   /** タスクだけの作業フォルダ（worktree）を作れるプロジェクトか */
   canHaveWorktrees(project: number): Promise<boolean>;
-  /** worktree は、作る worktree のブランチの名前。空なら自動で付ける。null なら作らない */
-  addTask(project: number, title: string, worktree: string | null): Promise<Added>;
+  /** worktree の起点に選べるブランチ。最近のものから */
+  branches(project: number): Promise<Branch[]>;
+  /** 一覧に足し、残っていること（worktree を作るなど）を裏で始める。題が空なら、最初の指示の 1 行目から付け、中の会話の題に合わせる */
+  addTask(project: number, title: string, plan: Plan): Promise<Task>;
+  /** 止まったタスクの続きを始める。skip なら、止まった所を飛ばす（worktree なら、プロジェクトのフォルダで作業する） */
+  resumeTask(task: number, skip: boolean): Promise<void>;
   /** 名前を変え、変えた後の一覧を返す。空なら、中の会話の題に合わせる */
   renameTask(task: number, title: string): Promise<Board>;
   /** ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす */
@@ -30,7 +34,7 @@ export interface WorkspacePort {
   /** 空なら、グループから外す。変えた後の一覧を返す */
   groupProject(project: number, group: string): Promise<Board>;
   /** それぞれのタスクの作業フォルダで、今選んでいるブランチ */
-  branches(): Promise<[task: number, branch: string][]>;
+  taskBranches(): Promise<[task: number, branch: string][]>;
   /** 中で動いているものが待ち受けているポート。調べるのに 0.3 秒ほどかかる */
   ports(): Promise<Port[]>;
   /** そのポートを開いているプロセスを終わらせる */

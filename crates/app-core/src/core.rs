@@ -1,28 +1,33 @@
 use std::{
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
-use adapter_files::{LocalDisk, Watch};
+use adapter_files::{Finder, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId};
 use changes::Reviews;
 use chat::Chats;
 use config::{Config, Language, Settings};
-use files::Files;
+use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
-use task::{Added, Board, Project, ProjectId, Tasks};
+use task::{Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
@@ -36,6 +41,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    projects::Cloning,
     tidy::Watched,
 };
 
@@ -90,6 +96,8 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    drafts: Box<dyn Drafts>,
+    recents: Box<dyn Recents>,
     chats: Chats,
     reviews: Reviews,
 }
@@ -104,8 +112,13 @@ pub struct Core {
     pub(crate) terminals: Client,
     pub(crate) links: Links,
     pub(crate) files: Files,
+    pub(crate) finder: Finder,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -117,6 +130,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) cloning: Cloning,
     pub(crate) watched: Watched,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
@@ -172,11 +186,15 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                drafts: Box::new(r.clone()),
+                recents: Box::new(r.clone()),
                 chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
                 reviews: Reviews::new(Box::new(r)),
             }),
@@ -184,7 +202,11 @@ impl Core {
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
+            finder: Finder::default(),
             watching: Mutex::default(),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -192,6 +214,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            cloning: Cloning::default(),
             watched: Watched::default(),
             events: Events::default(),
             program,
@@ -250,6 +273,16 @@ impl Core {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
     }
 
+    /// 保存していない、ファイルの直し。
+    pub(crate) fn drafts(&self) -> Result<&dyn Drafts, Message> {
+        self.saved.as_ref().map(|saved| &*saved.drafts).map_err(Clone::clone)
+    }
+
+    /// 最近開いたファイル。
+    pub(crate) fn recents(&self) -> Result<&dyn Recents, Message> {
+        self.saved.as_ref().map(|saved| &*saved.recents).map_err(Clone::clone)
+    }
+
     pub(crate) fn chats(&self) -> Result<&Chats, Message> {
         self.saved.as_ref().map(|saved| &saved.chats).map_err(Clone::clone)
     }
@@ -297,40 +330,6 @@ impl Core {
         self.tasks()?.can_have_worktrees(project).map_err(task_error)
     }
 
-    /// `worktree` は、作る worktree のブランチの名前。空なら、プラグインに付けてもらうか、題名から付ける。None なら作らない。
-    pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
-        self.add_task_by(project, title, worktree, &By::default()).map(|(added, _)| added)
-    }
-
-    /// 2 つ目に返すものは、プラグインの準備が 1 つ失敗するたびに届き、全部が終わると切れる。
-    pub(crate) fn add_task_by(
-        &self,
-        project: ProjectId,
-        title: &str,
-        worktree: Option<&str>,
-        by: &By,
-    ) -> Result<(Added, Receiver<()>), Message> {
-        // origin に最新のものを聞いている間に、付けてもらう
-        let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
-        let naming = unnamed.then(|| self.name_branch(project, title));
-        let suggest = || naming.and_then(|wait| wait());
-        // 名前を決めていなければ、中の会話の題に合わせる。付くまでの名前
-        let blank = title.trim().is_empty();
-        let title = if blank { &self.untitled() } else { title };
-        let mut added = self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)?;
-        let task = added.task.id;
-        if blank {
-            self.name_by_itself(task)?;
-            added.task.auto = true;
-        }
-        if !by.is_empty() {
-            // 初めからあるタブも、スクリプトが作ったもの
-            let layout = self.layout(task).unwrap_or_default();
-            layout.panes().iter().for_each(|pane| self.events.made(TerminalId { task, number: pane.id }, by));
-        }
-        Ok((added, self.route_added(task, by)))
-    }
-
     /// 空なら、中のプログラムが付けた題に合わせる。変えた後の一覧を返す。
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<Board, Message> {
         let tasks = self.tasks()?;
@@ -349,7 +348,7 @@ impl Core {
     }
 
     pub fn task_branches(&self) -> Result<Vec<(TaskId, String)>, Message> {
-        self.tasks()?.branches().map_err(task_error)
+        self.tasks()?.task_branches().map_err(task_error)
     }
 
     /// 次に起動したときに開くタスクとして覚える。
@@ -366,6 +365,8 @@ impl Core {
     pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
+        // まだ作っている途中なら、先にやめさせる。できてしまうと、一覧に無い worktree が残る
+        tasks.stop_making(Some(task));
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -423,11 +424,15 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
+        let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
         let chat = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).and_then(chat_in);
         let left = self.arrange(task, |l| l.close(pane))?;
+        // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
+        lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
         if let Some(chat) = chat {
             self.release_chat(task, chat, &left);
         }
+        self.browser.close(PageId { task, pane });
         Ok(left)
     }
 
@@ -484,6 +489,7 @@ impl Core {
     }
 
     /// 中で何かが動いているか、状態を知らせているペインの全部。会話は、一度でも答えたもの。
+    /// まだ使えないタスクは、用意の途中なら作業中、止まっていればエラー（ペインの番号は 0）。
     pub fn active(&self) -> Result<Vec<Active>, Message> {
         let since = self.watched.since();
         let one = |(id, front, agent): (TerminalId, Front, Option<String>)| {
@@ -492,9 +498,22 @@ impl Core {
             let shown = busy || status.is_some() || agent.is_some();
             shown.then_some(Active { task, pane, command, agent, title, status, message, since })
         };
+        let making = self.board()?.tasks.into_iter().filter_map(|task| {
+            let status = if task.making?.step.is_some() { Status::Working } else { Status::Error };
+            let front = Front { status: Some(status), ..Front::default() };
+            Some((TerminalId { task: task.id, number: 0 }, front, None))
+        });
         let terminals = self.fronts()?.unwrap_or_default().into_iter().map(|(id, front)| (id, front, None));
         let chats = self.shown_chats()?.into_iter().map(|(agent, id, front)| (id, front, Some(agent)));
-        Ok(terminals.chain(chats).filter_map(one).collect())
+        Ok(making.chain(terminals).chain(chats).filter_map(one).collect())
+    }
+
+    /// 裏で作っている worktree とクローンを、全部やめさせて片付ける。アプリを終える直前に呼ぶ。
+    pub fn stop_making(&self) {
+        self.cloning.stop(None);
+        if let Ok(tasks) = self.tasks() {
+            tasks.stop_making(None);
+        }
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
@@ -538,7 +557,8 @@ impl Core {
 
     /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
     pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
-        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        let task = terminal.task;
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at) || self.open_inside(task, path, at);
         self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
     }
 

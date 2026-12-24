@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 changes.workspace = true
+files.workspace = true
 kernel.workspace = true
 chat.workspace = true
 log.workspace = true

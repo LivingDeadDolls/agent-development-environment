@@ -245,7 +245,12 @@ pub struct Command {
     pub menu: Option<Menu>,
     /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
     pub choices: Option<String>,
-    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。`programs` は、指示を打ち込める相手になる
+    /// このプラグインのページからだけ動かせる。外のサービスに書き込むものなどを、エージェントやほかのプラグインが、
+    /// 利用者の知らないうちに動かせないように
+    #[serde(default)]
+    pub page_only: bool,
+    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。新しいタスクで一緒に始めるものとして選べ、
+    /// `programs` は、指示を打ち込める相手になる
     #[serde(default)]
     pub prompt: bool,
 }
@@ -351,6 +356,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if command.menu == Some(Menu::Panel) {
             return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
         }
+        if command.page_only && (command.menu.is_some() || pages.is_empty()) {
+            return Err(format!("command {:?} is page_only, so it needs a page and cannot have a menu", command.id));
+        }
     }
     for (i, setting) in settings.iter().enumerate() {
         let key = &setting.key;
@@ -411,6 +419,7 @@ mod tests {
         run = "./start.sh"
         menu = "tab-new"
         choices = "model_name"
+        prompt = true
         [[events]]
         on = "task-added"
         run = "./prepare.sh"
@@ -443,7 +452,7 @@ mod tests {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.of("ja"), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
         assert_eq!(manifest.events, [Hook { on: On::TaskAdded, run: "./prepare.sh".into() }]);
-        assert_eq!(manifest.commands[0].choices.as_deref(), Some("model_name"));
+        assert_eq!((manifest.commands[0].choices.as_deref(), manifest.commands[0].prompt), (Some("model_name"), true));
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
@@ -549,6 +558,9 @@ mod tests {
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
         assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
+        assert!(refused("menu = \"tab-new\"", "menu = \"tab-new\"\npage_only = true").contains("page_only"));
+        let alone = "id = 'x'\n[[commands]]\nid = 'a'\ntitle = 'A'\nrun = 'a'\npage_only = true";
+        assert!(read(alone, "x", &[]).unwrap_err().contains("needs a page"));
         assert!(refused("every = 60", "every = 9").contains("10 or more"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));

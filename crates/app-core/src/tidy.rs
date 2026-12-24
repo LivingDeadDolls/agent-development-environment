@@ -8,7 +8,7 @@ use std::{
 
 use kernel::{Arg, Message, TaskId};
 use serde_json::Value;
-use task::{Board, Place, Task, TaskChange};
+use task::{Board, Shelf, Task, TaskChange};
 use terminal::{Front, Status, TerminalId};
 
 use crate::{
@@ -209,7 +209,7 @@ impl Core {
                 task.active = now;
             }
             let quiet = days > 0 && now - task.active >= days * DAY && !using.contains(&task.id);
-            if quiet && !task.unread && task.place() == Place::Listed && board.opened != Some(task.id) {
+            if quiet && !task.unread && task.shelf() == Shelf::Listed && board.opened != Some(task.id) {
                 task.archived = Some(now);
             }
             task
@@ -253,8 +253,8 @@ mod tests {
     }
 
     impl Scene {
-        fn places(&self) -> Vec<Place> {
-            self.core.board().unwrap().tasks.iter().map(Task::place).collect()
+        fn places(&self) -> Vec<Shelf> {
+            self.core.board().unwrap().tasks.iter().map(Task::shelf).collect()
         }
         fn told(&self) -> usize {
             self.told.lock().unwrap().len()
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn what_was_put_away_comes_back_when_it_is_used_or_calls_the_user() {
-        use Place::{Archived, Listed, Snoozed};
+        use Shelf::{Archived, Listed, Snoozed};
         let s = scene();
         let (core, [a, b, c]) = (&s.core, s.tasks);
         // 頼んだすぐ後に片付けても、戻らない
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn taking_back_what_was_put_back_is_not_taken_for_using_it() {
-        use Place::{Archived, Listed, Snoozed};
+        use Shelf::{Archived, Listed, Snoozed};
         let s = scene();
         let (core, [a, b, c]) = (&s.core, s.tasks);
         let change = |task, change| drop(core.change_tasks(&[task], &change).unwrap());
@@ -358,10 +358,10 @@ mod tests {
         let (core, [a, ..]) = (&s.core, s.tasks);
         core.change_tasks(&[a], &TaskChange { snoozed: Some(Some(NOW + 10)), ..TaskChange::default() }).unwrap();
         core.look(&[], &[], NOW + 9);
-        assert_eq!(s.places()[0], Place::Snoozed);
+        assert_eq!(s.places()[0], Shelf::Snoozed);
         core.look(&[], &[], NOW + 10);
         let back = &core.board().unwrap().tasks[0];
-        assert_eq!((back.place(), back.unread, back.active), (Place::Listed, true, NOW + 10));
+        assert_eq!((back.shelf(), back.unread, back.active), (Shelf::Listed, true, NOW + 10));
     }
 
     #[test]
@@ -370,21 +370,21 @@ mod tests {
         let (core, [a, b, c]) = (&s.core, s.tasks);
         let later = NOW + 7 * DAY;
         core.look(&[], &[], later);
-        assert_eq!(s.places(), [Place::Listed; 3], "初めは、自動で片付けない");
+        assert_eq!(s.places(), [Shelf::Listed; 3], "初めは、自動で片付けない");
         core.change_config(json!({ "tasks": { "archive_after": 7 } })).unwrap();
         core.open_task(c).unwrap();
         core.look(&[front(b, Status::Working, 1)], &[], later - 1);
         core.tidy(&[], false, &[], later).unwrap();
-        assert_eq!(s.places(), [Place::Listed; 3], "日数が足りない間と、動いているものが分からない間は、片付けない");
+        assert_eq!(s.places(), [Shelf::Listed; 3], "日数が足りない間と、動いているものが分からない間は、片付けない");
         core.look(&[front(b, Status::Working, 1), front(a, Status::Done, 1)], &[], later);
-        assert_eq!(s.places(), [Place::Listed; 3], "まだ見ていない結果があるものも残す");
+        assert_eq!(s.places(), [Shelf::Listed; 3], "まだ見ていない結果があるものも残す");
         core.look(&[front(b, Status::Working, 1)], &[], later);
-        assert_eq!(s.places(), [Place::Archived, Place::Listed, Place::Listed], "作業中と、開いているものは残す");
+        assert_eq!(s.places(), [Shelf::Archived, Shelf::Listed, Shelf::Listed], "作業中と、開いているものは残す");
         // 戻したら、また日数を数え直す
         core.change_tasks(&[a], &TaskChange { archived: Some(None), ..TaskChange::default() }).unwrap();
         core.look(&[front(b, Status::Done, 2)], &[], later);
         let active: Vec<_> = core.board().unwrap().tasks.iter().map(|task| task.active).collect();
-        assert_eq!((s.places(), active), (vec![Place::Listed; 3], vec![later, later, NOW]));
+        assert_eq!((s.places(), active), (vec![Shelf::Listed; 3], vec![later, later, NOW]));
         // 動いた時刻は、1 分に 1 回だけ書く
         let told = s.told();
         core.watched.typed(a);

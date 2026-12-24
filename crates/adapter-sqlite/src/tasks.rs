@@ -2,33 +2,44 @@
 
 use kernel::{StoreError, TaskId};
 use rusqlite::{OptionalExtension, Transaction};
-use task::{Board, Project, ProjectId, Task, TaskRepository};
+use task::{Board, Place, Plan, Project, ProjectId, Task, TaskRepository};
 
-use crate::Database;
+use crate::{Database, failed};
+
+/// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
+pub(crate) fn unknown() -> Plan {
+    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+}
+
+fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
+    plan.map(serde_json::to_string).transpose().map_err(failed)
+}
 
 /// 一覧の見せ方の、screen の表での名前。
 const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
-    let columns = "id, project, title, folder, pinned, archived, snoozed, unread, muted, state, note, active, parent, by_cli, auto";
+    let columns = "id, project, title, folder, plan, pinned, archived, snoozed, unread, muted, state, note, active, parent, by_cli, auto";
     tx.prepare(&format!("SELECT {columns} FROM tasks ORDER BY position IS NULL, position, id"))?
         .query_map([], |r| {
+            let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
             Ok(Task {
                 id: TaskId(r.get(0)?),
                 project: ProjectId(r.get(1)?),
                 title: r.get(2)?,
                 folder: r.get(3)?,
-                pinned: r.get(4)?,
-                archived: r.get(5)?,
-                snoozed: r.get(6)?,
-                unread: r.get(7)?,
-                muted: r.get(8)?,
-                state: r.get(9)?,
-                note: r.get(10)?,
-                active: r.get(11)?,
-                parent: r.get::<_, Option<i64>>(12)?.map(TaskId),
-                by_cli: r.get(13)?,
-                auto: r.get(14)?,
+                making: r.get::<_, Option<String>>(4)?.map(plan),
+                pinned: r.get(5)?,
+                archived: r.get(6)?,
+                snoozed: r.get(7)?,
+                unread: r.get(8)?,
+                muted: r.get(9)?,
+                state: r.get(10)?,
+                note: r.get(11)?,
+                active: r.get(12)?,
+                parent: r.get::<_, Option<i64>>(13)?.map(TaskId),
+                by_cli: r.get(14)?,
+                auto: r.get(15)?,
             })
         })?
         .collect()
@@ -68,12 +79,18 @@ impl TaskRepository for Database {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET grouped = ?2 WHERE id = ?1", (project.0, group))? > 0))
     }
 
-    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
+    fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
+        let plan = written(plan)?;
         self.run(|tx| {
-            let add = "INSERT INTO tasks (project, title, folder, active) VALUES (?1, ?2, ?3, unixepoch())";
-            tx.execute(add, (project.0, title, folder))?;
+            let add = "INSERT INTO tasks (project, title, plan, active) VALUES (?1, ?2, ?3, unixepoch())";
+            tx.execute(add, (project.0, title, &plan))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
+    }
+
+    fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
+        let (plan, sql) = (written(plan)?, "UPDATE tasks SET folder = ?2, plan = ?3 WHERE id = ?1");
+        self.run(|tx| Ok(tx.execute(sql, (task.0, folder, &plan))? > 0))
     }
 
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {

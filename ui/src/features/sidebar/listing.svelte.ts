@@ -86,10 +86,10 @@ export class Listing {
     await tick();
     this.#list().querySelector(`[data-task="${task.id}"]`)?.scrollIntoView({ block: 'nearest' });
   }
-  /** 隠れているわけ（サイドバー・検索・絞り込み）を外して、行を出す。 */
-  async reveal(task: Task): Promise<void> {
+  /** 隠れているわけ（サイドバー・検索・絞り込み）を外して、行を出す。stay なら、サイドバーは隠したままにする。 */
+  async reveal(task: Task, stay = false): Promise<void> {
     const { view } = this.#workspace;
-    if (view.now.hidden) view.change({ hidden: false });
+    if (view.now.hidden && !stay) view.change({ hidden: false });
     if (!this.sectionOf(task.id)) this.query = '';
     if (!this.sectionOf(task.id)) view.change({ filters: [], hiddenProjects: view.now.hiddenProjects.filter((id) => id !== task.project) });
     await this.show(task);

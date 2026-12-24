@@ -74,7 +74,7 @@ export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, state
     ...(tasks.length > 1
       ? []
       : ([
-          { label: t('task-details'), icon: 'eye', lined: true, onclick: () => ops.look(task) },
+          { label: t('task-look'), icon: 'eye', lined: true, onclick: () => ops.look(task) },
           { label: t('task-rename'), icon: 'pencil', onclick: () => ops.rename(task) },
           { label: t('task-note'), icon: 'note', onclick: () => ops.ask({ kind: 'note', task }) },
           {

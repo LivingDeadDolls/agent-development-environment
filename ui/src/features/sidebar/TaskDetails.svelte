@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { clock } from '../../app/clock.ts';
-  import { getHost, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getPages, getTranslate, getWorkspace } from '../../app/context.ts';
   import { stateLabel } from '../../app/state-label.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -19,6 +19,7 @@
   let { live, acts, onDialog }: { live: Live; acts: RowActs; onDialog: (dialog: SidebarDialog) => void } = $props();
   const t = getTranslate();
   const host = getHost();
+  const pages = getPages();
   const workspace = getWorkspace();
   /** 乗せてから出すまで（ミリ秒） */
   const DELAY = 600;
@@ -117,6 +118,7 @@
   <div
     bind:this={card}
     {@attach (element) => element.showPopover()}
+    {@attach pages.over}
     popover="manual"
     role="dialog"
     aria-label={task.title}

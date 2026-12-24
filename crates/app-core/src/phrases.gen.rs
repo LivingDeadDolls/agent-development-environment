@@ -149,6 +149,22 @@ pub fn settings_trim_words() -> Message {
     Message { key: "settings-trim-words".into(), args: [].into() }
 }
 
+pub fn settings_autosave_words() -> Message {
+    Message { key: "settings-autosave-words".into(), args: [].into() }
+}
+
+pub fn settings_wrap_words() -> Message {
+    Message { key: "settings-wrap-words".into(), args: [].into() }
+}
+
+pub fn settings_whitespace_words() -> Message {
+    Message { key: "settings-whitespace-words".into(), args: [].into() }
+}
+
+pub fn file_show_words() -> Message {
+    Message { key: "file-show-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
@@ -175,6 +191,10 @@ pub fn settings_page_appearance() -> Message {
 
 pub fn settings_page_terminal() -> Message {
     Message { key: "settings-page-terminal".into(), args: [].into() }
+}
+
+pub fn settings_page_editor() -> Message {
+    Message { key: "settings-page-editor".into(), args: [].into() }
 }
 
 pub fn settings_page_shortcuts() -> Message {
@@ -305,8 +325,16 @@ pub fn settings_section_start() -> Message {
     Message { key: "settings-section-start".into(), args: [].into() }
 }
 
+pub fn settings_section_save() -> Message {
+    Message { key: "settings-section-save".into(), args: [].into() }
+}
+
 pub fn settings_section_text() -> Message {
     Message { key: "settings-section-text".into(), args: [].into() }
+}
+
+pub fn settings_section_files() -> Message {
+    Message { key: "settings-section-files".into(), args: [].into() }
 }
 
 pub fn settings_section_keys() -> Message {
@@ -331,6 +359,10 @@ pub fn settings_unit_times() -> Message {
 
 pub fn settings_unit_lines() -> Message {
     Message { key: "settings-unit-lines".into(), args: [].into() }
+}
+
+pub fn settings_unit_ms() -> Message {
+    Message { key: "settings-unit-ms".into(), args: [].into() }
 }
 
 pub fn settings_language() -> Message {
@@ -925,6 +957,30 @@ pub fn settings_scrollback_detail() -> Message {
     Message { key: "settings-scrollback-detail".into(), args: [].into() }
 }
 
+pub fn settings_autosave() -> Message {
+    Message { key: "settings-autosave".into(), args: [].into() }
+}
+
+pub fn settings_autosave_detail() -> Message {
+    Message { key: "settings-autosave-detail".into(), args: [].into() }
+}
+
+pub fn settings_autosave_delay() -> Message {
+    Message { key: "settings-autosave-delay".into(), args: [].into() }
+}
+
+pub fn settings_editor_font_detail() -> Message {
+    Message { key: "settings-editor-font-detail".into(), args: [].into() }
+}
+
+pub fn settings_wrap() -> Message {
+    Message { key: "settings-wrap".into(), args: [].into() }
+}
+
+pub fn settings_whitespace() -> Message {
+    Message { key: "settings-whitespace".into(), args: [].into() }
+}
+
 pub fn settings_shift_enter() -> Message {
     Message { key: "settings-shift-enter".into(), args: [].into() }
 }
@@ -1141,8 +1197,8 @@ pub fn task_children(arg_count: Arg) -> Message {
     Message { key: "task-children".into(), args: [("count".into(), arg_count)].into() }
 }
 
-pub fn task_details() -> Message {
-    Message { key: "task-details".into(), args: [].into() }
+pub fn task_look() -> Message {
+    Message { key: "task-look".into(), args: [].into() }
 }
 
 pub fn task_folder() -> Message {
@@ -1279,6 +1335,86 @@ pub fn task_create() -> Message {
 
 pub fn task_creating() -> Message {
     Message { key: "task-creating".into(), args: [].into() }
+}
+
+pub fn task_open() -> Message {
+    Message { key: "task-open".into(), args: [].into() }
+}
+
+pub fn task_title_from_prompt() -> Message {
+    Message { key: "task-title-from-prompt".into(), args: [].into() }
+}
+
+pub fn task_agent() -> Message {
+    Message { key: "task-agent".into(), args: [].into() }
+}
+
+pub fn task_agent_none() -> Message {
+    Message { key: "task-agent-none".into(), args: [].into() }
+}
+
+pub fn task_prompt() -> Message {
+    Message { key: "task-prompt".into(), args: [].into() }
+}
+
+pub fn task_prompt_example() -> Message {
+    Message { key: "task-prompt-example".into(), args: [].into() }
+}
+
+pub fn task_details() -> Message {
+    Message { key: "task-details".into(), args: [].into() }
+}
+
+pub fn task_base() -> Message {
+    Message { key: "task-base".into(), args: [].into() }
+}
+
+pub fn task_base_example() -> Message {
+    Message { key: "task-base-example".into(), args: [].into() }
+}
+
+pub fn task_branch_new() -> Message {
+    Message { key: "task-branch-new".into(), args: [].into() }
+}
+
+pub fn task_branch_used(arg_task: Arg) -> Message {
+    Message { key: "task-branch-used".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_making(arg_task: Arg) -> Message {
+    Message { key: "task-making".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_making_stopped(arg_task: Arg) -> Message {
+    Message { key: "task-making-stopped".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_making_interrupted() -> Message {
+    Message { key: "task-making-interrupted".into(), args: [].into() }
+}
+
+pub fn task_step_fetch() -> Message {
+    Message { key: "task-step-fetch".into(), args: [].into() }
+}
+
+pub fn task_step_create() -> Message {
+    Message { key: "task-step-create".into(), args: [].into() }
+}
+
+pub fn task_step_start(arg_agent: Arg) -> Message {
+    Message { key: "task-step-start".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn task_retry() -> Message {
+    Message { key: "task-retry".into(), args: [].into() }
+}
+
+pub fn task_skip_worktree() -> Message {
+    Message { key: "task-skip-worktree".into(), args: [].into() }
+}
+
+pub fn task_skip_start() -> Message {
+    Message { key: "task-skip-start".into(), args: [].into() }
 }
 
 pub fn task_worktree_incomplete() -> Message {
@@ -1537,6 +1673,10 @@ pub fn task_remove_worktree() -> Message {
     Message { key: "task-remove-worktree".into(), args: [].into() }
 }
 
+pub fn task_remove_unsaved(arg_count: Arg) -> Message {
+    Message { key: "task-remove-unsaved".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn task_remove_worktree_detail() -> Message {
     Message { key: "task-remove-worktree-detail".into(), args: [].into() }
 }
@@ -1703,6 +1843,26 @@ pub fn tab_close_detail(arg_count: Arg) -> Message {
 
 pub fn tab_close_submit() -> Message {
     Message { key: "tab-close-submit".into(), args: [].into() }
+}
+
+pub fn save_title(arg_file: Arg) -> Message {
+    Message { key: "save-title".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn save_title_many(arg_count: Arg) -> Message {
+    Message { key: "save-title-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn save_detail() -> Message {
+    Message { key: "save-detail".into(), args: [].into() }
+}
+
+pub fn save_discard() -> Message {
+    Message { key: "save-discard".into(), args: [].into() }
+}
+
+pub fn save_failed() -> Message {
+    Message { key: "save-failed".into(), args: [].into() }
 }
 
 pub fn tab_none() -> Message {
@@ -1969,6 +2129,90 @@ pub fn page_missing(arg_page: Arg) -> Message {
     Message { key: "page-missing".into(), args: [("page".into(), arg_page)].into() }
 }
 
+pub fn browser_title() -> Message {
+    Message { key: "browser-title".into(), args: [].into() }
+}
+
+pub fn menu_browser_new() -> Message {
+    Message { key: "menu-browser-new".into(), args: [].into() }
+}
+
+pub fn menu_page_address() -> Message {
+    Message { key: "menu-page-address".into(), args: [].into() }
+}
+
+pub fn browser_back() -> Message {
+    Message { key: "browser-back".into(), args: [].into() }
+}
+
+pub fn browser_forward() -> Message {
+    Message { key: "browser-forward".into(), args: [].into() }
+}
+
+pub fn browser_reload() -> Message {
+    Message { key: "browser-reload".into(), args: [].into() }
+}
+
+pub fn browser_stop() -> Message {
+    Message { key: "browser-stop".into(), args: [].into() }
+}
+
+pub fn browser_address() -> Message {
+    Message { key: "browser-address".into(), args: [].into() }
+}
+
+pub fn browser_address_example() -> Message {
+    Message { key: "browser-address-example".into(), args: [].into() }
+}
+
+pub fn browser_problem_address() -> Message {
+    Message { key: "browser-problem-address".into(), args: [].into() }
+}
+
+pub fn browser_problem_unknown() -> Message {
+    Message { key: "browser-problem-unknown".into(), args: [].into() }
+}
+
+pub fn browser_problem_refused() -> Message {
+    Message { key: "browser-problem-refused".into(), args: [].into() }
+}
+
+pub fn browser_problem_offline() -> Message {
+    Message { key: "browser-problem-offline".into(), args: [].into() }
+}
+
+pub fn browser_problem_timeout() -> Message {
+    Message { key: "browser-problem-timeout".into(), args: [].into() }
+}
+
+pub fn browser_problem_certificate() -> Message {
+    Message { key: "browser-problem-certificate".into(), args: [].into() }
+}
+
+pub fn browser_problem_crashed() -> Message {
+    Message { key: "browser-problem-crashed".into(), args: [].into() }
+}
+
+pub fn browser_problem_failed() -> Message {
+    Message { key: "browser-problem-failed".into(), args: [].into() }
+}
+
+pub fn browser_asking(arg_site: Arg) -> Message {
+    Message { key: "browser-asking".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn browser_asking_ok() -> Message {
+    Message { key: "browser-asking-ok".into(), args: [].into() }
+}
+
+pub fn browser_downloaded() -> Message {
+    Message { key: "browser-downloaded".into(), args: [].into() }
+}
+
+pub fn browser_download_failed() -> Message {
+    Message { key: "browser-download-failed".into(), args: [].into() }
+}
+
 pub fn side_right() -> Message {
     Message { key: "side-right".into(), args: [].into() }
 }
@@ -2053,12 +2297,20 @@ pub fn panel_files() -> Message {
     Message { key: "panel-files".into(), args: [].into() }
 }
 
+pub fn panel_search() -> Message {
+    Message { key: "panel-search".into(), args: [].into() }
+}
+
 pub fn panel_changes() -> Message {
     Message { key: "panel-changes".into(), args: [].into() }
 }
 
 pub fn panel_no_task() -> Message {
     Message { key: "panel-no-task".into(), args: [].into() }
+}
+
+pub fn panel_making() -> Message {
+    Message { key: "panel-making".into(), args: [].into() }
 }
 
 pub fn file_tree() -> Message {
@@ -2107,6 +2359,262 @@ pub fn file_open() -> Message {
 
 pub fn file_reveal() -> Message {
     Message { key: "file-reveal".into(), args: [].into() }
+}
+
+pub fn file_none() -> Message {
+    Message { key: "file-none".into(), args: [].into() }
+}
+
+pub fn file_binary() -> Message {
+    Message { key: "file-binary".into(), args: [].into() }
+}
+
+pub fn file_large() -> Message {
+    Message { key: "file-large".into(), args: [].into() }
+}
+
+pub fn file_open_outside() -> Message {
+    Message { key: "file-open-outside".into(), args: [].into() }
+}
+
+pub fn file_save() -> Message {
+    Message { key: "file-save".into(), args: [].into() }
+}
+
+pub fn file_conflict_changed() -> Message {
+    Message { key: "file-conflict-changed".into(), args: [].into() }
+}
+
+pub fn file_conflict_gone() -> Message {
+    Message { key: "file-conflict-gone".into(), args: [].into() }
+}
+
+pub fn file_compare() -> Message {
+    Message { key: "file-compare".into(), args: [].into() }
+}
+
+pub fn file_reload() -> Message {
+    Message { key: "file-reload".into(), args: [].into() }
+}
+
+pub fn file_overwrite() -> Message {
+    Message { key: "file-overwrite".into(), args: [].into() }
+}
+
+pub fn file_recreate() -> Message {
+    Message { key: "file-recreate".into(), args: [].into() }
+}
+
+pub fn file_later() -> Message {
+    Message { key: "file-later".into(), args: [].into() }
+}
+
+pub fn file_comparing() -> Message {
+    Message { key: "file-comparing".into(), args: [].into() }
+}
+
+pub fn file_compare_close() -> Message {
+    Message { key: "file-compare-close".into(), args: [].into() }
+}
+
+pub fn file_keep_mine() -> Message {
+    Message { key: "file-keep-mine".into(), args: [].into() }
+}
+
+pub fn file_take_theirs() -> Message {
+    Message { key: "file-take-theirs".into(), args: [].into() }
+}
+
+pub fn file_locked_outside() -> Message {
+    Message { key: "file-locked-outside".into(), args: [].into() }
+}
+
+pub fn file_locked_denied() -> Message {
+    Message { key: "file-locked-denied".into(), args: [].into() }
+}
+
+pub fn file_locked_encoding() -> Message {
+    Message { key: "file-locked-encoding".into(), args: [].into() }
+}
+
+pub fn file_bom(arg_encoding: Arg) -> Message {
+    Message { key: "file-bom".into(), args: [("encoding".into(), arg_encoding)].into() }
+}
+
+pub fn file_crlf() -> Message {
+    Message { key: "file-crlf".into(), args: [].into() }
+}
+
+pub fn file_cursor(arg_column: Arg, arg_line: Arg) -> Message {
+    Message { key: "file-cursor".into(), args: [("column".into(), arg_column), ("line".into(), arg_line)].into() }
+}
+
+pub fn file_selected(arg_count: Arg) -> Message {
+    Message { key: "file-selected".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn file_find() -> Message {
+    Message { key: "file-find".into(), args: [].into() }
+}
+
+pub fn file_search_in() -> Message {
+    Message { key: "file-search-in".into(), args: [].into() }
+}
+
+pub fn quick_open() -> Message {
+    Message { key: "quick-open".into(), args: [].into() }
+}
+
+pub fn quick_open_hint() -> Message {
+    Message { key: "quick-open-hint".into(), args: [].into() }
+}
+
+pub fn quick_open_wait() -> Message {
+    Message { key: "quick-open-wait".into(), args: [].into() }
+}
+
+pub fn symbol_letter_function() -> Message {
+    Message { key: "symbol-letter-function".into(), args: [].into() }
+}
+
+pub fn symbol_letter_type() -> Message {
+    Message { key: "symbol-letter-type".into(), args: [].into() }
+}
+
+pub fn symbol_letter_value() -> Message {
+    Message { key: "symbol-letter-value".into(), args: [].into() }
+}
+
+pub fn search_contents() -> Message {
+    Message { key: "search-contents".into(), args: [].into() }
+}
+
+pub fn search_results() -> Message {
+    Message { key: "search-results".into(), args: [].into() }
+}
+
+pub fn search_names() -> Message {
+    Message { key: "search-names".into(), args: [].into() }
+}
+
+pub fn search_count(arg_files: Arg, arg_lines: Arg) -> Message {
+    Message { key: "search-count".into(), args: [("files".into(), arg_files), ("lines".into(), arg_lines)].into() }
+}
+
+pub fn search_running() -> Message {
+    Message { key: "search-running".into(), args: [].into() }
+}
+
+pub fn search_more() -> Message {
+    Message { key: "search-more".into(), args: [].into() }
+}
+
+pub fn search_narrow() -> Message {
+    Message { key: "search-narrow".into(), args: [].into() }
+}
+
+pub fn search_include() -> Message {
+    Message { key: "search-include".into(), args: [].into() }
+}
+
+pub fn search_exclude() -> Message {
+    Message { key: "search-exclude".into(), args: [].into() }
+}
+
+pub fn search_ignored() -> Message {
+    Message { key: "search-ignored".into(), args: [].into() }
+}
+
+pub fn search_folder(arg_folder: Arg) -> Message {
+    Message { key: "search-folder".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn search_folder_clear() -> Message {
+    Message { key: "search-folder-clear".into(), args: [].into() }
+}
+
+pub fn error_search_regex(arg_detail: Arg) -> Message {
+    Message { key: "error-search-regex".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_search_glob(arg_detail: Arg) -> Message {
+    Message { key: "error-search-glob".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn file_unsaved(arg_file: Arg) -> Message {
+    Message { key: "file-unsaved".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn file_show_hidden() -> Message {
+    Message { key: "file-show-hidden".into(), args: [].into() }
+}
+
+pub fn file_show_ignored() -> Message {
+    Message { key: "file-show-ignored".into(), args: [].into() }
+}
+
+pub fn file_collapse() -> Message {
+    Message { key: "file-collapse".into(), args: [].into() }
+}
+
+pub fn file_tools() -> Message {
+    Message { key: "file-tools".into(), args: [].into() }
+}
+
+pub fn file_new() -> Message {
+    Message { key: "file-new".into(), args: [].into() }
+}
+
+pub fn folder_new() -> Message {
+    Message { key: "folder-new".into(), args: [].into() }
+}
+
+pub fn file_new_title() -> Message {
+    Message { key: "file-new-title".into(), args: [].into() }
+}
+
+pub fn folder_new_title() -> Message {
+    Message { key: "folder-new-title".into(), args: [].into() }
+}
+
+pub fn file_new_submit() -> Message {
+    Message { key: "file-new-submit".into(), args: [].into() }
+}
+
+pub fn file_name() -> Message {
+    Message { key: "file-name".into(), args: [].into() }
+}
+
+pub fn file_name_in(arg_folder: Arg) -> Message {
+    Message { key: "file-name-in".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn file_rename() -> Message {
+    Message { key: "file-rename".into(), args: [].into() }
+}
+
+pub fn file_rename_title() -> Message {
+    Message { key: "file-rename-title".into(), args: [].into() }
+}
+
+pub fn file_rename_submit() -> Message {
+    Message { key: "file-rename-submit".into(), args: [].into() }
+}
+
+pub fn file_duplicate() -> Message {
+    Message { key: "file-duplicate".into(), args: [].into() }
+}
+
+pub fn file_trash() -> Message {
+    Message { key: "file-trash".into(), args: [].into() }
+}
+
+pub fn file_copy() -> Message {
+    Message { key: "file-copy".into(), args: [].into() }
+}
+
+pub fn file_paste() -> Message {
+    Message { key: "file-paste".into(), args: [].into() }
 }
 
 pub fn file_copy_path() -> Message {
@@ -2853,6 +3361,46 @@ pub fn find_older() -> Message {
     Message { key: "find-older".into(), args: [].into() }
 }
 
+pub fn find_previous() -> Message {
+    Message { key: "find-previous".into(), args: [].into() }
+}
+
+pub fn find_next() -> Message {
+    Message { key: "find-next".into(), args: [].into() }
+}
+
+pub fn find_invalid() -> Message {
+    Message { key: "find-invalid".into(), args: [].into() }
+}
+
+pub fn find_case() -> Message {
+    Message { key: "find-case".into(), args: [].into() }
+}
+
+pub fn find_word() -> Message {
+    Message { key: "find-word".into(), args: [].into() }
+}
+
+pub fn find_regex() -> Message {
+    Message { key: "find-regex".into(), args: [].into() }
+}
+
+pub fn find_instead() -> Message {
+    Message { key: "find-instead".into(), args: [].into() }
+}
+
+pub fn find_replace() -> Message {
+    Message { key: "find-replace".into(), args: [].into() }
+}
+
+pub fn find_replace_all() -> Message {
+    Message { key: "find-replace-all".into(), args: [].into() }
+}
+
+pub fn find_replace_toggle() -> Message {
+    Message { key: "find-replace-toggle".into(), args: [].into() }
+}
+
 pub fn find_newer() -> Message {
     Message { key: "find-newer".into(), args: [].into() }
 }
@@ -2929,6 +3477,10 @@ pub fn error_command_unknown(arg_command: Arg) -> Message {
     Message { key: "error-command-unknown".into(), args: [("command".into(), arg_command)].into() }
 }
 
+pub fn error_command_page_only(arg_command: Arg) -> Message {
+    Message { key: "error-command-page-only".into(), args: [("command".into(), arg_command)].into() }
+}
+
 pub fn error_command_arguments(arg_command: Arg) -> Message {
     Message { key: "error-command-arguments".into(), args: [("command".into(), arg_command)].into() }
 }
@@ -2953,6 +3505,14 @@ pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
     Message { key: "error-tab-not-terminal".into(), args: [("kind".into(), arg_kind), ("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_tab_not_browser(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-not-browser".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_browser_address(arg_url: Arg) -> Message {
+    Message { key: "error-browser-address".into(), args: [("url".into(), arg_url)].into() }
+}
+
 pub fn error_tab_label(arg_tab: Arg) -> Message {
     Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
 }
@@ -2971,6 +3531,10 @@ pub fn error_agent_unknown(arg_plugin: Arg) -> Message {
 
 pub fn error_tab_border(arg_tab: Arg) -> Message {
     Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_unsaved(arg_files: Arg) -> Message {
+    Message { key: "error-unsaved".into(), args: [("files".into(), arg_files)].into() }
 }
 
 pub fn error_chat_unknown(arg_chat: Arg) -> Message {
@@ -3097,6 +3661,14 @@ pub fn error_length(arg_length: Arg) -> Message {
     Message { key: "error-length".into(), args: [("length".into(), arg_length)].into() }
 }
 
+pub fn error_task_making() -> Message {
+    Message { key: "error-task-making".into(), args: [].into() }
+}
+
+pub fn error_task_stopped() -> Message {
+    Message { key: "error-task-stopped".into(), args: [].into() }
+}
+
 pub fn error_change_unmanaged() -> Message {
     Message { key: "error-change-unmanaged".into(), args: [].into() }
 }
@@ -3205,6 +3777,14 @@ pub fn error_worktree_branch_taken(arg_branch: Arg) -> Message {
     Message { key: "error-worktree-branch-taken".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
+pub fn error_worktree_branch_in_use(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-branch-in-use".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_base(arg_base: Arg) -> Message {
+    Message { key: "error-worktree-base".into(), args: [("base".into(), arg_base)].into() }
+}
+
 pub fn error_worktree_not_committed(arg_folder: Arg) -> Message {
     Message { key: "error-worktree-not-committed".into(), args: [("folder".into(), arg_folder)].into() }
 }
@@ -3269,6 +3849,38 @@ pub fn error_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_folder_exists(arg_path: Arg) -> Message {
+    Message { key: "error-folder-exists".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_folder_name(arg_name: Arg) -> Message {
+    Message { key: "error-folder-name".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_folder_make(arg_path: Arg) -> Message {
+    Message { key: "error-folder-make".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_clone_address() -> Message {
+    Message { key: "error-clone-address".into(), args: [].into() }
+}
+
+pub fn error_clone_refused() -> Message {
+    Message { key: "error-clone-refused".into(), args: [].into() }
+}
+
+pub fn error_clone_unreachable() -> Message {
+    Message { key: "error-clone-unreachable".into(), args: [].into() }
+}
+
+pub fn error_clone_failed() -> Message {
+    Message { key: "error-clone-failed".into(), args: [].into() }
+}
+
+pub fn error_clone_stopped() -> Message {
+    Message { key: "error-clone-stopped".into(), args: [].into() }
+}
+
 pub fn error_project_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-project-folder-missing".into(), args: [("path".into(), arg_path)].into() }
 }
@@ -3283,6 +3895,22 @@ pub fn error_file_missing(arg_path: Arg) -> Message {
 
 pub fn error_file_denied(arg_path: Arg) -> Message {
     Message { key: "error-file-denied".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_used(arg_path: Arg) -> Message {
+    Message { key: "error-file-used".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_taken(arg_path: Arg) -> Message {
+    Message { key: "error-file-taken".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_changed(arg_path: Arg) -> Message {
+    Message { key: "error-file-changed".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_letter(arg_encoding: Arg, arg_letter: Arg) -> Message {
+    Message { key: "error-file-letter".into(), args: [("encoding".into(), arg_encoding), ("letter".into(), arg_letter)].into() }
 }
 
 pub fn error_file_failed(arg_path: Arg) -> Message {
@@ -3385,6 +4013,14 @@ pub fn menu_pane_close() -> Message {
     Message { key: "menu-pane-close".into(), args: [].into() }
 }
 
+pub fn menu_file_open() -> Message {
+    Message { key: "menu-file-open".into(), args: [].into() }
+}
+
+pub fn menu_file_save() -> Message {
+    Message { key: "menu-file-save".into(), args: [].into() }
+}
+
 pub fn menu_edit() -> Message {
     Message { key: "menu-edit".into(), args: [].into() }
 }
@@ -3415,6 +4051,10 @@ pub fn menu_select_all() -> Message {
 
 pub fn menu_find() -> Message {
     Message { key: "menu-find".into(), args: [].into() }
+}
+
+pub fn menu_panel_search() -> Message {
+    Message { key: "menu-panel-search".into(), args: [].into() }
 }
 
 pub fn menu_pane() -> Message {

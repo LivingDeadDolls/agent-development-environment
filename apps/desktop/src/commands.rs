@@ -4,18 +4,20 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Core, LoadedConfig, Opened, Port, Running, Shortcut};
+use app_core::{Active, Core, LoadedConfig, Opened, Place, Port, Running, Shortcut};
+use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
-use files::{Listing, Mark};
+use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
+use objc2_app_kit::NSWindow;
 use serde_json::Value;
-use task::{Added, Board, Project, ProjectId, TaskChange};
+use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -26,7 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
-    clipboard, glass,
+    clipboard, drag, glass,
     keys::{self, Keyboard},
     menu, update,
 };
@@ -140,6 +142,19 @@ pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<V
     spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
 }
 
+/// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。
+#[command]
+pub async fn run_page_command(
+    handle: AppHandle,
+    plugin: String,
+    command: String,
+    task: TaskId,
+    args: Vec<String>,
+) -> Result<Value, Message> {
+    let run = move || handle.state::<Core>().run_from_page(&plugin, &command, task, args);
+    spawn_blocking(run).await.expect("run_page_command panicked")
+}
+
 /// クリップボードに文字を入れる。
 #[command]
 pub fn copy_text(text: &str) {
@@ -150,6 +165,29 @@ pub fn copy_text(text: &str) {
 #[command]
 pub fn paste_clipboard() {
     clipboard::paste();
+}
+
+/// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。
+#[command]
+pub fn copy_file_items(files: Vec<String>) {
+    clipboard::copy_files(&files);
+}
+
+/// クリップボードに入っているファイルの、絶対パス。無ければ空。
+#[command]
+pub fn pasted_files() -> Vec<String> {
+    clipboard::files()
+}
+
+/// ファイルを、ほかのアプリへドラッグして渡し始める。`files` は絶対パス。マウスを押している間に呼ぶ。
+#[command]
+pub fn drag_files(app: AppHandle, files: Vec<String>) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    match window.ns_window() {
+        // SAFETY: Tauri が作った NSWindow で、窓がある間は生きている。メインスレッドで使っている
+        Ok(pointer) => unsafe { pointer.cast::<NSWindow>().as_ref() }.into_iter().for_each(|w| drag::start(w, &files)),
+        Err(e) => log::error!("no window to drag from: {e}"),
+    }
 }
 
 #[command(async)]
@@ -164,6 +202,64 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
     core.board()?;
     let folder = handle.dialog().file().blocking_pick_folder();
     folder.map(|f| core.add_project(&f.to_string())).transpose()
+}
+
+/// フォルダを選んでもらう。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_folder(handle: AppHandle) -> Option<String> {
+    handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string())
+}
+
+/// `folder` を一覧に足す。もうあれば、その項目を返す。
+#[command(async)]
+pub fn add_folder(core: State<Core>, folder: &str) -> Result<Project, Message> {
+    core.run("project.add", serde_json::json!({ "folder": folder }))?;
+    core.add_project(folder)
+}
+
+/// `folder` の中にあるリポジトリ。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn find_repositories(handle: AppHandle, folder: String) -> Vec<String> {
+    let find = move || handle.state::<Core>().find_repositories(folder.as_ref());
+    spawn_blocking(find).await.expect("find_repositories panicked")
+}
+
+/// 新しいプロジェクトを置く所の、初めの候補。
+#[command(async)]
+pub fn usual_place(core: State<Core>) -> Result<String, Message> {
+    core.usual_place()
+}
+
+/// `parent` の中に新しいフォルダを作り、一覧に足す。
+#[command(async)]
+pub fn create_project(core: State<Core>, parent: &str, name: &str, repository: bool) -> Result<Project, Message> {
+    core.create_project(parent.as_ref(), name, repository)
+}
+
+/// クローンする先のフォルダ。使えない名前などなら、始める前に知らせる。
+#[command(async)]
+pub fn clone_target(core: State<Core>, url: &str, parent: &str, name: &str) -> Result<String, Message> {
+    core.clone_target(url, parent.as_ref(), name)
+}
+
+/// リポジトリを取ってきて、一覧に足す。`progress` には、済んだ割合（%）が届く。
+#[command]
+pub async fn clone_project(
+    handle: AppHandle,
+    id: u32,
+    url: String,
+    folder: String,
+    progress: Channel<u8>,
+) -> Result<Project, Message> {
+    // 送れないのは、画面がもう無いとき
+    let tell = move |percent| drop(progress.send(percent));
+    let take = move || handle.state::<Core>().clone_project(id, &url, &folder, tell);
+    spawn_blocking(take).await.expect("clone_project panicked")
+}
+
+#[command]
+pub fn cancel_clone(core: State<Core>, id: u32) {
+    core.cancel_clone(id);
 }
 
 /// プロジェクトを並べ替え、変えた後の一覧を返す。
@@ -205,16 +301,33 @@ pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result
     spawn_blocking(ask).await.expect("can_have_worktrees panicked")
 }
 
-/// worktree を作るなら、通信とファイルの取り出しで、長く待つことがある。
+/// worktree の起点に選べるブランチ。
 #[command]
-pub async fn add_task(
-    handle: AppHandle,
-    project: ProjectId,
-    title: String,
-    worktree: Option<String>,
-) -> Result<Added, Message> {
-    let add = move || handle.state::<Core>().add_task(project, &title, worktree.as_deref());
+pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<Vec<app_core::Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().project_branches(project)).await.expect("project_branches panicked")
+}
+
+/// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。
+#[command]
+pub async fn add_task(handle: AppHandle, project: ProjectId, title: String, plan: Plan) -> Result<Task, Message> {
+    let add = move || {
+        let task = handle.state::<Core>().new_task(project, &title, plan)?;
+        make_task(&handle, task.id, false);
+        Ok(task)
+    };
     spawn_blocking(add).await.expect("add_task panicked")
+}
+
+/// 止まったタスクの続きを、裏で始める。`skip` なら、止まった所を飛ばす。
+#[command]
+pub fn resume_task(handle: AppHandle, task: TaskId, skip: bool) {
+    make_task(&handle, task, skip);
+}
+
+/// 止まったときの理由は、一覧に出る。
+fn make_task(handle: &AppHandle, task: TaskId, skip: bool) {
+    let handle = handle.clone();
+    std::thread::spawn(move || handle.state::<Core>().resume_task(task, skip));
 }
 
 /// 名前を変え、変えた後の一覧を返す。空なら、中の会話の題に合わせる。
@@ -433,6 +546,156 @@ pub async fn watch_files(
 #[command(async)]
 pub fn unwatch_files(core: State<Core>, id: u64) {
     core.unwatch_files(id);
+}
+
+/// ファイルを、タスクのタブに開く。`preview` なら、次に開いたものと入れ替わる、仮のタブにする。
+#[command(async)]
+pub fn show_file(core: State<Core>, task: TaskId, path: &str, place: Place, preview: bool) -> Result<(), Message> {
+    core.show_file(task, path, place, preview, true).map(drop)
+}
+
+/// 仮のタブを、残すタブにする。
+#[command(async)]
+pub fn keep_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    core.keep_file(task, path)
+}
+
+/// 大きいファイルや、つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。下の 7 つも同じ。
+#[command]
+pub async fn read_file(handle: AppHandle, task: TaskId, path: String) -> Result<Document, Message> {
+    spawn_blocking(move || handle.state::<Core>().read_file(task, &path)).await.expect("read_file panicked")
+}
+
+/// 新しい版を返す。`base` は、直し始めたときの版で、外で書き換えられていれば断る。無ければ、新しいファイルを作る。
+#[command]
+pub async fn save_file(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    text: String,
+    format: Format,
+    base: Option<String>,
+) -> Result<String, Message> {
+    let save = move || handle.state::<Core>().save_file(task, &path, &text, &format, base.as_deref());
+    spawn_blocking(save).await.expect("save_file panicked")
+}
+
+#[command]
+pub async fn create_file(handle: AppHandle, task: TaskId, path: String, folder: bool) -> Result<(), Message> {
+    let create = move || handle.state::<Core>().create_file(task, &path, folder);
+    spawn_blocking(create).await.expect("create_file panicked")
+}
+
+#[command]
+pub async fn rename_file(handle: AppHandle, task: TaskId, from: String, to: String) -> Result<(), Message> {
+    let rename = move || handle.state::<Core>().rename_file(task, &from, &to);
+    spawn_blocking(rename).await.expect("rename_file panicked")
+}
+
+/// `folder` の中へ動かし、動かした後のパスを返す。
+#[command]
+pub async fn shift_files(
+    handle: AppHandle,
+    task: TaskId,
+    paths: Vec<String>,
+    folder: String,
+) -> Result<Vec<String>, Message> {
+    let shift = move || handle.state::<Core>().shift_files(task, &paths, &folder);
+    spawn_blocking(shift).await.expect("shift_files panicked")
+}
+
+/// `folder` の中へ写し、写した先のパスを返す。
+#[command]
+pub async fn copy_files(
+    handle: AppHandle,
+    task: TaskId,
+    paths: Vec<String>,
+    folder: String,
+) -> Result<Vec<String>, Message> {
+    let copy = move || handle.state::<Core>().copy_files(task, &paths, &folder);
+    spawn_blocking(copy).await.expect("copy_files panicked")
+}
+
+/// ごみ箱に入れる。
+#[command]
+pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().trash_files(task, &paths)).await.expect("trash_files panicked")
+}
+
+/// 作る・動かす・写す・消すのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
+#[command]
+pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
+    spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 名前でファイルを探す。空なら、最近開いたもの。`fresh` は、探す画面を開いた最初の 1 回だけ。
+#[command]
+pub async fn find_names(handle: AppHandle, task: TaskId, query: String, fresh: bool) -> Result<FoundFiles, Message> {
+    spawn_blocking(move || handle.state::<Core>().find_names(task, &query, fresh)).await.expect("find_names panicked")
+}
+
+/// 関数や型などを、名前で全体から探す。
+#[command]
+pub async fn find_symbols(
+    handle: AppHandle,
+    task: TaskId,
+    query: String,
+    fresh: bool,
+) -> Result<Vec<FoundSymbol>, Message> {
+    let find = move || handle.state::<Core>().find_symbols(task, &query, fresh);
+    spawn_blocking(find).await.expect("find_symbols panicked")
+}
+
+/// 名前で探す画面を閉じた。
+#[command(async)]
+pub fn close_names(core: State<Core>) {
+    core.close_names();
+}
+
+/// 中身を探し、見つかるたびに `found` に送る。動くのは 1 つだけで、次に呼ぶと、前のものは途中で終わる。`id` は、頼んだ順に増える番号。
+#[command]
+pub async fn search_files(
+    handle: AppHandle,
+    id: u64,
+    task: TaskId,
+    query: Query,
+    found: Channel<Vec<Hits>>,
+) -> Result<Searched, Message> {
+    // 送れないのは、画面がもう無いとき
+    let search = move || {
+        let core = handle.state::<Core>();
+        core.search_files(id, task, &query, |hits| drop(found.send(hits)))
+    };
+    spawn_blocking(search).await.expect("search_files panicked")
+}
+
+/// 動いている中身の検索をやめる。
+#[command(async)]
+pub fn stop_search(core: State<Core>) {
+    core.stop_search();
+}
+
+/// 保存していない直しのあるファイル。
+#[command(async)]
+pub fn draft_paths(core: State<Core>, task: TaskId) -> Result<Vec<String>, Message> {
+    core.draft_paths(task)
+}
+
+#[command(async)]
+pub fn draft(core: State<Core>, task: TaskId, path: &str) -> Result<Option<Draft>, Message> {
+    core.draft(task, path)
+}
+
+/// `draft` が無ければ、直しを捨てる。
+#[command(async)]
+pub fn keep_draft(core: State<Core>, task: TaskId, path: &str, draft: Option<Draft>) -> Result<(), Message> {
+    core.keep_draft(task, path, draft.as_ref())
+}
+
+/// ペインのうち、閉じると直しが失われるファイル。`dirty` は、画面で直しているもの。
+#[command(async)]
+pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>, dirty: Vec<String>) -> Result<Vec<String>, Message> {
+    core.unsaved(task, &panes, dirty)
 }
 
 /// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。
@@ -671,6 +934,18 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 画面に開けた穴に、ブラウザーのページを置く。`over` は、穴の上に出している画面の部品。`covered` は、ダイアログなどを出している間。
+#[command]
+pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered: bool) {
+    core.place_pages(&holes, &over, covered);
+}
+
+/// キーボードを、そのペインのページに渡す。無ければ、画面に戻す。
+#[command]
+pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
+    core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。

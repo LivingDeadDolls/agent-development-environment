@@ -2,7 +2,7 @@ use std::path::Path;
 
 use kernel::{StoreError, TaskId};
 
-use crate::{Board, ProjectId, Task};
+use crate::{Board, Plan, ProjectId, Task};
 
 /// 一覧の保存先。
 pub trait TaskRepository: Send + Sync {
@@ -15,8 +15,10 @@ pub trait TaskRepository: Send + Sync {
     fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError>;
     /// 空なら、グループから外す。プロジェクトが無ければ false。
     fn group_project(&self, project: ProjectId, group: &str) -> Result<bool, StoreError>;
-    /// `folder` は、タスクだけの作業フォルダ。
-    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError>;
+    /// `plan` は、使えるようにするまでに残っていること。
+    fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError>;
+    /// タスクだけの作業フォルダと、まだ残っていることを覚える。タスクが無ければ false。
+    fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError>;
     /// タスクが無ければ false。
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
     /// 最後に開いたタスクとして覚え、未読の印を消す。もう無ければ、何も覚えていないことになる。

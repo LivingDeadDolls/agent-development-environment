@@ -65,7 +65,7 @@ export class Live {
     const wants = `${branch} ${ports}`;
     if (wants === this.#slow.wants && Date.now() < this.#slow.next) return;
     this.#slow = { wants, next: Date.now() + SLOWLY };
-    const [branches, open] = await Promise.all([branch ? this.#workspace.branches().catch(() => []) : [], ports ? this.#workspace.ports().catch(() => []) : []]);
+    const [branches, open] = await Promise.all([branch ? this.#workspace.taskBranches().catch(() => []) : [], ports ? this.#workspace.ports().catch(() => []) : []]);
     this.#branches = new Map(branches);
     if (JSON.stringify(open) !== JSON.stringify(this.#ports)) this.#ports = open;
   };
@@ -95,8 +95,8 @@ export class Live {
   /** 中で動いているものの名前 */
   programsOf = (tasks: number[]): string[] => [...new Set(tasks.flatMap((id) => (this.#inside.get(id) ?? []).flatMap((one) => this.nameOf(one) ?? [])))];
 
-  /** 中のエージェント。状態を知らせているものと、プラグインが受け持つもの */
-  agentsOf = (task: number): Active[] => (this.#inside.get(task) ?? []).filter((one) => one.status || one.agent || this.iconOf(one));
+  /** 中のエージェント。状態を知らせているものと、プラグインが受け持つもの。ペインの番号が 0 のものは、タスクを用意している途中の印 */
+  agentsOf = (task: number): Active[] => (this.#inside.get(task) ?? []).filter((one) => one.pane && (one.status || one.agent || this.iconOf(one)));
 
   /** 会話の相手のプラグイン */
   #talking = ({ agent }: Active) => this.#plugins.all.find(({ id }) => id === agent);

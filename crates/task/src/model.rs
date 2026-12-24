@@ -1,6 +1,8 @@
 use kernel::TaskId;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::Making;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProjectId(pub i64);
@@ -33,6 +35,8 @@ pub struct Task {
     pub title: String,
     /// このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する
     pub folder: Option<String>,
+    /// まだ使えないタスク（worktree を作っている途中など）の様子
+    pub making: Option<Making>,
     /// 一覧の一番上に出しておく
     pub pinned: bool,
     /// 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま
@@ -60,7 +64,7 @@ pub struct Task {
 /// 一覧で出る段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Place {
+pub enum Shelf {
     /// プロジェクトの中
     Listed,
     Pinned,
@@ -69,13 +73,14 @@ pub enum Place {
 }
 
 impl Task {
-    /// まだ整理していないタスク。
+    /// 使えて、まだ整理していないタスク。
     pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
         Self {
             id,
             project,
             title,
             folder,
+            making: None,
             pinned: false,
             archived: None,
             snoozed: None,
@@ -90,18 +95,18 @@ impl Task {
         }
     }
 
-    pub fn place(&self) -> Place {
+    pub fn shelf(&self) -> Shelf {
         match self {
-            Self { archived: Some(_), .. } => Place::Archived,
-            Self { snoozed: Some(_), .. } => Place::Snoozed,
-            Self { pinned: true, .. } => Place::Pinned,
-            _ => Place::Listed,
+            Self { archived: Some(_), .. } => Shelf::Archived,
+            Self { snoozed: Some(_), .. } => Shelf::Snoozed,
+            Self { pinned: true, .. } => Shelf::Pinned,
+            _ => Shelf::Listed,
         }
     }
 
     /// 一覧で、同じ段に並ぶか。プロジェクトの中でなければ、どのプロジェクトのものも一緒に並ぶ。
     pub(crate) fn beside(&self, other: &Self) -> bool {
-        self.place() == other.place() && (self.place() != Place::Listed || self.project == other.project)
+        self.shelf() == other.shelf() && (self.shelf() != Shelf::Listed || self.project == other.project)
     }
 }
 
@@ -139,16 +144,6 @@ impl TaskChange {
         state.into_iter().for_each(|state| task.state = state);
         note.into_iter().for_each(|note| task.note = note.trim_end().into());
     }
-}
-
-/// 足したタスク。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Added {
-    pub task: Task,
-    /// 最新のものを取れなかったので、worktree は、前に取ったものから始まっている
-    pub stale: bool,
-    /// worktree に写すと決めてあるのに、写せなかったものがある
-    pub incomplete: bool,
 }
 
 /// 一覧の全部。プロジェクトもタスクも、並べ替えた順（後から足したものは、最後）。

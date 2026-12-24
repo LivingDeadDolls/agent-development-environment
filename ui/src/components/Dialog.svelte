@@ -18,6 +18,8 @@
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
     run?: () => Promise<string | null>;
+    /** もう 1 つの選び方（保存せずに閉じるなど）。押すと、run と同じように動く */
+    other?: { label: string; run: () => Promise<string | null> };
     /** 実行中に「やめる」を押したときに、途中で止める。止まったら run は null を返す。渡さなければ、実行中は押せない */
     stop?: () => void;
     /** 閉じると失う、書きかけがあるか。文を返したら、1 回目は閉じずに、それを出す */
@@ -26,10 +28,11 @@
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, stop, unsaved, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, other, stop, unsaved, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
+  let form: HTMLFormElement;
   let error = $state<string | null>(null);
   let busy = $state(false);
   /** 書きかけがあることを、もう伝えた */
@@ -46,8 +49,12 @@
     dialog.querySelector('input')?.select();
   });
 
-  async function onsubmit(event: SubmitEvent) {
+  function onsubmit(event: SubmitEvent) {
     event.preventDefault();
+    if (!disabled) void act(run);
+  }
+
+  async function act(run: Props['run']) {
     if (busy || !run) return;
     busy = true;
     // やり直している間に、前の失敗が残っていると、もう失敗したように見える
@@ -76,6 +83,8 @@
 <!-- cancel で止めると、2 回目の Escape では届かずに閉じる。変換中の Escape は、変換をやめるもの -->
 <svelte:window
   onkeydowncapture={(event) => {
+    // 改行を打てる欄からも、キーで送れるように
+    if (event.key === 'Enter' && event.metaKey && dialog.contains(document.activeElement)) return form.requestSubmit();
     if (event.key !== 'Escape' || !(busy || (unsaved && !event.isComposing && event.keyCode !== 229))) return;
     event.preventDefault();
     if (busy) stop?.();
@@ -92,13 +101,14 @@
   aria-labelledby={id}
 >
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
-  <form {onsubmit}>
+  <form bind:this={form} {onsubmit}>
     <h2 {id}>{title}</h2>
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
+      {#if other}<span><Button label={other.label} disabled={busy} onclick={() => void act(other.run)} /></span>{/if}
       <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : close())} />
-      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
+      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} autofocus={!!other} disabled={disabled || busy} />{/if}
     </div>
   </form>
 </dialog>
@@ -153,5 +163,10 @@
     display: flex;
     gap: var(--space-2);
     justify-content: flex-end;
+  }
+
+  /* ほかの選び方は、離して左に置く */
+  span {
+    margin-inline-end: auto;
   }
 </style>

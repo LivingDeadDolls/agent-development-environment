@@ -5,6 +5,8 @@ export interface Config {
   general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
+  editor: EditorConfig;
+  files: FilesConfig;
   tasks: TasksConfig;
   notifications: NotificationsConfig;
   changes: ChangesConfig;
@@ -19,7 +21,7 @@ export interface Config {
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'tasks' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'tasks' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;
@@ -64,6 +66,21 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+export interface EditorConfig {
+  autosave: boolean;
+  autosave_delay: number;
+  wrap: boolean;
+  whitespace: boolean;
+  font: string;
+  font_size: number;
+}
+
+/** ファイルの一覧に、. で始まるもの（hidden）と、git が無視しているもの（ignored）も出すか */
+export interface FilesConfig {
+  hidden: boolean;
+  ignored: boolean;
 }
 
 /** 変更の一覧と、差分の見せ方 */

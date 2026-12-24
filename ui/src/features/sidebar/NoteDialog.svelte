@@ -24,17 +24,10 @@
     if (!note.includes(now)) note = `${note.trimEnd()}\n\n${now}`.trimStart();
     return t('task-note-changed');
   }
-
-  /** 改行できる欄なので、⌘Enter で保存する */
-  function onkeydown(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || !event.metaKey) return;
-    event.preventDefault();
-    (event.target as HTMLTextAreaElement).form?.requestSubmit();
-  }
 </script>
 
 <Dialog title={t('task-note-title', { task: task.title })} submit={t('task-note-submit')} cancel={t('dialog-cancel')} unsaved={() => (note === opened ? null : t('task-note-unsaved'))} run={save} {onClose}>
-  <div><TextArea bind:this={area} label={t('task-note-label')} bind:value={note} maxlength={4000} {onkeydown} /></div>
+  <div><TextArea bind:this={area} label={t('task-note-label')} bind:value={note} maxlength={4000} /></div>
 </Dialog>
 
 <style>

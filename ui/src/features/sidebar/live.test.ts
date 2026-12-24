@@ -20,7 +20,7 @@ async function start(active: Active[], items: CardItem[] = []) {
   const workspace = {
     task: 1,
     view: { now },
-    branches: async () => (asked.push('branches'), [[2, 'fix/a']]),
+    taskBranches: async () => (asked.push('branches'), [[2, 'fix/a']]),
     ports: async () => (asked.push('ports'), [{ task: 2, pane: 1, pid: 9, port: 3000, program: 'node' }]),
   };
   const plugins = {

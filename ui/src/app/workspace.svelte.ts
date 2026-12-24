@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 import { message, type Message } from '../domain/translate.ts';
-import type { Board, Port, Project, TaskChange } from '../domain/workspace.ts';
+import type { Board, Branch, Making, Plan, Port, Project, TaskChange } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { SidebarView } from './sidebar-view.svelte.ts';
 import { Tidy } from './tidy.svelte.ts';
@@ -21,6 +21,12 @@ export class Workspace {
   error = $state.raw<Message | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
   adding = $state(false);
+  /** 新しいタスクの画面で、初めに選んでおくプロジェクト。開いていなければ null */
+  creating = $state.raw<Project | null>(null);
+  /** 新しいタスクの画面で、書きかけのもの。閉じても、次に開くまで残す */
+  draft = $state({ title: '', prompt: '' });
+  /** 足したばかりのタスク。サイドバーが、折りたたみや検索で隠れていれば見せる */
+  added = $state<number | null>(null);
   /** 一覧に出す画像の URL（プロジェクトの番号 → URL）。無いか、まだ読んでいなければ、頭文字を出す */
   images = $state.raw<Record<number, string | null>>({});
   /** 最後に頼んだ画像 */
@@ -72,6 +78,11 @@ export class Workspace {
     if (this.board.tasks.some(({ id, unread }) => id === task && unread)) this.board = { ...this.board, tasks: this.board.tasks.map((one) => (one.id === task ? { ...one, unread: false } : one)) };
     // 覚えられなくても、次に開いたときに選び直すだけなので、知らせない
     void this.#port.openTask(task).catch(() => {});
+  }
+
+  /** 開いているタスクがまだ使えなければ、その様子。 */
+  get making(): Making | null {
+    return this.board.tasks.find((t) => t.id === this.task)?.making ?? null;
   }
 
   /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、タスクは閉じる（ターミナルは動き続ける）。 */
@@ -172,14 +183,36 @@ export class Workspace {
     return this.#port.canHaveWorktrees(project).catch(() => false);
   }
 
-  /** タスクを一覧に足し、番号を返す。worktree は、作る worktree のブランチの名前（空なら自動、null なら作らない）。失敗したら Message で reject する。 */
-  async addTask(project: number, title: string, worktree: string | null): Promise<number> {
-    const { task, stale, incomplete } = await this.#port.addTask(project, title, worktree);
+  /** worktree の起点に選べるブランチ。打ち込んでも選べるので、読めなくても知らせない。 */
+  async branches(project: number): Promise<Branch[]> {
+    return this.#port.branches(project).catch(() => []);
+  }
+
+  /** タスクを一覧に足し、番号を返す。worktree などは、裏で用意される（Task.making）。失敗したら Message で reject する。 */
+  async addTask(project: number, title: string, plan: Plan): Promise<number> {
+    const task = await this.#port.addTask(project, title, plan);
+    // 返事は、裏で進み始める前のもの。止まっているように見せない
+    if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : 'fetch';
+    // 裏で進んだことが、返事より先に届いて、一覧を読み直していることがある
+    if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
+    this.draft = { title: '', prompt: '' };
+    this.added = task.id;
+    return task.id;
+  }
+
+  /** 用意の途中で止まったタスクの続きを始める。skip なら、止まった所を飛ばす。 */
+  async resumeTask(task: number, skip: boolean): Promise<void> {
+    try {
+      await this.#port.resumeTask(task, skip);
+    } catch (e) {
+      this.error = toMessage(e);
+    }
+  }
+
+  /** 裏で worktree ができた。 */
+  made(stale: boolean, incomplete: boolean): void {
     if (stale) this.error = message('task-worktree-stale');
     if (incomplete) this.error = message('task-worktree-incomplete');
-    // 作ったことで動いたプラグインが、先に一覧を読み直させていることがある
-    this.board = { ...this.board, tasks: [...this.board.tasks.filter(({ id }) => id !== task.id), task] };
-    return task.id;
   }
 
   /** 失敗したら Message で reject する。下のものも同じ。 */
@@ -193,7 +226,7 @@ export class Workspace {
   }
 
   /** それぞれのタスクの作業フォルダで、今選んでいるブランチ。 */
-  branches = () => this.#port.branches();
+  taskBranches = () => this.#port.taskBranches();
   /** 中で動いているものが待ち受けているポート。 */
   ports = () => this.#port.ports();
   stopPort = ({ pid, port }: Port) => this.#port.stopPort(pid, port);
