@@ -75,7 +75,9 @@ impl Core {
     /// 書きかけの指示を、付けたものと一緒に送る。`text` は、画面が持っている今の文。
     pub fn send_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
         self.wake_chat(chat)?;
-        self.chats()?.send_draft(chat, text).map_err(|e| chat_error(e, chat))
+        self.chats()?.send_draft(chat, text).map_err(|e| chat_error(e, chat))?;
+        self.typed.add(self.find_chat(chat)?.task);
+        Ok(())
     }
 
     /// 前に送った指示を、`before` より前から、新しいほうを 1 回分。番号の順。

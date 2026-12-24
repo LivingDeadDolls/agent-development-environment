@@ -14,7 +14,7 @@ use kernel::StoreError;
 use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 /// 表を今の形にする手順。`PRAGMA user_version` は、済んだ手順の数。
-/// AUTOINCREMENT は、消した番号を使い回さないため。projects.position は、並べ替えた後に足したものでは NULL。
+/// AUTOINCREMENT は、消した番号を使い回さないため。position は、並べ替えた後に足したものでは NULL。
 const STEPS: &[&str] = &[
     "
     CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE);
@@ -40,7 +40,7 @@ const STEPS: &[&str] = &[
     // 表は変わらず、layouts.data のペインに、ターミナルでない種類と、見せているもの（data）が入るようになった。
     // 前の版は、知らない種類のタブを描けず、そのタスクの画面が出なくなるので、開かせない
     "",
-    // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
+    // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネル、一覧の見せ方など）。data は JSON
     "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
     // 会話。detail は大きいことがあるので、一覧を読むときに触らないように、後ろの列に分ける
     "
@@ -58,6 +58,10 @@ const STEPS: &[&str] = &[
         PRIMARY KEY (chat, number)
     );
 ",
+    // タスクの並び・ピン留め・片付けた時刻（UNIX 秒）
+    "ALTER TABLE tasks ADD COLUMN position INTEGER;
+    ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN archived INTEGER",
     // 会話の添付の中身。画像は base64
     "
     CREATE TABLE chat_bodies (
@@ -242,11 +246,8 @@ mod tests {
         old.execute("INSERT INTO layouts VALUES (2, ?1)", [serde_json::to_string(&layout).unwrap()]).unwrap();
         let db = Database::open(&path).unwrap();
         let project = |id, path: &str| Project::new(ProjectId(id), path.into(), None, None);
-        let task = |id, title: &str, folder: Option<&str>| Task {
-            id: TaskId(id),
-            project: ProjectId(id),
-            title: title.into(),
-            folder: folder.map(Into::into),
+        let task = |id, title: &str, folder: Option<&str>| {
+            Task::new(TaskId(id), ProjectId(id), title.into(), folder.map(Into::into))
         };
         assert_eq!(
             board(&db).unwrap(),
@@ -258,6 +259,59 @@ mod tests {
         );
         assert_eq!(LayoutRepository::load(&db, TaskId(2)), Ok(Some(layout)));
         assert_eq!(migrate(&mut old, before), Err(StoreError::Newer), "前の版のアプリには開かせない");
+    }
+
+    #[test]
+    fn tasks_from_before_they_could_be_arranged_keep_their_order_and_stay_in_the_list() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let mut old = Connection::open(&path).unwrap();
+        migrate(&mut old, &STEPS[..7]).unwrap();
+        old.execute_batch(
+            "INSERT INTO projects (path) VALUES ('/w/web');
+            INSERT INTO tasks (project, title, opened) VALUES (1, 'a', 0), (1, 'b', 1), (1, 'c', 0);",
+        )
+        .unwrap();
+        drop(old);
+        let db = Database::open(&path).unwrap();
+        let task = |id, title: &str| Task::new(TaskId(id), ProjectId(1), title.into(), None);
+        let Board { tasks, opened, .. } = board(&db).unwrap();
+        assert_eq!((tasks, opened), (vec![task(1, "a"), task(2, "b"), task(3, "c")], Some(TaskId(2))));
+        assert_eq!(db.load_view(), Ok(None));
+    }
+
+    #[test]
+    fn how_tasks_are_arranged_is_kept_and_new_ones_come_last() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|title| db.add_task(project, title, None).unwrap());
+        db.edit_tasks(&mut |all| {
+            all.rotate_right(1);
+            all[0].pinned = true;
+            all[2].archived = Some(7);
+        })
+        .unwrap();
+        db.save_view("{}").unwrap();
+        db.save_view("[1]").unwrap();
+        let d = db.add_task(project, "d", None).unwrap();
+        db.rename_task(b, "B").unwrap();
+        drop(db);
+        let db = Database::open(&path).unwrap();
+        let tasks = board(&db).unwrap().tasks;
+        let shown: Vec<_> = tasks.iter().map(|t| (t.id, t.title.as_str(), t.pinned, t.archived)).collect();
+        assert_eq!(
+            shown,
+            [(c, "c", true, None), (a, "a", false, None), (b, "B", false, Some(7)), (d, "d", false, None)]
+        );
+        assert_eq!(db.load_view(), Ok(Some("[1]".into())));
+        // 変わらなければ、書かない
+        let other = Connection::open(&path).unwrap();
+        let version = || other.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0)).unwrap();
+        let before = version();
+        db.edit_tasks(&mut |_| {}).unwrap();
+        assert_eq!(version(), before);
     }
 
     #[test]
@@ -341,12 +395,7 @@ mod tests {
                     Project::new(web, "/w/web".into(), Some("サイト".into()), None),
                     Project::new(api, "/w/api".into(), None, Some("/w/logo.png".into())),
                 ],
-                tasks: vec![Task {
-                    id: task,
-                    project: api,
-                    title: "ログインを直す".into(),
-                    folder: Some("/w/api.worktrees/a".into())
-                }],
+                tasks: vec![Task::new(task, api, "ログインを直す".into(), Some("/w/api.worktrees/a".into()))],
                 opened: None,
             }
         );
@@ -391,7 +440,7 @@ mod tests {
             board(&db).unwrap(),
             Board {
                 projects: vec![Project::new(api, "/w/api".into(), None, None)],
-                tasks: vec![Task { id: d, project: api, title: "e".into(), folder: None }],
+                tasks: vec![Task::new(d, api, "e".into(), None)],
                 opened: None,
             }
         );

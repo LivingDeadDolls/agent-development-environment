@@ -152,6 +152,7 @@ mod tests {
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
+        ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });

@@ -90,6 +90,16 @@ struct Set {
 }
 
 impl Core {
+    /// 指示を送る。片付けたタスクのものなら、一覧に戻る。
+    /// `files` は、付けるもの（絶対パス）。
+    fn tell_chat(&self, chat: ChatId, text: &str, files: &[String]) -> Result<(), Message> {
+        let added = self.added_files(chat, files)?;
+        self.wake_chat(chat)?;
+        self.chats()?.send_with(chat, text, added).map_err(|e| chat_error(e, chat))?;
+        self.typed.add(self.find_chat(chat)?.task);
+        Ok(())
+    }
+
     pub(super) fn chat_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         let by = ask.by;
         match action {
@@ -106,19 +116,13 @@ impl Core {
                 let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
                 if text.is_some() || !files.is_empty() {
-                    let added = self.added_files(chat, &files)?;
-                    self.wake_chat(chat)?;
-                    let text = text.unwrap_or_default();
-                    self.chats()?.send_with(chat, &text, added).map_err(|e| chat_error(e, chat))?;
+                    self.tell_chat(chat, &text.unwrap_or_default(), &files)?;
                 }
                 Ok(json!(chat))
             }
             "send" => {
                 let Send { chat, text, files } = ask.read()?;
-                let chat = self.shown_chat(&chat, by)?;
-                let added = self.added_files(chat, &files)?;
-                self.wake_chat(chat)?;
-                self.chats()?.send_with(chat, &text, added).map_err(|e| chat_error(e, chat))?;
+                self.tell_chat(self.shown_chat(&chat, by)?, &text, &files)?;
                 DONE
             }
             "draft" => {
