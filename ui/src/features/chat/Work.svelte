@@ -47,6 +47,12 @@
     font-size: var(--text-m);
   }
 
+  /* 外側に描くと、並びの端で切れる */
+  button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
   button:hover {
     color: var(--fg);
   }

@@ -78,6 +78,12 @@
     opacity: 1;
   }
 
+  /* 外側に描くと、並びの端で切れる */
+  button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
   button:hover:enabled {
     background: color-mix(in srgb, var(--raised) 60%, transparent);
     color: var(--fg);

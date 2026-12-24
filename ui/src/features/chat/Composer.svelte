@@ -151,6 +151,11 @@
     font-size: var(--text-s);
   }
 
+  .switch:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
   .switch:hover {
     background: var(--raised);
     color: var(--fg);

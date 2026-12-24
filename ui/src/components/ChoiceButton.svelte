@@ -29,6 +29,11 @@
     font-size: var(--text-s);
   }
 
+  button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
   button:hover:enabled {
     background: var(--raised);
     color: var(--fg);
