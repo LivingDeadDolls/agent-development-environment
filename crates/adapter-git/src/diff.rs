@@ -1,6 +1,7 @@
 //! 差分。
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fs::File as Opened,
     io::Read,
@@ -127,14 +128,21 @@ impl Repository {
             let (bytes, cut) = self.content(to, path, PATCH)?;
             return Ok(whole(path, &bytes, cut));
         }
-        let patch = Patch { cut, ..read_patch(&String::from_utf8_lossy(&found)) };
+        // 見出し（パスは UTF-8）と、中身を分けて読む
+        let start = found.windows(4).position(|part| part == b"\n@@ ").map_or(found.len(), |at| at + 1);
+        let whole = || {
+            let after = self.content(to, path, WHOLE).ok().filter(|(bytes, _)| !bytes.is_empty());
+            after.or_else(|| self.content(from, old.as_deref().unwrap_or(path), WHOLE).ok()).unwrap_or_default().0
+        };
+        let patch = String::from_utf8_lossy(&found[..start]) + &*shown(&found[start..], whole);
+        let patch = Patch { cut, ..read_patch(&patch) };
         Ok(Patch { version: version(path, &patch, &found), ..patch })
     }
 
     /// 片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
     pub fn text(&self, at: &Point, path: &str) -> Result<Option<String>, ChangeError> {
         let (bytes, cut) = self.content(at, path, WHOLE)?;
-        Ok((!cut && !binary(&bytes)).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+        Ok((!cut && !binary(&bytes)).then(|| shown(&bytes, || bytes.clone()).into_owned()))
     }
 
     /// `at` にある `path` の中身の、初めの `most` バイト。もう 1 つは、続きがあったか。
@@ -233,6 +241,11 @@ fn read_files(found: &str, area: Area, same: impl Fn(&str, &str) -> bool) -> Vec
     files
 }
 
+/// 中身を、文字にする。UTF-8 でなければ（Shift_JIS など）、ファイルの全部（`whole`）から、文字コードを見分ける。
+fn shown(bytes: &[u8], whole: impl FnOnce() -> Vec<u8>) -> Cow<'_, str> {
+    std::str::from_utf8(bytes).map_or_else(|_| files::plain_like(bytes, &whole()), Cow::Borrowed)
+}
+
 /// ファイルの全部を、足したものとして見せる。
 fn whole(path: &str, bytes: &[u8], cut: bool) -> Patch {
     let marked =
@@ -240,7 +253,7 @@ fn whole(path: &str, bytes: &[u8], cut: bool) -> Patch {
     if binary(bytes) {
         return marked(Patch { binary: true, cut, ..Patch::default() });
     }
-    let text = String::from_utf8_lossy(bytes);
+    let text = shown(bytes, || bytes.to_vec());
     let mut lines: Vec<_> = text.split_terminator('\n').map(|line| format!("+{line}")).collect();
     if !text.is_empty() && !text.ends_with('\n') {
         lines.push("\\".into());

@@ -18,7 +18,7 @@ pub use marks::{Mark, marks};
 pub use names::{Found, FoundFiles, FoundSymbol, Name, find};
 pub use search::{Hit, Hits, Query, Searched, cut, globs};
 pub use symbols::{Symbol, SymbolKind, has_symbols, symbols};
-pub use text::{Format, decode, plain};
+pub use text::{Format, decode, plain, plain_like};
 pub use tree::{Entry, Folders, Item, Listing, listing};
 
 use std::{

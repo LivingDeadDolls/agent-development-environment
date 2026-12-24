@@ -18,11 +18,11 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import type { FileView, OpenFile } from '../../app/documents.svelte.ts';
+import { loadLanguage } from '../../app/languages.ts';
 import type { EditorConfig, TerminalConfig } from '../../domain/config.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { indentOf, smallestChange, withPlace } from '../../domain/document.ts';
 import { findPanel } from './find-panel.svelte.ts';
-import { loadLanguage } from './languages.ts';
 import { colors } from './syntax.ts';
 
 /** 今いる所。line と column は 1 から。selected は、選んでいる文字の数 */

@@ -1,6 +1,6 @@
 /** レビューの記録。項目の詳しい意味は crates/changes/src/review.rs */
 import type { Conflict } from './changes.ts';
-import type { DiffRow, Line } from './patch.ts';
+import type { Colored, DiffRow, Line } from './patch.ts';
 
 /** 行に付けたメモ */
 export interface Note {
@@ -122,15 +122,16 @@ export function withConflicts(rows: ShownRow[], conflicts: Conflict[]): ShownRow
   return at.size ? rows.flatMap((row): ShownRow[] => (at.has(lineOn(row, false)?.new ?? 0) ? [{ type: 'conflict', conflict: at.get(lineOn(row, false)!.new!)! }, row] : [row])) : rows;
 }
 
-/** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）。 */
-export function piecesOf(text: string, part: [number, number] | null, word: string): { text: string; changed: boolean; hit: boolean }[] {
+/** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）、colored は、コードの色分け。 */
+export function piecesOf(text: string, part: [number, number] | null, word: string, colored: Colored[] = []): { text: string; changed: boolean; hit: boolean; name: string | null }[] {
   const hits: [number, number][] = [];
   const low = text.toLowerCase();
   // 小文字にすると長さの変わる文字があると、場所がずれる
   if (word && low.length === text.length) for (let at = low.indexOf(word); at >= 0; at = low.indexOf(word, at + word.length)) hits.push([at, at + word.length]);
   const inside = (ranges: [number, number][], at: number) => ranges.some(([from, to]) => from <= at && at < to);
-  const edges = [...new Set([0, ...(part ?? []), ...hits.flat(), text.length])].sort((a, b) => a - b);
-  return edges.slice(0, -1).map((from, i) => ({ text: text.slice(from, edges[i + 1]), changed: !!part && inside([part], from), hit: inside(hits, from) }));
+  const colors = colored.flatMap(([from, to]) => [from, to]).filter((at) => at < text.length);
+  const edges = [...new Set([0, ...(part ?? []), ...hits.flat(), ...colors, text.length])].sort((a, b) => a - b);
+  return edges.slice(0, -1).map((from, i) => ({ text: text.slice(from, edges[i + 1]), changed: !!part && inside([part], from), hit: inside(hits, from), name: colored.find(([start, end]) => start <= from && from < end)?.[2] ?? null }));
 }
 
 /** 探している文字（小文字）のある行の番号。左右に並べて、どちらも同じ行なら、1 つに数える */

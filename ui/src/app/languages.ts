@@ -1,6 +1,6 @@
 import { LanguageDescription, type LanguageSupport } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { baseName } from '../../domain/document.ts';
+import { baseName } from '../domain/document.ts';
 
 /** 表に無い名前 → 表にある言語の名前 */
 const OTHERS: [pattern: RegExp, language: string][] = [

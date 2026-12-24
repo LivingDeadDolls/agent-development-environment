@@ -11,7 +11,7 @@
   import IconButton from '../../../components/IconButton.svelte';
   import { samePath, split as splitPath, type Conflict } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
-  import { diffRows, isPicture, type Gap } from '../../../domain/patch.ts';
+  import { diffRows, isPicture, type Gap, type Patch } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withConflicts, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
   import ConflictBar from './ConflictBar.svelte';
   import ImageDiff from './ImageDiff.svelte';
@@ -79,6 +79,19 @@
   const { name, folder } = $derived(splitPath(file.path));
   /** まだ読んでいないときの、おおよその高さ */
   const guess = $derived(Math.min((file.added ?? 0) + (file.deleted ?? 0) + 6, 400) * height);
+  /** コードの色分け。どの差分のものかも覚え、差分が替わったら使わない */
+  let colored = $state.raw<{ of: Patch; colors: Awaited<ReturnType<typeof import('../../../app/highlight.ts').colorsOf>> } | null>(null);
+  $effect(() => {
+    const { text } = diff;
+    const of = patch;
+    if (!near || !shown || !of?.hunks.length || of.binary) return;
+    let current = true;
+    // CodeMirror は大きいので、使うときに読み込む。色が付かないだけなので、できなくても知らせない
+    void import('../../../app/highlight.ts')
+      .then(({ colorsOf }) => colorsOf(file.path, of.hunks, text))
+      .then((colors) => current && (colored = { of, colors }), () => {});
+    return () => (current = false);
+  });
   const inside = (from: number) => current !== null && current >= from && current < from + PART;
 
   /** 折りたたむ、折りたたんでいれば開く。途中まで送ってあるときに畳んだら、見出しに戻る（下のものが、数ファイル先まで上がってしまう） */
@@ -255,7 +268,7 @@
       <NoteCard {note} place={placeOf(note, diff.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
     {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
-      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {word} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {between} />{/each}
+      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {word} colors={colored && colored.of === patch ? colored.colors : null} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {between} />{/each}
     </div>
     {#if patch.cut}<div class="note">{t('diff-cut')}</div>{/if}
   {:else if diff.failed}

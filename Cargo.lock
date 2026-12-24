@@ -56,6 +56,7 @@ name = "adapter-git"
 version = "0.0.0"
 dependencies = [
  "changes",
+ "files",
  "git-command",
  "log",
  "serde",

@@ -48,6 +48,9 @@ export interface Line {
   open: boolean;
 }
 
+/** 行の中の、色を付ける所。文字の範囲と、CSS の class */
+export type Colored = [from: number, to: number, name: string];
+
 /** まとまりの間の、変わっていない行 */
 export interface Gap {
   /** 前と後の、始まりの行 */

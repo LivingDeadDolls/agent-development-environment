@@ -315,6 +315,32 @@ fn staging_a_file_does_not_make_it_another_difference() {
 }
 
 #[test]
+fn a_file_in_another_encoding_is_readable() {
+    let place = Place::new();
+    let write = |text: &str| {
+        place.write("utf8", text);
+        let file = std::fs::File::create(place.at("sjis")).unwrap();
+        let mut iconv = std::process::Command::new("iconv");
+        iconv.args(["-f", "UTF-8", "-t", "SHIFT_JIS"]).arg(place.at("utf8")).stdout(file);
+        assert!(iconv.status().unwrap().success());
+        fs::remove_file(place.at("utf8")).unwrap();
+    };
+    write("設定ファイルの説明です。\n名前 = 値\n終わり\n");
+    let repository = place.repository();
+    let lines = || {
+        let listed = repository.files(&Scope::Uncommitted).unwrap();
+        let fresh = listed.files[0].area == Area::Untracked;
+        let patch = repository.patch((&listed.from, &listed.to), &wanted("sjis", None, fresh), true).unwrap();
+        patch.hunks[0].lines.join("\n")
+    };
+    assert_eq!(lines(), "+設定ファイルの説明です。\n+名前 = 値\n+終わり");
+    place.commit("first");
+    write("設定ファイルの説明です。\n名前 = 表\n終わり\n");
+    assert_eq!(lines(), " 設定ファイルの説明です。\n-名前 = 値\n+名前 = 表\n 終わり");
+    assert_eq!(repository.text(&Point::Work, "sjis").unwrap().unwrap().lines().nth(1), Some("名前 = 表"));
+}
+
+#[test]
 fn unusual_files_have_a_difference_too() {
     let place = Place::new();
     for name in ["kind", "mode", "binary", "old name"] {

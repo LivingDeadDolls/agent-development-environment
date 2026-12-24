@@ -63,6 +63,8 @@ test('探している文字は、大文字と小文字を区別せず、違う�
   assert.deepEqual(shape('abcdef', [1, 4], 'cd'), ['a', '*b', '*!cd', 'ef']);
   assert.deepEqual(shape('abc', null, 'x'), ['abc']);
   assert.deepEqual(shape('', null, 'x'), []);
+  const named = piecesOf('let a = 1;', [4, 5], 'le', [[0, 3, 'k'], [8, 9, 'n'], [9, 20, 'x']]).map(({ text, name, hit, changed }) => `${text}${name ?? ''}${hit ? '!' : ''}${changed ? '*' : ''}`);
+  assert.deepEqual(named, ['lek!', 'tk', ' ', 'a*', ' = ', '1n', ';x']);
   assert.deepEqual(hitsIn(diffRows(patch, false), 'c'), [2, 4]);
   assert.deepEqual(hitsIn(diffRows(patch, true), 'c'), [2], '左右のどちらにもあれば、1 行');
   assert.deepEqual(hitsIn(diffRows(patch, false), ''), []);
