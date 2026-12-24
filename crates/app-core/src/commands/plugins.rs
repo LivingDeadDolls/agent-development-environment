@@ -86,7 +86,17 @@ impl Core {
                         }
                     };
                     let Manifest {
-                        name, version, author, detail, programs, commands, events, settings, themes, ..
+                        name,
+                        version,
+                        author,
+                        detail,
+                        programs,
+                        commands,
+                        events,
+                        settings,
+                        themes,
+                        pages,
+                        ..
                     } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
@@ -98,10 +108,12 @@ impl Core {
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })
                     };
+                    let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
+                    let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }

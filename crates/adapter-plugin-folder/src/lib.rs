@@ -62,6 +62,16 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim_end().to_owned()
 }
 
+/// `folder` の中のファイルの中身。外へ出るもの（`..` や、外を指すリンク）と、ファイルでないものは、無いものとして扱う。
+pub fn file(folder: &Path, path: &str) -> Option<Vec<u8>> {
+    let folder = folder.canonicalize().ok()?;
+    let found = folder.join(path.trim_start_matches('/')).canonicalize().ok()?;
+    if !(found.starts_with(&folder) && found.is_file()) {
+        return None;
+    }
+    std::fs::read(found).ok()
+}
+
 /// スクリプトを動かして、終わるまで待つ。返すのは標準出力。失敗したら、標準エラー出力か、動かせなかった理由。
 pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
     let output = command(program, cwd, env).args(args).output().map_err(|e| format!("{}: {e}", program.display()))?;
@@ -138,6 +148,42 @@ mod tests {
         assert_eq!(icon(root.path()).as_deref(), Some("data:image/png;base64,YQ=="));
         std::fs::write(root.path().join("icon.png"), vec![0; ICON as usize + 1]).unwrap();
         assert_eq!(icon(root.path()), None);
+    }
+
+    #[test]
+    fn only_files_inside_the_folder_are_read() {
+        let root = tempfile::tempdir().unwrap();
+        let [own, other] = ["own", "own-2"].map(|name| root.path().join(name));
+        std::fs::create_dir_all(own.join("日本語")).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(own.join("日本語/a.html"), "a").unwrap();
+        std::fs::write(other.join("secret"), "s").unwrap();
+        for (target, link) in
+            [(other.join("secret"), "link"), (other.clone(), "folder"), (own.join("日本語"), "inside")]
+        {
+            std::os::unix::fs::symlink(target, own.join(link)).unwrap();
+        }
+        // 置き場所そのものは、ほかの所へのリンクでもよい（開発中のものを指すなど）
+        let linked = root.path().join("linked");
+        std::os::unix::fs::symlink(&own, &linked).unwrap();
+        for folder in [&own, &linked] {
+            for path in ["/日本語/a.html", "日本語/../日本語/a.html", "//日本語/a.html", "/inside/a.html"] {
+                assert_eq!(file(folder, path).as_deref(), Some(&b"a"[..]), "{path}");
+            }
+            let secret = other.join("secret");
+            for path in [
+                "../own-2/secret",
+                "/../own-2/secret",
+                "link",
+                "folder/secret",
+                "/日本語",
+                "",
+                "none",
+                secret.to_str().unwrap(),
+            ] {
+                assert_eq!(file(folder, path), None, "{path}");
+            }
+        }
     }
 
     #[test]

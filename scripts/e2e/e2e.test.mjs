@@ -876,6 +876,77 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・�
   assert.throws(wrong, /設定の項目が見つかりません/);
 });
 
+test('プラグインのページは、ターミナルと並べて開け、開き直しても残り、無効にしても閉じられる', async () => {
+  const folder = join(data(), 'plugins/memo');
+  mkdirSync(join(folder, 'page'), { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), 'id = "memo"\n[[pages]]\nid = "main"\ntitle = "メモ帳"\nfile = "./page/メモ.html"\nmenu = "tab-new"\n');
+  writeFileSync(join(folder, 'page/メモ.html'), '<!doctype html><h1>まだ</h1><input aria-label="書く所"><p></p><script src="main.js"></script>');
+  writeFileSync(
+    join(folder, 'page/main.js'),
+    `const h1 = document.querySelector('h1');
+h1.textContent = '動いた ' + location.origin;
+document.querySelector('input').oninput = (event) => (h1.textContent = '書いた ' + event.target.value);
+addEventListener('keydown', ({ key }) => (document.querySelector('p').textContent = '押した ' + key));
+`,
+  );
+  cli(['plugin', 'enable', 'memo']);
+  cli(['task', 'open', 1]);
+  const tabs = () => JSON.parse(cli(['tab', 'list', '--task', 1, '--json']));
+  const before = tabs().length;
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'メモ帳');
+  await sees('動いた plugin://memo');
+  await sees('メモ帳 を閉じる');
+  const page = tabs().find(({ front }) => front);
+  assert.equal(page.kind, 'memo.main');
+  assert.throws(() => cli(['tab', 'send', page.tab, 'x']), /ターミナルのタブではありません/);
+  assert.throws(() => cli(['tab', 'open', '--task', 1, '--kind', 'memo.typo']), /memo\.typo/);
+  // ページの入力欄に打て、⌃Tab で隣のタブへ移れる
+  click('textfield', '書く所');
+  type('ab');
+  await sees('書いた ab');
+  key('tab', 'ctrl', 'shift');
+  await until(() => assert.notEqual(front(1), page.tab));
+  key('tab', 'ctrl');
+  await until(() => assert.equal(front(1), page.tab));
+  // ページを 2 つ並べても、中を押したほうが使っているほうになり、タブで移れば、移ったほうに打てる
+  const other = cli(['tab', 'split', page.tab, '--kind', 'memo.main']);
+  await sees('メモ帳 2 を閉じる');
+  act({ click: { role: 'textfield', name: '書く所', nth: 1 } });
+  await until(() => assert.equal(front(1), other));
+  act({ click: { role: 'textfield', name: '書く所', nth: 0 } });
+  await until(() => assert.equal(front(1), page.tab));
+  for (const [tab, letter] of [['メモ帳 2', 'z'], ['メモ帳', 'q']]) {
+    click('AXRadioButton', tab);
+    await wait(500);
+    key(letter);
+    await sees(`押した ${letter}`);
+  }
+  await sees('押した z');
+  cli(['tab', 'close', other]);
+  // 分けた隣は、ターミナル
+  key('d', 'cmd');
+  await until(() => assert.equal(tabs().length, before + 2));
+  const beside = front(1);
+  await reads(beside, '%');
+  type('abc');
+  await reads(beside, 'abc');
+  shot('ページ');
+  restart();
+  await sees('動いた plugin://memo');
+  cli(['plugin', 'disable', 'memo']);
+  await sees('「memo.main」を表示できません');
+  // キーボードを受け取らない中身に移ったら、前に使っていたターミナルにも入らない
+  cli(['tab', 'focus', page.tab]);
+  await wait(500);
+  type('xyz');
+  await wait(1000);
+  assert.ok(!read(beside).includes('x'), read(beside));
+  key('w', 'cmd');
+  await until(() => assert.equal(tabs().length, before + 1));
+  cli(['tab', 'close', beside]);
+});
+
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
   cli(['config', 'set', 'terminal.font_size', 15]);
   assert.match(config(), /font_size = 15/);

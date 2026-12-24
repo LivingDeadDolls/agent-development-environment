@@ -63,6 +63,20 @@ pub struct Manifest {
     pub settings: Vec<Setting>,
     #[serde(default)]
     pub themes: Vec<Theme>,
+    #[serde(default)]
+    pub pages: Vec<Page>,
+}
+
+/// タブとして開く HTML のページ 1 つ。ペインの中身の種類としては、`<プラグイン>.<id>` と呼ぶ。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    pub id: String,
+    pub title: Text,
+    /// HTML のファイル（プラグインのフォルダから見たパス）
+    pub file: String,
+    /// 画面で並べる所（`TabNew` だけ）。無ければ、CLI とスクリプトからだけ開ける
+    pub menu: Option<Menu>,
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
@@ -158,7 +172,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, .. } = &mut manifest;
+    let Manifest { id, name, env, commands, settings, themes, pages, .. } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -209,6 +223,15 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             return Err(format!("theme id {:?} cannot be used", theme.id));
         }
     }
+    for (i, page) in pages.iter().enumerate() {
+        if !word(&page.id) || pages[..i].iter().any(|other| other.id == page.id) {
+            return Err(format!("page id {:?} cannot be used", page.id));
+        }
+        // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
+        if page.menu == Some(Menu::Tab) {
+            return Err(format!("menu of page {:?} must be \"tab-new\"", page.id));
+        }
+    }
     Ok(manifest)
 }
 
@@ -239,6 +262,11 @@ mod tests {
         title = "Night"
         base = "dark"
         colors = { panel = "#0A1b2c", bright_red = "#ff0000" }
+        [[pages]]
+        id = "main"
+        title = "Main"
+        file = "./main.html"
+        menu = 'tab-new'
     "##;
 
     #[test]
@@ -290,6 +318,8 @@ mod tests {
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
         assert!(refused("choices = [\"a\", \"b\"]", "choices_run = \"./c.sh\"").contains("also needs choices"));
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
+        assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
+        assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));
         for color in ["red", "#fff", "#12345g", "#ff0000;}"] {
