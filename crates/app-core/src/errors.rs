@@ -23,6 +23,7 @@ pub fn task_error(e: TaskError) -> Message {
         TaskError::UnknownTask => phrases::error_task_unknown(),
         TaskError::UnknownProject(project) => phrases::error_project_unknown(Arg::Number(project.0)),
         TaskError::UnusableImage(path) => phrases::error_project_icon(Arg::Text(path)),
+        TaskError::Making => phrases::error_task_making(),
         TaskError::Worktree(e) => worktree_error(e),
         TaskError::Store(e) => store_error(e),
     }
@@ -33,7 +34,10 @@ fn worktree_error(e: WorktreeError) -> Message {
         WorktreeError::Unavailable => phrases::error_worktree_unavailable(),
         WorktreeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
         WorktreeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        WorktreeError::BranchInUse(folder) => phrases::error_worktree_branch_in_use(Arg::Text(folder)),
+        WorktreeError::UnknownBase(name) => phrases::error_worktree_base(Arg::Text(name)),
         WorktreeError::NotCommitted(folder) => phrases::error_worktree_not_committed(Arg::Text(folder)),
+        WorktreeError::Stopped => phrases::error_task_stopped(),
         WorktreeError::Changed(folder) => phrases::error_worktree_changed(Arg::Text(folder)),
         WorktreeError::Detached(folder) => phrases::error_worktree_detached(Arg::Text(folder)),
         WorktreeError::Nested(folder) => phrases::error_worktree_nested(Arg::Text(folder)),

@@ -989,6 +989,86 @@ pub fn task_creating() -> Message {
     Message { key: "task-creating".into(), args: [].into() }
 }
 
+pub fn task_open() -> Message {
+    Message { key: "task-open".into(), args: [].into() }
+}
+
+pub fn task_title_from_prompt() -> Message {
+    Message { key: "task-title-from-prompt".into(), args: [].into() }
+}
+
+pub fn task_agent() -> Message {
+    Message { key: "task-agent".into(), args: [].into() }
+}
+
+pub fn task_agent_none() -> Message {
+    Message { key: "task-agent-none".into(), args: [].into() }
+}
+
+pub fn task_prompt() -> Message {
+    Message { key: "task-prompt".into(), args: [].into() }
+}
+
+pub fn task_prompt_example() -> Message {
+    Message { key: "task-prompt-example".into(), args: [].into() }
+}
+
+pub fn task_details() -> Message {
+    Message { key: "task-details".into(), args: [].into() }
+}
+
+pub fn task_base() -> Message {
+    Message { key: "task-base".into(), args: [].into() }
+}
+
+pub fn task_base_example() -> Message {
+    Message { key: "task-base-example".into(), args: [].into() }
+}
+
+pub fn task_branch_new() -> Message {
+    Message { key: "task-branch-new".into(), args: [].into() }
+}
+
+pub fn task_branch_used(arg_task: Arg) -> Message {
+    Message { key: "task-branch-used".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_making(arg_task: Arg) -> Message {
+    Message { key: "task-making".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_making_stopped(arg_task: Arg) -> Message {
+    Message { key: "task-making-stopped".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_making_interrupted() -> Message {
+    Message { key: "task-making-interrupted".into(), args: [].into() }
+}
+
+pub fn task_step_fetch() -> Message {
+    Message { key: "task-step-fetch".into(), args: [].into() }
+}
+
+pub fn task_step_create() -> Message {
+    Message { key: "task-step-create".into(), args: [].into() }
+}
+
+pub fn task_step_start(arg_agent: Arg) -> Message {
+    Message { key: "task-step-start".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn task_retry() -> Message {
+    Message { key: "task-retry".into(), args: [].into() }
+}
+
+pub fn task_skip_worktree() -> Message {
+    Message { key: "task-skip-worktree".into(), args: [].into() }
+}
+
+pub fn task_skip_start() -> Message {
+    Message { key: "task-skip-start".into(), args: [].into() }
+}
+
 pub fn task_worktree_incomplete() -> Message {
     Message { key: "task-worktree-incomplete".into(), args: [].into() }
 }
@@ -1549,6 +1629,10 @@ pub fn panel_no_task() -> Message {
     Message { key: "panel-no-task".into(), args: [].into() }
 }
 
+pub fn panel_making() -> Message {
+    Message { key: "panel-making".into(), args: [].into() }
+}
+
 pub fn file_tree() -> Message {
     Message { key: "file-tree".into(), args: [].into() }
 }
@@ -1853,6 +1937,14 @@ pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
 }
 
+pub fn error_task_making() -> Message {
+    Message { key: "error-task-making".into(), args: [].into() }
+}
+
+pub fn error_task_stopped() -> Message {
+    Message { key: "error-task-stopped".into(), args: [].into() }
+}
+
 pub fn error_task_unprepared(arg_task: Arg) -> Message {
     Message { key: "error-task-unprepared".into(), args: [("task".into(), arg_task)].into() }
 }
@@ -1867,6 +1959,14 @@ pub fn error_worktree_branch_name(arg_branch: Arg) -> Message {
 
 pub fn error_worktree_branch_taken(arg_branch: Arg) -> Message {
     Message { key: "error-worktree-branch-taken".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn error_worktree_branch_in_use(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-branch-in-use".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_worktree_base(arg_base: Arg) -> Message {
+    Message { key: "error-worktree-base".into(), args: [("base".into(), arg_base)].into() }
 }
 
 pub fn error_worktree_not_committed(arg_folder: Arg) -> Message {
@@ -1931,6 +2031,38 @@ pub fn error_store_full() -> Message {
 
 pub fn error_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_folder_exists(arg_path: Arg) -> Message {
+    Message { key: "error-folder-exists".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_folder_name(arg_name: Arg) -> Message {
+    Message { key: "error-folder-name".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_folder_make(arg_path: Arg) -> Message {
+    Message { key: "error-folder-make".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_clone_address() -> Message {
+    Message { key: "error-clone-address".into(), args: [].into() }
+}
+
+pub fn error_clone_refused() -> Message {
+    Message { key: "error-clone-refused".into(), args: [].into() }
+}
+
+pub fn error_clone_unreachable() -> Message {
+    Message { key: "error-clone-unreachable".into(), args: [].into() }
+}
+
+pub fn error_clone_failed() -> Message {
+    Message { key: "error-clone-failed".into(), args: [].into() }
+}
+
+pub fn error_clone_stopped() -> Message {
+    Message { key: "error-clone-stopped".into(), args: [].into() }
 }
 
 pub fn error_project_folder_missing(arg_path: Arg) -> Message {

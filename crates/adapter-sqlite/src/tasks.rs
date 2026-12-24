@@ -2,9 +2,18 @@
 
 use kernel::{StoreError, TaskId};
 use rusqlite::OptionalExtension;
-use task::{Board, Project, ProjectId, Task, TaskRepository};
+use task::{Board, Place, Plan, Project, ProjectId, Task, TaskRepository};
 
-use crate::Database;
+use crate::{Database, failed};
+
+/// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
+pub(crate) fn unknown() -> Plan {
+    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+}
+
+fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
+    plan.map(serde_json::to_string).transpose().map_err(failed)
+}
 
 impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
@@ -14,10 +23,11 @@ impl TaskRepository for Database {
                 .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             let tasks = tx
-                .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
+                .prepare("SELECT id, project, title, folder, plan FROM tasks ORDER BY id")?
                 .query_map([], |r| {
-                    let (id, project) = (TaskId(r.get(0)?), ProjectId(r.get(1)?));
-                    Ok(Task { id, project, title: r.get(2)?, folder: r.get(3)? })
+                    let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
+                    let task = Task::new(TaskId(r.get(0)?), ProjectId(r.get(1)?), r.get(2)?, r.get(3)?);
+                    Ok(Task { making: r.get::<_, Option<String>>(4)?.map(plan), ..task })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
@@ -40,11 +50,17 @@ impl TaskRepository for Database {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
     }
 
-    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
+    fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
+        let plan = written(plan)?;
         self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title, folder) VALUES (?1, ?2, ?3)", (project.0, title, folder))?;
+            tx.execute("INSERT INTO tasks (project, title, plan) VALUES (?1, ?2, ?3)", (project.0, title, &plan))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
+    }
+
+    fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
+        let (plan, sql) = (written(plan)?, "UPDATE tasks SET folder = ?2, plan = ?3 WHERE id = ?1");
+        self.run(|tx| Ok(tx.execute(sql, (task.0, folder, &plan))? > 0))
     }
 
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {

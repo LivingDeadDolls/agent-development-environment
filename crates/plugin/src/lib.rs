@@ -163,6 +163,9 @@ pub struct Command {
     pub menu: Option<Menu>,
     /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
     pub choices: Option<String>,
+    /// 新しいタスクで、一緒に始めるものとして選べる。最初の指示があれば、`--` に続く引数で渡る
+    #[serde(default)]
+    pub prompt: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -324,6 +327,7 @@ mod tests {
         run = "./start.sh"
         menu = "tab-new"
         choices = "model_name"
+        prompt = true
         [[events]]
         on = "task-added"
         run = "./prepare.sh"
@@ -353,7 +357,7 @@ mod tests {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.of("ja"), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
         assert_eq!(manifest.events, [Hook { on: On::TaskAdded, run: "./prepare.sh".into() }]);
-        assert_eq!(manifest.commands[0].choices.as_deref(), Some("model_name"));
+        assert_eq!((manifest.commands[0].choices.as_deref(), manifest.commands[0].prompt), (Some("model_name"), true));
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);

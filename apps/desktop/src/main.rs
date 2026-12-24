@@ -156,13 +156,23 @@ fn main() {
             commands::paste_clipboard,
             commands::board,
             commands::add_project,
+            commands::choose_folder,
+            commands::add_folder,
+            commands::find_repositories,
+            commands::usual_place,
+            commands::create_project,
+            commands::clone_target,
+            commands::clone_project,
+            commands::cancel_clone,
             commands::move_project,
             commands::rename_project,
             commands::choose_project_icon,
             commands::reset_project_icon,
             commands::project_image,
             commands::can_have_worktrees,
+            commands::branches,
             commands::add_task,
+            commands::resume_task,
             commands::rename_task,
             commands::open_task,
             commands::remove_task,
@@ -220,6 +230,7 @@ fn main() {
         .expect("failed to start the app")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                app.state::<Core>().stop_making();
                 app.state::<Core>().quit_chats();
                 update::reopen(app);
             }

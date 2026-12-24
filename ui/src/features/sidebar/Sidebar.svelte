@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { getHost, getLayouts, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import Button from '../../components/Button.svelte';
@@ -9,7 +9,6 @@
   import { mostUrgent, type Status } from '../../domain/layout.ts';
   import { filterProjects } from '../../domain/project-filter.ts';
   import type { SidebarDialog } from './dialog.ts';
-  import NewTaskDialog from './NewTaskDialog.svelte';
   import PluginRows from './PluginRows.svelte';
   import ProjectGroup from './ProjectGroup.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
@@ -52,12 +51,14 @@
     query = '';
     const project = await workspace.addProject();
     // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
-    if (project) dialog = { kind: 'new-task', project };
+    if (project) workspace.creating = project;
   }
-  function reveal(project: number) {
+  $effect(() => {
+    const { added } = workspace;
+    if (!added) return;
     query = '';
-    unfold(project);
-  }
+    untrack(() => unfold(added.project));
+  });
 
   /** 押しても、使っているターミナルからキーボードを奪わない */
   function onmousedown(event: MouseEvent) {
@@ -68,8 +69,9 @@
   const onClose = () => (dialog = null);
   /** 新しいタスクを作る画面を出す。プロジェクトが無ければ、先に追加してもらう */
   export function newTask(title = '') {
-    if (current) dialog = { kind: 'new-task', project: current, title };
-    else void addProject();
+    if (!current) return void addProject();
+    if (title) workspace.draft.title = title;
+    workspace.creating = current;
   }
   /** 並んでいる順で、隣のタスクを開く。端の次は、反対の端。折りたたんだ中のものは、広げて見せる */
   async function step(by: 1 | -1) {
@@ -122,8 +124,7 @@
   </div>
   {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
 </nav>
-{#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} title={dialog.title} onCreate={reveal} {onClose} />
-{:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
+{#if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
 {:else if dialog?.kind === 'rename-task'}<RenameTaskDialog task={dialog.task} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog task={dialog.task} {onClose} />{/if}
 

@@ -69,6 +69,8 @@ export interface PluginCommand {
   menu: 'tab-new' | 'tab' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
+  /** 新しいタスクで、一緒に始めるものとして選べる */
+  prompt: boolean;
 }
 
 export type SettingValue = string | number | boolean;

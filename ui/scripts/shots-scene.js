@@ -22,11 +22,17 @@ const board = {
     { id: 2, name: '日本語 フォルダ', path: '/work/japanese', folder_name: 'japanese', icon: null },
   ],
   tasks: [
-    { id: 1, project: 1, title: 'ログインを直す', folder: null },
-    { id: 2, project: 1, title: 'とても長い名前のタスクは、末尾が省略されるはずです', folder: null },
-    { id: 3, project: 2, title: 'second', folder: '/work/japanese.worktrees/second' },
+    { id: 1, project: 1, title: 'ログインを直す', folder: null, making: null },
+    { id: 2, project: 1, title: 'とても長い名前のタスクは、末尾が省略されるはずです', folder: null, making: null },
+    { id: 3, project: 2, title: 'second', folder: '/work/japanese.worktrees/second', making: null },
   ],
 };
+// 用意の途中のタスクと、止まったタスク
+if (scene.startsWith('making')) {
+  const plan = { place: { kind: 'new', branch: '', base: '' }, launch: { command: 'claude.start', prompt: '' } };
+  const making = scene === 'making' ? { plan, step: 'create', error: null } : { plan, step: null, error: { key: 'error-worktree-failed' } };
+  board.tasks[0] = { ...board.tasks[0], making };
+}
 const drawing = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 const workspace = new Workspace({
   // 1 つ目は、周りに透明の余白があるもの。2 つ目は無く、settings-project-named のときだけ縦長のもの
@@ -36,6 +42,7 @@ const workspace = new Workspace({
   },
   openTask: async () => {},
   canHaveWorktrees: async () => true,
+  branches: async () => [{ name: 'fix/login', remote: false, folder: '/work/web-app.worktrees/fix-login', task: 1 }, { name: 'main', remote: false, folder: '/work/web-app', task: null }, { name: 'origin/main', remote: true, folder: null, task: null }, { name: 'origin/feature/a-long-name-of-a-branch', remote: true, folder: null, task: null }],
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
@@ -132,6 +139,7 @@ const layout = {
 }[scene.split('-')[0] === 'palette' ? 'palette' : scene];
 if (layout) workspace.task = 1;
 if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
+if (scene.startsWith('making')) workspace.task = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
 const commands = ['split', 'status', 'symbols', 'icons', 'theme'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const front = { command: null, title: null, label: null, status: null, message: null };
@@ -167,7 +175,7 @@ const broken = { id: 'mine', programs: [], version: '', author: '', name: 'mine'
 const colors = { ...memo, id: 'colors', builtin: true, version: '1.0.0', author: '', name: own('テーマ', 'Themes'), detail: own('設定の「表示」で選べるテーマです。', 'Themes you can choose under “Appearance” in Settings.'), themes: [{ id: 'blue-gray', title: own('ブルーグレー', 'Blue Gray'), base: 'dark', colors: { background: '#2e3440', panel: '#3b4252', raised: '#434c5e', text: '#eceff4', muted: '#aab4c5', line: '#4c566a', accent: '#88c0d0', blocked: '#ebcb8b', red: '#e0808a', yellow: '#ebcb8b' } }, { id: 'cream', title: own('クリーム', 'Cream'), base: 'light', colors: { background: '#eee8d5', panel: '#fdf6e3', raised: '#e4dcc4', text: '#3b4f56', muted: '#5a6f77', line: '#d9d0b6', accent: '#6cb4e8', done: '#6c7d00', red: '#c92a27', yellow: '#8f6b00' } }] };
 const row = (title, value, ratio, tone = null) => ({ title, value, ratio, detail: '', tone });
 const rows = [row('Claude 5 時間', '42% ・ 14:30', 42), row('Claude 週', '81% ・ 1/3 9:00', 81, 'warning'), row('Claude 週（とても長い名前のモデル）', '7% ・ 1/3 9:00', 7), row('Codex 5 時間', '100% ・ 16:05', 100, 'error'), row('Codex 週', '枠なし', null)];
-const plugins = { all: [colors, claude], pages: [], agents: [claude, { id: 'codex', name: 'Codex', icon: null }], sidebars: scene === 'rows' ? [{ id: 'usage', name: '使用量', settings: [], sidebar: { every: 60 } }, { id: 'broken', name: '天気', settings: [], sidebar: { every: 60 } }] : [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' || scene.startsWith('palette') ? [{ plugin: 'claude', command: 'start', picks: null, title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { plugin: 'colors', command: 'pick', title: own('アイコンの無いもの', 'One without an icon'), icon: null, picks: [{ value: '', title: '', selected: false }, { value: 'a', title: own('仕事', 'Work'), selected: true }, { value: 'b', title: own('個人', 'Personal'), selected: false }] }] : [], askPicks: async () => {}, port: { list: async () => [claude, colors, memo, broken], rows: async (id) => (id === 'usage' ? rows : Promise.reject({ key: 'error-plugin-failed', args: { command: '天気', detail: 'no network' } })) } };
+const plugins = { starters: scene.startsWith('new-task') || scene.startsWith('making') ? [{ command: 'claude.start', title: 'Claude Code' }] : [], all: [colors, claude], pages: [], agents: [claude, { id: 'codex', name: 'Codex', icon: null }], sidebars: scene === 'rows' ? [{ id: 'usage', name: '使用量', settings: [], sidebar: { every: 60 } }, { id: 'broken', name: '天気', settings: [], sidebar: { every: 60 } }] : [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene === 'plugin-menu' || scene.startsWith('palette') ? [{ plugin: 'claude', command: 'start', picks: null, title: 'Claude Code', icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }, { plugin: 'colors', command: 'pick', title: own('アイコンの無いもの', 'One without an icon'), icon: null, picks: [{ value: '', title: '', selected: false }, { value: 'a', title: own('仕事', 'Work'), selected: true }, { value: 'b', title: own('個人', 'Personal'), selected: false }] }] : [], askPicks: async () => {}, port: { list: async () => [claude, colors, memo, broken], rows: async (id) => (id === 'usage' ? rows : Promise.reject({ key: 'error-plugin-failed', args: { command: '天気', detail: 'no network' } })) } };
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 /** メニューで選ばれた操作を受け取るもの */
 const chosen = new Set();
@@ -323,6 +331,26 @@ if (scene === 'search') {
 if (scene === 'tooltip') {
   await wait(100);
   document.querySelector(`nav button[aria-label="${t('project-add-hint')}"]`)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+}
+
+// 新しいタスクで、エージェントと指示を決め、詳細を開く。branch は、ベースの候補も。used は、もう使っているブランチの続き
+if (scene.startsWith('new-task')) {
+  workspace.starter = 'claude.start';
+  workspace.draft.prompt = 'ログインした後に、元のページへ戻らない。\n原因を調べて直し、試験を足して。';
+  await wait(100);
+  document.querySelector(`nav button[aria-label="${t('task-new')}"]`).click();
+  await wait(100);
+  document.querySelector('dialog [aria-expanded="false"]:not([role])')?.click();
+  await wait(100);
+  const base = document.querySelector('dialog [role="combobox"]');
+  if (scene === 'new-task-branch') base?.click();
+  if (scene === 'new-task-used' && base) {
+    base.value = 'fix/login';
+    base.dispatchEvent(new Event('input', { bubbles: true }));
+    base.blur();
+    await wait(50);
+    [...document.querySelectorAll('dialog [role="switch"]')].at(-1)?.click();
+  }
 }
 
 // 探す画面に打ったところと、選んだものの続きを選ぶところ。前の版に無ければ、何もしない

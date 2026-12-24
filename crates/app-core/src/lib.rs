@@ -8,9 +8,11 @@ mod errors;
 mod events;
 mod files;
 mod language;
+mod making;
 mod notices;
 mod panes;
 mod plugins;
+mod projects;
 mod routes;
 mod shortcuts;
 
@@ -25,6 +27,7 @@ pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};
+pub use making::Branch;
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
 

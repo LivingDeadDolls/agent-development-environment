@@ -40,19 +40,35 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.equal(workspace.project, null);
 });
 
-test('作ったタスクは、返事より先に一覧を読み直しても、1 つだけ並ぶ', async () => {
+test('作ったタスクは、返事より先に一覧を読み直しても 1 つだけ並び、書きかけは、作れたときだけ消える', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
-  const task = { id: 3, project: 1, title: 'a', folder: null };
-  const board = { opened: null, projects: [{ id: 1, name: '1', path: '/1' }], tasks: [task] };
+  const making = { plan: { place: { kind: 'new', branch: '', base: '' }, launch: null }, step: null, error: null };
+  const task = { id: 3, project: 1, title: 'a', folder: null, making };
+  const board = { opened: null, projects: [{ id: 1, name: '1', path: '/1' }], tasks: [] as object[] };
+  let refused = true;
   const workspace = new Workspace({
     board: async () => board,
+    openTask: async () => {},
     addTask: async () => {
+      if (refused) throw { key: 'error-worktree-base' };
+      board.tasks = [{ ...task, making: { ...making, step: 'fetch' } }];
       await workspace.reload();
-      return { task, stale: false, incomplete: false };
+      return task;
     },
   });
-  assert.equal(await workspace.addTask(1, 'a', null), 3);
-  assert.deepEqual(workspace.board.tasks, [task]);
+  workspace.draft.title = 'a';
+  await assert.rejects(workspace.addTask(1, 'a', making.plan));
+  assert.equal(workspace.draft.title, 'a');
+  refused = false;
+  assert.equal(await workspace.addTask(1, 'a', making.plan), 3);
+  assert.deepEqual([workspace.board.tasks.length, workspace.draft.title, workspace.added], [1, '', { project: 1 }]);
+  assert.equal(workspace.making, null, 'まだ開いていない');
+  workspace.task = 3;
+  assert.equal(workspace.making.step, 'fetch', '後から届いた返事で、進み具合を戻さない');
+  // 一覧を読み直す前でも、止まっているようには見せない
+  const early = new Workspace({ openTask: async () => {}, addTask: async () => structuredClone(task) });
+  early.task = await early.addTask(1, 'a', making.plan);
+  assert.equal(early.making.step, 'fetch');
 });
 
 test('プロジェクトの画像は、選び直すと読み直し、待つ間に変わっていたら、後のほうを出す', async () => {

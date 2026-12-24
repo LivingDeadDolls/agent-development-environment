@@ -31,8 +31,8 @@ export type MenuCommand =
   | 'project-add'
   | `${string}.${string}`;
 
-/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' };
+/** 画面の外（CLI など）からの頼みや、裏で進めていることで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。made は、worktree ができたが、起点が古いか、写せなかったものがある。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'made'; stale: boolean; incomplete: boolean } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' };
 
 /** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {

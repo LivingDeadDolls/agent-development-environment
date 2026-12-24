@@ -3,7 +3,11 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{PoisonError, mpsc::channel},
+    sync::{
+        PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{RecvTimeoutError, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -115,7 +119,7 @@ impl Core {
                         sidebar,
                         ..
                     } = manifest;
-                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
+                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
                     let setting = |s: plugin::Setting| {
@@ -202,8 +206,25 @@ impl Core {
         Ok(commands.collect())
     }
 
-    /// ブランチの名前を付けてもらい始める。返す関数は、付くまで待つ。付けるものが無いか、間に合わなければ None。
-    pub(crate) fn name_branch(&self, project: ProjectId, title: &str) -> impl FnOnce() -> Option<String> + use<> {
+    /// `<プラグイン>` か `<プラグイン>.<コマンド>` の指す、新しいタスクで一緒に始められるコマンド。
+    pub(crate) fn starter(&self, name: &str) -> Result<String, Message> {
+        let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
+        let Installed { manifest, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
+        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
+            return Err(phrases::error_plugin_off(Arg::Text(id.into())));
+        }
+        let commands = manifest.map_err(|problem| broken(id, problem))?.commands;
+        let found = commands.into_iter().find(|one| one.prompt && command.is_none_or(|command| command == one.id));
+        let found = found.map(|one| format!("{id}.{}", one.id));
+        found.ok_or_else(|| phrases::error_command_unknown(Arg::Text(name.into())))
+    }
+
+    /// ブランチの名前を付けてもらい始める。返す関数は、付くか、印が立つまで待つ。付けるものが無いか、間に合わなければ None。
+    pub(crate) fn name_branch(
+        &self,
+        project: ProjectId,
+        title: &str,
+    ) -> impl FnOnce(&AtomicBool) -> Option<String> + use<> {
         let (tell, named) = channel();
         let start = Instant::now();
         if let Some((script, folder, env)) = self.branch_namer(project) {
@@ -214,9 +235,12 @@ impl Core {
                 Err(e) => log::warn!("could not name a branch: {e}"),
             });
         }
-        move || {
-            let name = named.recv_timeout(NAMING.saturating_sub(start.elapsed())).ok();
-            name.filter(|name| !name.is_empty())
+        move |stop| {
+            let mut name = Err(RecvTimeoutError::Timeout);
+            while name == Err(RecvTimeoutError::Timeout) && start.elapsed() < NAMING && !stop.load(Ordering::Relaxed) {
+                name = named.recv_timeout(Duration::from_millis(50));
+            }
+            name.ok().filter(|name| !name.is_empty())
         }
     }
 

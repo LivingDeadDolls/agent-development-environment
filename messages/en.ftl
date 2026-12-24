@@ -247,6 +247,26 @@ task-branch = Branch name
 task-branch-example = Leave blank to name it automatically
 task-create = Create
 task-creating = Creating…
+task-open = Open
+task-title-from-prompt = Leave blank to use the first line of the prompt
+task-agent = Agent
+task-agent-none = None
+task-prompt = First prompt
+task-prompt-example = e.g. Find out why this fails and fix it
+task-details = Details
+task-base = Base branch
+task-base-example = Blank for origin’s default branch
+task-branch-new = Create a new branch
+task-branch-used = This branch is already used by the task “{ $task }”.
+task-making = Getting “{ $task }” ready
+task-making-stopped = Couldn’t get “{ $task }” ready
+task-making-interrupted = It stopped partway because the app was quit
+task-step-fetch = Fetch the latest commits
+task-step-create = Create the worktree
+task-step-start = Start { $agent }
+task-retry = Try Again
+task-skip-worktree = Continue Without a Worktree
+task-skip-start = Open Without Starting
 task-worktree-incomplete = Some files listed in .worktreeinclude couldn’t be copied to the worktree. See log.txt for details.
 task-worktree-stale = Couldn’t fetch the latest commits. The worktree was created from the last commit fetched.
 task-menu = { $task } menu
@@ -416,6 +436,7 @@ panel-open = Open Side Panel
 panel-close = Close Side Panel
 panel-files = Files
 panel-no-task = Open a task to see this
+panel-making = Shown here once the task is ready
 
 file-tree = File list
 file-tree-empty = No files
@@ -455,16 +476,28 @@ cli-usage =
 
     project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project clone <URL> [--folder place] [--name name]
+                                        Clone a repository into the current folder (or that place), add it, and print its
+                                        number
+    project new <name> [--folder place] [--plain]
+                                        Create a folder, add it, and print its number. With --plain, it’s not made a Git
+                                        repository
+    project find [folder]               List repositories in a folder (two levels down)
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
+    project branches <number>           List branches a worktree can start from (name, working folder using it)
 
     task list                           List tasks (number, project, name, worktree folder)
-    task add <name> [--project number] [--worktree] [--branch name] [--wait]
-                                        Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted).
-                                        With --wait, wait until plugins finish preparing it (such as the setup command)
+    task add <name> [--project number] [--agent plugin] [--prompt text]
+                                        Add a task and print its number. --agent starts that plugin in the first tab and
+                                        passes it the text of --prompt (if the name is '', its first line is used)
+    task add <name> --worktree [--branch name] [--base branch] [--checkout branch]
+                                        Also create a worktree for the task and work there. --branch names the branch
+                                        (automatic if omitted). --base is the branch or commit to start from (the
+                                        default branch of origin if omitted). --checkout uses a branch that already exists
+    task add … --wait                   Wait until plugins finish preparing the task (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task remove <number> [--force] [--keep]
@@ -601,11 +634,15 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-making = The task is still being prepared. Try again when it’s ready
+error-task-stopped = Creating the task was canceled
 error-task-unprepared = Created task { $task }, but a plugin failed to prepare it. See its tabs or log.txt for the reason
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }
-error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the default branch of origin yet: { $folder }
+error-worktree-branch-in-use = This branch is used by another working folder: { $folder }
+error-worktree-base = Branch or commit not found: { $base }
+error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the base branch yet: { $folder }
 error-worktree-failed = Couldn’t create the worktree. See log.txt for details.
 error-worktree-changed = There are uncommitted changes: { $folder }
 error-worktree-detached = There are commits that aren’t on any branch: { $folder }
@@ -623,6 +660,14 @@ error-store-failed = Couldn’t read or write data
 error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
 error-folder-missing = Folder not found: { $path }
+error-folder-exists = There’s already a folder with this name: { $path }
+error-folder-name = This can’t be used as a folder name: { $name }
+error-folder-make = Couldn’t create the folder. See log.txt for details: { $path }
+error-clone-address = Enter the URL of a repository
+error-clone-refused = The repository wasn’t found, or you don’t have access to it. Check the URL and your Git credentials
+error-clone-unreachable = Couldn’t connect. Check the URL and your internet connection
+error-clone-failed = Couldn’t clone the repository. See log.txt for details
+error-clone-stopped = Cloning was canceled
 error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }

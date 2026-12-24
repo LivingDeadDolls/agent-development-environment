@@ -1,6 +1,8 @@
 use kernel::TaskId;
 use serde::{Deserialize, Serialize};
 
+use crate::Making;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProjectId(pub i64);
@@ -31,16 +33,15 @@ pub struct Task {
     pub title: String,
     /// このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する
     pub folder: Option<String>,
+    /// まだ使えないタスク（worktree を作っている途中など）の様子
+    pub making: Option<Making>,
 }
 
-/// 足したタスク。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Added {
-    pub task: Task,
-    /// 最新のものを取れなかったので、worktree は、前に取ったものから始まっている
-    pub stale: bool,
-    /// worktree に写すと決めてあるのに、写せなかったものがある
-    pub incomplete: bool,
+impl Task {
+    /// 使えるタスク。
+    pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
+        Self { id, project, title, folder, making: None }
+    }
 }
 
 /// 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。

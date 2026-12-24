@@ -13,12 +13,14 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask",
+    "seconds", "ask", "base", "checkout", "prompt", "name",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "plain"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
+/// 書かなければ、今いるフォルダになるもの。
+const THIS_FOLDER: &[&str] = &["project.add", "project.clone", "project.new", "project.find"];
 /// 書かなければ、今いるタスクになるもの。
 const THIS_TASK: &[&str] = &["tab.open", "tab.equalize", "chat.open"];
 
@@ -86,7 +88,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert(name.into(), value);
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
-    if folder.is_some() || id == "project.add" || (id == "task.add" && !args.contains_key("project")) {
+    if folder.is_some() || THIS_FOLDER.contains(&id.as_str()) || (id == "task.add" && !args.contains_key("project")) {
         // アプリの作業フォルダは違うので、こちらで絶対パスにする
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
@@ -106,6 +108,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     }
     if !words.iter().all(|name| args.contains_key(*name)) {
         return None;
+    }
+    // 一緒に始めるものが、呼んだ所に合わせられるように（使うアカウントなど）
+    if id == "task.add" && args.contains_key("agent") && !args.contains_key("tab") {
+        args.extend(tab.map(|tab| ("tab".into(), json!(tab))));
     }
     // 押したときに移る所を書かなければ、今いるタブ。もう閉じていたときのために、タスクも渡す
     if id == "notice.show" && !args.contains_key("tab") && !args.contains_key("task") {
@@ -144,6 +150,24 @@ mod tests {
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
+        ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
+        let mut given =
+            json!({ "title": "", "project": 2, "base": "origin/dev", "agent": "x", "prompt": "go now", "tab": "3.7" });
+        ok("task add  --project 2 --base origin/dev --agent x --prompt go_now", "task.add", given.clone());
+        given["tab"] = json!("4.1");
+        ok("task add  --project 2 --base origin/dev --agent x --prompt go_now --tab 4.1", "task.add", given);
+        ok(
+            "task add a --checkout dev --project 2",
+            "task.add",
+            json!({ "title": "a", "project": 2, "checkout": "dev" }),
+        );
+        ok("project branches 2", "project.branches", json!({ "project": 2 }));
+        let cloned = json!({ "url": "git@x.y:a/b", "folder": "/w/web/..", "name": "c" });
+        ok("project clone git@x.y:a/b --folder .. --name c", "project.clone", cloned);
+        let made = json!({ "name": "new one", "folder": "/w/web", "plain": true });
+        ok("project new new_one --plain", "project.new", made);
+        ok("project find", "project.find", json!({ "folder": "/w/web" }));
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
         ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));

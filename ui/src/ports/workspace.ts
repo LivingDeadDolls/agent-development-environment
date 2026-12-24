@@ -1,4 +1,4 @@
-import type { Added, Board, Project } from '../domain/workspace.ts';
+import type { Board, Branch, Plan, Project, Task } from '../domain/workspace.ts';
 
 /** プロジェクトとタスクの一覧。失敗したら Message で reject する。 */
 export interface WorkspacePort {
@@ -17,8 +17,12 @@ export interface WorkspacePort {
   projectImage(project: number): Promise<string | null>;
   /** タスクだけの作業フォルダ（worktree）を作れるプロジェクトか */
   canHaveWorktrees(project: number): Promise<boolean>;
-  /** worktree は、作る worktree のブランチの名前。空なら自動で付ける。null なら作らない */
-  addTask(project: number, title: string, worktree: string | null): Promise<Added>;
+  /** worktree の起点に選べるブランチ。最近のものから */
+  branches(project: number): Promise<Branch[]>;
+  /** 一覧に足し、残っていること（worktree を作るなど）を裏で始める。題が空なら、最初の指示の 1 行目から付ける */
+  addTask(project: number, title: string, plan: Plan): Promise<Task>;
+  /** 止まったタスクの続きを始める。skip なら、止まった所を飛ばす（worktree なら、プロジェクトのフォルダで作業する） */
+  resumeTask(task: number, skip: boolean): Promise<void>;
   /** 付けた名前を返す（前後の空白は除かれる） */
   renameTask(task: number, title: string): Promise<string>;
   /** 次に起動したときに開くタスクとして覚える */

@@ -17,12 +17,15 @@
   // ほかのプラグインの設定（使うアカウントなど）を読むものもある
   const settings = $derived(JSON.stringify(plugins.all.map(({ settings }) => settings.map(({ value }) => value))));
 
+  /** まだ使えないタスクのことは、聞いても答えられない */
+  const about = $derived(workspace.making ? null : workspace.task);
+
   let rows = $state.raw<PluginRow[]>([]);
   /** 出ているのは、切り替える前のもの（返事が遅い） */
   let old = $state(false);
   $effect(() => {
     void settings;
-    const [asked, task, wait] = [id, workspace.task, every * 1000];
+    const [asked, task, wait] = [id, about, every * 1000];
     let current = true;
     let next = 0;
     const late = setTimeout(() => (old = true), 300);

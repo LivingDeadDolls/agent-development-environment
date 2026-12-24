@@ -28,6 +28,7 @@
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
+  let form: HTMLFormElement;
   let error = $state<string | null>(null);
   let busy = $state(false);
 
@@ -39,7 +40,7 @@
 
   async function onsubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || !run) return;
+    if (busy || disabled || !run) return;
     busy = true;
     // やり直している間に、前の失敗が残っていると、もう失敗したように見える
     error = null;
@@ -67,6 +68,8 @@
 <!-- cancel で止めると、2 回目の Escape では届かずに閉じる -->
 <svelte:window
   onkeydowncapture={(event) => {
+    // 改行を打てる欄からも、キーで送れるように
+    if (event.key === 'Enter' && event.metaKey && dialog.contains(document.activeElement)) return form.requestSubmit();
     if (!busy || event.key !== 'Escape') return;
     event.preventDefault();
     stop?.();
@@ -81,7 +84,7 @@
   aria-labelledby={id}
 >
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
-  <form {onsubmit}>
+  <form bind:this={form} {onsubmit}>
     <h2 {id}>{title}</h2>
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}

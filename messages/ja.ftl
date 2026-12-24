@@ -247,6 +247,26 @@ task-branch = ブランチ名
 task-branch-example = 空欄なら自動で付けます
 task-create = 作成
 task-creating = 作成中…
+task-open = 開く
+task-title-from-prompt = 空欄なら、指示の 1 行目を使います
+task-agent = エージェント
+task-agent-none = 使わない
+task-prompt = 最初の指示
+task-prompt-example = 例: 原因を調べて、直してください
+task-details = 詳細
+task-base = ベースブランチ
+task-base-example = 空欄なら origin の既定のブランチ
+task-branch-new = 新しいブランチを作る
+task-branch-used = このブランチは、タスク「{ $task }」で使っています。
+task-making = 「{ $task }」を準備しています
+task-making-stopped = 「{ $task }」を準備できませんでした
+task-making-interrupted = アプリを終了したため、途中で止まりました
+task-step-fetch = 最新のコミットを取得
+task-step-create = worktree を作成
+task-step-start = { $agent } を起動
+task-retry = 再試行
+task-skip-worktree = worktree なしで始める
+task-skip-start = 起動せずに開く
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、worktree にコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
@@ -409,6 +429,7 @@ panel-open = サイドパネルを開く
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
 panel-no-task = タスクを開くと、ここに表示されます
+panel-making = タスクの準備が終わると、ここに表示されます
 
 file-tree = ファイルの一覧
 file-tree-empty = ファイルがありません
@@ -448,16 +469,27 @@ cli-usage =
 
     project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project clone <URL> [--folder 場所] [--name 名前]
+                                        リポジトリを今いるフォルダ（か、その場所）にクローンして追加し、その番号を出す
+    project new <名前> [--folder 場所] [--plain]
+                                        新しいフォルダを作って追加し、その番号を出す。--plain を付けると、
+                                        Git のリポジトリにしない
+    project find [フォルダ]             フォルダの中（2 段下まで）にあるリポジトリの一覧
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
+    project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
-                                        タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
-                                        --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
+    task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
+                                        タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
+                                        タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
+    task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
+                                        専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
+                                        自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
+                                        ブランチ）。--checkout を付けると、今あるブランチの worktree を作る
+    task add … --wait                   プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task remove <番号> [--force] [--keep]
@@ -582,11 +614,15 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-task-making = タスクを準備しています。終わってから、もう一度お試しください
+error-task-stopped = タスクの作成を中止しました
 error-task-unprepared = タスク { $task } は作成しましたが、プラグインの準備が失敗しました。理由は、タスクのタブか log.txt にあります
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
-error-worktree-not-committed = worktree を作成できません。origin の既定のブランチに、このフォルダがまだありません: { $folder }
+error-worktree-branch-in-use = このブランチは、別の作業フォルダで使っています: { $folder }
+error-worktree-base = ブランチかコミットが見つかりません: { $base }
+error-worktree-not-committed = worktree を作成できません。ベースブランチに、このフォルダがまだありません: { $folder }
 error-worktree-failed = worktree を作成できませんでした。詳細は log.txt にあります
 error-worktree-changed = コミットしていない変更が残っています: { $folder }
 error-worktree-detached = どのブランチにも入っていないコミットがあります: { $folder }
@@ -604,6 +640,14 @@ error-store-failed = データを読み書きできませんでした
 error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
 error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
+error-folder-exists = 同じ名前のフォルダがあります: { $path }
+error-folder-name = フォルダの名前に使えません: { $name }
+error-folder-make = フォルダを作成できませんでした。詳細は log.txt にあります: { $path }
+error-clone-address = リポジトリの URL を入力してください
+error-clone-refused = リポジトリが見つからないか、アクセスできません。URL と、Git の認証を確認してください
+error-clone-unreachable = 接続できませんでした。URL とインターネットの接続を確認してください
+error-clone-failed = クローンできませんでした。詳細は log.txt にあります
+error-clone-stopped = クローンを中止しました
 error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }

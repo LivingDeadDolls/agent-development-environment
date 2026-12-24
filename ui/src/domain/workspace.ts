@@ -1,3 +1,5 @@
+import type { Message } from './translate.ts';
+
 export interface Project {
   id: number;
   /** 利用者が決めた名前。決めていなければ、フォルダの名前 */
@@ -14,15 +16,44 @@ export interface Task {
   title: string;
   /** このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する */
   folder: string | null;
+  /** まだ使えないタスク（worktree を作っている途中など）の様子 */
+  making: Making | null;
 }
 
-/** 足したタスク。 */
-export interface Added {
-  task: Task;
-  /** 最新のものを取れなかったので、worktree は、前に取ったものから始まっている */
-  stale: boolean;
-  /** worktree に写すと決めてあるのに、写せなかったものがある */
-  incomplete: boolean;
+/** 新しいタスクで作業する所。項目の説明は crates/task/src/making.rs の Place */
+export type Place = { kind: 'project' } | { kind: 'new'; branch: string; base: string } | { kind: 'existing'; branch: string };
+
+/** 作業する所ができたら始めるもの */
+export interface Launch {
+  /** プラグインのコマンド（<プラグイン>.<コマンド>） */
+  command: string;
+  /** 最初の指示。空なら、渡さない */
+  prompt: string;
+}
+
+/** タスクを使えるようにするまでに、残っていること */
+export interface Plan {
+  place: Place;
+  launch: Launch | null;
+}
+
+export interface Making {
+  plan: Plan;
+  /** 今していること（起点を取りに行く、worktree を作る、決めてあるものを始める）。止まっていれば null */
+  step: 'fetch' | 'create' | 'start' | null;
+  /** 止まった理由。途中でアプリを終えたのなら、無い */
+  error: Message | null;
+}
+
+/** worktree の起点に選べるブランチ */
+export interface Branch {
+  name: string;
+  /** リモートのもの */
+  remote: boolean;
+  /** 使っている作業フォルダ。プロジェクトのフォルダのこともある */
+  folder: string | null;
+  /** そこで作業しているタスク */
+  task: number | null;
 }
 
 /** 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。 */

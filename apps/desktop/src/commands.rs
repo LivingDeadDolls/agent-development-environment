@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Core, LoadedConfig, Opened, Running, Shortcut};
+use app_core::{Branch, Core, LoadedConfig, Opened, Running, Shortcut};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
@@ -12,7 +12,7 @@ use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
-use task::{Added, Board, Project, ProjectId};
+use task::{Board, Plan, Project, ProjectId, Task};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -163,6 +163,64 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
     folder.map(|f| core.add_project(&f.to_string())).transpose()
 }
 
+/// フォルダを選んでもらう。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_folder(handle: AppHandle) -> Option<String> {
+    handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string())
+}
+
+/// `folder` を一覧に足す。もうあれば、その項目を返す。
+#[command(async)]
+pub fn add_folder(core: State<Core>, folder: &str) -> Result<Project, Message> {
+    core.run("project.add", serde_json::json!({ "folder": folder }))?;
+    core.add_project(folder)
+}
+
+/// `folder` の中にあるリポジトリ。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn find_repositories(handle: AppHandle, folder: String) -> Vec<String> {
+    let find = move || handle.state::<Core>().find_repositories(folder.as_ref());
+    spawn_blocking(find).await.expect("find_repositories panicked")
+}
+
+/// 新しいプロジェクトを置く所の、初めの候補。
+#[command(async)]
+pub fn usual_place(core: State<Core>) -> Result<String, Message> {
+    core.usual_place()
+}
+
+/// `parent` の中に新しいフォルダを作り、一覧に足す。
+#[command(async)]
+pub fn create_project(core: State<Core>, parent: &str, name: &str, repository: bool) -> Result<Project, Message> {
+    core.create_project(parent.as_ref(), name, repository)
+}
+
+/// クローンする先のフォルダ。使えない名前などなら、始める前に知らせる。
+#[command(async)]
+pub fn clone_target(core: State<Core>, url: &str, parent: &str, name: &str) -> Result<String, Message> {
+    core.clone_target(url, parent.as_ref(), name)
+}
+
+/// リポジトリを取ってきて、一覧に足す。`progress` には、済んだ割合（%）が届く。
+#[command]
+pub async fn clone_project(
+    handle: AppHandle,
+    id: u32,
+    url: String,
+    folder: String,
+    progress: Channel<u8>,
+) -> Result<Project, Message> {
+    // 送れないのは、画面がもう無いとき
+    let tell = move |percent| drop(progress.send(percent));
+    let take = move || handle.state::<Core>().clone_project(id, &url, &folder, tell);
+    spawn_blocking(take).await.expect("clone_project panicked")
+}
+
+#[command]
+pub fn cancel_clone(core: State<Core>, id: u32) {
+    core.cancel_clone(id);
+}
+
 /// プロジェクトを並べ替え、変えた後の一覧を返す。
 #[command(async)]
 pub fn move_project(core: State<Core>, project: ProjectId, index: usize) -> Result<Board, Message> {
@@ -202,16 +260,33 @@ pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result
     spawn_blocking(ask).await.expect("can_have_worktrees panicked")
 }
 
-/// worktree を作るなら、通信とファイルの取り出しで、長く待つことがある。
+/// worktree の起点に選べるブランチ。
 #[command]
-pub async fn add_task(
-    handle: AppHandle,
-    project: ProjectId,
-    title: String,
-    worktree: Option<String>,
-) -> Result<Added, Message> {
-    let add = move || handle.state::<Core>().add_task(project, &title, worktree.as_deref());
+pub async fn branches(handle: AppHandle, project: ProjectId) -> Result<Vec<Branch>, Message> {
+    spawn_blocking(move || handle.state::<Core>().branches(project)).await.expect("branches panicked")
+}
+
+/// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。
+#[command]
+pub async fn add_task(handle: AppHandle, project: ProjectId, title: String, plan: Plan) -> Result<Task, Message> {
+    let add = move || {
+        let task = handle.state::<Core>().new_task(project, &title, plan)?;
+        make_task(&handle, task.id, false);
+        Ok(task)
+    };
     spawn_blocking(add).await.expect("add_task panicked")
+}
+
+/// 止まったタスクの続きを、裏で始める。`skip` なら、止まった所を飛ばす。
+#[command]
+pub fn resume_task(handle: AppHandle, task: TaskId, skip: bool) {
+    make_task(&handle, task, skip);
+}
+
+/// 止まったときの理由は、一覧に出る。
+fn make_task(handle: &AppHandle, task: TaskId, skip: bool) {
+    let handle = handle.clone();
+    std::thread::spawn(move || handle.state::<Core>().resume_task(task, skip));
 }
 
 /// 付けた名前を返す。
