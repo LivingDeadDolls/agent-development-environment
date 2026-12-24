@@ -65,6 +65,7 @@
       else if (command === 'tab-next') void tabs.step(1);
       else if (command === 'tab-previous') void tabs.step(-1);
       else if (command === 'pane-close') void tabs.closeFocused();
+      else if (command === 'split-right' || command === 'split-down') tabs.splitFocused(command === 'split-right' ? 'right' : 'down');
       else if (command === 'pane-zoom') tabs.zoom();
       else if (command === 'pane-equalize') void tabs.equalize();
     });

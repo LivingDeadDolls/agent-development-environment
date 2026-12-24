@@ -43,11 +43,24 @@ fn is_beyond_sips(svg: &str) -> bool {
     let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
     let late = svg.rfind("<style").is_some_and(|style| style > first);
     // sips は、透明さで切り抜くマスクを、明るさで切り抜く。全体を切り抜くものは、薄くなるか消える
-    let masked = svg.contains("mask-type:alpha") && svg.find("<mask").is_some_and(|mask| mask < first);
+    let masked =
+        svg.contains("mask-type") && svg.contains("alpha") && svg.find("<mask").is_some_and(|mask| mask < first);
     late || masked
-        || ["<text", "<foreignObject", "@media", "/*", "transparent", "hsl(", "hsla(", "oklch(", "transform-origin"]
-            .iter()
-            .any(|part| svg.contains(part))
+        || [
+            "<text",
+            "<foreignObject",
+            "@media",
+            "/*",
+            "transparent",
+            "hsl(",
+            "hsla(",
+            "oklch(",
+            "oklab(",
+            "color-mix(",
+            "transform-origin",
+        ]
+        .iter()
+        .any(|part| svg.contains(part))
 }
 
 /// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。

@@ -7,6 +7,7 @@
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
+  import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
   import NotificationsPage from './NotificationsPage.svelte';
   import { planned, type PlannedPage } from './planned.ts';
@@ -78,7 +79,7 @@
       inline
       label={t('settings-scope')}
       bind:value={() => chosen?.id ?? null, choose}
-      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map(({ id, name }) => ({ value: id, label: name }))]}
+      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map((one) => ({ value: one.id, label: projectLabel(one, projects) }))]}
     />
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
