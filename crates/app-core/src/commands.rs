@@ -118,7 +118,7 @@ pub const COMMANDS: &[Command] = &[
     act("browser.press", &["tab", "key"]),
     act("browser.choose", &["tab", "target", "value"]),
     act("browser.hover", &["tab", "target"]),
-    act("browser.scroll", &["tab", "by"]),
+    act("browser.scroll", &["tab", "down"]),
     act("browser.drag", &["tab", "target", "to"]),
     act("browser.upload", &["tab", "target", "file"]),
     act("browser.shot", &["tab"]),

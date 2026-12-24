@@ -92,7 +92,7 @@ struct Choose {
 struct Scroll {
     tab: String,
     /// 下へ送る px。上なら負
-    by: i64,
+    down: i64,
     #[serde(rename = "in")]
     within: Option<String>,
 }
@@ -207,8 +207,8 @@ impl Core {
                 DONE
             }
             "scroll" => {
-                let Scroll { tab, by, within } = ask.read()?;
-                self.in_page(self.ready_page(&tab)?, "scroll", json!([within, 0, by]))?;
+                let Scroll { tab, down, within } = ask.read()?;
+                self.in_page(self.ready_page(&tab)?, "scroll", json!([within, 0, down]))?;
                 DONE
             }
             "upload" => {

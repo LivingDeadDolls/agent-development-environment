@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &[
-    "project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "by", "note", "count", "since",
+    "project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "down", "note", "count", "since",
     "download",
 ];
 /// JSON で渡す引数。
@@ -210,7 +210,7 @@ mod tests {
             "browser.type",
             json!({ "tab": "3.8", "target": "e3", "text": "a b", "enter": true }),
         );
-        ok("browser scroll 3.8 -300", "browser.scroll", json!({ "tab": "3.8", "by": -300 }));
+        ok("browser scroll 3.8 -300", "browser.scroll", json!({ "tab": "3.8", "down": -300 }));
         ok("browser wait 3.8 --in #a --seconds 5", "browser.wait", json!({ "tab": "3.8", "in": "#a", "seconds": 5 }));
         ok(
             "browser upload 3.8 #a a.csv",
