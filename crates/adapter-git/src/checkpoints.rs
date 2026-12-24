@@ -363,19 +363,21 @@ impl Checkpoints for GitCheckpoints {
                 How::Unsaved => left.push(one.path.clone()),
                 // 先に消す。ファイルとフォルダが入れ替わっていることがある
                 How::Deleted => place.at.remove(&one.path).map_err(|e| format!("{}: {e}", one.path))?,
-                How::Added | How::Changed => writing.push(&one.path),
+                How::Added | How::Changed => writing.push(one),
             }
         }
-        // 同じ名前のフォルダか、入っていたフォルダの名前のファイルが残っていると、git は、それを中身ごと消して書く
-        let (blocked, writing): (Vec<_>, Vec<_>) = writing.into_iter().partition(|path| {
-            let folder = place.at.top.join(path).symlink_metadata().is_ok_and(|info| info.is_dir());
-            folder || place.at.blocked(path).is_some()
+        let (blocked, writing): (Vec<_>, Vec<_>) = writing.into_iter().partition(|one| {
+            let found = place.at.top.join(&one.path).symlink_metadata();
+            // 今の記録に無いのに、ある。後から無視するようになったファイルなどで、上書きすると、中身がどこにも残らない
+            let unknown = one.how() == How::Added && found.is_ok();
+            // 同じ名前のフォルダか、入っていたフォルダの名前のファイルが残っていると、git は、それを中身ごと消して書く
+            unknown || found.is_ok_and(|info| info.is_dir()) || place.at.blocked(&one.path).is_some()
         });
-        left.extend(blocked.into_iter().cloned());
+        left.extend(blocked.into_iter().map(|one| one.path.clone()));
         if !writing.is_empty() {
             let index = Scratch::empty();
             place.staged(&index, &["read-tree", tree(to)?], b"")?;
-            let lines: String = writing.iter().map(|path| format!("{path}\0")).collect();
+            let lines: String = writing.iter().map(|one| format!("{}\0", one.path)).collect();
             place.staged(&index, &["checkout-index", "--force", "-z", "--stdin"], lines.as_bytes())?;
         }
         Ok(left)

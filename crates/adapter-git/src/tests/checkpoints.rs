@@ -195,6 +195,20 @@ fn what_is_not_in_the_checkpoint_is_never_swept_away() {
 }
 
 #[test]
+fn a_file_that_came_to_be_ignored_is_not_written_over() {
+    let place = Place::new();
+    place.write("keys", "1\n");
+    place.write("a", "1\n");
+    let before = place.take();
+    place.write(".gitignore", "keys\n");
+    place.write("keys", "利用者が直した\n");
+    place.write("a", "2\n");
+    // 今の中身は、どこにも記録していない
+    assert_eq!(place.back(&before, &["keys", "a", ".gitignore"]), ["keys"]);
+    assert_eq!((place.read("keys"), place.read("a")), ("利用者が直した\n".into(), "1\n".into()));
+}
+
+#[test]
 fn what_came_from_elsewhere_during_a_turn_is_not_its_work() {
     let place = Place::new();
     for path in ["agent", "theirs", "both"] {
