@@ -649,6 +649,8 @@ test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・�
   }
   await sees('プロジェクト・タスクを検索');
   assert.throws(wrong, /設定の項目が見つかりません/);
+});
+
 test('プラグインのページは、ターミナルと並べて開け、開き直しても残り、無効にしても閉じられる', async () => {
   const folder = join(data(), 'plugins/memo');
   mkdirSync(join(folder, 'page'), { recursive: true });
