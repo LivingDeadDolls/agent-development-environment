@@ -258,9 +258,9 @@ test('中から分けたタスクは下に入り、カードの行から中の�
   const child = cli(['task', 'add', 'child', '--project', 1], { from: parent });
   await sees('子のタスク 1');
   click('button', '子のタスク 1');
-  await gone('childを片付ける');
+  await gone('「child」を片付ける');
   click('button', '子のタスク 1');
-  await sees('childを片付ける');
+  await sees('「child」を片付ける');
   // 状態を知らせるものが、カードに 1 行出る。押すと、そのタブが出る
   const tab = cli(['tab', 'open', '--task', child]);
   cli(['task', 'open', 1]);
