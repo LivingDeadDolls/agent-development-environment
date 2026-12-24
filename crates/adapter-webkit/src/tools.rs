@@ -1,25 +1,28 @@
 //! ページの中を調べる・撮る。どれも、終わるまで待つ。見せていないページも、使う間は動かしておく（`Stage::wake`）。
 
 use std::{
-    sync::mpsc::{Sender, channel},
-    time::Duration,
+    sync::mpsc::{RecvTimeoutError, Sender, channel},
+    time::{Duration, Instant},
 };
 
 use block2::RcBlock;
 use browser::{Miss, PageId, Rect, Shot};
 use objc2::{
-    AnyThread, MainThreadMarker, MainThreadOnly,
+    MainThreadMarker, MainThreadOnly,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject},
 };
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
-use objc2_foundation::{NSCopying, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, ns_string};
+use objc2_foundation::{NSCopying, NSData, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, ns_string};
 use objc2_web_kit::{
     WKContentWorld, WKSnapshotConfiguration, WKUserContentController, WKUserScript, WKUserScriptInjectionTime,
 };
 use serde_json::{Value, json};
 
-use crate::stage::{Stage, later};
+use crate::{
+    asker::asking,
+    stage::{Stage, later},
+};
 
 /// 返事を待つ時間。
 const LONGEST: Duration = Duration::from_secs(15);
@@ -36,21 +39,27 @@ fn hidden(main: MainThreadMarker) -> Retained<WKContentWorld> {
 
 /// 新しく開くページに、いつも中の道具を入れておく。
 pub fn install(scripts: &WKUserContentController, main: MainThreadMarker) {
+    add(scripts, include_str!("kit.js"), &hidden(main), main);
+}
+
+/// これから読み込むページで、初めに動かすもの。
+fn add(scripts: &WKUserContentController, source: &str, world: &WKContentWorld, main: MainThreadMarker) {
     // SAFETY: 画面のスレッドにいる
     unsafe {
         let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
             WKUserScript::alloc(main),
-            &NSString::from_str(include_str!("kit.js")),
+            &NSString::from_str(source),
             WKUserScriptInjectionTime::AtDocumentStart,
             true,
-            &hidden(main),
+            world,
         );
         scripts.addUserScript(&script);
     }
 }
 
-/// `act` を画面のスレッドで始め、`done` に返事が届くまで待つ。
+/// `act` を画面のスレッドで始め、`done` に返事が届くまで待つ。ページが確認を出したら、答えるまで届かないので、やめる。
 pub fn wait<T: Send + 'static>(
+    page: PageId,
     act: impl FnOnce(&mut Stage, Sender<Result<T, Miss>>) + Send + 'static,
 ) -> Result<T, Miss> {
     // 画面のスレッドで待つと、返事も届かない
@@ -59,12 +68,23 @@ pub fn wait<T: Send + 'static>(
     }
     let (done, answer) = channel();
     later(move |stage| act(stage, done));
-    answer.recv_timeout(LONGEST).unwrap_or(Err(Miss::Silent))
+    let start = Instant::now();
+    loop {
+        match answer.recv_timeout(Duration::from_millis(100)) {
+            Ok(answer) => return answer,
+            Err(RecvTimeoutError::Timeout) if start.elapsed() < LONGEST => {
+                if let Some(asking) = asking(page) {
+                    return Err(Miss::Asking(asking));
+                }
+            }
+            Err(_) => return Err(Miss::Silent),
+        }
+    }
 }
 
 pub fn ask(page: PageId, tool: &str, args: &Value) -> Result<Value, Miss> {
     let given = [("tool", tool.to_owned()), ("args", args.to_string())];
-    let answer = wait(move |stage, done| stage.call(page, ASK, &given, true, done))?;
+    let answer = wait(page, move |stage, done| stage.call(page, ASK, &given, true, done))?;
     match answer.strip_prefix('!') {
         Some(why) => Err(miss(why)),
         None => serde_json::from_str(&answer).map_err(|e| Miss::Script(e.to_string())),
@@ -89,7 +109,7 @@ fn miss(why: &str) -> Miss {
 pub fn run(page: PageId, script: &str) -> Result<Value, Miss> {
     let finish = "return JSON.stringify(found === undefined ? null : found)";
     let call = |body: String| {
-        let answer = wait(move |stage, done| stage.call(page, &body, &[], false, done))?;
+        let answer = wait(page, move |stage, done| stage.call(page, &body, &[], false, done))?;
         serde_json::from_str(&answer).map_err(|e| Miss::Script(e.to_string()))
     };
     match call(format!("const found = await (\n{script}\n);\n{finish}")) {
@@ -100,9 +120,30 @@ pub fn run(page: PageId, script: &str) -> Result<Value, Miss> {
     }
 }
 
+/// 今のページと、これから読み込むページの、console に出たものを覚える。
+pub fn record(page: PageId) -> Result<(), Miss> {
+    const CONSOLE: &str = include_str!("console.js");
+    let new = wait(page, move |stage, done| {
+        let Some(view) = stage.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
+        // SAFETY: 画面のスレッドにいる
+        unsafe {
+            let scripts = view.configuration().userContentController();
+            let had = scripts.userScripts().iter().any(|script| script.source().to_string() == CONSOLE);
+            if !had {
+                add(&scripts, CONSOLE, &WKContentWorld::pageWorld(stage.main), stage.main);
+            }
+            let _ = done.send(Ok(!had));
+        }
+    })?;
+    if new { run(page, CONSOLE).map(drop) } else { Ok(()) }
+}
+
 pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
     let whole = if shot == Shot::Whole { Some(ask(page, "size", &json!([]))?) } else { None };
-    wait(move |stage, done| {
+    wait(page, move |stage, done| {
+        if shot == Shot::Pdf {
+            return stage.print(page, done);
+        }
         let part = match (shot, whole) {
             (Shot::Part(part), _) => Some(part),
             (_, Some(size)) => {
@@ -111,7 +152,7 @@ pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
             }
             _ => None,
         };
-        stage.shoot(page, part, shot == Shot::Whole, done);
+        stage.shoot(page, part, done);
     })
 }
 
@@ -155,10 +196,21 @@ impl Stage {
         }
     }
 
-    /// `part` は、ページの px で。`whole` なら、見えていない所まで。
-    fn shoot(&mut self, page: PageId, part: Option<Rect>, whole: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+    fn print(&mut self, page: PageId, done: Sender<Result<Vec<u8>, Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
-        let _ = whole;
+        let made = RcBlock::new(move |data: *mut NSData, error: *mut NSError| {
+            // SAFETY: WebKit が渡す、呼ばれている間は生きているもの。どちらかは null
+            let (data, error) = unsafe { (data.as_ref(), error.as_ref()) };
+            let failed = || Miss::Script(error.map(reason).unwrap_or_default());
+            let _ = done.send(data.map(NSData::to_vec).ok_or_else(failed));
+        });
+        // SAFETY: 画面のスレッドにいる
+        unsafe { view.createPDFWithConfiguration_completionHandler(None, &made) };
+    }
+
+    /// `part` は、ページの px で。
+    fn shoot(&mut self, page: PageId, part: Option<Rect>, done: Sender<Result<Vec<u8>, Miss>>) {
+        let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
         // SAFETY: 画面のスレッドにいる
         unsafe {
             let settings = WKSnapshotConfiguration::new(self.main);

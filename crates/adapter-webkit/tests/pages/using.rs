@@ -10,7 +10,7 @@ use crate::{Bench, Site};
 pub fn opening_going_back_and_failing(bench: &Bench) {
     let site = Site::start(&[("/", "<title>一</title><a href=/two>two</a>"), ("/two", "<title>二</title>")]);
     let page = bench.open(&site.url("/"));
-    bench.engine.load(page, &site.url("/two"));
+    bench.go(page, &site.url("/two"));
     let state = bench.state(page, "二つ目", |state| state.title == "二" && !state.loading);
     assert_eq!((state.url, state.back, state.forward), (site.url("/two"), true, false));
     bench.engine.act(page, Act::Back);
@@ -20,7 +20,7 @@ pub fn opening_going_back_and_failing(bench: &Bench) {
     // 動いていないサーバー。前のページに戻れる
     let dead = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let dead = format!("http://localhost:{dead}/");
-    bench.engine.load(page, &dead);
+    bench.go(page, &dead);
     let state = bench.state(page, "失敗", |state| state.problem.is_some());
     assert_eq!((state.problem, state.url, state.back), (Some(Problem::Refused), dead, true));
     bench.engine.act(page, Act::Back);
@@ -119,7 +119,9 @@ pub fn taking_pictures(bench: &Bench) {
     let (width, height) = size(Shot::View);
     let scale = width / 1280;
     assert_eq!((width, height), (1280 * scale, 800 * scale));
-    assert_eq!(size(Shot::Whole), (1280 * scale, 2000 * scale));
+    // スクロールバーをいつも出す設定の Mac では、その分だけ狭い
+    let wide = bench.run(page, "document.documentElement.scrollWidth").as_u64().unwrap() as u32;
+    assert_eq!(size(Shot::Whole), (wide * scale, 2000 * scale));
     assert_eq!(size(Shot::Part(Rect { x: 10.0, y: 10.0, width: 100.0, height: 50.0 })), (100 * scale, 50 * scale));
     bench.engine.close(page);
 }
@@ -155,7 +157,7 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
     // 答えを待っている間に、ほかへ移る・閉じる
     bench.run(page, "void setTimeout(() => confirm('移る前'))");
     asked("移る前");
-    bench.engine.load(page, &site.url("/?next"));
+    bench.go(page, &site.url("/?next"));
     bench.state(page, "移った", |state| state.url.ends_with("?next") && !state.loading && state.asking.is_none());
     bench.run(page, "void setTimeout(() => confirm('閉じる前'))");
     asked("閉じる前");

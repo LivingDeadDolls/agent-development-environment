@@ -18,7 +18,7 @@ use std::{
 };
 
 use adapter_webkit::WebKit;
-use browser::{Engine, Gesture, News, PageId, State};
+use browser::{Engine, Gesture, News, PageId, State, Store};
 use kernel::TaskId;
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSWindow, NSWindowStyleMask};
@@ -105,10 +105,14 @@ impl Bench {
         })
     }
 
+    fn go(&self, page: PageId, url: &str) {
+        self.engine.load(page, url, Store::Usual);
+    }
+
     /// 開いて、読み終えるまで待つ。
     pub fn open(&self, url: &str) -> PageId {
         let page = self.page();
-        self.engine.load(page, url);
+        self.engine.load(page, url, Store::Usual);
         self.state(page, url, |state| !state.loading && state.progress == 100);
         page
     }
@@ -161,8 +165,10 @@ const TESTS: &[Test] = &[
 fn main() {
     let home = tempfile::tempdir().unwrap();
     // Cookie などの置き場所と、ダウンロードの行き先。利用者のフォルダに、何も残さない
-    // SAFETY: まだ、ほかのスレッドは無い
-    unsafe { ["HOME", "CFFIXED_USER_HOME"].map(|name| std::env::set_var(name, home.path())) };
+    for name in ["HOME", "CFFIXED_USER_HOME"] {
+        // SAFETY: まだ、ほかのスレッドは無い
+        unsafe { std::env::set_var(name, home.path()) };
+    }
     let main = MainThreadMarker::new().unwrap();
     let app = NSApplication::sharedApplication(main);
     app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);

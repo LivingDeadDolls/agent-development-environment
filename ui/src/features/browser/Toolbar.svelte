@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { getPages, getTranslate } from '../../app/context.ts';
   import IconButton from '../../components/IconButton.svelte';
   import SearchField from '../../components/SearchField.svelte';
@@ -12,8 +13,15 @@
     onAct: (act: PageAct) => void;
     /** 欄を離れた。キーボードを、ページに戻す */
     onLeave: () => void;
+    /** 要素を選んでいる途中か。null なら、選べるページが出ていない */
+    picking: boolean | null;
+    onPick: () => void;
+    onShoot: () => void;
+    /** 欄の後ろに置くもの。初めに、変えてある見え方の札、最後に「⋯」 */
+    chips: Snippet;
+    more: Snippet;
   }
-  let { page, onGo, onAct, onLeave }: Props = $props();
+  let { page, onGo, onAct, onLeave, picking, onPick, onShoot, chips, more }: Props = $props();
   const t = getTranslate();
   const pages = getPages();
 
@@ -75,6 +83,10 @@
   {/if}
   <!-- type: 検索欄の「×」を出さない -->
   <SearchField type="text" label={t('browser-address-example')} aria-label={t('browser-address')} bind:value={() => typed ?? shownAddress(page.url), (value) => (typed = value)} {onkeydown} {onmouseup} onfocus={() => (entered = true)} />
+  {@render chips()}
+  <IconButton icon="pick" label={t('page-pick')} disabled={picking === null} aria-pressed={!!picking} onclick={onPick} />
+  <IconButton icon="camera" label={t('page-shot')} disabled={picking === null} onclick={onShoot} />
+  {@render more()}
   {#if page.loading}<div class="progress" style:width="{page.progress}%"></div>{/if}
 </div>
 
@@ -88,6 +100,11 @@
     padding: var(--space-1) var(--space-2);
     border-block-end: 1px solid var(--line);
     background: var(--panel-veil);
+  }
+
+  .bar :global([aria-pressed='true']) {
+    background: var(--raised);
+    color: var(--accent);
   }
 
   /* 読み込みの進み。下の線に重ねる */

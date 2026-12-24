@@ -51,7 +51,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' }, projects: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
@@ -61,7 +61,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
-    pages: { holes: [], of: (_: string, page: object) => page },
+    pages: { holes: [], of: (_: string, page: object) => page, port: {} },
     updates: { possible: true, port: {}, ...updates },
     readings: { all: new Map() },
     layouts: {},
@@ -107,6 +107,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-theme-back⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
+  assert.match(await settingsPage('browser'), new RegExp(`${pages}⟦settings-browser-search⟧.*⟦settings-browser-search-url⟧.*⟦settings-browser-links⟧.*⟦settings-browser-profile⟧.*⟦settings-browser-profile-remove⟧.*⟦settings-browser-automation⟧`, 's'));
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
@@ -119,7 +120,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'plugins', 'project']) {
+  for (const page of ['general', 'appearance', 'terminal', 'browser', 'notifications', 'plugins', 'project']) {
     const html = await (page === 'project' ? projectPage(null) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);

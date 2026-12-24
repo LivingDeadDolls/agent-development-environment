@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use browser::{Gesture, Miss, PageId};
+use browser::{Gesture, Miss, News, PageId};
 use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags as Flags, NSEventType as Kind};
 use objc2_foundation::{NSNotFound, NSObjectProtocol, NSPoint, NSProcessInfo, NSRange, NSString};
@@ -41,14 +41,26 @@ const NAMED: &[(&str, char, u16)] = &[
 const LETTERS: &str = "asdfhgzxcv\u{0}bqweryt123465=97-80]ou[ip\u{0}lj'k;\\,/nm.";
 
 pub fn gesture(page: PageId, gesture: Gesture) -> Result<(), Miss> {
-    let is_key = matches!(gesture, Gesture::Key(_));
-    let pressed = || ask(page, "pressed", &json!([])).ok();
-    let before = if is_key { pressed() } else { None };
-    wait(move |stage, done| stage.gesture(page, gesture, done))?;
+    let (is_key, uploads) = (matches!(gesture, Gesture::Key(_)), matches!(gesture, Gesture::Upload { .. }));
+    let pressed = || ask(page, "pressed", &json!([]));
+    let before = if is_key { pressed().ok() } else { None };
+    wait(page, move |stage, done| stage.gesture(page, gesture, done))?;
+    if uploads {
+        return wait(page, move |stage, done| {
+            let left = stage.offer(page, None);
+            let _ = done.send(if left { Err(Miss::Fileless) } else { Ok(()) });
+        });
+    }
     // キーは、日本語入力を通ってから届く。続けて頼まれたことが先にならないように、離したことがページに届くまで待つ
     let end = Instant::now() + LATE;
-    while before.is_some() && pressed() == before && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(10));
+    while let Some(before) = &before
+        && Instant::now() < end
+    {
+        match pressed() {
+            Ok(now) if now == *before => std::thread::sleep(Duration::from_millis(10)),
+            Err(Miss::Asking(asking)) => return Err(Miss::Asking(asking)),
+            _ => break,
+        }
     }
     Ok(())
 }
@@ -101,6 +113,12 @@ impl Stage {
     fn gesture(&mut self, page: PageId, gesture: Gesture, done: Sender<Result<(), Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
         let mouse = |kind, point, count| send_mouse(&view, kind, point, count);
+        let at = match &gesture {
+            Gesture::Move { x, y } | Gesture::Click { x, y, .. } | Gesture::Upload { x, y, .. } => Some((*x, *y)),
+            Gesture::Drag { to, .. } => Some(*to),
+            Gesture::Text(_) | Gesture::Key(_) => None,
+        };
+        self.tell(page, News::Acted { page, at });
         match gesture {
             Gesture::Move { x, y } => hover(&view, (x, y)),
             Gesture::Click { x, y, count, right } => {
@@ -125,6 +143,11 @@ impl Stage {
                     mouse(Kind::LeftMouseDragged, (between(from.0, to.0), between(from.1, to.1)), 1);
                 }
                 mouse(Kind::LeftMouseUp, to, 1);
+            }
+            Gesture::Upload { x, y, files } => {
+                self.offer(page, Some(files));
+                mouse(Kind::LeftMouseDown, (x, y), 1);
+                mouse(Kind::LeftMouseUp, (x, y), 1);
             }
             Gesture::Text(text) => insert(&view, &text),
             Gesture::Key(text) => match key(&text) {

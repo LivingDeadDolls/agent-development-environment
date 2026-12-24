@@ -23,10 +23,11 @@ use objc2_web_kit::{
     WKNavigationResponsePolicy, WKNavigationType, WKWebView,
 };
 
-use crate::{asker::Asker, downloads::Downloads, stage};
+use crate::{asker::Asker, downloads::Downloads, private, stage};
 
 /// 変わったら知らせてもらう、WKWebView の項目。
-const WATCHED: [&str; 6] = ["URL", "title", "loading", "estimatedProgress", "canGoBack", "canGoForward"];
+const WATCHED: [&str; 7] =
+    ["URL", "title", "loading", "estimatedProgress", "canGoBack", "canGoForward", private::SOUND];
 
 pub struct Watched {
     asker: Retained<Asker>,
@@ -248,6 +249,8 @@ impl Watcher {
             forward,
             problem,
             asking: self.ivars().asker.asking(),
+            sound: private::has_sound(view),
+            muted: false,
         }
     }
 

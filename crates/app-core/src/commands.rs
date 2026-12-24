@@ -6,9 +6,13 @@ mod board;
 mod browser;
 mod chats;
 mod config;
+mod look;
+mod notes;
 mod notices;
+mod page;
 mod panel;
 mod plugins;
+mod profiles;
 mod tabs;
 
 use kernel::{Arg, Message, TaskId};
@@ -72,6 +76,44 @@ pub const COMMANDS: &[Command] = &[
     act("browser.reload", &["tab"]),
     act("browser.stop", &["tab"]),
     act("browser.answer", &["tab", "answer"]),
+    act("browser.size", &["tab", "size"]),
+    act("browser.zoom", &["tab", "percent"]),
+    act("browser.scheme", &["tab", "scheme"]),
+    act("browser.mute", &["tab"]),
+    act("browser.unmute", &["tab"]),
+    act("browser.devtools", &["tab"]),
+    act("browser.print", &["tab"]),
+    act("browser.outside", &["tab"]),
+    Command { id: "browser.history", words: &[], columns: &["url", "title", "count", "last"] },
+    act("browser.forget", &[]),
+    list("browser.profiles", &["profile", "name"]),
+    act("browser.profile-add", &["name"]),
+    act("browser.profile-rename", &["profile", "name"]),
+    act("browser.profile-remove", &["profile"]),
+    act("browser.profile-use", &["project"]),
+    act("browser.clear", &["profile"]),
+    list("browser.sites", &["site", "allows"]),
+    act("browser.site-forget", &["site"]),
+    act("browser.read", &["tab"]),
+    act("browser.wait", &["tab"]),
+    act("browser.click", &["tab", "target"]),
+    act("browser.type", &["tab", "target", "text"]),
+    act("browser.press", &["tab", "key"]),
+    act("browser.choose", &["tab", "target", "value"]),
+    act("browser.hover", &["tab", "target"]),
+    act("browser.scroll", &["tab", "by"]),
+    act("browser.drag", &["tab", "target", "to"]),
+    act("browser.upload", &["tab", "target", "file"]),
+    act("browser.shot", &["tab"]),
+    act("browser.pdf", &["tab"]),
+    act("browser.eval", &["tab", "script"]),
+    act("browser.log", &["tab"]),
+    act("browser.requests", &["tab"]),
+    act("browser.inspect", &["tab", "target"]),
+    act("browser.note", &["tab", "target", "text"]),
+    act("browser.notes", &["tab"]),
+    act("browser.unnote", &["tab"]),
+    act("browser.give", &["tab", "to"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -152,6 +194,9 @@ struct OfTask {
     task: TaskId,
 }
 
+/// ページを開く・移るだけで、中を読まないもの。
+const PLAIN: &[&str] = &["list", "open", "go", "back", "forward", "reload", "stop"];
+
 const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
@@ -173,6 +218,15 @@ impl Core {
             Some((plugin, action)) => self.call_plugin(plugin, action, ask),
             _ => ask.unknown(),
         }
+    }
+
+    /// CLI から頼まれたことをする。ブラウザーのページを読む・操作するものは、設定で断れる。
+    pub fn run_outside(&self, id: &str, args: Value) -> Result<Value, Message> {
+        let page = id.strip_prefix("browser.").is_some_and(|action| !PLAIN.contains(&action));
+        if page && !self.load_config().config.browser.automation {
+            return Err(phrases::error_page_automation());
+        }
+        self.run(id, args)
     }
 
     /// 変わったことを、画面に知らせる。

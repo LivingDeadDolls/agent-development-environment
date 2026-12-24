@@ -2,6 +2,7 @@
 
 mod chats;
 mod layouts;
+mod pages;
 mod tasks;
 
 use std::{
@@ -57,6 +58,12 @@ const STEPS: &[&str] = &[
         detail TEXT,
         PRIMARY KEY (chat, number)
     );
+",
+    // アプリの中のブラウザーで見たページと、サイトごとに覚えること。data は JSON
+    "
+    CREATE TABLE visits (url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL);
+    CREATE INDEX visits_last ON visits (last);
+    CREATE TABLE sites (origin TEXT PRIMARY KEY, data TEXT NOT NULL);
 ",
 ];
 

@@ -6,6 +6,7 @@ export interface Config {
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
   notifications: NotificationsConfig;
+  browser: BrowserConfig;
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -13,11 +14,12 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  projects: object;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。ここで使うのは、ブラウザーのものだけ */
+  projects: Record<string, { browser: { profile?: string } }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications' | 'browser' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;
@@ -57,6 +59,22 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+export interface BrowserConfig {
+  /** 検索サービスの URL。%s に、言葉が入る */
+  search: string;
+  home: string;
+  /** リンクを開く所。既定のブラウザーか、アプリの中の新しいタブか、横に分けた所 */
+  links: 'outside' | 'tab' | 'split';
+  link_menu: boolean;
+  link_preview: boolean;
+  automation: boolean;
+  zoom: number;
+  /** 新しいタブで使うもの。空なら、標準 */
+  profile: string;
+  /** ID → 名前 */
+  profiles: Record<string, string>;
 }
 
 /** 変更の一覧と、差分の見せ方 */

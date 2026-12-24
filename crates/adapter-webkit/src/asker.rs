@@ -2,8 +2,10 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeMap,
+    path::PathBuf,
     ptr::null_mut,
-    sync::mpsc::Sender,
+    sync::{Mutex, PoisonError, mpsc::Sender},
 };
 
 use block2::{DynBlock, RcBlock};
@@ -28,6 +30,13 @@ use crate::{
 /// 画面に出す文の長さ。ページが、窓いっぱいの文で、ほかのものを隠せないように。
 const LONGEST: usize = 1000;
 
+/// 答えを待っているページ。ページに頼んで待っている側（`tools::wait`）が、待っても無駄だと分かるように。
+static WAITING: Mutex<BTreeMap<PageId, Asking>> = Mutex::new(BTreeMap::new());
+
+pub fn asking(page: PageId) -> Option<Asking> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner).get(&page).cloned()
+}
+
 /// 答えの返し先。ページのスクリプトは、答えるまで止まっている。
 enum Reply {
     Alert(RcBlock<dyn Fn()>),
@@ -44,6 +53,8 @@ pub struct Asked {
     waiting: RefCell<Option<(Asking, Reply)>>,
     /// 閉じるよう頼まれた
     closing: Cell<bool>,
+    /// 次にファイルを選ぶ画面を出そうとしたら、選んだことにするもの
+    offer: RefCell<Option<Vec<PathBuf>>>,
 }
 
 define_class!(
@@ -105,7 +116,14 @@ define_class!(
             _: &WKFrameInfo,
             answer: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
         ) {
-            choose_files(view, wanted, answer.copy());
+            match self.ivars().offer.take() {
+                Some(files) => {
+                    let url = |file: PathBuf| NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
+                    let urls = NSArray::from_retained_slice(&files.into_iter().map(url).collect::<Vec<_>>());
+                    answer.call((Retained::as_ptr(&urls).cast_mut(),));
+                }
+                None => choose_files(view, wanted, answer.copy()),
+            }
         }
 
         /// カメラとマイクは、まだ渡さない。
@@ -130,8 +148,8 @@ impl Asker {
         news: Sender<News>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
-        let (waiting, closing) = Default::default();
-        let asked = Asked { page: Cell::new(page), opener, news, waiting, closing };
+        let (waiting, closing, offer) = Default::default();
+        let asked = Asked { page: Cell::new(page), opener, news, waiting, closing, offer };
         let asker = Self::alloc(main).set_ivars(asked);
         // SAFETY: NSObject の init
         unsafe { msg_send![super(asker), init] }
@@ -148,9 +166,25 @@ impl Asker {
     /// ペインに入れる。
     pub fn belong(&self, page: PageId) {
         self.ivars().page.set(Some(page));
+        self.mark();
         if self.ivars().closing.get() {
             self.close();
         }
+    }
+
+    /// 答えを待っているかを、`asking` で分かるようにする。
+    fn mark(&self) {
+        let Some(page) = self.page() else { return };
+        let mut waiting = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+        match self.asking() {
+            Some(asking) => drop(waiting.insert(page, asking)),
+            None => drop(waiting.remove(&page)),
+        }
+    }
+
+    /// 次にファイルを選ぶ画面を出そうとしたら、`files` を選んだことにする。返すのは、前に渡して、使われなかったか。
+    pub fn offer(&self, files: Option<Vec<PathBuf>>) -> bool {
+        self.ivars().offer.replace(files).is_some()
     }
 
     pub fn tell(&self, news: News) {
@@ -181,6 +215,7 @@ impl Asker {
         let short = |text: &str| text.chars().take(LONGEST).collect::<String>();
         let asking = Asking { question, site, text: short(&text.to_string()), usual: short(usual) };
         self.ivars().waiting.replace(Some((asking, reply)));
+        self.mark();
         self.page().into_iter().for_each(stage::report);
     }
 
@@ -188,8 +223,9 @@ impl Asker {
     pub fn answer(&self, yes: bool, text: Option<String>) {
         // 答えると、続けて次のことを聞いてくることがある。先に外す
         let waiting = self.ivars().waiting.take();
-        if let Some((_, reply)) = waiting {
-            reply.give(yes, text);
+        if let Some((asking, reply)) = waiting {
+            self.mark();
+            reply.give(yes, text.or(Some(asking.usual)));
             self.page().into_iter().for_each(stage::report);
         }
     }

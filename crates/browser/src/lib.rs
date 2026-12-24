@@ -2,9 +2,13 @@
 
 mod address;
 mod page;
+mod records;
 
 pub use address::{QUERY, Refused, address};
-pub use page::{Act, Asking, Engine, Gesture, Hole, Miss, News, PageId, Problem, Question, Rect, Shot, State};
+pub use page::{
+    Act, Asking, Engine, Gesture, Hole, Look, Miss, News, PageId, Problem, Question, Rect, Scheme, Shot, State, Store,
+};
+pub use records::{Records, Site, Visit, new_store, origin};
 
 use std::{
     collections::BTreeMap,
@@ -32,12 +36,17 @@ impl Browser {
         self.pages().get(&page).cloned()
     }
 
+    /// 動いているページの全部。
+    pub fn running(&self) -> Vec<PageId> {
+        self.pages().keys().copied().collect()
+    }
+
     /// `url` を読み込む。ページがまだ動いていなければ、動かす。`url` は、`address` を通したもの。
-    pub fn load(&self, page: PageId, url: &str) {
+    pub fn load(&self, page: PageId, url: &str, store: Store) {
         // 読み込み始めたことは、後から届く。それまでの間に聞かれても、読み終えたと答えないように
         let state = State { url: url.into(), loading: true, ..State::default() };
         self.pages().insert(page, state);
-        self.engine.load(page, url);
+        self.engine.load(page, url, store);
     }
 
     /// 動いているページに、戻る・読み直すなどをさせる。
@@ -49,10 +58,11 @@ impl Browser {
 
     /// 画面に開けた穴の下に、ページを置く。穴の無いページは隠す。まだ動いていないページは、動かす。
     /// `over` は、穴の上に出している画面の部品（そこを押しても、ページには渡さない）。`covered` は、ダイアログなどを出している間。
-    pub fn place(&self, holes: &[Hole], over: &[Rect], covered: bool) {
+    /// `store` は、動かすページの、Cookie などの置き場所。
+    pub fn place(&self, holes: &[Hole], over: &[Rect], covered: bool, store: impl Fn(PageId) -> Store) {
         for hole in holes.iter().filter(|hole| self.state(hole.page()).is_none()) {
             match address(&hole.url, "") {
-                Ok(url) => self.load(hole.page(), &url),
+                Ok(url) => self.load(hole.page(), &url, store(hole.page())),
                 // CLI から渡されたか、手で書き換えられた、開かない種類の URL
                 Err(Refused) => {
                     let state = State { url: hole.url.clone(), problem: Some(Problem::Address), ..State::default() };
@@ -66,6 +76,11 @@ impl Browser {
     /// キーボードを、ページに渡す。None なら、画面に戻す。
     pub fn focus(&self, page: Option<PageId>) {
         self.engine.focus(page);
+    }
+
+    /// ページの中を調べる・操作する口。動いているページにだけ使える。
+    pub fn engine(&self) -> &dyn Engine {
+        &*self.engine
     }
 
     /// ページが聞いていることに答える。聞いていなければ、何もしない。
@@ -130,11 +145,17 @@ mod tests {
     }
 
     impl Engine for Fake {
-        fn load(&self, page: PageId, url: &str) {
+        fn load(&self, page: PageId, url: &str, _: Store) {
             self.did(format!("load {} {url}", page.pane));
+        }
+        fn clear(&self, store: &Store, whole: bool) {
+            self.did(format!("clear {store:?} {whole}"));
         }
         fn act(&self, page: PageId, act: Act) {
             self.did(format!("{act:?} {}", page.pane));
+        }
+        fn look(&self, page: PageId, look: Look) {
+            self.did(format!("look {} {look:?}", page.pane));
         }
         fn place(&self, holes: &[Hole], _: &[Rect], _: bool) {
             self.did(format!("place {:?}", holes.iter().map(|hole| hole.pane).collect::<Vec<_>>()));
@@ -159,6 +180,10 @@ mod tests {
             self.did(script.into());
             Ok(Value::Null)
         }
+        fn record(&self, page: PageId) -> Result<(), Miss> {
+            self.did(format!("record {}", page.pane));
+            Ok(())
+        }
         fn shoot(&self, _: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
             self.did(format!("{shot:?}"));
             Ok(vec![])
@@ -173,6 +198,10 @@ mod tests {
         PageId { task: TaskId(1), pane }
     }
 
+    fn usual(_: PageId) -> Store {
+        Store::Usual
+    }
+
     fn hole(pane: u32, url: &str) -> Hole {
         Hole { task: TaskId(1), pane, url: url.into(), at: Rect { x: 0.0, y: 0.0, width: 9.0, height: 9.0 } }
     }
@@ -183,18 +212,18 @@ mod tests {
         let browser = Browser::new(Box::new(engine.clone()));
         browser.act(page(1), Act::Reload);
         assert_eq!(engine.take(), Vec::<String>::new(), "まだ動いていない");
-        browser.place(&[hole(1, "http://a.example/")], &[], false);
+        browser.place(&[hole(1, "http://a.example/")], &[], false, usual);
         assert_eq!(engine.take(), ["load 1 http://a.example/", "place [1]"]);
         assert!(browser.state(page(1)).unwrap().loading);
         // ほかのタブへ移っても、戻ったときに読み込み直さない
-        browser.place(&[], &[], false);
-        browser.place(&[hole(1, "http://a.example/")], &[], false);
+        browser.place(&[], &[], false, usual);
+        browser.place(&[hole(1, "http://a.example/")], &[], false, usual);
         assert_eq!(engine.take(), ["place []", "place [1]"]);
         browser.close(page(1));
         browser.close(page(1));
         assert_eq!(engine.take(), ["close 1"]);
         assert_eq!(browser.heard(page(1), &State::default()), None, "閉じた後に届いたもの");
-        browser.load(page(2), "http://b.example/");
+        browser.load(page(2), "http://b.example/", Store::Usual);
         browser.close_tasks(&[TaskId(2)]);
         browser.close_tasks(&[TaskId(1)]);
         assert_eq!(engine.take(), ["load 2 http://b.example/", "close 2"]);
@@ -204,7 +233,7 @@ mod tests {
     fn what_is_not_a_site_is_never_given_to_the_engine() {
         let engine = Fake::default();
         let browser = Browser::new(Box::new(engine.clone()));
-        browser.place(&[hole(1, "file:///etc/passwd"), hole(2, "")], &[], false);
+        browser.place(&[hole(1, "file:///etc/passwd"), hole(2, "")], &[], false, usual);
         assert_eq!(engine.take(), ["place [1, 2]"]);
         assert_eq!(browser.state(page(1)).unwrap().problem, Some(Problem::Address));
     }
@@ -212,7 +241,7 @@ mod tests {
     #[test]
     fn only_the_address_and_the_title_after_loading_are_kept() {
         let browser = Browser::new(Box::new(Fake::default()));
-        browser.load(page(1), "http://a.example/");
+        browser.load(page(1), "http://a.example/", Store::Usual);
         let mut state = State { url: "http://a.example/".into(), loading: true, ..State::default() };
         let mut heard = |change: fn(&mut State)| {
             change(&mut state);

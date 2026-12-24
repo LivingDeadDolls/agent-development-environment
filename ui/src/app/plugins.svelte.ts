@@ -82,6 +82,9 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
+  /** そのコマンドは、エージェントか。 */
+  isAgent = (command: string | null): boolean => this.#of(command).some(({ agent }) => agent);
+
   /** 「+」の隣に並べるコマンド。 */
   get openers(): Opener[] {
     return this.#listed(this.#usable, 'tab-new');

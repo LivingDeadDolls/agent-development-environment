@@ -161,6 +161,13 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("page-reload")?,
                     &item("page-back")?,
                     &item("page-forward")?,
+                    &line()?,
+                    &item("page-zoom-in")?,
+                    &item("page-zoom-out")?,
+                    &item("page-zoom-reset")?,
+                    &line()?,
+                    &item("page-pick")?,
+                    &item("page-devtools")?,
                 ],
             )?,
             &Submenu::with_items(

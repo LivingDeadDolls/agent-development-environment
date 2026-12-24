@@ -3,6 +3,7 @@
 mod asker;
 mod downloads;
 mod gesture;
+mod private;
 mod stage;
 mod tools;
 mod view;
@@ -13,7 +14,7 @@ use std::{
     sync::{Arc, OnceLock, mpsc::Sender},
 };
 
-use browser::{Act, Engine, Gesture, Hole, Miss, News, PageId, Rect, Shot};
+use browser::{Act, Engine, Gesture, Hole, Look, Miss, News, PageId, Rect, Shot, Store};
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_web_kit::WKWebView;
 use serde_json::Value;
@@ -50,13 +51,22 @@ impl WebKit {
 }
 
 impl Engine for WebKit {
-    fn load(&self, page: PageId, url: &str) {
+    fn load(&self, page: PageId, url: &str, store: Store) {
         let url = url.to_owned();
-        stage::later(move |stage| stage.load(page, &url));
+        stage::later(move |stage| stage.load(page, &url, &store));
+    }
+
+    fn clear(&self, store: &Store, whole: bool) {
+        let store = store.clone();
+        stage::later(move |stage| stage.clear(&store, whole));
     }
 
     fn act(&self, page: PageId, act: Act) {
         stage::later(move |stage| stage.act(page, act));
+    }
+
+    fn look(&self, page: PageId, look: Look) {
+        stage::later(move |stage| stage.look(page, look));
     }
 
     fn place(&self, holes: &[Hole], over: &[Rect], covered: bool) {
@@ -88,6 +98,11 @@ impl Engine for WebKit {
     fn run(&self, page: PageId, script: &str) -> Result<Value, Miss> {
         self.ready()?;
         tools::run(page, script)
+    }
+
+    fn record(&self, page: PageId) -> Result<(), Miss> {
+        self.ready()?;
+        tools::record(page)
     }
 
     fn shoot(&self, page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {

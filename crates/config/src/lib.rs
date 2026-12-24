@@ -3,8 +3,8 @@
 mod model;
 
 pub use model::{
-    Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
-    Plugins, Project, Terminal, Theme,
+    Active, Appearance, Browser, Config, Cursor, CustomTheme, General, Inactive, Language, LinkPlace, Notifications,
+    PluginSettings, Plugins, Project, Terminal, Theme,
 };
 pub use toml::Value;
 
@@ -233,7 +233,7 @@ mod tests {
         let mut config = settings.get().unwrap();
         assert_eq!((config.plugins.enabled.as_slice(), config.plugins.settings.len()), (&["x".to_owned()][..], 1));
         config.plugins.settings.get_mut("x").unwrap().insert("b".into(), true.into());
-        let own = Project { plugins: [("x".into(), [("a".into(), 2.into())].into())].into() };
+        let own = Project { plugins: [("x".into(), [("a".into(), 2.into())].into())].into(), ..Project::default() };
         config.projects.insert("/w/web".into(), own);
         settings.save(config.clone()).unwrap();
         let added = "\n[projects.\"/w/web\".plugins.x]\na = 2\n";

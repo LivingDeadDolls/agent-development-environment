@@ -54,12 +54,13 @@
 <style>
   .asking {
     position: absolute;
-    inset-block-start: 48px;
+    inset-block-start: var(--space-3);
     inset-inline: 0;
     display: flex;
     width: 420px;
     max-width: calc(100% - 2 * var(--space-4));
-    max-height: calc(100% - 48px - var(--space-4));
+    max-height: calc(100% - 2 * var(--space-3));
+    box-sizing: border-box;
     margin-inline: auto;
     padding: var(--space-4);
     border: 1px solid var(--line);

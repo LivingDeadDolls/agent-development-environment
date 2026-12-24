@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pageName, savedPage, shownAddress, withoutHoles } from './page.ts';
+import { lookOf, nextZoom, notesIn, pageName, savedPage, shownAddress, withoutHoles } from './page.ts';
 
 test('アドレスは読める形にし、行き先を偽れる文字はそのまま見せない', () => {
   for (const [url, shown] of [
@@ -25,6 +25,22 @@ test('タブの名前は、題か、サイトの名前', () => {
   assert.equal(pageName({ url: 'about:blank', title: '' }), 'about:blank');
   assert.equal(pageName(savedPage('1.2', { url: 1, title: null })), '');
   assert.equal(pageName(savedPage('1.2', null)), '');
+});
+
+test('見え方は、使えるものだけを読む', () => {
+  assert.deepEqual(lookOf({ look: { size: [390, 844], mobile: true, scheme: 'dark' } }), { size: [390, 844], mobile: true, scheme: 'dark' });
+  const usual = { size: null, mobile: false, scheme: 'system' };
+  for (const data of [null, {}, { look: null }, { look: { size: [1, 844], scheme: 'x' } }, { look: { size: '390x844' } }]) assert.deepEqual(lookOf(data), usual);
+});
+
+test('拡大率は、決まった割合に移る', () => {
+  assert.deepEqual([nextZoom(100, true), nextZoom(100, false), nextZoom(105, true), nextZoom(500, true), nextZoom(25, false)], [110, 90, 110, 500, 25]);
+});
+
+test('メモは、読めるものだけを出す', () => {
+  const note = { id: 1, text: 'a', kind: 'ask', selector: '#a', label: 'p#a' };
+  assert.deepEqual(notesIn({ notes: [note, null, { id: 2 }, 'x'] }), [note]);
+  for (const data of [null, undefined, 'x', { notes: { id: 1 } }]) assert.deepEqual(notesIn(data), []);
 });
 
 test('穴の所だけを抜く', () => {

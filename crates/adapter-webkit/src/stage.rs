@@ -3,29 +3,31 @@
 use std::{
     cell::RefCell,
     collections::BTreeMap,
-    ptr::NonNull,
+    path::PathBuf,
+    ptr::{NonNull, null_mut},
     sync::mpsc::Sender,
     time::{Duration, Instant},
 };
 
 use block2::RcBlock;
-use browser::{Act, Hole, News, PageId, Problem, Rect, State};
+use browser::{Act, Hole, Look, News, PageId, Problem, Rect, Scheme, State, Store};
 use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, rc::Retained, runtime::ProtocolObject};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions as Sizing, NSView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
-    NSWindowOrderingMode as Order,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+    NSAutoresizingMaskOptions as Sizing, NSPrintInfo, NSView, NSWindowDidBecomeKeyNotification,
+    NSWindowDidResignKeyNotification, NSWindowOrderingMode as Order,
 };
 use objc2_foundation::{
-    NSBundle, NSNotification, NSNotificationCenter, NSNumber, NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize,
-    NSString, NSURL, NSURLRequest, NSUUID, ns_string,
+    NSBundle, NSDate, NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectNSKeyValueCoding, NSPoint,
+    NSRect, NSSize, NSString, NSURL, NSURLRequest, NSUUID, ns_string,
 };
 use objc2_web_kit::{WKNavigation, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore};
 
 use crate::{
     asker::Asker,
     downloads::Downloads,
-    tools,
+    private, tools,
     view::{Door, PageView, cover, has_keyboard},
     watcher::Watcher,
 };
@@ -65,10 +67,28 @@ struct Page {
     door: Retained<Door>,
     asker: Retained<Asker>,
     watcher: Retained<Watcher>,
+    look: Look,
+    muted: bool,
     /// 最後に知らせた今
     told: State,
     /// 見せずに動かし始めたか、最後に使ったとき。見せていれば None
     awake: Option<Instant>,
+}
+
+impl Page {
+    /// 置いた所と見え方に合わせて、ページの 1px の大きさを決める。
+    fn fit(&self) {
+        let zoom = match self.look.size {
+            Some((width, _)) => self.frame.frame().size.width / f64::from(width.max(1)),
+            None => f64::from(self.look.zoom) / 100.0,
+        };
+        // SAFETY: 画面のスレッドにいる
+        unsafe {
+            if (self.view.pageZoom() - zoom).abs() > 0.001 {
+                self.view.setPageZoom(zoom);
+            }
+        }
+    }
 }
 
 impl Drop for Page {
@@ -139,13 +159,42 @@ fn watch_window(screen: &WKWebView) {
 }
 
 impl Stage {
-    fn settings(&self) -> Retained<WKWebViewConfiguration> {
+    /// Cookie などの置き場所。ID が読めなければ（設定ファイルを手で直したなど）、残さないものにする。ほかの置き場所と、混ざらないように。
+    fn store(&self, store: &Store) -> Retained<WKWebsiteDataStore> {
+        // SAFETY: 画面のスレッドにいる
+        match name_of(store) {
+            Some(name) => unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&name, self.main) },
+            None => unsafe { WKWebsiteDataStore::nonPersistentDataStore(self.main) },
+        }
+    }
+
+    pub fn clear(&self, store: &Store, whole: bool) {
+        let Some(name) = name_of(store) else { return };
+        // SAFETY: 画面のスレッドにいる
+        unsafe {
+            let all = WKWebsiteDataStore::allWebsiteDataTypes(self.main);
+            // 使っているタブがある間は、置き場所ごとは消せないので、先に中身を消す
+            let main = self.main;
+            let cleared = RcBlock::new(move || {
+                let done = RcBlock::new(|error: *mut NSError| {
+                    if let Some(error) = error.as_ref() {
+                        log::error!("could not remove a profile: {}", error.localizedDescription());
+                    }
+                });
+                if whole {
+                    WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(&name, &done, main);
+                }
+            });
+            let ever = NSDate::distantPast();
+            self.store(store).removeDataOfTypes_modifiedSince_completionHandler(&all, &ever, &cleared);
+        }
+    }
+
+    fn settings(&self, store: &Store) -> Retained<WKWebViewConfiguration> {
         // SAFETY: 画面のスレッドにいる。渡すものは、どれも決まった型
         unsafe {
             let settings = WKWebViewConfiguration::new(self.main);
-            let name = NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(STORE)).expect("a fixed name");
-            let store = WKWebsiteDataStore::dataStoreForIdentifier(&name, self.main);
-            settings.setWebsiteDataStore(&store);
+            settings.setWebsiteDataStore(&self.store(store));
             // 無いと、Safari ではないものとして断るサイトがある
             let name = format!("Version/{} Safari/605.1.15", safari());
             settings.setApplicationNameForUserAgent(Some(&NSString::from_str(&name)));
@@ -154,6 +203,7 @@ impl Stage {
             preferences.setJavaScriptCanOpenWindowsAutomatically(false);
             preferences.setElementFullscreenEnabled(true);
             preferences.setTabFocusesLinks(true);
+            private::allow_inspector(&preferences);
             tools::install(&settings.userContentController(), self.main);
             settings
         }
@@ -181,7 +231,8 @@ impl Stage {
             view.setUIDelegate(Some(ProtocolObject::from_ref(&*asker)));
         }
         watcher.watch(&view);
-        Page { view, frame, door, asker, watcher, told: State::default(), awake: None }
+        let (look, muted, told, awake) = Default::default();
+        Page { view, frame, door, asker, watcher, look, muted, told, awake }
     }
 
     fn make_spare(
@@ -205,9 +256,9 @@ impl Stage {
         self.report(id);
     }
 
-    pub fn load(&mut self, id: PageId, url: &str) {
+    pub fn load(&mut self, id: PageId, url: &str, store: &Store) {
         if !self.pages.contains_key(&id) {
-            let page = self.make(Some(id), None, &self.settings());
+            let page = self.make(Some(id), None, &self.settings(store));
             self.pages.insert(id, page);
         }
         let Page { view, asker, watcher, .. } = &self.pages[&id];
@@ -220,7 +271,7 @@ impl Stage {
 
     fn report(&mut self, id: PageId) {
         let Some(page) = self.pages.get_mut(&id) else { return };
-        let state = page.watcher.state(&page.view);
+        let state = State { muted: page.muted, ..page.watcher.state(&page.view) };
         if state != page.told {
             page.told = state.clone();
             page.asker.tell(News::State(id, state));
@@ -228,6 +279,12 @@ impl Stage {
     }
 
     pub fn act(&mut self, id: PageId, act: Act) {
+        if let Act::Mute | Act::Unmute = act {
+            if let Some(page) = self.pages.get_mut(&id) {
+                page.muted = private::mute(&page.view, act == Act::Mute) && act == Act::Mute;
+            }
+            return self.report(id);
+        }
         let Some(Page { view, asker, watcher, .. }) = self.pages.get(&id) else { return };
         // 答えを待っている間は、移れない
         asker.answer(false, None);
@@ -237,6 +294,9 @@ impl Stage {
             // まだ何も出ていないものは、開き直す
             let failed = problem.is_some() || view.URL().is_none();
             match act {
+                Act::Mute | Act::Unmute => {}
+                Act::Inspect => private::inspect(view),
+                Act::Print => self.print_out(view),
                 Act::Stop => view.stopLoading(),
                 // 開けなかったものは、まだ「前のページ」の一覧に入っていない。隠れている前のページを出すだけ
                 Act::Back if problem.is_some_and(|problem| problem != Problem::Crashed) => watcher.forget(),
@@ -247,6 +307,53 @@ impl Stage {
                 Act::Refresh => watcher.expect(view.reloadFromOrigin()),
             }
         }
+    }
+
+    /// 印刷の画面を、窓に付けて出す。
+    fn print_out(&self, view: &PageView) {
+        let Some(window) = view.window() else { return };
+        // SAFETY: 画面のスレッドにいる。終わったことは、聞かない
+        unsafe {
+            let printing = view.printOperationWithPrintInfo(&NSPrintInfo::sharedPrintInfo());
+            // 大きさが無いと、何も描かれない
+            if let Some(paper) = printing.view() {
+                paper.setFrame(view.bounds());
+            }
+            printing.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&window, None, None, null_mut());
+        }
+    }
+
+    pub fn look(&mut self, id: PageId, look: Look) {
+        let Some(page) = self.pages.get_mut(&id) else { return };
+        page.look = look;
+        // SAFETY: 画面のスレッドにいる
+        let shown = page.awake.is_none() && unsafe { page.frame.superview() }.is_some();
+        if let (Some((width, height)), false) = (look.size, shown) {
+            page.frame.setFrameSize(NSSize::new(width.into(), height.into()));
+        }
+        let agent = look.mobile.then(|| NSString::from_str(&phone()));
+        let scheme = match look.scheme {
+            Scheme::System => None,
+            // SAFETY: AppKit が持つ、変わらない文字列
+            Scheme::Light => NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }),
+            // SAFETY: 同じ
+            Scheme::Dark => NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }),
+        };
+        page.view.setAppearance(scheme.as_deref());
+        // SAFETY: 画面のスレッドにいる
+        unsafe { page.view.setCustomUserAgent(agent.as_deref()) };
+        page.fit();
+    }
+
+    pub fn tell(&self, id: PageId, news: News) {
+        if let Some(page) = self.pages.get(&id) {
+            page.asker.tell(news);
+        }
+    }
+
+    /// `Asker::offer` と同じ。
+    pub fn offer(&self, id: PageId, files: Option<Vec<PathBuf>>) -> bool {
+        self.pages.get(&id).is_some_and(|page| page.asker.offer(files))
     }
 
     pub fn answer(&self, id: PageId, yes: bool, text: Option<String>) {
@@ -280,7 +387,8 @@ impl Stage {
         let hidden: Vec<_> = self.pages.iter().filter_map(left).collect();
         hidden.iter().for_each(|id| self.hide(*id));
         for hole in holes {
-            let Some(Page { frame, door, awake, .. }) = self.pages.get_mut(&hole.page()) else { continue };
+            let Some(page) = self.pages.get_mut(&hole.page()) else { continue };
+            let Page { frame, door, awake, .. } = &mut *page;
             if awake.take().is_some() {
                 frame.removeFromSuperview();
                 frame.setAlphaValue(1.0);
@@ -288,6 +396,7 @@ impl Stage {
             let at = at(&hole.at);
             frame.setFrame(at);
             door.setFrame(at);
+            page.fit();
             // SAFETY: 画面のスレッドにいる
             if unsafe { frame.superview() }.is_none() {
                 self.parent.addSubview_positioned_relativeTo(frame, Order::Below, Some(&self.screen));
@@ -367,6 +476,24 @@ fn open(view: &WKWebView, url: &str) -> Option<Retained<WKNavigation>> {
     };
     // SAFETY: 画面のスレッドにいる
     unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) }
+}
+
+fn name_of(store: &Store) -> Option<Retained<NSUUID>> {
+    let name = match store {
+        Store::Usual => STORE,
+        Store::Own(name) => name,
+        Store::Private => return None,
+    };
+    NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(name))
+}
+
+/// スマートフォンの名乗り方。
+fn phone() -> String {
+    let version = safari();
+    let system = version.replace('.', "_");
+    format!(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS {system} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{version} Mobile/15E148 Safari/604.1"
+    )
 }
 
 /// Safari の版。名乗り方を、この Mac の Safari とそろえる。

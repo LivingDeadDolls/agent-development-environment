@@ -2,14 +2,15 @@
 
 use browser::{Act, PageId};
 use kernel::{Arg, Message, TaskId};
-use layout::{Content, Layout};
+use layout::{Content, Group, Layout, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use terminal::TerminalId;
 
 use super::{Ask, DONE};
 use crate::{
     Core,
-    errors::task_error,
+    errors::{store_error, task_error},
     events::By,
     panes::BROWSER,
     phrases,
@@ -27,6 +28,10 @@ struct List {
 struct Open {
     task: TaskId,
     url: String,
+    /// このタブの横に分けて開く。もう横にブラウザーがあれば、そこで開く
+    beside: Option<String>,
+    /// プロファイルの ID か、`private`。無ければ、設定したもの
+    profile: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -60,11 +65,32 @@ struct Answer {
     text: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct History {
+    /// 新しいものから、いくつ
+    count: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Forget {
+    /// これだけ。無ければ、全部
+    url: Option<String>,
+    /// これから後に見たもの（UNIX 時間の秒）
+    since: Option<i64>,
+}
+
 #[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum YesNo {
     Yes,
     No,
+}
+
+/// 新しいタブの、ペインの data。`url` は、開き直せるものだけを残す。
+fn page_data(url: &str, profile: &str) -> Value {
+    json!({ "url": if lasts(url) { url } else { "" }, "profile": profile })
 }
 
 impl Core {
@@ -79,17 +105,21 @@ impl Core {
             }
             "open" => {
                 let by = ask.by;
-                let Open { task, url } = ask.read()?;
+                let Open { task, url, beside, profile } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 let url = self.address(&url)?;
+                let profile = profile.unwrap_or_else(|| self.usual_profile(task));
+                if let Some(beside) = beside {
+                    return self.open_beside(&beside, &url, &profile, by);
+                }
                 // 見せる前から読み込む。続けて、中を読めるように
-                let page = self.open_page(task, &url, by, |page| self.browser.load(page, &url))?;
+                let page = self.open_page(task, &url, &profile, by, |page| self.load_page(page, &url))?;
                 Ok(crate::web::name(page).into())
             }
             "go" => {
                 let Go { tab, url } = ask.read()?;
                 let page = self.page_tab(&tab)?;
-                self.browser.load(page, &self.address(&url)?);
+                self.load_page(page, &self.address(&url)?);
                 DONE
             }
             "back" => self.turn_page(ask, Act::Back),
@@ -102,7 +132,7 @@ impl Core {
                 match self.browser.state(page) {
                     Some(_) => self.browser.act(page, if fresh { Act::Refresh } else { Act::Reload }),
                     None if url.is_empty() => {}
-                    None => self.browser.load(page, &url),
+                    None => self.load_page(page, &url),
                 }
                 DONE
             }
@@ -111,11 +141,20 @@ impl Core {
                 self.browser.answer(self.page_tab(&tab)?, answer == YesNo::Yes, text);
                 DONE
             }
-            _ => ask.unknown(),
+            "history" => {
+                let History { count } = ask.read()?;
+                Ok(json!(self.records()?.visits(count.unwrap_or(100)).map_err(store_error)?))
+            }
+            "forget" => {
+                let Forget { url, since } = ask.read()?;
+                self.records()?.forget_visits(since.unwrap_or_default(), url.as_deref()).map_err(store_error)?;
+                DONE
+            }
+            _ => self.profile_command(action, ask),
         }
     }
 
-    fn turn_page(&self, ask: Ask, act: Act) -> Result<Value, Message> {
+    pub(super) fn turn_page(&self, ask: Ask, act: Act) -> Result<Value, Message> {
         let page = self.page_tab(&ask.read::<OfPage>()?.tab)?;
         self.browser.act(page, act);
         DONE
@@ -126,17 +165,36 @@ impl Core {
         panes.map(|pane| self.page_of(PageId { task, pane: pane.id }, &pane.data)).collect()
     }
 
-    fn page_now(&self, page: PageId) -> Result<Page, Message> {
+    pub(super) fn page_now(&self, page: PageId) -> Result<Page, Message> {
         let layout = self.layout(page.task)?;
         let data = layout.panes().iter().find(|pane| pane.id == page.pane).map(|pane| pane.data.clone());
         Ok(self.page_of(page, &data.unwrap_or_default()))
     }
 
     /// 名前の指す、ブラウザーのタブ。
-    fn page_tab(&self, name: &str) -> Result<PageId, Message> {
+    pub(super) fn page_tab(&self, name: &str) -> Result<PageId, Message> {
         let found = self.tab(name)?;
         let page = PageId { task: found.task, pane: found.number };
         self.is_page(page).then_some(page).ok_or_else(|| phrases::error_tab_not_browser(Arg::Text(name.into())))
+    }
+
+    /// `beside` のタブの横に開く。同じグループにブラウザーがあれば、そこで開く（リンクを押すたびに、分けていかないように）。
+    fn open_beside(&self, beside: &str, url: &str, profile: &str, by: &By) -> Result<Value, Message> {
+        let TerminalId { task, number } = self.tab(beside)?;
+        let layout = self.layout(task)?;
+        let group = layout.groups.iter().map(Group::panes).find(|panes| panes.iter().any(|pane| pane.id == number));
+        let there = group.into_iter().flatten().find(|pane| pane.kind == BROWSER && pane.id != number);
+        let page = match there {
+            Some(pane) => PageId { task, pane: pane.id },
+            None => {
+                let content = Content { kind: BROWSER.into(), data: page_data(url, profile) };
+                let split = |layout: &mut Layout, new| layout.split(number, Side::Right, new);
+                let name = self.open_behind(task, beside, Some(content), by, split)?;
+                self.page_tab(name.as_str().unwrap_or_default())?
+            }
+        };
+        self.load_page(page, url);
+        Ok(crate::web::name(page).into())
     }
 
     /// 後ろに新しいタブを開き、`start` でページを動かす。`url` は、`address` を通したものか、ページが開いたもの。
@@ -144,10 +202,11 @@ impl Core {
         &self,
         task: TaskId,
         url: &str,
+        profile: &str,
         by: &By,
         start: impl FnOnce(PageId),
     ) -> Result<PageId, Message> {
-        let content = Content { kind: BROWSER.into(), data: json!({ "url": if lasts(url) { url } else { "" } }) };
+        let content = Content { kind: BROWSER.into(), data: page_data(url, profile) };
         let name = self.open_behind(task, "", Some(content), by, Layout::add)?;
         let opened = self.tab(name.as_str().unwrap_or_default())?;
         let page = PageId { task, pane: opened.number };

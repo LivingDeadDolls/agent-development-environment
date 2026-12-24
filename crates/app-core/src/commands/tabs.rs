@@ -10,7 +10,7 @@ use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Pane, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use terminal::{Front, TerminalId};
+use terminal::{Front, ListenerId, TerminalId};
 
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
@@ -181,20 +181,7 @@ impl Core {
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
-                let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
-                self.terminals.write(joined.listener, text.as_bytes(), false);
-                if enter {
-                    // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
-                    if !text.is_empty() {
-                        std::thread::sleep(Duration::from_millis(200));
-                    }
-                    self.terminals.write(joined.listener, b"\r", false);
-                }
-                drop(turn);
-                // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
-                self.terminals.detach(joined.listener, 0);
-                // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
-                self.terminals.front(terminal).map_err(host_error)?;
+                self.type_into(terminal, joined.listener, &text, enter)?;
                 DONE
             }
             "read" => {
@@ -270,6 +257,34 @@ impl Core {
         }
     }
 
+    fn type_into(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: bool) -> Result<(), Message> {
+        let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+        self.terminals.write(listener, text.as_bytes(), false);
+        if enter {
+            // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
+            if !text.is_empty() {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            self.terminals.write(listener, b"\r", false);
+        }
+        drop(turn);
+        // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
+        self.terminals.detach(listener, 0);
+        // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
+        self.terminals.front(terminal).map_err(host_error).map(drop)
+    }
+
+    /// 何行でも 1 回で届く、貼り付けとして入れて、Enter を押す。貼り付けを見分けないプログラムには、入れない（行ごとに実行される）。
+    pub(super) fn paste_into(&self, terminal: TerminalId, tab: &str, text: &str) -> Result<(), Message> {
+        let joined = self.join_terminal(terminal)?;
+        if joined.ended || !takes_paste(&joined.output) {
+            self.terminals.detach(joined.listener, 0);
+            return Err(phrases::error_page_nobody(Arg::Text(tab.into())));
+        }
+        let text = text.replace(|c: char| c.is_control() && c != '\n', " ").replace('\n', "\r");
+        self.type_into(terminal, joined.listener, &format!("\u{1b}[200~{text}\u{1b}[201~"), true)
+    }
+
     /// 名前の指すタブ。もう無ければ失敗。
     pub(crate) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
@@ -343,6 +358,12 @@ impl Core {
         self.tell(Change::Layout { task });
         DONE
     }
+}
+
+/// 中のプログラムが、貼り付けたものを、打ったものと見分けるようにしているか（最後に切り替えたのが、オンか）。
+fn takes_paste(output: &[u8]) -> bool {
+    let last = |mode: &[u8]| output.windows(mode.len()).rposition(|part| part == mode);
+    last(b"\x1b[?2004h") > last(b"\x1b[?2004l")
 }
 
 /// 使っているタブを、前に出したままにする（打っている途中のことがある）。後ろのグループで最後に使っていたタブも変えない

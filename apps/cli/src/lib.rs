@@ -161,6 +161,7 @@ mod tests {
                 "plugin" => "claude",
                 "key" => "permission_mode",
                 "percent" => "50",
+                "answer" if command.id == "browser.answer" => "yes",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);

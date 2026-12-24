@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
-  import { toMessage } from '../../app/to-message.ts';
+  import { getChats, getFormat, getOpenLink, getPlugins, getTranslate } from '../../app/context.ts';
   import IconButton from '../../components/IconButton.svelte';
   import { targetOf } from '../../domain/links.ts';
   import Ask from './Ask.svelte';
@@ -28,8 +27,7 @@
   const t = getTranslate();
   const format = getFormat();
   const plugins = getPlugins();
-  const workspace = getWorkspace();
-  const terminals = getTerminals();
+  const open = getOpenLink();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
   /** 相手の表示名 */
@@ -64,7 +62,7 @@
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   function openLink(href: string) {
     const { target, at } = targetOf(href);
-    void terminals.openLink(task, pane, target, at).catch((e) => (workspace.error = toMessage(e)));
+    void open(task, pane, target, at);
   }
 </script>
 

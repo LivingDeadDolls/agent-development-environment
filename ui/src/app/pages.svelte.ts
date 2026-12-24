@@ -14,6 +14,9 @@ export class Pages {
   #now = $state.raw<Record<string, Page>>({});
   /** キーボードを受け取っているページのタブ。画面にあれば null */
   focused = $state<string | null>(null);
+  /** CLI が操作しているタブと、最後に操作した場所（ページの px。キーなどなら null）。しばらくすると消える */
+  acted = $state.raw<{ tab: string; at: [number, number] | null } | null>(null);
+  #forget = 0;
   /** 穴の場所 */
   holes = $state.raw<Box[]>([]);
   /** ダイアログやメニューが、上に出ている */
@@ -38,6 +41,12 @@ export class Pages {
   start(): () => void {
     const stop = this.port.onNews((news) => {
       if (news.kind === 'focus') this.focused = news.tab;
+      else if (news.kind === 'acted') {
+        const at = news.at ?? (this.acted?.tab === news.tab ? this.acted.at : null);
+        this.acted = { tab: news.tab, at };
+        clearTimeout(this.#forget);
+        this.#forget = window.setTimeout(() => (this.acted = null), 2500);
+      }
       else this.#now = { ...this.#now, [news.tab]: news };
     });
     // 画面だけが読み込み直されたときは、ページは動き続けている。失敗しても、次に変わったときに届く

@@ -29,7 +29,7 @@ pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
-pub use web::{Page, PageNews};
+pub use web::{Page, PageNews, Picture};
 
 use std::path::Path;
 

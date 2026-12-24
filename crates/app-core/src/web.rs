@@ -4,18 +4,28 @@ use std::{
     ffi::c_void,
     path::Path,
     sync::{PoisonError, mpsc::Receiver},
+    time::{Duration, SystemTime},
 };
 
-use browser::{Asking, Hole, News, PageId, Rect, Refused, State};
-use kernel::{Arg, Message};
+use browser::{Asking, Hole, News, PageId, Rect, Refused, Shot, State, Store};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::{Change, Core, commands, errors::page_error, events::By, panes::BROWSER, phrases};
+use crate::{
+    Change, Core, commands,
+    errors::{page_error, page_miss, store_error},
+    events::By,
+    panes::BROWSER,
+    phrases,
+};
 
-/// アドレスの欄に打たれた言葉を探すサービス。
-const SEARCH: &str = "https://www.google.com/search?q=%s";
+/// どこにも残さないタブの、ペインの data の `profile`。
+pub(crate) const PRIVATE: &str = "private";
+
+/// 撮ったものを残しておく時間。
+const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// ページの今。画面と CLI に、この形で出す。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -33,6 +43,18 @@ pub struct Page {
     pub problem: Option<Message>,
     /// ページが聞いていること（確認など）。答えるまで、ページは止まっている
     pub asking: Option<Asking>,
+    /// 音を出しているか、消しているか
+    pub sound: bool,
+    pub muted: bool,
+    /// 拡大率（%）
+    pub zoom: u32,
+}
+
+/// 撮った画像。`url` は、画面に出すもの。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Picture {
+    pub file: String,
+    pub url: String,
 }
 
 /// ページで起きたこと。画面が受け取る。
@@ -43,6 +65,11 @@ pub enum PageNews {
     /// キーボードを受け取るページが替わった。null なら、画面
     Focus {
         tab: Option<String>,
+    },
+    /// CLI が、ページを操作した。場所は、見えている所の左上から、ページの px（キーと文字には無い）
+    Acted {
+        tab: String,
+        at: Option<(f64, f64)>,
     },
 }
 
@@ -72,11 +99,16 @@ impl Core {
 
     /// ページで起きたことを受け取り、保存して、画面に知らせる。アプリが終わるまで戻らない。
     pub fn serve_pages(&self, tell: impl Fn(PageNews)) {
+        self.forget_shots();
         let news: Option<Receiver<News>> = self.page_news.lock().unwrap_or_else(PoisonError::into_inner).take();
         for one in news.into_iter().flatten() {
             match one {
                 News::State(page, state) => {
+                    let before = self.browser.state(page).unwrap_or_default();
                     let Some(changed) = self.browser.heard(page, &state) else { continue };
+                    if browser::origin(&before.url) != browser::origin(&state.url) {
+                        self.wear(page);
+                    }
                     if changed {
                         self.keep_page(page, &state);
                     }
@@ -84,6 +116,7 @@ impl Core {
                 }
                 News::Focus(page) => tell(PageNews::Focus { tab: page.map(name) }),
                 News::Open { from, url, behind, made } => self.open_from(from, &url, behind, made),
+                News::Acted { page, at } => tell(PageNews::Acted { tab: name(page), at }),
                 News::Closed { page, opener } => self.close_from(page, opener),
                 News::Downloaded { page, file, done } => {
                     page.into_iter().for_each(|page| self.tell_download(page, &file, done));
@@ -92,15 +125,26 @@ impl Core {
         }
     }
 
+    /// 撮ったものは、エージェントに渡すためのもの。古いものを消す。
+    fn forget_shots(&self) {
+        let old = |file: &std::fs::DirEntry| {
+            let made = file.metadata().and_then(|meta| meta.modified()).ok();
+            made.and_then(|made| made.elapsed().ok()).is_some_and(|age| age > KEPT)
+        };
+        for file in std::fs::read_dir(&self.shots).into_iter().flatten().flatten().filter(old) {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+
     fn page(&self, page: PageId, state: State) -> Page {
-        let State { url, title, loading, progress, back, forward, problem, asking } = state;
-        let problem = problem.map(page_error);
-        Page { tab: name(page), url, title, loading, progress, back, forward, problem, asking }
+        let State { url, title, loading, progress, back, forward, problem, asking, sound, muted } = state;
+        let (problem, zoom) = (problem.map(page_error), self.zoom_of(&url));
+        Page { tab: name(page), url, title, loading, progress, back, forward, problem, asking, sound, muted, zoom }
     }
 
     /// 開き直しても残るように、ペインに書いておく。書けなくても、次に開いたときに前の URL に戻るだけなので、知らせない。
-    fn keep_page(&self, PageId { task, pane }: PageId, State { url, title, .. }: &State) {
-        if !lasts(url) {
+    fn keep_page(&self, PageId { task, pane }: PageId, State { url, title, loading, problem, .. }: &State) {
+        if !lasts(url) || self.store_of(PageId { task, pane }) == Store::Private {
             return;
         }
         let write = |layout: &mut Layout| {
@@ -113,16 +157,43 @@ impl Core {
         if let Err(e) = self.arrange(task, write) {
             log::error!("could not keep an address: {}", e.key);
         }
+        if *loading || problem.is_some() {
+            return;
+        }
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs();
+        if let Err(e) = self.records().and_then(|all| all.visit(url, title, now as i64).map_err(store_error)) {
+            log::error!("could not keep a visit: {}", e.key);
+        }
+    }
+
+    /// 読み込む。動いていなければ動かして、残してある見え方にする。
+    pub(crate) fn load_page(&self, page: PageId, url: &str) {
+        let new = self.browser.state(page).is_none();
+        self.browser.load(page, url, self.store_of(page));
+        if new {
+            self.wear(page);
+        }
     }
 
     /// 打たれたものを、開く URL にする。
     pub(crate) fn address(&self, typed: &str) -> Result<String, Message> {
-        browser::address(typed, SEARCH).map_err(|Refused| phrases::error_browser_address(Arg::Text(typed.into())))
+        let search = self.load_config().config.browser.search;
+        browser::address(typed, &search).map_err(|Refused| phrases::error_browser_address(Arg::Text(typed.into())))
     }
 
-    /// ペインに入れる、ブラウザーの中身。URL が無ければ、何も開いていないもの。
-    pub(crate) fn web_content(&self, mut data: Value) -> Result<Content, Message> {
-        let url = kept(&data, "url");
+    /// ペインに入れる、ブラウザーの中身。URL が無ければ、設定した初めのページか、何も開いていないもの。
+    pub(crate) fn web_content(&self, task: TaskId, data: Value) -> Result<Content, Message> {
+        let mut data = if data.is_object() { data } else { json!({}) };
+        let url = match kept(&data, "url") {
+            url if url.is_empty() => self.load_config().config.browser.home,
+            url => url,
+        };
+        if data["profile"].is_null() {
+            let profile = self.usual_profile(task);
+            if !profile.is_empty() {
+                data["profile"] = profile.into();
+            }
+        }
         if !url.is_empty() {
             data["url"] = self.address(&url)?.into();
         }
@@ -131,9 +202,18 @@ impl Core {
 
     /// ページが頼んだタブを、隣に開く。
     fn open_from(&self, from: PageId, url: &str, behind: bool, made: Option<u32>) {
-        let opened = self.open_page(from.task, url, &By::default(), |page| match made {
+        // 開いた元と同じ、Cookie などを使う
+        let data = self
+            .layout(from.task)
+            .unwrap_or_default()
+            .panes()
+            .iter()
+            .find(|one| one.id == from.pane)
+            .map(|one| one.data.clone());
+        let profile = kept(&data.unwrap_or_default(), "profile");
+        let opened = self.open_page(from.task, url, &profile, &By::default(), |page| match made {
             Some(made) => self.browser.adopt(made, page, url),
-            None => self.browser.load(page, url),
+            None => self.load_page(page, url),
         });
         match opened {
             // 見ていないページ（CLI が操作しているなど）が開いたものは、前に出さない
@@ -200,7 +280,26 @@ impl Core {
         // 閉じたばかりのタブの穴が、遅れて届くことがある。動かし直さない
         let here = |hole: &&Hole| self.browser.state(hole.page()).is_some() || self.is_page(hole.page());
         let holes: Vec<_> = holes.iter().filter(here).cloned().collect();
-        self.browser.place(&holes, over, covered);
+        let new: Vec<_> = holes.iter().map(Hole::page).filter(|page| self.browser.state(*page).is_none()).collect();
+        self.browser.place(&holes, over, covered, |page| self.store_of(page));
+        new.into_iter().for_each(|page| self.wear(page));
+    }
+
+    /// ページの中の道具を呼ぶ（画面が、要素を選ぶときに使う）。
+    pub fn page_tool(&self, page: PageId, tool: &str, args: Value) -> Result<Value, Message> {
+        self.browser.engine().ask(page, tool, args).map_err(page_miss)
+    }
+
+    /// 見えている所か、その中の `area`（ページの px）を撮る。
+    pub fn shoot_page(&self, page: PageId, area: Option<Rect>) -> Result<Picture, Message> {
+        let shot = area.map_or(Shot::View, Shot::Part);
+        self.keep_picture(&self.browser.engine().shoot(page, shot).map_err(page_miss)?)
+    }
+
+    /// 撮ったか、書き込んだ画像（PNG）を、エージェントに渡せるように、ファイルにする。
+    pub fn keep_picture(&self, png: &[u8]) -> Result<Picture, Message> {
+        let file = self.keep_file(png, None, "png")?;
+        Ok(Picture { file: file.as_str().unwrap_or_default().into(), url: adapter_image::url("image/png", png) })
     }
 
     /// キーボードを、ページに渡す。None なら、画面に戻す。
@@ -214,7 +313,7 @@ mod tests {
     use super::*;
 
     /// WebKit を持たないアプリと、最初のタスク。ページは動かない。
-    fn core(data: &tempfile::TempDir) -> (Core, kernel::TaskId) {
+    fn core(data: &tempfile::TempDir) -> (Core, TaskId) {
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
@@ -223,7 +322,7 @@ mod tests {
 
     fn id(tab: &Value) -> PageId {
         let (task, pane) = tab.as_str().unwrap().split_once('.').unwrap();
-        PageId { task: kernel::TaskId(task.parse().unwrap()), pane: pane.parse().unwrap() }
+        PageId { task: TaskId(task.parse().unwrap()), pane: pane.parse().unwrap() }
     }
 
     #[test]
@@ -278,7 +377,7 @@ mod tests {
     fn a_tab_opened_by_a_page_comes_to_the_front_only_when_the_page_is_in_use() {
         let data = tempfile::tempdir().unwrap();
         let (core, task) = core(&data);
-        let page = core.open_page(task, "http://a.example/", &By::default(), |_| {}).unwrap();
+        let page = core.open_page(task, "http://a.example/", "", &By::default(), |_| {}).unwrap();
         let front = || {
             core.layout(task)
                 .unwrap()

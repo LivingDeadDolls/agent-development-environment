@@ -9,6 +9,16 @@ globalThis.kit ??= (() => {
   /** 離されたキーの数 */
   let released = 0;
   addEventListener('keyup', () => released++, true);
+  /** ページで起きたエラーと、console に出たもの（console.js を入れた後だけ）。新しい 200 件 */
+  const logged = [];
+  const log = (text) => {
+    logged.push(String(text).slice(0, 2000));
+    if (logged.length > 200) logged.shift();
+  };
+  addEventListener('kit-log', ({ detail }) => log(detail));
+  // 画像などを読み込めなかったことも、エラーとして届く
+  addEventListener('error', ({ target, message, filename, lineno }) => log(target?.localName ? `[error] could not load ${target.src ?? target.href ?? target.localName}` : `[error] ${message} (${filename}:${lineno})`), true);
+  addEventListener('unhandledrejection', ({ reason }) => log(`[error] unhandled rejection: ${reason?.message ?? reason ?? ''}`));
   const ref = (el) => {
     if (!numbers.has(el)) {
       numbers.set(el, ++last);
@@ -297,6 +307,67 @@ globalThis.kit ??= (() => {
     return { x: scrollX, y: scrollY, height: document.documentElement.scrollHeight };
   }
 
+  /** 続いた文字とみなさない区切り */
+  const BLOCKS = 'address, article, aside, blockquote, button, dd, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, label, li, main, nav, ol, option, p, pre, section, table, td, th, tr, ul, body';
+  const SHOWN = { 'kit-found': 'background: #ffe08a; color: #000', 'kit-now': 'background: #ff9632; color: #000' };
+  let found = { text: '', all: [], now: 0 };
+  /** 見えている文字から、text の場所を全部探す（Range の並び）。大文字と小文字は、分けない。 */
+  function search(text) {
+    const nodes = [];
+    let [whole, last] = ['', null];
+    for (const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walker.nextNode(); ) {
+      const node = walker.currentNode;
+      const block = node.parentElement?.closest(BLOCKS);
+      if (!node.data.trim() || SKIPPED.has(node.parentElement.tagName) || !visible(node.parentElement)) continue;
+      if (block !== last) whole += '\n';
+      last = block;
+      nodes.push({ node, from: whole.length });
+      // 長さの変わる小文字（İ など）で、場所をずらさない
+      whole += node.data.replace(/./gsu, (one) => (one.toLowerCase().length === one.length ? one.toLowerCase() : one));
+    }
+    const all = [];
+    const place = (index) => {
+      const { node, from } = nodes.findLast((one) => one.from <= index);
+      return [node, Math.min(index - from, node.length)];
+    };
+    const wanted = text.toLowerCase();
+    for (let index = whole.indexOf(wanted); index >= 0 && all.length < 1000; index = whole.indexOf(wanted, index + wanted.length)) {
+      const range = document.createRange();
+      range.setStart(...place(index));
+      const [node, offset] = place(index + wanted.length - 1);
+      range.setEnd(node, Math.min(offset + 1, node.length));
+      all.push(range);
+    }
+    return all;
+  }
+  /** 探して、色を付ける。turn は、次（1）か前（-1）へ動く数。0 なら、見えている所から。空なら、やめる。 */
+  function seek(text, turn) {
+    if (text !== found.text || !turn) {
+      const all = text ? search(text) : [];
+      const now = all.findIndex((range) => range.getBoundingClientRect().bottom > 0);
+      found = { text, all, now: Math.max(0, now) };
+    } else if (found.all.length) found.now = (found.now + turn + found.all.length) % found.all.length;
+    const { all, now } = found;
+    const colors = globalThis.CSS?.highlights;
+    if (colors) {
+      if (!colors.has('kit-found')) {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(Object.entries(SHOWN).map(([name, style]) => `::highlight(${name}) { ${style} }`).join(' '));
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      }
+      colors.set('kit-found', new Highlight(...all));
+      colors.set('kit-now', Object.assign(new Highlight(...all.slice(now, now + 1)), { priority: 1 }));
+    }
+    const range = all[now];
+    if (range) {
+      const { top, bottom } = range.getBoundingClientRect();
+      if (top < 0 || bottom > innerHeight) range.startContainer.parentElement.scrollIntoView({ block: 'center', behavior: 'instant' });
+      // 色を付けられない WebKit（macOS 14.1 まで）では、選んで見せる
+      if (!colors) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
+    }
+    return { count: all.length, index: all.length ? now + 1 : 0 };
+  }
+
   /** 待っているもの（どれも、書いたものだけを見る）が、全部そろったか。 */
   function settled({ selector: css, text, gone, url }) {
     const seen = (check) => {
@@ -308,7 +379,8 @@ globalThis.kit ??= (() => {
       }
     };
     const has = (words) => (document.body?.innerText ?? '').includes(words);
-    return document.readyState !== 'loading' && (!css || seen(() => visible(find(css)))) && (!text || has(text)) && (!gone || !has(gone)) && (!url || location.href.includes(url));
+    const some = css || text || gone || url;
+    return document.readyState !== 'loading' && (some || document.readyState === 'complete') && (!css || seen(() => visible(find(css)))) && (!text || has(text)) && (!gone || !has(gone)) && (!url || location.href.includes(url));
   }
 
   return {
@@ -319,6 +391,7 @@ globalThis.kit ??= (() => {
     choose,
     scroll,
     settled,
+    seek,
     at: (x, y) => {
       const el = at(x, y);
       return el && spot(el);
@@ -344,6 +417,9 @@ globalThis.kit ??= (() => {
     html: (target) => (target ? find(target) : document.documentElement).outerHTML,
     size: () => ({ width: innerWidth, height: innerHeight, whole: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }, x: scrollX, y: scrollY }),
     pressed: () => released,
+    logs: () => logged,
+    /** ページが読み込んだもの。status は、WebKit が教えるときだけ */
+    requests: () => ['navigation', 'resource'].flatMap((type) => performance.getEntriesByType(type)).slice(-200).map(({ name, initiatorType, duration, responseStatus }) => `${responseStatus || '-'} ${initiatorType} ${Math.round(duration)}ms ${name}`),
     unsaved: () => [...document.querySelectorAll('input, textarea')].some((el) => !(el.type in TYPES) && el.value !== el.defaultValue),
   };
 })();

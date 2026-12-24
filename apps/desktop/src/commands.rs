@@ -4,13 +4,13 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Core, LoadedConfig, Opened, Running, Shortcut};
+use app_core::{Core, LoadedConfig, Opened, Picture, Running, Shortcut, phrases};
 use browser::{Hole, PageId, Rect};
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
@@ -19,7 +19,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeBody, InvokeResponseBody, Request},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
@@ -604,6 +604,33 @@ pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered
 #[command]
 pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
     core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
+}
+
+/// ページの中の道具を呼ぶ。返事を待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn page_tool(
+    handle: AppHandle,
+    task: TaskId,
+    pane: u32,
+    name: String,
+    args: Value,
+) -> Result<Value, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_tool(page, &name, args)).await.expect("page_tool panicked")
+}
+
+/// ページの見えている所か、その中の `area` を撮る。
+#[command]
+pub async fn shoot_page(handle: AppHandle, task: TaskId, pane: u32, area: Option<Rect>) -> Result<Picture, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().shoot_page(page, area)).await.expect("shoot_page panicked")
+}
+
+/// 書き込んだ画像（PNG）を、ファイルにする。
+#[command(async)]
+pub fn keep_picture(core: State<Core>, request: Request) -> Result<Picture, Message> {
+    let InvokeBody::Raw(png) = request.body() else { return Err(phrases::error_page_file(Arg::Text(String::new()))) };
+    core.keep_picture(png)
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。

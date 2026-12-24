@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import { lineOf } from './strings.mjs';
 
-/** 画面が渡すのではなく、Tauri が入れる引数の型 */
-const INJECTED = new Set(['State', 'AppHandle']);
+/** 画面が名前を付けて渡すのではない引数の型（Tauri が入れるものと、バイトのまま渡す中身） */
+const INJECTED = new Set(['State', 'AppHandle', 'Request']);
 const camel = (name) => name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
 
 /** Rust の `#[command]` の関数（名前 → 画面から渡す引数）。rustfmt で書き方がそろっている前提で読む。 */
@@ -61,6 +61,7 @@ export const SHAPES = [
   ['crates/config/src/model.rs', 'Appearance', 'ui/src/domain/config.ts', 'AppearanceConfig'],
   ['crates/config/src/model.rs', 'Terminal', 'ui/src/domain/config.ts', 'TerminalConfig'],
   ['crates/config/src/model.rs', 'Notifications', 'ui/src/domain/config.ts', 'NotificationsConfig'],
+  ['crates/config/src/model.rs', 'Browser', 'ui/src/domain/config.ts', 'BrowserConfig'],
   ['crates/config/src/model.rs', 'CustomTheme', 'ui/src/domain/config.ts', 'CustomTheme'],
   ['crates/config/src/model.rs', 'Changes', 'ui/src/domain/config.ts', 'ChangesConfig'],
   ['crates/changes/src/state.rs', 'File', 'ui/src/domain/changes.ts', 'ChangedFile'],
@@ -77,6 +78,8 @@ export const SHAPES = [
   ['crates/changes/src/diff.rs', 'Hunk', 'ui/src/domain/patch.ts', 'Hunk'],
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
   ['crates/app-core/src/web.rs', 'Page', 'ui/src/domain/page.ts', 'Page'],
+  ['crates/app-core/src/commands/notes.rs', 'Note', 'ui/src/domain/page.ts', 'Note'],
+  ['crates/app-core/src/web.rs', 'Picture', 'ui/src/domain/page.ts', 'Picture'],
   ['crates/browser/src/page.rs', 'Asking', 'ui/src/domain/page.ts', 'Asking'],
   ['crates/browser/src/page.rs', 'Rect', 'ui/src/domain/page.ts', 'Box'],
   ['crates/browser/src/page.rs', 'Hole', 'ui/src/domain/page.ts', 'Hole'],
