@@ -13,11 +13,15 @@ author = "example"
 detail = "新しいタブであいさつします。"
 programs = ["hello"]              # このコマンドが動いているタブに、アイコンを出す
 
+[env]                             # 新しいタブの環境変数に足す。「./」で始まる値は、このフォルダからのパス
+HELLO_HOME = "./data"             # PATH と、アプリが渡すもの（TASK_ で始まる）は変えられない
+
 [[commands]]                      # CLI の `hello say` と、画面のメニューから呼べる
 id = "say"
 title = "あいさつする"
 run = "./say.sh"                  # 実行できるファイル（chmod +x）。どの言語でもよい
 menu = "tab-new"                  # 「+」の隣のメニューに出す（省略できる）
+                                  # "tab" なら、programs のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの番号が渡る
 
 [[settings]]                      # 設定の画面と `config set plugins.hello.word …` に出る
 key = "word"

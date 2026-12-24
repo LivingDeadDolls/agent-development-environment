@@ -1,6 +1,9 @@
 //! 置いてあるプラグインと、その設定の値。
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use config::{Config, PluginSettings, Value};
 use kernel::{Arg, Message};
@@ -38,6 +41,20 @@ impl Core {
 
     pub(crate) fn plugin(&self, id: &str) -> Option<Installed> {
         self.installed().into_iter().find(|plugin| plugin.id == id)
+    }
+
+    /// 有効なプラグインが、新しいタブの環境変数に足すもの。
+    pub(crate) fn plugin_env(&self, config: &Config) -> BTreeMap<String, String> {
+        let on = self.installed().into_iter().filter(|plugin| config.plugins.enabled.contains(&plugin.id));
+        let one = |Installed { folder, manifest, .. }: Installed| {
+            let place = move |value: String| match value.strip_prefix("./") {
+                Some(path) => folder.join(path).display().to_string(),
+                None => value,
+            };
+            let env = manifest.map(|manifest| manifest.env).unwrap_or_default();
+            env.into_iter().map(move |(name, value)| (name, place(value)))
+        };
+        on.flat_map(one).collect()
     }
 
     /// `<プラグイン>.<配色>` の指す配色が、`base` のときに使うものか。
