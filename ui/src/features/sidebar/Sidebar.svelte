@@ -267,7 +267,7 @@
       </div>
     </ContextMenu>
     <UndoBar programsOf={acts.programsOf} />
-    {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
+    {#if !view.now.hidden}{#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}{/if}
   </nav>
   <Edge {view} />
 </div>

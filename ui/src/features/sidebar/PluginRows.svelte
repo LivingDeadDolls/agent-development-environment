@@ -6,7 +6,7 @@
   import Meter from '../../components/Meter.svelte';
   import type { Plugin, PluginRow, PluginRowItem } from '../../domain/plugin.ts';
 
-  /** プラグインのスクリプトが出した行。タスクを切り替えたときと、決めた間隔と、行を押した後に聞き直す。窓が見えていない間は聞かない。 */
+  /** プラグインのスクリプトが出した行。タスクを切り替えたときと、決めた間隔と、行を押した後に聞き直す。窓が見えていない間と、サイドバーを隠している間は聞かない。 */
   let { plugin }: { plugin: Plugin } = $props();
   const menu = $props.id();
   const t = getTranslate();
@@ -92,6 +92,7 @@
   ul {
     display: grid;
     flex: none;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     margin: 0;
     padding: var(--space-3) var(--space-4);
@@ -104,8 +105,8 @@
   }
 
   .row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1) var(--space-2);
     box-sizing: border-box;
     width: calc(100% + 2 * var(--space-2));
@@ -128,7 +129,14 @@
     white-space: nowrap;
   }
 
+  /* サイドバーを狭めたときは、見出しが読めるように、値を次の行に送る */
+  .title {
+    flex: 1 1 7em;
+  }
+
   .value {
+    max-width: 100%;
+    margin-inline-start: auto;
     color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
@@ -142,6 +150,6 @@
   }
 
   .bar {
-    grid-column: 1 / -1;
+    width: 100%;
   }
 </style>
