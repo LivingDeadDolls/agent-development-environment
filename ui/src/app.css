@@ -49,6 +49,8 @@
   --scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  /* タブ列の左に空ける幅。サイドバーを隠すと、信号機ボタンが重なる（App.svelte） */
+  --lights: 0px;
 
   /*
    * 窓の地の色。背景の画像や、窓の後ろを透かすときは、薄くする（domain/backdrop.ts）。
@@ -112,6 +114,11 @@ body {
   -webkit-font-smoothing: antialiased;
   /* Web ページのように、画面の文字をドラッグや「すべてを選択」で選べないように */
   user-select: none;
+}
+
+/* ブラウザーのページを見せる穴を、App.svelte が抜いて塗る */
+html.holed body {
+  background: none;
 }
 
 /* 継いだままだと、WebKit では入力できない */

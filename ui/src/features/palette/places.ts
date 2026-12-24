@@ -20,7 +20,7 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
     first: (all) => all.filter(({ id }) => id !== `${workspace.task}`).slice(0, FIRST),
     async load() {
       // 印が出ないだけなので、失敗は知らせない（サイドバーと同じ）
-      const statuses = await layouts.statuses().catch(() => []);
+      const active = await layouts.active().catch(() => []);
       const { projects, tasks } = workspace.board;
       const last = new Map(workspace.recent.map((task, i) => [task, i]));
       const turn = (task: number) => last.get(task) ?? last.size;
@@ -28,7 +28,7 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
         .toSorted((a, b) => turn(a.id) - turn(b.id))
         .map((task) => {
           const project = projects.find(({ id }) => id === task.project)!;
-          const status = mostUrgent(statuses.filter(([id]) => id === task.id).map(([, status]) => status));
+          const status = mostUrgent(active.flatMap((one) => (one.task === task.id && one.status ? one.status : [])));
           return {
             id: `${task.id}`,
             label: task.title,
@@ -65,7 +65,7 @@ export function projects({ format, workspace }: AppContext): Source {
 }
 
 /** 開いているタブ。kindOf は、ペインの中身の種類から、アイコンと名前を引くもの（App.svelte）。 */
-export function tabs({ format, workspace, layouts, plugins, host }: AppContext, kindOf: (pane: Pane) => { icon: IconName | { image: string }; title: (label: Label) => string }): Source {
+export function tabs({ format, workspace, layouts, plugins, host }: AppContext, kindOf: (pane: Pane, task: number) => { icon: IconName | { image: string }; title: (label: Label) => string }): Source {
   const t = format as Translate;
   return {
     id: 'tab',
@@ -87,7 +87,7 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
           const task = tasks.find((task) => task.id === id);
           const project = projects.find(({ id }) => id === task?.project);
           const image = plugins.iconOf(front.command);
-          const { icon, title } = kindOf(pane);
+          const { icon, title } = kindOf(pane, id);
           return {
             id: `${id}.${pane.id}`,
             label: title(labelOf(label(tab), own.get(id)!.map(label))),

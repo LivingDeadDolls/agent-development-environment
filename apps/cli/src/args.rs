@@ -7,20 +7,35 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "port", "pid"];
+const NUMBERS: &[&str] =
+    &["project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "port", "pid", "note"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask",
+    "seconds", "ask", "path", "commit", "note",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat", "fresh"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
-const THIS_TASK: &[&str] = &["tab.open", "tab.equalize", "chat.open"];
+const THIS_TASK: &[&str] = &[
+    "tab.open",
+    "tab.equalize",
+    "chat.open",
+    "diff.open",
+    "note.list",
+    "note.add",
+    "note.edit",
+    "note.remove",
+    "note.send",
+    "browser.open",
+];
+
+/// パスを、呼んだフォルダから見たものとして受け取るもの。
+const IN_FOLDER: &[&str] = &["diff.open", "note.add"];
 
 /// 呼んだ所。`tab` は今いるタブの名前（`<タスク>.<ペイン>`）、`task` は今いるタスクの番号。
 #[derive(Clone, Copy)]
@@ -86,7 +101,11 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert(name.into(), value);
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
-    if folder.is_some() || id == "project.add" || (id == "task.add" && !args.contains_key("project")) {
+    if folder.is_some()
+        || id == "project.add"
+        || (id == "task.add" && !args.contains_key("project"))
+        || IN_FOLDER.contains(&id.as_str())
+    {
         // アプリの作業フォルダは違うので、こちらで絶対パスにする
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
@@ -103,6 +122,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") {
         let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
         args.insert("task".into(), json!(task));
+    }
+    // 始めたエージェントを前に出すかを、呼んだ所で決める
+    if id == "note.send" {
+        args.extend(tab.map(|tab| ("from".into(), json!(tab))));
     }
     if !words.iter().all(|name| args.contains_key(*name)) {
         return None;
@@ -142,6 +165,7 @@ mod tests {
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
+        ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
@@ -163,6 +187,7 @@ mod tests {
         ok("chat open --agent x --text a_b", "chat.open", json!({ "task": 3, "agent": "x", "text": "a b" }));
         ok("chat send 12 3", "chat.send", json!({ "chat": "12", "text": "3" }));
         ok("chat wait 3.7 --seconds 5", "chat.wait", json!({ "chat": "3.7", "seconds": 5 }));
+        ok("note send --agent x", "note.send", json!({ "task": 3, "agent": "x", "from": "3.7" }));
         ok("notice show a_b", "notice.show", json!({ "title": "a b", "tab": "3.7", "task": 3 }));
         ok("notice show a --detail b --task 4", "notice.show", json!({ "title": "a", "detail": "b", "task": 4 }));
         ok("notice show a --tab 4.1", "notice.show", json!({ "title": "a", "tab": "4.1" }));

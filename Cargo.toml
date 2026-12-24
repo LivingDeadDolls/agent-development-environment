@@ -15,10 +15,12 @@ changes = { path = "crates/changes" }
 layout = { path = "crates/layout" }
 terminal = { path = "crates/terminal" }
 open = { path = "crates/open" }
+browser = { path = "crates/browser" }
 config = { path = "crates/config" }
 files = { path = "crates/files" }
 import = { path = "crates/import" }
 adapter-macos = { path = "crates/adapter-macos" }
+adapter-webkit = { path = "crates/adapter-webkit" }
 adapter-files = { path = "crates/adapter-files" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-pty = { path = "crates/adapter-pty" }

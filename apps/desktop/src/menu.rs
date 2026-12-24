@@ -136,6 +136,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 true,
                 &[
                     &item("palette")?,
+                    &item("sidebar")?,
                     &line()?,
                     &item("text-bigger")?,
                     &item("text-smaller")?,
@@ -156,6 +157,32 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("panel-files")?,
                     &item("panel-changes")?,
                     &item("panel-ports")?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                t(phrases::menu_task()),
+                true,
+                &[
+                    &item("task-rename")?,
+                    &item("task-pin")?,
+                    &item("task-archive")?,
+                    &line()?,
+                    &item("task-up")?,
+                    &item("task-down")?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                t(phrases::browser_title()),
+                true,
+                &[
+                    &item("browser-new")?,
+                    &line()?,
+                    &item("page-address")?,
+                    &item("page-reload")?,
+                    &item("page-back")?,
+                    &item("page-forward")?,
                 ],
             )?,
             &Submenu::with_items(

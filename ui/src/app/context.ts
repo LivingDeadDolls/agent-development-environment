@@ -9,8 +9,10 @@ import type { ChangeStore } from './changes.svelte.ts';
 import type { DiffStore } from './diffs.svelte.ts';
 import type { Files } from './files.svelte.ts';
 import type { SidePanel } from './panel.svelte.ts';
+import type { Pages } from './pages.svelte.ts';
 import type { Plugins } from './plugins.svelte.ts';
 import type { Readings } from './readings.svelte.ts';
+import type { ReviewStore } from './reviews.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
@@ -26,9 +28,11 @@ export interface AppContext {
   workspace: Workspace;
   settings: Settings;
   plugins: Plugins;
+  pages: Pages;
   files: Files;
   changes: ChangeStore;
   diffs: DiffStore;
+  reviews: ReviewStore;
   panel: SidePanel;
   updates: Updates;
   readings: Readings;
@@ -47,9 +51,11 @@ export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
+export const getPages = () => getApp().pages;
 export const getFiles = () => getApp().files;
 export const getChanges = () => getApp().changes;
 export const getDiffs = () => getApp().diffs;
+export const getReviews = () => getApp().reviews;
 export const getPanel = () => getApp().panel;
 export const getUpdates = () => getApp().updates;
 export const getReadings = () => getApp().readings;
@@ -61,12 +67,14 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace, settings } = getApp();
+  const { layouts, workspace, settings, pages } = getApp();
   return (task) => new Tabs(
       task,
       layouts,
       (error) => (workspace.error = error),
       () => settings.config.general.confirm_close,
+      // ページは画面の外にあるので、そこで打っている間、画面の document は使われていないことになる
+      () => document.hasFocus() || pages.focused !== null,
     );
 }
 

@@ -3,8 +3,10 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod browser;
 mod chats;
 mod config;
+mod notes;
 mod notices;
 mod panel;
 mod plugins;
@@ -45,16 +47,22 @@ pub const COMMANDS: &[Command] = &[
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
-    list("task.list", &["id", "project", "title", "folder"]),
+    list("task.list", &["id", "project", "title", "folder", "place"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
+    act("task.move", &["task", "place"]),
+    act("task.pin", &["task"]),
+    act("task.unpin", &["task"]),
+    act("task.archive", &["task"]),
+    act("task.restore", &["task"]),
     act("task.remove", &["task"]),
     list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
     act("tab.split", &["tab"]),
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
+    act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.clear", &["tab"]),
@@ -69,6 +77,14 @@ pub const COMMANDS: &[Command] = &[
     list("server.list", &["port", "command", "tab", "url"]),
     act("server.open", &["port"]),
     act("server.stop", &["port"]),
+    list("browser.list", &["tab", "url", "title", "loading"]),
+    act("browser.open", &["url"]),
+    act("browser.go", &["tab", "url"]),
+    act("browser.back", &["tab"]),
+    act("browser.forward", &["tab"]),
+    act("browser.reload", &["tab"]),
+    act("browser.stop", &["tab"]),
+    act("browser.answer", &["tab", "answer"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -79,6 +95,12 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    act("diff.open", &[]),
+    list("note.list", &["note", "path", "range", "sent", "text"]),
+    act("note.add", &["path", "range", "text"]),
+    act("note.edit", &["note", "text"]),
+    act("note.remove", &["note"]),
+    act("note.send", &[]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     act("notice.show", &["title"]),
@@ -116,6 +138,10 @@ pub enum Change {
     },
     /// 右のサイドパネル
     Panel,
+    /// 行に付けたメモ
+    Review {
+        task: TaskId,
+    },
 }
 
 /// 頼まれたこと 1 つ。
@@ -163,13 +189,16 @@ impl Core {
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
             Some(("server", action)) => self.server_command(action, ask),
+            Some(("browser", action)) => self.browser_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
+            Some(("diff", action)) => self.diff_command(action, ask),
+            Some(("note", action)) => self.note_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
-            Some((plugin, action)) => self.call_plugin(plugin, action, ask),
+            Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),
             _ => ask.unknown(),
         }
     }
@@ -251,7 +280,7 @@ mod tests {
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "" })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
@@ -263,6 +292,35 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
         assert_eq!(key("task.remove", json!({ "task": task })), "error-task-unknown");
         assert_eq!(key("project.remove", json!({ "project": b })), "error-project-unknown");
+    }
+
+    #[test]
+    fn tasks_are_arranged_and_put_away_by_name() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let [a, b, c] = ["a", "b", "c"]
+            .map(|title| run("task.add", json!({ "title": title, "project": project })).unwrap().as_i64().unwrap());
+        let shown = || {
+            let one = |t: &Value| (t["id"].as_i64().unwrap(), t["place"].as_str().unwrap().to_owned());
+            run("task.list", Value::Null).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+        };
+        let usual = |id| (id, String::new());
+        told.lock().unwrap().clear();
+        run("task.move", json!({ "task": c, "place": 1 })).unwrap();
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
+        run("task.pin", json!({ "task": b })).unwrap();
+        run("task.archive", json!({ "task": a })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board; 3]);
+        assert_eq!(shown(), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
+        run("task.unpin", json!({ "task": b })).unwrap();
+        run("task.restore", json!({ "task": a })).unwrap();
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
+        for id in ["task.move", "task.pin", "task.unpin", "task.archive", "task.restore"] {
+            let args = if id == "task.move" { json!({ "task": 99, "place": 1 }) } else { json!({ "task": 99 }) };
+            assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");
+        }
     }
 
     #[test]
@@ -697,6 +755,39 @@ mod tests {
     }
 
     #[test]
+    fn what_only_a_page_may_run_is_refused_from_everywhere_else() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r##"
+            id = "hi"
+            commands = [
+                { id = "send", title = "Send", run = "send.sh", page_only = true },
+                { id = "say", title = "Say", run = "send.sh" },
+            ]
+            pages = [{ id = "main", title = "Main", file = "a.html" }]
+        "##;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("send.sh"), "#!/bin/sh\necho \"$TASK_ID $*\"\n").unwrap();
+        std::fs::set_permissions(folder.join("send.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = TaskId(run("task.add", json!({ "title": "a", "project": project })).unwrap().as_i64().unwrap());
+        let page = |command: &str| core.run_from_page("hi", command, task, vec!["a b".into(), "c".into()]);
+        assert_eq!(page("send").unwrap_err().key, "error-plugin-off");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!([page("send"), page("say")], [(); 2].map(|()| Ok(json!(format!("{} a b c", task.0)))));
+        for args in [json!({ "args": ["a"] }), json!({ "page": true }), Value::Null] {
+            assert_eq!(run("hi.send", args).unwrap_err().key, "error-command-page-only");
+        }
+        assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
+        for command in ["fly", "../tab.list", "tab.list", ""] {
+            assert_eq!(page(command).unwrap_err().key, "error-command-unknown", "{command}");
+        }
+    }
+
+    #[test]
     fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
@@ -770,10 +861,16 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        assert_eq!(
-            run("config.list", json!({ "project": project })),
-            Ok(json!([{ "key": "plugins.hi.word", "value": "yo" }]))
-        );
+        let own =
+            |base: &str| json!([{ "key": "changes.base", "value": base }, { "key": "plugins.hi.word", "value": "yo" }]);
+        assert_eq!(run("config.list", json!({ "project": project })), Ok(own("")));
+        // 起点のブランチは、プロジェクトごとにだけ決める
+        run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();
+        assert_eq!(run("config.list", json!({ "project": project })), Ok(own("develop")));
+        run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
+        assert_eq!(run("config.list", json!({ "project": project })), Ok(own("")));
+        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
+        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));
@@ -830,7 +927,7 @@ mod tests {
         let saying = std::fs::read(folder.join("say.sh")).unwrap();
         std::fs::write(folder.join("say.sh"), "#!/bin/sh\n[ \"$PLUGIN_WORD\" = bad ] && { echo why >&2; exit 1; }\nprintf '%s\\t%s\\t50\\n' \"$PLUGIN_WORD\" \"${TASK_ID-}\"\n").unwrap();
         let rows = |args: Value| run("plugin.rows", args);
-        let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null }]);
+        let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null, "mark": null, "items": [] }]);
         assert_eq!(rows(json!({ "plugin": "hi" })), Ok(row("hello", "")));
         run("config.set", json!({ "key": "plugins.hi.word", "value": "yo", "project": project })).unwrap();
         assert_eq!(rows(json!({ "plugin": "hi", "task": task })), Ok(row("yo", &task.to_string())));

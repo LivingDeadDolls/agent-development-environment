@@ -8,6 +8,7 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
+  import { pageName, withoutHoles } from './domain/page.ts';
   import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { diffData } from './domain/patch.ts';
@@ -15,6 +16,7 @@
   import type { Translate } from './domain/translate.ts';
   import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import Browser from './features/browser/Browser.svelte';
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
@@ -39,11 +41,12 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, words, workspace, settings, plugins, panel, updates } = app;
+  const { format, words, workspace, settings, plugins, pages, panel, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
-  const standard: Record<string, (pane: Pane) => TabKind> = {
+  const standard: Record<string, (pane: Pane, task: number | null) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
     chat: ({ data }) => {
       const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
       return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
@@ -58,12 +61,13 @@
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
-  /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
-  function pageKind({ kind }: Pane): TabKind {
+  /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする。ページが覚えたものに title があれば、それが名前 */
+  function pageKind({ kind, data }: Pane): TabKind {
     const page = plugins.pages.find((one) => one.kind === kind);
-    return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
+    const named = (data as { title?: unknown } | null | undefined)?.title;
+    return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => (typeof named === 'string' && named) || t('tab-command', { command: page?.title ?? kind, number }) };
   }
-  const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
+  const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
@@ -116,6 +120,7 @@
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
       else if (change.kind === 'panel') void panel.load();
+      else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
@@ -157,6 +162,12 @@
     sheet.replaceSync(themed);
     document.adoptedStyleSheets = [sheet];
   });
+  onMount(() => pages.start());
+  /** 穴の所を塗らない形 */
+  const clip = $derived(withoutHoles(pages.holes));
+  $effect(() => {
+    document.documentElement.classList.toggle('holed', !!clip);
+  });
   $effect(() => {
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);
@@ -183,8 +194,9 @@
   onfocusincapture={() => compose(false)}
 />
 
-{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
-<div class="app">
+{#if clip}<div class="ground" style:clip-path={clip}></div>{/if}
+{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} style:clip-path={clip} />{/if}
+<div class={['app', { wide: workspace.view.now.hidden }]}>
   {#if !inUse}
     <ActivityBar onSettings={() => showSetting()} />
     <Sidebar bind:this={sidebar} />
@@ -221,13 +233,21 @@
 {#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
-  <div class="error" role="alert">
+  <div class="error" role="alert" {@attach pages.over}>
     <span>{format(error.key, error.args)}</span>
     <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = settings.error = null)} />
   </div>
 {/if}
 
 <style>
+  /* ブラウザーのページを見せる穴があるときだけ、body の代わりに塗る（app.css） */
+  .ground {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background: var(--ground);
+  }
+
   img {
     position: fixed;
     inset: 0;
@@ -246,6 +266,11 @@
     height: 100%;
     /* 中の重なり順（xterm.js の透明な canvas は z-index: 2）を、ここで閉じる。外に漏れると、下のエラーの「×」が押せない */
     isolation: isolate;
+  }
+
+  /* 信号機ボタンは、窓の左端から 74px まで。アクティビティバーの幅を引いた値 */
+  .wide {
+    --lights: 34px;
   }
 
   .title-row {
