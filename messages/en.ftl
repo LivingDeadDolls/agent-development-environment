@@ -75,7 +75,7 @@ settings-plugin-version = Version { $version }
 settings-plugin-author = By { $author }
 settings-plugin-command = { -command } { $plugin } { $command }
 settings-plugin-files = Plugin files
-settings-plugin-files-detail = To make changes, copy this plugin into the “Installed” folder.
+settings-plugin-files-detail = To make changes, copy this plugin’s folder into the one you open from “Add a plugin”.
 settings-section-notice-what = Notify me about (supported programs only, such as Claude Code)
 settings-section-notice-how = How to notify
 settings-notice-active = While using this app
@@ -346,7 +346,8 @@ cli-usage =
 
 
     <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] and --task of the tab commands mean the current tab and task, [folder] means the current folder,
+    When omitted, [tab] means the current tab, --task of tab open and tab equalize means the current task
+    (tab list shows the tabs of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
@@ -379,7 +380,7 @@ error-project-tasks = { $count ->
   }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }
-error-background = This can’t be used as a background image: { $path }. PNG, JPEG, HEIC, WebP, and GIF up to 30 MB are supported.
+error-background = This can’t be used as a background image: { $path }. PNG, JPEG, HEIC, and WebP are supported, as well as GIFs up to 30 MB.
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
 error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
@@ -449,7 +450,7 @@ menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen
 menu-tab-next = Show Next Tab
 menu-tab-previous = Show Previous Tab
-menu-terminals = Open Terminals…
+menu-terminals = Show Open Terminals…
 
 quit-all-title = { $count ->
     [one] End { $count } open terminal?
