@@ -8,13 +8,15 @@ use crate::{Core, chats::chat_in, phrases};
 
 /// 標準の種類。足すときは、画面の表（ui/src/App.svelte）にも、同じ名前で足す。
 /// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
-pub const KINDS: &[&str] = &["terminal", "chat", "diff"];
+pub const KINDS: &[&str] = &["terminal", "chat", "diff", "history"];
 /// ターミナル。中のターミナルの番号には、ペインの番号を使う。
 pub const TERMINAL: &str = KINDS[0];
 /// エージェントとの会話。data は、どの会話か（`{ chat, agent }`。chats.rs）。
 pub const CHAT: &str = KINDS[1];
 /// 差分。何を見せているかは `changes.rs` の `DiffData`。
 pub const DIFF: &str = KINDS[2];
+/// コミットの履歴。data は、どのブランチも見せるか（`{ all }`）。
+pub const HISTORY: &str = KINDS[3];
 
 /// ペインが覚えておけるもの（`Pane::data`）の大きさの上限（バイト）。並びを変えるたびに、まとめて書くため。
 const DATA: usize = 64 * 1024;

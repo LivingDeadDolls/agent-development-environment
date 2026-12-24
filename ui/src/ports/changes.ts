@@ -1,4 +1,5 @@
 import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Discarded } from '../domain/changes.ts';
+import type { History } from '../domain/history.ts';
 import type { Listing, Patch, Picture, Point, Scope } from '../domain/patch.ts';
 
 /** タスクの作業フォルダの変更（ソース管理）。失敗したら Message で reject する。 */
@@ -16,6 +17,8 @@ export interface ChangesPort {
   branches(task: number): Promise<Branch[]>;
   /** to までのコミットのうち、from に入っていないもの（from が null なら全部）。新しいものから 100 件まで */
   commits(task: number, from: string | null, to: string): Promise<Commit[]>;
+  /** 今いる所と、push する先と、起点のブランチまでの履歴。all なら、どのブランチとタグまでも。新しいものから most 件 */
+  history(task: number, all: boolean, most: number): Promise<History>;
   /** コミットのメッセージの全部。commit は、番号か HEAD */
   message(task: number, commit: string): Promise<string>;
   /** 破棄した変更の控え。新しいものから */
@@ -32,4 +35,6 @@ export interface ChangesPort {
   start(task: number): Promise<void>;
   /** 差分のタブを出す。もうあれば、そのタブを使う */
   show(task: number, scope: Scope, path: string | null): Promise<void>;
+  /** 履歴のタブを出す。もうあれば、そのタブを使う */
+  showHistory(task: number): Promise<void>;
 }

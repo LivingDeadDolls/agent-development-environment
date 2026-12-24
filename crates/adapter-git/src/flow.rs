@@ -71,7 +71,16 @@ impl Hand<'_> {
         let merged = self.at.commit(&format!("{commit}^2")).is_ok();
         let how: &[&str] = if undo { &["revert", "--no-edit"] } else { &["cherry-pick"] };
         let parent: &[&str] = if merged { &["--mainline=1"] } else { &[] };
-        self.halted(self.git(&[how, parent, &[&commit]].concat()))
+        let done = self.git(&[how, parent, &[&commit]].concat());
+        // もう入っていると、足すものが無くて止まる
+        let empty = |said: &str| ["nothing to commit", "nothing added to commit"].iter().any(|why| said.contains(why));
+        if matches!(&done, Err(ChangeError::Failed(said)) if empty(said)) && self.clean().is_ok() {
+            if self.at.doing().is_some() {
+                self.git(&[how[0], "--abort"])?;
+            }
+            return Err(ChangeError::Applied);
+        }
+        self.halted(done)
     }
 
     /// 止まっている操作を続ける・飛ばす・やめる。

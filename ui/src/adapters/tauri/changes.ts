@@ -9,6 +9,7 @@ export const tauriChanges: ChangesPort = {
   image: (task, at, path) => invoke('change_image', { task, at, path }),
   branches: (task) => invoke('branches', { task }),
   commits: (task, from, to) => invoke('commits', { task, from, to }),
+  history: (task, all, most) => invoke('history', { task, all, most }),
   message: (task, commit) => invoke('commit_message', { task, commit }),
   discarded: (task) => invoke('discarded', { task }),
   act: (task, act) => invoke('change', { task, act }),
@@ -17,4 +18,5 @@ export const tauriChanges: ChangesPort = {
   stop: (task) => invoke('stop_change', { task }),
   start: (task) => invoke('start_managing', { task }),
   show: (task, scope, path) => invoke('show_changes', { task, scope, path }),
+  showHistory: (task) => invoke('show_history', { task }),
 };

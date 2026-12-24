@@ -149,6 +149,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("panel")?,
                     &item("panel-files")?,
                     &item("panel-changes")?,
+                    &item("history")?,
                 ],
             )?,
             &Submenu::with_items(

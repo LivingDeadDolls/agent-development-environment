@@ -50,7 +50,7 @@
       if (upstream?.rewritten) items.push({ label: t('change-replace'), onclick: () => (asking = 'replace') });
     }
     if (base && !doing) items.push({ label: t('change-update', { branch: base.name }), onclick: () => (asking = 'update') });
-    if (now.head) items.push({ label: t('change-base-choose'), onclick: () => (asking = 'base') });
+    if (now.head) items.push({ label: t('change-base-choose'), onclick: () => (asking = 'base') }, { label: t('menu-history'), lined: true, onclick: changes.showHistory });
     if (now.head && !doing) items.push({ label: t('change-amend'), lined: true, onclick: () => void changes.amend() });
     items.push({ label: t('change-as-tree'), lined: true, selected: tree, onclick: () => void settings.set('changes', { tree: true }) }, { label: t('change-as-list'), selected: !tree, onclick: () => void settings.set('changes', { tree: false }) });
     const restore = kept.slice(0, LISTED).map(({ id, time, paths }) => ({

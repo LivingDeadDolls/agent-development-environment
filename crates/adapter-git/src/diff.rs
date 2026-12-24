@@ -35,7 +35,7 @@ impl Repository {
         let area = match scope {
             Scope::Staged => Area::Staged,
             Scope::Uncommitted | Scope::Unstaged => Area::Unstaged,
-            Scope::Branch { .. } | Scope::Commit { .. } => Area::Committed,
+            Scope::Branch { .. } | Scope::Committed { .. } | Scope::Commit { .. } => Area::Committed,
         };
         let mut files = read_files(&found, area, |path, before| self.same(path, before));
         if *scope == Scope::Staged {
@@ -62,12 +62,13 @@ impl Repository {
             Scope::Uncommitted => (Point::Tree(self.head()?), Point::Work),
             Scope::Staged => (Point::Tree(self.head()?), Point::Index),
             Scope::Unstaged => (Point::Index, Point::Work),
-            Scope::Branch { base } => {
+            Scope::Branch { base } | Scope::Committed { base } => {
                 let name = base.clone().or_else(|| self.base_name(None)).ok_or(ChangeError::NoBase)?;
                 let base = self.commit(&name)?;
                 // 先端と比べると、そちらで進んだ分が、こちらで消したように見える
                 let fork = self.look.text(&["merge-base", &base, "HEAD"]);
-                (Point::Tree(fork.map_err(|_| ChangeError::Unknown(name))?), Point::Work)
+                let fork = Point::Tree(fork.map_err(|_| ChangeError::Unknown(name))?);
+                (fork, if matches!(scope, Scope::Branch { .. }) { Point::Work } else { Point::Tree(self.head()?) })
             }
             Scope::Commit { id } => {
                 let commit = self.commit(id)?;

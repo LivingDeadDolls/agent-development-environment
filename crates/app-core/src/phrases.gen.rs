@@ -2353,6 +2353,10 @@ pub fn diff_scope_branch(arg_branch: Arg) -> Message {
     Message { key: "diff-scope-branch".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
+pub fn diff_scope_committed() -> Message {
+    Message { key: "diff-scope-committed".into(), args: [].into() }
+}
+
 pub fn diff_scope_commit(arg_commit: Arg) -> Message {
     Message { key: "diff-scope-commit".into(), args: [("commit".into(), arg_commit)].into() }
 }
@@ -2519,6 +2523,122 @@ pub fn diff_view() -> Message {
 
 pub fn diff_viewed() -> Message {
     Message { key: "diff-viewed".into(), args: [].into() }
+}
+
+pub fn history_list() -> Message {
+    Message { key: "history-list".into(), args: [].into() }
+}
+
+pub fn history_scope() -> Message {
+    Message { key: "history-scope".into(), args: [].into() }
+}
+
+pub fn history_own() -> Message {
+    Message { key: "history-own".into(), args: [].into() }
+}
+
+pub fn history_all() -> Message {
+    Message { key: "history-all".into(), args: [].into() }
+}
+
+pub fn history_none() -> Message {
+    Message { key: "history-none".into(), args: [].into() }
+}
+
+pub fn history_more() -> Message {
+    Message { key: "history-more".into(), args: [].into() }
+}
+
+pub fn history_menu(arg_commit: Arg) -> Message {
+    Message { key: "history-menu".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_details() -> Message {
+    Message { key: "history-details".into(), args: [].into() }
+}
+
+pub fn history_branch() -> Message {
+    Message { key: "history-branch".into(), args: [].into() }
+}
+
+pub fn history_branch_title(arg_commit: Arg) -> Message {
+    Message { key: "history-branch-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_branch_name() -> Message {
+    Message { key: "history-branch-name".into(), args: [].into() }
+}
+
+pub fn history_switch(arg_branch: Arg) -> Message {
+    Message { key: "history-switch".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_switch_title(arg_branch: Arg) -> Message {
+    Message { key: "history-switch-title".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_detach() -> Message {
+    Message { key: "history-detach".into(), args: [].into() }
+}
+
+pub fn history_detach_title(arg_commit: Arg) -> Message {
+    Message { key: "history-detach-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_detach_detail() -> Message {
+    Message { key: "history-detach-detail".into(), args: [].into() }
+}
+
+pub fn history_detach_submit() -> Message {
+    Message { key: "history-detach-submit".into(), args: [].into() }
+}
+
+pub fn history_pick() -> Message {
+    Message { key: "history-pick".into(), args: [].into() }
+}
+
+pub fn history_pick_title(arg_commit: Arg) -> Message {
+    Message { key: "history-pick-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_pick_detail(arg_branch: Arg) -> Message {
+    Message { key: "history-pick-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_pick_submit() -> Message {
+    Message { key: "history-pick-submit".into(), args: [].into() }
+}
+
+pub fn history_undo() -> Message {
+    Message { key: "history-undo".into(), args: [].into() }
+}
+
+pub fn history_undo_title(arg_commit: Arg) -> Message {
+    Message { key: "history-undo-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_undo_detail(arg_branch: Arg) -> Message {
+    Message { key: "history-undo-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_undo_submit() -> Message {
+    Message { key: "history-undo-submit".into(), args: [].into() }
+}
+
+pub fn history_copy_id() -> Message {
+    Message { key: "history-copy-id".into(), args: [].into() }
+}
+
+pub fn history_copy_message() -> Message {
+    Message { key: "history-copy-message".into(), args: [].into() }
+}
+
+pub fn history_explain() -> Message {
+    Message { key: "history-explain".into(), args: [].into() }
+}
+
+pub fn history_explain_request(arg_commit: Arg, arg_subject: Arg) -> Message {
+    Message { key: "history-explain-request".into(), args: [("commit".into(), arg_commit), ("subject".into(), arg_subject)].into() }
 }
 
 pub fn note_on(arg_range: Arg) -> Message {
@@ -2913,6 +3033,10 @@ pub fn error_change_detached() -> Message {
     Message { key: "error-change-detached".into(), args: [].into() }
 }
 
+pub fn error_change_applied() -> Message {
+    Message { key: "error-change-applied".into(), args: [].into() }
+}
+
 pub fn error_change_alone(arg_count: Arg) -> Message {
     Message { key: "error-change-alone".into(), args: [("count".into(), arg_count)].into() }
 }
@@ -3263,6 +3387,10 @@ pub fn menu_panel_files() -> Message {
 
 pub fn menu_panel_changes() -> Message {
     Message { key: "menu-panel-changes".into(), args: [].into() }
+}
+
+pub fn menu_history() -> Message {
+    Message { key: "menu-history".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

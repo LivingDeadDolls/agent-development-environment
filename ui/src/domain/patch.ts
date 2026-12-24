@@ -1,8 +1,8 @@
 /** 差分。項目の詳しい意味は crates/changes/src/diff.rs */
 import type { ChangedFile } from './changes.ts';
 
-/** 何と何を比べるか。branch は、起点のブランチ（base。無ければ、既定のもの）と分かれてからの全部 */
-export type Scope = { kind: 'uncommitted' } | { kind: 'staged' } | { kind: 'unstaged' } | { kind: 'branch'; base: string | null } | { kind: 'commit'; id: string };
+/** 何と何を比べるか。branch は、起点のブランチ（base。無ければ、既定のもの）と分かれてからの全部で、committed は、そのうちのコミットした分 */
+export type Scope = { kind: 'uncommitted' } | { kind: 'staged' } | { kind: 'unstaged' } | { kind: 'branch' | 'committed'; base: string | null } | { kind: 'commit'; id: string };
 
 /** 比べる片方の側。中身は見ずに、core に返す */
 export type Point = { tree: string } | 'index' | 'work';
@@ -72,7 +72,7 @@ export interface DiffData {
   turn?: number;
 }
 
-const KINDS = ['uncommitted', 'staged', 'unstaged', 'branch', 'commit'];
+const KINDS = ['uncommitted', 'staged', 'unstaged', 'branch', 'committed', 'commit'];
 /** CLI からは何でも渡せるので、形を確かめる。 */
 export function diffData(data: unknown): DiffData {
   const { scope, path, turn } = (typeof data === 'object' && data !== null ? data : {}) as Partial<DiffData>;

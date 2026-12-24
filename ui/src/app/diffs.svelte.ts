@@ -1,7 +1,7 @@
 import type { ChangedFile } from '../domain/changes.ts';
 import { sameScope, type Listing, type Opened, type Patch, type Picture, type Point, type Scope } from '../domain/patch.ts';
 import type { Places, Writing } from '../domain/review.ts';
-  import type { Message } from '../domain/translate.ts';
+import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
 import type { TaskReview } from './reviews.svelte.ts';
 import { toMessage } from './to-message.ts';
@@ -12,8 +12,6 @@ const LARGE = 1500;
 const BATCH = 20;
 /** 覚えておく差分の数（タスクと、比べる範囲ごと） */
 const KEPT = 12;
-
-
 
 /** 差分の中の、1 つのファイル。読み直しても、折りたたみと、開いた所は残る。 */
 export class FileDiff {

@@ -1,14 +1,13 @@
 <script lang="ts">
   import { kindLabel } from '../../../app/change-label.ts';
   import { getTranslate } from '../../../app/context.ts';
-  import type { FileDiff } from '../../../app/diffs.svelte.ts';
   import ChangeMark from '../../../components/ChangeMark.svelte';
   import Icon from '../../../components/Icon.svelte';
-  import { changeRows } from '../../../domain/changes.ts';
+  import { changeRows, type ChangedFile } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
 
   /** 差分の横に出す、変わったファイルの木。押すと、そのファイルへ移る。current は、見ているファイルのパス。 */
-  let { files, current, onShow }: { files: FileDiff[]; current: string | null; onShow: (path: string) => void } = $props();
+  let { files, current, onShow }: { files: { file: ChangedFile; viewed: boolean }[]; current: string | null; onShow: (path: string) => void } = $props();
   const t = getTranslate();
   let closed = $state.raw<ReadonlySet<string>>(new Set());
   const rows = $derived(changeRows(files.map(({ file }) => ({ ...file, area: 'committed' })), true, closed));

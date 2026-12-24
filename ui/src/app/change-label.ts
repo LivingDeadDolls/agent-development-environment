@@ -21,5 +21,5 @@ export function scopeLabel(t: Translate, scope: Scope, base: string | null): str
     return name ? t('diff-scope-branch', { branch: name }) : t('diff-scope-base');
   }
   if (scope.kind === 'commit') return t('diff-scope-commit', { commit: scope.id.slice(0, 7) });
-  return { uncommitted: t('diff-scope-uncommitted'), staged: t('diff-scope-staged'), unstaged: t('diff-scope-unstaged') }[scope.kind];
+  return { uncommitted: t('diff-scope-uncommitted'), committed: t('diff-scope-committed'), staged: t('diff-scope-staged'), unstaged: t('diff-scope-unstaged') }[scope.kind];
 }

@@ -16,6 +16,8 @@ pub enum Scope {
     Unstaged,
     /// ブランチ `base` と分かれてからの全部。コミットしていないものも入る。無ければ、起点のブランチ
     Branch { base: Option<String> },
+    /// そのうちの、コミットした分
+    Committed { base: Option<String> },
     /// 1 つのコミット。1 つ前（いくつもあれば、1 つ目の親）と比べる
     Commit { id: String },
 }

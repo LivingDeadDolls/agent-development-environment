@@ -148,7 +148,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
   const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
-  const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, tried: 'commit', written: '', follow: () => () => {}, port: { branches: async () => [] } };
+  const state = { task: 1, now, committed: [changed('committed')], error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, tried: 'commit', written: '', follow: () => () => {}, port: { branches: async () => [] } };
   const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
   const review = { now: { base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
   const reviews = { of: () => review };
@@ -161,7 +161,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(rows, /⟦change-area-conflicted⟧.*⟦change-resolve-one⟧.*⟦change-area-staged⟧.*⟦change-unstage-all⟧.*⟦change-kind-renamed⟧.*⟦change-unstage-one⟧.*⟦change-kind-copied⟧.*⟦change-area-unstaged⟧.*⟦change-stage-all⟧.*⟦change-kind-retyped⟧.*⟦change-discard-one⟧.*⟦change-stage-one⟧.*⟦change-area-untracked⟧.*⟦file-tree-more⟧/s);
   assert.match(await panel({ now: null }), /⟦change-unmanaged⟧.*⟦change-start⟧/s);
   assert.match(await panel({ error: { key: 'error-change-failed' } }), /⟦error-change-failed⟧/);
-  assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-none⟧/);
+  assert.match(await panel({ now: { ...now, files: [], more: 0 }, committed: [] }), /⟦change-none⟧/);
+  assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-area-committed⟧.*⟦change-kind-changed⟧/s);
   assert.match(await panel({ now: { ...now, upstream: null, branch: null, next: 'publish' } }), /⟦change-branch-none⟧.*⟦change-publish⟧/s);
   assert.match(await panel({ now: { ...now, doing: { operation: 'rebase', branch: '1', step: [1, 2] } } }), /⟦change-doing-rebase⟧.*⟦change-doing-step⟧.*⟦change-doing-conflicts⟧.*⟦change-abort⟧.*⟦change-skip⟧.*⟦change-continue⟧.*⟦change-resolve-ask⟧/s);
   assert.match(await panel({ amending: true }), /⟦change-amend-detail⟧.*⟦change-amend-stop⟧.*⟦change-amend-submit⟧/s);
@@ -180,12 +181,26 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // 差分
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const stores = { reviews, changes: { of: () => state }, diffs: new DiffStore({}, () => true) };
-  for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'commit']) {
+  for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'committed', 'commit']) {
     const named = kind === 'branch' ? 'diff-scope-(?:branch|base)' : `diff-scope-${kind}`;
     assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-tests⟧.*⟦diff-beside⟧.*⟦diff-fold-all⟧`, 's'));
   }
   assert.match(await drawPart('/src/features/changes/diff/DiffFind.svelte', { text: '1', found: { count: 2, index: 1 } }), /⟦diff-find⟧.*⟦find-count⟧.*⟦diff-find-previous⟧.*⟦diff-find-next⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/DiffTree.svelte', { files: files.slice(1, 3).map((file) => ({ file, viewed: true })), current: '4' }), /⟦change-list⟧.*⟦change-kind-renamed⟧.*⟦diff-viewed⟧/s);
+  // 履歴。日時の書き方に、画面の言語を使う
+  Object.assign(globalThis, { document: { documentElement: { lang: 'ja' } } });
+  const logged = { id: '1234567', parents: [], author: '1', time: 1, subject: '1', refs: ['branch', 'remote', 'tag', 'tag'].map((kind, i) => ({ kind, name: `${i}` })) };
+  const past = (now: object | null) => ({ task: 1, round: 0, follow: () => () => {}, port: {}, history: { now, error: null, chosen: '1234567', more: () => {}, load: async () => {} } });
+  const historyPane = (now: object | null) => drawPart('/src/features/changes/history/HistoryPane.svelte', { task: 1, data: { all: true } }, {}, {}, { reviews, changes: { of: () => past(now) } });
+  assert.match(await historyPane({ head: '1234567', branch: '9', commits: [logged], more: true }), /⟦history-scope⟧: ⟦history-all⟧.*⟦history-own⟧.*⟦history-list⟧.*⟦history-more⟧.*⟦change-open⟧.*⟦history-switch⟧.*⟦history-branch⟧.*⟦history-detach⟧.*⟦history-pick⟧.*⟦history-undo⟧.*⟦history-explain⟧.*⟦history-copy-id⟧.*⟦history-copy-message⟧.*⟦history-details⟧.*⟦dialog-close⟧/s);
+  assert.match(await historyPane({ head: null, branch: '1', commits: [], more: false }), /⟦history-none⟧/);
+  for (const [act, ...keys] of [
+    [{ do: 'branch' }, 'history-branch-title', 'history-branch-name', 'change-branch-carry', 'change-branch-create'],
+    [{ do: 'switch', branch: '1', remote: false }, 'history-switch-title', 'change-branch-switch'],
+    [{ do: 'detach' }, 'history-detach-title', 'history-detach-detail', 'history-detach-submit'],
+    [{ do: 'pick', undo: false }, 'history-pick-title', 'history-pick-detail', 'history-pick-submit'],
+    [{ do: 'pick', undo: true }, 'history-undo-title', 'history-undo-detail', 'history-undo-submit'],
+  ] as [object, ...string[]][]) assert.match(await dialog('history/CommitDialog', { commit: logged, act, branch: '1' }), new RegExp(keys.map((key) => `⟦${key}⟧`).join('.*'), 's'));
   const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
   const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 });
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };

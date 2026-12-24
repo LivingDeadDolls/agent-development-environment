@@ -247,7 +247,7 @@
   const scopes = $derived.by((): MenuItem[] => {
     const one = (scope: Scope) => ({ label: scopeLabel(t, scope, base), selected: sameScope(scope, at.scope), onclick: () => choose(scope) });
     const items: MenuItem[] = [one({ kind: 'uncommitted' }), one({ kind: 'staged' }), one({ kind: 'unstaged' })];
-    if (base || at.scope.kind === 'branch') items.push({ ...one({ kind: 'branch', base: null }), lined: true });
+    if (base || at.scope.kind === 'branch') items.push({ ...one({ kind: 'branch', base: null }), lined: true }, one({ kind: 'committed', base: null }));
     if (commits.length)
       items.push({
         label: t('diff-scope-commits'),

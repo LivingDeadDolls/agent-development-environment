@@ -65,6 +65,7 @@ const terminals = {
 };
 const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
 const diff = () => ({ id: 109, root: { pane: { id: 9, kind: 'diff', number: 1, data: { scope: { kind: 'unstaged' } } } }, focused: 9 });
+const history = () => ({ id: 109, root: { pane: { id: 9, kind: 'history', number: 1, data: null } }, focused: 9 });
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
 // 無効にしたプラグインのページ
 const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(1), { pane: { id: 2, kind: 'memo.main', number: 1 } }] } };
@@ -150,6 +151,9 @@ const layout = {
   'changes-message': { groups: [single(1)], active: 101 },
   'changes-find': { groups: [single(1), diff()], active: 109 },
   'changes-failed': { groups: [single(1)], active: 101 },
+  history: { groups: [single(1), history()], active: 109 },
+  'history-menu': { groups: [single(1), history()], active: 109 },
+  'history-pick': { groups: [single(1), history()], active: 109 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
   hidden: { groups: [split, single(2)], active: 100 },
@@ -235,6 +239,23 @@ const patchOf = {
   'docs/日本語 の名前.md': [hunk(1, 1, '', '-# 前の題', '+# 新しい題', ' ', ' 本文', ' ')],
   'src/main/java/Login.java': [hunk(0, 1, '', ...Array.from({ length: 12 }, (_, i) => `+  line ${i + 1};`))],
 };
+/** 「番号 親… | 名前… | 題」 */
+const logged = [
+  'a000000 a100000 | branch:fix/login-redirect | ログインの後の移り先を直す',
+  'a100000 a200000 b100000 | remote:origin/fix/login-redirect | main を取り込む',
+  'b100000 b200000 | branch:main remote:origin/main tag:v1.2.0 branch:release/2026-12 | 依存を新しくする',
+  'a200000 a300000 | | 試験を足す',
+  'c100000 b200000 | remote:origin/feat/とても長い名前のブランチは末尾が切れる | 題がとても長いコミットは、行の終わりで切れて、乗せると全部が見える。読むのは、下の詳細で足りる',
+  'b200000 b300000 c200000 | | Merge pull request #12 from example/fix',
+  'c200000 b300000 | | 使っていない設定を消す',
+  'a300000 b300000 | | ログインの画面を分ける',
+  'b300000 d000000 | tag:v1.1.0 | 版を 1.1.0 にする',
+  ...Array.from({ length: 30 }, (_, i) => `d${String(i).padStart(6, '0')} ${i === 29 ? '' : `d${String(i + 1).padStart(6, '0')}`} | | 前のコミット ${i + 1}`),
+].map((line, i) => {
+  const [ids, refs, subject] = line.split('|').map((part) => part.trim());
+  const [id, ...parents] = ids.split(' ');
+  return { id, parents, author: i % 3 ? 'example' : 'とても長い名前の人', time: 1_798_000_000 - i * 7200, subject, refs: refs.split(' ').filter(Boolean).map((one) => ({ kind: one.slice(0, one.indexOf(':')), name: one.slice(one.indexOf(':') + 1) })) };
+});
 const difference = {
   read: async () => now,
   files: async () => ({ from: 'index', to: 'work', files: listed.filter(({ area }) => area !== 'staged'), more: 0 }),
@@ -244,6 +265,8 @@ const difference = {
   commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],
   branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, time: 0, subject: '最後のコミットの題' })),
   discarded: async () => [{ id: '1', time: 0, paths: ['src/lib.rs', 'a'] }],
+  message: async (_, id) => `${logged.find((one) => one.id === id)?.subject}\n\n外から来た next をそのまま使うと、ほかのサイトに移せてしまう。\n同じサイトの中だけに限る。`,
+  history: async () => ({ head: 'a000000', branch: 'fix/login-redirect', commits: logged, more: true }),
 };
 const changes = new ChangeStore(difference, files);
 const diffs = new DiffStore(difference, () => true);
@@ -304,6 +327,18 @@ if (scene.startsWith('changes') && scene !== 'changes-message') {
     await wait(100);
     button?.click();
   }
+}
+// 履歴の 1 つを選ぶ。右クリックのメニューと、そこから開く確認
+if (scene.startsWith('history')) {
+  await wait(300);
+  const row = document.querySelectorAll('[role="option"]')[2];
+  row?.click();
+  await wait(300);
+  if (scene !== 'history') {
+    row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 560, clientY: 120 }));
+    await wait(200);
+  }
+  if (scene === 'history-pick') [...document.querySelectorAll('[role="menuitem"]')].find((one) => one.textContent.includes(t('history-pick')))?.click();
 }
 if (scene === 'updating') {
   await wait(100);

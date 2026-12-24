@@ -6,7 +6,8 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Picture, Recipient, Running, Shortcut};
 use changes::{
-    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+    Act, Branch, Changes, Commit, Discarded, History, Listing as Differing, Patch, Point, Review, ReviewAct, Scope,
+    Wanted,
 };
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
@@ -534,6 +535,18 @@ pub fn stop_change(core: State<Core>, task: TaskId) {
 #[command(async)]
 pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// コミットの履歴。
+#[command]
+pub async fn history(handle: AppHandle, task: TaskId, all: bool, most: usize) -> Result<History, Message> {
+    spawn_blocking(move || handle.state::<Core>().history(task, all, most)).await.expect("history panicked")
+}
+
+/// 履歴のタブを出す。もうあれば、そのタブを使う。
+#[command(async)]
+pub fn show_history(core: State<Core>, task: TaskId) -> Result<(), Message> {
+    core.show_history(task)
 }
 
 /// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。

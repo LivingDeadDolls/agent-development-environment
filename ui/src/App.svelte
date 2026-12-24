@@ -17,6 +17,7 @@
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
+  import HistoryPane from './features/changes/history/HistoryPane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import { operations } from './features/palette/operations.ts';
@@ -48,6 +49,7 @@
       return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
     },
     diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
+    history: () => ({ view: HistoryPane, icon: 'commit', title: () => t('menu-history') }),
   };
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
   const views = $derived<PanelView[]>([
@@ -95,6 +97,7 @@
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-changes') panel.enter('changes');
+      else if (command === 'history' && workspace.task !== null) void app.changes.of(workspace.task).port.showHistory(workspace.task).catch((e) => (workspace.error = toMessage(e)));
     }),
   );
   /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */

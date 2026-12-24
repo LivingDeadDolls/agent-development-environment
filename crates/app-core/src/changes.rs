@@ -9,19 +9,27 @@ use std::{
 
 use adapter_git::{Repository, Stop};
 use adapter_image::Picture;
-use changes::{Act, Branch, ChangeError, Changes, Commit, Discarded, Listing, Patch, Point, Scope, Wanted};
+use changes::{Act, Branch, ChangeError, Changes, Commit, Discarded, History, Listing, Patch, Point, Scope, Wanted};
 use kernel::{Arg, Message, TaskId};
 use layout::Content;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::{Change, Core, errors::change_error, panes::DIFF, phrases};
+use crate::{
+    Change, Core,
+    errors::change_error,
+    panes::{DIFF, HISTORY},
+    phrases,
+};
 
 /// 聞いたシェルの環境変数を使う時間。`.zshrc` などを直したら、このうちに効く。
 const FRESH: Duration = Duration::from_secs(10 * 60);
 
 /// 差分で見せる画像の、大きさの上限（バイト）
 const PICTURE: usize = 20 << 20;
+
+/// 履歴の、一番多く読む数。
+const LOGGED: usize = 10_000;
 
 type Environment = Arc<BTreeMap<String, String>>;
 
@@ -71,7 +79,7 @@ struct DiffData {
 fn sort(scope: &Scope) -> u8 {
     match scope {
         Scope::Uncommitted | Scope::Staged | Scope::Unstaged => 0,
-        Scope::Branch { .. } => 1,
+        Scope::Branch { .. } | Scope::Committed { .. } => 1,
         Scope::Commit { .. } => 2,
     }
 }
@@ -111,6 +119,20 @@ impl Core {
         Ok(used)
     }
 
+    /// 履歴のタブを出す。もうあれば、それを使う。
+    pub fn show_history(&self, task: TaskId) -> Result<(), Message> {
+        self.managed_folder(task)?;
+        self.arrange(task, |l| {
+            let shown = l.panes().iter().find(|pane| pane.kind == HISTORY).map(|pane| pane.id);
+            match shown {
+                Some(pane) => l.focus(pane),
+                None => l.add(HISTORY),
+            }
+        })?;
+        self.tell(Change::Layout { task });
+        Ok(())
+    }
+
     pub(crate) fn repository(&self, task: TaskId) -> Result<Repository, Message> {
         Repository::find(&self.managed_folder(task)?).map_err(change_error)
     }
@@ -146,8 +168,10 @@ impl Core {
     /// `scope` で違うファイル。
     pub fn changed_files(&self, task: TaskId, scope: &Scope) -> Result<Listing, Message> {
         let repository = self.repository(task)?;
+        let base = || repository.base_name(self.base(task).as_deref());
         let scope = match scope {
-            Scope::Branch { base: None } => &Scope::Branch { base: repository.base_name(self.base(task).as_deref()) },
+            Scope::Branch { base: None } => &Scope::Branch { base: base() },
+            Scope::Committed { base: None } => &Scope::Committed { base: base() },
             scope => scope,
         };
         repository.files(scope).map_err(change_error)
@@ -182,6 +206,11 @@ impl Core {
     /// `to` までのコミットのうち、`from` に入っていないもの。新しいものから 100 件まで。
     pub fn commits(&self, task: TaskId, from: Option<&str>, to: &str) -> Result<Vec<Commit>, Message> {
         self.repository(task)?.commits(from, to, 100).map_err(change_error)
+    }
+
+    /// コミットの履歴。`all` なら、どのブランチとタグまでも。新しいものから `most` 件。
+    pub fn history(&self, task: TaskId, all: bool, most: usize) -> Result<History, Message> {
+        self.repository(task)?.history(self.base(task).as_deref(), all, most.min(LOGGED)).map_err(change_error)
     }
 
     /// コミットのメッセージの全部。
@@ -300,6 +329,19 @@ mod tests {
         assert_eq!(data(other), json!({ "scope": { "kind": "commit", "id": "2" }, "path": null, "turn": 2 }));
         let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
         assert_eq!((front, layout.panes().len()), (first, 3), "使っているタブは、前に出したまま");
+    }
+
+    #[test]
+    fn the_history_has_one_tab() {
+        let (_data, _web, core, task) = place();
+        core.show_history(task).unwrap();
+        core.show_changes(task, Scope::Uncommitted, None, true).unwrap();
+        core.show_history(task).unwrap();
+        let layout = core.layout(task).unwrap();
+        let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
+        let shown: Vec<_> = layout.panes().iter().filter(|pane| pane.kind == HISTORY).map(|pane| pane.id).collect();
+        assert_eq!(shown, [front]);
+        assert_eq!(core.history(task, false, 1).unwrap_err().key, "error-change-unmanaged");
     }
 
     #[test]

@@ -31,7 +31,8 @@
   const id = $props.id();
   let list = $state<ReturnType<typeof VirtualRows>>();
   let pointed = $state.raw<ChangeRow | null>(null);
-  const rows = $derived(changeRows(now.files, tree, changes.closed, typed));
+  const all = $derived([...now.files, ...changes.committed]);
+  const rows = $derived(changeRows(all, tree, changes.closed, typed));
   const at = $derived(rows.findIndex((row) => row.id === changes.current));
   /** 続けて選ぶときの、始まりの行 */
   let anchor: string | null = null;
@@ -49,7 +50,7 @@
     changes.selected = new Set([row.id]);
   }
 
-  const targets = (row: ChangeRow) => targetsOf(row, rows, changes.selected, now.files, typed);
+  const targets = (row: ChangeRow) => targetsOf(row, rows, changes.selected, all, typed);
 
   function stage(row: ChangeRow) {
     void changes.act({ do: row.area === 'staged' ? 'unstage' : 'stage', paths: targets(row).map(({ path }) => path) });
@@ -58,6 +59,7 @@
   /** 差分を見せる。ステージした分があるときは、それと分けて見せる */
   function show(row: ChangeRow) {
     if (row.type !== 'file') return changes.toggle(row.id);
+    if (row.area === 'committed') return changes.show({ kind: 'committed', base: null }, row.file.path);
     const divided = now.files.some(({ area }) => area === 'staged');
     changes.show({ kind: row.area === 'staged' ? 'staged' : divided ? 'unstaged' : 'uncommitted' }, row.file.path);
   }
@@ -111,7 +113,7 @@
       else void move(rows.findLastIndex((above, i) => i < at && (above.type === 'group' || (above.type === 'folder' && row.type !== 'group' && above.depth < row.depth))), false);
     } else if (event.key === 'Enter') show(row);
     // 空白で、ステージする・外す
-    else if (event.key === ' ' && row.area !== 'conflicted') stage(row);
+    else if (event.key === ' ' && row.area !== 'conflicted' && row.area !== 'committed') stage(row);
     else return;
     event.preventDefault();
   }
@@ -132,7 +134,7 @@
       items.push(take(rebasing ? t('change-take-onto') : t('change-take-current'), 'ours', true), take(rebasing ? t('change-take-own') : t('change-take-incoming'), 'theirs'));
       if (only.sides?.ours !== 'deleted' && only.sides?.theirs !== 'deleted') items.push(take(t('change-take-both'), 'both'));
       items.push(take(t('change-resolve'), 'now', true));
-    } else if (row.area !== 'conflicted') {
+    } else if (row.area === 'unstaged' || row.area === 'untracked') {
       items.push({ label: t('change-stage'), lined: !!items.length, onclick: () => stage(row) });
       if (!only?.submodule) items.push({ label: t('change-discard'), onclick: () => onDiscard(targets(row)) });
     }

@@ -209,6 +209,8 @@ fn main() {
             commands::ask_agent,
             commands::stop_change,
             commands::show_changes,
+            commands::history,
+            commands::show_history,
             commands::review,
             commands::change_review,
             commands::note_places,

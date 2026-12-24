@@ -97,6 +97,13 @@ fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     assert_eq!(place.git(&["log", "-1", "--format=%s"]), "Revert \"fix\"");
     pick("main", false).unwrap();
     assert_eq!(read(&place, "a"), "1\nmain\n3\n");
+    // もう入っているものは、何も残さずに断る
+    place.write("new", "");
+    assert_eq!(pick("main", false), Err(ChangeError::Applied));
+    pick("HEAD", true).unwrap();
+    assert_eq!(pick("HEAD~1", true), Err(ChangeError::Applied));
+    assert_eq!((place.changes().doing, all(&place.changes().files)), (None, vec!["? A new +0 -0".to_owned()]));
+    fs::remove_file(place.at("new")).unwrap();
     // マージしたコミットも打ち消せる
     place.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
     place.write("side", "x");

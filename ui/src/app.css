@@ -48,6 +48,13 @@
   /* 検索で見つかった所と、そのうち今いる所の背景 */
   --match: light-dark(#ccfbf1, #134e4a);
   --match-current: light-dark(#5eead4, #0f766e);
+  /* 履歴の図の線。隣の枝と見分けるためのもので、色に意味は無い */
+  --lane-0: light-dark(#0b62c4, #6cb0ff);
+  --lane-1: light-dark(#b35309, #ffa057);
+  --lane-2: light-dark(#0f766e, #5eead4);
+  --lane-3: light-dark(#a21caf, #e58cf0);
+  --lane-4: light-dark(#4d7c0f, #a3d65c);
+  --lane-5: light-dark(#be185d, #ff8ab8);
   /* スイッチのつまみ */
   --knob: #ffffff;
   --scrim: rgb(0 0 0 / 0.5);
