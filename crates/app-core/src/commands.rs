@@ -775,10 +775,16 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        assert_eq!(
-            run("config.list", json!({ "project": project })),
-            Ok(json!([{ "key": "plugins.hi.word", "value": "yo" }]))
-        );
+        let own =
+            |base: &str| json!([{ "key": "changes.base", "value": base }, { "key": "plugins.hi.word", "value": "yo" }]);
+        assert_eq!(run("config.list", json!({ "project": project })), Ok(own("")));
+        // 起点のブランチは、プロジェクトごとにだけ決める
+        run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();
+        assert_eq!(run("config.list", json!({ "project": project })), Ok(own("develop")));
+        run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
+        assert_eq!(run("config.list", json!({ "project": project })), Ok(own("")));
+        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
+        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));
