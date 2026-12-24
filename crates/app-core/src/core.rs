@@ -13,7 +13,7 @@ use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Language, Settings};
 use kernel::{Arg, Message, StoreError, TaskId};
-use layout::{Layout, Layouts};
+use layout::{Layout, Layouts, Pane};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
@@ -44,6 +44,14 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 開いているタブ 1 つと、その中で前面にあるもの。
+#[derive(Debug, Serialize)]
+pub struct Opened {
+    pub task: TaskId,
+    pub pane: Pane,
+    pub front: Front,
 }
 
 /// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
@@ -335,14 +343,21 @@ impl Core {
 
     /// 全部のペインと、その中で前面にあるもの。
     pub(crate) fn fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
-        let mut ids = vec![];
+        let one = |Opened { task, pane, front }| (TerminalId { task, number: pane.id }, front);
+        Ok(self.tabs()?.into_iter().map(one).collect())
+    }
+
+    /// 全部のタスクの、開いているタブ。
+    pub fn tabs(&self) -> Result<Vec<Opened>, Message> {
+        let mut panes = vec![];
         for task in self.board()?.tasks {
             // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
-            ids.extend(layout.panes().iter().map(|pane| TerminalId { task: task.id, number: pane.id }));
+            panes.extend(layout.panes().into_iter().map(|pane| (task.id, pane.clone())));
         }
+        let ids: Vec<_> = panes.iter().map(|(task, pane)| TerminalId { task: *task, number: pane.id }).collect();
         let fronts = self.terminals.fronts(&ids, &[]);
-        Ok(ids.into_iter().zip(fronts).collect())
+        Ok(panes.into_iter().zip(fronts).map(|((task, pane), front)| Opened { task, pane, front }).collect())
     }
 
     /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。

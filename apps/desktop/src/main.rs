@@ -156,6 +156,8 @@ fn main() {
             commands::panes_busy,
             commands::pane_fronts,
             commands::statuses,
+            commands::tabs,
+            commands::readings,
             commands::open_notice_settings,
             commands::find_files,
             commands::open_link,

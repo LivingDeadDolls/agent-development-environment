@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running, TERMINAL};
+use app_core::{Core, LoadedConfig, Opened, Running, TERMINAL};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Layout, Side};
@@ -285,6 +285,18 @@ pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bo
 pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u32>) -> Vec<Front> {
     core.looking(task, &seen);
     core.pane_fronts(task, &panes, &seen)
+}
+
+/// 全部のタスクの、開いているタブ（探す画面に出す）。
+#[command(async)]
+pub fn tabs(core: State<Core>) -> Result<Vec<Opened>, Message> {
+    core.tabs()
+}
+
+/// 日本語の名前の読み（ローマ字）。たくさんあると時間がかかるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn readings(texts: Vec<String>) -> Vec<String> {
+    spawn_blocking(move || app_core::readings(&texts)).await.expect("readings panicked")
 }
 
 /// 状態を知らせているペインの、タスクと状態（サイドバーに出す）。

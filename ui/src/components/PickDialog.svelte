@@ -1,0 +1,314 @@
+<script lang="ts" module>
+  import type { Status } from '../domain/layout.ts';
+  import type { IconName } from './icons.ts';
+
+  /** 選べるもの 1 つ。 */
+  export interface PickRow {
+    /** ほかの行と重ならないもの */
+    id: string;
+    label: string;
+    /** 名前の後ろに薄く出すもの（場所など） */
+    detail?: string;
+    /** 表のアイコンか、画像の URL か、プロジェクトの画像（無ければ、名前の頭文字） */
+    icon: IconName | { image: string } | { project: string; image: string | null };
+    status?: { status: Status; label: string } | null;
+    /** 同じことをするキー（⌘T など） */
+    keys?: string | null;
+    /** 選ぶと閉じずに、続けて選ぶものを出す */
+    deeper?: boolean;
+  }
+
+  export interface PickGroup<R> {
+    /** 見出し。空なら出さない */
+    title: string;
+    rows: R[];
+  }
+</script>
+
+<script lang="ts" generics="R extends PickRow">
+  import { onMount } from 'svelte';
+  import Icon from './Icon.svelte';
+  import IconButton from './IconButton.svelte';
+  import ProjectImage from './ProjectImage.svelte';
+  import StatusMark from './StatusMark.svelte';
+
+  /** 打って探し、1 つを選ぶ画面。置くと開く。何を出すかは、使う側が value から決める。 */
+  interface Props {
+    /** 入力欄の、読み上げの名前。空のときに薄く出す文字にもなる */
+    label: string;
+    value: string;
+    groups: PickGroup<R>[];
+    /** 1 つも無いときの文 */
+    none: string;
+    /** 続けて選んでいる途中なら、何を選んでいるかと、戻る口 */
+    inside?: { title: string; back: string; onBack: () => void } | null;
+    /** 閉じた後に呼ばれる（deeper の行なら、開いたまま） */
+    onPick: (row: R) => void;
+    /** 選ばずに閉じた */
+    onClose: () => void;
+  }
+  let { label, value = $bindable(), groups, none, inside = null, onPick, onClose }: Props = $props();
+  const id = $props.id();
+  let dialog: HTMLDialogElement;
+  let list: HTMLDivElement;
+  onMount(() => dialog.showModal());
+
+  const rows = $derived(groups.flatMap((group) => group.rows));
+  /** 利用者が選んだ行。後から行が足されても、同じ行のままにする。無ければ 1 つ目 */
+  let chosen = $state<string | null>(null);
+  const at = $derived(Math.max(0, rows.findIndex((row) => row.id === chosen)));
+  // 打ち直したら、1 つ目から
+  $effect(() => {
+    void [value, inside];
+    chosen = null;
+    list.scrollTop = 0;
+  });
+  function choose(row: R) {
+    chosen = row.id;
+    requestAnimationFrame(() => list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  /** 閉じ終わったら渡すもの */
+  let picked: R | null = null;
+  export const close = () => dialog.close();
+  function pick(row: R | undefined) {
+    if (!row || picked) return;
+    if (row.deeper) return onPick(row);
+    picked = row;
+    close();
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    // 日本語を変換している途中のキー（WebKit では、確定の Enter に、keyCode の 229 だけが残る）
+    if (event.isComposing || event.keyCode === 229) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step && rows.length) choose(rows[(at + step + rows.length) % rows.length]);
+    else if (inside && (event.key === 'Escape' || (event.key === 'Backspace' && !value))) inside.onBack();
+    // ほかに、キーボードを移す所は無い
+    else if (event.key !== 'Tab') return;
+    event.preventDefault();
+  }
+
+  /** 最後にマウスが動いた場所。一覧が替わると、WebKit は、止まっているマウスの下に来た行も知らせる。キーで選んだ行を奪わないように */
+  let spot = '';
+  function onpointermove({ clientX, clientY }: PointerEvent, row: R) {
+    const now = `${clientX},${clientY}`;
+    if (spot && spot !== now) chosen = row.id;
+    spot = now;
+  }
+</script>
+
+<!-- 外側（背景）を押しても閉じる。mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため（Dialog.svelte と同じ） -->
+<dialog
+  bind:this={dialog}
+  aria-label={label}
+  onclose={() => (picked ? onPick(picked) : onClose())}
+  onmousedown={(event) => event.target === dialog && event.preventDefault()}
+  onpointerdown={(event) => event.target === dialog && close()}
+>
+  <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
+  <form
+    onsubmit={(event) => {
+      event.preventDefault();
+      pick(rows[at]);
+    }}
+  >
+    {#if inside}
+      <IconButton icon="chevron-left" size={16} label={inside.back} onclick={inside.onBack} />
+      <span class="inside">{inside.title}</span>
+    {/if}
+    <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
+    <input
+      bind:value
+      type="text"
+      role="combobox"
+      aria-label={label}
+      aria-expanded="true"
+      aria-autocomplete="list"
+      aria-controls="{id}-list"
+      aria-activedescendant={rows.length ? `${id}-${at}` : undefined}
+      placeholder={label}
+      autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck={false}
+      {onkeydown}
+    />
+  </form>
+  <!-- 押しても、入力欄からキーボードを奪わない -->
+  <div bind:this={list} id="{id}-list" class="list" role="listbox" tabindex="-1" aria-label={label} onmousedown={(event) => event.preventDefault()}>
+    {#each groups as { title, rows: own }, g (g)}
+      {@const before = groups.slice(0, g).reduce((sum, group) => sum + group.rows.length, 0)}
+      <div role="group" aria-labelledby={title ? `${id}-title-${g}` : undefined}>
+        {#if title}<h2 id="{id}-title-{g}">{title}</h2>{/if}
+        {#each own as row, i (row.id)}
+          {@const { label, detail, icon, status, keys, deeper } = row}
+          <!-- svelte-ignore a11y_click_events_have_key_events: キーは入力欄が受ける -->
+          <div role="option" id="{id}-{before + i}" class="row" tabindex="-1" aria-selected={before + i === at} onpointermove={(event) => onpointermove(event, row)} onclick={() => pick(row)}>
+            <span class="icon">
+              {#if typeof icon === 'string'}<Icon name={icon} size={16} />{:else if 'project' in icon}<ProjectImage src={icon.image} name={icon.project} />{:else}<img src={icon.image} alt="" width="16" height="16" draggable="false" />{/if}
+            </span>
+            <span class="label">{label}</span>
+            {#if detail}<span class="detail">{detail}</span>{/if}
+            <span class="end">
+              {#if status}<StatusMark {...status} />{/if}
+              {#if keys}<kbd>{keys}</kbd>{/if}
+              {#if deeper}<Icon name="chevron-right" size={14} />{/if}
+            </span>
+          </div>
+        {/each}
+      </div>
+    {/each}
+  </div>
+  {#if !rows.length}<p role="status">{none}</p>{/if}
+</dialog>
+
+<style>
+  dialog {
+    box-sizing: border-box;
+    overflow: hidden;
+    width: min(620px, 94vw);
+    /* 数が変わっても、入力欄の場所が動かないように、上からの位置で置く */
+    margin-block: min(14vh, 120px) auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background: var(--panel);
+    box-shadow: var(--shadow-dialog);
+    color: var(--fg);
+  }
+
+  dialog::backdrop {
+    background: var(--scrim);
+  }
+
+  form {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .inside {
+    flex: none;
+    overflow: hidden;
+    max-width: 50%;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-xl);
+    line-height: 24px;
+  }
+
+  input::placeholder {
+    color: var(--muted);
+  }
+
+  .list {
+    overflow-y: auto;
+    max-height: min(420px, 60vh);
+    padding: 0 var(--space-2);
+    outline: none;
+  }
+
+  /* 線は、下に何かがあるときだけ */
+  .list:not(:empty),
+  p {
+    border-block-start: 1px solid var(--line);
+  }
+
+  .list:not(:empty) {
+    padding-block: var(--space-2);
+  }
+
+  h2 {
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    color: var(--muted);
+    font-size: var(--text-s);
+    font-weight: normal;
+  }
+
+  [role='group'] + [role='group'] {
+    padding-block-start: var(--space-2);
+  }
+
+  .row {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    box-sizing: border-box;
+    height: 32px;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-m);
+    /* 見出しと、上下の余白も見える所まで送る */
+    scroll-margin-block: 32px var(--space-2);
+  }
+
+  .row[aria-selected='true'] {
+    background: var(--raised);
+  }
+
+  .icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    color: var(--muted);
+  }
+
+  .icon > :global(span) {
+    margin: 0;
+  }
+
+  .label,
+  .detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .label {
+    flex: 0 1 auto;
+  }
+
+  /* 先に、場所のほうを縮める */
+  .detail {
+    flex: 0 1000 auto;
+    min-width: 48px;
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+
+  .end {
+    display: flex;
+    flex: 1 0 auto;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: flex-end;
+    color: var(--muted);
+  }
+
+  kbd {
+    font: inherit;
+    font-size: var(--text-m);
+  }
+
+  p {
+    margin: 0;
+    padding: var(--space-4);
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+</style>

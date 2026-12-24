@@ -24,6 +24,8 @@ export interface HostPort {
   messages(): Promise<MessageTable>;
   /** アプリの版 */
   version(): Promise<string>;
+  /** それぞれの日本語の読み。`rogu in wo naosu` のような、単語ごとのローマ字 */
+  readings(texts: string[]): Promise<string[]>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */
   logError(message: string): Promise<void>;
   /** メニュー（とそのキー）で選ばれた操作を受け取る。返した口で外す */

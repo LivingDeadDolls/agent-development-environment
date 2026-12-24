@@ -6,6 +6,7 @@ import type { Change, HostPort, MenuCommand, Notice } from '../../ports/host.ts'
 export const tauriHost: HostPort = {
   messages: () => invoke('messages'),
   version: getVersion,
+  readings: (texts) => invoke('readings', { texts }),
   // 記録に失敗したことを記録しようとして、繰り返さないように
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => void invoke('copy_text', { text }),

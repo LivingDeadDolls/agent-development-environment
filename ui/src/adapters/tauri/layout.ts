@@ -16,6 +16,7 @@ export const tauriLayout: LayoutPort = {
   equalizePanes: (task) => invoke('equalize_panes', { task }),
   resizeSplit: (task, split, ratio) => invoke('resize_split', { task, split, ratio }),
   running: () => invoke('running'),
+  tabs: () => invoke('tabs'),
   panesBusy: (task, panes) => invoke('panes_busy', { task, panes }),
   paneFronts: (task, panes, seen) => invoke('pane_fronts', { task, panes, seen }),
   statuses: () => invoke('statuses'),

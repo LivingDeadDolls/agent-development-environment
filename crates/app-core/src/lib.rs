@@ -15,7 +15,8 @@ mod routes;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::{Core, LoadedConfig, Running, TERMINAL};
+pub use self::core::{Core, LoadedConfig, Opened, Running, TERMINAL};
+pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};

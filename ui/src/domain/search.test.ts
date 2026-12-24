@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { nearly, readingOf, roman, search, type Sought } from './search.ts';
+
+const readings = new Map(
+  Object.entries({
+    // macOS が出すもの（crates/adapter-macos/src/reading.rs）
+    ログインを直す: 'rogu in wo naosu',
+    新しいタスク: 'atarashii tasuku',
+    東京の会議: 'toukyou no kaigi',
+    ウィンドウの透過: 'u~indou no touka',
+    サーバーを足す: 'sābā wo tasu',
+    金曜のメモ: "kin'you no memo",
+  }).map(([label, words]) => [label, readingOf(words)]),
+);
+const labels = [...readings.keys(), 'fix login', 'web-app', 'CSV を出す'];
+const found = (query: string, items: Sought[] = labels.map((label) => ({ label }))) => search(items, query, readings).map(({ item }) => item.label);
+
+test('ひらがな・カタカナ・全角・半角・ローマ字の、どれで打っても見つかる', () => {
+  for (const query of ['ログイン', 'ろぐいん', 'ﾛｸﾞｲﾝ', 'roguin', 'ＲＯＧＵＩＮ', 'なおす', 'naosu', '直す', 'ろぐいん　なお']) assert.deepEqual(found(query), ['ログインを直す'], query);
+  for (const query of ['とうきょう', 'toukyou', 'tokyo', 'tōkyō', 'かいぎ']) assert.deepEqual(found(query), ['東京の会議'], query);
+  for (const query of ['うぃんどう', 'windou', 'windo']) assert.deepEqual(found(query), ['ウィンドウの透過'], query);
+  for (const query of ['さーばー', 'sa-ba-', 'saba']) assert.deepEqual(found(query), ['サーバーを足す'], query);
+  for (const query of ['きんよう', 'kinyou', 'kinnyou', "kin'you"]) assert.deepEqual(found(query), ['金曜のメモ'], query);
+  assert.deepEqual([found('ｃｓｖ'), found('WEB')], [['CSV を出す'], ['web-app']]);
+});
+
+test('変換の途中でも見つかる', () => {
+  for (const query of ['あたr', 'あたらs', 'あたらしい', 'atarasii', 'atarashi']) assert.deepEqual(found(query), ['新しいタスク'], query);
+});
+
+test('ローマ字の書き方の違いを、1 つにそろえる', () => {
+  for (const same of [
+    ['しゃしん', 'shashin', 'syasin', 'syashin'],
+    ['マッチャ', 'matcha', 'maccha', 'mattya'],
+    ['じゅーす', 'jūsu', 'juusu', 'zyu-su', 'jyusu'],
+    ['ちぢむ', 'chidjimu', 'tidimu', 'chijimu'],
+    ['つづく', 'tsudzuku', 'tuduku', 'tsuzuku'],
+    ['ファイル', 'fairu'],
+    ['ヴァイオリン', 'vu~aiorin', 'vaiorin'],
+    ['ディスク', 'disuku'],
+    ['あんない', 'annai', 'annnai'],
+  ]) {
+    assert.equal(new Set(same.map(roman)).size, 1, `${same.map((text) => `${text}=${roman(text)}`)}`);
+  }
+});
+
+test('名前の先頭に近いものから並び、同じなら元の順', () => {
+  const items = ['メモ', '新しいタブ', '次のタブ', 'タブを閉じる', 'タブ', 'データブック'].map((label) => ({ label }));
+  assert.deepEqual(found('タブ', items), ['タブ', 'タブを閉じる', '新しいタブ', '次のタブ', 'データブック']);
+});
+
+test('全部の言葉が要る。場所と別の言い方でも見つかり、名前のほうが先', () => {
+  const items = [
+    { label: 'fix login', detail: 'web-app' },
+    { label: 'fix login', detail: 'cli' },
+    { label: 'フォント', detail: 'ターミナル', words: 'terminal font' },
+    { label: 'web の設定' },
+  ];
+  const places = (query: string) => search(items, query).map(({ item }) => items.indexOf(item));
+  assert.deepEqual([places('login web'), places('web'), places('font'), places('fix cli font')], [[0], [3, 0], [2], []]);
+  assert.deepEqual([places('"fix login"'), places('"login fix"'), places('login fix')], [[0, 1], [], [0, 1]]);
+  assert.equal(places('').length, 0);
+});
+
+test('1 つも無いときだけ、打ち間違いとみなして探す', () => {
+  assert.deepEqual([found('logni'), found('lgin'), found('logiin')], [['fix login'], ['fix login'], ['fix login']]);
+  assert.deepEqual(found('ログオン'), ['ログインを直す']);
+  assert.deepEqual([found('xyz'), found('lg')], [[], []]);
+  assert.ok(nearly('settings', 'settnigs') && !nearly('settings', 'spreadsheet'));
+});

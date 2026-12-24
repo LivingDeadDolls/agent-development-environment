@@ -76,6 +76,13 @@ export interface Front {
   message: string | null;
 }
 
+/** 開いているタブ 1 つ */
+export interface Opened {
+  task: number;
+  pane: Pane;
+  front: Front;
+}
+
 /** 動いているものの呼び方。何も動いていなければ null */
 export const nameOf = ({ command, title }: Label): string | null => title ?? command;
 

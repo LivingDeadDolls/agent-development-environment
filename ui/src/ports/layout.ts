@@ -1,4 +1,4 @@
-import type { Front, Layout, Running, Side, Status } from '../domain/layout.ts';
+import type { Front, Layout, Opened, Running, Side, Status } from '../domain/layout.ts';
 
 /** タブと分割。変える口は、変えた後の並びを返す。失敗したら Message で reject する。 */
 export interface LayoutPort {
@@ -28,6 +28,8 @@ export interface LayoutPort {
   resizeSplit(task: number, split: number, ratio: number): Promise<Layout>;
   /** 動いているターミナルの全部。サイドバーの順 */
   running(): Promise<Running[]>;
+  /** 全部のタスクの、開いているタブ。サイドバーと、タブ列の順 */
+  tabs(): Promise<Opened[]>;
   /** ペインのどれかの中で、何かが動いている途中か */
   panesBusy(task: number, panes: number[]): Promise<boolean>;
   /** それぞれのペインの中で、前面にあるもの。seen は、利用者が見ているペイン（作業の結果は、見たら消える） */
