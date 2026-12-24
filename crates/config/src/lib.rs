@@ -3,8 +3,8 @@
 mod model;
 
 pub use model::{
-    Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
-    Plugins, Project, Terminal, Theme,
+    Active, Appearance, Changes, Config, Cursor, CustomTheme, General, Inactive, Language, MessageStyle, Notifications,
+    PluginSettings, Plugins, Project, Terminal, Theme,
 };
 pub use toml::Value;
 

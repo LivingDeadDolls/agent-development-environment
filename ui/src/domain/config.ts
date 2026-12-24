@@ -11,10 +11,10 @@ export interface Config {
   themes: Record<string, CustomTheme>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
   shortcuts: object;
-  /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
-  plugins: object;
+  /** 有効にしたプラグイン（有効にした順）。項目の値は、読むのも変えるのも PluginPort */
+  plugins: { enabled: string[] };
   /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ */
-  projects: Record<string, { base?: string }>;
+  projects: Record<string, { base?: string; message_note?: string }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
@@ -60,12 +60,16 @@ export interface NotificationsConfig {
   badge: boolean;
 }
 
-/** 変更の一覧と、差分の見せ方 */
+/** 変更の一覧と、差分の見せ方と、文を書いてもらうこと */
 export interface ChangesConfig {
   tree: boolean;
   split: boolean;
   wrap: boolean;
   spaces: boolean;
+  /** 文を書くプラグイン。空なら、先に有効にしたもの */
+  writer: string;
+  message_style: 'recent' | 'conventional' | 'plain';
+  message_note: string;
 }
 
 export interface TerminalConfig {

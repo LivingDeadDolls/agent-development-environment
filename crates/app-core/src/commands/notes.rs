@@ -133,12 +133,7 @@ impl Core {
             }
             "send" => {
                 let Send { task, tab, agent, chat, note } = ask.read()?;
-                let to = match (&tab, &agent) {
-                    (Some(tab), None) if !chat => Recipient::Tab(tab),
-                    (None, Some(agent)) if chat => Recipient::Chat(agent),
-                    (None, Some(agent)) => Recipient::New(agent),
-                    _ => return Err(phrases::error_note_recipient()),
-                };
+                let to = Recipient::of(tab.as_deref(), agent.as_deref(), chat)?;
                 if let Some(note) = note {
                     self.known_note(task, note)?;
                 }

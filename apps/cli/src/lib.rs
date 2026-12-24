@@ -2,7 +2,10 @@
 
 mod args;
 
-use std::{io::Write, path::Path};
+use std::{
+    io::{IsTerminal, Read, Write},
+    path::Path,
+};
 
 use app_core::{COMMANDS, QUOTE, ask_app, phrases};
 use args::Here;
@@ -57,6 +60,12 @@ pub fn run(words: &[String]) -> i32 {
             return MISUSED;
         }
     };
+    // 材料は長いので、標準入力で受け取る。手で打っているときは、待たない
+    if request.id == "text.write" && !std::io::stdin().is_terminal() {
+        let mut material = vec![];
+        let _ = std::io::stdin().read_to_end(&mut material);
+        request.args.insert("material".into(), String::from_utf8_lossy(&material).into());
+    }
     // 出来事のスクリプトから呼ばれたら、そう伝える（したことで、同じプラグインをまた動かさないように）
     request.args.extend(std::env::var(app_core::BY).ok().map(|by| ("by".into(), by.into())));
     match ask_app(socket, &request.id, Value::Object(request.args)) {

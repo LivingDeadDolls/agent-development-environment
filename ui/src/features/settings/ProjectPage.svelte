@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getAttempt, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getAttempt, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import ProjectImage from '../../components/ProjectImage.svelte';
   import ValueField from '../../components/ValueField.svelte';
@@ -13,7 +13,9 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
-  const { id, name, folder_name, icon } = $derived(project);
+  const settings = getSettings();
+  const { id, name, folder_name, icon, path } = $derived(project);
+  const shared = $derived(settings.config.changes.message_note);
   let error = $state<string | null>(null);
   /** 頼んだ順に行うための列（大きな写真は、選んだ後の変換に時間がかかる） */
   let turn = Promise.resolve();
@@ -42,6 +44,11 @@
       {#if icon}<Button label={t('settings-project-icon-remove')} size="small" onclick={() => void act(() => workspace.resetProjectIcon(id))} />{/if}
       <Button label={t('settings-project-icon-choose')} size="small" onclick={() => void choose()} />
     </div>
+  </Row>
+</Section>
+<Section title={t('settings-page-changes')}>
+  <Row label={t('settings-project-message')} detail={t('settings-message-note-detail')}>
+    <ValueField label={t('settings-project-message')} value={settings.config.projects[path]?.message_note ?? ''} placeholder={t('settings-inherit-value', { value: shared || t('settings-none') })} commit={(typed) => act(() => settings.setOwn('changes.message_note', id, typed))} />
   </Row>
 </Section>
 

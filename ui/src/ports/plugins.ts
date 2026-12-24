@@ -12,6 +12,8 @@ export interface PluginPort {
   reset(plugin: string, key: string, project: number | null): Promise<void>;
   /** プラグインのコマンドを、そのタスクで動かす。終わるまで待ち、出力を返す（無ければ null） */
   run(plugin: string, command: string, task: number, args: string[]): Promise<string | null>;
+  /** how の書き方で、短い文を書いてもらう（設定で選んだもの） */
+  write(how: string): Promise<string>;
   /** サイドバーに出す行。task は、見ているタスク。スクリプトが終わるまで待つ */
   rows(plugin: string, task: number | null): Promise<PluginRow[]>;
   /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */

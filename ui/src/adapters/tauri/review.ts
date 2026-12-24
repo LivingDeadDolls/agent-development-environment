@@ -5,6 +5,7 @@ export const tauriReview: ReviewPort = {
   read: (task) => invoke('review', { task }),
   act: (task, act) => invoke('change_review', { task, act }),
   places: (task, from, to) => invoke('note_places', { task, from, to }),
-  usualBase: (project, name) => invoke('run_command', { id: 'config.set', args: { key: 'changes.base', value: name ?? '', project } }),
+  
   send: (task, to) => invoke('run_command', { id: 'note.send', args: { task, ...to } }),
+  ask: (task, to, text) => invoke('ask_agent', { task, ...to, text }),
 };

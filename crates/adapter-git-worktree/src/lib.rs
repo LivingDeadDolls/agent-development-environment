@@ -24,7 +24,7 @@ pub struct GitWorktrees {
 }
 
 /// ブランチの名前に使える部分だけを残す。日本語だけの題名などで空になったら task。
-fn slug(text: &str) -> String {
+pub fn slug(text: &str) -> String {
     let words = |part: &str| {
         let words = part.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
         words.collect::<Vec<_>>().join("-").to_lowercase()

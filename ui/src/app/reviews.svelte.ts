@@ -55,10 +55,10 @@ export class TaskReview {
     if (draft !== this.now.draft) this.#timer = window.setTimeout(() => void this.act({ do: 'draft', text: draft }), SETTLE);
   }
 
-  /** まだ渡していないメモを、まとめて渡す。 */
-  async send(to: Recipient): Promise<void> {
+  /** まだ渡していないメモを、まとめて渡す。text があれば、代わりにその指示を渡す。 */
+  async send(to: Recipient, text?: string): Promise<void> {
     try {
-      await this.port.send(this.task, to);
+      await (text === undefined ? this.port.send(this.task, to) : this.port.ask(this.task, to, text));
     } catch (e) {
       this.#fail(toMessage(e));
     }

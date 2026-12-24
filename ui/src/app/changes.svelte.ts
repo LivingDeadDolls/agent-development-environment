@@ -24,14 +24,18 @@ export class TaskChanges {
   touched: ReadonlySet<string> | null = null;
   /** 次に読むまでに、書き換えられたもの */
   #touching: Set<string> | null = null;
-  /** 動いている操作 */
-  busy = $state<ChangeAct['do'] | null>(null);
+  /** 動いている操作。write は、メッセージを書いてもらっている、name は、ブランチの名前を付けてもらっている */
+  busy = $state<ChangeAct['do'] | 'write' | 'name' | null>(null);
+  /** 最後に頼まれた操作 */
+  tried: ChangeAct['do'] | null = null;
   /** 最後の操作が、できなかった理由 */
   failure = $state.raw<Message | null>(null);
   /** 破棄したばかりのもの（控えの番号と、数）。次の操作まで、元に戻すボタンを出す */
   discarded = $state.raw<{ id: string; count: number } | null>(null);
   /** 打ちかけのコミットメッセージ */
   message = $state('');
+  /** 最後に書いてもらったメッセージ。直していなければ、もう一度書いてもらえる */
+  written = $state('');
   /** 直前のコミットを修正している */
   amending = $state(false);
   /** 修正を始めたときのメッセージと、直すコミット */
@@ -121,7 +125,7 @@ export class TaskChanges {
 
   /** 頼まれたことをする。返すのは、core の返したもの（ChangesPort の act）。できなければ、理由の Message で reject する。 */
   async must(act: ChangeAct): Promise<string | null> {
-    this.busy = act.do;
+    this.busy = this.tried = act.do;
     this.failure = this.discarded = null;
     try {
       return await this.port.act(this.task, act);
@@ -145,6 +149,30 @@ export class TaskChanges {
     }
   }
 
+  /** 書くか名前を付けるかしてもらう。できなければ null で、理由は failure に入る。 */
+  async #ask(what: 'write' | 'name', ask: () => Promise<string>): Promise<string | null> {
+    if (this.busy) return null;
+    this.busy = what;
+    this.failure = this.discarded = null;
+    try {
+      return await ask();
+    } catch (e) {
+      const failure = toMessage(e);
+      if (failure.key !== 'error-change-stopped') this.failure = failure;
+      return null;
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  /** メッセージを書いてもらい、欄に入れる。待っている間に打ったものがあれば、そちらを残す。 */
+  async write(): Promise<boolean> {
+    const before = this.message;
+    const written = await this.#ask('write', () => this.port.write(this.task));
+    if (written !== null && this.message === before) this.message = this.written = written;
+    return written !== null;
+  }
+
   /** 動いている操作を、途中でやめる。 */
   stop = (): void => void this.port.stop(this.task);
 
@@ -158,15 +186,29 @@ export class TaskChanges {
     if (this.discarded) await this.act({ do: 'restore', id: this.discarded.id });
   }
 
-  /** 打ってあるメッセージでコミットする。ステージした分が無ければ、全部（直前のコミットを修正するときは、メッセージだけ）。 */
-  async commit(): Promise<void> {
+  /** 打ってあるメッセージでコミットする。ステージした分が無ければ、全部（直前のコミットを修正するときは、メッセージだけ）。できなければ false。 */
+  async commit(): Promise<boolean> {
     const { now, message, amending } = this;
-    if (!now || !message.trim()) return;
+    if (!now || !message.trim()) return false;
     const done = await this.act({ do: 'commit', message, staged: now.next === 'commit-all' && !amending ? null : now.staged, amend: amending ? this.#amended : null });
-    if (done === false) return;
+    if (done === false) return false;
     this.amending = false;
     // 待っている間に打ち足したものは、消さない
     if (this.message === message) this.message = '';
+    return true;
+  }
+
+  /**
+   * コミットして、push する。メッセージが空なら、先に書いてもらう。branch は、先に作って切り替えるブランチ（空なら、メッセージから名前を付ける。null なら、今のブランチのまま）。
+   * 途中でやめるか失敗したら、そこで止まる（済んだものは残る）。全部できたら true。
+   */
+  async ship(branch: string | null): Promise<boolean> {
+    if (!this.message.trim() && !(await this.write())) return false;
+    if (branch !== null) {
+      const name = branch || (await this.#ask('name', () => this.port.branchName(this.task, this.message.trim().split('\n', 1)[0]!)));
+      if (!name || (await this.act({ do: 'branch', name, from: null, switch: true })) === false) return false;
+    }
+    return (await this.commit()) && (await this.act({ do: 'push' })) !== false;
   }
 
   /** 直前のコミットの修正を始める。書きかけが無ければ、前のメッセージを入れる。 */

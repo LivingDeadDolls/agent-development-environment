@@ -33,6 +33,23 @@ impl Repository {
         Ok(found.map_err(ChangeError::Failed)?.lines().filter_map(one).collect())
     }
 
+    /// `name`、`name-2`、`name-3`… のうち、最初の、まだ無いブランチ。リモートにだけあるものも数える（同じ名前で作ると、そこに push してしまう）。
+    pub fn free_branch(&self, name: &str) -> Result<String, ChangeError> {
+        let all: Vec<_> = self.branches()?.into_iter().map(|branch| branch.name.to_lowercase()).collect();
+        let under =
+            |all: &str, name: &str| all.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        // `fix` があると `fix/a` は作れず、逆もできない
+        let taken = |name: &str| {
+            let name = name.to_lowercase();
+            let short = |all: &str| all.split_once('/').map(|(_, short)| short.to_owned());
+            all.iter().any(|all| {
+                under(all, &name) || under(&name, all) || short(all).is_some_and(|short| under(&short, &name))
+            })
+        };
+        let mut names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name}-{n}")));
+        names.find(|name| !taken(name)).ok_or_else(|| ChangeError::BranchTaken(name.into()))
+    }
+
     /// ブランチに使える名前か。
     fn check_name(&self, name: &str) -> Result<(), ChangeError> {
         let full = format!("refs/heads/{name}");

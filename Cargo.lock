@@ -86,6 +86,7 @@ dependencies = [
 name = "adapter-macos"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "block2",
  "log",
  "objc2",

@@ -52,6 +52,8 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// 頼まれた文（コミットメッセージなど）を書くファイル。1 つ目の引数が書き方で、材料は標準入力に届く（プラグインのフォルダから見たパス）
+    pub text_run: Option<String>,
     /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
     pub open_run: Option<String>,
     /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
@@ -177,6 +179,8 @@ pub enum Menu {
     Tab,
     /// 右のサイドパネル。HTML のページだけ
     Panel,
+    /// 「ソース管理」のメニューと、「コミットしてプッシュ」の後の続き。コマンドだけ
+    Changes,
 }
 
 /// 出来事が起きたときに、自動で動かすもの 1 つ。
@@ -221,6 +225,9 @@ pub struct Setting {
     /// プロジェクトごとに変えられる
     #[serde(default)]
     pub project: bool,
+    /// 鍵やパスワード。設定ファイルには書かずに、キーチェーンに置く
+    #[serde(default)]
+    pub secret: bool,
 }
 
 impl Setting {
@@ -267,7 +274,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             return Err(format!("command id {:?} cannot be used", command.id));
         }
         if command.menu == Some(Menu::Panel) {
-            return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
+            return Err(format!("menu of command {:?} must be \"tab-new\", \"tab\" or \"changes\"", command.id));
         }
     }
     for (i, setting) in settings.iter().enumerate() {
@@ -275,6 +282,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         // 環境変数の名前にもなる
         if !word(&key.replace('_', "-")) || key.contains('-') || settings[..i].iter().any(|other| other.key == *key) {
             return Err(format!("setting key {key:?} cannot be used"));
+        }
+        if setting.secret && (setting.default != Value::from("") || setting.project || !setting.choices.is_empty()) {
+            return Err(format!("setting {key:?} is secret, so default must be \"\", without project or choices"));
         }
         // 画面は、choices のあるものを、選ぶ欄で出す
         if setting.choices_run.is_some() && setting.choices.is_empty() {
@@ -301,8 +311,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if !word(&page.id) || pages[..i].iter().any(|other| other.id == page.id) {
             return Err(format!("page id {:?} cannot be used", page.id));
         }
-        // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
-        if page.menu == Some(Menu::Tab) {
+        // ほかのメニューは、コマンドを動かすもの
+        if matches!(page.menu, Some(Menu::Tab | Menu::Changes)) {
             return Err(format!("menu of page {:?} must be \"tab-new\" or \"panel\"", page.id));
         }
     }

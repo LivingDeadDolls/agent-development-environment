@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { TaskChanges } from '../../app/changes.svelte.ts';
   import { onMount, untrack } from 'svelte';
-  import { getReviews, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getPlugins, getReviews, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -15,6 +16,7 @@
   let { changes, now, filtering, onFilter, onDiscardAll }: { changes: TaskChanges; now: Changes; filtering: boolean; onFilter: () => void; onDiscardAll: () => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
+  const plugins = getPlugins();
   const id = $props.id();
   /** 元に戻せるものを、並べる数 */
   const LISTED = 100;
@@ -56,6 +58,8 @@
     const loose = now.files.some(({ area }) => area === 'unstaged' || area === 'untracked');
     if (loose) items.push({ label: t('change-discard-all'), lined: true, onclick: onDiscardAll });
     if (restore.length) items.push({ label: t('change-restore-kept'), lined: !loose, submenu: restore });
+    const run = (plugin: string, command: string) => void plugins.port.run(plugin, command, changes.task, []).catch((e) => (changes.failure = toMessage(e)));
+    items.push(...plugins.changers.map(({ plugin, command, title, icon }, i): MenuItem => ({ label: title, lined: !i, icon: icon ? { image: icon } : 'plug', onclick: () => run(plugin, command) })));
     return items;
   });
 </script>

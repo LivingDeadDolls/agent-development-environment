@@ -16,7 +16,7 @@ impl Repository {
     }
 
     /// 今いるブランチ。どのブランチにもいなければ、断る。
-    fn branch(&self) -> Result<String, ChangeError> {
+    pub fn branch(&self) -> Result<String, ChangeError> {
         self.look.text(&["symbolic-ref", "--quiet", "--short", "HEAD"]).map_err(|_| ChangeError::Detached)
     }
 

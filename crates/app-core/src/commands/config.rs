@@ -15,14 +15,15 @@ use crate::{
     core::background,
     errors::shortcut_error,
     phrases,
-    plugins::{own, put, shared},
+    plugins::{KEPT, own, put, shared},
     shortcuts::usual,
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
 const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
-/// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
+/// プロジェクトごとに決められる、標準の項目。起点のブランチは、プロジェクトごとにだけ決める
 const BASE: &str = "changes.base";
+const NOTE: &str = "changes.message_note";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,8 +89,10 @@ impl Core {
                     }));
                 }
                 if let Some(path) = &project {
-                    let base = config.projects.get(path).map(|project| project.base.as_str());
-                    all.push(json!({ "key": BASE, "value": base.unwrap_or_default() }));
+                    let own = config.projects.get(path).cloned().unwrap_or_default();
+                    let note = Some(own.message_note).filter(|note| !note.is_empty());
+                    all.push(json!({ "key": BASE, "value": own.base }));
+                    all.push(json!({ "key": NOTE, "value": note.unwrap_or(config.changes.message_note.clone()) }));
                 }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
@@ -106,7 +109,7 @@ impl Core {
                 let Set { key, value, project } = ask.read()?;
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
-                    None if key == BASE => self.set_base(value.as_str().unwrap_or_default(), project),
+                    None if key == BASE || (key == NOTE && project.is_some()) => self.set_own(&key, &value, project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
@@ -114,13 +117,16 @@ impl Core {
             "reset" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
-                if key == BASE {
-                    return self.set_base("", project).and(DONE);
+                if key == BASE || (key == NOTE && project.is_some()) {
+                    return self.set_own(&key, &json!(""), project).and(DONE);
                 }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
+                    if setting.secret {
+                        self.keep_secret(name, "")?;
+                    }
                     put(&mut config, project.as_deref(), &plugin, &setting.key, None);
                 } else if project.is_some() {
                     return Err(phrases::error_config_shared(Arg::Text(key)));
@@ -136,16 +142,18 @@ impl Core {
         }
     }
 
-    /// 空なら、決めていないことにする。
-    fn set_base(&self, base: &str, project: Option<ProjectId>) -> Result<Value, Message> {
-        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(BASE.into())))?;
+    /// プロジェクトごとの、標準の項目を変える。空なら、決めていないことにする。
+    fn set_own(&self, key: &str, value: &Value, project: Option<ProjectId>) -> Result<Value, Message> {
+        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.into())))?;
+        let text = value.as_str().ok_or_else(|| wrong(key, value, false, &[]))?;
         let path = self.project_path(project)?;
         let mut config = self.config_now()?;
-        config.projects.entry(path).or_default().base = base.into();
+        let own = config.projects.entry(path).or_default();
+        *if key == BASE { &mut own.base } else { &mut own.message_note } = text.into();
         config.projects.retain(|_, project| *project != config::Project::default());
         self.save_config(config)?;
         self.tell(Change::Config);
-        Ok(base.into())
+        Ok(text.into())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
@@ -229,12 +237,23 @@ impl Core {
         let read: config::Value = read
             .filter(|v| setting.accepts(v))
             .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
+        let read = if setting.secret { self.keep_secret(name, read.as_str().unwrap_or_default())? } else { read };
         // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
         let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
         put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
         self.save_config(config)?;
         self.tell(Change::Config);
         Ok(json!(read))
+    }
+
+    /// 鍵やパスワードを、キーチェーンに置く。空なら消す。返すのは、設定ファイルに書く値。
+    fn keep_secret(&self, name: &str, secret: &str) -> Result<config::Value, Message> {
+        if secret.is_empty() {
+            self.keychain.forget(name);
+            return Ok("".into());
+        }
+        let failed = |problem| phrases::error_secret(Arg::Text(problem));
+        self.keychain.keep(name, secret).map_err(failed).map(|()| KEPT.into())
     }
 
     /// `<プラグイン>.<項目>` の指す項目。

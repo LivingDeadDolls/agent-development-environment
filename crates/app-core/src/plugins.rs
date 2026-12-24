@@ -8,6 +8,9 @@ use plugin::{Manifest, Setting};
 
 use crate::{COMMANDS, Core, OPERATIONS, errors::open_error, phrases};
 
+/// 鍵やパスワードをキーチェーンに置いたときに、設定ファイルに書く値。
+pub(crate) const KEPT: &str = "keychain";
+
 /// 置いてあるプラグイン。
 pub(crate) struct Installed {
     pub id: String,

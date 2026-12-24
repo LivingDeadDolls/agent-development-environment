@@ -66,7 +66,7 @@
 
   /** 起点にする。null なら、自動 */
   async function choose(name: string | null): Promise<void> {
-    if (everywhere && project) await review.port.usualBase(project.id, name);
+    if (everywhere && project) await settings.setOwn('changes.base', project.id, name ?? '');
     await review.must({ do: 'base', name: everywhere ? null : name });
     await changes.load();
   }

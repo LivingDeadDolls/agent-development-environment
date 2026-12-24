@@ -20,7 +20,11 @@ export interface ChangesPort {
   discarded(task: number): Promise<Discarded[]>;
   /** 頼まれたことをする。commit はコミットの番号、discard は控えの番号を返す。フックや通信で、長くかかることがある */
   act(task: number, act: ChangeAct): Promise<string | null>;
-  /** 動いている act を、途中でやめる。act は、error-change-stopped で失敗する */
+  /** ステージした分（無ければ全部）のコミットメッセージを、プラグインに書いてもらう */
+  write(task: number): Promise<string>;
+  /** title から付けた、まだ無いブランチの名前。プラグインに付けてもらうので、10 秒ほどかかることがある */
+  branchName(task: number, title: string): Promise<string>;
+  /** 動いている act と write を、途中でやめる。どちらも、error-change-stopped で失敗する */
   stop(task: number): Promise<void>;
   /** git で管理し始める */
   start(task: number): Promise<void>;

@@ -6,6 +6,8 @@ export interface ConfigPort {
   load(): Promise<LoadedConfig>;
   /** 渡した項目だけを変える。使える値に直した、設定の全部を返す。失敗したら Message で reject する */
   change(change: ConfigChange): Promise<Config>;
+  /** プロジェクトごとの値を変える。空なら、決めていないことにする。失敗したら Message で reject する */
+  setOwn(key: 'changes.base' | 'changes.message_note', project: number, value: string): Promise<void>;
   /** ショートカットを付けられる操作の全部。メニューの順で、後ろに、有効なプラグインのコマンド */
   shortcuts(): Promise<Shortcut[]>;
   /** キーを変える。空なら外し、null なら標準に戻す。使えないか、ほかの操作に付いていれば Message で reject する */
