@@ -73,6 +73,9 @@ pub struct Core {
     pub(crate) links: Links,
     pub(crate) files: Files,
     pub(crate) finder: Finder,
+    /// 画面で見せるために作り直した文書の置き場所と、今ある番号
+    pub(crate) previews: PathBuf,
+    pub(crate) converted: Mutex<Vec<u32>>,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) settings: Settings,
@@ -136,6 +139,8 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             finder: Finder::default(),
+            previews: data.join("previews"),
+            converted: Mutex::default(),
             watching: Mutex::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,

@@ -18,6 +18,15 @@ if (parent !== window && parent === top) {
     },
     true,
   );
+  // 作業フォルダの HTML のページ（work.rs）の、外のリンク。枠の中で開かずに、本体が確かめてから、ブラウザーで開く
+  if (location.protocol === 'work:') {
+    addEventListener('click', (event) => {
+      const link = event.target.closest?.('a[href]');
+      if (event.defaultPrevented || !link || !/^(https?|mailto):$/.test(link.protocol)) return;
+      event.preventDefault();
+      tell({ link: link.href });
+    });
+  }
   // WebKit が最初から持つメニュー（再読み込みなど）は、本体と同じく出さない
   addEventListener('contextmenu', (event) => event.preventDefault());
 

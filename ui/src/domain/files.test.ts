@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { foldersAbove, inOrder, isWithin, rowsOf, sameNames, shownName, type Entry, type Listing } from './files.ts';
+import { below, foldersAbove, inOrder, isWithin, rowsOf, sameNames, shownName, type Entry, type Listing } from './files.ts';
 
 const entry = (path: string, more: Partial<Entry> = {}): Entry => ({ path, name: path.split('/').at(-1)!, folder: false, link: false, ignored: false, ...more });
 const folder = (path: string, more: Partial<Entry> = {}) => entry(path, { folder: true, ...more });
@@ -45,4 +45,9 @@ test('名前の中の見えない文字は、印にして出す', () => {
 test('フォルダの中かは、名前の区切りで見る', () => {
   assert.deepEqual([isWithin('src/a', 'src'), isWithin('src', 'src'), isWithin('src2/a', 'src'), isWithin('a', '')], [true, true, false, true]);
   assert.deepEqual([foldersAbove('a/b/c'), foldersAbove('a')], [['a', 'a/b'], []]);
+});
+
+test('書いてある場所を、作業フォルダから見たパスにする', () => {
+  assert.deepEqual([below('docs/a', '../img/x.png'), below('', './x.png'), below('docs', 'images//x.png')], ['docs/img/x.png', 'x.png', 'docs/images/x.png']);
+  assert.equal(below('docs', '../../x.png'), null);
 });

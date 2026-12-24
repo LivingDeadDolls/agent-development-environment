@@ -1,18 +1,56 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { getHost, getSettings, getTranslate } from '../../app/context.ts';
+  import type { StateCommand } from '@codemirror/state';
+  import { getFiles, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import type { OpenFile } from '../../app/documents.svelte.ts';
-  import { baseName, type FileData } from '../../domain/document.ts';
+  import { baseName, folderOf, type FileData } from '../../domain/document.ts';
+  import { below } from '../../domain/files.ts';
+  import { viewerOf, viewUrl } from '../../domain/view.ts';
   import type { Cursor, Editor } from './editor.ts';
 
   /** 文字のファイルを直す画面。中身（CodeMirror）は、初めて使うときに読み込む。 */
-  let { file, at, focused, onCursor }: { file: OpenFile; at: FileData; focused: boolean; onCursor: (cursor: Cursor) => void } = $props();
+  /** rich は、見た目のまま書く（Markdown だけ） */
+  let { file, at, focused, rich = false, onCursor }: { file: OpenFile; at: FileData; focused: boolean; rich?: boolean; onCursor: (cursor: Cursor) => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
   const { copy } = getHost();
   let host: HTMLDivElement;
   let editor = $state.raw<Editor>();
   export const find = () => editor?.find();
+  export const run = (command: StateCommand) => editor?.run(command);
+
+  const { port } = getFiles();
+  const workspace = getWorkspace();
+  /** 書いてある場所を、作業フォルダから見たパスにする。外のものなら null */
+  function within(source: string): string | null {
+    if (/^[a-z][a-z\d+.-]*:|^\/\//i.test(source)) return null;
+    const path = decodeURI(source.replace(/[?#].*$/, ''));
+    return below(path.startsWith('/') ? '' : folderOf(file.path), path);
+  }
+  /** 貼り付けた画像を、ファイルの隣の images に置く */
+  async function onImage(image: File): Promise<string | null> {
+    const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    const name = `images/${stamp}.${image.type.split('/')[1].replace('jpeg', 'jpg').replace(/\W.*$/, '')}`;
+    try {
+      await port.add(file.task, [folderOf(file.path), name].filter(Boolean).join('/'), new Uint8Array(await image.arrayBuffer()));
+      return `![](${name})`;
+    } catch (e) {
+      workspace.error = toMessage(e);
+      return null;
+    }
+  }
+  $effect(() => {
+    if (!editor || viewerOf(file.path) !== 'markdown') return;
+    const [own, on] = [editor, rich];
+    const image = (source: string) => {
+      const path = within(source);
+      return path && viewUrl(file.task, path, '');
+    };
+    let gone = false;
+    void import('./markdown/extension.ts').then(({ markdownExtension }) => gone || own.extend(markdownExtension({ t, image, onImage }, on)));
+    return () => (gone = true);
+  });
 
   onMount(() => {
     let gone = false;
@@ -52,6 +90,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
     user-select: text;
   }

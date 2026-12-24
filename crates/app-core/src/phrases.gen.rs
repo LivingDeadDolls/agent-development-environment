@@ -1397,6 +1397,218 @@ pub fn search_folder_clear() -> Message {
     Message { key: "search-folder-clear".into(), args: [].into() }
 }
 
+pub fn view_modes() -> Message {
+    Message { key: "view-modes".into(), args: [].into() }
+}
+
+pub fn view_rich() -> Message {
+    Message { key: "view-rich".into(), args: [].into() }
+}
+
+pub fn view_source() -> Message {
+    Message { key: "view-source".into(), args: [].into() }
+}
+
+pub fn view_both() -> Message {
+    Message { key: "view-both".into(), args: [].into() }
+}
+
+pub fn view_view() -> Message {
+    Message { key: "view-view".into(), args: [].into() }
+}
+
+pub fn zoom_in() -> Message {
+    Message { key: "zoom-in".into(), args: [].into() }
+}
+
+pub fn zoom_out() -> Message {
+    Message { key: "zoom-out".into(), args: [].into() }
+}
+
+pub fn zoom_fit() -> Message {
+    Message { key: "zoom-fit".into(), args: [].into() }
+}
+
+pub fn zoom_actual() -> Message {
+    Message { key: "zoom-actual".into(), args: [].into() }
+}
+
+pub fn zoom_scale(arg_percent: Arg) -> Message {
+    Message { key: "zoom-scale".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
+pub fn zoom_size(arg_height: Arg, arg_width: Arg) -> Message {
+    Message { key: "zoom-size".into(), args: [("height".into(), arg_height), ("width".into(), arg_width)].into() }
+}
+
+pub fn image_copy() -> Message {
+    Message { key: "image-copy".into(), args: [].into() }
+}
+
+pub fn media_failed() -> Message {
+    Message { key: "media-failed".into(), args: [].into() }
+}
+
+pub fn office_wait() -> Message {
+    Message { key: "office-wait".into(), args: [].into() }
+}
+
+pub fn font_sample() -> Message {
+    Message { key: "font-sample".into(), args: [].into() }
+}
+
+pub fn font_failed() -> Message {
+    Message { key: "font-failed".into(), args: [].into() }
+}
+
+pub fn link_open_title() -> Message {
+    Message { key: "link-open-title".into(), args: [].into() }
+}
+
+pub fn link_open() -> Message {
+    Message { key: "link-open".into(), args: [].into() }
+}
+
+pub fn error_view_large() -> Message {
+    Message { key: "error-view-large".into(), args: [].into() }
+}
+
+pub fn error_view_convert() -> Message {
+    Message { key: "error-view-convert".into(), args: [].into() }
+}
+
+pub fn error_view_image() -> Message {
+    Message { key: "error-view-image".into(), args: [].into() }
+}
+
+pub fn md_bold() -> Message {
+    Message { key: "md-bold".into(), args: [].into() }
+}
+
+pub fn md_italic() -> Message {
+    Message { key: "md-italic".into(), args: [].into() }
+}
+
+pub fn md_strike() -> Message {
+    Message { key: "md-strike".into(), args: [].into() }
+}
+
+pub fn md_code() -> Message {
+    Message { key: "md-code".into(), args: [].into() }
+}
+
+pub fn md_link() -> Message {
+    Message { key: "md-link".into(), args: [].into() }
+}
+
+pub fn md_lines() -> Message {
+    Message { key: "md-lines".into(), args: [].into() }
+}
+
+pub fn md_check() -> Message {
+    Message { key: "md-check".into(), args: [].into() }
+}
+
+pub fn md_h1() -> Message {
+    Message { key: "md-h1".into(), args: [].into() }
+}
+
+pub fn md_h2() -> Message {
+    Message { key: "md-h2".into(), args: [].into() }
+}
+
+pub fn md_h3() -> Message {
+    Message { key: "md-h3".into(), args: [].into() }
+}
+
+pub fn md_list() -> Message {
+    Message { key: "md-list".into(), args: [].into() }
+}
+
+pub fn md_numbers() -> Message {
+    Message { key: "md-numbers".into(), args: [].into() }
+}
+
+pub fn md_checks() -> Message {
+    Message { key: "md-checks".into(), args: [].into() }
+}
+
+pub fn md_quote() -> Message {
+    Message { key: "md-quote".into(), args: [].into() }
+}
+
+pub fn md_code_block() -> Message {
+    Message { key: "md-code-block".into(), args: [].into() }
+}
+
+pub fn md_table() -> Message {
+    Message { key: "md-table".into(), args: [].into() }
+}
+
+pub fn md_diagram() -> Message {
+    Message { key: "md-diagram".into(), args: [].into() }
+}
+
+pub fn md_fold() -> Message {
+    Message { key: "md-fold".into(), args: [].into() }
+}
+
+pub fn md_rule() -> Message {
+    Message { key: "md-rule".into(), args: [].into() }
+}
+
+pub fn table_filter() -> Message {
+    Message { key: "table-filter".into(), args: [].into() }
+}
+
+pub fn table_rows(arg_count: Arg) -> Message {
+    Message { key: "table-rows".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn table_found(arg_all: Arg, arg_count: Arg) -> Message {
+    Message { key: "table-found".into(), args: [("all".into(), arg_all), ("count".into(), arg_count)].into() }
+}
+
+pub fn table_large() -> Message {
+    Message { key: "table-large".into(), args: [].into() }
+}
+
+pub fn table_menu() -> Message {
+    Message { key: "table-menu".into(), args: [].into() }
+}
+
+pub fn table_cell() -> Message {
+    Message { key: "table-cell".into(), args: [].into() }
+}
+
+pub fn table_sort() -> Message {
+    Message { key: "table-sort".into(), args: [].into() }
+}
+
+pub fn table_row_above() -> Message {
+    Message { key: "table-row-above".into(), args: [].into() }
+}
+
+pub fn table_row_below() -> Message {
+    Message { key: "table-row-below".into(), args: [].into() }
+}
+
+pub fn table_row_remove() -> Message {
+    Message { key: "table-row-remove".into(), args: [].into() }
+}
+
+pub fn table_column_left() -> Message {
+    Message { key: "table-column-left".into(), args: [].into() }
+}
+
+pub fn table_column_right() -> Message {
+    Message { key: "table-column-right".into(), args: [].into() }
+}
+
+pub fn table_column_remove() -> Message {
+    Message { key: "table-column-remove".into(), args: [].into() }
+}
+
 pub fn error_search_regex(arg_detail: Arg) -> Message {
     Message { key: "error-search-regex".into(), args: [("detail".into(), arg_detail)].into() }
 }

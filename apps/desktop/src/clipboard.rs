@@ -1,13 +1,15 @@
 //! macOS のクリップボード。
 //! 画面（WebKit）からは、押した直後でないと書けず、読むと「ペースト」のボタンが出て、もう 1 回押すことになる。
 
+use std::path::Path;
+
 use objc2::{
-    ClassType, MainThreadMarker,
+    AnyThread, ClassType, MainThreadMarker,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject},
     sel,
 };
-use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeString};
+use objc2_app_kit::{NSApplication, NSImage, NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::{NSArray, NSString, NSURL};
 
 pub fn copy(text: &str) {
@@ -23,6 +25,15 @@ pub fn copy_files(files: &[String]) {
     board.clearContents();
     let url = |file: &String| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(file)));
     board.writeObjects(&NSArray::from_retained_slice(&files.iter().map(url).collect::<Vec<_>>()));
+}
+
+/// 画像を入れる。画像として読めなければ false。
+pub fn copy_image(file: &Path) -> bool {
+    let path = NSString::from_str(&file.to_string_lossy());
+    let Some(image) = NSImage::initWithContentsOfFile(NSImage::alloc(), &path) else { return false };
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(image)]))
 }
 
 /// 入っているファイルの、絶対パス。ファイルが入っていなければ、空。

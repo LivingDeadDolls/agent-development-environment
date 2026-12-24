@@ -29,6 +29,8 @@ export class OpenFile {
   conflict = $state<'changed' | 'gone' | null>(null);
   /** 見比べている相手。ディスクにあるもの */
   against = $state.raw<string | null>(null);
+  /** 中身が変わった回数。text は、読むたびに今のものを返すだけなので、変わったことは、これで知る */
+  changes = $state(0);
   /** 画面が置いておくもの（直しの履歴・カーソル・見ていた所） */
   kept: unknown = null;
   /** 最後に動いた先（FileData の turn） */
@@ -91,6 +93,7 @@ export class OpenFile {
     this.#format = format;
     this.#base = version;
     this.dirty = true;
+    this.changes++;
     this.conflict = conflict;
   }
 
@@ -102,16 +105,25 @@ export class OpenFile {
     this.#format = document.format;
     this.error = this.conflict = this.against = null;
     this.dirty = false;
+    this.changes++;
   }
 
   /** 画面で直された。 */
   edited(): void {
     this.dirty = true;
+    this.changes++;
     clearTimeout(this.#timer);
     this.#timer = window.setTimeout(() => void this.settle(), PAUSE);
     clearTimeout(this.#saving);
     const { autosave, autosave_delay } = this.#settings();
     if (autosave) this.#saving = window.setTimeout(() => void this.save(), autosave_delay);
+  }
+
+  /** 文字を直す画面のほかから、中身を直す（表など）。 */
+  edit(text: string): void {
+    this.#text = text;
+    this.#views.forEach((view) => view.replace(text));
+    this.edited();
   }
 
   /** 直しを書き留める。取り消して元の中身に戻っていれば、直していないことにする。 */

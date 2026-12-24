@@ -7,6 +7,7 @@ mod marks;
 mod names;
 mod place;
 mod search;
+mod serve;
 mod symbols;
 mod text;
 mod tree;
@@ -16,6 +17,7 @@ pub use draft::{Draft, Drafts, Recents};
 pub use marks::{Mark, marks};
 pub use names::{Found, FoundFiles, FoundSymbol, Name, find};
 pub use search::{Hit, Hits, Query, Searched, cut, globs};
+pub use serve::{mime, range};
 pub use symbols::{Symbol, SymbolKind, has_symbols, symbols};
 pub use text::{Format, plain};
 pub use tree::{Entry, Folders, Item, Listing, listing};
@@ -54,7 +56,7 @@ pub enum FileError {
 }
 
 impl FileError {
-    fn new(path: &str, e: &io::Error) -> Self {
+    pub fn new(path: &str, e: &io::Error) -> Self {
         match e.kind() {
             // 途中のフォルダが、ファイルに替わった
             io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => Self::Missing(path.into()),

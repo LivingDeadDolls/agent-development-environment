@@ -50,6 +50,7 @@
   --syntax-property: light-dark(#24527a, #b9cbe0);
   /* スイッチのつまみ */
   --knob: #ffffff;
+  --paper: #ffffff;
   --scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);

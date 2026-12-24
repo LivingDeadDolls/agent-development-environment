@@ -17,8 +17,8 @@ pub use watch::{Watch, watch};
 use std::{
     collections::HashSet,
     ffi::OsString,
-    fs::{DirEntry, read_dir},
-    io,
+    fs::{DirEntry, File, read_dir},
+    io::{self, Read, Seek, SeekFrom},
     path::Path,
 };
 
@@ -43,6 +43,15 @@ impl Folders for LocalDisk {
         let all = read_dir(folder).into_iter().flatten().flatten();
         all.take(most).map(|entry| item(&entry, false)).collect()
     }
+}
+
+/// ファイルの一部（始まりと、終わりの次。バイトの番号）。
+pub fn part(file: &Path, from: u64, to: u64) -> io::Result<Vec<u8>> {
+    let mut file = File::open(file)?;
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = vec![];
+    file.take(to.saturating_sub(from)).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn item(entry: &DirEntry, ignored: bool) -> Item {

@@ -74,6 +74,15 @@ impl Links {
         opened.map_err(OpenError::Failed)
     }
 
+    /// Web のページを、既定のブラウザーで開く。ほかの種類の URL は、アプリを動かせるので開かない。
+    pub fn open_url(&self, url: &str) -> Result<(), OpenError> {
+        let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase());
+        if !matches!(scheme.as_deref(), Some("http" | "https" | "mailto")) || url.contains(char::is_control) {
+            return Err(OpenError::Unknown);
+        }
+        self.system.open(url).map_err(OpenError::Failed)
+    }
+
     /// 場所の決まっているもの（ファイルの一覧など）を、既定のアプリで開く。実行されるものの扱いは、`open` と同じ。
     pub fn open_path(&self, path: &Path) -> Result<(), OpenError> {
         let whole = path.to_string_lossy();
@@ -178,6 +187,19 @@ mod tests {
                 "edit /w/a.svelte",
             ]
         );
+    }
+
+    #[test]
+    fn only_pages_and_mails_open_by_url() {
+        let system = Fake::default();
+        let links = Links::new(Box::new(system.clone()), "/h".into());
+        for url in ["https://a.example/?q=1", "MAILTO:a@example.com"] {
+            assert_eq!(links.open_url(url), Ok(()));
+        }
+        for url in ["file:///w/X.app", "javascript:1", "x-apple:1", "/w/src", "http://a\n"] {
+            assert_eq!(links.open_url(url), Err(OpenError::Unknown), "{url}");
+        }
+        assert_eq!(*system.0.lock().unwrap(), ["open https://a.example/?q=1", "open MAILTO:a@example.com"]);
     }
 
     #[test]

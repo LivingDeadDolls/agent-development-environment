@@ -27,6 +27,9 @@ pub struct FileData {
     pub turn: u32,
     /// 仮のタブ。次に開いたファイルと入れ替わる
     pub preview: bool,
+    /// 選んだ見せ方（画面の側の名前。ui/src/domain/view.ts の Mode）。空なら、種類ごとの初めの見せ方
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mode: String,
 }
 
 /// 見せる行と桁（1 から。0 なら、決めない）。
@@ -67,7 +70,8 @@ impl Core {
             let turn = kept.map_or(0, |(_, file)| file.turn) + 1;
             // 仮でないタブを、仮に戻さない
             let preview = preview && same.is_none_or(|(_, file)| file.preview);
-            let data = json!(FileData { path: path.clone(), line, column, turn, preview });
+            let mode = same.map(|(_, file)| file.mode.clone()).unwrap_or_default();
+            let data = json!(FileData { path: path.clone(), line, column, turn, preview, mode });
             if let Some((pane, _)) = kept {
                 used = *pane;
                 l.set_data(used, data);
@@ -198,7 +202,7 @@ impl Core {
     }
 }
 
-fn files_in(layout: &Layout) -> Vec<(u32, FileData)> {
+pub(crate) fn files_in(layout: &Layout) -> Vec<(u32, FileData)> {
     layout.panes().into_iter().filter_map(|pane| Some((pane.id, shown(pane)?))).collect()
 }
 

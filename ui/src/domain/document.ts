@@ -42,6 +42,8 @@ export interface FileData {
   turn?: number;
   /** 仮のタブ。次に開いたファイルと入れ替わる */
   preview?: boolean;
+  /** 選んだ見せ方。無ければ、種類ごとの初めの見せ方（view.ts の modesOf） */
+  mode?: string;
 }
 
 /** CLI からは何でも渡せるので、形を確かめる。 */

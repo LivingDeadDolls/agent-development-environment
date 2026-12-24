@@ -27,6 +27,8 @@ export interface FilesPort {
   unsaved(task: number, panes: number[]): Promise<string[]>;
   /** 空のファイルかフォルダを作る。途中のフォルダも作る */
   create(task: number, path: string, folder: boolean): Promise<void>;
+  /** 中身のある新しいファイルを作る（貼り付けた画像など）。途中のフォルダも作る。もうあれば error-file-taken */
+  add(task: number, path: string, bytes: Uint8Array): Promise<void>;
   /** 名前か場所を変える。見せているタブも付いてくる */
   rename(task: number, from: string, to: string): Promise<void>;
   /** folder（空なら作業フォルダそのもの）の中へ動かし、動かした後のパスを返す */
@@ -37,6 +39,14 @@ export interface FilesPort {
   trash(task: number, paths: string[]): Promise<void>;
   /** 作る・動かす・写す・消すのうち、最後にしたことを、元に戻す。戻すものが無ければ false */
   undo(task: number): Promise<boolean>;
+  /** 中身の全部（フォントなど、画面が自分で読むもの） */
+  bytes(task: number, path: string): Promise<ArrayBuffer>;
+  /** Word や Excel などの文書を、見せられる形に作り直す。plain は、中に動くものの無い種類（PDF など） */
+  convert(task: number, path: string): Promise<{ url: string; plain: boolean }>;
+  /** 画像を、クリップボードに入れる */
+  copyImage(task: number, path: string): Promise<void>;
+  /** 外のページを、既定のブラウザーで開く */
+  openLink(url: string): Promise<void>;
   /** 既定のアプリで開く */
   openOutside(task: number, path: string): Promise<void>;
   /** Finder で場所を示す */

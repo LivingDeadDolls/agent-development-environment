@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Core, LoadedConfig, Place, Running};
+use app_core::{Converted, Core, LoadedConfig, Place, Running, phrases};
 use config::{Config, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
@@ -17,7 +17,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeResponseBody, Response},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
@@ -405,6 +405,12 @@ pub async fn create_file(handle: AppHandle, task: TaskId, path: String, folder: 
     spawn_blocking(create).await.expect("create_file panicked")
 }
 
+/// 中身のある新しいファイルを作る（貼り付けた画像など）。
+#[command]
+pub async fn add_file(handle: AppHandle, task: TaskId, path: String, bytes: Vec<u8>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().add_file(task, &path, &bytes)).await.expect("add_file panicked")
+}
+
 #[command]
 pub async fn rename_file(handle: AppHandle, task: TaskId, from: String, to: String) -> Result<(), Message> {
     let rename = move || handle.state::<Core>().rename_file(task, &from, &to);
@@ -445,6 +451,32 @@ pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) ->
 #[command]
 pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
     spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// ファイルの中身の全部（フォントなど、画面が自分で読むもの）。
+#[command]
+pub async fn view_bytes(handle: AppHandle, task: TaskId, path: String) -> Result<Response, Message> {
+    let read = move || handle.state::<Core>().view_bytes(task, &path).map(Response::new);
+    spawn_blocking(read).await.expect("view_bytes panicked")
+}
+
+/// Word や Excel などの文書を、画面で見せられる形に作り直す。
+#[command]
+pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Result<Converted, Message> {
+    spawn_blocking(move || handle.state::<Core>().convert_file(task, &path)).await.expect("convert_file panicked")
+}
+
+/// 画像を、クリップボードに入れる。
+#[command]
+pub fn copy_image(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    let file = core.image_file(task, path)?;
+    if clipboard::copy_image(&file) { Ok(()) } else { Err(phrases::error_view_image()) }
+}
+
+/// 外のページを、既定のブラウザーで開く。
+#[command(async)]
+pub fn open_url(core: State<Core>, url: &str) -> Result<(), Message> {
+    core.open_url(url)
 }
 
 /// 名前でファイルを探す。空なら、最近開いたもの。`fresh` は、探す画面を開いた最初の 1 回だけ。

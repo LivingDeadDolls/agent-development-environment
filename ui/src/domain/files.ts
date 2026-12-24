@@ -44,6 +44,18 @@ export const shownName = (name: string): string => name.replace(/[\p{Cc}\p{Zl}\p
 /** path が folder の中か、folder そのものか。空の folder には、全部が入る。 */
 export const isWithin = (path: string, folder: string): boolean => !folder || path === folder || path.startsWith(`${folder}/`);
 
+/** folder から見た path（`../` や `./` を含むことがある）を、作業フォルダから見たパスにする。外に出るなら null */
+export function below(folder: string, path: string): string | null {
+  const parts = folder ? folder.split('/') : [];
+  for (const part of path.split('/')) {
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else if (part && part !== '.') parts.push(part);
+  }
+  return parts.join('/');
+}
+
 /** パスの途中のフォルダの全部。`a/b/c` なら `a` と `a/b` */
 export const foldersAbove = (path: string): string[] => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
 

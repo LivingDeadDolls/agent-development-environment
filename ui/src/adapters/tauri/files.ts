@@ -25,11 +25,17 @@ export const tauriFiles: FilesPort = {
   keepDraft: (task, path, draft) => invoke('keep_draft', { task, path, draft }),
   unsaved: (task, panes) => invoke('unsaved', { task, panes }),
   create: (task, path, folder) => invoke('create_file', { task, path, folder }),
+  // shortcut: 数の並びとして渡すので、大きいものは遅い（10MB で 1 秒ほど）。困ったら、生のまま渡す形にする
+  add: (task, path, bytes) => invoke('add_file', { task, path, bytes: Array.from(bytes) }),
   rename: (task, from, to) => invoke('rename_file', { task, from, to }),
   shift: (task, paths, folder) => invoke('shift_files', { task, paths, folder }),
   copy: (task, paths, folder) => invoke('copy_files', { task, paths, folder }),
   trash: (task, paths) => invoke('trash_files', { task, paths }),
   undo: (task) => invoke('undo_files', { task }),
+  bytes: (task, path) => invoke('view_bytes', { task, path }),
+  convert: (task, path) => invoke('convert_file', { task, path }),
+  copyImage: (task, path) => invoke('copy_image', { task, path }),
+  openLink: (url) => invoke('open_url', { url }),
   openOutside: (task, path) => invoke('open_file', { task, path }),
   reveal: (task, path) => invoke('reveal_file', { task, path }),
 };

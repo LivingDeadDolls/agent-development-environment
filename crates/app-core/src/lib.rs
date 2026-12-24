@@ -13,6 +13,7 @@ mod notices;
 mod panes;
 mod plugins;
 mod routes;
+mod views;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
 /// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
@@ -26,6 +27,7 @@ pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use documents::Place;
 pub use language::{language, table};
 pub use notices::Notice;
+pub use views::{Converted, Part};
 
 use std::path::Path;
 

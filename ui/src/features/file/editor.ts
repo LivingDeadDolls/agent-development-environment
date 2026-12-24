@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
-import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type StateCommand } from '@codemirror/state';
 import {
   crosshairCursor,
   drawSelection,
@@ -54,6 +54,9 @@ export interface Editor {
   configure(editor: EditorConfig, terminal: TerminalConfig): void;
   /** 直せるかと、見比べる相手（null なら、見比べない）を変える */
   update(): void;
+  /** その種類のファイルだけに足すもの（Markdown のキーや見た目）を入れ替える */
+  extend(extension: Extension): void;
+  run(command: StateCommand): void;
   close(): void;
 }
 
@@ -75,6 +78,7 @@ const looks = new Compartment();
 const language = new Compartment();
 const access = new Compartment();
 const comparing = new Compartment();
+const extra = new Compartment();
 
 const fonts = (editor: EditorConfig, terminal: TerminalConfig): Extension => {
   const font = editor.font || terminal.font;
@@ -155,7 +159,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       file.edited();
     }),
   ];
-  const extensions = [always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), own];
+  const extensions = [always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
   const changed = kept && smallestChange(kept.state.doc.toString(), text);
   // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
   const state = kept
@@ -189,6 +193,11 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     find: () => void openSearchPanel(view),
     configure: (nextEditor, nextTerminal) => view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) }),
     update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
+    extend: (extension) => view.dispatch({ effects: extra.reconfigure(extension) }),
+    run(command) {
+      if (!view.state.readOnly) command(view);
+      view.focus();
+    },
     close() {
       closed = true;
       file.kept = { state: view.state, scroll: view.scrollSnapshot() } satisfies Kept;

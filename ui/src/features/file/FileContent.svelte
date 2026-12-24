@@ -5,13 +5,17 @@
   import Button from '../../components/Button.svelte';
   import type { FileData } from '../../domain/document.ts';
   import { isWithin } from '../../domain/files.ts';
+  import { modesOf, viewerOf, viewUrl, type Mode } from '../../domain/view.ts';
   import type { Cursor } from './editor.ts';
   import FileBar from './FileBar.svelte';
   import FileNotice from './FileNotice.svelte';
+  import MarkdownTools from './markdown/MarkdownTools.svelte';
   import TextEditor from './TextEditor.svelte';
+  import { views } from './view/views.ts';
+  import ViewSwitch from './ViewSwitch.svelte';
 
   /** 開いているファイル 1 つ。path が替わると、作り直す。 */
-  let { task, at, focused }: { task: number; at: FileData; focused: boolean } = $props();
+  let { task, at, focused, onData }: { task: number; at: FileData; focused: boolean; onData: (data: unknown) => Promise<void> } = $props();
   const t = getTranslate();
   const format = getFormat();
   const files = getFiles();
@@ -22,6 +26,15 @@
   const file = untrack(() => documents.open(task, path));
   let cursor = $state.raw<Cursor | null>(null);
   let editor = $state<ReturnType<typeof TextEditor>>();
+
+  const viewer = viewerOf(path);
+  const modes = $derived(modesOf(viewer, file.document?.text != null));
+  const mode = $derived(modes.find((one) => one === at.mode) ?? modes[0]);
+  const choose = (next: Mode) => void onData({ ...at, mode: next }).catch(() => {});
+  // 行を指して開いたら（検索の結果など）、その行のある、元の文字を見せる
+  $effect(() => {
+    if (at.line && file.turn !== at.turn && mode === 'view' && modes.includes('source')) choose(modes.includes('both') ? 'both' : 'source');
+  });
 
   onMount(() => {
     // 別のタブにいる間に、変わっていることがある
@@ -56,20 +69,40 @@
 
 {#if file.document}
   <FileNotice {file} />
-  {#if file.document.text !== null}
-    <TextEditor bind:this={editor} {file} {at} {focused} onCursor={(now) => (cursor = now)} />
+  <ViewSwitch {modes} {mode} onChange={choose}>
+    {#if viewer === 'markdown' && mode !== 'view' && !file.document.locked}<MarkdownTools run={(command) => editor?.run(command)} />{/if}
+  </ViewSwitch>
+  {#if file.document.text !== null || viewer}
+    <div class="views">
+      {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} onCursor={(now) => (cursor = now)} />{/if}
+      {#if viewer && (mode === 'view' || mode === 'both')}
+        {#await views[viewer]!() then { default: View }}
+          <View {task} {file} url={viewUrl(task, path, file.document.version || `${file.document.size}`)} {focused} />
+        {/await}
+      {/if}
+    </div>
   {:else}
     <div class="none">
       <p>{file.document.locked === 'large' ? t('file-large') : t('file-binary')}</p>
       <div><Button label={t('file-open-outside')} onclick={openOutside} /><Button label={t('file-reveal')} onclick={reveal} /></div>
     </div>
   {/if}
-  <FileBar {file} {cursor} />
+  <FileBar {file} cursor={mode === 'view' ? null : cursor} />
 {:else if file.error}
   <div class="none" role="alert"><p>{format(file.error.key, file.error.args)}</p></div>
 {/if}
 
 <style>
+  .views {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .views > :global(* + *) {
+    border-inline-start: 1px solid var(--line);
+  }
+
   .none {
     display: flex;
     flex: 1;

@@ -69,6 +69,11 @@ impl Core {
         self.files.create(&self.work_folder(task)?, path, folder).map_err(file_error)
     }
 
+    /// 中身のある新しいファイルを作る。
+    pub fn add_file(&self, task: TaskId, path: &str, bytes: &[u8]) -> Result<(), Message> {
+        self.files.add(&self.work_folder(task)?, path, bytes).map_err(file_error)
+    }
+
     /// 名前か場所を変える。見せているタブも付いてくる。
     pub fn rename_file(&self, task: TaskId, from: &str, to: &str) -> Result<(), Message> {
         self.files.rename(&self.work_folder(task)?, from, to).map_err(file_error)?;
