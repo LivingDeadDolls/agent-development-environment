@@ -151,7 +151,7 @@ const layout = {
   status: { groups: [split, single(2), pair], active: 100 },
   background: { groups: [split, single(2), pair], active: 100 },
   zoom: { groups: [split, single(2)], active: 100 },
-  find: { groups: [split, single(2)], active: 100 },
+  'terminal-find': { groups: [split, single(2)], active: 100 },
   'terminal-menu': { groups: [split, single(2)], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
   'plugin-menu': { groups: [split, single(2)], active: 100 },
@@ -442,7 +442,7 @@ if (scene === 'zoom') {
 }
 
 // ターミナルの検索の欄で、正規表現を選んだところ。前の版に無ければ、検索の欄だけ
-if (scene === 'find') {
+if (scene === 'terminal-find') {
   await wait(300);
   [...chosen].forEach((act) => act('find'));
   await wait(100);
