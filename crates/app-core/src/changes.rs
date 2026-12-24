@@ -110,7 +110,11 @@ impl Core {
 
     /// 選んである、起点のブランチ。タスクのもの、プロジェクトの設定の順に見る。どちらも無ければ None で、リモートの既定のブランチを使う。
     fn base(&self, task: TaskId) -> Option<String> {
-        self.review(task).ok()?.base
+        self.review(task).ok()?.base.or_else(|| {
+            let project = self.tasks().ok()?.project_folder(task).ok()?;
+            let base = self.load_config().config.projects.get(&project)?.base.clone();
+            (!base.is_empty()).then_some(base)
+        })
     }
 
     /// `scope` で違うファイル。

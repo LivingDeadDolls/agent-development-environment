@@ -1,18 +1,26 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { TaskChanges } from '../../app/changes.svelte.ts';
-  import { getAttempt, getReviews, getTranslate } from '../../app/context.ts';
+  import { getAttempt, getReviews, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import Icon from '../../components/Icon.svelte';
   import SearchField from '../../components/SearchField.svelte';
+  import SwitchField from '../../components/SwitchField.svelte';
   import type { Branch, Changes } from '../../domain/changes.ts';
 
   /** ブランチを選んで切り替えるか、新しく作る。base なら、起点のブランチを選ぶ。 */
   let { changes, now, base = false, onClose }: { changes: TaskChanges; now: Changes; base?: boolean; onClose: () => void } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
-  const reviews = getReviews();
+  const review = untrack(() => getReviews().of(changes.task));
+  const settings = getSettings();
+  const { board } = getWorkspace();
+  const project = board.projects.find(({ id }) => id === board.tasks.find((task) => task.id === changes.task)?.project);
+  /** 決めてある、プロジェクトの起点 */
+  const usual = $derived(settings.config.projects?.[project?.path ?? '']?.base);
+  /** プロジェクトの、すべてのタスクの起点にする */
+  let everywhere = $state(untrack(() => !!usual && !review.now.base));
   /** 並べる数。多いときは、打って絞ってもらう */
   const LISTED = 100;
   const id = $props.id();
@@ -57,7 +65,8 @@
 
   /** 起点にする。null なら、自動 */
   async function choose(name: string | null): Promise<void> {
-    await reviews.of(changes.task).must({ do: 'base', name });
+    if (everywhere && project) await review.port.usualBase(project.id, name);
+    await review.must({ do: 'base', name: everywhere ? null : name });
     await changes.load();
   }
   /** 選んだものを、やめる */
@@ -89,7 +98,10 @@
       </button>
     {/if}
   </div>
-  {#if base && reviews.of(changes.task).now.base}<Button label={t('change-base-auto')} size="small" onclick={reset} />{/if}
+  {#if base}
+    <SwitchField label={t('change-base-all')} bind:checked={everywhere} />
+    {#if everywhere ? usual : review.now.base}<Button label={t('change-base-auto')} size="small" onclick={reset} />{/if}
+  {/if}
   {#if dirty && !base}<p>{t('change-branch-carry')}</p>{/if}
 </Dialog>
 

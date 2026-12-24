@@ -131,7 +131,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   for (const [busy, word] of Object.entries({ commit: 'committing', push: 'pushing', pull: 'pulling', sync: 'syncing', fetch: 'fetching', update: 'updating', step: 'stepping' })) assert.match(await panel({ busy }), new RegExp(`⟦change-${word}⟧.*⟦change-stop⟧`, 's'));
   const dialog = (name: string, props: object) => drawPart(`/src/features/changes/${name}.svelte`, { changes: state, now, ...props }, {}, {}, { reviews });
   assert.match(await dialog('BranchDialog', {}), /⟦change-branch-title⟧.*⟦change-branch-search⟧.*⟦change-branch-carry⟧.*⟦change-branch-create⟧/s);
-  assert.match(await dialog('BranchDialog', { base: true }), /⟦change-base-title⟧.*⟦change-base-search⟧.*⟦change-base-auto⟧.*⟦change-base-submit⟧/s);
+  assert.match(await dialog('BranchDialog', { base: true }), /⟦change-base-title⟧.*⟦change-base-search⟧.*⟦change-base-all⟧.*⟦change-base-auto⟧.*⟦change-base-submit⟧/s);
   assert.match(await dialog('DiscardDialog', { paths: null, files }), /⟦change-discard-title⟧.*⟦change-discard-fresh⟧.*⟦change-discard-detail⟧.*⟦change-discard-submit⟧/s);
   assert.match(await dialog('ReplaceDialog', { upstream: now.upstream }), /⟦change-replace-title⟧.*⟦change-replace-detail⟧.*⟦change-replace-submit⟧/s);
   assert.match(await dialog('UpdateDialog', { now: { ...now, files: [] } }), /⟦change-update-title⟧.*⟦change-update-how⟧.*⟦change-update-rebase⟧.*⟦change-update-rebase-detail⟧.*⟦change-update-pushed⟧.*⟦change-update-submit⟧/s);

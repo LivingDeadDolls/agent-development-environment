@@ -404,6 +404,7 @@ change-base-choose = Choose Base Branch…
 change-base-title = Choose the Base Branch
 change-base-search = Search branches
 change-base-submit = Choose
+change-base-all = Use for every task in this project
 change-base-auto = Use the Default
 change-update = Update from { $branch }…
 change-update-short = Update…
@@ -616,7 +617,7 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open and tab equalize means
     the current task (tab list shows the tabs of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings).
+    --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
@@ -636,6 +637,7 @@ error-plugin-off = The plugin “{ $plugin }” is disabled. To use it, enable i
 error-plugin-broken = There’s a mistake in plugin.toml of the plugin “{ $plugin }”: { $detail }
 error-plugin-failed = { $command } failed: { $detail }
 error-config-shared = This setting can’t be changed per project: { $key }
+error-config-project = This setting is per project. Add --project: { $key }
 error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }

@@ -1481,6 +1481,10 @@ pub fn change_base_submit() -> Message {
     Message { key: "change-base-submit".into(), args: [].into() }
 }
 
+pub fn change_base_all() -> Message {
+    Message { key: "change-base-all".into(), args: [].into() }
+}
+
 pub fn change_base_auto() -> Message {
     Message { key: "change-base-auto".into(), args: [].into() }
 }
@@ -1939,6 +1943,10 @@ pub fn error_plugin_failed(arg_command: Arg, arg_detail: Arg) -> Message {
 
 pub fn error_config_shared(arg_key: Arg) -> Message {
     Message { key: "error-config-shared".into(), args: [("key".into(), arg_key)].into() }
+}
+
+pub fn error_config_project(arg_key: Arg) -> Message {
+    Message { key: "error-config-project".into(), args: [("key".into(), arg_key)].into() }
 }
 
 pub fn error_command_unknown(arg_command: Arg) -> Message {

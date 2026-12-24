@@ -207,15 +207,16 @@ mod tests {
         assert_eq!(run("note.list", json!({})), Ok(json!([one])), "行に付いていく");
         assert_eq!(run("note.send", json!({})), Err("error-note-recipient".into()));
 
-        let shown = || {
+        let shown = |args: Value| {
+            let opened = run("diff.open", args).unwrap();
             let tabs = run("tab.list", json!({})).unwrap();
-            let last = tabs.as_array().unwrap().last().unwrap().clone();
-            (last["front"].clone(), last["data"]["scope"].clone(), last["data"]["path"].clone())
+            let tab = tabs.as_array().unwrap().iter().find(|tab| tab["tab"] == opened).unwrap();
+            (tab["front"].clone(), tab["data"]["scope"].clone(), tab["data"]["path"].clone())
         };
-        run("diff.open", json!({ "folder": inside, "path": "a.rs" })).unwrap();
-        assert_eq!(shown(), (json!(false), json!({ "kind": "uncommitted" }), json!("src/a.rs")));
-        run("diff.open", json!({ "commit": "HEAD" })).unwrap();
-        assert_eq!(shown().1["id"].as_str().unwrap().len(), 40, "名前ではなく、今指しているコミット");
+        let own = shown(json!({ "folder": inside, "path": "a.rs" }));
+        assert_eq!(own, (json!(false), json!({ "kind": "uncommitted" }), json!("src/a.rs")));
+        let id = shown(json!({ "commit": "HEAD" })).1["id"].clone();
+        assert_eq!(id.as_str().unwrap().len(), 40, "名前ではなく、今指しているコミット");
         assert_eq!(run("diff.open", json!({ "commit": "none" })), Err("error-change-unknown".into()));
         assert_eq!(
             run("diff.open", json!({ "commit": "HEAD", "staged": true })),

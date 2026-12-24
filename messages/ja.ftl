@@ -396,6 +396,7 @@ change-base-choose = 起点のブランチを選択…
 change-base-title = 起点のブランチを選択
 change-base-search = ブランチを検索
 change-base-submit = 選択
+change-base-all = このプロジェクトのすべてのタスクで使う
 change-base-auto = 自動に戻す
 change-update = { $branch } を取り込む…
 change-update-short = 取り込む…
@@ -588,7 +589,7 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open と tab equalize の --task は今いるタスク
     （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
@@ -607,6 +608,7 @@ error-plugin-off = プラグイン「{ $plugin }」は無効です。設定の�
 error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }
 error-plugin-failed = { $command } でエラーが発生しました: { $detail }
 error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }
+error-config-project = この設定は、プロジェクトごとに決めます。--project を付けてください: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
