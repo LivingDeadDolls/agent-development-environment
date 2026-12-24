@@ -766,25 +766,24 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
       await sees(`⌘ を押しながらクリックで開く: ${link}`);
       shot('リンク');
     });
-    const opened = await until(() => {
-      assert.notEqual(front(1), shell);
-      return front(1);
-    });
+    const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
     await reads(opened, expected);
-    // エディターを終えると、タブも閉じる。裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ。
-    // 開いて 5 秒のうちに、画面で打たずに終わったものは、閉じずに理由を出すので、待つ
-    await wait(5000);
-    cli(['tab', 'send', opened, '\x04']);
-    await until(() => assert.ok(!rows('tab', 'list').some(([tab]) => tab === opened)));
     cli(['tab', 'focus', shell]);
     cli(['tab', 'send', shell, '\x03']);
-    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2] ?? '', ''));
+    await idle(shell);
+    return opened;
   };
-  await opens('error: src/メモ a.md:12:5', 'src/メモ a.md:12:5', '引数: +call cursor(12, 5)|');
+  const first = await opens('error: src/メモ a.md:12:5', 'src/メモ a.md:12:5', '引数: +call cursor(12, 5)|');
+  const since = Date.now();
   // cd した先の相対パス
   cli(['tab', 'send', shell, '--enter', 'cd src']);
-  await opens('メモ a.md:3', 'メモ a.md:3', '引数: +call cursor(3, 1)|');
-  cli(['tab', 'close', shell]);
+  const second = await opens('メモ a.md:3', 'メモ a.md:3', '引数: +call cursor(3, 1)|');
+  // エディターを終えると、タブも閉じる。裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ。
+  // 開いて 5 秒のうちに、画面で打たずに終わったものは、閉じずに理由を出すので、先に開いたほうで見る
+  await wait(since + 5000 - Date.now());
+  cli(['tab', 'send', first, '\x04']);
+  await until(() => assert.ok(!rows('tab', 'list').some(([tab]) => tab === first)));
+  for (const tab of [second, shell]) cli(['tab', 'close', tab, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 
