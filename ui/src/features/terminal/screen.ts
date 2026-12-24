@@ -330,10 +330,12 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     /** 折り返しの先頭から、何文字目を読んでいるか */
     const inside = kept?.at === viewportY ? kept.inside : (viewportY - line) * cols;
     resize();
-    if (viewportY >= baseY || (term.cols === cols && term.rows === rows)) return;
-    // 公開の scrollToLine は、まだ古い高さから動かすので、ずれる
+    if (term.cols === cols && term.rows === rows) return;
+    // 一度さかのぼった後は、xterm.js は、大きさを変えてもスクロールの高さを合わせ直さない（次のスクロールが何百行も飛ぶ）。
+    // 公開の scrollToLine も、まだ古い高さから動かすので、ずれる
     const { _viewport: viewport } = (term as unknown as { _core: { _viewport: { _sync(): void; scrollToLine(line: number, now: boolean): void } } })._core;
     viewport._sync();
+    if (viewportY >= baseY) return;
     kept = { at: find((_, back) => back === lines) + Math.floor(inside / term.cols), inside };
     viewport.scrollToLine(kept.at, true);
   };
