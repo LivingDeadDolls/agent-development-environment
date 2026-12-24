@@ -45,6 +45,8 @@
 
   // 足したものが、検索や折りたたみで隠れないように
   async function addProject() {
+    // メニューからは、選んでいる途中でも頼める
+    if (workspace.adding) return;
     query = '';
     const project = await workspace.addProject();
     // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない

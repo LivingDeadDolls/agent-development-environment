@@ -77,6 +77,7 @@
     {#each rows as { id, title, keys, changed, problem } (id)}
       <ShortcutRow
         title={name(title)}
+        item="shortcuts.{id}"
         {keys}
         {changed}
         waiting={waiting?.id === id}

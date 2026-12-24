@@ -2,11 +2,11 @@
   import type { Snippet } from 'svelte';
   import Icon from '../../components/Icon.svelte';
 
-  /** 設定の項目 1 つ。左に名前と説明、右端に操作する部品。soon は、まだ使えない項目に付ける印の説明（乗せると出る）。 */
-  let { label, detail, soon, children }: { label: string; detail?: string; soon?: string; children: Snippet } = $props();
+  /** 設定の項目 1 つ。左に名前と説明、右端に操作する部品。soon は、まだ使えない項目に付ける印の説明（乗せると出る）。item は、探して見せるときの名前（items.ts の Place）。 */
+  let { label, item = label, detail, soon, children }: { label: string; item?: string; detail?: string; soon?: string; children: Snippet } = $props();
 </script>
 
-<div class="row" data-item={label}>
+<div class="row" data-item={item}>
   <div class="text">
     <b>{label}</b>
     {#if soon}<span role="img" aria-label={soon} data-tooltip={soon}><Icon name="circle-alert" size={14} /></span>{/if}

@@ -7,6 +7,7 @@ export type MessageCall =
   | [key: 'settings-title']
   | [key: 'settings-pages']
   | [key: 'settings-search']
+  | [key: 'settings-place', args: { page: string | number; part: string | number }]
   | [key: 'settings-search-none']
   | [key: 'settings-language-words']
   | [key: 'settings-confirm-close-words']

@@ -27,6 +27,7 @@
 
 <script lang="ts" generics="R extends PickRow">
   import { onMount } from 'svelte';
+  import { dropSecond } from './clicks.ts';
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
   import ProjectImage from './ProjectImage.svelte';
@@ -77,8 +78,23 @@
   /** 閉じ終わったら渡すもの */
   let picked: R | null = null;
   export const close = () => dialog.close();
+  /** 押し続けている Enter の続きを捨てる。閉じた後に、下のターミナル（エージェントの確認など）へ届かないように */
+  function dropHeld() {
+    const drop = (event: KeyboardEvent) => {
+      if (!event.repeat) return end();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const end = () => {
+      removeEventListener('keydown', drop, true);
+      removeEventListener('keyup', end, true);
+    };
+    addEventListener('keydown', drop, true);
+    addEventListener('keyup', end, true);
+  }
   function pick(row: R | undefined) {
     if (!row || picked) return;
+    dropHeld();
     if (row.deeper) return onPick(row);
     picked = row;
     close();
@@ -143,9 +159,12 @@
     {#each parts as { title, own }, g (g)}
       <div role="group" aria-labelledby={title ? `${id}-title-${g}` : undefined}>
         {#if title}<h2 id="{id}-title-{g}">{title}</h2>{/if}
-        {#each own as { row, n } (row.id)}
+        {#each own as { row, n } (n)}
           <!-- svelte-ignore a11y_click_events_have_key_events: キーは入力欄が受ける -->
-          <div role="option" id="{id}-{n}" class="row" tabindex="-1" aria-selected={n === at} onpointermove={(event) => onpointermove(event, row)} onclick={() => pick(row)}>
+          <div role="option" id="{id}-{n}" class="row" tabindex="-1" aria-selected={n === at} onpointermove={(event) => onpointermove(event, row)} onclick={() => {
+              dropSecond();
+              pick(row);
+            }}>
             <span class="icon">
               {#if typeof row.icon === 'string'}<Icon name={row.icon} size={16} />{:else if 'project' in row.icon}<ProjectImage src={row.icon.image} name={row.icon.project} />{:else}<img src={row.icon.image} alt="" width="16" height="16" draggable="false" />{/if}
             </span>

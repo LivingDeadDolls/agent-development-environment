@@ -13,7 +13,8 @@ export type Row = Found & PickRow;
 export type Loaded = Record<string, Found[]>;
 type Readings = ReadonlyMap<string, Reading>;
 
-export const rowsOf = (source: string, found: Found[]): Row[] => found.map((one) => ({ ...one, id: `${source}.${one.id}`, deeper: !!one.next }));
+/** 番号も付けるのは、元が、同じ id のものを返しても、別の行として選べるように */
+export const rowsOf = (source: string, found: Found[]): Row[] => found.map((one, i) => ({ ...one, id: `${source}.${i}.${one.id}`, deeper: !!one.next }));
 
 /** 打った文字が、どれか 1 つの元だけから探す記号で始まるなら、その元と、続き。 */
 export function parse(sources: Source[], query: string): { only: Source | undefined; word: string } {

@@ -17,8 +17,8 @@ export interface Place {
   project?: number;
   /** 詳細を開くプラグイン */
   plugin?: string;
-  /** 項目の名前（画面に出ているもの） */
-  label?: string;
+  /** 見せる項目（行の data-item。標準の項目では、画面に出ている名前）。今の設定では出ない行もあるので、無ければ次のものを見せる */
+  items?: string[];
 }
 
 /** 差し込む値の無い文 */
@@ -96,24 +96,34 @@ export interface Item extends Sought {
 /** 名前は `terminal.font_size` のようなものなので、区切った言葉でも見つかるようにする */
 const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' ')} ${more}`;
 
-/** 探せる項目の全部。プラグインの設定は、有効なものだけ。project は、いま選んでいるプロジェクト。 */
-export function itemsOf(t: Translate, plugins: Plugin[], project: number | null): Item[] {
+/**
+ * 探せる項目の全部。プラグインの設定は、有効なものだけ。project は、いま選んでいるプロジェクト。
+ * scope は、設定の対象にしているプロジェクト。プラグインの設定は、そこで変えられるなら、対象を変えずに見せる（全体の値を、間違えて変えないように）。
+ */
+export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
   const say = t as (key: Plain) => string;
-  const standard = ITEMS.filter(([page]) => page !== 'project' || project !== null).map(([page, label, key, words]): Item => {
+  const listed = ITEMS.filter(([page]) => page !== 'project' || project !== null);
+  const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);
+    // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
+    const items = listed.slice(0, i + 1).filter(([other]) => other === page).toReversed().map(([, label]) => say(label));
     return {
       id: label,
       label: name,
       detail: t(PAGES[page].label),
       words: wordsOf(key, words && say(words)),
       icon: PAGES[page].icon,
-      place: { page, label: name, ...(page === 'project' && { project: project! }) },
+      place: { page, items, ...(page === 'project' && { project: project! }) },
     };
   });
   const own = plugins.flatMap(({ id, name, enabled, settings }): Item[] => [
     { id, label: name, detail: t('settings-page-plugins'), words: wordsOf(`plugins.${id}`), icon: 'plug', place: { page: 'plugins', plugin: id } },
-    ...(enabled ? settings : []).map(({ key, title }): Item => ({ id: `${id}.${key}`, label: title, detail: name, words: wordsOf(`plugins.${id}.${key}`), icon: 'plug', place: { page: 'plugins', plugin: id, label: title } })),
+    ...(enabled ? settings : []).map((setting): Item => {
+      const item = `${id}.${setting.key}`;
+      const place: Place = { page: 'plugins', items: [item], ...(scope !== null && setting.project ? { project: scope } : { plugin: id }) };
+      return { id: item, label: setting.title, detail: name, words: wordsOf(`plugins.${item}`), icon: 'plug', place };
+    }),
   ]);
   return [...standard, ...own];
 }

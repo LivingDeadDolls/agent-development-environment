@@ -29,6 +29,10 @@ pub fn settings_search() -> Message {
     Message { key: "settings-search".into(), args: [].into() }
 }
 
+pub fn settings_place(arg_page: Arg, arg_part: Arg) -> Message {
+    Message { key: "settings-place".into(), args: [("page".into(), arg_page), ("part".into(), arg_part)].into() }
+}
+
 pub fn settings_search_none() -> Message {
     Message { key: "settings-search-none".into(), args: [].into() }
 }

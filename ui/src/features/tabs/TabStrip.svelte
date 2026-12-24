@@ -34,15 +34,12 @@
   }
   const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
   const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
-    commands
-      // 選べるものが 1 つだけなら、選んでもらう意味が無い
-      .filter(({ picks }) => !picks || picks.length > 1)
-      .map(({ plugin, command, title, icon, picks }) => ({
-        label: title,
-        icon: face(icon),
-        onclick: () => run(plugin, command, ...args),
-        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
-      }));
+    commands.map(({ plugin, command, title, icon, picks }) => ({
+      label: title,
+      icon: face(icon),
+      onclick: () => run(plugin, command, ...args),
+      submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
+    }));
   const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
   $effect(() => {
     // 設定が変わると読み直されるので、選べるものと今の値も聞き直す

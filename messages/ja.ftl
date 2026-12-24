@@ -6,6 +6,7 @@ settings-open = 設定
 settings-title = 設定
 settings-pages = 設定の分類
 settings-search = 設定を検索
+settings-place = { $page } / { $part }
 settings-search-none = 見つかりません
 settings-language-words = 言葉 日本語 英語
 settings-confirm-close-words = 警告 ダイアログ 終了

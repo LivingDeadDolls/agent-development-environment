@@ -50,9 +50,12 @@ export class Plugins {
   }
 
   #listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
-    plugins.flatMap(({ id, icon, commands }) =>
-      commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
-    );
+    plugins
+      .flatMap(({ id, icon, commands }) =>
+        commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
+      )
+      // 選べるものが 1 つだけなら、選んでもらう意味が無い
+      .filter(({ picks }) => !picks || picks.length > 1);
 
   get #usable(): Plugin[] {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);

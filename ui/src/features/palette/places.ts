@@ -76,7 +76,9 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
       const { projects, tasks } = workspace.board;
       const all = await layouts.tabs();
       const label = ({ pane: { number }, front: { command, title } }: (typeof all)[number]) => ({ number, command, title });
-      const own = Map.groupBy(all, ({ task }) => task);
+      // Map.groupBy は、macOS 14.3 までの WebKit に無い
+      const own = new Map<number, typeof all>();
+      for (const tab of all) own.set(tab.task, [...(own.get(tab.task) ?? []), tab]);
       return all
         // 何も動いていないターミナルは、どのタスクにもあり、見分けが付かない
         .filter(({ task, pane, front }) => task === workspace.task || pane.kind !== 'terminal' || front.command !== null)

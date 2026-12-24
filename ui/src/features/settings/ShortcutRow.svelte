@@ -5,6 +5,8 @@
   /** 操作 1 つと、今のキー。行のどこを押しても、キーを変えられる。 */
   interface Props {
     title: string;
+    /** 探して見せるときの名前（items.ts の Place） */
+    item: string;
     keys: string | null;
     /** 標準に戻せる */
     changed: boolean;
@@ -17,7 +19,7 @@
     onClear: () => void;
     onReset: () => void;
   }
-  let { title, keys, changed, waiting, error, onChange, onLeave, onClear, onReset }: Props = $props();
+  let { title, item, keys, changed, waiting, error, onChange, onLeave, onClear, onReset }: Props = $props();
   const t = getTranslate();
   const id = $props.id();
 
@@ -28,7 +30,7 @@
   }
 </script>
 
-<div class="row" data-item={title}>
+<div class="row" data-item={item}>
   <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
   <button type="button" tabindex="0" aria-labelledby="{id}-title {id}-keys" {onclick} onblur={() => waiting && onLeave()}><b id="{id}-title">{title}</b></button>
   <div class="tools">

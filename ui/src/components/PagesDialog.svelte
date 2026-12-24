@@ -54,11 +54,12 @@
     stops[stops.indexOf(document.activeElement as HTMLElement) + by]?.focus();
   }
 
-  /** 項目（data-item が name のもの）を見える所まで送り、少しの間だけ色を付け、中の部品に移る。後から読まれるものは、出るまで少し待つ。 */
-  export async function reveal(name: string) {
+  /** 項目（data-item が names のどれか。先のものを優先する）を見える所まで送り、少しの間だけ色を付け、中の部品に移る。後から読まれるものは、出るまで少し待つ。 */
+  export async function reveal(names: string[]) {
     for (let i = 0; i < 60; i++) {
       await new Promise(requestAnimationFrame);
-      const item = [...scroll.querySelectorAll<HTMLElement>('[data-item]')].find((one) => one.dataset.item === name);
+      const all = [...scroll.querySelectorAll<HTMLElement>('[data-item]')];
+      const item = names.map((name) => all.find((one) => one.dataset.item === name)).find(Boolean);
       if (!item) continue;
       item.scrollIntoView({ block: 'center' });
       item.animate({ background: ['var(--match)', 'var(--match)'] }, 1500);

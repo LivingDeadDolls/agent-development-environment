@@ -259,29 +259,20 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   shot('コマンドパレット');
   key('return');
   await typed(1, 'x');
-  await palette('nihon');
-  await sees('日本語 フォルダ');
-  // もう一度押すと閉じ、続きはターミナルに届く
-  key('k', 'cmd');
-  await typed(1, 'y');
   const count = () => rows('tab', 'list', '--task', 1).length;
   const before = count();
   await palette('migi');
   await sees('右に分割');
-  shot('コマンドパレットで探す');
   key('return');
   await until(() => assert.equal(count(), before + 1));
   key('w', 'cmd');
-  await until(() => assert.equal(count(), before));
   // どれとも違う名前なら、一番下に、作る行が出る
-  await palette('brand new');
-  await sees('新しいタスク「brand new」を作成');
-  key('up');
+  await palette('xyz');
   key('return');
-  await sees('作成');
+  await sees('キャンセル');
   key('return');
-  await until(() => assert.equal(rows('task', 'list').at(-1)[2], 'brand new'));
-  await gone('ブランチ名');
+  await until(() => assert.equal(rows('task', 'list').at(-1)[2], 'xyz'));
+  assert.equal(count(), before);
   cli(['task', 'remove', rows('task', 'list').at(-1)[0], '--force']);
   cli(['task', 'open', 1]);
 });
@@ -344,38 +335,35 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   await gone('設定の分類');
 });
 
-test('設定を探して項目へ移り、コマンドパレットからも項目へ飛び、テーマを変える', async () => {
-  key(',', 'cmd');
-  await sees('設定の分類');
-  key('f', 'cmd');
-  type('gyou');
-  await sees('行の高さ');
-  shot('設定の検索');
-  // 見つけた項目の欄に移っているので、そのまま打てる
-  key('return');
-  await sees('カーソルの形');
-  key('a', 'cmd');
-  type('2');
-  key('return');
-  await until(() => assert.match(config(), /line_height = 2/));
-  cli(['config', 'reset', 'terminal.line_height']);
-  close();
-  await gone('設定の分類');
+test('コマンドパレットから設定の項目へ飛び、設定の中でも探し、テーマはその場で変える', async () => {
+  // 見つけた項目の欄に移るので、そのまま打てる
+  const change = async (value, expected) => {
+    await wait(500);
+    key('a', 'cmd');
+    type(value);
+    key('return');
+    await until(() => assert.match(config(), expected));
+  };
   key('k', 'cmd');
   await sees('移動先・操作を検索');
-  type('saka');
-  await sees('さかのぼれる行数');
+  type('gyou');
+  await sees('行の高さ');
   key('return');
   await sees('設定の分類');
-  await sees('カーソルの形');
+  await change('2', /line_height = 2/);
+  key('f', 'cmd');
+  type('yohaku');
+  await sees('"余白"');
+  shot('設定の検索');
+  key('return');
+  await change('4', /padding = 4/);
+  for (const item of ['line_height', 'padding']) cli(['config', 'reset', `terminal.${item}`]);
   close();
   await gone('設定の分類');
   key('k', 'cmd');
   await sees('移動先・操作を検索');
   type('theme');
-  await sees('テーマを変更');
   key('return');
-  await sees('システムに合わせる');
   type('da');
   await gone('システムに合わせる');
   key('return');

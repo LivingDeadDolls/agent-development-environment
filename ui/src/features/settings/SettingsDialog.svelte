@@ -57,25 +57,27 @@
   let query = $state('');
   let keys = $state.raw<Item[]>([]);
   const readings = getReadings();
-  const items = $derived([...itemsOf(t, installed.all, project), ...keys]);
+  const items = $derived([...itemsOf(t, installed.all, project, project), ...keys]);
   const found = $derived(query.trim() ? find(items, query, readings.all) : null);
   onMount(async () => {
     const all = await settings.shortcuts();
-    keys = all.map(({ id, title }): Item => {
-      const label = textOf(format, title);
-      return { id: `shortcuts.${id}`, label, detail: t(PAGES.shortcuts.label), words: id.replaceAll('-', ' '), icon: 'keyboard', place: { page: 'shortcuts', label } };
+    keys = all.map(({ id, group, title }): Item => {
+      const [item, detail] = [`shortcuts.${id}`, t('settings-place', { page: t(PAGES.shortcuts.label), part: textOf(format, group) })];
+      return { id: item, label: textOf(format, title), detail, words: id.replaceAll('-', ' '), icon: 'keyboard', place: { page: 'shortcuts', items: [item] } };
     });
     await readings.learn(items.map(({ label }) => label));
   });
   // 「検索…」のキー（⌘F）は、開いている間は、ここの検索欄のもの
   const host = getHost();
   onMount(() => host.onMenu((command) => command === 'find' && document.querySelectorAll('dialog[open]').length === 1 && dialog.focusSearch()));
-  /** 見つけた項目を見せる */
+  /** 見つけたものへ移った回数。分類の中身を作り直して、編集の途中の画面（テーマなど）から戻す */
+  let moves = $state(0);
   function go(place: Place) {
     [page, project, plugin] = [place.page, place.project ?? null, place.plugin ?? null];
-    if (place.label) void dialog.reveal(place.label);
+    moves++;
+    void dialog.reveal(place.items ?? []);
   }
-  onMount(() => go(at));
+  onMount(() => void (at.items && dialog.reveal(at.items)));
   function onkeydown(event: KeyboardEvent) {
     // 日本語を変換している途中のキー（FindBar.svelte と同じ）
     if (event.isComposing || event.keyCode === 229) return;
@@ -129,6 +131,7 @@
     />
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
+  {#key moves}
   {#if page === 'general'}
     <Section title={t('settings-section-language')}>
       <Row label={t('settings-language')} detail={t('settings-language-detail')}>
@@ -238,6 +241,7 @@
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}
   {/if}
+  {/key}
 </PagesDialog>
 
 <style>

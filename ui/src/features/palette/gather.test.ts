@@ -10,7 +10,7 @@ const sources: Source[] = [
   { id: 'file', title: () => 'F' },
 ];
 const loaded = { task: items('fix login', 'タブを直す'), act: items('新しいタブ', 'タブ', '設定'), file: items('login.ts') };
-const shown = (query: string, asked = {}) => gather(sources, loaded, asked, query, new Map(), String).map(({ title, rows }) => [title, ...rows.map(({ id }) => id)]);
+const shown = (query: string, asked = {}) => gather(sources, loaded, asked, query, new Map(), String).map(({ title, rows }) => [title, ...rows.map(({ id }) => id.replace(/\.\d+/, ''))]);
 
 test('打つ前は、元が選んだものだけ。打つと、いちばん合う元から並ぶ', () => {
   assert.deepEqual(shown(' '), [['T', 'task.fix login'], ['A', 'act.新しいタブ', 'act.タブ', 'act.設定']]);

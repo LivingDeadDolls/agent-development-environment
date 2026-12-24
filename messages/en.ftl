@@ -6,6 +6,7 @@ settings-open = Settings
 settings-title = Settings
 settings-pages = Settings categories
 settings-search = Search settings
+settings-place = { $page } / { $part }
 settings-search-none = No results
 settings-language-words = locale japanese english
 settings-confirm-close-words = warn dialog quit
