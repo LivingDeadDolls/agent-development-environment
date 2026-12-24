@@ -59,12 +59,13 @@ test('壊れた表を見つける', () => {
 test('言語ごとの違い・無い参照・使っていないキーを見つける', () => {
   const brand = readFtl('brand.ftl', '-app-name = X\n');
   const ja = readFtl('ja.ftl', 'a-a = { $n }\nb-b = { -app-name }{ -none }\nc-c = x\n-word = y\n');
-  const en = readFtl('en.ftl', 'a-a = { $m }\nb-b = { -word }\n-word = z\nd-d = z\napp-name = w\n');
+  const en = readFtl('en.ftl', '# 説明は日本語でよい\na-a = { $m }\nb-b = （{ -word }）\n-word = z\nd-d = z\napp-name = w\n');
   const problems = compare([ja, en], brand, { strings: [{ text: 'a-a' }], phrases: ['b_b'] });
   const expected = [
     'ja.ftl: b-b が参照している -none が無い',
     'ja.ftl: -word はどこでも使っていない',
     'en.ftl: app-name は brand.ftl の term と同じ名前',
+    'en.ftl: b-b が日本語のまま',
     'en.ftl: a-a の差し込む値',
     'en.ftl: c-c が無い',
     'en.ftl: d-d は ja.ftl に無い',
