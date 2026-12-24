@@ -108,8 +108,9 @@ impl Repository {
     }
 
     /// 起点のブランチ（`origin/main` の形）。選んでいなければ、リモートの既定のブランチ。
-    pub(crate) fn base_name(&self, chosen: Option<&str>) -> Option<String> {
-        if let Some(chosen) = chosen {
+    pub fn base_name(&self, chosen: Option<&str>) -> Option<String> {
+        // マージした後に消したものなど、もう無ければ、選んでいないのと同じにする
+        if let Some(chosen) = chosen.filter(|chosen| self.commit(chosen).is_ok()) {
             return Some(chosen.into());
         }
         let look = &self.look;

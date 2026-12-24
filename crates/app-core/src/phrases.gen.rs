@@ -2305,12 +2305,52 @@ pub fn change_branch_carry() -> Message {
     Message { key: "change-branch-carry".into(), args: [].into() }
 }
 
+pub fn change_moved(arg_branch: Arg) -> Message {
+    Message { key: "change-moved".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_moved_detail(arg_branch: Arg) -> Message {
+    Message { key: "change-moved-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_move_back() -> Message {
+    Message { key: "change-move-back".into(), args: [].into() }
+}
+
+pub fn change_move_keep() -> Message {
+    Message { key: "change-move-keep".into(), args: [].into() }
+}
+
 pub fn change_base(arg_ahead: Arg, arg_behind: Arg, arg_branch: Arg) -> Message {
     Message { key: "change-base".into(), args: [("ahead".into(), arg_ahead), ("behind".into(), arg_behind), ("branch".into(), arg_branch)].into() }
 }
 
 pub fn change_base_detail(arg_ahead: Arg, arg_behind: Arg, arg_branch: Arg) -> Message {
     Message { key: "change-base-detail".into(), args: [("ahead".into(), arg_ahead), ("behind".into(), arg_behind), ("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_base_choose() -> Message {
+    Message { key: "change-base-choose".into(), args: [].into() }
+}
+
+pub fn change_base_title() -> Message {
+    Message { key: "change-base-title".into(), args: [].into() }
+}
+
+pub fn change_base_search() -> Message {
+    Message { key: "change-base-search".into(), args: [].into() }
+}
+
+pub fn change_base_submit() -> Message {
+    Message { key: "change-base-submit".into(), args: [].into() }
+}
+
+pub fn change_base_all() -> Message {
+    Message { key: "change-base-all".into(), args: [].into() }
+}
+
+pub fn change_base_auto() -> Message {
+    Message { key: "change-base-auto".into(), args: [].into() }
 }
 
 pub fn change_update(arg_branch: Arg) -> Message {
@@ -2601,6 +2641,82 @@ pub fn diff_no_newline() -> Message {
     Message { key: "diff-no-newline".into(), args: [].into() }
 }
 
+pub fn diff_view() -> Message {
+    Message { key: "diff-view".into(), args: [].into() }
+}
+
+pub fn diff_viewed() -> Message {
+    Message { key: "diff-viewed".into(), args: [].into() }
+}
+
+pub fn note_on(arg_range: Arg) -> Message {
+    Message { key: "note-on".into(), args: [("range".into(), arg_range)].into() }
+}
+
+pub fn note_lost(arg_range: Arg) -> Message {
+    Message { key: "note-lost".into(), args: [("range".into(), arg_range)].into() }
+}
+
+pub fn note_sent() -> Message {
+    Message { key: "note-sent".into(), args: [].into() }
+}
+
+pub fn note_edit() -> Message {
+    Message { key: "note-edit".into(), args: [].into() }
+}
+
+pub fn note_remove() -> Message {
+    Message { key: "note-remove".into(), args: [].into() }
+}
+
+pub fn note_text() -> Message {
+    Message { key: "note-text".into(), args: [].into() }
+}
+
+pub fn note_hint() -> Message {
+    Message { key: "note-hint".into(), args: [].into() }
+}
+
+pub fn note_add() -> Message {
+    Message { key: "note-add".into(), args: [].into() }
+}
+
+pub fn note_save() -> Message {
+    Message { key: "note-save".into(), args: [].into() }
+}
+
+pub fn note_menu(arg_count: Arg) -> Message {
+    Message { key: "note-menu".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn note_list() -> Message {
+    Message { key: "note-list".into(), args: [].into() }
+}
+
+pub fn note_send(arg_name: Arg) -> Message {
+    Message { key: "note-send".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn note_send_new(arg_name: Arg) -> Message {
+    Message { key: "note-send-new".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn note_send_chat(arg_name: Arg) -> Message {
+    Message { key: "note-send-chat".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn note_remove_sent() -> Message {
+    Message { key: "note-remove-sent".into(), args: [].into() }
+}
+
+pub fn note_request() -> Message {
+    Message { key: "note-request".into(), args: [].into() }
+}
+
+pub fn note_removed(arg_place: Arg) -> Message {
+    Message { key: "note-removed".into(), args: [("place".into(), arg_place)].into() }
+}
+
 pub fn terminal_input() -> Message {
     Message { key: "terminal-input".into(), args: [].into() }
 }
@@ -2745,6 +2861,10 @@ pub fn error_config_shared(arg_key: Arg) -> Message {
     Message { key: "error-config-shared".into(), args: [("key".into(), arg_key)].into() }
 }
 
+pub fn error_config_project(arg_key: Arg) -> Message {
+    Message { key: "error-config-project".into(), args: [("key".into(), arg_key)].into() }
+}
+
 pub fn error_command_unknown(arg_command: Arg) -> Message {
     Message { key: "error-command-unknown".into(), args: [("command".into(), arg_command)].into() }
 }
@@ -2775,6 +2895,18 @@ pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
 
 pub fn error_tab_label(arg_tab: Arg) -> Message {
     Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_agent(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-agent".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_blocked(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-blocked".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_agent_unknown(arg_plugin: Arg) -> Message {
+    Message { key: "error-agent-unknown".into(), args: [("plugin".into(), arg_plugin)].into() }
 }
 
 pub fn error_tab_border(arg_tab: Arg) -> Message {
@@ -2955,6 +3087,26 @@ pub fn error_change_no_base() -> Message {
 
 pub fn error_change_unknown(arg_name: Arg) -> Message {
     Message { key: "error-change-unknown".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_change_outside(arg_path: Arg) -> Message {
+    Message { key: "error-change-outside".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_note_none() -> Message {
+    Message { key: "error-note-none".into(), args: [].into() }
+}
+
+pub fn error_note_line(arg_path: Arg, arg_range: Arg) -> Message {
+    Message { key: "error-note-line".into(), args: [("path".into(), arg_path), ("range".into(), arg_range)].into() }
+}
+
+pub fn error_note_unknown(arg_note: Arg) -> Message {
+    Message { key: "error-note-unknown".into(), args: [("note".into(), arg_note)].into() }
+}
+
+pub fn error_note_recipient() -> Message {
+    Message { key: "error-note-recipient".into(), args: [].into() }
 }
 
 pub fn error_change_overlaps(arg_files: Arg) -> Message {
