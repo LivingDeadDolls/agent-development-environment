@@ -950,7 +950,6 @@ cli-usage =
     chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
     chat restart <会話>                 エージェントを起動し直す。会話は続きから
     chat remove <会話> [--force]        会話を削除する
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
