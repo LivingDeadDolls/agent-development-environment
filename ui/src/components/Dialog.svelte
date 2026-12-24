@@ -18,13 +18,15 @@
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
     run?: () => Promise<string | null>;
+    /** もう 1 つの選び方（保存せずに閉じるなど）。押すと、run と同じように動く */
+    other?: { label: string; run: () => Promise<string | null> };
     /** 実行中に「やめる」を押したときに、途中で止める。止まったら run は null を返す。渡さなければ、実行中は押せない */
     stop?: () => void;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, stop, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, other, stop, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -37,8 +39,12 @@
     dialog.querySelector('input')?.select();
   });
 
-  async function onsubmit(event: SubmitEvent) {
+  function onsubmit(event: SubmitEvent) {
     event.preventDefault();
+    void act(run);
+  }
+
+  async function act(run: Props['run']) {
     if (busy || !run) return;
     busy = true;
     // やり直している間に、前の失敗が残っていると、もう失敗したように見える
@@ -86,8 +92,9 @@
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
+      {#if other}<span><Button label={other.label} disabled={busy} onclick={() => void act(other.run)} /></span>{/if}
       <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
-      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
+      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} autofocus={!!other} disabled={disabled || busy} />{/if}
     </div>
   </form>
 </dialog>
@@ -142,5 +149,10 @@
     display: flex;
     gap: var(--space-2);
     justify-content: flex-end;
+  }
+
+  /* ほかの選び方は、離して左に置く */
+  span {
+    margin-inline-end: auto;
   }
 </style>

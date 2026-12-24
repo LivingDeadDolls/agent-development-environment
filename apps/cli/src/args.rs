@@ -24,6 +24,7 @@ const THIS_TASK: &[&str] = &[
     "tab.open",
     "tab.equalize",
     "chat.open",
+    "file.open",
     "diff.open",
     "note.list",
     "note.add",
@@ -109,6 +110,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
     }
+    // 行番号が付いていることがあるので、リンクはたどらない
+    if let Some(path) = args.get("path").and_then(Value::as_str).map(|path| here.join(path)) {
+        args.insert("path".into(), json!(path));
+    }
     // 空は、元に戻す指定
     if let Some(image) = args.get("image").and_then(Value::as_str).filter(|image| !image.is_empty()) {
         let image = here.join(image);
@@ -179,6 +184,7 @@ mod tests {
         ok("tab split --side down", "tab.split", json!({ "tab": "3.7", "side": "down" }));
         let page = json!({ "task": 3, "kind": "x.main", "data": { "a": 1 } });
         ok("tab open --kind x.main --data {\"a\":1}", "tab.open", page);
+        ok("file open src/a.rs:12", "file.open", json!({ "task": 3, "path": "/w/web/src/a.rs:12" }));
         ok("tab read 3.8 --lines 50", "tab.read", json!({ "tab": "3.8", "lines": 50 }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));

@@ -1,0 +1,203 @@
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
+import { unifiedMergeView } from '@codemirror/merge';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension } from '@codemirror/state';
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  highlightWhitespace,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from '@codemirror/view';
+import type { FileView, OpenFile } from '../../app/documents.svelte.ts';
+import type { EditorConfig, TerminalConfig } from '../../domain/config.ts';
+import type { Translate } from '../../domain/translate.ts';
+import { indentOf, smallestChange, withPlace } from '../../domain/document.ts';
+import { findPanel } from './find-panel.svelte.ts';
+import { loadLanguage } from './languages.ts';
+import { colors } from './syntax.ts';
+
+/** 今いる所。line と column は 1 から。selected は、選んでいる文字の数 */
+export interface Cursor {
+  line: number;
+  column: number;
+  selected: number;
+}
+
+export interface EditorOptions {
+  file: OpenFile;
+  /** 読み上げの名前 */
+  label: string;
+  editor: EditorConfig;
+  terminal: TerminalConfig;
+  t: Translate;
+  onCursor: (cursor: Cursor) => void;
+  /** 折り返しを切り替える */
+  onWrap: () => void;
+  copy: (text: string) => void;
+}
+
+/** 直す画面。使うときに読み込む（CodeMirror は大きい）ので、import は型だけにするか、import() で行う。 */
+export interface Editor {
+  focus(): void;
+  /** その行を真ん中に見せ、カーソルを置く。column が 0 なら、行の頭 */
+  goto(line: number, column: number): void;
+  find(): void;
+  configure(editor: EditorConfig, terminal: TerminalConfig): void;
+  /** 直せるかと、見比べる相手（null なら、見比べない）を変える */
+  update(): void;
+  close(): void;
+}
+
+/** 同じファイルを見せている画面どうしで、直しを写し合う */
+interface Shown extends FileView {
+  apply(changes: ChangeSet): void;
+}
+
+/** 別のタブに移っている間、取っておくもの */
+interface Kept {
+  state: EditorState;
+  scroll: StateEffect<unknown>;
+}
+
+/** ほかの画面での直しを写したもの、ディスクのものにそろえたもの。書き留めず、写し返さない */
+const synced = Annotation.define<boolean>();
+
+const looks = new Compartment();
+const language = new Compartment();
+const access = new Compartment();
+const comparing = new Compartment();
+
+const fonts = (editor: EditorConfig, terminal: TerminalConfig): Extension => {
+  const font = editor.font || terminal.font;
+  return [
+    EditorView.theme({ '.cm-scroller': { fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: `${editor.font_size || terminal.font_size}px` } }),
+    editor.wrap ? EditorView.lineWrapping : [],
+    editor.whitespace ? highlightWhitespace() : [],
+  ];
+};
+
+// 改行は \n だけにする。CR の混ざったファイルの CR は、文字のまま残す（crates/files/src/text.rs）。貼り付けたものの CR は除く
+const lineEnds: Extension = [EditorState.lineSeparator.of('\n'), EditorView.clipboardInputFilter.of((text) => text.replace(/\r\n?/g, '\n'))];
+
+/** どのファイルでも同じもの */
+const always: Extension = [
+  lineEnds,
+  lineNumbers(),
+  highlightActiveLineGutter(),
+  highlightSpecialChars(),
+  history(),
+  foldGutter(),
+  drawSelection(),
+  dropCursor(),
+  EditorState.allowMultipleSelections.of(true),
+  indentOnInput(),
+  bracketMatching(),
+  closeBrackets(),
+  rectangularSelection(),
+  crosshairCursor(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  colors,
+  // ⌘F はメニューから届く（キーを変えられるように）。行へ移る欄（⌘⌥G）は英語なので使わない（⌘P に「:12」と打つ）
+  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap.filter(({ key }) => key !== 'Mod-f' && key !== 'Mod-Alt-g'), ...historyKeymap, ...foldKeymap, indentWithTab]),
+];
+
+const cursorOf = ({ selection, doc }: EditorState): Cursor => {
+  const { main } = selection;
+  const line = doc.lineAt(main.head);
+  return { line: line.number, column: main.head - line.from + 1, selected: selection.ranges.reduce((all, { from, to }) => all + to - from, 0) };
+};
+
+/** ディスクのものとの違いを見せる。変えた所ごとに、ディスクのものに戻すボタンを出す。 */
+function against(original: string | null, t: Translate): Extension {
+  if (original === null) return [];
+  const mergeControls = (type: 'accept' | 'reject', act: (event: MouseEvent) => void) => {
+    const button = document.createElement('button');
+    button.textContent = type === 'accept' ? t('file-keep-mine') : t('file-take-theirs');
+    button.onmousedown = act;
+    return button;
+  };
+  return unifiedMergeView({ original, mergeControls, highlightChanges: true });
+}
+
+/** 選んでいる行（無ければ、カーソルの行）を、場所つきの文字にする。 */
+function selectedLines(path: string, { doc, selection: { main } }: EditorState): string {
+  const [first, last] = [doc.lineAt(main.from), doc.lineAt(main.to)];
+  // 行の頭まで選んだときは、その行を含めない
+  const end = last.from === main.to && last.number > first.number ? doc.line(last.number - 1) : last;
+  return withPlace(path, first.number, end.number, doc.sliceString(first.from, end.to));
+}
+
+export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor, onWrap, copy }: EditorOptions): Editor {
+  const text = file.text;
+  const panel = findPanel(t);
+  const kept = file.kept as Kept | null;
+  const readOnly = () => EditorState.readOnly.of(!!file.document?.locked);
+  const own: Extension = [
+    EditorView.contentAttributes.of({ 'aria-label': label }),
+    panel.extension,
+    EditorView.domEventHandlers({
+      // ⌥ だけと一緒の文字のキーは、macOS では文字（Ω など）を打つものなので、keymap では受けられない
+      keydown: ({ altKey, metaKey, ctrlKey, shiftKey, code }) => altKey && !metaKey && !ctrlKey && !shiftKey && code === 'KeyZ' && (onWrap(), true),
+    }),
+    keymap.of([
+      { key: 'Mod-Alt-c', run: ({ state }) => (copy(selectedLines(file.path, state)), true) },
+    ]),
+    EditorView.updateListener.of((update) => {
+      if (update.selectionSet || update.docChanged) onCursor(cursorOf(update.state));
+      if (!update.docChanged || update.transactions.every((one) => one.annotation(synced))) return;
+      for (const other of file.others(shown)) (other as Shown).apply(update.changes);
+      file.edited();
+    }),
+  ];
+  const extensions = [always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), own];
+  const changed = kept && smallestChange(kept.state.doc.toString(), text);
+  // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
+  const state = kept
+    ? kept.state.update({ changes: changed ?? undefined, effects: StateEffect.reconfigure.of(extensions), annotations: synced.of(true) }).state
+    : EditorState.create({ doc: text, extensions });
+  const view = new EditorView({ parent: host, state, scrollTo: kept && !changed ? kept.scroll : undefined });
+
+  const shown: Shown = {
+    text: () => view.state.doc.toString(),
+    replace(next) {
+      const change = smallestChange(view.state.doc.toString(), next);
+      if (change) view.dispatch({ changes: change, annotations: synced.of(true) });
+    },
+    apply: (changes) => view.dispatch({ changes, annotations: synced.of(true) }),
+  };
+  const hide = file.show(shown);
+  onCursor(cursorOf(view.state));
+  let closed = false;
+  void loadLanguage(file.path, view.state.doc.line(1).text).then((found) => {
+    if (!closed && found) view.dispatch({ effects: language.reconfigure(found) });
+  });
+
+  return {
+    focus: () => view.focus(),
+    goto(line, column) {
+      const { doc } = view.state;
+      const { from, to } = doc.line(Math.max(1, Math.min(line, doc.lines)));
+      const at = Math.min(to, from + Math.max(0, column - 1));
+      view.dispatch({ selection: EditorSelection.cursor(at), effects: EditorView.scrollIntoView(at, { y: 'center' }) });
+    },
+    find: () => panel.open(view),
+    configure: (nextEditor, nextTerminal) => view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) }),
+    update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
+    close() {
+      closed = true;
+      file.kept = { state: view.state, scroll: view.scrollSnapshot() } satisfies Kept;
+      hide();
+      view.destroy();
+    },
+  };
+}
