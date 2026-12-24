@@ -59,6 +59,14 @@ struct Read {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Label {
+    tab: String,
+    /// 空なら外す
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Move {
     tab: String,
     /// タブ列の左から何番目か（1 から。分割したものは、まとめて 1 つ）
@@ -181,6 +189,15 @@ impl Core {
                 self.terminals.detach(joined.listener, 0);
                 Ok(terminal::text(&joined.output, joined.size, lines).into())
             }
+            "label" => {
+                let Label { tab, text } = ask.read()?;
+                let front = self.terminals.label(self.tab(&tab)?, &text).map_err(host_error)?;
+                // 動き始める前に頼まれたものは、付かない。付くまで頼み直せるように、失敗にする
+                if front.label.is_none() && !text.is_empty() {
+                    return Err(phrases::error_tab_label(Arg::Text(tab)));
+                }
+                DONE
+            }
             "move" => {
                 let Move { tab, place, inside } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
@@ -258,7 +275,7 @@ impl Core {
         let fronts = self.pane_fronts(task, &panes, &[]);
         let one = |(number, now): (&u32, Front)| {
             let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status, "message": now.message })
+            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "label": now.label, "status": now.status, "message": now.message })
         };
         Ok(panes.iter().zip(fronts).map(one).collect())
     }

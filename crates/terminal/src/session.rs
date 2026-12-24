@@ -1,9 +1,11 @@
 //! 1 つのシェルと、それに付いている画面。
 
+use std::collections::BTreeMap;
+
 use crate::{
     Front, PtyProcess, Size,
     history::{FLOWED, History, TAIL},
-    status::{ANSWER, Reader},
+    status::{self, ANSWER, Reader},
 };
 
 /// 描き終えていない出力がこれを超えた画面には、送るのをやめる。
@@ -92,6 +94,9 @@ pub struct Session {
     status: Reader,
     /// 前面のコマンドと、それが付けた題。シェル自身が付けたもの（`user@host` など）は、何をしているかではないので持たない
     title: Option<(String, String)>,
+    /// 動いているコマンド（プロセスグループ）に、外から付けた短い文字。名前で持つと、同じ名前の別のもの（止めてある claude と、
+    /// その後に動かした claude）を取り違える
+    labels: BTreeMap<i32, String>,
     screens: Vec<Screen>,
     /// 付いたときに直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）。打ち込める
     glances: Vec<ListenerId>,
@@ -116,17 +121,20 @@ impl Session {
         // 次に動かした同じコマンドに、付いていた題を残さない
         if !busy && !stopped {
             self.title = None;
+            self.labels.clear();
         }
         if seen {
             self.status.see();
         }
         let command = process.command();
         let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
+        let label = process.group().and_then(|group| self.labels.get(&group)).cloned();
         let (status, message) = self.status.now().unzip();
         Front {
             busy: busy || stopped,
             command,
             title,
+            label,
             changes: self.status.changes(),
             result: self.status.result(),
             status,
@@ -178,6 +186,15 @@ impl Session {
 
     fn command(&self) -> Option<String> {
         self.process.as_ref().and_then(|process| process.command())
+    }
+
+    /// 前面のコマンドに、短い文字を付ける。空なら外す。
+    pub fn label(&mut self, text: &str) {
+        let Some(group) = self.process.as_ref().and_then(|process| process.group()) else { return };
+        match status::label(text) {
+            Some(text) => drop(self.labels.insert(group, text)),
+            None => drop(self.labels.remove(&group)),
+        }
     }
 
     /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
@@ -391,6 +408,64 @@ mod tests {
         assert_eq!(title(&mut session), None);
         session.output(b"\x1b]0;a\x07\x1b]0;\x07");
         assert_eq!(title(&mut session), None);
+    }
+
+    /// どれも同じ名前のコマンド。前面のものの番号（無ければシェル）と、止めてあるものがあるか。
+    struct Agents(Arc<Mutex<(Option<i32>, bool)>>);
+    impl PtyProcess for Agents {
+        fn write(&self, _: &[u8]) {}
+        fn resize(&self, _: Size) {}
+        fn busy(&self) -> bool {
+            self.group().is_some()
+        }
+        fn stopped(&self) -> bool {
+            self.0.lock().unwrap().1
+        }
+        fn command(&self) -> Option<String> {
+            self.group().map(|_| "agent".into())
+        }
+        fn group(&self) -> Option<i32> {
+            self.0.lock().unwrap().0
+        }
+    }
+
+    #[test]
+    fn a_label_belongs_to_the_process_it_was_given_to() {
+        let front = Arc::new(Mutex::new((None, false)));
+        let set = |group, stopped| *front.lock().unwrap() = (group, stopped);
+        let mut session = Session::default();
+        session.started(Box::new(Agents(front.clone())));
+        let label = |session: &mut Session| session.front(false).label;
+        session.label("work");
+        set(Some(1), false);
+        assert_eq!(label(&mut session), None, "何も動いていないときには付かない");
+        session.label("work");
+        // 題が変わっても残る
+        session.output(b"\x1b]0;fix\x07");
+        assert_eq!(label(&mut session).as_deref(), Some("work"));
+        // Ctrl-Z で止めて、同じ名前の別のものを動かし、終えてから戻る
+        set(None, true);
+        assert_eq!(label(&mut session), None);
+        set(Some(2), true);
+        assert_eq!(label(&mut session), None);
+        session.label("home");
+        assert_eq!(label(&mut session).as_deref(), Some("home"));
+        set(Some(1), false);
+        assert_eq!(label(&mut session).as_deref(), Some("work"));
+        // 終わったことを見る前に、同じ名前の次のものが動いた
+        set(Some(3), false);
+        assert_eq!(label(&mut session), None);
+        set(None, false);
+        assert_eq!(label(&mut session), None);
+        set(Some(1), false);
+        assert_eq!(label(&mut session), None, "終わった後に、同じ番号が使い回された");
+        for (text, expected) in
+            [("仕事\u{202e}", Some("仕事")), ("a\x1b[31m", None), ("", None), (&"x".repeat(99), Some(&*"x".repeat(30)))]
+        {
+            session.label("before");
+            session.label(text);
+            assert_eq!(label(&mut session).as_deref(), expected, "{text:?}");
+        }
     }
 
     #[test]

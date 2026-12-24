@@ -22,6 +22,8 @@ const PROMPT: &[u8] = b"\x1b]133;A";
 const LIMIT: usize = 4096;
 /// 題の文字数の上限。長いものを、確認の文などにそのまま出さないように。
 const TITLE: usize = 100;
+/// 外から付ける短い文字の、文字数の上限。
+const LABEL: usize = 30;
 /// 覚えておく、一部の作業の数の上限。仕様は、64 は覚えることを求めている。
 const PARTS: usize = 256;
 /// 末尾の = は、あってもなくてもよい。
@@ -232,6 +234,11 @@ fn title(body: &[u8]) -> Option<String> {
     let spins = |c| matches!(c, ' ' | '\u{2800}'..='\u{28ff}');
     let text: String = std::str::from_utf8(body).ok()?.trim_start_matches(spins).chars().take(TITLE).collect();
     plain(&text)
+}
+
+/// 外から付ける短い文字。空か、使えない文字があれば None。
+pub fn label(text: &str) -> Option<String> {
+    plain(&text.chars().take(LABEL).collect::<String>())
 }
 
 fn message(encoded: &str) -> Option<String> {

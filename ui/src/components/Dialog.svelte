@@ -18,11 +18,13 @@
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
     run?: () => Promise<string | null>;
+    /** 実行中に「やめる」を押したときに、途中で止める。止まったら run は null を返す。渡さなければ、実行中は押せない */
+    stop?: () => void;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, stop, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -39,6 +41,8 @@
     event.preventDefault();
     if (busy || !run) return;
     busy = true;
+    // やり直している間に、前の失敗が残っていると、もう失敗したように見える
+    error = null;
     // 押せなくしたボタンからは、キーボードが外れる
     const at = document.activeElement as HTMLElement | null;
     try {
@@ -61,7 +65,13 @@
   mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため
 -->
 <!-- cancel で止めると、2 回目の Escape では届かずに閉じる -->
-<svelte:window onkeydowncapture={(event) => busy && event.key === 'Escape' && event.preventDefault()} />
+<svelte:window
+  onkeydowncapture={(event) => {
+    if (!busy || event.key !== 'Escape') return;
+    event.preventDefault();
+    stop?.();
+  }}
+/>
 <dialog
   bind:this={dialog}
   class={{ danger }}
@@ -76,7 +86,7 @@
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
-      <Button label={cancel} autofocus={danger} disabled={busy} onclick={() => dialog.close()} />
+      <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
       {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
     </div>
   </form>

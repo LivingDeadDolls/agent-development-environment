@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getTranslate, getUpdates, getWorkspace } from '../../app/context.ts';
   import { statusLabel } from '../../app/status-label.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
@@ -9,10 +9,11 @@
   import StatusMark from '../../components/StatusMark.svelte';
   import type { Notice } from '../../ports/host.ts';
 
-  /** 右下に出す知らせ（中のプログラムの状態か、CLI から出したもの）。しばらくすると消える。乗せている間は消えない。 */
+  /** 右下に出す知らせ。中のプログラムの状態のものと、CLI から出したものは、しばらくすると消える（乗せている間は消えない）。新しい版のものは、閉じるまで出す。 */
   const t = getTranslate();
   const host = getHost();
   const workspace = getWorkspace();
+  const updates = getUpdates();
   /** 1 件を出しておく時間（ミリ秒） */
   const STAY = 8000;
   /** 一度に出す数。超えたら、古いものから消す */
@@ -71,6 +72,13 @@
       <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => close(notice)} />
     </div>
   {/each}
+  {#if updates.found && !updates.dismissed}
+    <div class="notice">
+      <p>{t('update-found', { version: updates.found })}</p>
+      <Button label={t('update-open')} size="small" onclick={() => (updates.asking = true)} />
+      <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => (updates.dismissed = true)} />
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -111,6 +119,14 @@
     display: grid;
     flex: 1;
     min-width: 0;
+  }
+
+  p {
+    flex: 1;
+    min-width: 0;
+    margin: 2px 0 0;
+    /* 最後の 1 文字だけが、次の行に残らないように */
+    text-wrap: balance;
   }
 
   b {

@@ -52,6 +52,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
     act("tab.read", &["tab"]),
+    act("tab.label", &["tab", "text"]),
     act("tab.move", &["tab", "place"]),
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),
@@ -350,13 +351,16 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null }]);
+        let first =
+            json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
         assert_eq!(core.run("tab.list", json!({ "task": task })).unwrap(), first);
         assert_eq!(*told.lock().unwrap(), [Change::Layout { task }; 2]);
         assert_eq!(key("tab.open", json!({ "task": 99 })), "error-task-unknown");
+        assert_eq!(key("tab.label", json!({ "tab": tab(1), "text": "a" })), "error-tab-label", "何も動いていない");
+        assert_eq!(core.run("tab.label", json!({ "tab": tab(1), "text": "" })), Ok(Value::Null));
         for (tab, expected) in
             [("99.1", "error-task-unknown"), ("1.99", "error-tab-unknown"), ("x", "error-tab-unknown")]
         {
@@ -405,7 +409,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "status": null, "message": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
@@ -632,16 +636,20 @@ mod tests {
 
         // 選択肢は、スクリプトに聞く。聞けなければ、宣言に書いてあるもの
         let tones = || run("plugin.choices", json!({ "plugin": "hi", "key": "tone" }));
-        let [unset, low] = ["", "low"].map(|value| json!({ "value": value, "title": value }));
+        let [unset, low] = ["", "low"].map(|v| json!({ "value": v, "title": v, "selected": v.is_empty() }));
         assert_eq!(tones(), Ok(json!([unset, low])));
         let script =
             "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\" | tee \"$TASK_PLUGIN_DATA/last\"\n";
         std::fs::write(folder.join("tones.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let [tone, mid] = [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t }));
+        let [tone, mid] =
+            [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t, "selected": false }));
         assert_eq!(tones(), Ok(json!([unset, tone, mid])));
         assert!(data.path().join("plugin-data/hi/last").exists());
         assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
+        let selected = |choices: Value| choices.as_array().unwrap().iter().position(|c| c["selected"] == true);
+        assert_eq!(selected(tones().unwrap()), Some(2), "今の値に、印が付く");
+        run("config.reset", json!({ "key": "plugins.hi.tone" })).unwrap();
         run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();

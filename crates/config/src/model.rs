@@ -43,6 +43,8 @@ pub struct General {
     pub language: Language,
     /// コマンドが動いているタブを閉じる前に、確かめる
     pub confirm_close: bool,
+    /// アプリを開いたときに、新しい版があるか確かめる
+    pub check_updates: bool,
 }
 
 /// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -188,7 +190,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { language: Language::System, confirm_close: true }
+        Self { language: Language::System, confirm_close: true, check_updates: true }
     }
 }
 
