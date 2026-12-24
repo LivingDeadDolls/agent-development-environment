@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 pub use toml::Value;
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     /// フォルダの名前と同じ。CLI では、コマンドの 1 つ目の語になる

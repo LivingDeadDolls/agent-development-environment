@@ -261,12 +261,8 @@ impl Client {
 
     /// タスクのシェルを全部止める。
     pub fn close_tasks(&self, tasks: &[TaskId]) {
-        self.request(&tasks.iter().map(|&task| Request::CloseTask { task }).collect::<Vec<_>>());
-    }
-
-    fn request(&self, requests: &[Request]) {
         match self.connect::<()>(false) {
-            Ok(Some(link)) => requests.iter().for_each(|request| link.send(request, &[])),
+            Ok(Some(link)) => tasks.iter().for_each(|&task| link.send(&Request::CloseTask { task }, &[])),
             Ok(None) => {}
             // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop a shell: {e:?}"),
@@ -329,7 +325,7 @@ impl Client {
         // 頼んだばかりで、ホストがまだ数えていないものも入れる。ホストに聞く前に見る（後だと、聞いた後に開けたものが、どちらからも漏れる）
         let starting = self.starting.load(Ordering::SeqCst);
         let before = identity()?;
-        let mut stream = wire::through_short_path(&self.folder, |path| UnixStream::connect(path))?;
+        let mut stream = unix_socket::connect(&self.folder)?;
         limit(&stream, Some(PATIENCE))?;
         let Hello { protocol, running } = Hello::receive(&mut stream)?;
         let running = (running as usize).max(starting);
@@ -568,8 +564,6 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixListener;
-
     use super::*;
 
     /// 取り違えると、ホストが落ちただけで、タブの並びが全部消える。
@@ -606,7 +600,7 @@ mod tests {
     #[test]
     fn a_shell_that_starts_while_the_host_is_being_asked_is_counted() {
         let folder = tempfile::tempdir().unwrap();
-        let listener = wire::through_short_path(folder.path(), |path| UnixListener::bind(path)).unwrap();
+        let listener = unix_socket::listen(folder.path()).unwrap();
         let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new(folder.path().into(), launcher);
         client.starting.store(1, Ordering::SeqCst);

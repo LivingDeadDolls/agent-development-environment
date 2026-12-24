@@ -179,7 +179,7 @@ impl Layout {
     /// 前に出ているグループの、並んだペインの大きさをそろえる。
     pub fn equalize(&mut self) {
         if let Some(at) = self.active.and_then(|id| self.position(id)) {
-            self.groups[at].root.equalize();
+            self.groups[at].root.level(None);
         }
     }
 
@@ -201,8 +201,11 @@ impl Layout {
         let Group { id, root, focused } = self.groups.remove(at);
         let mut taken = None;
         if let Some(root) = root.without(pane, &mut taken) {
-            let focused = if focused == pane { root.first().id } else { focused };
-            self.groups.insert(at, Group { id, root, focused });
+            let mut rest = Group { id, root, focused };
+            if focused == pane {
+                rest.focused = rest.panes()[0].id;
+            }
+            self.groups.insert(at, rest);
         } else if self.active == Some(id) {
             self.active = self.groups.get(at).or(self.groups.last()).map(|g| g.id);
         }
@@ -262,7 +265,7 @@ impl Node {
         let children = if matches!(side, Side::Left | Side::Up) { [new, self] } else { [self, new] };
         let direction = side.direction();
         let mut split = Self::Split(Split { id, direction, ratio: 0.5, children: Box::new(children) });
-        split.level(direction);
+        split.level(Some(direction));
         split
     }
 
@@ -274,21 +277,21 @@ impl Node {
                 let inside = split.children.iter_mut().any(|child| child.level_around(pane, direction));
                 let level = inside && split.direction == direction;
                 if level {
-                    self.level(direction);
+                    self.level(Some(direction));
                 }
                 level
             }
         }
     }
 
-    /// ここから `direction` に切れ目なく並んでいるものを、同じ大きさにする。
-    fn level(&mut self, direction: Direction) {
+    /// 並んでいるものを、同じ大きさにする。`only` があれば、ここからその向きに切れ目なく並んでいるものだけ。
+    fn level(&mut self, only: Option<Direction>) {
         if let Self::Split(split) = self
-            && split.direction == direction
+            && only.is_none_or(|direction| split.direction == direction)
         {
-            let [first, second] = split.children.each_ref().map(|child| child.along(direction));
+            let [first, second] = split.children.each_ref().map(|child| child.along(split.direction));
             split.ratio = first / (first + second);
-            split.children.iter_mut().for_each(|child| child.level(direction));
+            split.children.iter_mut().for_each(|child| child.level(only));
         }
     }
 
@@ -297,13 +300,6 @@ impl Node {
             Self::Pane(found) if found.id != pane => None,
             Self::Pane(_) => Some(self),
             Self::Split(split) => split.children.iter_mut().find_map(|child| child.find(pane)),
-        }
-    }
-
-    fn first(&self) -> &Pane {
-        match self {
-            Self::Pane(pane) => pane,
-            Self::Split(split) => split.children[0].first(),
         }
     }
 
@@ -346,14 +342,6 @@ impl Node {
                 split.children.iter().map(|c| c.along(direction)).sum()
             }
             _ => 1.0,
-        }
-    }
-
-    fn equalize(&mut self) {
-        if let Self::Split(split) = self {
-            let [first, second] = split.children.each_ref().map(|child| child.along(split.direction));
-            split.ratio = first / (first + second);
-            split.children.iter_mut().for_each(Self::equalize);
         }
     }
 

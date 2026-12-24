@@ -3,6 +3,7 @@
 mod name;
 
 use std::{
+    collections::BTreeMap,
     fs::File,
     io::{Read, Write},
     os::fd::{AsRawFd, BorrowedFd},
@@ -39,6 +40,13 @@ const GRACE: Duration = Duration::from_secs(2);
 pub const INHERITED: &[&str] =
     &["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "SSH_AUTH_SOCK"];
 
+/// 受け継ぐ環境変数と、その値。
+pub fn inherited() -> BTreeMap<String, String> {
+    let own = INHERITED.iter().filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)));
+    // Finder から起動したアプリには LANG が無く、日本語が崩れる
+    [("LANG".into(), "en_US.UTF-8".into())].into_iter().chain(own).collect()
+}
+
 #[derive(Default)]
 pub struct LoginShell {
     closing: Closing,
@@ -62,13 +70,7 @@ impl Pty for LoginShell {
         let mut command = CommandBuilder::new_default_prog();
         command.cwd(folder);
         command.env_clear();
-        // Finder から起動したアプリには LANG が無く、日本語が崩れる
-        command.env("LANG", "en_US.UTF-8");
-        for name in INHERITED {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+        inherited().iter().for_each(|(name, value)| command.env(name, value));
         // portable-pty は、この変数のシェルを、ログインシェルとして起動する
         if !shell.is_empty() {
             command.env("SHELL", shell);

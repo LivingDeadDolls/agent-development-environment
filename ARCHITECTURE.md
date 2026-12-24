@@ -30,8 +30,9 @@ adapter（責務の port を実装する。外の世界と話すのはここだ�
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-control-socket   動いているアプリに、外（CLI など）からの頼みを届ける
   adapter-plugin-folder    プラグインのフォルダを見つけ、中のスクリプトを動かす
+  （unix-socket は、adapter どうしで使う道具。長いパスのソケットを開く）
   ↑
-core（crate は app-core） 組み立てと、出来事の配り先の対応表。ロジックなし（知らせの出し先を、設定から決める所だけは例外）
+core（crate は app-core） 組み立てと、出来事の配り先の対応表。ロジックなし（知らせの出し先と、プラグインの設定の値を決める所だけは例外。複数の責務の crate が要る）
   commands/            外から頼めること。対象 1 つにつき 1 ファイル。返す形は、内の型をそのまま出さない
   ↑
 desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル）
@@ -46,7 +47,7 @@ desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル�
 シェルと直前の出力は、アプリではなく端末ホスト（裏のプロセス）が持つ。アプリを終えても、更新しても、落ちても、中の作業は続く。
 
 ```
-アプリ（app-core の Client） ⇄ Unix ソケット（<データの置き場所>/terminals/） ⇄ 端末ホスト（Terminals ＋ adapter-pty）
+アプリ（adapter-terminal-host の Client） ⇄ Unix ソケット（<データの置き場所>/terminals/） ⇄ 端末ホスト（Terminals ＋ adapter-pty）
 ```
 
 - 実行ファイルは `apps/terminal-host`（`.app` に入れ、それだけで署名する。アプリのものを写すと署名が無効になり、中から AppleScript などを使えない）。写してから launchd に起動してもらう。使われなくなったら自分で終わる。
@@ -121,14 +122,14 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | 作業場所 | タスクを作る・消すときに、フォルダを用意する・片付ける（`task` の port にする） |
 | 開く先 | リンクのファイルを、決めたアプリで開く（`open` の port にする） |
 | 画面 | タブかサイドバーに、HTML のページか行のデータを出す |
-| 重ねて出す画面、キーの表、プラグインからの知らせ、テーマ、アイコン | |
+| 重ねて出す画面、キーの表、プラグインからの知らせ、テーマ | |
 
 HTML のページを足すときに守ること（実機で確認済み）:
 
 - `plugin://<id>/` から配り、`sandbox="allow-scripts allow-same-origin"` の iframe に入れる。Tauri の API にも親の画面にも触れない。
 - **`plugin://` と本体のオリジンは必ず別にする。** 同じにすると、この sandbox の指定では iframe が親に触れる。
 - 色は CSS 変数、言語と文言の表は core が渡す。
-- アイコンは、名前と線の座標（`<path>` の d）の表（`ui/src/components/icons.ts`）と同じ形で受け取る。SVG や HTML は受け取らない。
+- アイコンは、名前と線の座標（`<path>` の d）の表（`ui/src/components/icons.ts`）と同じ形で受け取る。SVG や HTML は受け取らない（プラグイン自身の `icon.svg` は、`<img>` で出すだけ）。
 
 ### 同梱のプラグイン
 
@@ -196,7 +197,7 @@ task-delete-confirm = { $title } を削除しますか？
 | 文言の表が壊れていない | 構文エラー、§4 で使わないと決めた書き方、使っていないキー、言語ごとの違い |
 | i18n の漏れ | 文言に印を付けて画面を描き、印の無い文字があれば落とす。画面や状態を足したら、このテストに描く場面を足す |
 | 生成物が最新 | 生成し直した結果と比べる |
-| 画面と Rust の呼び出しが同じ | `invoke('名前', { 引数 })` と `#[command]` の関数の、名前と引数の名前を突き合わせる。両側にあるデータの形は、項目の名前を突き合わせる（表は `ui/scripts/commands.mjs`） |
+| 画面と Rust の呼び出しが同じ | `invoke('名前', { 引数 })` と `#[command]` の関数の、名前と引数の名前を突き合わせる。両側にあるデータの形は、項目の名前を突き合わせる（`ui/scripts/commands.mjs` の表にあるものだけ） |
 | 見た目がそろっている | 画面の CSS に、変数でない色・文字の大きさ・角丸があれば落とす。`<dialog>`・`<input>`・`<select>`・`<svg>` は `components/` の中だけ。乗せたときの説明は `data-tooltip` で、`title` は使わない |
 
 対象ができたときに入れるもの:

@@ -28,7 +28,7 @@ pub fn connect(folder: &Path) -> io::Result<UnixStream> {
 }
 
 /// ソケットのパスは 103 バイトまでなので、短い名前のリンクを通して使う。
-pub fn through_short_path<T>(folder: &Path, act: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+fn through_short_path<T>(folder: &Path, act: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
     // 長くなければ、そのまま使う。TMPDIR が無い・長い・書けない所（隔離された環境など）からも、つなげるように
     let path = folder.join(NAME);
     if path.as_os_str().len() <= 103 {

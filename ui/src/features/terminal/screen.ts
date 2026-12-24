@@ -48,7 +48,7 @@ interface Options {
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
 const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
 
-/** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 BEL`。crates/terminal/src/history.rs と同じ） */
+/** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 ; 合言葉 BEL`。crates/terminal/src/history.rs と同じ） */
 const RESIZED = 7999;
 /** 印として受け取る桁と行の上限。中のプログラムも同じものを出力できるので、大きすぎる画面を作らせない */
 const LARGEST = 1000;
@@ -126,7 +126,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   term.open(host);
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
-  const stopComposition = installComposition(term);
+  installComposition(term, listeners.signal);
   const search = new SearchAddon();
   term.loadAddon(search);
   speedUpSearch(search);
@@ -414,7 +414,6 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       resized.disconnect();
       clearTimeout(restoring);
       listeners.abort();
-      stopComposition();
       release(() => term.dispose());
     },
   };

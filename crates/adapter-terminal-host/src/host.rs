@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     fs::{File, TryLockError},
     io,
-    os::unix::net::{UnixListener, UnixStream},
+    os::unix::net::UnixStream,
     path::Path,
     sync::{
         Arc, Mutex,
@@ -45,7 +45,6 @@ pub fn serve(folder: &Path, pty: Box<dyn Pty>) {
 fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     // 持っている間だけ、ソケットを作ってよい。プロセスが終わると外れる
     let Some(_turn) = turn(&folder.join("lock"))? else { return Ok(()) };
-    let _ = std::fs::remove_file(folder.join("socket"));
     let host = Arc::new(Host { terminals: Terminals::new(pty), connections: Mutex::new(Some(0)) });
     let (stop, stopped) = channel();
     listen(folder, &host, &stop)?;
@@ -83,7 +82,7 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
 
 /// アプリからの接続を受け始める。
 fn listen(folder: &Path, host: &Arc<Host>, stop: &Sender<UnixStream>) -> io::Result<()> {
-    let listener = wire::through_short_path(folder, |path| UnixListener::bind(path))?;
+    let listener = unix_socket::listen(folder)?;
     let (accepting, stop) = (host.clone(), stop.clone());
     thread::spawn(move || {
         for stream in listener.incoming() {

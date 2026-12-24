@@ -192,11 +192,10 @@ impl Terminals {
         Ok(id)
     }
 
-    fn with(&self, terminal: TerminalId, act: impl FnOnce(&mut Session)) {
-        let slot = lock(&self.slots).get(&terminal).cloned();
-        if let Some(slot) = slot {
-            act(&mut slot.session());
-        }
+    /// まだ何も起動していなければ None。
+    fn with<T>(&self, terminal: TerminalId, act: impl FnOnce(&mut Session) -> T) -> Option<T> {
+        let slot = lock(&self.slots).get(&terminal).cloned()?;
+        Some(act(&mut slot.session()))
     }
 
     /// 画面を外す。シェルは止めない。`drawn` は、付いてから描き終えたバイト数（分からなければ usize::MAX）。
@@ -206,8 +205,7 @@ impl Terminals {
 
     /// 端末の大きさ。まだ何も起動していなければ None。
     pub fn size(&self, terminal: TerminalId) -> Option<Size> {
-        let slot = lock(&self.slots).get(&terminal).cloned();
-        slot.and_then(|slot| slot.session().size())
+        self.with(terminal, |s| s.size())?
     }
 
     /// シェルが動いているか、起動の途中のもの。
@@ -233,8 +231,7 @@ impl Terminals {
 
     /// `seen` は、利用者がこのターミナルを見ているか。見たら、作業の結果（完了・エラー）は消える。
     pub fn front(&self, terminal: TerminalId, seen: bool) -> Front {
-        let slot = lock(&self.slots).get(&terminal).cloned();
-        slot.map(|slot| slot.session().front(seen)).unwrap_or_default()
+        self.with(terminal, |s| s.front(seen)).unwrap_or_default()
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。

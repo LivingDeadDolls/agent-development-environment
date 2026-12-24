@@ -302,6 +302,7 @@ impl Core {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, Message> {
+        // データの番を取れていなければ（ほかのアプリが使っている）、その理由を返す
         if self.turn.is_err() {
             self.tasks()?;
         }

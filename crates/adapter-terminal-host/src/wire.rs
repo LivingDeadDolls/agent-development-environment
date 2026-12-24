@@ -11,7 +11,6 @@ use std::{
 use kernel::TaskId;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use terminal::{Front, PtyError, Size, TerminalId};
-pub use unix_socket::through_short_path;
 
 /// この下の形か意味を変えたら上げる（形は、下のテストが固定している）。違う版どうしは、`Hello` より先の話をしない。
 /// 上げると、利用者は動いているシェルを全部終わらせることになる。無くても困らない項目を足すだけなら、`#[serde(default)]` を

@@ -8,7 +8,6 @@ use std::{
     sync::Arc,
 };
 
-use adapter_pty::INHERITED;
 use kernel::{Message, TaskId};
 use message::Messages;
 use serde_json::Value;
@@ -56,10 +55,7 @@ impl Control {
 
     /// プラグインのスクリプトに渡す環境変数の全部。`task` と `tab` は、呼んだ所。
     pub fn env(&self, task: Option<TaskId>, tab: Option<TerminalId>) -> BTreeMap<String, String> {
-        let inherited = INHERITED.iter().filter_map(|name| Some((name.to_string(), std::env::var(name).ok()?)));
-        // Finder から開いたアプリには LANG が無く、日本語が崩れる
-        let mut env: BTreeMap<_, _> = [("LANG".into(), "en_US.UTF-8".into())].into();
-        env.extend(inherited);
+        let mut env = adapter_pty::inherited();
         env.extend(self.terminal_env(tab.unwrap_or(TerminalId { task: TaskId(0), number: 0 })));
         env.remove(TAB).filter(|_| tab.is_some()).map(|tab| env.insert(TAB.into(), tab));
         env.remove(TASK);
