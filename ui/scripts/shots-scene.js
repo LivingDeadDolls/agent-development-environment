@@ -60,7 +60,7 @@ const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, 
 const tool = (kind, title, progress = 'completed') => ({ type: 'tool', title, kind, progress, places: [] });
 const step = (text, progress = 'completed') => ({ text, progress });
 const asked = [
-  { type: 'user', text: 'ログインした後、元のページに戻るように直して' },
+  { type: 'user', text: 'ログインした後、元のページに戻るように直して', attachments: [] },
   { type: 'thought', text: '**戻り先の決まり方を調べる**\n\nまず、ログインの処理を読む。' },
   tool('read', 'src/login.ts'),
   tool('search', '`redirect` を検索'),
@@ -79,7 +79,7 @@ const talks = {
   },
   'chat-ask': {
     items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'pending'), { type: 'permission', tool: 7, options: [{ id: 'a', name: 'Yes', kind: 'allow_once' }, { id: 'b', name: "Yes, and don't ask again for: npm test", kind: 'allow_always' }, { id: 'c', name: 'No', kind: 'reject_once' }], answer: null }],
-    view: { phase: 'working', asks: [8], queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }] },
+    view: { phase: 'working', asks: [8], queue: [{ id: 1, text: '終わったら、変更点を README にも書いて', attachments: [] }] },
   },
   'chat-question': {
     items: [...asked, { type: 'question', message: '戻り先が無いときは、どこを開きますか？', fields: [{ key: 'to', title: '', detail: '', required: true, kind: 'one', picks: [{ value: '1', name: 'トップページ', detail: '今と同じ動きです' }, { value: '2', name: 'マイページ', detail: 'ログインした人の名前が出るページです' }], default: '1' }, { key: 'other', title: 'ほかの答え', detail: '', required: false, kind: 'text', picks: [], default: null }], answer: null }],
@@ -87,27 +87,37 @@ const talks = {
   },
   'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72 } },
   'chat-new': { items: [], view: { title: '' } },
+  'chat-attach': {
+    items: [{ type: 'user', text: 'この画面のとおりに直して', attachments: [{ id: 1, name: '画面の写し.png', type: 'image', width: 1600, height: 1000, bytes: 1, path: null }, { id: 2, name: '仕様.pdf', type: 'file', path: '/work/仕様.pdf', folder: false }] }, ...asked.slice(1)],
+    view: { attachments: [{ id: 3, name: '今の画面.png', type: 'image', width: 900, height: 1600, bytes: 1, path: null }, { id: 4, name: '画像', type: 'file', path: '/work/画像', folder: true }, { id: 5, name: 'とても長い名前のファイルは、末尾が省略されるはずです.pdf', type: 'file', path: '/work/a.pdf', folder: false }] },
+    draft: '余白は、',
+  },
+  'chat-suggest': { items: asked },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
 const choice = (id, category, name, value, ...names) => ({ id, name, detail: '', category, value, picks: [value, ...names].map((name) => ({ value: name, name, detail: '' })) });
 const chats = {
   async listen(_, hear) {
-    const { items, view } = talks[scene];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], asks: [], problem: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+    const { items, view, draft = '' } = talks[scene];
+    const commands = [['review', '変更を見直す', 'ブランチ'], ['compact', '会話を短くまとめる', ''], ['release-notes', '変更点をまとめる', '']].map(([name, detail, hint]) => ({ name, detail, hint }));
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], takes: { images: true }, attachments: [], queue: [], asks: [], problem: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })), draft, commands } });
     return () => {};
   },
   items: async () => [],
+  image: async (_, id) => drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 ${id === 1 ? 10 : 28}"><rect width="16" height="28" fill="steelblue"/><rect x="2" y="2" width="12" height="3" fill="white"/><circle cx="5" cy="8" r="1.5" fill="orange"/></svg>`),
   detail: async (_, number) => ({ content: talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
   list: async () => [
-    { chat: 7, task: 1, tab: null, agent: 'claude', title: '開発サーバーが起動しない原因を調べて', updated: 1700000000 },
-    { chat: 5, task: 1, tab: null, agent: 'claude', title: 'README を今の動きに合わせて直して', updated: 1690000000 },
+    { chat: 7, task: 1, tab: null, agent: 'claude', title: '開発サーバーが起動しない原因を調べて', updated: 1700000000, draft: false },
+    { chat: 5, task: 1, tab: null, agent: 'claude', title: 'README を今の動きに合わせて直して', updated: 1690000000, draft: true },
   ],
 };
 const talked = { pane: { id: 1, kind: 'chat', number: 1, data: { chat: 1, agent: 'claude' } } };
 const alone = { groups: [{ id: 100, root: talked, focused: 1 }, single(2)], active: 100 };
 const layout = {
   chat: alone,
+  'chat-attach': alone,
+  'chat-suggest': alone,
   'chat-work': alone,
   'chat-new': alone,
   'chat-setup': alone,
@@ -252,6 +262,15 @@ if (scene === 'chat') {
   [...document.querySelectorAll('.row > button[aria-expanded]')].at(-1)?.click();
   await wait(50);
   document.querySelector('.row li > button[aria-expanded]')?.click();
+}
+
+// 会話の入力欄で、`/` を打ったところ。前の版では、何も起きない
+if (scene === 'chat-suggest') {
+  await wait(300);
+  const input = document.querySelector('.composer textarea');
+  input.focus();
+  input.value = '/';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // 動いている途中のタブを閉じる確認

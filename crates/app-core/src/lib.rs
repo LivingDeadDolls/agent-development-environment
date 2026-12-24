@@ -4,6 +4,7 @@ mod chats;
 mod commands;
 mod control;
 mod core;
+mod drafts;
 mod errors;
 mod events;
 mod files;

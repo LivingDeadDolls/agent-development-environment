@@ -330,7 +330,14 @@ chat-past = Previous chats
 chat-timeline = Conversation
 chat-copy = Copy
 chat-input = Message
-chat-input-example = Type a message (Shift + Enter for a new line)
+chat-input-example = Type a message (@ for files, / for commands)
+chat-attach = Attach images or files
+chat-attaching = Attaching
+chat-attachments = Attachments
+chat-detach = Remove { $name }
+chat-draft = Draft
+chat-suggest-commands = Commands
+chat-suggest-files = Files
 chat-agent = Agent
 chat-mode = Mode
 chat-send = Send
@@ -384,6 +391,8 @@ chat-end-failed = Ended with an error
 chat-end-closed = Ended partway. Send a message to continue where it left off.
 chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
 chat-note-unset = Couldn’t set “{ $name }” to { $value }
+chat-note-no-images = The agent doesn’t support images, so the message above wasn’t sent
+chat-note-lost = Couldn’t read an attachment, so the message above wasn’t sent
 chat-setup-title = Install what’s needed to chat with { $agent }
 chat-setup-submit = Install
 chat-setup-busy = Installing…
@@ -499,7 +508,11 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text>             Send a prompt. If the agent is working, it is delivered after that
+    chat send <chat> <text> [--file path]…
+                                        Send a prompt. If the agent is working, it is delivered after that. --file attaches
+                                        an image or a file (repeatable; also works with chat open and chat draft)
+    chat draft <chat> <text> [--file path]…
+                                        Add to the message box without sending
     chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
                                         print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
@@ -570,6 +583,11 @@ error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
+error-chat-file = File not found: { $path }
+error-chat-image = Couldn’t read the image
+error-chat-no-images = This agent doesn’t support images
+error-chat-too-many = You can attach up to { $count } items at a time
+error-chat-too-large = The attached images are too large. Keep the total under { $size } MB.
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }

@@ -328,7 +328,14 @@ chat-past = 前の会話
 chat-timeline = やり取り
 chat-copy = コピー
 chat-input = メッセージ
-chat-input-example = メッセージを入力（Shift + Enter で改行）
+chat-input-example = メッセージを入力（@ でファイル、/ でコマンド）
+chat-attach = 画像やファイルを添付
+chat-attaching = 添付中
+chat-attachments = 添付
+chat-detach = { $name } を外す
+chat-draft = 下書き
+chat-suggest-commands = コマンド
+chat-suggest-files = ファイル
 chat-agent = エージェント
 chat-mode = モード
 chat-send = 送信
@@ -376,6 +383,8 @@ chat-end-failed = エラーで終わりました
 chat-end-closed = 途中で終わりました。メッセージを送ると、続きから再開します
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
+chat-note-no-images = エージェントが画像に対応していないため、上のメッセージは送っていません
+chat-note-lost = 添付したものを読み込めなかったため、上のメッセージは送っていません
 chat-setup-title = { $agent } と会話するための部品をインストールします
 chat-setup-submit = インストール
 chat-setup-busy = インストール中…
@@ -491,7 +500,11 @@ cli-usage =
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
-    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat send <会話> <文字> [--file パス]…
+                                        指示を送る。作業の途中なら、終わってから届く。--file で、画像やファイルを付ける
+                                        （いくつでも書ける。chat open と chat draft でも使える）
+    chat draft <会話> <文字> [--file パス]…
+                                        送らずに、入力欄に足す
     chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
@@ -563,6 +576,11 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-file = ファイルが見つかりません: { $path }
+error-chat-image = 画像を読み込めませんでした
+error-chat-no-images = このエージェントは画像に対応していません
+error-chat-too-many = 一度に添付できるのは { $count } 個までです
+error-chat-too-large = 添付した画像が大きすぎます。合計 { $size } MB までにしてください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください

@@ -20,7 +20,13 @@
       workspace.error = toMessage(e);
     }
   });
-  const past = $derived(all.filter(({ chat, tab, updated }) => chat !== current && !tab && updated > 0).toSorted((a, b) => b.updated - a.updated).slice(0, MOST));
+  /** 送っていない指示のあるものが先 */
+  const past = $derived(
+    all
+      .filter(({ chat, tab, updated, draft }) => chat !== current && !tab && (updated > 0 || draft))
+      .toSorted((a, b) => Number(b.draft) - Number(a.draft) || b.updated - a.updated)
+      .slice(0, MOST),
+  );
   const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(document.documentElement.lang || undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 </script>
 
@@ -30,8 +36,8 @@
     <section aria-labelledby="chat-past-{current}">
       <h3 id="chat-past-{current}">{t('chat-past')}</h3>
       <ul>
-        {#each past as { chat, title, updated } (chat)}
-          <li><button type="button" tabindex="0" onclick={() => onOpen(chat)}><span>{title}</span><time>{when(updated)}</time></button></li>
+        {#each past as { chat, title, updated, draft } (chat)}
+          <li><button type="button" tabindex="0" onclick={() => onOpen(chat)}><span>{title}</span><time>{draft ? t('chat-draft') : when(updated)}</time></button></li>
         {/each}
       </ul>
     </section>

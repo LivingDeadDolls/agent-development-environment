@@ -41,9 +41,14 @@ impl Core {
         let before = self.layout(task)?.panes().into_iter().find(|one| one.id == pane).cloned();
         let chat = before.as_ref().and_then(chat_in);
         let talks = before.is_some_and(|before| before.kind == CHAT);
+        let new = data["chat"].is_null();
         let data = if talks { self.chat_content(task, data)? } else { data };
         let layout = self.arrange(task, |l| l.set_data(pane, data))?;
         if let Some(chat) = chat {
+            let next = layout.panes().into_iter().find(|one| one.id == pane).and_then(chat_in);
+            if let Some(next) = next.filter(|_| new) {
+                self.move_draft(chat, next);
+            }
             self.release_chat(task, chat, &layout);
         }
         Ok(layout)

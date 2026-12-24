@@ -4,7 +4,10 @@
 
 use serde_json::{Value, json};
 
-use crate::model::{Allow, Choice, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool};
+use crate::{
+    draft::{Attached, Attachment, Body, Command, Takes},
+    model::{Allow, Choice, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool},
+};
 
 /// 話せる版。
 pub const VERSION: u64 = 1;
@@ -23,6 +26,57 @@ pub fn introduction(client: &Value) -> Value {
             "session": { "configOptions": { "boolean": {} }, "notices": {} },
         },
     })
+}
+
+/// 指示として受け取れるもの。`can` は、`initialize` の返事の agentCapabilities。
+pub fn takes(can: &Value) -> Takes {
+    Takes { images: can["promptCapabilities"]["image"] == true }
+}
+
+/// ファイルの URI。エージェントは、これを文の中のリンクにしてモデルに見せるので、日本語や空白は、読めるようにそのまま書く。
+/// 逃がすのは、別の意味になる文字と、改行などの見えない文字だけ。
+fn uri(path: &str) -> String {
+    let mut uri = String::from("file://");
+    for c in path.chars() {
+        if matches!(c, '%' | '#' | '?') || c.is_control() {
+            uri.extend(c.to_string().bytes().map(|byte| format!("%{byte:02X}")));
+        } else {
+            uri.push(c);
+        }
+    }
+    uri
+}
+
+/// 指示（`session/prompt` の prompt）。`body` は、添付の中身を引く口で、引けないものがあれば None。
+/// 文を先頭に置く。エージェントは、先頭の文が / で始まるかで、コマンドを見分ける。
+pub fn prompt(text: &str, attachments: &[Attachment], body: impl Fn(u32) -> Option<Body>) -> Option<Value> {
+    let link = |name: &str, path: &str| json!({ "type": "resource_link", "name": plain(name), "uri": uri(path) });
+    let mut blocks = vec![];
+    if !text.is_empty() {
+        blocks.push(json!({ "type": "text", "text": text }));
+    }
+    for Attachment { id, name, kind } in attachments {
+        match kind {
+            Attached::Image { path, .. } => {
+                // 場所も渡す。「この画像を使って」と頼めるように
+                blocks.extend(path.as_ref().map(|path| link(name, path)));
+                let Body { mime, data, .. } = body(*id)?;
+                blocks.push(json!({ "type": "image", "mimeType": mime, "data": data }));
+            }
+            Attached::File { path, .. } => blocks.push(link(name, path)),
+        }
+    }
+    Some(blocks.into())
+}
+
+/// `/` で呼べるもの（`available_commands_update`）。空白の入った名前は、打っても呼べないので出さない。
+pub fn commands(given: &Value) -> Vec<Command> {
+    let command = |one: &Value| {
+        let name = text(&one["name"]).filter(|name| !name.is_empty() && !name.contains(char::is_whitespace))?;
+        let detail = text(&one["description"]).unwrap_or_default();
+        Some(Command { name, detail, hint: text(&one["input"]["hint"]).unwrap_or_default() })
+    };
+    list(given).filter_map(command).collect()
 }
 
 /// 利用者に見せる文字。並びを逆にする・見えないなど、中身を偽れる文字と、改行とタブのほかの制御文字は除く。
@@ -269,6 +323,52 @@ mod tests {
         let embedded = json!({ "type": "resource", "resource": { "uri": "x", "text": "```\ncode\n```" } });
         assert_eq!(markdown(&embedded).unwrap(), "````\n```\ncode\n```\n````");
         assert_eq!(markdown(&json!({ "type": "image", "data": "" })), None);
+    }
+
+    #[test]
+    fn a_prompt_starts_with_the_words_and_names_every_file() {
+        let image = |id, path: Option<&str>| Attachment {
+            id,
+            name: "a.png".into(),
+            kind: Attached::Image { width: 1, height: 1, bytes: 3, path: path.map(str::to_owned) },
+        };
+        let file = |name: &str, path: &str| Attachment {
+            id: 9,
+            name: name.into(),
+            kind: Attached::File { path: path.into(), folder: false },
+        };
+        let body = |id| (id < 5).then(|| Body { mime: "image/png".into(), data: format!("d{id}"), small: "".into() });
+        let all = [image(1, None), image(2, Some("/w/a.png")), file("資料 1.pdf", "/w/資料 1.pdf")];
+        let linked = |name: &str, uri: &str| json!({ "type": "resource_link", "name": name, "uri": uri });
+        let pasted = |data: &str| json!({ "type": "image", "mimeType": "image/png", "data": data });
+        let expected = json!([
+            { "type": "text", "text": "/review" }, pasted("d1"), linked("a.png", "file:///w/a.png"), pasted("d2"),
+            linked("資料 1.pdf", "file:///w/資料 1.pdf"),
+        ]);
+        assert_eq!(prompt("/review", &all, body), Some(expected));
+        // 画像だけでも送れる。名前で、文を差し込めない
+        assert_eq!(prompt("", &[image(1, None)], body), Some(json!([pasted("d1")])));
+        let odd = file("a\nb\u{202e}#%.txt", "/w/a\nb#%.txt");
+        assert_eq!(prompt("", &[odd], body), Some(json!([linked("a\nb#%.txt", "file:///w/a%0Ab%23%25.txt")])));
+        assert_eq!(prompt("x", &[image(5, None)], body), None, "中身を引けない");
+    }
+
+    #[test]
+    fn commands_that_cannot_be_typed_are_left_out() {
+        let given = json!([
+            { "name": "review", "description": "Review\u{202e} changes", "input": { "hint": "branch" } },
+            { "name": "$skill", "description": "A skill", "input": null },
+            { "name": "two words", "description": "" }, { "name": "" }, { "description": "x" },
+        ]);
+        let command = |name: &str, detail: &str, hint: &str| Command {
+            name: name.into(),
+            detail: detail.into(),
+            hint: hint.into(),
+        };
+        assert_eq!(commands(&given), [command("review", "Review changes", "branch"), command("$skill", "A skill", "")]);
+        assert_eq!(commands(&Value::Null), []);
+        assert!(takes(&json!({ "promptCapabilities": { "image": true } })).images);
+        assert!(!takes(&Value::Null).images);
     }
 
     #[test]

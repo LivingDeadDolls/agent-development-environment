@@ -6,7 +6,11 @@
   /** 会話の途中に出す知らせ。エージェントからのもの（notice）と、アプリからのもの（note）。 */
   let { item }: { item: Extract<Item, { type: 'notice' | 'note' }> } = $props();
   const t = getTranslate();
-  const title = $derived(item.type === 'notice' ? item.title : item.note === 'fresh' ? t('chat-note-fresh') : t('chat-note-unset', { name: item.name, value: item.value }));
+  const title = $derived.by(() => {
+    if (item.type === 'notice') return item.title;
+    if (item.note === 'unset') return t('chat-note-unset', { name: item.name, value: item.value });
+    return t(({ fresh: 'chat-note-fresh', no_images: 'chat-note-no-images', lost: 'chat-note-lost' } as const)[item.note]);
+  });
 </script>
 
 <div class={item.type === 'notice' ? item.severity : 'warning'}>

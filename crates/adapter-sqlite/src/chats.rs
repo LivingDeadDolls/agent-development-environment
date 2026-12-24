@@ -1,10 +1,17 @@
 //! 会話と、そのやり取り。やり取りは 1 つずつ別の行に持つ（長い会話で、最後のほうだけを読み、変わったものだけを書くため）。
 
-use chat::{Chat, ChatId, ChatRepository, Detail, Item, Notes, Numbered, Written};
+use chat::{Body, Chat, ChatId, ChatRepository, Detail, Item, Notes, Numbered, Written};
 use kernel::{StoreError, TaskId};
 use rusqlite::OptionalExtension;
 
 use crate::{Database, failed};
+
+fn numbered(rows: &[(u32, String)]) -> Result<Vec<Numbered>, StoreError> {
+    let item = |(number, item): &(u32, String)| {
+        Ok(Numbered { number: *number, item: serde_json::from_str::<Item>(item).map_err(failed)? })
+    };
+    rows.iter().rev().map(item).collect()
+}
 
 impl ChatRepository for Database {
     fn load(&self) -> Result<Vec<Chat>, StoreError> {
@@ -55,10 +62,7 @@ impl ChatRepository for Database {
         let rows: Vec<(u32, String)> = self.run(|tx| {
             tx.prepare(last)?.query_map((chat.0, before, count), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
         })?;
-        let item = |(number, item): &(u32, String)| {
-            Ok(Numbered { number: *number, item: serde_json::from_str::<Item>(item).map_err(failed)? })
-        };
-        rows.iter().rev().map(item).collect()
+        numbered(&rows)
     }
 
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError> {
@@ -70,6 +74,35 @@ impl ChatRepository for Database {
 
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM chats WHERE id = ?1", [chat.0]).map(drop))
+    }
+
+    fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let last = "SELECT number, item FROM chat_items
+            WHERE chat = ?1 AND number < ?2 AND item ->> 'type' = 'user' ORDER BY number DESC LIMIT ?3";
+        let rows: Vec<(u32, String)> = self.run(|tx| {
+            tx.prepare(last)?.query_map((chat.0, before, count), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+        })?;
+        numbered(&rows)
+    }
+
+    fn put_body(&self, chat: ChatId, id: u32, Body { mime, data, small }: &Body) -> Result<(), StoreError> {
+        // 書いた後、番号を保存する前に落ちていれば、同じ番号の古いものが残っている
+        let put = "INSERT OR REPLACE INTO chat_bodies (chat, id, mime, small, data) VALUES (?1, ?2, ?3, ?4, ?5)";
+        self.run(|tx| tx.execute(put, (chat.0, id, mime, small, data)).map(drop))
+    }
+
+    fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, StoreError> {
+        let one = "SELECT mime, small, data FROM chat_bodies WHERE chat = ?1 AND id = ?2";
+        let read = |r: &rusqlite::Row| Ok(Body { mime: r.get(0)?, small: r.get(1)?, data: r.get(2)? });
+        self.run(|tx| tx.query_row(one, (chat.0, id), read).optional())
+    }
+
+    fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("DELETE FROM chat_bodies WHERE chat = ?1 AND id = ?2", (chat.0, id)).map(drop))
+    }
+
+    fn move_bodies(&self, from: ChatId, to: ChatId) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("UPDATE chat_bodies SET chat = ?2 WHERE chat = ?1", (from.0, to.0)).map(drop))
     }
 }
 
@@ -123,6 +156,42 @@ mod tests {
         assert_eq!(db.items(chat, u32::MAX, 10), Ok(vec![]));
         ChatRepository::remove(&db, kept).unwrap();
         assert!(ChatRepository::load(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn what_is_attached_belongs_to_one_chat_and_goes_away_with_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let task = db.add_task(project, "a", None).unwrap();
+        let [one, two] = ["x", "y"].map(|agent| ChatRepository::add(&db, task, agent).unwrap());
+        let body = |data: &str| Body { mime: "image/png".into(), data: data.into(), small: "s".into() };
+        for (id, data) in [(1, "old"), (1, "new"), (2, "b")] {
+            db.put_body(one, id, &body(data)).unwrap();
+        }
+        assert_eq!((db.body(one, 1), db.body(two, 1)), (Ok(Some(body("new"))), Ok(None)));
+        db.remove_body(one, 2).unwrap();
+        db.move_bodies(one, two).unwrap();
+        assert_eq!([db.body(one, 1), db.body(two, 1), db.body(two, 2)], [Ok(None), Ok(Some(body("new"))), Ok(None)]);
+        ChatRepository::remove(&db, two).unwrap();
+        assert_eq!(db.body(two, 1), Ok(None));
+    }
+
+    #[test]
+    fn only_what_the_user_asked_is_found() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let task = db.add_task(project, "a", None).unwrap();
+        let chat = ChatRepository::add(&db, task, "x").unwrap();
+        let asked = |text: &str| Item::User { text: text.into(), attachments: vec![] };
+        let items = [asked("1"), said("user"), asked("2"), said("x"), asked("3")];
+        let all: Vec<_> = (1..).zip(&items).map(|(number, item)| Written { number, item, detail: None }).collect();
+        ChatRepository::save(&db, chat, &Notes::default(), &all).unwrap();
+        let numbers = |before, count| -> Vec<_> {
+            db.sent(chat, before, count).unwrap().into_iter().map(|one| one.number).collect()
+        };
+        assert_eq!((numbers(u32::MAX, 2), numbers(3, 9), numbers(1, 9)), (vec![3, 5], vec![1], vec![]));
     }
 
     #[test]

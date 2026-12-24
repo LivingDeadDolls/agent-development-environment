@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChats, getFormat, getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import { targetOf } from '../../domain/links.ts';
@@ -10,6 +10,7 @@
   import Now from './Now.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Timeline from './Timeline.svelte';
+  import type { FindFiles } from './suggestions.svelte.ts';
   import Welcome from './Welcome.svelte';
 
   /** 1 つの会話。上から、やり取り・答えを待っているもの・入力欄。 */
@@ -30,6 +31,8 @@
   const plugins = getPlugins();
   const workspace = getWorkspace();
   const terminals = getTerminals();
+  const settings = getSettings();
+  const host = getHost();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
   /** 相手の表示名 */
@@ -38,6 +41,17 @@
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
   onMount(() => chat.open());
+  // 落ちた所がこの会話の上のときだけ（ダイアログを出している間は、ダイアログの上）
+  onMount(() =>
+    host.onDrop((paths, x, y) => {
+      // 落ちた所は、拡大する前の px で届く
+      const zoom = settings.config.appearance.zoom / 100;
+      // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く
+      if (!paths.length || !root.contains(document.elementFromPoint(x / zoom, y / zoom))) return;
+      composer?.focus();
+      void chat.draft.addFiles(paths);
+    }),
+  );
   /** 失敗は、渡した先が画面に出す */
   const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
@@ -60,6 +74,9 @@
     void view;
     if (focused && composer && document.activeElement === document.body) composer.focus();
   });
+
+  // TODO(feat/files が poc に入ったら): getSearches().port.names につなぐ
+  const findFiles: FindFiles = async () => ({ found: [], more: false });
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   function openLink(href: string) {
@@ -85,7 +102,7 @@
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
       {#if view.queue.length}
         <ul>
-          {#each view.queue as { id, text } (id)}<li><span>{text}</span><small>{t('chat-queue')}</small></li>{/each}
+          {#each view.queue as { id, text, attachments } (id)}<li><span>{text || attachments.map(({ name }) => name).join(', ')}</span><small>{t('chat-queue')}</small></li>{/each}
         </ul>
       {/if}
       {#if chat.error}
@@ -94,7 +111,7 @@
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
+      <Composer bind:this={composer} {chat} {view} {agent} {findFiles} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

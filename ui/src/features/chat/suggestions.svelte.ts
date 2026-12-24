@@ -1,0 +1,110 @@
+import type { SuggestRow } from '../../components/SuggestList.svelte';
+import { mentionOf, triggerAt, type Command, type Trigger } from '../../domain/draft.ts';
+import { find } from '../../domain/search.ts';
+
+/** 候補 1 つ。text は、選ぶと入る文字 */
+export interface Suggestion extends SuggestRow {
+  text: string;
+  /** フォルダ。選んだ後も、続けて中のものを出す */
+  deeper: boolean;
+}
+
+/** ファイルの探し方。fresh は、出し始めた最初の 1 回だけ。more なら、少し待ってもう一度聞くと、増えることがある */
+export type FindFiles = (query: string, fresh: boolean) => Promise<{ found: { path: string; folder: boolean }[]; more: boolean }>;
+
+/** ファイルを集めている間、聞き直すまで（ミリ秒） */
+const AGAIN = 300;
+/** 並べる数 */
+const MOST = 100;
+
+/** 入力欄の、`@` と `/` の候補。 */
+export class Suggestions {
+  /** 空なら、出していない */
+  rows = $state.raw<Suggestion[]>([]);
+  at = $state(0);
+  kind = $state.raw<Trigger['kind']>('file');
+  #trigger: Trigger | null = null;
+  /** Escape で閉じた所。同じ所で打ち続けている間は、また出さない */
+  #dismissed: number | null = null;
+  #turn = 0;
+  readonly #commands: () => Command[];
+  readonly #files: FindFiles;
+
+  constructor(commands: () => Command[], files: FindFiles) {
+    this.#commands = commands;
+    this.#files = files;
+  }
+
+  /** 今打っている所で、出し直す。 */
+  refresh(): void {
+    if (this.#trigger?.kind === 'command' && this.#dismissed === null) this.#show(this.#trigger, commandRows(this.#commands(), this.#trigger.query));
+  }
+
+  /** 打つたびに呼ぶ。caret は、文字を選んでいれば null。`/` を打ったら true（候補が、まだ届いていないことがある）。 */
+  look(text: string, caret: number | null): boolean {
+    const trigger = caret === null ? null : triggerAt(text, caret);
+    const fresh = trigger?.from !== this.#trigger?.from;
+    const mine = ++this.#turn;
+    this.#trigger = trigger;
+    if (trigger?.from !== this.#dismissed) this.#dismissed = null;
+    if (!trigger || this.#dismissed !== null) this.rows = [];
+    else if (trigger.kind === 'command') this.#show(trigger, commandRows(this.#commands(), trigger.query));
+    else void this.#ask(trigger, fresh, mine);
+    return trigger?.kind === 'command';
+  }
+
+  async #ask(trigger: Trigger, fresh: boolean, mine: number): Promise<void> {
+    // 探せなくても、打つのは続けられる
+    const { found, more } = await this.#files(trigger.query, fresh).catch(() => ({ found: [], more: false }));
+    // 待つ間に、続きを打った
+    if (mine !== this.#turn) return;
+    this.#show(trigger, found.map(fileRow));
+    if (more) setTimeout(() => mine === this.#turn && void this.#ask(trigger, false, mine), AGAIN);
+  }
+
+  #show(trigger: Trigger, rows: Suggestion[]): void {
+    // 後から増えただけなら、選んでいる行を動かさない
+    const same = rows.findIndex(({ id }) => id === this.rows[this.at]?.id);
+    this.at = this.#query === trigger.query ? Math.max(0, same) : 0;
+    this.#query = trigger.query;
+    this.kind = trigger.kind;
+    this.rows = rows.slice(0, MOST);
+  }
+  /** rows は、何を打ったときのものか */
+  #query = '';
+
+  move(step: number): void {
+    this.at = (this.at + step + this.rows.length) % this.rows.length;
+  }
+
+  /** 選んだものを、どこに入れるか。 */
+  pick(row: Suggestion): { from: number; to: number; text: string } | null {
+    return this.#trigger && { from: this.#trigger.from, to: this.#trigger.to, text: row.text };
+  }
+
+  /** 選んでいるものを、もう全部打ってある */
+  isTyped = (text: string): boolean => !!this.#trigger && this.rows[this.at]?.text === text.slice(this.#trigger.from, this.#trigger.to);
+
+  close(): void {
+    this.#turn++;
+    this.#trigger = null;
+    this.rows = [];
+  }
+
+  dismiss(): void {
+    this.#dismissed = this.#trigger?.from ?? null;
+    this.#turn++;
+    this.rows = [];
+  }
+}
+
+function commandRows(commands: Command[], query: string): Suggestion[] {
+  const all = commands.map(({ name, detail, hint }) => ({ id: name, label: name, detail: [hint, detail].filter(Boolean).join(' — ') }));
+  return (query ? find(all, query) : all).map((row) => ({ ...row, label: `/${row.label}`, icon: 'command', text: `/${row.label}`, deeper: false }));
+}
+
+function fileRow({ path, folder }: { path: string; folder: boolean }): Suggestion {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const above = path.slice(0, path.length - name.length - 1);
+  return { id: path, label: folder ? `${name}/` : name, detail: above, icon: folder ? 'folder' : 'file', text: mentionOf(folder ? `${path}/` : path), deeper: folder };
+}

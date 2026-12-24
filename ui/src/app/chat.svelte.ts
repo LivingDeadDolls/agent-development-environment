@@ -1,6 +1,7 @@
 import type { Change, Item, Numbered, View } from '../domain/chat.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
+import { Draft, written } from './draft.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** やり取り 1 つ。 */
@@ -29,6 +30,7 @@ export class Entry {
 export class Chat {
   readonly id: number;
   readonly port: ChatPort;
+  readonly draft: Draft;
   /** 届くまで null */
   view = $state.raw<View | null>(null);
   /** 番号の順。古いものは、さかのぼったときに読む */
@@ -44,15 +46,18 @@ export class Chat {
   constructor(id: number, port: ChatPort) {
     this.id = id;
     this.port = port;
+    this.draft = new Draft(id, port, (error) => (this.error = error));
   }
 
   /** 会話に付く。返した口で外す。 */
   open(): () => void {
-    this.port.listen(this.id, (change) => this.#hear(change)).then(
+    const listen = () => this.port.listen(this.id, (change) => this.#hear(change));
+    written(this.id).then(listen).then(
       (leave) => (this.#left ? leave() : (this.#leave = leave)),
       (e) => (this.error = toMessage(e)),
     );
     return () => {
+      this.draft.flush();
       this.#left = true;
       this.#leave();
     };
@@ -62,8 +67,12 @@ export class Chat {
     if ('start' in change) {
       this.view = change.start.view;
       this.entries = change.start.items.map((one) => new Entry(one));
+      this.draft.start(change.start.draft);
+      this.draft.commands = change.start.commands;
       this.#mark();
     } else if ('view' in change) this.view = change.view;
+    else if ('commands' in change) this.draft.commands = change.commands;
+    else if ('insert' in change) this.draft.insert(change.insert);
     else if ('text' in change) {
       const entry = this.#find(change.text.number);
       if (entry) entry.text += change.text.text;
@@ -113,7 +122,11 @@ export class Chat {
 
   wake = () => this.#attempt(() => this.port.wake(this.id));
   setUp = () => this.#attempt(() => this.port.setUp(this.id));
-  send = (text: string) => this.#attempt(() => this.port.send(this.id, text));
+  send = () => {
+    this.error = null;
+    return this.draft.send();
+  };
+  detach = (id: number) => this.#attempt(() => this.port.detach(this.id, id));
   answer = (number: number, answer: unknown) => this.#attempt(() => this.port.answer(this.id, number, answer));
   choose = (option: string, value: string | boolean) => this.#attempt(() => this.port.choose(this.id, option, value));
 

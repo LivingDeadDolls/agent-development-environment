@@ -1,5 +1,5 @@
 // 決まった返事をする、偽の ACP エージェント。会話を試すときに、本物の代わりに使う（本物は、利用者のアカウントで動いてしまう）。
-// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>。ほかは、そのまま言い返す。
+// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>。ほかは、付けたものの形も含めて、そのまま言い返す。
 import { createInterface } from 'node:readline';
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -106,8 +106,12 @@ const acts = {
   },
 };
 
+/** 指示に付いてきたもの */
+const given = ({ type, mimeType, data, uri }) => ({ image: () => [`- 画像 ${mimeType} ${Buffer.from(data, 'base64').length > 0 ? '中身あり' : '空'}`], resource_link: () => [`- 場所 ${uri}`] })[type]?.() ?? [];
+
 async function prompt(id, params) {
-  const words = params.prompt.map(({ text }) => text).join('');
+  const words = params.prompt.flatMap(({ text }) => text ?? []).join('');
+  const more = params.prompt.flatMap(given).join('\n');
   const [, act, count] = /\b(permit|question|plan|wait|fail|crash|long)\b ?(\d*)/.exec(words) ?? [];
   if (act === 'fail') return send({ id, error: { code: -32603, message: 'Internal error', data: { details: '使える回数の上限に達しました' } } });
   if (act === 'crash') {
@@ -117,16 +121,28 @@ async function prompt(id, params) {
   let isStopped = false;
   const stopped = new Promise((resolve) => (cancel = () => resolve((isStopped = true))));
   if (act) await acts[act](stopped, Number(count));
-  else await stream(`${resumed ? '続き: ' : ''}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n`);
+  else await stream(`${resumed ? '続き: ' : ''}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n\n${more}\n`);
   cancel = null;
   send({ id, result: { stopReason: isStopped ? 'cancelled' : 'end_turn' } });
 }
 
+/** `/` で呼べるもの。会話が始まった後に届く */
+const commands = () =>
+  setTimeout(() =>
+    update('available_commands_update', {
+      availableCommands: [
+        { name: 'review', description: '変更を見直す', input: { hint: 'ブランチ' } },
+        { name: 'compact', description: '会話を短くまとめる' },
+        { name: 'release-notes', description: '変更点をまとめる' },
+      ],
+    }),
+  );
 const methods = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {} } }, authMethods: [] }),
-  'session/new': () => ({ sessionId, configOptions: options() }),
+  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, promptCapabilities: { image: true, embeddedContext: true }, sessionCapabilities: { resume: {} } }, authMethods: [] }),
+  'session/new': () => (commands(), { sessionId, configOptions: options() }),
   'session/resume': (params) => {
     [sessionId, resumed] = [params.sessionId, true];
+    commands();
     return { configOptions: options() };
   },
   'session/set_config_option': ({ configId, value }) => {

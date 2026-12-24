@@ -1,3 +1,5 @@
+import type { Attachment, Command, Takes } from './draft.ts';
+
 /** エージェントとの会話。形は crates/chat/src/model.rs と同じ。 */
 export interface View {
   /** 相手のプラグイン */
@@ -9,6 +11,10 @@ export interface View {
   since: number | null;
   /** エージェントが選ばせるもの（モデル、権限モードなど） */
   options: Choice[];
+  /** 受け取れるもの。まだ分からなければ null */
+  takes: Takes | null;
+  /** 書きかけの指示に付けたもの */
+  attachments: Attachment[];
   /** 順番を待っている指示 */
   queue: Waiting[];
   /** 答えを待っているもの（やり取りの中の番号） */
@@ -22,6 +28,7 @@ export type Phase = 'idle' | 'starting' | 'ready' | 'working' | 'stopping';
 export interface Waiting {
   id: number;
   text: string;
+  attachments: Attachment[];
 }
 
 export interface Choice {
@@ -49,14 +56,15 @@ export interface Problem {
 
 /** やり取りに並ぶもの */
 export type Item =
-  | { type: 'user' | 'agent' | 'thought'; text: string }
+  | { type: 'user'; text: string; attachments: Attachment[] }
+  | { type: 'agent' | 'thought'; text: string }
   | ({ type: 'tool' } & Tool)
   | { type: 'plan'; steps: Step[] }
   | ({ type: 'permission' } & Permission)
   | ({ type: 'question' } & Question)
   | { type: 'notice'; severity: string; title: string; detail: string }
-  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった */
-  | { type: 'note'; note: 'fresh' | 'unset'; name: string; value: string }
+  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。no_images と lost は、すぐ上の指示を送っていない（画像を受け取れない、添付を読めない） */
+  | { type: 'note'; note: 'fresh' | 'unset' | 'no_images' | 'lost'; name: string; value: string }
   | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string };
 
 export interface Numbered {
@@ -129,8 +137,14 @@ export interface Field {
   default: unknown;
 }
 
-/** 会話から届くもの。start は、付いたときに必ず最初に届く */
-export type Change = { start: { view: View; items: Numbered[] } } | { view: View } | { item: Numbered } | { text: { number: number; text: string } };
+/** 会話から届くもの。start は、付いたときに必ず最初に届く。insert は、書きかけの指示に、外から足す文 */
+export type Change =
+  | { start: { view: View; items: Numbered[]; draft: string; commands: Command[] } }
+  | { view: View }
+  | { commands: Command[] }
+  | { insert: string }
+  | { item: Numbered }
+  | { text: { number: number; text: string } };
 
 /** 保存してある会話。形は CLI の chat.list と同じ（crates/app-core/src/commands/chats.rs） */
 export interface Listed {
@@ -142,6 +156,8 @@ export interface Listed {
   title: string;
   /** 最後に動いた時刻（UNIX 秒）。まだ何も話していなければ 0 */
   updated: number;
+  /** 送っていない指示がある */
+  draft: boolean;
 }
 
 /** 作業をまとめるときの分け方。アイコンと数で見せる */

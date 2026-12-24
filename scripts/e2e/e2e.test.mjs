@@ -1298,6 +1298,44 @@ test('会話の許可と質問に答えると続き、止めると、待たせ�
   assert.equal(cli(['chat', 'wait', chat]), '');
 });
 
+test('会話に画像とファイルを付け、/ の候補から選んで送れる。書きかけは開き直しても残り、前の指示も呼び出せる', async () => {
+  const { chat, tab } = chats().at(-1);
+  const input = (text) => sees(`AXTextArea "メッセージ" = "${text}"`);
+  const file = join(home, 'work/日本語 フォルダ/資料 1.txt');
+  writeFileSync(file, 'x');
+  // 前の試験の「next」が、入力欄に残っている
+  cli(['chat', 'draft', chat, 'look', '--file', join(root, 'apps/desktop/icons/icon.png'), '--file', file]);
+  await sees('icon.png を外す');
+  await input('next\nlook');
+  restart();
+  cli(['tab', 'focus', tab]);
+  await sees('資料 1.txt を外す');
+  await input('next\nlook');
+  shot('会話の添付');
+  click('button', '送信');
+  await sees(`場所 file://${file}`);
+  await sees('画像 image/png 中身あり');
+  await gone('資料 1.txt を外す');
+  cli(['chat', 'wait', chat]);
+
+  const press = (...keys) => act(...keys.map((key) => ({ press_key: { key } })));
+  click('textfield', 'メッセージ');
+  press('/', 'r');
+  await sees('変更を見直す');
+  shot('会話の候補');
+  press('down', 'return');
+  await input('/release-notes ');
+  press('x', 'return');
+  await sees('/release-notes x を');
+  cli(['chat', 'wait', chat]);
+  press('up');
+  await input('/release-notes x');
+  press('up');
+  await input('next\nlook');
+  press('down', 'down');
+  await gone('AXTextArea "メッセージ" = "');
+});
+
 test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
   cli(['task', 'open', 2]);
   key('shift');

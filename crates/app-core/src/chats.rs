@@ -94,19 +94,28 @@ impl Core {
         Some(TerminalId { task: chat.task, number: pane })
     }
 
-    /// ペインから外れた会話の、エージェントを止める。何も話していなければ、会話も消す。
+    /// ペインから外れた会話の、エージェントを止める。何も話していなければ、会話も消す（書きかけの指示があれば、残す）。
     pub(crate) fn release_chat(&self, task: TaskId, chat: ChatId, left: &Layout) {
         if left.panes().into_iter().any(|pane| chat_in(pane) == Some(chat)) {
             return;
         }
         let Ok(chats) = self.chats() else { return };
         let released = match chats.find(chat) {
-            Ok(found) if found.task == task && found.notes.updated == 0 => chats.remove(chat),
+            Ok(Chat { task: of, notes, .. }) if of == task && notes.updated == 0 && notes.draft.is_empty() => {
+                chats.remove(chat)
+            }
             Ok(_) => chats.close(chat),
             Err(e) => Err(e),
         };
         if let Err(e) = released {
             log::error!("could not release a chat: {e:?}");
+        }
+    }
+
+    /// 書きかけの指示を、代わりに出す新しい会話に持っていく。できなければ、元の会話に残る。
+    pub(crate) fn move_draft(&self, from: ChatId, to: ChatId) {
+        if let Err(e) = self.chats().map(|chats| chats.move_draft(from, to)) {
+            log::error!("could not move a draft: {e:?}");
         }
     }
 

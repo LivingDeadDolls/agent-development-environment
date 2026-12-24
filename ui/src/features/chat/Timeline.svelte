@@ -4,6 +4,7 @@
   import { getHost, getTranslate } from '../../app/context.ts';
   import Markdown from '../../components/Markdown.svelte';
   import { rowsOf, type Row } from '../../domain/chat.ts';
+  import Attachments from './Attachments.svelte';
   import End from './End.svelte';
   import Notice from './Notice.svelte';
   import Work from './Work.svelte';
@@ -80,7 +81,10 @@
         {#if 'work' in row}
           <Work {chat} entries={row.work} live={working && row === last} {openLink} />
         {:else if row.entry.item.type === 'user'}
-          <p class="user">{row.entry.text}</p>
+          <div class="user">
+            {#if row.entry.item.attachments.length}<Attachments {chat} items={row.entry.item.attachments} />{/if}
+            {#if row.entry.text}<p>{row.entry.text}</p>{/if}
+          </div>
         {:else if row.entry.item.type === 'agent'}
           {@render said(row.entry)}
         {:else if row.entry.item.type === 'end'}
@@ -124,12 +128,18 @@
   }
 
   .user {
+    display: grid;
+    gap: var(--space-2);
     width: fit-content;
     max-width: 85%;
     margin: var(--space-2) 0 var(--space-2) auto;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-xl);
     background: var(--raised);
+  }
+
+  p {
+    margin: 0;
     line-height: 1.6;
     overflow-wrap: anywhere;
     white-space: pre-wrap;

@@ -34,6 +34,9 @@ struct Open {
     agent: Option<String>,
     /// 初めの指示
     text: Option<String>,
+    /// 初めの指示に付けるもの（絶対パス）
+    #[serde(default)]
+    files: Vec<String>,
 }
 
 /// `chat` は、会話の番号か、会話の出ているタブの名前。
@@ -48,6 +51,9 @@ struct OfChat {
 struct Send {
     chat: String,
     text: String,
+    /// 付けるもの（絶対パス）
+    #[serde(default)]
+    files: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -94,22 +100,32 @@ impl Core {
                 chats.iter().map(|chat| self.chat_row(chat)).collect()
             }
             "open" => {
-                let Open { task, agent, text } = ask.read()?;
+                let Open { task, agent, text, files } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 let content = Shown { kind: CHAT.into(), data: json!({ "agent": agent }) };
                 let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
-                if let Some(text) = text {
+                if text.is_some() || !files.is_empty() {
+                    let added = self.added_files(chat, &files)?;
                     self.wake_chat(chat)?;
-                    self.chats()?.send(chat, &text).map_err(|e| chat_error(e, chat))?;
+                    let text = text.unwrap_or_default();
+                    self.chats()?.send_with(chat, &text, added).map_err(|e| chat_error(e, chat))?;
                 }
                 Ok(json!(chat))
             }
             "send" => {
-                let Send { chat, text } = ask.read()?;
+                let Send { chat, text, files } = ask.read()?;
                 let chat = self.shown_chat(&chat, by)?;
+                let added = self.added_files(chat, &files)?;
                 self.wake_chat(chat)?;
-                self.chats()?.send(chat, &text).map_err(|e| chat_error(e, chat))?;
+                self.chats()?.send_with(chat, &text, added).map_err(|e| chat_error(e, chat))?;
+                DONE
+            }
+            "draft" => {
+                let Send { chat, text, files } = ask.read()?;
+                let chat = self.chat_named(&chat)?.id;
+                self.attach_files(chat, &files)?;
+                self.chats()?.insert(chat, &text).map_err(|e| chat_error(e, chat))?;
                 DONE
             }
             "read" => {
@@ -176,9 +192,10 @@ impl Core {
     fn chat_row(&self, chat: &Chat) -> Result<Value, Message> {
         let status = self.chats()?.front(chat.id, false).status;
         let Chat { id, task, agent, notes, .. } = chat;
+        let title = if notes.title.is_empty() { notes.draft.title() } else { notes.title.clone() };
         Ok(json!({
             "chat": id, "task": task, "tab": self.chat_tab_name(chat), "agent": agent, "status": status,
-            "title": notes.title, "updated": notes.updated,
+            "title": title, "updated": notes.updated, "draft": !notes.draft.is_empty(),
         }))
     }
 
@@ -229,7 +246,11 @@ impl Core {
         for Numbered { number, item } in all.into_iter().rev() {
             let part = match item {
                 Item::Agent { text } => Some(text),
-                Item::User { text } if turns.is_some() => Some(quoted(&text)),
+                Item::User { text, attachments } if turns.is_some() => {
+                    let names = attachments.into_iter().map(|one| format!("[{}]", one.name));
+                    let all: Vec<_> = [text].into_iter().filter(|text| !text.is_empty()).chain(names).collect();
+                    Some(quoted(&all.join("\n")))
+                }
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Permission(asked) if asks.contains(&number) => Some(self.permission_text(chat, number, &asked)?),
                 Item::Question(asked) if asks.contains(&number) => Some(self.question_text(number, &asked)),

@@ -58,6 +58,17 @@ const STEPS: &[&str] = &[
         PRIMARY KEY (chat, number)
     );
 ",
+    // 会話の添付の中身。画像は base64
+    "
+    CREATE TABLE chat_bodies (
+        chat INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        id INTEGER NOT NULL,
+        mime TEXT NOT NULL,
+        small TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (chat, id)
+    );
+",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

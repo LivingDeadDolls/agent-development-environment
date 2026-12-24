@@ -4,6 +4,8 @@ use kernel::TaskId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::draft::{Attachment, Draft, Takes};
+
 /// 会話の番号。消しても、ほかの会話に使い回さない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -30,6 +32,11 @@ pub struct Notes {
     /// 名前。初めの指示か、エージェントが付けたもの
     pub title: String,
     pub options: Vec<Choice>,
+    /// 受け取れるもの。起動するまで分からない
+    pub takes: Option<Takes>,
+    pub draft: Draft,
+    /// 添付に付けた、最後の番号
+    pub attached: u32,
     /// 順番を待っている指示
     pub queue: Vec<Waiting>,
     /// 今の往復が始まった時刻（UNIX 秒）。開いたときに残っていたら、途中でアプリが終わっている
@@ -47,6 +54,8 @@ pub struct Notes {
 pub struct Waiting {
     pub id: u64,
     pub text: String,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
 }
 
 /// エージェントが選ばせるもの 1 つ（モデル、権限モードなど）。
@@ -88,6 +97,8 @@ pub enum Item {
     /// 利用者の指示
     User {
         text: String,
+        #[serde(default)]
+        attachments: Vec<Attachment>,
     },
     /// エージェントの返事（Markdown）
     Agent {
@@ -131,6 +142,10 @@ pub enum Note {
     Fresh,
     /// 選んであった値にできなかった
     Unset,
+    /// エージェントが画像を受け取れないので、すぐ上の指示を送っていない
+    NoImages,
+    /// 添付の中身を読めないので、すぐ上の指示を送っていない
+    Lost,
 }
 
 /// 往復の終わり方。
@@ -302,6 +317,10 @@ pub struct View {
     /// 今の往復が始まった時刻（UNIX 秒）
     pub since: Option<i64>,
     pub options: Vec<Choice>,
+    /// 受け取れるもの。まだ分からなければ None
+    pub takes: Option<Takes>,
+    /// 書きかけの指示に付けたもの
+    pub attachments: Vec<Attachment>,
     pub queue: Vec<Waiting>,
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,

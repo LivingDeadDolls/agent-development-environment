@@ -1,5 +1,7 @@
 //! 会話 1 つの今。エージェントから届く 1 行ごとに、やり取りと状態を進める。
 
+mod draft;
+
 use std::{
     collections::{BTreeMap, HashMap},
     mem,
@@ -13,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::{
     ChatError, acp,
+    draft::{Attached, Attachment, Command},
     model::{
         Chat, Choice, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind, Progress, Question,
         Status, Tool, View, Waiting,
@@ -41,8 +44,15 @@ pub enum Change<'a> {
     Start {
         view: View,
         items: Vec<Numbered>,
+        /// 書きかけの指示の文。この後は、画面が持つ
+        draft: String,
+        commands: Vec<Command>,
     },
     View(&'a View),
+    /// `/` で呼べるもの
+    Commands(&'a [Command]),
+    /// 書きかけの指示に、外から足す文
+    Insert(&'a str),
     /// 足したか、変わった
     Item {
         number: u32,
@@ -124,6 +134,8 @@ pub(crate) struct Session {
     wanted: BTreeMap<String, Value>,
     /// 値を `session/set_mode` で変える、前からあるエージェント
     by_mode: bool,
+    /// `/` で呼べるもの。起動すると届く
+    commands: Vec<Command>,
     /// アプリを開いてからの、最後の結果
     result: Option<Status>,
     /// 結果の説明
@@ -177,6 +189,7 @@ impl Session {
             last_asked: 0,
             wanted: BTreeMap::new(),
             by_mode: false,
+            commands: vec![],
             result: None,
             summary: String::new(),
             changes: 0,
@@ -194,6 +207,8 @@ impl Session {
             phase: self.phase,
             since: self.chat.notes.turn,
             options: self.chat.notes.options.clone(),
+            takes: self.chat.notes.takes,
+            attachments: self.chat.notes.draft.attachments.clone(),
             queue: self.chat.notes.queue.clone(),
             asks: self.asks.iter().map(|(number, _)| *number).collect(),
             problem: self.problem.clone(),
@@ -202,7 +217,8 @@ impl Session {
 
     pub fn listen(&mut self, id: ListenerId, listener: Listener) -> Result<(), StoreError> {
         let items = self.items(u32::MAX, PAGE)?;
-        listener(&Change::Start { view: self.view(), items });
+        let (draft, commands) = (self.chat.notes.draft.text.clone(), self.commands.clone());
+        listener(&Change::Start { view: self.view(), items, draft, commands });
         self.listeners.push((id, listener));
         Ok(())
     }
@@ -453,6 +469,10 @@ impl Session {
                     self.show();
                 }
             }
+            "available_commands_update" => {
+                self.commands = acp::commands(&update["availableCommands"]);
+                self.tell(&Change::Commands(&self.commands));
+            }
             _ if replaying => {}
             "agent_message_chunk" => self.say(false, update),
             "agent_thought_chunk" => self.say(true, update),
@@ -656,6 +676,7 @@ impl Session {
             }
             (Asked::Initialize, Ok(result)) => {
                 let can = &result["agentCapabilities"];
+                self.chat.notes.takes = Some(acp::takes(can));
                 let place = json!({ "cwd": self.folder, "mcpServers": [] });
                 let mut params = place.clone();
                 params["sessionId"] = json!(self.chat.notes.session);
@@ -793,13 +814,13 @@ impl Session {
     // ---- 利用者がすること ----
 
     /// 指示を送る。作業している途中か、まだ動いていなければ、順番を待つ。
-    pub fn send(&mut self, text: &str) -> Result<(), ChatError> {
-        if text.trim().is_empty() {
+    pub fn send(&mut self, text: &str, attachments: Vec<Attachment>) -> Result<(), ChatError> {
+        if text.trim().is_empty() && attachments.is_empty() {
             return Err(ChatError::Blank);
         }
         let notes = &mut self.chat.notes;
         let id = notes.queue.last().map_or(1, |last| last.id + 1);
-        notes.queue.push(Waiting { id, text: text.trim_end().into() });
+        notes.queue.push(Waiting { id, text: text.trim_end().into(), attachments });
         (notes.seen, notes.updated) = (true, now());
         self.unsaved = true;
         // 書き留めてから送る
@@ -818,17 +839,38 @@ impl Session {
         if self.phase != Phase::Ready || self.chat.notes.queue.is_empty() {
             return;
         }
-        let Waiting { text, .. } = self.chat.notes.queue.remove(0);
+        let Waiting { text, attachments, .. } = self.chat.notes.queue.remove(0);
         if self.chat.notes.title.is_empty() {
-            self.chat.notes.title = brief(&acp::plain(&text));
+            let name = attachments.first().map(|one| one.name.as_str());
+            self.chat.notes.title = brief(&acp::plain(if text.is_empty() { name.unwrap_or_default() } else { &text }));
         }
-        self.push(Item::User { text: text.clone() }, None);
+        let prompt = self.prompt(&text, &attachments);
+        self.push(Item::User { text, attachments }, None);
+        let prompt = match prompt {
+            Ok(prompt) => prompt,
+            Err(note) => {
+                self.push(Item::Note { note, name: String::new(), value: String::new() }, None);
+                return self.pump();
+            }
+        };
         (self.chat.notes.turn, self.chat.notes.updated) = (Some(now()), now());
         self.phase = Phase::Working;
         self.changes += 1;
         self.plan = None;
-        let prompt = json!([{ "type": "text", "text": text }]);
         self.ask(Asked::Prompt, "session/prompt", json!({ "sessionId": self.chat.notes.session, "prompt": prompt }));
+    }
+
+    /// エージェントに渡す形。送れなければ、その理由。
+    fn prompt(&self, text: &str, attachments: &[Attachment]) -> Result<Value, Note> {
+        let images = attachments.iter().any(|one| matches!(one.kind, Attached::Image { .. }));
+        if images && !self.chat.notes.takes.unwrap_or_default().images {
+            return Err(Note::NoImages);
+        }
+        let body = |id| {
+            let read = self.repository.body(self.chat.id, id);
+            read.inspect_err(|e| log::error!("could not read an attachment: {e:?}")).ok().flatten()
+        };
+        acp::prompt(text, attachments, body).ok_or(Note::Lost)
     }
 
     /// 往復を終える。始まっていなければ、何もしない。
@@ -857,9 +899,14 @@ impl Session {
         self.unsaved = true;
     }
 
-    /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
+    /// 止める。待っていた指示は、送らずに返す（添付は、書きかけの指示に戻す）。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
-        let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
+        let mut waiting = vec![];
+        for Waiting { text, attachments, .. } in mem::take(&mut self.chat.notes.queue) {
+            waiting.push(text);
+            self.chat.notes.draft.attachments.extend(attachments);
+        }
+        waiting.retain(|text| !text.is_empty());
         match self.phase {
             // 往復が終わった後に、エージェントが自分で続けている作業も止まる
             Phase::Working | Phase::Ready => {

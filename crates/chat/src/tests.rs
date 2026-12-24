@@ -1,3 +1,5 @@
+mod draft;
+
 use std::{sync::Weak, thread};
 
 use super::*;
@@ -9,6 +11,7 @@ type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 struct Memory {
     chats: Mutex<BTreeMap<ChatId, Chat>>,
     items: Mutex<Kept>,
+    bodies: Mutex<BTreeMap<(ChatId, u32), Body>>,
     full: Mutex<bool>,
 }
 
@@ -57,6 +60,31 @@ impl ChatRepository for Memory {
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         lock(&self.chats).remove(&chat);
         lock(&self.items).retain(|(of, _), _| *of != chat);
+        lock(&self.bodies).retain(|(of, _), _| *of != chat);
+        Ok(())
+    }
+    fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let mut all = self.items(chat, before, u32::MAX)?;
+        all.retain(|one| matches!(one.item, Item::User { .. }));
+        Ok(all.split_off(all.len().saturating_sub(count as usize)))
+    }
+    fn put_body(&self, chat: ChatId, id: u32, body: &Body) -> Result<(), StoreError> {
+        lock(&self.bodies).insert((chat, id), body.clone());
+        Ok(())
+    }
+    fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, StoreError> {
+        Ok(lock(&self.bodies).get(&(chat, id)).cloned())
+    }
+    fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError> {
+        lock(&self.bodies).remove(&(chat, id));
+        Ok(())
+    }
+    fn move_bodies(&self, from: ChatId, to: ChatId) -> Result<(), StoreError> {
+        let mut bodies = lock(&self.bodies);
+        *bodies = std::mem::take(&mut *bodies)
+            .into_iter()
+            .map(|((of, id), body)| ((if of == from { to } else { of }, id), body))
+            .collect();
         Ok(())
     }
 }
@@ -186,7 +214,7 @@ fn message(text: &str) -> Value {
 }
 
 fn user(text: &str) -> Item {
-    Item::User { text: text.into() }
+    Item::User { text: text.into(), attachments: vec![] }
 }
 
 fn agent(text: &str) -> Item {

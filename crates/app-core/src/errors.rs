@@ -58,6 +58,8 @@ pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
         ChatError::NotAsking => phrases::error_chat_not_asking(),
         ChatError::Answer => phrases::error_chat_answer(),
         ChatError::Option => phrases::error_chat_value(),
+        ChatError::TooMany => phrases::error_chat_too_many(Arg::Number(chat::MOST as i64)),
+        ChatError::TooLarge => phrases::error_chat_too_large(Arg::Number((chat::TOTAL / 1024 / 1024) as i64)),
         ChatError::Store(e) => store_error(e),
     }
 }

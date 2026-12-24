@@ -12,8 +12,21 @@ export interface ChatPort {
   wake(chat: number): Promise<void>;
   /** エージェントに足りないものをインストールして、動かす。終わるまで待つ */
   setUp(chat: number): Promise<void>;
-  /** 指示を送る。作業の途中なら、順番を待つ */
-  send(chat: number, text: string): Promise<void>;
+  /** 書きかけの指示を、付けたものと一緒に送る。作業の途中なら、順番を待つ */
+  sendDraft(chat: number, text: string): Promise<void>;
+  /** 書きかけの文を覚える */
+  keep(chat: number, text: string): Promise<void>;
+  /** 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける */
+  attachFiles(chat: number, paths: string[]): Promise<void>;
+  /** 書きかけの指示に、ファイルになっていない画像（base64）を付ける */
+  attachImage(chat: number, name: string, data: string): Promise<void>;
+  /** 付けるファイルを選んでもらう。選ばずに閉じたら空 */
+  chooseAttachments(): Promise<string[]>;
+  detach(chat: number, id: number): Promise<void>;
+  /** 付けた画像の URL。small なら、小さいもの */
+  image(chat: number, id: number, small: boolean): Promise<string | null>;
+  /** before 番より前に送った指示を、新しいほうから 1 回分。番号の順。もう無ければ空 */
+  sent(chat: number, before: number): Promise<Numbered[]>;
   /** 止める。送っていなかった指示を返す。止めている途中なら、強制的に止める */
   stop(chat: number): Promise<string[]>;
   /** やり取りの number 番の確認か質問に答える。許可なら選択肢の番号、質問なら欄ごとの値。質問に答えないなら null */

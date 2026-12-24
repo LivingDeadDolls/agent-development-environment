@@ -10,6 +10,14 @@
   let area: HTMLTextAreaElement;
 
   export const focus = () => area.focus();
+  /** カーソルのある所。文字を選んでいれば null */
+  export const caret = () => (area.selectionStart === area.selectionEnd ? area.selectionStart : null);
+  /** from から to までを text に替え、カーソルをその後ろに置く。⌘Z で元に戻せる */
+  export function replace(from: number, to: number, text: string) {
+    area.focus();
+    area.setSelectionRange(from, to);
+    document.execCommand('insertText', false, text);
+  }
 
   // field-sizing の無い WebKit（macOS 26 より前）では、中身に合わせて、高さを付け直す
   $effect(() => {
