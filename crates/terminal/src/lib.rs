@@ -52,6 +52,9 @@ pub struct Front {
     pub changes: u32,
 }
 
+/// 明るい・暗いが切り替わった知らせ（mode 2031）の始まり。画面が送る（ui/src/features/terminal/screen.ts）。
+const SCHEME: &[u8] = b"\x1b[?997;";
+
 #[derive(Default)]
 struct Slot {
     /// 起動している間だけ持つ。起動は遅いことがある（ネットワーク上のフォルダなど）ので、`session` は持ったまま待たない
@@ -256,6 +259,10 @@ impl Terminals {
     pub fn write(&self, terminal: TerminalId, id: ListenerId, data: &[u8], reply: bool) {
         self.with(terminal, |s| {
             if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
+                // 頼んだプログラムが、やめると言わずに終わっている。プロンプトに、文字として残ってしまう
+                if reply && data.starts_with(SCHEME) && !process.busy() {
+                    return;
+                }
                 process.write(data);
             }
         });
@@ -551,6 +558,19 @@ mod tests {
         t.close(FIRST);
         assert!(started.lock().unwrap()[0].alive.upgrade().is_none());
         assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "<exit>"]);
+    }
+
+    #[test]
+    fn a_change_of_the_scheme_is_not_typed_at_a_prompt() {
+        let started = Started::default();
+        let t = Terminals::new(Box::new(FakePty(started.clone())));
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
+        let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
+        t.write(FIRST, id, b"\x1b[?997;1n", true);
+        assert_eq!(typed(), "");
+        t.write(FIRST, id, b"busy", false);
+        t.write(FIRST, id, b"\x1b[?997;1n", true);
+        assert_eq!(typed(), "busy\x1b[?997;1n");
     }
 
     #[test]

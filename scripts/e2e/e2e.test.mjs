@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, cli, click, data, gone, key, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, cli, click, coveredBy, data, gone, key, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -12,6 +12,8 @@ const test = (name, body) =>
       await body();
     } catch (e) {
       shot(`落ちた-${name.slice(0, 20)}`);
+      const by = coveredBy();
+      if (by) e.message = `試験用の窓が ${by} の窓に隠れていて、画面が止まっている。少しでも見えるようにするか、E2E_AT=<x>,<y> で空いている所に置く\n${e.message}`;
       throw e;
     }
   });
@@ -189,7 +191,7 @@ test('作業の状態が、タブとサイドバーに出て、見ると消え�
   await has(first, 'working');
   await sees('作業中 claude');
   say(first, 'blocked', 'ok?');
-  await sees('確認待ち: ok? claude');
+  await sees('確認待ち claude');
   cli(['task', 'open', 1]);
   await sees('確認待ちsecond');
   // 折りたたむと、プロジェクトの側に出る

@@ -2,13 +2,13 @@
   import type { Status } from '../domain/layout.ts';
   import Icon from './Icon.svelte';
 
-  /** プログラムの状態の印。label は読み上げの名前で、乗せたときの説明にもなる。大きさは、並べて使うアイコンと同じ。点か記号かは、設定で決まる（App.svelte が html に付ける symbols）。 */
-  let { status, label, size = 13 }: { status: Status; label: string; size?: number } = $props();
+  /** プログラムの状態の印。label は読み上げの名前。乗せると、detail（プログラムが付けた説明）も出る。大きさは、並べて使うアイコンと同じ。点か記号かは、設定で決まる（App.svelte が html に付ける symbols）。 */
+  let { status, label, detail = null, size = 13 }: { status: Status; label: string; detail?: string | null; size?: number } = $props();
   const SYMBOLS = { working: null, blocked: 'circle-alert', done: 'circle-check', error: 'circle-x' } as const;
   const symbol = $derived(SYMBOLS[status]);
 </script>
 
-<span class={status} role="img" aria-label={label} data-tooltip={label} style:width="{size}px" style:height="{size}px">{#if symbol}<Icon name={symbol} {size} />{/if}</span>
+<span class={status} role="img" aria-label={label} data-tooltip={detail ? `${label}: ${detail}` : label} style:width="{size}px" style:height="{size}px">{#if symbol}<Icon name={symbol} {size} />{/if}</span>
 
 <style>
   span {

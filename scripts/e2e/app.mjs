@@ -53,9 +53,22 @@ function driver(tool, args) {
 }
 let window;
 const target = () => {
-  if (window?.pid !== pid()) window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  if (window?.pid === pid()) return window;
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  // 空いている所に置く。前には出さない
+  const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
+  if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });
   return window;
 };
+/** 試験用の窓を、すっぽり覆っている窓のアプリ。覆われると、macOS は画面を止める（名前や印が変わらず、描かれない）。 */
+export function coveredBy() {
+  const { windows } = driver('list_windows', { on_screen_only: true });
+  const own = windows.find(({ window_id }) => window_id === target().window_id);
+  if (!own) return '（見えている画面に無い）';
+  const [a, z] = [own.bounds, own.z_index];
+  const covers = ({ bounds: b, z_index, layer }) => layer === 0 && z_index > z && b.x <= a.x && b.y <= a.y && b.x + b.width >= a.x + a.width && b.y + b.height >= a.y + a.height;
+  return windows.find(covers)?.app_name;
+}
 
 /** 画面にあるもの。1 行に 1 つで、「[番号] 種類 "名前"」。query を含む行と、その親だけにできる。 */
 export const screen = (query) => driver('get_window_state', { ...target(), include_screenshot: false, max_elements: 2000, timeout_ms: 5000, ...(query && { query }) }).tree_markdown;
@@ -74,7 +87,7 @@ export function menu(role, name) {
   const found = state.elements.find((one) => one.role === role && one.label === name);
   assert.ok(found, `「${name}」が無い\n${screen()}`);
   const [{ frame: window }, { frame }] = [state.elements[0], found];
-  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round(at * (state.screenshot_scale ?? 1)));
+  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
   act({ right_click: { x, y } });
 }
 export const key = (key, ...modifiers) => act({ press_key: { key, modifiers } });

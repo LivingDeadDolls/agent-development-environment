@@ -95,10 +95,11 @@ impl Reader {
         self.seen = true;
     }
 
-    /// プログラムが、何も言わずに終わった。結果だけを残す。
+    /// プログラムが、何も言わずに終わった。まだ見ていない結果だけを残す（見たものを覚えていると、次に動かしたものの
+    /// 同じ結果まで隠す）。
     pub fn end(&mut self) {
         self.parts.clear();
-        self.own.take_if(|(status, _)| !status.is_result());
+        self.own.take_if(|(status, _)| self.seen || !status.is_result());
     }
 
     fn change(&mut self, report: Report) {
@@ -227,6 +228,10 @@ mod tests {
         assert_eq!(told(&mut reader, "state=done:msg=YWJj"), (None, 1));
         assert_eq!(told(&mut reader, "state=working"), (Some(Status::Working), 2));
         assert_eq!(told(&mut reader, "state=done"), (Some(Status::Done), 3));
+        // 見た後に終わり、次に動かしたものが、結果だけを知らせた
+        reader.see();
+        reader.end();
+        assert_eq!(told(&mut reader, "state=done"), (Some(Status::Done), 4));
     }
 
     #[test]
