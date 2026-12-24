@@ -2,14 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- macOS が出すもの（ファイルを選ぶ画面など）に使える言語。1 つ目の項目は、どれも合わないときのもの。crates/app-core/src/language.rs と同じにする -->
 	<key>CFBundleDevelopmentRegion</key>
-	<string>ja</string>
+	<string>en</string>
 	<key>CFBundleLocalizations</key>
 	<array>
+		<string>en</string>
 		<string>ja</string>
 	</array>
-	<!-- 端末ホストの許可を、このアプリの名前で尋ねるとき（launch.rs の AssociatedBundleIdentifiers） -->
+	<!-- 端末ホストの許可を、このアプリの名前で尋ねるとき（launch.rs の AssociatedBundleIdentifiers）。日本語は ja.lproj/InfoPlist.strings -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。</string>
+	<string>A command run in the terminal connects to devices on your local network.</string>
 </dict>
 </plist>

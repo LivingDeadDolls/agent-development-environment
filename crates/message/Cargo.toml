@@ -11,7 +11,6 @@ workspace = true
 kernel.workspace = true
 serde.workspace = true
 fluent-bundle.workspace = true
-unic-langid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

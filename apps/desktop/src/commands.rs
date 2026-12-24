@@ -6,7 +6,7 @@ use app_core::{Core, LoadedConfig, Running, TERMINAL};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Layout, Side};
-use message::Layer;
+use message::Table;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
 use tauri::{
@@ -18,11 +18,12 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, glass, update};
+use crate::{clipboard, glass, menu, update};
 
-#[command]
-pub fn message_layers() -> Vec<Layer> {
-    app_core::message_layers()
+/// 今の言語の、文言の表。
+#[command(async)]
+pub fn messages(core: State<Core>) -> Table {
+    app_core::table(core.language())
 }
 
 /// 画面で起きた、予期しないエラー。
@@ -33,6 +34,9 @@ pub fn log_error(message: &str) {
 
 /// 画面の外のもの（窓・メニュー・ダイアログ）にも及ぶ設定を反映する。画面の CSS も、この外観に付いてくる。
 pub fn apply(app: &AppHandle, config: &Config) {
+    if let Err(e) = menu::translate(app) {
+        log::error!("could not translate the menu: {e}");
+    }
     app.set_theme(match config.appearance.theme {
         Theme::System => None,
         Theme::Light => Some(Appearance::Light),

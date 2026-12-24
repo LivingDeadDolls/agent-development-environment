@@ -40,10 +40,22 @@ pub struct Project {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct General {
+    pub language: Language,
     /// コマンドが動いているタブを閉じる前に、確かめる
     pub confirm_close: bool,
     /// アプリを開いたときに、新しい版があるか確かめる
     pub check_updates: bool,
+}
+
+/// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// macOS に合わせる
+    #[default]
+    System,
+    Ja,
+    En,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -178,7 +190,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { confirm_close: true, check_updates: true }
+        Self { language: Language::System, confirm_close: true, check_updates: true }
     }
 }
 

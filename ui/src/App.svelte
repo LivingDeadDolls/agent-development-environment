@@ -22,7 +22,7 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, workspace, settings, plugins, updates } = app;
+  const { format, words, workspace, settings, plugins, updates } = app;
   const t = format as Translate;
   /** タブの種類と、その中身 */
   const kinds: Record<string, TabKind> = {
@@ -61,6 +61,16 @@
       }
     }),
   );
+  /** 今の画面の言語の設定 */
+  let spoken = untrack(() => settings.config.general.language);
+  // 言語を変えたら、画面の文と、プラグインの文を読み直す
+  $effect(() => {
+    const { language } = settings.config.general;
+    if (language === spoken) return;
+    spoken = language;
+    void words.load();
+    void plugins.load();
+  });
   // macOS の通知を押した。タブは、外からの変更として届く
   onMount(() =>
     app.host.onNoticeOpened(async () => {

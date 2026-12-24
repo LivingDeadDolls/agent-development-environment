@@ -25,6 +25,8 @@ export interface CustomTheme {
 }
 
 export interface GeneralConfig {
+  /** system は、macOS に合わせる */
+  language: 'system' | 'ja' | 'en';
   confirm_close: boolean;
   check_updates: boolean;
 }

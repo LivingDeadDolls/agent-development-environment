@@ -1,11 +1,11 @@
 id = "colors"
-name = "テーマ"
+name = { ja = "テーマ", en = "Themes" }
 version = "1.0.0"
-detail = "設定の「表示」で選べるテーマです。"
+detail = { ja = "設定の「表示」で選べるテーマです。", en = "Themes you can choose under “Appearance” in Settings." }
 
 [[themes]]
 id = "blue-gray"
-title = "ブルーグレー"
+title = { ja = "ブルーグレー", en = "Blue Gray" }
 base = "dark"
 
 [themes.colors]
@@ -40,7 +40,7 @@ bright_white = "#ffffff"
 
 [[themes]]
 id = "cream"
-title = "クリーム"
+title = { ja = "クリーム", en = "Cream" }
 base = "light"
 
 [themes.colors]
