@@ -36,8 +36,8 @@
   let filter = $state('');
   let sort = $state<{ column: number; down: boolean } | null>(null);
   /** 直している間の並び。直した行が、絞り込みや並べ替えのせいで、途中で消えたり動いたりしないように */
-  let still = $state.raw<number[] | null>(null);
-  const shown = $derived(still ?? shownRows(rows, filter, sort));
+  let still = $state.raw<{ rows: number[]; filter: string; sort: typeof sort } | null>(null);
+  const shown = $derived(still?.filter === filter && still.sort === sort ? still.rows : shownRows(rows, filter, sort));
   const most = $derived(rows.slice(0, SAMPLE).reduce((most, row) => Math.max(most, row.length), 0));
   const columns = $derived(Math.min(COLUMNS, most));
   /** 列の幅（文字の数）。全角は 2 つ分 */
@@ -50,7 +50,7 @@
   const template = $derived(`56px ${widths.map((width) => `${width}ch`).join(' ')}`);
 
   /** 選んでいるセル（row は rows の番号） */
-  let at = $state({ row: 0, column: 0 });
+  let at = $state({ row: untrack(() => (rows.length > 1 ? 1 : 0)), column: 0 });
   /** 選んでいるセルに打っているもの。null なら、選んでいるだけ */
   let typed = $state<string | null>(null);
   /** 打ち始めてから、もう書き換えたか */
@@ -80,7 +80,7 @@
 
   /** セルに打ち始める。 */
   function begin(value: string) {
-    if (!locked && rows[at.row]) [still, typed, wrote] = [shown, value, false];
+    if (!locked && rows[at.row]) [still, typed, wrote] = [{ rows: shown, filter, sort }, value, false];
   }
   /** 打つのを終える。書き換えは、もう済んでいる。 */
   function leave() {

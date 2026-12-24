@@ -61,9 +61,11 @@
     white-space: nowrap;
   }
 
+  /* 狭いときは、パスより先に縮める */
   button {
     overflow: hidden;
-    max-width: 45%;
+    flex: 0 1000 auto;
+    min-width: 0;
     text-overflow: ellipsis;
   }
 
@@ -73,7 +75,7 @@
 
   .path {
     overflow: hidden;
-    flex: 1;
+    flex: 1 1 auto;
     text-overflow: ellipsis;
   }
 
