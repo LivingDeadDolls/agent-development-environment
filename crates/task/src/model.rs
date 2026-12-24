@@ -8,15 +8,19 @@ pub struct ProjectId(pub i64);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Project {
     pub id: ProjectId,
-    /// 一覧に出す名前（フォルダの名前）
+    /// 利用者が決めた名前。決めていなければ、フォルダの名前
     pub name: String,
     pub path: String,
+    pub folder_name: String,
+    /// 利用者が選んだ、一覧に出す画像の絶対パス。もう無いこともある
+    pub icon: Option<String>,
 }
 
 impl Project {
-    pub fn new(id: ProjectId, path: String) -> Self {
-        let name = path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
-        Self { id, name, path }
+    /// `name` は、利用者が決めた名前。
+    pub fn new(id: ProjectId, path: String, name: Option<String>, icon: Option<String>) -> Self {
+        let folder_name = path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
+        Self { id, name: name.unwrap_or_else(|| folder_name.clone()), path, folder_name, icon }
     }
 }
 

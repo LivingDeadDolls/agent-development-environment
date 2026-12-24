@@ -19,6 +19,22 @@ struct Add {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RenameProject {
+    project: ProjectId,
+    /// 空なら、フォルダの名前に戻す
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Icon {
+    project: ProjectId,
+    /// 絶対パス。空なら、自動で探すものに戻す
+    image: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Move {
     project: ProjectId,
     /// 上から何番目か（1 から）
@@ -71,7 +87,7 @@ impl Core {
         match action {
             "list" => {
                 let Nothing {} = ask.read()?;
-                let one = |p: Project| json!({ "id": p.id, "name": p.name, "path": p.path });
+                let one = |p: Project| json!({ "id": p.id, "name": p.name, "path": p.path, "icon": p.icon });
                 Ok(self.board()?.projects.into_iter().map(one).collect())
             }
             "add" => {
@@ -82,6 +98,20 @@ impl Core {
                 let added = self.add_project(&folder)?;
                 self.tell(Change::Board);
                 Ok(json!(added.id))
+            }
+            "rename" => {
+                let RenameProject { project, name } = ask.read()?;
+                self.rename_project(project, &name)?;
+                self.tell(Change::Board);
+                DONE
+            }
+            "icon" => {
+                let Icon { project, image } = ask.read()?;
+                self.set_project_icon(project, &image)?;
+                self.tell(Change::Board);
+                // 同じパスを選び直しても、中身は変わっていることがある
+                self.tell(Change::Icon { project });
+                DONE
             }
             "move" => {
                 let Move { project, place } = ask.read()?;
