@@ -63,7 +63,7 @@ pub fn open_error(e: OpenError) -> Message {
 
 fn pty_error(e: PtyError) -> Message {
     match e {
-        PtyError::FolderMissing(path) => phrases::error_folder_missing(Arg::Text(path)),
+        PtyError::FolderMissing(path) => phrases::error_project_folder_missing(Arg::Text(path)),
         PtyError::Failed(detail) => {
             log::error!("terminal failed: {detail}");
             phrases::error_terminal_failed()

@@ -278,10 +278,15 @@ mod tests {
         assert_eq!(set("terminal.font", json!("12")), Ok(json!("12")), "文字の項目には、数字も文字のまま");
         assert_eq!(set("general.confirm_close", json!(false)), Ok(json!(false)));
         assert_eq!(*told.lock().unwrap(), [Change::Config; 5]);
-        for (key, value) in
-            [("terminal.font_size", "big"), ("appearance.theme", "pink"), ("general.confirm_close", "1")]
-        {
-            assert_eq!(set(key, json!(value)).unwrap_err().key, "error-config-value", "{key}");
+        for (key, value, choices) in [
+            ("terminal.font_size", "big", None),
+            ("appearance.theme", "pink", Some("system, light, dark")),
+            ("appearance.status_marks", "expected `x`", Some("dot, symbol")),
+            ("general.confirm_close", "1", Some("true, false")),
+            ("general.confirm_close", "on", Some("true, false")),
+        ] {
+            let e = set(key, json!(value)).unwrap_err();
+            assert_eq!(e.args.get("choices"), choices.map(|c| Arg::Text(c.into())).as_ref(), "{key}: {}", e.key);
         }
         for key in ["terminal", "terminal.typo", "typo.font"] {
             assert_eq!(set(key, json!("x")).unwrap_err().key, "error-config-unknown", "{key}");
@@ -368,7 +373,7 @@ mod tests {
             key("config.set", json!({ "key": "plugins.hi.loud", "value": "true", "project": project })),
             "error-config-shared"
         );
-        assert_eq!(key("config.set", json!({ "key": "plugins.hi.loud", "value": "loud" })), "error-config-value");
+        assert_eq!(key("config.set", json!({ "key": "plugins.hi.loud", "value": "loud" })), "error-config-choice");
         assert_eq!(key("config.set", json!({ "key": "plugins.hi.typo", "value": "x" })), "error-config-unknown");
         assert_eq!(key("config.set", json!({ "key": "plugins.enabled", "value": "[]" })), "error-config-unknown");
 

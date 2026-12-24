@@ -30,9 +30,9 @@ pub fn run(words: &[String]) -> i32 {
     let socket = std::env::var_os(app_core::SOCKET).unwrap_or_default();
     let socket = Path::new(&socket);
     let Some(request) = args::parse(words, here) else {
-        let usage = say(phrases::cli_usage(Arg::Text(app_core::command_name())));
+        let name = Arg::Text(app_core::command_name());
         if words.first().is_none_or(|word| ["help", "--help", "-h"].contains(&word.as_str())) {
-            print(&usage);
+            print(&say(phrases::cli_usage(name)));
             // 動いていなければ、プラグインのものは分からない
             let plugins = ask_app(socket, "command.list", Value::Null).and_then(Result::ok);
             if let Some(plugins) = plugins.filter(|plugins| plugins != &Value::Array(vec![])) {
@@ -41,7 +41,7 @@ pub fn run(words: &[String]) -> i32 {
             }
             return 0;
         }
-        complain(&usage);
+        complain(&say(phrases::cli_misused(name, Arg::Text(words.join(" ")))));
         return MISUSED;
     };
     let request = match request {

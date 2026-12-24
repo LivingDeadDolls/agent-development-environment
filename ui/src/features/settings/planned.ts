@@ -27,6 +27,6 @@ export const planned = (t: Translate, page: PlannedPage): PlannedRow[] =>
   page === 'shortcuts'
     ? SHORTCUTS.map(([key, keys]) => ({ label: t(key), keys }))
     : [
-        { label: t('settings-project-name'), detail: t('settings-project-name-detail'), example: t('settings-project-name-default') },
+        { label: t('settings-project-name'), example: t('settings-project-name-default') },
         { label: t('settings-project-icon'), detail: t('settings-project-icon-detail'), example: t('settings-project-icon-default') },
       ];

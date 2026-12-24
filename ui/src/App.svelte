@@ -76,7 +76,10 @@
   /** 設定ファイルの間違いは、直すと消える */
   const error = $derived(workspace.error ?? settings.error);
   // 一覧は、描く前に 1 回だけ読む（main.ts）
-  const inUse = untrack(() => workspace.error?.key === ('error-store-in-use' satisfies MessageCall[0]));
+  const failed = untrack(() => workspace.error);
+  const inUse = failed?.key === ('error-store-in-use' satisfies MessageCall[0]);
+  /** 開いているタスクが無いときの案内。一覧を読めなかったときは、消えたように見えるので「ありません」と書かない */
+  const guide = $derived(failed || workspace.board.tasks.length ? 'terminal-none' : workspace.board.projects.length ? 'terminal-no-task' : 'terminal-no-project');
 </script>
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
@@ -98,7 +101,7 @@
       {#if inUse}
         <p role="alert">{t('error-store-in-use')}</p>
       {:else}
-        <p>{t('terminal-none')}</p>
+        <p>{t(guide)}</p>
       {/if}
     {/if}
   </main>

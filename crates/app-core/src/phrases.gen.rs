@@ -209,10 +209,6 @@ pub fn settings_confirm_close() -> Message {
     Message { key: "settings-confirm-close".into(), args: [].into() }
 }
 
-pub fn settings_confirm_close_detail() -> Message {
-    Message { key: "settings-confirm-close-detail".into(), args: [].into() }
-}
-
 pub fn settings_file() -> Message {
     Message { key: "settings-file".into(), args: [].into() }
 }
@@ -239,10 +235,6 @@ pub fn settings_cli_help() -> Message {
 
 pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
-}
-
-pub fn settings_project_name_detail() -> Message {
-    Message { key: "settings-project-name-detail".into(), args: [].into() }
 }
 
 pub fn settings_project_name_default() -> Message {
@@ -515,10 +507,6 @@ pub fn settings_yen_detail() -> Message {
 
 pub fn settings_copy_select() -> Message {
     Message { key: "settings-copy-select".into(), args: [].into() }
-}
-
-pub fn settings_copy_select_detail() -> Message {
-    Message { key: "settings-copy-select-detail".into(), args: [].into() }
 }
 
 pub fn settings_paste_right() -> Message {
@@ -809,6 +797,14 @@ pub fn terminal_none() -> Message {
     Message { key: "terminal-none".into(), args: [].into() }
 }
 
+pub fn terminal_no_project() -> Message {
+    Message { key: "terminal-no-project".into(), args: [].into() }
+}
+
+pub fn terminal_no_task() -> Message {
+    Message { key: "terminal-no-task".into(), args: [].into() }
+}
+
 pub fn find_label() -> Message {
     Message { key: "find-label".into(), args: [].into() }
 }
@@ -855,6 +851,10 @@ pub fn terminal_replace() -> Message {
 
 pub fn cli_not_running() -> Message {
     Message { key: "cli-not-running".into(), args: [].into() }
+}
+
+pub fn cli_misused(arg_name: Arg, arg_words: Arg) -> Message {
+    Message { key: "cli-misused".into(), args: [("name".into(), arg_name), ("words".into(), arg_words)].into() }
 }
 
 pub fn cli_usage(arg_name: Arg) -> Message {
@@ -929,6 +929,10 @@ pub fn error_config_value(arg_key: Arg, arg_value: Arg) -> Message {
     Message { key: "error-config-value".into(), args: [("key".into(), arg_key), ("value".into(), arg_value)].into() }
 }
 
+pub fn error_config_choice(arg_choices: Arg, arg_key: Arg, arg_value: Arg) -> Message {
+    Message { key: "error-config-choice".into(), args: [("choices".into(), arg_choices), ("key".into(), arg_key), ("value".into(), arg_value)].into() }
+}
+
 pub fn error_tab_ended(arg_tab: Arg) -> Message {
     Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
 }
@@ -967,6 +971,10 @@ pub fn error_store_failed() -> Message {
 
 pub fn error_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-folder-missing".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_project_folder_missing(arg_path: Arg) -> Message {
+    Message { key: "error-project-folder-missing".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_link() -> Message {

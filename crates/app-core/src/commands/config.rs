@@ -119,9 +119,10 @@ impl Core {
         let known = key.split_once('.').is_some_and(|(section, _)| SECTIONS.contains(&section));
         let item = all.pointer_mut(&pointer(key)).filter(|item| known && !item.is_object());
         let item = item.ok_or_else(|| unknown(key))?;
-        let is_text = item.is_string();
-        *item = typed(&value, is_text).ok_or_else(|| wrong(key, &value))?;
-        let changed: Config = serde_json::from_value(all).map_err(|_| wrong(key, &value))?;
+        let [is_text, switch] = [item.is_string(), item.is_boolean()];
+        *item = typed(&value, is_text).ok_or_else(|| wrong(key, &value, switch, &[]))?;
+        let changed: Config =
+            serde_json::from_value(all).map_err(|e| wrong(key, &value, switch, &choices(&e.to_string())))?;
         let saved = json!(self.save_config(changed)?);
         self.tell(Change::Config);
         // 範囲の外の値は、直されている
@@ -133,7 +134,9 @@ impl Core {
         let (plugin, setting) = self.plugin_setting(key, name)?;
         let project = self.changeable(key, &setting, project)?;
         let read = typed(&value, setting.default.is_str()).and_then(|value| serde_json::from_value(value).ok());
-        let read: config::Value = read.filter(|v| setting.accepts(v)).ok_or_else(|| wrong(key, &value))?;
+        let read: config::Value = read
+            .filter(|v| setting.accepts(v))
+            .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
         // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
         let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
         put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
@@ -181,7 +184,21 @@ fn unknown(key: &str) -> Message {
     phrases::error_config_unknown(Arg::Text(key.into()))
 }
 
-fn wrong(key: &str, value: &Value) -> Message {
+/// 決まった語から選ぶ項目の、使える語。serde の「expected one of `a`, `b`」から取る。
+fn choices(error: &str) -> Vec<String> {
+    let listed = error.rsplit_once("expected ").map_or("", |(_, listed)| listed);
+    listed.split('`').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// `switch` は、オンとオフの項目か。`choices` は使える値で、決まっていなければ空。
+fn wrong(key: &str, value: &Value, switch: bool, choices: &[String]) -> Message {
     let shown = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-    phrases::error_config_value(Arg::Text(key.into()), Arg::Text(shown))
+    let [key, shown] = [key.into(), shown].map(Arg::Text);
+    // 空の値は、指定なしの意味。見えるように書く
+    let listed = choices.iter().map(|c| if c.is_empty() { "\"\"" } else { c });
+    let listed: Vec<_> = if switch { vec!["true", "false"] } else { listed.collect() };
+    if listed.is_empty() {
+        return phrases::error_config_value(key, shown);
+    }
+    phrases::error_config_choice(Arg::Text(listed.join(", ")), key, shown)
 }
