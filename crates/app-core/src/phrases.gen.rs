@@ -1265,6 +1265,10 @@ pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
 }
 
+pub fn error_task_unprepared(arg_task: Arg) -> Message {
+    Message { key: "error-task-unprepared".into(), args: [("task".into(), arg_task)].into() }
+}
+
 pub fn error_worktree_unavailable() -> Message {
     Message { key: "error-worktree-unavailable".into(), args: [].into() }
 }

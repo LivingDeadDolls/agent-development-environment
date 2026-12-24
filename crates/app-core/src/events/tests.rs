@@ -156,11 +156,34 @@ fn a_task_is_removed_after_the_tidying_but_a_stuck_or_failed_one_does_not_keep_i
     assert_eq!(app.core.remove_task(task, false).unwrap_err().key, "error-worktree-changed");
     app.release();
     assert_eq!(app.log(), ["end", "start"], "待たずに消しても、片付けは続く");
-    // プロジェクトごと消すとき
-    app.plugin("a", &["task-removing"], "echo \"$TASK_ID\" >> \"$LOG\"");
+    // worktree を残すときと、プロジェクトごと消すとき。どちらも worktree は残るので、伝えない
+    app.plugin("a", &["task-removing"], "echo \"$TASK_ID ${TASK_WORKTREE-kept}\" >> \"$LOG\"");
+    app.core.remove_task(task, true).unwrap();
+    assert_eq!(app.log(), [format!("{} kept", task.0)]);
+    let (task, _) = app.task("z", json!({ "worktree": true }));
     let project = serde_json::from_value(app.project.clone()).unwrap();
     app.core.remove_project(project).unwrap();
-    assert_eq!(app.log(), [task.0.to_string()]);
+    assert_eq!(app.log(), [format!("{} kept", task.0)]);
+}
+
+#[test]
+fn adding_a_task_can_wait_until_plugins_have_prepared_it() {
+    let app = App::new();
+    app.plugin("a", &["task-added"], "sleep 0.5; echo ready >> \"$LOG\"");
+    let running = || lock(&app.core.events.running).values().sum::<usize>();
+    app.task("x", json!({ "wait": true }));
+    assert_eq!((running(), app.log()), (0, vec!["ready".into()]));
+    // 先に失敗したものがあっても、全部を待つ。タスクは残る
+    app.plugin("b", &["task-added"], "exit 1");
+    let made = app.core.run("task.add", json!({ "title": "z", "project": app.project, "wait": true }));
+    assert_eq!(made.unwrap_err().key, "error-task-unprepared");
+    assert_eq!((running(), app.log()), (0, vec!["ready".into()]));
+    assert_eq!(app.core.board().unwrap().tasks.len(), 2);
+    app.plugin("a", &["task-added"], STUCK);
+    app.task("y", json!({}));
+    assert!(running() > 0, "頼まなければ、待たない");
+    app.release();
+    app.log();
 }
 
 #[test]

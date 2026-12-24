@@ -275,7 +275,7 @@ impl Core {
         let fronts = self.pane_fronts(task, &panes, &[]);
         let one = |(number, now): (&u32, Front)| {
             let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "label": now.label, "status": now.status, "message": now.message })
+            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "label": now.label, "status": now.status, "message": now.message, "result": now.result })
         };
         Ok(panes.iter().zip(fronts).map(one).collect())
     }

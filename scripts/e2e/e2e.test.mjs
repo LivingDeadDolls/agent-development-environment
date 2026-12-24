@@ -24,6 +24,11 @@ const read = (tab) => cli(['tab', 'read', tab]);
 const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
 const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
 const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', status));
+/** worktree を作れるプロジェクト（2 番目）。 */
+const project = join(home, 'work/日本語 フォルダ');
+/** 先の試験が落ちて、まだリポジトリになっていなくても、外側（作業中のリポジトリ）に書かない。 */
+const git = (...words) =>
+  execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe', env: { ...process.env, GIT_CEILING_DIRECTORIES: join(home, 'work') } });
 const settings = async (page) => {
   key(',', 'cmd');
   await sees('設定の分類');
@@ -109,8 +114,6 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
 });
 
 test('タスクに worktree を作り、そこで作業し、変更が残っていれば消さない', async () => {
-  const project = join(home, 'work/日本語 フォルダ');
-  const git = (...words) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe' });
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
   await sees('作成');
@@ -160,40 +163,42 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['plugin', 'disable', 'claude']);
 });
 
-test('worktree を作ると、プロジェクトに決めたコマンドが、そのタスクの新しいタブで動く', async () => {
-  await settings('プラグイン');
-  click('checkbox', 'worktree のセットアップ');
-  await until(() => assert.match(config(), /enabled = \["setup"\]/));
-  click('popupbutton', '設定の対象');
-  click('statictext', '日本語 フォルダ');
-  await sees('全体と同じ（指定なし）');
-  click('textfield', 'コマンド');
-  type('echo ready');
-  key('return');
-  await until(() => assert.match(config(), /フォルダ".plugins.setup\]\ncommand = "echo ready"/));
-  shot('セットアップの設定');
-  close();
-  await gone('設定の分類');
-  cli(['task', 'open', 3]);
-  click('button', '新しいタスク');
-  await sees('worktree を作る');
-  type('deps');
-  key('return');
-  await until(() => assert.equal(rows('task', 'list').length, 5));
-  const [id] = rows('task', 'list').at(-1);
-  const tabs = () => rows('tab', 'list', '--task', id).map(([tab]) => tab);
-  await until(() => assert.equal(tabs().length, 2));
-  await reads(tabs()[1], '\nready');
-  await sees('Terminal 2 を閉じる');
-  assert.equal(front(id), tabs()[0], '利用者が使うタブは、前に出たまま');
-  shot('セットアップ');
-  // worktree の無いタスクでは動かない
-  const plain = cli(['task', 'add', 'plain', '--project', 2]);
-  await wait(2000);
-  assert.equal(rows('tab', 'list', '--task', plain).length, 1);
-  cli(['task', 'remove', plain]);
-  cli(['task', 'remove', id, '--force']);
+test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
+  const removed = join(`${project}.worktrees`, 'removed');
+  const add = (...words) => cli(['task', 'add', 'deps', '--project', 2, '--worktree', ...words]);
+  const tab = (task) => rows('tab', 'list', '--task', task)[1]?.[0];
+  const made = (task) => join(rows('task', 'list').find(([id]) => id === task)[3], 'made');
+  cli(['plugin', 'enable', 'setup']);
+  cli(['config', 'set', 'notifications.done', 'false']);
+  cli(['config', 'set', 'plugins.setup.command', 'touch made', '--project', 2]);
+  const own = add('--wait');
+  assert.ok(existsSync(made(own)), '終わるまで待つ');
+  // リポジトリのファイルは、中身を見て許可するまで動かない
   cli(['config', 'reset', 'plugins.setup.command', '--project', 2]);
+  writeFileSync(join(project, '.worktreesetup'), 'touch made\n');
+  writeFileSync(join(project, '.worktreecleanup'), 'basename "$PWD" >> ../removed\n');
+  git('add', '-f', '.worktreesetup', '.worktreecleanup');
+  git('commit', '-q', '-m', 'setup');
+  const asked = add();
+  await until(() => assert.equal(statusOf(tab(asked)), 'blocked'));
+  assert.notEqual(front(asked), tab(asked), '利用者が使うタブは、前に出たまま');
+  cli(['tab', 'focus', tab(asked)]);
+  await sees('確認待ち sh');
+  await reads(tab(asked), '1 touch made');
+  assert.ok(!existsSync(made(asked)));
+  shot('セットアップの許可');
+  key('return');
+  await until(() => assert.ok(existsSync(made(asked))));
+  // 許可したものは、中身が変わるまで聞かない
+  const allowed = add('--wait');
+  assert.ok(existsSync(made(allowed)));
+  assert.equal(statusOf(tab(allowed)), 'done');
+  for (const task of [own, asked, allowed]) {
+    rmSync(made(task));
+    cli(['task', 'remove', task]);
+  }
+  assert.equal(readFileSync(removed, 'utf8'), 'deps-2\ndeps-3\n');
+  cli(['config', 'reset', 'notifications.done']);
   cli(['plugin', 'disable', 'setup']);
 });
 

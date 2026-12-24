@@ -1,7 +1,7 @@
 use std::{
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
 };
 
 use adapter_config_fs::TomlFile;
@@ -230,16 +230,17 @@ impl Core {
 
     /// `worktree` は、作る worktree のブランチの名前。空なら、プラグインに付けてもらうか、題名から付ける。None なら作らない。
     pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
-        self.add_task_by(project, title, worktree, &By::default())
+        self.add_task_by(project, title, worktree, &By::default()).map(|(added, _)| added)
     }
 
+    /// 2 つ目に返すものは、プラグインの準備が 1 つ失敗するたびに届き、全部が終わると切れる。
     pub(crate) fn add_task_by(
         &self,
         project: ProjectId,
         title: &str,
         worktree: Option<&str>,
         by: &By,
-    ) -> Result<Added, Message> {
+    ) -> Result<(Added, Receiver<()>), Message> {
         // origin に最新のものを聞いている間に、付けてもらう
         let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
         let naming = unnamed.then(|| self.name_branch(project, title));
@@ -251,8 +252,7 @@ impl Core {
             let layout = self.layout(task).unwrap_or_default();
             layout.panes().iter().for_each(|pane| self.events.made(TerminalId { task, number: pane.id }, by));
         }
-        self.route_added(task, by);
-        Ok(added)
+        Ok((added, self.route_added(task, by)))
     }
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
@@ -274,7 +274,7 @@ impl Core {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
-        self.route_removing(&[task], by);
+        self.route_removing(&[task], with_worktree, by);
         if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
             let running = self.terminals.running().map_err(host_error)?;
@@ -294,7 +294,7 @@ impl Core {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         let inside = self.board()?.tasks.into_iter().filter(|task| task.project == project).map(|task| task.id);
-        self.route_removing(&inside.collect::<Vec<_>>(), by);
+        self.route_removing(&inside.collect::<Vec<_>>(), false, by);
         tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
     }
 

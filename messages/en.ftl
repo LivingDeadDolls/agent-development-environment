@@ -315,9 +315,10 @@ cli-usage =
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
     task list                           List tasks (number, project, name, worktree folder)
-    task add <name> [--project number] [--worktree] [--branch name]
+    task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted)
+                                        task and it works there. --branch names the branch (automatic if omitted).
+                                        With --wait, wait until plugins finish preparing it (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task remove <number> [--force] [--keep]
@@ -410,6 +411,7 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-unprepared = Created task { $task }, but a plugin failed to prepare it. See its tabs or log.txt for the reason
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }

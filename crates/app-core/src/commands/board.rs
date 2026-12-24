@@ -62,6 +62,9 @@ struct AddTask {
     worktree: bool,
     /// そのブランチの名前。書けば、`worktree` が無くても作る
     branch: Option<String>,
+    /// プラグインの準備（依存のインストールなど）が終わるまで待つ。失敗したものがあれば、タスクは残して、失敗を返す
+    #[serde(default)]
+    wait: bool,
 }
 
 #[derive(Deserialize)]
@@ -146,14 +149,18 @@ impl Core {
             }
             "add" => {
                 let by = ask.by;
-                let AddTask { title, project, folder, worktree, branch } = ask.read()?;
+                let AddTask { title, project, folder, worktree, branch, wait } = ask.read()?;
                 let project = match project {
                     Some(project) => self.known(project)?,
                     None => self.project_at(&folder)?,
                 };
                 let branch = branch.or(worktree.then(String::new));
-                let added = self.add_task_by(project, &title, branch.as_deref(), by)?;
+                let (added, preparing) = self.add_task_by(project, &title, branch.as_deref(), by)?;
                 self.tell(Change::Board);
+                // どのスクリプトにも、時間の上限がある
+                if wait && preparing.iter().count() > 0 {
+                    return Err(phrases::error_task_unprepared(Arg::Text(added.task.id.0.to_string())));
+                }
                 Ok(json!(added.task.id))
             }
             "rename" => {
