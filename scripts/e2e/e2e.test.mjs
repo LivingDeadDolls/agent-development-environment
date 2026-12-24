@@ -1167,3 +1167,40 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
   cli(['panel', 'close']);
 });
+
+test('差分の行にメモを付け、動いているエージェントにまとめて送り、確認済みの印を付ける', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const from = rows('task', 'list').find(([, , title]) => title === 'review')[0];
+  const at = { from, cwd: folder };
+  cli(['plugin', 'enable', 'claude']);
+  const agent = cli(['claude', 'start'], at);
+  await until(() => assert.equal(rows('tab', 'list', '--task', from).find(([tab]) => tab === agent)[2], 'claude'), 20000);
+  writeFileSync(join(folder, 'a.txt'), 'one\n2\nthree\n');
+  cli(['tab', 'focus', cli(['diff', 'open', '--path', 'a.txt'], at)]);
+  await sees('a.txt を折りたたむ');
+  // 変更箇所へ移って、メモを書く
+  key('f7');
+  key('return');
+  await sees('行目のメモ');
+  type('naosu');
+  key('return', 'cmd');
+  await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'naosu']]));
+  // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
+  cli(['note', 'add', 'a.txt', '3', '残す'], at);
+  writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
+  await sees('4 行目のメモ');
+  click('popupbutton', '送信していないメモ 2 件');
+  click('menuitem', 'claude に送る');
+  await reads(agent, '残す');
+  assert.ok(read(agent).includes('naosu'));
+  await until(() => assert.ok(rows('note', 'list', '--task', from).every(([, , , sent]) => sent === 'true')));
+  assert.throws(() => cli(['note', 'send', '--tab', agent], at), /送るメモがありません/);
+  // 確認待ちの間と、エージェントでないタブには、送らない
+  say(agent, 'blocked');
+  await has(agent, 'blocked');
+  assert.throws(() => cli(['tab', 'prompt', agent, 'x']), /確認待ち/);
+  assert.throws(() => cli(['tab', 'prompt', front(from), 'x']), /ターミナルのタブではありません/);
+  click('checkbox', '確認済みにする');
+  await sees('a.txt を展開');
+  cli(['tab', 'close', agent, '--force']);
+});

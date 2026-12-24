@@ -10,7 +10,7 @@ use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Pane, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use terminal::{Front, TerminalId};
+use terminal::{Front, ListenerId, Status, TerminalId};
 
 use super::{Ask, Change, DONE, OfTask};
 use crate::{
@@ -61,6 +61,13 @@ struct Send {
     /// 続けて Enter を押す
     #[serde(default)]
     enter: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Prompt {
+    tab: String,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -181,20 +188,12 @@ impl Core {
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
-                let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
-                self.terminals.write(joined.listener, text.as_bytes(), false);
-                if enter {
-                    // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
-                    if !text.is_empty() {
-                        std::thread::sleep(Duration::from_millis(200));
-                    }
-                    self.terminals.write(joined.listener, b"\r", false);
-                }
-                drop(turn);
-                // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
-                self.terminals.detach(joined.listener, 0);
-                // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
-                self.terminals.front(terminal).map_err(host_error)?;
+                self.type_in(terminal, joined.listener, &text, enter)?;
+                DONE
+            }
+            "prompt" => {
+                let Prompt { tab, text } = ask.read()?;
+                self.prompt(&tab, &text)?;
                 DONE
             }
             "read" => {
@@ -268,6 +267,55 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    /// 中で動いているエージェントの入力欄に、文を貼り付けて送る。
+    pub(crate) fn prompt(&self, tab: &str, text: &str) -> Result<(), Message> {
+        let terminal = self.terminal_tab(tab)?;
+        let front = self.terminals.front(terminal).map_err(host_error)?;
+        // シェルなどに貼ると、文の 1 行ずつが、コマンドとして動く
+        if !front.command.is_some_and(|command| self.agents().contains(&command)) {
+            return Err(phrases::error_tab_agent(Arg::Text(tab.into())));
+        }
+        // 選択肢を出しているときに送ると、最後の Enter で選んでしまう
+        if front.status == Some(Status::Blocked) {
+            return Err(phrases::error_tab_blocked(Arg::Text(tab.into())));
+        }
+        let joined = self.join_terminal(terminal)?;
+        // 制御文字は除く。写したファイルの中身に、貼り付けの終わりの印が混ざっていると、続きは打ったものになる
+        let text: String = text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
+        let text = if terminal::pastes(&joined.output) {
+            format!("\x1b[200~{text}\x1b[201~")
+        } else {
+            text.replace(char::is_control, " ")
+        };
+        self.type_in(terminal, joined.listener, &text, true)
+    }
+
+    /// 指示を打ち込める、エージェントのコマンドの名前。
+    fn agents(&self) -> Vec<String> {
+        let enabled = self.load_config().config.plugins.enabled;
+        let on = self.installed().into_iter().filter(|plugin| enabled.contains(&plugin.id));
+        let agents = on.filter_map(|plugin| plugin.manifest.ok()).filter(|m| m.commands.iter().any(|c| c.prompt));
+        agents.flat_map(|manifest| manifest.programs).collect()
+    }
+
+    /// 画面に出さずに付いたターミナルに打ち込んで、離れる。
+    fn type_in(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: bool) -> Result<(), Message> {
+        let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+        self.terminals.write(listener, text.as_bytes(), false);
+        if enter {
+            // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
+            if !text.is_empty() {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            self.terminals.write(listener, b"\r", false);
+        }
+        drop(turn);
+        // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
+        self.terminals.detach(listener, 0);
+        // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
+        self.terminals.front(terminal).map(drop).map_err(host_error)
     }
 
     /// 名前の指すタブ。もう無ければ失敗。

@@ -52,7 +52,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}, more: object = {}) => ({ ...more, format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, panel: { open: true, width: 1, view: 'files', data: () => null }, files: { tree: () => tree, follow: () => () => {} }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}, more: object = {}) => ({ ...more, format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', title: '2', icon: null }] }, panel: { open: true, width: 1, view: 'files', data: () => null }, files: { tree: () => tree, follow: () => () => {} }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -112,7 +112,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
   const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
   const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
-  const panel = (more: object) => drawPart('/src/features/changes/ChangesPanel.svelte', { task: 1 }, {}, {}, { changes: { of: () => ({ ...state, ...more }) } });
+  const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
+  const review = { now: { base: '1', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
+  const reviews = { of: () => review };
+  const panel = (more: object) => drawPart('/src/features/changes/ChangesPanel.svelte', { task: 1 }, {}, {}, { reviews, changes: { of: () => ({ ...state, ...more }) } });
   assert.match(
     await panel({ failure: { key: 'error-change-failed' }, discarded: { id: '1', count: 1 } }),
     /⟦change-branch⟧.*⟦change-filter⟧.*⟦change-menu⟧.*⟦change-fetch⟧.*⟦change-replace⟧.*⟦change-update⟧.*⟦change-amend⟧.*⟦change-as-tree⟧.*⟦change-discard-all⟧.*⟦change-base⟧.*⟦change-update-short⟧.*⟦change-rewritten⟧.*⟦change-message⟧.*⟦change-commit⟧.*⟦error-change-failed⟧.*⟦change-discarded⟧.*⟦change-restore⟧/s,
@@ -126,22 +129,27 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await panel({ now: { ...now, doing: { operation: 'rebase', branch: '1', step: [1, 2] } } }), /⟦change-doing-rebase⟧.*⟦change-doing-step⟧.*⟦change-doing-conflicts⟧.*⟦change-abort⟧.*⟦change-skip⟧.*⟦change-continue⟧/s);
   assert.match(await panel({ amending: true }), /⟦change-amend-detail⟧.*⟦change-amend-stop⟧.*⟦change-amend-submit⟧/s);
   for (const [busy, word] of Object.entries({ commit: 'committing', push: 'pushing', pull: 'pulling', sync: 'syncing', fetch: 'fetching', update: 'updating', step: 'stepping' })) assert.match(await panel({ busy }), new RegExp(`⟦change-${word}⟧.*⟦change-stop⟧`, 's'));
-  const dialog = (name: string, props: object) => drawPart(`/src/features/changes/${name}.svelte`, { changes: state, now, ...props });
+  const dialog = (name: string, props: object) => drawPart(`/src/features/changes/${name}.svelte`, { changes: state, now, ...props }, {}, {}, { reviews });
   assert.match(await dialog('BranchDialog', {}), /⟦change-branch-title⟧.*⟦change-branch-search⟧.*⟦change-branch-carry⟧.*⟦change-branch-create⟧/s);
+  assert.match(await dialog('BranchDialog', { base: true }), /⟦change-base-title⟧.*⟦change-base-search⟧.*⟦change-base-auto⟧.*⟦change-base-submit⟧/s);
   assert.match(await dialog('DiscardDialog', { paths: null, files }), /⟦change-discard-title⟧.*⟦change-discard-fresh⟧.*⟦change-discard-detail⟧.*⟦change-discard-submit⟧/s);
   assert.match(await dialog('ReplaceDialog', { upstream: now.upstream }), /⟦change-replace-title⟧.*⟦change-replace-detail⟧.*⟦change-replace-submit⟧/s);
   assert.match(await dialog('UpdateDialog', { now: { ...now, files: [] } }), /⟦change-update-title⟧.*⟦change-update-how⟧.*⟦change-update-rebase⟧.*⟦change-update-rebase-detail⟧.*⟦change-update-pushed⟧.*⟦change-update-submit⟧/s);
   // 差分
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
-  const stores = { changes: { of: () => state }, diffs: new DiffStore({}, () => true) };
+  const stores = { reviews, changes: { of: () => state }, diffs: new DiffStore({}, () => true) };
   for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'commit']) {
     const named = kind === 'branch' ? 'diff-scope-(?:branch|base)' : `diff-scope-${kind}`;
     assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-fold-all⟧`, 's'));
   }
   const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
-  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: {}, diff: { file: files[1], opened: [], ...diff }, height: 1 });
+  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { places: { 1: null } }, review, diff: { file: { ...files[1], old: null }, opened: [], writing: null, words: '', ...diff }, height: 1 });
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
-  assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-modes⟧.*⟦diff-cut⟧/s);
+  assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-view⟧.*⟦diff-modes⟧.*⟦note-lost⟧.*⟦note-sent⟧.*⟦note-edit⟧.*⟦note-remove⟧.*⟦note-on⟧.*⟦diff-cut⟧/s);
+  assert.match(await section({ patch: { ...read, version: '5' } }), /⟦diff-viewed⟧/);
+  assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: null }, text: '' }), /⟦note-on⟧.*⟦note-text⟧.*⟦note-hint⟧.*⟦dialog-cancel⟧.*⟦note-add⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: 1 }, text: '' }), /⟦note-save⟧/);
+  assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
   assert.match(await section({ patch: { ...read, hunks: [], modes: null } }), /⟦diff-same⟧/);
   assert.match(await section({ patch: { ...read, binary: true } }), /⟦diff-binary⟧/);
   assert.match(await section({ large: true }), /⟦diff-large⟧.*⟦diff-large-show⟧/s);

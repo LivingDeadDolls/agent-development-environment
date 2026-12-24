@@ -392,6 +392,11 @@ change-branch-elsewhere = ほかの worktree で使用中
 change-branch-carry = コミットしていない変更は、切り替え先に持っていきます。
 change-base = { $branch } から ↑{ $ahead } ↓{ $behind }
 change-base-detail = { $branch } より { $ahead } 件進み、{ $behind } 件遅れています
+change-base-choose = 起点のブランチを選択…
+change-base-title = 起点のブランチを選択
+change-base-search = ブランチを検索
+change-base-submit = 選択
+change-base-auto = 自動に戻す
 change-update = { $branch } を取り込む…
 change-update-short = 取り込む…
 change-update-title = { $branch } の新しいコミットを取り込みますか？
@@ -463,6 +468,27 @@ diff-binary = テキストファイルではないため、差分を表示でき
 diff-same = 中身は変わっていません
 diff-modes = ファイルの種類: { $before } → { $after }
 diff-no-newline = ファイルの終わりに改行がありません
+diff-view = 確認済みにする
+diff-viewed = 確認済み
+note-on = { $range } 行目のメモ
+note-lost = { $range } 行目のメモ（行が書き換えられています）
+note-sent = 送信済み
+note-edit = メモを編集
+note-remove = メモを削除
+note-text = メモ
+note-hint = エージェントに伝えること（⌘↩ で保存）
+note-add = メモを追加
+note-save = 保存
+note-menu = { $count ->
+    [0] メモ
+   *[other] 送信していないメモ { $count } 件
+  }
+note-list = メモの一覧
+note-send = { $name } に送る
+note-send-new = 新しい { $name } に送る
+note-remove-sent = 送信済みのメモを削除
+note-request = 次のコメントに対応してください。
+note-removed = { $place }（削除した行）
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
@@ -513,6 +539,7 @@ cli-usage =
                                         タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
+    tab prompt <タブ> <文>              動いているエージェントの入力欄に貼り付けて、送る。エージェントが動いていないか、確認待ちなら断る
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
@@ -525,6 +552,17 @@ cli-usage =
                                         --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
+    diff open [--task 番号] [--path パス] [--staged] [--branch 名前] [--commit 番号]
+                                        差分のタブを開き、その番号を出す。選ばなければ、コミットしていない変更。
+                                        --branch は、そのブランチと分かれてからの全部（'' を渡すと、起点のブランチ）
+    note list [--task 番号]             差分に付けたメモの一覧（番号、パス、行、送信済みか、中身）
+    note add <パス> <行> <中身> [--task 番号]
+                                        今のファイルの行（5 か 5-7）にメモを付け、その番号を出す
+    note edit <番号> <中身> [--task 番号]
+                                        メモを書き換える
+    note remove <番号> [--task 番号]    メモを削除
+    note send [--tab タブ] [--agent プラグイン] [--note 番号] [--task 番号]
+                                        まだ送っていないメモを、エージェントの動いているタブか、新しく始めるエージェントに送る
 
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
     panel close                         サイドパネルを閉じる
@@ -577,6 +615,9 @@ error-tab-data = タブに保存する内容が大きすぎます（64 KB まで
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
+error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
+error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
@@ -607,6 +648,11 @@ error-change-detached = ブランチに切り替えてから、もう一度お�
 error-change-binary = テキストファイルではないため、両方の変更は残せません
 error-change-no-base = 比較するブランチが見つかりません
 error-change-unknown = 見つかりません: { $name }
+error-change-outside = リポジトリの外のファイルです: { $path }
+error-note-none = 送るメモがありません
+error-note-line = { $path } に { $range } 行目はありません
+error-note-unknown = メモ { $note } はありません
+error-note-recipient = 送り先を --tab か --agent で指定してください
 error-change-overlaps =
     コミットしていない変更と重なるため、できません。先にコミットするか、破棄してください
     { $files }

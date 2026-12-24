@@ -17,7 +17,7 @@
   const id = $props.id();
   /** 元に戻せるものを、並べる数 */
   const LISTED = 10;
-  let asking = $state<'branch' | 'replace' | 'update' | null>(null);
+  let asking = $state<'branch' | 'base' | 'replace' | 'update' | null>(null);
   let kept = $state.raw<Discarded[]>([]);
   const { branch, upstream, base, doing } = $derived(now);
   const { tree } = $derived(settings.config.changes);
@@ -37,6 +37,7 @@
       if (upstream?.rewritten) items.push({ label: t('change-replace'), onclick: () => (asking = 'replace') });
     }
     if (base && !doing) items.push({ label: t('change-update', { branch: base.name }), onclick: () => (asking = 'update') });
+    if (now.head) items.push({ label: t('change-base-choose'), onclick: () => (asking = 'base') });
     if (now.head && !doing) items.push({ label: t('change-amend'), lined: true, onclick: () => void changes.amend() });
     items.push({ label: t('change-as-tree'), lined: true, selected: tree, onclick: () => void settings.set('changes', { tree: true }) }, { label: t('change-as-list'), selected: !tree, onclick: () => void settings.set('changes', { tree: false }) });
     const restore = kept.slice(0, LISTED).map(({ id, time, paths }) => ({
@@ -62,7 +63,7 @@
 </div>
 {#if base && base.name !== upstream?.name && (base.ahead || base.behind)}
   <div class="base">
-    <span data-tooltip={t('change-base-detail', { branch: base.name, ahead: base.ahead, behind: base.behind })}>{t('change-base', { branch: base.name, ahead: base.ahead, behind: base.behind })}</span>
+    <button type="button" data-tooltip={t('change-base-detail', { branch: base.name, ahead: base.ahead, behind: base.behind })} onclick={() => (asking = 'base')}>{t('change-base', { branch: base.name, ahead: base.ahead, behind: base.behind })}</button>
     {#if base.behind && !doing}<Button label={t('change-update-short')} size="small" disabled={busy} onclick={() => (asking = 'update')} />{/if}
   </div>
 {/if}
@@ -72,7 +73,7 @@
     <Button label={t('change-replace')} size="small" disabled={busy} onclick={() => (asking = 'replace')} />
   </div>
 {/if}
-{#if asking === 'branch'}<BranchDialog {changes} {now} onClose={() => (asking = null)} />{/if}
+{#if asking === 'branch' || asking === 'base'}<BranchDialog {changes} {now} base={asking === 'base'} onClose={() => (asking = null)} />{/if}
 {#if asking === 'replace' && upstream}<ReplaceDialog {changes} {upstream} onClose={() => (asking = null)} />{/if}
 {#if asking === 'update'}<UpdateDialog {changes} {now} onClose={() => (asking = null)} />{/if}
 
@@ -102,6 +103,7 @@
   }
 
   .branch span,
+  .base button,
   .base span {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -119,8 +121,14 @@
     font-size: var(--text-s);
   }
 
-  .base span {
+  .base span,
+  .base > button {
     flex: 1;
     min-width: 0;
+    text-align: start;
+  }
+
+  .base > button:hover {
+    color: var(--fg);
   }
 </style>

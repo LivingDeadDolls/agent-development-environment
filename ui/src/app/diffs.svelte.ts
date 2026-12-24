@@ -1,7 +1,9 @@
 import type { ChangedFile } from '../domain/changes.ts';
 import { sameScope, type Listing, type Opened, type Patch, type Scope } from '../domain/patch.ts';
-import type { Message } from '../domain/translate.ts';
+import type { Places, Writing } from '../domain/review.ts';
+  import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
+import type { TaskReview } from './reviews.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** これより多くの行が変わったものは、押すまで見せない */
@@ -29,6 +31,11 @@ export class FileDiff {
   text = $state.raw<string[] | null>(null);
   /** 中身が古い。見える所に来たら、読み直す */
   stale = $state(true);
+  /** 書いている途中のメモの行と、打った文字。書いている間は、行が動かないように、読み直さない */
+  writing = $state.raw<Writing | null>(null);
+  words = $state('');
+  /** 前に見たときに、確認済みだった */
+  viewed = false;
 
   constructor(file: ChangedFile) {
     this.file = file;
@@ -56,9 +63,11 @@ export class DiffView {
   error = $state.raw<Message | null>(null);
   /** 見ていた所。画面が置いておく */
   scroll = 0;
+  /** メモの、この範囲での行。まだ聞いていないものは、入っていない */
+  places = $state.raw<Places>({});
   readonly #port: ChangesPort;
   readonly #spaces: () => boolean;
-  #listing: Listing | null = null;
+  #listing = $state.raw<Listing | null>(null);
   #wanted = new Set<FileDiff>();
   /** 頼んだものが、全部届くまで。頼んでいなければ null */
   #asking: Promise<void> | null = null;
@@ -82,13 +91,15 @@ export class DiffView {
         const moved = !touched || JSON.stringify([listing.from, listing.to]) !== JSON.stringify([this.#listing?.from, this.#listing?.to]) || (touched.has('.git') && [listing.from, listing.to].includes('index'));
         this.#listing = listing;
         const known = new Map(this.files.map((one) => [one.key, one]));
-        this.files = listing.files.map((file) => {
+        const files = listing.files.map((file) => {
           const one = known.get(keyOf(file));
           if (!one) return new FileDiff(file);
           if (moved || touches(touched, file.path) || JSON.stringify(one.file) !== JSON.stringify(file)) one.stale = true;
           one.file = file;
           return one;
         });
+        // メモを書いている途中に、変更が無くなっても、書いたものを消さない
+        this.files = [...files, ...this.files.filter((one) => one.writing && !files.includes(one))];
         this.more = listing.more;
         this.error = null;
       } catch (e) {
@@ -102,6 +113,14 @@ export class DiffView {
   /** 全部を読み直させる（見せ方を変えたとき）。 */
   refresh(): void {
     for (const one of this.files) one.stale = true;
+  }
+
+  /** メモの、この範囲での行を聞く。比べているものか、メモが変わるたびに呼ぶ。 */
+  async locate(review: TaskReview): Promise<void> {
+    const [listing, { notes }] = [this.#listing, review.now];
+    if (!listing) return;
+    const found = notes.length ? await review.port.places(this.task, listing.from, listing.to).catch(() => null) : {};
+    if (found) this.places = Object.fromEntries(notes.map(({ id }) => [id, found[id] ?? null]));
   }
 
   /** 差分を読む。続けて頼まれたものは、まとめて頼む。 */

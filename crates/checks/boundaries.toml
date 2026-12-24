@@ -47,6 +47,7 @@ uses = ["kernel"]
 
 [crates.changes]
 role = "responsibility"
+uses = ["kernel"]
 
 [crates.layout]
 role = "responsibility"
@@ -83,7 +84,7 @@ uses = ["open"]
 
 [crates.adapter-sqlite]
 role = "adapter"
-uses = ["kernel", "task", "layout"]
+uses = ["kernel", "task", "layout", "changes"]
 
 [crates.adapter-pty]
 role = "adapter"

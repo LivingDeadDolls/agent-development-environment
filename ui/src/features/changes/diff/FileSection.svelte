@@ -3,19 +3,25 @@
   import { kindLabel } from '../../../app/change-label.ts';
   import { getTranslate } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
+  import type { TaskReview } from '../../../app/reviews.svelte.ts';
   import Button from '../../../components/Button.svelte';
   import ChangeMark from '../../../components/ChangeMark.svelte';
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
+  import IconButton from '../../../components/IconButton.svelte';
   import { split as splitPath } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
   import { diffRows, type Gap } from '../../../domain/patch.ts';
+  import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
   import type { Nearby } from './nearby.ts';
+  import NoteCard from './NoteCard.svelte';
+  import NoteEditor from './NoteEditor.svelte';
   import Rows from './Rows.svelte';
 
   /** 差分の中の、1 つのファイル。見える所の近くに来たら、中身を読む。 */
   interface Props {
     view: DiffView;
+    review: TaskReview;
     diff: FileDiff;
     split: boolean;
     wrap: boolean;
@@ -25,23 +31,33 @@
     current: number | null;
     onmenu: (event: MouseEvent) => void;
   }
-  let { view, diff, split, wrap, height, nearby, current, onmenu }: Props = $props();
+  let { view, review, diff, split, wrap, height, nearby, current, onmenu }: Props = $props();
   const t = getTranslate();
   /** 一度に描く行の数 */
   const PART = 60;
+  /** メモの付いた、隠れている行の、前後も一緒に開く数 */
+  const AROUND = 3;
   const { file, patch } = $derived(diff);
   let el = $state<HTMLElement>();
   let near = $state(false);
   const shown = $derived(!diff.folded && !diff.large);
+  const viewed = $derived(!!patch && review.now.viewed.includes(patch.version));
   $effect(() => (el ? nearby(el, (on) => (near = on)) : undefined));
-  // 目当てのファイルへ移るときは、近くに来る前から読む
+  // 目当てのファイルへ移るときは、近くに来る前から読む。確認済みのものは、たたんでいても、変わっていないかを見る
   $effect(() => {
-    if (shown && diff.stale && (near || current !== null)) void view.want(diff);
+    if (diff.stale && !diff.writing && (near || current !== null) && (shown || viewed)) void view.want(diff);
+  });
+  // 確認したら、たたむ。その後に中身が変わったら、開く
+  $effect.pre(() => {
+    if (viewed === diff.viewed) return;
+    diff.viewed = diff.folded = viewed;
   });
 
   /** 前か後が無いものは、隠れている行も無い */
   const whole = $derived(file.kind === 'added' || file.kind === 'deleted');
-  const rows = $derived.by(() => (patch ? diffRows(patch, split, diff.opened, diff.text).filter(({ type }) => type !== 'gap' || !whole) : []));
+  const lines = $derived.by(() => (patch ? diffRows(patch, split, diff.opened, diff.text).filter(({ type }) => type !== 'gap' || !whole) : []));
+  const notes = $derived(review.now.notes.filter(({ path, old }) => path === (old ? (file.old ?? file.path) : file.path)));
+  const rows = $derived(withNotes(lines, notes, view.places, diff.writing));
   const parts = $derived(Array.from({ length: Math.ceil(rows.length / PART) }, (_, i) => ({ from: i * PART, rows: rows.slice(i * PART, (i + 1) * PART) })));
   /** 行の番号の桁の数 */
   const digits = $derived(Math.max(3, String(patch?.hunks.reduce((most, hunk) => Math.max(most, hunk.old + hunk.lines.length, hunk.new + hunk.lines.length), 0) ?? 0).length));
@@ -51,6 +67,81 @@
   const inside = (from: number) => current !== null && current >= from && current < from + PART;
 
   const open = (gap: Gap, from: number, to: number) => void view.open(diff, { from: Math.max(from, gap.new), to });
+
+  /** 行の中に出ていないメモ */
+  const absent = $derived.by(() => {
+    const put = new Set(rows.flatMap((row) => (row.type === 'note' ? [row.note.id] : [])));
+    return notes.filter(({ id }) => !put.has(id) && id !== diff.writing?.note);
+  });
+  /** そのうち、行が隠れているだけのもの */
+  const hidden = $derived(absent.filter(({ id, old }) => !!view.places[id] && !old && !!patch?.hunks.length && !patch.cut && !whole && !diff.opened.some(({ from, to }) => from <= view.places[id]![0] && view.places[id]![1] <= to)));
+  $effect(() => {
+    const [first] = hidden;
+    if (first && shown) void view.open(diff, { from: Math.max(view.places[first.id]![0] - AROUND, 1), to: view.places[first.id]![1] + AROUND });
+  });
+
+  /** メモを付けるために、選んでいる行 */
+  let picking = $state.raw<{ from: number; to: number; old: boolean } | null>(null);
+  const picked = $derived<[number, number] | null>(picking && [Math.min(picking.from, picking.to), Math.max(picking.from, picking.to)]);
+  /** 押した行の、どちらの側に付けるか。消した行は、前の側 */
+  function sideOf(row: ShownRow | undefined, left: boolean): boolean {
+    if (row?.type === 'line') return row.line.kind === 'remove';
+    return row?.type === 'pair' && left && row.pair.left?.kind === 'remove';
+  }
+  /** 行の番号を押して、そのまま下か上へ動かすと、続きの行も選ぶ */
+  function pick(event: PointerEvent, row: number, left: boolean) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    picking = { from: row, to: row, old: sideOf(rows[row], left) };
+    const stop = new AbortController();
+    const { signal } = stop;
+    const move = ({ clientX, clientY }: PointerEvent) => {
+      const at = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-row]');
+      if (picking && at && el?.contains(at)) picking = { ...picking, to: Number(at.dataset.row) };
+    };
+    const end = (take: boolean) => {
+      stop.abort();
+      if (take && picking) write(pickedIn(rows, picking.from, picking.to, picking.old));
+      picking = null;
+    };
+    window.addEventListener('pointermove', move, { signal });
+    window.addEventListener('pointerup', () => end(true), { signal });
+    window.addEventListener('pointercancel', () => end(false), { signal });
+  }
+
+  /** メモを書く欄を出す。打ったものがあれば、消さない（新しいメモなら、付ける行だけを替える）。 */
+  function write(at: ReturnType<typeof pickedIn>, note: Note | null = null) {
+    if (!at) return;
+    const { writing, words } = diff;
+    if (writing && words.trim() && (note || writing.note !== null)) return el?.querySelector('textarea')?.focus();
+    if (note) diff.words = note.text;
+    diff.writing = { old: at.old, from: at.from, to: at.to, quote: at.quote, note: note?.id ?? null };
+  }
+  function edit(note: Note) {
+    const [from, to] = placeOf(note, view.places) ?? [note.from, note.to];
+    write({ ...note, from, to }, note);
+  }
+  function close() {
+    diff.writing = null;
+    diff.words = '';
+    el?.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
+  }
+  let saving = false;
+  async function save() {
+    const { writing, words } = diff;
+    if (!writing || saving) return;
+    saving = true;
+    const { note, ...at } = writing;
+    const text = words.trim();
+    const done = await review.act(note === null ? { do: 'note', path: at.old ? (file.old ?? file.path) : file.path, ...at, text } : { do: 'edit', note, text });
+    saving = false;
+    if (done) close();
+  }
+
+  async function mark(on: boolean) {
+    if (!patch) await view.want(diff);
+    if (diff.patch) await review.act({ do: 'view', version: diff.patch.version, on });
+  }
 
   /** 今の行の全部。 */
   export const now = () => rows;
@@ -65,7 +156,33 @@
     await tick();
     el?.querySelector(`[data-row="${row}"]`)?.scrollIntoView({ block: 'center' });
   }
+
+  /** 行に、メモを付ける。 */
+  export function comment(row: number) {
+    write(pickedIn(rows, row, row, sideOf(rows[row], true)));
+  }
+
+  /** メモを、真ん中に見せる。隠れている行のものなら、開いてから */
+  export async function showNote(note: Note) {
+    el?.scrollIntoView({ block: 'start' });
+    // 遠くのかたまりは、まだ描いていない。先に、おおよその所まで動かす
+    const at = rows.findIndex((row) => row.type === 'note' && row.note.id === note.id);
+    if (at >= 0) el?.querySelectorAll('[data-part]')[Math.floor(at / PART)]?.scrollIntoView({ block: 'center' });
+    for (let i = 0; i < 10; i++) {
+      const card = el?.querySelector(`[data-note="${note.id}"]`);
+      if (card) return card.scrollIntoView({ block: 'center' });
+      await new Promise(requestAnimationFrame);
+    }
+  }
 </script>
+
+{#snippet below(row: ShownRow)}
+  {#if row.type === 'note'}
+    <NoteCard note={row.note} place={placeOf(row.note, view.places)} onEdit={() => edit(row.note)} onRemove={() => void review.act({ do: 'remove', notes: [row.note.id] })} />
+  {:else if row.type === 'write' && diff.writing}
+    <NoteEditor writing={diff.writing} bind:text={diff.words} onSave={save} onCancel={close} />
+  {/if}
+{/snippet}
 
 <section bind:this={el} data-path={file.path} aria-label={file.path}>
   <header data-hold role="presentation" oncontextmenu={onmenu}>
@@ -74,7 +191,9 @@
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
       <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
     </button>
+    {#if notes.length}<span class="notes"><Icon name="comment" size={12} />{notes.length}</span>{/if}
     <FileCounts added={file.added} deleted={file.deleted} />
+    <span class={['viewed', { on: viewed }]}><IconButton icon="check" label={viewed ? t('diff-viewed') : t('diff-view')} aria-pressed={viewed} onclick={() => void mark(!viewed)} /></span>
   </header>
   {#if diff.folded}
     <!-- 見出しだけ -->
@@ -87,8 +206,12 @@
     {:else if !patch.hunks.length && !patch.modes}
       <div class="note">{t('diff-same')}</div>
     {/if}
+    <!-- 付けた行が書き換えられたもの -->
+    {#each absent.filter((note) => !hidden.includes(note)) as note (note.id)}
+      <NoteCard {note} place={placeOf(note, view.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
+    {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
-      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} onOpen={open} />{/each}
+      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {picked} onPick={pick} onOpen={open} {below} />{/each}
     </div>
     {#if patch.cut}<div class="note">{t('diff-cut')}</div>{/if}
   {:else if diff.failed}
@@ -101,6 +224,7 @@
 <style>
   section {
     border-block-end: 1px solid var(--line);
+    container-type: inline-size;
   }
 
   header {
@@ -113,7 +237,7 @@
     box-sizing: border-box;
     /* DiffPane の HEADER と同じ */
     height: 30px;
-    padding-inline-end: var(--space-3);
+    padding-inline-end: var(--space-1);
     background: var(--raised);
     font-size: var(--text-m);
   }
@@ -153,6 +277,19 @@
 
   .folder {
     color: var(--muted);
+  }
+
+  .notes {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    color: var(--muted);
+    font-size: var(--text-s);
+  }
+
+  .on :global(button) {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    color: var(--accent);
   }
 
   .code {

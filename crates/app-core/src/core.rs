@@ -12,6 +12,7 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use changes::Reviews;
 use config::{Config, Language, Settings};
 use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
@@ -60,6 +61,7 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    reviews: Reviews,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -127,7 +129,8 @@ impl Core {
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
-                layouts: Layouts::new(Box::new(r), TERMINAL),
+                layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                reviews: Reviews::new(Box::new(r)),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
@@ -196,6 +199,10 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {
+        self.saved.as_ref().map(|saved| &saved.reviews).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {

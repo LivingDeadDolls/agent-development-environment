@@ -94,7 +94,7 @@ impl Repository {
     ) -> Result<Patch, ChangeError> {
         if *fresh {
             let (bytes, cut) = self.content(to, path, PATCH)?;
-            return Ok(whole(&bytes, cut));
+            return Ok(whole(path, &bytes, cut));
         }
         let how = how(from, to)?;
         let fixed = ["-p", "-M", "--no-ext-diff", "--no-textconv", "--submodule=short", "--unified=3"];
@@ -116,7 +116,7 @@ impl Repository {
         {
             // こちらの側では消していた
             let (bytes, cut) = self.content(to, path, PATCH)?;
-            return Ok(whole(&bytes, cut));
+            return Ok(whole(path, &bytes, cut));
         }
         Ok(Patch { cut, version: mark(&found), ..read_patch(&String::from_utf8_lossy(&found)) })
     }
@@ -216,8 +216,8 @@ fn read_files(found: &str, area: Area) -> Vec<File> {
 }
 
 /// ファイルの全部を、足したものとして見せる。
-fn whole(bytes: &[u8], cut: bool) -> Patch {
-    let version = mark(bytes);
+fn whole(path: &str, bytes: &[u8], cut: bool) -> Patch {
+    let version = mark(&[path.as_bytes(), b"\0", bytes].concat());
     if binary(bytes) {
         return Patch { binary: true, cut, version, ..Patch::default() };
     }

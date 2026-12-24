@@ -1,6 +1,7 @@
 //! 一覧と並びを SQLite に保存する。
 
 mod layouts;
+mod reviews;
 mod tasks;
 
 use std::{
@@ -41,6 +42,8 @@ const STEPS: &[&str] = &[
     "",
     // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
     "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    // 差分のレビューの記録（メモなど）。data は JSON
+    "CREATE TABLE reviews (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL)",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

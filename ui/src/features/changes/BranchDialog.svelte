@@ -1,16 +1,18 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { TaskChanges } from '../../app/changes.svelte.ts';
-  import { getAttempt, getTranslate } from '../../app/context.ts';
+  import { getAttempt, getReviews, getTranslate } from '../../app/context.ts';
+  import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import Icon from '../../components/Icon.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import type { Branch, Changes } from '../../domain/changes.ts';
 
-  /** ブランチを選んで切り替えるか、新しく作る。 */
-  let { changes, now, onClose }: { changes: TaskChanges; now: Changes; onClose: () => void } = $props();
+  /** ブランチを選んで切り替えるか、新しく作る。base なら、起点のブランチを選ぶ。 */
+  let { changes, now, base = false, onClose }: { changes: TaskChanges; now: Changes; base?: boolean; onClose: () => void } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
+  const reviews = getReviews();
   /** 並べる数。多いときは、打って絞ってもらう */
   const LISTED = 100;
   const id = $props.id();
@@ -28,9 +30,9 @@
   const other = $derived(all?.filter(({ name, remote }) => name.toLowerCase().includes(word) && !(remote && local.has(name.slice(name.indexOf('/') + 1)))) ?? []);
   const found = $derived([...other.filter(({ remote }) => !remote), ...other.filter(({ remote }) => remote)].slice(0, LISTED));
   /** 打った名前で、新しく作れる */
-  const fresh = $derived(!!word && all !== null && !all.some(({ name }) => name.toLowerCase() === word));
+  const fresh = $derived(!base && !!word && all !== null && !all.some(({ name }) => name.toLowerCase() === word));
   const count = $derived(found.length + Number(fresh));
-  const usable = (branch: Branch | undefined) => !!branch && !branch.current && !branch.elsewhere;
+  const usable = (branch: Branch | undefined) => !!branch && !branch.current && (base || !branch.elsewhere);
   /** 切り替え先に持っていくもの */
   const dirty = $derived(now.files.some(({ area }) => area !== 'untracked'));
 
@@ -53,23 +55,32 @@
     void move(by);
   }
 
+  /** 起点にする。null なら、自動 */
+  async function choose(name: string | null): Promise<void> {
+    await reviews.of(changes.task).must({ do: 'base', name });
+    await changes.load();
+  }
+  /** 選んだものを、やめる */
+  const reset = async () => void ((error = await attempt(() => choose(null))) ?? onClose());
+
   const run = () =>
     attempt(() => {
       const branch = found[at];
+      if (base) return choose(branch!.name);
       if (branch) return changes.must({ do: 'switch', branch: branch.name, remote: branch.remote });
       return changes.must({ do: 'branch', name: typed.trim(), from: null, switch: true });
     });
 </script>
 
-<Dialog title={t('change-branch-title')} submit={at < found.length ? t('change-branch-switch') : t('change-branch-create')} cancel={t('dialog-cancel')} disabled={!count || (at < found.length && !usable(found[at]))} {run} {onClose}>
-  <SearchField label={t('change-branch-search')} bind:value={typed} {onkeydown} role="combobox" aria-expanded="true" aria-controls={id} aria-activedescendant={count ? `${id}-${at}` : undefined} />
+<Dialog title={base ? t('change-base-title') : t('change-branch-title')} submit={base ? t('change-base-submit') : at < found.length ? t('change-branch-switch') : t('change-branch-create')} cancel={t('dialog-cancel')} disabled={!count || (at < found.length && !usable(found[at]))} {run} {onClose}>
+  <SearchField label={base ? t('change-base-search') : t('change-branch-search')} bind:value={typed} {onkeydown} role="combobox" aria-expanded="true" aria-controls={id} aria-activedescendant={count ? `${id}-${at}` : undefined} />
   {#if error}<p role="alert">{error}</p>{/if}
   <div bind:this={list} {id} class="list" role="listbox" aria-label={t('change-branch-title')}>
     {#each found as branch, i (branch.name)}
       <button type={usable(branch) && at === i ? 'submit' : 'button'} id={`${id}-${i}`} role="option" aria-selected={at === i} aria-disabled={!usable(branch)} onpointerdown={() => (at = i)}>
         <Icon name="branch" size={13} />
         <span class="name">{branch.name}</span>
-        <span class="note">{branch.current ? t('change-branch-current') : branch.elsewhere ? t('change-branch-elsewhere') : branch.subject}</span>
+        <span class="note">{branch.current ? t('change-branch-current') : branch.elsewhere && !base ? t('change-branch-elsewhere') : branch.subject}</span>
       </button>
     {/each}
     {#if fresh}
@@ -78,7 +89,8 @@
       </button>
     {/if}
   </div>
-  {#if dirty}<p>{t('change-branch-carry')}</p>{/if}
+  {#if base && reviews.of(changes.task).now.base}<Button label={t('change-base-auto')} size="small" onclick={reset} />{/if}
+  {#if dirty && !base}<p>{t('change-branch-carry')}</p>{/if}
 </Dialog>
 
 <style>

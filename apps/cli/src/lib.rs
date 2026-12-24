@@ -148,6 +148,11 @@ mod tests {
             std::fs::write(rows.join("r.sh"), "#!/bin/sh\necho a").unwrap();
             std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
+            // 差分に付けたメモ
+            let git = std::process::Command::new("git").args(["init", "-q"]).arg(data.path()).status();
+            assert!(git.unwrap().success());
+            std::fs::write(data.path().join("1"), "1").unwrap();
+            core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
                 "side" => "left",

@@ -8,4 +8,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+kernel.workspace = true
 serde.workspace = true

@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod notes;
 mod notices;
 mod panel;
 mod plugins;
@@ -52,6 +53,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.split", &["tab"]),
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
+    act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.move", &["tab", "place"]),
@@ -61,6 +63,12 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("diff.open", &[]),
+    list("note.list", &["note", "path", "range", "sent", "text"]),
+    act("note.add", &["path", "range", "text"]),
+    act("note.edit", &["note", "text"]),
+    act("note.remove", &["note"]),
+    act("note.send", &[]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     act("notice.show", &["title"]),
@@ -96,6 +104,10 @@ pub enum Change {
     },
     /// 右のサイドパネル
     Panel,
+    /// 行に付けたメモ
+    Review {
+        task: TaskId,
+    },
 }
 
 /// 頼まれたこと 1 つ。
@@ -142,6 +154,8 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("diff", action)) => self.diff_command(action, ask),
+            Some(("note", action)) => self.note_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),

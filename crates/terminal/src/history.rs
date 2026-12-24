@@ -566,9 +566,30 @@ impl Settings {
     }
 }
 
+/// `output` を描き終えた端末が、何行もの貼り付けを、1 つの入力として受け取るか（モード 2004）。
+pub fn pastes(output: &[u8]) -> bool {
+    let mut settings = Settings::default();
+    output.iter().for_each(|byte| settings.read(*byte));
+    settings.changed.iter().any(|(_, sequence)| sequence == b"\x1b[?2004h")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_takes_a_paste_as_one_while_the_program_asks_for_it() {
+        for (output, taken) in [
+            (&b""[..], false),
+            (b"\x1b[?2004h$ ", true),
+            (b"\x1b[?2004h$ \x1b[?2004l", false),
+            (b"\x1b[?1004;2004hx", true),
+            (b"\x1b[?2004h\x1bc", false),
+            (b"\x1b]0;\x1b[?2004h", true),
+        ] {
+            assert_eq!(pastes(output), taken, "{}", output.escape_ascii());
+        }
+    }
 
     const SIZE: Size = Size { cols: 20, rows: 5 };
 

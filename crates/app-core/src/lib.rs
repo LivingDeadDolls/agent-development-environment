@@ -11,6 +11,7 @@ mod language;
 mod notices;
 mod panes;
 mod plugins;
+mod reviews;
 mod routes;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。

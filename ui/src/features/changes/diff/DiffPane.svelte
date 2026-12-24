@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { scopeLabel } from '../../../app/change-label.ts';
-  import { getChanges, getDiffs, getFormat, getHost, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
+  import { getChanges, getDiffs, getFormat, getHost, getReviews, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
   import { toMessage } from '../../../app/to-message.ts';
   import ContextMenu from '../../../components/ContextMenu.svelte';
@@ -11,8 +11,10 @@
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
   import type { Commit } from '../../../domain/changes.ts';
   import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
+  import type { Note } from '../../../domain/review.ts';
   import FileSection from './FileSection.svelte';
   import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
+  import NotesMenu from './NotesMenu.svelte';
 
   /** 差分のペイン。変わったファイルを、1 つの画面に続けて見せる。 */
   let { task, data, focused, onData }: { task: number; data: unknown; focused: boolean; onData: (data: unknown) => void } = $props();
@@ -24,6 +26,7 @@
   const workspace = getWorkspace();
   const host = getHost();
   const changes = untrack(() => getChanges().of(task));
+  const review = untrack(() => getReviews().of(task));
   const id = $props.id();
   /** ファイルの見出しの高さ（px）。FileSection の CSS と同じ */
   const HEADER = 30;
@@ -84,6 +87,7 @@
     spaced = spaces;
     untrack(() => view.refresh());
   });
+  $effect(() => void view.locate(review));
   // 一覧でファイルを押した
   $effect(() => {
     const { path } = at;
@@ -132,9 +136,22 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.key !== 'F7' || !focused) return;
+    if (!focused) return;
+    // 今いる変更箇所に、メモを付ける
+    if (event.key === 'Enter' && event.target === box && spot?.row != null) sections[spot.key]?.comment(spot.row);
+    else if (event.key === 'F7') void step(event.shiftKey ? -1 : 1);
+    else return;
     event.preventDefault();
-    void step(event.shiftKey ? -1 : 1);
+  }
+
+  /** メモのある所を見せる。この範囲に無ければ、ファイルを開く */
+  async function showNote(note: Note) {
+    const one = view.files.find(({ file }) => file.path === note.path || (note.old && file.old === note.path));
+    if (!one) return openFile(note.path, note.from);
+    one.folded = false;
+    one.forced = true;
+    await rowsOf(one);
+    await sections[one.key]?.showNote(note);
   }
 
   const base = $derived(changes.now?.base?.name ?? null);
@@ -175,16 +192,21 @@
     event.stopPropagation();
   }
 
+  function openFile(path: string, line?: number) {
+    const now = changes.now;
+    if (!now) return;
+    const place = path.startsWith(now.prefix) ? `./${path.slice(now.prefix.length)}` : `${now.top}/${path}`;
+    void terminals.openLink(task, line ? `${place}:${line}` : place).catch((e) => (workspace.error = toMessage(e)));
+  }
+
   /** 右クリックしたファイル */
   let pointed = $state.raw<FileDiff | null>(null);
   const menu = $derived.by((): MenuItem[] => {
     const file = pointed?.file;
     const now = changes.now;
     if (!file || !now) return [];
-    const inside = file.path.startsWith(now.prefix);
-    const place = inside ? `./${file.path.slice(now.prefix.length)}` : `${now.top}/${file.path}`;
     const items: MenuItem[] = [];
-    if (file.kind !== 'deleted' && !file.submodule) items.push({ label: t('change-open-file'), onclick: () => void terminals.openLink(task, place).catch((e) => (workspace.error = toMessage(e))) });
+    if (file.kind !== 'deleted' && !file.submodule) items.push({ label: t('change-open-file'), onclick: () => openFile(file.path) });
     items.push({ label: t('file-copy-path'), onclick: () => host.copy(`${now.top}/${file.path}`) }, { label: t('file-copy-relative'), onclick: () => host.copy(file.path) });
     return items;
   });
@@ -198,6 +220,7 @@
   <MenuList id="{id}-scope" label={t('diff-scope')} items={scopes} />
   {#if view.files.length}<small>{t('diff-files', { count: view.files.length })}</small><FileCounts {added} {deleted} />{/if}
   <span class="space"></span>
+  <NotesMenu {task} {review} onShow={(note) => void showNote(note)} />
   <IconButton icon="arrow-up" label={t('diff-previous')} disabled={!view.files.length} onclick={() => void step(-1)} />
   <IconButton icon="arrow-down" label={t('diff-next')} disabled={!view.files.length} onclick={() => void step(1)} />
   <IconButton icon="split-right" label={split ? t('diff-inline') : t('diff-split')} aria-pressed={split} onclick={() => set({ split: !split })} />
@@ -225,7 +248,7 @@
       <div bind:this={content}>
         {#if nearby}
           {#each view.files as diff (diff.key)}
-            <FileSection bind:this={sections[diff.key]} {view} {diff} {split} {wrap} {height} {nearby} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} />
+            <FileSection bind:this={sections[diff.key]} {view} {review} {diff} {split} {wrap} {height} {nearby} current={spot?.key === diff.key ? spot.row : null} onmenu={() => (pointed = diff)} />
           {/each}
         {/if}
       </div>
