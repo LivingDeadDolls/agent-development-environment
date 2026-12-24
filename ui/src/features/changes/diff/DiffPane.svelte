@@ -9,9 +9,9 @@
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
-  import type { Commit } from '../../../domain/changes.ts';
+  import { samePath, type Commit } from '../../../domain/changes.ts';
   import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
-  import type { Note } from '../../../domain/review.ts';
+  import { placeOf, type Note } from '../../../domain/review.ts';
   import FileSection from './FileSection.svelte';
   import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
   import NotesMenu from './NotesMenu.svelte';
@@ -98,11 +98,13 @@
     const one = view.files.find(({ file }) => file.path === path);
     if (!one) return !path;
     one.folded = false;
+    one.wanted = !one.patch;
     void tick().then(() => sections[one.key]?.show());
     return true;
   }
   $effect(() => {
-    if (focused) box?.focus({ preventScroll: true });
+    // もう中にいれば、そのまま（メモを書く欄を押して、ここに来たなど）
+    if (focused && !box?.contains(document.activeElement)) box?.focus({ preventScroll: true });
   });
 
   /** 前か次の変更箇所へ。折りたたんだファイルは飛ばす */
@@ -151,8 +153,8 @@
 
   /** メモのある所を見せる。この範囲に無ければ、ファイルを開く */
   async function showNote(note: Note) {
-    const one = view.files.find(({ file }) => file.path === note.path || (note.old && file.old === note.path));
-    if (!one) return openFile(note.path, note.from);
+    const one = view.files.find(({ file }) => samePath(file.path, note.path)) ?? view.files.find(({ file }) => file.old && samePath(file.old, note.path));
+    if (!one) return openFile(note.path, placeOf(note, view.places)?.[0] ?? note.from);
     one.folded = false;
     one.forced = true;
     await rowsOf(one);
@@ -224,7 +226,7 @@
   <MenuList id="{id}-scope" label={t('diff-scope')} items={scopes} />
   {#if view.files.length}<small>{t('diff-files', { count: view.files.length })}</small><FileCounts {added} {deleted} />{/if}
   <span class="space"></span>
-  <NotesMenu {task} {review} onShow={(note) => void showNote(note)} />
+  <NotesMenu {task} {review} places={view.places} onShow={(note) => void showNote(note)} />
   <IconButton icon="arrow-up" label={t('diff-previous')} disabled={!view.files.length} onclick={() => void step(-1)} />
   <IconButton icon="arrow-down" label={t('diff-next')} disabled={!view.files.length} onclick={() => void step(1)} />
   <IconButton icon="split-right" label={split ? t('diff-inline') : t('diff-split')} aria-pressed={split} onclick={() => set({ split: !split })} />

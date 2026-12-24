@@ -5,16 +5,29 @@
   import TextArea from '../../../components/TextArea.svelte';
   import { rangeOf, type Writing } from '../../../domain/review.ts';
 
-  /** メモを書く欄。text は、描き直しても残るように、置く側が持つ。 */
-  let { writing, text = $bindable(), onSave, onCancel }: { writing: Writing; text: string; onSave: () => void; onCancel: () => void } = $props();
+  /** メモを書く欄。text は、描き直しても残るように、置く側が持つ。focus なら、出たときにキーボードを受け取る。onLeave は、何も打たずに離れたとき。 */
+  interface Props {
+    writing: Writing;
+    text: string;
+    focus: boolean;
+    onSave: () => void;
+    onCancel: () => void;
+    onLeave: () => void;
+  }
+  let { writing, text = $bindable(), focus, onSave, onCancel, onLeave }: Props = $props();
   const t = getTranslate();
   let area: ReturnType<typeof TextArea>;
   const range = $derived(rangeOf(writing.from, writing.to));
-  onMount(() => area.focus());
+  onMount(() => void (focus && area.focus()));
+
+  function onfocusout({ relatedTarget, currentTarget }: FocusEvent & { currentTarget: HTMLElement }) {
+    // ほかのアプリへ移っただけなら、残す
+    if (!text.trim() && document.hasFocus() && !currentTarget.contains(relatedTarget as Node | null)) onLeave();
+  }
 
   function onkeydown(event: KeyboardEvent) {
-    // 変換の途中の Enter と Escape は、変換のもの
-    if (event.isComposing) return;
+    // 変換の途中の Enter と Escape は、変換のもの（WebKit は、変換を終えるキーに isComposing を付けず、keyCode を 229 にする）
+    if (event.isComposing || event.keyCode === 229) return;
     // 打ったものがあれば、Escape では消さない
     if (event.key === 'Escape' && !text.trim()) onCancel();
     else if (event.key === 'Enter' && event.metaKey && text.trim()) onSave();
@@ -23,7 +36,8 @@
   }
 </script>
 
-<div class="editor" data-hold>
+<!-- 余白を押しても、欄からキーボードを外さない -->
+<div class="editor" data-hold role="presentation" {onfocusout} onpointerdown={(event) => (event.target as Element).closest('textarea, button') || event.preventDefault()}>
   <span>{t('note-on', { range })}</span>
   <div class="field"><TextArea bind:this={area} label={t('note-text')} placeholder={t('note-hint')} bind:value={text} {onkeydown} /></div>
   <div class="buttons">

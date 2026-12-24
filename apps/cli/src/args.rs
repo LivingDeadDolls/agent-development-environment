@@ -121,6 +121,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
         args.insert("task".into(), json!(task));
     }
+    // 始めたエージェントを前に出すかを、呼んだ所で決める
+    if id == "note.send" {
+        args.extend(tab.map(|tab| ("from".into(), json!(tab))));
+    }
     if !words.iter().all(|name| args.contains_key(*name)) {
         return None;
     }
@@ -159,6 +163,7 @@ mod tests {
         ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
         ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
+        ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
@@ -180,6 +185,7 @@ mod tests {
         ok("chat open --agent x --text a_b", "chat.open", json!({ "task": 3, "agent": "x", "text": "a b" }));
         ok("chat send 12 3", "chat.send", json!({ "chat": "12", "text": "3" }));
         ok("chat wait 3.7 --seconds 5", "chat.wait", json!({ "chat": "3.7", "seconds": 5 }));
+        ok("note send --agent x", "note.send", json!({ "task": 3, "agent": "x", "from": "3.7" }));
         ok("notice show a_b", "notice.show", json!({ "title": "a b", "tab": "3.7", "task": 3 }));
         ok("notice show a --detail b --task 4", "notice.show", json!({ "title": "a", "detail": "b", "task": 4 }));
         ok("notice show a --tab 4.1", "notice.show", json!({ "title": "a", "tab": "4.1" }));

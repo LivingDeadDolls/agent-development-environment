@@ -5,10 +5,10 @@
   import Icon from '../../../components/Icon.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
   import { split } from '../../../domain/changes.ts';
-  import type { Note, Recipient } from '../../../domain/review.ts';
+  import { placeOf, type Note, type Places, type Recipient } from '../../../domain/review.ts';
 
-  /** 差分に付けたメモの数と、エージェントに渡すメニュー。onShow は、メモのある所を見せる。 */
-  let { task, review, onShow }: { task: number; review: TaskReview; onShow: (note: Note) => void } = $props();
+  /** 差分に付けたメモの数と、エージェントに渡すメニュー。places は、メモの今の行。onShow は、メモのある所を見せる。 */
+  let { task, review, places, onShow }: { task: number; review: TaskReview; places: Places; onShow: (note: Note) => void } = $props();
   const t = getTranslate();
   const plugins = getPlugins();
   const layouts = getLayouts();
@@ -31,7 +31,7 @@
 
   const items = $derived.by((): MenuItem[] => {
     const items = left ? recipients(agents, plugins, t, (to) => void send(to)) : [];
-    const line = (note: Note) => `${split(note.path).name}:${note.from} ${note.text.split('\n', 1)[0]!.slice(0, SHOWN)}`;
+    const line = (note: Note) => `${split(note.path).name}:${placeOf(note, places)?.[0] ?? note.from} ${note.text.split('\n', 1)[0]!.slice(0, SHOWN)}`;
     items.push({ label: t('note-list'), lined: !!items.length, submenu: notes.map((note) => ({ label: line(note), badge: note.sent ? t('note-sent') : null, onclick: () => onShow(note) })) });
     const sent = notes.filter(({ sent }) => sent).map((note) => note.id);
     if (sent.length) items.push({ label: t('note-remove-sent'), onclick: () => void review.act({ do: 'remove', notes: sent }) });

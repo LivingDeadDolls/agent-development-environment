@@ -1,10 +1,15 @@
 //! レビューの記録: 行に付けたメモ、確認した差分、起点のブランチ、打ちかけのコミットメッセージ。
 
-use std::sync::{Mutex, PoisonError};
+use std::{
+    cmp::Reverse,
+    sync::{Mutex, PoisonError},
+};
 
 use kernel::{StoreError, TaskId};
 use serde::{Deserialize, Serialize};
 
+/// メモを付けた行と一緒に覚える、前と後の行の数。同じ中身の行（`}` など）を、これで見分ける
+const NEAR: usize = 3;
 /// 確認した差分の印を覚えておく数。古いものから捨てる（ファイルがまた変わって要らなくなったものが、混ざっている）
 const VIEWED: usize = 2000;
 
@@ -37,6 +42,11 @@ pub struct Note {
     pub to: u32,
     /// 付けた行の中身。ファイルが変わっても、これで今の場所を探す
     pub quote: String,
+    /// そのすぐ前とすぐ後の行（`NEAR` まで）
+    #[serde(default)]
+    pub before: Vec<String>,
+    #[serde(default)]
+    pub after: Vec<String>,
     pub text: String,
     /// エージェントに渡した時刻（1970 年からの秒）。まだなら None
     pub sent: Option<u64>,
@@ -51,6 +61,10 @@ pub struct NewNote {
     pub from: u32,
     pub to: u32,
     pub quote: String,
+    #[serde(default)]
+    pub before: Vec<String>,
+    #[serde(default)]
+    pub after: Vec<String>,
     pub text: String,
 }
 
@@ -100,9 +114,9 @@ impl Review {
                     self.viewed.drain(..self.viewed.len().saturating_sub(VIEWED));
                 }
             }
-            ReviewAct::Note(NewNote { path, old, from, to, quote, text }) => {
+            ReviewAct::Note(NewNote { path, old, from, to, quote, before, after, text }) => {
                 self.last += 1;
-                self.notes.push(Note { id: self.last, path, old, from, to, quote, text, sent: None });
+                self.notes.push(Note { id: self.last, path, old, from, to, quote, before, after, text, sent: None });
                 return Some(self.last);
             }
             ReviewAct::Edit { note, text } => {
@@ -119,23 +133,41 @@ impl Review {
     }
 }
 
-/// 行の中身。範囲が、ファイルに入っていなければ None。
-pub fn quoted(text: &str, from: u32, to: u32) -> Option<String> {
-    let lines: Vec<_> = text.lines().collect();
-    let range = (from as usize).checked_sub(1)?..to as usize;
-    lines.get(range).filter(|lines| !lines.is_empty()).map(|lines| lines.join("\n"))
+impl NewNote {
+    /// 中身が `whole` のファイルの行に付けるもの。範囲が、ファイルに入っていなければ None。
+    pub fn on(whole: &str, path: String, from: u32, to: u32, text: String) -> Option<Self> {
+        let lines: Vec<_> = whole.lines().collect();
+        let start = (from as usize).checked_sub(1)?;
+        let quote = lines.get(start..to as usize).filter(|lines| !lines.is_empty())?.join("\n");
+        let own = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect();
+        let (before, after) = (own(&lines[start.saturating_sub(NEAR)..start]), own(&lines[to as usize..]));
+        let after: Vec<_> = Vec::into_iter(after).take(NEAR).collect();
+        Some(Self { path, old: false, from, to, quote, before, after, text })
+    }
 }
 
 impl Note {
-    /// 今の中身 `text` での行。付けたときの行が動いていても、中身で追う。いくつもあれば、付けた所に一番近いもの。
-    /// 書き換えられて、見つからなければ None。
+    /// 今の中身 `text` での行。付けたときの行が動いていても、中身で追う。いくつもあれば、前後の行が一番よく合うもので、
+    /// それも同じなら、付けた所に一番近いもの。書き換えられて、見つからなければ None。
     pub fn place(&self, text: &str) -> Option<(u32, u32)> {
         let lines: Vec<_> = text.lines().map(str::trim_end).collect();
         // 空の 1 行も、1 行として探す
         let quote: Vec<_> = self.quote.split('\n').map(str::trim_end).collect();
         let found = lines.windows(quote.len()).enumerate().filter(|(_, part)| *part == quote.as_slice());
-        let starts = found.map(|(i, _)| i as u32 + 1);
-        starts.min_by_key(|start| start.abs_diff(self.from)).map(|start| (start, start + quote.len() as u32 - 1))
+        let same = |line: Option<&&str>, near: &String| line.is_some_and(|line| *line == near.trim_end());
+        let near = |start: usize| {
+            let before = self
+                .before
+                .iter()
+                .rev()
+                .zip(1..)
+                .filter(|(near, n)| same(start.checked_sub(*n).and_then(|at| lines.get(at)), near));
+            let after = self.after.iter().enumerate();
+            before.count() + after.filter(|(n, near)| same(lines.get(start + quote.len() + n), near)).count()
+        };
+        let starts = found.map(|(i, _)| (near(i), i as u32 + 1));
+        let best = starts.max_by_key(|(near, start)| (*near, Reverse(start.abs_diff(self.from))));
+        best.map(|(_, start)| (start, start + quote.len() as u32 - 1))
     }
 }
 
@@ -182,12 +214,21 @@ mod tests {
     use super::*;
 
     fn note(from: u32, to: u32, quote: &str) -> Note {
-        Note { id: 1, path: "a".into(), old: false, from, to, quote: quote.into(), text: "x".into(), sent: None }
+        let (path, quote, text) = ("a".into(), quote.into(), "x".into());
+        Note { id: 1, path, old: false, from, to, quote, before: vec![], after: vec![], text, sent: None }
+    }
+
+    /// `text` の行に付けたメモ。
+    fn on(text: &str, from: u32, to: u32) -> Option<Note> {
+        let mut review = Review::default();
+        review.apply(ReviewAct::Note(NewNote::on(text, "a".into(), from, to, "x".into())?));
+        review.notes.pop()
     }
 
     #[test]
     fn a_note_follows_its_lines_when_the_file_changes() {
         let text = "fn a() {\n    x\n}\n\nfn b() {\n    x\n}\n";
+        let quoted = |text: &str, from, to| on(text, from, to).map(|note| note.quote);
         assert_eq!(quoted(text, 5, 6).as_deref(), Some("fn b() {\n    x"));
         let own = note(5, 6, "fn b() {\n    x");
         assert_eq!(own.place(text), Some((5, 6)));
@@ -203,9 +244,22 @@ mod tests {
         assert_eq!(note(1, 1, "x").place(""), None);
     }
 
+    #[test]
+    fn a_note_on_a_common_line_is_told_apart_by_the_lines_around_it() {
+        let part = |name: &str| format!("fn {name}() {{\n    {name}();\n}}\n\n");
+        let text = ["a", "b", "c"].map(part).concat();
+        let own = on(&text, 7, 7).unwrap();
+        assert_eq!((own.quote.as_str(), own.before.len(), own.after.len()), ("}", 3, 3));
+        assert_eq!(own.place(&format!("1\n2\n3\n{text}")), Some((10, 10)), "近いのは、上の関数の }}");
+        assert_eq!(own.place(&["b", "c"].map(part).concat()), Some((3, 3)), "上の関数が消えた");
+        assert_eq!(on(&text, 1, 1).unwrap().before.len(), 0);
+        assert_eq!(on(&text, 11, 12).unwrap().after.len(), 0);
+        // 前の版で付けたもの
+        assert_eq!(note(7, 7, "}").place(&text), Some((7, 7)));
+    }
+
     fn new(text: &str) -> ReviewAct {
-        let (path, quote, text) = ("a".into(), "q".into(), text.into());
-        ReviewAct::Note(NewNote { path, old: false, from: 1, to: 1, quote, text })
+        ReviewAct::Note(NewNote::on("q", "a".into(), 1, 1, text.into()).unwrap())
     }
 
     #[test]

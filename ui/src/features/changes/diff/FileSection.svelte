@@ -9,7 +9,7 @@
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
-  import { split as splitPath } from '../../../domain/changes.ts';
+  import { samePath, split as splitPath } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
   import { diffRows, type Gap } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
@@ -41,23 +41,31 @@
   let el = $state<HTMLElement>();
   let near = $state(false);
   const shown = $derived(!diff.folded && !diff.large);
-  const viewed = $derived(!!patch && review.now.viewed.includes(patch.version));
+  /** 書いている間は読み直さないので、変わっていれば、確認済みとは言えない */
+  const viewed = $derived(!!patch && !(diff.stale && diff.held) && review.now.viewed.includes(patch.version));
   $effect(() => (el ? nearby(el, (on) => (near = on)) : undefined));
   // 目当てのファイルへ移るときは、近くに来る前から読む。確認済みのものは、たたんでいても、変わっていないかを見る
   $effect(() => {
-    if (diff.stale && !diff.writing && (near || current !== null) && (shown || viewed)) void view.want(diff);
+    if (diff.stale && !diff.held && (near || current !== null) && (shown || viewed)) void view.want(diff);
   });
   // 確認したら、たたむ。その後に中身が変わったら、開く
   $effect.pre(() => {
     if (viewed === diff.viewed) return;
-    diff.viewed = diff.folded = viewed;
+    diff.viewed = viewed;
+    diff.folded = viewed && !diff.wanted;
+    diff.wanted = false;
+  });
+  // 何も打っていない欄は、離れたら残さない（残っている間は、読み直されない）
+  $effect(() => () => {
+    if (!diff.words.trim()) diff.writing = null;
   });
 
   /** 前か後が無いものは、隠れている行も無い */
   const whole = $derived(file.kind === 'added' || file.kind === 'deleted');
   const lines = $derived.by(() => (patch ? diffRows(patch, split, diff.opened, diff.text).filter(({ type }) => type !== 'gap' || !whole) : []));
-  const notes = $derived(review.now.notes.filter(({ path, old }) => path === (old ? (file.old ?? file.path) : file.path)));
-  const rows = $derived(withNotes(lines, notes, view.places, diff.writing));
+  /** 名前を変えたファイルには、前の名前で付けたものも出す。ほかの範囲では、行の無いもの（後から書いた所に付けたもの）は出さない */
+  const notes = $derived(review.now.notes.filter(({ id, path }) => (samePath(path, file.path) || (file.kind === 'renamed' && samePath(path, file.old!))) && (view.live || diff.places[id])));
+  const rows = $derived(withNotes(lines, notes, diff.places, diff.writing));
   const parts = $derived(Array.from({ length: Math.ceil(rows.length / PART) }, (_, i) => ({ from: i * PART, rows: rows.slice(i * PART, (i + 1) * PART) })));
   /** 行の番号の桁の数 */
   const digits = $derived(Math.max(3, String(patch?.hunks.reduce((most, hunk) => Math.max(most, hunk.old + hunk.lines.length, hunk.new + hunk.lines.length), 0) ?? 0).length));
@@ -80,10 +88,10 @@
     return notes.filter(({ id }) => !put.has(id) && id !== diff.writing?.note);
   });
   /** そのうち、行が隠れているだけのもの */
-  const hidden = $derived(absent.filter(({ id, old }) => !!view.places[id] && !old && !!patch?.hunks.length && !patch.cut && !whole && !diff.opened.some(({ from, to }) => from <= view.places[id]![0] && view.places[id]![1] <= to)));
+  const hidden = $derived(absent.filter(({ id, old }) => !!diff.places[id] && !old && !!patch?.hunks.length && !patch.cut && !whole && !diff.opened.some(({ from, to }) => from <= diff.places[id]![0] && diff.places[id]![1] <= to)));
   $effect(() => {
     const [first] = hidden;
-    if (first && shown) void view.open(diff, { from: Math.max(view.places[first.id]![0] - AROUND, 1), to: view.places[first.id]![1] + AROUND });
+    if (first && shown) void view.open(diff, { from: Math.max(diff.places[first.id]![0] - AROUND, 1), to: diff.places[first.id]![1] + AROUND });
   });
 
   /** メモを付けるために、選んでいる行 */
@@ -99,6 +107,8 @@
     if (event.button !== 0) return;
     event.preventDefault();
     picking = { from: row, to: row, old: sideOf(rows[row], left) };
+    // 離すまでに読み直すと、別の行に付いてしまう
+    diff.picking = true;
     const stop = new AbortController();
     const { signal } = stop;
     const move = ({ clientX, clientY }: PointerEvent) => {
@@ -109,22 +119,27 @@
       stop.abort();
       if (take && picking) write(pickedIn(rows, picking.from, picking.to, picking.old));
       picking = null;
+      diff.picking = false;
     };
     window.addEventListener('pointermove', move, { signal });
     window.addEventListener('pointerup', () => end(true), { signal });
     window.addEventListener('pointercancel', () => end(false), { signal });
   }
 
+  /** この画面で、書く欄を開いた。前から残っていたものなら、キーボードを受け取らない（使っている所から奪ってしまう） */
+  let fresh = $state(false);
   /** メモを書く欄を出す。打ったものがあれば、消さない（新しいメモなら、付ける行だけを替える）。 */
   function write(at: ReturnType<typeof pickedIn>, note: Note | null = null) {
     if (!at) return;
     const { writing, words } = diff;
     if (writing && words.trim() && (note || writing.note !== null)) return el?.querySelector('textarea')?.focus();
     if (note) diff.words = note.text;
-    diff.writing = { old: at.old, from: at.from, to: at.to, quote: at.quote, note: note?.id ?? null };
+    fresh = true;
+    const { old, from, to, quote, before, after } = at;
+    diff.writing = { old, from, to, quote, before, after, note: note?.id ?? null };
   }
   function edit(note: Note) {
-    const [from, to] = placeOf(note, view.places) ?? [note.from, note.to];
+    const [from, to] = placeOf(note, diff.places) ?? [note.from, note.to];
     write({ ...note, from, to }, note);
   }
   function close() {
@@ -139,13 +154,17 @@
     saving = true;
     const { note, ...at } = writing;
     const text = words.trim();
-    const done = await review.act(note === null ? { do: 'note', path: at.old ? (file.old ?? file.path) : file.path, ...at, text } : { do: 'edit', note, text });
+    // 直している間に消されていたら、新しく付ける
+    const fresh = !review.now.notes.some(({ id }) => id === note);
+    const done = await review.act(fresh ? { do: 'note', path: at.old ? (file.old ?? file.path) : file.path, ...at, text } : { do: 'edit', note: note!, text });
     saving = false;
     if (done) close();
   }
 
   async function mark(on: boolean) {
+    if (on && !diff.words.trim()) diff.writing = null;
     if (!patch) await view.want(diff);
+    diff.wanted = false;
     if (diff.patch) await review.act({ do: 'view', version: diff.patch.version, on });
   }
 
@@ -184,9 +203,9 @@
 
 {#snippet below(row: ShownRow)}
   {#if row.type === 'note'}
-    <NoteCard note={row.note} place={placeOf(row.note, view.places)} onEdit={() => edit(row.note)} onRemove={() => void review.act({ do: 'remove', notes: [row.note.id] })} />
+    <NoteCard note={row.note} place={placeOf(row.note, diff.places)} onEdit={() => edit(row.note)} onRemove={() => void review.act({ do: 'remove', notes: [row.note.id] })} />
   {:else if row.type === 'write' && diff.writing}
-    <NoteEditor writing={diff.writing} bind:text={diff.words} onSave={save} onCancel={close} />
+    <NoteEditor writing={diff.writing} bind:text={diff.words} focus={fresh} onSave={save} onCancel={close} onLeave={() => (diff.writing = null)} />
   {/if}
 {/snippet}
 
@@ -214,7 +233,7 @@
     {/if}
     <!-- 付けた行が書き換えられたもの -->
     {#each absent.filter((note) => !hidden.includes(note)) as note (note.id)}
-      <NoteCard {note} place={placeOf(note, view.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
+      <NoteCard {note} place={placeOf(note, diff.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
     {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
       {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {below} />{/each}

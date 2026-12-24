@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use changes::{NewNote, Note, Point, ReviewAct, Scope, quoted};
+use changes::{NewNote, Note, Point, ReviewAct, Scope};
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -13,7 +13,7 @@ use crate::{
     Core,
     errors::change_error,
     phrases,
-    reviews::{Recipient, shown},
+    reviews::{Caller, Recipient, shown},
 };
 
 /// 何も選ばなければ、コミットしていない変更。
@@ -73,6 +73,8 @@ struct Send {
     chat: bool,
     /// 無ければ、まだ渡していないものの全部
     note: Option<u32>,
+    /// 呼んだ CLI のいるタブ
+    from: Option<String>,
 }
 
 impl Core {
@@ -117,13 +119,11 @@ impl Core {
                 let path = self.inner_path(task, folder.as_deref(), &path)?;
                 let whole = self.change_text(task, &Point::Work, &path)?.unwrap_or_default();
                 let missing = || phrases::error_note_line(Arg::Text(path.clone()), Arg::Text(range.clone()));
-                let quote = quoted(&whole, from, to).ok_or_else(missing)?;
-                let note = NewNote { path, old: false, from, to, quote, text };
+                let note = NewNote::on(&whole, path.clone(), from, to, text).ok_or_else(missing)?;
                 self.review_changed(task, ReviewAct::Note(note)).map(|note| json!(note))
             }
             "edit" => {
                 let Edit { task, note, text } = ask.read()?;
-                self.known_note(task, note)?;
                 self.review_changed(task, ReviewAct::Edit { note, text }).and(DONE)
             }
             "remove" => {
@@ -132,12 +132,14 @@ impl Core {
                 self.review_changed(task, ReviewAct::Remove { notes: Some(vec![note]) }).and(DONE)
             }
             "send" => {
-                let Send { task, tab, agent, chat, note } = ask.read()?;
+                let by = ask.by;
+                let Send { task, tab, agent, chat, note, from } = ask.read()?;
                 let to = Recipient::of(tab.as_deref(), agent.as_deref(), chat)?;
                 if let Some(note) = note {
                     self.known_note(task, note)?;
                 }
-                self.send_notes(task, to, note.as_ref().map(std::slice::from_ref))?;
+                let caller = Caller { tab: from.as_deref(), by };
+                self.send_notes(task, to, note.as_ref().map(std::slice::from_ref), caller)?;
                 self.tell(Change::Review { task });
                 DONE
             }
@@ -149,11 +151,6 @@ impl Core {
         let done = self.change_review(task, act)?;
         self.tell(Change::Review { task });
         Ok(done)
-    }
-
-    fn known_note(&self, task: TaskId, note: u32) -> Result<(), Message> {
-        let known = self.review(task)?.notes.iter().any(|one| one.id == note);
-        known.then_some(()).ok_or_else(|| phrases::error_note_unknown(Arg::Number(note.into())))
     }
 
     /// リポジトリの一番上から見たパス。

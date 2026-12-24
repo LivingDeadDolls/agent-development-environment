@@ -13,21 +13,21 @@ const patch: Patch = {
   modes: null,
   version: '1',
 };
-const note = (id: number, old: boolean, from: number, to = from): Note => ({ id, path: 'a', old, from, to, quote: '', text: '', sent: null });
+const note = (id: number, old: boolean, from: number, to = from): Note => ({ id, path: 'a', old, from, to, quote: '', before: [], after: [], text: '', sent: null });
 /** 隠れている行は …、メモは番号、書く欄は _ */
 const shown = (rows: ShownRow[]) => rows.map((row) => (row.type === 'gap' ? '…' : row.type === 'note' ? row.note.id : row.type === 'write' ? '_' : row.type === 'line' ? row.line.text : `${row.pair.left?.text ?? ''}|${row.pair.right?.text ?? ''}`));
 
 test('選んだ行は、片方の側だけを、隠れている行の手前まで取る', () => {
   const rows = diffRows(patch, false);
   assert.deepEqual(shown(rows), ['…', 'b', 'c', 'd', 'C', 'e', '…', 'h', 'i', 'j']);
-  assert.deepEqual(pickedIn(rows, 1, 4, false), { old: false, from: 2, to: 3, quote: 'b\nC' });
-  assert.deepEqual(pickedIn(rows, 4, 1, false), { old: false, from: 2, to: 3, quote: 'b\nC' }, '下から上へ');
-  assert.deepEqual(pickedIn(rows, 2, 3, true), { old: true, from: 3, to: 4, quote: 'c\nd' });
-  assert.deepEqual(pickedIn(rows, 5, 9, false), { old: false, from: 4, to: 4, quote: 'e' });
+  assert.deepEqual(pickedIn(rows, 1, 4, false), { old: false, from: 2, to: 3, quote: 'b\nC', before: [], after: ['e'] });
+  assert.deepEqual(pickedIn(rows, 4, 1, false), { old: false, from: 2, to: 3, quote: 'b\nC', before: [], after: ['e'] }, '下から上へ');
+  assert.deepEqual(pickedIn(rows, 2, 3, true), { old: true, from: 3, to: 4, quote: 'c\nd', before: ['b'], after: ['e'] });
+  assert.deepEqual(pickedIn(rows, 5, 9, false), { old: false, from: 4, to: 4, quote: 'e', before: ['b', 'C'], after: [] });
   assert.equal(pickedIn(rows, 2, 3, false), null, '後の側には無い');
   const beside = diffRows(patch, true);
   assert.deepEqual(shown(beside), ['…', 'b|b', 'c|C', 'd|', 'e|e', '…', 'h|h', '|i', 'j|j']);
-  assert.deepEqual(pickedIn(beside, 2, 4, true), { old: true, from: 3, to: 5, quote: 'c\nd\ne' });
+  assert.deepEqual(pickedIn(beside, 2, 4, true), { old: true, from: 3, to: 5, quote: 'c\nd\ne', before: ['b'], after: [] });
 });
 
 test('メモは、付いている行の下に出て、行を直しても書いている途中のものは消えない', () => {
@@ -37,7 +37,7 @@ test('メモは、付いている行の下に出て、行を直しても書い�
   const all = withNotes(rows, notes, places, null);
   assert.deepEqual(shown(all), ['…', 'b', 'c', 'd', 1, 'C', 'e', '…', 'h', 'i', 2, 4, 'j'], '行が見つからないものは、出さない。まだ聞いていないものは、付けた行に出す');
   assert.deepEqual(changesIn(all), [2, 9], 'メモで分かれても、1 つの変更箇所');
-  const writing = { old: false, from: 9, to: 9, quote: '', note: 2 };
+  const writing = { old: false, from: 9, to: 9, quote: '', before: [], after: [], note: 2 };
   assert.deepEqual(shown(withNotes(rows, notes, places, writing)).slice(8), ['h', 'i', 4, '_', 'j']);
   assert.deepEqual(shown(withNotes(rows, [], {}, { ...writing, to: 50 })).slice(0, 2), ['_', '…']);
   assert.equal(withNotes(rows, [], {}, null), rows);
