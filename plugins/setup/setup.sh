@@ -52,8 +52,9 @@ while :; do
   sleep 1
   case $("$TASK_CLI" tab list --task "$TASK_ID" --json | tr '}' '\n' | grep -F "\"tab\":\"$tab\"") in
     '') fail 'the tab was closed' ;;
-    *'"result":"done"'*) exit 0 ;;
-    *'"result":"error"'*) fail 'failed' ;;
+    # 更新した直後など、前の版の端末ホストからは、result が返らない
+    *'"result":"done"'* | *'"status":"done"'*) exit 0 ;;
+    *'"result":"error"'* | *'"status":"error"'*) fail 'failed' ;;
     *'"status":null'*) [ $((idle += 1)) -lt $most ] || fail 'canceled' ;;
     *) idle=0 most=3 ;;
   esac
