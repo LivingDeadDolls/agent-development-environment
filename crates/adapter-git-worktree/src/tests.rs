@@ -34,7 +34,9 @@ fn commit(folder: &Path) {
 
 fn make(project: &Path, branch: Branch) -> Result<PathBuf, WorktreeError> {
     let trees = GitWorktrees::default();
-    trees.create(project, &trees.base(project)?, branch).map(Into::into)
+    let made = trees.create(project, &trees.base(project)?, branch)?;
+    assert!(!made.incomplete);
+    Ok(made.folder.into())
 }
 
 fn near(project: &Path, title: &str) -> PathBuf {
@@ -163,6 +165,82 @@ fn work_starts_from_the_newest_default_branch_of_origin() {
     std::fs::create_dir(&alone).unwrap();
     let alone = repository(&alone);
     assert_eq!(trees.base(&alone), Ok(Base { commit: run(&alone, &["rev-parse", "HEAD"]), stale: false }));
+}
+
+#[test]
+fn ignored_files_that_are_listed_are_copied_and_nothing_else() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let write = |path: &str, text: &str| {
+        let path = project.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(".git/info/exclude", ".env*\nnode_modules\nsecrets\nconfig\n*.pem\nlink\n");
+    for path in [
+        ".env",
+        ".env.sample",
+        "packages/a/.env",
+        "packages/b/.env",
+        "日本語 フォルダ/.env",
+        "secrets/deep/a",
+        "config/one.json",
+        "config/two.json",
+        "node_modules/x/.env",
+        "a.pem",
+        "new",
+    ] {
+        write(path, path);
+    }
+    std::os::unix::fs::symlink("/nowhere", project.join("link")).unwrap();
+    // 書いていなければ、何も写さない
+    assert!(!near(&project, "none").join(".env").exists());
+    // new は、git が無視していない。写すと、差分になる
+    write(".worktreeinclude", "# 写すもの\n.env\nlink\nnew\nsecrets/\nconfig/one.json\n!packages/b/.env\n");
+    let tree = near(&project, "some");
+    let has = |path: &str| tree.join(path).symlink_metadata().is_ok();
+    for path in [".env", "packages/a/.env", "日本語 フォルダ/.env", "secrets/deep/a", "config/one.json"] {
+        assert_eq!(std::fs::read_to_string(tree.join(path)).unwrap(), path);
+    }
+    assert_eq!(std::fs::read_link(tree.join("link")).unwrap(), Path::new("/nowhere"));
+    for path in [".env.sample", "packages/b/.env", "config/two.json", "node_modules", "a.pem", "new"] {
+        assert!(!has(path), "{path}");
+    }
+    remove(&project, &tree).unwrap();
+    assert!(!tree.exists(), "写したものは、変更に数えない");
+}
+
+#[test]
+fn what_cannot_be_copied_is_told_and_nothing_is_overwritten() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    // 起点では、local は管理しているファイルで、away は外へのリンク
+    let outside = root.path().canonicalize().unwrap().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(project.join("local"), "tracked").unwrap();
+    std::os::unix::fs::symlink(&outside, project.join("away")).unwrap();
+    run(&project, &["add", "."]);
+    run(&project, &["commit", "-qm", "both"]);
+    run(&project, &["push", "-q", "origin", "HEAD"]);
+    run(&project, &["checkout", "-q", "HEAD~1"]);
+    std::fs::write(project.join(".git/info/exclude"), "/local\n/away\n/.env\n/.worktreeinclude\n").unwrap();
+    std::fs::create_dir(project.join("away")).unwrap();
+    for path in ["local", "away/x", ".env"] {
+        std::fs::write(project.join(path), "mine").unwrap();
+    }
+    let trees = GitWorktrees::default();
+    let make = |listed: &str| {
+        std::fs::write(project.join(".worktreeinclude"), listed).unwrap();
+        trees.create(&project, &trees.base(&project).unwrap(), Branch::Near("x")).unwrap()
+    };
+    let kept = make("local\n");
+    assert_eq!(
+        (std::fs::read_to_string(Path::new(&kept.folder).join("local")).unwrap().as_str(), kept.incomplete),
+        ("tracked", false)
+    );
+    let partly = make("away/x\n.env\n");
+    assert!(partly.incomplete && Path::new(&partly.folder).join(".env").exists());
+    assert!(!outside.join("x").exists());
 }
 
 #[test]

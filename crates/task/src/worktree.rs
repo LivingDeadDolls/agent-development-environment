@@ -6,8 +6,8 @@ pub trait Worktrees: Send + Sync {
     fn available(&self, project: &Path) -> bool;
     /// 起点にするコミット。ネットワークの先に聞くので、時間がかかることがある。
     fn base(&self, project: &Path) -> Result<Base, WorktreeError>;
-    /// ブランチとフォルダを作り、作業するフォルダを返す。失敗したら、何も残さない。
-    fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<String, WorktreeError>;
+    /// ブランチとフォルダを作り、git が無視しているもののうち、写すと決めてあるものを写す。失敗したら、何も残さない。
+    fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<Made, WorktreeError>;
     /// `folder` を消してよいか。失うものがあれば断る。もう無いのは、失敗ではない。
     fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
     /// 確かめてから消す。`create` が付けたブランチは、取り込み済みのときだけ一緒に消す。
@@ -19,6 +19,15 @@ pub struct Base {
     pub commit: String,
     /// 最新のものを取れなかったので、前に取ったもの
     pub stale: bool,
+}
+
+/// 作った worktree。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made {
+    /// 作業するフォルダ
+    pub folder: String,
+    /// 写すと決めてあるのに、写せなかったものがある
+    pub incomplete: bool,
 }
 
 /// 付けるブランチの名前。

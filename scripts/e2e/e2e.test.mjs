@@ -1,7 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -95,6 +95,8 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   key('escape');
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'first');
+  // git が無視しているもののうち、書いてあるものだけが写る
+  for (const [name, text] of [['.git/info/exclude', '.*\n'], ['.worktreeinclude', '.env\n'], ['.env', 'A=1'], ['.other', '']]) writeFileSync(join(project, name), text);
   cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
@@ -105,6 +107,8 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 5));
   const [id, , , folder] = rows('task', 'list').at(-1);
   assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
+  assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
+  assert.ok(!existsSync(join(folder, '.other')));
   const tab = await until(() => front(id) ?? assert.fail('タブが無い'));
   cli(['tab', 'send', tab, '--enter', 'pwd; touch new']);
   await reads(tab, 'worktrees/fix-named');

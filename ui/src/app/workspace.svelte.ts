@@ -107,8 +107,9 @@ export class Workspace {
 
   /** タスクを一覧に足し、番号を返す。worktree は、作る worktree のブランチの名前（空なら自動、null なら作らない）。失敗したら Message で reject する。 */
   async addTask(project: number, title: string, worktree: string | null): Promise<number> {
-    const { task, stale } = await this.#port.addTask(project, title, worktree);
+    const { task, stale, incomplete } = await this.#port.addTask(project, title, worktree);
     if (stale) this.error = message('task-worktree-stale');
+    if (incomplete) this.error = message('task-worktree-incomplete');
     this.board = { ...this.board, tasks: [...this.board.tasks, task] };
     return task.id;
   }
