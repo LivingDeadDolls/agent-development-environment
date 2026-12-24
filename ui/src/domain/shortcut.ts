@@ -1,7 +1,8 @@
-import type { Message } from './translate.ts';
+import type { Format, Message } from './translate.ts';
 
 /** 画面に出す名前。文言の表の文か、プラグインの宣言に書いてあるもの。 */
 export type Label = Message | string;
+export const textOf = (format: Format, label: Label): string => (typeof label === 'string' ? label : format(label.key, label.args));
 
 /** ショートカットを付けられる操作 1 つ。形は crates/app-core/src/shortcuts.rs */
 export interface Shortcut {

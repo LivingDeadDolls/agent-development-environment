@@ -2,7 +2,9 @@
   import { onMount, tick, untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
   import { scopeLabel } from './app/change-label.ts';
+  import type { Source } from './app/sources.ts';
   import { terminalTitle } from './app/terminal-title.ts';
+  import { toMessage } from './app/to-message.ts';
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
@@ -17,9 +19,13 @@
   import DiffPane from './features/changes/diff/DiffPane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
+  import { operations } from './features/palette/operations.ts';
+  import Palette from './features/palette/Palette.svelte';
+  import { projects, tabs, tasks } from './features/palette/places.ts';
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import { settingItems, type Place } from './features/settings/items.ts';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -56,13 +62,22 @@
     return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
+  /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
+  const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
+  let sidebar = $state<Sidebar>();
+  /** 出している画面（探す画面か、動いているターミナルの一覧か、設定） */
+  let shown = $state<'palette' | 'terminals' | 'settings' | null>(null);
+  /** 設定を開いたときに見せる所 */
+  let place = $state.raw<Place>();
+  function showSetting(at?: Place) {
+    place = at;
+    shown = 'settings';
+  }
   /** 残す中身（TabKind の keep）が開いているタスク */
   let kept = $state.raw<number[]>([]);
   /** 描くタスク。開いているものと、残すもの。番号の順に描く（並べ直すと、残した中身が作り直される） */
   const areas = $derived([...new Set([...kept.filter((id) => workspace.board.tasks.some((task) => task.id === id)), ...(workspace.task === null ? [] : [workspace.task])])].toSorted((a, b) => a - b));
   const keep = (task: number, any: boolean) => (kept = [...kept.filter((id) => id !== task), ...(any ? [task] : [])]);
-  /** 出している画面（動いているターミナルの一覧か、設定） */
-  let shown = $state<'terminals' | 'settings' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
   /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
@@ -75,7 +90,8 @@
   onMount(() =>
     app.host.onMenu((command) => {
       if (inUse || document.querySelector('dialog[open]')) return;
-      if (command === 'terminals' || command === 'settings') shown = command;
+      if (command === 'settings') showSetting();
+      else if (command === 'palette' || command === 'terminals') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-changes') panel.enter('changes');
@@ -167,8 +183,8 @@
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
 <div class="app">
   {#if !inUse}
-    <ActivityBar onSettings={() => (shown = 'settings')} />
-    <Sidebar />
+    <ActivityBar onSettings={() => showSetting()} />
+    <Sidebar bind:this={sidebar} />
   {/if}
   <main class={{ alone: !panel.open }}>
     {#each areas as task (task)}
@@ -191,8 +207,15 @@
 </div>
 <Tooltip />
 <Notices />
+{#if shown === 'palette'}
+  <Palette
+    {sources}
+    otherwise={(title) => (workspace.board.projects.length ? { id: 'task', label: t('palette-task-new', { title }), icon: 'compose', run: () => sidebar?.newTask(title) } : null)}
+    onClose={(run) => void closeShown().then(run).catch((e) => (workspace.error = toMessage(e)))}
+  />
+{/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
-{#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
+{#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert">
