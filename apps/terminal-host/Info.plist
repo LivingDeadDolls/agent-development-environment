@@ -2,34 +2,49 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- 許可を尋ねる画面に出る、理由。無いものを使うコマンドは、尋ねずに強制終了される -->
+	<!-- 許可を尋ねる画面に出る、理由。無いものを使うコマンドは、尋ねずに強制終了される。
+	     1 つのファイルだけの実行ファイルでは、言語ごとに分けられないので、両方を書く -->
 	<key>NSAppleEventsUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、ほかのアプリを操作します。</string>
+	<string>ターミナルで実行したコマンドが、ほかのアプリを操作します。
+A command run in the terminal controls other apps.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、マイクを使います。</string>
+	<string>ターミナルで実行したコマンドが、マイクを使います。
+A command run in the terminal uses the microphone.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、Bluetooth を使います。</string>
+	<string>ターミナルで実行したコマンドが、Bluetooth を使います。
+A command run in the terminal uses Bluetooth.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、カメラを使います。</string>
+	<string>ターミナルで実行したコマンドが、カメラを使います。
+A command run in the terminal uses the camera.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、連絡先を使います。</string>
+	<string>ターミナルで実行したコマンドが、連絡先を使います。
+A command run in the terminal uses your contacts.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、カレンダーを使います。</string>
+	<string>ターミナルで実行したコマンドが、カレンダーを使います。
+A command run in the terminal uses your calendars.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、カレンダーを使います。</string>
+	<string>ターミナルで実行したコマンドが、カレンダーを使います。
+A command run in the terminal uses your calendars.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、リマインダーを使います。</string>
+	<string>ターミナルで実行したコマンドが、リマインダーを使います。
+A command run in the terminal uses your reminders.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、リマインダーを使います。</string>
+	<string>ターミナルで実行したコマンドが、リマインダーを使います。
+A command run in the terminal uses your reminders.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、写真を使います。</string>
+	<string>ターミナルで実行したコマンドが、写真を使います。
+A command run in the terminal uses your photos.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、位置情報を使います。</string>
+	<string>ターミナルで実行したコマンドが、位置情報を使います。
+A command run in the terminal uses your location.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、音声認識を使います。</string>
+	<string>ターミナルで実行したコマンドが、音声認識を使います。
+A command run in the terminal uses speech recognition.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。</string>
+	<string>ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。
+A command run in the terminal connects to devices on your local network.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>ターミナルで実行したコマンドが、Mac で再生中の音を録音します。</string>
+	<string>ターミナルで実行したコマンドが、Mac で再生中の音を録音します。
+A command run in the terminal records the sound playing on your Mac.</string>
 </dict>
 </plist>

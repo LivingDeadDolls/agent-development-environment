@@ -97,6 +97,8 @@ export function menu(role, name) {
   const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
   act({ right_click: { x, y } });
 }
+/** メニューバーの項目を選ぶ。 */
+export const choose = (...path) => driver('invoke_menu', { ...target(), path });
 export const key = (key, ...modifiers) => act({ press_key: { key, modifiers } });
 /** 使っている所に、1 文字ずつ打つ。 */
 export const type = (text) => act(...[...text].map((letter) => ({ press_key: letter === ' ' ? { key: 'space' } : { key: letter } })));

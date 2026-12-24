@@ -1,28 +1,23 @@
 {
-  "layers": [
-    { "locale": "??", "source": "greet = 使われない\n" },
-    { "locale": "en_US", "source": "greet = 使われない\n" },
-    { "locale": "ja-u-ca-japanese", "source": "greet = 使われない\n" },
-    { "locale": "en", "source": "greet = Hey { $name }\nneeds-more = { $missing }\nfunction = { NUMBER($n) }\nbroken = { \n" },
-    {
-      "locale": "en",
-      "source": "-app = Demo\nabout = About { -app }\ngreet = Hello { $name }\nneeds-more = Fallback\nfunction = Plain\ncount = { $n ->\n    [one] { $n } task\n   *[other] { $n } tasks\n }\nlines = One\n    { -app }\n\n    three\n"
-    },
-    { "locale": "ja", "source": "only-ja = 日本語だけ\nabout = 使われない\n" },
-    { "locale": "de", "source": "plain-number = { $n }\n" }
-  ],
+  "tables": {
+    "en": "-app = Demo\nabout = About { -app }\ngreet = Hello { $name }\ncount = { $n ->\n    [0] No tasks\n    [one] { $n } task\n   *[other] { $n } tasks\n }\nlines = One\n    { -app }\n\n    three\n",
+    "ja": "count = { $n ->\n    [one] 使われない\n   *[other] { $n } 件\n }\n"
+  },
   "cases": [
-    { "why": "上の表が勝つ。言語の書き方が正しくない表は使わない", "message": { "key": "greet", "args": { "name": "A" } }, "text": "Hey A" },
-    { "why": "製品名を差し込む", "message": { "key": "about" }, "text": "About Demo" },
-    { "why": "値が足りない表は飛ばす", "message": { "key": "needs-more" }, "text": "Fallback" },
-    { "why": "壊れた文の無い下の表まで探す", "message": { "key": "only-ja" }, "text": "日本語だけ" },
-    { "why": "単数", "message": { "key": "count", "args": { "n": 1 } }, "text": "1 task" },
-    { "why": "複数。桁区切りは付けない", "message": { "key": "count", "args": { "n": 12345 } }, "text": "12345 tasks" },
-    { "why": "負の数", "message": { "key": "count", "args": { "n": -1 } }, "text": "-1 task" },
-    { "why": "桁区切りを言語で変えない", "message": { "key": "plain-number", "args": { "n": 12345 } }, "text": "12345" },
-    { "why": "関数を使った文は飛ばす", "message": { "key": "function", "args": { "n": 1 } }, "text": "Plain" },
-    { "why": "複数行", "message": { "key": "lines" }, "text": "One\nDemo\n\nthree" },
-    { "why": "どこにも無ければキー", "message": { "key": "nowhere" }, "text": "nowhere" },
-    { "why": "壊れた文はキー", "message": { "key": "broken" }, "text": "broken" }
+    { "why": "値を差し込む", "locale": "en", "message": { "key": "greet", "args": { "name": "A" } }, "text": "Hello A" },
+    { "why": "製品名を差し込む", "locale": "en", "message": { "key": "about" }, "text": "About Demo" },
+    { "why": "複数行", "locale": "en", "message": { "key": "lines" }, "text": "One\nDemo\n\nthree" },
+    { "why": "値が足りなければキー", "locale": "en", "message": { "key": "greet" }, "text": "greet" },
+    { "why": "無ければキー", "locale": "en", "message": { "key": "nowhere" }, "text": "nowhere" },
+    { "why": "数そのもの", "locale": "en", "message": { "key": "count", "args": { "n": 0 } }, "text": "No tasks" },
+    { "why": "単数", "locale": "en", "message": { "key": "count", "args": { "n": 1 } }, "text": "1 task" },
+    { "why": "負の単数", "locale": "en", "message": { "key": "count", "args": { "n": -1 } }, "text": "-1 task" },
+    { "why": "複数", "locale": "en", "message": { "key": "count", "args": { "n": 2 } }, "text": "2 tasks" },
+    { "why": "1 で終わる数は、英語では複数", "locale": "en", "message": { "key": "count", "args": { "n": 21 } }, "text": "21 tasks" },
+    { "why": "101 も複数", "locale": "en", "message": { "key": "count", "args": { "n": 101 } }, "text": "101 tasks" },
+    { "why": "桁区切りは付けない", "locale": "en", "message": { "key": "count", "args": { "n": 12345 } }, "text": "12345 tasks" },
+    { "why": "日本語は、0 でも形が変わらない", "locale": "ja", "message": { "key": "count", "args": { "n": 0 } }, "text": "0 件" },
+    { "why": "日本語は、1 でも形が変わらない", "locale": "ja", "message": { "key": "count", "args": { "n": 1 } }, "text": "1 件" },
+    { "why": "日本語でも、桁区切りは付けない", "locale": "ja", "message": { "key": "count", "args": { "n": 12345 } }, "text": "12345 件" }
   ]
 }

@@ -9,7 +9,7 @@ use std::{
 
 use config::Config;
 use kernel::{Arg, Message, TaskId};
-use plugin::{Manifest, Setting};
+use plugin::{Manifest, Setting, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
@@ -24,6 +24,8 @@ use crate::{
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
 const PLUGIN_DATA: &str = "TASK_PLUGIN_DATA";
+/// 画面の言語（`ja` など）。スクリプトが、エラーの文を合わせる。
+const LANGUAGE: &str = "TASK_LANGUAGE";
 
 /// ブランチの名前が付くのを待つ時間。
 const NAMING: Duration = Duration::from_secs(10);
@@ -72,30 +74,35 @@ impl Core {
                 let List { project, icons } = ask.read()?;
                 let project = project.map(|project| self.project_path(project)).transpose()?;
                 let config = self.load_config().config;
+                let language = self.language();
                 let one = |Installed { id, folder, builtin, manifest }: Installed| {
                     let enabled = config.plugins.enabled.contains(&id);
                     // 細工した絵を描くと、画面が固まる。有効にするまでは、信頼しない
                     let icon = (icons && (enabled || builtin)).then(|| adapter_plugin_folder::icon(&folder)).flatten();
                     let (manifest, problem) = match manifest {
                         Ok(manifest) => (manifest, None),
-                        Err(problem) => (Manifest { name: id.clone(), ..Manifest::default() }, Some(problem)),
+                        Err(problem) => {
+                            (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
+                        }
                     };
                     let Manifest { name, version, author, detail, programs, commands, settings, themes, pages, .. } =
                         manifest;
-                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title, "menu": c.menu });
+                    let command =
+                        |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu });
+                    let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let setting = |s: plugin::Setting| {
                         json!({
-                            "key": s.key, "title": s.title, "detail": s.detail, "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
+                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
                             "value": shared(&config, &id, &s),
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })
                     };
-                    let page =
-                        |p: plugin::Page| json!({ "id": p.id, "title": p.title, "file": p.file, "menu": p.menu });
+                    let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
                     let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name, "version": version, "author": author, "detail": detail, "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
+                    let themes: Vec<_> = themes.into_iter().map(theme).collect();
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -145,9 +152,12 @@ impl Core {
         }
         let Nothing {} = ask.read()?;
         let enabled = self.load_config().config.plugins.enabled;
+        let language = self.language();
         let on = self.installed().into_iter().filter(|plugin| enabled.contains(&plugin.id));
         let commands = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, commands, .. }| {
-            commands.into_iter().map(move |c| json!({ "command": format!("{id} {}", c.id), "title": c.title }))
+            let one =
+                move |c: plugin::Command| json!({ "command": format!("{id} {}", c.id), "title": c.title.of(language) });
+            commands.into_iter().map(one)
         });
         Ok(commands.collect())
     }
@@ -233,7 +243,7 @@ impl Core {
         if said.is_empty() { DONE } else { Ok(said.into()) }
     }
 
-    /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダ。
+    /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダと、画面の言語。
     fn given(
         &self,
         config: &Config,
@@ -253,7 +263,8 @@ impl Core {
         if let Err(e) = std::fs::create_dir_all(&data) {
             log::error!("cannot make the data folder of the plugin {plugin}: {e}");
         }
-        settings.iter().map(one).chain([(PLUGIN_DATA.into(), data.display().to_string())]).collect()
+        let more = [(PLUGIN_DATA, data.display().to_string()), (LANGUAGE, self.language().into())];
+        settings.iter().map(one).chain(more.map(|(name, value)| (name.into(), value))).collect()
     }
 }
 

@@ -1,5 +1,5 @@
-// 直す前（既定は HEAD）と今の作業ツリーの画面を撮り、違う画素を数える: mise run shots [コミット]
-// 画像は target/verify/shots に残る。前の版で場面の作り方が合わないと、撮れずに失敗する。
+// 直す前（既定は HEAD）と今の作業ツリーの画面を撮り、違う画素を数える: mise run shots [コミット] [言語] [幅,高さ]
+// 例: mise run shots HEAD en 720,480（英語で、いちばん狭い窓）。画像は target/verify/shots に残る。前の版で場面の作り方が合わないと、撮れずに失敗する。
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { root } from './repo.mjs';
 
-const SCENES = ['empty', 'list', 'stopped', 'split', 'status', 'symbols', 'icons', 'theme', 'background', 'zoom', 'page', 'no-tabs', 'close-tab', 'dialog', 'menu', 'tab-menu', 'tab-list', 'plugin-menu', 'remove', 'fold', 'search', 'tooltip', 'select', 'running', 'settings', 'settings-appearance', 'settings-theme', 'settings-theme-end', 'settings-theme-remove', 'settings-terminal', 'settings-terminal-end', 'settings-notifications', 'settings-shortcuts', 'settings-plugins', 'settings-plugin', 'settings-project', 'settings-project-plugins'];
+const SCENES = ['empty', 'list', 'stopped', 'split', 'status', 'symbols', 'icons', 'theme', 'background', 'zoom', 'page', 'no-tabs', 'close-tab', 'dialog', 'menu', 'tab-menu', 'tab-list', 'plugin-menu', 'remove', 'fold', 'search', 'tooltip', 'select', 'running', 'settings', 'settings-language', 'settings-appearance', 'settings-theme', 'settings-theme-end', 'settings-theme-remove', 'settings-terminal', 'settings-terminal-end', 'settings-notifications', 'settings-shortcuts', 'settings-plugins', 'settings-plugin', 'settings-project', 'settings-project-plugins'];
 const MODES = { dark: 0, light: 1 };
+const [commit = 'HEAD', locale = 'ja', size = '1000,640'] = process.argv.slice(2);
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const out = join(root, 'target/verify/shots');
 const old = join(root, 'target/verify/old');
@@ -16,7 +17,7 @@ const run = (command, ...args) => execFileSync(command, args, { cwd: root, stdio
 
 /** 1 つの作業ツリーの、全部の場面を撮る。 */
 async function shoot(tree, name) {
-  const messages = ['brand', 'ja'].map((f) => readFileSync(join(tree, `messages/${f}.ftl`), 'utf8')).join('\n');
+  const messages = ['brand', locale].map((f) => readFileSync(join(tree, `messages/${f}.ftl`), 'utf8')).join('\n');
   const scene = readFileSync(new URL('./shots-scene.js', import.meta.url), 'utf8');
   const page = {
     name: 'shots',
@@ -25,7 +26,7 @@ async function shoot(tree, name) {
     load: (id) => (id === '/shots-scene.js' ? scene : undefined),
     configureServer: (s) =>
       void s.middlewares.use('/shot', (req, res) => {
-        const shot = JSON.stringify({ scene: req.url.slice(2), messages });
+        const shot = JSON.stringify({ scene: req.url.slice(2), locale, messages });
         res.setHeader('content-type', 'text/html').end(`<!doctype html><meta charset="utf-8"><div id="app"></div><script>window.shot = ${shot}</script><script type="module" src="/shots-scene.js"></script>`);
       }),
   };
@@ -37,7 +38,7 @@ async function shoot(tree, name) {
     for (let shot = shots.pop(); shot; shot = shots.pop()) {
       const { scene, mode, value } = shot;
       const profile = mkdtempSync(join(tmpdir(), 'shots-'));
-      const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', '--window-size=1000,640', '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
+      const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', `--window-size=${size}`, '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
       const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: 'ignore' });
       await new Promise((done, fail) => chrome.on('close', done).on('error', fail));
       // 時間切れで止めると、補助のプロセスが残る
@@ -69,7 +70,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (existsSync(old)) run('git', 'worktree', 'remove', '--force', old);
 // f: target/ ごと消されると、登録だけが残っていて断られる
-run('git', 'worktree', 'add', '-qf', '--detach', old, process.argv[2] ?? 'HEAD');
+run('git', 'worktree', 'add', '-qf', '--detach', old, commit);
 try {
   run('pnpm', '-C', join(old, 'ui'), 'install', '--frozen-lockfile', '--prefer-offline', '--silent');
   await shoot(old, 'before');
