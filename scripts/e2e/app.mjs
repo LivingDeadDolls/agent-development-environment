@@ -89,9 +89,8 @@ export const sees = (text) =>
 export const gone = (text) => until(() => assert.ok(!screen(text).includes(text), `画面に「${text}」が残っている`));
 
 /** 画面を順に操作する。{ click: { role, name } }・{ press_key: { key, modifiers } } など（cua-driver の run_steps）。 */
-export const act = (...steps) => take(steps, 250);
-function take(steps, delay_ms) {
-  const { steps: done, failed_step: failed } = driver('run_steps', { ...target(), delay_ms, steps });
+export function act(...steps) {
+  const { steps: done, failed_step: failed } = driver('run_steps', { ...target(), delay_ms: 250, steps });
   if (failed !== null) assert.fail(`操作できない: ${JSON.stringify(steps[failed])}\n${done.at(-1).message}\n${screen()}`);
 }
 export const click = (role, name, more) => act({ click: { role, name, ...more } });
@@ -127,8 +126,8 @@ export async function openLinkAtCursor(hovered) {
   drag(x - 1, { modifier: ['cmd'] });
 }
 export const key = (key, ...modifiers) => act({ press_key: { key, modifiers } });
-/** 使っている所に、1 文字ずつ打つ。pause は、文字の間（ミリ秒）。画面の入力欄なら、短くしても欠けない */
-export const type = (text, pause = 250) => take([...text].map((letter) => ({ press_key: letter === ' ' ? { key: 'space' } : { key: letter } })), pause);
+/** 使っている所に、1 文字ずつ打つ。 */
+export const type = (text) => act(...[...text].map((letter) => ({ press_key: letter === ' ' ? { key: 'space' } : { key: letter } })));
 
 /** アプリだけを終えて、開き直す。 */
 export const restart = () => execFileSync('bash', [join(root, 'scripts/verify.sh'), 'restart'], { stdio: 'pipe' });

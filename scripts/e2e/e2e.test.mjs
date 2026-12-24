@@ -47,8 +47,14 @@ const projectSettings = async (label) => {
   await sees(`「${label}」だけに使う設定です`);
 };
 const close = () => key('escape');
-/** 画面の入力欄に打つときの、文字の間（type の 2 つ目） */
-const FAST = 60;
+/** 画面の欄に、1 回で文字を入れる。打つと、1 文字に 1 秒ほどかかることがある */
+const put = (role, name, value) => act({ set_value: { role, name, value } });
+/** コマンドパレットを開き、text があれば入れる */
+const palette = async (text) => {
+  key('k', 'cmd');
+  await sees('移動先・操作を検索');
+  if (text) put('combobox', '移動先・操作を検索', text);
+};
 /** 入力欄を、打った文字に置き換える。空なら、消すだけ */
 const fill = (name, text) => {
   click('textfield', name);
@@ -365,11 +371,6 @@ test('タスクを、付けたキーで切り替え、続けて打てる', async
 });
 
 test('コマンドパレットで、前のタスクに戻り、ローマ字でも探して操作し、打った名前のタスクを作る', async () => {
-  const palette = async (text) => {
-    key('k', 'cmd');
-    await sees('移動先・操作を検索');
-    if (text) type(text, FAST);
-  };
   // 打った文字が届くターミナルで、どのタスクが前に出ているかが分かる
   const typed = async (task, letter) => {
     await gone('移動先・操作を検索');
@@ -404,9 +405,7 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
 test('初めての案内は、後からも開け、エージェントを選んで、タスクを作る画面へ進める', async () => {
   const on = () => rows('plugin', 'list').find(([id]) => id === 'codex')[1];
   assert.equal(on(), 'false');
-  key('k', 'cmd');
-  await sees('移動先・操作を検索');
-  type('hajimeni', FAST);
+  await palette('hajimeni');
   await sees('はじめに…');
   key('return');
   await sees('使うものをオンにしてください');
@@ -483,13 +482,11 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   const change = async (value, expected) => {
     await wait(500);
     key('a', 'cmd');
-    type(value, FAST);
+    type(value);
     key('return');
     await until(() => assert.match(config(), expected));
   };
-  key('k', 'cmd');
-  await sees('移動先・操作を検索');
-  type('gyou', FAST);
+  await palette('gyou');
   await sees('行の高さ');
   key('return');
   await sees('設定の分類');
@@ -497,7 +494,7 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   // もう変えてある項目には、戻すボタンも付いている。移るのは、欄のほう
   cli(['config', 'set', 'terminal.padding', 6]);
   key('f', 'cmd');
-  type('yohaku', FAST);
+  put('textfield', '設定を検索', 'yohaku');
   await sees('"余白"');
   shot('設定の検索');
   key('return');
@@ -506,13 +503,13 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   click('button', '「余白」を標準に戻す');
   await until(() => assert.doesNotMatch(config(), /padding/));
   cli(['config', 'reset', 'terminal.line_height']);
+  // 空の検索欄にいても、Esc で閉じる
+  key('f', 'cmd');
   close();
   await gone('設定の分類');
-  key('k', 'cmd');
-  await sees('移動先・操作を検索');
-  type('theme', FAST);
+  await palette('theme');
   key('return');
-  type('da', FAST);
+  type('da');
   await gone('システムに合わせる');
   key('return');
   await until(() => assert.match(config(), /^theme = "dark"/m));
@@ -527,12 +524,9 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   await settings('よく使うコマンド');
   click('button', '追加…');
   await sees('よく使うコマンドを追加');
-  // 名前 → 動かし方（初めのまま、新しいタブ） → コマンド
-  type('where', FAST);
-  key('tab');
-  key('tab');
-  type('pwd', FAST);
-  key('return');
+  put('textfield', '名前', 'where');
+  put('textarea', 'コマンド', 'pwd');
+  click('button', '保存');
   await until(() => assert.deepEqual(rows('quick', 'list'), [['where', 'everywhere', 'pwd']]));
   close();
   await gone('設定の分類');
@@ -545,9 +539,7 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   // 対話の zsh に打つと、# の後ろも動いてしまう。見せたとおり、注釈にする
   writeFileSync(file, `[kyouyuu]\nrun = '''\n# note; echo wrong $((40+2))\necho shared $((40+2)) # wrong'''\n`);
   assert.throws(() => quick('kyouyuu'), /まだ許可していません/);
-  key('k', 'cmd');
-  await sees('移動先・操作を検索');
-  type('kyou', FAST);
+  await palette('kyou');
   await sees('kyouyuu');
   key('return');
   await sees('echo shared $((40+2))');
@@ -569,8 +561,8 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   cli(['config', 'set', 'shortcuts.quick.part', 'cmd+j']);
   key('j', 'cmd');
   await reads(tab, '% echo part');
-  type('ly');
-  await reads(tab, '% echo partly');
+  type('s');
+  await reads(tab, '% echo parts');
   assert.ok(!read(tab).includes('\npart'), '実行はしない');
   cli(['config', 'reset', 'shortcuts.quick.part']);
   for (const name of ['where', 'part']) cli(['quick', 'remove', name]);
