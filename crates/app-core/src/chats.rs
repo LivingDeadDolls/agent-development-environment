@@ -231,6 +231,12 @@ impl Core {
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))
     }
 
+    /// タスクの、話したことのある会話の数。
+    pub(crate) fn chats_of(&self, task: TaskId) -> Result<usize, Message> {
+        let chats = self.chats()?.list().map_err(store_error)?;
+        Ok(chats.iter().filter(|chat| chat.task == task && chat.notes.updated > 0).count())
+    }
+
     /// アプリを終えると止まる、作業の途中の会話の数。
     pub fn working_chats(&self) -> usize {
         let working = |chats: &Chats| Some(chats.list().ok()?.iter().filter(|chat| chats.is_busy(chat.id)).count());
@@ -386,6 +392,12 @@ done
         let again = json!({ "task": task, "kind": "chat", "data": { "chat": chat } });
         let tab = room.run("tab.open", again).unwrap();
         assert_eq!(room.run("chat.read", json!({ "chat": tab })).unwrap(), "消しました");
+        room.run("tab.close", json!({ "tab": tab })).unwrap();
+        // 閉じた会話に送ると、タブに出してから動く
+        room.run("chat.send", json!({ "chat": name, "text": "b" })).unwrap();
+        assert!(room.run("chat.list", Value::Null).unwrap()[0]["tab"].is_string());
+        assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "done");
+        assert_eq!(room.key("task.remove", json!({ "task": task })), "error-task-chats");
         room.run("task.remove", json!({ "task": task, "force": true })).unwrap();
         assert_eq!(room.key("chat.read", json!({ "chat": name })), "error-chat-unknown");
     }

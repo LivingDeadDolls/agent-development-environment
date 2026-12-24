@@ -4,7 +4,7 @@
   import Icon from '../../components/Icon.svelte';
   import type { IconName } from '../../components/icons.ts';
   import Markdown from '../../components/Markdown.svelte';
-  import { isOver, workOf, type Item, type Progress, type Work } from '../../domain/chat.ts';
+  import { isOver, titleOf, workOf, type Item, type Progress, type Work } from '../../domain/chat.ts';
   import Spinner from './Spinner.svelte';
   import Steps from './Steps.svelte';
   import ToolDetail from './ToolDetail.svelte';
@@ -29,7 +29,7 @@
   }
 
   const row = $derived.by((): { icon: IconName; text: string; mono?: boolean; progress?: Progress; more: boolean } => {
-    if (item.type === 'tool') return { icon: WORKS[workOf(item.kind)], text: item.title.replaceAll('`', '') || item.kind, mono: item.kind === 'execute', progress: item.progress, more: true };
+    if (item.type === 'tool') return { icon: WORKS[workOf(item.kind)], text: titleOf(item.title) || item.kind, mono: item.kind === 'execute', progress: item.progress, more: true };
     if (item.type === 'plan') return { icon: 'list', text: t('chat-plan', { done: item.steps.filter(({ progress }) => progress === 'completed').length, count: item.steps.length }), more: true };
     if (item.type === 'permission') return { icon: 'circle-check', text: answered(item), more: false };
     if (item.type === 'question') return { icon: 'chat', text: item.message, more: !!item.answer };

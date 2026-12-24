@@ -61,4 +61,7 @@ option mode "$mode"
 option model "$PLUGIN_MODEL"
 option effort "$PLUGIN_EFFORT"
 [ -z "$options" ] || echo "{\"jsonrpc\":\"2.0\",\"method\":\"_options\",\"params\":{$options}}"
+# アダプターには、コマンドの引数を渡せない。黙って無視せず、会話の中で知らせる
+args=$(printf %s "$PLUGIN_ARGS" | tr -d '[:cntrl:]' | sed 's/[\\"]/\\&/g')
+[ -z "$args" ] || printf '{"jsonrpc":"2.0","method":"_options","params":{"追加の引数":"%s"}}\n' "$args"
 CLAUDE_CODE_EXECUTABLE=$claude exec node "$adapter/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"

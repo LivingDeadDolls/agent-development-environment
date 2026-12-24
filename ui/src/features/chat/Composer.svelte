@@ -1,6 +1,8 @@
 <script module lang="ts">
   /** 打ちかけの文（会話ごと）。ほかのタブへ移ると中身は消えるので、戻ったときに続きを打てるように */
   const drafts = new Map<number, string>();
+  /** 相手を替えると、別の会話になる。打ちかけの文は、そこへ持っていく */
+  let carried = '';
 </script>
 
 <script lang="ts">
@@ -11,7 +13,7 @@
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import TextArea from '../../components/TextArea.svelte';
-  import type { Choice, View } from '../../domain/chat.ts';
+  import { isOver, type Choice, type View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
 
   /** 入力欄。下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
@@ -25,33 +27,41 @@
   }
   let { chat, view, agent, agents, onAgent, onSend }: Props = $props();
   const t = getTranslate();
-  let text = $state(untrack(() => drafts.get(chat.id) ?? ''));
+  let text = $state(untrack(() => drafts.get(chat.id) ?? (view.title ? '' : carried)));
+  carried = '';
   let area: TextArea;
   export const focus = () => area.focus();
 
-  const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0));
+  /** 往復が終わった後に、エージェントが自分で続けている作業。見るのは、最後のほうだけ */
+  const going = $derived(view.phase === 'ready' && chat.entries.slice(-20).some(({ item }) => item.type === 'tool' && !isOver(item.progress)));
+  const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0) || going);
 
-  function change(now: string) {
+  function keep(now: string) {
     text = now;
     if (now) drafts.set(chat.id, now);
     else drafts.delete(chat.id);
   }
   // 打つたびに覚える（欄は、値を直に変える）
-  $effect(() => change(text));
+  $effect(() => keep(text));
 
   async function send() {
     const sent = text;
     if (!sent.trim()) return;
-    change('');
+    keep('');
     onSend();
     // 送れなかったら、打ったものを戻す。待つ間に打った続きは、後ろに残す
-    if (!(await chat.send(sent))) change([sent, text].filter(Boolean).join('\n'));
+    if (!(await chat.send(sent))) keep([sent, text].filter(Boolean).join('\n'));
   }
 
   /** 止める。送っていなかった指示は、入力欄に戻す */
   async function stop() {
     const waiting = await chat.stop();
-    if (waiting.length) change([...waiting, text].filter(Boolean).join('\n\n'));
+    if (waiting.length) keep([...waiting, text].filter(Boolean).join('\n\n'));
+  }
+
+  function change(id: string) {
+    carried = text;
+    onAgent(id);
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -69,7 +79,7 @@
   const items = ({ id, value, picks }: Choice): MenuItem[] =>
     picks.map((pick) => ({ label: pick.name, detail: pick.detail && pick.detail !== pick.name ? pick.detail : undefined, selected: pick.value === value, onclick: () => void chat.choose(id, pick.value) }));
   const now = ({ value, picks }: Choice) => picks.find((pick) => pick.value === value)?.name ?? String(value);
-  const others = $derived(agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && onAgent(id) })));
+  const others = $derived(agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && change(id) })));
   const own = $derived(agents.find(({ id }) => id === agent));
 </script>
 
@@ -88,7 +98,8 @@
         {/if}
       {/each}
     </div>
-    {#if working}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : t('chat-stop')} onclick={stop} />{/if}
+    <!-- 失敗した後などに残った指示も、取り消せるように -->
+    {#if working || view.queue.length}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : working ? t('chat-stop') : t('chat-queue-back')} onclick={stop} />{/if}
     <IconButton icon="arrow-up" size={16} label={working ? t('chat-send-later') : t('chat-send')} disabled={!text.trim()} onclick={send} />
   </div>
 </div>

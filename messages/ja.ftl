@@ -211,9 +211,9 @@ task-rename-title = タスクの名前を変更
 task-rename-submit = 変更
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
-task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
 task-remove-worktree = worktree も削除
-task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
+task-remove-worktree-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
@@ -222,7 +222,7 @@ project-remove = 一覧から削除…
 project-remove-title = 「{ $project }」を一覧から削除しますか？
 project-remove-detail = { $count ->
     [0] フォルダとファイルは残ります。
-   *[other] このプロジェクトのタスク { $count } 件も一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+   *[other] このプロジェクトのタスク { $count } 件も、会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
   }
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
@@ -279,6 +279,7 @@ chat-send-later = 今の作業が終わったら送信
 chat-stop = 停止
 chat-stop-force = 強制的に停止
 chat-queue = 送信待ち
+chat-queue-back = 送信をやめて入力欄に戻す
 chat-starting = 起動中
 chat-stopping = 停止中
 chat-took = { $minutes ->
@@ -470,6 +471,7 @@ error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
+error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
 error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC・WebP と、30 MB までの GIF を使えます

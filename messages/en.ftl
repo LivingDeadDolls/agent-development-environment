@@ -211,9 +211,9 @@ task-rename-title = Rename Task
 task-rename-submit = Rename
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
-task-remove-detail = This removes it from the list and ends its running terminals. The folder and files are kept.
+task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
 task-remove-worktree = Delete the worktree too
-task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
+task-remove-worktree-detail = This deletes it along with its chats and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
 task-remove-submit = Delete
 project-fold = Collapse { $project }
 project-unfold = Expand { $project }
@@ -222,8 +222,8 @@ project-remove = Remove from List…
 project-remove-title = Remove “{ $project }” from the list?
 project-remove-detail = { $count ->
     [0] The folder and files are kept.
-    [one] This also removes its { $count } task from the list and ends any running terminals. The folder and files are kept.
-   *[other] This also removes its { $count } tasks from the list and ends any running terminals. The folder and files are kept.
+    [one] This also deletes its { $count } task along with the chats and ends any running terminals. The folder and files are kept.
+   *[other] This also deletes its { $count } tasks along with their chats and ends any running terminals. The folder and files are kept.
   }
 project-remove-submit = Remove from List
 dialog-cancel = Cancel
@@ -280,6 +280,7 @@ chat-send-later = Send After the Current Work
 chat-stop = Stop
 chat-stop-force = Force Stop
 chat-queue = Waiting to be sent
+chat-queue-back = Move Back to the Message Box
 chat-starting = Starting
 chat-stopping = Stopping
 chat-took = { $minutes ->
@@ -476,6 +477,10 @@ error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.
    *[other] { $count } tasks are left. To delete them too, add --force.
+  }
+error-task-chats = { $count ->
+    [one] This task has { $count } chat. To delete it too, add --force.
+   *[other] This task has { $count } chats. To delete them too, add --force.
   }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }

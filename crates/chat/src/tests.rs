@@ -263,9 +263,14 @@ fn prompts_sent_while_working_are_delivered_in_order_and_come_back_when_stopped(
     assert_eq!(heard.last().unwrap()["method"], "session/cancel");
     let prompt = heard.iter().find(|one| one["method"] == "session/prompt").unwrap();
     assert_eq!(prompt["params"]["prompt"][0]["text"], "3");
+    // 止めている間に送ったものは、止まったら届く
+    send("6");
+    assert_eq!(queue(), ["6"]);
     table.say(json!({ "id": prompt["id"], "result": { "stopReason": "cancelled" } }));
+    let [.., Item::End { result: End::Stopped, .. }, last] = &table.items()[..] else { panic!() };
+    assert_eq!((last, table.view().phase), (&user("6"), Phase::Working));
+    table.answer("session/prompt", json!({ "stopReason": "cancelled" }));
     assert_eq!((table.view().phase, table.status(false).0), (Phase::Ready, None));
-    assert!(matches!(table.items().pop(), Some(Item::End { result: End::Stopped, .. })));
 }
 
 #[test]
@@ -393,9 +398,14 @@ fn a_conversation_goes_on_after_the_app_is_reopened() {
 #[test]
 fn what_cannot_be_continued_is_started_over_and_said_so() {
     let fresh = Item::Note { note: Note::Fresh, name: String::new(), value: String::new() };
-    for found in [true, false] {
+    for (found, talked) in [(true, true), (false, true), (true, false)] {
         let table = Table::new();
         table.ready(json!([]));
+        if talked {
+            table.chats.send(table.chat, "a").unwrap();
+            table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
+        }
+        let before = table.items();
         let table = table.reopened();
         table.start();
         table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": found } }));
@@ -403,7 +413,9 @@ fn what_cannot_be_continued_is_started_over_and_said_so() {
             table.refuse("session/load", -32002);
         }
         table.answer("session/new", json!({ "sessionId": "s2" }));
-        assert_eq!((table.items(), table.view().phase), (vec![fresh.clone()], Phase::Ready));
+        // まだ何も話していなければ、引き継ぐものが無いので、言わない
+        let said = if talked { [before, vec![fresh.clone()]].concat() } else { vec![] };
+        assert_eq!((table.items(), table.view().phase), (said, Phase::Ready));
     }
     // ほかの失敗なら、前のやり取りを捨てない
     let table = Table::new();
@@ -539,6 +551,12 @@ fn a_tool_that_goes_on_after_the_turn_is_still_updated() {
         |item: &Item| if let Item::Tool(tool) = item { Some((tool.title.clone(), tool.progress)) } else { None };
     let tools: Vec<_> = items.iter().filter_map(progress).collect();
     assert_eq!(tools, [("server".into(), Progress::Completed), ("build".into(), Progress::Failed)]);
+    // 指示を待たずに始めたものも、止められる
+    tool("v", "in_progress", json!("by itself"));
+    assert_eq!(table.chats.stop(table.chat).unwrap(), Vec::<String>::new());
+    assert_eq!(table.heard().last().unwrap()["method"], "session/cancel");
+    assert_eq!(progress(table.items().last().unwrap()), Some(("by itself".into(), Progress::Cancelled)));
+    assert_eq!(table.view().phase, Phase::Ready);
 }
 
 #[test]

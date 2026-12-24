@@ -19,6 +19,8 @@ test('見出し・強調・コード・リンク・改行を読む', () => {
 test('書かれた HTML は、動かさずに文字のまま見せる', () => {
   assert.deepEqual(parseMarkdown('<img src=x onerror=alert(1)>'), [paragraph(text('<img src=x onerror=alert(1)>'))]);
   assert.deepEqual(parseMarkdown('a <b>c</b> &lt;d&gt; &#x26; &amp;amp; &unknown;'), [paragraph(...['a ', '<b>', 'c', '</b>', ' <d> & &amp; &unknown;'].map(text))]);
+  // 文字参照で書いても、見えない文字や、並びを逆にする文字は入らない
+  assert.deepEqual(parseMarkdown('a&#x202e;b&#8203;c [d&#x202e;](https://a.example/&#x202e;x)'), [paragraph(text('abc '), { type: 'link', href: 'https://a.example/x', of: [text('d')] })]);
   // 画像は読みに行かない
   assert.deepEqual(parseMarkdown('![絵](https://a.example/?q=secret)'), [paragraph({ type: 'link', href: 'https://a.example/?q=secret', of: [text('絵')] })]);
 });

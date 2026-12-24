@@ -31,13 +31,19 @@ const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', a
 /** 中に入っているもの。無い種類もある */
 const inside = (token: Token): Token[] | undefined => ('tokens' in token ? token.tokens : undefined);
 
-/** 文字参照（&amp; など）を、文字にする。marked は、HTML に入れる前提で、残したまま返す。 */
+/**
+ * 見えない文字と、並びを逆にする文字を除く。届いたものからは core が除いているが、文字参照（&#x202e; など）で書くと、また入る。
+ * 字をつなぐ U+200C と U+200D は、絵文字などに要るので残す。
+ */
+const visible = (text: string): string => text.replace(/[\p{Cf}\p{Cc}]/gu, (char) => (/[\n\t\u200c\u200d]/.test(char) ? char : ''));
+
+/** 文字参照（&amp; など）を、文字にする。marked は、HTML に入れる前提で、残したまま返すことがある。 */
 const decoded = (text: string): string =>
-  text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (whole, decimal, hex, name) => {
+  visible(text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (whole, decimal, hex, name) => {
     if (name) return NAMED[name] ?? whole;
     const code = decimal ? parseInt(decimal, 10) : parseInt(hex, 16);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-  });
+  }));
 
 function inline(tokens: Token[] = []): Inline[] {
   return tokens.flatMap((token): Inline[] => {
@@ -49,7 +55,8 @@ function inline(tokens: Token[] = []): Inline[] {
     if (type === 'link') return [{ type: 'link', href: decoded((token as Tokens.Link).href), of: inline(of) }];
     // 外の画像は読みに行かない（読むだけで、書かれた URL に中身が伝わることがある）。リンクにする
     if (type === 'image') {
-      const { href, text } = token as Tokens.Image;
+      const { text, ...image } = token as Tokens.Image;
+      const href = decoded(image.href);
       return [{ type: 'link', href, of: [{ type: 'text', text: decoded(text) || href }] }];
     }
     // HTML は、書いたままの文字にする

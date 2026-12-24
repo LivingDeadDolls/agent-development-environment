@@ -11,7 +11,9 @@ mod quit;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, async_runtime::spawn_blocking, webview::PageLoadEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, WindowEvent, async_runtime::spawn_blocking, webview::PageLoadEvent,
+};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -51,6 +53,7 @@ fn main() {
     }
     menu::set_system_defaults();
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
+    let closing = messages.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
@@ -108,6 +111,16 @@ fn main() {
                 }
             });
             Ok(())
+        })
+        // 窓は 1 つなので、閉じるとアプリも終わる
+        .on_window_event(move |window, event| {
+            let app = window.app_handle();
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && app.state::<Core>().working_chats() > 0
+            {
+                api.prevent_close();
+                quit::app(app.clone(), closing.clone());
+            }
         })
         // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
         .on_page_load(|webview, page| {

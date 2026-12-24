@@ -1053,6 +1053,10 @@ pub fn chat_queue() -> Message {
     Message { key: "chat-queue".into(), args: [].into() }
 }
 
+pub fn chat_queue_back() -> Message {
+    Message { key: "chat-queue-back".into(), args: [].into() }
+}
+
 pub fn chat_starting() -> Message {
     Message { key: "chat-starting".into(), args: [].into() }
 }
@@ -1467,6 +1471,10 @@ pub fn error_busy() -> Message {
 
 pub fn error_project_tasks(arg_count: Arg) -> Message {
     Message { key: "error-project-tasks".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_task_chats(arg_count: Arg) -> Message {
+    Message { key: "error-task-chats".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn error_project_unknown(arg_project: Arg) -> Message {

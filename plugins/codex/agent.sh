@@ -49,10 +49,10 @@ codex=$(home "$PLUGIN_COMMAND")
 # 設定の値で始める。アダプターは、サンドボックスと承認ポリシーを、1 つの「モード」にまとめている。
 # ちょうど合うものが無い組み合わせは、確認の多いほうにする
 case "$PLUGIN_SANDBOX $PLUGIN_APPROVAL" in
+  " ") mode= ;;
   "read-only "*) mode=read-only ;;
   "danger-full-access " | "danger-full-access never") mode=agent-full-access ;;
-  "workspace-write "* | "danger-full-access on-request") mode=workspace-write ;;
-  *) mode= ;;
+  *) mode=workspace-write ;;
 esac
 options=
 option() {
@@ -66,4 +66,7 @@ option mode "$mode"
 option model "$PLUGIN_MODEL"
 option reasoning_effort "$PLUGIN_EFFORT"
 [ -z "$options" ] || echo "{\"jsonrpc\":\"2.0\",\"method\":\"_options\",\"params\":{$options}}"
+# アダプターには、コマンドの引数を渡せない。黙って無視せず、会話の中で知らせる
+args=$(printf %s "$PLUGIN_ARGS" | tr -d '[:cntrl:]' | sed 's/[\\"]/\\&/g')
+[ -z "$args" ] || printf '{"jsonrpc":"2.0","method":"_options","params":{"追加の引数":"%s"}}\n' "$args"
 CODEX_PATH=$codex exec node "$adapter/node_modules/@agentclientprotocol/codex-acp/dist/index.js"

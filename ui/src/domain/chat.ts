@@ -82,6 +82,8 @@ export interface Place {
 /** 道具の呼び出しの中身 */
 export interface Detail {
   content: Content[];
+  /** 動かしたコマンドの出力 */
+  log: string;
   input: unknown;
   output: unknown;
 }
@@ -146,6 +148,17 @@ export interface Listed {
 export type Work = 'execute' | 'edit' | 'read' | 'search' | 'other';
 const WORKS: Record<string, Work> = { execute: 'execute', edit: 'edit', delete: 'edit', move: 'edit', read: 'read', search: 'search', fetch: 'search' };
 export const workOf = (kind: string): Work => WORKS[kind] ?? 'other';
+
+/** 道具の題。全体を囲む ` だけを外す。中のものは、コマンドの一部かもしれないので残す */
+export const titleOf = (title: string): string => title.replace(/^`([^`]*)`$/, '$1');
+
+/** 道具に渡したもののうち、題と中身に、まだ出ていないもの。無ければ null。許可の前に、全部を見せるため */
+export function unseen({ content, input }: Detail, title: string): unknown {
+  const shown = [title, titleOf(title), ...content.flatMap((one) => (one.type === 'text' ? [one.text] : one.type === 'diff' ? [one.path, one.old, one.new] : []))];
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return shown.includes(input as string) ? null : (input ?? null);
+  const left = Object.entries(input).filter(([, value]) => !shown.includes(value));
+  return left.length ? Object.fromEntries(left) : null;
+}
 
 /** 終わったか、止められた */
 export const isOver = (progress: Progress): boolean => progress !== 'pending' && progress !== 'in_progress';

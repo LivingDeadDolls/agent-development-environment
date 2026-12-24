@@ -188,6 +188,9 @@ pub struct Place {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Detail {
     pub content: Vec<Content>,
+    /// 動かしたコマンドの出力。書かれるそばから伸びる
+    #[serde(default)]
+    pub log: String,
     /// 道具に渡したものと、返ってきたもの。形は道具が決める
     pub input: Value,
     pub output: Value,

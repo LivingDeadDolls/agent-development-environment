@@ -711,8 +711,8 @@ impl Session {
                 };
                 self.phase = Phase::Ready;
                 self.finish(end, detail);
-                // 失敗した後は、次に送るまで待つ（同じ理由で、続けて失敗しやすい）
-                if end == End::Done {
+                // 止めた後に待っているのは、止めてから送ったもの。失敗した後は、次に送るまで待つ（同じ理由で、続けて失敗しやすい）
+                if matches!(end, End::Done | End::Stopped) {
                     self.pump();
                 }
                 self.show();
@@ -725,7 +725,10 @@ impl Session {
     /// 前のやり取りを引き継げないので、エージェントの側では、新しい会話にする。
     fn start_over(&mut self) {
         self.chat.notes.session = None;
-        self.push(Item::Note { note: Note::Fresh, name: String::new(), value: String::new() }, None);
+        // まだ何も話していなければ、引き継ぐものが無い
+        if !self.chat.notes.title.is_empty() {
+            self.push(Item::Note { note: Note::Fresh, name: String::new(), value: String::new() }, None);
+        }
         self.ask(Asked::New, "session/new", json!({ "cwd": self.folder, "mcpServers": [] }));
     }
 
@@ -852,7 +855,8 @@ impl Session {
     pub fn stop(&mut self) -> Vec<String> {
         let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
         match self.phase {
-            Phase::Working => {
+            // 往復が終わった後に、エージェントが自分で続けている作業も止まる
+            Phase::Working | Phase::Ready => {
                 self.write(&json!({
                     "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": self.chat.notes.session },
                 }));
@@ -860,10 +864,12 @@ impl Session {
                     self.leave_unanswered(ask);
                 }
                 self.cancel_tools();
-                self.phase = Phase::Stopping;
+                if self.phase == Phase::Working {
+                    self.phase = Phase::Stopping;
+                }
             }
             Phase::Starting | Phase::Stopping => self.close(),
-            Phase::Idle | Phase::Ready => {}
+            Phase::Idle => {}
         }
         self.show();
         self.try_save();

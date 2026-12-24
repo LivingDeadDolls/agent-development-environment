@@ -55,13 +55,13 @@ fn dialog(app: &AppHandle, message: String) -> MessageDialogBuilder<Wry> {
 fn stop(app: &AppHandle, t: impl Fn(Message) -> String) -> Result<bool, Message> {
     let core = app.state::<Core>();
     let paused = core.pause_terminals()?;
+    if !stop_chats(app, &t) {
+        return Ok(false);
+    }
     // 使われていないホストは、自分で終わる
     let Some(found) = core.find_terminals()?.filter(|found| found.running > 0) else {
-        let stopped = stop_chats(app, t);
-        if stopped {
-            std::mem::forget(paused);
-        }
-        return Ok(stopped);
+        std::mem::forget(paused);
+        return Ok(true);
     };
     let buttons = MessageDialogButtons::OkCancelCustom(t(phrases::quit_all_submit()), t(phrases::dialog_cancel()));
     let title = t(phrases::quit_all_title(Arg::Number(found.running as i64)));

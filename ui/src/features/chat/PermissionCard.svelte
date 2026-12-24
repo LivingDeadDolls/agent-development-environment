@@ -19,8 +19,9 @@
 <b>{tool?.kind === 'switch_mode' ? t('chat-permission-plan') : t('chat-permission-title')}</b>
 {#if tool}
   <div class="what">
-    {#if tool.title}<pre>{tool.title.replaceAll('`', '')}</pre>{/if}
-    <ToolDetail {chat} number={permission.tool} changes={0} title="" {openLink} />
+    <!-- 書かれたまま見せる。` を除くと、コマンドの意味が違って見える -->
+    {#if tool.title}<pre>{tool.title}</pre>{/if}
+    <ToolDetail {chat} number={permission.tool} changes={0} title={tool.title} asking {openLink} />
   </div>
 {/if}
 <div class="options">

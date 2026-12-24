@@ -72,9 +72,16 @@ fn clipped(text: String) -> String {
     format!("{}\n\n…\n\n{}", &text[..head], &text[tail..])
 }
 
-fn bounded(value: &Value) -> Value {
-    let text = value.to_string();
-    if text.len() <= LARGE { value.clone() } else { clipped(text).into() }
+/// 道具に渡したものと、返ってきたもの。中の文字も、利用者に見せる。
+fn raw(value: &Value) -> Value {
+    let shown = match value {
+        Value::String(text) => plain(text).into(),
+        Value::Array(all) => all.iter().map(raw).collect(),
+        Value::Object(all) => all.iter().map(|(name, one)| (plain(name), raw(one))).collect(),
+        other => other.clone(),
+    };
+    let text = shown.to_string();
+    if text.len() <= LARGE { shown } else { clipped(text).into() }
 }
 
 fn progress(value: &Value) -> Option<Progress> {
@@ -112,6 +119,8 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
                 Content::Diff { path, old, new }
             }
         }
+        // 端末の中身は、別に届く（`update_tool`）
+        "terminal" => return None,
         kind => other(kind),
     })
 }
@@ -139,10 +148,14 @@ pub fn update_tool(update: &Value, folder: &str, tool: &mut Tool, detail: &mut D
     if update["content"].is_array() {
         detail.content = list(&update["content"]).filter_map(|one| content(one, folder)).collect();
     }
-    for (raw, kept) in [(&update["rawInput"], &mut detail.input), (&update["rawOutput"], &mut detail.output)] {
-        if !raw.is_null() {
-            *kept = bounded(raw);
+    for (given, kept) in [(&update["rawInput"], &mut detail.input), (&update["rawOutput"], &mut detail.output)] {
+        if !given.is_null() {
+            *kept = raw(given);
         }
+    }
+    // コマンドの出力を、書かれるそばから送る、ACP の外の形（Codex のアダプターなど）
+    if let Some(more) = text(&update["_meta"]["terminal_output_delta"]["data"]) {
+        detail.log = clipped(format!("{}{more}", detail.log));
     }
 }
 
@@ -272,6 +285,7 @@ mod tests {
                 { "type": "diff", "path": "/w/a.ts", "newText": "a" },
                 { "type": "content", "content": { "type": "image", "data": "x" } },
                 { "type": "terminal", "terminalId": "1" },
+                { "type": "new" },
             ],
         });
         update_tool(&end, "/w", &mut tool, &mut detail);
@@ -285,7 +299,20 @@ mod tests {
         assert_eq!(detail.input, json!({ "command": "npm test" }));
         let other = |kind: &str| Content::Other { kind: kind.into() };
         let diff = Content::Diff { path: "a.ts".into(), old: None, new: "a".into() };
-        assert_eq!(detail.content, [Content::Text { text: "ok".into() }, diff, other("image"), other("terminal")]);
+        assert_eq!(detail.content, [Content::Text { text: "ok".into() }, diff, other("image"), other("new")]);
+    }
+
+    #[test]
+    fn the_output_of_a_command_grows_and_nothing_hides_in_what_was_given() {
+        let (mut tool, mut detail) = (blank_tool(), Detail::default());
+        for data in ["a\n", "b\n"] {
+            let update = json!({ "_meta": { "terminal_output_delta": { "data": data, "terminal_id": "1" } } });
+            update_tool(&update, "/w", &mut tool, &mut detail);
+        }
+        let end = json!({ "rawOutput": { "exit_code": 0 }, "rawInput": { "a\u{202e}": ["x\u{200b}", 1] } });
+        update_tool(&end, "/w", &mut tool, &mut detail);
+        assert_eq!((detail.log.as_str(), detail.output), ("a\nb\n", json!({ "exit_code": 0 })));
+        assert_eq!(detail.input, json!({ "a": ["x", 1] }));
     }
 
     #[test]

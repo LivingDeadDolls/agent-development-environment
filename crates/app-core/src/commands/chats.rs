@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use chat::{Chat, Choice, Content, FieldKind, Item, Numbered, Permission, Question};
+use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Question};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content as Shown, Layout};
 use message::Messages;
@@ -111,7 +111,7 @@ impl Core {
             }
             "send" => {
                 let Send { chat, text } = ask.read()?;
-                let chat = self.chat_named(&chat)?.id;
+                let chat = self.shown_chat(&chat)?;
                 self.wake_chat(chat)?;
                 self.chats()?.send(chat, &text).map_err(|e| chat_error(e, chat))?;
                 DONE
@@ -159,12 +159,22 @@ impl Core {
                 DONE
             }
             "setup" => {
-                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?.id;
+                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat)?;
                 self.set_up_chat(chat)?;
                 DONE
             }
             _ => ask.unknown(),
         }
+    }
+
+    /// `name` の指す会話。閉じてあれば、後ろのタブに出す（出ていない所でエージェントを動かすと、確認待ちにも気づけず、止めることもできない）。
+    fn shown_chat(&self, name: &str) -> Result<ChatId, Message> {
+        let chat = self.chat_named(name)?;
+        if self.chat_tab(&chat).is_none() {
+            let content = Shown { kind: CHAT.into(), data: json!({ "chat": chat.id }) };
+            self.open_behind(chat.task, "", Some(content), Layout::add)?;
+        }
+        Ok(chat.id)
     }
 
     fn chat_row(&self, chat: &Chat) -> Result<Value, Message> {
@@ -194,7 +204,7 @@ impl Core {
         DONE
     }
 
-    fn chat_item(&self, chat: chat::ChatId, number: u32) -> Result<Option<Item>, Message> {
+    fn chat_item(&self, chat: ChatId, number: u32) -> Result<Option<Item>, Message> {
         let found = self.chats()?.items(chat, number.saturating_add(1), 1).map_err(|e| chat_error(e, chat))?;
         Ok(found.into_iter().find(|one| one.number == number).map(|one| one.item))
     }
@@ -248,7 +258,9 @@ impl Core {
             }
             lines.extend(detail.content.into_iter().filter_map(|content| match content {
                 Content::Text { text } => Some(text),
-                Content::Diff { path, new, .. } => Some(format!("{path}\n{new}")),
+                Content::Diff { path, old, new } => {
+                    Some(format!("{path}\n{}{}", marked(&old.unwrap_or_default(), '-'), marked(&new, '+')))
+                }
                 Content::Other { .. } => None,
             }));
         }
@@ -267,6 +279,11 @@ fn question_text(number: u32, asked: &Question) -> String {
         lines.extend(field.picks.iter().map(|pick| format!("- {}: {}", pick.value, pick.detail)));
     }
     lines.join("\n")
+}
+
+/// 行ごとに、前に印を付ける。
+fn marked(text: &str, mark: char) -> String {
+    text.lines().map(|line| format!("{mark}{line}\n")).collect()
 }
 
 /// 指示を、Markdown の引用にする。
