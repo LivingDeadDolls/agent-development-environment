@@ -399,6 +399,10 @@ mod tests {
         let right = std::fs::read_to_string(&config).unwrap();
         std::fs::write(&config, format!("{right}\n[projects.\"/other\".plugins.hi]\nword = 1\n")).unwrap();
         assert!(say(json!({})).is_ok(), "ほかのプロジェクトの間違いは、関係ない");
+        let path = data.path().to_str().unwrap();
+        std::fs::write(&config, format!("{right}\n[projects.{path:?}.plugins.hi]\nword = 1\n")).unwrap();
+        let wrong = say(json!({ "task": task })).unwrap_err();
+        assert_eq!(wrong.args["key"], Arg::Text(format!("projects.{path:?}.plugins.hi.word")));
         std::fs::write(&config, right.replace("loud = true", "loud = \"yes\"")).unwrap();
         let wrong = say(json!({})).unwrap_err();
         assert_eq!(

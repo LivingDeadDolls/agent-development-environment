@@ -159,12 +159,13 @@ impl Core {
     pub fn add_project(&self, path: &str) -> Result<Project, Message> {
         // リンクを通した別の書き方でも、同じプロジェクトにする。設定はパスで引くので、分かれると片方で効かない
         let real = |path: &str| Path::new(path).canonicalize().ok();
-        if let Some(at) = real(path)
-            && let Some(known) = self.board()?.projects.into_iter().find(|p| real(&p.path).as_ref() == Some(&at))
-        {
-            return Ok(known);
-        }
-        self.tasks()?.add_project(path).map_err(task_error)
+        let projects = self.board()?.projects;
+        let same = || {
+            let at = real(path)?;
+            projects.iter().find(|p| real(&p.path).as_ref() == Some(&at))
+        };
+        let known = projects.iter().find(|p| p.path == path.trim_end_matches('/')).or_else(same);
+        known.map_or_else(|| self.tasks()?.add_project(path).map_err(task_error), |known| Ok(known.clone()))
     }
 
     pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {
@@ -228,14 +229,16 @@ impl Core {
         let running = self.terminals.running().map_err(host_error)?;
         let mut all = vec![];
         for task in self.board()?.tasks.into_iter().filter(|t| running.iter().any(|r| r.task == t.id)) {
-            // 読めないものは飛ばす。ほかのタスクのものまで、見えなくなる
-            let Ok(layout) = self.layout(task.id) else { continue };
-            for pane in layout.panes() {
-                let terminal = TerminalId { task: task.id, number: pane.id };
-                if running.contains(&terminal) {
-                    let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
-                    all.push(Running { task: task.id, pane: pane.id, number: pane.number, busy, command });
-                }
+            let here = running.iter().filter(|r| r.task == task.id).map(|r| r.number);
+            // 並びを読めなくても、動いていることは見せる
+            let panes: Vec<_> = match self.layout(task.id) {
+                Ok(layout) => layout.panes().iter().map(|pane| (pane.id, pane.number)).collect(),
+                Err(_) => here.clone().map(|id| (id, id)).collect(),
+            };
+            for (pane, number) in panes.into_iter().filter(|(id, _)| here.clone().any(|here| here == *id)) {
+                let terminal = TerminalId { task: task.id, number: pane };
+                let Front { busy, command, .. } = self.terminals.front(terminal).map_err(host_error)?;
+                all.push(Running { task: task.id, pane, number, busy, command });
             }
         }
         Ok(all)

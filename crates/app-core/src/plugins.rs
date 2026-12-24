@@ -59,17 +59,22 @@ fn stored<'a>(settings: &'a PluginSettings, plugin: &str, setting: &Setting) -> 
     settings.get(plugin)?.get(&setting.key).filter(|value| setting.accepts(value))
 }
 
-/// 使うはずの値が、手で書いた、使えないものなら、それ。
+/// 使うはずの値が、使えないもの（手で書いた、プラグインの更新で選択肢が消えた）なら、設定ファイルでの場所と、その値。
 pub(crate) fn misused<'a>(
     config: &'a Config,
     project: Option<&str>,
     plugin: &str,
     setting: &Setting,
-) -> Option<&'a Value> {
-    let project = project.filter(|_| setting.project).and_then(|path| config.projects.get(path));
+) -> Option<(String, &'a Value)> {
+    let path = project.filter(|_| setting.project);
+    let project = path.and_then(|path| config.projects.get(path));
     let own = project.and_then(|project| project.plugins.get(plugin)?.get(&setting.key));
-    let value = own.or_else(|| config.plugins.settings.get(plugin)?.get(&setting.key));
-    value.filter(|value| !setting.accepts(value))
+    let name = format!("plugins.{plugin}.{}", setting.key);
+    let found = match own {
+        Some(value) => (format!("projects.{:?}.{name}", path.unwrap_or_default()), value),
+        None => (name, config.plugins.settings.get(plugin)?.get(&setting.key)?),
+    };
+    Some(found).filter(|(_, value)| !setting.accepts(value))
 }
 
 /// 全体の設定の値。

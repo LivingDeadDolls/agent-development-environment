@@ -114,9 +114,9 @@ impl Core {
             }
             "focus" => {
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
-                self.arrange(task, |l| l.focus(number))?;
-                // 画面がまだ読み込まれていなければ、これで開く
-                self.open_task(task)?;
+                self.focus_pane(task, number)?;
+                // 画面がまだ読み込まれていなければ、これで開く。保存できなくても、下の知らせで移る
+                let _ = self.open_task(task);
                 self.tell(Change::Layout { task });
                 self.tell(Change::Show { task });
                 DONE

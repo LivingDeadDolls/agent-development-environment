@@ -169,8 +169,7 @@ impl Core {
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in &manifest.settings {
-            if let Some(value) = misused(&config, place.as_deref(), id, setting) {
-                let key = format!("plugins.{id}.{}", setting.key);
+            if let Some((key, value)) = misused(&config, place.as_deref(), id, setting) {
                 return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
             }
         }

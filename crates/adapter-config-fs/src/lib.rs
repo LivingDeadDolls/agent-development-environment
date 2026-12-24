@@ -42,7 +42,14 @@ impl ConfigFile for TomlFile {
             fs::create_dir_all(folder).map_err(failed)?;
         }
         // 付け替える前に、ディスクに書き終える。電源が落ちたときに、空のファイルが残らないように
-        let write = |mut file: File| file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+        let write = |mut file: File| {
+            file.write_all(text.as_bytes())?;
+            match file.sync_all() {
+                // ネットワークの先など、待つ手段が無い所がある（ENOTSUP・ENOTTY・EINVAL）
+                Err(e) if matches!(e.raw_os_error(), Some(45 | 25 | 22)) => Ok(()),
+                done => done,
+            }
+        };
         File::create(&new).and_then(write).and_then(|()| fs::rename(&new, &path)).map_err(failed)
     }
 }

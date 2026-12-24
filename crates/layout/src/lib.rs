@@ -5,7 +5,7 @@ mod saved;
 
 pub use model::{Direction, Group, Layout, Node, Pane, Side, Split};
 
-use std::sync::Mutex;
+use std::{collections::BTreeMap, sync::Mutex};
 
 use kernel::{StoreError, TaskId};
 
@@ -21,13 +21,14 @@ pub struct Layouts {
     repository: Box<dyn LayoutRepository>,
     /// 初めて開いたタスクに置くペインの種類
     first: &'static str,
-    /// 読んでから保存するまでの間に、ほかの変更が割り込まないように
-    turn: Mutex<()>,
+    /// 前に出したが、まだ保存できていないペイン（ディスクがいっぱいなど）。
+    /// 読んでから保存するまでの間に、ほかの変更が割り込まないようにもする
+    unsaved: Mutex<BTreeMap<TaskId, u32>>,
 }
 
 impl Layouts {
     pub fn new(repository: Box<dyn LayoutRepository>, first: &'static str) -> Self {
-        Self { repository, first, turn: Mutex::default() }
+        Self { repository, first, unsaved: Mutex::default() }
     }
 
     pub fn get(&self, task: TaskId) -> Result<Layout, StoreError> {
@@ -36,31 +37,37 @@ impl Layouts {
 
     /// 並びを変えて保存し、変えた後の並びを返す。
     pub fn change(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Layout, StoreError> {
-        let (layout, saved) = self.apply(task, act)?;
-        saved.map(|()| layout)
+        self.apply(task, None, act)
     }
 
     /// ペインを前に出す。保存できなくても（ディスクがいっぱいなど）、変えた後の並びを返す。動いているものへ移れないと困る。
     pub fn focus(&self, task: TaskId, pane: u32) -> Result<Layout, StoreError> {
-        self.apply(task, |layout| layout.focus(pane)).map(|(layout, _)| layout)
+        self.apply(task, Some(pane), |_| {})
     }
 
-    /// 変えた後の並びと、保存できたか。
-    fn apply(
-        &self,
-        task: TaskId,
-        act: impl FnOnce(&mut Layout),
-    ) -> Result<(Layout, Result<(), StoreError>), StoreError> {
-        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
+    /// `front` を前に出してから、変えて保存する。保存できないときに失敗するのは、`act` で変わったときだけ。
+    fn apply(&self, task: TaskId, front: Option<u32>, act: impl FnOnce(&mut Layout)) -> Result<Layout, StoreError> {
+        let mut unsaved = self.unsaved.lock().unwrap_or_else(|e| e.into_inner());
         let saved = self.repository.load(task)?;
         let mut layout = saved.clone().unwrap_or_else(|| {
             let mut layout = Layout::default();
             layout.add(self.first);
             layout
         });
+        let front = front.or_else(|| unsaved.get(&task).copied());
+        if let Some(pane) = front {
+            layout.focus(pane);
+        }
+        let before = layout.clone();
         act(&mut layout);
-        let saved = if saved.as_ref() == Some(&layout) { Ok(()) } else { self.repository.save(task, &layout) };
-        Ok((layout, saved))
+        let kept = if saved.as_ref() == Some(&layout) { Ok(()) } else { self.repository.save(task, &layout) };
+        match (kept, front) {
+            (Ok(()), _) => drop(unsaved.remove(&task)),
+            (Err(e), _) if layout != before => return Err(e),
+            (Err(_), Some(pane)) => drop(unsaved.insert(task, pane)),
+            (Err(_), None) => {}
+        }
+        Ok(layout)
     }
 }
 
@@ -100,7 +107,11 @@ mod tests {
         memory.0.lock().unwrap().1 = FULL;
         let shown = layouts.focus(TaskId(1), first).unwrap();
         assert!(shown.active != two.active && shown.panes().len() == 2);
-        assert_eq!(layouts.change(TaskId(1), |l| l.focus(first)), Err(StoreError::Full));
+        assert_eq!(layouts.change(TaskId(1), |l| l.add("terminal")), Err(StoreError::Full));
+        assert_eq!(layouts.get(TaskId(1)), Ok(shown.clone()), "失敗した後に読み直しても、前に出したまま");
+        memory.0.lock().unwrap().1 = 0;
+        layouts.get(TaskId(1)).unwrap();
+        assert_eq!(memory.0.lock().unwrap().0[&TaskId(1)], shown, "空きができたら、保存する");
     }
 
     #[test]

@@ -5,12 +5,12 @@ mod tasks;
 
 use std::{
     fs::{File, TryLockError},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 use kernel::StoreError;
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 /// 表を今の形にする手順。`PRAGMA user_version` は、済んだ手順の数。
 /// AUTOINCREMENT は、消した番号を使い回さないため。projects.position は、並べ替えた後に足したものでは NULL。
@@ -42,9 +42,17 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
     StoreError::Failed(e.to_string())
 }
 
-fn refused(e: rusqlite::Error) -> StoreError {
+/// `path` は DB の場所。空きがほとんど無いと、SQLite は隣にファイルを作れず、壊れているときと同じエラーを返すので、書いてみて見分ける。
+fn refused(e: rusqlite::Error, path: &Path) -> StoreError {
+    let probe = path.with_extension("probe");
+    let no_room = || {
+        let tried = std::fs::write(&probe, [1; 64 * 1024]);
+        let _ = std::fs::remove_file(&probe);
+        tried.is_err_and(|e| e.kind() == std::io::ErrorKind::StorageFull)
+    };
     match e.sqlite_error_code() {
-        Some(rusqlite::ErrorCode::DiskFull) => StoreError::Full,
+        Some(ErrorCode::DiskFull) => StoreError::Full,
+        Some(ErrorCode::CannotOpen | ErrorCode::SystemIoFailure) if no_room() => StoreError::Full,
         _ => failed(e),
     }
 }
@@ -66,7 +74,7 @@ pub fn take_turn(path: &Path) -> Result<File, StoreError> {
 impl Database {
     /// DB を開き、無ければ作る。
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let mut connection = Connection::open(path).map_err(failed)?;
+        let mut connection = Connection::open(path).map_err(|e| refused(e, path))?;
         migrate(&mut connection, STEPS)?;
         Ok(Self(Arc::new(Mutex::new(connection))))
     }
@@ -74,6 +82,8 @@ impl Database {
     /// 版を確かめてから、1 つのトランザクションで読み書きする。開いた後に、新しい版のアプリが表を変えていることがある。
     fn run<T>(&self, act: impl FnOnce(&Transaction) -> rusqlite::Result<T>) -> Result<T, StoreError> {
         let mut connection = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let path = PathBuf::from(connection.path().unwrap_or_default());
+        let refused = |e| refused(e, &path);
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(refused)?;
         if version(&tx)? != STEPS.len() {
             return Err(StoreError::Newer);
@@ -93,18 +103,20 @@ fn migrate(connection: &mut Connection, steps: &[&str]) -> Result<(), StoreError
     // 手順の間は、外部キーを切る（最初から入っている）。表を作り直す手順の DROP TABLE で、その表を指す行（layouts）が
     // 連動して消えないように。トランザクションの中では切り替えられないので、外で切って、終わったら入れる。
     // 手順の中で行を消すときは、連動して消えないので、指す側も自分で消す
-    connection.pragma_update(None, "foreign_keys", false).map_err(failed)?;
+    let path = PathBuf::from(connection.path().unwrap_or_default());
+    let refused = |e| refused(e, &path);
+    connection.pragma_update(None, "foreign_keys", false).map_err(refused)?;
     // 版を読む前にロックを取る（同時に起動した 2 つのアプリが、同じ手順を 2 回当てないように）
-    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
+    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(refused)?;
     let left = steps.get(version(&tx)?..).ok_or(StoreError::Newer)?;
     for step in left {
-        tx.execute_batch(step).map_err(failed)?;
+        tx.execute_batch(step).map_err(refused)?;
     }
     // 要らないときは書かない。ディスクがいっぱいでも、開けるように
     if !left.is_empty() {
-        tx.pragma_update(None, "user_version", steps.len() as u32).map_err(failed)?;
+        tx.pragma_update(None, "user_version", steps.len() as u32).map_err(refused)?;
     }
-    tx.commit().map_err(failed)?;
+    tx.commit().map_err(refused)?;
     connection.pragma_update(None, "foreign_keys", true).map_err(failed)
 }
 

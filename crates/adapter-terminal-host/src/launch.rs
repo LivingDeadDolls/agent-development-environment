@@ -110,8 +110,14 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
     let [((host, ..), ..)] = hosts[..] else { return false };
     let shells = children(host);
     // 子かどうかでは見ない。スクリプトが裏に残して終わったもの（サーバーなど）は、launchd の子になる。
-    // 別の端末にいるものは、プロンプトの部品（zsh-async など）がずっと置いているもの
-    let waiting = |shell: &str, at: &str| all.iter().all(|((pid, _, terminal), ..)| terminal != at || pid == shell);
+    // ただし、プロンプトの部品がずっと置いているものは除く。別の端末にいるもの（zsh-async など）と、launchd の子になった
+    // シェルの写しと、その子（Powerlevel10k）。
+    // shortcut: (…; done &) のように、写しの中で動かしているものは見落とす
+    let copies: Vec<_> = children("1").into_iter().filter(|(.., login)| *login).map(|((pid, ..), ..)| pid).collect();
+    let resident = |pid: &String, parent: &String| copies.contains(&pid) || copies.contains(&parent);
+    let waiting = |shell: &str, at: &str| {
+        all.iter().all(|((pid, parent, terminal), ..)| terminal != at || pid == shell || resident(pid, parent))
+    };
     shells.len() == running && shells.iter().all(|((shell, _, at), _, login)| *login && waiting(shell, at))
 }
 
@@ -141,6 +147,10 @@ mod tests {
         assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  20    12 ttys002  claude --flag\n", 2));
         // スクリプトが、裏に残して終わったもの
         assert!(!idle("  11    10 ttys001  -zsh\n  30     1 ttys001  node server.js\n", 1));
+        // Powerlevel10k が置き続けるもの
+        let prompt = "  11    10 ttys001  -zsh\n  31     1 ttys001  -zsh\n  32     1 ttys001  -zsh\n  33    32 ttys001  /x/gitstatusd -G v1\n";
+        assert!(idle(prompt, 1));
+        assert!(!idle(&format!("{prompt}  30     1 ttys001  node server.js\n"), 1));
         // シェルと置き換わったもの（exec）
         assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  claude\n", 2));
         // 起動の途中など、数が合わない
