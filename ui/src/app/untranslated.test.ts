@@ -52,8 +52,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, commands: { 1: { run: '1' } } }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
-  const app = (state: object, updates: object = {}) => ({
+  const app = (state: object, updates: object = {}, more: object = {}) => ({
+    ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     settings,
@@ -74,7 +76,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     return body;
   };
   const draw = (state: object) => drawn(App, { app: app(state) });
-  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object) => drawn(Scene, { app: app(state, updates), Part: (await vite.ssrLoadModule(path)).default, props });
+  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object, more?: object) => drawn(Scene, { app: app(state, updates, more), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
@@ -94,11 +96,11 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { at: page && { page } });
   assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
-  const section = (updates: object) => drawPart('/src/features/settings/UpdateSection.svelte', {}, undefined, updates);
-  assert.match(await section({ possible: false }), /⟦settings-update-unavailable⟧.*disabled.*⟦settings-update-check⟧.*disabled/s);
-  assert.match(await section({ checking: true }), /⟦update-checking⟧/);
-  assert.match(await section({ result: { key: 'error-update-network' } }), /⟦error-update-network⟧.*⟦settings-update-check⟧/s);
-  assert.match(await section({ found: '1' }), /⟦update-found⟧.*⟦update-open⟧/s);
+  const updating = (updates: object) => drawPart('/src/features/settings/UpdateSection.svelte', {}, undefined, updates);
+  assert.match(await updating({ possible: false }), /⟦settings-update-unavailable⟧.*disabled.*⟦settings-update-check⟧.*disabled/s);
+  assert.match(await updating({ checking: true }), /⟦update-checking⟧/);
+  assert.match(await updating({ result: { key: 'error-update-network' } }), /⟦error-update-network⟧.*⟦settings-update-check⟧/s);
+  assert.match(await updating({ found: '1' }), /⟦update-found⟧.*⟦update-open⟧/s);
   assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }), /⟦update-title⟧.*⟦update-detail⟧.*⟦update-submit⟧/s);
   assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }, undefined, { checking: true }), /disabled.*⟦update-checking⟧/s);
   assert.match(await drawPart('/src/features/notices/Notices.svelte', {}, undefined, { found: '1' }), /⟦update-found⟧.*⟦update-open⟧.*⟦dialog-close⟧/s);
@@ -143,6 +145,49 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
+  // ソース管理
+  const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
+  const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
+  const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
+  const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
+  const panel = (more: object) => drawPart('/src/features/changes/ChangesPanel.svelte', { task: 1 }, {}, {}, { changes: { of: () => ({ ...state, ...more }) } });
+  assert.match(
+    await panel({ failure: { key: 'error-change-failed' }, discarded: { id: '1', count: 1 } }),
+    /⟦change-branch⟧.*⟦change-filter⟧.*⟦change-menu⟧.*⟦change-fetch⟧.*⟦change-replace⟧.*⟦change-update⟧.*⟦change-amend⟧.*⟦change-as-tree⟧.*⟦change-discard-all⟧.*⟦change-base⟧.*⟦change-update-short⟧.*⟦change-rewritten⟧.*⟦change-message⟧.*⟦change-commit⟧.*⟦error-change-failed⟧.*⟦change-discarded⟧.*⟦change-restore⟧/s,
+  );
+  const rows = await panel({});
+  assert.match(rows, /⟦change-area-conflicted⟧.*⟦change-resolve-one⟧.*⟦change-area-staged⟧.*⟦change-unstage-all⟧.*⟦change-kind-renamed⟧.*⟦change-unstage-one⟧.*⟦change-kind-copied⟧.*⟦change-area-unstaged⟧.*⟦change-stage-all⟧.*⟦change-kind-retyped⟧.*⟦change-discard-one⟧.*⟦change-stage-one⟧.*⟦change-area-untracked⟧.*⟦file-tree-more⟧/s);
+  assert.match(await panel({ now: null }), /⟦change-unmanaged⟧.*⟦change-start⟧/s);
+  assert.match(await panel({ error: { key: 'error-change-failed' } }), /⟦error-change-failed⟧/);
+  assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-none⟧/);
+  assert.match(await panel({ now: { ...now, upstream: null, branch: null, next: 'publish' } }), /⟦change-branch-none⟧.*⟦change-publish⟧/s);
+  assert.match(await panel({ now: { ...now, doing: { operation: 'rebase', branch: '1', step: [1, 2] } } }), /⟦change-doing-rebase⟧.*⟦change-doing-step⟧.*⟦change-doing-conflicts⟧.*⟦change-abort⟧.*⟦change-skip⟧.*⟦change-continue⟧/s);
+  assert.match(await panel({ amending: true }), /⟦change-amend-detail⟧.*⟦change-amend-stop⟧.*⟦change-amend-submit⟧/s);
+  for (const [busy, word] of Object.entries({ commit: 'committing', push: 'pushing', pull: 'pulling', sync: 'syncing', fetch: 'fetching', update: 'updating', step: 'stepping' })) assert.match(await panel({ busy }), new RegExp(`⟦change-${word}⟧.*⟦change-stop⟧`, 's'));
+  const dialog = (name: string, props: object) => drawPart(`/src/features/changes/${name}.svelte`, { changes: state, now, ...props });
+  assert.match(await dialog('BranchDialog', {}), /⟦change-branch-title⟧.*⟦change-branch-search⟧.*⟦change-branch-carry⟧.*⟦change-branch-create⟧/s);
+  assert.match(await dialog('DiscardDialog', { files }), /⟦change-discard-title⟧.*⟦change-discard-fresh⟧.*⟦change-discard-detail⟧.*⟦change-discard-submit⟧/s);
+  assert.match(await dialog('ReplaceDialog', { upstream: now.upstream }), /⟦change-replace-title⟧.*⟦change-replace-detail⟧.*⟦change-replace-submit⟧/s);
+  assert.match(await dialog('UpdateDialog', { now: { ...now, files: [] } }), /⟦change-update-title⟧.*⟦change-update-how⟧.*⟦change-update-rebase⟧.*⟦change-update-rebase-detail⟧.*⟦change-update-pushed⟧.*⟦change-update-submit⟧/s);
+  // 差分
+  const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
+  const stores = { changes: { of: () => state }, diffs: new DiffStore({}, () => true) };
+  for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'commit']) {
+    const named = kind === 'branch' ? 'diff-scope-(?:branch|base)' : `diff-scope-${kind}`;
+    assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-fold-all⟧`, 's'));
+  }
+  const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
+  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: {}, diff: { file: files[1], opened: [], ...diff }, height: 1 });
+  const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
+  assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-modes⟧.*⟦diff-cut⟧/s);
+  assert.match(await section({ patch: { ...read, hunks: [], modes: null } }), /⟦diff-same⟧/);
+  assert.match(await section({ patch: { ...read, binary: true } }), /⟦diff-binary⟧/);
+  assert.match(await section({ large: true }), /⟦diff-large⟧.*⟦diff-large-show⟧/s);
+  assert.match(await section({ failed: true }), /⟦diff-failed⟧/);
+  assert.match(await section({ folded: true }), /⟦diff-unfold⟧/);
+  const lines = { type: 'line', line: { kind: 'add', old: null, new: 1, text: '1', open: true }, part: null };
+  assert.match(await drawPart('/src/features/changes/diff/Rows.svelte', { rows: [lines, { type: 'gap', gap: { old: 9, new: 9, count: 30, title: '' } }, { type: 'gap', gap: { old: 9, new: 9, count: null, title: '' } }], from: 0, height: 1, current: 0 }), /⟦diff-no-newline⟧.*⟦diff-gap-below⟧.*⟦diff-gap-above⟧.*⟦diff-gap⟧.*⟦diff-gap-rest⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/Rows.svelte', { rows: [{ type: 'gap', gap: { old: 9, new: 9, count: 30, title: '' } }], from: 0, height: 1, current: 0, sealed: true }), /⟦diff-gap-sealed⟧/);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);

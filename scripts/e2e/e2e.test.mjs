@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, addParrot } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -188,7 +188,8 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   await reads(tab(asked), '1 touch made');
   assert.ok(!existsSync(made(asked)));
   shot('セットアップの許可');
-  key('return');
+  // 前の試験が検索欄を使ったままだと、キーはターミナルに届かない（CLI で前に出しても、入力中の欄から奪わない）
+  cli(['tab', 'send', tab(asked), '--enter', '']);
   await until(() => assert.ok(existsSync(made(asked))));
   // 許可したものは、中身が変わるまで聞かない
   const allowed = add('--wait');
@@ -1029,6 +1030,43 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   for (const item of ['accounts', 'remember']) cli(['config', 'reset', `plugins.codex.${item}`]);
 });
 
+test('ターミナルに出たファイルを ⌘ を押しながらクリックすると、選んだエディターで、その行が開く', async () => {
+  const folder = join(home, 'work/web-app/src');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'メモ a.md'), 'x\n');
+  await settings('プラグイン');
+  click('checkbox', 'エディター');
+  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
+  click('button', 'エディター バージョン');
+  click('popupbutton', 'エディター');
+  await sees('Vim');
+  shot('エディターの設定');
+  click('statictext', 'Vim');
+  await until(() => assert.match(config(), /app = "vim"/));
+  close();
+  await gone('設定の分類');
+  const shell = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'focus', shell]);
+  // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
+  cli(['tab', 'send', shell, '--enter', "cd src; clear; printf 'error: メモ a.md:12:5'; cat"]);
+  await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
+  await sees('cat を閉じる');
+  await openLinkAtCursor(async () => {
+    await sees('⌘ を押しながらクリックで開く: メモ a.md:12:5');
+    shot('リンク');
+  });
+  const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+  await reads(opened, '引数: +call cursor(12, 5)|');
+  // エディターを終えると、シェルも終わり、タブが閉じる。開いて 5 秒のうちなら、閉じずに知らせる。
+  // 裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ
+  cli(['tab', 'send', opened, '\x04']);
+  const left = () => rows('tab', 'list').some(([tab]) => tab === opened);
+  await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
+  if (left()) cli(['tab', 'close', opened]);
+  cli(['tab', 'close', shell, '--force']);
+  cli(['plugin', 'disable', 'editor']);
+});
+
 test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
   const wrong = () => cli(['config', 'set', 'terminal.font_sise', 1]);
   const tabs = () => rows('tab', 'list', '--task', 1).length;
@@ -1366,4 +1404,55 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
   } finally {
     shop.close();
   }
+});
+
+test('ソース管理で、変更をステージしてコミットし、差分を見て、プッシュし、破棄したものを元に戻す', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const write = (name, text) => writeFileSync(join(folder, name), text);
+  mkdirSync(folder);
+  git('init', '-q', '-b', 'main');
+  for (const [name, value] of [['user.name', 't'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) git('config', name, value);
+  write('a.txt', 'one\ntwo\nthree\n');
+  git('add', '.');
+  git('commit', '-qm', 'first');
+  git('init', '-q', '--bare', join(home, 'remote.git'));
+  git('remote', 'add', 'origin', join(home, 'remote.git'));
+  git('push', '-q', '-u', 'origin', 'main');
+  const task = cli(['task', 'add', 'review', '--project', cli(['project', 'add', folder])]);
+  cli(['task', 'open', task]);
+  cli(['panel', 'open', 'changes']);
+  await sees('変更はありません');
+
+  // 外で変わると、すぐに出る
+  write('a.txt', 'one\nTWO\nthree\n');
+  write('新しい.txt', 'new\n');
+  await sees('新しい.txt をステージ');
+  click('button', 'a.txt をステージ');
+  await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
+  await sees('a.txt のステージングを解除');
+  click('textarea', 'コミットメッセージ');
+  type('second');
+  key('return', 'cmd');
+  await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+  assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+
+  // 差分は、タブで開く
+  click('row', '新しい.txt 追跡対象外');
+  await sees('コミットしていない変更');
+  await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+
+  // 破棄しても、元に戻せる
+  click('button', '新しい.txt の変更を破棄…');
+  await sees('の変更を破棄しますか？');
+  act({ click: { role: 'button', name: '破棄' } });
+  await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
+  await sees('1 件の変更を破棄しました');
+  click('button', '元に戻す');
+  await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
+  rmSync(join(folder, '新しい.txt'));
+  await sees('プッシュ（1 件）');
+  click('button', 'プッシュ（1 件）');
+  await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+  cli(['panel', 'close']);
 });

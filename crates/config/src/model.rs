@@ -14,6 +14,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub terminal: Terminal,
     pub notifications: Notifications,
+    pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
     /// よく使うコマンド。どのプロジェクトでも使うもの
@@ -47,6 +48,26 @@ pub struct Project {
     /// リポジトリに書いてある、よく使うコマンドのうち、利用者が中身を見て、動かしてよいとしたもの
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub allowed: Vec<Quick>,
+}
+
+/// 変更の一覧と、差分の見せ方。画面のメニューで変える。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Changes {
+    /// 一覧を、フォルダの木にする
+    pub tree: bool,
+    /// 差分を、左右に並べる
+    pub split: bool,
+    /// 長い行を折り返す（左右に並べるときは、いつも折り返す）
+    pub wrap: bool,
+    /// 空白だけの違いも見せる
+    pub spaces: bool,
+}
+
+impl Default for Changes {
+    fn default() -> Self {
+        Self { tree: false, split: false, wrap: true, spaces: true }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

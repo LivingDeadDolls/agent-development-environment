@@ -3,6 +3,8 @@
 import { mount } from 'svelte';
 import App from '/src/App.svelte';
 import '/src/app.css';
+import { ChangeStore } from '/src/app/changes.svelte.ts';
+import { DiffStore } from '/src/app/diffs.svelte.ts';
 import { Files } from '/src/app/files.svelte.ts';
 import { SidePanel } from '/src/app/panel.svelte.ts';
 import { Quicks } from '/src/app/quicks.svelte.ts';
@@ -52,6 +54,7 @@ const terminals = {
   },
 };
 const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
+const diff = () => ({ id: 109, root: { pane: { id: 9, kind: 'diff', number: 1, data: { scope: { kind: 'unstaged' } } } }, focused: 9 });
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
 // 無効にしたプラグインのページ
 const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(1), { pane: { id: 2, kind: 'memo.main', number: 1 } }] } };
@@ -127,6 +130,12 @@ const layout = {
   'plugin-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
+  changes: { groups: [single(1), diff()], active: 109 },
+  'changes-split': { groups: [single(1), diff()], active: 109 },
+  'changes-doing': { groups: [single(1), diff()], active: 109 },
+  'changes-branch': { groups: [single(1)], active: 101 },
+  'changes-discard': { groups: [single(1)], active: 101 },
+  'changes-menu': { groups: [single(1)], active: 101 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
   palette: { groups: [single(1)], active: 101 },
@@ -154,7 +163,7 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, projects: {}, general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, projects: {}, general: { language: 'system', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 const phrase = (key, args) => ({ key, args });
 const shortcut = (id, group, title, keys, more) => ({ id, group, title, keys, changed: false, problem: null, ...more });
 settings.shortcuts = async () => [
@@ -193,11 +202,47 @@ const lists = {
 const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {} });
 const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
 if (scene === 'files') panel.show('files');
+if (scene.startsWith('changes')) panel.show('changes');
+// ソース管理と差分
+const doing = scene === 'changes-doing';
+const changed = (area, path, more) => ({ area, path, old: null, kind: 'changed', added: 4, deleted: 2, submodule: false, sides: null, ...more });
+const listed = [
+  ...(doing ? [changed('conflicted', 'src/parser.rs', { added: null, deleted: null, sides: { ours: 'changed', theirs: 'changed' } })] : []),
+  changed('staged', 'src/main/java/Login.java', { added: 12, deleted: 0, kind: 'added' }),
+  changed('staged', 'docs/日本語 の名前.md', { old: 'docs/old.md', kind: 'renamed', added: 1, deleted: 1 }),
+  changed('unstaged', 'src/lib.rs', { added: 5, deleted: 3 }),
+  changed('unstaged', 'src/a/very/long/path/that/does/not/fit/in/the/panel/index.ts', { added: 120, deleted: 1045 }),
+  changed('unstaged', 'assets/logo.png', { added: null, deleted: null }),
+  changed('unstaged', 'gone.txt', { kind: 'deleted', added: 0, deleted: 9 }),
+  changed('untracked', 'src/new.rs', { kind: 'added', added: 3, deleted: 0 }),
+];
+const now = {
+  top: '/work/web-app', prefix: '', branch: doing ? null : 'fix/login-redirect', head: '1234567890', upstream: doing ? null : { name: 'origin/fix/login-redirect', tip: '1', ahead: 2, behind: 1, rewritten: scene === 'changes-menu' }, base: { name: 'origin/main', ahead: 4, behind: 2 },
+  doing: doing ? { operation: 'rebase', branch: 'fix/login-redirect', step: [2, 5] } : null, files: listed, more: 0, staged: 'x', remote: true, next: doing ? null : 'commit',
+};
+const hunk = (old, now, title, ...lines) => ({ old, new: now, title, lines });
+const patchOf = {
+  'src/lib.rs': [hunk(12, 12, 'pub fn login(user: &User) -> Result<Session>', '     let session = Session::new(user);', '-    redirect("/home")', '+    redirect(session.next.unwrap_or("/home"))', ' }', ' '), hunk(40, 40, 'impl Session', '     /// 次に開く画面', '-    pub fn next(&self) -> &str {', '-        "/"', '+    pub fn next(&self) -> Option<&str> {', '+        // とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする', '+        self.next.as_deref()', '+    }', '     }', ' }', ' ')],
+  'src/new.rs': [hunk(0, 1, '', '+fn main() {', '+\tprintln!("こんにちは");', '+}', '\\ No newline at end of file')],
+  'docs/日本語 の名前.md': [hunk(1, 1, '', '-# 前の題', '+# 新しい題', ' ', ' 本文', ' ')],
+  'src/main/java/Login.java': [hunk(0, 1, '', ...Array.from({ length: 12 }, (_, i) => `+  line ${i + 1};`))],
+};
+const difference = {
+  read: async () => now,
+  files: async () => ({ from: 'index', to: 'work', files: listed.filter(({ area }) => area !== 'staged'), more: 0 }),
+  patches: async (_, __, ___, all) => all.map(({ path }) => ({ hunks: patchOf[path] ?? [], binary: path.endsWith('.png'), cut: false, modes: null, version: path })),
+  text: async () => null,
+  commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],
+  branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, time: 0, subject: '最後のコミットの題' })),
+  discarded: async () => [{ id: '1', time: 0, paths: ['src/lib.rs', 'a'] }],
+};
+const changes = new ChangeStore(difference, files);
+const diffs = new DiffStore(difference, () => true);
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, panel, updates, readings, quicks, layouts, terminals, chats, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, panel, updates, readings, quicks, layouts, terminals, chats, host } } });
 const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
 if (called) {
   await wait(100);
@@ -211,6 +256,21 @@ if (scene === 'files') {
   row('src')?.click();
   await wait(100);
   row('lib.rs')?.click();
+}
+// コミットの欄に書き、メニューかダイアログを開く
+if (scene.startsWith('changes')) {
+  await wait(300);
+  const box = document.querySelector('aside textarea');
+  if (box) box.value = 'ログインの後の移り先を直す';
+  box?.dispatchEvent(new Event('input', { bubbles: true }));
+  if (scene === 'changes-branch') document.querySelector('aside .branch')?.click();
+  if (scene === 'changes-discard') document.querySelector(`aside [aria-label="${t('change-discard-all')}"]`)?.click();
+  if (scene === 'changes-menu') {
+    const button = document.querySelector(`aside [aria-label="${t('change-menu')}"]`);
+    button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await wait(100);
+    button?.click();
+  }
 }
 if (scene === 'updating') {
   await wait(100);
