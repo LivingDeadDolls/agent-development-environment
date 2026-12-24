@@ -1,4 +1,4 @@
-//! 中のプログラムが端末に知らせる、自分の状態（OSC 7501、Program Status Protocol）。
+//! 中のプログラムが端末に知らせる、自分の状態（OSC 7501、Program Status Protocol）と、題（OSC 0 と 2）。
 //! 仕様: <https://www.superlogical.com/rex/docs/build/program-status>
 
 use std::collections::BTreeMap;
@@ -15,10 +15,13 @@ use serde::{
 
 const ESC: u8 = 0x1b;
 const START: &[u8] = b"\x1b]7501;";
+const TITLES: [&[u8]; 2] = [b"\x1b]0;", b"\x1b]2;"];
 /// シェルがプロンプトを出した（OSC 133）。中のプログラムは終わっている。ssh の先など、前面のコマンドでは分からないとき用
 const PROMPT: &[u8] = b"\x1b]133;A";
 /// 1 件の長さの上限（仕様の値）。
 const LIMIT: usize = 4096;
+/// 題の文字数の上限。長いものを、確認の文などにそのまま出さないように。
+const TITLE: usize = 100;
 /// 覚えておく、一部の作業の数の上限。仕様は、64 は覚えることを求めている。
 const PARTS: usize = 256;
 /// 末尾の = は、あってもなくてもよい。
@@ -58,7 +61,7 @@ pub fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Status>, D::Er
 /// 出力の中から、状態を読む。出力はどこで切れて届いてもよい。
 #[derive(Default)]
 pub struct Reader {
-    /// 読みかけの制御シーケンス。`START` で始まるかもしれない間だけ持つ
+    /// 読みかけの制御シーケンス。`START` か `TITLES` で始まるかもしれない間だけ持つ
     held: Vec<u8>,
     /// プログラム自身の状態と、その説明
     own: Option<Said>,
@@ -68,6 +71,8 @@ pub struct Reader {
     /// 今の結果を、利用者が見た
     seen: bool,
     changes: u32,
+    /// 前に `retitled` を呼んだ後に届いた題。取り消されたら、中身が None
+    title: Option<Option<String>>,
 }
 
 type Said = (Status, Option<String>);
@@ -97,6 +102,11 @@ impl Reader {
     /// （Claude Code は、完了の数秒後に、要約を付けてもう一度知らせる）。
     pub fn changes(&self) -> u32 {
         self.changes
+    }
+
+    /// 前に呼んだ後に題が変わっていれば、それ。取り消されたら Some(None)。
+    pub fn retitled(&mut self) -> Option<Option<String>> {
+        self.title.take()
     }
 
     /// 利用者が見た。結果は、もう出さない。
@@ -151,7 +161,8 @@ impl Reader {
                 self.held = vec![ESC];
             }
             self.held.push(*byte);
-            let Some(body) = self.held.strip_prefix(START) else {
+            let titled = TITLES.iter().find_map(|start| self.held.strip_prefix(*start));
+            let Some(body) = self.held.strip_prefix(START).or(titled) else {
                 // 端末の初期化（RIS）
                 if self.held == b"\x1bc" {
                     self.change(Report::Clear(None));
@@ -159,14 +170,18 @@ impl Reader {
                 if self.held == PROMPT {
                     self.end();
                 }
-                if !START.starts_with(&self.held) && !PROMPT.starts_with(&self.held) || self.held == PROMPT {
+                let known = [START, PROMPT, TITLES[0], TITLES[1]].iter().any(|start| start.starts_with(&self.held));
+                if !known || self.held == PROMPT {
                     self.held = if *byte == ESC { vec![ESC] } else { vec![] };
                 }
                 continue;
             };
             if let Some(body) = body.strip_suffix(b"\x07").or(body.strip_suffix(b"\x1b\\")) {
-                asked |= body == b"?";
-                if let Some(report) = read(body) {
+                if titled.is_some() {
+                    self.title = Some(title(body));
+                } else if body == b"?" {
+                    asked = true;
+                } else if let Some(report) = read(body) {
                     self.change(report);
                 }
                 self.held.clear();
@@ -202,10 +217,20 @@ fn read(body: &[u8]) -> Option<Report> {
     })
 }
 
-/// 利用者に見せる説明。制御文字の入ったものは使わない。並びを逆にする・行を分ける・見えない、など、見た目を変える文字は除く
-/// （行を分ける U+2028 と U+2029 は、1 行に収めるはずの通知を何行にもする）。字をつなぐ U+200C と U+200D は、絵文字などに要るので残す。
+/// 題。先頭の、動き続ける印（点字の文字で回る）は除く。残すと、名前が変わり続け、同じ題とも見分けられない。
+fn title(body: &[u8]) -> Option<String> {
+    let spins = |c| matches!(c, ' ' | '\u{2800}'..='\u{28ff}');
+    let text: String = std::str::from_utf8(body).ok()?.trim_start_matches(spins).chars().take(TITLE).collect();
+    plain(&text)
+}
+
 fn message(encoded: &str) -> Option<String> {
-    let text = String::from_utf8(BASE64.decode(encoded).ok()?).ok()?;
+    plain(std::str::from_utf8(&BASE64.decode(encoded).ok()?).ok()?)
+}
+
+/// 利用者に見せる文。制御文字の入ったものは使わない。並びを逆にする・行を分ける・見えない、など、見た目を変える文字は除く
+/// （行を分ける U+2028 と U+2029 は、1 行に収めるはずの通知を何行にもする）。字をつなぐ U+200C と U+200D は、絵文字などに要るので残す。
+fn plain(text: &str) -> Option<String> {
     let hidden = |c| matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}');
     let shown: String = text.chars().filter(|c| !hidden(*c)).collect();
     (!shown.trim().is_empty() && !shown.contains(char::is_control)).then_some(shown)
@@ -285,6 +310,32 @@ mod tests {
             assert!(!reader.read(&output[..cut]) && !reader.read(&output[cut..]));
             assert_eq!((status(&reader), reader.held.len()), (Some(Status::Blocked), 0), "{cut}");
         }
+    }
+
+    #[test]
+    fn a_title_is_read_without_the_mark_that_keeps_spinning() {
+        let mut reader = Reader::default();
+        let long = "長".repeat(TITLE + 1);
+        for (told, title) in [
+            ("0;直す", Some("直す")),
+            ("2;⠙ fix | web", Some("fix | web")),
+            ("0;", None),
+            ("0;⠙", None),
+            ("2;a\u{202e}b", Some("ab")),
+            ("0;a\nb", None),
+            (&format!("0;{long}"), Some(&long[..TITLE * 3])),
+        ] {
+            let output = format!("x\x1b]{told}\x07\x1b]7501;state=working\x1b\\");
+            for cut in 0..=output.len() {
+                reader.read(&output.as_bytes()[..cut]);
+                reader.read(&output.as_bytes()[cut..]);
+                assert_eq!(reader.retitled(), Some(title.map(str::to_owned)), "{told:?} {cut}");
+                assert_eq!((reader.retitled(), status(&reader)), (None, Some(Status::Working)));
+            }
+        }
+        // アイコンの名前と、場所
+        reader.read(b"\x1b]1;a\x07\x1b]7;file:///w\x07\x1b]20;b\x07");
+        assert_eq!(reader.retitled(), None);
     }
 
     #[test]

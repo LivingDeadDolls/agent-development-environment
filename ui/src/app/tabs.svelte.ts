@@ -97,7 +97,7 @@ export class Tabs {
 
   /** ペインの名前の元。 */
   label(pane: Pane): Label {
-    const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null });
+    const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null, title: this.#fronts[id]?.title ?? null });
     return labelOf(label(pane), this.#all.map(label));
   }
 

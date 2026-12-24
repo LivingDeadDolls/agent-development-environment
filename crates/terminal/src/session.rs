@@ -90,6 +90,8 @@ pub struct Session {
     exited: bool,
     history: History,
     status: Reader,
+    /// 前面のコマンドと、それが付けた題。シェル自身が付けたもの（`user@host` など）は、何をしているかではないので持たない
+    title: Option<(String, String)>,
     screens: Vec<Screen>,
     /// 付いたときに直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）。打ち込める
     glances: Vec<ListenerId>,
@@ -111,13 +113,20 @@ impl Session {
         if !busy {
             self.status.end();
         }
+        // 次に動かした同じコマンドに、付いていた題を残さない
+        if !busy && !stopped {
+            self.title = None;
+        }
         if seen {
             self.status.see();
         }
+        let command = process.command();
+        let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
         let (status, message) = self.status.now().unzip();
         Front {
             busy: busy || stopped,
-            command: process.command(),
+            command,
+            title,
             changes: self.status.changes(),
             status,
             message: message.flatten(),
@@ -217,6 +226,9 @@ impl Session {
             && let Some(process) = &self.process
         {
             process.write(ANSWER);
+        }
+        if let Some(title) = self.status.retitled() {
+            self.title = self.command().zip(title);
         }
         if self.screens.is_empty() {
             self.forget_ended_asker();
@@ -339,21 +351,49 @@ mod tests {
         assert_eq!(last(), b"\x1b[5n");
     }
 
+    /// 前面のコマンドの名前と、打ち込まれたもの。
+    struct Named(Arc<Mutex<Option<String>>>, Arc<Mutex<Vec<u8>>>);
+    impl PtyProcess for Named {
+        fn write(&self, data: &[u8]) {
+            self.1.lock().unwrap().extend(data);
+        }
+        fn resize(&self, _: Size) {}
+        fn busy(&self) -> bool {
+            self.command().is_some()
+        }
+        fn command(&self) -> Option<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    #[test]
+    fn a_title_belongs_to_the_command_that_gave_it() {
+        let front = Arc::new(Mutex::new(None));
+        let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
+        let mut session = Session::default();
+        session.started(Box::new(Named(front.clone(), Arc::default())));
+        let title = |session: &mut Session| session.front(false).title;
+        // シェルがプロンプトで付けたもの
+        session.output(b"\x1b]0;me@host\x07$ ");
+        set(Some("agent"));
+        assert_eq!(title(&mut session), None);
+        session.output(b"\x1b]0;fix\x07");
+        assert_eq!(title(&mut session).as_deref(), Some("fix"));
+        session.output(b"\x1b]2;renamed\x07");
+        assert_eq!(title(&mut session).as_deref(), Some("renamed"));
+        set(Some("other"));
+        assert_eq!(title(&mut session), None);
+        // 題を消さずに終わった後の、同じコマンド
+        set(None);
+        assert_eq!(title(&mut session), None);
+        set(Some("agent"));
+        assert_eq!(title(&mut session), None);
+        session.output(b"\x1b]0;a\x07\x1b]0;\x07");
+        assert_eq!(title(&mut session), None);
+    }
+
     #[test]
     fn a_question_of_a_command_that_already_ended_is_not_answered() {
-        struct Named(Arc<Mutex<Option<String>>>, Arc<Mutex<Vec<u8>>>);
-        impl PtyProcess for Named {
-            fn write(&self, data: &[u8]) {
-                self.1.lock().unwrap().extend(data);
-            }
-            fn resize(&self, _: Size) {}
-            fn busy(&self) -> bool {
-                self.command().is_some()
-            }
-            fn command(&self) -> Option<String> {
-                self.0.lock().unwrap().clone()
-            }
-        }
         let (front, typed) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(vec![])));
         let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
         let mut session = Session::default();

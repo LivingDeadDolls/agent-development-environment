@@ -157,6 +157,7 @@ echo "会話: $id、場所: \${PWD:t}"
 echo "引数: \${(j:|:)@}"
 while read -r state message; do
   [ "$state" = quit ] && { hook end; exit; }
+  [ "$state" = title ] && { printf '\\e]0;%s\\a' "$message"; continue; }
   say "$state" "$message"
 done
 `,
@@ -171,5 +172,5 @@ done
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
 /** claude に一覧を聞いた回数。 */
 export const asked = () => (existsSync(join(home, 'bin/asked')) ? readFileSync(join(home, 'bin/asked'), 'utf8').trim().split('\n').length : 0);
-/** 偽の claude のタブに、状態を知らせさせる。 */
+/** 偽の claude のタブに、状態を知らせさせる。title なら、題を付けさせる。 */
 export const say = (tab, state, message = '') => cli(['tab', 'send', tab, '--enter', '--', `${state} ${message}`]);

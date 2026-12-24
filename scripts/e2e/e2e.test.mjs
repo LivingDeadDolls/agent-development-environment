@@ -414,6 +414,27 @@ test('作業の状態が、タブとサイドバーに出て、見ると消え�
   await reads(first, '引数:');
 });
 
+test('プログラムが付けた題が、タブの名前になる', async () => {
+  const [, first, second] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  say(first, 'title', '⠙ fix login');
+  await sees('fix login を閉じる');
+  assert.ok(!screen().includes('⠙ fix login を閉じる'), '回る印が残った');
+  say(second, 'title', 'fix login');
+  await sees('fix login 2 を閉じる');
+  shot('題');
+  say(first, 'title', 'renamed');
+  await sees('renamed を閉じる');
+  await gone('fix login 2 を閉じる');
+  // 題を消さずに終わったものの名前は残らない
+  cli(['tab', 'focus', first]);
+  key('c', 'ctrl');
+  await gone('renamed を閉じる');
+  cli(['tab', 'send', first, '--enter', '~/bin/claude']);
+  await sees('claude を閉じる');
+  say(second, 'title');
+  await sees('claude 2 を閉じる');
+});
+
 test('別のタスクの確認待ちは、アプリの中で知らせ、押すとそこへ移る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   cli(['task', 'open', 1]);
