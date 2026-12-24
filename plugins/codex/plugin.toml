@@ -1,0 +1,69 @@
+id = "codex"
+name = "Codex"
+version = "1.0.0"
+detail = "Codex をタブで開きます。"
+programs = ["codex"]
+
+[[commands]]
+id = "start"
+title = "Codex"
+run = "./start.sh"
+menu = "tab-new"
+
+[[commands]]
+id = "resume"
+title = "Codex（会話を再開）"
+run = "./resume.sh"
+menu = "tab-new"
+
+# 選択肢は、codex の引数と同じ（codex --help）。空の文字なら、引数を付けない。
+# モデルと effort は、入っている codex に聞く。ここに書いてあるのは、聞けないときのもの
+[[settings]]
+key = "model"
+title = "モデル"
+default = ""
+choices = ["", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]
+choices_run = "./choices.sh"
+project = true
+
+[[settings]]
+key = "sandbox"
+title = "サンドボックス"
+default = ""
+choices = ["", "read-only", "workspace-write", "danger-full-access"]
+project = true
+
+[[settings]]
+key = "approval"
+title = "承認ポリシー"
+default = ""
+choices = ["", "on-request", "never"]
+project = true
+
+[[settings]]
+key = "effort"
+title = "effort レベル"
+default = ""
+choices = ["", "low", "medium", "high", "xhigh", "max"]
+choices_run = "./choices.sh"
+project = true
+
+[[settings]]
+key = "args"
+title = "追加の引数"
+detail = "例: --add-dir ../docs"
+default = ""
+project = true
+
+[[settings]]
+key = "config_dir"
+title = "設定ディレクトリ"
+detail = "CODEX_HOME に使うフォルダです。先に作っておきます。"
+default = ""
+project = true
+
+[[settings]]
+key = "command"
+title = "実行ファイルのパス"
+detail = "空欄なら、ターミナルの codex を使います。"
+default = ""

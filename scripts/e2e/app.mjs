@@ -118,7 +118,7 @@ export function mainColor() {
   return [color >> 16, (color >> 8) & 255, color & 255];
 }
 
-/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。 */
+/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。引数を出すだけの、偽の codex。 */
 export function prepare() {
   const bin = join(home, 'bin');
   mkdirSync(join(bin, 'fake'), { recursive: true });
@@ -145,6 +145,10 @@ done
 `,
   );
   chmodSync(join(bin, 'claude'), 0o755);
+  const model = (slug, priority, visibility, ...efforts) => ({ slug, display_name: slug.toUpperCase(), priority, visibility, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
+  const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh\n[ "$1" = debug ] && echo '${catalog}' && exit\nIFS='|'; echo "引数: $*"\ncat\n`);
+  chmodSync(join(bin, 'codex'), 0o755);
   setVersion('1');
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
