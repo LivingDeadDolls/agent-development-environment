@@ -123,7 +123,7 @@ printf '\t%s\t%s\t%s\t%s\n' '失敗だけやり直す' '' retry failed  # 上の
 
 ```js
 const text = await plugin.run('list', 'a b'); // コマンド（[[commands]] の id）を動かし、出力を文字で受け取る。失敗すると、理由で reject する
-await plugin.save({ open: 3 });               // このタブに覚えておく（JSON にできるもの。64 KB まで）。アプリを開き直しても残る。サイドパネルでは使えない
+await plugin.save({ open: 3 });               // このタブに覚えておく（JSON にできるもの。64 KB まで）。アプリを開き直しても残る。サイドパネルでは、どのタスクでも同じもの
 const { open } = (await plugin.load()) ?? {}; // 覚えたもの。まだ無ければ null
 ```
 

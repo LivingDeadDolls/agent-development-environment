@@ -417,7 +417,6 @@ chat-version-title = { $agent } のバージョンに対応していません
 chat-problem-title = { $agent } を起動できませんでした
 chat-retry = もう一度試す
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
-page-save-panel = サイドパネルに出しているページは、保存できません
 side-right = 右
 side-left = 左
 side-down = 下

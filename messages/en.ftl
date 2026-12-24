@@ -348,7 +348,6 @@ tab-close-detail = { $count ->
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
-page-save-panel = A page shown in the side panel can’t save
 chat-asks-permission = [{ $number }] Asking for permission: { $what }
 chat-asks-question = [{ $number }] Question: { $what }
 chat-failed = Something went wrong: { $detail }

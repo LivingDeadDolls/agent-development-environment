@@ -1225,7 +1225,7 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   key('a');
   await reads(beside, '% a');
   shot('ページ');
-  // 右のサイドパネルにも出せる
+  // 右のサイドパネルにも出せて、覚えたものは、タブと同じに、開き直しても残る
   const manifest = join(folder, 'plugin.toml');
   writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/メモ.html"\nmenu = "panel"\n`);
   cli(['panel', 'open', 'memo.side']);
@@ -1235,11 +1235,13 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   await sees('横のメモ');
   // 左のページは、打ったので「書いた …」に変わっている
   await sees('動いた plugin://memo');
+  click('button', '頼む', { nth: 1 });
+  const both = (text) => until(() => assert.equal(screen().split('\n').filter((line) => line.includes('AXStaticText') && line.includes(text)).length, 2, `「${text}」が、2 つのページに出ていない`));
+  await both('覚えた: 1');
   shot('サイドパネルのページ');
-  cli(['panel', 'close']);
   restart();
-  await sees('動いた plugin://memo');
-  await sees('前に覚えた: 1');
+  await both('前に覚えた: 1');
+  cli(['panel', 'close']);
   cli(['plugin', 'disable', 'memo']);
   await sees('「memo.main」を表示できません');
   // キーボードを受け取らない中身に移ったら、前に使っていたターミナルにも入らない

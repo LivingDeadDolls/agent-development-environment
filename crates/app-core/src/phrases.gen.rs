@@ -1529,10 +1529,6 @@ pub fn page_missing(arg_page: Arg) -> Message {
     Message { key: "page-missing".into(), args: [("page".into(), arg_page)].into() }
 }
 
-pub fn page_save_panel() -> Message {
-    Message { key: "page-save-panel".into(), args: [].into() }
-}
-
 pub fn side_right() -> Message {
     Message { key: "side-right".into(), args: [].into() }
 }

@@ -382,7 +382,6 @@ export type MessageCall =
   | [key: 'chat-problem-title', args: { agent: string | number }]
   | [key: 'chat-retry']
   | [key: 'page-missing', args: { page: string | number }]
-  | [key: 'page-save-panel']
   | [key: 'side-right']
   | [key: 'side-left']
   | [key: 'side-down']
