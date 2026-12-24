@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFormat, getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
@@ -21,6 +21,7 @@
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
+  const installed = getPlugins();
   const version = getHost().version();
   // 中のターミナルで設定ファイルやプラグインを直したときは、窓に戻ってこないので、読み直されていない
   onMount(() => {
