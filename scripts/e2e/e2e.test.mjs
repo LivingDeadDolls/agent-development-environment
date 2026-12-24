@@ -1292,6 +1292,8 @@ const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }))
 
 test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
   addParrot();
+  // 相手を選ぶ欄は、2 つ以上あるときだけ出る
+  cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 1]);
   const press = (role, name) => ({ click: { role, name } });
   act(
@@ -1368,6 +1370,8 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('途中で終わりました');
   cli(['chat', 'send', chat, 'back']);
   await sees('続き: ');
+  // 返事は、作業の途中から見える。終わるまでは閉じられない
+  cli(['chat', 'wait', chat]);
   cli(['tab', 'close', tab]);
   click('popupbutton', 'プラグインで開く');
   click('menuitem', '新しい会話');
