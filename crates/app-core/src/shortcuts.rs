@@ -52,6 +52,8 @@ pub const OPERATIONS: &[Operation] = &[
     one("tab-7", "cmd+7", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(7))),
     one("tab-8", "cmd+8", phrases::menu_window, || phrases::menu_tab_number(Arg::Number(8))),
     one("tab-last", "cmd+9", phrases::menu_window, phrases::menu_tab_last),
+    one("task-next", "", phrases::menu_window, phrases::menu_task_next),
+    one("task-previous", "", phrases::menu_window, phrases::menu_task_previous),
     one("terminals", "", phrases::menu_window, phrases::menu_terminals),
 ];
 

@@ -472,6 +472,8 @@ menu-tab-previous = Show Previous Tab
 menu-tab-pick = Select Tab
 menu-tab-number = Tab { $number }
 menu-tab-last = Last Tab
+menu-task-next = Show Next Task
+menu-task-previous = Show Previous Task
 menu-terminals = Show Open Terminals…
 
 quit-all-title = { $count ->

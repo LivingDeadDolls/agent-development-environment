@@ -1509,6 +1509,14 @@ pub fn menu_tab_last() -> Message {
     Message { key: "menu-tab-last".into(), args: [].into() }
 }
 
+pub fn menu_task_next() -> Message {
+    Message { key: "menu-task-next".into(), args: [].into() }
+}
+
+pub fn menu_task_previous() -> Message {
+    Message { key: "menu-task-previous".into(), args: [].into() }
+}
+
 pub fn menu_terminals() -> Message {
     Message { key: "menu-terminals".into(), args: [].into() }
 }

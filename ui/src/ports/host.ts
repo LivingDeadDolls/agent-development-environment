@@ -19,6 +19,8 @@ export type MenuCommand =
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
   | 'tab-last'
+  | 'task-next'
+  | 'task-previous'
   | 'terminals'
   | `${string}.${string}`;
 

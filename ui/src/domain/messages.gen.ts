@@ -377,6 +377,8 @@ export type MessageCall =
   | [key: 'menu-tab-pick']
   | [key: 'menu-tab-number', args: { number: string | number }]
   | [key: 'menu-tab-last']
+  | [key: 'menu-task-next']
+  | [key: 'menu-task-previous']
   | [key: 'menu-terminals']
   | [key: 'quit-all-title', args: { count: string | number }]
   | [key: 'quit-all-detail']

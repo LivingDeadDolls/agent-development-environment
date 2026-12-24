@@ -218,6 +218,25 @@ test('分割した隣へ、矢印のキーで移る', async () => {
   for (const tab of [left, right]) cli(['tab', 'close', tab, '--force']);
 });
 
+test('タスクを、付けたキーで切り替え、続けて打てる', async () => {
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  cli(['config', 'set', 'shortcuts.task-next', 'ctrl+shift+j']);
+  cli(['config', 'set', 'shortcuts.task-previous', 'ctrl+shift+k']);
+  await wait(500);
+  const all = rows('task', 'list').map(([id]) => id);
+  // 端の次は、反対の端
+  for (const [letter, task] of [['k', all.at(-1)], ['j', all[0]]]) {
+    key(letter, 'ctrl', 'shift');
+    await wait(1000);
+    type(`echo to${task}`);
+    key('return');
+    await reads(front(task), `\nto${task}`);
+  }
+  cli(['config', 'reset', 'shortcuts.task-next']);
+  cli(['config', 'reset', 'shortcuts.task-previous']);
+});
+
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
   cli(['task', 'open', 1]);
   const first = front(1);
