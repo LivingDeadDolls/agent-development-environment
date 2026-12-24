@@ -165,6 +165,15 @@ components/  見た目だけの部品
 - 書き込むのは、リンクをたどった先が作業フォルダの中のものだけ。消すのは、ごみ箱へ。
 - エディター（CodeMirror）は、初めて使うときに読み込む。`features/file/editor.ts` からだけ使う。
 
+ファイルを見せるときに守ること（`ui/src/domain/view.ts` の拡張子の表 → `features/file/view/`）:
+
+- **中身は、本体と別のオリジンで見せる。** `work://<タスク>/<パス>`（`apps/desktop/src/work.rs`）が、ファイルをそのまま配る。HTML のスクリプトは動くが、本体の画面と操作、ほかのファイルの中身には届かない（`sandbox allow-scripts`。`Access-Control-Allow-Origin` は付けない）。外のリンクは、確かめてからブラウザーで開く。外の画像は、読みに行かない。
+- 配るのは、リンクをたどった先が作業フォルダの中のものと、利用者がタブで開いたものだけ（`app-core` の `views.rs`）。
+- ZIP の中のものは、`a.zip!/中のパス` という名前で、ほかのファイルと同じ口で読む。ディスクに取り出さない。パスワードは、アプリを終えるまでだけ覚える（`app-core` の `contents.rs`）。
+- 大きすぎる文字のファイルは、行の場所だけを覚えて、見えている分だけを読む。見るだけで、直せない。
+- Office の文書は、macOS のクイックルックが作る HTML を見せる。作ったものは `previews/` に置き、開き直すと消える。
+- 図（mermaid）や表の部品は、使うときに読み込む。
+
 判断は core に置き、画面は表示と入力だけを受け持つ。**同じ規則を Rust と TS の両方に実装しない。** 例外は文言を引く処理だけ（描画のたびに同期で要るため）。期待値の `crates/message/tests/cases.json` を両方のテストで共有する。
 
 ### ショートカット
@@ -258,7 +267,7 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | タスクの整理（ピン留め・並べ替え・片付け・元に戻す） | 標準（済み） | 4。一覧そのもののデータ |
 | `.worktreeinclude` のコピー | 標準（済み） | 4。書き方が決まっていて、どのプロジェクトでも同じ動き |
 | 状態の印と通知 | 標準（済み） | 4。決まった形（OSC 7501）で知らせるプログラムなら、どれでも出る |
-| 作業フォルダのファイル（一覧・見る・直す・探す） | 標準（一覧・文字のファイルを直すこと・名前と中身の検索は済み。文字でないファイルを見ることは、まだ） | 4。どのプロジェクトでも同じ動きで、間違えるとファイルが失われる |
+| 作業フォルダのファイル（一覧・見る・直す・探す） | 標準（済み） | 4。どのプロジェクトでも同じ動きで、間違えるとファイルが失われる |
 | テーマ | 仕組みは標準、色はプラグインでも足せる（済み） | 色の値だけなら、何も動かさずに済む |
 | プログラムが付けた題（OSC 0・2）を、タブの名前にする | 標準（済み） | 4。どのプログラムでも使う決まりで、エージェントごとに作らずに済む |
 | タブに、短い文字を付ける（`tab label`） | 標準（済み） | 4。題はプログラムのものなので、プラグインが足したいもの（アカウントの名前など）を出す所が、ほかに無い |
@@ -367,6 +376,7 @@ task-delete-confirm = { $title } を削除しますか？
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
 | タスクに整理の項目を足す | `task` の `Task` と `TaskChange` → `adapter-sqlite` の `STEPS` と `tasks.rs` → `ui/src/domain/workspace.ts` → CLI（`app-core/src/commands/board.rs`） |
 | 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
+| ファイルの見せ方を足す | `ui/src/domain/view.ts`（拡張子の表） → `features/file/view/` に部品（受け取るのは `props.ts`） → `views.ts` ＋ 文言の表。そのまま配るなら `files` の `serve.rs`（種類の表） |
 | 探す画面で見つかるものを足す | 元を作る関数（`features/<機能>/`） → `ui/src/App.svelte` の `sources` ＋ 文言の表 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |
