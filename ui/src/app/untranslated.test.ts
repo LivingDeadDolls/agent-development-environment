@@ -180,13 +180,13 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-fold-all⟧`, 's'));
   }
   const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
-  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { places: { 1: null } }, review, diff: { file: { ...files[1], old: null }, opened: [], writing: null, words: '', ...diff }, height: 1 });
+  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 });
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
   assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-view⟧.*⟦diff-modes⟧.*⟦note-lost⟧.*⟦note-sent⟧.*⟦note-edit⟧.*⟦note-remove⟧.*⟦note-on⟧.*⟦diff-cut⟧/s);
   assert.match(await section({ patch: { ...read, version: '5' } }), /⟦diff-viewed⟧/);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: null }, text: '' }), /⟦note-on⟧.*⟦note-text⟧.*⟦note-hint⟧.*⟦dialog-cancel⟧.*⟦note-add⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: 1 }, text: '' }), /⟦note-save⟧/);
-  assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-send-chat⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review, places: {} }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-send-chat⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
   assert.match(await section({ patch: { ...read, hunks: [], modes: null } }), /⟦diff-same⟧/);
   assert.match(await section({ patch: { ...read, binary: true } }), /⟦diff-binary⟧/);
   assert.match(await section({ large: true }), /⟦diff-large⟧.*⟦diff-large-show⟧/s);
