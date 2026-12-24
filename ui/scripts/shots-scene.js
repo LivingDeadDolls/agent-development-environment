@@ -70,6 +70,8 @@ const diff = () => ({ id: 109, root: { pane: { id: 9, kind: 'diff', number: 1, d
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
 // 無効にしたプラグインのページ
 const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(1), { pane: { id: 2, kind: 'memo.main', number: 1 } }] } };
+/** ターミナルと、ブラウザーのページ。ページは画面の下に敷くものなので、穴の所は、ここでは白くなる */
+const web = (data) => ({ split: { id: 95, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'browser', number: 1, data } }] } });
 const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6, children: [pane(1), { split: { id: 98, direction: 'down', ratio: 0.5, children: [pane(3), pane(4)] } }] } }, focused: 1 };
 const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, children: [pane(5), pane(6)] } }, focused: 5 };
 // 会話。やり取りと状態は、場面ごとに決める
@@ -146,6 +148,9 @@ const layout = {
   'plugin-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
+  browser: { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン' }), focused: 2 }], active: 100 },
+  'browser-new': { groups: [{ id: 100, root: web(), focused: 2 }], active: 100 },
+  'browser-problem': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/' }), focused: 2 }], active: 100 },
   changes: { groups: [single(1), diff()], active: 109 },
   'changes-split': { groups: [single(1), diff()], active: 109 },
   'changes-doing': { groups: [single(1), diff()], active: 109 },
@@ -279,8 +284,10 @@ const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
+const problem = scene === 'browser-problem' ? { key: 'browser-problem-refused', args: {} } : null;
+const pages = { holes: [], over: () => {}, open: () => () => {}, start: () => () => {}, port: { focus() {} }, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, ...data }) };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, documents, searches, changes, diffs, reviews, panel, updates, readings, layouts, terminals, chats, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, layouts, terminals, chats, host } } });
 const called = { running: 'terminals', palette: 'palette', quick: 'file-open' }[scene.split('-')[0]];
 if (called) {
   await wait(100);

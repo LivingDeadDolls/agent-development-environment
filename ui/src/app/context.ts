@@ -9,6 +9,7 @@ import type { DiffStore } from './diffs.svelte.ts';
 import type { Documents } from './documents.svelte.ts';
 import type { Files } from './files.svelte.ts';
 import type { SidePanel } from './panel.svelte.ts';
+import type { Pages } from './pages.svelte.ts';
 import type { Plugins } from './plugins.svelte.ts';
 import type { Readings } from './readings.svelte.ts';
 import type { ReviewStore } from './reviews.svelte.ts';
@@ -28,6 +29,7 @@ export interface AppContext {
   workspace: Workspace;
   settings: Settings;
   plugins: Plugins;
+  pages: Pages;
   files: Files;
   documents: Documents;
   searches: Searches;
@@ -51,6 +53,7 @@ export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
+export const getPages = () => getApp().pages;
 export const getFiles = () => getApp().files;
 export const getDocuments = () => getApp().documents;
 export const getSearches = () => getApp().searches;
@@ -67,12 +70,14 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace, settings, documents } = getApp();
+  const { layouts, workspace, settings, documents, pages } = getApp();
   return (task) => new Tabs(
       task,
       layouts,
       (error) => (workspace.error = error),
       () => settings.config.general.confirm_close,
+      // ページは画面の外にあるので、そこで打っている間、画面の document は使われていないことになる
+      () => document.hasFocus() || pages.focused !== null,
       (panes) => documents.unsaved(task, panes),
       (paths) => documents.drop(task, paths),
     );

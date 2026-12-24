@@ -28,6 +28,8 @@ export class Tabs {
   readonly #fail: (error: Message) => void;
   /** 動いているものを閉じる前に、確かめるか */
   readonly #confirms: () => boolean;
+  /** 利用者が、この窓を使っているか */
+  readonly #used: () => boolean;
   /** ペインのうち、閉じると直しが失われるファイル */
   readonly #unsaved: (panes: number[]) => Promise<string[]>;
   /** 保存せずに閉じたファイルを、忘れる */
@@ -35,11 +37,12 @@ export class Tabs {
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => [], drop: (paths: string[]) => void = () => {}) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, used: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => [], drop: (paths: string[]) => void = () => {}) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
     this.#confirms = confirms;
+    this.#used = used;
     this.#unsaved = unsaved;
     this.#drop = drop;
   }
@@ -134,7 +137,7 @@ export class Tabs {
 
   /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {
-    if (!this.front || !document.hasFocus() || document.querySelector('dialog[open]')) return [];
+    if (!this.front || !this.#used() || document.querySelector('dialog[open]')) return [];
     return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
   }
 
