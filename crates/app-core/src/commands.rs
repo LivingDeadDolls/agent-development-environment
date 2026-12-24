@@ -6,6 +6,7 @@ mod board;
 mod chats;
 mod config;
 mod notices;
+mod panel;
 mod plugins;
 mod tabs;
 
@@ -72,6 +73,8 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    act("panel.open", &["view"]),
+    act("panel.close", &[]),
     act("notice.show", &["title"]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
@@ -103,6 +106,8 @@ pub enum Change {
     Show {
         task: TaskId,
     },
+    /// 右のサイドパネル
+    Panel,
 }
 
 /// 頼まれたこと 1 つ。
@@ -150,6 +155,7 @@ impl Core {
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
+            Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),

@@ -1,4 +1,4 @@
-import type { Content, Front, Layout, Running, Side, Status } from '../domain/layout.ts';
+import type { Content, Front, Layout, Panel, Running, Side, Status } from '../domain/layout.ts';
 
 /** タブと分割。変える口は、変えた後の並びを返す。失敗したら Message で reject する。 */
 export interface LayoutPort {
@@ -26,6 +26,9 @@ export interface LayoutPort {
   /** 前に出ているグループの、並んだペインの大きさをそろえる */
   equalizePanes(task: number): Promise<Layout>;
   resizeSplit(task: number, split: number, ratio: number): Promise<Layout>;
+  /** 右のサイドパネルの、覚えてある状態 */
+  panel(): Promise<Panel>;
+  setPanel(panel: Panel): Promise<void>;
   /** ペインが何を見せているかを変える */
   setPaneData(task: number, pane: number, data: unknown): Promise<Layout>;
   /** 動いているターミナルの全部。サイドバーの順 */
