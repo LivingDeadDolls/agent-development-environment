@@ -5,6 +5,8 @@ use std::{cmp::Reverse, collections::HashMap, ops::Range};
 use serde::Serialize;
 use unicode_normalization::{UnicodeNormalization, char::canonical_combining_class};
 
+use crate::Symbol;
+
 /// 返す数。
 const MOST: usize = 100;
 /// 最近開いたものは、同じ合い方のものの中で、前に出す。
@@ -37,9 +39,28 @@ pub struct Found {
     pub marks: Vec<(usize, usize)>,
 }
 
+/// 名前で見つけたファイル。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundFiles {
+    pub found: Vec<Found>,
+    /// まだ集めている途中。少し待って、もう一度聞くと、増えることがある
+    pub more: bool,
+}
+
+/// 名前で見つけた、関数など。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundSymbol {
+    pub path: String,
+    #[serde(flatten)]
+    pub symbol: Symbol,
+    /// 合った文字の範囲（`name` の UTF-16 の番号）
+    pub marks: Vec<(usize, usize)>,
+}
+
 impl Name {
     pub fn new(text: String, ignored: bool) -> Self {
-        let even = if text.is_ascii() { text.to_ascii_lowercase() } else { even(&text).map(|(even, _)| even).collect() };
+        let even =
+            if text.is_ascii() { text.to_ascii_lowercase() } else { even(&text).map(|(even, _)| even).collect() };
         let last = even.rfind('/').map_or(0, |at| at + 1);
         Self { text, ignored, even, last }
     }
@@ -144,9 +165,8 @@ pub fn find(names: &[&[Name]], recent: &[String], query: &str) -> Vec<Found> {
         let recent = order.get(name.text.as_str()).copied().unwrap_or(usize::MAX);
         (Reverse(*points), recent, if terms.is_empty() { (depth, 0) } else { (length, depth) })
     };
-    let by = |a: &(i32, usize, &Name), b: &(i32, usize, &Name)| {
-        rank(a).cmp(&rank(b)).then_with(|| a.2.text.cmp(&b.2.text))
-    };
+    let by =
+        |a: &(i32, usize, &Name), b: &(i32, usize, &Name)| rank(a).cmp(&rank(b)).then_with(|| a.2.text.cmp(&b.2.text));
     if hits.len() > MOST {
         hits.select_nth_unstable_by(MOST, by);
         hits.truncate(MOST);

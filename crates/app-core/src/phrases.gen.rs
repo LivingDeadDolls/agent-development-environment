@@ -1309,6 +1309,14 @@ pub fn file_find() -> Message {
     Message { key: "file-find".into(), args: [].into() }
 }
 
+pub fn error_search_regex(arg_detail: Arg) -> Message {
+    Message { key: "error-search-regex".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_search_glob(arg_detail: Arg) -> Message {
+    Message { key: "error-search-glob".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
 pub fn file_unsaved(arg_file: Arg) -> Message {
     Message { key: "file-unsaved".into(), args: [("file".into(), arg_file)].into() }
 }

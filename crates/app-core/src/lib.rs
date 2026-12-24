@@ -6,6 +6,7 @@ mod core;
 mod documents;
 mod errors;
 mod files;
+mod finding;
 mod language;
 mod notices;
 mod panes;

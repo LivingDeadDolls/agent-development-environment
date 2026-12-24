@@ -113,14 +113,10 @@ mod tests {
 
     #[test]
     fn a_plain_name_means_files_and_folders_of_that_name_anywhere() {
-        assert_eq!(globs(" *.ts, src/ ,,./docs/*.md"), [
-            "**/*.ts",
-            "**/*.ts/**",
-            "**/src",
-            "**/src/**",
-            "docs/*.md",
-            "docs/*.md/**"
-        ]);
+        assert_eq!(
+            globs(" *.ts, src/ ,,./docs/*.md"),
+            ["**/*.ts", "**/*.ts/**", "**/src", "**/src/**", "docs/*.md", "docs/*.md/**"]
+        );
         assert_eq!(globs(" , "), [""; 0]);
     }
 }

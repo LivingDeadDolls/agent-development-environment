@@ -80,6 +80,8 @@ impl Core {
                 l.focus(before);
             }
         })?;
+        // 覚えられなくても、開くのは済んでいる
+        let _ = self.recents()?.note(task, &path);
         self.tell(Change::Layout { task });
         Ok((used, layout))
     }

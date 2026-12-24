@@ -1,4 +1,4 @@
-import { getDocuments, getFiles, getHost, getTerminals, getWorkspace } from '../../app/context.ts';
+import { getDocuments, getFiles, getHost, getWorkspace } from '../../app/context.ts';
 import type { FileTree } from '../../app/files.svelte.ts';
 import { toMessage } from '../../app/to-message.ts';
 import { folderOf } from '../../domain/document.ts';
@@ -11,7 +11,6 @@ export const folderFor = (row: Row | undefined | null): string => (!row ? '' : r
 export function createOperations(task: number, tree: FileTree) {
   const { port } = getFiles();
   const documents = getDocuments();
-  const terminals = getTerminals();
   const workspace = getWorkspace();
   const host = getHost();
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
@@ -39,8 +38,7 @@ export function createOperations(task: number, tree: FileTree) {
       if (!preview) workspace.toTerminal();
       void port.show(task, path, { line: 0, column: 0 }, preview).catch(fail);
     },
-    // ./: 名前が ~ のフォルダを、ホームとみなさないように
-    openOutside: ({ path }: Row) => void terminals.openLink(task, `./${path}`).catch(fail),
+    openOutside: ({ path }: Row) => void port.openOutside(task, path).catch(fail),
     revealOutside: ({ path }: Row) => void port.reveal(task, path).catch(fail),
     /** 失敗は投げる（ダイアログの中に出す） */
     async create(path: string, folder: boolean) {

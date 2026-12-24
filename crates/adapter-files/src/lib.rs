@@ -2,11 +2,16 @@
 
 mod changes;
 mod disk;
+mod finder;
+mod names;
+mod search;
 #[cfg(test)]
 mod tests;
 mod watch;
 
 pub use changes::changes;
+pub use finder::Finder;
+pub use search::SearchError;
 pub use watch::{Watch, watch};
 
 use std::{

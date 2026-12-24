@@ -467,6 +467,12 @@ pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<Vec<S
     core.unsaved(task, &panes)
 }
 
+/// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。
+#[command]
+pub async fn open_file(handle: AppHandle, task: TaskId, path: String) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().open_file(task, &path)).await.expect("open_file panicked")
+}
+
 /// Finder で場所を示す。
 #[command(async)]
 pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {

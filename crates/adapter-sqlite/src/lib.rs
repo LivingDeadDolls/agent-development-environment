@@ -2,6 +2,7 @@
 
 mod drafts;
 mod layouts;
+mod recents;
 mod tasks;
 
 use std::{
@@ -42,11 +43,17 @@ const STEPS: &[&str] = &[
     "",
     // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
     "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
-    // 保存していない、ファイルの直し。data は JSON
+    // 保存していない、ファイルの直し（data は JSON）と、最近開いたファイル（turn の大きいほうが新しい）
     "CREATE TABLE drafts (
         task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
         path TEXT NOT NULL,
         data TEXT NOT NULL,
+        PRIMARY KEY (task, path)
+    );
+    CREATE TABLE recent_files (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        turn INTEGER NOT NULL,
         PRIMARY KEY (task, path)
     )",
 ];

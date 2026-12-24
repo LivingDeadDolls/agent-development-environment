@@ -327,6 +327,8 @@ export type MessageCall =
   | [key: 'file-cursor', args: { column: string | number; line: string | number }]
   | [key: 'file-selected', args: { count: string | number }]
   | [key: 'file-find']
+  | [key: 'error-search-regex', args: { detail: string | number }]
+  | [key: 'error-search-glob', args: { detail: string | number }]
   | [key: 'file-unsaved', args: { file: string | number }]
   | [key: 'file-show-hidden']
   | [key: 'file-show-ignored']

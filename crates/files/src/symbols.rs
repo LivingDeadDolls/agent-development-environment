@@ -31,16 +31,28 @@ type Rule = (SymbolKind, &'static str);
 use SymbolKind::{Function, Type, Value};
 
 const RUST: &[Rule] = &[
-    (Function, r#"^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:(?:default|const|async|unsafe|extern(?:[ \t]+"[^"\n]*")?)[ \t]+)*fn[ \t]+(\w+)"#),
+    (
+        Function,
+        r#"^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:(?:default|const|async|unsafe|extern(?:[ \t]+"[^"\n]*")?)[ \t]+)*fn[ \t]+(\w+)"#,
+    ),
     (Function, r"^[ \t]*macro_rules![ \t]*(\w+)"),
     (Type, r"^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:unsafe[ \t]+)?(?:struct|enum|union|trait|type|mod)[ \t]+(\w+)"),
     (Value, r"^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:const|static(?:[ \t]+mut)?)[ \t]+(\w+)[ \t]*:"),
 ];
 const SCRIPT: &[Rule] = &[
-    (Function, r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:async[ \t]+)?function[ \t]*\*?[ \t]*([\w$]+)"),
+    (
+        Function,
+        r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:async[ \t]+)?function[ \t]*\*?[ \t]*([\w$]+)",
+    ),
     // クラスの中のメソッド
-    (Function, r"^[ \t]+(?:(?:public|private|protected|static|override|async|get|set)[ \t]+)*\*?(#?[\w$]+)[ \t]*(?:<[^>\n]*>)?\([^\n]*\)[ \t]*(?::[^\n{]+)?\{[ \t]*(?:[^\n]*\}[ \t]*)?$"),
-    (Type, r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:abstract[ \t]+)?(?:const[ \t]+)?(?:class|interface|enum|namespace|type)[ \t]+([\w$]+)"),
+    (
+        Function,
+        r"^[ \t]+(?:(?:public|private|protected|static|override|async|get|set)[ \t]+)*\*?(#?[\w$]+)[ \t]*(?:<[^>\n]*>)?\([^\n]*\)[ \t]*(?::[^\n{]+)?\{[ \t]*(?:[^\n]*\}[ \t]*)?$",
+    ),
+    (
+        Type,
+        r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:abstract[ \t]+)?(?:const[ \t]+)?(?:class|interface|enum|namespace|type)[ \t]+([\w$]+)",
+    ),
     // 関数の中の変数は、並べない
     (Value, r"^(?:export[ \t]+)?(?:declare[ \t]+)?(?:const|let|var)[ \t]+([\w$]+)"),
 ];
@@ -58,8 +70,14 @@ const GO: &[Rule] = &[
     (Value, r"^(?:var|const)[ \t]+(\w+)"),
 ];
 const SWIFT: &[Rule] = &[
-    (Function, r"^[ \t]*(?:(?:@\w+(?:\([^)\n]*\))?|public|private|fileprivate|internal|open|static|class|final|override|mutating|nonisolated)[ \t]+)*func[ \t]+(\w+)"),
-    (Type, r"^[ \t]*(?:(?:@\w+(?:\([^)\n]*\))?|public|private|fileprivate|internal|open|final|indirect)[ \t]+)*(?:class|struct|enum|protocol|extension|actor|typealias)[ \t]+([A-Z]\w*)"),
+    (
+        Function,
+        r"^[ \t]*(?:(?:@\w+(?:\([^)\n]*\))?|public|private|fileprivate|internal|open|static|class|final|override|mutating|nonisolated)[ \t]+)*func[ \t]+(\w+)",
+    ),
+    (
+        Type,
+        r"^[ \t]*(?:(?:@\w+(?:\([^)\n]*\))?|public|private|fileprivate|internal|open|final|indirect)[ \t]+)*(?:class|struct|enum|protocol|extension|actor|typealias)[ \t]+([A-Z]\w*)",
+    ),
     (Value, r"^(?:(?:public|private|fileprivate|internal)[ \t]+)*(?:let|var)[ \t]+(\w+)"),
 ];
 const KOTLIN: &[Rule] = &[
@@ -68,8 +86,14 @@ const KOTLIN: &[Rule] = &[
     (Value, r"^(?:(?:public|private|internal|const)[ \t]+)*(?:val|var)[ \t]+(\w+)"),
 ];
 const JAVA: &[Rule] = &[
-    (Function, r"^[ \t]+(?:(?:public|private|protected|internal|static|final|abstract|synchronized|virtual|override|async|sealed|partial|native|default)[ \t]+)+(?:<[^>\n]*>[ \t]*)?[\w<>\[\],.?]+(?:[ \t]*<[^\n(]*>)?[ \t]+(\w+)[ \t]*\("),
-    (Type, r"^[ \t]*(?:(?:@\w+|public|private|protected|internal|static|final|abstract|sealed|partial|readonly)[ \t]+)*(?:class|interface|@interface|enum|record|struct|namespace)[ \t]+(\w+)"),
+    (
+        Function,
+        r"^[ \t]+(?:(?:public|private|protected|internal|static|final|abstract|synchronized|virtual|override|async|sealed|partial|native|default)[ \t]+)+(?:<[^>\n]*>[ \t]*)?[\w<>\[\],.?]+(?:[ \t]*<[^\n(]*>)?[ \t]+(\w+)[ \t]*\(",
+    ),
+    (
+        Type,
+        r"^[ \t]*(?:(?:@\w+|public|private|protected|internal|static|final|abstract|sealed|partial|readonly)[ \t]+)*(?:class|interface|@interface|enum|record|struct|namespace)[ \t]+(\w+)",
+    ),
 ];
 const PHP: &[Rule] = &[
     (Function, r"^[ \t]*(?:(?:public|private|protected|static|final|abstract)[ \t]+)*function[ \t]+&?(\w+)"),
@@ -85,20 +109,33 @@ const C: &[Rule] = &[
     // 宣言だけの行（; で終わる）は、並べない
     (Function, r"^(?:[\w*&:<>,~]+[ \t]+)+[*&]*([\w:~]+)[ \t]*\([^;\n]*$"),
     (Function, r"^[ \t]*#[ \t]*define[ \t]+(\w+)\("),
-    (Type, r"^[ \t]*(?:typedef[ \t]+)?(?:struct|class|enum(?:[ \t]+class)?|union|namespace|@interface|@protocol|@implementation)[ \t]+(\w+)[^;\n]*$"),
+    (
+        Type,
+        r"^[ \t]*(?:typedef[ \t]+)?(?:struct|class|enum(?:[ \t]+class)?|union|namespace|@interface|@protocol|@implementation)[ \t]+(\w+)[^;\n]*$",
+    ),
     (Value, r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?:[ \t]|$)"),
 ];
-const SHELL: &[Rule] = &[(Function, r"^[ \t]*(?:function[ \t]+)?([\w-]+)[ \t]*\(\)"), (Function, r"^[ \t]*function[ \t]+([\w-]+)")];
+const SHELL: &[Rule] =
+    &[(Function, r"^[ \t]*(?:function[ \t]+)?([\w-]+)[ \t]*\(\)"), (Function, r"^[ \t]*function[ \t]+([\w-]+)")];
 const LUA: &[Rule] = &[(Function, r"^[ \t]*(?:local[ \t]+)?function[ \t]+([\w.:]+)"), (Value, r"^local[ \t]+(\w+)")];
-const ELIXIR: &[Rule] = &[(Function, r"^[ \t]*(?:defp?|defmacrop?)[ \t]+([\w?!]+)"), (Type, r"^[ \t]*(?:defmodule|defprotocol)[ \t]+([\w.]+)")];
+const ELIXIR: &[Rule] = &[
+    (Function, r"^[ \t]*(?:defp?|defmacrop?)[ \t]+([\w?!]+)"),
+    (Type, r"^[ \t]*(?:defmodule|defprotocol)[ \t]+([\w.]+)"),
+];
 const ZIG: &[Rule] = &[
     (Function, r"^[ \t]*(?:(?:pub|export|inline|extern)[ \t]+)*fn[ \t]+(\w+)"),
     (Value, r"^(?:pub[ \t]+)?(?:const|var)[ \t]+(\w+)"),
 ];
-const SQL: &[Rule] = &[(Type, r#"(?i)^[ \t]*create[ \t]+(?:or[ \t]+replace[ \t]+)?(?:temp(?:orary)?[ \t]+)?(?:unique[ \t]+)?(?:table|view|materialized[ \t]+view|function|procedure|type|index|trigger)[ \t]+(?:if[ \t]+not[ \t]+exists[ \t]+)?["`\[]?([\w.]+)"#)];
+const SQL: &[Rule] = &[(
+    Type,
+    r#"(?i)^[ \t]*create[ \t]+(?:or[ \t]+replace[ \t]+)?(?:temp(?:orary)?[ \t]+)?(?:unique[ \t]+)?(?:table|view|materialized[ \t]+view|function|procedure|type|index|trigger)[ \t]+(?:if[ \t]+not[ \t]+exists[ \t]+)?["`\[]?([\w.]+)"#,
+)];
 const DART: &[Rule] = &[
     (Type, r"^[ \t]*(?:(?:abstract|sealed|base|final)[ \t]+)*(?:class|mixin|enum|extension|typedef)[ \t]+(\w+)"),
-    (Function, r"^[ \t]*(?:(?:static|external|@override)[ \t]+)*[\w<>?,]+[ \t]+(\w+)[ \t]*\([^;\n]*(?:\{|=>|async|,)[ \t]*$"),
+    (
+        Function,
+        r"^[ \t]*(?:(?:static|external|@override)[ \t]+)*[\w<>?,]+[ \t]+(\w+)[ \t]*\([^;\n]*(?:\{|=>|async|,)[ \t]*$",
+    ),
 ];
 
 /// 拡張子 → 決まり。
@@ -123,7 +160,8 @@ const LANGUAGES: &[(&[&str], &[Rule])] = &[
 ];
 
 /// 名前のように見えるが、違うもの（`if (…) {` は、メソッドと同じ形）。
-const WORDS: &[&str] = &["if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try", "with", "await", "sizeof"];
+const WORDS: &[&str] =
+    &["if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try", "with", "await", "sizeof"];
 
 static RULES: LazyLock<HashMap<&str, Vec<(SymbolKind, Regex)>>> = LazyLock::new(|| {
     let ready = |rules: &[Rule]| -> Vec<_> {
@@ -150,7 +188,10 @@ pub fn symbols(path: &str, text: &str) -> Vec<Symbol> {
     let rules = RULES.get(extension(path)).map(Vec::as_slice).unwrap_or_default();
     let named = |(kind, rule): &(SymbolKind, Regex)| {
         let kind = *kind;
-        rule.captures_iter(text).filter_map(|found| found.get(1)).map(move |name| (name.start(), kind, name.as_str())).collect::<Vec<_>>()
+        rule.captures_iter(text)
+            .filter_map(|found| found.get(1))
+            .map(move |name| (name.start(), kind, name.as_str()))
+            .collect::<Vec<_>>()
     };
     let mut all: Vec<_> = rules.iter().flat_map(named).filter(|(_, _, name)| !WORDS.contains(name)).collect();
     all.sort_by_key(|(at, _, _)| *at);
@@ -195,10 +236,25 @@ mod tests {
         );
         let page = "<script>\n  let { a } = $props();\n  let c = 1;\n  function b() {\n    let d;\n  }\n</script>";
         assert_eq!(listed("A.svelte", page), ["v c 3:7", "f b 4:12"]);
-        assert_eq!(listed("a.py", "LIMIT = 3\nclass A(B):\n    async def go(self):\n        x = 1\n"), ["v LIMIT 1:1", "t A 2:7", "f go 3:15"]);
-        assert_eq!(listed("a.go", "type Store struct {\n}\nfunc (s *Store) Get(k string) {\n}\nfunc New() {}\n"), ["t Store 1:6", "f Get 3:17", "f New 5:6"]);
-        assert_eq!(listed("A.java", "public class A {\n    public static List<String> of(int a) {\n        return x(1);\n    }\n}"), ["t A 1:14", "f of 2:32"]);
-        assert_eq!(listed("a.c", "#define MAX 3\nint add(int a);\nstatic int *add(int a)\n{\n  call(a);\n}\nstruct point {\n"), ["v MAX 1:9", "f add 3:13", "t point 7:8"]);
+        assert_eq!(
+            listed("a.py", "LIMIT = 3\nclass A(B):\n    async def go(self):\n        x = 1\n"),
+            ["v LIMIT 1:1", "t A 2:7", "f go 3:15"]
+        );
+        assert_eq!(
+            listed("a.go", "type Store struct {\n}\nfunc (s *Store) Get(k string) {\n}\nfunc New() {}\n"),
+            ["t Store 1:6", "f Get 3:17", "f New 5:6"]
+        );
+        assert_eq!(
+            listed(
+                "A.java",
+                "public class A {\n    public static List<String> of(int a) {\n        return x(1);\n    }\n}"
+            ),
+            ["t A 1:14", "f of 2:32"]
+        );
+        assert_eq!(
+            listed("a.c", "#define MAX 3\nint add(int a);\nstatic int *add(int a)\n{\n  call(a);\n}\nstruct point {\n"),
+            ["v MAX 1:9", "f add 3:13", "t point 7:8"]
+        );
         assert_eq!(listed("a.sql", "CREATE TABLE IF NOT EXISTS \"users\" (id int);"), ["t users 1:29"]);
     }
 

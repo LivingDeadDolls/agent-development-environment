@@ -1,4 +1,4 @@
-//! 保存していない直し。アプリを開き直しても残す。
+//! アプリを開き直しても残すもの。保存していない直しと、最近開いたファイル。
 
 use kernel::{StoreError, TaskId};
 use serde::{Deserialize, Serialize};
@@ -24,4 +24,12 @@ pub trait Drafts: Send + Sync {
     /// もう無いタスクなら、何もしない。
     fn save(&self, task: TaskId, draft: &Draft) -> Result<(), StoreError>;
     fn remove(&self, task: TaskId, path: &str) -> Result<(), StoreError>;
+}
+
+/// 最近開いたファイルの覚え。タスクを一覧から消すと、一緒に消える。
+pub trait Recents: Send + Sync {
+    /// もう無いタスクなら、何もしない。
+    fn note(&self, task: TaskId, path: &str) -> Result<(), StoreError>;
+    /// 新しい順。
+    fn list(&self, task: TaskId) -> Result<Vec<String>, StoreError>;
 }

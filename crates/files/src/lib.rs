@@ -12,12 +12,12 @@ mod text;
 mod tree;
 
 pub use document::{Document, Locked};
-pub use draft::{Draft, Drafts};
+pub use draft::{Draft, Drafts, Recents};
 pub use marks::{Mark, marks};
-pub use names::{Found, Name, find};
+pub use names::{Found, FoundFiles, FoundSymbol, Name, find};
 pub use search::{Hit, Hits, Query, Searched, cut, globs};
 pub use symbols::{Symbol, SymbolKind, has_symbols, symbols};
-pub use text::Format;
+pub use text::{Format, plain};
 pub use tree::{Entry, Folders, Item, Listing, listing};
 
 use std::{

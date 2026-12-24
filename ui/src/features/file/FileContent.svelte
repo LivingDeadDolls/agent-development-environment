@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { getDocuments, getFiles, getFormat, getHost, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getDocuments, getFiles, getFormat, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import type { FileData } from '../../domain/document.ts';
@@ -17,7 +17,6 @@
   const files = getFiles();
   const documents = getDocuments();
   const workspace = getWorkspace();
-  const terminals = getTerminals();
   const host = getHost();
   const { path } = untrack(() => at);
   const file = untrack(() => documents.open(task, path));
@@ -43,7 +42,7 @@
     if (file.dirty && at.preview) void files.port.keep(task, path);
   });
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
-  const openOutside = () => void terminals.openLink(task, path.startsWith('/') ? path : `./${path}`).catch(fail);
+  const openOutside = () => void files.port.openOutside(task, path).catch(fail);
   const reveal = () => void files.port.reveal(task, path).catch(fail);
 </script>
 

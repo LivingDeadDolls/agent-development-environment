@@ -5,7 +5,7 @@ use std::{
 };
 
 use adapter_config_fs::TomlFile;
-use adapter_files::{LocalDisk, Watch};
+use adapter_files::{Finder, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -13,7 +13,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use config::{Config, Language, Settings};
-use files::{Drafts, Files};
+use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Panel};
 use open::Links;
@@ -58,6 +58,7 @@ struct Saved {
     tasks: Tasks,
     layouts: Layouts,
     drafts: Box<dyn Drafts>,
+    recents: Box<dyn Recents>,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -70,6 +71,7 @@ pub struct Core {
     pub(crate) terminals: Client,
     pub(crate) links: Links,
     pub(crate) files: Files,
+    pub(crate) finder: Finder,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u32, Watch)>>,
     pub(crate) settings: Settings,
@@ -124,12 +126,14 @@ impl Core {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
-                drafts: Box::new(r),
+                drafts: Box::new(r.clone()),
+                recents: Box::new(r),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
+            finder: Finder::default(),
             watching: Mutex::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -196,6 +200,11 @@ impl Core {
     /// 保存していない、ファイルの直し。
     pub(crate) fn drafts(&self) -> Result<&dyn Drafts, Message> {
         self.saved.as_ref().map(|saved| &*saved.drafts).map_err(Clone::clone)
+    }
+
+    /// 最近開いたファイル。
+    pub(crate) fn recents(&self) -> Result<&dyn Recents, Message> {
+        self.saved.as_ref().map(|saved| &*saved.recents).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {

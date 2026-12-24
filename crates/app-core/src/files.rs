@@ -102,6 +102,11 @@ impl Core {
         back.map_or(Ok(false), |moved| self.follow(task, &moved).map(|()| true))
     }
 
+    /// 既定のアプリで開く。
+    pub fn open_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
+        self.links.open_path(&self.work_folder(task)?.join(Path::new(path))).map_err(open_error)
+    }
+
     /// Finder で場所を示す。
     pub fn reveal_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.links.reveal(&self.work_folder(task)?.join(Path::new(path))).map_err(open_error)

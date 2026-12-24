@@ -59,6 +59,15 @@ pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     Some(Decoded { text, format, faithful })
 }
 
+/// 探すための文字。文字のファイルでなければ None。改行は元のまま。ほとんどのファイルは、写さずに済む。
+pub fn plain(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    let (encoding, mark) = match Encoding::for_bom(bytes) {
+        Some(found) => found,
+        None => (guess(bytes)?, 0),
+    };
+    Some(encoding.decode_without_bom_handling(&bytes[mark..]).0)
+}
+
 fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
     if bytes[..bytes.len().min(HEAD)].contains(&0) {
         return None;

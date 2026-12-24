@@ -28,5 +28,6 @@ export const tauriFiles: FilesPort = {
   copy: (task, paths, folder) => invoke('copy_files', { task, paths, folder }),
   trash: (task, paths) => invoke('trash_files', { task, paths }),
   undo: (task) => invoke('undo_files', { task }),
+  openOutside: (task, path) => invoke('open_file', { task, path }),
   reveal: (task, path) => invoke('reveal_file', { task, path }),
 };

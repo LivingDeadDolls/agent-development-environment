@@ -10,9 +10,7 @@ use objc2_app_kit::{
     NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession, NSDraggingSource, NSEvent,
     NSEventModifierFlags, NSEventType, NSWindow, NSWorkspace,
 };
-use objc2_foundation::{
-    NSArray, NSObject, NSObjectProtocol, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, NSURL,
-};
+use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, NSURL};
 
 /// 指す先に付いてくる絵の大きさ。
 const ICON: f64 = 32.0;

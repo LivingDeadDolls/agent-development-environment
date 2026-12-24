@@ -74,6 +74,18 @@ impl Links {
         opened.map_err(OpenError::Failed)
     }
 
+    /// 場所の決まっているもの（ファイルの一覧など）を、既定のアプリで開く。実行されるものの扱いは、`open` と同じ。
+    pub fn open_path(&self, path: &Path) -> Result<(), OpenError> {
+        let whole = path.to_string_lossy();
+        let opened = match self.system.kind(path).ok_or(OpenError::Unknown)? {
+            Kind::Folder => self.system.open(&whole),
+            Kind::File => self.system.open(&whole).or_else(|_| self.system.edit(path)),
+            Kind::Script => self.system.edit(path),
+            Kind::Program => self.system.reveal(path),
+        };
+        opened.map_err(OpenError::Failed)
+    }
+
     /// Finder で場所を示す。
     pub fn reveal(&self, path: &Path) -> Result<(), OpenError> {
         self.system.kind(path).ok_or(OpenError::Unknown)?;
@@ -166,6 +178,17 @@ mod tests {
                 "edit /w/a.svelte",
             ]
         );
+    }
+
+    #[test]
+    fn a_known_place_opens_in_the_same_way() {
+        let system = Fake::default();
+        let links = Links::new(Box::new(system.clone()), "/h".into());
+        for path in ["/w/src", "/w/a.svelte", "/w/run.sh", "/w/X.app"] {
+            assert_eq!(links.open_path(path.as_ref()), Ok(()));
+        }
+        assert_eq!(links.open_path("/w/none".as_ref()), Err(OpenError::Unknown));
+        assert_eq!(*system.0.lock().unwrap(), ["open /w/src", "edit /w/a.svelte", "edit /w/run.sh", "reveal /w/X.app"]);
     }
 
     #[test]

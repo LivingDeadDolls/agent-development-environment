@@ -37,6 +37,8 @@ export interface FilesPort {
   trash(task: number, paths: string[]): Promise<void>;
   /** 作る・動かす・写す・消すのうち、最後にしたことを、元に戻す。戻すものが無ければ false */
   undo(task: number): Promise<boolean>;
+  /** 既定のアプリで開く */
+  openOutside(task: number, path: string): Promise<void>;
   /** Finder で場所を示す */
   reveal(task: number, path: string): Promise<void>;
 }
