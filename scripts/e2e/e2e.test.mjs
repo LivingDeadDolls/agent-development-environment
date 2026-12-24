@@ -234,6 +234,9 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   key('e', 'cmd', 'shift');
   await sees('ファイルの一覧');
+  // 開き直した後も、外で変わると変わる
+  writeFileSync(join(web, 'src/main/a8.txt'), '');
+  await sees('a8.txt');
   key('l', 'cmd');
   type('abc');
   await reads(front(1), 'abc');
@@ -274,6 +277,12 @@ test('ファイルを、名前でも、関数名でも、中身でも探して�
   // 仮のタブで見ている間も、続きは、検索の欄に打てる
   type('x');
   await sees('見つかりません');
+  // 開き直した後も、探せる。前の語は、打てば置き換わる
+  cli(['panel', 'close']);
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('const');
+  await sees('1 件（1 ファイル）');
   cli(['panel', 'close']);
   key('w', 'cmd');
   await gone('view.ts を閉じる');
@@ -298,7 +307,9 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   await sees('このファイルを検索');
   type('two');
   await sees('1 / 1');
+  // 閉じると、見つけた所が選ばれている。その手前へ
   key('escape');
+  key('left');
   // 直していなければ、外での書き換えにそろう
   writeFileSync(at, 'agent\r\nabtwo\r\n');
   await sees('agent');

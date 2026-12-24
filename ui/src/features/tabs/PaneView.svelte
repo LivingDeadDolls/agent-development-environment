@@ -51,6 +51,7 @@
 </script>
 
 <!-- tabindex: 中身のどこを押しても、使っているペインになる -->
+<!-- focused ではなく used: ダイアログを閉じると、使っていたペインにキーボードが戻る。それを選び直したと数えると、ダイアログで開いたタブが、後ろに隠れる -->
 <section
   bind:this={section}
   tabindex="-1"
@@ -60,7 +61,7 @@
   style:top={percent(at.y)}
   style:width={percent(at.width)}
   style:height={percent(at.height)}
-  onfocusin={() => shown && !focused && tabs.focus(pane.id)}
+  onfocusin={() => shown && !used && tabs.focus(pane.id)}
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>

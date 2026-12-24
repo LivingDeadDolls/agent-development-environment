@@ -2,6 +2,7 @@ import type { FilesConfig } from '../domain/config.ts';
 import { foldersAbove, inOrder, isWithin, outermost, rowsOf, sameNames, type Listing, type Marks, type Row } from '../domain/files.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FilesPort } from '../ports/files.ts';
+import { lasting } from './lasting.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** git に聞き直すまで、少なくとも空ける時間（ミリ秒）。エージェントが書き続けている間、聞き続けないように */
@@ -182,7 +183,7 @@ export class Files {
   }
 
   tree(task: number): FileTree {
-    const tree = this.#trees.get(task) ?? new FileTree(task, this.port, this.#settings);
+    const tree = this.#trees.get(task) ?? lasting(() => new FileTree(task, this.port, this.#settings));
     this.#trees.set(task, tree);
     return tree;
   }

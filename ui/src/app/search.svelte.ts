@@ -1,6 +1,7 @@
 import { resultRows, type Hits, type ResultRow, type SearchQuery } from '../domain/find.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FindPort } from '../ports/find.ts';
+import { lasting } from './lasting.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** 打つ手が止まってから、探し始めるまで（ミリ秒） */
@@ -91,7 +92,7 @@ export class Searches {
   }
 
   of(task: number): Search {
-    const search = this.#all.get(task) ?? new Search(task, this.port);
+    const search = this.#all.get(task) ?? lasting(() => new Search(task, this.port));
     this.#all.set(task, search);
     return search;
   }

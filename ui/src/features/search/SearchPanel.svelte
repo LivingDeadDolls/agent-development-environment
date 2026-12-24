@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import { getFiles, getFormat, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount, untrack } from 'svelte';
+  import { getFiles, getFormat, getHost, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import SearchField from '../../components/SearchField.svelte';
@@ -16,6 +16,7 @@
   const format = getFormat();
   const files = getFiles();
   const workspace = getWorkspace();
+  const host = getHost();
   const search = untrack(() => getSearches().of(task));
   /** 1 行の高さ（px）。ResultRow の CSS と同じ */
   const HEIGHT = 24;
@@ -26,12 +27,17 @@
   /** 絞り込みの欄を出しているか。何か書いてあれば、閉じて見えなくしない */
   let narrowing = $state(untrack(() => !!(query.include || query.exclude || query.ignored)));
 
-  $effect(() => {
-    if (!focused) return;
+  /** 検索の欄へ。前の語は、打てば置き換わるように選ぶ */
+  function start() {
     const input = form.querySelector('input');
     input?.focus();
     input?.select();
+  }
+  $effect(() => {
+    if (focused) start();
   });
+  // もう出しているときの「すべてのファイルから検索」。最初に出すときは、上で受け取る
+  onMount(() => host.onMenu((command) => command === 'panel-search' && !document.querySelector('dialog[open]') && start()));
 
   /** preview なら、仮のタブで開き、キーボードは結果に残す（続けて、次のものを見られるように） */
   function open(row: Row | undefined, preview: boolean) {
