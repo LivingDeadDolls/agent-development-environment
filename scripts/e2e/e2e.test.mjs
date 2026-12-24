@@ -162,7 +162,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
   const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
-  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place === 'listed' ? id : `${id} ${place}`));
   const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
   await shows('1', '2', a, b);
   menu('AXButton', 'beta');
@@ -200,6 +200,52 @@ test('タスクをピン留めし、並べ替え、片付け、元に戻す。�
   shot('サイドバーを隠す');
   key('b', 'cmd');
   await sees('プロジェクト・タスクを検索');
+  for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('タスクに状態とメモを付け、スヌーズし、まとめて片付け、中のターミナルだけを止める', async () => {
+  const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
+  const own = (task) => rows('task', 'list').find(([id]) => id === task);
+  // エージェントは、中のターミナルから、番号を書かずに付けられる
+  cli(['task', 'note', 'reproduced it'], { from: a });
+  cli(['task', 'state', 'in-review'], { from: a });
+  await sees('レビュー中');
+  await sees('reproduced it');
+  menu('AXButton', 'alpha');
+  click('menuitem', 'メモ…');
+  await sees('「alpha」のメモ');
+  key('a', 'cmd');
+  type('fixed');
+  key('return', 'cmd');
+  await until(() => assert.deepEqual(own(a).slice(4), ['listed', 'in-review', 'fixed']));
+  menu('AXButton', 'beta');
+  click('menuitem', 'スヌーズ');
+  click('menuitem', '1 時間後');
+  await until(() => assert.equal(own(b)[4], 'snoozed'));
+  shot('スヌーズしたすぐ後');
+  cli(['task', 'restore', b]);
+  cli(['task', 'unread', b]);
+  await sees('未読beta');
+  cli(['task', 'open', b]);
+  await gone('未読beta');
+  // 中のものだけを止める。タブは残り、開くと新しいシェルで始まる
+  cli(['tab', 'send', front(b), '--enter', 'sleep 300']);
+  await sees('sleep を閉じる');
+  assert.throws(() => cli(['task', 'stop', b]), /コマンドが動いています/);
+  choose('タスク', 'ターミナルを終了…');
+  await sees('実行中: sleep');
+  act({ click: { role: 'button', name: '終了' } });
+  await gone('sleep を閉じる');
+  assert.equal(rows('tab', 'list', '--task', b).length, 1);
+  cli(['task', 'open', b]);
+  await reads(front(b), '%');
+  // 2 つを選んで、まとめて片付ける
+  act({ click: { role: 'button', name: 'alpha', modifiers: ['cmd'] } }, { click: { role: 'button', name: 'beta', modifiers: ['cmd'] } });
+  menu('AXButton', 'beta');
+  shot('まとめて選ぶ');
+  click('menuitem', '片付ける');
+  await sees('2 件を片付けました');
+  await until(() => assert.deepEqual([own(a)[4], own(b)[4]], ['archived', 'archived']));
   for (const task of [a, b]) cli(['task', 'remove', task]);
 });
 
