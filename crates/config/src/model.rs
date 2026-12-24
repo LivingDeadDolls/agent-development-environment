@@ -186,6 +186,10 @@ pub struct Notifications {
 pub struct Terminal {
     /// 新しく開くターミナルのシェルの、絶対パス。空なら、ログインシェル
     pub shell: String,
+    /// シェルに渡す引数。空なら、ログインシェルとして起動する
+    pub shell_args: Vec<String>,
+    /// Mac を再起動した後などに、前の出力を、新しいシェルの上に出す
+    pub restore_screen: bool,
     /// フォントの名前。空なら、アプリの既定のもの
     pub font: String,
     /// 文字の大きさ（px）
@@ -273,6 +277,8 @@ impl Default for Terminal {
     fn default() -> Self {
         Self {
             shell: String::new(),
+            shell_args: vec![],
+            restore_screen: true,
             font: String::new(),
             font_size: 12,
             font_weight: 400,

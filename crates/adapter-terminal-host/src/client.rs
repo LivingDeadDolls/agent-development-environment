@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, RwLock, RwLockWriteGuard, TryLockError,
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
     thread,
@@ -19,7 +19,7 @@ use kernel::TaskId;
 use terminal::{Front, Listener, ListenerId, Output, PtyError, Size, Start, TerminalId};
 
 use crate::{
-    Launcher, launch, lock,
+    Launcher, kept, launch, lock,
     wire::{self, Hello, Refusal, Reply, Request, ScreenId},
 };
 
@@ -93,12 +93,24 @@ pub struct Client {
     last_screen: AtomicU64,
     /// 画面に出しているターミナルと、その大きさ。`Request::Open` の `keep` を知らない、前の版のホストのため
     shown: Mutex<HashMap<ScreenId, (TerminalId, Size)>>,
+    /// 画面の控えを残す
+    saves: AtomicBool,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, opening, starting, refused, vanished, last_screen, shown) = Default::default();
-        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen, shown }
+        let (link, connecting, opening, starting, refused, vanished, last_screen, shown, saves) = Default::default();
+        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen, shown, saves }
+    }
+
+    /// これから開く画面の控えを残すか。残さなければ、前に残したものも捨てる。初めは残さない。
+    pub fn save_screens(&self, on: bool) {
+        self.saves.store(on, Ordering::Relaxed);
+    }
+
+    /// ホストごと終わる前の、画面の控え（流れて消えた分も含めた、色付きの行）。
+    pub fn kept(&self, terminal: TerminalId) -> Option<String> {
+        kept::read(&self.folder, terminal)
     }
 
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`start` は、起動するときだけ呼ぶ。
@@ -141,8 +153,10 @@ impl Client {
         let before = self.vanished.load(Ordering::SeqCst);
         // 途中でホストが切れたら None
         let open = |screen, start: Option<Start>| {
-            let (folder, start) = (start.as_ref().map(|start| start.folder.clone()), start.unwrap_or_default());
-            Request::Open { screen, terminal, folder, shell: start.shell, env: start.env, keep, size, restart }
+            let folder = start.as_ref().map(|start| start.folder.clone());
+            let Start { shell, args, env, before, .. } = start.unwrap_or_default();
+            let save = self.saves.load(Ordering::Relaxed);
+            Request::Open { screen, terminal, folder, shell, args, env, before, save, keep, size, restart }
         };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
@@ -253,7 +267,10 @@ impl Client {
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
     pub fn close<E>(&self, terminal: TerminalId) -> Result<(), HostError<E>> {
-        let Some(link) = self.connect(false)? else { return Ok(()) };
+        let Some(link) = self.connect(false)? else {
+            kept::remove(&self.folder, terminal);
+            return Ok(());
+        };
         link.send(&Request::Close { terminal }, &[]);
         // 同じ接続で頼んだことは、順に行われる。後から聞いたことに返事が来たら、もう止めている
         Self::ask_front(&link, terminal, false, None).map(drop)
@@ -263,7 +280,7 @@ impl Client {
     pub fn close_tasks(&self, tasks: &[TaskId]) {
         match self.connect::<()>(false) {
             Ok(Some(link)) => tasks.iter().for_each(|&task| link.send(&Request::CloseTask { task }, &[])),
-            Ok(None) => {}
+            Ok(None) => tasks.iter().for_each(|&task| kept::remove_task(&self.folder, task)),
             // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop a shell: {e:?}"),
         }

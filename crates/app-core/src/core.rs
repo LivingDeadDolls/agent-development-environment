@@ -504,6 +504,7 @@ impl Core {
         if self.turn.is_err() {
             self.tasks()?;
         }
+        self.follow_settings();
         self.terminals.open(terminal, || self.start(terminal), size, restart, listener).map_err(host_error)
     }
 
@@ -523,7 +524,16 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        Ok(Start { folder, shell, env })
+        // 端末ホストごと終わる前の画面（Mac を再起動した、完全に終了した）
+        let kept = config.terminal.restore_screen.then(|| self.terminals.kept(terminal)).flatten();
+        let end = || self.text(&phrases::terminal_restored());
+        let before = kept.map(|kept| format!("{kept}\x1b[2m── {} ──\x1b[m\r\n", end())).unwrap_or_default();
+        Ok(Start { folder, shell, args: config.terminal.shell_args, env, before })
+    }
+
+    /// 画面の控えを残すかは、設定を変えた後に開いたものから変わる。
+    fn follow_settings(&self) {
+        self.terminals.save_screens(self.load_config().config.terminal.restore_screen);
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
@@ -538,6 +548,7 @@ impl Core {
                 Output::Exit | Output::Lost => *ended = true,
             }
         };
+        self.follow_settings();
         let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
         let (listener, size) = joined.map_err(host_error)?;
         // 直前までの出力は、開けたという返事より先に届いている

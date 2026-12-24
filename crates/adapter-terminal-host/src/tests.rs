@@ -228,6 +228,40 @@ fn what_is_shown_as_output_reaches_every_screen_and_stays() {
     assert_eq!(app.show::<()>(SECOND, "x".into()), Ok(true));
 }
 
+/// Mac を再起動したときも、同じ。
+#[test]
+fn the_last_screens_come_back_after_the_host_has_gone() {
+    let place = Place::new();
+    let app = place.client();
+    let show = |terminal, text: &str| {
+        let (listener, seen) = new_screen();
+        let screen = app.open(terminal, home, SIZE, false, listener).unwrap();
+        app.write(screen, text.as_bytes(), false);
+        shows(&seen, &format!("<|>{text}"));
+    };
+    // 初めは残さない
+    show(TerminalId { number: 9, ..SECOND }, "secret");
+    app.save_screens(true);
+    show(FIRST, "one\r\n\x1b[31mtwo");
+    show(SECOND, "closed");
+    app.find().unwrap().unwrap().stop().unwrap();
+
+    let app = place.client();
+    app.save_screens(true);
+    assert_eq!(app.kept(TerminalId { number: 9, ..SECOND }), None);
+    let kept = app.kept(FIRST).unwrap();
+    assert!(kept.starts_with("one") && kept.contains("\x1b[31mtwo"), "{kept:?}");
+    assert!(app.kept(SECOND).is_some());
+    app.close_tasks(&[SECOND.task]);
+    assert_eq!(app.kept(SECOND), None, "ホストがいなくても、閉じたら消す");
+    let (listener, seen) = new_screen();
+    let start = || Ok::<_, ()>(Start { before: kept.clone(), ..at("/w") });
+    app.open(FIRST, start, SIZE, false, listener).unwrap();
+    shows(&seen, &format!("<|{kept}>"));
+    app.close::<()>(FIRST).unwrap();
+    assert_eq!(app.kept(FIRST), None);
+}
+
 #[test]
 fn joining_does_not_undo_a_resize_made_meanwhile() {
     let place = Place::new();

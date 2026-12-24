@@ -1,11 +1,11 @@
 //! ホスト側。シェルを持ち、つながってきたアプリに出力を渡す。
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs::{File, TryLockError},
     io,
     os::unix::net::UnixStream,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         mpsc::{Sender, channel},
@@ -17,7 +17,7 @@ use std::{
 use terminal::{ListenerId, OpenError, Output, Pty, Reservation, Size, Start, TerminalId, Terminals};
 
 use crate::{
-    launch, lock,
+    kept, launch, lock,
     wire::{self, Hello, Refusal, Reply, Request, ScreenId},
 };
 
@@ -26,7 +26,21 @@ const IDLE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 /// 前のホストが終わりかけているときに、入れ替わりを待つ時間。
 const HANDOVER: Duration = Duration::from_secs(2);
 
+/// 出力が続いて落ち着かないターミナルでも、控えをこの間隔では残す。
+const LONGEST: Duration = Duration::from_secs(600);
+
+/// 画面の控えを、どこまで残したか。数は、`Terminals::received`。
+struct Progress {
+    saved: usize,
+    at: Instant,
+    /// 前に見たときの数。変わっていなければ、出力が落ち着いている
+    seen: usize,
+}
+
 struct Host {
+    folder: PathBuf,
+    /// 画面の控えを残すターミナル
+    saving: Mutex<BTreeMap<TerminalId, Progress>>,
     terminals: Terminals,
     /// つながっているアプリの数。None は、終わると決めた後
     connections: Mutex<Option<usize>>,
@@ -45,8 +59,11 @@ pub fn serve(folder: &Path, pty: Box<dyn Pty>) {
 fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     // 持っている間だけ、ソケットを作ってよい。プロセスが終わると外れる
     let Some(_turn) = turn(&folder.join("lock"))? else { return Ok(()) };
-    let host = Arc::new(Host { terminals: Terminals::new(pty), connections: Mutex::new(Some(0)) });
+    let terminals = Terminals::new(pty);
+    let host =
+        Arc::new(Host { folder: folder.into(), saving: Mutex::default(), terminals, connections: Mutex::new(Some(0)) });
     let (stop, stopped) = channel();
+    hear_the_end(stop.clone());
     listen(folder, &host, &stop)?;
     let retire = |even_if_used| {
         let mut connections = lock(&host.connections);
@@ -58,10 +75,12 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
     };
     // 止めるように言ってきた接続は、止め終わるまで持っておく。切れるのが、止め終わった合図
     let _asked = loop {
-        match stopped.recv_timeout(IDLE) {
+        let told = stopped.recv_timeout(IDLE);
+        host.save(false);
+        match told {
             Ok(stream) => {
                 retire(true);
-                break Some(stream);
+                break stream;
             }
             Err(_) if retire(false) => break None,
             // データごと消された。つながっているアプリがいなくなれば、もうどこからもつなげない
@@ -76,12 +95,32 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
             Err(_) => {}
         }
     };
+    host.save(true);
     host.terminals.close_all();
     Ok(())
 }
 
+/// OS に終わるように言われたこと（SIGTERM。ログアウトと再起動のとき）を、`stop` に届ける。画面の控えを残してから終わるため。
+/// ほかのスレッドを始める前に呼ぶ（合図を止めておくことは、始めた側から引き継がれる。シェルには引き継がれない）。
+fn hear_the_end(stop: Sender<Option<UnixStream>>) {
+    // SAFETY: 0 で埋めてよい型で、渡した所にだけ書かれる
+    let signals = unsafe {
+        let mut signals: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&raw mut signals);
+        libc::sigaddset(&raw mut signals, libc::SIGTERM);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &raw const signals, std::ptr::null_mut());
+        signals
+    };
+    thread::spawn(move || {
+        let mut signal = 0;
+        // SAFETY: 渡した所にだけ書かれる
+        unsafe { libc::sigwait(&raw const signals, &raw mut signal) };
+        let _ = stop.send(None);
+    });
+}
+
 /// アプリからの接続を受け始める。
-fn listen(folder: &Path, host: &Arc<Host>, stop: &Sender<UnixStream>) -> io::Result<()> {
+fn listen(folder: &Path, host: &Arc<Host>, stop: &Sender<Option<UnixStream>>) -> io::Result<()> {
     let listener = unix_socket::listen(folder)?;
     let (accepting, stop) = (host.clone(), stop.clone());
     thread::spawn(move || {
@@ -128,12 +167,46 @@ enum Screen {
 }
 
 impl Host {
-    fn talk(self: &Arc<Self>, mut stream: UnixStream, stop: &Sender<UnixStream>) -> io::Result<()> {
+    /// 画面の控えを残す。`all` でなければ、出力が落ち着いたものと、長く残していないものだけ。
+    fn save(&self, all: bool) {
+        let mut due = vec![];
+        for (&terminal, Progress { saved, at, seen }) in &mut *lock(&self.saving) {
+            let received = self.terminals.received(terminal).unwrap_or_default();
+            let calm = std::mem::replace(seen, received) == received;
+            if received != *saved && (all || calm || at.elapsed() > LONGEST) {
+                due.push((terminal, received));
+            }
+        }
+        for (terminal, received) in due {
+            let Some(lines) = self.terminals.lines(terminal) else { continue };
+            let mut saving = lock(&self.saving);
+            // 待つ間に閉じられていたら、残さない
+            let Some(progress) = saving.get_mut(&terminal) else { continue };
+            // 書けなくても、同じものを繰り返し書こうとしない
+            (progress.saved, progress.at) = (received, Instant::now());
+            if let Err(e) = kept::write(&self.folder, terminal, &lines) {
+                log::error!("could not keep a screen: {e}");
+            }
+        }
+    }
+
+    /// 画面の控えを残し始めるか、残っているものも捨てる。
+    fn keep(&self, terminal: TerminalId, on: bool) {
+        let mut saving = lock(&self.saving);
+        if on {
+            saving.entry(terminal).or_insert_with(|| Progress { saved: 0, at: Instant::now(), seen: 0 });
+        } else {
+            saving.remove(&terminal);
+            kept::remove(&self.folder, terminal);
+        }
+    }
+
+    fn talk(self: &Arc<Self>, mut stream: UnixStream, stop: &Sender<Option<UnixStream>>) -> io::Result<()> {
         Hello { protocol: wire::PROTOCOL, running: self.terminals.running().len() as u32 }.send(&mut stream)?;
         let mut answer = [0];
         io::Read::read_exact(&mut stream, &mut answer)?;
         if answer[0] == wire::STOP {
-            let _ = stop.send(stream);
+            let _ = stop.send(Some(stream));
             return Ok(());
         }
         let out = wire::outbox(stream.try_clone()?);
@@ -163,7 +236,8 @@ impl Host {
         match request {
             // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
             Request::Open { .. } if lock(&self.connections).is_none() => {}
-            Request::Open { screen, terminal, folder, shell, env, keep, size, restart } => {
+            Request::Open { screen, terminal, folder, shell, args, env, before, save, keep, size, restart } => {
+                self.keep(terminal, save);
                 let seat = {
                     let mut screens = lock(screens);
                     let Some(screens) = &mut *screens else { return };
@@ -174,7 +248,7 @@ impl Host {
                 };
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
-                let start = folder.map(|folder| Start { folder, shell, env });
+                let start = folder.map(|folder| Start { folder, shell, args, env, before });
                 thread::spawn(move || host.open(seat, terminal, screen, start, size, keep, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
@@ -199,8 +273,15 @@ impl Host {
                     self.terminals.resize(terminal, id, size);
                 }
             }
-            Request::Close { terminal } => self.terminals.close(terminal),
-            Request::CloseTask { task } => self.terminals.close_task(task),
+            Request::Close { terminal } => {
+                self.terminals.close(terminal);
+                self.keep(terminal, false);
+            }
+            Request::CloseTask { task } => {
+                self.terminals.close_task(task);
+                lock(&self.saving).retain(|terminal, _| terminal.task != task);
+                kept::remove_task(&self.folder, task);
+            }
             Request::Busy { terminal, seen, label, show } => {
                 if let Some(label) = label {
                     self.terminals.label(terminal, &label);

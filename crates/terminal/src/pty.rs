@@ -15,8 +15,12 @@ pub struct Start {
     pub folder: String,
     /// シェルの絶対パス。空なら、利用者のログインシェル
     pub shell: String,
+    /// シェルに渡す引数。空なら、ログインシェルとして起動する
+    pub args: Vec<String>,
     /// 足す環境変数
     pub env: BTreeMap<String, String>,
+    /// シェルより先に、画面に出しておくもの
+    pub before: String,
 }
 
 pub type OnOutput = Box<dyn Fn(&[u8]) + Send>;

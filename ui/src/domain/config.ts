@@ -69,6 +69,8 @@ export interface ChangesConfig {
 
 export interface TerminalConfig {
   shell: string;
+  shell_args: string[];
+  restore_screen: boolean;
   font: string;
   font_size: number;
   font_weight: number;

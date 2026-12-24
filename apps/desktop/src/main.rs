@@ -167,6 +167,7 @@ fn main() {
             commands::add_project,
             commands::move_project,
             commands::rename_project,
+            commands::save_text,
             commands::choose_project_icon,
             commands::reset_project_icon,
             commands::project_image,

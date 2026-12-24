@@ -61,7 +61,7 @@ type Closing = Arc<Mutex<Vec<JoinHandle<()>>>>;
 impl Pty for LoginShell {
     fn spawn(
         &self,
-        Start { folder, shell, env }: &Start,
+        Start { folder, shell, args, env, .. }: &Start,
         size: Size,
         on_output: OnOutput,
         on_exit: OnExit,
@@ -81,6 +81,10 @@ impl Pty for LoginShell {
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         env.iter().for_each(|(name, value)| command.env(name, value));
+        if !args.is_empty() {
+            let shell = command.get_shell();
+            command.get_argv_mut().extend(std::iter::once(&shell).chain(args).map(Into::into));
+        }
         start(command, size, on_output, on_exit, self.closing.clone())
     }
 
@@ -544,6 +548,16 @@ mod tests {
         let shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         shell.write(b"echo \"[$0][$SHELL][$TASK_X]\"\r");
         seen.wait_for("[-ksh][/bin/ksh][a b]");
+    }
+
+    #[test]
+    fn the_shell_can_be_given_arguments() {
+        let folder = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        let args = ["-c", "echo \"[$0][$1]\"; sleep 9", "me", "a b"].map(Into::into).into();
+        let start = Start { shell: "/bin/sh".into(), args, ..at(folder.path()) };
+        let _shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        seen.wait_for("[me][a b]");
     }
 
     #[test]

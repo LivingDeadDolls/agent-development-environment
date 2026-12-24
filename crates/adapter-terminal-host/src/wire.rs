@@ -57,9 +57,16 @@ pub enum Request {
         /// `Start::shell`。前の版のホストは読み飛ばし、ログインシェルを起動する
         #[serde(default)]
         shell: String,
-        /// `Start::env`。前の版のホストは読み飛ばす
+        /// `Start::args` と `Start::env` と `Start::before`。前の版のホストは読み飛ばす
+        #[serde(default)]
+        args: Vec<String>,
         #[serde(default)]
         env: BTreeMap<String, String>,
+        #[serde(default)]
+        before: String,
+        /// 画面の控えを残す（`kept.rs`）。前の版のホストは残さない
+        #[serde(default)]
+        save: bool,
         /// 画面ではなく、CLI が付く。動いているシェルの大きさを変えず、続きの出力も届かない。前の版のホストは読み飛ばして、画面として扱う
         #[serde(default)]
         keep: bool,
@@ -203,7 +210,10 @@ mod tests {
                 terminal,
                 folder: Some("/w".into()),
                 shell: "/s".into(),
+                args: vec!["-x".into()],
                 env,
+                before: "o".into(),
+                save: true,
                 keep: true,
                 size,
                 restart: true,
@@ -253,7 +263,7 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","env":{"A":"b"},"keep":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","args":["-x"],"env":{"A":"b"},"before":"o","save":true,"keep":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l","show":"s"}}],"#,
@@ -284,8 +294,10 @@ mod tests {
             Request::Busy { seen: false, label: None, show: None, .. }
         ));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
-        let Request::Open { shell, env, keep, .. } = serde_json::from_str(open).unwrap() else { panic!() };
-        assert_eq!((shell.as_str(), env.len(), keep), ("", 0, false));
+        let Request::Open { shell, args, env, before, save, keep, .. } = serde_json::from_str(open).unwrap() else {
+            panic!()
+        };
+        assert_eq!((&*shell, args.len(), env.len(), &*before, save, keep), ("", 0, 0, "", false, false));
         let opened = r#"{"Opened":{"screen":1,"result":{"Ok":null}}}"#;
         let Reply::Opened { size, .. } = serde_json::from_str(opened).unwrap() else { panic!() };
         assert_eq!(size, None);

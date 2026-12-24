@@ -38,6 +38,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   /** 選んである文字。無ければ空 */
   selected(): string;
   selectAll(): void;
+  /** 遡れる分も含めた、全部の文字。折り返しただけの行は、つなぐ */
+  text(): string;
   /** 設定が変わった */
   configure(config: TerminalConfig): void;
   /** 下から何行さかのぼって読んでいるか */
@@ -504,6 +506,15 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     },
     selected,
     selectAll: () => term.selectAll(),
+    text() {
+      const { active } = term.buffer;
+      let text = '';
+      for (let y = 0; y < active.length; y++) {
+        const wraps = active.getLine(y + 1)?.isWrapped;
+        text += active.getLine(y)!.translateToString(!wraps) + (wraps ? '' : '\n');
+      }
+      return `${text.trimEnd()}\n`;
+    },
     find(text, direction, options) {
       if (!text) {
         search.clearDecorations();

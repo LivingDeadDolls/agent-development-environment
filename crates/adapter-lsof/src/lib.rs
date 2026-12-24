@@ -88,8 +88,7 @@ mod tests {
             addresses: addresses.iter().map(|a| a.to_string()).collect(),
         };
         let output = "p12\nf5\nn*:5173\nf6\nn*:5173\nf7\nn[::1]:80\np9\nf3\nn127.0.0.1:5173\nn[::1]:5173\nnodd\nn*:x\n";
-        let expected =
-            [one(80, 12, &["[::1]"]), one(5173, 9, &["127.0.0.1", "[::1]"]), one(5173, 12, &["*"])];
+        let expected = [one(80, 12, &["[::1]"]), one(5173, 9, &["127.0.0.1", "[::1]"]), one(5173, 12, &["*"])];
         assert_eq!(read(output), expected);
         assert_eq!(read(""), []);
     }
@@ -111,8 +110,7 @@ mod tests {
         let script = "$SIG{TERM} = 'IGNORE'; use IO::Socket::INET; \
             my $s = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => 0, Listen => 1) or die; \
             $| = 1; print $s->sockport, \"\\n\"; sleep 60;";
-        let mut server =
-            Command::new("/usr/bin/perl").args(["-e", script]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut server = Command::new("/usr/bin/perl").args(["-e", script]).stdout(Stdio::piped()).spawn().unwrap();
         let mut port = String::new();
         BufReader::new(server.stdout.take().unwrap()).read_line(&mut port).unwrap();
         assert!(stop(port.trim().parse().unwrap(), &[server.id() as i32]).unwrap());

@@ -105,6 +105,10 @@ impl History {
         &self.now
     }
 
+    pub fn received(&self) -> usize {
+        self.received
+    }
+
     /// 今の大きさ。
     pub fn size(&self) -> Option<Size> {
         self.sizes.back().map(|&(_, size)| size)
@@ -137,7 +141,7 @@ impl History {
         let mut out = first.filter(|_| self.sizes.len() > 1).map_or_else(Vec::new, |(_, size)| resized(size, key));
         if let Some(cut) = &self.cut {
             let flowed = cut.parser.callbacks();
-            for line in flowed.lines.iter().chain(flowed.started.then_some(&flowed.line)) {
+            for line in flowed.all() {
                 out.extend(line.bytes());
                 out.extend(b"\x1b[m\r\n");
             }
@@ -204,6 +208,10 @@ struct Flowed {
 }
 
 impl Flowed {
+    fn all(&self) -> impl Iterator<Item = &String> {
+        self.lines.iter().chain(self.started.then_some(&self.line))
+    }
+
     fn finish(&mut self) {
         self.started = false;
         self.line.shrink_to_fit();
@@ -513,6 +521,23 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let end = shown.iter().rposition(|line| !line.is_empty()).map_or(0, |i| i + 1);
     let from = lines.map_or(0, |lines| end.saturating_sub(lines));
     shown[from..end].join("\n")
+}
+
+/// `replay` の出力の、流れて消えた分も含めた行（色付き）。全画面の表示の中なら、その裏の行。まっさらな画面に流すと、同じ行が並ぶ。
+/// vt100 が読めない出力だったら None。
+pub fn lines(output: &[u8], size: Size) -> Option<String> {
+    let flow = || {
+        let mut terminal = draw(output, size, 0);
+        terminal.process(b"\x18\x1b[?1049l\x1b[r\x1b[m");
+        let screen = terminal.parser.screen();
+        let (rows, cols) = screen.size();
+        let shown: Vec<_> = screen.rows(0, cols.get()).collect();
+        let used = shown.iter().rposition(|row| !row.trim().is_empty()).map_or(0, |i| i + 1);
+        // 画面にある行も、上へ流して、同じ形にする
+        terminal.process(format!("\x1b[{rows}H{}", "\n".repeat(used)).as_bytes());
+        terminal.parser.callbacks().all().map(|line| format!("{line}\x1b[m\r\n")).collect()
+    };
+    catch_unwind(AssertUnwindSafe(flow)).ok()
 }
 
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
@@ -982,6 +1007,19 @@ mod tests {
         // 全画面の中で、中のプログラムが同じ印を出しても、裏の行は残る
         let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[?1049h", CLEAR.as_bytes(), b"\x1b[?1049l"]);
         assert_eq!(flowed(&mut log)[..20], (1..=20).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_lines_can_be_laid_above_a_new_shell() {
+        let shown = |output: &[u8], size| text(lines(output, size).unwrap().as_bytes(), SIZE, Some(FARTHEST));
+        // 流れた行と、画面にある行。折り返しはつなぎ、色は残す
+        let output = numbered(1..=20) + "\x1b[31mred\x1b[m " + &"x".repeat(30) + "\r\n$ ";
+        let expected: Vec<_> = (1..=20).map(|n| n.to_string()).chain([format!("red {}", "x".repeat(30)), "$".into()]);
+        assert_eq!(shown(output.as_bytes(), SIZE), expected.collect::<Vec<_>>().join("\n"));
+        assert!(lines(output.as_bytes(), SIZE).unwrap().contains("\x1b[31mred"));
+        // 全画面のプログラムの途中なら、その裏の行。途中で切れた制御シーケンスの続きにしない
+        assert_eq!(shown(b"$ vim\r\n\x1b[?1049h\x1b[Hfull\x1b]0;cut", SIZE), "$ vim");
+        assert_eq!(lines(b"", SIZE).unwrap(), "");
     }
 
     #[test]

@@ -4,6 +4,7 @@
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { TerminalConfig } from '../../domain/config.ts';
+  import { joinArguments, splitArguments } from '../../domain/arguments.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
@@ -33,6 +34,10 @@
   <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
     <ValueField label={t('settings-shell')} value={terminal.shell} placeholder={t('settings-shell-default')} commit={(shell) => set({ shell })} />
   </Row>
+  <Row label={t('settings-shell-args')} detail={t('settings-shell-args-detail')}>
+    <ValueField label={t('settings-shell-args')} value={joinArguments(terminal.shell_args)} placeholder={t('settings-shell-args-example')} commit={(text) => set({ shell_args: splitArguments(text) })} />
+  </Row>
+  {@render toggle(t('settings-restore'), terminal.restore_screen, (restore_screen) => set({ restore_screen }), t('settings-restore-detail'))}
 </Section>
 <Section title={t('settings-section-text')}>
   <Row label={t('settings-font')} detail={t('settings-font-detail')}>

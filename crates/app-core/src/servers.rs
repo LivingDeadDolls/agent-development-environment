@@ -135,7 +135,8 @@ mod tests {
     #[test]
     fn the_browser_is_sent_where_the_server_can_be_reached() {
         let url = |addresses: &[&str]| {
-            let listening = Listening { port: 80, pid: 1, addresses: addresses.iter().map(|a| a.to_string()).collect() };
+            let listening =
+                Listening { port: 80, pid: 1, addresses: addresses.iter().map(|a| a.to_string()).collect() };
             together(vec![listening], |_| String::new(), |_| None)[0].url()
         };
         for local in [&["*"][..], &["127.0.0.1"], &["[::1]"], &["192.168.1.2", "127.0.0.1"]] {

@@ -90,6 +90,8 @@ export interface HostPort {
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
   paste(): void;
+  /** 文字を、利用者が選んだファイルに保存する。name は、初めに入れておく名前。選ばずに閉じたら、何もしない。失敗したら Message で reject する */
+  saveText(name: string, text: string): Promise<void>;
   /** クリップボードにあるファイル（Finder でコピーしたものなど）の絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。どちらも無ければ空 */
   clipboardFiles(): Promise<string[]>;
   /** 落とされたファイルのうち、すぐ消えるもの（撮ったばかりのスクリーンショットの札など）を、残る所に写す。渡した順に、使うパスを返す */

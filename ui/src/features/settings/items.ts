@@ -58,6 +58,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['appearance', 'settings-tab-names', 'appearance.tab_names', 'settings-tab-names-words'],
   ['appearance', 'settings-dim', 'appearance.dim_unused', 'settings-dim-words'],
   ['terminal', 'settings-shell', 'terminal.shell', 'settings-shell-words'],
+  ['terminal', 'settings-shell-args', 'terminal.shell_args', 'settings-shell-words'],
+  ['terminal', 'settings-restore', 'terminal.restore_screen', 'settings-restore-words'],
   ['terminal', 'settings-font', 'terminal.font', 'settings-font-words'],
   ['terminal', 'settings-font-size', 'terminal.font_size', 'settings-font-size-words'],
   ['terminal', 'settings-font-weight', 'terminal.font_weight', 'settings-font-weight-words'],

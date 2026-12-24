@@ -179,6 +179,16 @@ impl Session {
         self.history.size()
     }
 
+    pub fn received(&self) -> usize {
+        self.history.received()
+    }
+
+    /// 直前までの出力と、今の大きさ。
+    pub fn shown(&self) -> (Vec<u8>, Size) {
+        let (seen, unseen) = self.history.replay();
+        ([seen, unseen].concat(), self.size().unwrap_or_default())
+    }
+
     pub fn resize(&mut self, size: Size) {
         self.history.resize(size);
         if let Some(process) = &self.process {

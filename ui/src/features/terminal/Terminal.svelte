@@ -82,8 +82,11 @@
       : []),
     { label: t('menu-screen-clear'), icon: 'eraser', lined: true, onclick: () => tidy('clear') },
     { label: t('menu-terminal-reset'), detail: t('terminal-reset-detail'), icon: 'rotate-left', onclick: () => tidy('reset') },
-    { label: t('terminal-copy-name', { tab: name }), icon: 'hash', lined: true, onclick: () => appHost.copy(name) },
+    { label: t('terminal-save'), icon: 'file', lined: true, onclick: () => save() },
+    { label: t('terminal-copy-name', { tab: name }), icon: 'hash', onclick: () => appHost.copy(name) },
   ]);
+  const fail = (e: unknown) => void (workspace.error = toMessage(e));
+  const save = () => void appHost.saveText(t('terminal-save-name', { tab: name }), shown?.text() ?? '').catch(fail);
   /** 画面を消すか、入力の形などを元に戻す */
   const tidy = (how: 'clear' | 'reset') => void terminals.tidy(name, how).catch((e) => (workspace.error = toMessage(e)));
 

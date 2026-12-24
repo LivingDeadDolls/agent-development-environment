@@ -36,7 +36,7 @@ export interface AppContext {
   terminals: TerminalPort;
   servers: ServerPort;
   chats: ChatPort;
-  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste' | 'clipboardFiles' | 'keepFiles'>;
+  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste' | 'saveText' | 'clipboardFiles' | 'keepFiles'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();

@@ -176,6 +176,7 @@ impl Terminals {
             let mut session = slot.session();
             *session = Session::default();
             session.resize(size);
+            session.show(start.before.as_bytes());
             attach(&mut session, id, listener);
         }
         // 弱い参照で持つ。強いと、シェルとセッションが互いを持ち合い、セッションを手放してもシェルが残る
@@ -264,6 +265,17 @@ impl Terminals {
                 s.show(output);
             }
         });
+    }
+
+    /// 今までに出力したバイト数。まだ何も起動していなければ None。
+    pub fn received(&self, terminal: TerminalId) -> Option<usize> {
+        self.with(terminal, |s| s.received())
+    }
+
+    /// 流れて消えた分も含めた行（色付き）。読めない出力だったら None。
+    pub fn lines(&self, terminal: TerminalId) -> Option<String> {
+        let (output, size) = self.with(terminal, |s| s.shown())?;
+        history::lines(&output, size)
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。

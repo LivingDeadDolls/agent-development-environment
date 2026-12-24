@@ -821,6 +821,30 @@ pub fn settings_shell_default() -> Message {
     Message { key: "settings-shell-default".into(), args: [].into() }
 }
 
+pub fn settings_shell_args() -> Message {
+    Message { key: "settings-shell-args".into(), args: [].into() }
+}
+
+pub fn settings_shell_args_detail() -> Message {
+    Message { key: "settings-shell-args-detail".into(), args: [].into() }
+}
+
+pub fn settings_shell_args_example() -> Message {
+    Message { key: "settings-shell-args-example".into(), args: [].into() }
+}
+
+pub fn settings_restore() -> Message {
+    Message { key: "settings-restore".into(), args: [].into() }
+}
+
+pub fn settings_restore_detail() -> Message {
+    Message { key: "settings-restore-detail".into(), args: [].into() }
+}
+
+pub fn settings_restore_words() -> Message {
+    Message { key: "settings-restore-words".into(), args: [].into() }
+}
+
 pub fn settings_font() -> Message {
     Message { key: "settings-font".into(), args: [].into() }
 }
@@ -2397,6 +2421,18 @@ pub fn terminal_copy_name(arg_tab: Arg) -> Message {
     Message { key: "terminal-copy-name".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn terminal_restored() -> Message {
+    Message { key: "terminal-restored".into(), args: [].into() }
+}
+
+pub fn terminal_save() -> Message {
+    Message { key: "terminal-save".into(), args: [].into() }
+}
+
+pub fn terminal_save_name(arg_tab: Arg) -> Message {
+    Message { key: "terminal-save-name".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn terminal_reset_detail() -> Message {
     Message { key: "terminal-reset-detail".into(), args: [].into() }
 }
@@ -2815,6 +2851,10 @@ pub fn error_shell_missing(arg_path: Arg) -> Message {
 
 pub fn error_terminal_failed() -> Message {
     Message { key: "error-terminal-failed".into(), args: [].into() }
+}
+
+pub fn error_save_file(arg_path: Arg) -> Message {
+    Message { key: "error-save-file".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_terminal_old() -> Message {

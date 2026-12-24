@@ -4,12 +4,12 @@
 
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
-use app_core::{Core, LoadedConfig, Opened, Running, Shortcut};
+use app_core::{Core, LoadedConfig, Opened, Running, Shortcut, phrases};
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
@@ -179,6 +179,16 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
     core.board()?;
     let folder = handle.dialog().file().blocking_pick_folder();
     folder.map(|f| core.add_project(&f.to_string())).transpose()
+}
+
+/// 文字を、利用者が選んだファイルに保存する。`name` は、初めに入れておく名前。選ばずに閉じたら、何もしない。
+#[command(async)]
+pub fn save_text(handle: AppHandle, name: &str, text: &str) -> Result<(), Message> {
+    let Some(file) = handle.dialog().file().set_file_name(name).blocking_save_file() else { return Ok(()) };
+    std::fs::write(file.to_string(), text).map_err(|e| {
+        log::error!("could not save the output: {e}");
+        phrases::error_save_file(Arg::Text(file.to_string()))
+    })
 }
 
 /// プロジェクトを並べ替え、変えた後の一覧を返す。
