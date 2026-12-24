@@ -43,6 +43,17 @@ run = "./rows.sh"                 # 行を出す（下の「サイドバーの�
 every = 300                       # 何秒ごとに動かすか（10 以上）
 ```
 
+`name`・`title`・`detail` は、`title = { ja = "あいさつする", en = "Say hello" }` のように、言語ごとにも書ける。文字だけなら、どの言語でもそれが出る。選んだ言語のものが無ければ、英語が出る。
+スクリプトが出す文は、`TASK_LANGUAGE` で分ける。
+
+```sh
+case $TASK_LANGUAGE in
+  ja) echo "見つかりません" ;;
+  *) echo "Not found" ;;
+esac >&2
+exit 1
+```
+
 配色（テーマ）だけのものなら、スクリプトは要らない。有効にしなくても、設定の「表示」の「テーマ」に並ぶ。CLI では `config set appearance.dark_theme hello.night`。
 
 ```toml
@@ -106,6 +117,7 @@ printf '%s\t%s\t%s\t%s\t%s\n' 'テスト' '18 / 20' 90 '2 件が失敗してい�
 | `TASK_CLI` | アプリを操作するコマンド。できることは `"$TASK_CLI" help` |
 | `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスクになる。アプリの外から呼ぶときは `TASK_ID=3 … hello say` のように渡す |
 | `TASK_PLUGIN_DATA` | プラグインが、覚えておきたいものを置くフォルダ |
+| `TASK_LANGUAGE` | 画面の言語（`ja` か `en`） |
 | `PLUGIN_<項目>` | 設定の値（項目の名前は大文字）。プロジェクトごとの値があれば、そちら |
 | 今いるフォルダ | CLI なら呼んだフォルダ、画面ならタスクのフォルダ |
 

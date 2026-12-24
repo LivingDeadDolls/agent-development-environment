@@ -3,52 +3,41 @@
 
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
 use kernel::{Arg, Message};
-use serde::{Deserialize, Serialize};
-use unic_langid::LanguageIdentifier;
+use serde::Serialize;
 
-/// 文言の表 1 つ。先に渡したものから順に引く（利用者の上書き → 選んだ言語 → 日本語）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Layer {
+/// 1 つの言語の、文言の表。足りない文と読めない文が無いことは、検査で確かめてある。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Table {
+    /// 言語の名前（`ja` など）
     pub locale: String,
     /// Fluent（.ftl）の中身
     pub source: String,
 }
 
 pub struct Messages {
-    bundles: Vec<FluentBundle<FluentResource>>,
+    bundle: FluentBundle<FluentResource>,
 }
 
 impl Messages {
-    pub fn new(layers: &[Layer]) -> Self {
-        let mut bundles = vec![];
-        for l in layers {
-            // 正しい書き方（en-US など）だけを受ける。画面側（Intl）と採否をそろえるため
-            let Some(locale) = l.locale.parse::<LanguageIdentifier>().ok().filter(|id| id.to_string() == l.locale)
-            else {
-                continue;
-            };
-            let resource = FluentResource::try_new(l.source.clone()).unwrap_or_else(|(readable, _)| readable);
-            let mut bundle = FluentBundle::new_concurrent(vec![locale]);
-            // 入れると、コピーした文字やターミナルの出力に見えない制御文字が混ざる
-            bundle.set_use_isolating(false);
-            bundle.add_resource_overriding(resource);
-            bundles.push(bundle);
-        }
-        Self { bundles }
+    pub fn new(table: &Table) -> Self {
+        let resource = FluentResource::try_new(table.source.clone()).unwrap_or_else(|(readable, _)| readable);
+        let mut bundle = FluentBundle::new_concurrent(vec![table.locale.parse().unwrap_or_default()]);
+        // 入れると、コピーした文字やターミナルの出力に見えない制御文字が混ざる
+        bundle.set_use_isolating(false);
+        bundle.add_resource_overriding(resource);
+        Self { bundle }
     }
 
-    /// 文章にする。キーが無い・値が足りない表は飛ばし、どの表でも作れなければキーをそのまま返す。
+    /// 文章にする。キーが無いか、値が足りなければ、キーをそのまま返す。
     pub fn format(&self, message: &Message) -> String {
         let args: FluentArgs = message.args.iter().map(|(k, v)| (k.as_str(), value(v))).collect();
-        self.bundles
-            .iter()
-            .find_map(|b| {
-                let pattern = b.get_message(&message.key)?.value()?;
-                let mut errors = vec![];
-                let text = b.format_pattern(pattern, Some(&args), &mut errors).into_owned();
-                errors.is_empty().then_some(text)
-            })
-            .unwrap_or_else(|| message.key.clone())
+        let written = || {
+            let pattern = self.bundle.get_message(&message.key)?.value()?;
+            let mut errors = vec![];
+            let text = self.bundle.format_pattern(pattern, Some(&args), &mut errors).into_owned();
+            errors.is_empty().then_some(text)
+        };
+        written().unwrap_or_else(|| message.key.clone())
     }
 }
 

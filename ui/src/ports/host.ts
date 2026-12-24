@@ -1,11 +1,11 @@
 import type { Status } from '../domain/layout.ts';
-import type { MessageLayer } from '../domain/translate.ts';
+import type { MessageTable } from '../domain/translate.ts';
 
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
 export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | 'tab-previous' | 'find' | 'split-right' | 'split-down' | 'pane-zoom' | 'pane-equalize' | 'terminals';
 
-/** 画面の外（CLI など）からの頼みで変わったもの。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
+/** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
 
 /** 中のプログラムの状態の知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
@@ -20,8 +20,8 @@ export interface Notice {
 
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
-  /** 引く順に並んだ文言の表（1 つ以上） */
-  messageLayers(): Promise<MessageLayer[]>;
+  /** 今の設定の言語の、文言の表 */
+  messages(): Promise<MessageTable>;
   /** アプリの版 */
   version(): Promise<string>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */

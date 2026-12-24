@@ -216,6 +216,16 @@ impl Layout {
         }
     }
 
+    /// `pane` に一番近い分割の境目を動かし、`pane` のいる側を、分けた 2 つのうちの `share` にする。`side` があれば、その側にある境目。
+    /// 無ければ、何もせずに false。
+    pub fn resize_pane(&mut self, pane: u32, side: Option<Side>, share: f64) -> bool {
+        let border = self.group_of(pane).and_then(|group| group.root.border(pane, side));
+        if let Some((split, first)) = border {
+            self.resize(split, if first { share } else { 1.0 - share });
+        }
+        border.is_some()
+    }
+
     /// 全部のペイン。タブ列の順で、中は画面の順。
     pub fn panes(&self) -> Vec<&Pane> {
         self.groups.iter().flat_map(Group::panes).collect()
@@ -271,11 +281,33 @@ impl Group {
     }
 
     pub(crate) fn has(&self, pane: u32) -> bool {
-        self.panes().iter().any(|p| p.id == pane)
+        self.root.has(pane)
     }
 }
 
 impl Node {
+    fn has(&self, pane: u32) -> bool {
+        match self {
+            Self::Pane(found) => found.id == pane,
+            Self::Split(split) => split.children.iter().any(|child| child.has(pane)),
+        }
+    }
+
+    /// 中にある `pane` に、一番近い境目。`side` があれば、その側にあるもの。返すのは、分割の番号と、`pane` が 1 つ目の側にいるか。
+    fn border(&self, pane: u32, side: Option<Side>) -> Option<(u32, bool)> {
+        let Self::Split(split) = self else { return None };
+        let [first, second] = &*split.children;
+        let is_first = first.has(pane);
+        let here = match (split.direction, is_first) {
+            (Direction::Right, true) => Side::Right,
+            (Direction::Right, false) => Side::Left,
+            (Direction::Down, true) => Side::Down,
+            (Direction::Down, false) => Side::Up,
+        };
+        let nearer = if is_first { first } else { second }.border(pane, side);
+        nearer.or(side.is_none_or(|side| side == here).then_some((split.id, is_first)))
+    }
+
     /// `pane` を 2 つに分け、`side` の側に `new` を置く。`id` は、分割の番号。
     fn put_beside(&mut self, pane: u32, side: Side, id: u32, new: Self) {
         let Some(old) = self.find(pane) else { return };
@@ -620,6 +652,35 @@ pub(crate) mod tests {
         // ((a / b) | c) | d: 横は 3 つで 3 分の 1 ずつ、縦は 2 つで半分ずつ
         assert_eq!(ratios(&l.groups[1].root), [2.0 / 3.0, 0.5, 0.5]);
         assert_eq!(ratios(&l.groups[0].root), [0.3]);
+    }
+
+    #[test]
+    fn a_pane_takes_a_share_of_the_nearest_border_or_the_one_on_a_side() {
+        let mut l = layout(2);
+        l.split(1, Side::Right, "t");
+        l.split(5, Side::Down, "t");
+        l.split(7, Side::Right, "t");
+        assert_eq!(show(&l), "[(1 | (5 / (7 | 9!)))]* [3]");
+        // 外側の横、縦、内側の横の順
+        for (pane, side, expected) in [
+            (1, None, [0.75, 0.5, 0.5]),
+            (5, None, [0.5, 0.75, 0.5]),
+            (9, None, [0.5, 0.5, 0.25]),
+            (9, Some(Side::Left), [0.5, 0.5, 0.25]),
+            (9, Some(Side::Up), [0.5, 0.25, 0.5]),
+            (7, Some(Side::Left), [0.25, 0.5, 0.5]),
+            (7, Some(Side::Right), [0.5, 0.5, 0.75]),
+        ] {
+            let mut l = l.clone();
+            assert!(l.resize_pane(pane, side, 0.75));
+            assert_eq!(ratios(&l.groups[0].root), expected, "{pane} {side:?}");
+        }
+        let before = l.clone();
+        // 動かないもの: その側に境目が無い、分割していない、無い
+        for (pane, side) in [(9, Some(Side::Right)), (1, Some(Side::Up)), (3, None), (99, None)] {
+            assert!(!l.resize_pane(pane, side, 0.75), "{pane} {side:?}");
+        }
+        assert_eq!(l, before);
     }
 
     #[test]

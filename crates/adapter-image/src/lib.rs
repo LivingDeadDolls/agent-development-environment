@@ -1,4 +1,4 @@
-//! 画像のファイルを、画面に出せる形にする。ここは、プロジェクトのフォルダの中から探す、一覧の画像。
+//! 画像のファイルを、画面に出せる形にする。ここは、一覧に出すプロジェクトの画像（フォルダの中から探すものと、利用者が選んだもの）。
 
 mod background;
 
@@ -91,12 +91,14 @@ fn image(path: &Path, mime: &'static str) -> Option<(&'static str, Vec<u8>)> {
     let still = [&b"\x89PNG"[..], b"\0\0\x01\0"].iter().any(|head| bytes.starts_with(head))
         && pixels(&bytes) <= MAX_PIXELS
         && !bytes.windows(4).any(|name| name == b"acTL");
-    if still {
-        return Some((mime, bytes));
-    }
-    let beyond = mime == "image/svg+xml" && is_beyond_sips(str::from_utf8(&bytes).ok()?);
-    // 拡大して表示しても、ぼやけない大きさ
-    if beyond { None } else { Some(("image/png", drawn(path, 128, "png", PATIENCE)?)) }
+    if still { Some((mime, bytes)) } else { Some(("image/png", small(path, PATIENCE)?)) }
+}
+
+/// 一覧に出す大きさ（拡大して表示しても、ぼやけない）の PNG にする。
+fn small(path: &Path, patience: Duration) -> Option<Vec<u8>> {
+    let svg = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("svg"));
+    let beyond = svg && is_beyond_sips(&std::fs::read_to_string(path).ok()?);
+    if beyond { None } else { drawn(path, 128, "png", patience) }
 }
 
 /// 別のプロセスで、縦も横も `side` に収まる `format` の画像にする。画面で描くと固まるものも、時間がかかれば止められる。
@@ -135,6 +137,13 @@ impl ProjectImages for FolderImages {
                 Some(url(mime, &bytes))
             })
         })
+    }
+
+    /// 写真などの大きなものも選べるように、いつも小さくする。
+    fn read(&self, image: &Path) -> Option<String> {
+        // ふつうのファイルだけ（パイプなどを読むと、終わらない）。場所は、どこから見ても同じ書き方だけ
+        std::fs::metadata(image).ok().filter(|info| image.is_absolute() && info.is_file())?;
+        Some(url("image/png", &small(image, background::PATIENCE)?))
     }
 }
 
@@ -206,6 +215,39 @@ mod tests {
         for bytes in [b"GIF89a".to_vec(), [&png(9)[..], b"acTL"].concat()] {
             put("favicon.png", &bytes);
             assert_eq!(image(), web);
+        }
+    }
+
+    #[test]
+    fn a_chosen_image_is_made_small_whatever_its_type_and_size_are() {
+        let folder = tempfile::tempdir().unwrap();
+        let put = |name: &str, bytes: &[u8]| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        let svg = |body: &str| format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'>{body}</svg>");
+        let shape = put("shape.SVG", svg("<rect width='9' height='9' fill='red'/>").as_bytes());
+        let mut chosen = vec![shape.clone()];
+        for format in ["bmp", "jpeg", "gif", "ico"] {
+            let side = if format == "ico" { 64 } else { 1000 };
+            // 名前の付け方は、人によって違う
+            chosen.push(put(&format!("{format}.x"), &drawn(&shape, side, format, background::PATIENCE).unwrap()));
+        }
+        assert!(std::fs::metadata(&chosen[1]).unwrap().len() > MAX_BYTES);
+        for path in chosen {
+            let url = FolderImages.read(&path).unwrap_or_else(|| panic!("{path:?}"));
+            let png = STANDARD.decode(url.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
+            assert_eq!(pixels(&png), 128 * 128, "{path:?}");
+        }
+        for unusable in [
+            put("text.png", b"not an image"),
+            put("words.svg", svg("<text>x</text>").as_bytes()),
+            folder.path().join("none.png"),
+            folder.path().into(),
+            "Cargo.toml".into(),
+        ] {
+            assert_eq!(FolderImages.read(&unusable), None, "{unusable:?}");
         }
     }
 }

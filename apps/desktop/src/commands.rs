@@ -6,7 +6,7 @@ use app_core::{Core, LoadedConfig, Running};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Side};
-use message::Layer;
+use message::Table;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
 use tauri::{
@@ -18,11 +18,12 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, glass};
+use crate::{clipboard, glass, menu};
 
-#[command]
-pub fn message_layers() -> Vec<Layer> {
-    app_core::message_layers()
+/// 今の言語の、文言の表。
+#[command(async)]
+pub fn messages(core: State<Core>) -> Table {
+    app_core::table(core.language())
 }
 
 /// 画面で起きた、予期しないエラー。
@@ -33,6 +34,9 @@ pub fn log_error(message: &str) {
 
 /// 画面の外のもの（窓・メニュー・ダイアログ）にも及ぶ設定を反映する。画面の CSS も、この外観に付いてくる。
 pub fn apply(app: &AppHandle, config: &Config) {
+    if let Err(e) = menu::translate(app) {
+        log::error!("could not translate the menu: {e}");
+    }
     app.set_theme(match config.appearance.theme {
         Theme::System => None,
         Theme::Light => Some(Appearance::Light),
@@ -124,6 +128,26 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
 #[command(async)]
 pub fn move_project(core: State<Core>, project: ProjectId, index: usize) -> Result<Board, Message> {
     core.move_project(project, index)
+}
+
+/// 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す。
+#[command(async)]
+pub fn rename_project(core: State<Core>, project: ProjectId, name: &str) -> Result<Board, Message> {
+    core.rename_project(project, name)
+}
+
+/// 一覧に出す画像を選んでもらい、変えた後の一覧を返す。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_project_icon(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
+    let types = ["png", "jpg", "jpeg", "heic", "webp", "gif", "ico", "icns", "svg"];
+    let file = handle.dialog().file().add_filter("", &types).blocking_pick_file();
+    file.map(|file| core.set_project_icon(project, &file.to_string())).transpose()
+}
+
+/// 一覧に出す画像を、自動で探すものに戻し、変えた後の一覧を返す。
+#[command(async)]
+pub fn reset_project_icon(core: State<Core>, project: ProjectId) -> Result<Board, Message> {
+    core.set_project_icon(project, "")
 }
 
 /// 一覧に出す画像の URL。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
