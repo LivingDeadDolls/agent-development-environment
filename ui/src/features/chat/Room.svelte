@@ -131,7 +131,7 @@
       {#if !inside}<Now {chat} {view} />{/if}
       {#if !inside && view.subagents.length}<SubagentList {chat} {view} onOpen={(one) => look([one])} />{/if}
       {#if chat.background.length && !inside}<BackgroundList entries={chat.background} />{/if}
-      {#if view.quota && !inside && (view.phase === 'idle' || view.phase === 'ready')}<QuotaCard {chat} quota={view.quota} />{/if}
+      {#if view.quota && !inside && chat.resting}<QuotaCard {chat} quota={view.quota} />{/if}
       {#if view.next && !inside}<NextAgent {chat} {view} agent={view.next} />{/if}
       {#if view.problem && !inside}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}

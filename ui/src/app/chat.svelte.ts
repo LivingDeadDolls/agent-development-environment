@@ -59,6 +59,10 @@ export class Chat {
   get alive(): boolean {
     return this.within === null ? this.view?.phase !== 'idle' : this.isRunning(this.within);
   }
+  /** 何もしていない。戻す・続けるなどは、この間だけできる */
+  get resting(): boolean {
+    return (this.view?.phase === 'idle' || this.view?.phase === 'ready') && !this.view.subagents.length;
+  }
   isRunning = (subagent: number): boolean => !!this.view?.subagents.some(({ number }) => number === subagent);
 
   /** 会話に付く。返した口で外す。 */

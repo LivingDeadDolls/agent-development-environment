@@ -28,12 +28,11 @@
   let shown: Row<Entry>[] = [];
   const rows = $derived.by(() => (shown = rowsOf(chat.entries, shown)));
   const last = $derived(rows.at(-1));
-  const idle = $derived(chat.view?.phase === 'idle' || chat.view?.phase === 'ready');
   /** 元に戻せるのは、最後に戻したものだけ */
   const lastRewound = $derived(rows.findLast((row) => 'entry' in row && row.entry.item.type === 'rewound'));
   /** この前まで戻れる指示か。一番初めの指示なら、位置を知らされていなくても、何も話していない会話に戻れる */
   function rewindable({ number, item }: Entry): boolean {
-    if (!onRewind || !idle || item.type !== 'user' || item.steered) return false;
+    if (!onRewind || !chat.resting || item.type !== 'user' || item.steered) return false;
     return (!!item.spot && !!chat.view?.can.fork) || (!chat.more && chat.entries.find(({ item }) => item.type === 'user')?.number === number);
   }
 
@@ -106,7 +105,7 @@
         {:else if row.entry.item.type === 'end'}
           <End {chat} number={row.key} item={row.entry.item} last={row === last} {onWork} />
         {:else if row.entry.item.type === 'rewound'}
-          <Rewound turns={row.entry.item.turns} onUndo={idle && chat.view?.undo && row === lastRewound ? () => onRewind?.(null) : null} />
+          <Rewound turns={row.entry.item.turns} onUndo={chat.resting && chat.view?.undo && row === lastRewound ? () => onRewind?.(null) : null} />
         {:else if row.entry.item.type === 'compaction'}
           <CompactionRow compaction={row.entry.item} alive={chat.view?.phase !== 'idle'} {openLink} />
         {:else if row.entry.item.type === 'notice' || row.entry.item.type === 'note'}

@@ -55,7 +55,7 @@
   /** 作業の途中で、すぐに渡せる */
   const steers = $derived(view.phase === 'working' && view.can.steer && ask === null);
   const steersFirst = $derived(steers && settings.config.chat.follow_up === 'steer');
-  const label = $derived(asked !== null ? t('chat-send-instead') : steersFirst ? t('chat-send-now') : working ? t('chat-send-later') : t('chat-send'));
+  const label = $derived(asked !== null ? t('chat-send-instead') : steersFirst ? t('chat-send-now') : working && !going ? t('chat-send-later') : t('chat-send'));
 
   function keep(now: string) {
     text = now;

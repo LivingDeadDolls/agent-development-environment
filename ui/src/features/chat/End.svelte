@@ -12,11 +12,10 @@
   const took = $derived(t('chat-took', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }));
   const reason = $derived({ done: null, stopped: t('chat-end-stopped'), limit: t('chat-end-limit'), refused: t('chat-end-refused'), quota: t('chat-end-quota'), failed: t('chat-end-failed'), closed: t('chat-end-closed') }[result]);
   const view = $derived(chat.view);
-  const idle = $derived(view?.phase === 'idle' || view?.phase === 'ready');
   /** 送信を待っているものがあれば、そちらのボタンで続ける。始められない理由が出ていれば、先にそれを直す */
-  const resumable = $derived(last && idle && !['done', 'refused'].includes(result) && !view?.queue.length && !view?.problem);
+  const resumable = $derived(last && chat.resting && !['done', 'refused'].includes(result) && !view?.queue.length && !view?.problem);
   /** 一番終わりなら、位置を知らせない相手でも、全部を写せる */
-  const forkable = $derived(!!spot || (last && idle && !!view?.can.fork));
+  const forkable = $derived(!!spot || (last && chat.resting && !!view?.can.fork));
 </script>
 
 <div class="line">
