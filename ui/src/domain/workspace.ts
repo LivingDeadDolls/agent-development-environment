@@ -29,5 +29,12 @@ export interface Board {
   opened: number | null;
 }
 
-/** 選ぶ欄に出す名前。同じ名前のものがあれば、場所も付ける。 */
-export const projectLabel = ({ id, name, path }: Project, all: Project[]): string => (all.some((other) => other.id !== id && other.name === name) ? `${name} (${path})` : name);
+/** 1 つを選ぶ所に出す名前。同じ名前のものがあれば、場所の後ろを、見分けられる分だけ付ける（全部を付けると、途中で切れて同じに見える）。 */
+export function projectLabel({ id, name, path }: Project, all: Project[]): string {
+  const same = all.filter((other) => other.id !== id && other.name === name);
+  if (!same.length) return name;
+  const end = (path: string, count: number) => path.split('/').slice(-count).join('/');
+  let count = 1;
+  while (end(path, count) !== path && same.some((other) => end(other.path, count) === end(path, count))) count++;
+  return `${name} (${end(path, count)})`;
+}
