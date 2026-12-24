@@ -232,7 +232,7 @@ const diffs = new DiffStore(difference, () => true);
 // 差分に付けたメモ。3 つ目は、付けた行が書き換えられたもの
 const note = (id, line, text, more) => ({ id, path: 'src/lib.rs', old: false, from: line, to: line, quote: '', text, sent: null, ...more });
 const notes = [note(1, 13, '外から来る値なので、同じサイトの中だけに限ってください。'), note(2, 41, 'ここは残してください。', { old: true, to: 42, sent: 1 }), note(3, 60, '名前を next_path にしてください。', { quote: 'fn next()', sent: 1 })];
-const reviews = new ReviewStore({ read: async () => ({ base: null, draft: '', viewed: ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
+const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };

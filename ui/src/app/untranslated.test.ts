@@ -143,12 +143,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
   const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
   const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
-  const review = { now: { base: '1', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
+  const review = { now: { base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
   const reviews = { of: () => review };
   const panel = (more: object) => drawPart('/src/features/changes/ChangesPanel.svelte', { task: 1 }, {}, {}, { reviews, changes: { of: () => ({ ...state, ...more }) } });
   assert.match(
     await panel({ failure: { key: 'error-change-failed' }, discarded: { id: '1', count: 1 } }),
-    /⟦change-branch⟧.*⟦change-filter⟧.*⟦change-menu⟧.*⟦change-fetch⟧.*⟦change-replace⟧.*⟦change-update⟧.*⟦change-amend⟧.*⟦change-as-tree⟧.*⟦change-discard-all⟧.*⟦change-base⟧.*⟦change-update-short⟧.*⟦change-rewritten⟧.*⟦change-message⟧.*⟦change-commit⟧.*⟦error-change-failed⟧.*⟦change-discarded⟧.*⟦change-restore⟧/s,
+    /⟦change-branch⟧.*⟦change-filter⟧.*⟦change-menu⟧.*⟦change-fetch⟧.*⟦change-replace⟧.*⟦change-update⟧.*⟦change-base-choose⟧.*⟦change-amend⟧.*⟦change-as-tree⟧.*⟦change-discard-all⟧.*⟦change-moved⟧.*⟦change-move-back⟧.*⟦change-move-keep⟧.*⟦change-base⟧.*⟦change-update-short⟧.*⟦change-rewritten⟧.*⟦change-message⟧.*⟦change-commit⟧.*⟦error-change-failed⟧.*⟦change-discarded⟧.*⟦change-restore⟧/s,
   );
   const rows = await panel({});
   assert.match(rows, /⟦change-area-conflicted⟧.*⟦change-resolve-one⟧.*⟦change-area-staged⟧.*⟦change-unstage-all⟧.*⟦change-kind-renamed⟧.*⟦change-unstage-one⟧.*⟦change-kind-copied⟧.*⟦change-area-unstaged⟧.*⟦change-stage-all⟧.*⟦change-kind-retyped⟧.*⟦change-discard-one⟧.*⟦change-stage-one⟧.*⟦change-area-untracked⟧.*⟦file-tree-more⟧/s);

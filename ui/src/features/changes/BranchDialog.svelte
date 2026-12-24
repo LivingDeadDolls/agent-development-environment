@@ -80,6 +80,7 @@
       try {
         if (branch) await changes.must({ do: 'switch', branch: branch.name, remote: branch.remote });
         else await changes.must({ do: 'branch', name: typed.trim(), from: null, switch: true });
+        if (changes.now?.branch) await review.must({ do: 'branch', name: changes.now.branch });
       } catch (e) {
         // 途中でやめた
         if (toMessage(e).key !== 'error-change-stopped') throw e;

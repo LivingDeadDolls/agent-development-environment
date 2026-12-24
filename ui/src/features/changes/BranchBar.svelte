@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TaskChanges } from '../../app/changes.svelte.ts';
-  import { getSettings, getTranslate } from '../../app/context.ts';
+  import { onMount, untrack } from 'svelte';
+  import { getReviews, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -22,6 +23,14 @@
   const { branch, upstream, base, doing } = $derived(now);
   const { tree } = $derived(settings.config.changes);
   const busy = $derived(!!changes.busy);
+  const review = untrack(() => getReviews().of(changes.task));
+  /** 作業フォルダを、ほかのタスクと分け合っている。そちらでブランチを切り替えると、ここでも変わる */
+  const shared = !getWorkspace().board.tasks.find(({ id }) => id === untrack(() => changes.task))?.folder;
+  /** 前に見たときのブランチ。同じなら null */
+  const before = $derived(shared && branch && !doing && !busy && review.now.branch !== branch ? review.now.branch : null);
+  const remember = (name: string | null) => name && void review.act({ do: 'branch', name });
+  // 初めて見たブランチを覚える
+  onMount(() => void review.ready.then(() => review.now.branch === null && remember(branch)));
   const timeOf = (time: number) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(time);
 
   /** メニューを開くときに聞く */
@@ -61,6 +70,13 @@
   <IconButton icon="more" label={t('change-menu')} popovertarget={id} aria-haspopup="menu" onpointerdown={look} />
   <MenuList {id} label={t('change-menu')} {items} />
 </div>
+{#if before}
+  <div class="base">
+    <span data-tooltip={t('change-moved-detail', { branch: before })}>{t('change-moved', { branch: before })}</span>
+    <Button label={t('change-move-back')} size="small" onclick={() => void changes.act({ do: 'switch', branch: before, remote: false })} />
+    <IconButton icon="close" size={12} label={t('change-move-keep')} onclick={() => remember(branch)} />
+  </div>
+{/if}
 {#if base && base.name !== upstream?.name && (base.ahead || base.behind)}
   <div class="base">
     <button type="button" data-tooltip={t('change-base-detail', { branch: base.name, ahead: base.ahead, behind: base.behind })} onclick={() => (asking = 'base')}>{t('change-base', { branch: base.name, ahead: base.ahead, behind: base.behind })}</button>

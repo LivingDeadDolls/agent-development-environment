@@ -9,7 +9,7 @@ const SETTLE = 500;
 /** 1 つのタスクの、レビューの記録。 */
 export class TaskReview {
   /** 読み終えるまでは空 */
-  now = $state.raw<Review>({ base: null, draft: '', viewed: [], notes: [] });
+  now = $state.raw<Review>({ base: null, branch: null, draft: '', viewed: [], notes: [] });
   readonly task: number;
   readonly port: ReviewPort;
   /** 初めに読み終えた */

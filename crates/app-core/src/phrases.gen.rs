@@ -1897,6 +1897,22 @@ pub fn change_branch_carry() -> Message {
     Message { key: "change-branch-carry".into(), args: [].into() }
 }
 
+pub fn change_moved(arg_branch: Arg) -> Message {
+    Message { key: "change-moved".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_moved_detail(arg_branch: Arg) -> Message {
+    Message { key: "change-moved-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_move_back() -> Message {
+    Message { key: "change-move-back".into(), args: [].into() }
+}
+
+pub fn change_move_keep() -> Message {
+    Message { key: "change-move-keep".into(), args: [].into() }
+}
+
 pub fn change_base(arg_ahead: Arg, arg_behind: Arg, arg_branch: Arg) -> Message {
     Message { key: "change-base".into(), args: [("ahead".into(), arg_ahead), ("behind".into(), arg_behind), ("branch".into(), arg_branch)].into() }
 }

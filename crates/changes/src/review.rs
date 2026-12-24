@@ -14,6 +14,8 @@ const VIEWED: usize = 2000;
 pub struct Review {
     /// 起点のブランチ。無ければ、プロジェクトの設定か、リモートの既定のブランチ
     pub base: Option<String>,
+    /// 前に見たときの、今いるブランチ。同じフォルダで作業する、ほかのタスクが切り替えると、変わる
+    pub branch: Option<String>,
     /// 打ちかけのコミットメッセージ
     pub draft: String,
     /// 確認した差分の印（`Patch::version`）。新しいものが後ろ。中身が変わると印も変わるので、確認していないものに戻る
@@ -60,6 +62,10 @@ pub enum ReviewAct {
     Base {
         name: Option<String>,
     },
+    /// 今いるブランチを覚える
+    Branch {
+        name: String,
+    },
     Draft {
         text: String,
     },
@@ -85,6 +91,7 @@ impl Review {
     pub fn apply(&mut self, act: ReviewAct) -> Option<u32> {
         match act {
             ReviewAct::Base { name } => self.base = name.filter(|name| !name.is_empty()),
+            ReviewAct::Branch { name } => self.branch = Some(name),
             ReviewAct::Draft { text } => self.draft = text,
             ReviewAct::View { version, on } => {
                 self.viewed.retain(|one| *one != version);

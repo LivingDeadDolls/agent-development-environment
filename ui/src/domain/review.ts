@@ -20,6 +20,8 @@ export interface Note {
 export interface Review {
   /** 選んだ、起点のブランチ。選んでいなければ null */
   base: string | null;
+  /** 前に見たときの、今いるブランチ。まだ見ていなければ null */
+  branch: string | null;
   /** 打ちかけのコミットメッセージ */
   draft: string;
   /** 確認した差分の印（Patch の version） */
@@ -30,6 +32,7 @@ export interface Review {
 /** 記録にすること。意味は crates/changes の ReviewAct */
 export type ReviewAct =
   | { do: 'base'; name: string | null }
+  | { do: 'branch'; name: string }
   | { do: 'draft'; text: string }
   | { do: 'view'; version: string; on: boolean }
   | ({ do: 'note' } & Omit<Note, 'id' | 'sent'>)
