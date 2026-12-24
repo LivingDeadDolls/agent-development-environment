@@ -33,7 +33,7 @@ pub(crate) struct Asked {
 }
 
 impl Core {
-    pub fn branches(&self, project: ProjectId) -> Result<Vec<Branch>, Message> {
+    pub fn project_branches(&self, project: ProjectId) -> Result<Vec<Branch>, Message> {
         // リンクを通した別の書き方でも、同じ所と分かるように
         let real = |path: &str| Path::new(path).canonicalize().ok();
         let tasks = self.board()?.tasks.into_iter().filter_map(|task| Some((task.id, real(&task.folder?)?)));

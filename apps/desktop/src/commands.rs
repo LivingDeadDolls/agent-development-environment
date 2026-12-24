@@ -264,7 +264,7 @@ pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result
 /// worktree の起点に選べるブランチ。
 #[command]
 pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<Vec<app_core::Branch>, Message> {
-    spawn_blocking(move || handle.state::<Core>().branches(project)).await.expect("project_branches panicked")
+    spawn_blocking(move || handle.state::<Core>().project_branches(project)).await.expect("project_branches panicked")
 }
 
 /// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。

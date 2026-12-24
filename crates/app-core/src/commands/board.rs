@@ -190,7 +190,7 @@ impl Core {
             }
             "branches" => {
                 let OfProject { project } = ask.read()?;
-                Ok(self.branches(self.known(project)?)?.into_iter().map(|branch| json!(branch)).collect())
+                Ok(self.project_branches(self.known(project)?)?.into_iter().map(|branch| json!(branch)).collect())
             }
             "rename" => {
                 let RenameProject { project, name } = ask.read()?;
