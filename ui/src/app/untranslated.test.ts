@@ -74,7 +74,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const search = { query: { text: '1', folder: '1', include: '1', exclude: '', ignored: false }, rows: [{ kind: 'names', path: '', count: 1, open: true }, { kind: 'name', path: '1' }, { kind: 'file', path: '1/2', count: 1, open: true }, { kind: 'hit', path: '1/2', hit }], count: { lines: 1, files: 1 }, current: 0, more: true, error: { key: 'error-search-regex' } };
   Object.assign(tree, { selected: new Set(), chosen: [] });
   Object.assign(settings.config, { projects: {}, editor: { autosave: true, autosave_delay: 1, font: '', font_size: 0 }, files: { hidden: true, ignored: false } });
-  const withFiles = (one: ReturnType<typeof app>) => ({ ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], folder: async () => '/1' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
+  const withFiles = (one: ReturnType<typeof app>) => ({ reviews: { of: () => ({ now: { notes: [] }, port: {}, task: 1 }) }, changes: { of: () => ({ port: {} }) }, ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], folder: async () => '/1' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
