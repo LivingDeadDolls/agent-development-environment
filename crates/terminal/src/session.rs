@@ -137,6 +137,7 @@ impl Session {
             label,
             foreground: process.foreground(),
             changes: self.status.changes(),
+            result: self.status.result(),
             status,
             message: message.flatten(),
         }

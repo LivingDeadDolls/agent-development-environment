@@ -6,6 +6,8 @@
   let { split, at, area, tabs }: { split: Split; at: Rect; area: HTMLElement | undefined; tabs: Tabs } = $props();
   const sideways = $derived(split.direction === 'right');
   let dragging = $state(false);
+  /** 動かした先の割合。split は、動かしている間に、ほかの操作で並びが届くと、元の値に戻る */
+  let ratio = 0;
 
   /** 狭めたほうに残す大きさ（px）。タブ列のボタンが見える程度 */
   const LEAST = 100;
@@ -15,11 +17,12 @@
     const [size, from] = sideways ? [all.width * at.width, event.clientX - all.left - all.width * at.x] : [all.height * at.height, event.clientY - all.top - all.height * at.y];
     // 両方に残せないほど狭ければ、真ん中
     const least = Math.min(LEAST, size / 2);
-    tabs.drag(split.id, Math.min(size - least, Math.max(least, from)) / size);
+    ratio = Math.min(size - least, Math.max(least, from)) / size;
+    tabs.drag(split.id, ratio);
   }
 
   function drop() {
-    if (dragging) void tabs.drop(split.id, split.ratio);
+    if (dragging) void tabs.drop(split.id, ratio);
     dragging = false;
   }
 
@@ -47,6 +50,7 @@
     if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    ratio = split.ratio;
     dragging = true;
   }}
   {onpointermove}

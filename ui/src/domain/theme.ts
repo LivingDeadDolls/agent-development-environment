@@ -56,6 +56,13 @@ export const themesFor = (base: CustomTheme['base'], custom: Config['themes'], p
   ...Object.entries(custom).flatMap(([id, theme]) => (theme.base === base ? [{ id, title: theme.title, colors: theme.colors }] : [])),
 ];
 
+/** プラグインのページに渡す色。ページの側で何も書かなければ、背景と文字にも使う（@layer の中なので、ページに書いたものが勝つ）。 */
+export function pageCss(config: Pick<Config, 'appearance' | 'themes'>, plugins: Plugin[]): string {
+  const colors = Object.values(SCREEN).map(([variable, light, dark]) => `${variable}: light-dark(${light}, ${dark});`);
+  const usual = "font: 13px -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;";
+  return `@layer {\n:root { color-scheme: light dark; ${colors.join(' ')} }\n${themeCss(config, plugins)}\nhtml { background: var(--panel); color: var(--fg); ${usual} }\n}`;
+}
+
 /** 選んだ配色の CSS。ライトとダークの切り替えは、標準の色と同じく、窓の外観に任せる。値は core が確かめてある。 */
 export function themeCss({ appearance, themes }: Pick<Config, 'appearance' | 'themes'>, plugins: Plugin[]): string {
   const rule = (base: CustomTheme['base'], chosen: string) => {
