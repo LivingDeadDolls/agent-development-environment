@@ -42,6 +42,8 @@ export function installKeys(term: Terminal): (event: KeyboardEvent, config: Term
     const { type, code, key } = event;
     if (type === 'keyup' && !pressed.delete(code)) return null;
     if (!flags() || type === 'keypress') return null;
+    // 遡るキー。全画面のプログラムには、遡れる行が無いので送る
+    if (event.shiftKey && key.startsWith('Page') && term.buffer.active.type === 'normal') return null;
     if (type === 'keydown' && key !== 'Dead') pressed.add(code);
     return kittyKey(event, flags(), config);
   };

@@ -88,7 +88,9 @@ export function kittyKey(event: Key, flags: number, config: Pick<TerminalConfig,
   if (!base) return null;
   const plain = base === '¥' && config.yen_as_backslash ? '\\' : base;
   const number = (text: string) => text.codePointAt(0);
-  const shifted = flags & ALTERNATES && shiftKey && key !== plain && key !== 'Dead' ? `:${number(key)}` : '';
+  // Option で別の文字になっていると、⇧ だけのときの文字は、英字しか分からない
+  const upper = altKey ? (/^[a-z]$/.test(plain) ? plain.toUpperCase() : plain) : key;
+  const shifted = flags & ALTERNATES && shiftKey && upper !== plain && upper !== 'Dead' ? `:${number(upper)}` : '';
   const text = flags & TEXT && all && !release && !ctrlKey && !altKey ? `;${number(key)}` : '';
   return `\x1b[${number(plain)}${shifted}${text ? `;${how}${text}` : after}u`;
 }

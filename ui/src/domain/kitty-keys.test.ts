@@ -65,6 +65,9 @@ test('Option を Alt として使う設定なら、文字に付けて送る', ()
   assert.equal(sent(key('Dead', 'KeyE', 'A'), 1, alt), 'ESC[101;3u');
   assert.equal(sent(key('≥', 'Period', 'A'), 1, alt), 'ESC[46;3u');
   assert.equal(sent(key('™', 'Digit2', 'A'), 1, alt), 'ESC[50;3u');
+  // ⇧ の付いた文字は、分かるもの（英字）だけ
+  assert.equal(sent(key('Å', 'KeyA', 'SA'), 5, alt), 'ESC[97:65;4u');
+  assert.equal(sent(key('€', 'Digit2', 'SA'), 5, alt), 'ESC[50;4u');
 });
 
 test('頼まれたら、離したことと繰り返し、⇧ の付いた文字、全部のキーも送る', () => {

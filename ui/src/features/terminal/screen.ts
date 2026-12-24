@@ -12,6 +12,7 @@ import { ANSI } from '../../domain/theme.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
+import { installClear } from './clear.ts';
 import { installComposition } from './composition.ts';
 import { installKeys } from './keys.ts';
 import { installLigatures } from './ligatures.ts';
@@ -165,6 +166,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
+  installClear(term);
   const search = new SearchAddon();
   /** 前に探したときの、探し方 */
   let chosen = '';
@@ -246,19 +248,25 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   /** 描き終えていない描き直しの数。最初の 1 つは、付いたときに必ず届く */
   let redraws = 1;
   let first = true;
+  /** 貼り付けた画像などを、まだ読んでいる数 */
+  let loading = 0;
   /**
-   * 描き直しの間に打った・貼ったもの。終わってから順に送る。端末のモードが戻る前に貼ると、
+   * 描き直しの間や、画像などを読む間に、打った・貼ったもの。終わってから順に送る。端末のモードが戻る前に貼ると、
    * 複数行がまとまりとして送られず、途中の改行で実行されてしまう
    */
   const held: (() => void)[] = [];
+  const holding = () => redraws > 0 || loading > 0;
+  const sendHeld = () => {
+    if (!holding()) held.splice(0).forEach((send) => send());
+  };
   term.onData((data) => {
     const reply = REPLY.test(data);
     if (reply && replaying) return;
     const send = () => onInput(new TextEncoder().encode(data), reply);
-    if (redraws && !reply) held.push(send);
+    if (holding() && !reply) held.push(send);
     else send();
   });
-  const pasteText = (text: string) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text));
+  const pasteText = (text: string) => void (holding() ? held.push(() => term.paste(text)) : term.paste(text));
   const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -267,7 +275,13 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (text && !clipboardData?.types.includes('Files')) return pasteText(text);
     // 画像と、Finder でコピーしたファイルは、落としたときと同じく、パスにする。何も無くても、空のまま送る
     // （空の貼り付けを合図に、クリップボードを読む CLI がある）
-    void clipboard.clipboardFiles().then((paths) => pasteText(droppedText(paths) || text));
+    let paths: string[] = [];
+    loading++;
+    held.push(() => term.paste(droppedText(paths) || text));
+    void clipboard
+      .clipboardFiles()
+      .then((found) => (paths = found))
+      .finally(() => (loading--, sendHeld()));
   };
   // 右クリックは xterm.js に渡さない。選んだ文字を入力欄に入れるので、次の日本語の変換が、その文字数だけ欠ける
   const menu = (event: MouseEvent) => {
@@ -275,7 +289,18 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     event.stopPropagation();
     // 右クリックで貼り付ける設定でも、⌃ を押しながらのクリックでは、メニューを出せる
     if (config.paste_on_right_click && !event.ctrlKey) pasteByMouse();
-    else onMenu(event);
+    else if (!forProgram(event)) onMenu(event);
+  };
+  /** マウスを使っている中のプログラムに、右クリックを任せるか。文字を選んであるときと、⌃ を押しながらのクリックでは、メニューを出す */
+  const forProgram = ({ ctrlKey }: MouseEvent) => term.modes.mouseTrackingMode !== 'none' && !ctrlKey && !term.hasSelection();
+  // メニューを出すときは、押したことも xterm.js に渡さない。⌃ を押しながらだと、選んだ文字を消し、コピーできない
+  const beforeMenu = (event: MouseEvent) => {
+    const { button, ctrlKey } = event;
+    const opens = button === 0 ? ctrlKey : button === 2 && !config.paste_on_right_click;
+    if (!opens || forProgram(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    term.focus();
   };
   /** 中のプログラムがマウスを使っている間は、任せる */
   const pasteByMouse = () => {
@@ -295,8 +320,8 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   const mouseup = ({ button }: MouseEvent) => {
     if (button === 1 && config.paste_on_middle_click) pasteByMouse();
   };
-  const copySelected = ({ button, altKey, shiftKey }: MouseEvent) => {
-    if (button !== 0) return;
+  const copySelected = ({ button, altKey, ctrlKey, shiftKey }: MouseEvent) => {
+    if (button !== 0 || ctrlKey) return;
     // 中のプログラムがマウスを使っている間は、Option を押しながらのドラッグで選ぶ（四角ではない）。ほかに選ぶ方法が無い
     const taken = term.modes.mouseTrackingMode !== 'none';
     term.options.macOptionClickForcesSelection = taken;
@@ -317,6 +342,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   host.addEventListener('contextmenu', menu, early);
   host.addEventListener('mousedown', endMarks, early);
   host.addEventListener('mousedown', copySelected, early);
+  host.addEventListener('mousedown', beforeMenu, early);
   host.addEventListener('mouseup', mouseup, early);
   host.addEventListener('copy', copy, early);
   // 古い形式のマウスの通知。1 文字が 1 バイト
@@ -437,7 +463,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
         // 見えていない間に、切り替わったかもしれない
         tellScheme();
-        if (!redraws) held.splice(0).forEach((send) => send());
+        sendHeld();
         drawn();
       });
     },

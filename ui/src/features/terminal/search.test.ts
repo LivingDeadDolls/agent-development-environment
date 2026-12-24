@@ -48,11 +48,12 @@ test('折り返した行・全角・何行もの中から、部品と同じも�
 });
 
 test('全角の文字が行の端で折り返していても、近いほうを飛ばさない', async () => {
-  // 7 桁では、2 行目の終わりに 1 ます空く
-  const { terminal, engines } = await searched('ab日本ab'.repeat(2), 7);
-  const col = (engine: { find(...args: unknown[]): object }) => engine.find('ab', 1, 5);
-  assert.deepEqual(col(engines[1]), { term: 'ab', col: 0, row: 2, size: 2 });
-  terminal.dispose();
+  // 7 桁では、1 行目の終わりに 1 ます空く
+  for (const options of [{}, { regex: true }]) {
+    const { terminal, engines } = await searched('ab日本日本ab ab', 7);
+    assert.deepEqual(engines[1].find('ab', 1, 4, options), { term: 'ab', col: 4, row: 1, size: 2 });
+    terminal.dispose();
+  }
 });
 
 test('正規表現は、折り返しをつないだ 1 行ごとに当て、同じ所を 2 度数えない', async () => {

@@ -288,6 +288,14 @@ impl Client {
         Self::ask(&link, terminal, false, None, Some(output)).map(|(_, shows)| shows)
     }
 
+    /// このアプリの、今の画面にだけ、出力として足す。
+    pub fn show_here(&self, terminal: TerminalId, output: &str) {
+        let Some(link) = self.current() else { return };
+        for (&screen, _) in lock(&self.shown).iter().filter(|(_, (shown, _))| *shown == terminal) {
+            receive(&link.screens, Reply::Data { screen }, output.as_bytes());
+        }
+    }
+
     /// ホストが動いていれば、つなぐ。いなくても、起動はしない。つながっていれば true。
     pub fn reach(&self) -> bool {
         self.connect::<()>(false).is_ok_and(|link| link.is_some())

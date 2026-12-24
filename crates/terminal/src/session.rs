@@ -107,7 +107,8 @@ pub struct Session {
     asker: Option<String>,
     /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わっていれば空
     scheme_asker: Option<String>,
-    /// 入力の形（キーの送り方、マウスやフォーカスの知らせ）を最後に頼んだときに、前面にあったコマンド。シェル自身（fish など）なら None
+    /// 入力の形（キーの送り方、マウスやフォーカスの知らせ）を最後に頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わって
+    /// いれば空
     input_asker: Option<String>,
 }
 
@@ -268,10 +269,13 @@ impl Session {
             let shell = has(data, SHELL_SCHEMES);
             self.scheme_asker = self.command().or_else(|| (!shell).then(String::new));
         }
-        let asked = self.history.now().asked();
+        let (before, _) = self.history.now().asked();
         self.show(data);
-        if self.history.now().asked() != asked {
-            self.input_asker = self.command();
+        let (asked, editing) = self.history.now().asked();
+        if asked != before {
+            // すぐ終わるプログラム（出力の記録を表示した cat など）が頼んだものは、もうシェルが前面にいる。シェル自身（fish など）が
+            // 頼むのは、行を編集している間だけ
+            self.input_asker = self.command().or_else(|| (!editing).then(String::new));
         }
         // 画面が無い間は、代わりに答える。答えが無いと 10 秒待つシェル（fish）がある。ほかの問い合わせの後に送り、これが返れば
         // 終わりとみなすものなので、それより前の分にも、もう答えない
@@ -550,9 +554,12 @@ mod tests {
         set(None);
         assert_eq!([shown(&mut session), shown(&mut session)], [format!("\x1b[?1003h{INPUTS_OFF}"), String::new()]);
         assert!(!session.history.now().asks_inputs());
+        // 頼んだことが届いたときには、もう終わっていた
+        session.output(b"\x1b[?2004l\x1b[>1u");
+        assert_eq!(shown(&mut session), format!("\x1b[?2004l\x1b[>1u{INPUTS_OFF}"));
         // プロンプトで頼むシェル（fish）のものは、残す
-        session.output(b"\x1b[=5u");
-        assert_eq!(shown(&mut session), "\x1b[=5u");
+        session.output(b"\x1b[?2004h\x1b[=5u");
+        assert_eq!(shown(&mut session), "\x1b[?2004h\x1b[=5u");
     }
 
     #[test]
