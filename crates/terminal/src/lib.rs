@@ -56,6 +56,9 @@ pub struct Front {
     /// 状態か説明が変わった回数。前の版のホストからは 0
     #[serde(default)]
     pub changes: u32,
+    /// 最後の結果。`status` と違い、利用者が見ても、プログラムが終わっても残る。前の版のホストからは None
+    #[serde(default, deserialize_with = "status::known")]
+    pub result: Option<Status>,
 }
 
 /// 明るい・暗いが切り替わった知らせ（mode 2031）の始まり。画面が送る（ui/src/features/terminal/screen.ts）。

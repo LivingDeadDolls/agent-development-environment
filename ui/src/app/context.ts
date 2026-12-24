@@ -24,7 +24,7 @@ export interface AppContext {
   readings: Readings;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();

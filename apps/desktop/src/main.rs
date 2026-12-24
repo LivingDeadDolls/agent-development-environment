@@ -93,11 +93,11 @@ fn main() {
                 move |change| drop(screen.emit("changed", change)),
             );
             let opening = app.handle().clone();
-            app.state::<Core>().on_notice_opened(move |tab| {
+            app.state::<Core>().on_notice_opened(move |id| {
                 // 送れないのは、画面がまだ無いとき
                 let _ = opening.emit("notice-opened", ());
                 // もう閉じたタブなら、アプリが前に出るだけ
-                let _ = opening.state::<Core>().run("tab.focus", serde_json::json!({ "tab": tab }));
+                let _ = opening.state::<Core>().open_notice(&id);
             });
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -172,6 +172,7 @@ fn main() {
             commands::statuses,
             commands::tabs,
             commands::readings,
+            commands::open_notice,
             commands::open_notice_settings,
             commands::find_files,
             commands::open_link,

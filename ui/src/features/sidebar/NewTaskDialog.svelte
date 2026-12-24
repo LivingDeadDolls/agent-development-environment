@@ -16,18 +16,12 @@
   let chosen = $state(untrack(() => project.id));
   let worktree = $state(true);
   let branch = $state('');
-  let creating = $state(false);
   let created: number | null = null;
   /** 選んだプロジェクトで worktree を作れるか */
   const possible = $derived(workspace.canHaveWorktrees(chosen));
 
-  async function run() {
-    creating = true;
-    // 調べ終わる前に押しても、作れるなら作る
-    const failed = await attempt(async () => (created = await workspace.addTask(chosen, title, worktree && (await possible) ? branch : null)));
-    creating = false;
-    return failed;
-  }
+  // 調べ終わる前に押しても、作れるなら作る
+  const run = () => attempt(async () => (created = await workspace.addTask(chosen, title, worktree && (await possible) ? branch : null)));
 
   function close() {
     if (created !== null) {
@@ -38,7 +32,7 @@
   }
 </script>
 
-<Dialog title={t('task-new')} submit={creating ? t('task-creating') : t('task-create')} cancel={t('dialog-cancel')} disabled={!title.trim()} {run} onClose={close}>
+<Dialog title={t('task-new')} submit={t('task-create')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={!title.trim()} {run} onClose={close}>
   <SelectField label={t('task-project')} bind:value={chosen} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects) }))} />
   <TextField label={t('task-title')} bind:value={title} autofocus placeholder={t('task-title-example')} required />
   {#await possible then can}

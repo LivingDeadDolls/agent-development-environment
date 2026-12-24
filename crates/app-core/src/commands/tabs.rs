@@ -16,6 +16,7 @@ use super::{Ask, Change, DONE, OfTask};
 use crate::{
     Core,
     errors::{host_error, task_error},
+    events::By,
     panes::TERMINAL,
     phrases,
 };
@@ -141,18 +142,24 @@ impl Core {
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {
+                let by = ask.by;
                 let Open { task, kind, data } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
-                self.open_behind(task, "", kind.map(|kind| Content { kind, data }), Layout::add)
+                self.open_behind(task, "", kind.map(|kind| Content { kind, data }), by, Layout::add)
             }
             "split" => {
+                let by = ask.by;
                 let Split { tab, side, kind, data } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
                 let content = kind.map(|kind| Content { kind, data });
-                self.open_behind(task, &tab, content, |l, new| l.split(number, side.unwrap_or(Side::Right), new))
+                self.open_behind(task, &tab, content, by, |l, new| l.split(number, side.unwrap_or(Side::Right), new))
             }
             "focus" => {
+                let by = ask.by;
                 let TerminalId { task, number } = self.tab(&ask.read::<OfTab>()?.tab)?;
+                if !by.is_empty() {
+                    return DONE;
+                }
                 self.focus_pane(task, number)?;
                 // 画面がまだ読み込まれていなければ、これで開く。保存できなくても、下の知らせで移る
                 let _ = self.open_task(task);
@@ -292,7 +299,7 @@ impl Core {
         let fronts = self.pane_fronts(task, &panes, &[]);
         let one = |(pane, now): (&Pane, Front)| {
             let tab = name(TerminalId { task, number: pane.id });
-            json!({ "tab": tab, "front": Some(pane.id) == front, "command": now.command, "label": now.label, "status": now.status, "message": now.message, "kind": pane.kind, "data": pane.data })
+            json!({ "tab": tab, "front": Some(pane.id) == front, "command": now.command, "label": now.label, "status": now.status, "message": now.message, "result": now.result, "kind": pane.kind, "data": pane.data })
         };
         Ok(layout.panes().into_iter().zip(fronts).map(one).collect())
     }
@@ -303,6 +310,7 @@ impl Core {
         task: TaskId,
         from: &str,
         content: Option<Content>,
+        by: &By,
         open: impl FnOnce(&mut Layout, Content),
     ) -> Result<Value, Message> {
         let content = self.content(content)?;
@@ -317,6 +325,7 @@ impl Core {
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
+        self.events.made(terminal, by);
         let opened = if shell {
             self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0))
         } else {
@@ -383,7 +392,10 @@ mod tests {
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         // tab() で確かめた後に、99 が閉じられた
-        let got = core.open_behind(task, "1.99", None, |l, new| l.split(99, Side::Right, new)).unwrap_err().key;
+        let got = core
+            .open_behind(task, "1.99", None, &By::default(), |l, new| l.split(99, Side::Right, new))
+            .unwrap_err()
+            .key;
         let left = core.layout(task).unwrap().panes().len();
         assert_eq!((got.as_str(), left), ("error-tab-unknown", 1));
     }

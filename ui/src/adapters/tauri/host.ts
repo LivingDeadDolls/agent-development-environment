@@ -31,6 +31,7 @@ export const tauriHost: HostPort = {
     const listening = listen('notice-opened', act);
     return () => void listening.then((stop) => stop());
   },
+  openNotice: (id) => invoke('open_notice', { id }),
   showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
   onDrop(act) {
