@@ -60,6 +60,9 @@ pub struct Front {
     /// 状態か説明が変わった回数。前の版のホストからは 0
     #[serde(default)]
     pub changes: u32,
+    /// 最後の結果。`status` と違い、利用者が見ても、プログラムが終わっても残る。前の版のホストからは None
+    #[serde(default, deserialize_with = "status::known")]
+    pub result: Option<Status>,
     /// そのコマンドが、自分の状態を知らせてくるか。知らせてくるのに状態が無ければ、手が空いている
     #[serde(default)]
     pub reports: bool,

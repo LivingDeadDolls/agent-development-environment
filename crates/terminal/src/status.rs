@@ -75,6 +75,8 @@ pub struct Reader {
     changes: u32,
     /// 前に `reported` を呼んだ後に、知らせがあった
     reported: bool,
+    /// 最後の結果。利用者が見ても、プログラムが終わっても残り、次の状態が届くと消える
+    result: Option<Status>,
     /// 前に `retitled` を呼んだ後に届いた題。取り消されたら、中身が None
     title: Option<Option<String>>,
 }
@@ -111,6 +113,11 @@ impl Reader {
     /// 前に呼んだ後に、状態の知らせがあったか（同じ状態でも、手が空いたという知らせでも）。
     pub fn reported(&mut self) -> bool {
         std::mem::take(&mut self.reported)
+    }
+
+    /// 最後の結果。`now` と違い、見たかどうかに関わらない。
+    pub fn result(&self) -> Option<Status> {
+        self.result
     }
 
     /// 前に呼んだ後に題が変わっていれば、それ。取り消されたら Some(None)。
@@ -152,7 +159,10 @@ impl Reader {
             (Some((was, _)), Some((is, _))) if is.is_result() => was == is,
             _ => before == now,
         };
-        self.changes += u32::from(!same);
+        if !same {
+            self.changes += 1;
+            self.result = now.map(|(status, _)| status).filter(|status| status.is_result());
+        }
     }
 
     /// 問い合わせがあれば true。
@@ -281,6 +291,24 @@ mod tests {
         reader.see();
         reader.end();
         assert_eq!(told(&mut reader, "state=done"), (Some(Status::Done), 4));
+    }
+
+    #[test]
+    fn the_last_result_is_known_even_after_it_was_seen_and_its_program_ended() {
+        let mut reader = Reader::default();
+        told(&mut reader, "state=working");
+        assert_eq!(reader.result(), None);
+        told(&mut reader, "state=done");
+        reader.see();
+        reader.end();
+        reader.end();
+        assert_eq!((status(&reader), reader.result(), reader.changes()), (None, Some(Status::Done), 2));
+        told(&mut reader, "state=working");
+        assert_eq!(reader.result(), None, "作業の途中で、一瞬だけ完了になったもの");
+        told(&mut reader, "state=error");
+        assert_eq!(reader.result(), Some(Status::Error));
+        told(&mut reader, "state=blocked:id=a");
+        assert_eq!((status(&reader), reader.result()), (Some(Status::Blocked), None));
     }
 
     #[test]

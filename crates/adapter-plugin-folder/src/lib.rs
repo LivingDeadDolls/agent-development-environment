@@ -2,14 +2,20 @@
 
 use std::{
     collections::BTreeMap,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
+    sync::mpsc::{RecvTimeoutError, channel},
+    thread,
+    time::{Duration, Instant},
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 /// アイコンの大きさの上限（バイト）。
 const ICON: u64 = 256 * 1024;
+/// 失敗の理由にする、標準エラー出力の終わりの長さ（バイト）。
+const REASON: &str = "2048";
 /// 宣言のファイル。
 const MANIFEST: &str = "plugin.toml";
 
@@ -46,6 +52,21 @@ pub fn icon(folder: &Path) -> Option<String> {
     })
 }
 
+fn command(program: &Path, cwd: &Path, env: &BTreeMap<String, String>) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
+    command
+}
+
+/// グループを分けて動かしたものを、中で動かしたものごと止める。
+fn stop(script: u32) {
+    let _ = Command::new("/bin/kill").args(["-KILL", "--", &format!("-{script}")]).output();
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim_end().to_owned()
+}
+
 /// `folder` の中のファイルの中身。外へ出るもの（`..` や、外を指すリンク）と、ファイルでないものは、無いものとして扱う。
 pub fn file(folder: &Path, path: &str) -> Option<Vec<u8>> {
     let folder = folder.canonicalize().ok()?;
@@ -58,15 +79,78 @@ pub fn file(folder: &Path, path: &str) -> Option<Vec<u8>> {
 
 /// スクリプトを動かして、終わるまで待つ。返すのは標準出力。失敗したら、標準エラー出力か、動かせなかった理由。
 pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
-    let mut command = Command::new(program);
-    command.args(args).current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
-    let output = command.output().map_err(|e| format!("{}: {e}", program.display()))?;
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_owned();
+    said(program, command(program, cwd, env).args(args).output())
+}
+
+/// `run` と同じ。`limit` で終わらなければ、中で動かしたものごと止める（決めた間隔で動かすものが、たまっていかないように）。
+pub fn read_within(
+    limit: Duration,
+    program: &Path,
+    cwd: &Path,
+    env: &BTreeMap<String, String>,
+) -> Result<String, String> {
+    let mut command = command(program, cwd, env);
+    // 止めるときに、中で動かしたものを、まとめて指せるように
+    command.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let output = command.spawn().and_then(|script| {
+        let id = script.id();
+        let (ended, end) = channel::<()>();
+        thread::spawn(move || {
+            if end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+                stop(id);
+            }
+        });
+        let output = script.wait_with_output();
+        drop(ended);
+        output
+    });
+    said(program, output)
+}
+
+fn said(program: &Path, output: std::io::Result<Output>) -> Result<String, String> {
+    let output = output.map_err(|e| format!("{}: {e}", program.display()))?;
     if output.status.success() {
         return Ok(text(&output.stdout));
     }
     let said = text(&output.stderr);
     Err(if said.is_empty() { output.status.to_string() } else { said })
+}
+
+/// 誰も結果を待たないスクリプトを動かして、終わるまで待つ。`limit` で終わらなければ、中で動かしたものごと止める。
+/// 失敗したら、その理由と、標準エラー出力の終わり。
+// shortcut: アプリを終えた後は、止める人がいない。終わらないものが残って困ったら、見張りも別のプロセスにする
+pub fn run_within(limit: Duration, program: &Path, cwd: &Path, env: &BTreeMap<String, String>) -> Result<(), String> {
+    let unable = |e: std::io::Error| format!("{}: {e}", program.display());
+    // 別のプロセスに読ませ、終わりだけをもらう。ここで読むと、アプリを終えた後に何かを書いたスクリプトは、そこで止まる
+    let mut reader = Command::new("/usr/bin/tail");
+    reader.args(["-c", REASON]).process_group(0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut reader = reader.spawn().map_err(unable)?;
+    let said = reader.stdin.take().map_or_else(Stdio::null, Stdio::from);
+    // グループを分けるのは、止めるときに、中で動かしたものを、まとめて指すため
+    let script = command(program, cwd, env).process_group(0).stdout(Stdio::null()).stderr(said).spawn();
+    let (tell, read) = channel();
+    thread::spawn(move || tell.send(reader.wait_with_output()));
+    let mut script = script.map_err(unable)?;
+    let start = Instant::now();
+    let why = loop {
+        match script.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => break status.to_string(),
+            Ok(None) if start.elapsed() < limit => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                stop(script.id());
+                let _ = script.kill();
+                let _ = script.wait();
+                break format!("stopped because it did not end in {} seconds", limit.as_secs());
+            }
+        }
+    };
+    match read.recv_timeout(Duration::from_secs(3)) {
+        Ok(Ok(output)) if !output.stdout.is_empty() => Err(format!("{why}: {}", text(&output.stdout))),
+        Ok(_) => Err(why),
+        // 裏に残したものが出力をつかんでいると、読み終わらない
+        Err(_) => Err(format!("{why} (something it left running still holds its output)")),
+    }
 }
 
 #[cfg(test)]
@@ -148,5 +232,54 @@ mod tests {
         assert_eq!(go("a b"), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
         assert_eq!(go("bad"), Err("no".into()));
         assert!(go("quiet").unwrap_err().contains('3'));
+    }
+
+    #[test]
+    fn a_script_nobody_waits_for_is_stopped_with_what_it_started_and_leaves_a_short_reason() {
+        let root = tempfile::tempdir().unwrap();
+        let env = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+        let go = |body: &str, limit| {
+            let script = root.path().join("s.sh");
+            std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+            run_within(Duration::from_millis(limit), &script, root.path(), &env)
+        };
+        assert_eq!(go("yes | head -c 9000000; pwd > ran", 20_000), Ok(()));
+        assert!(root.path().join("ran").exists());
+        // 出力が多くても、終わりだけが残る
+        let long = go("yes x | head -c 9000000 >&2; echo 'why' >&2; exit 3", 20_000).unwrap_err();
+        assert!(long.starts_with("exit status: 3: ") && long.ends_with("\nwhy") && long.len() < 4096, "{long}");
+        // 裏に残したものが、出力をつかんでいる
+        let start = Instant::now();
+        assert!(go("sleep 30 & exit 1", 20_000).unwrap_err().contains("left running"));
+        assert!(start.elapsed() < Duration::from_secs(25), "残したものを待った");
+        let stopped = go("echo start >&2; sleep 600 & echo $! > pid; wait", 3000).unwrap_err();
+        assert!(stopped.starts_with("stopped") && stopped.ends_with(": start"), "{stopped}");
+        let pid = std::fs::read_to_string(root.path().join("pid")).unwrap();
+        let alive = || Command::new("/bin/kill").args(["-0", pid.trim()]).output().unwrap().status.success();
+        // 止めたものを、親が片付けるまでは、まだあるように見える
+        let start = Instant::now();
+        while alive() {
+            assert!(start.elapsed() < Duration::from_secs(20), "中で動かしたものが残った");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn a_script_that_takes_too_long_is_stopped_with_what_it_started() {
+        let root = tempfile::tempdir().unwrap();
+        let script = root.path().join("s.sh");
+        let env = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+        let go = |body: &str, limit| {
+            std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+            read_within(Duration::from_secs(limit), &script, root.path(), &env)
+        };
+        assert_eq!(go("echo a", 60), Ok("a".into()));
+        assert_eq!(go("echo why >&2; exit 1", 60), Err("why".into()));
+        // 中で動かしたものが出力をつかんでいるので、一緒に止めないと、終わらない
+        let start = std::time::Instant::now();
+        assert!(go("sleep 300", 1).is_err());
+        assert!(start.elapsed() < Duration::from_secs(60));
     }
 }

@@ -277,14 +277,14 @@ fn a_removed_task_takes_all_its_terminals_and_busy_ones_can_be_asked_about() {
     assert_eq!((app.front::<()>(FIRST), app.running::<()>()), (Ok(idle.clone()), Ok(vec![])), "ホストがいない");
     let another = TerminalId { number: 2, ..FIRST };
     let unknown = TerminalId { number: 9, ..FIRST };
-    assert_eq!(app.fronts(&[FIRST, another], &[]), [idle.clone(), idle.clone()]);
+    assert_eq!(app.fronts(&[FIRST, another], &[]), None);
     for id in [FIRST, another, SECOND] {
         app.open(id, home, SIZE, false, new_screen().0).unwrap();
     }
     assert_eq!(app.running::<()>(), Ok(vec![FIRST, another, SECOND]));
     assert_eq!(app.front::<()>(another), Ok(echo.clone()));
     assert_eq!(app.front::<()>(unknown), Ok(idle.clone()));
-    assert_eq!(app.fronts(&[unknown, another], &[]), [idle.clone(), echo]);
+    assert_eq!(app.fronts(&[unknown, another], &[]), Some(vec![idle.clone(), echo]));
     app.close_tasks(&[TaskId(1)]);
     until(|| app.running::<()>() == Ok(vec![SECOND]));
     assert_eq!(app.front::<()>(another), Ok(idle));

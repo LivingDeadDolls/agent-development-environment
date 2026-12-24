@@ -1,4 +1,4 @@
-//! 中のプログラムの状態の知らせ。いつ知らせるかは `terminal::Watch`、どこに出すかは設定で決まる。
+//! 利用者への知らせ。中のプログラムの状態（いつ知らせるかは `terminal::Watch`）と、CLI の `notice show`。どこに出すかは設定で決まる。
 
 use std::{
     sync::{Mutex, PoisonError},
@@ -7,8 +7,9 @@ use std::{
 
 use adapter_macos::notice;
 use config::{Active, Inactive, Notifications};
-use kernel::{Arg, Message};
+use kernel::{Arg, Message, TaskId};
 use serde::Serialize;
+use serde_json::json;
 use terminal::{Front, News, Status, TerminalId, Watch};
 
 use crate::{Core, commands, phrases};
@@ -19,9 +20,12 @@ const LOOKING: Duration = Duration::from_millis(2500);
 /// アプリの中に出す知らせ 1 件。
 #[derive(Debug, Clone, Serialize)]
 pub struct Notice {
-    /// タブの名前（CLI の `tab focus` に渡せる）
-    pub tab: String,
-    pub status: Status,
+    /// 同じものは、新しいものに替わる。初めが、押したときに移る所（タブの名前か、タスクの番号。`open_notice` が読む）
+    pub id: String,
+    /// 中のプログラムの状態。CLI から出したものなら None
+    pub status: Option<Status>,
+    /// CLI から出したものの題。状態の知らせなら空
+    pub title: String,
     pub project: String,
     pub task: String,
     /// プログラムの説明、付けた題、コマンドの名前のうち、初めにあるもの
@@ -41,6 +45,8 @@ pub(crate) struct Notices {
     looking: Mutex<Option<(Instant, Vec<TerminalId>)>>,
     /// 最後に読めた設定
     config: Mutex<Option<Notifications>>,
+    /// CLI から頼まれて、まだ出していないもの
+    asked: Mutex<Vec<Notice>>,
 }
 
 impl Notices {
@@ -55,20 +61,55 @@ impl Notices {
 }
 
 impl Core {
+    /// 設定で決まる所に出す。
+    fn deliver(&self, notice: Notice, title: &str, active: bool, config: &Notifications, screen: &impl Fn(Notice)) {
+        let (inside, outside) = match (active, config.active, config.inactive) {
+            (true, Active::App, _) => (true, false),
+            (true, Active::Both, _) => (true, true),
+            (true, Active::System, _) | (false, _, Inactive::System) => (false, true),
+            (true, Active::Off, _) | (false, _, Inactive::Off) => (false, false),
+        };
+        if outside {
+            let place = phrases::notice_place(Arg::Text(notice.project.clone()), Arg::Text(notice.task.clone()));
+            notice::show(&notice::Notice {
+                id: &notice.id,
+                title,
+                subtitle: &self.text(&place),
+                body: &notice.detail,
+                sound: config.sound,
+            });
+        } else if inside && config.sound {
+            notice::chime();
+        }
+        if inside {
+            screen(notice);
+        }
+    }
+
     /// 1 秒ごとに呼ぶ。`active` は、アプリを使っているか。`screen` は、アプリの中に出すもの。返すのは、Dock に出す件数。
     pub fn watch(&self, active: bool, screen: impl Fn(Notice)) -> Result<usize, Message> {
+        // 知らせるものが無いときも読む。後で設定ファイルが壊れたときに使う
+        let config = self.notifications();
+        let asked = std::mem::take(&mut *self.notices.asked.lock().unwrap_or_else(PoisonError::into_inner));
+        for mut notice in asked {
+            if !config.content {
+                notice.detail.clear();
+            }
+            let title = notice.title.clone();
+            self.deliver(notice, &title, active, &config, &screen);
+        }
         // つながる前は、前から出ていた状態と、今変わった状態を見分けられない
         if !self.terminals.reach() {
             return Ok(0);
         }
-        let mut fronts = self.fronts()?;
+        // 答えが無い間は、前に見たものを覚えたままにする。忘れると、次に答えたときに、全部をもう一度知らせる
+        let Some(mut fronts) = self.fronts()? else { return Ok(0) };
+        self.settle(&fronts);
         fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
         let now = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
         let seen = if active { self.notices.seen() } else { vec![] };
         let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
-        // 知らせるものが無いときも読む。後で設定ファイルが壊れたときに使う
-        let config = self.notifications();
         if fronts.is_empty() {
             return Ok(0);
         }
@@ -83,39 +124,16 @@ impl Core {
             if !wanted {
                 continue;
             }
-            let board = self.board()?;
-            let Some(task) = board.tasks.into_iter().find(|task| task.id == id.task) else { continue };
-            let project = board.projects.into_iter().find(|project| project.id == task.project);
+            let Some((project, task)) = self.place(id.task)? else { continue };
             let notice = Notice {
-                tab: commands::name(*id),
-                status,
-                project: project.map(|project| project.name).unwrap_or_default(),
-                task: task.title,
+                id: commands::name(*id),
+                status: Some(status),
+                title: String::new(),
+                project,
+                task,
                 detail: detail(front, config.content),
             };
-            let (inside, outside) = match (active, config.active, config.inactive) {
-                (true, Active::App, _) => (true, false),
-                (true, Active::Both, _) => (true, true),
-                (true, Active::System, _) | (false, _, Inactive::System) => (false, true),
-                (true, Active::Off, _) | (false, _, Inactive::Off) => (false, false),
-            };
-            if outside {
-                notice::show(&notice::Notice {
-                    id: &notice.tab,
-                    title: &self.text(&title),
-                    subtitle: &self.text(&phrases::notice_place(
-                        Arg::Text(notice.project.clone()),
-                        Arg::Text(notice.task.clone()),
-                    )),
-                    body: &notice.detail,
-                    sound: config.sound,
-                });
-            } else if inside && config.sound {
-                notice::chime();
-            }
-            if inside {
-                screen(notice);
-            }
+            self.deliver(notice, &self.text(&title), active, &config, &screen);
         }
         Ok(if config.badge { fronts.len() } else { 0 })
     }
@@ -131,7 +149,35 @@ impl Core {
         last.clone().unwrap_or(Notifications { content: false, ..Notifications::default() })
     }
 
-    /// macOS の通知が押されたときにすることを決める。渡るのは、タブの名前。メインスレッドで、1 回だけ呼ぶ。
+    /// 知らせに出す、プロジェクトとタスクの名前。もう無いタスクなら None。
+    fn place(&self, task: TaskId) -> Result<Option<(String, String)>, Message> {
+        let board = self.board()?;
+        let Some(task) = board.tasks.into_iter().find(|one| one.id == task) else { return Ok(None) };
+        let project = board.projects.into_iter().find(|project| project.id == task.project);
+        Ok(Some((project.map(|project| project.name).unwrap_or_default(), task.title)))
+    }
+
+    /// 頼まれた知らせを、次に `watch` が呼ばれたときに出す。`to` は、押したときに移る所（タブの名前か、タスクの番号）。
+    pub(crate) fn show_notice(&self, task: TaskId, to: &str, title: String, detail: String) -> Result<(), Message> {
+        let (project, task) = self.place(task)?.ok_or_else(phrases::error_task_unknown)?;
+        let notice = Notice { id: format!("{to}#{title}"), status: None, title, project, task, detail };
+        self.notices.asked.lock().unwrap_or_else(PoisonError::into_inner).push(notice);
+        Ok(())
+    }
+
+    /// 押された知らせの、タブかタスクを画面に出す。`id` は `Notice::id`。
+    pub fn open_notice(&self, id: &str) -> Result<(), Message> {
+        // アプリの中と macOS の両方に出していたら、もう片方も片付ける
+        notice::withdraw(&[id.into()]);
+        let to = id.split('#').next().unwrap_or_default();
+        let opened = match to.parse::<i64>() {
+            Ok(task) => self.run("task.open", json!({ "task": task })),
+            Err(_) => self.run("tab.focus", json!({ "tab": to })),
+        };
+        opened.map(drop)
+    }
+
+    /// macOS の通知が押されたときにすることを決める。渡るのは `Notice::id`。メインスレッドで、1 回だけ呼ぶ。
     pub fn on_notice_opened(&self, act: impl Fn(String) + 'static) {
         notice::on_open(act);
     }
@@ -149,7 +195,53 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::*;
+    use crate::Change;
+
+    #[test]
+    fn a_notice_asked_for_follows_the_settings_and_opens_its_tab_or_task() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let told = Arc::new(Mutex::new(vec![]));
+        let log = told.clone();
+        let _ = core.changed.set(Box::new(move |change| log.lock().unwrap().push(change)));
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "fix", None).unwrap().task.id;
+        let ask = |args| core.run("notice.show", args);
+        // 次に見るときに、設定のとおりに出す
+        let shown = |settings: &str| {
+            std::fs::write(data.path().join("config.toml"), format!("[notifications]\n{settings}")).unwrap();
+            ask(json!({ "title": " a\nb ", "detail": "secret", "tab": format!("{}.1", task.0), "task": task }))
+                .unwrap();
+            let all = Mutex::new(vec![]);
+            core.watch(true, |notice| all.lock().unwrap().push(notice)).unwrap();
+            all.into_inner().unwrap()
+        };
+        let [notice] = &shown("")[..] else { panic!() };
+        assert_eq!((notice.title.as_str(), notice.detail.as_str(), notice.task.as_str()), ("a b", "secret", "fix"));
+        assert_eq!((&notice.project, notice.status), (&project.name, None));
+        assert_eq!(shown("content = false")[0].detail, "");
+        assert_eq!([shown("active = \"off\"").len(), shown("active = \"system\"").len()], [0, 0]);
+        core.watch(true, |_| panic!("2 回は出さない")).unwrap();
+
+        core.open_notice(&notice.id).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Layout { task }, Change::Show { task }]);
+        // もう閉じたタブなら、タスクへ
+        ask(json!({ "title": "c", "tab": format!("{}.9", task.0), "task": task })).unwrap();
+        let [Notice { id, .. }] = &core.notices.asked.lock().unwrap()[..] else { panic!() };
+        told.lock().unwrap().clear();
+        core.open_notice(id).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Show { task }]);
+
+        let refused = |args| ask(args).unwrap_err().key;
+        assert_eq!(refused(json!({ "title": "c", "tab": format!("{}.9", task.0) })), "error-tab-unknown");
+        assert_eq!(refused(json!({ "title": "c", "task": 99 })), "error-task-unknown");
+        for args in [json!({ "title": "\t", "task": task }), json!({ "title": "c" })] {
+            assert_eq!(refused(args), "error-command-arguments");
+        }
+    }
 
     #[test]
     fn the_text_is_what_was_said_or_the_title_and_neither_when_the_content_is_off() {

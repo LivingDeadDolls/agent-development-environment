@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod notices;
 mod plugins;
 mod select;
 mod tabs;
@@ -14,7 +15,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use task::ProjectId;
 
-use crate::{Core, phrases};
+use crate::{Core, events::By, phrases};
 pub(crate) use tabs::name;
 
 /// 外から頼めること 1 つ。
@@ -64,11 +65,13 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("notice.show", &["title"]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
+    Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
@@ -103,6 +106,8 @@ pub enum Change {
 struct Ask<'a> {
     id: &'a str,
     args: Value,
+    /// 頼んだのが出来事のスクリプトなら、そこまでに動いたもの
+    by: &'a By,
 }
 
 impl Ask<'_> {
@@ -135,12 +140,14 @@ const DONE: Result<Value, Message> = Ok(Value::Null);
 impl Core {
     /// 名前で頼まれたことをする。返す形は外との約束なので、内の型をそのまま出さない。
     pub fn run(&self, id: &str, mut args: Value) -> Result<Value, Message> {
+        let by = &By::take(&mut args);
         self.select(&mut args)?;
-        let ask = Ask { id, args };
+        let ask = Ask { id, args, by };
         match id.split_once('.') {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
@@ -390,7 +397,7 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null, "kind": "terminal", "data": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -447,7 +454,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "kind": "terminal", "data": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
@@ -659,6 +666,9 @@ mod tests {
             title = "Night"
             base = "dark"
             colors = { panel = "#000000" }
+            [sidebar]
+            run = "say.sh"
+            every = 60
         "##;
         std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
         let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
@@ -747,7 +757,28 @@ mod tests {
             (wrong.key.as_str(), &wrong.args["key"]),
             ("error-config-choice", &Arg::Text("plugins.hi.loud".into()))
         );
+        // 読めないだけなのに、無効になったと答えると、開いているページが消える
+        std::fs::write(&config, "[").unwrap();
+        assert_eq!(key("plugin.list", Value::Null), "error-settings");
         std::fs::write(&config, right).unwrap();
+
+        // サイドバーの行。スクリプトは、見ているタスクの設定で動く
+        let saying = std::fs::read(folder.join("say.sh")).unwrap();
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\n[ \"$PLUGIN_WORD\" = bad ] && { echo why >&2; exit 1; }\nprintf '%s\\t%s\\t50\\n' \"$PLUGIN_WORD\" \"${TASK_ID-}\"\n").unwrap();
+        let rows = |args: Value| run("plugin.rows", args);
+        let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null }]);
+        assert_eq!(rows(json!({ "plugin": "hi" })), Ok(row("hello", "")));
+        run("config.set", json!({ "key": "plugins.hi.word", "value": "yo", "project": project })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "hi", "task": task })), Ok(row("yo", &task.to_string())));
+        run("config.set", json!({ "key": "plugins.hi.word", "value": "bad", "project": project })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "hi", "task": task })).unwrap_err().args["detail"], Arg::Text("why".into()));
+        run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
+        assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["sidebar"], json!({ "every": 60 }));
+        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "hi" })).unwrap_err().key, "error-plugin-off");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "typo" })).unwrap_err().key, "error-plugin-unknown");
+        std::fs::write(folder.join("say.sh"), saying).unwrap();
 
         // 呼んだタブより、渡されたタスク
         let other = run("task.add", json!({ "title": "b", "project": project })).unwrap();
@@ -764,6 +795,11 @@ mod tests {
         let night = json!([{ "id": "night", "title": "Night", "base": "dark", "colors": { "panel": "#000000" } }]);
         assert_eq!(listed[0]["themes"], night);
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+
+        // 設定で選んだシェルも渡る
+        run("config.set", json!({ "key": "terminal.shell", "value": "/bin/sh" })).unwrap();
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\necho \"$SHELL\"\n").unwrap();
+        assert_eq!(say(json!({})), Ok(json!("/bin/sh")));
 
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();

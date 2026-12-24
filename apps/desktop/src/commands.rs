@@ -187,15 +187,17 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
     core.open_task(task)
 }
 
+/// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
 pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
     let remove = move || handle.state::<Core>().remove_task(task, keep);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 
-#[command(async)]
-pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Message> {
-    core.remove_project(project)
+#[command]
+pub async fn remove_project(handle: AppHandle, project: ProjectId) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_project(project);
+    spawn_blocking(remove).await.expect("remove_project panicked")
 }
 
 /// タスクの、タブと分割の並び。変えるコマンドは、変えた後の並びを返す。
@@ -226,7 +228,7 @@ pub fn split_pane(
 /// ペインが何を見せているか（ファイルのパス、URL など）を変える。
 #[command(async)]
 pub fn set_pane_data(core: State<Core>, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.set_data(pane, data))
+    core.set_pane_data(task, pane, data)
 }
 
 /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
@@ -306,6 +308,12 @@ pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u
 #[command(async)]
 pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
     core.statuses()
+}
+
+/// アプリの中の知らせが押された。そのタブかタスクを画面に出す。
+#[command(async)]
+pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
+    core.open_notice(id)
 }
 
 /// 通知の許可を変える、システム設定の画面を開く。

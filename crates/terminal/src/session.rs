@@ -141,6 +141,7 @@ impl Session {
             label,
             foreground: process.foreground(),
             changes: self.status.changes(),
+            result: self.status.result(),
             reports: group.is_some() && group == self.reporter,
             output: self.history.received(),
             status,
