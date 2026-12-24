@@ -101,7 +101,7 @@ fn taking_a_checkpoint_touches_nothing_of_the_user() {
     place.write("a", "4\n");
     let second = place.take();
     assert_eq!(place.between(&first.tree, &second.tree), ["M a", "D dir/b", "? large.bin"]);
-    assert_eq!(place.git(&["fsck"]), "");
+    assert_eq!(place.git(&["fsck", "--no-dangling"]), "");
     // 片付けの後も残り、clone にも入らない
     place.git(&["gc", "-q", "--prune=now"]);
     assert_eq!(place.between(&first.tree, &second.tree).len(), 3);

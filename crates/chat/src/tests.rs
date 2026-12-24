@@ -77,7 +77,9 @@ impl ChatRepository for Memory {
     fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
         let mut aside = lock(&self.aside);
         let leaving: Vec<_> = lock(&self.items).range((chat, from)..=(chat, u32::MAX)).map(|(key, _)| *key).collect();
-        leaving.into_iter().for_each(|key| drop(aside.entry(key).or_insert(group)));
+        for key in leaving {
+            aside.entry(key).or_insert(group);
+        }
         aside.retain(|(of, _), own| *of != chat || Some(*own) != back);
         lock(&self.chats).get_mut(&chat).unwrap().notes = notes.clone();
         Ok(())

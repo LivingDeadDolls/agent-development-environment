@@ -180,6 +180,8 @@ fn the_chat_goes_back_to_before_a_prompt_and_forth_again() {
     for text in ["a", "b", "c"] {
         desk.turn(text, "s1", |_| {});
     }
+    // 記録は、往復が終わった後に付く
+    desk.plan(Aim::Before(1));
     let before = desk.table.items();
     let changes = Arc::new(Mutex::new(vec![]));
     let log = changes.clone();
