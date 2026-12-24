@@ -14,6 +14,16 @@ export interface Page {
   forward: boolean;
   /** 開けない理由 */
   problem: Message | null;
+  /** ページが聞いていること。答えるまで、ページは止まっている */
+  asking: Asking | null;
+}
+
+/** ページが出した、alert・confirm・prompt。site は、出したサイト。usual は、入力の欄に初めから入れておくもの */
+export interface Asking {
+  question: 'alert' | 'confirm' | 'prompt';
+  site: string;
+  text: string;
+  usual: string;
 }
 
 /** 画面の中の四角。左上から、画面の px で */
@@ -36,7 +46,7 @@ export interface Hole {
 export function savedPage(tab: string, data: unknown): Page {
   const { url, title } = (data ?? {}) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
-  return { tab, url: text(url), title: text(title), loading: false, progress: 0, back: false, forward: false, problem: null };
+  return { tab, url: text(url), title: text(title), loading: false, progress: 0, back: false, forward: false, problem: null, asking: null };
 }
 
 /** 行き先を偽れる文字（見えないもの、並びを逆にするもの、空白） */
@@ -46,8 +56,8 @@ const DECEIVING = /[\s\p{Cc}\p{Cf}\p{Z}]/gu;
 export function shownAddress(url: string): string {
   let shown = url;
   try {
-    // 「%」や「/」などは、decodeURI が残す
-    shown = decodeURI(url).replace(DECEIVING, encodeURIComponent);
+    // 「/」などは、decodeURI が残す。「%」（%25）は残さないので、残るようにする
+    shown = decodeURI(url.replaceAll('%25', '%2525')).replace(DECEIVING, encodeURIComponent);
   } catch {
     // 文字として読めない並びが入っている
   }

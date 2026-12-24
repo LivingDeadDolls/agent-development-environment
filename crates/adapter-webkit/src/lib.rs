@@ -1,5 +1,7 @@
 //! ページを、macOS の WebKit で動かす。Tauri の子の webview は使わない: ページの側にも、アプリを操作する口が入る。
 
+mod asker;
+mod downloads;
 mod gesture;
 mod stage;
 mod tools;
@@ -64,6 +66,10 @@ impl Engine for WebKit {
 
     fn focus(&self, page: Option<PageId>) {
         stage::later(move |stage| stage.focus(page));
+    }
+
+    fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
+        stage::later(move |stage| stage.answer(page, yes, text));
     }
 
     fn close(&self, page: PageId) {

@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { savedPage, type Box, type Hole, type Page } from '../domain/page.ts';
 import type { PagePort } from '../ports/pages.ts';
 
@@ -55,11 +56,12 @@ export class Pages {
     // ペインは、大きさを変えずに動くことも、隠れることもある
     const pane = el.closest('[data-pane]');
     if (pane) moves.observe(pane, { attributes: true, attributeFilter: ['style', 'class'] });
-    this.#measure();
+    // 付ける側の $effect に、ページの今を見張らせない。変わるたびに、ふさいで開け直すことになる
+    untrack(this.#measure);
     return () => {
       this.#open.delete(el);
       sizes.unobserve(el);
-      this.#measure();
+      untrack(this.#measure);
     };
   }
 
@@ -68,11 +70,11 @@ export class Pages {
     this.#over.add(el);
     const { sizes } = this.#watch();
     sizes.observe(el);
-    this.#measure();
+    untrack(this.#measure);
     return () => {
       this.#over.delete(el);
       sizes.unobserve(el);
-      this.#measure();
+      untrack(this.#measure);
     };
   };
 

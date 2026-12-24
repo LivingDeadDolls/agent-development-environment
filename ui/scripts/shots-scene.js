@@ -182,8 +182,7 @@ const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const problem = scene === 'browser-problem' ? { key: 'browser-problem-refused', args: {} } : null;
 const pages = { holes: [], over: () => {}, open: () => () => {}, start: () => () => {}, port: { focus() {} }, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, ...data }) };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, updates, layouts, terminals, host } } });
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, panel, updates, layouts, terminals, chats, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, files, panel, updates, layouts, terminals, chats, host } } });
 
 // フォルダを開いて、中の 1 つを選ぶ
 if (scene === 'files') {

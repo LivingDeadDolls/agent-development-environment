@@ -19,7 +19,7 @@ serde_json.workspace = true
 [dependencies.objc2-app-kit]
 version = "0.3"
 default-features = false
-features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSResponder", "NSView", "NSWindow"]
+features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSView", "NSWindow"]
 
 [dependencies.objc2-web-kit]
 version = "0.3"
@@ -29,13 +29,19 @@ features = [
     "block2",
     "objc2-app-kit",
     "objc2-core-foundation",
+    "WKBackForwardList",
+    "WKBackForwardListItem",
     "WKContentWorld",
+    "WKDownload",
+    "WKDownloadDelegate",
     "WKFrameInfo",
     "WKNavigation",
     "WKNavigationAction",
     "WKNavigationDelegate",
     "WKNavigationResponse",
+    "WKOpenPanelParameters",
     "WKPreferences",
+    "WKSecurityOrigin",
     "WKSnapshotConfiguration",
     "WKUIDelegate",
     "WKUserContentController",
@@ -48,9 +54,11 @@ features = [
 
 [dev-dependencies]
 kernel.workspace = true
+tempfile.workspace = true
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSRunningApplication"] }
 
 # 画面のスレッドが要るので、試験の道具を使わない
 [[test]]
 name = "pages"
+path = "tests/pages/main.rs"
 harness = false

@@ -154,7 +154,6 @@ pub fn page_error(problem: Problem) -> Message {
         Problem::Offline => phrases::browser_problem_offline(),
         Problem::Timeout => phrases::browser_problem_timeout(),
         Problem::Certificate => phrases::browser_problem_certificate(),
-        Problem::Content => phrases::browser_problem_content(),
         Problem::Crashed => phrases::browser_problem_crashed(),
         Problem::Failed(detail) => {
             log::error!("could not open a page: {detail}");

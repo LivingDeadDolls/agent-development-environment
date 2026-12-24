@@ -358,9 +358,12 @@ browser-problem-refused = サーバーに接続できません。動いている
 browser-problem-offline = インターネットに接続していません
 browser-problem-timeout = サーバーから応答がありません
 browser-problem-certificate = 証明書を確認できないため、開いていません
-browser-problem-content = この種類のファイルは表示できません
 browser-problem-crashed = ページが応答しなくなり、終了しました
 browser-problem-failed = ページを開けませんでした
+browser-asking = { $site } の内容
+browser-asking-ok = OK
+browser-downloaded = ダウンロードしました
+browser-download-failed = ダウンロードできませんでした
 side-right = 右
 side-left = 左
 side-down = 下
@@ -470,6 +473,8 @@ cli-usage =
     browser forward <タブ>              次のページに進む
     browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
     browser stop <タブ>                 読み込みを中止する
+    browser answer <タブ> <yes|no> [--text 文字]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、

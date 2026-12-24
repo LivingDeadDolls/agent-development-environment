@@ -289,9 +289,12 @@ browser-problem-refused = Couldn’t connect to the server. Check that it’s ru
 browser-problem-offline = You’re not connected to the internet.
 browser-problem-timeout = The server didn’t respond.
 browser-problem-certificate = This page wasn’t opened because its certificate couldn’t be verified.
-browser-problem-content = This kind of file can’t be shown.
 browser-problem-crashed = The page stopped responding and was ended.
 browser-problem-failed = Couldn’t open the page.
+browser-asking = { $site } says:
+browser-asking-ok = OK
+browser-downloaded = Downloaded
+browser-download-failed = Couldn’t download
 chat-asks-permission = [{ $number }] Asking for permission: { $what }
 chat-asks-question = [{ $number }] Question: { $what }
 chat-failed = Something went wrong: { $detail }
@@ -478,6 +481,8 @@ cli-usage =
     browser forward <tab>               Go forward to the next page
     browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
     browser stop <tab>                  Stop loading
+    browser answer <tab> <yes|no> [--text text]
+                                        Answer a dialog shown by the page. --text goes into its text field
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to

@@ -3,17 +3,17 @@
 
 use std::cell::RefCell;
 
-use browser::{News, PageId};
+use browser::News;
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, Bool},
 };
-use objc2_app_kit::{NSApplication, NSEvent, NSView};
-use objc2_foundation::{NSPoint, NSRect};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSView};
+use objc2_foundation::{NSPoint, NSRect, NSUndoManager};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
-use crate::watcher::Watcher;
+use crate::asker::Asker;
 
 thread_local! {
     /// 扉を閉じておくか（ダイアログなどを出している間）と、穴の上に出している部品の場所（窓の中の座標）。
@@ -57,29 +57,47 @@ impl Door {
     }
 }
 
+/// ページに取らせない、メニューのキー（⌘ と一緒に押す）。終了、隠す、しまう。取らせると、しまえないページを作れる。
+/// アプリの操作（⌘W など）のキーは、どこを使っていても、先に受けている（apps/desktop の keys.rs）。
+const KEPT: [&str; 3] = ["q", "h", "m"];
+
+pub struct Inside {
+    asker: Retained<Asker>,
+    /// 取り消しの履歴。分けないと、⌘Z で、画面の欄や、ほかのページに打ったものが消える
+    undo: Retained<NSUndoManager>,
+}
+
 define_class!(
     /// ページを描く WKWebView。Tauri のものではないので、アプリの操作も、独自の種類の URL も持たない。
     // SAFETY: WKWebView の子クラスにするのに、ほかの決まりは無い
     #[unsafe(super(WKWebView))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = Retained<Watcher>]
+    #[ivars = Inside]
     pub struct PageView;
 
     impl PageView {
-        /// メニューのキー（⌘W など）は、ページより先に受ける。ページに先に渡すと、閉じられないページを作れる。
-        /// メニューに無いもの（⌘K など）は、ページに渡る。
+        /// ⌘ と一緒に押すキーは、ページに先に渡り、ページが使わなければ、メニューに届く（⌘Z・⌘A など）。
         #[unsafe(method(performKeyEquivalent:))]
         fn key_equivalent(&self, event: &NSEvent) -> Bool {
             // 使っていないページにも、順に聞かれる
-            if !self.has_keyboard() {
+            if !has_keyboard(self) {
                 return Bool::NO;
             }
-            let menu = NSApplication::sharedApplication(self.mtm()).mainMenu();
-            if menu.is_some_and(|menu| menu.performKeyEquivalent(event)) {
-                return Bool::YES;
+            let key = event.charactersIgnoringModifiers().map(|key| key.to_string().to_lowercase());
+            let kept = key.is_some_and(|key| KEPT.contains(&key.as_str()));
+            if kept && event.modifierFlags().contains(NSEventModifierFlags::Command) {
+                let menu = NSApplication::sharedApplication(self.mtm()).mainMenu();
+                if menu.is_some_and(|menu| menu.performKeyEquivalent(event)) {
+                    return Bool::YES;
+                }
             }
             // SAFETY: 受け取ったものを、そのまま親に渡す
             unsafe { msg_send![super(self), performKeyEquivalent: event] }
+        }
+
+        #[unsafe(method_id(undoManager))]
+        fn undo_manager(&self) -> Option<Retained<NSUndoManager>> {
+            Some(self.ivars().undo.clone())
         }
 
         #[unsafe(method(becomeFirstResponder))]
@@ -87,7 +105,7 @@ define_class!(
             // SAFETY: 親の同じ口
             let became: Bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if became.as_bool() {
-                self.ivars().tell(News::Focus(self.page()));
+                self.ivars().asker.tell(News::Focus(self.ivars().asker.page()));
             }
             became
         }
@@ -97,7 +115,7 @@ define_class!(
             // SAFETY: 親の同じ口
             let resigned: Bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if resigned.as_bool() {
-                self.ivars().tell(News::Focus(None));
+                self.ivars().asker.tell(News::Focus(None));
             }
             resigned
         }
@@ -108,21 +126,12 @@ impl PageView {
     pub fn new(
         frame: NSRect,
         settings: &WKWebViewConfiguration,
-        watcher: Retained<Watcher>,
+        asker: Retained<Asker>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
-        let view = Self::alloc(main).set_ivars(watcher);
+        let view = Self::alloc(main).set_ivars(Inside { asker, undo: NSUndoManager::new(main) });
         // SAFETY: WKWebView の決まった初期化
         unsafe { msg_send![super(view), initWithFrame: frame, configuration: settings] }
-    }
-
-    fn page(&self) -> Option<PageId> {
-        self.ivars().page()
-    }
-
-    /// 打ったものが届くか（この中のものを含む）。
-    pub fn has_keyboard(&self) -> bool {
-        has_keyboard(self)
     }
 }
 

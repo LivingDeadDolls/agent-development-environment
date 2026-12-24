@@ -11,6 +11,8 @@ test('アドレスは読める形にし、行き先を偽れる文字はその�
     ['https://a.example/a%2Fb%20c', 'https://a.example/a%2Fb%20c'],
     ['https://a.example/%E2%80%AEfdp.exe', 'https://a.example/%E2%80%AEfdp.exe'],
     ['https://a.example/%FF', 'https://a.example/%FF'],
+    // 打ち直さずに Enter を押しても、同じ所が開くように
+    ['https://a.example/100%25?a=%2525', 'https://a.example/100%25?a=%2525'],
     ['', ''],
   ]) {
     assert.equal(shownAddress(url!), shown);

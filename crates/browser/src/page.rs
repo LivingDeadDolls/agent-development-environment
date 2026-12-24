@@ -1,5 +1,7 @@
+use std::path::PathBuf;
+
 use kernel::TaskId;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// ページ 1 つ。ペインの番号で分かる。
@@ -22,6 +24,30 @@ pub struct State {
     pub back: bool,
     pub forward: bool,
     pub problem: Option<Problem>,
+    /// 答えるまで、ページのスクリプトは止まっている
+    pub asking: Option<Asking>,
+}
+
+/// ページが、利用者に聞いていること（alert・confirm・prompt）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Asking {
+    pub question: Question,
+    /// 聞いているサイト（ホストの名前）
+    pub site: String,
+    pub text: String,
+    /// 入力の欄に、初めから入れておくもの
+    pub usual: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Question {
+    /// 読んでもらうだけ
+    Alert,
+    /// はいか、いいえ
+    Confirm,
+    /// 文字を入れてもらう
+    Prompt,
 }
 
 /// 開けない理由。
@@ -37,8 +63,6 @@ pub enum Problem {
     Timeout,
     /// 証明書を確かめられない
     Certificate,
-    /// 表示できない種類のファイル
-    Content,
     /// ページを動かすプロセスが落ちた
     Crashed,
     /// ほかの理由（開発者向けの説明）
@@ -153,8 +177,17 @@ pub enum News {
         behind: bool,
         made: Option<u32>,
     },
-    /// ページが、自分を閉じた
-    Closed(PageId),
+    /// ページが開いたページが、自分を閉じた。`opener` は、開いた元
+    Closed {
+        page: PageId,
+        opener: PageId,
+    },
+    /// ダウンロードが終わった。`done` でなければ、失敗した。`page` は、始めたページ
+    Downloaded {
+        page: Option<PageId>,
+        file: PathBuf,
+        done: bool,
+    },
 }
 
 /// ページを読み込んで描くもの。どのスレッドから頼んでもよく、頼んだ順に行われ、終わるのを待たずに戻る。
@@ -166,6 +199,8 @@ pub trait Engine: Send + Sync {
     /// 穴の下にページを置き、穴の無いページは隠す。
     fn place(&self, holes: &[Hole], over: &[Rect], covered: bool);
     fn focus(&self, page: Option<PageId>);
+    /// ページが聞いていること（`State::asking`）に答える。
+    fn answer(&self, page: PageId, yes: bool, text: Option<String>);
     fn close(&self, page: PageId);
     /// `News::Open` で作ってあるページを、`page` のものにする。None なら捨てる。
     fn adopt(&self, made: u32, page: Option<PageId>);

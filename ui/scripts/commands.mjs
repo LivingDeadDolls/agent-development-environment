@@ -63,6 +63,7 @@ export const SHAPES = [
   ['crates/config/src/model.rs', 'CustomTheme', 'ui/src/domain/config.ts', 'CustomTheme'],
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
   ['crates/app-core/src/web.rs', 'Page', 'ui/src/domain/page.ts', 'Page'],
+  ['crates/browser/src/page.rs', 'Asking', 'ui/src/domain/page.ts', 'Asking'],
   ['crates/browser/src/page.rs', 'Rect', 'ui/src/domain/page.ts', 'Box'],
   ['crates/browser/src/page.rs', 'Hole', 'ui/src/domain/page.ts', 'Hole'],
   ['crates/app-core/src/shortcuts.rs', 'Shortcut', 'ui/src/domain/shortcut.ts', 'Shortcut'],

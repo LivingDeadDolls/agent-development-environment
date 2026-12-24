@@ -1357,16 +1357,28 @@ pub fn browser_problem_certificate() -> Message {
     Message { key: "browser-problem-certificate".into(), args: [].into() }
 }
 
-pub fn browser_problem_content() -> Message {
-    Message { key: "browser-problem-content".into(), args: [].into() }
-}
-
 pub fn browser_problem_crashed() -> Message {
     Message { key: "browser-problem-crashed".into(), args: [].into() }
 }
 
 pub fn browser_problem_failed() -> Message {
     Message { key: "browser-problem-failed".into(), args: [].into() }
+}
+
+pub fn browser_asking(arg_site: Arg) -> Message {
+    Message { key: "browser-asking".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn browser_asking_ok() -> Message {
+    Message { key: "browser-asking-ok".into(), args: [].into() }
+}
+
+pub fn browser_downloaded() -> Message {
+    Message { key: "browser-downloaded".into(), args: [].into() }
+}
+
+pub fn browser_download_failed() -> Message {
+    Message { key: "browser-download-failed".into(), args: [].into() }
 }
 
 pub fn side_right() -> Message {

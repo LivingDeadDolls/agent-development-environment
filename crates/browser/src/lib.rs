@@ -4,7 +4,7 @@ mod address;
 mod page;
 
 pub use address::{QUERY, Refused, address};
-pub use page::{Act, Engine, Gesture, Hole, Miss, News, PageId, Problem, Rect, Shot, State};
+pub use page::{Act, Asking, Engine, Gesture, Hole, Miss, News, PageId, Problem, Question, Rect, Shot, State};
 
 use std::{
     collections::BTreeMap,
@@ -66,6 +66,11 @@ impl Browser {
     /// キーボードを、ページに渡す。None なら、画面に戻す。
     pub fn focus(&self, page: Option<PageId>) {
         self.engine.focus(page);
+    }
+
+    /// ページが聞いていることに答える。聞いていなければ、何もしない。
+    pub fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
+        self.engine.answer(page, yes, text);
     }
 
     /// ページを止める。動いていなければ、何もしない。
@@ -136,6 +141,9 @@ mod tests {
         }
         fn focus(&self, page: Option<PageId>) {
             self.did(format!("focus {:?}", page.map(|page| page.pane)));
+        }
+        fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
+            self.did(format!("answer {} {yes} {text:?}", page.pane));
         }
         fn close(&self, page: PageId) {
             self.did(format!("close {}", page.pane));

@@ -2,12 +2,19 @@
 
 use browser::{Act, PageId};
 use kernel::{Arg, Message, TaskId};
-use layout::Layout;
+use layout::{Content, Layout};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Ask, DONE};
-use crate::{Core, errors::task_error, panes::BROWSER, phrases, web::Page};
+use crate::{
+    Core,
+    errors::task_error,
+    events::By,
+    panes::BROWSER,
+    phrases,
+    web::{Page, lasts},
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +51,22 @@ struct Reload {
     fresh: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Answer {
+    tab: String,
+    answer: YesNo,
+    /// 入力の欄（prompt）に入れるもの
+    text: Option<String>,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum YesNo {
+    Yes,
+    No,
+}
+
 impl Core {
     pub(super) fn browser_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
@@ -55,11 +78,12 @@ impl Core {
                 Ok(layouts.flat_map(|(task, layout)| self.pages_in(task, &layout)).map(|page| json!(page)).collect())
             }
             "open" => {
+                let by = ask.by;
                 let Open { task, url } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 let url = self.address(&url)?;
                 // 見せる前から読み込む。続けて、中を読めるように
-                let page = self.open_page(task, &url, |page| self.browser.load(page, &url))?;
+                let page = self.open_page(task, &url, by, |page| self.browser.load(page, &url))?;
                 Ok(crate::web::name(page).into())
             }
             "go" => {
@@ -80,6 +104,11 @@ impl Core {
                     None if url.is_empty() => {}
                     None => self.browser.load(page, &url),
                 }
+                DONE
+            }
+            "answer" => {
+                let Answer { tab, answer, text } = ask.read()?;
+                self.browser.answer(self.page_tab(&tab)?, answer == YesNo::Yes, text);
                 DONE
             }
             _ => ask.unknown(),
@@ -106,16 +135,20 @@ impl Core {
     /// 名前の指す、ブラウザーのタブ。
     fn page_tab(&self, name: &str) -> Result<PageId, Message> {
         let found = self.tab(name)?;
-        let layout = self.layout(found.task)?;
-        let here = layout.panes().iter().any(|pane| pane.id == found.number && pane.kind == BROWSER);
         let page = PageId { task: found.task, pane: found.number };
-        here.then_some(page).ok_or_else(|| phrases::error_tab_not_browser(Arg::Text(name.into())))
+        self.has_page(page).then_some(page).ok_or_else(|| phrases::error_tab_not_browser(Arg::Text(name.into())))
     }
 
-    /// 後ろに新しいタブを開き、`start` でページを動かす。`url` は、`address` を通したもの。
-    pub(crate) fn open_page(&self, task: TaskId, url: &str, start: impl FnOnce(PageId)) -> Result<PageId, Message> {
-        let content = self.web_content(json!({ "url": url }))?;
-        let name = self.open_behind(task, "", Some(content), Layout::add)?;
+    /// 後ろに新しいタブを開き、`start` でページを動かす。`url` は、`address` を通したものか、ページが開いたもの。
+    pub(crate) fn open_page(
+        &self,
+        task: TaskId,
+        url: &str,
+        by: &By,
+        start: impl FnOnce(PageId),
+    ) -> Result<PageId, Message> {
+        let content = Content { kind: BROWSER.into(), data: json!({ "url": if lasts(url) { url } else { "" } }) };
+        let name = self.open_behind(task, "", Some(content), by, Layout::add)?;
         let opened = self.tab(name.as_str().unwrap_or_default())?;
         let page = PageId { task, pane: opened.number };
         start(page);

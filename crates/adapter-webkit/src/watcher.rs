@@ -1,14 +1,13 @@
-//! ページ 1 つで起きることを受け取る。開いてよいかも、ここで決める。
+//! ページ 1 つの移動を受け取る。開いてよいかも、ここで決める。
 
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
     ptr::null_mut,
-    sync::mpsc::Sender,
 };
 
 use block2::DynBlock;
-use browser::{News, PageId, Problem, State};
+use browser::{News, Problem, State};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -16,26 +15,29 @@ use objc2::{
 };
 use objc2_app_kit::NSEventModifierFlags;
 use objc2_foundation::{
-    NSDictionary, NSError, NSKeyValueChangeKey, NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration,
-    NSObjectProtocol, NSString, NSURL, NSURLRequest,
+    NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueChangeKey, NSKeyValueObservingOptions,
+    NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSString, NSURL, NSURLRequest, ns_string,
 };
 use objc2_web_kit::{
-    WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
-    WKNavigationResponsePolicy, WKNavigationType, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
+    WKDownload, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
+    WKNavigationResponsePolicy, WKNavigationType, WKWebView,
 };
 
-use crate::stage;
+use crate::{asker::Asker, downloads::Downloads, stage};
 
 /// 変わったら知らせてもらう、WKWebView の項目。
 const WATCHED: [&str; 6] = ["URL", "title", "loading", "estimatedProgress", "canGoBack", "canGoForward"];
 
 pub struct Watched {
-    /// まだペインに入っていなければ None
-    page: Cell<Option<PageId>>,
-    news: Sender<News>,
+    asker: Retained<Asker>,
+    downloads: Retained<Downloads>,
     /// 開こうとしている URL。開けなかったときに見せ、読み直しで開く
     wanted: RefCell<String>,
     problem: RefCell<Option<Problem>>,
+    /// 利用者が頼んだ移動
+    asked: RefCell<Option<Retained<WKNavigation>>>,
+    /// ページが自分で、ほかへ移ろうとしている。その間も、見えているのは前のページ
+    leaving: Cell<bool>,
 }
 
 define_class!(
@@ -65,8 +67,14 @@ define_class!(
     unsafe impl WKNavigationDelegate for Watcher {
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
         fn decide(&self, _: &WKWebView, action: &WKNavigationAction, answer: &DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
-            let allowed = self.allows(action);
-            answer.call((if allowed { WKNavigationActionPolicy::Allow } else { WKNavigationActionPolicy::Cancel },));
+            // SAFETY: WebKit から渡された、生きているもの
+            let (saves, request) = unsafe { (action.shouldPerformDownload(), action.request()) };
+            let policy = match saves {
+                true if address(&request).is_some_and(|url| is_saved(&url)) => WKNavigationActionPolicy::Download,
+                false if self.allows(action) => WKNavigationActionPolicy::Allow,
+                _ => WKNavigationActionPolicy::Cancel,
+            };
+            answer.call((policy,));
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -77,23 +85,37 @@ define_class!(
             answer: &DynBlock<dyn Fn(WKNavigationResponsePolicy)>,
         ) {
             // SAFETY: WebKit から渡された、生きているもの
-            let (shown, main) = unsafe { (response.canShowMIMEType(), response.isForMainFrame()) };
-            if !shown && main {
-                self.fail(Problem::Content);
-            }
-            answer.call((if shown { WKNavigationResponsePolicy::Allow } else { WKNavigationResponsePolicy::Cancel },));
+            let (shown, response) = unsafe { (response.canShowMIMEType(), response.response()) };
+            let kind = response.downcast::<NSHTTPURLResponse>().ok();
+            let kind = kind.and_then(|response| response.valueForHTTPHeaderField(ns_string!("Content-Disposition")));
+            let saved = kind.is_some_and(|kind| kind.to_string().to_ascii_lowercase().starts_with("attachment"));
+            let show = shown && !saved;
+            answer.call((if show { WKNavigationResponsePolicy::Allow } else { WKNavigationResponsePolicy::Download },));
+        }
+
+        #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+        fn save_link(&self, view: &WKWebView, _: &WKNavigationAction, download: &WKDownload) {
+            self.save(view, download);
+        }
+
+        #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+        fn save_page(&self, view: &WKWebView, _: &WKNavigationResponse, download: &WKDownload) {
+            self.save(view, download);
         }
 
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
-        fn start(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+        fn start(&self, view: &WKWebView, navigation: Option<&WKNavigation>) {
+            let Watched { wanted, asked, leaving, .. } = self.ivars();
+            leaving.set(asked.take().as_deref() != navigation);
             // SAFETY: WebKit から渡された、生きているもの
             if let Some(url) = unsafe { view.URL() } {
-                self.ivars().wanted.replace(text(&url));
+                wanted.replace(text(&url));
             }
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
         fn commit(&self, _: &WKWebView, _: Option<&WKNavigation>) {
+            self.ivars().leaving.set(false);
             // 開けなかった理由は、次のものが出るまで見せておく
             self.ivars().problem.take();
             self.changed();
@@ -101,8 +123,10 @@ define_class!(
 
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
         fn fail_to_open(&self, _: &WKWebView, _: Option<&WKNavigation>, error: &NSError) {
-            if let Some(problem) = problem(error) {
-                self.fail(problem);
+            self.ivars().leaving.set(false);
+            match problem(error) {
+                Some(problem) => self.fail(problem),
+                None => self.changed(),
             }
         }
 
@@ -112,49 +136,29 @@ define_class!(
             if let Some(url) = unsafe { view.URL() } {
                 self.ivars().wanted.replace(text(&url));
             }
+            // 答えを待っているスクリプトは、もう無い
+            self.ivars().asker.answer(false, None);
             self.fail(Problem::Crashed);
-        }
-    }
-
-    // SAFETY: 引数と返す値の型は、WKUIDelegate の宣言と同じ
-    unsafe impl WKUIDelegate for Watcher {
-        #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
-        fn open(
-            &self,
-            _: &WKWebView,
-            settings: &WKWebViewConfiguration,
-            action: &WKNavigationAction,
-            _: &WKWindowFeatures,
-        ) -> Option<Retained<WKWebView>> {
-            self.open_tab(settings, action)
-        }
-
-        #[unsafe(method(webViewDidClose:))]
-        fn close(&self, _: &WKWebView) {
-            self.page().into_iter().for_each(|page| self.tell(News::Closed(page)));
         }
     }
 );
 
 impl Watcher {
-    pub fn new(page: Option<PageId>, news: Sender<News>, main: MainThreadMarker) -> Retained<Self> {
-        let watched = Watched { page: Cell::new(page), news, wanted: RefCell::default(), problem: RefCell::default() };
+    pub fn new(asker: Retained<Asker>, downloads: Retained<Downloads>, main: MainThreadMarker) -> Retained<Self> {
+        let (wanted, problem, asked, leaving) = Default::default();
+        let watched = Watched { asker, downloads, wanted, problem, asked, leaving };
         let watcher = Self::alloc(main).set_ivars(watched);
         // SAFETY: NSObject の init
         unsafe { msg_send![super(watcher), init] }
     }
 
-    pub fn page(&self) -> Option<PageId> {
-        self.ivars().page.get()
-    }
-
-    /// ペインに入れる。
-    pub fn belong(&self, page: PageId) {
-        self.ivars().page.set(Some(page));
-    }
-
     pub fn want(&self, url: &str) {
         self.ivars().wanted.replace(url.into());
+    }
+
+    /// 利用者が頼んだ移動。始まったときから、行き先を見せてよい。
+    pub fn expect(&self, navigation: Option<Retained<WKNavigation>>) {
+        self.ivars().asked.replace(navigation);
     }
 
     pub fn wanted(&self) -> String {
@@ -171,11 +175,6 @@ impl Watcher {
         self.changed();
     }
 
-    pub fn tell(&self, news: News) {
-        // 送れないのは、アプリが終わるとき
-        let _ = self.ivars().news.send(news);
-    }
-
     fn fail(&self, problem: Problem) {
         self.ivars().problem.replace(Some(problem));
         self.changed();
@@ -183,8 +182,20 @@ impl Watcher {
 
     /// 今を、後で 1 回だけ知らせる（続けて変わるので、まとめる）。
     fn changed(&self) {
-        if let Some(page) = self.page() {
+        if let Some(page) = self.ivars().asker.page() {
             stage::report(page);
+        }
+    }
+
+    fn save(&self, view: &WKWebView, download: &WKDownload) {
+        let Watched { asker, downloads, .. } = self.ivars();
+        // SAFETY: 画面のスレッドにいる。読むだけ
+        let empty = unsafe { view.backForwardList().currentItem() }.is_none();
+        // ダウンロードのために開いた、空のタブ。もう用が無い
+        let home = asker.opener().filter(|_| empty);
+        downloads.keep(download, home.or(asker.page()));
+        if home.is_some() {
+            asker.close();
         }
     }
 
@@ -214,7 +225,11 @@ impl Watcher {
         // SAFETY: 画面のスレッドにいる。どれも読むだけ
         let (url, title, loading, progress, back, forward) = unsafe {
             (
-                view.URL().map(|url| text(&url)).unwrap_or_default(),
+                match self.ivars().leaving.get() {
+                    // 行き先を見せると、答えないサーバーへ移ろうとし続けて、偽の中身を本物に見せられる
+                    true => view.backForwardList().currentItem().map_or("about:blank".into(), |item| text(&item.URL())),
+                    false => view.URL().map(|url| text(&url)).unwrap_or_default(),
+                },
                 view.title().map(|title| title.to_string()).unwrap_or_default(),
                 view.isLoading(),
                 view.estimatedProgress(),
@@ -232,20 +247,8 @@ impl Watcher {
             progress: (progress * 100.0) as u8,
             forward,
             problem,
+            asking: self.ivars().asker.asking(),
         }
-    }
-
-    /// ページが開こうとしたもの（window.open と、新しいタブで開くリンク）のページを作り、タブに入れてもらう。
-    fn open_tab(&self, settings: &WKWebViewConfiguration, action: &WKNavigationAction) -> Option<Retained<WKWebView>> {
-        let from = self.page()?;
-        // SAFETY: WebKit から渡された、生きているもの
-        let (request, held) = unsafe { (action.request(), action.modifierFlags()) };
-        let url = address(&request).filter(|url| is_open(url))?;
-        // 開いたページと互いに話せるように、渡された設定のまま作って返す
-        let (made, view) = stage::spare(settings, &url)?;
-        let behind = held.contains(NSEventModifierFlags::Command);
-        self.tell(News::Open { from, url, behind, made: Some(made) });
-        Some(view)
     }
 
     /// 移ってよいか。別のタブで開くものは、ここから頼んで、移らない。
@@ -266,13 +269,16 @@ impl Watcher {
         if !is_open(&url) && (whole || !is_inner(&url)) {
             return false;
         }
-        // ⌘ を押しながらのクリックと、中ボタン。新しいタブで開くリンクは、`open` に届く
+        // ⌘ を押しながらのクリックと、中ボタン。新しいタブで開くリンクは、`Asker` に届く
         let aside = held.contains(NSEventModifierFlags::Command) || button == MIDDLE;
         if kind != WKNavigationType::LinkActivated || !aside || target.is_none() {
             return true;
         }
         let behind = !held.contains(NSEventModifierFlags::Shift);
-        self.page().into_iter().for_each(|from| self.tell(News::Open { from, url: url.clone(), behind, made: None }));
+        let asker = &self.ivars().asker;
+        if let Some(from) = asker.page() {
+            asker.tell(News::Open { from, url, behind, made: None });
+        }
         false
     }
 }
@@ -284,7 +290,7 @@ pub fn text(url: &NSURL) -> String {
     url.absoluteString().map(|url| url.to_string()).unwrap_or_default()
 }
 
-fn address(request: &NSURLRequest) -> Option<String> {
+pub fn address(request: &NSURLRequest) -> Option<String> {
     request.URL().map(|url| text(&url))
 }
 
@@ -293,8 +299,13 @@ fn starts(url: &str, schemes: &[&str]) -> bool {
 }
 
 /// タブで開いてよいもの。手元のファイル（`file:`）と、ほかのアプリを開くもの（`mailto:` など）は、開かない。
-fn is_open(url: &str) -> bool {
+pub fn is_open(url: &str) -> bool {
     starts(url, &["http", "https", "blob"]) || url == "about:blank"
+}
+
+/// ダウンロードしてよいもの。`blob:` と `data:` は、ページが作ったファイル。
+fn is_saved(url: &str) -> bool {
+    starts(url, &["http", "https", "blob", "data"])
 }
 
 /// ページの中の枠でだけ、開いてよいもの。タブで開くと、偽のページを本物に見せるのに使える。
@@ -341,7 +352,7 @@ mod tests {
             assert!(!is_open(url), "{url}");
         }
         for url in ["file:///etc/passwd", "tauri://localhost", "plugin://x/", "ipc://localhost", "mailto:a@b"] {
-            assert!(!is_inner(url), "{url}");
+            assert!(!is_inner(url) && !is_saved(url), "{url}");
         }
     }
 }

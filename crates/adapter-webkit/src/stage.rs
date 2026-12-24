@@ -3,21 +3,28 @@
 use std::{
     cell::RefCell,
     collections::BTreeMap,
+    ptr::NonNull,
     sync::mpsc::Sender,
     time::{Duration, Instant},
 };
 
+use block2::RcBlock;
 use browser::{Act, Hole, News, PageId, Problem, Rect, State};
 use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, rc::Retained, runtime::ProtocolObject};
-use objc2_app_kit::{NSAutoresizingMaskOptions as Sizing, NSView, NSWindowOrderingMode as Order};
-use objc2_foundation::{
-    NSBundle, NSNumber, NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest, NSUUID,
-    ns_string,
+use objc2_app_kit::{
+    NSAutoresizingMaskOptions as Sizing, NSView, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
+    NSWindowOrderingMode as Order,
 };
-use objc2_web_kit::{WKWebView, WKWebViewConfiguration, WKWebsiteDataStore};
+use objc2_foundation::{
+    NSBundle, NSNotification, NSNotificationCenter, NSNumber, NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize,
+    NSString, NSURL, NSURLRequest, NSUUID, ns_string,
+};
+use objc2_web_kit::{WKNavigation, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore};
 
 use crate::{
+    asker::Asker,
+    downloads::Downloads,
     tools,
     view::{Door, PageView, cover, has_keyboard},
     watcher::Watcher,
@@ -46,6 +53,7 @@ pub struct Stage {
     spare: BTreeMap<u32, Page>,
     /// 最後に作った、spare の番号
     last: u32,
+    downloads: Retained<Downloads>,
     news: Sender<News>,
 }
 
@@ -55,6 +63,7 @@ struct Page {
     frame: Retained<NSView>,
     /// 画面の上に置く扉
     door: Retained<Door>,
+    asker: Retained<Asker>,
     watcher: Retained<Watcher>,
     /// 最後に知らせた今
     told: State,
@@ -64,6 +73,7 @@ struct Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        self.asker.answer(false, None);
         self.watcher.unwatch(&self.view);
         self.door.removeFromSuperview();
         self.frame.removeFromSuperview();
@@ -89,10 +99,10 @@ fn doze_later(page: PageId, after: Duration) {
     });
 }
 
-/// ページが自分で開くページを、渡された設定で作る。
-pub fn spare(settings: &WKWebViewConfiguration, url: &str) -> Option<(u32, Retained<WKWebView>)> {
+/// `opener` のページが開くページを、渡された設定で作る。
+pub fn spare(settings: &WKWebViewConfiguration, url: &str, opener: PageId) -> Option<(u32, Retained<WKWebView>)> {
     // ページから頼まれたときは、ほかのことをしている途中ではない
-    STAGE.with(|stage| stage.try_borrow_mut().ok()?.as_mut().map(|stage| stage.make_spare(settings, url)))
+    STAGE.with(|stage| stage.try_borrow_mut().ok()?.as_mut().map(|stage| stage.make_spare(settings, url, opener)))
 }
 
 pub fn attach(screen: Retained<WKWebView>, news: Sender<News>, main: MainThreadMarker) {
@@ -103,8 +113,29 @@ pub fn attach(screen: Retained<WKWebView>, news: Sender<News>, main: MainThreadM
     // 画面の、何も塗っていない所を透かす。穴を開けてからでは、1 瞬だけ白くなる
     // SAFETY: WebKit が読む、真偽の項目
     unsafe { screen.setValue_forKey(Some(&NSNumber::new_bool(false)), ns_string!("drawsBackground")) };
-    let (pages, spare) = Default::default();
-    STAGE.set(Some(Stage { main, screen, parent, pages, spare, last: 0, news }));
+    watch_window(&screen);
+    let ((pages, spare), downloads) = (Default::default(), Downloads::new(news.clone(), main));
+    STAGE.set(Some(Stage { main, screen, parent, pages, spare, last: 0, downloads, news }));
+}
+
+/// 窓を使い始めたことと、使わなくなったこと（ほかのアプリや、ファイルを選ぶ画面に移った）を受け取る。
+fn watch_window(screen: &WKWebView) {
+    let window = screen.window();
+    // SAFETY: AppKit が持つ、変わらない文字列
+    let both = unsafe { [(NSWindowDidBecomeKeyNotification, true), (NSWindowDidResignKeyNotification, false)] };
+    for (name, used) in both {
+        let told = RcBlock::new(move |_: NonNull<NSNotification>| later(move |stage| stage.use_window(used)));
+        let center = NSNotificationCenter::defaultCenter();
+        // SAFETY: 窓は、アプリが終わるまである。渡した所（画面のスレッド）で呼ばれる
+        unsafe {
+            center.addObserverForName_object_queue_usingBlock(
+                Some(name),
+                window.as_deref().map(|w| w.as_ref()),
+                None,
+                &told,
+            )
+        };
+    }
 }
 
 impl Stage {
@@ -128,10 +159,11 @@ impl Stage {
         }
     }
 
-    fn make(&self, page: Option<PageId>, settings: &WKWebViewConfiguration) -> Page {
+    fn make(&self, page: Option<PageId>, opener: Option<PageId>, settings: &WKWebViewConfiguration) -> Page {
         let whole = NSRect::new(NSPoint::ZERO, USUAL);
-        let watcher = Watcher::new(page, self.news.clone(), self.main);
-        let view = PageView::new(whole, settings, watcher.clone(), self.main);
+        let asker = Asker::new(page, opener, self.news.clone(), self.main);
+        let watcher = Watcher::new(asker.clone(), self.downloads.clone(), self.main);
+        let view = PageView::new(whole, settings, asker.clone(), self.main);
         let frame = NSView::initWithFrame(NSView::alloc(self.main), whole);
         frame.setClipsToBounds(true);
         for one in [&view as &NSView, &frame] {
@@ -141,19 +173,24 @@ impl Stage {
         frame.addSubview(&view);
         let door = Door::new(frame.clone(), self.main);
         door.setAutoresizingMask(Sizing::ViewWidthSizable | Sizing::ViewHeightSizable);
-        // SAFETY: 画面のスレッドにいる。watcher は、view より長く `Page` が持つ
+        // SAFETY: 画面のスレッドにいる。watcher と asker は、view より長く `Page` が持つ
         unsafe {
             view.setAllowsBackForwardNavigationGestures(true);
             view.setAllowsMagnification(true);
             view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*watcher)));
-            view.setUIDelegate(Some(ProtocolObject::from_ref(&*watcher)));
+            view.setUIDelegate(Some(ProtocolObject::from_ref(&*asker)));
         }
         watcher.watch(&view);
-        Page { view, frame, door, watcher, told: State::default(), awake: None }
+        Page { view, frame, door, asker, watcher, told: State::default(), awake: None }
     }
 
-    fn make_spare(&mut self, settings: &WKWebViewConfiguration, url: &str) -> (u32, Retained<WKWebView>) {
-        let page = self.make(None, settings);
+    fn make_spare(
+        &mut self,
+        settings: &WKWebViewConfiguration,
+        url: &str,
+        opener: PageId,
+    ) -> (u32, Retained<WKWebView>) {
+        let page = self.make(None, Some(opener), settings);
         page.watcher.want(url);
         let view = page.view.clone().into_super();
         self.last += 1;
@@ -163,19 +200,21 @@ impl Stage {
 
     pub fn adopt(&mut self, made: u32, id: Option<PageId>) {
         let (Some(page), Some(id)) = (self.spare.remove(&made), id) else { return };
-        page.watcher.belong(id);
+        page.asker.belong(id);
         self.pages.insert(id, page);
         self.report(id);
     }
 
     pub fn load(&mut self, id: PageId, url: &str) {
         if !self.pages.contains_key(&id) {
-            let page = self.make(Some(id), &self.settings());
+            let page = self.make(Some(id), None, &self.settings());
             self.pages.insert(id, page);
         }
-        let page = &self.pages[&id];
-        page.watcher.want(url);
-        open(&page.view, url);
+        let Page { view, asker, watcher, .. } = &self.pages[&id];
+        // 答えを待っている間は、移れない
+        asker.answer(false, None);
+        watcher.want(url);
+        watcher.expect(open(view, url));
         self.report(id);
     }
 
@@ -184,25 +223,42 @@ impl Stage {
         let state = page.watcher.state(&page.view);
         if state != page.told {
             page.told = state.clone();
-            page.watcher.tell(News::State(id, state));
+            page.asker.tell(News::State(id, state));
         }
     }
 
     pub fn act(&mut self, id: PageId, act: Act) {
-        let Some(Page { view, watcher, .. }) = self.pages.get(&id) else { return };
+        let Some(Page { view, asker, watcher, .. }) = self.pages.get(&id) else { return };
+        // 答えを待っている間は、移れない
+        asker.answer(false, None);
         let problem = watcher.problem();
         // SAFETY: 画面のスレッドにいる
         unsafe {
-            match (act, &problem) {
-                (Act::Stop, _) => view.stopLoading(),
+            // まだ何も出ていないものは、開き直す
+            let failed = problem.is_some() || view.URL().is_none();
+            match act {
+                Act::Stop => view.stopLoading(),
                 // 開けなかったものは、まだ「前のページ」の一覧に入っていない。隠れている前のページを出すだけ
-                (Act::Back, Some(problem)) if *problem != Problem::Crashed => watcher.forget(),
-                (Act::Back, _) => drop(view.goBack()),
-                (Act::Forward, _) => drop(view.goForward()),
-                (Act::Reload | Act::Refresh, Some(_)) => open(view, &watcher.wanted()),
-                (Act::Reload, None) => drop(view.reload()),
-                (Act::Refresh, None) => drop(view.reloadFromOrigin()),
+                Act::Back if problem.is_some_and(|problem| problem != Problem::Crashed) => watcher.forget(),
+                Act::Back => watcher.expect(view.goBack()),
+                Act::Forward => watcher.expect(view.goForward()),
+                Act::Reload | Act::Refresh if failed => watcher.expect(open(view, &watcher.wanted())),
+                Act::Reload => watcher.expect(view.reload()),
+                Act::Refresh => watcher.expect(view.reloadFromOrigin()),
             }
+        }
+    }
+
+    pub fn answer(&self, id: PageId, yes: bool, text: Option<String>) {
+        if let Some(page) = self.pages.get(&id) {
+            page.asker.answer(yes, text);
+        }
+    }
+
+    /// 窓を使っていない間は、打ったものはページに届かない。
+    fn use_window(&self, used: bool) {
+        if let Some((id, page)) = self.pages.iter().find(|(_, page)| has_keyboard(&page.frame)) {
+            page.asker.tell(News::Focus(used.then_some(*id)));
         }
     }
 
@@ -304,12 +360,13 @@ impl Stage {
     }
 }
 
-fn open(view: &WKWebView, url: &str) {
+fn open(view: &WKWebView, url: &str) -> Option<Retained<WKNavigation>> {
     let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else {
-        return log::error!("cannot read an address");
+        log::error!("cannot read an address");
+        return None;
     };
     // SAFETY: 画面のスレッドにいる
-    unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
+    unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) }
 }
 
 /// Safari の版。名乗り方を、この Mac の Safari とそろえる。

@@ -71,6 +71,7 @@ pub const COMMANDS: &[Command] = &[
     act("browser.forward", &["tab"]),
     act("browser.reload", &["tab"]),
     act("browser.stop", &["tab"]),
+    act("browser.answer", &["tab", "answer"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),

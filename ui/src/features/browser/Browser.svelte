@@ -4,6 +4,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import type { PageAct } from '../../ports/pages.ts';
+  import Asking from './Asking.svelte';
   import Toolbar from './Toolbar.svelte';
 
   /**
@@ -18,6 +19,7 @@
   const host = getHost();
   const tab = $derived(`${task}.${pane}`);
   const page = $derived(pages.of(tab, data));
+  const asked = $derived(!!page.asking);
 
   let root: HTMLDivElement;
   let toolbar: Toolbar;
@@ -33,19 +35,21 @@
     enter();
   }
 
+  const answer = (yes: boolean, text: string) => attempt(pages.port.answer(tab, yes, text));
+
   /** キーボードを、ページに渡す。画面の欄（検索欄など）で打っている途中なら、奪わない。 */
   function enter() {
     const at = document.activeElement;
     const resting = !at || at === document.body || at === root.closest('[data-pane]');
-    if (hole && focused && !pages.covered && resting) pages.port.focus(tab);
+    if (hole && focused && !pages.covered && !asked && resting) pages.port.focus(tab);
   }
 
   $effect(() => {
     if (hole) return pages.open(hole, () => ({ task, pane, url: page.url }));
   });
-  // 使うペインになったとき、ページが出たとき、ダイアログを閉じたとき
+  // 使うペインになったとき、ページが出たとき、ダイアログを閉じたとき、ページが聞いたことに答えたとき
   $effect(() => {
-    if (!hole || !focused || pages.covered) return;
+    if (!hole || !focused || pages.covered || asked) return;
     // 外からの操作で替わったときは、打っていた欄にフォーカスが戻る（TabArea の reload）。その後で決める
     const timer = setTimeout(enter);
     return () => {
@@ -87,6 +91,10 @@
     </div>
   {:else if page.url}
     <div class="hole" role="presentation" bind:this={hole}></div>
+    {#if page.asking}
+      <!-- 同じものの間は、作り直さない（打っている途中のものが消える） -->
+      {#key JSON.stringify(page.asking)}<Asking asking={page.asking} {focused} onAnswer={answer} />{/key}
+    {/if}
   {:else}
     <div class="message"></div>
   {/if}
@@ -94,6 +102,7 @@
 
 <style>
   .browser {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
