@@ -1,0 +1,65 @@
+# PR 1 つ。会話と、行のコメントと、チェック
+query ($owner: String!, $name: String!, $number: Int!, $before: String) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    ...Place
+    pullRequest(number: $number) {
+      ...Pull
+      ...Merging
+      ...Checks
+      bodyHTML
+      timelineItems(
+        last: 60
+        before: $before
+        itemTypes: [
+          ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT
+          READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, REVIEW_REQUESTED_EVENT
+          RENAMED_TITLE_EVENT, BASE_REF_CHANGED_EVENT, REVIEW_DISMISSED_EVENT, CROSS_REFERENCED_EVENT
+          AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT, HEAD_REF_DELETED_EVENT
+        ]
+      ) {
+        totalCount
+        pageInfo { hasPreviousPage startCursor }
+        nodes {
+          __typename
+          ... on Node { id }
+          ... on IssueComment { id url author { __typename login } createdAt lastEditedAt bodyHTML isMinimized }
+          ... on PullRequestReview { id url author { __typename login } state submittedAt createdAt lastEditedAt bodyHTML }
+          ... on PullRequestCommit { commit { oid abbreviatedOid messageHeadline committedDate url author { name user { login } } } }
+          ... on MergedEvent { actor { login } createdAt mergeRefName commit { abbreviatedOid } }
+          ... on ClosedEvent { actor { login } createdAt }
+          ... on ReopenedEvent { actor { login } createdAt }
+          ... on ReadyForReviewEvent { actor { login } createdAt }
+          ... on ConvertToDraftEvent { actor { login } createdAt }
+          ... on HeadRefForcePushedEvent { actor { login } createdAt afterCommit { abbreviatedOid } }
+          ... on HeadRefDeletedEvent { actor { login } createdAt headRefName }
+          ... on ReviewRequestedEvent { actor { login } createdAt requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug } } }
+          ... on ReviewDismissedEvent { actor { login } createdAt dismissalMessage }
+          ... on RenamedTitleEvent { actor { login } createdAt previousTitle currentTitle }
+          ... on BaseRefChangedEvent { actor { login } createdAt previousRefName currentRefName }
+          ... on CrossReferencedEvent { actor { login } createdAt source { __typename ... on PullRequest { number title url repository { nameWithOwner } } ... on Issue { number title url repository { nameWithOwner } } } }
+          ... on AutoMergeEnabledEvent { actor { login } createdAt }
+          ... on AutoMergeDisabledEvent { actor { login } createdAt }
+        }
+      }
+      reviewThreads(last: 100) {
+        totalCount
+        nodes {
+          id
+          isResolved
+          isOutdated
+          path
+          line
+          startLine
+          originalLine
+          diffSide
+          subjectType
+          comments(first: 40) {
+            totalCount
+            nodes { id url author { __typename login } createdAt lastEditedAt bodyHTML diffHunk isMinimized state pullRequestReview { id } }
+          }
+        }
+      }
+    }
+  }
+}
