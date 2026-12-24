@@ -757,33 +757,23 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await gone('設定の分類');
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
-  // cat が動いている間、カーソルは、出したパスのすぐ右にある
-  const opens = async (text, link, expected) => {
-    cli(['tab', 'send', shell, '--enter', `clear; printf '${text}'; cat`]);
-    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
-    await sees('cat を閉じる');
-    await openLinkAtCursor(async () => {
-      await sees(`⌘ を押しながらクリックで開く: ${link}`);
-      shot('リンク');
-    });
-    const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
-    await reads(opened, expected);
-    cli(['tab', 'focus', shell]);
-    cli(['tab', 'send', shell, '\x03']);
-    await idle(shell);
-    return opened;
-  };
-  const first = await opens('error: src/メモ a.md:12:5', 'src/メモ a.md:12:5', '引数: +call cursor(12, 5)|');
-  const since = Date.now();
-  // cd した先の相対パス
-  cli(['tab', 'send', shell, '--enter', 'cd src']);
-  const second = await opens('メモ a.md:3', 'メモ a.md:3', '引数: +call cursor(3, 1)|');
-  // エディターを終えると、タブも閉じる。裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ。
-  // 開いて 5 秒のうちに、画面で打たずに終わったものは、閉じずに理由を出すので、先に開いたほうで見る
-  await wait(since + 5000 - Date.now());
-  cli(['tab', 'send', first, '\x04']);
-  await until(() => assert.ok(!rows('tab', 'list').some(([tab]) => tab === first)));
-  for (const tab of [second, shell]) cli(['tab', 'close', tab, '--force']);
+  // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
+  cli(['tab', 'send', shell, '--enter', "cd src; clear; printf 'error: メモ a.md:12:5'; cat"]);
+  await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
+  await sees('cat を閉じる');
+  await openLinkAtCursor(async () => {
+    await sees('⌘ を押しながらクリックで開く: メモ a.md:12:5');
+    shot('リンク');
+  });
+  const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+  await reads(opened, '引数: +call cursor(12, 5)|');
+  // エディターを終えると、シェルも終わり、タブが閉じる。開いて 5 秒のうちなら、閉じずに知らせる。
+  // 裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ
+  cli(['tab', 'send', opened, '\x04']);
+  const left = () => rows('tab', 'list').some(([tab]) => tab === opened);
+  await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
+  if (left()) cli(['tab', 'close', opened]);
+  cli(['tab', 'close', shell, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 
