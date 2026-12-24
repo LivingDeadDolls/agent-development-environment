@@ -659,7 +659,10 @@ change-resolve-request =
 conflict-at = Conflict at line { $line }
 conflict-base = Original Lines
 conflict-base-none = There were no lines here originally
-conflict-done = You’ve chosen a version for every conflict in this file
+conflict-left = { $count ->
+    [one] 1 conflict
+   *[other] { $count } conflicts
+}
 change-continue = Continue
 change-skip = Skip
 change-abort = Abort…

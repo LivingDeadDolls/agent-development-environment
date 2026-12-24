@@ -226,6 +226,10 @@
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
       <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
     </button>
+    {#if file.area === 'conflicted' && diff.conflicts}
+      {#if diff.conflicts.length}<span class="conflicts">{t('conflict-left', { count: diff.conflicts.length })}</span>
+      {:else}<Button label={t('change-resolve')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'resolve', path: file.path, take: 'now' })} />{/if}
+    {/if}
     {#if notes.length}<span class="notes"><Icon name="chat" size={12} />{notes.length}</span>{/if}
     <FileCounts added={file.added} deleted={file.deleted} />
     <span class={['viewed', { on: viewed }]}><IconButton icon="check" label={viewed ? t('diff-viewed') : t('diff-view')} aria-pressed={viewed} onclick={() => void mark(!viewed)} /></span>
@@ -242,9 +246,6 @@
       <div class="note">{t('diff-binary')}</div>
     {:else if !patch.hunks.length && !patch.modes}
       <div class="note">{t('diff-same')}</div>
-    {/if}
-    {#if diff.conflicts?.length === 0 && file.area === 'conflicted'}
-      <div class="note"><span>{t('conflict-done')}</span><Button label={t('change-resolve')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'resolve', path: file.path, take: 'now' })} /></div>
     {/if}
     <!-- 付けた行が書き換えられたもの -->
     {#each absent.filter((note) => !hidden.includes(note)) as note (note.id)}
@@ -291,6 +292,12 @@
     height: 100%;
     padding-inline-start: var(--space-2);
     text-align: start;
+  }
+
+  .conflicts {
+    flex: none;
+    color: var(--warn);
+    font-size: var(--text-s);
   }
 
   .chevron {

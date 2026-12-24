@@ -2325,8 +2325,8 @@ pub fn conflict_base_none() -> Message {
     Message { key: "conflict-base-none".into(), args: [].into() }
 }
 
-pub fn conflict_done() -> Message {
-    Message { key: "conflict-done".into(), args: [].into() }
+pub fn conflict_left(arg_count: Arg) -> Message {
+    Message { key: "conflict-left".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn change_continue() -> Message {

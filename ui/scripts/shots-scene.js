@@ -262,6 +262,7 @@ const difference = {
   files: async (_, { kind }) => ({ from: 'index', to: 'work', files: kind === 'committed' ? [changed('committed', 'src/login.rs'), changed('committed', 'tests/login.rs', { kind: 'added' })] : listed.filter(({ area }) => area !== 'staged'), more: 0 }),
   patches: async (_, __, ___, all) => all.map(({ path }) => ({ hunks: patchOf[path] ?? [], binary: path.endsWith('.png'), cut: false, modes: null, version: path })),
   text: async () => null,
+  fetchBehind: async () => {},
   image: async (_, at) => ({ url: drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><circle cx="${at === 'index' ? 32 : 60}" cy="32" r="24" fill="teal"/></svg>`), width: 96, height: 64 }),
   conflicts: async () => [{ line: 9, base: ["    for part in text.split(',') {"], mark: '1' }],
   commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],

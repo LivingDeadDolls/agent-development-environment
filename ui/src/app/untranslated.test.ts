@@ -206,7 +206,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
   assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-view⟧.*⟦diff-modes⟧.*⟦note-lost⟧.*⟦note-sent⟧.*⟦note-edit⟧.*⟦note-remove⟧.*⟦note-on⟧.*⟦diff-cut⟧/s);
   assert.match(await section({ patch: { ...read, version: '5' } }), /⟦diff-viewed⟧/);
-  assert.match(await section({ file: { ...files[0], old: null }, patch: read, conflicts: [] }), /⟦conflict-done⟧.*⟦change-resolve⟧/s);
+  assert.match(await section({ file: { ...files[0], old: null }, patch: read, conflicts: [] }), /⟦change-resolve⟧/);
+  assert.match(await section({ file: { ...files[0], old: null }, patch: read, conflicts: [{ line: 1, base: null, mark: '1' }] }), /⟦conflict-left⟧/);
   const bar = (rebasing: boolean) => drawPart('/src/features/changes/diff/ConflictBar.svelte', { conflict: { line: 1, base: ['1'], mark: '1' }, rebasing });
   assert.match(await bar(false), /⟦conflict-at⟧.*⟦change-take-current⟧.*⟦change-take-incoming⟧.*⟦change-take-both⟧.*⟦conflict-base⟧/s);
   assert.match(await bar(true), /⟦change-take-onto⟧.*⟦change-take-own⟧/s);

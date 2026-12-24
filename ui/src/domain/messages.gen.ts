@@ -581,7 +581,7 @@ export type MessageCall =
   | [key: 'conflict-at', args: { line: string | number }]
   | [key: 'conflict-base']
   | [key: 'conflict-base-none']
-  | [key: 'conflict-done']
+  | [key: 'conflict-left', args: { count: string | number }]
   | [key: 'change-continue']
   | [key: 'change-skip']
   | [key: 'change-abort']
