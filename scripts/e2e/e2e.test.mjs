@@ -7,6 +7,8 @@ import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, addParrot } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
+import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
+import { repository } from '../plugins/github/world.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -1317,6 +1319,54 @@ test('プラグインのページから、アプリの操作・本体の画面�
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
+test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', async () => {
+  // 偽の gh と、送り先が隣のフォルダのリポジトリ。外には何も届かない
+  const gh = join(home, 'gh');
+  cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
+  const app = repository(join(home, 'work/github'));
+  const [added] = cli(['project', 'add', app.folder]).split('\t');
+  const [task] = cli(['task', 'add', 'login', '--project', added]).split('\t');
+  // タスクの中のターミナルから呼んだときと同じ
+  const inside = { cwd: app.folder, from: task };
+  try {
+    cli(['plugin', 'enable', 'github']);
+    cli(['task', 'open', task]);
+    cli(['panel', 'open', 'github.side']);
+    await sees('ログインの後に、開いていたページへ戻す');
+    await sees('変更を依頼されています');
+    click('button', '失敗 CI / test (ubuntu) 2 分 10 秒');
+    await sees('Process completed with exit code 1.');
+    shot('GitHub のサイドパネル');
+    // 本文に細工があっても、動かず、画面にも重ならない
+    const tab = cli(['github', 'open', 12], inside);
+    cli(['tab', 'focus', tab]);
+    await sees('安全な文');
+    await sees('#12 ログインの後に、開いていたページへ戻す');
+    assert.ok(!screen().includes('右から左\u202e'), '並びを逆にする文字');
+    shot('GitHub の PR');
+    // PR が無くなると、作る画面になる。エージェントは下書きを渡せるが、作ることはできない
+    const state = gitHub(gh);
+    setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });
+    assert.throws(() => cli(['github', 'write', '{"act":"create"}'], inside), /プラグインの画面で操作したときだけ実行できます/);
+    act({ click: { role: 'button', name: '更新', nth: 1 } });
+    await sees('プッシュして PR を作成');
+    cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない'], inside);
+    await sees('外のサイトには戻さない');
+    shot('GitHub の PR を作る');
+    assert.deepEqual(writtenTo(gh), []);
+    click('button', 'プッシュして PR を作成');
+    await sees('#12・たった今');
+    assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
+    assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
+  } finally {
+    cli(['panel', 'close']);
+    cli(['project', 'remove', added, '--force']);
+    cli(['plugin', 'disable', 'github']);
+    cli(['config', 'reset', 'plugins.github.command']);
+    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 /** 会話の番号と、出ているタブ */
 const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));
 
@@ -1517,38 +1567,84 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   git('push', '-q', '-u', 'origin', 'main');
   const task = cli(['task', 'add', 'review', '--project', cli(['project', 'add', folder])]);
   cli(['task', 'open', task]);
-  cli(['panel', 'open', 'changes']);
-  await sees('変更はありません');
+  try {
+    cli(['panel', 'open', 'changes']);
+    await sees('変更はありません');
 
-  // 外で変わると、すぐに出る
-  write('a.txt', 'one\nTWO\nthree\n');
-  write('新しい.txt', 'new\n');
-  await sees('新しい.txt をステージ');
-  click('button', 'a.txt をステージ');
-  await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
-  await sees('a.txt のステージングを解除');
-  click('textarea', 'コミットメッセージ');
-  type('second');
-  key('return', 'cmd');
-  await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
-  assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+    // 外で変わると、すぐに出る
+    write('a.txt', 'one\nTWO\nthree\n');
+    write('新しい.txt', 'new\n');
+    await sees('新しい.txt をステージ');
+    click('button', 'a.txt をステージ');
+    await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
+    await sees('a.txt のステージングを解除');
+    click('textarea', 'コミットメッセージ');
+    type('second');
+    key('return', 'cmd');
+    await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+    assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
 
-  // 差分は、タブで開く
-  click('row', '新しい.txt 追跡対象外');
-  await sees('コミットしていない変更');
-  await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+    // 差分は、タブで開く
+    click('row', '新しい.txt 追跡対象外');
+    await sees('コミットしていない変更');
+    await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
 
-  // 破棄しても、元に戻せる
-  click('button', '新しい.txt の変更を破棄…');
-  await sees('の変更を破棄しますか？');
-  act({ click: { role: 'button', name: '破棄' } });
-  await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
-  await sees('1 件の変更を破棄しました');
-  click('button', '元に戻す');
-  await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
-  rmSync(join(folder, '新しい.txt'));
-  await sees('プッシュ（1 件）');
-  click('button', 'プッシュ（1 件）');
-  await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
-  cli(['panel', 'close']);
+    // 破棄しても、元に戻せる
+    click('button', '新しい.txt の変更を破棄…');
+    await sees('の変更を破棄しますか？');
+    act({ click: { role: 'button', name: '破棄' } });
+    await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
+    await sees('1 件の変更を破棄しました');
+    click('button', '元に戻す');
+    await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
+    rmSync(join(folder, '新しい.txt'));
+    await sees('プッシュ（1 件）');
+    click('button', 'プッシュ（1 件）');
+    await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+  } finally {
+    cli(['panel', 'close']);
+  }
+});
+
+test('差分の行にメモを付け、動いているエージェントにまとめて送り、確認済みの印を付ける', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const [from, project] = rows('task', 'list').find(([, , title]) => title === 'review');
+  const at = { from, cwd: folder };
+  cli(['plugin', 'enable', 'claude']);
+  const agent = cli(['claude', 'start'], at);
+  try {
+    await until(() => assert.equal(rows('tab', 'list', '--task', from).find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    // 端末を読まないもの（-p など）に送ると、終わった後に、シェルがコマンドとして読む
+    assert.throws(() => cli(['tab', 'prompt', agent, 'x']), /指示を受け取れる/);
+    say(agent, 'paste');
+    writeFileSync(join(folder, 'a.txt'), 'one\n2\nthree\n');
+    cli(['tab', 'focus', cli(['diff', 'open', '--path', 'a.txt'], at)]);
+    await sees('a.txt を折りたたむ');
+    // 変更箇所へ移って、メモを書く
+    key('f7');
+    key('return');
+    await sees('行目のメモ');
+    type('naosu');
+    key('return', 'cmd');
+    await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'naosu']]));
+    // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
+    cli(['note', 'add', 'a.txt', '3', '残す'], at);
+    writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
+    await sees('4 行目のメモ');
+    click('popupbutton', '送信していないメモ 2 件');
+    click('menuitem', 'claude に送る');
+    await reads(agent, '残す');
+    assert.ok(read(agent).includes('naosu'));
+    await until(() => assert.ok(rows('note', 'list', '--task', from).every(([, , , sent]) => sent === 'true')));
+    assert.throws(() => cli(['note', 'send', '--tab', agent], at), /送るメモがありません/);
+    // 確認待ちの間と、エージェントでないタブには、送らない
+    say(agent, 'blocked');
+    await has(agent, 'blocked');
+    assert.throws(() => cli(['tab', 'prompt', agent, 'x']), /確認待ち/);
+    assert.throws(() => cli(['tab', 'prompt', front(from), 'x']), /ターミナルのタブではありません/);
+    click('checkbox', '確認済みにする');
+    await sees('a.txt を展開');
+  } finally {
+    cli(['project', 'remove', project, '--force']);
+  }
 });

@@ -39,7 +39,7 @@ export type MenuCommand =
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。project は、wantedProject のものを選ぶ。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'project' } | { kind: 'panel' };
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'project' } | { kind: 'panel' } | { kind: 'review'; task: number };
 
 /** このアプリの外のターミナルで使うための、コマンドのリンク。形は crates/app-core/src/outside.rs の CommandLink */
 export interface CommandLink {

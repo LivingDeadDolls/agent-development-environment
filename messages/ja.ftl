@@ -546,8 +546,18 @@ change-branch-new = 新しいブランチ「{ $name }」を作成
 change-branch-current = 使用中
 change-branch-elsewhere = ほかの worktree で使用中
 change-branch-carry = コミットしていない変更は、切り替え先に持っていきます。
+change-moved = 前は { $branch } でした
+change-moved-detail = このフォルダのブランチが { $branch } から切り替わっています
+change-move-back = 戻す
+change-move-keep = このブランチのままにする
 change-base = { $branch } から ↑{ $ahead } ↓{ $behind }
 change-base-detail = { $branch } より { $ahead } 件進み、{ $behind } 件遅れています
+change-base-choose = 起点のブランチを選択…
+change-base-title = 起点のブランチを選択
+change-base-search = ブランチを検索
+change-base-submit = 選択
+change-base-all = このプロジェクトのすべてのタスクで使う
+change-base-auto = 自動に戻す
 change-update = { $branch } を取り込む…
 change-update-short = 取り込む…
 change-update-title = { $branch } の新しいコミットを取り込みますか？
@@ -621,6 +631,28 @@ diff-binary = テキストファイルではないため、差分を表示でき
 diff-same = 中身は変わっていません
 diff-modes = ファイルの種類: { $before } → { $after }
 diff-no-newline = ファイルの終わりに改行がありません
+diff-view = 確認済みにする
+diff-viewed = 確認済み
+note-on = { $range } 行目のメモ
+note-lost = { $range } 行目のメモ（行が書き換えられています）
+note-sent = 送信済み
+note-edit = メモを編集
+note-remove = メモを削除
+note-text = メモ
+note-hint = エージェントに伝えること（⌘↩ で保存）
+note-add = メモを追加
+note-save = 保存
+note-menu = { $count ->
+    [0] メモ
+   *[other] 送信していないメモ { $count } 件
+  }
+note-list = メモの一覧
+note-send = { $name } に送る
+note-send-new = 新しい { $name } に送る
+note-send-chat = { $name } との新しい会話に送る
+note-remove-sent = 送信済みのメモを削除
+note-request = 次のコメントに対応してください。
+note-removed = { $place }（削除した行）
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
@@ -688,6 +720,7 @@ cli-usage =
                                         --text を付けると、その文字が出力に出たとき（text）も終わる。探すのは、
                                         最後に tab send で打ち込んだ所か、--since の位置から。
                                         --quiet を付けると、出力がその秒数だけ止まったとき（quiet）も終わる
+    tab prompt <タブ> <文>              動いているエージェントの入力欄に貼り付けて、送る。会話のタブにも送れる。エージェントが動いていないか、確認待ちなら断る
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
@@ -698,6 +731,18 @@ cli-usage =
                                         --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
+    diff open [--task 番号] [--path パス] [--staged] [--branch 名前] [--commit 番号]
+                                        差分のタブを開き、その番号を出す。選ばなければ、コミットしていない変更。
+                                        --branch は、そのブランチと分かれてからの全部（'' を渡すと、起点のブランチ）
+    note list [--task 番号]             差分に付けたメモの一覧（番号、パス、行、送信済みか、中身）
+    note add <パス> <行> <中身> [--task 番号]
+                                        今のファイルの行（5 か 5-7）にメモを付け、その番号を出す
+    note edit <番号> <中身> [--task 番号]
+                                        メモを書き換える
+    note remove <番号> [--task 番号]    メモを削除
+    note send [--tab タブ] [--agent プラグイン [--chat]] [--note 番号] [--task 番号]
+                                        まだ送っていないメモを、エージェントか会話のタブに送る。--agent を付けると、新しく始めて送る
+                                        （--chat を付けると、ターミナルではなく会話で始める）
 
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
@@ -740,7 +785,7 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
@@ -760,7 +805,9 @@ error-plugin-off = プラグイン「{ $plugin }」は無効です。設定の�
 error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }
 error-plugin-failed = { $command } でエラーが発生しました: { $detail }
 error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }
+error-config-project = この設定は、プロジェクトごとに決めます。--project を付けてください: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
+error-command-page-only = { $command } は、プラグインの画面で操作したときだけ実行できます
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
@@ -768,6 +815,9 @@ error-tab-data = タブに保存する内容が大きすぎます（64 KB まで
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
+error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
+error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-chat-unknown = 会話が見つかりません: { $chat }
 error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
@@ -814,6 +864,11 @@ error-change-alone = どのブランチにも入っていないコミットが {
 error-change-binary = テキストファイルではないため、両方の変更は残せません
 error-change-no-base = 比較するブランチが見つかりません
 error-change-unknown = 見つかりません: { $name }
+error-change-outside = リポジトリの外のファイルです: { $path }
+error-note-none = 送るメモがありません
+error-note-line = { $path } に { $range } 行目はありません
+error-note-unknown = メモ { $note } はありません
+error-note-recipient = 送り先を --tab か --agent で指定してください
 error-change-overlaps =
     コミットしていない変更と重なるため、できません。先にコミットするか、破棄してください
     { $files }

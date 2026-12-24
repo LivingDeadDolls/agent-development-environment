@@ -1,0 +1,15 @@
+# PR と Issue の一覧。type は、AND・OR とかっこを使える ISSUE_ADVANCED（空白で並べた repo: は「どれか」ではなく「全部」になる）
+query ($words: String!, $after: String) {
+  viewer { login }
+  search(type: ISSUE_ADVANCED, query: $words, first: 40, after: $after) {
+    issueCount
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      ... on PullRequest {
+        ...Pull
+        statusCheckRollup { state contexts { checkRunCountsByState { state count } statusContextCountsByState { state count } } }
+      }
+      ... on Issue { ...Issue }
+    }
+  }
+}
