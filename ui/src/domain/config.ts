@@ -71,6 +71,7 @@ export interface EditorConfig {
   whitespace: boolean;
   /** 保存するとき、最後が改行でなければ足す */
   final_newline: boolean;
+  minimap: boolean;
   vim: boolean;
   font: string;
   font_size: number;

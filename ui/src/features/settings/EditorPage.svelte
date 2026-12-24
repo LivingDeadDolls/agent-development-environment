@@ -69,6 +69,9 @@
       ]}
     />
   </Row>
+  <Row label={t('settings-minimap')}>
+    <Switch label={t('settings-minimap')} checked={editor.minimap} onchange={(minimap) => void set({ minimap })} />
+  </Row>
   <Row label={t('settings-vim')}>
     <Switch label={t('settings-vim')} checked={editor.vim} onchange={(vim) => void set({ vim })} />
   </Row>

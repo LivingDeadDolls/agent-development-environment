@@ -80,6 +80,7 @@ interface Kept {
 const synced = Annotation.define<boolean>();
 
 const typing = new Compartment();
+const mapping = new Compartment();
 const looks = new Compartment();
 const language = new Compartment();
 const access = new Compartment();
@@ -176,7 +177,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       file.edited();
     }),
   ];
-  const extensions = [typing.of([]), always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
+  const extensions = [typing.of([]), mapping.of([]), always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
   const changed = kept && smallestChange(kept.state.doc.toString(), text);
   // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
   const state = kept
@@ -195,12 +196,13 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
   const hide = file.show(shown);
   onCursor(cursorOf(view.state));
   let closed = false;
-  /** Vim の操作にするか、やめる */
-  async function type({ vim }: EditorConfig) {
+  /** 使う人だけが読み込むもの（Vim の操作と、縮図）を、入れるか外す */
+  async function optional({ vim, minimap }: EditorConfig) {
     const keys = vim && (await import('./vim.ts')).vimKeys(view, () => void file.save());
-    if (!closed) view.dispatch({ effects: typing.reconfigure(keys || []) });
+    const map = minimap && (await import('./minimap.ts')).minimap;
+    if (!closed) view.dispatch({ effects: [typing.reconfigure(keys || []), mapping.reconfigure(map || [])] });
   }
-  if (editor.vim) void type(editor);
+  if (editor.vim || editor.minimap) void optional(editor);
   void loadLanguage(file.path, view.state.doc.line(1).text).then((found) => {
     if (!closed && found) view.dispatch({ effects: language.reconfigure(found) });
   });
@@ -216,7 +218,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     find: () => panel.open(view),
     configure(nextEditor, nextTerminal) {
       view.dispatch({ effects: looks.reconfigure(fonts(nextEditor, nextTerminal)) });
-      if (nextEditor.vim !== editor.vim) void type(nextEditor);
+      if (nextEditor.vim !== editor.vim || nextEditor.minimap !== editor.minimap) void optional(nextEditor);
       editor = nextEditor;
     },
     update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
