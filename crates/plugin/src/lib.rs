@@ -52,6 +52,12 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
+    pub open_run: Option<String>,
+    /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
+    pub agent_run: Option<String>,
+    /// `agent_run` に足りないものを入れるファイル。利用者が押したときだけ動かす
+    pub agent_setup: Option<String>,
     /// 新しいタブの環境変数に足すもの。「./」で始まる値は、プラグインのフォルダからのパス
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -66,6 +72,8 @@ pub struct Manifest {
     #[serde(default)]
     pub pages: Vec<Page>,
     pub sidebar: Option<Sidebar>,
+    /// サイドバーのタスクのカードに、短い文字を足す
+    pub cards: Option<Sidebar>,
 }
 
 /// タブとして開く HTML のページ 1 つ。ペインの中身の種類としては、`<プラグイン>.<id>` と呼ぶ。
@@ -76,15 +84,15 @@ pub struct Page {
     pub title: Text,
     /// HTML のファイル（プラグインのフォルダから見たパス）
     pub file: String,
-    /// 画面で並べる所（`TabNew` だけ）。無ければ、CLI とスクリプトからだけ開ける
+    /// 画面で並べる所（`TabNew` か `Panel`）。無ければ、CLI とスクリプトからだけ開ける
     pub menu: Option<Menu>,
 }
 
-/// サイドバーの下に出す行。渡すのはデータだけで（`rows`）、描くのは標準の部品。
+/// サイドバーに出すもの。渡すのはデータだけで（下の行は `rows`、カードは `cards`）、描くのは標準の部品。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sidebar {
-    /// 行を出すファイル（プラグインのフォルダから見たパス）
+    /// データを出すファイル（プラグインのフォルダから見たパス）
     pub run: String,
     /// 何秒ごとに動かすか
     pub every: u64,
@@ -102,17 +110,44 @@ pub struct Row {
     pub tone: Option<Tone>,
 }
 
-/// 行の目立たせ方。
+/// 行とカードの目立たせ方。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tone {
+    Done,
     Warning,
     Error,
 }
 
+impl Tone {
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "done" => Some(Self::Done),
+            "warning" => Some(Self::Warning),
+            "error" => Some(Self::Error),
+            _ => None,
+        }
+    }
+}
+
+/// カードに足す短い文字 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Card {
+    /// タスクの番号
+    pub task: i64,
+    pub text: String,
+    /// 乗せたときに出す説明
+    pub detail: String,
+    pub tone: Option<Tone>,
+    /// 押すと開くページ
+    pub url: Option<String>,
+}
+
 /// 出す行の上限。
 const ROWS: usize = 12;
-/// 行のスクリプトを動かす間隔の下限（秒）。
+/// カードに足すものの、全部のタスクを合わせた上限。
+const CARDS: usize = 1000;
+/// サイドバーのスクリプトを動かす間隔の下限（秒）。
 const OFTEN: u64 = 10;
 
 /// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色」で、見出しのほかは、無くてもよい。
@@ -125,14 +160,28 @@ pub fn rows(text: &str) -> Vec<Row> {
             value: value.into(),
             ratio: ratio.parse().ok().filter(|ratio: &f64| ratio.is_finite()).map(|ratio| ratio.clamp(0.0, 100.0)),
             detail: detail.into(),
-            tone: match tone {
-                "warning" => Some(Tone::Warning),
-                "error" => Some(Tone::Error),
-                _ => None,
-            },
+            tone: Tone::of(tone),
         }
     };
     text.lines().filter(|line| !line.trim().is_empty()).take(ROWS).map(row).collect()
+}
+
+/// カードのスクリプトの出力を読む。1 行に 1 つ「タスクの番号<タブ>文字<タブ>説明<タブ>色<タブ>URL」で、文字の後ろは、無くてもよい。
+/// 番号か文字の無い行は飛ばす。開くのは、Web のページだけ。
+pub fn cards(text: &str) -> Vec<Card> {
+    let card = |line: &str| {
+        let mut parts = line.split('\t').map(str::trim);
+        let [task, text, detail, tone, url] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+        let web = url.starts_with("https://") || url.starts_with("http://");
+        Some(Card {
+            task: task.parse().ok()?,
+            text: Some(text).filter(|text| !text.is_empty())?.into(),
+            detail: detail.into(),
+            tone: Tone::of(tone),
+            url: web.then(|| url.into()),
+        })
+    };
+    text.lines().filter_map(card).take(CARDS).collect()
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
@@ -166,6 +215,8 @@ pub enum Menu {
     TabNew,
     /// `programs` のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの名前が渡る
     Tab,
+    /// 右のサイドパネル。HTML のページだけ
+    Panel,
 }
 
 /// 出来事が起きたときに、自動で動かすもの 1 つ。
@@ -228,7 +279,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, pages, sidebar, .. } = &mut manifest;
+    let Manifest { id, name, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, cards, .. } =
+        &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -247,9 +299,15 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     if let Some(name) = env.keys().find(|name| !plain(name)) {
         return Err(format!("env {name:?} cannot be used as the name of a variable"));
     }
+    if agent_setup.is_some() && agent_run.is_none() {
+        return Err("agent_setup needs agent_run".into());
+    }
     for (i, command) in commands.iter().enumerate() {
         if !word(&command.id) || commands[..i].iter().any(|other| other.id == command.id) {
             return Err(format!("command id {:?} cannot be used", command.id));
+        }
+        if command.menu == Some(Menu::Panel) {
+            return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
         }
     }
     for (i, setting) in settings.iter().enumerate() {
@@ -285,11 +343,13 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         }
         // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
         if page.menu == Some(Menu::Tab) {
-            return Err(format!("menu of page {:?} must be \"tab-new\"", page.id));
+            return Err(format!("menu of page {:?} must be \"tab-new\" or \"panel\"", page.id));
         }
     }
-    if sidebar.as_ref().is_some_and(|sidebar| sidebar.every < OFTEN) {
-        return Err(format!("every of the sidebar must be {OFTEN} or more (seconds)"));
+    for (name, shown) in [("sidebar", sidebar), ("cards", cards)] {
+        if shown.as_ref().is_some_and(|shown| shown.every < OFTEN) {
+            return Err(format!("every of the {name} must be {OFTEN} or more (seconds)"));
+        }
     }
     Ok(manifest)
 }
@@ -300,6 +360,8 @@ mod tests {
 
     const FULL: &str = r##"
         id = "x-1"
+        agent_run = "./agent.sh"
+        agent_setup = "./setup.sh"
         env = { X_1 = "./a" }
         [[commands]]
         id = "start"
@@ -329,6 +391,9 @@ mod tests {
         [sidebar]
         run = "./rows.sh"
         every = 60
+        [cards]
+        run = "./cards.sh"
+        every = 30
     "##;
 
     #[test]
@@ -371,6 +436,25 @@ mod tests {
     }
 
     #[test]
+    fn cards_are_read_only_when_the_task_and_the_text_are_there() {
+        let card = |task, text: &str, detail: &str, tone, url: Option<&str>| Card {
+            task,
+            text: text.into(),
+            detail: detail.into(),
+            tone,
+            url: url.map(Into::into),
+        };
+        let text = "3\t#12\tマージできます\tdone\thttps://example.com/12\n4\t下書き\nx\t#1\n5\t \tなし\n\n6\ta\t\tpink\tfile:///etc/hosts\r\n";
+        let expected = [
+            card(3, "#12", "マージできます", Some(Tone::Done), Some("https://example.com/12")),
+            card(4, "下書き", "", None, None),
+            card(6, "a", "", None, None),
+        ];
+        assert_eq!(cards(text), expected);
+        assert_eq!(cards(&"1\ta\n".repeat(CARDS + 1)).len(), CARDS);
+    }
+
+    #[test]
     fn a_text_is_written_once_or_for_each_language() {
         let title = |written: &str| {
             let manifest = read(&FULL.replace("title = \"Start\"", &format!("title = {written}")), "x-1", &[]);
@@ -398,6 +482,7 @@ mod tests {
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
         assert!(refused("\"task-added\"", "\"task-made\"").contains("`tab-blocked`"), "使える名前を並べる");
         assert!(refused("choices = \"model_name\"", "choices = \"other\"").contains("choices of command"));
+        assert!(refused("agent_run = \"./agent.sh\"", "").contains("agent_run"));
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
@@ -405,6 +490,7 @@ mod tests {
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
+        assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
         assert!(refused("every = 60", "every = 9").contains("10 or more"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));

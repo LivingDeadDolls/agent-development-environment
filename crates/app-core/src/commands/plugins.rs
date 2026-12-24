@@ -13,6 +13,7 @@ use plugin::{Manifest, Setting, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
+use terminal::TerminalId;
 
 use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
@@ -56,6 +57,9 @@ struct Choices {
     project: Option<ProjectId>,
 }
 
+/// プラグインのファイル 1 つと、動かすときのフォルダと環境変数。
+type Script = (PathBuf, PathBuf, BTreeMap<String, String>);
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rows {
@@ -96,6 +100,7 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
+                    let agent = manifest.agent_run.is_some();
                     let Manifest {
                         name,
                         version,
@@ -108,8 +113,10 @@ impl Core {
                         themes,
                         pages,
                         sidebar,
+                        cards,
                         ..
                     } = manifest;
+                    let shown = |one: plugin::Sidebar| json!({ "every": one.every });
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
@@ -125,20 +132,21 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(shown), "cards": cards.map(shown) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
-            "rows" => {
+            // サイドバーの下の行と、タスクのカードに足すもの
+            "rows" | "cards" => {
                 let Rows { plugin, task } = ask.read()?;
                 let Installed { id, folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
-                let Manifest { sidebar, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
+                let Manifest { sidebar, cards, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
                 let (cwd, env) = self.prepare(&id, &folder, &settings, Call { task, ..Call::default() })?;
-                let Some(sidebar) = sidebar else { return Ok(json!([])) };
-                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(sidebar.run), &cwd, &env);
+                let Some(shown) = (if action == "rows" { sidebar } else { cards }) else { return Ok(json!([])) };
+                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(shown.run), &cwd, &env);
                 let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
-                Ok(json!(plugin::rows(&said)))
+                Ok(if action == "rows" { json!(plugin::rows(&said)) } else { json!(plugin::cards(&said)) })
             }
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;
@@ -215,16 +223,41 @@ impl Core {
         }
     }
 
-    /// ブランチの名前を付けるプラグインの、スクリプト・フォルダ・環境変数。いくつもあれば、先に有効にしたもの。
-    fn branch_namer(&self, project: ProjectId) -> Option<(PathBuf, PathBuf, BTreeMap<String, String>)> {
+    /// ブランチの名前を付けるもの。いくつもあれば、先に有効にしたプラグインのもの。
+    fn branch_namer(&self, project: ProjectId) -> Option<Script> {
         let project = self.project_path(project).ok()?;
+        self.scripts(&project, None, |manifest| manifest.branch_run.as_ref()).into_iter().next()
+    }
+
+    /// 有効なプラグインの、`which` が選ぶファイル。先に有効にしたものから。`project` は、設定を引くプロジェクトのフォルダ。
+    fn scripts(
+        &self,
+        project: &str,
+        task: Option<TaskId>,
+        which: impl Fn(&Manifest) -> Option<&String>,
+    ) -> Vec<Script> {
         let config = self.load_config().config;
-        config.plugins.enabled.iter().find_map(|id| {
+        let one = |id: &String| {
             let Installed { folder, manifest, .. } = self.plugin(id)?;
-            let Manifest { branch_run, settings, .. } = manifest.ok()?;
-            let mut env = self.control.env(None, None);
-            env.extend(self.given(&config, Some(&project), id, &settings));
-            Some((folder.join(branch_run?), folder, env))
+            let manifest = manifest.ok()?;
+            let script = folder.join(which(&manifest)?);
+            let mut env = self.control.env(task, None);
+            env.extend(self.given(&config, Some(project), id, &manifest.settings));
+            Some((script, folder, env))
+        };
+        config.plugins.enabled.iter().filter_map(one).collect()
+    }
+
+    /// ターミナルに出たファイルを、プラグインに開いてもらう。`at` は、行と桁。先に有効にしたものから順に頼み、どれも開けなければ false。
+    pub(crate) fn open_with_plugin(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
+        let project = self.tasks().and_then(|tasks| tasks.project_folder(task).map_err(task_error));
+        let place = at.iter().map(u32::to_string);
+        let args: Vec<_> = std::iter::once(path.to_string_lossy().into_owned()).chain(place).collect();
+        let scripts = project.map(|project| self.scripts(&project, Some(task), |manifest| manifest.open_run.as_ref()));
+        scripts.unwrap_or_default().iter().any(|(script, folder, env)| {
+            let opened = adapter_plugin_folder::run(script, &args, folder, env);
+            // 理由には、ターミナルに出たパスが入ることがある
+            opened.inspect_err(|_| log::warn!("{} did not open a file", script.display())).is_ok()
         })
     }
 
@@ -279,21 +312,34 @@ impl Core {
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
-        // worktree の中でも、設定は元のプロジェクトのもの
-        let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
-        // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
-        for setting in settings {
-            if let Some((key, value)) = misused(&config, project.as_deref(), id, setting) {
-                return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
-            }
-        }
-        let mut env = self.control.env(task, tab);
-        env.extend(self.given(&config, project.as_deref(), id, settings));
+        let env = self.script_env(&config, id, settings, task, tab)?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
         }
         Ok((cwd, env))
+    }
+
+    /// `task` のために動かすスクリプトの環境変数。`tab` は、呼んだ所。使えない設定の値があれば断る。
+    pub(crate) fn script_env(
+        &self,
+        config: &Config,
+        id: &str,
+        settings: &[Setting],
+        task: Option<TaskId>,
+        tab: Option<TerminalId>,
+    ) -> Result<BTreeMap<String, String>, Message> {
+        // worktree の中でも、設定は元のプロジェクトのもの
+        let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
+        // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
+        for setting in settings {
+            if let Some((key, value)) = misused(config, project.as_deref(), id, setting) {
+                return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
+            }
+        }
+        let mut env = self.control.env(task, tab);
+        env.extend(self.given(config, project.as_deref(), id, settings));
+        Ok(env)
     }
 
     /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダと、画面の言語。
@@ -331,6 +377,6 @@ fn unknown(plugin: &str) -> Message {
     phrases::error_plugin_unknown(Arg::Text(plugin.into()))
 }
 
-pub(super) fn broken(plugin: &str, problem: String) -> Message {
+pub(crate) fn broken(plugin: &str, problem: String) -> Message {
     phrases::error_plugin_broken(Arg::Text(problem), Arg::Text(plugin.into()))
 }

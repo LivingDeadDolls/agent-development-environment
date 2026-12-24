@@ -5,13 +5,17 @@ use std::{path::PathBuf, time::Duration};
 mod clipboard;
 mod commands;
 mod glass;
+mod keys;
 mod menu;
 mod pages;
 mod quit;
 mod update;
 
 use app_core::Core;
-use tauri::{AppHandle, Context, Emitter, Manager, RunEvent, async_runtime::spawn_blocking, webview::PageLoadEvent};
+use keys::Keyboard;
+use tauri::{
+    AppHandle, Context, Emitter, Manager, RunEvent, WindowEvent, async_runtime::spawn_blocking, webview::PageLoadEvent,
+};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -19,6 +23,8 @@ fn watch(app: AppHandle) {
         let mut badge = 0;
         loop {
             std::thread::sleep(Duration::from_secs(1));
+            // 保存できないことは、次に指示を送ったときに、画面が知らせる
+            let _ = app.state::<Core>().save_chats();
             let windows = app.webview_windows();
             let active = windows.values().any(|window| window.is_focused().unwrap_or(false));
             // 一覧を読めないことは、画面が知らせる
@@ -64,6 +70,7 @@ fn main() {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
+        .manage(Keyboard::default())
         .plugin(pages::listener())
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
@@ -71,14 +78,7 @@ fn main() {
             spawn_blocking(move || responder.respond(pages::answer(&app.state::<Core>(), request.uri())));
         })
         .menu(move |app| menu::build(app, language))
-        .on_menu_event(|app, event| {
-            if event.id() == menu::QUIT_ALL {
-                quit::all(app.clone());
-            } else if menu::FOR_SCREEN.contains(&event.id().as_ref()) {
-                // 送れないのは、画面がまだ無いとき
-                let _ = app.emit("menu", event.id().as_ref());
-            }
-        })
+        .on_menu_event(|app, event| menu::act(app, event.id().as_ref()))
         .setup(move |app| {
             app_core::init_log(&data);
             // 開発用の起動では、リポジトリのものを使う
@@ -88,6 +88,8 @@ fn main() {
                 app.path().resource_dir()?.join("plugins")
             };
             app.manage(Core::open(&data, std::env::current_exe()?, bundled));
+            keys::watch(app.handle());
+            keys::set(app.handle(), &app.state::<Core>().load_config().config);
             let (outside, screen) = (app.handle().clone(), app.handle().clone());
             app.state::<Core>().serve(
                 move |id, args| outside.state::<Core>().run(id, args),
@@ -113,12 +115,26 @@ fn main() {
             });
             Ok(())
         })
+        // 窓は 1 つなので、閉じるとアプリも終わる
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && app.state::<Core>().working_chats() > 0
+            {
+                api.prevent_close();
+                quit::app(app.clone());
+            }
+        })
         // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
         .on_page_load(|webview, page| {
             if page.event() == PageLoadEvent::Started
                 && let Some(core) = webview.try_state::<Core>()
             {
                 core.detach_all_terminals();
+                let keyboard = webview.state::<Keyboard>();
+                keyboard.stop();
+                keyboard.compose(false);
+                core.leave_all_chats();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -130,6 +146,10 @@ fn main() {
             commands::background,
             commands::open_config,
             commands::open_plugins,
+            commands::shortcuts,
+            commands::next_keys,
+            commands::stop_keys,
+            commands::composing,
             commands::run_command,
             commands::copy_text,
             commands::paste_clipboard,
@@ -168,6 +188,15 @@ fn main() {
             commands::move_group,
             commands::equalize_panes,
             commands::resize_split,
+            commands::panel,
+            commands::set_panel,
+            commands::work_folder,
+            commands::list_files,
+            commands::file_marks,
+            commands::watch_files,
+            commands::unwatch_files,
+            commands::open_file,
+            commands::reveal_file,
             commands::set_pane_data,
             commands::running,
             commands::panes_busy,
@@ -183,6 +212,11 @@ fn main() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::replace_terminals,
+            commands::listen_chat,
+            commands::leave_chat,
+            commands::chat_items,
+            commands::chat_detail,
+            commands::wake_chat,
             commands::can_update,
             commands::check_update,
             commands::install_update,
@@ -192,6 +226,7 @@ fn main() {
         .expect("failed to start the app")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                app.state::<Core>().quit_chats();
                 update::reopen(app);
             }
         });

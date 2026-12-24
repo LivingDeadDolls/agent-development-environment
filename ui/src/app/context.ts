@@ -1,8 +1,11 @@
 import { createContext } from 'svelte';
 import type { Format, Translate } from '../domain/translate.ts';
+import type { ChatPort } from '../ports/chat.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
+import type { Files } from './files.svelte.ts';
+import type { SidePanel } from './panel.svelte.ts';
 import type { Plugins } from './plugins.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
@@ -19,10 +22,13 @@ export interface AppContext {
   workspace: Workspace;
   settings: Settings;
   plugins: Plugins;
+  files: Files;
+  panel: SidePanel;
   updates: Updates;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
+  chats: ChatPort;
+  host: Pick<HostPort, 'version' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -33,8 +39,11 @@ export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
+export const getFiles = () => getApp().files;
+export const getPanel = () => getApp().panel;
 export const getUpdates = () => getApp().updates;
 export const getTerminals = () => getApp().terminals;
+export const getChats = () => getApp().chats;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;
 

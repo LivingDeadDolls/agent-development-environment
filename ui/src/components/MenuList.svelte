@@ -4,6 +4,8 @@
 
   export interface MenuItem {
     label: string;
+    /** 名前の下に出す、短い説明 */
+    detail?: string;
     /** 名前の後ろに出す、短い文字 */
     badge?: string | null;
     /** 表のアイコンか、画像の URL か、プログラムの状態 */
@@ -156,7 +158,7 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
-  {#each items as { label, badge, icon, onclick, selected, submenu, close, lined, keep }, i}
+  {#each items as { label, detail, badge, icon, onclick, selected, submenu, close, lined, keep }, i}
     <button
       type="button"
       class={{ closable: close, lined }}
@@ -173,7 +175,7 @@
       }}
     >
       {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
-      <span class="label">{label}</span>
+      <span class="label">{label}{#if detail}<small>{detail}</small>{/if}</span>
       {#if badge}<Badge text={badge} />{/if}
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}
@@ -251,6 +253,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* 幅は、名前で決める（説明が長いと、一覧が広がりすぎる） */
+  small {
+    display: block;
+    max-width: 320px;
+    color: var(--muted);
+    font-size: var(--text-s);
+    white-space: normal;
   }
 
   .lined {

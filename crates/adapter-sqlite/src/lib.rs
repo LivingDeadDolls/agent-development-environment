@@ -1,5 +1,6 @@
 //! 一覧と並びを SQLite に保存する。
 
+mod chats;
 mod layouts;
 mod tasks;
 
@@ -39,11 +40,28 @@ const STEPS: &[&str] = &[
     // 表は変わらず、layouts.data のペインに、ターミナルでない種類と、見せているもの（data）が入るようになった。
     // 前の版は、知らない種類のタブを描けず、そのタスクの画面が出なくなるので、開かせない
     "",
-    // タスクの並び・ピン留め・片付けた時刻（UNIX 秒）。screen は、どのタスクでも同じ、画面の部分ごとの状態（data は JSON）
+    // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネル、一覧の見せ方など）。data は JSON
+    "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    // 会話。detail は大きいことがあるので、一覧を読むときに触らないように、後ろの列に分ける
+    "
+    CREATE TABLE chats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        agent TEXT NOT NULL,
+        notes TEXT NOT NULL
+    );
+    CREATE TABLE chat_items (
+        chat INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        item TEXT NOT NULL,
+        detail TEXT,
+        PRIMARY KEY (chat, number)
+    );
+",
+    // タスクの並び・ピン留め・片付けた時刻（UNIX 秒）
     "ALTER TABLE tasks ADD COLUMN position INTEGER;
     ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE tasks ADD COLUMN archived INTEGER;
-    CREATE TABLE IF NOT EXISTS screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
+    ALTER TABLE tasks ADD COLUMN archived INTEGER",
     // スヌーズが終わる時刻（0 なら、決めていない）・未読・知らせない・状態・メモ・最後に動いた時刻。前からあるタスクは、今動いたことにする
     // （自動で片付けるまでの日数を、これから数える）
     "ALTER TABLE tasks ADD COLUMN snoozed INTEGER;

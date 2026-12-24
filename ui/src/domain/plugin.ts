@@ -15,6 +15,8 @@ export interface Plugin {
   problem: string | null;
   /** このコマンドが動いているタブに、アイコンを出す */
   programs: string[];
+  /** 会話の相手になる */
+  agent: boolean;
   commands: PluginCommand[];
   /** 自動で動かす出来事の名前 */
   events: string[];
@@ -42,8 +44,8 @@ export interface PluginPage {
   title: string;
   /** HTML のファイル（プラグインのフォルダから見たパス） */
   file: string;
-  /** 画面で並べる所 */
-  menu: 'tab-new' | null;
+  /** 画面で並べる所。panel は、右のサイドパネル */
+  menu: 'tab-new' | 'panel' | null;
 }
 
 /** ページのオリジン。プラグインごとに違い、本体とも違う（apps/desktop/src/pages.rs が配る）。 */

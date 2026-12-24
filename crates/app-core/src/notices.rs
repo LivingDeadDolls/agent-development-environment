@@ -41,6 +41,8 @@ fn detail(front: &Front, content: bool) -> String {
 #[derive(Default)]
 pub(crate) struct Notices {
     watch: Mutex<Watch>,
+    /// 会話のもの。端末ホストにつながっているかに関わらず、いつも見られるので、分けて覚える
+    chats: Mutex<Watch>,
     /// 利用者が最後に見ていたペインと、その時刻
     looking: Mutex<Option<(Instant, Vec<TerminalId>)>>,
     /// 最後に読めた設定
@@ -98,22 +100,40 @@ impl Core {
             let title = notice.title.clone();
             self.deliver(notice, &title, active, &config, &screen);
         }
-        // つながる前は、前から出ていた状態と、今変わった状態を見分けられない
-        if !self.terminals.reach() {
-            return Ok(0);
+        let chats = self.chat_fronts()?;
+        self.settle_chats(&chats);
+        let (mut count, mut new) = self.announce(&self.notices.chats, &chats, active, &config, &screen)?;
+        // つながる前は、前から出ていた状態と、今変わった状態を見分けられない。答えが無い間は、前に見たものを覚えたままにする
+        // （忘れると、次に答えたときに、全部をもう一度知らせる）
+        let terminals = if self.terminals.reach() { self.fronts()? } else { None };
+        if let Some(fronts) = &terminals {
+            self.settle(fronts);
+            let (more, called) = self.announce(&self.notices.watch, fronts, active, &config, &screen)?;
+            count += more;
+            new.extend(called);
         }
-        // 答えが無い間は、前に見たものを覚えたままにする。忘れると、次に答えたときに、全部をもう一度知らせる
-        let Some(all) = self.fronts()? else { return Ok(0) };
-        self.settle(&all);
+        let known = terminals.is_some();
+        self.tidy(&[terminals.unwrap_or_default(), chats].concat(), known, &new, now())?;
+        Ok(count)
+    }
+
+    /// 前に見たときから変わったものを知らせる。返すのは、Dock に出す件数と、新しく変わったペイン。
+    fn announce(
+        &self,
+        watch: &Mutex<Watch>,
+        fronts: &[(TerminalId, Front)],
+        active: bool,
+        config: &Notifications,
+        screen: &impl Fn(Notice),
+    ) -> Result<(usize, Vec<TerminalId>), Message> {
         let told = |(_, front): &&(TerminalId, Front)| front.status.is_some_and(|status| status != Status::Working);
-        let mut fronts: Vec<_> = all.iter().filter(told).collect();
-        let said = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
+        let mut fronts: Vec<_> = fronts.iter().filter(told).collect();
+        let now = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
         let seen = if active { self.notices.seen() } else { vec![] };
-        let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(said, &seen);
+        let News { new, gone } = watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
-        self.tidy(&all, &new, now())?;
         if fronts.is_empty() {
-            return Ok(0);
+            return Ok((0, new));
         }
         let board = self.board()?;
         fronts.retain(|(id, _)| board.tasks.iter().any(|task| task.id == id.task && !task.muted));
@@ -137,9 +157,9 @@ impl Core {
                 task,
                 detail: detail(front, config.content),
             };
-            self.deliver(notice, &self.text(&title), active, &config, &screen);
+            self.deliver(notice, &self.text(&title), active, config, screen);
         }
-        Ok(if config.badge { fronts.len() } else { 0 })
+        Ok((if config.badge { fronts.len() } else { 0 }, new))
     }
 
     /// 設定ファイルを読めない間は、最後に読めたもの。既定に戻すと、切ってあるもの（内容など）まで出してしまう。

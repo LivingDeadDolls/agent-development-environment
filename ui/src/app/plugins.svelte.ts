@@ -19,7 +19,7 @@ interface OpenPage {
   /** プラグインのアイコン */
   icon: string | null;
   url: string;
-  menu: 'tab-new' | null;
+  menu: 'tab-new' | 'panel' | null;
 }
 
 /** 置いてあるプラグイン。 */
@@ -56,6 +56,11 @@ export class Plugins {
 
   get #usable(): Plugin[] {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
+  }
+
+  /** 会話の相手にできるもの。 */
+  get agents(): Pick<Plugin, 'id' | 'name' | 'icon'>[] {
+    return this.#usable.filter(({ agent }) => agent);
   }
 
   /** 有効なプラグインのページ。 */
