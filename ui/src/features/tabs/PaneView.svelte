@@ -8,12 +8,11 @@
   import type { KindOf } from './kind.ts';
   import TabIcon from './TabIcon.svelte';
 
-  /** 1 つのペイン。 */
-  let { task, pane, at, kindOf, tabs, focused }: { task: number; pane: Pane; at: Rect; kindOf: KindOf; tabs: Tabs; focused: boolean } = $props();
+  /** 1 つのペイン。divided は、一緒に見せるペインがあるか。shown でないときは、隠して持っているだけ。 */
+  let { task, pane, at, divided, shown, kindOf, tabs, focused }: { task: number; pane: Pane; at: Rect; divided: boolean; shown: boolean; kindOf: KindOf; tabs: Tabs; focused: boolean } = $props();
   const t = getTranslate();
   const settings = getSettings();
   const { view: View, icon, title } = $derived(kindOf(pane));
-  const divided = $derived(!!tabs.front && 'split' in tabs.front.root);
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
   const used = $derived(tabs.front?.focused === pane.id);
@@ -55,13 +54,13 @@
 <section
   bind:this={section}
   tabindex="-1"
-  class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
+  class={{ right: at.x > 0, below: at.y > 0, covered: !shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id), used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
   style:top={percent(at.y)}
   style:width={percent(at.width)}
   style:height={percent(at.height)}
-  onfocusin={() => !focused && tabs.focus(pane.id)}
+  onfocusin={() => shown && !focused && tabs.focus(pane.id)}
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>
@@ -69,7 +68,7 @@
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}
-  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} onData={(data) => void tabs.setData(pane.id, data)} onExit={exited} />
+  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
 <style>
@@ -104,7 +103,7 @@
     white-space: nowrap;
   }
 
-  /* ほかのペインを広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */
+  /* 出ていないときと、ほかのペインを広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */
   .covered {
     visibility: hidden;
   }
