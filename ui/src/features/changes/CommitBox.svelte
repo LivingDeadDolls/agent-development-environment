@@ -78,8 +78,10 @@
     else void go(null, then);
   }
   async function go(branch: string | null, then: Then) {
-    if (!(await changes.ship(branch)) || !then) return;
-    await plugins.port.run(then.plugin, then.command, changes.task, []).catch((e) => (changes.failure = toMessage(e)));
+    const done = await changes.ship(branch);
+    // 自分で移ったので、「前は … でした」とは知らせない
+    if (branch !== null && changes.now?.branch) void review.act({ do: 'branch', name: changes.now.branch });
+    if (done && then) await plugins.port.run(then.plugin, then.command, changes.task, []).catch((e) => (changes.failure = toMessage(e)));
   }
   const ships = $derived.by(() => {
     if (!committing || amending || !now.remote || !now.branch || (blank && !writer)) return [];
@@ -210,6 +212,7 @@
 
   .failure div {
     flex-basis: 100%;
+    margin-block-start: var(--space-1);
     color: var(--fg);
   }
 

@@ -10,6 +10,26 @@ use changes::ChangeError;
 
 use super::*;
 
+#[test]
+fn a_free_name_is_found_for_a_new_branch() {
+    let place = Place::new();
+    place.commit("first");
+    place.publish();
+    for name in ["fix/a", "Fix/A-2", "docs"] {
+        place.git(&["branch", name]);
+    }
+    place.git(&["push", "-q", "origin", "main:feat/x"]);
+    place.git(&["branch", "-D", "docs"]);
+    place.git(&["branch", "docs/b"]);
+    let repository = place.repository();
+    let free = |name: &str| repository.free_branch(name).unwrap();
+    assert_eq!(
+        ["fix/b", "fix/a", "docs", "feat/x", "fix"].map(free),
+        ["fix/b", "fix/a-3", "docs-2", "feat/x-2", "fix-2"]
+    );
+    assert_eq!(free("docs/b/c"), "docs-b-c", "docs/b があると、その下には作れない");
+}
+
 fn files(place: &Place) -> Vec<String> {
     all(&place.changes().files)
 }

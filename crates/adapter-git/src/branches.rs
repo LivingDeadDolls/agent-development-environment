@@ -35,19 +35,20 @@ impl Repository {
 
     /// `name`、`name-2`、`name-3`… のうち、最初の、まだ無いブランチ。リモートにだけあるものも数える（同じ名前で作ると、そこに push してしまう）。
     pub fn free_branch(&self, name: &str) -> Result<String, ChangeError> {
-        let all: Vec<_> = self.branches()?.into_iter().map(|branch| branch.name.to_lowercase()).collect();
-        let under =
-            |all: &str, name: &str| all.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-        // `fix` があると `fix/a` は作れず、逆もできない
-        let taken = |name: &str| {
-            let name = name.to_lowercase();
-            let short = |all: &str| all.split_once('/').map(|(_, short)| short.to_owned());
-            all.iter().any(|all| {
-                under(all, &name) || under(&name, all) || short(all).is_some_and(|short| under(&short, &name))
-            })
+        let own = |branch: Branch| match branch.name.split_once('/') {
+            Some((_, name)) if branch.remote => name.to_lowercase(),
+            _ => branch.name.to_lowercase(),
         };
-        let mut names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name}-{n}")));
-        names.find(|name| !taken(name)).ok_or_else(|| ChangeError::BranchTaken(name.into()))
+        let all: Vec<_> = self.branches()?.into_iter().map(own).collect();
+        let inside = |name: &str, above: &str| name.strip_prefix(above).is_some_and(|rest| rest.starts_with('/'));
+        // `fix` があると、`fix/a` は作れない。番号を付けても同じなので、つないだ名前にする
+        let blocked = all.iter().any(|one| inside(&name.to_lowercase(), one));
+        let name = if blocked { name.replace('/', "-") } else { name.to_owned() };
+        // `fix/a` があると、`fix` も作れない
+        let taken =
+            |name: &String| all.iter().any(|one| *one == name.to_lowercase() || inside(one, &name.to_lowercase()));
+        let mut names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
+        names.find(|name| !taken(name)).ok_or(ChangeError::BranchTaken(name))
     }
 
     /// ブランチに使える名前か。

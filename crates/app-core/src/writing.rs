@@ -26,6 +26,8 @@ impl Core {
             .writer(project.as_deref(), |manifest| manifest.text_run.as_ref())
             .ok_or_else(phrases::error_writer_none)?;
         let start = Instant::now();
+        // 空の材料を断るものがある
+        let text = if text.trim().is_empty() { "(none)" } else { text };
         let said = answer(PATIENCE, &script, &[how.into()], text, &folder, &env, stop);
         let name = || Arg::Text(folder.file_name().unwrap_or_default().to_string_lossy().into_owned());
         match said {

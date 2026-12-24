@@ -1503,6 +1503,54 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   }
 });
 
+test('コミットメッセージを書いてもらい、新しいブランチに移して、続けてプッシュする', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const [from] = rows('task', 'list').find(([, , title]) => title === 'review');
+  // 文を書く API のふり
+  const told = [];
+  const server = createServer((request, response) => {
+    let body = '';
+    request.setEncoding('utf8').on('data', (part) => (body += part));
+    request.on('end', () => {
+      const [{ content: how }, { content: material }] = JSON.parse(body).messages;
+      told.push({ key: request.headers.authorization, material });
+      response.end(JSON.stringify({ choices: [{ message: { content: how.includes('git branch') ? 'fix/written' : 'kaita' } }] }));
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  // 試験用のホームのキーチェーン。普段のものには触らない
+  for (const words of [['create-keychain', '-p', 'x', 'login.keychain-db'], ['default-keychain', '-s', 'login.keychain-db']]) execFileSync('security', words, { env: { ...process.env, HOME: home }, stdio: 'pipe' });
+  const settings = { service: 'other', url: `http://127.0.0.1:${server.address().port}/v1`, model: 'm', api_key: 'sk-himitsu' };
+  try {
+    cli(['plugin', 'enable', 'text-api']);
+    for (const [name, value] of Object.entries(settings)) cli(['config', 'set', `plugins.text-api.${name}`, value]);
+    cli(['config', 'set', 'changes.writer', 'text-api']);
+    assert.ok(!config().includes('himitsu'), '鍵は、設定ファイルには書かない');
+    assert.equal(cli(['text', 'write', 'x'], { from }), 'kaita');
+    assert.equal(told[0].key, 'Bearer sk-himitsu');
+
+    writeFileSync(join(folder, 'b.txt'), 'atarashii\n');
+    cli(['panel', 'open', 'changes']);
+    await sees('b.txt をステージ');
+    click('button', '文を書く API にメッセージを書いてもらう');
+    await sees('kaita');
+    assert.ok(told.at(-1).material.includes('+atarashii'));
+    click('popupbutton', 'ほかのコミットの方法');
+    click('menuitem', 'コミットしてプッシュ');
+    await sees('main に直接プッシュしますか？');
+    click('button', 'コミットしてプッシュ');
+    await until(() => assert.equal(git('rev-parse', 'origin/fix/written'), git('rev-parse', 'HEAD')));
+    assert.deepEqual([git('branch', '--show-current'), git('log', '-1', '--format=%s')], ['fix/written', 'kaita']);
+  } finally {
+    server.close();
+    for (const name of Object.keys(settings)) cli(['config', 'reset', `plugins.text-api.${name}`]);
+    cli(['config', 'reset', 'changes.writer']);
+    cli(['plugin', 'disable', 'text-api']);
+    cli(['panel', 'close']);
+  }
+});
+
 test('差分の行にメモを付け、動いているエージェントにまとめて送り、確認済みの印を付ける', async () => {
   const folder = join(home, 'work/リポジトリ');
   const [from, project] = rows('task', 'list').find(([, , title]) => title === 'review');

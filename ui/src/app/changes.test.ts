@@ -18,13 +18,15 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const asked: unknown[] = [];
-  const state = { files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null };
+  const state = { files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
   const port = {
     read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, head: state.head, next: state.next, staged: 's1' }),
     files: async () => ({ from: state.from, to: 'work', files: state.files, more: 0 }),
     patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
     text: async () => state.text,
     message: async (_task: number, commit: string) => `before ${commit}`,
+    write: async () => (asked.push('write'), await state.writing, 'written\n\nbody'),
+    branchName: async (_task: number, title: string) => `fix/${title}`,
     act: async (_task: number, act: { do: string }) => {
       asked.push(act);
       if (state.fails) throw state.fails;
@@ -77,6 +79,48 @@ test('コミットは、見ていたステージの印を渡し、できなけ�
   changes.message = 'second';
   await changes.commit();
   assert.equal((asked.at(-2) as { staged: string }).staged, 's1');
+});
+
+test('メッセージは、書いてもらっている間に打ったものを残す', async () => {
+  const { changes, state } = await place();
+  await changes.load();
+  let done = () => {};
+  state.writing = new Promise((end) => (done = end));
+  const writing = changes.write();
+  assert.equal(changes.busy, 'write');
+  assert.equal(await changes.write(), false, '続けて頼まない');
+  changes.message = 'mine';
+  done();
+  assert.ok(await writing);
+  assert.deepEqual([changes.message, changes.busy], ['mine', null]);
+  changes.message = '';
+  await changes.write();
+  assert.deepEqual([changes.message, changes.written], ['written\n\nbody', 'written\n\nbody']);
+  state.writing = Promise.reject({ key: 'error-change-stopped' });
+  changes.message = '';
+  assert.equal(await changes.write(), false);
+  assert.deepEqual([changes.message, changes.failure], ['', null], '自分でやめた');
+  state.writing = Promise.reject({ key: 'error-writer-silent' });
+  await changes.write();
+  assert.equal(changes.failure?.key, 'error-writer-silent');
+});
+
+test('コミットしてプッシュは、書いてもらい、ブランチを作ってから行い、できなければそこで止まる', async () => {
+  const { changes, asked, state } = await place();
+  await changes.load();
+  const acts = () => asked.filter((one) => one !== 'read').map((one) => (typeof one === 'string' ? one : (one as { do: string }).do));
+  assert.ok(await changes.ship(''));
+  assert.deepEqual(acts(), ['write', 'branch', 'commit', 'push']);
+  assert.deepEqual(asked.find((one) => (one as { do: string }).do === 'branch'), { do: 'branch', name: 'fix/written', from: null, switch: true }, '1 行目から付けた名前');
+  asked.length = 0;
+  changes.message = 'mine';
+  assert.ok(await changes.ship(null));
+  assert.deepEqual(acts(), ['commit', 'push']);
+  asked.length = 0;
+  changes.message = 'mine';
+  state.fails = { key: 'error-change-failed' };
+  assert.equal(await changes.ship('fix/a'), false);
+  assert.deepEqual([acts(), changes.message, changes.tried], [['branch'], 'mine', 'branch']);
 });
 
 test('直前のコミットの修正は、前のメッセージから始まり、ほかの変更を巻き込まない', async () => {
