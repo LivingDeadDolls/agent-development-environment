@@ -9,7 +9,7 @@ export function replacedKey({ key, code, shiftKey, ctrlKey, altKey, metaKey }: K
   // 単語の移動。macOS の端末の決まりで、シェルはこれだけを受け付ける
   if (altKey) return ctrlKey || shiftKey ? null : ({ ArrowLeft: '\x1bb', ArrowRight: '\x1bf' }[key] ?? null);
   // 部品はキーの場所で決めるので、日本語配列では届かない
-  if (ctrlKey) return { '@': '\x00', '^': '\x1e', _: '\x1f' }[key] ?? null;
+  if (ctrlKey) return { '@': '\x00', '^': '\x1e', _: '\x1f', '/': '\x1f' }[key] ?? null;
   // 改行（LF）。エージェントの入力欄では、送信せずに改行になる。シェルでは Enter と同じ
   if (key === 'Enter' && shiftKey && config.shift_enter_newline) return '\n';
   // 日本語配列の ¥ のキー。英語配列の Option+Y の ¥ は変えない

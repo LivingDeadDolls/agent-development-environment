@@ -25,6 +25,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   find(text: string, direction: 'older' | 'newer'): void;
   /** 設定が変わった */
   configure(config: TerminalConfig): void;
+  /** 下から何行さかのぼって読んでいるか */
+  reading(): number;
   dispose(): void;
 }
 
@@ -36,6 +38,8 @@ interface Options {
   /** 利用者が打った・貼った・マウスで操作したもの */
   onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
+  /** 開いたときに、下からさかのぼっておく行数 */
+  reading: number;
   links: LinkActions;
   /** 見つかった数と、今いる所（上から 1、2…。多すぎて数えないときは 0） */
   onFound(count: number, index: number): void;
@@ -68,7 +72,7 @@ const uploadAgain = (webgl: WebglAddon) => {
 };
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const { backgroundColor: background, color } = getComputedStyle(host);
@@ -357,6 +361,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       term.write(read(unseen), () => {
         redraws--;
         refit();
+        if (reading) term.scrollLines(-reading);
+        reading = 0;
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
         if (!redraws) held.splice(0).forEach((send) => send());
@@ -398,7 +404,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       if (direction === 'older') search.findPrevious(text, { decorations });
       else search.findNext(text, { decorations });
     },
+    reading: () => reading || term.buffer.normal.baseY - term.buffer.normal.viewportY,
     dispose() {
+      // ほかのタブへ移っても、フォーカスは外れたことにならない。離れたときに保存する設定の vim などに知らせる
+      if (term.modes.sendFocusMode) onInput(new TextEncoder().encode('\x1b[O'), true);
       resized.disconnect();
       clearTimeout(restoring);
       listeners.abort();

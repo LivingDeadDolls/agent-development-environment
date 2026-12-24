@@ -13,7 +13,7 @@ function send(keys: string, code?: string, config = on) {
 
 test('macOS の端末と同じものを送り、ほかは部品に任せる', () => {
   assert.deepEqual(['cmd+Backspace', 'cmd+ArrowLeft', 'cmd+ArrowRight', 'alt+ArrowLeft', 'alt+ArrowRight'].map((keys) => send(keys)), ['\x15', '\x01', '\x05', '\x1bb', '\x1bf']);
-  assert.deepEqual([send('ctrl+@', 'BracketLeft'), send('ctrl+^', 'Equal'), send('ctrl+shift+_', 'IntlRo')], ['\x00', '\x1e', '\x1f']);
+  assert.deepEqual([send('ctrl+@', 'BracketLeft'), send('ctrl+^', 'Equal'), send('ctrl+shift+_', 'IntlRo'), send('ctrl+/', 'Slash')], ['\x00', '\x1e', '\x1f', '\x1f']);
   assert.deepEqual([send('shift+Enter'), send('shift+Enter', 'Enter', off), send('¥', 'IntlYen'), send('¥', 'IntlYen', off), send('alt+¥', 'KeyY')], ['\n', null, '\\', null, null]);
   assert.equal(send('これは音声入力です', 'KeyA'), 'これは音声入力です');
   for (const keys of ['Enter', 'a', 'ArrowLeft', 'ctrl+c', 'alt+shift+ArrowLeft', 'cmd+shift+ArrowLeft', 'cmd+c']) assert.equal(send(keys), null, keys);

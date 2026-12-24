@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** ほかのタブへ移る前に、下から何行さかのぼって読んでいたか（ペインごと） */
+  const readings = new Map<string, number>();
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHost, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
@@ -56,7 +61,9 @@
     const opened = performance.now();
     /** 利用者が打った */
     let used = false;
+    const place = `${task}.${pane}`;
     const screen = createScreen(host, {
+      reading: restart ? 0 : (readings.get(place) ?? 0),
       label: t('terminal-input'),
       config: settings.config.terminal,
       clipboard: appHost,
@@ -81,8 +88,9 @@
     configure = screen.configure;
     close = () => {
       closed = true;
-      session?.detach();
+      readings.set(place, screen.reading());
       screen.dispose();
+      session?.detach();
     };
 
     const sink: TerminalSink = {
