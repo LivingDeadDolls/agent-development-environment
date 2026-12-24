@@ -28,11 +28,18 @@ pub enum Act {
         staged: Option<String>,
         /// 前のコミットを直す。見ていた、直す前のコミットの番号
         amend: Option<String>,
+        /// 見ていたブランチ。変わっていたら断る
+        #[serde(default)]
+        on: Option<String>,
     },
     /// リモートの新しいものを取ってくる。手元のブランチは変わらない
     Fetch,
     Pull,
-    Push,
+    Push {
+        /// 見ていたブランチ。変わっていたら断る
+        #[serde(default)]
+        on: Option<String>,
+    },
     /// 取り込んでから push する
     Sync,
     /// 書き換えた後の push。`tip` は、見ていた `Upstream::tip`

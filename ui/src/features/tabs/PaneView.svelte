@@ -12,7 +12,7 @@
   let { task, pane, at, divided, shown, kindOf, tabs, focused }: { task: number; pane: Pane; at: Rect; divided: boolean; shown: boolean; kindOf: KindOf; tabs: Tabs; focused: boolean } = $props();
   const t = getTranslate();
   const settings = getSettings();
-  const { view: View, icon, title } = $derived(kindOf(pane));
+  const { view: View, icon, title, bare } = $derived(kindOf(pane));
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
   const used = $derived(tabs.front?.focused === pane.id);
@@ -51,16 +51,17 @@
 </script>
 
 <!-- tabindex: 中身のどこを押しても、使っているペインになる -->
+<!-- focused ではなく used: ダイアログを閉じると、使っていたペインにキーボードが戻る。それを選び直したと数えると、ダイアログで開いたタブが、後ろに隠れる -->
 <section
   bind:this={section}
   tabindex="-1"
-  class={{ right: at.x > 0, below: at.y > 0, covered: !shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id), used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
+  class={{ right: at.x > 0, below: at.y > 0, covered: !shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id), bare, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
   style:top={percent(at.y)}
   style:width={percent(at.width)}
   style:height={percent(at.height)}
-  onfocusin={() => shown && !focused && tabs.focus(pane.id)}
+  onfocusin={() => shown && !used && tabs.focus(pane.id)}
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>
@@ -94,6 +95,12 @@
     padding-inline: var(--space-2) var(--space-1);
     color: var(--muted);
     font-size: var(--text-s);
+  }
+
+  /* 下に敷いたものを見せるペインがあれば、全体（TabArea）ではなく、ほかのペインと、見出しだけを塗る */
+  :global(.holed) > section:not(.bare),
+  .bare > .head {
+    background: var(--panel-veil);
   }
 
   .name {

@@ -12,6 +12,7 @@ export const tauriPlugins: PluginPort = {
   set: (plugin, key, value, project) => run('config.set', { key: `plugins.${plugin}.${key}`, value, project }),
   reset: (plugin, key, project) => run('config.reset', { key: `plugins.${plugin}.${key}`, project }),
   run: (plugin, command, task, args) => run(`${plugin}.${command}`, { task, args }),
+  runFromPage: (plugin, command, task, args) => invoke('run_page_command', { plugin, command, task, args }),
   write: (how) => run<string>('text.write', { how }),
   rows: (plugin, task) => run<PluginRow[]>('plugin.rows', { plugin, task }),
   openFolder: (plugin) => invoke('open_plugins', { plugin }),

@@ -25,6 +25,8 @@ title = { ja = "API キー", en = "API key" }
 detail = { ja = "macOS のキーチェーンに保存します。Ollama などでは、空欄のままで使えます。", en = "Saved in the macOS keychain. Leave blank for services such as Ollama." }
 default = ""
 secret = true
+# 接続先を変えたときに、前の接続先の鍵を送らないように
+secret_for = ["service", "url"]
 
 # 選んだ接続先に聞く
 [[settings]]

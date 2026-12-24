@@ -160,8 +160,12 @@ impl Hand<'_> {
         if !blocks(&self::lines(&fresh)).iter().any(|one| one.same(&block)) {
             self.at.keep(&[path])?;
         }
-        let text = [lines[..block.from].concat(), chosen, lines[block.to + 1..].concat()].concat();
-        fs::write(self.at.inside(path)?, text).map_err(|e| ChangeError::Failed(e.to_string()))
+        let settled = [lines[..block.from].concat(), chosen, lines[block.to + 1..].concat()].concat();
+        // ここまでの間に書き換わっていたら、その分を消してしまう
+        if self.at.clashing(path)?.as_ref() != Some(&text) {
+            return Err(ChangeError::Moved);
+        }
+        fs::write(self.at.inside(path)?, settled).map_err(|e| ChangeError::Failed(e.to_string()))
     }
 }
 

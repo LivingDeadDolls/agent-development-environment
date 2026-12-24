@@ -3,6 +3,15 @@
 set -eu
 . "$(dirname "$0")/codex.sh"
 
+# 利用者の設定（config.toml）は読まないので、接続先を変えている人の材料が、別の所に送られてしまう
+if grep -E '^[[:space:]]*(model_provider|openai_base_url|chatgpt_base_url)[[:space:]]*=' "${CODEX_HOME:-$HOME/.codex}/config.toml" 2> /dev/null | grep -qv '"openai"'; then
+  case $TASK_LANGUAGE in
+    ja) echo 'Codex の config.toml で接続先を変えていると使えません。設定の「ソース管理」で、ほかのプラグインを選んでください' ;;
+    *) echo 'This can’t be used while config.toml of Codex sets another provider. Choose another plugin under “Source Control” in Settings' ;;
+  esac >&2
+  exit 1
+fi
+
 how=$1
 shift
 [ -z "$PLUGIN_TEXT_MODEL" ] || set -- --model "$PLUGIN_TEXT_MODEL"

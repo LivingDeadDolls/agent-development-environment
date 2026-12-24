@@ -39,8 +39,10 @@ if (parent !== window && parent === top) {
     run: (command, ...args) => ask({ run: command, args: args.map(String) }),
     /** このタブに save したもの。無ければ null */
     load: () => ask({ load: true }),
-    /** このタブに覚えておく（JSON にできるもの）。アプリを開き直しても残る */
+    /** このタブに覚えておく（JSON にできるもの）。アプリを開き直しても残る。title（文字）があれば、タブの名前になる */
     save: (value) => ask({ save: value }),
+    /** 見えているか。別のタブに移って隠れている間も動くので、決めた間隔で何かをするなら、先に確かめる */
+    visible: () => ask({ visible: true }),
   };
   tell({ ready: true });
 }

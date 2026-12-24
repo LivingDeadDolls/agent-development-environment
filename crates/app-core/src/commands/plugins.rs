@@ -3,7 +3,11 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{PoisonError, mpsc::channel},
+    sync::{
+        PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{RecvTimeoutError, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -19,8 +23,9 @@ use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
     Core,
     errors::task_error,
+    events::By,
     phrases,
-    plugins::{Installed, KEPT, misused, own, shared},
+    plugins::{Installed, Secret, misused, own, shared},
 };
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
@@ -118,17 +123,22 @@ impl Core {
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
-                    let setting = |s: plugin::Setting| {
+                    let setting = |s: &plugin::Setting| {
+                        // 鍵は、置いてあるかだけ
+                        let value = match s.secret {
+                            true => json!(Secret::new(&config, &id, &settings, s).is_kept()),
+                            false => json!(shared(&config, &id, s)),
+                        };
                         json!({
                             "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project, "secret": s.secret,
-                            "value": shared(&config, &id, &s),
-                            "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
+                            "value": value,
+                            "own": project.as_ref().and_then(|path| own(&config, path, &id, s)),
                         })
                     };
                     let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
                     let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
-                    let settings: Vec<_> = settings.into_iter().map(setting).collect();
+                    let settings: Vec<_> = settings.iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
                     json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
                 };
@@ -197,13 +207,30 @@ impl Core {
         let commands = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, commands, .. }| {
             let one =
                 move |c: plugin::Command| json!({ "command": format!("{id} {}", c.id), "title": c.title.of(language) });
-            commands.into_iter().map(one)
+            commands.into_iter().filter(|command| !command.page_only).map(one)
         });
         Ok(commands.collect())
     }
 
-    /// ブランチの名前を付けてもらい始める。返す関数は、付くまで待つ。付けるものが無いか、間に合わなければ None。
-    pub(crate) fn name_branch(&self, project: ProjectId, title: &str) -> impl FnOnce() -> Option<String> + use<> {
+    /// `<プラグイン>` か `<プラグイン>.<コマンド>` の指す、新しいタスクで一緒に始められるコマンド。
+    pub(crate) fn starter(&self, name: &str) -> Result<String, Message> {
+        let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
+        let Installed { manifest, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
+        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
+            return Err(phrases::error_plugin_off(Arg::Text(id.into())));
+        }
+        let commands = manifest.map_err(|problem| broken(id, problem))?.commands;
+        let found = commands.into_iter().find(|one| one.prompt && command.is_none_or(|command| command == one.id));
+        let found = found.map(|one| format!("{id}.{}", one.id));
+        found.ok_or_else(|| phrases::error_command_unknown(Arg::Text(name.into())))
+    }
+
+    /// ブランチの名前を付けてもらい始める。返す関数は、付くか、印が立つまで待つ。付けるものが無いか、間に合わなければ None。
+    pub(crate) fn name_branch(
+        &self,
+        project: ProjectId,
+        title: &str,
+    ) -> impl FnOnce(&AtomicBool) -> Option<String> + use<> {
         let (tell, named) = channel();
         let start = Instant::now();
         if let Some((script, folder, env)) = self.branch_namer(project) {
@@ -214,9 +241,12 @@ impl Core {
                 Err(e) => log::warn!("could not name a branch: {e}"),
             });
         }
-        move || {
-            let name = named.recv_timeout(NAMING.saturating_sub(start.elapsed())).ok();
-            name.filter(|name| !name.is_empty())
+        move |stop| {
+            let mut name = Err(RecvTimeoutError::Timeout);
+            while name == Err(RecvTimeoutError::Timeout) && start.elapsed() < NAMING && !stop.load(Ordering::Relaxed) {
+                name = named.recv_timeout(Duration::from_millis(50));
+            }
+            name.ok().filter(|name| !name.is_empty())
         }
     }
 
@@ -283,8 +313,22 @@ impl Core {
         DONE
     }
 
-    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。
-    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask) -> Result<Value, Message> {
+    /// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。`page_only` のものが動くのは、ここからだけ。
+    /// CLI・メニュー・標準のコマンドの中からは、どれも `run` を通る。
+    pub fn run_from_page(
+        &self,
+        plugin: &str,
+        command: &str,
+        task: TaskId,
+        args: Vec<String>,
+    ) -> Result<Value, Message> {
+        let id = format!("{plugin}.{command}");
+        let ask = Ask { id: &id, args: json!({ "task": task, "args": args }), by: &By::default() };
+        self.call_plugin(plugin, command, ask, true)
+    }
+
+    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。`page` は、そのプラグインのページが頼んだか。
+    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask, page: bool) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
         if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
@@ -292,6 +336,9 @@ impl Core {
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
         let (name, by) = (ask.id.to_owned(), ask.by);
+        if command.page_only && !page {
+            return Err(phrases::error_command_page_only(Arg::Text(name)));
+        }
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
         let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
@@ -362,8 +409,10 @@ impl Core {
         let one = |setting: &Setting| {
             let own = project.and_then(|path| own(config, path, plugin, setting));
             let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
-                config::Value::String(text) if setting.secret && text == KEPT => {
-                    self.keychain.find(&format!("{plugin}.{}", setting.key)).unwrap_or_default()
+                _ if setting.secret => {
+                    let secret = Secret::new(config, plugin, settings, setting);
+                    let found = secret.is_kept().then(|| self.keychain.find(&secret.place())).flatten();
+                    found.unwrap_or_default()
                 }
                 config::Value::String(text) => text,
                 other => other.to_string(),

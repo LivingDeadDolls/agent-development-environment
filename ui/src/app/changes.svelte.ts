@@ -46,6 +46,8 @@ export class TaskChanges {
   written = $state('');
   /** 直前のコミットを修正している */
   amending = $state(false);
+  /** 途中でやめるように頼まれた */
+  #halted = false;
   /** 修正を始めたときのメッセージと、直すコミット */
   #before = '';
   #amended: string | null = null;
@@ -199,16 +201,20 @@ export class TaskChanges {
     }
   }
 
-  /** メッセージを書いてもらい、欄に入れる。待っている間に打ったものがあれば、そちらを残す。 */
+  /** メッセージを書いてもらい、欄に入れる。待っている間に打ったものがあれば、そちらを残す。入れなければ false。 */
   async write(): Promise<boolean> {
     const before = this.message;
     const written = await this.#ask('write', () => this.port.write(this.task));
-    if (written !== null && this.message === before) this.message = this.written = written;
-    return written !== null;
+    if (written === null || this.message !== before) return false;
+    this.message = this.written = written;
+    return true;
   }
 
-  /** 動いている操作を、途中でやめる。 */
-  stop = (): void => void this.port.stop(this.task);
+  /** 動いている操作を、途中でやめる。続けてする操作（ship）は、その先へも進まない。 */
+  stop = (): void => {
+    this.#halted = true;
+    void this.port.stop(this.task);
+  };
 
   async discard(paths: string[]): Promise<void> {
     const id = await this.act({ do: 'discard', paths });
@@ -224,7 +230,7 @@ export class TaskChanges {
   async commit(): Promise<boolean> {
     const { now, message, amending } = this;
     if (!now || !message.trim()) return false;
-    const done = await this.act({ do: 'commit', message, staged: now.next === 'commit-all' && !amending ? null : now.staged, amend: amending ? this.#amended : null });
+    const done = await this.act({ do: 'commit', message, staged: now.next === 'commit-all' && !amending ? null : now.staged, amend: amending ? this.#amended : null, on: now.branch });
     if (done === false) return false;
     this.amending = false;
     // 待っている間に打ち足したものは、消さない
@@ -236,15 +242,24 @@ export class TaskChanges {
 
   /**
    * コミットして、push する。メッセージが空なら、先に書いてもらう。branch は、先に作って切り替えるブランチ（空なら、メッセージから名前を付ける。null なら、今のブランチのまま）。
-   * 途中でやめるか失敗したら、そこで止まる（済んだものは残る）。全部できたら true。
+   * 途中でやめるか失敗したら、そこで止まる（済んだものは残る）。全部できたら true。待っている間に、欄に打ち始めたときも止まる。
    */
   async ship(branch: string | null): Promise<boolean> {
+    this.#halted = false;
+    // 待っている間に、ほかの人（エージェントなど）が切り替えたブランチには、コミットも push もしない
+    let on = this.now?.branch ?? null;
     if (!this.message.trim() && !(await this.write())) return false;
+    const { message } = this;
     if (branch !== null) {
-      const name = branch || (await this.#ask('name', () => this.port.branchName(this.task, this.message.trim().split('\n', 1)[0]!)));
-      if (!name || (await this.act({ do: 'branch', name, from: null, switch: true })) === false) return false;
+      on = branch || (await this.#ask('name', () => this.port.branchName(this.task, message.trim().split('\n', 1)[0]!)));
+      if (this.#halted || !on || (await this.act({ do: 'branch', name: on, from: null, switch: true })) === false) return false;
     }
-    return (await this.commit()) && (await this.act({ do: 'push' })) !== false;
+    if (this.#halted || !on || this.message !== message) return false;
+    if (this.now?.branch !== on) {
+      this.failure = { key: 'error-change-moved' };
+      return false;
+    }
+    return (await this.commit()) && !this.#halted && (await this.act({ do: 'push', on })) !== false;
   }
 
   /** 直前のコミットの修正を始める。書きかけが無ければ、前のメッセージを入れる。 */

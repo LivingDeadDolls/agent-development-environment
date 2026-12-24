@@ -2,11 +2,14 @@
 //!
 //! 控えは、この作業ツリーの記録（`.git`）の中の `discarded/<時刻>/` に、ファイルのまま置く。`git stash` は使わない。
 //! どの作業ツリーでも 1 つの一覧を分け合うので、エージェントの `git stash pop` が、こちらのものを取り出してしまう。
+//!
+//! 破棄するものは、写してから消すのではなく、控えへ動かす。写した後に書き換わった分（エージェントが同時に直している）が、どこにも残らない
+//! ため。元の中身を置くのも、あるファイルを上書きしない `git checkout-index` で行う（`git restore` は、黙って上書きする）。
 
 use std::{
     fs, io,
     os::unix::fs::symlink,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -24,7 +27,7 @@ const LIST: &str = "list.json";
 #[derive(Debug, Serialize, Deserialize)]
 struct Item {
     path: String,
-    /// 控えの中のファイルの名前。破棄したのが「消したこと」なら None（元に戻すと、また消える）
+    /// 控えの中のファイルの名前。破棄したのが「消したこと」なら None（元に戻すと、また消える）。動かす前に消えていて、控えに無いこともある
     file: Option<String>,
 }
 
@@ -36,6 +39,11 @@ impl Hand<'_> {
     }
 
     fn discard_once(&self, paths: Option<&[String]>) -> Result<String, ChangeError> {
+        // ほかの git が、作業フォルダを書き換えている途中かもしれない
+        let lock = self.at.git.join("index.lock");
+        if lock.exists() {
+            return Err(ChangeError::Locked(lock.display().to_string()));
+        }
         let mut files = self.pick(paths, &[Area::Unstaged, Area::Untracked])?;
         // 中のリポジトリの、どのコミットを使うかの違い。こちらの控えでは戻せない
         files.retain(|file| !file.submodule);
@@ -63,18 +71,29 @@ impl Hand<'_> {
             }
             old.extend(before.as_deref().filter(|_| *kind == Kind::Renamed));
         }
-        let kept = self.at.keep(&[&old[..], &listed, &new].concat())?;
-        // 管理しているものを先に戻す。できなければ、まだ管理していないものは消さない。途中まで変わっていることがあるので、控えは残す
-        self.with_once(&["restore", "--worktree"], &old).inspect_err(|e| {
-            if matches!(e, ChangeError::Locked(_)) {
-                self.at.forget(&kept);
-            }
-        })?;
-        self.with(&["rm", "--cached", "-qf"], &listed)?;
-        for path in listed.into_iter().chain(new) {
-            self.at.remove(path).map_err(said)?;
-        }
+        // ロックの要ることを先にする。できなければ、まだ何も変わっていない
+        self.with_once(&["rm", "--cached", "-qf"], &listed)?;
+        let kept = self.at.take(&[&old[..], &listed, &new].concat())?;
+        self.lay(&old, "0", &kept)?;
+        listed.iter().chain(&new).for_each(|path| self.at.prune(path));
         Ok(kept)
+    }
+
+    /// 控え（`kept`）へ動かした後に、git にある中身を置く。`stage` は、ぶつかったファイルなら、どちらの側か（`0` は、ふつうのもの）。
+    /// その間に作られたものがあれば、上書きせずに断り、動かしたものは、できるだけ元の所に戻す。
+    pub(crate) fn lay(&self, paths: &[&str], stage: &str, kept: &str) -> Result<(), ChangeError> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let how = ["checkout-index", "-z", "--stdin", &format!("--stage={stage}")];
+        let done = self.once(&how, paths.join("\0").as_bytes()).inspect_err(|_| self.at.put_back(kept));
+        done.map(drop).map_err(|e| match e {
+            ChangeError::Failed(said) if said.contains(" already exists, no checkout") => {
+                let files = said.lines().filter_map(|line| line.strip_suffix(" already exists, no checkout"));
+                ChangeError::Overlaps(files.collect::<Vec<_>>().join("\n"))
+            }
+            e => e,
+        })
     }
 
     /// 破棄したものを、元に戻す。その後に変えたものは、別の控えに残す。
@@ -83,21 +102,29 @@ impl Hand<'_> {
         let items = read(&folder)?;
         // 人の用意したリポジトリに、外を指す控えが入っていることがある
         let plain = |file: &String| file.bytes().all(|byte| byte.is_ascii_digit());
-        if !items.iter().filter_map(|item| item.file.as_ref()).all(plain) {
+        if !items.iter().all(|item| within(&item.path) && item.file.as_ref().is_none_or(plain)) {
             return Err(ChangeError::Moved);
         }
+        // 動かす前に消えていたもの
+        let items: Vec<_> =
+            items.into_iter().filter(|item| item.file.as_ref().is_none_or(|file| exists(&folder.join(file)))).collect();
         let blocked = items.iter().filter(|item| item.file.is_some()).filter_map(|item| self.at.blocked(&item.path));
         if let Some(above) = blocked.into_iter().find(|above| !items.iter().any(|item| item.path == *above)) {
             return Err(ChangeError::Overlaps(above));
         }
-        self.at.keep(&items.iter().map(|item| item.path.as_str()).collect::<Vec<_>>())?;
+        self.at.take(&items.iter().map(|item| item.path.as_str()).collect::<Vec<_>>())?;
+        items.iter().for_each(|item| self.at.prune(&item.path));
         for Item { path, file } in &items {
-            self.at.remove(path).map_err(said)?;
             let Some(file) = file else { continue };
             let at = self.at.top.join(path);
             fs::create_dir_all(at.parent().unwrap_or(&at)).map_err(said)?;
             // 間のフォルダが、外へのリンクに替わっていることがある
-            copy(&folder.join(file), &self.at.inside(path)?).map_err(said)?;
+            let at = self.at.inside(path)?;
+            // 動かした後に、作られた
+            if exists(&at) {
+                return Err(ChangeError::Overlaps(path.clone()));
+            }
+            copy(&folder.join(file), &at).map_err(said)?;
         }
         self.at.forget(id);
         Ok(())
@@ -130,7 +157,17 @@ impl Repository {
     }
 
     /// 今のファイルの控えを残し、その番号を返す。macOS では、中身を分け合う写し（APFS のクローン）になる。
+    /// この後に git が書き換えるまでの間に変わった分は、控えに入らない。自分で置き直せるものは、`take` を使う。
     pub(crate) fn keep(&self, paths: &[&str]) -> Result<String, ChangeError> {
+        self.shelve(paths, false)
+    }
+
+    /// 今のファイルを、控えへ動かし、その番号を返す。書いている途中のものは、続きも控えに入る。
+    pub(crate) fn take(&self, paths: &[&str]) -> Result<String, ChangeError> {
+        self.shelve(paths, true)
+    }
+
+    fn shelve(&self, paths: &[&str], moving: bool) -> Result<String, ChangeError> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
         for old in self.discarded().iter().filter(|one| u128::from(one.time) + KEPT < now) {
             self.forget(&old.id);
@@ -139,23 +176,51 @@ impl Repository {
         let ids = (now..).map(|time| time.to_string());
         let id = ids.into_iter().find(|id| !self.shelf().join(id).exists()).unwrap_or_default();
         let folder = self.shelf().join(&id);
-        let keep = || {
-            fs::create_dir_all(&folder)?;
-            let mut items = vec![];
-            for (i, path) in paths.iter().enumerate() {
-                let (at, file) = (self.top.join(path), i.to_string());
-                // 入っていたフォルダがリンクに替わっていると、その先の、別のファイルが見える
-                let here = self.blocked(path).is_none() && at.symlink_metadata().is_ok_and(|info| !info.is_dir());
-                if here {
-                    copy(&at, &folder.join(&file))?;
-                }
-                items.push(Item { path: (*path).into(), file: here.then_some(file) });
-            }
-            // 一覧を最後に書く。途中で止まった控えは、無いものとみなす
-            fs::write(folder.join(LIST), serde_json::to_vec(&items)?)
+        let one = |(i, path): (usize, &&str)| {
+            // 入っていたフォルダがリンクに替わっていると、その先の、別のファイルが見える
+            let here = within(path) && self.blocked(path).is_none();
+            let here = here && self.top.join(path).symlink_metadata().is_ok_and(|info| !info.is_dir());
+            Item { path: (*path).into(), file: here.then(|| i.to_string()) }
         };
-        keep().map_err(said).inspect_err(|_| self.forget(&id))?;
+        let items: Vec<_> = paths.iter().enumerate().map(one).collect();
+        let list = || fs::write(folder.join(LIST), serde_json::to_vec(&items)?);
+        let shelve = || {
+            fs::create_dir_all(&folder)?;
+            // 動かすなら、一覧を先に書く。途中でアプリが落ちても、動かしたものを見失わない
+            if moving {
+                list()?;
+            }
+            for Item { path, file } in &items {
+                let Some(file) = file else { continue };
+                let (at, to) = (self.top.join(path), folder.join(file));
+                match if moving { shift(&at, &to) } else { copy(&at, &to) } {
+                    // 動かす前に、消された
+                    Err(e) if moving && e.kind() == io::ErrorKind::NotFound => {}
+                    done => done?,
+                }
+            }
+            // 写すなら、一覧を最後に書く。途中で止まった控えは、無いものとみなす
+            if moving { Ok(()) } else { list() }
+        };
+        shelve().map_err(said).inspect_err(|_| if moving { self.put_back(&id) } else { self.forget(&id) })?;
         Ok(id)
+    }
+
+    /// 控えへ動かしたものを、元の所に戻す。同じ名前のものができていれば、上書きせずに、控えに残す。
+    fn put_back(&self, id: &str) {
+        let folder = self.shelf().join(id);
+        let items = read(&folder).unwrap_or_default();
+        let left = items.iter().filter(|Item { path, file }| {
+            let Some(file) = file.as_ref().map(|file| folder.join(file)).filter(|file| exists(file)) else {
+                return false;
+            };
+            let at = self.top.join(path);
+            let above = at.parent().map(fs::create_dir_all);
+            exists(&at) || above.is_some_and(|made| made.is_err()) || shift(&file, &at).is_err()
+        });
+        if left.count() == 0 {
+            self.forget(id);
+        }
     }
 
     fn forget(&self, id: &str) {
@@ -171,23 +236,40 @@ impl Repository {
         above.next().map(|above| above.display().to_string())
     }
 
-    /// ファイルと、それで空になったフォルダを消す。
-    fn remove(&self, path: &str) -> io::Result<()> {
-        // 間のフォルダが無ければ、ファイルも無い。リンクに替わっていれば、その先にあるのは、別のファイル
-        let Some(at) = self.inside(path).ok().filter(|_| self.blocked(path).is_none()) else { return Ok(()) };
-        // 先に戻したもののフォルダに、替わっている
-        if at.symlink_metadata().is_ok_and(|info| info.is_dir()) {
-            return Ok(());
-        }
-        match fs::remove_file(&at) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
+    /// `path` の入っていたフォルダが、空になっていれば消す。
+    fn prune(&self, path: &str) {
+        // 間のフォルダがリンクに替わっていれば、その先にあるのは、別のフォルダ
+        if self.blocked(path).is_some() {
+            return;
         }
         // 空でなければ、消えずに止まる
+        let at = self.top.join(path);
         let above = at.ancestors().skip(1).take_while(|folder| **folder != self.top);
         let _ = above.map(fs::remove_dir).collect::<Result<Vec<_>, _>>();
-        Ok(())
     }
+}
+
+/// 作業ツリーの中を指す書き方か。
+fn within(path: &str) -> bool {
+    !path.is_empty() && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
+}
+
+fn exists(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+/// 動かす。記録（`.git`）が別のディスクにあれば、名前を変えてから写して、消す。
+fn shift(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(from, to) {
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
+        done => return done,
+    }
+    let mut name = from.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".{}.moving", std::process::id()));
+    let aside = from.with_file_name(name);
+    fs::rename(from, &aside)?;
+    copy(&aside, to).inspect_err(|_| drop(fs::rename(&aside, from)))?;
+    fs::remove_file(&aside)
 }
 
 fn read(folder: &Path) -> Result<Vec<Item>, ChangeError> {

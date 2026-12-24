@@ -6,8 +6,8 @@ use std::{
     sync::PoisonError,
 };
 
-use adapter_files::{changes, watch};
-use files::{FileError, Listing, Mark, marks};
+use adapter_files::{LocalDisk, changes, watch};
+use files::{FileError, Listing, Mark, Moved, listing, marks};
 use kernel::{Arg, Message, TaskId};
 
 use crate::{
@@ -24,7 +24,7 @@ impl Core {
     /// それぞれのフォルダ（作業フォルダから見たパス。空なら作業フォルダそのもの）の中身。もう無いか、読めないフォルダは None。
     pub fn list_files(&self, task: TaskId, folders: &[String]) -> Result<Vec<Option<Listing>>, Message> {
         let root = self.work_folder(task)?;
-        let one = |folder: &String| match self.files.list(&root, folder) {
+        let one = |folder: &String| match listing(&LocalDisk, &root, folder) {
             Ok(listing) => Ok(Some(listing)),
             Err(FileError::Missing(_)) if folder.is_empty() => {
                 Err(phrases::error_project_folder_missing(Arg::Text(root.display().to_string())))
@@ -62,6 +62,42 @@ impl Core {
     pub fn unwatch_files(&self, id: u64) {
         let mut watching = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
         *watching = watching.take().filter(|(watched, _)| *watched != id);
+    }
+
+    /// 空のファイルかフォルダを作る。
+    pub fn create_file(&self, task: TaskId, path: &str, folder: bool) -> Result<(), Message> {
+        self.files.create(&self.work_folder(task)?, path, folder).map_err(file_error)
+    }
+
+    /// 名前か場所を変える。見せているタブも付いてくる。
+    pub fn rename_file(&self, task: TaskId, from: &str, to: &str) -> Result<(), Message> {
+        self.files.rename(&self.work_folder(task)?, from, to).map_err(file_error)?;
+        self.follow(task, &[(from.into(), to.into())])
+    }
+
+    /// `folder`（空なら作業フォルダそのもの）の中へ動かし、動かした後のパスを返す。
+    pub fn shift_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
+        let Moved { moved, failed } = self.files.shift(&self.work_folder(task)?, paths, folder);
+        // 途中で止まっても、動いた分のタブと直しは、付いていかせる
+        self.follow(task, &moved)?;
+        failed.map_or_else(|| Ok(moved.into_iter().map(|(_, to)| to).collect()), |e| Err(file_error(e)))
+    }
+
+    /// `folder` の中へ写し、写した先のパスを返す。`paths` は、外のもの（絶対パス）でもよい。
+    pub fn copy_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
+        self.files.copy(&self.work_folder(task)?, paths, folder).map_err(file_error)
+    }
+
+    /// ごみ箱に入れる。
+    pub fn trash_files(&self, task: TaskId, paths: &[String]) -> Result<(), Message> {
+        self.files.trash(&self.work_folder(task)?, paths).map_err(file_error)
+    }
+
+    /// 上の 5 つのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
+    pub fn undo_files(&self, task: TaskId) -> Result<bool, Message> {
+        let Some(Moved { moved, failed }) = self.files.undo(&self.work_folder(task)?) else { return Ok(false) };
+        self.follow(task, &moved)?;
+        failed.map_or(Ok(true), |e| Err(file_error(e)))
     }
 
     /// 既定のアプリで開く。

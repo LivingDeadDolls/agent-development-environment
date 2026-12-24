@@ -139,22 +139,28 @@ impl Hand<'_> {
         if take == Take::Both && (link || !plain(OURS) || !plain(THEIRS)) {
             return Err(ChangeError::Binary);
         }
+        let number = if take == Take::Theirs { THEIRS } else { OURS };
         // 手で直しかけた分も置き換わるので、控えを残す
-        self.at.keep(&[path])?;
-        let (number, how) = if take == Take::Theirs { (THEIRS, "--theirs") } else { (OURS, "--ours") };
         match side(number) {
             _ if take == Take::Both => {
                 let both = self.at.merged(path, &["--union"])?;
+                self.at.keep(&[path])?;
                 fs::write(self.at.inside(path)?, both).map_err(|e| ChangeError::Failed(e.to_string()))?;
             }
             // そちらの側では、消している
-            None => return self.with(&["rm", "-qf"], &[path]),
+            None => {
+                self.at.take(&[path])?;
+                return self.with(&["rm", "--cached", "-qf"], &[path]);
+            }
             // サブモジュールは、使うコミットだけを決める。`git checkout` では変わらない
             Some(Blob { kind, id, .. }) if kind == "160000" => {
                 let chosen = format!("{kind},{id},{path}");
                 return self.git(&["update-index", "--add", "--cacheinfo", &chosen]).map(drop);
             }
-            _ => drop(self.git(&["--literal-pathspecs", "checkout", "--quiet", how, "--", path])?),
+            _ => {
+                let kept = self.at.take(&[path])?;
+                self.lay(&[path], number, &kept)?;
+            }
         }
         self.with(&["add", "-A"], &[path])
     }

@@ -154,6 +154,46 @@ fn what_was_written_while_waiting_for_a_lock_is_kept_too() {
 }
 
 #[test]
+fn what_is_written_while_discarding_is_never_lost() {
+    let place = Place::new();
+    // `b` を置くときに、エージェントが `a` を書く
+    place.write(".gitattributes", "b filter=agent\n");
+    for name in ["a", "b", "c"] {
+        place.write(name, "1\n");
+    }
+    place.commit("first");
+    let agent = format!("printf agent > '{}'; cat", place.at("c").display());
+    place.git(&["config", "filter.agent.smudge", &agent]);
+    for name in ["a", "b", "c"] {
+        place.write(name, "2\n");
+    }
+    let read = |name: &str| fs::read_to_string(place.at(name)).unwrap();
+    assert_eq!(place.does(|hand| hand.discard(None)), Err(ChangeError::Overlaps("c".into())));
+    assert_eq!([read("a"), read("b"), read("c")], ["1\n", "1\n", "agent"], "後から書かれたものを、上書きしない");
+    let kept = place.repository().discarded().remove(0);
+    place.git(&["config", "--unset", "filter.agent.smudge"]);
+    place.does(|hand| hand.restore(&kept.id)).unwrap();
+    assert_eq!([read("a"), read("b"), read("c")], ["2\n", "2\n", "2\n"]);
+
+    // 破棄のどの時点で書かれても、控えか、作業フォルダに残る
+    for round in 0..10 {
+        place.write("a", "mine\n");
+        let written = format!("agent {round}\n");
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(round * 8));
+                fs::write(place.at("a"), &written).unwrap();
+            });
+            let _ = place.does(|hand| hand.discard(Some(&paths(&["a"]))));
+        });
+        let kept = fs::read_dir(place.at(".git/discarded")).unwrap().flatten();
+        let kept = kept.filter_map(|one| fs::read_to_string(one.path().join("0")).ok());
+        assert!(kept.chain([read("a")]).any(|text| text == written), "{round} 回目に書かれたものが、どこにも無い");
+        place.git(&["checkout", "-q", "--", "a"]);
+    }
+}
+
+#[test]
 fn discarded_changes_can_be_brought_back() {
     let place = Place::new();
     for name in ["edited", "gone", "kind", "part"] {

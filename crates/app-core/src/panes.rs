@@ -8,15 +8,19 @@ use crate::{Core, chats::chat_in, phrases};
 
 /// 標準の種類。足すときは、画面の表（ui/src/App.svelte）にも、同じ名前で足す。
 /// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
-pub const KINDS: &[&str] = &["terminal", "chat", "diff", "history"];
+pub const KINDS: &[&str] = &["terminal", "chat", "file", "diff", "browser", "history"];
 /// ターミナル。中のターミナルの番号には、ペインの番号を使う。
 pub const TERMINAL: &str = KINDS[0];
 /// エージェントとの会話。data は、どの会話か（`{ chat, agent }`。chats.rs）。
 pub const CHAT: &str = KINDS[1];
+/// ファイル。何を見せているかは `documents.rs` の `FileData`。
+pub const FILE: &str = KINDS[2];
 /// 差分。何を見せているかは `changes.rs` の `DiffData`。
-pub const DIFF: &str = KINDS[2];
+pub const DIFF: &str = KINDS[3];
+/// アプリの中のブラウザー。data は、開いている URL と題（`{ url, title }`。web.rs）。
+pub const BROWSER: &str = KINDS[4];
 /// コミットの履歴。data は、どのブランチも見せるか（`{ all }`）。
-pub const HISTORY: &str = KINDS[3];
+pub const HISTORY: &str = KINDS[5];
 
 /// ペインが覚えておけるもの（`Pane::data`）の大きさの上限（バイト）。並びを変えるたびに、まとめて書くため。
 const DATA: usize = 64 * 1024;
@@ -32,6 +36,9 @@ impl Core {
         check_size(&content.data)?;
         if content.kind == CHAT {
             return Ok(Content { data: self.chat_content(task, content.data)?, ..content });
+        }
+        if content.kind == BROWSER {
+            return self.web_content(content.data);
         }
         if KINDS.contains(&content.kind.as_str()) || self.has_page(&content.kind) {
             return Ok(content);
