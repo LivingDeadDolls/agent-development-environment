@@ -164,7 +164,7 @@ impl Core {
         let Call { args, tab, task, folder: from } = ask.read()?;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
-        let task = tab.map(|tab| tab.task).or(task);
+        let task = task.or(tab.map(|tab| tab.task));
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in &manifest.settings {
@@ -214,6 +214,6 @@ fn unknown(plugin: &str) -> Message {
     phrases::error_plugin_unknown(Arg::Text(plugin.into()))
 }
 
-fn broken(plugin: &str, problem: String) -> Message {
+pub(super) fn broken(plugin: &str, problem: String) -> Message {
     phrases::error_plugin_broken(Arg::Text(problem), Arg::Text(plugin.into()))
 }

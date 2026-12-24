@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use task::ProjectId;
 
-use super::{Ask, Change, DONE};
+use super::{Ask, Change, DONE, plugins::broken};
 use crate::{
     Core, phrases,
     plugins::{own, put, shared},
@@ -148,8 +148,9 @@ impl Core {
     /// `<プラグイン>.<項目>` の指す項目。
     fn plugin_setting(&self, key: &str, name: &str) -> Result<(String, Setting), Message> {
         let (plugin, item) = name.split_once('.').ok_or_else(|| unknown(key))?;
-        let manifest = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok());
-        let setting = manifest.and_then(|manifest| manifest.settings.into_iter().find(|s| s.key == item));
+        let manifest = self.plugin(plugin).ok_or_else(|| unknown(key))?.manifest;
+        let settings = manifest.map_err(|problem| broken(plugin, problem))?.settings;
+        let setting = settings.into_iter().find(|s| s.key == item);
         setting.map(|setting| (plugin.into(), setting)).ok_or_else(|| unknown(key))
     }
 

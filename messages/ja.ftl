@@ -236,7 +236,7 @@ cli-usage =
     project list                        プロジェクトの一覧（番号、名前、フォルダ）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
     project move <番号> <順番>          上からその順番に動かす
-    project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）
+    project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
     task list                           タスクの一覧（番号、プロジェクト、名前）
     task add <名前> [--project 番号]    タスクを追加し、その番号を出す
@@ -245,11 +245,11 @@ cli-usage =
     task remove <番号> [--force]        タスクを削除
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
-                                        状態: working・blocked・done・error）
+                                        状態: working・blocked・done・error。done と error は、画面で見ると消える）
     tab open [--task 番号]              タブを開き、その番号を出す
     tab split [タブ] [--side 向き]      タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
-    tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す
+    tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。文字の中の改行も Enter になる
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
     tab move <タブ> <順番>              タブ列の左からその順番に動かす
@@ -281,6 +281,9 @@ cli-usage =
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。
+    終了コードは、0 が成功、1 が失敗、2 が使い方の間違い、3 が未起動です。
+    tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
+    ファイルに書かせます（例: tab send 3.7 'npm test; echo $? > /tmp/done' --enter）。
 
 cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
 cli-no-tab = どのタブか分かりません。番号を指定してください
@@ -296,6 +299,7 @@ error-command-arguments = コマンドの引数が正しくありません: { $c
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
+error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
 error-config-unknown = 設定の項目が見つかりません: { $key }

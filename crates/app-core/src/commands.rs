@@ -207,7 +207,8 @@ mod tests {
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
         run("task.remove", json!({ "task": task })).unwrap();
-        run("project.remove", json!({ "project": b })).unwrap();
+        assert_eq!(key("project.remove", json!({ "project": b })), "error-project-tasks");
+        run("project.remove", json!({ "project": b, "force": true })).unwrap();
         let task = TaskId(task.as_i64().unwrap());
         assert_eq!(*told.lock().unwrap(), [Change::Show { task }, Change::Board, Change::Board]);
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
@@ -412,8 +413,14 @@ mod tests {
         );
         std::fs::write(&config, right).unwrap();
 
+        // 呼んだタブより、渡されたタスク
+        let other = run("task.add", json!({ "title": "b", "project": project })).unwrap();
+        let said = say(json!({ "tab": format!("{task}.1"), "task": other }));
+        assert_eq!(said, Ok(format!("hello you true {other} {task}.1").into()));
+
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();
+        assert_eq!(key("config.set", json!({ "key": "plugins.hi.word", "value": "x" })), "error-plugin-broken");
         let broken = say(json!({})).unwrap_err();
         assert_eq!((broken.key.as_str(), &broken.args["plugin"]), ("error-plugin-broken", &Arg::Text("hi".into())));
         assert_eq!(key("plugin.enable", json!({ "plugin": "hi" })), "error-plugin-broken");

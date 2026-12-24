@@ -8,6 +8,8 @@ use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &["project", "task", "place", "lines"];
+/// 名前を付けて渡す引数。
+const OPTIONS: &[&str] = &["project", "task", "side", "lines"];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
@@ -67,7 +69,8 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             }
             // -- の次は、「-」で始まっても、名前の無い引数
             Some("") => (*names.next()?, rest.next()?),
-            Some(name) => (name, rest.next()?),
+            Some(name) if OPTIONS.contains(&name) || words.contains(&name) => (name, rest.next()?),
+            Some(_) => return None,
             None => (*names.next()?, word),
         };
         let value = if NUMBERS.contains(&name) { json!(text.parse::<i64>().ok()?) } else { json!(text) };
@@ -127,6 +130,7 @@ mod tests {
             "task add",
             "tab close",
             "config set x",
+            "tab read 3.8 --line 5",
             "tab",
             "tab fly",
             "tab send 3.8",

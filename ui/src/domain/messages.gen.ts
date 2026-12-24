@@ -228,6 +228,7 @@ export type MessageCall =
   | [key: 'error-tab-unknown', args: { tab: string | number }]
   | [key: 'error-tab-elsewhere']
   | [key: 'error-busy']
+  | [key: 'error-project-tasks', args: { count: string | number }]
   | [key: 'error-project-unknown', args: { project: string | number }]
   | [key: 'error-project-outside', args: { folder: string | number }]
   | [key: 'error-config-unknown', args: { key: string | number }]

@@ -913,6 +913,10 @@ pub fn error_busy() -> Message {
     Message { key: "error-busy".into(), args: [].into() }
 }
 
+pub fn error_project_tasks(arg_count: Arg) -> Message {
+    Message { key: "error-project-tasks".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn error_project_unknown(arg_project: Arg) -> Message {
     Message { key: "error-project-unknown".into(), args: [("project".into(), arg_project)].into() }
 }
