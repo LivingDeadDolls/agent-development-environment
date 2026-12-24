@@ -14,6 +14,7 @@ export const SHORTCUTS = [
   ['menu-tab-new', '⌘T'],
   ['menu-pane-close', '⌘W'],
   ['menu-find', '⌘F'],
+  ['menu-sidebar', '⌘B'],
   ['menu-split-right', '⌘D'],
   ['menu-split-down', '⇧⌘D'],
   ['menu-pane-zoom', '⇧⌘↩'],
