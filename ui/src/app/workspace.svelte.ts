@@ -11,6 +11,9 @@ export class Workspace {
   #task = $state<number | null>(null);
   /** タスクを開かずに選んだプロジェクト */
   #picked = $state<number | null>(null);
+  /** 開いたタスク。新しく開いた順 */
+  // shortcut: アプリを開き直すと、最後に開いたものだけになる。前の順が要るようになったら、一覧と一緒に保存する
+  recent: number[] = [];
   /** toTerminal を呼んだ回数 */
   called = $state(0);
   /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加と並べ替え、タブの操作） */
@@ -38,8 +41,10 @@ export class Workspace {
   }
   set task(task: number | null) {
     this.#task = task;
+    if (task === null) return;
+    this.recent = [task, ...this.recent.filter((id) => id !== task)];
     // 覚えられなくても、次に開いたときに選び直すだけなので、知らせない
-    if (task !== null) void this.#port.openTask(task).catch(() => {});
+    void this.#port.openTask(task).catch(() => {});
   }
 
   /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、タスクは閉じる（ターミナルは動き続ける）。 */
@@ -62,6 +67,7 @@ export class Workspace {
     try {
       [this.board] = await Promise.all([this.#port.board(), this.view.load()]);
       this.#task = this.board.opened;
+      this.recent = this.#task === null ? [] : [this.#task];
     } catch (e) {
       this.error = toMessage(e);
     }

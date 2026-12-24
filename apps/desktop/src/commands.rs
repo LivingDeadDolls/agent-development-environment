@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Core, LoadedConfig, Running, Shortcut};
+use app_core::{Active, Core, LoadedConfig, Opened, Running, Shortcut};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
@@ -105,6 +105,12 @@ pub fn open_plugins(core: State<Core>, plugin: Option<String>) -> Result<(), Mes
 #[command(async)]
 pub fn shortcuts(core: State<Core>) -> Vec<Shortcut> {
     core.shortcuts(&core.load_config().config)
+}
+
+/// メニューにある操作をする（探す画面から）。
+#[command]
+pub fn act(app: AppHandle, id: &str) {
+    menu::act(&app, id);
 }
 
 /// 次に打たれるキーを 1 つ、ほかに渡さずに受け取る（`cmd+shift+t` のような文字）。`stop_keys` で取りやめたら None。
@@ -425,6 +431,18 @@ pub fn panes_busy(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<bo
 pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u32>) -> Vec<Front> {
     core.looking(task, &seen);
     core.pane_fronts(task, &panes, &seen)
+}
+
+/// 全部のタスクの、開いているタブ（探す画面に出す）。
+#[command(async)]
+pub fn tabs(core: State<Core>) -> Result<Vec<Opened>, Message> {
+    core.tabs()
+}
+
+/// 日本語の名前の読み（ローマ字）。たくさんあると時間がかかるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn readings(texts: Vec<String>) -> Vec<String> {
+    spawn_blocking(move || app_core::readings(&texts)).await.expect("readings panicked")
 }
 
 /// 中で何かが動いているか、状態を知らせているペインの全部（サイドバーに出す）。

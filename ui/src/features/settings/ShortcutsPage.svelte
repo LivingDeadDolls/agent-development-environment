@@ -3,7 +3,7 @@
   import { getFormat, getHost, getPlugins, getSettings, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { MessageCall } from '../../domain/messages.gen.ts';
-  import type { Label, Shortcut } from '../../domain/shortcut.ts';
+  import { textOf, type Label, type Shortcut } from '../../domain/shortcut.ts';
   import type { Message } from '../../domain/translate.ts';
   import Section from './Section.svelte';
   import ShortcutRow from './ShortcutRow.svelte';
@@ -27,7 +27,7 @@
     void load();
   });
 
-  const name = (label: Label) => (typeof label === 'string' ? label : format(label.key, label.args));
+  const name = (label: Label) => textOf(format, label);
   const groups = $derived([...new Set(all.map(({ group }) => name(group)))].map((title) => ({ title, rows: all.filter(({ group }) => name(group) === title) })));
   /** ほかの操作のキーなら、設定ファイルでの名前ではなく、ここに出している名前で知らせる */
   function explain({ key, args }: Message): string {
@@ -77,6 +77,7 @@
     {#each rows as { id, title, keys, changed, problem } (id)}
       <ShortcutRow
         title={name(title)}
+        item="shortcuts.{id}"
         {keys}
         {changed}
         waiting={waiting?.id === id}

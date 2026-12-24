@@ -25,6 +25,126 @@ pub fn settings_pages() -> Message {
     Message { key: "settings-pages".into(), args: [].into() }
 }
 
+pub fn settings_search() -> Message {
+    Message { key: "settings-search".into(), args: [].into() }
+}
+
+pub fn settings_place(arg_page: Arg, arg_part: Arg) -> Message {
+    Message { key: "settings-place".into(), args: [("page".into(), arg_page), ("part".into(), arg_part)].into() }
+}
+
+pub fn settings_search_none() -> Message {
+    Message { key: "settings-search-none".into(), args: [].into() }
+}
+
+pub fn settings_language_words() -> Message {
+    Message { key: "settings-language-words".into(), args: [].into() }
+}
+
+pub fn settings_confirm_close_words() -> Message {
+    Message { key: "settings-confirm-close-words".into(), args: [].into() }
+}
+
+pub fn settings_file_words() -> Message {
+    Message { key: "settings-file-words".into(), args: [].into() }
+}
+
+pub fn settings_cli_words() -> Message {
+    Message { key: "settings-cli-words".into(), args: [].into() }
+}
+
+pub fn settings_version_words() -> Message {
+    Message { key: "settings-version-words".into(), args: [].into() }
+}
+
+pub fn settings_theme_words() -> Message {
+    Message { key: "settings-theme-words".into(), args: [].into() }
+}
+
+pub fn settings_background_words() -> Message {
+    Message { key: "settings-background-words".into(), args: [].into() }
+}
+
+pub fn settings_transparency_words() -> Message {
+    Message { key: "settings-transparency-words".into(), args: [].into() }
+}
+
+pub fn settings_zoom_words() -> Message {
+    Message { key: "settings-zoom-words".into(), args: [].into() }
+}
+
+pub fn settings_marks_words() -> Message {
+    Message { key: "settings-marks-words".into(), args: [].into() }
+}
+
+pub fn settings_tab_names_words() -> Message {
+    Message { key: "settings-tab-names-words".into(), args: [].into() }
+}
+
+pub fn settings_dim_words() -> Message {
+    Message { key: "settings-dim-words".into(), args: [].into() }
+}
+
+pub fn settings_shell_words() -> Message {
+    Message { key: "settings-shell-words".into(), args: [].into() }
+}
+
+pub fn settings_font_words() -> Message {
+    Message { key: "settings-font-words".into(), args: [].into() }
+}
+
+pub fn settings_font_size_words() -> Message {
+    Message { key: "settings-font-size-words".into(), args: [].into() }
+}
+
+pub fn settings_line_height_words() -> Message {
+    Message { key: "settings-line-height-words".into(), args: [].into() }
+}
+
+pub fn settings_padding_words() -> Message {
+    Message { key: "settings-padding-words".into(), args: [].into() }
+}
+
+pub fn settings_scrollback_words() -> Message {
+    Message { key: "settings-scrollback-words".into(), args: [].into() }
+}
+
+pub fn settings_yen_words() -> Message {
+    Message { key: "settings-yen-words".into(), args: [].into() }
+}
+
+pub fn settings_option_words() -> Message {
+    Message { key: "settings-option-words".into(), args: [].into() }
+}
+
+pub fn settings_copy_words() -> Message {
+    Message { key: "settings-copy-words".into(), args: [].into() }
+}
+
+pub fn settings_paste_words() -> Message {
+    Message { key: "settings-paste-words".into(), args: [].into() }
+}
+
+pub fn settings_trim_words() -> Message {
+    Message { key: "settings-trim-words".into(), args: [].into() }
+}
+
+pub fn settings_notice_words() -> Message {
+    Message { key: "settings-notice-words".into(), args: [].into() }
+}
+
+pub fn settings_notice_sound_words() -> Message {
+    Message { key: "settings-notice-sound-words".into(), args: [].into() }
+}
+
+pub fn settings_project_name_words() -> Message {
+    Message { key: "settings-project-name-words".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_words() -> Message {
+    Message { key: "settings-project-icon-words".into(), args: [].into() }
+}
+
 pub fn settings_page_general() -> Message {
     Message { key: "settings-page-general".into(), args: [].into() }
 }
@@ -1025,6 +1145,50 @@ pub fn dialog_close() -> Message {
     Message { key: "dialog-close".into(), args: [].into() }
 }
 
+pub fn palette_search() -> Message {
+    Message { key: "palette-search".into(), args: [].into() }
+}
+
+pub fn palette_none() -> Message {
+    Message { key: "palette-none".into(), args: [].into() }
+}
+
+pub fn palette_back() -> Message {
+    Message { key: "palette-back".into(), args: [].into() }
+}
+
+pub fn palette_tasks() -> Message {
+    Message { key: "palette-tasks".into(), args: [].into() }
+}
+
+pub fn palette_tabs() -> Message {
+    Message { key: "palette-tabs".into(), args: [].into() }
+}
+
+pub fn palette_projects() -> Message {
+    Message { key: "palette-projects".into(), args: [].into() }
+}
+
+pub fn palette_operations() -> Message {
+    Message { key: "palette-operations".into(), args: [].into() }
+}
+
+pub fn palette_settings() -> Message {
+    Message { key: "palette-settings".into(), args: [].into() }
+}
+
+pub fn palette_theme() -> Message {
+    Message { key: "palette-theme".into(), args: [].into() }
+}
+
+pub fn palette_more(arg_count: Arg) -> Message {
+    Message { key: "palette-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn palette_task_new(arg_title: Arg) -> Message {
+    Message { key: "palette-task-new".into(), args: [("title".into(), arg_title)].into() }
+}
+
 pub fn tab_new() -> Message {
     Message { key: "tab-new".into(), args: [].into() }
 }
@@ -1941,6 +2105,14 @@ pub fn menu_tab_new() -> Message {
     Message { key: "menu-tab-new".into(), args: [].into() }
 }
 
+pub fn menu_task_new() -> Message {
+    Message { key: "menu-task-new".into(), args: [].into() }
+}
+
+pub fn menu_project_add() -> Message {
+    Message { key: "menu-project-add".into(), args: [].into() }
+}
+
 pub fn menu_pane_close() -> Message {
     Message { key: "menu-pane-close".into(), args: [].into() }
 }
@@ -2007,6 +2179,10 @@ pub fn menu_task_up() -> Message {
 
 pub fn menu_task_down() -> Message {
     Message { key: "menu-task-down".into(), args: [].into() }
+}
+
+pub fn menu_palette() -> Message {
+    Message { key: "menu-palette".into(), args: [].into() }
 }
 
 pub fn menu_split_right() -> Message {
