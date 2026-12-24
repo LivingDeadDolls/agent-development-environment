@@ -136,7 +136,13 @@ mod tests {
         ChatRepository::save(&db, chat, &notes, &all).unwrap();
         // 中身を渡さずに書いても、前の中身は残る
         let changed = said("変えた");
-        ChatRepository::save(&db, chat, &notes, &[Written { number: 4999, within: None, item: &changed, detail: None }]).unwrap();
+        ChatRepository::save(
+            &db,
+            chat,
+            &notes,
+            &[Written { number: 4999, within: None, item: &changed, detail: None }],
+        )
+        .unwrap();
         drop(db);
 
         let db = Database::open(&path).unwrap();
@@ -170,8 +176,10 @@ mod tests {
         let chat = ChatRepository::add(&db, task, "x").unwrap();
         let items: Vec<_> = (1..=4).map(|n| said(&n.to_string())).collect();
         let detail = Detail { log: "out".into(), ..Detail::default() };
-        let all: Vec<_> =
-            (1..).zip(&items).map(|(number, item)| Written { number, within: (number == 2).then_some(1), item, detail: Some(&detail) }).collect();
+        let all: Vec<_> = (1..)
+            .zip(&items)
+            .map(|(number, item)| Written { number, within: (number == 2).then_some(1), item, detail: Some(&detail) })
+            .collect();
         ChatRepository::save(&db, chat, &Notes::default(), &all).unwrap();
         let notes = Notes { origin: Some(chat), ..Notes::default() };
         let fork = db.fork(chat, 2, &notes).unwrap();

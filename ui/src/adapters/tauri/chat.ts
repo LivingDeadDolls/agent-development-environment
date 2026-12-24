@@ -6,16 +6,16 @@ import type { ChatPort } from '../../ports/chat.ts';
 const run = <T = void>(action: string, chat: number, args: object = {}) => invoke<T>('run_command', { id: `chat.${action}`, args: { chat: String(chat), ...args } });
 
 export const tauriChats: ChatPort = {
-  async listen(chat, hear) {
+  async listen(chat, within, hear) {
     const screen = new Channel<Change>();
     screen.onmessage = hear;
-    const listener = await invoke<number>('listen_chat', { chat, screen });
+    const listener = await invoke<number>('listen_chat', { chat, within, screen });
     return () => {
       screen.onmessage = () => {};
       void invoke('leave_chat', { chat, listener });
     };
   },
-  items: (chat, before) => invoke('chat_items', { chat, before }),
+  items: (chat, within, before) => invoke('chat_items', { chat, within, before }),
   detail: (chat, number) => invoke('chat_detail', { chat, number }),
   wake: (chat) => invoke('wake_chat', { chat }),
   setUp: (chat) => run('setup', chat),
@@ -36,6 +36,7 @@ export const tauriChats: ChatPort = {
   // 画面では、押したときに確かめている
   remove: (chat) => run('remove', chat, { force: true }),
   stop: (chat) => run('stop', chat),
+  stopSubagent: (chat, subagent) => run('stop', chat, { subagent }),
   answer: (chat, number, answer) => run('answer', chat, { ask: number, answer }),
   choose: (chat, option, value) => run('set', chat, { option, value }),
   list: (task) => invoke('run_command', { id: 'chat.list', args: { task } }),

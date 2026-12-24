@@ -1605,8 +1605,36 @@ pub fn chat_work_search() -> Message {
     Message { key: "chat-work-search".into(), args: [].into() }
 }
 
+pub fn chat_work_agent() -> Message {
+    Message { key: "chat-work-agent".into(), args: [].into() }
+}
+
 pub fn chat_work_other() -> Message {
     Message { key: "chat-work-other".into(), args: [].into() }
+}
+
+pub fn chat_subagent() -> Message {
+    Message { key: "chat-subagent".into(), args: [].into() }
+}
+
+pub fn chat_subagent_line(arg_number: Arg, arg_title: Arg) -> Message {
+    Message { key: "chat-subagent-line".into(), args: [("number".into(), arg_number), ("title".into(), arg_title)].into() }
+}
+
+pub fn chat_subagents() -> Message {
+    Message { key: "chat-subagents".into(), args: [].into() }
+}
+
+pub fn chat_subagent_stop(arg_title: Arg) -> Message {
+    Message { key: "chat-subagent-stop".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn chat_subagent_back() -> Message {
+    Message { key: "chat-subagent-back".into(), args: [].into() }
+}
+
+pub fn chat_subagent_done() -> Message {
+    Message { key: "chat-subagent-done".into(), args: [].into() }
 }
 
 pub fn chat_plan(arg_count: Arg, arg_done: Arg) -> Message {

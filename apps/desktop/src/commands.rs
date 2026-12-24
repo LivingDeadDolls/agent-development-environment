@@ -668,14 +668,20 @@ pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
+/// `within` は、見るサブエージェントの番号。会話そのものなら None。
 #[command(async)]
-pub fn listen_chat(core: State<Core>, chat: ChatId, screen: Channel) -> Result<chat::ListenerId, Message> {
+pub fn listen_chat(
+    core: State<Core>,
+    chat: ChatId,
+    within: Option<u32>,
+    screen: Channel,
+) -> Result<chat::ListenerId, Message> {
     let listener = move |change: &Change| {
         let change = serde_json::to_string(change).expect("plain data");
         // 送れないのは、画面がもう無いとき
         let _ = screen.send(InvokeResponseBody::Json(change));
     };
-    core.listen_chat(chat, Box::new(listener))
+    core.listen_chat(chat, within, Box::new(listener))
 }
 
 #[command(async)]
@@ -683,10 +689,10 @@ pub fn leave_chat(core: State<Core>, chat: ChatId, listener: chat::ListenerId) {
     core.leave_chat(chat, listener);
 }
 
-/// `before` 番より前のやり取りを、新しいほうから 1 画面分。
+/// `before` 番より前のやり取りを、新しいほうから 1 画面分。`within` は、見るサブエージェントの番号。
 #[command(async)]
-pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
-    core.chat_items(chat, before)
+pub fn chat_items(core: State<Core>, chat: ChatId, within: Option<u32>, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.chat_items(chat, within, before)
 }
 
 /// 道具の呼び出しの中身（渡したものと、返ってきたもの）。

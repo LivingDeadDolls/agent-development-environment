@@ -15,6 +15,10 @@ export interface View {
   held: number | null;
   /** 答えを待っているもの（やり取りの中の番号） */
   asks: number[];
+  /** そのうち、サブエージェントの中のものの中身。許可なら、頼まれた道具も。会話そのもののやり取りには出ない */
+  asked: Numbered[];
+  /** 動いているサブエージェント */
+  subagents: Numbered[];
   problem: Problem | null;
   can: Can;
   /** 分岐する前の会話 */
@@ -104,6 +108,7 @@ export type Item =
   /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した */
   | { type: 'note'; note: 'fresh' | 'unset' | 'cleared' | 'unrecorded'; name: string; value: string }
   | ({ type: 'compaction' } & Compaction)
+  | ({ type: 'subagent' } & Subagent)
   /** 会話を戻した。turns は、戻した往復の数 */
   | { type: 'rewound'; turns: number }
   /** spot があれば、ここまでを写して分岐できる */
@@ -111,6 +116,8 @@ export type Item =
 
 export interface Numbered {
   number: number;
+  /** サブエージェントの中のものなら、そのサブエージェントの番号 */
+  within?: number;
   item: Item;
 }
 
@@ -148,6 +155,21 @@ export interface Compaction {
   error: string;
   before: number | null;
   after: number | null;
+}
+
+/** エージェントが作った、別のエージェント。中でのやり取りは、これの番号で読む */
+export interface Subagent {
+  /** 親が付けた名前と役割。空のことがある */
+  title: string;
+  detail: string;
+  /** 分からなければ空 */
+  model: string;
+  /** pending なら、様子が分からない */
+  progress: Progress;
+  /** これだけを止められる */
+  stoppable: boolean;
+  /** 今の作業を始めた時刻（UNIX 秒） */
+  since: number;
 }
 
 export interface Step {
@@ -205,7 +227,7 @@ export interface Listed {
 }
 
 /** 作業をまとめるときの分け方。アイコンと数で見せる */
-export type Work = 'execute' | 'edit' | 'read' | 'search' | 'other';
+export type Work = 'execute' | 'edit' | 'read' | 'search' | 'agent' | 'other';
 const WORKS: Record<string, Work> = { execute: 'execute', edit: 'edit', delete: 'edit', move: 'edit', read: 'read', search: 'search', fetch: 'search' };
 export const workOf = (kind: string): Work => WORKS[kind] ?? 'other';
 
@@ -227,7 +249,7 @@ export const isOver = (progress: Progress): boolean => progress !== 'pending' &&
 export type Row<E> = { key: number; entry: E } | { key: number; work: E[] };
 
 /** 作業のまとまりに入れるもの。答えを待っている確認は、入力欄の上に出すので、ここには並べない */
-const FOLDED = new Set<Item['type']>(['thought', 'tool', 'plan', 'permission', 'question']);
+const FOLDED = new Set<Item['type']>(['thought', 'tool', 'plan', 'permission', 'question', 'subagent']);
 
 /** before は、前に並べたもの。変わっていない行は、同じものを返す（1 つ増えるたびに、長い会話の全部を描き直さないように）。 */
 export function rowsOf<E extends { number: number; item: Item }>(entries: E[], before: Row<E>[] = []): Row<E>[] {
@@ -249,6 +271,6 @@ const same = <E>(a: E[], b: E[]): boolean => a.length === b.length && a.every((o
 
 /** 種類ごとの数。並びは、いつも同じ */
 export function countWorks(items: Item[]): [work: Work, count: number][] {
-  const works = items.flatMap((item) => (item.type === 'tool' ? [workOf(item.kind)] : []));
-  return (['execute', 'edit', 'read', 'search', 'other'] as Work[]).map((work): [Work, number] => [work, works.filter((one) => one === work).length]).filter(([, count]) => count > 0);
+  const works = items.flatMap((item): Work[] => (item.type === 'tool' ? [workOf(item.kind)] : item.type === 'subagent' ? ['agent'] : []));
+  return (['execute', 'edit', 'read', 'search', 'agent', 'other'] as Work[]).map((work): [Work, number] => [work, works.filter((one) => one === work).length]).filter(([, count]) => count > 0);
 }

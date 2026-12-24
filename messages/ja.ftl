@@ -439,7 +439,14 @@ chat-work-execute = コマンドの実行
 chat-work-edit = ファイルの変更
 chat-work-read = ファイルの読み取り
 chat-work-search = 検索
+chat-work-agent = サブエージェント
 chat-work-other = その他
+chat-subagent = サブエージェント
+chat-subagent-line = - サブエージェント { $number }: { $title }
+chat-subagents = 動作中のサブエージェント
+chat-subagent-stop = 「{ $title }」を停止
+chat-subagent-back = 戻る
+chat-subagent-done = 完了
 chat-plan = 作業リスト（{ $count } 件中 { $done } 件完了）
 chat-tool-failed = 失敗
 chat-tool-cancelled = 中止
@@ -823,13 +830,17 @@ cli-usage =
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
     chat send <会話> <文字> [--now]     指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す
-    chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
-                                        最後のその数のやり取りを、指示と作業も含めて出す
+    chat read <会話> [--turns 数] [--subagent 番号]
+                                        最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
+                                        最後のその数のやり取りを、指示と作業も含めて出す。--subagent を付けると、
+                                        そのサブエージェントの中のやり取りを出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
     chat answer <会話> <答え> [--ask 番号]
                                         許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
                                         空の文字を渡すと、質問に答えずに進める
-    chat stop <会話>                    作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める
+    chat stop <会話> [--subagent 番号]  作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める。
+                                        --subagent を付けると、そのサブエージェントだけを止める
+    chat subagents <会話>               サブエージェントの一覧（番号、状態、名前、役割、モデル）
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する

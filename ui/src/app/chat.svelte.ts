@@ -28,10 +28,11 @@ export class Entry {
 /** 待たせた指示の、直しかけの文（会話ごと）。ほかのタブへ移ると画面は消えるので、戻ったときに続きを直せるように */
 const edits = new Map<number, { waiting: number; text: string }>();
 
-/** 画面に出している 1 つの会話。やり取りの持ち主は core で、ここは写しを持つ。 */
+/** 画面に出している 1 つの会話か、その中のサブエージェント（within 番）。やり取りの持ち主は core で、ここは写しを持つ。 */
 export class Chat {
   readonly id: number;
   readonly port: ChatPort;
+  readonly within: number | null;
   /** 届くまで null */
   view = $state.raw<View | null>(null);
   /** 番号の順。古いものは、さかのぼったときに読む */
@@ -44,14 +45,25 @@ export class Chat {
   #left = false;
   #leave = () => {};
 
-  constructor(id: number, port: ChatPort) {
+  constructor(id: number, port: ChatPort, within: number | null = null) {
     this.id = id;
     this.port = port;
+    this.within = within;
   }
+
+  /** 今、続きが書かれている */
+  get writing(): boolean {
+    return this.within === null ? this.view?.phase === 'working' || this.view?.phase === 'stopping' : this.isRunning(this.within);
+  }
+  /** 終わっていない道具が、まだ動いているとみてよい。会話が止まっていれば、もう動いていない（アプリを終えたなど） */
+  get alive(): boolean {
+    return this.within === null ? this.view?.phase !== 'idle' : this.isRunning(this.within);
+  }
+  isRunning = (subagent: number): boolean => !!this.view?.subagents.some(({ number }) => number === subagent);
 
   /** 会話に付く。返した口で外す。 */
   open(): () => void {
-    this.port.listen(this.id, (change) => this.#hear(change)).then(
+    this.port.listen(this.id, this.within, (change) => this.#hear(change)).then(
       (leave) => (this.#left ? leave() : (this.#leave = leave)),
       (e) => (this.error = toMessage(e)),
     );
@@ -85,14 +97,15 @@ export class Chat {
     this.more = (this.entries[0]?.number ?? 1) > 1;
   }
 
-  item = (number: number): Item | undefined => this.#find(number)?.item;
+  /** サブエージェントの中のものは、答えを待っているものだけが分かる */
+  item = (number: number): Item | undefined => this.#find(number)?.item ?? this.view?.asked.find((one) => one.number === number)?.item;
 
   /** 古いやり取りを、上に足す。読んでいる途中なら、何もしない。 */
   async older(): Promise<void> {
     if (this.#reading || !this.more) return;
     this.#reading = true;
     try {
-      const items = await this.port.items(this.id, this.entries[0]!.number);
+      const items = await this.port.items(this.id, this.within, this.entries[0]!.number);
       this.entries = [...items.map((one) => new Entry(one)), ...this.entries];
       this.more = items.length > 0 && items[0]!.number > 1;
     } catch (e) {
@@ -130,6 +143,7 @@ export class Chat {
   clear = () => this.#attempt(() => this.port.clear(this.id));
   restart = () => this.#attempt(() => this.port.restart(this.id));
   answer = (number: number, answer: unknown) => this.#attempt(() => this.port.answer(this.id, number, answer));
+  stopSubagent = (number: number) => this.#attempt(() => this.port.stopSubagent(this.id, number));
   choose = (option: string, value: string | boolean) => this.#attempt(() => this.port.choose(this.id, option, value));
 
   /** 待っている指示 1 つの、直しかけの文。まだ直していなければ、元の文 */

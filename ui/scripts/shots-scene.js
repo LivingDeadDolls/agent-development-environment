@@ -82,6 +82,7 @@ const asked = [
   tool('search', '`redirect` を検索'),
   { type: 'agent', text: '原因が分かりました。`redirect()` に、いつも `/` を渡しています。' },
 ];
+const helper = (number) => ({ type: 'subagent', title: number === 6 ? '画面の試験' : '似た不具合を探す', detail: number === 6 ? 'ログインの試験を書いて動かす' : 'ほかの画面で、戻り先が決め打ちになっている所を洗い出す', model: number === 6 ? 'Sonnet' : 'Haiku', progress: 'in_progress', stoppable: true, since: Math.floor(Date.now() / 1000) - (number === 6 ? 64 : 21) });
 const talks = {
   chat: {
     items: [
@@ -109,14 +110,30 @@ const talks = {
   'chat-stopped': { items: [...asked, tool('execute', 'npm test -- login', 'failed'), { type: 'end', result: 'failed', seconds: 72, detail: '使える回数の上限に達しました', spot: {} }] },
   'chat-rewound': { items: [...asked, { type: 'end', result: 'done', seconds: 83, detail: '', spot: {} }, { type: 'rewound', turns: 2 }], view: { undo: true } },
   'chat-rewind': { items: [...asked, { type: 'end', result: 'done', seconds: 83, detail: '', spot: {} }] },
+  'chat-subagents': {
+    items: [...asked, helper(6), tool('execute', 'npm test -- login', 'in_progress'), helper(8)],
+    view: {
+      phase: 'working',
+      since: Math.floor(Date.now() / 1000) - 72,
+      asks: [10],
+      asked: [
+        { number: 9, within: 6, item: tool('execute', 'npm install --save-dev playwright', 'pending') },
+        { number: 10, within: 6, item: { type: 'permission', tool: 9, options: [{ id: 'a', name: 'Yes', kind: 'allow_once' }, { id: 'c', name: 'No', kind: 'reject_once' }], answer: null } },
+      ],
+      subagents: [6, 8].map((number) => ({ number, item: helper(number) })),
+    },
+  },
+  'chat-subagent': { items: [...asked, helper(6)], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, subagents: [{ number: 6, item: helper(6) }] } },
   'chat-new': { items: [], view: { title: '' } },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
 const choice = (id, category, name, value, ...names) => ({ id, name, detail: '', category, value, picks: [value, ...names].map((name) => ({ value: name, name, detail: '' })) });
 const chats = {
-  async listen(_, hear) {
-    const { items, view } = talks[scene];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, undo: false, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+  async listen(_, within, hear) {
+    const { view } = talks[scene];
+    // サブエージェントの中
+    const items = within === null ? talks[scene].items : [{ type: 'user', text: 'ログインした後に元のページへ戻ることを確かめる試験を書いて、動かしてください。' }, tool('read', 'src/login.ts'), tool('edit', 'tests/login.spec.ts'), { type: 'agent', text: '試験を足しました。動かして確かめます。' }, tool('execute', 'npx playwright test login', 'in_progress')];
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, undo: false, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
     return () => {};
   },
   items: async () => [],
@@ -148,6 +165,8 @@ const layout = {
   'chat-stopped': alone,
   'chat-rewound': alone,
   'chat-rewind': alone,
+  'chat-subagents': alone,
+  'chat-subagent': alone,
   'chat-setup': alone,
   'chat-question': alone,
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
@@ -378,6 +397,12 @@ if (scene === 'chat') {
 if (scene === 'chat-rewind') {
   await wait(300);
   document.querySelector(`[aria-label="${t('chat-rewind')}"]`)?.click();
+}
+
+// サブエージェントの中
+if (scene === 'chat-subagent') {
+  await wait(300);
+  document.querySelector(`[aria-label="${t('chat-subagents')}"] button`)?.click();
 }
 
 // 動いている途中のタブを閉じる確認

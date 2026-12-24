@@ -1561,6 +1561,30 @@ test('前の指示まで戻すと、エージェントだけが変えたファ�
   }
 });
 
+test('サブエージェントの中を見て、親の会話で確認に答え、1 つだけ止める', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'team']);
+  try {
+    cli(['chat', 'show', chat]);
+    // 誰の確認かが、名前で分かる
+    await sees('この操作を許可しますか？');
+    assert.equal(cli(['chat', 'wait', chat]), 'blocked');
+    shot('サブエージェント');
+    click('button', '許可 Yes');
+    await until(() => assert.deepEqual(rows('chat', 'subagents', chat).map(([, state, title]) => [state, title]), [['completed', '掃除'], ['in_progress', '見張り']]));
+    click('button', '見張り 変わるのを待つ');
+    await sees('見張りを始めます。');
+    await sees('変わったら教えてください');
+    shot('サブエージェントの中');
+    click('button', '戻る');
+    click('button', '「見張り」を停止');
+    await sees('2 つとも終わりました。');
+    const [[first]] = rows('chat', 'subagents', chat);
+    assert.match(cli(['chat', 'read', chat, '--subagent', first]), /答え: yes$/);
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
+});
+
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);

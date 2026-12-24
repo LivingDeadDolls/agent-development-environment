@@ -37,7 +37,7 @@
   export const fill = (more: string) => keep([more, text].filter(Boolean).join('\n\n'));
 
   /** 往復が終わった後に、エージェントが自分で続けている作業。見るのは、最後のほうだけ */
-  const going = $derived(view.phase === 'ready' && chat.entries.slice(-20).some(({ item }) => item.type === 'tool' && !isOver(item.progress)));
+  const going = $derived(view.phase === 'ready' && (view.subagents.length > 0 || chat.entries.slice(-20).some(({ item }) => item.type === 'tool' && !isOver(item.progress))));
   const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0) || going);
 
   /** 打っている途中に確認が届いたか。そのまま送ったら、断ることにはせずに、順番を待たせる */

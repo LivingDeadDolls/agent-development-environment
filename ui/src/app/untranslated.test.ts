@@ -216,14 +216,21 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     { type: 'note', note: 'unset', name: '1', value: '1' },
     { type: 'end', result: 'failed', seconds: 1, detail: '1', spot: {}, work: { from: '1', to: { tree: '2' }, files: 1, added: 2, deleted: 3 } },
     { type: 'thought', text: '' },
+    { type: 'subagent', title: '', detail: '', model: '', progress: 'in_progress', stoppable: true, since: 1 },
   ];
-  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], held: null, asks: [3, 4], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, undo: true };
-  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text };
+  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], held: null, asks: [3, 4], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, undo: true };
+  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text, writing: true, alive: true, isRunning: () => true };
   await draws('Chat', { data: null }, 'chat-missing');
   await draws('Timeline', { chat }, 'chat-timeline', 'chat-work', 'chat-work-execute', 'chat-copy', 'chat-note-unset', 'chat-end-failed', 'chat-thought');
   await draws('Work', { chat, entries: chat.entries.slice(1, 5), live: true }, 'chat-tool-failed', 'chat-permission-waiting', 'chat-plan');
   await draws('Ask', { chat, number: 3 }, 'tab-blocked', 'chat-permission-title', 'chat-allow-once', 'chat-allow-always', 'chat-reject-once', 'chat-reject-always', 'chat-ask-more');
   await draws('Ask', { chat, number: 4 }, 'tab-blocked', 'chat-question-skip', 'chat-question-submit');
+  const helper = { number: 10, item: items[9] };
+  const helped = { ...talk, asks: [3], asked: [{ number: 3, within: 10, item: items[2] }], subagents: [helper] };
+  await draws('SubagentList', { chat, view: helped }, 'chat-subagents', 'chat-subagent', 'chat-took', 'chat-subagent-stop');
+  await draws('SubagentView', { chat: { ...chat, view: helped }, one: helper }, 'chat-subagent-back', 'chat-subagent', 'chat-took', 'chat-stop');
+  await draws('SubagentView', { chat, one: { ...helper, item: { ...items[9], progress: 'completed' } } }, 'chat-subagent-back', 'chat-subagent-done');
+  await draws('Ask', { chat: { ...chat, view: helped }, number: 3 }, 'tab-blocked', 'chat-subagent', 'chat-permission-title');
   await draws('Now', { chat, view: { ...talk, asks: [] } }, 'tab-working', 'chat-took', 'tab-done');
   await draws('Now', { chat, view: { ...talk, phase: 'starting', asks: [] } }, 'chat-starting');
   await draws('Composer', { chat, view: { ...talk, asks: [4] }, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop');

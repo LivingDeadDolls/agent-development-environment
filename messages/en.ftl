@@ -469,7 +469,14 @@ chat-work-execute = Commands run
 chat-work-edit = Files changed
 chat-work-read = Files read
 chat-work-search = Searches
+chat-work-agent = Subagents
 chat-work-other = Other
+chat-subagent = Subagent
+chat-subagent-line = - Subagent { $number }: { $title }
+chat-subagents = Running Subagents
+chat-subagent-stop = Stop “{ $title }”
+chat-subagent-back = Back
+chat-subagent-done = Done
 chat-plan = To-do list ({ $done } of { $count } done)
 chat-tool-failed = Failed
 chat-tool-cancelled = Cancelled
@@ -860,14 +867,19 @@ cli-usage =
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
     chat send <chat> <text> [--now]     Send a prompt. If the agent is working, it is delivered after that (--now: at once)
-    chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
-                                        print that many of the last turns, including prompts and work
+    chat read <chat> [--turns count] [--subagent number]
+                                        Print the last reply, and the question if an answer is needed. With --turns,
+                                        print that many of the last turns, including prompts and work. With --subagent,
+                                        print what was said inside that subagent
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
                                         (up to 600 seconds if omitted)
     chat answer <chat> <answer> [--ask number]
                                         Answer a permission request (the ID or name of an option) or a question
                                         (the answer, or JSON with a value for each field). Pass empty text to skip a question
-    chat stop <chat>                    Stop the work and print the prompts that were not sent. Run it again to force it to stop
+    chat stop <chat> [--subagent number]
+                                        Stop the work and print the prompts that were not sent. Run it again to force it to stop.
+                                        With --subagent, stop only that subagent
+    chat subagents <chat>               List subagents (number, state, name, role, model)
     chat options <chat>                 List what you can choose, such as the model and permission mode
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them

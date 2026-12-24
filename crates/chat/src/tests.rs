@@ -56,14 +56,9 @@ impl ChatRepository for Memory {
         }
         Ok(())
     }
-    fn items(
-        &self,
-        chat: ChatId,
-        within: Option<u32>,
-        before: u32,
-        count: u32,
-    ) -> Result<Vec<Numbered>, StoreError> {
-        let numbers: Vec<_> = lock(&self.items).range((chat, 0)..(chat, before)).map(|((_, number), _)| *number).collect();
+    fn items(&self, chat: ChatId, within: Option<u32>, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let numbers: Vec<_> =
+            lock(&self.items).range((chat, 0)..(chat, before)).map(|((_, number), _)| *number).collect();
         let all = numbers.into_iter().filter_map(|number| self.item(chat, number).unwrap());
         let own: Vec<_> = all.filter(|one| one.within == within).collect();
         Ok(own[own.len().saturating_sub(count as usize)..].to_vec())
@@ -90,7 +85,8 @@ impl ChatRepository for Memory {
             own.map(|((_, number), one)| ((id, *number), one.clone())).collect()
         };
         lock(&self.items).extend(copied);
-        let within: Vec<_> = lock(&self.within).range((chat, 0)..=(chat, last)).map(|(key, own)| (key.1, *own)).collect();
+        let within: Vec<_> =
+            lock(&self.within).range((chat, 0)..=(chat, last)).map(|(key, own)| (key.1, *own)).collect();
         lock(&self.within).extend(within.into_iter().map(|(number, own)| ((id, number), own)));
         Ok(id)
     }

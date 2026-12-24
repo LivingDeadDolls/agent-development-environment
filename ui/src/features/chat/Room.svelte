@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import type { Numbered } from '../../domain/chat.ts';
+  /** 中を見ているサブエージェント（会話ごと）。ほかのタブへ移って戻っても、同じ所を見られるように */
+  const opened = new Map<number, Numbered[]>();
+</script>
+
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
@@ -14,6 +20,8 @@
   import ProblemCard from './ProblemCard.svelte';
   import Queue from './Queue.svelte';
   import RewindDialog from './RewindDialog.svelte';
+  import SubagentList from './SubagentList.svelte';
+  import SubagentView from './SubagentView.svelte';
   import Timeline from './Timeline.svelte';
   import Welcome from './Welcome.svelte';
 
@@ -78,6 +86,14 @@
     if (left.length) chat.error = message('chat-rewind-left', { files: left.join(', ') });
   }
 
+  /** 中を見ているサブエージェント。その中のものを開くと、後ろに足す。空なら、会話そのもの */
+  let path = $state.raw(untrack(() => opened.get(id) ?? []));
+  function look(next: Numbered[]) {
+    path = next;
+    opened.set(id, next);
+  }
+  const inside = $derived(path.at(-1));
+
   /** 空の入力欄で ⌥↑ を押すと、最後に待たせた指示を直す */
   function onkeydown(event: KeyboardEvent) {
     if (!queue || !event.altKey || event.key !== 'ArrowUp' || !(event.target instanceof HTMLTextAreaElement) || event.target.value) return;
@@ -98,24 +114,28 @@
 <!-- 中のボタンやリンクを押しても、入力欄からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す） -->
 <div class="room" bind:this={root} role="presentation" {onkeydown} onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
   {#if view}
-    {#if view.origin !== null}<OriginBar {chat} origin={view.origin} />{/if}
-    {#if fresh}
+    {#if view.origin !== null && !inside}<OriginBar {chat} origin={view.origin} />{/if}
+    {#if inside}
+      {#key inside.number}<SubagentView {chat} one={inside} {focused} {openLink} onOpen={(one) => look([...path, one])} onBack={() => look(path.slice(0, -1))} />{/key}
+    {:else if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
-      <Timeline bind:this={timeline} {chat} {openLink} onWork={showWork} onRewind={(number) => (rewinding = number)} />
+      <Timeline bind:this={timeline} {chat} {openLink} onOpen={(one) => look([one])} onWork={showWork} onRewind={(number) => (rewinding = number)} />
     {/if}
     <div class="dock">
-      <Now {chat} {view} />
-      {#if view.problem}<ProblemCard {chat} problem={view.problem} {name} />{/if}
+      {#if !inside}<Now {chat} {view} />{/if}
+      {#if !inside && view.subagents.length}<SubagentList {chat} {view} onOpen={(one) => look([one])} />{/if}
+      {#if view.problem && !inside}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
-      {#if view.queue.length}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
+      {#if view.queue.length && !inside}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
       {#if chat.error}
         <div class="error" role="alert">
           <span>{format(chat.error.key, chat.error.args)}</span>
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
+      <!-- サブエージェントには、親だけが頼める -->
+      {#if !inside}<Composer bind:this={composer} {chat} {view} {agent} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

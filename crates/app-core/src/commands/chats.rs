@@ -282,7 +282,7 @@ impl Core {
                 Item::User { text, .. } if turns.is_some() => Some(quoted(&text)),
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Subagent(one) if turns.is_some() => {
-                    Some(self.text(&phrases::chat_subagent(Arg::Number(number.into()), Arg::Text(one.title))))
+                    Some(self.text(&phrases::chat_subagent_line(Arg::Number(number.into()), Arg::Text(one.title))))
                 }
                 Item::End { detail, .. } if !detail.is_empty() => {
                     Some(self.text(&phrases::chat_failed(Arg::Text(detail))))
@@ -302,7 +302,7 @@ impl Core {
             if let Some(from) = from.filter(|_| within.is_none())
                 && let Some(Item::Subagent(one)) = self.chat_item(chat.id, from)?
             {
-                parts.push(self.text(&phrases::chat_subagent(Arg::Number(from.into()), Arg::Text(one.title))));
+                parts.push(self.text(&phrases::chat_subagent_line(Arg::Number(from.into()), Arg::Text(one.title))));
             }
             match item {
                 Item::Permission(asked) => parts.push(self.permission_text(chat, number, &asked)?),

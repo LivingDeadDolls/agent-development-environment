@@ -138,7 +138,10 @@ fn what_a_subagent_asks_is_answered_from_the_chat() {
     assert_eq!(table.heard().last().unwrap()["error"]["code"], -32601, "知らない会話のものには答えない");
     let view = table.view();
     let [ask, tool] = &view.asked[..] else { panic!() };
-    assert_eq!((view.asks.as_slice(), ask.number, ask.within), (&[ask.number][..], ask.number, Some(grandchild.number)));
+    assert_eq!(
+        (view.asks.as_slice(), ask.number, ask.within),
+        (&[ask.number][..], ask.number, Some(grandchild.number))
+    );
     assert!(matches!(&tool.item, Item::Tool(tool) if tool.title == "rm x"));
     assert_eq!(table.status(false), (Some(Status::Blocked), Some("rm x".into())));
     // 親の往復が終わっても、答えを待っている
