@@ -5,6 +5,7 @@ mod name;
 mod usage;
 
 pub use environment::environment;
+pub use name::command_name;
 pub use usage::{Usage, usage};
 
 use std::{

@@ -1,4 +1,5 @@
 //! 端末の中のプロセスが使っている、CPU とメモリ。
+#![expect(deprecated, reason = "mach_timebase_info のためだけに、別の crate を足さない")]
 
 use std::time::Duration;
 
@@ -31,10 +32,7 @@ fn of(pid: i32) -> Option<Usage> {
     let read = unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V0, (&raw mut info).cast()) };
     let mut base = libc::mach_timebase_info { numer: 0, denom: 0 };
     // SAFETY: 渡した所にだけ書かれる
-    #[expect(deprecated, reason = "このためだけに、別の crate を足さない")]
-    unsafe {
-        libc::mach_timebase_info(&raw mut base)
-    };
+    unsafe { libc::mach_timebase_info(&raw mut base) };
     // 時間は、CPU の刻みの数で届く（Apple のチップでは、1 ナノ秒ではない）
     let ticks = u128::from(info.ri_user_time) + u128::from(info.ri_system_time);
     let time = ticks * u128::from(base.numer) / u128::from(base.denom.max(1));
