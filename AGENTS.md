@@ -9,6 +9,7 @@ mise run check   # すべての検証。push の前に通す（CI は規約だ�
 mise run gen     # brand.toml か messages/ja.ftl を変えたら
 mise run start   # アプリを起動する（開発用。一覧は .app とは別に持つ）
 mise run build   # .app を作る（target/release/bundle/macos/）
+mise run dist 1.2.3   # 配るもの（.dmg と更新用のファイル）を作る。配り方は RELEASE.md
 mise run shots   # 直す前後の見た目を撮って比べる（Google Chrome が要る）
 mise run e2e     # 各機能を、画面と CLI から一通り操作して確かめる（3 分ほど。初めては、試験用のアプリのビルドの時間も足される。cua-driver が要る）
 mise run verify start   # 本物とは別のデータで .app を起動する
