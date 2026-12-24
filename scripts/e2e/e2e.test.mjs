@@ -1844,7 +1844,8 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
     assert.deepEqual([git('branch', '--show-current'), git('log', '-1', '--format=%s')], ['fix/written', 'kaita']);
   } finally {
     server.close();
-    for (const name of Object.keys(settings)) cli(['config', 'reset', `plugins.text-api.${name}`]);
+    // 鍵は、接続先ごとに置いてあるので、先に消す
+    for (const name of Object.keys(settings).reverse()) cli(['config', 'reset', `plugins.text-api.${name}`]);
     cli(['config', 'reset', 'changes.writer']);
     cli(['plugin', 'disable', 'text-api']);
     cli(['panel', 'close']);

@@ -74,18 +74,19 @@ impl Hand<'_> {
         // ロックの要ることを先にする。できなければ、まだ何も変わっていない
         self.with_once(&["rm", "--cached", "-qf"], &listed)?;
         let kept = self.at.take(&[&old[..], &listed, &new].concat())?;
-        self.lay(&old, "0", &kept)?;
+        self.lay(&old, None, &kept)?;
         listed.iter().chain(&new).for_each(|path| self.at.prune(path));
         Ok(kept)
     }
 
-    /// 控え（`kept`）へ動かした後に、git にある中身を置く。`stage` は、ぶつかったファイルなら、どちらの側か（`0` は、ふつうのもの）。
+    /// 控え（`kept`）へ動かした後に、git にある中身を置く。`stage` は、ぶつかったファイルの、どちらの側か。
     /// その間に作られたものがあれば、上書きせずに断り、動かしたものは、できるだけ元の所に戻す。
-    pub(crate) fn lay(&self, paths: &[&str], stage: &str, kept: &str) -> Result<(), ChangeError> {
+    pub(crate) fn lay(&self, paths: &[&str], stage: Option<&str>, kept: &str) -> Result<(), ChangeError> {
         if paths.is_empty() {
             return Ok(());
         }
-        let how = ["checkout-index", "-z", "--stdin", &format!("--stage={stage}")];
+        let stage = stage.map(|stage| format!("--stage={stage}"));
+        let how: Vec<_> = ["checkout-index", "-z", "--stdin"].into_iter().chain(stage.as_deref()).collect();
         let done = self.once(&how, paths.join("\0").as_bytes()).inspect_err(|_| self.at.put_back(kept));
         done.map(drop).map_err(|e| match e {
             ChangeError::Failed(said) if said.contains(" already exists, no checkout") => {
@@ -113,7 +114,13 @@ impl Hand<'_> {
             return Err(ChangeError::Overlaps(above));
         }
         self.at.take(&items.iter().map(|item| item.path.as_str()).collect::<Vec<_>>())?;
-        items.iter().for_each(|item| self.at.prune(&item.path));
+        // また消すものと、ファイルに戻すものの下にあったものの、空のフォルダを片付ける
+        let under = |path: &str| {
+            let above = |file: &Item| path.strip_prefix(&file.path).is_some_and(|rest| rest.starts_with('/'));
+            items.iter().filter(|item| item.file.is_some()).any(above)
+        };
+        let emptied = items.iter().filter(|item| item.file.is_none() || under(&item.path));
+        emptied.for_each(|item| self.at.prune(&item.path));
         for Item { path, file } in &items {
             let Some(file) = file else { continue };
             let at = self.at.top.join(path);
@@ -209,7 +216,8 @@ impl Repository {
     /// 控えへ動かしたものを、元の所に戻す。同じ名前のものができていれば、上書きせずに、控えに残す。
     fn put_back(&self, id: &str) {
         let folder = self.shelf().join(id);
-        let items = read(&folder).unwrap_or_default();
+        // 一覧が読めなければ、何が入っているか分からないので、消さない
+        let Ok(items) = read(&folder) else { return };
         let left = items.iter().filter(|Item { path, file }| {
             let Some(file) = file.as_ref().map(|file| folder.join(file)).filter(|file| exists(file)) else {
                 return false;
@@ -268,7 +276,8 @@ fn shift(from: &Path, to: &Path) -> io::Result<()> {
     name.push(format!(".{}.moving", std::process::id()));
     let aside = from.with_file_name(name);
     fs::rename(from, &aside)?;
-    copy(&aside, to).inspect_err(|_| drop(fs::rename(&aside, from)))?;
+    // 戻せないのは、その間に同じ名前で作られたとき。どちらも消さずに残す
+    copy(&aside, to).inspect_err(|_| drop((!exists(from)).then(|| fs::rename(&aside, from))))?;
     fs::remove_file(&aside)
 }
 

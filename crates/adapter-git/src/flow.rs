@@ -159,7 +159,7 @@ impl Hand<'_> {
             }
             _ => {
                 let kept = self.at.take(&[path])?;
-                self.lay(&[path], number, &kept)?;
+                self.lay(&[path], Some(number), &kept)?;
             }
         }
         self.with(&["add", "-A"], &[path])
