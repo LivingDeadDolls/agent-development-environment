@@ -3,12 +3,12 @@
   import { clock } from '../../app/clock.ts';
   import { getHost, getTranslate, getWorkspace } from '../../app/context.ts';
   import { stateLabel } from '../../app/state-label.ts';
-  import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import Markdown from '../../components/Markdown.svelte';
-  import type { Port, Task } from '../../domain/workspace.ts';
+  import type { Port } from '../../domain/workspace.ts';
   import AgentRows from './AgentRows.svelte';
+  import type { SidebarDialog } from './dialog.ts';
   import type { Live } from './live.svelte.ts';
   import type { RowActs } from './row-acts.ts';
 
@@ -16,7 +16,7 @@
    * カードにマウスを乗せたときに、横に出す詳しい中身（名前とメモの全部、作業フォルダ、ブランチ、ポート）。中も押せる。
    * open で開くと、キーボードが中に移る（Escape で戻る）。
    */
-  let { live, acts, onNote }: { live: Live; acts: RowActs; onNote: (task: Task) => void } = $props();
+  let { live, acts, onDialog }: { live: Live; acts: RowActs; onDialog: (dialog: SidebarDialog) => void } = $props();
   const t = getTranslate();
   const host = getHost();
   const workspace = getWorkspace();
@@ -26,7 +26,7 @@
   const STAY = 250;
 
   let card = $state<HTMLDivElement>();
-  let at = $state.raw<{ id: number; x: number; y: number } | null>(null);
+  let at = $state.raw<{ id: number; x: number; y: number; row: HTMLElement } | null>(null);
   const task = $derived(at && workspace.board.tasks.find(({ id }) => id === at!.id));
   const project = $derived(workspace.board.projects.find(({ id }) => id === task?.project));
   const folder = $derived(task?.folder ?? project?.path ?? '');
@@ -47,7 +47,7 @@
   const canShow = (row: HTMLElement) => row.isConnected && !row.querySelector('input') && !document.querySelector('[popover="auto"]:popover-open, dialog[open], .dragging');
 
   function show(row: HTMLElement) {
-    at = { id: Number(row.dataset.task), x: row.closest('nav')!.getBoundingClientRect().right, y: row.getBoundingClientRect().top };
+    at = { id: Number(row.dataset.task), x: row.closest('nav')!.getBoundingClientRect().right, y: row.getBoundingClientRect().top, row };
     live.detailed = true;
     void live.lookSlowly();
   }
@@ -93,7 +93,11 @@
 
   const openPage = (url: string) => task && acts.openPage(task, url);
   const urlOf = ({ port }: Port) => `http://localhost:${port}`;
-  const stop = (port: Port) => void workspace.stopPort(port).catch((e) => (workspace.error = toMessage(e)));
+  /** ダイアログを開くと、ここは閉じる */
+  function ask(dialog: SidebarDialog) {
+    hide();
+    onDialog(dialog);
+  }
 </script>
 
 <svelte:window
@@ -102,7 +106,7 @@
   {onkeydowncapture}
   onpointermove={({ clientX, clientY }) => (spot = `${clientX},${clientY}`)}
   onpointerout={({ relatedTarget }) => !relatedTarget && at && (timer = window.setTimeout(hide, STAY))}
-  onscrollcapture={({ target }) => isInside(target) || hide()}
+  onscrollcapture={({ target }) => at && (target as Node).contains(at.row) && hide()}
   onblur={hide}
 />
 
@@ -136,13 +140,13 @@
         <div class="tools">
           <IconButton icon="box-out" label={t('port-open', { port: port.port })} onclick={() => openPage(urlOf(port))} />
           {@render copy(t('port-copy'), urlOf(port))}
-          <IconButton icon="power" label={t('port-stop', { program: port.program })} onclick={() => stop(port)} />
+          <IconButton icon="power" label={t('port-stop', { program: port.program })} onclick={() => ask({ kind: 'stop-port', port })} />
         </div>
       {/each}
     </dl>
     <AgentRows {task} {live} full onShow={(agent) => { hide(); acts.show(agent); }} />
     {#if task.note.trim()}<div class="note"><Markdown text={task.note} copy={t('chat-copy')} onLink={openPage} onCopy={host.copy} /></div>{/if}
-    <div class="end"><Button label={t('task-note')} size="small" onclick={() => { const now = task; hide(); if (now) onNote(now); }} /></div>
+    <div class="end"><Button label={t('task-note')} size="small" onclick={() => task && ask({ kind: 'note', task })} /></div>
   </div>
 {/if}
 

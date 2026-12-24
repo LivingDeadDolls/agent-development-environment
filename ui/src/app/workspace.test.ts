@@ -54,6 +54,18 @@ test('前に開いたタスクに戻り、進める。消したものは飛ば�
   go(-1);
   workspace.task = 1;
   assert.deepEqual([go(1), go(-1)], [null, 3]);
+  // プロジェクトを選んで閉じたタスクにも、戻れる
+  workspace.project = 9;
+  assert.deepEqual([workspace.task, go(-1)], [null, 3]);
+});
+
+test('親を消すと、下のものは 1 つ上に付く', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const tasks = [[1, null], [2, 1], [3, 2]].map(([id, parent]) => ({ id, project: 9, title: `${id}`, parent }));
+  const workspace = new Workspace({ board: async () => ({ opened: null, projects: [{ id: 9, name: 'p', path: '/p' }], tasks }), view: async () => null, removeTask: async () => {} });
+  await workspace.load();
+  await workspace.removeTask(2, false);
+  assert.deepEqual(workspace.board.tasks.map(({ id, parent }: { id: number; parent: number | null }) => [id, parent]), [[1, null], [3, 1]]);
 });
 
 test('作ったタスクは、返事より先に一覧を読み直しても、1 つだけ並ぶ', async () => {

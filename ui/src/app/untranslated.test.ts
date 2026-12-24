@@ -105,11 +105,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await grouped({ group: 'state', filters: ['worktree'] }, { task: 2 }), /⟦view-filtering⟧.*⟦view-filter-clear⟧.*⟦sidebar-no-state⟧/s);
   assert.match(await grouped({ group: 'none' }), /⟦sidebar-all⟧/);
   assert.match(await drawPart('/src/features/sidebar/GroupDialog.svelte', { projects: board.projects }), /⟦project-group-title⟧.*⟦project-group-label⟧.*⟦project-group-submit⟧/s);
+  assert.match(await drawPart('/src/features/sidebar/StopPortDialog.svelte', { port: { task: 2, pane: 1, pid: 1, port: 2, program: '3' } }), /⟦port-stop-title⟧.*⟦port-stop-detail⟧.*⟦port-stop-submit⟧/s);
   const agent = { task: 2, pane: 1, command: '1', agent: null, title: '3', status: 'blocked', message: '4', since: 0 };
   const live = { now: 0, statusOf: () => null, isNew: () => false, programsOf: () => [], agentsOf: () => [agent, { ...agent, pane: 2, status: null }], nameOf: () => '1', iconOf: () => null, branchOf: () => '5', portsOf: () => [{ pid: 1, port: 6, program: '7' }], cardsOf: () => [{ text: '8', detail: '', tone: null, url: '9' }] };
   const acts = { isStop: () => true, isChosen: () => false, marksOf: () => ({}), renaming: () => null };
   const everything = { board, view: { now: { ...FIRST_VIEW, items: ['agents', 'branch', 'ports', 'time', 'plugins'] } } };
-  assert.match(await drawPart('/src/features/sidebar/TaskRow.svelte', { row: { task, parent: null, depth: 0, children: 1, folded: true }, placed: true, live, acts }, everything), /⟦port-open⟧.*⟦time-now⟧.*⟦tab-blocked⟧.*⟦agents-idle⟧.*⟦task-children⟧/s);
+  assert.match(await drawPart('/src/features/sidebar/TaskRow.svelte', { row: { task, parent: null, depth: 0, children: 1, folded: true, hidden: [] }, placed: true, live, acts }, everything), /⟦port-open⟧.*⟦time-now⟧.*⟦tab-blocked⟧.*⟦agents-idle⟧.*⟦task-children⟧/s);
   for (const act of ['archive', 'restore', 'snooze', 'pin', 'unpin', 'state', 'parent', 'move']) {
     assert.match(await drawPart('/src/features/sidebar/UndoBar.svelte', { programsOf: () => ['1'] }, { tidy: { last: { act, tasks: board.tasks } } }), new RegExp(`⟦undo-${act}⟧${['archive', 'snooze'].includes(act) ? '.*⟦undo-running⟧' : ''}.*⟦undo-submit⟧`, 's'));
   }

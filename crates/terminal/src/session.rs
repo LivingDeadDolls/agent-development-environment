@@ -33,6 +33,8 @@ pub enum Output<'a> {
     Data(&'a [u8]),
     /// シェルが終わった。この後は何も届かない
     Exit,
+    /// 頼まれて、シェルを止めた。自分で終わったのと違い、ペインは残す。送るのは `adapter-terminal-host` だけ。この後は何も届かない
+    Stopped,
     /// シェルを持つプロセスごと無くなった。送るのは `adapter-terminal-host` だけ。この後は何も届かない
     Lost,
 }
@@ -504,7 +506,7 @@ mod tests {
                 log.lock().unwrap().push(match o {
                     Output::Redraw { seen, unseen } => ("redraw", seen.len(), unseen.to_vec()),
                     Output::Data(d) => ("data", d.len(), vec![]),
-                    Output::Exit | Output::Lost => ("exit", 0, vec![]),
+                    Output::Exit | Output::Stopped | Output::Lost => ("exit", 0, vec![]),
                 });
             }),
         );

@@ -12,6 +12,8 @@ export interface Row {
   children: number;
   /** 下のタスクを、たたんでいる */
   folded: boolean;
+  /** たたんでいるので出ていない、下のタスクの全部 */
+  hidden: number[];
 }
 
 /** サイドバーの段 1 つ。 */
@@ -51,8 +53,10 @@ export interface Facts {
   states: readonly string[];
   /** 開いているタスクか。絞り込みに合わなくても出す（未読のものを押したとたんに、消えないように） */
   isOpen: (task: Task) => boolean;
-  /** 確認の要る順。小さいほど先（2 までが、利用者を待っているもの） */
+  /** 確認の要る順。小さいほど先 */
   urgency: (task: Task) => number;
+  /** 利用者を待っている（未読・確認待ち・エラー） */
+  waiting: (task: Task) => boolean;
   /** 最後に動いた時刻 */
   recent: (task: Task) => number;
   /** 中で何かが動いている */
@@ -62,10 +66,10 @@ export interface Facts {
 const names = new Intl.Collator(undefined, { numeric: true });
 
 /** 絞り込みに合うか */
-function passes(task: Task, { view: { filters }, urgency, running, isOpen }: Facts): boolean {
+function passes(task: Task, { view: { filters }, waiting, running, isOpen }: Facts): boolean {
   // かけていないときは、開いているものを聞かない（聞くと、開くたびに、一覧の全部を描き直す）
   if (!filters.length) return true;
-  return filters.every((filter) => ({ attention: urgency(task) <= 2, running: running(task), worktree: task.folder !== null, mine: !task.by_cli })[filter]) || isOpen(task);
+  return filters.every((filter) => ({ attention: waiting(task), running: running(task), worktree: task.folder !== null, mine: !task.by_cli })[filter]) || isOpen(task);
 }
 
 /** 並べ方に合わせる。手で並べた順なら、そのまま。 */
@@ -87,7 +91,9 @@ function nested(tasks: Task[], folds: View['folds']): Row[] {
     (under.get(parent) ?? []).flatMap((task) => {
       const children = under.get(task.id)?.length ?? 0;
       const folded = children > 0 && !!folds[childrenKey(task.id)];
-      return [{ task, parent, depth, children, folded }, ...(folded ? [] : rows(task.id, depth + 1))];
+      const below = rows(task.id, depth + 1);
+      const hidden = folded ? below.flatMap((row) => [row.task.id, ...row.hidden]) : [];
+      return [{ task, parent, depth, children, folded, hidden }, ...(folded ? [] : below)];
     });
   return rows(null, 0);
 }
@@ -111,9 +117,9 @@ export function sectionsOf({ projects, tasks }: Board, facts: Facts): Section[] 
   const archived = found.filter((task) => task.archived !== null).toSorted((a, b) => b.archived! - a.archived!);
 
   const isOpen = (key: string) => word !== '' || !(view.folds[key] ?? (key === ARCHIVED || key === SNOOZED));
-  const make = (key: string, tasks: Task[], more: Partial<Section> = {}): Section => ({ key, project: null, tasks, rows: nested(tasks, view.folds), grouped: false, heading: false, open: isOpen(key), ...more });
+  const make = (key: string, tasks: Task[], more: Partial<Section> = {}): Section => ({ key, project: null, tasks, rows: nested(tasks, word ? {} : view.folds), grouped: false, heading: false, open: isOpen(key), ...more });
   const some = (key: string, tasks: Task[]): Section[] => (tasks.length ? [make(key, tasks)] : []);
-  const flat = (key: string, tasks: Task[]): Section[] => some(key, tasks).map((section) => ({ ...section, rows: tasks.map((task) => ({ task, parent: null, depth: 0, children: 0, folded: false })) }));
+  const flat = (key: string, tasks: Task[]): Section[] => some(key, tasks).map((section) => ({ ...section, rows: tasks.map((task) => ({ task, parent: null, depth: 0, children: 0, folded: false, hidden: [] })) }));
 
   const loose = listed.filter((task) => !task.pinned);
   const middle = (): Section[] => {

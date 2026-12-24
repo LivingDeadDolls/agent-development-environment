@@ -9,7 +9,7 @@ const board: Board = {
   tasks: [task(1, 0, 'ログインを直す'), task(2, 0, 'CSV を出す'), task(3, 1, 'bump deps')],
   opened: null,
 };
-const facts = (view: Partial<View> = {}, more: Partial<Facts> = {}): Facts => ({ query: '', view: { ...FIRST_VIEW, ...view }, states: ['todo', 'done'], isOpen: () => false, urgency: () => 4, recent: ({ active }) => active, running: () => false, ...more });
+const facts = (view: Partial<View> = {}, more: Partial<Facts> = {}): Facts => ({ query: '', view: { ...FIRST_VIEW, ...view }, states: ['todo', 'done'], isOpen: () => false, urgency: () => 4, waiting: () => false, recent: ({ active }) => active, running: () => false, ...more });
 const shape = (sections: Section[]) => sections.map(({ key, tasks }) => [key, ...tasks.map(({ id }) => id)]);
 const found = (query: string, tasks = board.tasks) => shape(sectionsOf({ ...board, tasks }, facts({}, { query })));
 const arranged = (tasks: Task[], view: Partial<View>, more: Partial<Facts> = {}) => shape(sectionsOf({ ...board, tasks }, facts(view, more)));
@@ -64,7 +64,7 @@ test('絞り込みは、開いているタスクを残し、検索には効か�
   assert.deepEqual(arranged(tasks, { filters: ['worktree'] }), [['0', 2], ['1'], ['2']]);
   assert.deepEqual(arranged(tasks, { filters: ['mine'] }, { isOpen: ({ id }) => id === 3 }), [['0', 1, 2], ['1', 3, 4], ['2']]);
   assert.deepEqual(arranged(tasks, { filters: ['mine', 'running'] }, { running: ({ id }) => id > 2 }), [['0'], ['1', 4], ['2']]);
-  assert.deepEqual(arranged(tasks, { filters: ['attention'] }, { urgency: ({ id }) => id }), [['0', 1, 2], ['1'], ['2']]);
+  assert.deepEqual(arranged(tasks, { filters: ['attention'] }, { waiting: ({ id }) => id < 3 }), [['0', 1, 2], ['1'], ['2']]);
   assert.deepEqual(arranged(tasks, { hiddenProjects: [0, 2] }), [['1', 3, 4]]);
   assert.deepEqual(arranged(tasks, { hiddenProjects: [0], filters: ['worktree'] }, { query: 'web' }), [['0', 1, 2]]);
 });
@@ -74,6 +74,10 @@ test('分けたタスクは親の下に入り、たためる。親が別の段�
   const rows = (folds: View['folds']) => sectionsOf({ ...board, tasks }, facts({ folds }))[0].rows.map(({ task, depth, children, folded }) => [task.id, depth, children, folded]);
   assert.deepEqual(rows({}), [[2, 0, 0, false], [3, 0, 1, false], [1, 1, 1, false], [4, 2, 0, false], [5, 0, 0, false]]);
   assert.deepEqual(rows({ 'task:3': true }), [[2, 0, 0, false], [3, 0, 1, true], [5, 0, 0, false]]);
+  // たたんだ親には、隠れているものの全部（印を出すため）。探しているときは、たたんでいても出す
+  const all = { folds: { 'task:3': true, 'task:1': true } };
+  assert.deepEqual(sectionsOf({ ...board, tasks }, facts(all))[0].rows.map(({ hidden }) => hidden), [[], [1, 4], []]);
+  assert.deepEqual(sectionsOf({ ...board, tasks }, facts(all, { query: 'web' }))[0].rows.map((row) => row.task.id), [2, 3, 1, 4, 5]);
 });
 
 test('同じグループのプロジェクトは、1 つ目の所に集まり、まとめてたためる', () => {

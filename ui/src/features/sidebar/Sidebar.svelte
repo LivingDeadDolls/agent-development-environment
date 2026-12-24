@@ -25,6 +25,7 @@
   import { RowDrag } from './row-drag.svelte.ts';
   import SnoozeDialog from './SnoozeDialog.svelte';
   import StopDialog from './StopDialog.svelte';
+  import StopPortDialog from './StopPortDialog.svelte';
   import { taskMenu, type TaskOps } from './task-menu.ts';
   import TaskDetails from './TaskDetails.svelte';
   import TaskSection from './TaskSection.svelte';
@@ -306,11 +307,12 @@
   </nav>
   <Edge {view} />
 </div>
-<TaskDetails bind:this={details} {live} {acts} onNote={(task) => (dialog = { kind: 'note', task })} />
+<TaskDetails bind:this={details} {live} {acts} onDialog={(d) => (dialog = d)} />
 {#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} title={dialog.title} onCreate={(id) => void listing.reveal(taskOf(id)!)} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog tasks={dialog.tasks} {onClose} />
 {:else if dialog?.kind === 'note'}<NoteDialog task={dialog.task} {onClose} />
+{:else if dialog?.kind === 'stop-port'}<StopPortDialog port={dialog.port} {onClose} />
 {:else if dialog?.kind === 'group'}<GroupDialog projects={dialog.projects} {onClose} />
 {:else if dialog?.kind === 'snooze'}<SnoozeDialog onSnooze={(until) => dialog?.kind === 'snooze' && ops.snooze(dialog.tasks, until)} {onClose} />
 {:else if dialog?.kind === 'stop'}<StopDialog tasks={dialog.tasks} programs={live.programsOf(idsOf(dialog.tasks))} {onClose} />{/if}

@@ -21,7 +21,7 @@
   const workspace = getWorkspace();
   const view = $derived(workspace.view.now);
   const task = $derived(row.task);
-  const status = $derived(live.statusOf([task.id]));
+  const status = $derived(live.statusOf([task.id, ...row.hidden]));
   const current = $derived(workspace.task === task.id);
   const away = $derived(task.archived !== null || task.snoozed !== null);
   const tabindex = $derived(acts.isStop(task) ? 0 : -1);
@@ -58,8 +58,8 @@
       <p>
         {#if state}<Badge text={stateLabel(t, state)} />{/if}
         {#each cards as { text, detail, tone, url }, i (i)}
-          {#if url}<button type="button" {tabindex} data-tooltip={detail || undefined} onclick={() => acts.openPage(task, url)}><Badge {text} {tone} /></button>
-          {:else}<span data-tooltip={detail || undefined}><Badge {text} {tone} /></span>{/if}
+          <!-- 開くものが無ければ、カードを押したのと同じ -->
+          <button type="button" tabindex={url ? tabindex : -1} data-tooltip={detail || undefined} onclick={(event) => (url ? acts.openPage(task, url) : acts.pick(event, task))}><Badge {text} {tone} /></button>
         {/each}
         {#if project}<span>{project}</span>{/if}
         {#if until}<span class="whole">{until}</span>{/if}

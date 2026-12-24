@@ -274,6 +274,16 @@ impl Client {
         }
     }
 
+    /// 頼まれて、タスクのシェルを全部止める。付いている画面には、先に知らせる（続けて届くシェルの終わりで、ペインを閉じないように）。
+    pub fn stop_tasks(&self, tasks: &[TaskId]) {
+        if let Some(link) = self.current() {
+            let shown = lock(&self.shown);
+            let screens = shown.iter().filter(|(_, (terminal, _))| tasks.contains(&terminal.task));
+            screens.for_each(|(screen, _)| link.stopped(*screen));
+        }
+        self.close_tasks(tasks);
+    }
+
     /// シェルの中で、何が動いているか。ホストがいなければ、何も動いていない。
     pub fn front<E>(&self, terminal: TerminalId) -> Result<Front, HostError<E>> {
         self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false, None))
@@ -543,6 +553,15 @@ impl Link {
         }
         self.send(request, &[]);
         answer
+    }
+
+    /// 画面を外し、止めたことを知らせる。開いている途中のものは、そのまま。
+    fn stopped(&self, screen: ScreenId) {
+        let mut screens = lock(&self.screens);
+        let Some(screens) = &mut *screens else { return };
+        if screens.get(&screen).is_some_and(|screen| screen.waiting.is_none()) {
+            screens.remove(&screen).iter().for_each(|screen| lock(&screen.listener)(Output::Stopped));
+        }
     }
 
     fn forget(&self, screen: ScreenId) {

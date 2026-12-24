@@ -276,7 +276,9 @@ test('中から分けたタスクは下に入り、カードの行から中の�
   click('menuitem', '詳細を表示');
   await sees(`${port} を開く`);
   shot('カードの詳細');
-  click('button', 'node を終了');
+  click('button', 'node を終了…');
+  await sees(`ポート ${port}`);
+  act({ click: { role: 'button', name: '終了' } });
   await until(() => assert.deepEqual(rows('port', 'list'), []));
   key('escape');
   // 前に開いていたタスクへ戻り、続けて打てる

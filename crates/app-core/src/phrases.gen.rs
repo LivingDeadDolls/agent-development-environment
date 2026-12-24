@@ -1217,6 +1217,18 @@ pub fn port_stop(arg_program: Arg) -> Message {
     Message { key: "port-stop".into(), args: [("program".into(), arg_program)].into() }
 }
 
+pub fn port_stop_title(arg_port: Arg, arg_program: Arg) -> Message {
+    Message { key: "port-stop-title".into(), args: [("port".into(), arg_port), ("program".into(), arg_program)].into() }
+}
+
+pub fn port_stop_detail() -> Message {
+    Message { key: "port-stop-detail".into(), args: [].into() }
+}
+
+pub fn port_stop_submit() -> Message {
+    Message { key: "port-stop-submit".into(), args: [].into() }
+}
+
 pub fn sidebar_rows_failed() -> Message {
     Message { key: "sidebar-rows-failed".into(), args: [].into() }
 }
@@ -1427,6 +1439,14 @@ pub fn task_note_label() -> Message {
 
 pub fn task_note_submit() -> Message {
     Message { key: "task-note-submit".into(), args: [].into() }
+}
+
+pub fn task_note_changed() -> Message {
+    Message { key: "task-note-changed".into(), args: [].into() }
+}
+
+pub fn task_note_unsaved() -> Message {
+    Message { key: "task-note-unsaved".into(), args: [].into() }
 }
 
 pub fn task_copy() -> Message {

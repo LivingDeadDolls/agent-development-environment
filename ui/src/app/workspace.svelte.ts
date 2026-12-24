@@ -41,7 +41,7 @@ export class Workspace {
     return this.#task;
   }
   set task(task: number | null) {
-    if (this.#task !== null && task !== null && task !== this.#task) {
+    if (this.#task !== null && task !== this.#task) {
       this.#past = [...this.#past.slice(-49), this.#task];
       this.#future = [];
     }
@@ -214,7 +214,9 @@ export class Workspace {
 
   async removeTask(task: number, keep: boolean): Promise<void> {
     await this.#port.removeTask(task, keep);
-    this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
+    // 下のタスクは、1 つ上に付く（core も同じ）
+    const parent = this.board.tasks.find((t) => t.id === task)?.parent ?? null;
+    this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task).map((t) => (t.parent === task ? { ...t, parent } : t)) });
   }
 
   async removeProject(project: number): Promise<void> {

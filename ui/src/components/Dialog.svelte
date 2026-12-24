@@ -20,16 +20,25 @@
     run?: () => Promise<string | null>;
     /** 実行中に「やめる」を押したときに、途中で止める。止まったら run は null を返す。渡さなければ、実行中は押せない */
     stop?: () => void;
+    /** 閉じると失う、書きかけがあるか。文を返したら、1 回目は閉じずに、それを出す */
+    unsaved?: () => string | null;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, stop, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, stop, unsaved, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
   let error = $state<string | null>(null);
   let busy = $state(false);
+  /** 書きかけがあることを、もう伝えた */
+  let warned = false;
+  function close() {
+    const reason = warned ? null : (unsaved?.() ?? null);
+    if (reason === null) return dialog.close();
+    [warned, error] = [true, reason];
+  }
 
   onMount(() => {
     dialog.showModal();
@@ -64,12 +73,13 @@
   click で見ると、入力欄の文字を選ぶドラッグを外で離したときも閉じてしまう。
   mousedown を止めるのは、閉じて元の所に戻ったキーボードが、続きの mousedown で外れるため
 -->
-<!-- cancel で止めると、2 回目の Escape では届かずに閉じる -->
+<!-- cancel で止めると、2 回目の Escape では届かずに閉じる。変換中の Escape は、変換をやめるもの -->
 <svelte:window
   onkeydowncapture={(event) => {
-    if (!busy || event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || !(busy || (unsaved && !event.isComposing && event.keyCode !== 229))) return;
     event.preventDefault();
-    stop?.();
+    if (busy) stop?.();
+    else close();
   }}
 />
 <dialog
@@ -77,7 +87,8 @@
   class={{ danger }}
   onclose={onClose}
   onmousedown={(event) => event.target === dialog && event.preventDefault()}
-  onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && dialog.close()}
+  onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && close()}
+  oninput={() => warned && ([warned, error] = [false, null])}
   aria-labelledby={id}
 >
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
@@ -86,7 +97,7 @@
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
-      <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
+      <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : close())} />
       {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
     </div>
   </form>

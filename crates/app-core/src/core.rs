@@ -330,8 +330,9 @@ impl Core {
         if title.trim().is_empty() {
             self.name_by_itself(task)?;
         } else {
-            tasks.rename_task(task, title).map_err(task_error)?;
+            // 先に外す。後にすると、その間に `tidy` が、中の題で上書きすることがある
             tasks.tidy(|one| one.auto &= one.id != task).map_err(task_error)?;
+            tasks.rename_task(task, title).map_err(task_error)?;
         }
         tasks.board().map_err(task_error)
     }
@@ -584,7 +585,7 @@ impl Core {
             match output {
                 Output::Redraw { seen, unseen } => *all = [seen, unseen].concat(),
                 Output::Data(_) => {}
-                Output::Exit | Output::Lost => *ended = true,
+                Output::Exit | Output::Stopped | Output::Lost => *ended = true,
             }
         };
         let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));

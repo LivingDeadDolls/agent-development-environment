@@ -179,9 +179,18 @@ impl Tasks {
     }
 
     /// 空なら、グループから外す。変えた後の一覧を返す。
+    /// 並びでは、入ったグループ（外したなら、前のグループ）の最後のもののすぐ後ろに置く。同じグループのものが離れていると、
+    /// 1 つ目の所に集めて見せている並びと食い違い、見えているとおりには動かせない。
     pub fn group_project(&self, project: ProjectId, group: &str) -> Result<Board, TaskError> {
-        let found = self.repository.group_project(project, group.trim())?;
-        if found { self.board() } else { Err(TaskError::UnknownProject(project)) }
+        let group = group.trim();
+        let before = self.project(project)?.ok_or(TaskError::UnknownProject(project))?.group;
+        self.repository.group_project(project, group)?;
+        let near = if group.is_empty() { before.as_str() } else { group };
+        let others = self.repository.load()?.projects.into_iter().filter(|other| other.id != project);
+        match others.collect::<Vec<_>>().iter().rposition(|other| !near.is_empty() && other.group == near) {
+            Some(last) => self.move_project(project, last + 1),
+            None => self.board(),
+        }
     }
 
     /// 決まりに沿って、自動で変える。`act` は、全部のタスクを受け取る。
@@ -556,6 +565,21 @@ mod tests {
         assert_eq!(moved(c, 1), [a, c, b]);
         assert_eq!(moved(a, 99), [c, b, a]);
         assert_eq!(moved(ProjectId(99), 0), [c, b, a], "もう無いもの");
+    }
+
+    #[test]
+    fn projects_of_a_group_stay_next_to_each_other() {
+        let t = tasks();
+        let [a, b, c, d] = ["/a", "/b", "/c", "/d"].map(|path| t.add_project(path).unwrap().id);
+        let put = |project, group| {
+            t.group_project(project, group).unwrap().projects.into_iter().map(|p| p.id).collect::<Vec<_>>()
+        };
+        assert_eq!(put(a, "g"), [a, b, c, d], "1 つ目は、動かない");
+        assert_eq!(put(c, " g "), [a, c, b, d]);
+        assert_eq!(put(d, "g"), [a, c, d, b]);
+        assert_eq!(put(c, ""), [a, d, c, b], "真ん中から外すと、グループの後ろ");
+        assert_eq!(put(b, ""), [a, d, c, b], "入っていないもの");
+        assert_eq!(t.group_project(ProjectId(99), "g"), Err(TaskError::UnknownProject(ProjectId(99))));
     }
 
     #[test]

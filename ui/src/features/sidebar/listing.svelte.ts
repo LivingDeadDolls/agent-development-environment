@@ -33,6 +33,8 @@ export class Listing {
       states: statesOf(this.#settings.config.tasks.states),
       isOpen: ({ id }) => id === this.#workspace.task,
       urgency: (task) => this.#held?.get(task.id)?.urgency ?? this.#live.urgency(task),
+      // 乗せている間に呼ばれたものも、すぐに出す
+      waiting: (task) => Math.min(this.#live.urgency(task), this.#held?.get(task.id)?.urgency ?? Infinity) <= 2,
       recent: (task) => this.#held?.get(task.id)?.recent ?? task.active,
       running: this.#live.isRunning,
     }),
@@ -133,6 +135,8 @@ export class Listing {
     const fits = own?.group ? [above, below].some((one) => one?.group === own.group) : !above?.group || above.group !== below?.group;
     if (!fits) return;
     const others = board.projects.filter(({ id }) => id !== project);
-    void this.#workspace.moveProject(project, below ? others.indexOf(below) : others.length);
+    // グループの中では、上のもののすぐ後ろ（下のものは、グループの外のことがある）
+    const at = own?.group && above?.group === own.group ? others.indexOf(above) + 1 : below ? others.indexOf(below) : others.length;
+    void this.#workspace.moveProject(project, at);
   }
 }

@@ -10,9 +10,20 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
+  /** 開いたときのメモ */
+  let opened = untrack(() => task.note);
   let note = $state(untrack(() => task.note));
   let area: TextArea;
   onMount(() => area.focus());
+
+  /** 開いている間に、エージェントが CLI で書いていたら、下に足して見せ、保存はもう一度押してもらう */
+  async function save(): Promise<string | null> {
+    const now = workspace.board.tasks.find(({ id }) => id === task.id)?.note ?? opened;
+    if (now === opened) return attempt(() => workspace.changeTasks([task.id], { note }));
+    opened = now;
+    if (!note.includes(now)) note = `${note.trimEnd()}\n\n${now}`.trimStart();
+    return t('task-note-changed');
+  }
 
   /** 改行できる欄なので、⌘Enter で保存する */
   function onkeydown(event: KeyboardEvent) {
@@ -22,7 +33,7 @@
   }
 </script>
 
-<Dialog title={t('task-note-title', { task: task.title })} submit={t('task-note-submit')} cancel={t('dialog-cancel')} run={() => attempt(() => workspace.changeTasks([task.id], { note }))} {onClose}>
+<Dialog title={t('task-note-title', { task: task.title })} submit={t('task-note-submit')} cancel={t('dialog-cancel')} unsaved={() => (note === opened ? null : t('task-note-unsaved'))} run={save} {onClose}>
   <div><TextArea bind:this={area} label={t('task-note-label')} bind:value={note} maxlength={4000} {onkeydown} /></div>
 </Dialog>
 

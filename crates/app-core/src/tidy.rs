@@ -31,6 +31,8 @@ pub(crate) struct Watched(Mutex<Seen>);
 struct Seen {
     /// 前に見たときから、中のターミナルに Enter が送られた（続きを頼まれた）タスク
     typed: BTreeSet<TaskId>,
+    /// 前に見たときから、利用者が一覧に戻したタスク
+    returned: BTreeSet<TaskId>,
     /// 前に見たときの、状態の変わった回数
     changes: BTreeMap<TerminalId, u32>,
     /// 今の状態になった時刻（UNIX 秒）。アプリを開く前からのものは無い
@@ -50,7 +52,7 @@ impl Watched {
         self.lock().since.clone()
     }
 
-    /// 前に見たときから、続きを頼まれたタスクと、中のプログラムの状態が変わったタスク。`known` は、`fronts` が全部か。
+    /// 前に見たときから、続きを頼まれたタスクと、動いたタスク（状態が変わったものと、一覧に戻したもの）。`known` は、`fronts` が全部か。
     /// そうでなければ、無いものは、前に見たまま覚えておく。
     fn step(&self, fronts: &[(TerminalId, Front)], known: bool, now: i64) -> (BTreeSet<TaskId>, BTreeSet<TaskId>) {
         let mut seen = self.lock();
@@ -63,7 +65,8 @@ impl Watched {
         seen.since.retain(|id, _| changes.contains_key(id));
         seen.since.extend(moved.iter().map(|id| (*id, now)));
         seen.changes = changes;
-        (std::mem::take(&mut seen.typed), moved.into_iter().map(|id| id.task).collect())
+        let returned = std::mem::take(&mut seen.returned);
+        (std::mem::take(&mut seen.typed), moved.into_iter().map(|id| id.task).chain(returned).collect())
     }
 }
 
@@ -77,12 +80,12 @@ impl Core {
     pub fn change_tasks(&self, tasks: &[TaskId], change: &TaskChange) -> Result<Board, Message> {
         {
             let mut seen = self.watched.lock();
+            // 片付ける前に頼んだことで、すぐに戻らないように
+            seen.typed.retain(|task| !tasks.contains(task));
             if change.archived == Some(None) || change.snoozed == Some(None) {
-                // 戻したものは、今動いたことにする（長く動いていなくても、すぐにまた片付けないように）
-                seen.typed.extend(tasks);
-            } else {
-                // 片付ける前に頼んだことで、すぐに戻らないように
-                seen.typed.retain(|task| !tasks.contains(task));
+                // 今動いたことにする（長く動いていなくても、すぐにまた片付けないように）。頼まれたこと（typed）とは分ける:
+                // 片方だけを戻す変更（スヌーズ中に片付けたものを、元に戻すなど）で、もう片方まで消さない
+                seen.returned.extend(tasks);
             }
         }
         if change.unread == Some(false) {
@@ -106,7 +109,7 @@ impl Core {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
-        self.terminals.close_tasks(tasks);
+        self.terminals.stop_tasks(tasks);
         let chats = self.chats()?;
         tasks.iter().try_for_each(|&task| chats.close_task(task)).map_err(store_error)
     }
@@ -178,7 +181,8 @@ impl Core {
         };
         let mut called = typed;
         called.extend(fronts.iter().filter(calls).map(|(id, _)| id.task));
-        let using = |(_, front): &&(TerminalId, Front)| matches!(front.status, Some(Status::Working | Status::Blocked));
+        // 完了とエラーは、見ると消えるので、残っていれば、まだ見ていない
+        let using = |(_, front): &&(TerminalId, Front)| front.status.is_some();
         let using: BTreeSet<_> = fronts.iter().filter(using).map(|(id, _)| id.task).collect();
 
         let board = self.board()?;
@@ -302,6 +306,31 @@ mod tests {
     }
 
     #[test]
+    fn taking_back_what_was_put_back_is_not_taken_for_using_it() {
+        use Place::{Archived, Listed, Snoozed};
+        let s = scene();
+        let (core, [a, b, c]) = (&s.core, s.tasks);
+        let change = |task, change| drop(core.change_tasks(&[task], &change).unwrap());
+        let usual = TaskChange::default;
+        change(a, TaskChange { archived: Some(Some(NOW)), ..usual() });
+        change(b, TaskChange { snoozed: Some(Some(NOW + 99)), ..usual() });
+        change(c, TaskChange { snoozed: Some(Some(NOW + 99)), ..usual() });
+        // 一覧に戻し、元に戻す（画面は、前の値への変更を、もう一度頼む）
+        for (task, (archived, snoozed)) in [(a, (Some(NOW), None)), (b, (None, Some(NOW + 99)))] {
+            change(task, TaskChange { archived: Some(None), snoozed: Some(None), ..usual() });
+            change(task, TaskChange { archived: Some(archived), snoozed: Some(snoozed), ..usual() });
+        }
+        // スヌーズ中に片付け、元に戻す
+        change(c, TaskChange { archived: Some(Some(NOW)), ..usual() });
+        change(c, TaskChange { archived: Some(None), ..usual() });
+        core.look(&[], &[], NOW + TOUCH);
+        assert_eq!(s.places(), [Archived, Snoozed, Snoozed]);
+        core.watched.typed(c);
+        core.look(&[], &[], NOW + TOUCH);
+        assert_eq!(s.places(), [Archived, Snoozed, Listed], "続きを頼むと、戻る");
+    }
+
+    #[test]
     fn a_task_without_a_name_follows_the_title_of_the_talk_until_it_is_named() {
         let s = scene();
         let (core, [a, b, _]) = (&s.core, s.tasks);
@@ -347,6 +376,8 @@ mod tests {
         core.look(&[front(b, Status::Working, 1)], &[], later - 1);
         core.tidy(&[], false, &[], later).unwrap();
         assert_eq!(s.places(), [Place::Listed; 3], "日数が足りない間と、動いているものが分からない間は、片付けない");
+        core.look(&[front(b, Status::Working, 1), front(a, Status::Done, 1)], &[], later);
+        assert_eq!(s.places(), [Place::Listed; 3], "まだ見ていない結果があるものも残す");
         core.look(&[front(b, Status::Working, 1)], &[], later);
         assert_eq!(s.places(), [Place::Archived, Place::Listed, Place::Listed], "作業中と、開いているものは残す");
         // 戻したら、また日数を数え直す
