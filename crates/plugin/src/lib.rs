@@ -206,6 +206,9 @@ pub struct Command {
     /// 利用者の知らないうちに動かせないように
     #[serde(default)]
     pub page_only: bool,
+    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。`programs` は、指示を打ち込める相手になる
+    #[serde(default)]
+    pub prompt: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

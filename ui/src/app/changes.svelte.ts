@@ -45,6 +45,8 @@ export class TaskChanges {
   readonly task: number;
   readonly port: ChangesPort;
   readonly #files: Files;
+  /** 打ちかけのメッセージを、開き直しても残るように保存する */
+  readonly #keep: (draft: string) => void;
   /** 見ている画面の数 */
   #shown = 0;
   #stop: (() => void) | null = null;
@@ -54,10 +56,11 @@ export class TaskChanges {
   /** 頼んだ順に読むための列。追い越されると、古い様子に戻ってしまう */
   #turn: Promise<void> = Promise.resolve();
 
-  constructor(task: number, port: ChangesPort, files: Files) {
+  constructor(task: number, port: ChangesPort, files: Files, keep: (draft: string) => void) {
     this.task = task;
     this.port = port;
     this.#files = files;
+    this.#keep = keep;
   }
 
   /** 画面に出ている間、外での変化に合わせて読み直す。返した口でやめる。見ていない間は、git を動かさない。 */
@@ -167,6 +170,8 @@ export class TaskChanges {
     this.amending = false;
     // 待っている間に打ち足したものは、消さない
     if (this.message === message) this.message = '';
+    // 待っている間に、欄の無い所へ移っていても
+    this.#keep(this.message);
   }
 
   /** 直前のコミットの修正を始める。書きかけが無ければ、前のメッセージを入れる。 */
@@ -202,15 +207,17 @@ export class TaskChanges {
 export class ChangeStore {
   readonly #port: ChangesPort;
   readonly #files: Files;
+  readonly #keep: (task: number, draft: string) => void;
   readonly #tasks = new Map<number, TaskChanges>();
 
-  constructor(port: ChangesPort, files: Files) {
+  constructor(port: ChangesPort, files: Files, keep: (task: number, draft: string) => void = () => {}) {
     this.#port = port;
     this.#files = files;
+    this.#keep = keep;
   }
 
   of(task: number): TaskChanges {
-    const changes = this.#tasks.get(task) ?? new TaskChanges(task, this.#port, this.#files);
+    const changes = this.#tasks.get(task) ?? new TaskChanges(task, this.#port, this.#files, (draft) => this.#keep(task, draft));
     this.#tasks.set(task, changes);
     return changes;
   }
