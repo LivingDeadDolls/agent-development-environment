@@ -66,7 +66,7 @@
       else void select(tree.rows.findLastIndex((above, i) => i < at && above.depth < row.depth));
     } else if (event.key === 'Enter' && row) act(row);
     // 空白は、名前の途中で打ったときだけ文字とみなす
-    else if (event.key.length === 1 && !event.isComposing && (event.key !== ' ' || typed)) {
+    else if (event.key.length === 1 && event.keyCode !== 229 && (event.key !== ' ' || typed)) {
       typed += event.key;
       clearTimeout(timer);
       timer = window.setTimeout(() => (typed = ''), 700);
@@ -99,15 +99,12 @@
     pointed = row;
     tree.current = row.path;
   }
-  function onclick({ target }: MouseEvent) {
-    const row = rowAt(target);
-    if (!row || row.more) return;
+  /** ファイルは、ダブルクリックで開く */
+  function press(row: Row, { detail }: MouseEvent) {
+    if (row.more) return;
     tree.current = row.path;
     if (row.folder) void tree.toggle(row);
-  }
-  function ondblclick({ target }: MouseEvent) {
-    const row = rowAt(target);
-    if (row && !row.folder && !row.more) open(row);
+    else if (detail === 2) open(row);
   }
 </script>
 
@@ -127,11 +124,9 @@
       aria-activedescendant={at >= 0 ? `${id}-${at}` : undefined}
       {onkeydown}
       {oncontextmenu}
-      {onclick}
-      {ondblclick}
     >
       {#snippet row(one: Row, index: number)}
-        <FileRow id={`${id}-${index}`} row={one} {index} current={index === at} />
+        <FileRow id={`${id}-${index}`} row={one} {index} current={index === at} onpress={(event) => press(one, event)} />
       {/snippet}
     </VirtualRows>
   </ContextMenu>
