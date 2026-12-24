@@ -254,9 +254,12 @@ fn prompts_sent_while_working_are_delivered_in_order_and_come_back_when_stopped(
     table.refuse("session/prompt", -32603);
     let Some(Item::End { result: End::Failed, detail, .. }) = table.items().pop() else { panic!() };
     assert_eq!(detail, "no\nwhy");
+    // 見ると印は消えるが、結果は、次の作業が始まるまで残る
+    let result = |seen| table.chats.front(table.chat, seen).result;
+    assert_eq!(result(false), Some(Status::Error));
     assert_eq!((queue().len(), table.status(false).0), (2, Some(Status::Error)));
     send("5");
-    assert_eq!(queue(), ["4", "5"]);
+    assert_eq!((queue(), result(true)), (vec!["4".to_owned(), "5".to_owned()], None));
     assert_eq!(table.chats.stop(table.chat).unwrap(), ["4", "5"]);
     assert_eq!((queue().len(), table.view().phase), (0, Phase::Stopping));
     let heard = table.heard();

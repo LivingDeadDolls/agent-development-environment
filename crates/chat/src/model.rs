@@ -372,4 +372,6 @@ pub struct Front {
     pub message: Option<String>,
     /// 状態が変わった回数
     pub changes: u32,
+    /// アプリを開いてからの、最後の結果。`status` と違い、利用者が見ても残る。次の作業が始まるまで
+    pub result: Option<Status>,
 }

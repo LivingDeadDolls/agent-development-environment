@@ -232,13 +232,13 @@ impl Chats {
         self.get(chat).map(|live| live.lock().front(seen)).unwrap_or_default()
     }
 
-    /// 状態を知らせている会話と、その状態。
+    /// 状態を知らせているか、結果の出た会話と、その状態。
     pub fn fronts(&self) -> Result<Vec<(Chat, Front)>, StoreError> {
         let all: Vec<_> = self.with_all(|all| all.values().cloned().collect())?;
         let telling = |live: &Arc<Live>| {
             let mut session = live.lock();
             let front = session.front(false);
-            front.status.is_some().then(|| (session.chat.clone(), front))
+            (front.status.is_some() || front.result.is_some()).then(|| (session.chat.clone(), front))
         };
         Ok(all.iter().filter_map(telling).collect())
     }

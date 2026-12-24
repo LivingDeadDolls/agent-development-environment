@@ -34,15 +34,16 @@ pub(crate) fn chat_in(pane: &Pane) -> Option<ChatId> {
     pane.data["chat"].as_i64().filter(|_| pane.kind == CHAT).map(ChatId)
 }
 
-fn front(chat::Front { title, status, message, changes }: chat::Front) -> Front {
-    let status = status.map(|status| match status {
+fn front(chat::Front { title, status, message, changes, result }: chat::Front) -> Front {
+    let known = |status| match status {
         chat::Status::Working => Status::Working,
         chat::Status::Blocked => Status::Blocked,
         chat::Status::Done => Status::Done,
         chat::Status::Error => Status::Error,
-    });
+    };
+    let (status, result) = (status.map(known), result.map(known));
     let busy = matches!(status, Some(Status::Working | Status::Blocked));
-    Front { busy, command: None, title, label: None, status, message, changes }
+    Front { busy, command: None, title, label: None, status, message, changes, result }
 }
 
 impl Core {
@@ -127,13 +128,11 @@ impl Core {
         }
     }
 
-    /// 状態を知らせている会話の、出ているペインと、その状態。
+    /// 状態を知らせているか、結果の出た会話の、出ているペインと、その状態。
     pub(crate) fn chat_fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
         let mut all = vec![];
         for (chat, now) in self.chats()?.fronts().map_err(store_error)? {
-            if now.status.is_some()
-                && let Some(tab) = self.chat_tab(&chat)
-            {
+            if let Some(tab) = self.chat_tab(&chat) {
                 all.push((tab, front(now)));
             }
         }

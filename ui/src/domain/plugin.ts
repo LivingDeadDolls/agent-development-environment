@@ -18,6 +18,8 @@ export interface Plugin {
   /** 会話の相手になる */
   agent: boolean;
   commands: PluginCommand[];
+  /** 自動で動かす出来事の名前 */
+  events: string[];
   settings: PluginSetting[];
   themes: PluginTheme[];
   pages: PluginPage[];

@@ -12,6 +12,7 @@ use super::{Ask, DONE, config::wrong};
 use crate::{
     Core,
     errors::{chat_error, store_error, task_error},
+    events::By,
     panes::CHAT,
     phrases,
 };
@@ -84,6 +85,7 @@ struct Set {
 
 impl Core {
     pub(super) fn chat_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+        let by = ask.by;
         match action {
             "list" => {
                 let List { task } = ask.read()?;
@@ -95,7 +97,7 @@ impl Core {
                 let Open { task, agent, text } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 let content = Shown { kind: CHAT.into(), data: json!({ "agent": agent }) };
-                let tab = self.open_behind(task, "", Some(content), Layout::add)?;
+                let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
                 if let Some(text) = text {
                     self.wake_chat(chat)?;
@@ -105,7 +107,7 @@ impl Core {
             }
             "send" => {
                 let Send { chat, text } = ask.read()?;
-                let chat = self.shown_chat(&chat)?;
+                let chat = self.shown_chat(&chat, by)?;
                 self.wake_chat(chat)?;
                 self.chats()?.send(chat, &text).map_err(|e| chat_error(e, chat))?;
                 DONE
@@ -153,7 +155,7 @@ impl Core {
                 DONE
             }
             "setup" => {
-                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat)?;
+                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
                 self.set_up_chat(chat)?;
                 DONE
             }
@@ -162,11 +164,11 @@ impl Core {
     }
 
     /// `name` の指す会話。閉じてあれば、後ろのタブに出す（出ていない所でエージェントを動かすと、確認待ちにも気づけず、止めることもできない）。
-    fn shown_chat(&self, name: &str) -> Result<ChatId, Message> {
+    fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
         let chat = self.chat_named(name)?;
         if self.chat_tab(&chat).is_none() {
             let content = Shown { kind: CHAT.into(), data: json!({ "chat": chat.id }) };
-            self.open_behind(chat.task, "", Some(content), Layout::add)?;
+            self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
         }
         Ok(chat.id)
     }

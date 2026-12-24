@@ -124,6 +124,8 @@ pub(crate) struct Session {
     wanted: BTreeMap<String, Value>,
     /// 値を `session/set_mode` で変える、前からあるエージェント
     by_mode: bool,
+    /// アプリを開いてからの、最後の結果
+    result: Option<Status>,
     /// 結果の説明
     summary: String,
     changes: u32,
@@ -175,6 +177,7 @@ impl Session {
             last_asked: 0,
             wanted: BTreeMap::new(),
             by_mode: false,
+            result: None,
             summary: String::new(),
             changes: 0,
             unsaved: false,
@@ -234,7 +237,9 @@ impl Session {
         }
         let (status, message) = self.status();
         let title = Some(self.chat.notes.title.clone()).filter(|title| !title.is_empty());
-        Front { title, status, message: Some(message).filter(|text| !text.is_empty()), changes: self.changes }
+        let result = self.result.filter(|_| !self.busy() && self.asks.is_empty());
+        let message = Some(message).filter(|text| !text.is_empty());
+        Front { title, status, message, changes: self.changes, result }
     }
 
     fn status(&self) -> (Option<Status>, String) {
@@ -837,6 +842,7 @@ impl Session {
             self.cancel_tools();
         }
         let said = |kept: &Kept| if let Item::Agent { text } = &kept.item { Some(brief(text)) } else { None };
+        self.result = result.status();
         self.summary = if detail.is_empty() {
             self.kept.values().rev().find_map(said).unwrap_or_default()
         } else {

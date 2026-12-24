@@ -105,6 +105,7 @@ impl Core {
                         detail,
                         programs,
                         commands,
+                        events,
                         settings,
                         themes,
                         pages,
@@ -113,6 +114,7 @@ impl Core {
                     } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
+                    let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
                     let setting = |s: plugin::Setting| {
                         json!({
                             "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
@@ -125,7 +127,7 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "commands": commands, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -249,10 +251,11 @@ impl Core {
         }
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
-        let name = ask.id.to_owned();
+        let (name, by) = (ask.id.to_owned(), ask.by);
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
-        let (cwd, env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        env.extend(by.env());
         let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
         let said = said.map_err(|problem| {
             log::error!("the plugin command {name} failed");
@@ -309,7 +312,7 @@ impl Core {
     }
 
     /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダと、画面の言語。
-    fn given(
+    pub(crate) fn given(
         &self,
         config: &Config,
         project: Option<&str>,
@@ -329,7 +332,13 @@ impl Core {
             log::error!("cannot make the data folder of the plugin {plugin}: {e}");
         }
         let more = [(PLUGIN_DATA, data.display().to_string()), (LANGUAGE, self.language().into())];
-        settings.iter().map(one).chain(more.map(|(name, value)| (name.into(), value))).collect()
+        // 設定で選んだシェル。タブで使えるコマンドが、スクリプトでも見つかるように
+        let shell = Some(("SHELL", config.terminal.shell.clone())).filter(|(_, shell)| !shell.is_empty());
+        settings
+            .iter()
+            .map(one)
+            .chain(more.into_iter().chain(shell).map(|(name, value)| (name.into(), value)))
+            .collect()
     }
 }
 
