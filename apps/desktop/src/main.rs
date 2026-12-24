@@ -7,10 +7,11 @@ mod commands;
 mod glass;
 mod menu;
 mod quit;
+mod update;
 
 use app_core::Core;
 use message::Messages;
-use tauri::{AppHandle, Emitter, Manager, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -48,8 +49,13 @@ fn main() {
     }
     menu::set_system_defaults();
     let messages = Arc::new(Messages::new(&app_core::message_layers()));
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // 設定が無いのに入れると、起動に失敗する
+    if update::possible(context.config()) {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .menu({
             let messages = messages.clone();
             move |app| menu::build(app, &messages)
@@ -155,7 +161,16 @@ fn main() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::replace_terminals,
+            commands::can_update,
+            commands::check_update,
+            commands::install_update,
+            commands::cancel_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start the app");
+        .build(context)
+        .expect("failed to start the app")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                update::reopen(app);
+            }
+        });
 }

@@ -42,6 +42,8 @@ pub struct Project {
 pub struct General {
     /// コマンドが動いているタブを閉じる前に、確かめる
     pub confirm_close: bool,
+    /// アプリを開いたときに、新しい版があるか確かめる
+    pub check_updates: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -176,7 +178,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { confirm_close: true }
+        Self { confirm_close: true, check_updates: true }
     }
 }
 

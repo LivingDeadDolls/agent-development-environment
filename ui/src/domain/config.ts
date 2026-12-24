@@ -26,6 +26,7 @@ export interface CustomTheme {
 
 export interface GeneralConfig {
   confirm_close: boolean;
+  check_updates: boolean;
 }
 
 export interface AppearanceConfig {

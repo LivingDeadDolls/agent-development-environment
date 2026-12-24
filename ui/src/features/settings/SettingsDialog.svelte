@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFormat, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
@@ -15,6 +15,7 @@
   import PluginsPage from './PluginsPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import UpdateSection from './UpdateSection.svelte';
 
   type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
@@ -23,7 +24,6 @@
   const format = getFormat();
   const settings = getSettings();
   const installed = getPlugins();
-  const version = getHost().version();
   // 中のターミナルで設定ファイルやプラグインを直したときは、窓に戻ってこないので、読み直されていない
   onMount(() => {
     void settings.reload();
@@ -99,14 +99,7 @@
     <Section title={t('settings-section-cli')}>
       <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
     </Section>
-    <!-- 配布先と署名が決まるまで、見た目だけ。確かめには行かない -->
-    <Section title={t('settings-section-update')}>
-      <Row label={t('settings-version')} soon={t('settings-update-soon')}>
-        <span>{#await version then version}{version}{/await}</span>
-        <Button label={t('settings-update-check')} size="small" disabled />
-      </Row>
-      <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')} soon={t('settings-update-soon')}><Switch label={t('settings-update-auto')} checked={false} disabled /></Row>
-    </Section>
+    <UpdateSection />
   {:else if page === 'appearance'}
     <AppearancePage>
       <Section title={t('settings-section-background')}>
@@ -196,12 +189,6 @@
   .buttons {
     display: flex;
     gap: var(--space-2);
-  }
-
-  span {
-    margin-inline-end: var(--space-3);
-    color: var(--muted);
-    font-size: var(--text-m);
   }
 
   p {
