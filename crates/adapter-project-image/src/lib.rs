@@ -38,11 +38,18 @@ const PATIENCE: Duration = Duration::from_secs(1);
 const MAX_PIXELS: u64 = 4096 * 4096;
 
 /// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style などを無視して、透明や黒の絵を作る。
+/// 隠してある層も描き、透明度の付いた色（#rrggbbaa）と transparent は黒にする。
 fn is_beyond_sips(svg: &str) -> bool {
     let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
     let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
     let late = svg.rfind("<style").is_some_and(|style| style > first);
-    late || ["<text", "<foreignObject", "@media", "/*", "mask-type"].iter().any(|part| svg.contains(part))
+    let tight = svg.replace(char::is_whitespace, "").replace(['"', '\''], "");
+    let hidden = ["display:none", "display=none", "visibility:hidden", "visibility=hidden"];
+    let digits = |color: &str| color.bytes().take_while(u8::is_ascii_hexdigit).count();
+    let clear = svg.split('#').skip(1).any(|color| matches!(digits(color), 4 | 8));
+    let parts =
+        ["<text", "<foreignObject", "<switch", "<a ", "<a>", "@media", "/*", "mask-type", "transparent", "oklch("];
+    late || clear || hidden.iter().any(|part| tight.contains(part)) || parts.iter().any(|part| svg.contains(part))
 }
 
 /// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
@@ -145,7 +152,15 @@ mod tests {
         assert!(start.elapsed() < PATIENCE * 10);
         // sips では正しく描けないもの
         let shape = "<rect class='a' width='9' height='9'/>";
-        for body in ["<text>x</text>".into(), format!("{shape}<style>.a{{fill:red}}</style>")] {
+        for body in [
+            "<text>x</text>".into(),
+            format!("{shape}<style>.a{{fill:red}}</style>"),
+            format!("<g style=\"display: none\">{shape}</g>{shape}"),
+            format!("<g display='none'>{shape}</g>{shape}"),
+            format!("<switch><g>{shape}</g></switch>"),
+            shape.replace("class='a'", "fill='#ff0000cc'"),
+            shape.replace("class='a'", "fill='transparent'"),
+        ] {
             put("favicon.svg", svg(&body).as_bytes());
             assert_eq!(image(), web, "{body}");
         }

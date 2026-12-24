@@ -100,8 +100,11 @@ impl Core {
         }
         let _ = self.changed.set(Box::new(changed));
         let Control { socket, .. } = &self.control;
-        let ready = self.control.install(&self.program);
-        if let Err(e) = ready.and_then(|()| adapter_control_socket::serve(socket, Arc::new(run))) {
+        // 置き直せなくても（ディスクがいっぱいなど）、前に置いたものが使えるので、受け始める
+        if let Err(e) = self.control.install(&self.program) {
+            log::error!("cannot place the command: {e}");
+        }
+        if let Err(e) = adapter_control_socket::serve(socket, Arc::new(run)) {
             log::error!("cannot take requests from outside: {e}");
         }
     }
@@ -115,6 +118,16 @@ pub fn ask_app(socket: &Path, id: &str, args: Value) -> Option<Result<Value, Mes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_are_taken_even_when_the_command_cannot_be_placed_again() {
+        let data = tempfile::tempdir().unwrap();
+        // 書き始められない
+        std::fs::create_dir_all(data.path().join("bin/.new")).unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        core.serve(|_, args| Ok(args), |_| {});
+        assert_eq!(ask_app(&data.path().join("control"), "x", 1.into()), Some(Ok(1.into())));
+    }
 
     #[test]
     fn the_installed_command_passes_its_arguments_and_the_place_of_the_socket() {

@@ -65,8 +65,9 @@ impl Core {
                 let project = project.map(|project| self.project_path(project)).transpose()?;
                 let config = self.load_config().config;
                 let one = |Installed { id, folder, builtin, manifest }: Installed| {
-                    let icon = icons.then(|| adapter_plugin_folder::icon(&folder)).flatten();
                     let enabled = config.plugins.enabled.contains(&id);
+                    // 細工した絵を描くと、画面が固まる。有効にするまでは、信頼しない
+                    let icon = (icons && (enabled || builtin)).then(|| adapter_plugin_folder::icon(&folder)).flatten();
                     let (manifest, problem) = match manifest {
                         Ok(manifest) => (manifest, None),
                         Err(problem) => (Manifest { name: id.clone(), ..Manifest::default() }, Some(problem)),
@@ -114,7 +115,8 @@ impl Core {
             let mut env = self.control.env(None, None);
             env.extend(self.given(&config, project.as_deref(), &id, &settings));
             let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);
-            said.inspect_err(|e| log::warn!("cannot ask for the choices of plugins.{id}.{key}: {e}")).ok()
+            // 理由には、設定の値などが入ることがある
+            said.inspect_err(|_| log::warn!("cannot ask for the choices of plugins.{id}.{key}")).ok()
         });
         let choice = |line: &str| {
             let (value, title) = line.split_once('\t').unwrap_or((line, line));

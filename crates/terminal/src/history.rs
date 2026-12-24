@@ -141,6 +141,10 @@ impl History {
             out.extend(sequence);
         }
         if let Some(cut) = &self.cut {
+            // 続きが、捨てた所で覚えた位置に戻ることがある。無いと左上に戻り、前の出力の上に描く
+            if let Some((row, col)) = cut.saved {
+                out.extend(format!("\x1b[{};{}H\x1b7", row + 1, col + 1).into_bytes());
+            }
             let contents = cut.parser.screen().contents_formatted();
             // 最初に画面を消すところを除く
             let contents = if cut.blank() > 0 { contents.replacen("\x1b[J", "", 1) } else { contents };
@@ -256,12 +260,14 @@ struct Screen {
     parser: vt100::Parser<Flowed>,
     /// 読みかけの制御シーケンス
     held: Vec<u8>,
+    /// プログラムが最後に覚えさせたカーソルの位置（行と桁）
+    saved: Option<(u16, u16)>,
 }
 
 impl Screen {
     fn new(rows: NonZeroU16, cols: NonZeroU16, scrollback: usize) -> Self {
         let parser = vt100::Parser::new_with_callbacks(rows, cols, scrollback, Flowed::default());
-        Self { parser, held: vec![] }
+        Self { parser, held: vec![], saved: None }
     }
 
     fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
@@ -319,6 +325,7 @@ impl Screen {
                     tamed.push(byte);
                     self.parser.process(&std::mem::take(&mut tamed));
                     // 全画面の表示の中で消しても、裏の行は残る
+                    self.saved.take_if(|_| byte == b'c');
                     if byte == b'c' || !self.parser.screen().alternate_screen() {
                         *self.parser.callbacks_mut() = Flowed::default();
                     }
@@ -334,6 +341,26 @@ impl Screen {
                     if !screen.alternate_screen() && (all || screen.cursor_position() == (0, 0)) {
                         self.parser.callbacks_mut().padding = 0;
                     }
+                }
+                // カーソルの位置を覚える・戻す（ESC 7 と ESC 8、ESC [ s と ESC [ u）。vt100 は、後のほうを知らない
+                (1, b'7') | (2, b's') if matches!(&*self.held, b"\x1b" | b"\x1b[") => {
+                    self.held.clear();
+                    tamed.extend(b"\x1b7");
+                    self.parser.process(&std::mem::take(&mut tamed));
+                    self.saved = Some(self.parser.screen().cursor_position());
+                }
+                (2, b'u') if self.held == b"\x1b[" => {
+                    self.held.clear();
+                    tamed.extend(b"\x1b8");
+                }
+                // 画面ごと上へ送る。xterm.js では、送られた行は遡れない。数バイトで画面の全部が流れるので、文字にすると、
+                // 大量に続いたときに、ほかのターミナルの入力まで何秒も止まる
+                (2.., b'S') => {
+                    self.parser.process(&std::mem::take(&mut tamed));
+                    let quiet = std::mem::replace(&mut self.parser.callbacks_mut().quiet, true);
+                    self.held.push(byte);
+                    self.parser.process(&std::mem::take(&mut self.held));
+                    self.parser.callbacks_mut().quiet = quiet;
                 }
                 (2.., 0x20..=0x3f) => {
                     if self.held.len() < TEXT {
@@ -799,6 +826,34 @@ mod tests {
             assert!(screen.parser.callbacks().above < 100, "{count:?}: {}", screen.parser.callbacks().above);
             assert!(screen.parser.screen().contents().contains("xxx"), "{count:?}");
         }
+    }
+
+    #[test]
+    fn what_comes_after_a_saved_position_is_drawn_there() {
+        // どこで切れても、「作業中」と、その後の出力が、前の行の上に出ない
+        for extra in 0..12 {
+            let spin = "\x1b7* working\x1b8".repeat(TAIL / 8);
+            let output = numbered(1..=20) + &spin + "\r\n$ " + &"x".repeat(extra);
+            let log = history(&[output.as_bytes()]);
+            let shown = text(&log.replay().0, SIZE, None);
+            assert_eq!(shown.lines().take(4).collect::<Vec<_>>(), ["18", "19", "20", "* working"], "{extra}");
+        }
+    }
+
+    #[test]
+    fn a_line_redrawn_from_a_saved_position_stays_one_line() {
+        let spin = "\x1b[s* working\x1b[u";
+        let shown = text(format!("a\r\n{spin}{spin}{spin}").as_bytes(), SIZE, None);
+        assert_eq!(shown, "a\n* working");
+        let mut log = history(&[numbered(1..=20).as_bytes(), spin.repeat(TAIL / 8).as_bytes()]);
+        assert_eq!(flowed(&mut log)[..20], (1..=20).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn scrolling_the_whole_screen_leaves_nothing_to_go_back_to() {
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[99S\x1b[H", numbered(21..=40).as_bytes()]);
+        let expected: Vec<_> = (1..=16).chain(21..=40).map(|n| n.to_string()).chain(["* working".into()]).collect();
+        assert_eq!(flowed(&mut log), expected);
     }
 
     #[test]
