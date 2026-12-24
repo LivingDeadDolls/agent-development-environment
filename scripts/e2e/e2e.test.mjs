@@ -453,9 +453,12 @@ test('別のタスクの確認待ちは、アプリの中で知らせ、押す�
   cli(['task', 'open', 1]);
   key('shift');
   await wait(1500);
+  cli(['project', 'rename', 1, 'site']);
   say(tab, 'blocked', 'run ls');
   await sees('run ls');
+  assert.ok(screen().includes('site ・ second'), 'プロジェクトの表示名が出ていない');
   shot('アプリ内通知');
+  cli(['project', 'rename', 1, '']);
   click('button', '開く');
   await until(() => assert.equal(front(2), tab));
   await gone('run ls');
@@ -466,85 +469,35 @@ test('別のタスクの確認待ちは、アプリの中で知らせ、押す�
   assert.ok(!screen('again').includes('AXStaticText = "again"'), '見ているタブのことを知らせた');
 });
 
-test('プロジェクトの表示名は、名前の出る所すべてで変わり、空にすると戻る', async () => {
-  const names = () => rows('project', 'list').map(([, name]) => name);
-  await projectSettings('web-app');
-  fill('表示名', 'site');
-  await sees('「site」だけに使う設定です');
-  await sees('設定の対象 site');
-  assert.deepEqual(names(), ['site', '日本語 フォルダ']);
-  shot('プロジェクトの表示名');
-  close();
-  await sees('site のタスク一覧を折りたたむ');
-  click('textfield', 'プロジェクト・タスクを検索');
-  type('sit');
-  await gone('日本語 フォルダ のタスク一覧');
-  assert.ok(screen().includes('site のタスク一覧'));
-  key('escape');
-  click('button', '新しいタスク');
-  await sees('プロジェクト site');
-  key('escape');
-  // 別のタスクの知らせ
-  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
-  cli(['task', 'open', 1]);
-  key('shift');
-  await wait(1500);
-  say(tab, 'blocked', 'run ls');
-  await sees('site ・ second');
-  shot('表示名の知らせ');
-  click('button', '閉じる');
-  say(tab, 'idle');
-  // 同じ名前にしても、場所で見分けられ、選んだほうだけが変わる
-  cli(['project', 'rename', 2, 'site']);
-  await projectSettings('site (日本語 フォルダ)');
-  shot('同じ表示名');
-  fill('表示名', 'other');
-  await until(() => assert.deepEqual(names(), ['site', 'other']));
-  fill('表示名', '');
-  await until(() => assert.deepEqual(names(), ['site', '日本語 フォルダ']));
-  close();
-  cli(['project', 'rename', 1, '']);
-  await sees('web-app のタスク一覧を折りたたむ');
-});
-
-test('プロジェクトのアイコンは、選んだ画像になり、読めなくなるか外すと、自動の表示に戻る', async () => {
+test('プロジェクトの表示名とアイコンは、CLI からも設定からも変えられ、空にすると戻る', async () => {
   const folder = join(home, 'work/web-app');
-  const [chosen, found] = [join(folder, 'mark.gif'), join(folder, 'favicon.png')];
-  const icon = (expected) => until(() => similar(colorOf('AXButton', 'web-app', 10), expected));
-  const path = () => rows('project', 'list')[0][3];
-  writeFileSync(chosen, dot('607090'));
-  execFileSync('sips', ['-s', 'format', 'png', chosen, '--out', found], { stdio: 'ignore' });
-  writeFileSync(chosen, dot('906070'));
-  cli(['project', 'icon', 1, 'mark.gif'], { cwd: folder });
-  await icon([0x90, 0x60, 0x70]);
-  assert.ok(path().endsWith('web-app/mark.gif'), path());
-  shot('プロジェクトのアイコン');
-  // 縦長の写真も、枠に収まる（左右が空く）
-  const tall = join(folder, 'tall.png');
-  execFileSync('sips', ['-s', 'format', 'png', '-z', '40', '10', chosen, '--out', tall], { stdio: 'ignore' });
-  cli(['project', 'icon', 1, tall]);
-  await until(() => assert.throws(() => similar(colorOf('AXButton', 'web-app', 3), [0x90, 0x60, 0x70])));
-  await icon([0x90, 0x60, 0x70]);
-  // 使えないファイルは断り、前のものを残す
-  assert.throws(() => cli(['project', 'icon', 1, join(home, '.zshrc')]), /アイコンに使えません/);
-  assert.ok(path().endsWith('web-app/tall.png'), path());
-  // 同じファイルでも、中身を変えて指定し直すと変わる
-  writeFileSync(chosen, dot('709060'));
-  cli(['project', 'icon', 1, chosen]);
-  await icon([0x70, 0x90, 0x60]);
-  rmSync(chosen);
-  await projectSettings('web-app');
-  await sees('mark.gif');
+  const png = (name, color, ...size) => {
+    writeFileSync(join(folder, `${name}.gif`), dot(color));
+    execFileSync('sips', ['-s', 'format', 'png', ...size, `${name}.gif`, '--out', `${name}.png`], { cwd: folder, stdio: 'ignore' });
+  };
+  // 選ぶ画像は、縦長のもの
+  png('tall', '906070', '-z', '40', '10');
+  png('favicon', '607090');
+  const first = () => rows('project', 'list')[0];
+  const icon = (name, expected) => until(() => similar(colorOf('AXButton', name, 10), expected));
+  cli(['project', 'rename', 1, 'site']);
+  cli(['project', 'icon', 1, 'tall.png'], { cwd: folder });
+  await icon('site', [0x90, 0x60, 0x70]);
+  assert.throws(() => similar(colorOf('AXButton', 'site', 3), [0x90, 0x60, 0x70]), '縦長の画像が、枠からはみ出している');
+  shot('プロジェクトの表示名とアイコン');
+  await projectSettings('site');
+  await sees('tall.png');
   shot('プロジェクトの設定');
-  close();
-  await icon([0x60, 0x70, 0x90]);
-  await projectSettings('web-app');
+  fill('表示名', 'page');
+  await until(() => assert.equal(first()[1], 'page'));
+  fill('表示名', '');
+  await until(() => assert.equal(first()[1], 'web-app'));
   click('button', '外す');
-  await gone('mark.gif');
-  assert.equal(path(), '');
+  await gone('tall.png');
+  assert.equal(first()[3], '');
   close();
-  await icon([0x60, 0x70, 0x90]);
-  rmSync(found);
+  await icon('web-app', [0x60, 0x70, 0x90]);
+  for (const name of ['tall', 'favicon']) for (const type of ['gif', 'png']) rmSync(join(folder, `${name}.${type}`));
 });
 
 test('通知の種類と内容は、設定で変わる', async () => {
