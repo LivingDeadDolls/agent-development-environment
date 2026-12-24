@@ -21,8 +21,6 @@ settings-inherit-value = 全体と同じ（{ $value }）
 settings-none = 指定なし
 settings-on = オン
 settings-off = オフ
-settings-soon = 準備中
-settings-soon-note = この画面はまだ使えません。機能ができると、変更できるようになります。
 settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
@@ -49,10 +47,18 @@ settings-language-system = macOS に合わせる
 settings-language-ja = 日本語
 settings-language-en = English
 settings-version = バージョン
-settings-update-soon = 準備中: アップデートの確認は、アプリの配布を始めてから使えます。
+settings-update-unavailable = 自分でビルドしたアプリでは、アップデートを確認できません。
 settings-update-check = 確認
 settings-update-auto = 自動で確認
 settings-update-auto-detail = アプリを開いたときに、新しいバージョンがあるか確認します。
+update-checking = 確認中…
+update-latest = 最新のバージョンです。
+update-found = バージョン { $version } を使えます。
+update-open = アップデート…
+update-title = バージョン { $version } にアップデートしますか？
+update-detail = アプリを開き直します。動いているコマンドは続きますが、何も動いていないときは、ターミナルの表示が消えることがあります。
+update-submit = アップデート
+update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
@@ -61,10 +67,10 @@ settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
-settings-project-name-default = フォルダの名前
 settings-project-icon = アイコン
-settings-project-icon-detail = サイドバーに出す画像のパスです。
-settings-project-icon-default = フォルダの中から探す
+settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
+settings-project-icon-choose = 選択…
+settings-project-icon-remove = 外す
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -299,8 +305,10 @@ cli-misused = 使い方が違います: { $words }。「{ $name } help」で使�
 cli-usage =
     使い方: { $name } <対象> <操作> [引数]
 
-    project list                        プロジェクトの一覧（番号、名前、フォルダ）
+    project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
+    project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
@@ -323,6 +331,8 @@ cli-usage =
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
+    tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
+                                        空の文字なら外す。何も動いていないと断る
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -373,11 +383,13 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
+error-project-icon = アイコンに使えません: { $path }。PNG・JPEG・HEIC・WebP・GIF・ICO・ICNS と、単純な SVG を使えます
 error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC・WebP と、30 MB までの GIF を使えます
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
@@ -418,6 +430,11 @@ error-terminal-version = { $count ->
    *[other] 前のバージョンの { -app } で開いたターミナルが { $count } 件動いています。このバージョンで開いたり削除したりするには、すべて終了する必要があります。中で動いている作業も止まります
   }
 error-terminal-stop = ターミナルを終了できませんでした
+error-update-network = アップデートを取得できませんでした。インターネットの接続を確認して、もう一度お試しください
+error-update-signature = ダウンロードしたファイルが配布元のものか確認できないため、アップデートを中止しました
+error-update-place = アプリのある場所に書き込めません。「アプリケーション」フォルダに移してから、もう一度お試しください
+error-update-denied = アプリを書き換える許可がないため、アップデートを中止しました
+error-update-failed = アップデートできませんでした。詳細は log.txt にあります
 
 menu-about = { -app } について
 menu-settings = 設定…

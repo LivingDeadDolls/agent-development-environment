@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFormat, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
@@ -13,17 +13,18 @@
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
+  import ProjectPage from './ProjectPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import UpdateSection from './UpdateSection.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
   const installed = getPlugins();
-  const version = getHost().version();
   // 中のターミナルで設定ファイルやプラグインを直したときは、窓に戻ってこないので、読み直されていない
   onMount(() => {
     void settings.reload();
@@ -41,7 +42,7 @@
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
   ] as const);
-  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project'), mark: t('settings-soon') }, plugins] as const);
+  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, plugins] as const);
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
   const pages = $derived(scoped ? [...inProject] : [...everywhere]);
@@ -107,14 +108,7 @@
     <Section title={t('settings-section-cli')}>
       <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
     </Section>
-    <!-- 配布先と署名が決まるまで、見た目だけ。確かめには行かない -->
-    <Section title={t('settings-section-update')}>
-      <Row label={t('settings-version')} soon={t('settings-update-soon')}>
-        <span>{#await version then version}{version}{/await}</span>
-        <Button label={t('settings-update-check')} size="small" disabled />
-      </Row>
-      <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')} soon={t('settings-update-soon')}><Switch label={t('settings-update-auto')} checked={false} disabled /></Row>
-    </Section>
+    <UpdateSection />
   {:else if page === 'appearance'}
     <AppearancePage>
       <Section title={t('settings-section-background')}>
@@ -190,12 +184,14 @@
       {@render toggle(t('settings-program-copy'), terminal.program_can_copy, (on) => setTerminal({ program_can_copy: on }), t('settings-program-copy-detail'))}
     </Section>
   {:else}
-    {#if chosen}<p class="note">{t('settings-project-note', { project: chosen.name })}</p>{/if}
+    {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
     {#if page === 'plugins'}
       <PluginsPage project={chosen?.id ?? null} />
-    {:else}
-      <p class="note">{page === 'shortcuts' ? t('settings-shortcuts-note') : t('settings-soon-note')}</p>
-      <PlannedPageView rows={planned(t, page)} />
+    {:else if page === 'shortcuts'}
+      <p class="note">{t('settings-shortcuts-note')}</p>
+      <PlannedPageView rows={planned(t)} />
+    {:else if chosen}
+      {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}
   {/if}
 </PagesDialog>
@@ -204,12 +200,6 @@
   .buttons {
     display: flex;
     gap: var(--space-2);
-  }
-
-  span {
-    margin-inline-end: var(--space-3);
-    color: var(--muted);
-    font-size: var(--text-m);
   }
 
   p {

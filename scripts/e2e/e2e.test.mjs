@@ -1,10 +1,11 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -28,9 +29,29 @@ const settings = async (page) => {
   await sees('設定の分類');
   click('button', page);
 };
+/** 設定を開き、そのプロジェクトを対象にする。 */
+const projectSettings = async (label) => {
+  key(',', 'cmd');
+  await sees('設定の分類');
+  click('popupbutton', '設定の対象');
+  click('statictext', label);
+  await sees(`「${label}」だけに使う設定です`);
+};
 const close = () => key('escape');
-/** 窓で一番広い色（ターミナルの背景）。撮った画像の色は、モニターの設定で少しずれる。設定を開いていると、背景が暗くなっていて測れない */
-const near = (expected) => until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - expected[i]) < 12), `${mainColor()} が ${expected} でない`));
+/** 入力欄を、打った文字に置き換える。空なら、消すだけ */
+const fill = (name, text) => {
+  click('textfield', name);
+  key('a', 'cmd');
+  if (text) type(text);
+  else key('delete');
+  key('return');
+};
+/** 撮った画像の色は、モニターの設定で少しずれる */
+const similar = (color, expected) => assert.ok(color.every((value, i) => Math.abs(value - expected[i]) < 12), `${color} が ${expected} でない`);
+/** 窓で一番広い色（ターミナルの背景）。設定を開いていると、背景が暗くなっていて測れない */
+const near = (expected) => until(() => similar(mainColor(), expected));
+/** 1 画素の GIF。color は 16 進の 6 桁 */
+const dot = (color) => Buffer.from(`47494638396101000100800000${color}0000002c00000000010001000002024401003b`, 'hex');
 
 before(async () => {
   prepare();
@@ -275,12 +296,6 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
   click('button', '作成');
   await sees('ターミナルの色');
   await until(() => assert.match(config(), /dark_theme = "custom-1"[^]*\[themes.custom-1\]\ntitle = "カスタム 1"\nbase = "dark"/));
-  const fill = (name, text) => {
-    click('textfield', name);
-    key('a', 'cmd');
-    type(text);
-    key('return');
-  };
   fill('ターミナルとダイアログの背景', '3b4252');
   await until(() => assert.match(config(), /panel = "#3b4252"/));
   // 色として読めないものは、元の値に戻る
@@ -310,9 +325,8 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
 
 test('背景の画像は、開いてあるターミナルでも透けて見え、外すと戻る', async () => {
   cli(['config', 'set', 'appearance.theme', 'dark']);
-  // 1 画素の GIF（#607080）
   const image = join(home, '背景.gif');
-  writeFileSync(image, Buffer.from('47494638396101000100800000607080000000' + '2c00000000010001000002024401003b', 'hex'));
+  writeFileSync(image, dot('607080'));
   cli(['config', 'set', 'appearance.background_image', image]);
   cli(['config', 'set', 'appearance.background_strength', 50]);
   await near([0x3a, 0x45, 0x50]);
@@ -361,9 +375,23 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+/** 何も動いていない。 */
+const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
+/** 最後に動いた、偽の claude・codex の会話の番号。 */
+const talk = (tab) => /会話: (\w+)/.exec(read(tab).split('引数:').at(-2))[1];
+/** これまでに動いた、偽の claude・codex の設定ディレクトリ（ホームからのパス。無ければ「なし」）。 */
+const accounts = (tab, ...expected) => until(() => assert.deepEqual([...read(tab).matchAll(/設定: (.*)/g)].map(([, folder]) => folder.replace(`${home}/`, '')), expected));
+/** タブの名前の後ろに出ている、短い文字。 */
+const badge = (tab, expected) => until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--json'])).find((one) => one.tab === tab).label, expected));
+/** 「+」の隣のメニューから開き、前に出たタブ。横に開く一覧があれば、その行も渡す。 */
+async function openFrom(task, ...items) {
+  const before = front(task);
+  click('popupbutton', 'プラグインで開く');
+  for (const item of items) click('menuitem', item);
+  return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
+}
+
 test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {
-  const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
-  const talk = (tab) => /会話: (s\d+)/.exec(read(tab).split('引数:').at(-2))[1];
   cli(['task', 'open', 1]);
   const first = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'send', first, '--enter', 'mkdir -p sub && cd sub && ~/bin/claude']);
@@ -401,6 +429,71 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   for (const tab of [first, second, shell]) cli(['tab', 'close', tab, '--force']);
   cli(['task', 'remove', other]);
   assert.ok(!existsSync(folder));
+});
+
+test('アカウントを名前で選んで起動し、分岐と再開も、元のアカウントで開く', async () => {
+  cli(['config', 'set', 'plugins.claude.accounts', '仕事=~/.claude-work, 個人=~/.claude-home']);
+  await settings('プラグイン');
+  click('button', 'Claude Code バージョン');
+  await sees('アカウントの登録');
+  click('popupbutton', 'アカウント');
+  click('statictext', '仕事');
+  await until(() => assert.match(config(), /config_dir = "~\/\.claude-work"/));
+  shot('アカウントの設定');
+  close();
+  await gone('設定の分類');
+  cli(['task', 'open', 3]);
+  const work = await openFrom(3, 'Claude Code');
+  await accounts(work, '.claude-work');
+  await badge(work, '仕事');
+  await sees('"claude 仕事"');
+  shot('タブのアカウント');
+  // このプロジェクトのものと違うアカウントを、メニューで選ぶ
+  const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '指定なし');
+  await accounts(usual, 'なし');
+  await badge(usual, null);
+  const home2 = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '個人');
+  await accounts(home2, '.claude-home');
+  await badge(home2, '個人');
+  cli(['tab', 'close', home2, '--force']);
+  cli(['tab', 'focus', usual]);
+  await sees('claude 2 を閉じる');
+  menu('AXRadioButton', 'claude 2');
+  click('menuitem', '会話を分岐');
+  await until(() => assert.notEqual(front(3), usual));
+  const forked = front(3);
+  await reads(forked, `|--resume|${talk(usual)}|--fork-session`);
+  await accounts(forked, 'なし');
+  // 会話の中から任せると、同じアカウントになる。別のプロジェクトなら、そこに決めたもの
+  const [same, elsewhere] = [3, 1].map((from) => cli(['claude', 'start', '頼む'], { from, tab: usual }));
+  await accounts(same, 'なし');
+  await accounts(elsewhere, '.claude-work');
+  for (const tab of [same, elsewhere]) cli(['tab', 'close', tab, '--force']);
+  for (const tab of [work, forked]) cli(['tab', 'send', tab, '\x03']);
+  await idle(work);
+  await idle(forked);
+  await badge(work, null);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Claude Code（中断した会話をすべて再開）');
+  await accounts(work, '.claude-work', '.claude-work');
+  await badge(work, '仕事');
+  await accounts(forked, 'なし', 'なし');
+  // 名前でも、会話の ID だけでも、そのアカウントで開く
+  const named = cli(['claude', 'start', '--account', '個人', '直して'], { from: 3 });
+  await reads(named, '|--|直して');
+  await accounts(named, '.claude-home');
+  assert.throws(() => cli(['claude', 'start', '--account', 'しごと'], { from: 3 }), /アカウントが見つかりません: しごと/);
+  mkdirSync(join(home, '.claude-home/projects/x'), { recursive: true });
+  writeFileSync(join(home, '.claude-home/projects/x/s7.jsonl'), '');
+  const resumed = cli(['claude', 'resume', 's7'], { from: 3 });
+  await accounts(resumed, '.claude-home');
+  for (const tab of [work, usual, forked, named, resumed]) cli(['tab', 'close', tab, '--force']);
+  for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
+  // 選べるものが無くなれば、メニューに並べない
+  click('popupbutton', 'プラグインで開く');
+  await sees('Claude Code（会話を再開）');
+  await gone('Claude Code（アカウントを選ぶ）');
+  key('escape');
 });
 
 test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {
@@ -466,9 +559,12 @@ test('別のタスクの確認待ちは、アプリの中で知らせ、押す�
   cli(['task', 'open', 1]);
   key('shift');
   await wait(1500);
+  cli(['project', 'rename', 1, 'site']);
   say(tab, 'blocked', 'run ls');
   await sees('run ls');
+  assert.ok(screen().includes('site ・ second'), 'プロジェクトの表示名が出ていない');
   shot('アプリ内通知');
+  cli(['project', 'rename', 1, '']);
   click('button', '開く');
   await until(() => assert.equal(front(2), tab));
   await gone('run ls');
@@ -477,6 +573,37 @@ test('別のタスクの確認待ちは、アプリの中で知らせ、押す�
   say(tab, 'blocked', 'again');
   await wait(3500);
   assert.ok(!screen('again').includes('AXStaticText = "again"'), '見ているタブのことを知らせた');
+});
+
+test('プロジェクトの表示名とアイコンは、CLI からも設定からも変えられ、空にすると戻る', async () => {
+  const folder = join(home, 'work/web-app');
+  const png = (name, color, ...size) => {
+    writeFileSync(join(folder, `${name}.gif`), dot(color));
+    execFileSync('sips', ['-s', 'format', 'png', ...size, `${name}.gif`, '--out', `${name}.png`], { cwd: folder, stdio: 'ignore' });
+  };
+  // 選ぶ画像は、縦長のもの
+  png('tall', '906070', '-z', '40', '10');
+  png('favicon', '607090');
+  const first = () => rows('project', 'list')[0];
+  const icon = (name, expected) => until(() => similar(colorOf('AXButton', name, 10), expected));
+  cli(['project', 'rename', 1, 'site']);
+  cli(['project', 'icon', 1, 'tall.png'], { cwd: folder });
+  await icon('site', [0x90, 0x60, 0x70]);
+  assert.throws(() => similar(colorOf('AXButton', 'site', 3), [0x90, 0x60, 0x70]), '縦長の画像が、枠からはみ出している');
+  shot('プロジェクトの表示名とアイコン');
+  await projectSettings('site');
+  await sees('tall.png');
+  shot('プロジェクトの設定');
+  fill('表示名', 'page');
+  await until(() => assert.equal(first()[1], 'page'));
+  fill('表示名', '');
+  await until(() => assert.equal(first()[1], 'web-app'));
+  click('button', '外す');
+  await gone('tall.png');
+  assert.equal(first()[3], '');
+  close();
+  await icon('web-app', [0x60, 0x70, 0x90]);
+  for (const name of ['tall', 'favicon']) for (const type of ['gif', 'png']) rmSync(join(folder, `${name}.${type}`));
 });
 
 test('通知の種類と内容は、設定で変わる', async () => {
@@ -536,12 +663,17 @@ test('アプリを開き直しても、動いているものと並びが残る',
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
   await has(tab, 'working');
+  cli(['tab', 'label', tab, 'mine']);
   const tabs = rows('tab', 'list').map(([name]) => name);
   restart();
   await sees('web-app');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
+  await badge(tab, 'mine');
+  await sees('claude mine"');
+  cli(['tab', 'label', tab, '']);
+  await badge(tab, null);
   await reads(tab, '引数:');
 });
 
@@ -565,6 +697,47 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await until(() => assert.notEqual(front(1), started));
   await reads(front(1), `引数: ${options}|resume`);
   shot('Codex');
+});
+
+test('Codex の会話も、覚える設定にすると、分岐と、中断した会話の再開が、元のアカウントでできる', async () => {
+  cli(['config', 'set', 'plugins.codex.accounts', '仕事=~/.codex-work']);
+  cli(['task', 'open', 3]);
+  const first = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
+  await accounts(first, '.codex-work');
+  assert.ok(existsSync(join(home, '.codex-work')), '無いフォルダだと、本物は起動しない');
+  assert.throws(() => cli(['codex', 'fork', first]), /このタブの会話が分かりません/);
+  assert.throws(() => cli(['codex', 'reopen']), /中断した会話はありません/);
+  cli(['config', 'set', 'plugins.codex.remember', 'true']);
+  const second = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
+  await accounts(second, '.codex-work');
+  await badge(second, '仕事');
+  cli(['tab', 'focus', second]);
+  await sees('"codex 2 仕事"');
+  menu('AXRadioButton', 'codex 2 仕事');
+  click('menuitem', '会話を分岐');
+  await until(() => assert.notEqual(front(3), second));
+  const forked = front(3);
+  await reads(forked, `|fork|${talk(second)}`);
+  await accounts(forked, '.codex-work');
+  // 自分で終えたものは、開き直さない
+  cli(['tab', 'send', second, '--enter', 'quit']);
+  await idle(second);
+  const stopped = talk(forked);
+  cli(['tab', 'send', forked, '\x03']);
+  await idle(forked);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Codex（中断した会話をすべて再開）');
+  await accounts(forked, '.codex-work', '.codex-work');
+  await reads(forked, `|resume|${stopped}`);
+  await idle(second);
+  // 中断した後に、自分で起動した codex（hook を持たない）を、前の会話と取り違えない
+  cli(['tab', 'send', forked, '\x03']);
+  await idle(forked);
+  cli(['tab', 'send', forked, '--enter', '~/bin/codex']);
+  await accounts(forked, '.codex-work', '.codex-work', 'なし');
+  assert.throws(() => cli(['codex', 'fork', forked]), /このタブの会話が分かりません/);
+  for (const tab of [first, second, forked]) cli(['tab', 'close', tab, '--force']);
+  for (const item of ['accounts', 'remember']) cli(['config', 'reset', `plugins.codex.${item}`]);
 });
 
 test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
@@ -611,4 +784,45 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
+});
+
+test('新しい版は、押したときだけ入れ替わり、動いているものは続く。書き換えられたものは断る', async () => {
+  const tab = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'send', tab, '--enter', 'echo before; sleep 3000']);
+  const shop = await distribute('9.9.9');
+  try {
+    const list = () => rows('tab', 'list').map(([name, , command]) => (name === tab ? command : name));
+    const [tabs, rights] = [list(), signed()];
+    assert.ok(tabs.includes('sleep') && rights.includes('apple-events'));
+    await settings('一般');
+    click('button', '確認');
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の設定');
+    click('button', 'アップデート…');
+    // 聞くときに確かめ直し、済むまでは押せない
+    const start = () => until(() => click('button', 'アップデート'));
+    shop.fault = 'altered';
+    await start();
+    await sees('配布元のものか確認できない');
+    shop.fault = 'stuck';
+    await start();
+    await sees('ダウンロード中…');
+    shot('更新の途中');
+    click('button', 'キャンセル');
+    await gone('アップデートしますか？');
+    assert.equal(installed(), '0.0.0');
+    shop.fault = null;
+    click('button', 'アップデート…');
+    await reopened(start);
+    assert.equal(installed(), '9.9.9');
+    assert.equal(signed(), rights);
+    // 中身は同じ版なので、開いたときの確認で、また見つかる
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の知らせ');
+    assert.deepEqual(list(), tabs);
+    await reads(tab, '\nbefore');
+    cli(['tab', 'close', tab, '--force']);
+  } finally {
+    shop.close();
+  }
 });

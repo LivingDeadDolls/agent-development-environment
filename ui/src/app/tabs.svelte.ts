@@ -105,6 +105,8 @@ export class Tabs {
   status = (pane: Pane): Status | null => this.#fronts[pane.id]?.status ?? null;
   /** 状態の説明 */
   message = (pane: Pane): string | null => this.#fronts[pane.id]?.message ?? null;
+  /** 名前の後ろに出す、外から付けた短い文字 */
+  badge = (pane: Pane): string | null => this.#fronts[pane.id]?.label ?? null;
 
   /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {

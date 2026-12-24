@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { getSettings, getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import Badge from '../../components/Badge.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
@@ -16,6 +17,7 @@
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
   const used = $derived(tabs.front?.focused === pane.id);
+  const badge = $derived(tabs.badge(pane));
   const percent = (part: number) => `${part * 100}%`;
 
   /**
@@ -53,7 +55,7 @@
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>
-      <TabIcon icon={kinds[pane.kind].icon} command={tabs.label(pane).command} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>
+      <TabIcon icon={kinds[pane.kind].icon} command={tabs.label(pane).command} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>{#if badge}<Badge text={badge} />{/if}
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}

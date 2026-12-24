@@ -89,14 +89,6 @@ pub fn settings_off() -> Message {
     Message { key: "settings-off".into(), args: [].into() }
 }
 
-pub fn settings_soon() -> Message {
-    Message { key: "settings-soon".into(), args: [].into() }
-}
-
-pub fn settings_soon_note() -> Message {
-    Message { key: "settings-soon-note".into(), args: [].into() }
-}
-
 pub fn settings_shortcuts_note() -> Message {
     Message { key: "settings-shortcuts-note".into(), args: [].into() }
 }
@@ -201,8 +193,8 @@ pub fn settings_version() -> Message {
     Message { key: "settings-version".into(), args: [].into() }
 }
 
-pub fn settings_update_soon() -> Message {
-    Message { key: "settings-update-soon".into(), args: [].into() }
+pub fn settings_update_unavailable() -> Message {
+    Message { key: "settings-update-unavailable".into(), args: [].into() }
 }
 
 pub fn settings_update_check() -> Message {
@@ -215,6 +207,38 @@ pub fn settings_update_auto() -> Message {
 
 pub fn settings_update_auto_detail() -> Message {
     Message { key: "settings-update-auto-detail".into(), args: [].into() }
+}
+
+pub fn update_checking() -> Message {
+    Message { key: "update-checking".into(), args: [].into() }
+}
+
+pub fn update_latest() -> Message {
+    Message { key: "update-latest".into(), args: [].into() }
+}
+
+pub fn update_found(arg_version: Arg) -> Message {
+    Message { key: "update-found".into(), args: [("version".into(), arg_version)].into() }
+}
+
+pub fn update_open() -> Message {
+    Message { key: "update-open".into(), args: [].into() }
+}
+
+pub fn update_title(arg_version: Arg) -> Message {
+    Message { key: "update-title".into(), args: [("version".into(), arg_version)].into() }
+}
+
+pub fn update_detail() -> Message {
+    Message { key: "update-detail".into(), args: [].into() }
+}
+
+pub fn update_submit() -> Message {
+    Message { key: "update-submit".into(), args: [].into() }
+}
+
+pub fn update_downloading(arg_percent: Arg) -> Message {
+    Message { key: "update-downloading".into(), args: [("percent".into(), arg_percent)].into() }
 }
 
 pub fn settings_confirm_close() -> Message {
@@ -249,20 +273,20 @@ pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
 }
 
-pub fn settings_project_name_default() -> Message {
-    Message { key: "settings-project-name-default".into(), args: [].into() }
-}
-
 pub fn settings_project_icon() -> Message {
     Message { key: "settings-project-icon".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_detail() -> Message {
-    Message { key: "settings-project-icon-detail".into(), args: [].into() }
+pub fn settings_project_icon_none() -> Message {
+    Message { key: "settings-project-icon-none".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_default() -> Message {
-    Message { key: "settings-project-icon-default".into(), args: [].into() }
+pub fn settings_project_icon_choose() -> Message {
+    Message { key: "settings-project-icon-choose".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_remove() -> Message {
+    Message { key: "settings-project-icon-remove".into(), args: [].into() }
 }
 
 pub fn settings_plugin_add() -> Message {
@@ -1173,6 +1197,10 @@ pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
 }
 
+pub fn error_tab_label(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn error_tab_border(arg_tab: Arg) -> Message {
     Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
 }
@@ -1191,6 +1219,10 @@ pub fn error_project_unknown(arg_project: Arg) -> Message {
 
 pub fn error_project_outside(arg_folder: Arg) -> Message {
     Message { key: "error-project-outside".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_project_icon(arg_path: Arg) -> Message {
+    Message { key: "error-project-icon".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_background(arg_path: Arg) -> Message {
@@ -1331,6 +1363,26 @@ pub fn error_terminal_version(arg_count: Arg) -> Message {
 
 pub fn error_terminal_stop() -> Message {
     Message { key: "error-terminal-stop".into(), args: [].into() }
+}
+
+pub fn error_update_network() -> Message {
+    Message { key: "error-update-network".into(), args: [].into() }
+}
+
+pub fn error_update_signature() -> Message {
+    Message { key: "error-update-signature".into(), args: [].into() }
+}
+
+pub fn error_update_place() -> Message {
+    Message { key: "error-update-place".into(), args: [].into() }
+}
+
+pub fn error_update_denied() -> Message {
+    Message { key: "error-update-denied".into(), args: [].into() }
+}
+
+pub fn error_update_failed() -> Message {
+    Message { key: "error-update-failed".into(), args: [].into() }
 }
 
 pub fn menu_about() -> Message {

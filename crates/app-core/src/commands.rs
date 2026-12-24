@@ -10,6 +10,7 @@ mod tabs;
 use kernel::{Arg, Message, TaskId};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use task::ProjectId;
 
 use crate::{Core, phrases};
 pub(crate) use tabs::name;
@@ -33,8 +34,10 @@ const fn act(id: &'static str, words: &'static [&'static str]) -> Command {
 
 /// 頼めることの全部。足すときは、ここと、対象ごとのファイル（すること）と、`cli-usage`（説明）に足す。
 pub const COMMANDS: &[Command] = &[
-    list("project.list", &["id", "name", "path"]),
+    list("project.list", &["id", "name", "path", "icon"]),
     act("project.add", &["folder"]),
+    act("project.rename", &["project", "name"]),
+    act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
     list("task.list", &["id", "project", "title", "folder"]),
@@ -48,6 +51,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
     act("tab.read", &["tab"]),
+    act("tab.label", &["tab", "text"]),
     act("tab.move", &["tab", "place"]),
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),
@@ -71,6 +75,10 @@ pub const COMMANDS: &[Command] = &[
 pub enum Change {
     /// プロジェクトとタスクの一覧
     Board,
+    /// 一覧に出す、プロジェクトの画像
+    Icon {
+        project: ProjectId,
+    },
     Config,
     /// タスクの、タブと分割の並び
     Layout {
@@ -154,6 +162,8 @@ mod tests {
 
     use super::*;
 
+    const LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9'/></svg>";
+
     /// 端末ホストを起動できないアプリと、画面に知らせたことの記録。
     fn core(data: &tempfile::TempDir) -> (Core, Arc<Mutex<Vec<Change>>>) {
         let core = Core::open(data.path(), "/no/such/program".into(), data.path().join("bundled"));
@@ -221,6 +231,47 @@ mod tests {
     }
 
     #[test]
+    fn a_project_is_shown_by_the_name_and_the_image_given_to_it() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        // フォルダの名前は同じ
+        let [a, b] = ["a/web", "b/web"].map(|name| {
+            let folder = data.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            run("project.add", json!({ "folder": folder })).unwrap()
+        });
+        let shown = || {
+            let all = run("project.list", Value::Null).unwrap();
+            let one = |project: &Value| (project["id"].clone(), project["name"].clone(), project["icon"].clone());
+            all.as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+        };
+        let usual = [(a.clone(), json!("web"), Value::Null), (b.clone(), json!("web"), Value::Null)];
+        assert_eq!(shown(), usual);
+        told.lock().unwrap().clear();
+        run("project.rename", json!({ "project": b, "name": " サイト " })).unwrap();
+        let logo = data.path().join("logo.svg");
+        std::fs::write(&logo, LOGO).unwrap();
+        run("project.icon", json!({ "project": b, "image": logo })).unwrap();
+        let project = ProjectId(b.as_i64().unwrap());
+        assert_eq!(*told.lock().unwrap(), [Change::Board, Change::Board, Change::Icon { project }]);
+        let changed = [usual[0].clone(), (b.clone(), json!("サイト"), json!(logo))];
+        assert_eq!(shown(), changed);
+        assert!(core.project_image(project).unwrap().is_some());
+
+        let refused = run("project.icon", json!({ "project": b, "image": data.path().join("none.png") })).unwrap_err();
+        assert_eq!(refused.key, "error-project-icon");
+        std::fs::remove_file(&logo).unwrap();
+        assert_eq!((core.project_image(project), shown()), (Ok(None), changed.into()), "後から消えた画像");
+        run("project.rename", json!({ "project": b, "name": "" })).unwrap();
+        run("project.icon", json!({ "project": b, "image": "" })).unwrap();
+        assert_eq!(shown(), usual);
+        for (id, arg) in [("project.rename", "name"), ("project.icon", "image")] {
+            assert_eq!(run(id, json!({ "project": 99, arg: "" })).unwrap_err().key, "error-project-unknown");
+        }
+    }
+
+    #[test]
     fn a_task_with_a_worktree_works_there_with_the_settings_of_its_project() {
         let data = tempfile::tempdir().unwrap();
         let (core, _) = core(&data);
@@ -228,6 +279,8 @@ mod tests {
         let web = data.path().canonicalize().unwrap().join("web");
         std::fs::create_dir(&web).unwrap();
         let project = run("project.add", json!({ "folder": web })).unwrap();
+        // 表示名は、worktree の場所にも、設定の引き方にも関係しない
+        run("project.rename", json!({ "project": project, "name": "サイト" })).unwrap();
         let refused = run("task.add", json!({ "title": "a", "project": project, "worktree": true }));
         assert_eq!(refused.unwrap_err().key, "error-worktree-unavailable");
         let git = |args: &[&str]| {
@@ -271,9 +324,16 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap().as_array().unwrap().len(), 2);
         run("task.remove", json!({ "task": task, "keep": true })).unwrap();
         assert!(folder.join("new").exists());
+        std::fs::write(web.join("logo.svg"), LOGO).unwrap();
+        git(&["add", "logo.svg"]);
+        git(&["commit", "-q", "-m", "logo"]);
         let other = run("task.add", json!({ "title": "c", "project": project, "worktree": true })).unwrap();
+        // 中の画像をアイコンに選んでいても、worktree と一緒には無くならない
+        let logo = folder.with_file_name("c").join("logo.svg");
+        run("project.icon", json!({ "project": project, "image": logo })).unwrap();
         run("task.remove", json!({ "task": other })).unwrap();
         assert!(!folder.with_file_name("c").exists());
+        assert_eq!(run("project.list", Value::Null).unwrap()[0]["icon"], json!(web.join("logo.svg")));
         assert_eq!(run("task.list", Value::Null).unwrap()[0]["id"], inside);
     }
 
@@ -285,13 +345,16 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null }]);
+        let first =
+            json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
         assert_eq!(core.run("tab.list", json!({ "task": task })).unwrap(), first);
         assert_eq!(*told.lock().unwrap(), [Change::Layout { task }; 2]);
         assert_eq!(key("tab.open", json!({ "task": 99 })), "error-task-unknown");
+        assert_eq!(key("tab.label", json!({ "tab": tab(1), "text": "a" })), "error-tab-label", "何も動いていない");
+        assert_eq!(core.run("tab.label", json!({ "tab": tab(1), "text": "" })), Ok(Value::Null));
         for (tab, expected) in
             [("99.1", "error-task-unknown"), ("1.99", "error-tab-unknown"), ("x", "error-tab-unknown")]
         {
@@ -340,7 +403,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "status": null, "message": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
@@ -567,16 +630,20 @@ mod tests {
 
         // 選択肢は、スクリプトに聞く。聞けなければ、宣言に書いてあるもの
         let tones = || run("plugin.choices", json!({ "plugin": "hi", "key": "tone" }));
-        let [unset, low] = ["", "low"].map(|value| json!({ "value": value, "title": value }));
+        let [unset, low] = ["", "low"].map(|v| json!({ "value": v, "title": v, "selected": v.is_empty() }));
         assert_eq!(tones(), Ok(json!([unset, low])));
         let script =
             "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\" | tee \"$TASK_PLUGIN_DATA/last\"\n";
         std::fs::write(folder.join("tones.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let [tone, mid] = [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t }));
+        let [tone, mid] =
+            [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t, "selected": false }));
         assert_eq!(tones(), Ok(json!([unset, tone, mid])));
         assert!(data.path().join("plugin-data/hi/last").exists());
         assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
+        let selected = |choices: Value| choices.as_array().unwrap().iter().position(|c| c["selected"] == true);
+        assert_eq!(selected(tones().unwrap()), Some(2), "今の値に、印が付く");
+        run("config.reset", json!({ "key": "plugins.hi.tone" })).unwrap();
         run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();

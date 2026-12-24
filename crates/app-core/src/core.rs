@@ -137,6 +137,15 @@ impl Core {
         }
     }
 
+    /// データを使う番を、次に開くアプリに譲る。この後は、終わるだけにする。
+    pub fn give_up_turn(&self) {
+        if let Ok(turn) = &self.turn
+            && let Err(e) = turn.unlock()
+        {
+            log::error!("cannot give up the turn: {e}");
+        }
+    }
+
     pub fn load_config(&self) -> LoadedConfig {
         match self.settings.get() {
             Ok(config) => LoadedConfig { config, error: None },
@@ -195,6 +204,16 @@ impl Core {
 
     pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {
         self.tasks()?.move_project(project, index).map_err(task_error)
+    }
+
+    /// 空なら、フォルダの名前に戻す。変えた後の一覧を返す。
+    pub fn rename_project(&self, project: ProjectId, name: &str) -> Result<Board, Message> {
+        self.tasks()?.rename_project(project, name).map_err(task_error)
+    }
+
+    /// `image` は、一覧に出す画像の絶対パス。空なら、自動で探すものに戻す。変えた後の一覧を返す。
+    pub fn set_project_icon(&self, project: ProjectId, image: &str) -> Result<Board, Message> {
+        self.tasks()?.set_project_icon(project, image).map_err(task_error)
     }
 
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, Message> {
@@ -472,7 +491,10 @@ mod tests {
         assert!(core.board().is_err());
         assert!(core.turn.is_ok() && core.find_terminals().unwrap().is_none());
         // 一覧を開けないアプリが残っている間に、別のアプリが端末ホストを使い始めない
-        assert_eq!(Core::open(data.path(), "/no/such/program".into(), "".into()).turn.err(), Some(StoreError::InUse));
+        let next = || Core::open(data.path(), "/no/such/program".into(), "".into()).turn.err();
+        assert_eq!(next(), Some(StoreError::InUse));
+        core.give_up_turn();
+        assert_eq!(next(), None, "更新して開き直すときは、終わる前に譲る");
     }
 
     #[test]

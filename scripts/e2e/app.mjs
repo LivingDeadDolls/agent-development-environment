@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const work = join(root, 'target/verify');
+export const work = join(root, 'target/verify');
 export const home = join(work, 'home');
 const output = join(work, 'e2e');
 mkdirSync(output, { recursive: true });
@@ -28,14 +28,15 @@ export async function until(check, ms = 8000) {
 
 const pid = () => Number(readFileSync(join(work, 'pid'), 'utf8'));
 export const data = () => globSync(join(home, 'Library/Application Support/*/state.db')).map(dirname)[0];
+export const bundle = () => globSync(join(work, 'build/release/bundle/macos/*.app'))[0];
 
 // 今いるターミナルのアプリではなく、試験用のものに頼む
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASK_')));
-/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from は、呼んだ所にするタスク。 */
-export function cli(words, { cwd = home, from } = {}) {
+/** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from と tab は、呼んだ所にするタスクとタブ。 */
+export function cli(words, { cwd = home, from, tab } = {}) {
   const [program] = globSync(join(data(), 'bin/*'));
   try {
-    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
+    return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }), ...(tab && { TASK_TAB: tab }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
   } catch (e) {
     throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
   }
@@ -54,7 +55,8 @@ function driver(tool, args) {
 let window;
 const target = () => {
   if (window?.pid === pid()) return window;
-  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  // 開いた直後は、メニューバーの分しか無いことがある
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, bounds }) => layer === 0 && bounds.height > 100).window_id };
   // 空いている所に置く。前には出さない
   const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
   if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });
@@ -88,13 +90,19 @@ export function act(...steps) {
   if (failed !== null) assert.fail(`操作できない: ${JSON.stringify(steps[failed])}\n${done.at(-1).message}\n${screen()}`);
 }
 export const click = (role, name, more) => act({ click: { role, name, ...more } });
-/** マウスで右クリックする。role は AXButton など。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。 */
-export function menu(role, name) {
-  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: join(output, 'menu.png') });
+/** 画面を撮り、名前で指したものの、左端から left（無ければ真ん中）、高さの真ん中の点を返す。role は AXButton など。 */
+function pointOf(role, name, left) {
+  const file = join(output, '場所.png');
+  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: file });
   const found = state.elements.find((one) => one.role === role && one.label === name);
   assert.ok(found, `「${name}」が無い\n${screen()}`);
   const [{ frame: window }, { frame }] = [state.elements[0], found];
-  const [x, y] = [frame.x - window.x + frame.w / 2, frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
+  const [x, y] = [frame.x - window.x + (left ?? frame.w / 2), frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
+  return { file, x, y };
+}
+/** マウスで右クリックする。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。 */
+export function menu(role, name) {
+  const { x, y } = pointOf(role, name);
   act({ right_click: { x, y } });
 }
 /** メニューバーの項目を選ぶ。 */
@@ -105,29 +113,54 @@ export const type = (text) => act(...[...text].map((letter) => ({ press_key: let
 
 /** アプリだけを終えて、開き直す。 */
 export const restart = () => execFileSync('bash', [join(root, 'scripts/verify.sh'), 'restart'], { stdio: 'pipe' });
+/** act の後に、アプリが自分で開き直すのを待ち、開いたほうを試験の相手にする。 */
+export async function reopened(act) {
+  const before = pid();
+  await act();
+  await until(() => {
+    const now = Number(execFileSync('pgrep', ['-nf', `^${bundle()}/Contents/MacOS/`], { encoding: 'utf8' }));
+    assert.notEqual(now, before);
+    writeFileSync(join(work, 'pid'), `${now}\n`);
+  }, 30000);
+}
 
 /** 画面の写しを残す。落ちたときに見る。 */
 export function shot(name) {
   driver('get_window_state', { ...target(), include_accessibility_tree: false, screenshot_out_file: join(output, `${name}.png`) });
 }
 
-/** 画面で一番広い色（[赤, 緑, 青]）。 */
+/** 画像の画素。 */
+function pixels(png) {
+  const bmp = `${png}.bmp`;
+  execFileSync('sips', ['-s', 'format', 'bmp', png, '--out', bmp], { stdio: 'ignore' });
+  const data = readFileSync(bmp);
+  return { data, start: data.readUInt32LE(10), step: data.readUInt16LE(28) / 8, width: data.readInt32LE(18), height: data.readInt32LE(22) };
+}
+/** [赤, 緑, 青] */
+const rgb = (color) => [color >> 16, (color >> 8) & 255, color & 255];
+
+/** 画面で一番広い色。 */
 export function mainColor() {
   shot('色');
-  const bmp = join(output, '色.bmp');
-  execFileSync('sips', ['-s', 'format', 'bmp', join(output, '色.png'), '--out', bmp], { stdio: 'ignore' });
-  const data = readFileSync(bmp);
-  const [start, step] = [data.readUInt32LE(10), data.readUInt16LE(28) / 8];
+  const { data, start, step } = pixels(join(output, '色.png'));
   const counts = new Map();
   for (let i = start; i + step <= data.length; i += step * 7) {
     const color = data.readUIntLE(i, 3);
     counts.set(color, (counts.get(color) ?? 0) + 1);
   }
   const [color] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return [color >> 16, (color >> 8) & 255, color & 255];
+  return rgb(color);
+}
+/** 名前で指したものの、左端から left、高さの真ん中の色。 */
+export function colorOf(role, name, left) {
+  const { file, x, y } = pointOf(role, name, left);
+  const { data, start, step, width, height } = pixels(file);
+  // 高さが負なら、上の行から並んでいる。1 画素が 4 バイトなら、行の終わりに詰め物は入らない
+  assert.ok(height < 0 && step === 4, `画素の並び方が違う: 高さ ${height}、1 画素 ${step} バイト`);
+  return rgb(data.readUIntLE(start + (y * width + x) * step, 3));
 }
 
-/** 普段のシェルの設定の代わりと、状態を打ち込んで変えられる、偽の claude。引数を出すだけの、偽の codex。 */
+/** 普段のシェルの設定の代わりと、偽の claude（状態を打ち込んで変えられる）・codex。どちらも、会話の番号・設定ディレクトリ・引数を出し、hook を本物のように呼ぶ。 */
 export function prepare() {
   const bin = join(home, 'bin');
   mkdirSync(join(bin, 'fake'), { recursive: true });
@@ -156,6 +189,7 @@ case "$*" in *--fork-session*) ;; *"--resume s"*) id=\${\${(M)@:#s<->}[1]} ;; es
 hook() { [ -z "\${CLAUDE_CODE_PLUGIN_DIRS-}" ] || printf '{"session_id":"%s","cwd":"%s"}' "$id" "$PWD" | CLAUDE_CODE_ENTRYPOINT=cli "$CLAUDE_CODE_PLUGIN_DIRS/remember.sh" "$@"; }
 hook
 echo "会話: $id、場所: \${PWD:t}"
+echo "設定: \${CLAUDE_CONFIG_DIR:-なし}"
 echo "引数: \${(j:|:)@}"
 while read -r state message; do
   [ "$state" = quit ] && { hook end; exit; }
@@ -167,7 +201,29 @@ done
   chmodSync(join(bin, 'claude'), 0o755);
   const model = (slug, priority, visibility, ...efforts) => ({ slug, display_name: slug.toUpperCase(), priority, visibility, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
   const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
-  writeFileSync(join(bin, 'codex'), `#!${bin}/fake/codex\n[ "$1" = debug ] && echo '${catalog}' && exit\nIFS='|'; echo "引数: $*"\ncat\n`);
+  writeFileSync(
+    join(bin, 'codex'),
+    `#!${bin}/fake/codex
+# 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
+[ "\${1-}" = debug ] && echo '${catalog}' && exit
+given=("$@")
+# 会話の番号。再開なら、元のまま
+id=c$$
+case "$*" in *"resume c"*) id=\${\${(M)@:#c<->}[1]} ;; esac
+# 本物は、引数で渡された hook を、sh で動かす
+hook() {
+  local found=\${(M)given:#hooks.$1=*}
+  [ -z "$found" ] || printf '{"session_id":"%s","cwd":"%s","hook_event_name":"%s"}' "$id" "$PWD" "$1" | sh -c "\${\${found#*command=\\'}%%\\'*}"
+}
+hook SessionStart
+echo "会話: $id、場所: \${PWD:t}"
+echo "設定: \${CODEX_HOME:-なし}"
+echo "引数: \${(j:|:)@}"
+while read -r word; do
+  [ "$word" = quit ] && { hook SessionEnd; exit; }
+done
+`,
+  );
   chmodSync(join(bin, 'codex'), 0o755);
   setVersion('1');
 }

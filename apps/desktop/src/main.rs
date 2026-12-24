@@ -7,9 +7,10 @@ mod commands;
 mod glass;
 mod menu;
 mod quit;
+mod update;
 
 use app_core::Core;
-use tauri::{AppHandle, Context, Emitter, Manager, webview::PageLoadEvent};
+use tauri::{AppHandle, Context, Emitter, Manager, RunEvent, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -56,8 +57,12 @@ fn main() {
     let data = data_folder(&context.config().identifier);
     let language = app_core::language(&data);
     menu::set_system_defaults(language);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // 設定が無いのに入れると、起動に失敗する
+    if update::possible(context.config()) {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .menu(move |app| menu::build(app, language))
         .on_menu_event(|app, event| {
             if event.id() == menu::QUIT_ALL {
@@ -124,6 +129,9 @@ fn main() {
             commands::board,
             commands::add_project,
             commands::move_project,
+            commands::rename_project,
+            commands::choose_project_icon,
+            commands::reset_project_icon,
             commands::project_image,
             commands::can_have_worktrees,
             commands::add_task,
@@ -157,7 +165,16 @@ fn main() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::replace_terminals,
+            commands::can_update,
+            commands::check_update,
+            commands::install_update,
+            commands::cancel_update,
         ])
-        .run(context)
-        .expect("failed to start the app");
+        .build(context)
+        .expect("failed to start the app")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                update::reopen(app);
+            }
+        });
 }

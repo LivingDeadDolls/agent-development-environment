@@ -18,7 +18,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, glass, menu};
+use crate::{clipboard, glass, menu, update};
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -128,6 +128,26 @@ pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Projec
 #[command(async)]
 pub fn move_project(core: State<Core>, project: ProjectId, index: usize) -> Result<Board, Message> {
     core.move_project(project, index)
+}
+
+/// 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す。
+#[command(async)]
+pub fn rename_project(core: State<Core>, project: ProjectId, name: &str) -> Result<Board, Message> {
+    core.rename_project(project, name)
+}
+
+/// 一覧に出す画像を選んでもらい、変えた後の一覧を返す。選ばずに閉じたら None。
+#[command(async)]
+pub fn choose_project_icon(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
+    let types = ["png", "jpg", "jpeg", "heic", "webp", "gif", "ico", "icns", "svg"];
+    let file = handle.dialog().file().add_filter("", &types).blocking_pick_file();
+    file.map(|file| core.set_project_icon(project, &file.to_string())).transpose()
+}
+
+/// 一覧に出す画像を、自動で探すものに戻し、変えた後の一覧を返す。
+#[command(async)]
+pub fn reset_project_icon(core: State<Core>, project: ProjectId) -> Result<Board, Message> {
+    core.set_project_icon(project, "")
 }
 
 /// 一覧に出す画像の URL。つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。
@@ -349,4 +369,28 @@ pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
 #[command(async)]
 pub fn replace_terminals(core: State<Core>) -> Result<(), Message> {
     core.replace_terminals()
+}
+
+/// 新しい版を確かめられるビルドか。
+#[command]
+pub fn can_update(app: AppHandle) -> bool {
+    update::possible(app.config())
+}
+
+/// 今より新しい版。無ければ None。
+#[command]
+pub async fn check_update(handle: AppHandle) -> Result<Option<String>, Message> {
+    update::check(&handle).await
+}
+
+/// 見つけた版をダウンロードして入れ替え、開き直す。`progress` には、済んだ割合（%）が届く。
+#[command]
+pub async fn install_update(handle: AppHandle, progress: Channel<u64>) -> Result<(), Message> {
+    update::install(handle, progress).await
+}
+
+/// ダウンロードをやめる。`install_update` は、何もせずに終わる。
+#[command]
+pub fn cancel_update() {
+    update::cancel();
 }
