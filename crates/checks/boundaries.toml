@@ -62,6 +62,7 @@ uses = ["kernel"]
 
 [crates.plugin]
 role = "responsibility"
+uses = ["kernel"]
 
 [crates.adapter-plugin-folder]
 role = "adapter"

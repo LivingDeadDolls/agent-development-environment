@@ -2495,6 +2495,7 @@ dependencies = [
 name = "plugin"
 version = "0.0.0"
 dependencies = [
+ "kernel",
  "serde",
  "toml",
 ]

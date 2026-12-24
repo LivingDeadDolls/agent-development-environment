@@ -142,7 +142,7 @@
     shown?.configure(terminal);
   });
 
-  const themed = $derived(themeCss(settings.config.appearance, plugins.all));
+  const themed = $derived(themeCss(settings.config, plugins.all));
   $effect(() => {
     void themed;
     shown?.recolor();

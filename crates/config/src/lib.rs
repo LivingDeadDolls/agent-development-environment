@@ -3,8 +3,8 @@
 mod model;
 
 pub use model::{
-    Active, Appearance, Config, Cursor, General, Inactive, Notifications, PluginSettings, Plugins, Project, Terminal,
-    Theme,
+    Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Notifications, PluginSettings, Plugins,
+    Project, Terminal, Theme,
 };
 pub use toml::Value;
 
@@ -238,8 +238,27 @@ mod tests {
     }
 
     #[test]
+    fn a_theme_is_kept_as_written_and_is_removed_whole() {
+        let text =
+            "[themes.night]\ntitle = \"夜\"\nbase = \"dark\"\n\n[themes.night.colors]\npanel = \"#101010\" # mine\n";
+        let (settings, file) = settings(text);
+        let mut config = settings.get().unwrap();
+        let day = CustomTheme { title: "昼".into(), base: kernel::Base::Light, colors: kernel::Colors::default() };
+        config.themes.insert("day".into(), day);
+        settings.save(config.clone()).unwrap();
+        assert!(file.read().unwrap().contains(text), "{}", file.read().unwrap());
+        assert_eq!(settings.get().unwrap(), config);
+        config.themes.clear();
+        settings.save(config).unwrap();
+        assert_eq!(file.read().unwrap(), "");
+    }
+
+    #[test]
     fn a_broken_file_is_not_overwritten() {
-        for broken in ["[terminal", "[terminal]\nfont_size = \"big\"\n", "terminal = 1\n"] {
+        let theme = |colors| format!("[themes.x]\ntitle = \"x\"\nbase = \"dark\"\ncolors = {{ {colors} }}\n");
+        let themes = [theme("panel = \"red\""), theme("pink = \"#ffffff\"")];
+        let broken = ["[terminal", "[terminal]\nfont_size = \"big\"\n", "terminal = 1\n"];
+        for broken in broken.into_iter().chain(themes.iter().map(String::as_str)) {
             let (settings, file) = settings(broken);
             assert!(settings.get().is_err());
             assert!(settings.save(Config::default()).is_err());
