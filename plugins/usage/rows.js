@@ -59,13 +59,14 @@ function run([agent, place, accounts, language]) {
   const named = accounts.split(',').map((one) => one.split('=').map((part) => part.trim())).find(([, folder]) => folder && folder === place);
   const text = $.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, $.NSUTF8StringEncoding).js.trim();
   const note = (key) => [NAMES[agent], t(key), '', t(`${key}Detail`, { command: agent })].join('\t');
-  if (text === 'missing') return note('missing');
+  if (['missing', 'failed'].includes(text)) return note(text);
   let found = null;
   try {
     found = text && windows[agent](JSON.parse(text));
   } catch {
     // 返事の形が変わった
   }
-  if (!found) return note('failed');
+  // 何も出さなければ、前の値を使う（usage.sh）
+  if (!found) return undefined;
   return found.map((one) => row(agent, named ? named[0] : place, one)).join('\n') || note('none');
 }

@@ -17,11 +17,14 @@
   const settings = $derived(JSON.stringify(plugin.settings.map(({ value }) => value)));
 
   let rows = $state.raw<PluginRow[]>([]);
+  /** 出ているのは、切り替える前のもの（返事が遅い） */
+  let old = $state(false);
   $effect(() => {
     void settings;
     const [asked, task, wait] = [id, workspace.task, every * 1000];
     let current = true;
     let next = 0;
+    const late = setTimeout(() => (old = true), 300);
     const stop = everySecond(async () => {
       if (Date.now() < next) return;
       next = Date.now() + wait;
@@ -29,17 +32,20 @@
         const { key, args } = toMessage(e);
         return [{ title: plugin.name, value: t('sidebar-rows-failed'), ratio: null, detail: format(key, args), tone: null }];
       });
-      if (current) rows = found;
+      if (!current) return;
+      clearTimeout(late);
+      [rows, old] = [found, false];
     });
     return () => {
       current = false;
+      clearTimeout(late);
       stop();
     };
   });
 </script>
 
 {#if rows.length}
-  <ul aria-label={plugin.name}>
+  <ul class={{ old }} aria-label={plugin.name}>
     {#each rows as { title, value, ratio, detail, tone }, i (i)}
       <li data-tooltip={detail || undefined}>
         <span class="title">{title}</span><span class={['value', tone]}>{value}</span>
@@ -58,6 +64,10 @@
     padding: var(--space-3) var(--space-4);
     border-block-start: 1px solid var(--line);
     list-style: none;
+  }
+
+  .old {
+    opacity: 0.4;
   }
 
   li {

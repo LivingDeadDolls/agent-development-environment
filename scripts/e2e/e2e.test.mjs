@@ -729,8 +729,6 @@ test('使用量が、サイドバーの行に出る。タスクを移っても�
   assert.equal(asked('asked-usage'), 1);
   cli(['config', 'set', 'plugins.usage.codex', 'false']);
   await gone('Codex 5 時間');
-  // 保存してあるものを捨てて、聞き直させる
-  rmSync(join(data(), 'plugin-data/usage'), { recursive: true });
   cli(['config', 'set', 'plugins.claude.command', '/no/such/claude']);
   cli(['config', 'reset', 'plugins.usage.codex']);
   await sees('見つかりません');

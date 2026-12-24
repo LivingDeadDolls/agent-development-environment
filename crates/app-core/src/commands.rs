@@ -663,6 +663,7 @@ mod tests {
         std::fs::write(&config, right).unwrap();
 
         // サイドバーの行。スクリプトは、見ているタスクの設定で動く
+        let saying = std::fs::read(folder.join("say.sh")).unwrap();
         std::fs::write(folder.join("say.sh"), "#!/bin/sh\n[ \"$PLUGIN_WORD\" = bad ] && { echo why >&2; exit 1; }\nprintf '%s\\t%s\\t50\\n' \"$PLUGIN_WORD\" \"${TASK_ID-}\"\n").unwrap();
         let rows = |args: Value| run("plugin.rows", args);
         let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null }]);
@@ -677,7 +678,7 @@ mod tests {
         assert_eq!(rows(json!({ "plugin": "hi" })).unwrap_err().key, "error-plugin-off");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(rows(json!({ "plugin": "typo" })).unwrap_err().key, "error-plugin-unknown");
-        std::fs::write(folder.join("say.sh"), script).unwrap();
+        std::fs::write(folder.join("say.sh"), saying).unwrap();
 
         // 呼んだタブより、渡されたタスク
         let other = run("task.add", json!({ "title": "b", "project": project })).unwrap();
