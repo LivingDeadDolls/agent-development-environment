@@ -108,7 +108,7 @@ export const restart = () => execFileSync('bash', [join(root, 'scripts/verify.sh
 /** act の後に、アプリが自分で開き直すのを待ち、開いたほうを試験の相手にする。 */
 export async function reopened(act) {
   const before = pid();
-  act();
+  await act();
   await until(() => {
     const now = Number(execFileSync('pgrep', ['-nf', `^${bundle()}/Contents/MacOS/`], { encoding: 'utf8' }));
     assert.notEqual(now, before);

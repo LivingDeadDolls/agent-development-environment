@@ -56,7 +56,7 @@ update-latest = 最新のバージョンです。
 update-found = バージョン { $version } を使えます。
 update-open = アップデート…
 update-title = バージョン { $version } にアップデートしますか？
-update-detail = アプリを開き直します。ターミナルで動いているコマンドは、そのまま続きます。
+update-detail = アプリを開き直します。動いているコマンドは続きますが、何も動いていないときは、ターミナルの表示が消えることがあります。
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
@@ -423,7 +423,7 @@ error-terminal-stop = ターミナルを終了できませんでした
 error-update-network = アップデートを取得できませんでした。インターネットの接続を確認して、もう一度お試しください
 error-update-signature = ダウンロードしたファイルが配布元のものか確認できないため、アップデートを中止しました
 error-update-place = アプリのある場所に書き込めません。「アプリケーション」フォルダに移してから、もう一度お試しください
-error-update-denied = 管理者の許可が得られなかったため、アップデートを中止しました
+error-update-denied = アプリを書き換える許可がないため、アップデートを中止しました
 error-update-failed = アップデートできませんでした。詳細は log.txt にあります
 
 menu-about = { -app } について

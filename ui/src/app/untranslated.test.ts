@@ -80,6 +80,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await section({ result: { key: 'error-update-network' } }), /⟦error-update-network⟧.*⟦settings-update-check⟧/s);
   assert.match(await section({ found: '1' }), /⟦update-found⟧.*⟦update-open⟧/s);
   assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }), /⟦update-title⟧.*⟦update-detail⟧.*⟦update-submit⟧/s);
+  assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }, { checking: true }), /disabled.*⟦update-checking⟧/s);
   assert.match(await drawPart('/src/features/notices/Notices.svelte', {}, { found: '1' }), /⟦update-found⟧.*⟦update-open⟧.*⟦dialog-close⟧/s);
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-section-themes⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-theme-back⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);

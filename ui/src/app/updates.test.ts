@@ -37,4 +37,10 @@ test('開いたときの確認は、頼まれたビルドだけで行い、失�
   answer = () => '1.2.3';
   await updates.check();
   assert.deepEqual([updates.found, updates.result], ['1.2.3', null]);
+  updates.asking = true;
+  await updates.check();
+  assert.ok(updates.asking);
+  answer = () => null;
+  await updates.check();
+  assert.deepEqual([updates.found, updates.asking], [null, false], '取り下げられた');
 });

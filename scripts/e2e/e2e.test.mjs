@@ -561,15 +561,27 @@ test('新しい版は、失敗しても今のまま使え、押したときだ�
     shop.latest = '9.9.9';
     await check('バージョン 9.9.9 を使えます');
     shot('更新の設定');
-    click('button', 'アップデート…');
-    await sees('バージョン 9.9.9 にアップデートしますか？');
+    // 聞くときに確かめ直す。確かめ終わるまでは、押せない
+    const ask = async (version) => {
+      shop.latest = version;
+      click('button', 'アップデート…');
+      await sees(`バージョン ${version} にアップデートしますか？`);
+    };
+    const start = () => until(() => click('button', 'アップデート'));
+    // 配っているものは 9.9.9 のまま、新しい番号に見せる
+    await ask('9.9.10');
+    await start();
+    await sees('配布元のものか確認できない');
+    click('button', 'キャンセル');
+    await gone('アップデートしますか？');
+    await ask('9.9.9');
     for (const [fault, why] of [['cut', 'アップデートを取得できませんでした'], ['altered', '配布元のものか確認できない']]) {
       shop.fault = fault;
-      click('button', 'アップデート');
+      await start();
       await sees(why);
     }
     shop.fault = 'stuck';
-    click('button', 'アップデート');
+    await start();
     await sees('ダウンロード中…');
     shot('更新の途中');
     click('button', 'キャンセル');
@@ -583,9 +595,8 @@ test('新しい版は、失敗しても今のまま使え、押したときだ�
     const [tabs, host] = [rows('tab', 'list').map(([name]) => name), signed()];
     assert.match(host, /apple-events/);
     shop.fault = null;
-    click('button', 'アップデート…');
-    await sees('バージョン 9.9.9 にアップデートしますか？');
-    await reopened(() => click('button', 'アップデート'));
+    await ask('9.9.9');
+    await reopened(start);
     assert.equal(installed(), '9.9.9');
     assert.equal(signed(), host);
     await sees('web-app');

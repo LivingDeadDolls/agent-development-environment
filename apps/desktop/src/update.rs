@@ -73,9 +73,10 @@ pub async fn install(app: AppHandle, progress: Channel<u64>) -> Result<(), Messa
         return Ok(());
     }
     let (update, bytes) = downloaded.expect("download panicked").map_err(refused)?;
+    // 待つ間にほかのアプリへ移っていたら、前に出さない。入れ替えるときに、macOS がパスワードの画面を出すことがあるので、その前に見る
+    let used = app.webview_windows().values().any(|window| window.is_focused().unwrap_or(false));
     spawn_blocking(move || update.install(bytes)).await.expect("install panicked").map_err(refused)?;
-    // 待つ間にほかのアプリへ移っていたら、前に出さない
-    let _ = REOPEN.set(app.webview_windows().values().any(|window| window.is_focused().unwrap_or(false)));
+    let _ = REOPEN.set(used);
     app.exit(0);
     Ok(())
 }

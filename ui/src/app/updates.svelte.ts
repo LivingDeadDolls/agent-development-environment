@@ -34,6 +34,8 @@ export class Updates {
     try {
       this.found = await this.port.check();
       this.result = this.found ? null : message('update-latest');
+      // 聞いている間に、取り下げられた
+      if (!this.found) this.asking = false;
     } catch (e) {
       this.result = toMessage(e);
     } finally {

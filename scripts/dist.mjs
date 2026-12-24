@@ -33,6 +33,8 @@ const repository = env.GITHUB_REPOSITORY
 
 const pubkey = existsSync(join(root, PUBLIC_KEY)) ? readFileSync(join(root, PUBLIC_KEY), 'utf8').trim() : null;
 const updates = pubkey && env.TAURI_SIGNING_PRIVATE_KEY;
+// 片方だけあるのは、登録の漏れ。気づかずに配ると、入れた人に次の版を届けられない
+if (!updates && env.GITHUB_ACTIONS && (pubkey || env.TAURI_SIGNING_PRIVATE_KEY)) fail(`更新用の鍵の片方が無い: ${pubkey ? 'Secrets の TAURI_SIGNING_PRIVATE_KEY' : PUBLIC_KEY}`);
 if (!updates) console.warn(`更新用の鍵（${PUBLIC_KEY} と TAURI_SIGNING_PRIVATE_KEY）が無いので、更新を確認しないアプリを作る。入れた人に、次の版は届かない`);
 if (!env.APPLE_SIGNING_IDENTITY) console.warn('Apple の証明書が無いので、仮の署名で作る。開くときに、macOS の警告が出る');
 
