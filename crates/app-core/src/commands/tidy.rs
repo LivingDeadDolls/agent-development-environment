@@ -2,10 +2,11 @@
 
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
-use serde_json::Value;
-use task::TaskChange;
+use serde_json::{Value, json};
+use task::{ProjectId, TaskChange};
+use terminal::TerminalId;
 
-use super::{Ask, Change, DONE, OfTask};
+use super::{Ask, Change, DONE, Nothing, OfTask, name};
 use crate::{Core, errors::task_error, phrases, tidy::now};
 
 #[derive(Deserialize)]
@@ -38,6 +39,14 @@ struct Note {
     task: TaskId,
     /// 空なら消す
     note: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Parent {
+    task: TaskId,
+    /// 0 なら、入れ子から出す
+    parent: TaskId,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +101,10 @@ impl Core {
                 let Note { task, note } = ask.read()?;
                 self.change_known(task, TaskChange { note: Some(note), ..change })
             }
+            "parent" => {
+                let Parent { task, parent } = ask.read()?;
+                self.change_known(task, TaskChange { parent: Some((parent.0 != 0).then_some(parent)), ..change })
+            }
             "stop" => {
                 let Stop { task, force } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
@@ -100,6 +113,35 @@ impl Core {
                 DONE
             }
             _ => ask.unknown(),
+        }
+    }
+
+    /// 待ち受けているポート。
+    pub(super) fn port_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+        if action != "list" {
+            return ask.unknown();
+        }
+        let Nothing {} = ask.read()?;
+        let one = |port: crate::Port| {
+            let tab = name(TerminalId { task: port.task, number: port.pane });
+            json!({ "port": port.port, "tab": tab, "command": port.program, "pid": port.pid })
+        };
+        Ok(self.ports().into_iter().map(one).collect())
+    }
+
+    /// 足すタスクの親。`parent` は、はっきり決めたもの（入れられなければ断る）。`from` は、呼んだ所。
+    pub(super) fn parent_for(
+        &self,
+        project: ProjectId,
+        parent: Option<TaskId>,
+        from: Option<TaskId>,
+    ) -> Result<Option<TaskId>, Message> {
+        let same = |id: TaskId| self.board().map(|board| board.tasks.iter().any(|t| t.id == id && t.project == project));
+        match (parent.filter(|parent| parent.0 != 0), from.filter(|_| parent.is_none())) {
+            (Some(parent), _) if !same(parent)? => Err(phrases::error_task_parent()),
+            (Some(parent), _) => Ok(Some(parent)),
+            (None, Some(from)) => Ok(same(from)?.then_some(from)),
+            (None, None) => Ok(None),
         }
     }
 

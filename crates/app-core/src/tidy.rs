@@ -33,6 +33,8 @@ struct Seen {
     typed: BTreeSet<TaskId>,
     /// 前に見たときの、状態の変わった回数
     changes: BTreeMap<TerminalId, u32>,
+    /// 今の状態になった時刻（UNIX 秒）。アプリを開く前からのものは無い
+    since: BTreeMap<TerminalId, i64>,
 }
 
 impl Watched {
@@ -44,17 +46,23 @@ impl Watched {
         self.lock().typed.insert(task);
     }
 
+    pub fn since(&self) -> BTreeMap<TerminalId, i64> {
+        self.lock().since.clone()
+    }
+
     /// 前に見たときから、続きを頼まれたタスクと、中のプログラムの状態が変わったタスク。
-    fn step(&self, fronts: &[(TerminalId, Front)]) -> (BTreeSet<TaskId>, BTreeSet<TaskId>) {
+    fn step(&self, fronts: &[(TerminalId, Front)], now: i64) -> (BTreeSet<TaskId>, BTreeSet<TaskId>) {
         let mut seen = self.lock();
-        let now: BTreeMap<_, _> = fronts.iter().map(|(id, front)| (*id, front.changes)).collect();
+        let changes: BTreeMap<_, _> = fronts.iter().map(|(id, front)| (*id, front.changes)).collect();
         // 初めて見るもの（アプリを開いたときなど）は、変わったとは言えない
         let moved = |(id, now): (&TerminalId, &u32)| {
-            seen.changes.get(id).is_some_and(|before| before != now).then_some(id.task)
+            seen.changes.get(id).is_some_and(|before| before != now).then_some(*id)
         };
-        let moved = now.iter().filter_map(moved).collect();
-        seen.changes = now;
-        (std::mem::take(&mut seen.typed), moved)
+        let moved: Vec<_> = changes.iter().filter_map(moved).collect();
+        seen.since.retain(|id, _| changes.contains_key(id));
+        seen.since.extend(moved.iter().map(|id| (*id, now)));
+        seen.changes = changes;
+        (std::mem::take(&mut seen.typed), moved.into_iter().map(|id| id.task).collect())
     }
 }
 
@@ -100,6 +108,28 @@ impl Core {
         Ok(())
     }
 
+    /// 名前を決めていないタスクの、中の会話の題が付くまでの名前。
+    pub(crate) fn untitled(&self) -> String {
+        self.text(&phrases::task_untitled())
+    }
+
+    /// 名前を、中のプログラムが付けた題に合わせる（次に `tidy` を呼んだとき）。
+    pub(crate) fn name_by_itself(&self, task: TaskId) -> Result<(), Message> {
+        let tasks = self.tasks()?;
+        tasks.folder(task).map_err(task_error)?;
+        tasks.tidy(|one| one.auto |= one.id == task).map_err(task_error)
+    }
+
+    /// CLI から足したものとして覚え、親の下に入れる。
+    pub(crate) fn mark_as_cli(&self, task: TaskId, parent: Option<TaskId>) -> Result<(), Message> {
+        let mark = |one: &mut Task| {
+            if one.id == task {
+                (one.by_cli, one.parent) = (true, parent);
+            }
+        };
+        self.tasks()?.tidy(mark).map_err(task_error)
+    }
+
     /// 選べる状態の名前。
     pub(crate) fn states(&self) -> Vec<String> {
         let own = self.load_config().config.tasks.states;
@@ -130,8 +160,9 @@ impl Core {
     /// - 片付けたか、スヌーズしたタスクを、続きを頼まれたか、中のプログラムが利用者を呼んだら、一覧に戻す
     /// - スヌーズの時刻が来たら、未読にして戻す
     /// - 動いた時刻を覚え、設定した日数だけ動きの無いものを片付ける
+    /// - 名前を決めていないタスクの名前を、中の会話の題に合わせる
     pub(crate) fn tidy(&self, fronts: &[(TerminalId, Front)], new: &[TerminalId], now: i64) -> Result<(), Message> {
-        let (typed, mut moved) = self.watched.step(fronts);
+        let (typed, mut moved) = self.watched.step(fronts, now);
         moved.extend(&typed);
         let calls = |(id, front): &&(TerminalId, Front)| {
             new.contains(id) && matches!(front.status, Some(Status::Blocked | Status::Error))
@@ -144,8 +175,15 @@ impl Core {
         let board = self.board()?;
         // 設定を読めない間は、片付けない
         let days = self.settings.get().map_or(0, |config| config.tasks.archive_after);
+        // 状態を知らせるプログラム（エージェント）の題だけ。エディタなどの題は、開いたファイルの名前
+        let titled = |task: TaskId| {
+            fronts.iter().filter(|(id, front)| id.task == task && front.changes > 0).find_map(|(_, f)| f.title.clone())
+        };
         let tidied = |task: &Task| {
             let mut task = task.clone();
+            if let Some(title) = task.auto.then(|| titled(task.id)).flatten() {
+                task.title = title;
+            }
             if moved.contains(&task.id) && now - task.active >= TOUCH {
                 task.active = now;
             }
@@ -232,12 +270,38 @@ mod tests {
         assert_eq!((s.places(), s.told()), (vec![Archived, Archived, Snoozed], 0), "前からの確認待ちと、完了では戻らない");
         core.tidy(&fronts, &[id(a), id(c)], NOW).unwrap();
         assert_eq!((s.places(), s.told()), (vec![Listed, Archived, Listed], 1));
+        assert_eq!(core.watched.since(), [].into(), "開く前からの状態は、いつからか分からない");
+        core.tidy(&[front(a, Status::Working, 2)], &[], NOW + 5).unwrap();
+        assert_eq!(core.watched.since(), [(id(a), NOW + 5)].into());
         core.watched.typed(b);
         core.tidy(&[], &[], NOW).unwrap();
         assert_eq!((s.places(), s.told()), (vec![Listed; 3], 2));
         core.watched.typed(b);
         core.tidy(&[], &[], NOW).unwrap();
         assert_eq!(s.told(), 2, "もう一覧にあるものでは、何も起きない");
+    }
+
+    #[test]
+    fn a_task_without_a_name_follows_the_title_of_the_talk_until_it_is_named() {
+        let s = scene();
+        let (core, [a, b, _]) = (&s.core, s.tasks);
+        let project = core.board().unwrap().projects[0].id;
+        let new = core.add_task(project, " ", None).unwrap().task;
+        assert_eq!((new.title.as_str(), new.auto), (core.untitled().as_str(), true));
+        let titled = |task, title: &str, changes| {
+            (id(task), Front { title: Some(title.into()), changes, ..Front::default() })
+        };
+        let title = |task| core.board().unwrap().tasks.into_iter().find(|t| t.id == task).unwrap().title;
+        let fronts = |text: &str| [titled(a, "x", 1), titled(b, "vim", 0), titled(new.id, text, 1)];
+        core.tidy(&fronts("fix login"), &[], NOW).unwrap();
+        assert_eq!([title(a), title(new.id)], ["a", "fix login"]);
+        core.rename_task(new.id, "mine").unwrap();
+        core.rename_task(b, "").unwrap();
+        core.tidy(&fronts("other"), &[], NOW).unwrap();
+        assert_eq!([title(b), title(new.id)], ["b", "mine"], "エディタの題には、合わせない");
+        core.rename_task(new.id, " ").unwrap();
+        core.tidy(&fronts("other"), &[], NOW).unwrap();
+        assert_eq!(title(new.id), "other");
     }
 
     #[test]

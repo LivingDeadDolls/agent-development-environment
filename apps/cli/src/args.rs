@@ -7,11 +7,11 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent"];
+const NUMBERS: &[&str] = &["project", "task", "parent", "place", "lines", "percent"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
-const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch", "for", "kind", "data"];
+const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch", "parent", "for", "kind", "data"];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
@@ -88,6 +88,10 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
     }
+    if id == "task.add" {
+        // 中のターミナルから足したものは、そのタスクの下に入る
+        args.extend(task.map(|task| ("from".into(), json!(task))));
+    }
     // 空は、元に戻す指定
     if let Some(image) = args.get("image").and_then(Value::as_str).filter(|image| !image.is_empty()) {
         let image = here.join(image);
@@ -125,16 +129,17 @@ mod tests {
         ok("project icon 2 a/logo.png", "project.icon", json!({ "project": 2, "image": "/w/web/a/logo.png" }));
         ok("project icon 2 /logo.png", "project.icon", json!({ "project": 2, "image": "/logo.png" }));
         ok("project icon 2 ", "project.icon", json!({ "project": 2, "image": "" }));
-        ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
-        ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
-        ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
+        ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web", "from": 3 }));
+        ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2, "from": 3 }));
+        let elsewhere = json!({ "title": "a", "folder": "/w/web/../api", "parent": 0, "from": 3 });
+        ok("task add a --folder ../api --parent 0", "task.add", elsewhere);
         ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
         ok("task snooze 5 --for 2h", "task.snooze", json!({ "task": 5, "for": "2h" }));
         ok("task state in-review", "task.state", json!({ "task": 3, "state": "in-review" }));
         ok("task note now_testing --task 4", "task.note", json!({ "task": 4, "note": "now testing" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));

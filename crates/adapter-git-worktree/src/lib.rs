@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use git::{Tree, default_branch, exists, fetch, git, git_offline, real, remote, trees};
+use git::{Tree, current_branch, default_branch, exists, fetch, git, git_offline, real, remote, trees};
 use task::{Base, Branch, Made, WorktreeError, Worktrees};
 
 /// 置き場所の名前の終わり。`<リポジトリ>.worktrees`
@@ -194,6 +194,10 @@ impl Worktrees for GitWorktrees {
         // 名前は決まったので、写すのに時間がかかっても、ほかのものを待たせない
         drop(turn);
         Ok(Made { folder: place.display().to_string(), incomplete: !include::copy(&top, &folder) })
+    }
+
+    fn branch(&self, folder: &Path) -> Option<String> {
+        current_branch(folder)
     }
 
     fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError> {

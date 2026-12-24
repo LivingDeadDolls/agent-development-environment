@@ -219,7 +219,8 @@ project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = 新しいタスク
 task-project = プロジェクト
 task-title = タスク
-task-title-example = 例: ログイン後のリダイレクトを直す
+task-title-example = 空欄なら、中の会話の題になります
+task-untitled = 新しいタスク
 task-worktree = worktree を作る
 task-branch = ブランチ名
 task-branch-example = 空欄なら自動で付けます
@@ -403,13 +404,16 @@ cli-usage =
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
+    project group <番号> <グループ>     同じグループのものを、まとめて出す。'' を渡すと外す
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
                                         場所: listed・pinned・snoozed・archived、状態、メモ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
+    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--parent 番号]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）
+                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
+                                        中のターミナルから足すと、今いるタスクの下に入れ子にする（--parent 0 で、しない）。
+                                        名前に '' を渡すと、中の会話の題に合わせる
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
@@ -421,11 +425,14 @@ cli-usage =
     task mute <番号>                    中のプログラムのことを通知しない。task unmute で戻す
     task state <状態> [--task 番号]     状態を付ける（標準は todo・in-progress・in-review・done）。'' を渡すと外す
     task note <メモ> [--task 番号]      今していることなどのメモを付ける。'' を渡すと消す
+    task parent <番号> <親の番号>       ほかのタスクの下に、入れ子で出す。0 を渡すと出す
     task stop <番号> [--force]          中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる
     task remove <番号> [--force] [--keep]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
                                         断らずに消える。--keep を付けると、worktree は残す
+
+    port list                           中で動いているものが待ち受けているポートの一覧（ポート、タブ、プログラム）
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
@@ -511,6 +518,7 @@ error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-task-state = 使えない状態です: { $state }（使える状態: { $choices }）
 error-task-note = メモが長すぎます。4000 文字までにしてください
+error-task-parent = その下には入れられません。同じプロジェクトの、自分より下にないタスクを指定してください
 error-length = 長さの書き方が違います: { $length }。30m・2h・3d のように書いてください
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }

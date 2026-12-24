@@ -10,7 +10,7 @@ use crate::Database;
 const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
-    let columns = "id, project, title, folder, pinned, archived, snoozed, unread, muted, state, note, active";
+    let columns = "id, project, title, folder, pinned, archived, snoozed, unread, muted, state, note, active, parent, by_cli, auto";
     tx.prepare(&format!("SELECT {columns} FROM tasks ORDER BY position IS NULL, position, id"))?
         .query_map([], |r| {
             Ok(Task {
@@ -26,6 +26,9 @@ fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
                 state: r.get(9)?,
                 note: r.get(10)?,
                 active: r.get(11)?,
+                parent: r.get::<_, Option<i64>>(12)?.map(TaskId),
+                by_cli: r.get(13)?,
+                auto: r.get(14)?,
             })
         })?
         .collect()
@@ -35,8 +38,11 @@ impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
             let projects = tx
-                .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
-                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .prepare("SELECT id, path, name, icon, grouped FROM projects ORDER BY position IS NULL, position, id")?
+                .query_map([], |r| {
+                    let project = Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?);
+                    Ok(Project { group: r.get(4)?, ..project })
+                })?
                 .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
             Ok(Board { projects, tasks: tasks(tx)?, opened })
@@ -56,6 +62,10 @@ impl TaskRepository for Database {
 
     fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError> {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
+    }
+
+    fn group_project(&self, project: ProjectId, group: &str) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE projects SET grouped = ?2 WHERE id = ?1", (project.0, group))? > 0))
     }
 
     fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
@@ -83,13 +93,17 @@ impl TaskRepository for Database {
             let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
             let mut save = tx.prepare(
                 "UPDATE tasks SET pinned = ?2, archived = ?3, snoozed = ?4, unread = ?5, muted = ?6, state = ?7,
-                note = ?8, active = ?9 WHERE id = ?1",
+                note = ?8, active = ?9, parent = ?10, by_cli = ?11, auto = ?12, title = ?13 WHERE id = ?1",
             )?;
             let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
             for (task, i) in after.iter().zip(0i64..) {
                 if !before.contains(task) {
-                    let Task { pinned, archived, snoozed, unread, muted, state, note, active, .. } = task;
-                    save.execute((task.id.0, pinned, archived, snoozed, unread, muted, state, note, active))?;
+                    let Task { title, pinned, archived, snoozed, unread, muted, state, note, active, .. } = task;
+                    let rest = (task.parent.map(|parent| parent.0), task.by_cli, task.auto, title);
+                    save.execute(rusqlite::params![
+                        task.id.0, pinned, archived, snoozed, unread, muted, state, note, active, rest.0, rest.1,
+                        rest.2, rest.3
+                    ])?;
                 }
                 if moved {
                     place.execute((task.id.0, i))?;
@@ -100,7 +114,11 @@ impl TaskRepository for Database {
     }
 
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
-        self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
+        self.run(|tx| {
+            let up = "UPDATE tasks SET parent = (SELECT parent FROM tasks WHERE id = ?1) WHERE parent = ?1";
+            tx.execute(up, [task.0])?;
+            tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop)
+        })
     }
 
     fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError> {

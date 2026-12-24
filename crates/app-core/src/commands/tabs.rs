@@ -265,7 +265,7 @@ impl Core {
     }
 
     /// 名前の指すタブ。もう無ければ失敗。
-    pub(super) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
+    pub(crate) fn tab(&self, name: &str) -> Result<TerminalId, Message> {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
         let (task, number) = name.split_once('.').ok_or_else(unknown)?;
         let (task, number) = task.parse().ok().zip(number.parse().ok()).ok_or_else(unknown)?;

@@ -1,6 +1,7 @@
 //! macOS に頼むこと。
 
 pub mod notice;
+pub mod ports;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 

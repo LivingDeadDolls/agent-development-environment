@@ -8,6 +8,7 @@ mod language;
 mod notices;
 mod panes;
 mod plugins;
+mod ports;
 mod routes;
 mod tidy;
 
@@ -22,6 +23,7 @@ pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};
 pub use notices::Notice;
+pub use ports::Port;
 pub use tidy::STATES;
 
 use std::path::Path;

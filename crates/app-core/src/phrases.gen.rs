@@ -881,6 +881,10 @@ pub fn task_title_example() -> Message {
     Message { key: "task-title-example".into(), args: [].into() }
 }
 
+pub fn task_untitled() -> Message {
+    Message { key: "task-untitled".into(), args: [].into() }
+}
+
 pub fn task_worktree() -> Message {
     Message { key: "task-worktree".into(), args: [].into() }
 }
@@ -1539,6 +1543,10 @@ pub fn error_task_state(arg_choices: Arg, arg_state: Arg) -> Message {
 
 pub fn error_task_note() -> Message {
     Message { key: "error-task-note".into(), args: [].into() }
+}
+
+pub fn error_task_parent() -> Message {
+    Message { key: "error-task-parent".into(), args: [].into() }
 }
 
 pub fn error_length(arg_length: Arg) -> Message {

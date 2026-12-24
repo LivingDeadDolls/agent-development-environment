@@ -53,6 +53,11 @@ const STEPS: &[&str] = &[
     ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT '';
     ALTER TABLE tasks ADD COLUMN active INTEGER NOT NULL DEFAULT 0;
     UPDATE tasks SET active = unixepoch()",
+    // 入れ子の親・CLI から足したか・名前を中の題に合わせるか。プロジェクトは、まとめて出すグループの名前
+    "ALTER TABLE tasks ADD COLUMN parent INTEGER;
+    ALTER TABLE tasks ADD COLUMN by_cli INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE projects ADD COLUMN grouped TEXT NOT NULL DEFAULT ''",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -392,6 +397,26 @@ mod tests {
                 opened: None,
             }
         );
+    }
+
+    #[test]
+    fn what_was_under_a_removed_task_goes_up_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|title| db.add_task(project, title, None).unwrap());
+        db.edit_tasks(&mut |all| (all[1].parent, all[2].parent, all[2].by_cli, all[2].auto) = (Some(a), Some(b), true, true)).unwrap();
+        assert_eq!(db.group_project(project, "仕事"), Ok(true));
+        assert_eq!(db.group_project(ProjectId(99), "x"), Ok(false));
+        db.remove_task(b).unwrap();
+        drop(db);
+        let db = Database::open(&path).unwrap();
+        let Board { projects, tasks, .. } = board(&db).unwrap();
+        assert_eq!((tasks[1].id, tasks[1].parent, tasks[1].by_cli, tasks[1].auto), (c, Some(a), true, true));
+        assert_eq!(projects[0].group, "仕事");
+        db.remove_task(a).unwrap();
+        assert_eq!(board(&db).unwrap().tasks[0].parent, None);
     }
 
     #[test]

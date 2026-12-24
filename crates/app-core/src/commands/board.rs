@@ -27,6 +27,14 @@ struct RenameProject {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Group {
+    project: ProjectId,
+    /// 空なら、グループから外す
+    group: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Icon {
     project: ProjectId,
     /// 絶対パス。空なら、自動で探すものに戻す
@@ -62,6 +70,10 @@ struct AddTask {
     worktree: bool,
     /// そのブランチの名前。書けば、`worktree` が無くても作る
     branch: Option<String>,
+    /// この下に入れ子にする
+    parent: Option<TaskId>,
+    /// 呼んだ所。`parent` が無く、同じプロジェクトなら、この下に入れ子にする
+    from: Option<TaskId>,
 }
 
 #[derive(Deserialize)]
@@ -87,7 +99,7 @@ impl Core {
         match action {
             "list" => {
                 let Nothing {} = ask.read()?;
-                let one = |p: Project| json!({ "id": p.id, "name": p.name, "path": p.path, "icon": p.icon });
+                let one = |p: Project| json!({ "id": p.id, "name": p.name, "path": p.path, "icon": p.icon, "group": p.group });
                 Ok(self.board()?.projects.into_iter().map(one).collect())
             }
             "add" => {
@@ -102,6 +114,12 @@ impl Core {
             "rename" => {
                 let RenameProject { project, name } = ask.read()?;
                 self.rename_project(project, &name)?;
+                self.tell(Change::Board);
+                DONE
+            }
+            "group" => {
+                let Group { project, group } = ask.read()?;
+                self.group_project(project, &group)?;
                 self.tell(Change::Board);
                 DONE
             }
@@ -143,22 +161,24 @@ impl Core {
                 // 片付けたものも出す。番号から引くスクリプトが、無いものと取り違えないように
                 let one = |t: Task| {
                     let place = t.place();
-                    let Task { id, project, title, folder, unread, muted, state, note, .. } = t;
+                    let Task { id, project, title, folder, unread, muted, state, note, parent, .. } = t;
                     json!({
                         "id": id, "project": project, "title": title, "folder": folder, "place": place,
-                        "state": state, "note": note, "unread": unread, "muted": muted,
+                        "state": state, "note": note, "unread": unread, "muted": muted, "parent": parent,
                     })
                 };
                 Ok(self.board()?.tasks.into_iter().map(one).collect())
             }
             "add" => {
-                let AddTask { title, project, folder, worktree, branch } = ask.read()?;
+                let AddTask { title, project, folder, worktree, branch, parent, from } = ask.read()?;
                 let project = match project {
                     Some(project) => self.known(project)?,
                     None => self.project_at(&folder)?,
                 };
+                let parent = self.parent_for(project, parent, from)?;
                 let branch = branch.or(worktree.then(String::new));
                 let added = self.add_task(project, &title, branch.as_deref())?;
+                self.mark_as_cli(added.task.id, parent)?;
                 self.tell(Change::Board);
                 Ok(json!(added.task.id))
             }

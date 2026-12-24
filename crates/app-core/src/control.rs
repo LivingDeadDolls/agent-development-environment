@@ -53,6 +53,11 @@ impl Control {
         values.map(|(name, value)| (name.into(), value)).into()
     }
 
+    /// このアプリの中で動いているものだけが持つ、環境変数（`名前=値`）。
+    pub fn mark(&self) -> String {
+        format!("{SOCKET}={}", self.socket.display())
+    }
+
     /// プラグインのスクリプトに渡す環境変数の全部。`task` と `tab` は、呼んだ所。
     pub fn env(&self, task: Option<TaskId>, tab: Option<TerminalId>) -> BTreeMap<String, String> {
         let mut env = adapter_pty::inherited();

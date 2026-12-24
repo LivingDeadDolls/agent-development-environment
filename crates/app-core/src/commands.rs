@@ -40,6 +40,7 @@ pub const COMMANDS: &[Command] = &[
     act("project.rename", &["project", "name"]),
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
+    act("project.group", &["project", "group"]),
     act("project.remove", &["project"]),
     list("task.list", &["id", "project", "title", "folder", "place", "state", "note"]),
     act("task.add", &["title"]),
@@ -57,8 +58,10 @@ pub const COMMANDS: &[Command] = &[
     act("task.unmute", &["task"]),
     act("task.state", &["state"]),
     act("task.note", &["note"]),
+    act("task.parent", &["task", "parent"]),
     act("task.stop", &["task"]),
     act("task.remove", &["task"]),
+    list("port.list", &["port", "tab", "command"]),
     list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
     act("tab.split", &["tab"]),
@@ -146,6 +149,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("port", action)) => self.port_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
@@ -227,11 +231,10 @@ mod tests {
         run("task.add", json!({ "title": "y", "project": b })).unwrap();
         assert_eq!(key("task.add", json!({ "title": "x", "folder": data.path() })), "error-project-outside");
         assert_eq!(key("task.add", json!({ "title": "x", "project": 99 })), "error-project-unknown");
-        assert_eq!(key("task.add", json!({ "title": " ", "project": a })), "error-task-title-blank");
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "listed", "state": "", "note": "", "unread": false, "muted": false })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "listed", "state": "", "note": "", "unread": false, "muted": false, "parent": null })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
@@ -289,6 +292,36 @@ mod tests {
             args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");
         }
+    }
+
+    #[test]
+    fn a_task_added_from_another_goes_under_it_and_projects_are_grouped() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let other = data.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        let [a, b] = [data.path(), &other].map(|folder| run("project.add", json!({ "folder": folder })).unwrap());
+        let add = |args: Value| run("task.add", args).map_err(|e| e.key);
+        let parent = |task: &Value| {
+            let all = run("task.list", Value::Null).unwrap();
+            all.as_array().unwrap().iter().find(|one| one["id"] == *task).unwrap()["parent"].clone()
+        };
+        let top = add(json!({ "title": "top", "project": a })).unwrap();
+        let inner = add(json!({ "title": "x", "project": a, "from": top })).unwrap();
+        let far = add(json!({ "title": "x", "project": b, "from": top })).unwrap();
+        let own = add(json!({ "title": "x", "project": a, "from": inner, "parent": top })).unwrap();
+        assert_eq!([&inner, &far, &own].map(parent), [top.clone(), Value::Null, top.clone()], "別のプロジェクトのものは、入れ子にしない");
+        assert!(core.board().unwrap().tasks.iter().all(|task| task.by_cli));
+        assert_eq!(add(json!({ "title": "x", "project": b, "parent": top })), Err("error-task-parent".into()));
+        assert_eq!(core.board().unwrap().tasks.len(), 4, "入れられなければ、足さない");
+        run("task.parent", json!({ "task": own, "parent": inner })).unwrap();
+        assert_eq!(parent(&own), inner);
+        run("task.parent", json!({ "task": own, "parent": 0 })).unwrap();
+        assert_eq!(parent(&own), Value::Null);
+        run("project.group", json!({ "project": b, "group": " 仕事 " })).unwrap();
+        assert_eq!(run("project.list", Value::Null).unwrap()[1]["group"], "仕事");
+        assert_eq!(run("port.list", Value::Null).unwrap(), json!([]));
     }
 
     #[test]

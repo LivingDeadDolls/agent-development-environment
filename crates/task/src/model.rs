@@ -14,13 +14,15 @@ pub struct Project {
     pub folder_name: String,
     /// 利用者が選んだ、一覧に出す画像の絶対パス。もう無いこともある
     pub icon: Option<String>,
+    /// まとめて出すグループの名前。入れていなければ空
+    pub group: String,
 }
 
 impl Project {
     /// `name` は、利用者が決めた名前。
     pub fn new(id: ProjectId, path: String, name: Option<String>, icon: Option<String>) -> Self {
         let folder_name = path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
-        Self { id, name: name.unwrap_or_else(|| folder_name.clone()), path, folder_name, icon }
+        Self { id, name: name.unwrap_or_else(|| folder_name.clone()), path, folder_name, icon, group: String::new() }
     }
 }
 
@@ -47,6 +49,12 @@ pub struct Task {
     pub note: String,
     /// 最後に、続きを頼まれたか、中のプログラムの状態が変わった時刻（UNIX 秒）
     pub active: i64,
+    /// このタスクから分けたもの。一覧では、その下に入れ子で出す。いつも同じプロジェクトのもの
+    pub parent: Option<TaskId>,
+    /// CLI から足した（エージェントが分けた仕事など）
+    pub by_cli: bool,
+    /// 名前を決めていないので、中のプログラムが付けた題に合わせる
+    pub auto: bool,
 }
 
 /// 一覧で出る段。
@@ -76,6 +84,9 @@ impl Task {
             state: String::new(),
             note: String::new(),
             active: 0,
+            parent: None,
+            by_cli: false,
+            auto: false,
         }
     }
 
@@ -107,6 +118,8 @@ pub struct TaskChange {
     pub muted: Option<bool>,
     pub state: Option<String>,
     pub note: Option<String>,
+    #[serde(deserialize_with = "written")]
+    pub parent: Option<Option<TaskId>>,
 }
 
 /// null と書いてあるもの（空にする）を、書いていないもの（変えない）と分ける。
@@ -116,12 +129,13 @@ fn written<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Op
 
 impl TaskChange {
     pub(crate) fn apply(&self, task: &mut Task) {
-        let Self { pinned, archived, snoozed, unread, muted, state, note } = self.clone();
+        let Self { pinned, archived, snoozed, unread, muted, state, note, parent } = self.clone();
         task.pinned = pinned.unwrap_or(task.pinned);
         task.archived = archived.unwrap_or(task.archived);
         task.snoozed = snoozed.unwrap_or(task.snoozed);
         task.unread = unread.unwrap_or(task.unread);
         task.muted = muted.unwrap_or(task.muted);
+        task.parent = parent.unwrap_or(task.parent);
         state.into_iter().for_each(|state| task.state = state);
         note.into_iter().for_each(|note| task.note = note.trim_end().into());
     }

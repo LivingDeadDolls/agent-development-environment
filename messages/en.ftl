@@ -219,7 +219,8 @@ project-add-hint = Choose a folder to add as a project
 task-new = New Task
 task-project = Project
 task-title = Task
-task-title-example = e.g. Fix the redirect after login
+task-title-example = Leave blank to use the title of the conversation inside
+task-untitled = New Task
 task-worktree = Create a worktree
 task-branch = Branch name
 task-branch-example = Leave blank to name it automatically
@@ -404,13 +405,16 @@ cli-usage =
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
+    project group <number> <group>      Show projects of the same group together. Pass '' to take it out
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
 
     task list                           List tasks (number, project, name, worktree folder, and place:
                                         listed, pinned, snoozed, or archived, then status and note)
-    task add <name> [--project number] [--worktree] [--branch name]
+    task add <name> [--project number] [--worktree] [--branch name] [--parent number]
                                         Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted)
+                                        task and it works there. --branch names the branch (automatic if omitted).
+                                        Added from a terminal in the app, it goes under the current task (--parent 0 to avoid it).
+                                        Pass '' as the name to follow the title of the conversation inside
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
@@ -422,11 +426,14 @@ cli-usage =
     task mute <number>                  Don't notify about the programs inside. task unmute undoes it
     task state <status> [--task number] Set the status (todo, in-progress, in-review, or done by default). Pass '' to clear it
     task note <text> [--task number]    Leave a note, such as what you are doing now. Pass '' to clear it
+    task parent <number> <parent>       Show a task nested under another. Pass 0 to take it out
     task stop <number> [--force]        End all terminals of a task. The tabs stay, and start with a new shell when opened
     task remove <number> [--force] [--keep]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
                                         deleted without asking. With --keep, the worktree is kept
+
+    port list                           List ports that programs inside are listening on (port, tab, program)
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
@@ -517,6 +524,7 @@ error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
 error-task-state = Status can’t be used: { $state } (choices: { $choices })
 error-task-note = The note is too long. Keep it within 4,000 characters
+error-task-parent = It can’t go under that task. Choose a task in the same project that isn’t under this one
 error-length = Invalid length: { $length }. Write it like 30m, 2h, or 3d
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }

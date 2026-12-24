@@ -54,6 +54,8 @@ pub struct Active {
     pub title: Option<String>,
     pub status: Option<Status>,
     pub message: Option<String>,
+    /// その状態になった時刻（UNIX 秒）。アプリを開く前からなら None
+    pub since: Option<i64>,
 }
 
 /// 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。
@@ -243,11 +245,35 @@ impl Core {
         let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
         let naming = unnamed.then(|| self.name_branch(project, title));
         let suggest = || naming.and_then(|wait| wait());
-        self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)
+        let tasks = self.tasks()?;
+        if !title.trim().is_empty() {
+            return tasks.add_task(project, title, worktree, suggest).map_err(task_error);
+        }
+        // 名前を決めていなければ、中の会話の題に合わせる。付くまでの名前
+        let mut added = tasks.add_task(project, &self.untitled(), worktree, suggest).map_err(task_error)?;
+        self.name_by_itself(added.task.id)?;
+        added.task.auto = true;
+        Ok(added)
     }
 
-    pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
-        self.tasks()?.rename_task(task, title).map_err(task_error)
+    /// 空なら、中のプログラムが付けた題に合わせる。変えた後の一覧を返す。
+    pub fn rename_task(&self, task: TaskId, title: &str) -> Result<Board, Message> {
+        let tasks = self.tasks()?;
+        if title.trim().is_empty() {
+            self.name_by_itself(task)?;
+        } else {
+            tasks.rename_task(task, title).map_err(task_error)?;
+            tasks.tidy(|one| one.auto &= one.id != task).map_err(task_error)?;
+        }
+        tasks.board().map_err(task_error)
+    }
+
+    pub fn group_project(&self, project: ProjectId, group: &str) -> Result<Board, Message> {
+        self.tasks()?.group_project(project, group).map_err(task_error)
+    }
+
+    pub fn branches(&self) -> Result<Vec<(TaskId, String)>, Message> {
+        self.tasks()?.branches().map_err(task_error)
     }
 
     /// 次に起動したときに開くタスクとして覚える。
@@ -352,9 +378,11 @@ impl Core {
 
     /// 中で何かが動いているか、状態を知らせているペインの全部。
     pub fn active(&self) -> Result<Vec<Active>, Message> {
-        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+        let since = self.watched.since();
+        let one = |(id, front): (TerminalId, Front)| {
             let Front { busy, command, title, status, message, .. } = front;
-            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+            let (TerminalId { task, number: pane }, since) = (id, since.get(&id).copied());
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message, since })
         };
         Ok(self.fronts()?.into_iter().filter_map(one).collect())
     }

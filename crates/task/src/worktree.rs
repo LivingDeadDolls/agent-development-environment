@@ -10,6 +10,8 @@ pub trait Worktrees: Send + Sync {
     fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<Made, WorktreeError>;
     /// `folder` を消してよいか。失うものがあれば断る。もう無いのは、失敗ではない。
     fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
+    /// `folder` で、今選んでいるブランチ。git で管理していないか、ブランチを選んでいなければ None。すぐに返す。
+    fn branch(&self, folder: &Path) -> Option<String>;
     /// 確かめてから消す。`create` が付けたブランチは、取り込み済みのときだけ一緒に消す。
     fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
 }
