@@ -38,7 +38,7 @@ struct State {
 struct Note {
     task: TaskId,
     /// 空なら消す
-    note: String,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -102,8 +102,8 @@ impl Core {
                 self.change_known(task, TaskChange { state: Some(state), ..change })
             }
             "note" => {
-                let Note { task, note } = ask.read()?;
-                self.change_known(task, TaskChange { note: Some(note), ..change })
+                let Note { task, text } = ask.read()?;
+                self.change_known(task, TaskChange { note: Some(text), ..change })
             }
             "parent" => {
                 let Parent { task, parent } = ask.read()?;

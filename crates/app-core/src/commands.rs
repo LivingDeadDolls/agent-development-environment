@@ -62,7 +62,7 @@ pub const COMMANDS: &[Command] = &[
     act("task.mute", &["task"]),
     act("task.unmute", &["task"]),
     act("task.state", &["state"]),
-    act("task.note", &["note"]),
+    act("task.note", &["text"]),
     act("task.parent", &["task", "parent"]),
     act("task.stop", &["task"]),
     act("task.remove", &["task"]),
@@ -322,7 +322,7 @@ mod tests {
         for (id, more) in [
             ("task.move", json!({ "place": 1 })),
             ("task.state", json!({ "state": "todo" })),
-            ("task.note", json!({ "note": "x" })),
+            ("task.note", json!({ "text": "x" })),
             ("task.pin", json!({})),
             ("task.archive", json!({})),
             ("task.snooze", json!({})),
@@ -377,7 +377,7 @@ mod tests {
         let task = run("task.add", json!({ "title": "a", "project": project })).unwrap();
         let set = |state: &str| run("task.state", json!({ "task": task, "state": state })).map_err(|e| e.key);
         let shown = || run("task.list", Value::Null).unwrap()[0].clone();
-        run("task.note", json!({ "task": task, "note": "再現した\n直している\n" })).unwrap();
+        run("task.note", json!({ "task": task, "text": "再現した\n直している\n" })).unwrap();
         assert_eq!((set("in-review"), set("typo")), (Ok(Value::Null), Err("error-task-state".into())));
         assert_eq!([&shown()["state"], &shown()["note"]], ["in-review", "再現した\n直している"]);
         run("task.unread", json!({ "task": task })).unwrap();
@@ -393,7 +393,7 @@ mod tests {
         assert_eq!(set(""), Ok(Value::Null));
         assert_eq!(shown()["state"], "");
         let long = "あ".repeat(4001);
-        assert_eq!(run("task.note", json!({ "task": task, "note": long })).unwrap_err().key, "error-task-note");
+        assert_eq!(run("task.note", json!({ "task": task, "text": long })).unwrap_err().key, "error-task-note");
     }
 
     #[test]

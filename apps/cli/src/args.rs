@@ -173,7 +173,7 @@ mod tests {
         ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
         ok("task snooze 5 --for 2h", "task.snooze", json!({ "task": 5, "for": "2h" }));
         ok("task state in-review", "task.state", json!({ "task": 3, "state": "in-review" }));
-        ok("task note now_testing --task 4", "task.note", json!({ "task": 4, "note": "now testing" }));
+        ok("task note now_testing --task 4", "task.note", json!({ "task": 4, "text": "now testing" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
         let named =
