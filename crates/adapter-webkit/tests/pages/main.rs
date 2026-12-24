@@ -161,8 +161,10 @@ const TESTS: &[Test] = &[
 fn main() {
     let home = tempfile::tempdir().unwrap();
     // Cookie などの置き場所と、ダウンロードの行き先。利用者のフォルダに、何も残さない
-    // SAFETY: まだ、ほかのスレッドは無い
-    unsafe { ["HOME", "CFFIXED_USER_HOME"].map(|name| std::env::set_var(name, home.path())) };
+    for name in ["HOME", "CFFIXED_USER_HOME"] {
+        // SAFETY: まだ、ほかのスレッドは無い
+        unsafe { std::env::set_var(name, home.path()) };
+    }
     let main = MainThreadMarker::new().unwrap();
     let app = NSApplication::sharedApplication(main);
     app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
