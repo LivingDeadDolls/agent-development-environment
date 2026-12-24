@@ -725,7 +725,7 @@ test('使用量が、サイドバーの行に出る。タスクを移っても�
   cli(['plugin', 'enable', 'usage']);
   for (const text of ['Claude 5 時間', '42% ・', 'Claude 週', '81% ・', 'Codex 5 時間', '100% ・', 'Codex 週', '7% ・']) await sees(text);
   shot('使用量');
-  assert.deepEqual(rows('plugin', 'rows', 'usage').map(([title, , ratio, , tone]) => [title, ratio, tone]), [['Claude 5 時間', '42', ''], ['Claude 週', '81', 'warning'], ['Codex 5 時間', '100', 'error'], ['Codex 週', '7', '']].map(([title, ratio, tone]) => [title, `${ratio}.0`, tone]));
+  assert.deepEqual(rows('plugin', 'rows', 'usage').map(([title, , ratio, , tone = '']) => [title, ratio, tone]), [['Claude 5 時間', '42', ''], ['Claude 週', '81', 'warning'], ['Codex 5 時間', '100', 'error'], ['Codex 週', '7', '']].map(([title, ratio, tone]) => [title, `${ratio}.0`, tone]));
   cli(['task', 'open', 3]);
   await sees('Claude 5 時間');
   assert.equal(asked('asked-usage'), 1);
