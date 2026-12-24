@@ -85,7 +85,7 @@ export interface Spot {
 /** エージェントにしてほしいこと。change は直す、ask は答える */
 export type NoteKind = 'change' | 'ask';
 
-/** 要素に付けたメモ。形は crates/app-core/src/commands/notes.rs の Note */
+/** 要素に付けたメモ。形は crates/app-core/src/commands/page_notes.rs の Note */
 export interface Note {
   id: number;
   text: string;

@@ -40,6 +40,9 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+    /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base: String,
     pub browser: ProjectBrowser,
 }
 

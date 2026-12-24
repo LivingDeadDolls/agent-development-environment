@@ -53,7 +53,8 @@ pub fn reading_what_happened_in_a_page(bench: &Bench) {
     bench.engine.record(page).unwrap();
     bench.engine.record(page).unwrap();
     bench.run(page, "console.warn('後', { a: 1 }), setTimeout(() => { throw new Error('落ちた') }), 0");
-    let seen = (0..50).map(|_| std::thread::sleep(std::time::Duration::from_millis(20))).find(|()| logs().contains("落ちた"));
+    let seen =
+        (0..50).map(|_| std::thread::sleep(std::time::Duration::from_millis(20))).find(|()| logs().contains("落ちた"));
     assert!(seen.is_some(), "{}", logs());
     assert_eq!(logs().matches("[warn] 後").count(), 1, "2 回頼んでも、1 回だけ: {}", logs());
     // 読み込み直すと、初めのものから残る
@@ -122,7 +123,7 @@ pub fn logging_in_to_a_server(bench: &Bench) {
     bench.go(page, &site.url("/"));
     let asked = || bench.state(page, "ログイン", |state| state.asking.is_some()).asking.unwrap();
     let asking = asked();
-    assert_eq!((asking.question, asking.text.as_str()), (Question::Login, "試験"));
+    assert_eq!((asking.question, asking.text.as_str()), (Question::Login, "test"));
     bench.engine.answer(page, true, Some("u\nちがう".into()));
     bench.state(page, "聞き終えた", |state| state.asking.is_none());
     assert_eq!(asked().question, Question::Login, "間違えたら、聞き直す");

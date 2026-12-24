@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use super::{Ask, Change, DONE, page::quote};
 use crate::{
     Core,
-    errors::host_error,
-    panes::{CHAT, TERMINAL, check_size},
+    panes::check_size,
     phrases,
+    reviews::{Caller, Recipient},
 };
 
 /// 要素を作った、元のファイルの場所を探すもの。
@@ -87,6 +87,8 @@ struct Give {
     /// メモのほかに、添えるもの
     text: Option<String>,
     file: Option<PathBuf>,
+    /// 呼んだ CLI のいるタブ
+    from: Option<String>,
 }
 
 /// ペインの data にあるメモ。CLI からは何でも渡せるので、読めないものは飛ばす。
@@ -132,7 +134,7 @@ impl Core {
             }
             "give" => {
                 let by = ask.by;
-                let Give { tab, to, agent, chat, text, file } = ask.read()?;
+                let Give { tab, to, agent, chat, text, file, from } = ask.read()?;
                 let to = match (&to, &agent) {
                     (Some(tab), None) if !chat => Recipient::Tab(tab),
                     (None, Some(agent)) if chat => Recipient::Chat(agent),
@@ -145,7 +147,7 @@ impl Core {
                     return Err(phrases::error_page_no_notes());
                 }
                 let letter = self.letter(page, &notes, text, file)?;
-                self.deliver(page.task, to, &letter, Caller { tab: None, by })?;
+                self.deliver(page.task, to, &letter, Caller { tab: from.as_deref(), by })?;
                 // 渡している間に足したものは、残す
                 self.change_notes(page, |left| left.retain(|one| !notes.contains(one)))?;
                 DONE

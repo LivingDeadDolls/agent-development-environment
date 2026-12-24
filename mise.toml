@@ -105,6 +105,11 @@ hide = true
 depends = ["install"]
 run = "pnpm -C ui check:commands"
 
+[tasks."check:ui:plugins"]
+description = "同梱のプラグインの試験（外には何も送らない。gh などは偽物）"
+hide = true
+run = "node --test 'scripts/plugins/**/*.test.mjs'"
+
 [tasks."check:ui:style"]
 hide = true
 depends = ["install"]

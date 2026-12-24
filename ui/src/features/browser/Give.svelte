@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { agentsIn, sendItems, type Agent } from '../../app/agents.ts';
   import { getHost, getLayouts, getPages, getPlugins, getTranslate } from '../../app/context.ts';
-  import { terminalTitle } from '../../app/terminal-title.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import SelectField from '../../components/SelectField.svelte';
+  import MenuList from '../../components/MenuList.svelte';
   import TextArea from '../../components/TextArea.svelte';
-  import { labelOf, type Opened } from '../../domain/layout.ts';
   import type { Note, Picture } from '../../domain/page.ts';
+  import type { Recipient } from '../../domain/review.ts';
 
   /** ページの下の帯。付けたメモと、撮った画像を並べ、エージェントにまとめて渡す。 */
   interface Props {
@@ -18,37 +18,21 @@
     onSketch: () => void;
     /** 画像を外す */
     onDrop: () => void;
-    onGive: (to: string, text: string) => Promise<boolean>;
+    onGive: (to: Recipient, text: string) => Promise<boolean>;
   }
   let { tab, task, notes, picture, onRemove, onSketch, onDrop, onGive }: Props = $props();
   const t = getTranslate();
+  const id = $props.id();
   const [host, layouts, pages, plugins] = [getHost(), getLayouts(), getPages(), getPlugins()];
 
   let text = $state('');
   let busy = $state(false);
   let copied = $state(false);
-  /** 渡せるタブ。エージェントの動いているターミナルと、会話 */
-  let agents = $state.raw<{ value: string; label: string }[]>([]);
-  let to = $state('');
+  let agents = $state.raw<Agent[]>([]);
 
-  async function find() {
-    const all = (await layouts.tabs().catch(() => [])).filter((one) => one.task === task);
-    const label = ({ pane, front }: Opened) => ({ number: pane.number, command: front.command, title: front.title });
-    const name = (one: Opened) => {
-      const own = labelOf(label(one), all.map(label));
-      return one.pane.kind === 'chat' && !own.title ? t('tab-chat', { number: own.number }) : terminalTitle(t, own);
-    };
-    agents = all.filter(({ pane, front }) => pane.kind === 'chat' || plugins.isAgent(front.command)).map((one) => ({ value: `${task}.${one.pane.id}`, label: name(one) }));
-    if (!agents.some(({ value }) => value === to)) to = agents.at(-1)?.value ?? '';
-  }
-  // 出している間に、エージェントを開くことがある
-  $effect(() => {
-    void find();
-    const timer = setInterval(find, 2000);
-    return () => clearInterval(timer);
-  });
-
-  async function give() {
+  /** メニューを開くときに聞く */
+  const look = async () => void (agents = await agentsIn(task, layouts, plugins.isAgent, t).catch(() => []));
+  async function give(to: Recipient) {
     busy = true;
     if (await onGive(to, text)) text = '';
     busy = false;
@@ -85,13 +69,9 @@
     </div>
   {/if}
   <div class="tools">
-    {#if agents.length}
-      <SelectField label={t('page-give-to')} inline options={agents} bind:value={to} />
-    {:else}
-      <p>{t('page-give-nobody')}</p>
-    {/if}
     <Button label={copied ? t('page-copied') : notes.length ? t('page-give-copy') : t('file-copy-path')} size="small" onclick={copy} />
-    <Button label={t('page-give')} size="small" primary disabled={!to || busy} onclick={give} />
+    <Button label={t('page-give')} size="small" primary disabled={busy} popovertarget={id} aria-haspopup="menu" onpointerdown={look} onkeydown={look} />
+    <MenuList {id} label={t('page-give')} items={sendItems(agents, plugins, t, give)} />
   </div>
 </section>
 
@@ -173,12 +153,5 @@
 
   .text:focus-within {
     border-color: var(--focus);
-  }
-
-  p {
-    flex: 1;
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-s);
   }
 </style>

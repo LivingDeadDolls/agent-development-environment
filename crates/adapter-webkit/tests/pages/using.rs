@@ -2,7 +2,7 @@
 
 use std::{cell::Cell, net::TcpListener, path::PathBuf, process::Command};
 
-use browser::{Act, Asking, Engine, Gesture, Miss, News, PageId, Problem, Question, Rect, Shot};
+use browser::{Act, Asking, Engine, Gesture, Miss, News, PageId, Problem, Progress, Question, Rect, Shot};
 use serde_json::{Value, json};
 
 use crate::{Bench, Site};
@@ -139,10 +139,14 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
     let (engine, spot) = (bench.engine.clone(), bench.spot(page, "#go"));
     // 答えるまで、押したことも終わらない
     let click = std::thread::spawn(move || engine.gesture(page, spot));
-    let first =
-        Asking {
-            question: Question::Confirm, site: "localhost".into(), text: "消しますか？".into(), usual: "".into()
-        };
+    let origin = site.url("/").trim_end_matches('/').to_owned();
+    let first = Asking {
+        question: Question::Confirm,
+        site: origin.trim_start_matches("http://").into(),
+        origin,
+        text: "消しますか？".into(),
+        usual: "".into(),
+    };
     assert_eq!(asked("消しますか？"), first);
     bench.engine.answer(page, true, None);
     assert_eq!(asked("名前").usual, "山田");
@@ -175,7 +179,9 @@ pub fn saving_files(bench: &Bench) {
     let folder = PathBuf::from(std::env::var("HOME").unwrap()).join("Downloads");
     let page = bench.open(&site.url("/"));
     let saved = |news: &News| match news {
-        News::Downloaded { page: from, file, done } => Some((*from, file.clone(), *done)),
+        News::Saving { page: from, saving } if saving.now != Progress::Going => {
+            Some((*from, saving.file.clone(), saving.now == Progress::Done))
+        }
         _ => None,
     };
     bench.click(page, "#a");

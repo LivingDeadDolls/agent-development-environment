@@ -3,6 +3,7 @@
 //! 1 つだけ動かすなら: cargo test -p adapter-webkit --test pages <名前の一部>
 #![allow(clippy::unwrap_used)]
 
+mod tools;
 mod trust;
 mod using;
 
@@ -27,6 +28,7 @@ use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use serde_json::{Value, json};
 
 /// 開発サーバーのふり。HTML でないものは、「!見出し」の後に、1 行空けて中身を書く。「~」で始めると、しばらく待たせる。
+/// 「%」は、途中まで送って止まる。「?」は、ユーザー名 u とパスワード p:1 を聞く。
 pub struct Site {
     port: u16,
     /// 届いた頼み（パス）
@@ -60,16 +62,27 @@ impl Site {
 pub fn answer(mut stream: TcpStream, pages: &[(&str, &str)], log: &Mutex<Vec<String>>) {
     let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
     let path = lines.next().and_then(|line| line.split(' ').nth(1).map(str::to_owned)).unwrap_or_default();
-    lines.take_while(|line| !line.is_empty()).for_each(drop);
+    let headers: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
     log.lock().unwrap().push(path.clone());
     let found = pages.iter().find(|(name, _)| *name == path.split('?').next().unwrap_or_default());
     let (status, body) = found.map_or(("404 Not Found", ""), |(_, body)| ("200 OK", *body));
+    let (stuck, body) = body.strip_prefix('%').map_or((false, body), |body| (true, body));
+    let known = headers.iter().any(|line| line.eq_ignore_ascii_case("authorization: basic dTpwOjE="));
+    let (status, body) = match body.strip_prefix('?') {
+        Some(_) if !known => {
+            ("401 Unauthorized", "!Content-Type: text/html\r\nWWW-Authenticate: Basic realm=\"test\"\n\nno")
+        }
+        body_only => (status, body_only.unwrap_or(body)),
+    };
     let body = body.strip_prefix('~').inspect(|_| std::thread::sleep(Duration::from_secs(1))).unwrap_or(body);
     let other = body.strip_prefix('!').and_then(|rest| rest.split_once("\n\n"));
     let (head, body) = other.unwrap_or(("Content-Type: text/html; charset=utf-8", body));
-    let length = body.len();
+    let length = if stuck { 1_000_000 } else { body.len() };
     let _ =
         write!(stream, "HTTP/1.1 {status}\r\n{head}\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n{body}");
+    if stuck {
+        std::thread::sleep(Duration::from_secs(10));
+    }
 }
 
 /// 動いているページと、届いたこと。
@@ -105,7 +118,7 @@ impl Bench {
         })
     }
 
-    fn go(&self, page: PageId, url: &str) {
+    pub fn go(&self, page: PageId, url: &str) {
         self.engine.load(page, url, Store::Usual);
     }
 
@@ -156,6 +169,13 @@ const TESTS: &[Test] = &[
     ("撮る", using::taking_pictures),
     ("聞かれたことに答える", using::answering_what_a_page_asks),
     ("ダウンロードする", using::saving_files),
+    ("ダウンロードを止める", tools::stopping_a_download),
+    ("探す", tools::finding_words),
+    ("ファイルを選ぶ", tools::choosing_a_file_for_a_page),
+    ("起きたことを読む", tools::reading_what_happened_in_a_page),
+    ("画面の大きさと明暗", tools::looking_like_another_screen),
+    ("プロファイルを分ける", tools::keeping_profiles_apart),
+    ("ログインする", tools::logging_in_to_a_server),
     ("悪意のあるページ", trust::a_malicious_page_reaches_nothing),
     ("見えているページの URL を出す", trust::the_address_is_of_the_page_on_the_screen),
     ("自分で開いて閉じる", trust::a_page_closes_only_what_it_opened),

@@ -33,7 +33,7 @@ export const tauriPages: PagePort = {
   note: (tab, target, text, kind) => run('browser.note', { tab, target, text, kind }),
   unnote: (tab, note) => run('browser.unnote', { tab, note }),
   notes: (tab) => run<string | null>('browser.notes', { tab }),
-  give: (tab, to, text, file) => run('browser.give', { tab, to, text, file }),
+  give: (tab, to, text, file) => run('browser.give', { tab, text, file, ...('tab' in to ? { to: to.tab } : to) }),
   shoot(tab, area) {
     const { task, pane } = placeOf(tab);
     return invoke<Picture>('shoot_page', { task, pane, area });

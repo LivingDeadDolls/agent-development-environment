@@ -80,7 +80,7 @@ export const SHAPES = [
   ['crates/changes/src/diff.rs', 'Hunk', 'ui/src/domain/patch.ts', 'Hunk'],
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
   ['crates/app-core/src/web.rs', 'Page', 'ui/src/domain/page.ts', 'Page'],
-  ['crates/app-core/src/commands/notes.rs', 'Note', 'ui/src/domain/page.ts', 'Note'],
+  ['crates/app-core/src/commands/page_notes.rs', 'Note', 'ui/src/domain/page.ts', 'Note'],
   ['crates/app-core/src/web.rs', 'Picture', 'ui/src/domain/page.ts', 'Picture'],
   ['crates/app-core/src/web.rs', 'LinkPreview', 'ui/src/domain/page.ts', 'LinkPreview'],
   ['crates/browser/src/page.rs', 'Asking', 'ui/src/domain/page.ts', 'Asking'],

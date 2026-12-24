@@ -6,6 +6,7 @@
   import IconButton from '../../components/IconButton.svelte';
   import type { MessageCall } from '../../domain/messages.gen.ts';
   import { lookOf, nextZoom, notesIn, profileOf, shownAddress, type Box, type Look, type Picture } from '../../domain/page.ts';
+  import type { Recipient } from '../../domain/review.ts';
   import type { PageAct } from '../../ports/pages.ts';
   import Asking from './Asking.svelte';
   import Corner from './Corner.svelte';
@@ -116,7 +117,7 @@
       }),
     );
   /** メモと画像を渡す。渡したものは消える（メモは、外からの変更として届く） */
-  async function give(to: string, text: string) {
+  async function give(to: Recipient, text: string) {
     const given = await attempt(pages.port.give(tab, to, text, picture?.file ?? null));
     if (given) picture = null;
     return given;

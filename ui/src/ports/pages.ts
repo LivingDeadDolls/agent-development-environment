@@ -1,3 +1,4 @@
+import type { Recipient } from '../domain/review.ts';
 import type { AllowedSite, Box, Hole, LinkPreview, Look, NoteKind, Page, Picture, Saving, Server, Visit } from '../domain/page.ts';
 
 /** ページで起きたこと。focus は、キーボードを受け取るページが替わった（null なら、画面）。acted は、CLI が操作した（at は、ページの中の場所）。hover は、マウスを乗せたリンクの行き先。saving は、ダウンロードの進み。形は crates/app-core/src/web.rs の PageNews */
@@ -32,8 +33,8 @@ export interface PagePort {
   unnote(tab: string, note: number): Promise<void>;
   /** メモの全部を、エージェントに渡すのと同じ文で */
   notes(tab: string): Promise<string | null>;
-  /** メモと、添えるもの（text と、画像の file）を、エージェントのいるタブ to に渡す。渡したメモは消える */
-  give(tab: string, to: string, text: string, file: string | null): Promise<void>;
+  /** メモと、添えるもの（text と、画像の file）を渡す。渡したメモは消える */
+  give(tab: string, to: Recipient, text: string, file: string | null): Promise<void>;
   /** 見えている所か、その中の area（ページの px）を撮る */
   shoot(tab: string, area: Box | null): Promise<Picture>;
   /** 書き込んだ画像を置く */

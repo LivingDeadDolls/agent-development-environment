@@ -512,12 +512,10 @@ page-note-kind = Kind of note
 page-note-add = Add Note
 page-note-remove = Remove Note
 page-give-title = To send to an agent
-page-give-to = Agent
 page-give = Send to Agent
 page-give-text = Message
 page-give-example = Message (optional)
 page-give-copy = Copy
-page-give-nobody = No agent is running in this task
 page-copied = Copied
 page-acting = Controlled from the CLI
 page-sketch = Draw on Image
@@ -737,8 +735,18 @@ change-branch-new = Create branch “{ $name }”
 change-branch-current = Current
 change-branch-elsewhere = Used by another worktree
 change-branch-carry = Your uncommitted changes will come along to the other branch.
+change-moved = This was on { $branch }
+change-moved-detail = This folder has been switched from { $branch } to another branch
+change-move-back = Switch Back
+change-move-keep = Stay on This Branch
 change-base = ↑{ $ahead } ↓{ $behind } from { $branch }
 change-base-detail = { $ahead } ahead of and { $behind } behind { $branch }
+change-base-choose = Choose Base Branch…
+change-base-title = Choose the Base Branch
+change-base-search = Search branches
+change-base-submit = Choose
+change-base-all = Use for every task in this project
+change-base-auto = Use the Default
 change-update = Update from { $branch }…
 change-update-short = Update…
 change-update-title = Take in the new commits from { $branch }?
@@ -827,6 +835,29 @@ diff-binary = This isn’t a text file, so there’s no diff to show
 diff-same = The contents haven’t changed
 diff-modes = File type: { $before } → { $after }
 diff-no-newline = No newline at end of file
+diff-view = Mark as Viewed
+diff-viewed = Viewed
+note-on = Note on line { $range }
+note-lost = Note on line { $range } (the line has been rewritten)
+note-sent = Sent
+note-edit = Edit Note
+note-remove = Delete Note
+note-text = Note
+note-hint = What to tell the agent (⌘↩ to save)
+note-add = Add Note
+note-save = Save
+note-menu = { $count ->
+    [0] Notes
+    [1] 1 note not sent
+   *[other] { $count } notes not sent
+  }
+note-list = List of Notes
+note-send = Send to { $name }
+note-send-new = Send to a New { $name }
+note-send-chat = Send to a New Chat with { $name }
+note-remove-sent = Delete Sent Notes
+note-request = Please address the following comments.
+note-removed = { $place } (deleted line)
 
 terminal-input = Terminal input
 terminal-none = No task is open. Select a task in the sidebar.
@@ -889,6 +920,8 @@ cli-usage =
                                         Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
+    tab prompt <tab> <text>             Paste into the input of the running agent and send. Refused if no agent is running, or it is
+                                        waiting for an answer
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
@@ -902,6 +935,19 @@ cli-usage =
                                         (10-90 %). --side moves the border on that side of the tab instead
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
+    diff open [--task number] [--path path] [--staged] [--branch name] [--commit id]
+                                        Open a diff tab and print its number. Without a choice, uncommitted changes.
+                                        --branch shows everything since that branch ('' for the base branch)
+    note list [--task number]           List the notes on the diff (number, path, line, whether sent, text)
+    note add <path> <range> <text> [--task number]
+                                        Put a note on a line (5 or 5-7) of the current file and print its number
+    note edit <number> <text> [--task number]
+                                        Rewrite a note
+    note remove <number> [--task number]
+                                        Delete a note
+    note send [--tab tab] [--agent plugin [--chat]] [--note number] [--task number]
+                                        Send the notes not sent yet to the tab of a running agent or a chat. --agent starts a new
+                                        one and sends them (with --chat, as a chat instead of in a terminal)
 
     browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
     browser open <url> [--task number] [--beside tab] [--profile id]
@@ -1007,14 +1053,11 @@ cli-usage =
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
 
-    <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
-    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
-    means the current task (tab list and chat list show those of every task), [folder] means the current folder,
+    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, chat open, and
+    browser open means the current task (tab list, chat list, and browser list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings).
+    --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
@@ -1036,7 +1079,9 @@ error-plugin-off = The plugin “{ $plugin }” is disabled. To use it, enable i
 error-plugin-broken = There’s a mistake in plugin.toml of the plugin “{ $plugin }”: { $detail }
 error-plugin-failed = { $command } failed: { $detail }
 error-config-shared = This setting can’t be changed per project: { $key }
+error-config-project = This setting is per project. Add --project: { $key }
 error-command-unknown = Command not found: { $command }
+error-command-page-only = { $command } only runs from the plugin’s own page.
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-chat-unknown = Chat not found: { $chat }
@@ -1075,6 +1120,9 @@ error-page-late = Timed out while waiting
 error-page-file = Couldn’t save the file: { $path }
 error-page-no-notes = There are no notes to send
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
+error-tab-agent = No agent that takes instructions is running in tab { $tab }
+error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
+error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
 error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
@@ -1120,6 +1168,11 @@ error-change-alone = { $count ->
 error-change-binary = This isn’t a text file, so both changes can’t be kept
 error-change-no-base = No branch to compare with was found
 error-change-unknown = Not found: { $name }
+error-change-outside = This file is outside the repository: { $path }
+error-note-none = There are no notes to send
+error-note-line = { $path } has no line { $range }
+error-note-unknown = There is no note { $note }
+error-note-recipient = Choose where to send with --tab or --agent
 error-change-overlaps =
     This would overwrite uncommitted changes. Commit or discard them first
     { $files }
