@@ -34,6 +34,7 @@ const near = (expected) => until(() => assert.ok(mainColor().every((value, i) =>
 before(async () => {
   prepare();
   cli(['config', 'set', 'plugins.claude.command', '~/bin/claude']);
+  cli(['config', 'set', 'plugins.codex.command', '~/bin/codex']);
   await sees('web-app');
 });
 after(() => shot('最後'));
@@ -397,6 +398,28 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
   await reads(tab, '引数:');
+});
+
+test('Codex も、設定した引数を付けて開き、会話を再開できる', async () => {
+  cli(['plugin', 'enable', 'codex']);
+  const choices = (key) => rows('plugin', 'choices', 'codex', key).map(([value]) => value);
+  assert.deepEqual(choices('model'), ['', 'gpt-a', 'gpt-b']);
+  assert.deepEqual(choices('effort'), ['', 'low', 'high']);
+  cli(['config', 'set', 'plugins.codex.model', 'gpt-b']);
+  assert.deepEqual(choices('effort'), ['', 'low']);
+  cli(['config', 'set', 'plugins.codex.effort', 'low']);
+  cli(['config', 'set', 'plugins.codex.approval', 'never']);
+  const options = '--no-daemon|--model|gpt-b|--ask-for-approval|never|-c|model_reasoning_effort=low';
+  // サブコマンドと同じ名前の指示
+  const started = cli(['codex', 'start', 'review'], { from: 1 });
+  await reads(started, `引数: ${options}|--|review`);
+  await until(() => assert.equal(rows('tab', 'list', '--task', 1).find(([tab]) => tab === started)[2], 'codex'));
+  cli(['task', 'open', 1]);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Codex（会話を再開）');
+  await until(() => assert.notEqual(front(1), started));
+  await reads(front(1), `引数: ${options}|resume`);
+  shot('Codex');
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
