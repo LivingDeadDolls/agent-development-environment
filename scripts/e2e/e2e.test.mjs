@@ -370,6 +370,8 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
   await reads(front(2), '引数: --model|haiku');
   click('popupbutton', 'プラグインで開く');
+  await sees('Claude Code（会話を再開）');
+  await gone('Claude Code（アカウントを選ぶ）'); // 登録していなければ、並べない
   click('menuitem', 'Claude Code（会話を再開）');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
   await reads(front(2), '引数: --model|haiku|--resume');
@@ -452,11 +454,6 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '指定なし');
   await accounts(usual, 'なし');
   await badge(usual, null);
-  const home2 = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '個人');
-  await accounts(home2, '.claude-home');
-  await badge(home2, '個人');
-  cli(['tab', 'close', home2, '--force']);
-  cli(['tab', 'focus', usual]);
   await sees('claude 2 を閉じる');
   menu('AXRadioButton', 'claude 2');
   click('menuitem', '会話を分岐');
@@ -482,6 +479,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   const named = cli(['claude', 'start', '--account', '個人', '直して'], { from: 3 });
   await reads(named, '|--|直して');
   await accounts(named, '.claude-home');
+  await badge(named, '個人');
   assert.throws(() => cli(['claude', 'start', '--account', 'しごと'], { from: 3 }), /アカウントが見つかりません: しごと/);
   mkdirSync(join(home, '.claude-home/projects/x'), { recursive: true });
   writeFileSync(join(home, '.claude-home/projects/x/s7.jsonl'), '');
@@ -489,11 +487,6 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await accounts(resumed, '.claude-home');
   for (const tab of [work, usual, forked, named, resumed]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
-  // 選べるものが無くなれば、メニューに並べない
-  click('popupbutton', 'プラグインで開く');
-  await sees('Claude Code（会話を再開）');
-  await gone('Claude Code（アカウントを選ぶ）');
-  key('escape');
 });
 
 test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {
