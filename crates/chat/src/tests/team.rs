@@ -44,8 +44,9 @@ impl Table {
         all.into_iter().filter_map(one).collect()
     }
 
+    /// `at_work` の往復を終える。3 番は、起動と、会話を始める頼みの次。
     fn done(&self) {
-        self.answer("session/prompt", json!({ "stopReason": "end_turn" }));
+        self.say(json!({ "id": 3, "result": { "stopReason": "end_turn" } }));
     }
 
     fn cancelled(&self) -> Vec<Value> {

@@ -54,8 +54,9 @@ impl ChatRepository for Database {
                 "INSERT INTO chat_items (chat, number, within, item, detail) VALUES (?1, ?2, ?3, ?4, ?5)
                 ON CONFLICT (chat, number) DO UPDATE SET item = excluded.item, detail = ifnull(excluded.detail, detail)",
             )?;
-            let mut row = |(number, within, item, detail)| write.execute((chat.0, number, within, item, detail));
-            rows.iter().try_for_each(|(number, within, item, detail)| row((number, within, item, detail)).map(drop))
+            rows.iter().try_for_each(|(number, within, item, detail)| {
+                write.execute((chat.0, number, within, item, detail)).map(drop)
+            })
         })
     }
 

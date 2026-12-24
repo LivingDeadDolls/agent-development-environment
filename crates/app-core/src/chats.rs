@@ -617,9 +617,9 @@ done
         // タブの印も替わる
         let shown = room.run("tab.list", Value::Null).unwrap().as_array().unwrap().last().unwrap()["data"].clone();
         assert_eq!(shown, json!({ "chat": chat, "agent": "y" }));
+        room.run("chat.send", json!({ "chat": name, "text": "two" })).unwrap();
         assert!(room.problem(&chat).is_some(), "新しい相手の部品は、まだ無い");
         room.run("chat.setup", json!({ "chat": name })).unwrap();
-        room.run("chat.send", json!({ "chat": name, "text": "two" })).unwrap();
         assert_eq!(wait(&name), "done");
         assert_eq!(room.run("chat.turns", json!({ "chat": name })).unwrap().as_array().unwrap().len(), 2);
 
