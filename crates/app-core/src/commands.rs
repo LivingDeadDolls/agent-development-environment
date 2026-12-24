@@ -67,6 +67,7 @@ pub const COMMANDS: &[Command] = &[
     act("config.reset", &["key"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
+    Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
@@ -581,6 +582,9 @@ mod tests {
             title = "Night"
             base = "dark"
             colors = { panel = "#000000" }
+            [sidebar]
+            run = "say.sh"
+            every = 60
         "##;
         std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
         let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
@@ -670,6 +674,24 @@ mod tests {
             ("error-config-choice", &Arg::Text("plugins.hi.loud".into()))
         );
         std::fs::write(&config, right).unwrap();
+
+        // サイドバーの行。スクリプトは、見ているタスクの設定で動く
+        let saying = std::fs::read(folder.join("say.sh")).unwrap();
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\n[ \"$PLUGIN_WORD\" = bad ] && { echo why >&2; exit 1; }\nprintf '%s\\t%s\\t50\\n' \"$PLUGIN_WORD\" \"${TASK_ID-}\"\n").unwrap();
+        let rows = |args: Value| run("plugin.rows", args);
+        let row = |title: &str, value: &str| json!([{ "title": title, "value": value, "ratio": 50.0, "detail": "", "tone": null }]);
+        assert_eq!(rows(json!({ "plugin": "hi" })), Ok(row("hello", "")));
+        run("config.set", json!({ "key": "plugins.hi.word", "value": "yo", "project": project })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "hi", "task": task })), Ok(row("yo", &task.to_string())));
+        run("config.set", json!({ "key": "plugins.hi.word", "value": "bad", "project": project })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "hi", "task": task })).unwrap_err().args["detail"], Arg::Text("why".into()));
+        run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
+        assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["sidebar"], json!({ "every": 60 }));
+        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "hi" })).unwrap_err().key, "error-plugin-off");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(rows(json!({ "plugin": "typo" })).unwrap_err().key, "error-plugin-unknown");
+        std::fs::write(folder.join("say.sh"), saying).unwrap();
 
         // 呼んだタブより、渡されたタスク
         let other = run("task.add", json!({ "title": "b", "project": project })).unwrap();
