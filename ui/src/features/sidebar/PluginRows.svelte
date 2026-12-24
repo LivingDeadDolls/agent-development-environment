@@ -16,8 +16,16 @@
   // plugin は、窓に戻るたびに読み直されて別のものになる。中身が変わったときだけ聞き直すように、値にして見る
   const id = $derived(plugin.id);
   const every = $derived(plugin.sidebar!.every);
-  // ほかのプラグインの設定（使うアカウントなど）を読むものもある
-  const settings = $derived(JSON.stringify(plugins.all.map(({ settings }) => settings.map(({ value }) => value))));
+  /** 設定の値。ほかのプラグインのもの（使うアカウントなど）を読むものもあるので、全部。開いているプロジェクトだけの値も */
+  let settings = $state<string | null>(null);
+  $effect(() => {
+    void plugins.all;
+    const { project } = workspace;
+    const keep = (all: Plugin[]) => {
+      if (project === workspace.project) settings = JSON.stringify(all.map(({ settings }) => settings.map(({ value, own }) => [value, own])));
+    };
+    plugins.port.list(project).then(keep, () => {});
+  });
 
   let rows = $state.raw<PluginRow[]>([]);
   /** 出ているのは、切り替える前のもの（返事が遅い） */
@@ -25,7 +33,7 @@
   /** 次に聞く時刻 */
   let next = 0;
   $effect(() => {
-    void settings;
+    if (settings === null) return;
     const [asked, task, wait] = [id, workspace.task, every * 1000];
     let current = true;
     next = 0;

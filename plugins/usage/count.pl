@@ -3,6 +3,7 @@
 use strict;
 use warnings;
 use utf8;
+use Cwd 'abs_path';
 use DBI;
 use Encode qw(decode_utf8 encode_utf8);
 use Fcntl qw(:flock SEEK_SET);
@@ -24,7 +25,8 @@ sub database {
   $db->sqlite_busy_timeout(10_000);
   # 数えている間も、集計を読めるように
   $db->do('pragma journal_mode = wal');
-  $db->do('create table if not exists files (id integer primary key, path text unique, service text, account text, project text, started int, read int not null default 0, state text)');
+  # talk は会話の番号。Claude Code のサブエージェントの記録は、別のファイルでも同じ会話
+  $db->do('create table if not exists files (id integer primary key, path text unique, service text, account text, project text, talk text, started int, read int not null default 0, state text)');
   $db->do('create table if not exists models (id integer primary key, name text unique)');
   # 1 行が、返事 1 つ。at は時刻（1970 年からの時間）、long は長い入力の割り増し、factor は速いモードなどの倍率。written_long は、1 時間のキャッシュ
   $db->do('create table if not exists used (id text primary key, at int, file int, model int, long int, factor real, input int, output int, read int, written int, written_long int) without rowid');
@@ -51,7 +53,8 @@ my %READ = (
   # 1 つの返事が何行にも分かれ、どの行にも、そこまでの使用量が書いてある
   claude => sub {
     my ($line, $state) = @_;
-    $$state{folder} = $1 if !defined $$state{folder} && $line =~ /"cwd":("(?:[^"\\]|\\.)*")/;
+    $$state{folder} = decode_utf8($1) if !defined $$state{folder} && $line =~ /"cwd":("(?:[^"\\]|\\.)*")/;
+    $$state{talk} = $1 if !defined $$state{talk} && $line =~ /"sessionId":"([^"\\]+)"/;
     my $at = rindex $line, '"usage":{';
     my $from = index $line, '"message":{';
     return if $at < 0 || $from < 0 || index($line, '"role":"assistant"') < 0;
@@ -66,7 +69,7 @@ my %READ = (
     my $written = $n{cache_creation_input_tokens} // 0;
     $long = $written if $long > $written;
     my $factor = (index($usage, '"speed":"fast"') < 0 ? 1 : 2) * (index($usage, '"inference_geo":"us"') < 0 ? 1 : 1.1);
-    return [$id, $hour, $model, $factor, $n{input_tokens} // 0, $n{output_tokens} // 0, $n{cache_read_input_tokens} // 0, $written - $long, $long];
+    return [$id, $hour, decode_utf8($model), $factor, $n{input_tokens} // 0, $n{output_tokens} // 0, $n{cache_read_input_tokens} // 0, $written - $long, $long];
   },
   # 会話の合計が、少しずつ増えて何度も書かれる。同じ合計が、続けて書かれることもある
   codex => sub {
@@ -82,14 +85,14 @@ my %READ = (
       my ($input, $cached, $output) = %last ? map { $_ // 0 } @last{qw(input_tokens cached_input_tokens output_tokens)} : map { $total[$_] < $before[$_] ? $total[$_] : $total[$_] - $before[$_] } 0 .. 2;
       my $hour = hour($line =~ /^\{"timestamp":"([^"]*)"/ ? $1 : '') // return;
       # 分岐した会話には、元の会話が写される。やり取りの番号と合計は、そのまま
-      return [join(':', $$state{turn} // $$state{session} // '', @total), $hour, $$state{model} // 'unknown', 1, $input - $cached, $output, $cached, 0, 0];
+      return [join(':', $$state{turn} // $$state{talk} // '', @total), $hour, $$state{model} // 'unknown', 1, $input - $cached, $output, $cached, 0, 0];
     }
     if (index($line, '"type":"turn_context"') >= 0) {
-      $$state{model} = $1 if $line =~ /"model":"([^"\\]+)"/;
+      $$state{model} = decode_utf8($1) if $line =~ /"model":"([^"\\]+)"/;
       $$state{turn} = $1 if $line =~ /"turn_id":"([^"\\]+)"/;
     } elsif (index($line, '"type":"session_meta"') >= 0) {
-      $$state{session} //= $1 if $line =~ /"id":"([^"\\]+)"/;
-      $$state{folder} //= $1 if $line =~ /"cwd":("(?:[^"\\]|\\.)*")/;
+      $$state{talk} //= $1 if $line =~ /"id":"([^"\\]+)"/;
+      $$state{folder} //= decode_utf8($1) if $line =~ /"cwd":("(?:[^"\\]|\\.)*")/;
     }
     return;
   },
@@ -115,9 +118,9 @@ sub logs {
     my %seen;
     # 指定なしで使っていた分も。同じ場所を登録してあれば、登録した名前のほうで数える
     for my $account ((map { $$_[1] } registered($service)), setting($service, 'config_dir'), '') {
-      my $home = expand($account eq '' ? $usual : $account) =~ s/\/+\z//r;
-      next if $seen{$home}++;
-      my @roots = grep { -d } map { encode_utf8("$home/$_") } @places;
+      my $home = encode_utf8(expand($account eq '' ? $usual : $account));
+      # 外付けのディスクなどへのリンクは、行き先を読む
+      my @roots = grep { !$seen{$_}++ } map { abs_path($_) } grep { -d } map { "$home/$_" } @places;
       find({ no_chdir => 1, wanted => sub {
         return unless /\.jsonl\z/;
         my (undef, undef, undef, undef, undef, undef, undef, $size, undef, $changed) = stat or return;
@@ -143,7 +146,7 @@ sub count_file {
   my $state = $from && $$known{state} ? decode_json(encode_utf8($$known{state})) : {};
   open my $in, '<:raw', encode_utf8($path) or return;
   seek $in, $from, SEEK_SET;
-  my $add = $db->prepare_cached('insert into used values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set output = max(output, excluded.output), input = max(input, excluded.input), read = max(read, excluded.read), written = max(written, excluded.written), written_long = max(written_long, excluded.written_long)');
+  my $add = $db->prepare_cached('insert into used values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set file = case when excluded.at <= at then excluded.file else file end, at = min(at, excluded.at), output = max(output, excluded.output), input = max(input, excluded.input), read = max(read, excluded.read), written = max(written, excluded.written), written_long = max(written_long, excluded.written_long)');
   my $first;
   while (my $line = <$in>) {
     # 書いている途中の行は、次に読む
@@ -158,8 +161,8 @@ sub count_file {
     my $is_long = $over && $input + $read + $written + $long > $$over{over} ? 1 : 0;
     $add->execute($id, $hour, $$known{id}, model_id($name), $is_long, $factor, $input, $output, $read, $written, $long);
   }
-  my $project = $$known{project} // ($$state{folder} ? project_of(JSON::PP->new->allow_nonref->decode(decode_utf8($$state{folder}))) : undef);
-  $db->do('update files set read = ?, state = ?, project = ?, started = coalesce(started, ?) where id = ?', undef, $from, decode_utf8(JSON::PP->new->canonical->encode($state)), $project, $first, $$known{id});
+  my $project = $$known{project} // ($$state{folder} ? project_of(JSON::PP->new->allow_nonref->decode($$state{folder})) : undef);
+  $db->do('update files set read = ?, state = ?, project = ?, talk = ?, started = coalesce(started, ?) where id = ?', undef, $from, JSON::PP->new->canonical->encode($state), $project, $$state{talk}, $first, $$known{id});
 }
 
 my %models;
@@ -172,12 +175,17 @@ sub model_id {
 }
 
 # 増えた分を数える。すぐ済まなければ、裏で数えて、{ done, total }（バイト）を返す。済んでいれば undef
+my $PATIENCE = 5;
 sub count {
   database();
   open my $lock, '>>', "$data/tokens.lock" or die "$data/tokens.lock: $!\n";
   my $progress = "$data/tokens.progress";
-  # ほかで数えている
-  return decode_json(slurp($progress) // '{"done":0,"total":1}') unless flock $lock, LOCK_EX | LOCK_NB;
+  my $until = time + $PATIENCE;
+  until (flock $lock, LOCK_EX | LOCK_NB) {
+    # 裏で数えているなら、待っても終わらない
+    return decode_json(slurp($progress) // '{"done":0,"total":1}') if -e $progress || time >= $until;
+    select undef, undef, undef, 0.1;
+  }
   my %read = map { @$_ } @{ $db->selectall_arrayref('select path, read from files') };
   my @logs = grep { ($read{ $$_[0] } // 0) != $$_[3] } logs();
   my $total = 0;
@@ -200,12 +208,18 @@ sub count {
   my ($done, $said, $kept) = (0, time, time);
   $db->begin_work;
   for my $log (@logs) {
-    count_file($log, sub {
+    my $told = sub {
       $done += $_[0];
       return if $total <= $MUCH || time == $said;
       $said = time;
       put($progress, "{\"done\":$done,\"total\":$total}");
-    });
+    };
+    # 1 つの記録がおかしくても、ほかは数える。同じ所で止まり続けないように、そこまでは読んだことにする
+    if (!eval { count_file($log, $told); 1 }) {
+      die $@ if $@ =~ /DBD|DBI/;
+      warn "$$log[0]: $@";
+      $db->do('update files set read = ?, state = null where path = ?', undef, $$log[3], $$log[0]);
+    }
     next if time - $kept < 2;
     # 途中で止まっても、読んだ分は残る
     $db->commit;
@@ -223,9 +237,10 @@ sub count {
 sub today {
   my $saved = "$data/today.json";
   my ($day, $month, $year) = (localtime)[3, 4, 5];
-  my $known = recent($saved, 4) ? decode_json(slurp($saved)) : {};
-  return $known if ($$known{day} // '') eq "$year/$month/$day";
-  return undef if count();
+  my $known = decode_json(slurp($saved) // '{}');
+  $known = undef if ($$known{day} // '') ne "$year/$month/$day";
+  # 数えられない間は、少し前のものを出す
+  return $known if $known && recent($saved, 4) || count();
   my $since = int(timelocal(0, 0, 0, $day, $month, $year) / 3600);
   my %wanted = map { $_ => 1 } services();
   my $rows = database()->selectall_arrayref(

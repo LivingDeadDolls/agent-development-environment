@@ -35,22 +35,33 @@ test('使用量の行と一覧は、取れたものと取れないものを言�
   ];
   const window = (usedPercent, windowDurationMins, at) => ({ usedPercent, windowDurationMins, resetsAt: at && Math.floor(at / 1000) });
   const codex = (more) => JSON.stringify({ id: 2, ...more });
-  // 設定は config（全体）と own（プロジェクト 1 で変えたもの）に持つ。set は、そこに書く
-  const cli = put('cli', `#!/bin/sh
-echo "$*" >> ${work}/called
-case "$*" in
-  "config list") cat ${work}/config ;;
-  "config list --project 1") cat ${work}/own; grep config_dir ${work}/config | grep -v claude ;;
-  "config list --project 2") grep config_dir ${work}/config ;;
-  "config set "*" --project "*) printf '%s\\t%s\\n' "$3" "$4" > ${work}/own; echo "$4" ;;
-  "config set "*) grep -v "^$3" ${work}/config > ${work}/new; printf '%s\\t%s\\n' "$3" "$4" >> ${work}/new; mv ${work}/new ${work}/config; echo "$4" ;;
-  "task list") printf '5\\t1\\ta\\t\\n6\\t2\\tb\\t\\n' ;;
-  "tab list --task 6 --json") cat ${work}/tabs.json ;;
-  "tab open --task 6 --kind usage.main") echo 6.9 ;;
-  "tab focus "* | "notice show "*) ;;
-  *) echo "知らない: $*" >&2; exit 1 ;;
-esac
+  const cli = put('cli', `#!/usr/bin/perl
+use strict;
+use Encode;
+use JSON::PP;
+binmode STDOUT, ':raw';
+my \$place = '${work}/settings.json';
+my \$text = "@ARGV";
+open my \$log, '>>', '${work}/called'; print \$log "\$text\\n"; close \$log;
+sub slurp { open my \$in, '<:raw', \$_[0] or return ''; local \$/; return <\$in> }
+if (\$text =~ /^run plugin\\.list (.*)/) {
+  my \$own = decode_json(\$1)->{project};
+  my \$settings = decode_json(slurp(\$place));
+  my %found;
+  for (sort keys %\$settings) { my (\$plugin, \$key) = split /\\./; push @{ \$found{\$plugin} }, { key => \$key, value => \$\$settings{\$_}[0], own => (\$own // 0) == 1 ? \$\$settings{\$_}[1] : undef } }
+  print encode_json([map { { id => \$_, settings => \$found{\$_} } } sort keys %found]), "\\n";
+} elsif (\$ARGV[0] eq 'config' && \$ARGV[1] eq 'set') {
+  my \$settings = decode_json(slurp(\$place));
+  \$\$settings{ \$ARGV[2] =~ s/^plugins\\.//r }[(\$ARGV[4] // '') eq '--project' ? 1 : 0] = Encode::decode('UTF-8', \$ARGV[3]);
+  open my \$out, '>:raw', \$place; print \$out encode_json(\$settings); close \$out;
+} elsif (\$text eq 'task list') { print "5\\t1\\ta\\t\\n6\\t2\\tb\\t\\n" }
+elsif (\$text eq 'tab list --task 6 --json') { print slurp('${work}/tabs.json') }
+elsif (\$text eq 'tab open --task 6 --kind usage.main') { print "6.9\\n" }
+elsif (\$text !~ /^(tab focus|notice show) /) { print STDERR "知らない: \$text\\n"; exit 1 }
 `);
+  /** 設定を、全体の値と、プロジェクト 1 だけの値で決める */
+  const set = (values) => writeFileSync(join(work, 'settings.json'), JSON.stringify(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Array.isArray(value) ? value : [value, null]]))));
+  const settings = (key) => JSON.parse(readFileSync(join(work, 'settings.json'), 'utf8'))[key];
   // 聞かれたことと、渡された場所を残す。入力を閉じられるか、返事をするまで終わらない
   put('bin/claude', `#!/bin/sh
 echo "claude \${CLAUDE_CONFIG_DIR-} $*" >> ${work}/asked
@@ -89,9 +100,10 @@ echo '{"id":2,"error":{"code":1,"message":"閉じられた"}}'
   const age = (minutes) => {
     for (const name of readdirSync(join(work, 'data'))) utimesSync(join(work, 'data', name), new Date(Date.now() - minutes * minute), new Date(Date.now() - minutes * minute));
   };
-  const usual = `plugins.claude.command\t${work}/bin/claude\nplugins.codex.command\t~/bin/codex\nplugins.codex.config_dir\t\n`;
-  put('config', `${usual}plugins.claude.config_dir\t\nplugins.claude.accounts\t個人=~/.claude, 仕事 = ~/work account\n`);
-  put('own', 'plugins.claude.config_dir\t~/work account\n');
+  const usual = { 'claude.command': `${work}/bin/claude`, 'claude.config_dir': '', 'claude.accounts': '', 'codex.command': '~/bin/codex', 'codex.config_dir': '', 'codex.accounts': '' };
+  // 相対パスのものは、登録とみなさない
+  const accounts = { 'claude.accounts': '個人=~/.claude, 仕事 = ~/work account, 相対=work' };
+  set({ ...usual, ...accounts, 'claude.config_dir': ['', '~/work account'] });
   fresh();
 
   answers(claude({ rate_limits_available: true, rate_limits: { limits } }), codex({ result: { rateLimits: { primary: window(100, 300, soon), secondary: window(12, 10080, later) } } }));
@@ -143,17 +155,17 @@ echo '{"id":2,"error":{"code":1,"message":"閉じられた"}}'
   assert.equal(asked().length, 8);
 
   // アカウントを替える。プロジェクトだけの値で動いていれば、それを替える
-  const value = (name) => /claude\.config_dir\t(.*)/.exec(readFileSync(join(work, name), 'utf8'))[1];
+  const used = () => settings('claude.config_dir');
   go('use.pl', ['claude', '~/.claude'], { TASK_ID: '6' });
-  assert.deepEqual([value('config'), value('own')], ['~/.claude', '~/work account']);
+  assert.deepEqual(used(), ['~/.claude', '~/work account']);
   go('use.pl', ['claude', ''], { TASK_ID: '5' });
-  assert.deepEqual([value('config'), value('own')], ['~/.claude', '']);
+  assert.deepEqual(used(), ['~/.claude', '']);
   go('use.pl', ['claude', '~/work account']);
-  assert.equal(value('config'), '~/work account');
-  // 全体と同じ値を、プロジェクトにも書いてあると、全体を替えただけでは変わらない
-  put('own', 'plugins.claude.config_dir\t~/work account\n');
-  go('use.pl', ['claude', '~/.claude'], { TASK_ID: '5' });
-  assert.deepEqual([value('config'), value('own')], ['~/.claude', '~/.claude']);
+  assert.deepEqual(used(), ['~/work account', '']);
+  // 全体と同じものを決めてあるプロジェクトで替えても、全体は変わらない
+  set({ ...usual, ...accounts, 'claude.config_dir': ['~/.claude', '~/.claude'] });
+  go('use.pl', ['claude', '~/work account'], { TASK_ID: '5' });
+  assert.deepEqual(used(), ['~/.claude', '~/work account']);
 
   // ページは、開いてあればそれを、無ければ開いて、前に出す
   put('tabs.json', JSON.stringify([{ tab: '6.1', kind: 'terminal' }, { tab: '6.4', kind: 'usage.main' }]));
@@ -166,7 +178,7 @@ echo '{"id":2,"error":{"code":1,"message":"閉じられた"}}'
   assert.throws(() => go('open.pl', [], { TASK_ID: '7' }), ({ stderr }) => /^知らない: tab list/.test(stderr));
 
   // 上限に近づいたときと達したときに、1 回ずつ知らせる
-  put('config', `${usual}plugins.claude.config_dir\t~/.claude\nplugins.claude.accounts\t個人=~/.claude, 仕事 = ~/work account\n`);
+  set({ ...usual, ...accounts, 'claude.config_dir': '~/.claude' });
   const notices = (env = {}) => {
     rmSync(join(work, 'called'), { force: true });
     go('watch.pl', [], env);
@@ -189,24 +201,38 @@ echo '{"id":2,"error":{"code":1,"message":"閉じられた"}}'
   age(2);
   assert.deepEqual(notices(), []);
   assert.deepEqual(notices({ TASK_EVENT: 'tab-error' }), [`notice show Claude（5 時間）の上限に達しました --detail ${clock(soon)} に戻ります`], 'エラーのときは、早めに聞き直す');
-  put('bin/claude', `#!/bin/sh
+  /** 「仕事」のアカウントだけは、percent% */
+  const work2 = (percent) =>
+    put('bin/claude', `#!/bin/sh
 echo "claude \${CLAUDE_CONFIG_DIR-} $*" >> ${work}/asked
 read -r line
-case \${CLAUDE_CONFIG_DIR-} in *work*) sed 's/"percent":100/"percent":12/' ${work}/claude.json ;; *) cat ${work}/claude.json ;; esac
+case \${CLAUDE_CONFIG_DIR-} in *work*) sed 's/"percent":100/"percent":${percent}/' ${work}/claude.json ;; *) cat ${work}/claude.json ;; esac
 exec sleep 60
 `);
+  work2(12);
   fresh();
   assert.deepEqual(JSON.parse(go('limits.pl', [])).map(({ account, most }) => [account, most]), [['個人', 100], ['指定なし', 100], ['', 100], ['仕事', 12]]);
   fresh();
   assert.match(notices()[0], /に戻ります。アカウント「仕事」は 12% です。サイドバーの使用量から切り替えられます$/);
-  assert.equal(value('config'), '~/.claude');
+  assert.deepEqual(used(), ['~/.claude', null]);
+  // 自動の切り替え。空いているものが無ければ知らせるだけで、空いたら替える
   fresh();
-  assert.deepEqual(notices({ PLUGIN_AUTO_SWITCH: 'true' }).map((line) => line.replace(/ --detail .*。/, ' … ')), ['config set plugins.claude.config_dir ~/work account', 'notice show Claude（5 時間）の上限に達しました … 次に開く会話から、アカウント「仕事」（12%）を使います', 'notice show Codex（週）の上限に達しました']);
-  assert.equal(value('config'), '~/work account');
+  work2(85);
+  assert.deepEqual(notices({ PLUGIN_AUTO_SWITCH: 'true' }).filter((line) => /Claude/.test(line)), [`notice show Claude（5 時間）の上限に達しました --detail ${clock(soon)} に戻ります`]);
+  work2(12);
+  age(5);
+  assert.deepEqual(notices({ PLUGIN_AUTO_SWITCH: 'true' }).map((line) => line.replace(/ --detail .*。/, ' … ')), ['config set plugins.claude.config_dir ~/work account', 'notice show Claude（5 時間）の上限に達しました … 次に開く会話から、アカウント「仕事」（12%）を使います']);
+  assert.deepEqual(used(), ['~/work account', null]);
   assert.deepEqual(notices({ PLUGIN_NOTIFY: 'false' }), []);
 
+  // 戻る時刻を過ぎたら、調べ直せるまでは 0% とみなす（前の 100% で、また知らせない）
+  fresh();
+  set({ ...usual, ...accounts, 'claude.config_dir': '~/.claude' });
+  answers(claude({ rate_limits_available: true, rate_limits: { limits: [{ kind: 'session', percent: 100, severity: 'critical', resets_at: new Date(now - minute).toISOString() }] } }), codexAt(10));
+  assert.deepEqual([run().rows[0].slice(0, 3), notices()], [['Claude 5 時間', '0%', '0'], []]);
+
   // 取れないとき
-  put('config', `${usual}plugins.claude.config_dir\t\nplugins.claude.accounts\t\n`);
+  set(usual);
   const values = () => run().rows.map(([title, value, ratio]) => [title, value, ratio]);
   fresh();
   answers(claude({ rate_limits_available: false, rate_limits: null }), codex({ error: { code: -32600, message: 'codex account authentication required to read rate limits' } }));
@@ -235,7 +261,7 @@ exec sleep 60
   assert.deepEqual(values(), [['Claude 5 時間', '3%', '3'], ['Codex', '枠なし', '']]);
   // 実行ファイルを変えると、すぐ聞き直す。ログインシェルに聞くのは、1 日に 1 回
   put('.zshrc', `echo started >> ${work}/shells\nalias claude='claude --x'\necho hello\n`);
-  put('config', 'plugins.claude.command\t\nplugins.codex.command\t/no/such/codex\n');
+  set({ ...usual, 'claude.command': '', 'codex.command': '/no/such/codex' });
   assert.deepEqual(values(), [['Claude', '見つかりません', ''], ['Codex', '見つかりません', '']]);
   age(10);
   values();
@@ -246,7 +272,7 @@ exec sleep 60
   assert.equal(values().length, 5, '別名があっても見つかる');
   // 続けて呼ばれても、1 組ずつ
   fresh();
-  put('config', usual);
+  set(usual);
   answers(claude({ rate_limits_available: true, rate_limits: { limits } }), codex({ result: { rateLimits: { primary: window(5, 300, null), secondary: null } } }));
   const same = await Promise.all([1, 2, 3].map(() => new Promise((done, fail) => execFile(join(folder, 'rows.pl'), { env: environment }, (e, text) => (e ? fail(e) : done(text.replace(/\t[\d.]+$/gm, '')))))));
   assert.deepEqual([new Set(same).size, asked().length], [1, 2]);

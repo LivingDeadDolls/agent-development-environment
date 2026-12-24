@@ -30,7 +30,8 @@ for my $service (services()) {
 
 if (($ENV{PLUGIN_TOKENS} // '') eq 'true') {
   require './count.pl';
-  my $today = today();
+  # 数えられなくても、上限の行は出す
+  my $today = eval { today() };
   print join("\t", t('today'), sprintf('$%.2f', $$today{cost}) . ' ・ ' . compact($$today{tokens}), '', t('todayDetail')), "\n\t", t('open'), "\t\topen\n" if $today;
 }
 

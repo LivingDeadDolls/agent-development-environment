@@ -65,11 +65,16 @@ sub t {
 # タスクのプロジェクトで変えた値があれば、そちら
 our $project;
 ($project) = map { $$_[1] } grep { $$_[0] eq $task } map { [split /\t/] } app('task', 'list') if defined $task;
-sub settings { return map { split /\t/, $_, 2 } app('config', 'list', @_) }
-my %settings = (settings(), defined $project ? settings('--project', $project) : ());
+# <プラグイン>.<項目> → [全体の値, このプロジェクトだけの値（無ければ undef）]
+sub settings {
+  my $plugins = JSON::PP->new->decode(join '', app('run', 'plugin.list', defined $project ? "{\"project\":$project}" : '{}'));
+  return map { my $plugin = $_; map { ("$$plugin{id}.$$_{key}" => [@$_{qw(value own)}]) } @{ $$plugin{settings} } } @$plugins;
+}
+my %settings = settings();
 sub setting {
   my ($service, $key) = @_;
-  return $settings{"plugins.$service.$key"} // '';
+  my ($everywhere, $here) = @{ $settings{"$service.$key"} // [] };
+  return $here // $everywhere // '';
 }
 
 sub expand { return $_[0] =~ s/^~(?=\/|\z)/decode_utf8($ENV{HOME})/er }
@@ -78,7 +83,8 @@ sub expand { return $_[0] =~ s/^~(?=\/|\z)/decode_utf8($ENV{HOME})/er }
 sub services { return grep { ($ENV{ 'PLUGIN_' . uc } // '') ne 'false' } qw(claude codex) }
 
 # 登録したアカウント（「仕事=~/.claude-work, 個人=~/.claude-home」）を、[名前, 設定ディレクトリ] で
-sub registered { return map { /^\s*([^=]*[^=\s])\s*=\s*(\S.*?)\s*\z/ ? [$1, $2] : () } split /,/, setting($_[0], 'accounts') }
+# 相対パスのものは除く（動かしたフォルダごとに、別の設定ディレクトリになる）
+sub registered { return map { /^\s*([^=]*[^=\s])\s*=\s*(~?\/.*?)\s*\z/ ? [$1, $2] : () } split /,/, setting($_[0], 'accounts') }
 
 # 使えるアカウントの設定ディレクトリ。登録したものと、使っているものと、指定なし
 sub folders_of {
@@ -249,21 +255,21 @@ sub usage_of {
   my $place = place_of($service, $folder);
   my $age = age($place);
   return { reason => slurp("$place.failed") // 'failed', windows => [] } if !defined $age || $age >= 60;
-  return { windows => decode_json(slurp($place)), at => int(time - $age * 60) };
+  my $windows = decode_json(slurp($place));
+  # 調べた後に戻った枠
+  @$_{qw(percent at tone)} = (0, undef, '') for grep { $$_{at} && $$_{at} <= time } @$windows;
+  return { windows => $windows, at => int(time - $age * 60) };
 }
 
-# 使うアカウントを替える。次に開く会話から変わる。このプロジェクトだけの値で動いているなら、それを替える
+# 使うアカウントを替える。次に開く会話から変わる。このプロジェクトだけのものを決めてあれば、それを替える。
+# $from があれば、今もそれを使っているときだけ替え、替えたかを返す（調べている間に、利用者が選び直すことがある）
 sub switch_to {
-  my ($service, $folder) = @_;
-  my $key = "plugins.$service.config_dir";
-  my %everywhere = settings();
-  if (!defined $project || setting($service, 'config_dir') eq ($everywhere{$key} // '')) {
-    app('config', 'set', $key, $folder);
-    return unless defined $project;
-    my %here = settings('--project', $project);
-    return if $here{$key} eq $folder;
-  }
-  app('config', 'set', $key, $folder, '--project', $project);
+  my ($service, $folder, $from) = @_;
+  %settings = settings();
+  return 0 if defined $from && setting($service, 'config_dir') ne $from;
+  my $here = $settings{"$service.config_dir"} // [];
+  app('config', 'set', "plugins.$service.config_dir", $folder, defined $$here[1] ? ('--project', $project) : ());
+  return 1;
 }
 
 # 時刻。今日でなければ、日付も付ける

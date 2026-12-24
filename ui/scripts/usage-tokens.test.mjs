@@ -1,7 +1,7 @@
 // 使用量のプラグイン（plugins/usage）の、トークンの数え方を、偽の会話の記録で試す
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -16,9 +16,13 @@ test('トークンは、同じ返事を 1 回だけ数え、増えた分だけ�
     writeFileSync(join(work, name), text);
     return join(work, name);
   };
+  const settings = [
+    { id: 'claude', settings: [{ key: 'config_dir', value: `${work}/other/`, own: null }, { key: 'accounts', value: `仕事=${work}/other`, own: null }] },
+    { id: 'codex', settings: [{ key: 'config_dir', value: '', own: null }] },
+  ];
   const cli = put('cli', `#!/bin/sh
 case "$*" in
-  "config list") printf 'plugins.claude.config_dir\\t${work}/other/\\nplugins.claude.accounts\\t仕事=${work}/other\\nplugins.codex.config_dir\\t\\n' ;;
+  "run plugin.list "*) /bin/cat ${put('settings.json', JSON.stringify(settings))} ;;
   "config set plugins.usage.tokens true") echo "$*" > ${work}/set ;;
   *) echo "知らない: $*" >&2; exit 1 ;;
 esac
@@ -71,12 +75,14 @@ esac
     { type: 'assistant', message: { role: 'assistant', content: [] }, timestamp: '壊れた時刻' },
   );
   const one = put('.claude/projects/-web-app/one.jsonl', `${first}ここは JSON ではない\n`);
-  // 分岐した会話には、元の会話が写される
-  put('.claude/projects/-web-app/fork.jsonl', first + lines(reply('msg_8', 0, 'claude-sonnet-5-6', { output_tokens: M }, { sessionId: 'f' })));
+  // 分岐した会話には、元の会話が写される（会話の番号だけが変わる）
+  utimesSync(one, new Date(now - 2 * hour), new Date(now - 2 * hour));
+  put('.claude/projects/-web-app/fork.jsonl', first.replaceAll('"sessionId":"s"', '"sessionId":"f"') + lines(reply('msg_8', 0, 'claude-sonnet-5-6', { output_tokens: M }, { sessionId: 'f' })));
   // git の worktree で動かしたものは、元のリポジトリのもの。消えた worktree は、置き場所の名前から
   put('repo.worktrees/a/.git', `gitdir: ${work}/real/repo/.git/worktrees/a\n`);
-  put('other/projects/x/sub/agent-1.jsonl', lines(reply('msg_9', 1, 'claude-opus-5-6', { input_tokens: M }, { cwd: join(work, 'repo.worktrees/a/src') }), reply('msg_10', 1, 'claude-opus-5-6', { input_tokens: M }, { cwd: '/どこか' })));
-  put('other/projects/x/gone.jsonl', lines(reply('msg_11', 1, 'claude-opus-5-6', { input_tokens: M }, { cwd: `${work}/日本"語.worktrees/fix/a` })));
+  put('other/projects/x/main.jsonl', lines(reply('msg_20', 2, 'claude-sonnet-5-6', { output_tokens: 10 }, { sessionId: 'main', cwd: '/どこか' })));
+  put('other/projects/x/main/subagents/agent-1.jsonl', lines(reply('msg_9', 1, 'claude-opus-5-6', { input_tokens: M }, { sessionId: 'main', cwd: join(work, 'repo.worktrees/a/src') }), reply('msg_10', 1, 'claude-opus-5-6', { input_tokens: M }, { sessionId: 'main', cwd: '/どこか' })));
+  put('other/projects/x/gone.jsonl', lines(reply('msg_11', 1, 'claude-opus-5-6', { input_tokens: M }, { sessionId: 'gone', cwd: `${work}/日本"語.worktrees/fix/a` })));
   // 古い記録は、読まない
   const old = put('.claude/projects/-web-app/old.jsonl', lines(reply('msg_12', 1, 'claude-opus-5-6', { input_tokens: M })));
   utimesSync(old, new Date(now - 93 * 24 * hour), new Date(now - 93 * 24 * hour));
@@ -97,7 +103,11 @@ esac
     count(1, [500_100, 300_000, 20_000]),
   );
   put('.codex/sessions/2026/12/25/rollout-1.jsonl', talk);
-  put('.codex/archived_sessions/rollout-2.jsonl', talk.replaceAll('"c1"', '"c2"'));
+  // 分岐したほうの写しには、分岐した時の時刻が付く。先に読まれても、元の時刻で数える
+  mkdirSync(join(work, 'disk'), { recursive: true });
+  symlinkSync(join(work, 'disk'), join(work, '.codex/archived_sessions'));
+  put('disk/rollout-2.jsonl', talk.replaceAll('"c1"', '"c2"').replaceAll(at(1), at(0)));
+  utimesSync(join(work, '.codex/sessions/2026/12/25/rollout-1.jsonl'), new Date(now - 2 * hour), new Date(now - 2 * hour));
 
   let found = report();
   assert.equal(found.counting, null);
@@ -119,15 +129,18 @@ esac
   assert.equal(models['claude-opus-5-6'][5], 5, '返事の数');
   near(models['claude-opus-4-5'][4], 50, '速いモードは 2 倍');
   near(models['claude-haiku-5-5'][4], (90_000 * 0.5 + 10_001 * 0.05 + 90_000 * 0.1) / M, 'haiku は、10 万を超えた返事だけ高い');
-  near(models['claude-sonnet-5-6'][4], 10, '分岐した先で増えた分');
+  near(models['claude-sonnet-5-6'][4], 10.0001, '分岐した先で増えた分');
   // 入力は、キャッシュを除いた数。2 つ目は 27 万 2 千を超える
   near(models['gpt-6.2-sol'][4], (100_000 * 2 + 100_000 * 0.1 + 10_000 * 10 + 100_000 * 4 + 200_000 * 0.2 + 10_000 * 15) / M, 'codex');
   assert.deepEqual(models['gpt-6.2-sol'].slice(0, 4), [200_000, 20_000, 300_000, 0]);
   assert.deepEqual(found.unpriced, { 'someone-else': 123, 'gpt-9': 100 });
   const projects = by(found, 4);
-  assert.deepEqual(Object.keys(projects).sort(), [join(work, 'real/repo'), join(work, 'web app'), `${work}/日本"語`].sort());
+  assert.deepEqual(Object.keys(projects).sort(), ['/どこか', join(work, 'real/repo'), join(work, 'web app'), `${work}/日本"語`].sort());
   assert.deepEqual(Object.keys(by(found, 2)).sort(), ['', '仕事']);
-  assert.equal(found.talkCount, 4, '写しただけの会話は、数えない');
+  // 会話は、one（写しの元）・fork・main（サブエージェントの分も）・gone・codex の 1 つ
+  assert.equal(found.talkCount, 5, '写しただけの会話は、数えない');
+  near(found.talks.find((talk) => talk[3] === '/どこか')[4], 2 * M, 'サブエージェントの分も、同じ会話');
+  assert.deepEqual(found.talks.filter((talk) => talk[3] === join(work, 'web app') && talk[1] === 'claude').map((talk) => talk[9]), [6, 1], '写された分は、元の会話のもの');
   assert.deepEqual([...found.talks].map((talk) => talk[8]).sort((a, b) => b - a), found.talks.map((talk) => talk[8]), '費用の大きい順');
 
   // 変わっていなければ、読み直しても同じ。数も増えない
@@ -139,6 +152,10 @@ esac
   assert.deepEqual(report().cells, found.cells);
   appendFileSync(one, `${last.slice(200)}\n`);
   near(by(report(), 3)['claude-opus-5-6'][0], 5 * M, '足した分');
+  // 日本語のフォルダの記録が増えても、読める
+  appendFileSync(join(work, 'other/projects/x/gone.jsonl'), lines(reply('msg_21', 1, 'claude-opus-4-8', { input_tokens: M }, { sessionId: 'gone', cwd: `${work}/日本"語.worktrees/fix/a` })));
+  appendFileSync(join(work, 'other/projects/x/gone.jsonl'), lines(reply('msg_22', 1, 'claude-opus-4-8', { input_tokens: M }, { sessionId: 'gone', cwd: '/' })));
+  near(by(report(), 3)['claude-opus-4-8'][0], 2 * M, '日本語のフォルダに足した分');
   // 書き直されて短くなっても、数え直さない
   writeFileSync(one, lines(reply('msg_1', 1, 'claude-opus-5-6', { input_tokens: M, output_tokens: M })));
   near(by(report(), 3)['claude-opus-5-6'][0], 5 * M, '短くなった');
@@ -158,7 +175,8 @@ esac
   found = report('24h');
   assert.equal(found.buckets.length, 24);
   assert.equal(by(found, 3)['claude-opus-4-5'], undefined);
-  assert.deepEqual([...new Set(found.cells.map(([place]) => place))].sort((a, b) => a - b), [22, 23]);
+  assert.deepEqual([...new Set(found.cells.map(([place]) => place))].sort((a, b) => a - b), [21, 22, 23]);
+  assert.deepEqual([...new Set(found.cells.filter(([, service]) => service === 'codex').map(([place]) => place))], [22]);
   assert.deepEqual([report('30d').buckets.length, report('90d').buckets.length], [30, 90]);
   // オフにしたものは、出さない
   assert.deepEqual([...new Set(report('7d', { PLUGIN_CODEX: 'false' }).cells.map(([, service]) => service))], ['claude']);

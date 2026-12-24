@@ -30,35 +30,35 @@ delete $$told{$_} for grep { /(\d+)\z/ && $1 * 600 < time } keys %$told;
 
 for my $service (services()) {
   my $folder = setting($service, 'config_dir');
+  my (@over, @news);
   for my $window (@{ usage_of($service, $folder)->{windows} }) {
     my ($percent, $at, $tone) = @$window{qw(percent at tone)};
     my $level = $percent >= 100 ? 2 : $percent >= 80 || $tone ? 1 : 0;
     # 戻る時刻は、聞くたびに少しずれることがあるので、10 分ごとに丸める。分からなければ、1 日に 1 回
     my $key = join "\n", $service, $folder, $$window{kind}, $$window{minutes} // '', $$window{name} // '', int((($at // (int(time / 86_400) + 1) * 86_400) + 300) / 600) + 1;
+    push @over, $window if $level == 2;
     next if $level <= ($$told{$key} // 0);
     $$told{$key} = $level;
-    my $what = { name => $NAMES{$service}, window => title_of($window) };
-    if ($level == 1) {
-      show(t('nearTitle', %$what), row_of($window)->{detail});
-      next;
-    }
-    my ($next, $used) = spare($service, $folder);
-    my $advice;
-    if (defined $next) {
-      my %account = (account => name_of($service, $next) || t('unset'), used => sprintf '%.0f%%', $used);
-      switch_to($service, $next) if $automatic;
-      $advice = t($automatic ? 'switched' : 'suggest', %account);
-    }
-    show(t('overTitle', %$what), $at ? t('resets', time => clock($at)) : (), $advice // ());
+    if ($level == 2) { push @news, $window }
+    else { show(t('nearTitle', name => $NAMES{$service}, window => title_of($window)), row_of($window)->{detail}) }
+  }
+  next unless @news || ($automatic && @over);
+  # 自動で替えるのは、登録したものだけ。空いているものが無ければ、次に動いたときに、また探す
+  my ($next, $used) = spare($service, $folder, $automatic);
+  my $switched = $automatic && defined $next && switch_to($service, $next, $folder);
+  my @advice = defined $next && ($switched || !$automatic) ? t($switched ? 'switched' : 'suggest', account => name_of($service, $next) || t('unset'), used => sprintf '%.0f%%', $used) : ();
+  @news = $over[0] if $switched && !@news;
+  for my $window (@news) {
+    show(t('overTitle', name => $NAMES{$service}, window => title_of($window)), $$window{at} ? t('resets', time => clock($$window{at})) : (), splice @advice);
   }
 }
 put($place, JSON::PP->new->canonical->encode($told));
 
 # 一番余裕のある、ほかのアカウントと、その使った割合。どれも残り少なければ、無し
 sub spare {
-  my ($service, $folder) = @_;
+  my ($service, $folder, $strict) = @_;
   # アカウントを分けていない人には、勧めない
-  my @others = registered($service) ? grep { $_ ne $folder } folders_of($service) : ();
+  my @others = registered($service) ? grep { $_ ne $folder && !($strict && $_ eq '') } folders_of($service) : ();
   refresh(4, map { [$service, $_] } @others);
   my @free;
   for (@others) {

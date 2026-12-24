@@ -44,7 +44,7 @@ my %named;
 sub place { return $hourly ? $bucket{ $_[0] } : $bucket{ $named{ $_[0] } //= join '/', (localtime $_[0] * 3600)[5, 4, 3] } }
 
 my $db = database();
-my $files = $db->selectall_hashref('select id, service, account, project, started from files', 'id');
+my $files = $db->selectall_hashref('select id, service, account, project, talk, started from files', 'id');
 my %wanted = map { $_ => 1 } services();
 my $rows = $db->selectall_arrayref(
   'select u.at, u.file, m.name, u.long, u.factor, sum(u.input), sum(u.output), sum(u.read), sum(u.written), sum(u.written_long), count(*)
@@ -61,7 +61,9 @@ for (@$rows) {
   my @used = ($input, $output, $read, $written + $written_long, $cost // 0, $replies);
   my $name = plain($model);
   my $cell = $cells{ join "\n", $place, $$from{service}, $$from{account}, $name, $$from{project} // '' } //= [(0) x 6];
-  my $talk = $talks{$file} //= [(0) x 6];
+  my $talk = $talks{ join "\n", $$from{service}, $$from{talk} // $file } //= [(0) x 6];
+  # 会話の代表は、一番早く始めた記録
+  $$talk[6] = $from if !$$talk[6] || $$from{started} < $$talk[6]{started};
   for my $sum ($cell, $talk) { $$sum[$_] += $used[$_] for 0 .. 5 }
   $unpriced{$name} += $input + $output + $read + $written + $written_long unless defined $cost;
 }
@@ -75,7 +77,7 @@ print $json->encode({
   # [区切り, サービス, アカウント, モデル, プロジェクト, 入力, 出力, キャッシュの読み, キャッシュの書き, 費用, 返事の数]
   cells => [map { my ($place, $service, $account, $model, $project) = split /\n/, $_, 5; [$place + 0, $service, name_of($service, $account), $model, $project, map { $_ + 0 } @{ $cells{$_} }] } sort keys %cells],
   # 会話ごと。[始めた時刻, サービス, アカウント, プロジェクト, 入力, …（上と同じ）]
-  talks => [map { my $from = $$files{$_}; [clock($$from{started} * 3600), $$from{service}, name_of($$from{service}, $$from{account}), $$from{project} // '', map { $_ + 0 } @{ $talks{$_} }] } @long > 20 ? @long[0 .. 19] : @long],
+  talks => [map { my $from = $talks{$_}[6]; [clock($$from{started} * 3600), $$from{service}, name_of($$from{service}, $$from{account}), $$from{project} // '', map { $_ + 0 } @{ $talks{$_} }[0 .. 5]] } @long > 20 ? @long[0 .. 19] : @long],
   talkCount => scalar @long,
   unpriced => \%unpriced,
 });
