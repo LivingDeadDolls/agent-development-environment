@@ -5,10 +5,12 @@ use std::{path::PathBuf, time::Duration};
 mod clipboard;
 mod commands;
 mod glass;
+mod keys;
 mod menu;
 mod quit;
 
 use app_core::Core;
+use keys::Keyboard;
 use tauri::{AppHandle, Context, Emitter, Manager, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
@@ -58,15 +60,9 @@ fn main() {
     menu::set_system_defaults(language);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(Keyboard::default())
         .menu(move |app| menu::build(app, language))
-        .on_menu_event(|app, event| {
-            if event.id() == menu::QUIT_ALL {
-                quit::all(app.clone());
-            } else if menu::FOR_SCREEN.contains(&event.id().as_ref()) {
-                // 送れないのは、画面がまだ無いとき
-                let _ = app.emit("menu", event.id().as_ref());
-            }
-        })
+        .on_menu_event(|app, event| menu::act(app, event.id().as_ref()))
         .setup(move |app| {
             app_core::init_log(&data);
             // 開発用の起動では、リポジトリのものを使う
@@ -76,6 +72,8 @@ fn main() {
                 app.path().resource_dir()?.join("plugins")
             };
             app.manage(Core::open(&data, std::env::current_exe()?, bundled));
+            keys::watch(app.handle());
+            keys::set(app.handle(), &app.state::<Core>().load_config().config);
             let (outside, screen) = (app.handle().clone(), app.handle().clone());
             app.state::<Core>().serve(
                 move |id, args| outside.state::<Core>().run(id, args),
@@ -107,6 +105,9 @@ fn main() {
                 && let Some(core) = webview.try_state::<Core>()
             {
                 core.detach_all_terminals();
+                let keyboard = webview.state::<Keyboard>();
+                keyboard.stop();
+                keyboard.compose(false);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -118,6 +119,10 @@ fn main() {
             commands::background,
             commands::open_config,
             commands::open_plugins,
+            commands::shortcuts,
+            commands::next_keys,
+            commands::stop_keys,
+            commands::composing,
             commands::run_command,
             commands::copy_text,
             commands::paste_clipboard,

@@ -101,6 +101,26 @@ pub fn settings_shortcuts_note() -> Message {
     Message { key: "settings-shortcuts-note".into(), args: [].into() }
 }
 
+pub fn settings_shortcut_press() -> Message {
+    Message { key: "settings-shortcut-press".into(), args: [].into() }
+}
+
+pub fn settings_shortcut_none() -> Message {
+    Message { key: "settings-shortcut-none".into(), args: [].into() }
+}
+
+pub fn settings_shortcut_clear(arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-clear".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn settings_shortcut_reset(arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-reset".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn settings_shortcut_taken(arg_keys: Arg, arg_title: Arg) -> Message {
+    Message { key: "settings-shortcut-taken".into(), args: [("keys".into(), arg_keys), ("title".into(), arg_title)].into() }
+}
+
 pub fn settings_project_note(arg_project: Arg) -> Message {
     Message { key: "settings-project-note".into(), args: [("project".into(), arg_project)].into() }
 }
@@ -1207,6 +1227,22 @@ pub fn error_config_value(arg_key: Arg, arg_value: Arg) -> Message {
 
 pub fn error_config_choice(arg_choices: Arg, arg_key: Arg, arg_value: Arg) -> Message {
     Message { key: "error-config-choice".into(), args: [("choices".into(), arg_choices), ("key".into(), arg_key), ("value".into(), arg_value)].into() }
+}
+
+pub fn error_shortcut_unreadable(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-unreadable".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_input(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-input".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_system(arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-system".into(), args: [("keys".into(), arg_keys)].into() }
+}
+
+pub fn error_shortcut_taken(arg_by: Arg, arg_keys: Arg) -> Message {
+    Message { key: "error-shortcut-taken".into(), args: [("by".into(), arg_by), ("keys".into(), arg_keys)].into() }
 }
 
 pub fn error_tab_ended(arg_tab: Arg) -> Message {

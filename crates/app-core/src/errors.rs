@@ -9,6 +9,7 @@ use std::{
 use adapter_terminal_host::HostError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
+use shortcut::Refused;
 use task::{TaskError, WorktreeError};
 use terminal::PtyError;
 
@@ -99,6 +100,15 @@ pub fn host_error(e: HostError<Message>) -> Message {
 pub fn stop_error(e: std::io::Error) -> Message {
     log::error!("terminal host did not stop: {e}");
     phrases::error_terminal_stop()
+}
+
+pub fn shortcut_error(e: Refused) -> Message {
+    match e {
+        Refused::Unreadable(text) => phrases::error_shortcut_unreadable(Arg::Text(text)),
+        Refused::Input(keys) => phrases::error_shortcut_input(Arg::Text(keys.symbols())),
+        Refused::System(keys) => phrases::error_shortcut_system(Arg::Text(keys.symbols())),
+        Refused::Taken { keys, by } => phrases::error_shortcut_taken(Arg::Text(by), Arg::Text(keys.symbols())),
+    }
 }
 
 pub fn open_error(e: OpenError) -> Message {

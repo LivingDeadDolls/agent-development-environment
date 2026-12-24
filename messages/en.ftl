@@ -23,7 +23,12 @@ settings-on = On
 settings-off = Off
 settings-soon = Soon
 settings-soon-note = This page isn’t available yet. You’ll be able to change these settings once the feature is ready.
-settings-shortcuts-note = These are the current shortcuts. They can’t be changed yet.
+settings-shortcuts-note = Click an item, then press the new keys.
+settings-shortcut-press = Press keys
+settings-shortcut-none = None
+settings-shortcut-clear = Remove shortcut for “{ $title }”
+settings-shortcut-reset = Reset “{ $title }” to default
+settings-shortcut-taken = { $keys } is used by “{ $title }”
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
 settings-section-confirm = Confirmation
@@ -354,6 +359,8 @@ cli-usage =
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
+    To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
+    to remove the shortcut.
     Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
@@ -388,6 +395,10 @@ error-background = This can’t be used as a background image: { $path }. PNG, J
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
 error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
+error-shortcut-unreadable = Invalid shortcut: { $keys } (example: cmd+shift+t)
+error-shortcut-input = { $keys } is used for terminal input. Use a combination that includes ⌘
+error-shortcut-system = { $keys } is a standard macOS shortcut and can’t be used
+error-shortcut-taken = { $keys } is already used by shortcuts.{ $by }
 error-tab-ended = The shell in this tab has already exited: { $tab }
 error-unexpected = An unexpected error occurred
 error-close = Dismiss Error

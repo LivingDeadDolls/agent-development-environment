@@ -244,6 +244,110 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   await gone('設定の分類');
 });
 
+test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  // ⇧ を足したものは、別のキー
+  key('w', 'cmd', 'shift');
+  key('t', 'cmd', 'shift');
+  await wait(1000);
+  assert.equal(count(), before);
+  await settings('ショートカット');
+  click('button', '新しいタブ ⌘T');
+  // もう一度押しても（ダブルクリック）、待ち続ける
+  click('button', '新しいタブ キーを押してください');
+  // 待っている間に打ったキーは、その操作をしない
+  key('w', 'cmd');
+  await sees('⌘W は「タブを閉じる」で使っています');
+  key('c', 'ctrl');
+  await sees('⌃C はターミナルの入力に使うため');
+  key('c', 'cmd');
+  await sees('⌘C は macOS の標準のショートカットのため');
+  shot('ショートカット');
+  key('n', 'ctrl', 'shift');
+  await sees('新しいタブ ⌃⇧N');
+  assert.match(config(), /\[shortcuts\]\ntab-new = "ctrl\+shift\+n"/);
+  // Esc は、待つのをやめるだけで、設定は開いたまま
+  click('button', '検索… ⌘F');
+  await sees('キーを押してください');
+  key('escape');
+  await gone('キーを押してください');
+  await sees('検索… ⌘F');
+  close();
+  await gone('設定の分類');
+  assert.equal(count(), before);
+  key('n', 'ctrl', 'shift');
+  await until(() => assert.equal(count(), before + 1));
+  key('t', 'cmd');
+  await wait(1000);
+  assert.equal(count(), before + 1, '前のキーが、まだ効いている');
+  key('w', 'cmd');
+  await until(() => assert.equal(count(), before));
+  await settings('ショートカット');
+  click('button', '「新しいタブ」を標準のキーに戻す');
+  await sees('新しいタブ ⌘T');
+  assert.doesNotMatch(config(), /tab-new/);
+  click('button', '「新しいタブ」のキーを外す');
+  await sees('新しいタブ 未設定');
+  close();
+  await gone('設定の分類');
+  key('t', 'cmd');
+  await wait(1000);
+  assert.equal(count(), before, '外したキーが、まだ効いている');
+  cli(['config', 'reset', 'shortcuts.tab-new']);
+  key('t', 'cmd');
+  await until(() => assert.equal(count(), before + 1));
+  key('w', 'cmd');
+  await until(() => assert.equal(count(), before));
+});
+
+test('外したショートカットのキーは、ターミナルに届く', async () => {
+  const tab = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'focus', tab]);
+  cli(['tab', 'send', tab, '--enter', 'cat -vt']);
+  await reads(tab, 'cat -vt');
+  cli(['config', 'set', 'shortcuts.tab-next', 'ctrl+alt+n']);
+  await wait(500);
+  key('tab', 'ctrl');
+  key('return');
+  await reads(tab, '^I');
+  assert.equal(front(1), tab);
+  key('n', 'ctrl', 'option');
+  await until(() => assert.notEqual(front(1), tab));
+  assert.throws(() => cli(['config', 'set', 'shortcuts.find', 'cmd+w']), /⌘W は、すでに shortcuts\.pane-close で使っています/);
+  cli(['config', 'reset', 'shortcuts.tab-next']);
+  cli(['tab', 'close', tab, '--force']);
+});
+
+test('設定ファイルに読めないショートカットがあっても、アプリは開き、ほかは使える', async () => {
+  const saved = config();
+  writeFileSync(join(data(), 'config.toml'), `${saved.replace('[shortcuts]\n', '')}\n[shortcuts]\nfind = "cmd-k"\nsplit-right = 3\ntab-new = "cmd+k"\n`);
+  restart();
+  await sees('web-app');
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  key('k', 'cmd');
+  await until(() => assert.equal(count(), before + 1));
+  key('w', 'cmd');
+  await until(() => assert.equal(count(), before));
+  await settings('ショートカット');
+  await sees('検索… ⌘F');
+  await sees('ショートカットの書き方が違います: cmd-k');
+  // 直に書き換えたものは、設定を開いたときにも読み直す
+  close();
+  await gone('設定の分類');
+  writeFileSync(join(data(), 'config.toml'), saved);
+  await settings('ショートカット');
+  await sees('新しいタブ ⌘T');
+  await gone('書き方が違います');
+  close();
+  await gone('設定の分類');
+});
+
 test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
   const choose = async (name, theme, chosen) => {
     await settings('表示');
@@ -359,6 +463,40 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   click('menuitem', 'Claude Code（会話を再開）');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
   await reads(front(2), '引数: --model|haiku|--resume');
+});
+
+test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
+  await settings('ショートカット');
+  click('button', 'Claude Code 未設定');
+  await sees('キーを押してください');
+  key('c', 'ctrl', 'option');
+  await sees('Claude Code ⌃⌥C');
+  assert.match(config(), /\[shortcuts\.claude\]\nstart = "ctrl\+alt\+c"/);
+  close();
+  await gone('設定の分類');
+  cli(['config', 'set', 'shortcuts.claude.fork', 'ctrl+alt+f']);
+  cli(['task', 'open', 1]);
+  await sees('Terminal');
+  const tabs = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  const before = tabs();
+  cli(['tab', 'focus', before[0]]);
+  await wait(500);
+  // 右クリックのメニューに出ないタブでは、動かさない
+  key('f', 'ctrl', 'option');
+  await wait(1500);
+  assert.deepEqual(tabs(), before);
+  key('c', 'ctrl', 'option');
+  const opened = (text) => until(() => assert.ok(!before.includes(front(1)) && read(front(1)).includes(text), read(front(1))));
+  await opened('引数: --model|haiku');
+  await sees('claude を閉じる');
+  key('f', 'ctrl', 'option');
+  await opened('--fork-session');
+  for (const tab of tabs().filter((tab) => !before.includes(tab))) cli(['tab', 'close', tab, '--force']);
+  cli(['plugin', 'disable', 'claude']);
+  assert.throws(() => cli(['config', 'set', 'shortcuts.claude.start', 'cmd+k']), /見つかりません/);
+  cli(['plugin', 'enable', 'claude']);
+  cli(['config', 'reset', 'shortcuts.claude.start']);
+  cli(['config', 'reset', 'shortcuts.claude.fork']);
 });
 
 test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {

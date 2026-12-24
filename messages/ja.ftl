@@ -23,7 +23,12 @@ settings-on = オン
 settings-off = オフ
 settings-soon = 準備中
 settings-soon-note = この画面はまだ使えません。機能ができると、変更できるようになります。
-settings-shortcuts-note = 今使えるショートカットです。キーの変更は、まだできません。
+settings-shortcuts-note = 変更する項目をクリックして、新しいキーの組み合わせを押します。
+settings-shortcut-press = キーを押してください
+settings-shortcut-none = 未設定
+settings-shortcut-clear = 「{ $title }」のキーを外す
+settings-shortcut-reset = 「{ $title }」を標準のキーに戻す
+settings-shortcut-taken = { $keys } は「{ $title }」で使っています
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
 settings-section-confirm = 確認
@@ -352,6 +357,7 @@ cli-usage =
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
+    ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
@@ -382,6 +388,10 @@ error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
+error-shortcut-unreadable = ショートカットの書き方が違います: { $keys }（例: cmd+shift+t）
+error-shortcut-input = { $keys } はターミナルの入力に使うため、設定できません。⌘ を含む組み合わせにしてください
+error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
+error-shortcut-taken = { $keys } は、すでに shortcuts.{ $by } で使っています
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる

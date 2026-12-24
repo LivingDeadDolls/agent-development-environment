@@ -11,10 +11,12 @@ use task::ProjectId;
 
 use super::{Ask, Change, DONE, plugins::broken};
 use crate::{
-    Core,
+    Core, Shortcut,
     core::background,
+    errors::shortcut_error,
     phrases,
     plugins::{own, put, shared},
+    shortcuts::usual,
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
@@ -78,6 +80,10 @@ impl Core {
                         let items = values[section].as_object().into_iter().flatten();
                         all.extend(items.map(|(item, v)| json!({ "key": format!("{section}.{item}"), "value": v })));
                     }
+                    all.extend(self.shortcuts(&config).into_iter().map(|Shortcut { id, keys, .. }| {
+                        let keys = keys.map(|keys| keys.to_string()).unwrap_or_default();
+                        json!({ "key": format!("shortcuts.{id}"), "value": keys })
+                    }));
                 }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
@@ -124,6 +130,9 @@ impl Core {
         if let Some(id) = key.strip_prefix("themes.") {
             return self.set_theme(key, id, &value);
         }
+        if let Some(id) = key.strip_prefix("shortcuts.") {
+            return self.set_shortcut(key, id, &value);
+        }
         let mut all = json!(self.config_now()?);
         let known = key.split_once('.').is_some_and(|(section, _)| SECTIONS.contains(&section));
         let item = all.pointer_mut(&pointer(key)).filter(|item| known && !item.is_object());
@@ -169,6 +178,25 @@ impl Core {
         self.save_config(config)?;
         self.tell(Change::Config);
         Ok(given)
+    }
+
+    /// 操作のキーを変える。空なら外し、null なら標準に戻す。ほかの操作のキーなら断る。付けたキーを返す。
+    fn set_shortcut(&self, key: &str, id: &str, value: &Value) -> Result<Value, Message> {
+        let mut config = self.config_now()?;
+        let all = self.shortcuts(&config);
+        if all.iter().all(|one| one.id != id) {
+            return Err(unknown(key));
+        }
+        let text = if value.is_null() { Some(usual(id)) } else { value.as_str() };
+        let text = text.ok_or_else(|| wrong(key, value, false, &[]))?;
+        let others = all.iter().filter(|one| one.id != id);
+        let others = others.filter_map(|one| Some((one.id.as_str(), one.keys.as_ref()?)));
+        let keys = shortcut::check(others, text).map_err(shortcut_error)?;
+        let keys = keys.map(|keys| keys.to_string()).unwrap_or_default();
+        config.set_shortcut(id, Some(keys.clone()).filter(|keys| keys != usual(id)));
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(keys.into())
     }
 
     fn set_plugin(&self, key: &str, name: &str, value: Value, project: Option<ProjectId>) -> Result<Value, Message> {

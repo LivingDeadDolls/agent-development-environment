@@ -1,0 +1,118 @@
+//! キーを付けられる操作の表と、今のキー。
+
+use config::Config;
+use kernel::Message;
+use plugin::{Manifest, Text};
+use serde::{Serialize, Serializer};
+use shortcut::{Assigned, Keys};
+
+use crate::{Core, errors::shortcut_error, phrases};
+
+/// メニューにある操作 1 つ。
+pub struct Operation {
+    /// 設定では `shortcuts.<id>`
+    pub id: &'static str,
+    /// 標準のキー。無ければ空
+    pub keys: &'static str,
+    /// 出すメニュー
+    menu: fn() -> Message,
+    pub title: fn() -> Message,
+}
+
+const fn one(id: &'static str, keys: &'static str, menu: fn() -> Message, title: fn() -> Message) -> Operation {
+    Operation { id, keys, menu, title }
+}
+
+/// メニューにある操作の全部。設定にも、この順に並ぶ。足すときは、並べる所（apps/desktop/src/menu.rs）と、
+/// 画面が受け取る所（ui/src/ports/host.ts の MenuCommand）にも足す。
+/// 標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものだけに付ける。
+#[rustfmt::skip]
+pub const OPERATIONS: &[Operation] = &[
+    one("settings", "cmd+,", phrases::app_name, phrases::menu_settings),
+    one("quit-all", "", phrases::app_name, phrases::menu_quit_all),
+    one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
+    one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
+    one("find", "cmd+f", phrases::menu_edit, phrases::menu_find),
+    one("split-right", "cmd+d", phrases::menu_pane, phrases::menu_split_right),
+    one("split-down", "cmd+shift+d", phrases::menu_pane, phrases::menu_split_down),
+    one("pane-zoom", "cmd+shift+enter", phrases::menu_pane, phrases::menu_pane_zoom),
+    one("pane-equalize", "", phrases::menu_pane, phrases::menu_pane_equalize),
+    one("tab-next", "ctrl+tab", phrases::menu_window, phrases::menu_tab_next),
+    one("tab-previous", "ctrl+shift+tab", phrases::menu_window, phrases::menu_tab_previous),
+    one("terminals", "", phrases::menu_window, phrases::menu_terminals),
+];
+
+/// 画面に出す名前。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Label {
+    Phrase(Message),
+    /// プラグインの宣言に書いてあるもの
+    Text(String),
+}
+
+/// 操作 1 つと、今のキー。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Shortcut {
+    /// 標準の操作の名前か、`<プラグイン>.<コマンド>`。設定では `shortcuts.<id>`
+    pub id: String,
+    /// 見出し（メニューか、プラグインの名前）
+    pub group: Label,
+    pub title: Label,
+    /// 画面には、⇧⌘D のような形で渡す
+    #[serde(serialize_with = "symbols")]
+    pub keys: Option<Keys>,
+    /// 設定に書いてある（標準に戻せる）
+    pub changed: bool,
+    /// 書いてあるもの（無ければ、標準のもの）を使えない理由
+    pub problem: Option<Message>,
+}
+
+fn symbols<S: Serializer>(keys: &Option<Keys>, to: S) -> Result<S::Ok, S::Error> {
+    keys.as_ref().map(Keys::symbols).serialize(to)
+}
+
+/// 標準のキー。無ければ空。
+pub(crate) fn usual(id: &str) -> &'static str {
+    OPERATIONS.iter().find(|one| one.id == id).map_or("", |one| one.keys)
+}
+
+impl Core {
+    /// キーを付けられる操作の全部。プラグインのコマンドは、有効なもののうち、画面のメニューに出るもの。
+    pub fn shortcuts(&self, config: &Config) -> Vec<Shortcut> {
+        let standard = OPERATIONS.iter().map(|one| {
+            let [group, title] = [one.menu, one.title].map(|phrase| Label::Phrase(phrase()));
+            (one.id.to_owned(), group, title)
+        });
+        let language = self.language();
+        let text = |text: &Text| Label::Text(text.of(language).into());
+        let on = self.installed().into_iter().filter(|plugin| config.plugins.enabled.contains(&plugin.id));
+        let own = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, name, commands, .. }| {
+            let shown = commands.into_iter().filter(|command| command.menu.is_some());
+            shown.map(move |c| (format!("{id}.{}", c.id), text(&name), text(&c.title)))
+        });
+        let all: Vec<_> = standard.chain(own).collect();
+        let named: Vec<_> = all.iter().map(|(id, ..)| (id.as_str(), usual(id))).collect();
+        let assigned = shortcut::assign(&named, |id| config.shortcut(id));
+        let whole = all.into_iter().zip(assigned).map(|((id, group, title), Assigned { keys, refused })| {
+            let changed = config.shortcut(&id).is_some();
+            Shortcut { id, group, title, keys, changed, problem: refused.map(shortcut_error) }
+        });
+        whole.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_operation_has_its_own_name_and_a_key_that_can_be_used() {
+        let named: Vec<_> = OPERATIONS.iter().map(|one| (one.id, one.keys)).collect();
+        for ((id, keys), assigned) in named.iter().zip(shortcut::assign(&named, |_| None)) {
+            assert_eq!(assigned.refused, None, "{id}");
+            assert_eq!(assigned.keys.map(|keys| keys.to_string()).unwrap_or_default(), *keys, "{id}");
+            assert_eq!(named.iter().filter(|(other, _)| other == id).count(), 1, "{id}");
+        }
+    }
+}

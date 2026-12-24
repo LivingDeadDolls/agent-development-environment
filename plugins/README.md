@@ -69,6 +69,8 @@ blocked = "#ff9e64"
 | `match`・`match_current` | 検索で見つかった所と、そのうち今いる所の背景 |
 | `black`・`red`・`green`・`yellow`・`blue`・`magenta`・`cyan`・`white` と、頭に `bright_` を付けた 8 つ | ターミナルの 16 色 |
 
+`menu` のあるコマンドには、設定の「ショートカット」でキーを付けられる。CLI では `config set shortcuts.hello.say cmd+shift+h`。
+
 `icon.svg`（か `icon.png`・`icon.webp`、256 KB まで）を入れると、メニューなどに出る。
 
 ```sh

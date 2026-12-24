@@ -9,10 +9,7 @@
 </script>
 
 <Section>
-  {#each rows as { label, detail, example, keys } (label)}
-    <Row {label} {detail}>
-      {#if example}<ValueField {label} value="" placeholder={example} disabled commit={async () => {}} />{/if}
-      {#if keys}<kbd>{keys}</kbd>{/if}
-    </Row>
+  {#each rows as { label, detail, example } (label)}
+    <Row {label} {detail}><ValueField {label} value="" placeholder={example} disabled commit={async () => {}} /></Row>
   {/each}
 </Section>

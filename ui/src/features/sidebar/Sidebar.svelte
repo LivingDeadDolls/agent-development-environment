@@ -62,11 +62,12 @@
 
   let dialog = $state.raw<SidebarDialog | null>(null);
   const onClose = () => (dialog = null);
-  // タスクを開いていないときの「新しいタブ」。開いていれば、タブの側（TabArea）が受ける
   const host = getHost();
   onMount(() =>
     host.onMenu((command) => {
-      if (command === 'tab-new' && workspace.task === null && current && !document.querySelector('dialog[open]')) dialog = { kind: 'new-task', project: current };
+      if (document.querySelector('dialog[open]')) return;
+      // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
+      if (command === 'tab-new' && workspace.task === null && current) dialog = { kind: 'new-task', project: current };
     }),
   );
 </script>

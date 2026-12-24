@@ -15,8 +15,9 @@
   import PluginsPage from './PluginsPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import ShortcutsPage from './ShortcutsPage.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -149,6 +150,8 @@
     </AppearancePage>
   {:else if page === 'notifications'}
     <NotificationsPage />
+  {:else if page === 'shortcuts'}
+    <ShortcutsPage />
   {:else if page === 'terminal'}
     <Section title={t('settings-section-start')}>
       <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
@@ -194,8 +197,8 @@
     {#if page === 'plugins'}
       <PluginsPage project={chosen?.id ?? null} />
     {:else}
-      <p class="note">{page === 'shortcuts' ? t('settings-shortcuts-note') : t('settings-soon-note')}</p>
-      <PlannedPageView rows={planned(t, page)} />
+      <p class="note">{t('settings-soon-note')}</p>
+      <PlannedPageView rows={planned(t)} />
     {/if}
   {/if}
 </PagesDialog>
