@@ -94,7 +94,7 @@
   {#if page === 'general'}
     <!-- 2 つ目の言語ができたら、選んだものを設定に保存する -->
     <Section title={t('settings-section-language')}>
-      <Row label={t('settings-language')} detail={t('settings-language-detail')}>
+      <Row label={t('settings-language')} soon={t('settings-language-soon')}>
         <SelectField inline label={t('settings-language')} value="ja" options={[{ value: 'ja', label: t('settings-language-ja') }]} />
       </Row>
     </Section>
@@ -109,11 +109,11 @@
     </Section>
     <!-- 配布先と署名が決まるまで、見た目だけ。確かめには行かない -->
     <Section title={t('settings-section-update')}>
-      <Row label={t('settings-version')} detail={t('settings-update-detail')}>
+      <Row label={t('settings-version')} soon={t('settings-update-soon')}>
         <span>{#await version then version}{version}{/await}</span>
         <Button label={t('settings-update-check')} size="small" disabled />
       </Row>
-      <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')}><Switch label={t('settings-update-auto')} checked={false} disabled /></Row>
+      <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')} soon={t('settings-update-soon')}><Switch label={t('settings-update-auto')} checked={false} disabled /></Row>
     </Section>
   {:else if page === 'appearance'}
     <Section>
