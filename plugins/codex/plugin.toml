@@ -13,10 +13,34 @@ run = "./start.sh"
 menu = "tab-new"
 
 [[commands]]
+id = "pick"
+title = { ja = "Codex（アカウントを選ぶ）", en = "Codex (Choose an Account)" }
+run = "./pick.sh"
+menu = "tab-new"
+choices = "config_dir"
+
+[[commands]]
 id = "resume"
 title = { ja = "Codex（会話を再開）", en = "Codex (Resume a Conversation)" }
 run = "./resume.sh"
 menu = "tab-new"
+
+[[commands]]
+id = "reopen"
+title = { ja = "Codex（中断した会話をすべて再開）", en = "Codex (Resume All Interrupted Conversations)" }
+run = "./reopen.sh"
+menu = "tab-new"
+
+[[commands]]
+id = "fork"
+title = { ja = "会話を分岐", en = "Fork Conversation" }
+run = "./fork.sh"
+menu = "tab"
+
+[[commands]]
+id = "remember"
+title = { ja = "タブの会話を覚える（codex の hook が呼ぶ）", en = "Remember the conversation in the tab (called by codex hooks)" }
+run = "./remember.sh"
 
 # 選択肢は、codex の引数と同じ（codex --help）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている codex に聞く。ここに書いてあるのは、聞けないときのもの
@@ -57,12 +81,27 @@ detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
 default = ""
 project = true
 
+# アカウントは、設定ディレクトリ（CODEX_HOME）で分ける。値はフォルダのパスで、accounts に登録した名前で選べる
 [[settings]]
 key = "config_dir"
-title = { ja = "設定ディレクトリ", en = "Config directory" }
-detail = { ja = "CODEX_HOME に使うフォルダです。先に作っておきます。", en = "The folder to use as CODEX_HOME. Create it first." }
+title = { ja = "アカウント", en = "Account" }
+detail = { ja = "「アカウントの登録」に書いたものから選びます。", en = "Choose from the accounts in “Registered accounts”." }
 default = ""
+choices = [""]
+choices_run = "./choices.sh"
 project = true
+
+[[settings]]
+key = "accounts"
+title = { ja = "アカウントの登録", en = "Registered accounts" }
+detail = { ja = "例: 仕事=~/.codex-work, 個人=~/.codex-home", en = "e.g. work=~/.codex-work, home=~/.codex-home" }
+default = ""
+
+[[settings]]
+key = "remember"
+title = { ja = "会話をタブごとに覚える", en = "Remember conversations per tab" }
+detail = { ja = "分岐と、中断した会話の再開に使います。初めに、Codex の確認が出ます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
+default = false
 
 [[settings]]
 key = "command"

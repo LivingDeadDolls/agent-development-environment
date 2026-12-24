@@ -13,12 +13,7 @@ fi
 exec >&3 2>&5 <&4 3>&- 4<&- 5>&-
 unset INSIDE
 here=$(cd "$(dirname "$0")" && pwd)
-home() {
-  case $1 in
-    "~" | "~/"*) printf %s "$HOME${1#?}" ;;
-    *) printf %s "$1" ;;
-  esac
-}
+. "$here/accounts.sh"
 
 major=$(node -p 'process.versions.node.split(".")[0]' 2> /dev/null) || major=0
 [ "$major" -ge 22 ] || {

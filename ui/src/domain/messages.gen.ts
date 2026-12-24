@@ -366,6 +366,7 @@ export type MessageCall =
   | [key: 'error-tab-elsewhere']
   | [key: 'error-tab-kind', args: { kind: string | number }]
   | [key: 'error-tab-not-terminal', args: { kind: string | number; tab: string | number }]
+  | [key: 'error-tab-label', args: { tab: string | number }]
   | [key: 'error-tab-border', args: { tab: string | number }]
   | [key: 'error-chat-unknown', args: { chat: string | number }]
   | [key: 'error-chat-agent', args: { agent: string | number }]

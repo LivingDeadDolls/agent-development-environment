@@ -412,6 +412,8 @@ cli-usage =
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000)
+    tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
+                                        An empty text removes it. Refused when no command is running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
                                         --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
@@ -492,6 +494,7 @@ error-chat-value = That value can’t be chosen
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->

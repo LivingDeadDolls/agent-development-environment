@@ -1,13 +1,13 @@
 #!/bin/sh
-# 入っている codex に、選べるものを聞く。引数は、設定の項目（model か effort）。/model の一覧と同じもの。
+# 設定の選択肢を出す。引数は、設定の項目（config_dir・model・effort）。
+# モデルと effort は、入っている codex に聞く。/model の一覧と同じもの。
 # 一覧は codex が保存していて、すぐ返る。つながらないときは、codex に入っている一覧が返る
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-home() {
-  case $1 in
-    "~" | "~/"*) printf %s "$HOME${1#?}" ;;
-    *) printf %s "$1" ;;
-  esac
+. "$here/accounts.sh"
+[ "$1" != config_dir ] || {
+  accounts
+  exit
 }
 
 codex=$(home "$PLUGIN_COMMAND")

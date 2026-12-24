@@ -1465,6 +1465,10 @@ pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
     Message { key: "error-tab-not-terminal".into(), args: [("kind".into(), arg_kind), ("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_tab_label(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn error_tab_border(arg_tab: Arg) -> Message {
     Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
 }

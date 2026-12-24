@@ -6,6 +6,8 @@
     label: string;
     /** 名前の下に出す、短い説明 */
     detail?: string;
+    /** 名前の後ろに出す、短い文字 */
+    badge?: string | null;
     /** 表のアイコンか、画像の URL か、プログラムの状態 */
     icon?: IconName | { image: string } | { status: Status; label: string };
     onclick?: () => void;
@@ -22,6 +24,7 @@
 
 <script lang="ts">
   import { findTyped } from '../domain/find-typed.ts';
+  import Badge from './Badge.svelte';
   import Icon from './Icon.svelte';
   import MenuList from './MenuList.svelte';
   import StatusMark from './StatusMark.svelte';
@@ -153,7 +156,7 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
-  {#each items as { label, detail, icon, onclick, selected, submenu, close, lined }, i}
+  {#each items as { label, detail, badge, icon, onclick, selected, submenu, close, lined }, i}
     <button
       type="button"
       class={{ closable: close, lined }}
@@ -171,6 +174,7 @@
     >
       {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
       <span class="label">{label}{#if detail}<small>{detail}</small>{/if}</span>
+      {#if badge}<Badge text={badge} />{/if}
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}
     </button>
