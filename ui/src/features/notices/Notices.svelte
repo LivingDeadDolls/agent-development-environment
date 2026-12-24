@@ -123,6 +123,8 @@
     flex: 1;
     min-width: 0;
     margin: 2px 0 0;
+    /* 最後の 1 文字だけが、次の行に残らないように */
+    text-wrap: balance;
   }
 
   b {
