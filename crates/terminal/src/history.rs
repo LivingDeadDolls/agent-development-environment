@@ -7,7 +7,10 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
-use crate::Size;
+use crate::{
+    Size,
+    settings::{Settings, TEXT},
+};
 
 /// そのまま残す出力の上限（バイト）。
 pub const TAIL: usize = 1024 * 1024;
@@ -18,10 +21,6 @@ pub const TAIL: usize = 1024 * 1024;
 // 折り返した行と、捨てる境目の行は、そこで改行される
 pub const FLOWED: usize = 400 * 1024;
 const FLOWED_LINES: usize = 5000;
-/// 覚える設定の数の上限（モードが 30 ほどと、256 色の配色。でたらめな番号を大量に含む出力で遅くならないように）
-const SETTINGS: usize = 320;
-/// 覚える制御シーケンスの長さの上限。これより長い文字列（タイトルなど）は、途中であることだけを覚える。
-const TEXT: usize = 64;
 
 /// `text` で遡れる行数の上限。vt100 は、短い行も画面の幅いっぱいの量のメモリで持つ
 const FARTHEST: usize = 10_000;
@@ -39,6 +38,8 @@ pub struct History {
     cut: Option<Screen>,
     /// 捨てた出力の中で変わった端末の設定（`cut` が扱わないものもある）
     settings: Settings,
+    /// 残している分も含めた、今の端末の設定
+    now: Settings,
     /// 末尾のうち、まだどの画面にも渡していないバイト数
     unseen: usize,
 }
@@ -48,13 +49,14 @@ impl History {
     pub fn push(&mut self, data: &[u8], seen: bool) {
         self.unseen = if seen { 0 } else { self.unseen + data.len() };
         self.received += data.len();
+        self.now.scan(data);
         self.tail.extend(data);
         let over = self.tail.len().saturating_sub(TAIL);
         let mut dropped = 0;
         let mut drawn = vec![];
         // 制御シーケンスと文字の途中では切らない（残りが文字として出てしまう）
         while dropped < over
-            || !self.settings.sequence.is_empty()
+            || self.settings.reading()
             || (dropped > 0 && matches!(self.tail.front(), Some(0x80..=0xbf)))
         {
             let at = self.received - self.tail.len();
@@ -98,6 +100,11 @@ impl History {
         }
     }
 
+    /// 今の端末の設定。
+    pub fn now(&self) -> &Settings {
+        &self.now
+    }
+
     /// 今の大きさ。
     pub fn size(&self) -> Option<Size> {
         self.sizes.back().map(|&(_, size)| size)
@@ -137,9 +144,7 @@ impl History {
             // 全部を画面の上へ流してから、続きを描く。上に足された空の行の所には、流れた行の最後を残す
             out.extend(b"\n".repeat(cut.parser.screen().size().0.get().into()).iter().skip(1 + cut.blank()));
         }
-        for (_, sequence) in &self.settings.changed {
-            out.extend(sequence);
-        }
+        out.extend(self.settings.restore());
         if let Some(cut) = &self.cut {
             // 続きが、捨てた所で覚えた位置に戻ることがある。無いと左上に戻り、前の出力の上に描く
             if let Some((row, col)) = cut.saved {
@@ -150,7 +155,7 @@ impl History {
             let contents = if cut.blank() > 0 { contents.replacen("\x1b[J", "", 1) } else { contents };
             out.extend(contents.bytes());
         }
-        if self.settings.lines {
+        if self.settings.lines() {
             out.extend(b"\x1b(0");
         }
         let start = self.received - self.tail.len();
@@ -160,7 +165,7 @@ impl History {
         let mut reader = Settings::default();
         let bytes = self.tail.iter().copied().map(Some).chain([None]);
         for (at, byte) in (start..).zip(bytes) {
-            let whole = reader.sequence.is_empty() && !matches!(byte, Some(0x80..=0xbf));
+            let whole = !reader.reading() && !matches!(byte, Some(0x80..=0xbf));
             while whole && let Some((_, size)) = sizes.next_if(|(from, _)| *from <= at) {
                 out.extend(resized(size, key));
             }
@@ -392,10 +397,8 @@ impl Screen {
     }
 }
 
-/// `replay` の出力を、今の大きさが `size` の端末に描いたときの文字。色などは落とす。`lines` があれば、流れて消えた分も含めた、
-/// 最後のその行数（`FARTHEST` まで）。無ければ、画面に出ている分だけ。
-pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
-    let lines = lines.map(|lines| lines.min(FARTHEST));
+/// `replay` の出力を、今の大きさが `size` の端末に描いた画面。`scrollback` は、流れて消えた行のうち、残す数。
+fn draw(output: &[u8], size: Size, scrollback: usize) -> Screen {
     // 最初の印が、本物の合言葉を持つ（`replay`）
     let mark = |bytes: &[u8]| {
         // 印でないものを、末尾まで探さない（改行の無い描画が続くと、制御シーケンスの数だけ繰り返す）
@@ -408,7 +411,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let key = mark(output).map(|(_, key, _)| key);
     let new = |size| {
         let (rows, cols) = cells(size);
-        Screen::new(rows, cols, lines.unwrap_or_default())
+        Screen::new(rows, cols, scrollback)
     };
     let mut at = size;
     let mut terminal = new(at);
@@ -435,6 +438,14 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
         }
         rest = &rest[next..];
     }
+    terminal
+}
+
+/// `replay` の出力の文字。色などは落とす。`lines` があれば、流れて消えた分も含めた、最後のその行数（`FARTHEST` まで）。
+/// 無ければ、画面に出ている分だけ。
+pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
+    let lines = lines.map(|lines| lines.min(FARTHEST));
+    let mut terminal = draw(output, size, lines.unwrap_or_default());
     let screen = terminal.parser.screen_mut();
     let (rows, cols) = screen.size();
     let (height, mut above) = (usize::from(rows.get()), screen.scrollback_len());
@@ -460,6 +471,19 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     shown[from..end].join("\n")
 }
 
+/// 画面と、流れて消えた行を消し、カーソルのある行（折り返していれば、その始まりから）だけを一番上に残す出力。`output` は `replay` のもの。
+/// 全画面の表示の中なら None（消しても、中のプログラムは描き直さない）。
+pub fn cleared(output: &[u8], size: Size) -> Option<String> {
+    let terminal = draw(output, size, 0);
+    let screen = terminal.parser.screen();
+    let (mut row, _) = screen.cursor_position();
+    while row > 0 && screen.row_wrapped(row - 1) {
+        row -= 1;
+    }
+    let up = if row > 0 { format!("\x1b[{row}S\x1b[{row}A") } else { String::new() };
+    (!screen.alternate_screen()).then(|| format!("\x1b[3J{up}"))
+}
+
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
 /// 知らない端末は、何もせずに読み飛ばす。
 fn resized(Size { cols, rows }: Size, key: u64) -> Vec<u8> {
@@ -469,101 +493,6 @@ fn resized(Size { cols, rows }: Size, key: u64) -> Vec<u8> {
 fn cells(size: Size) -> (NonZeroU16, NonZeroU16) {
     let cells = |n| NonZeroU16::new(n).unwrap_or(NonZeroU16::MIN);
     (cells(size.rows), cells(size.cols))
-}
-
-/// 端末の設定。モード（`ESC [ ? 番号 h` で入り、`l` で切れる。複数行の貼り付けを 1 つの入力として送る 2004 や、
-/// 全画面の表示に移る 1049 など）と、カーソルの形、配色。最初に 1 回だけ変えるプログラムが多く、捨てた出力と一緒に失うと動きが変わる。
-#[derive(Default)]
-struct Settings {
-    /// 何の設定かと、それを変えた制御シーケンス。最後に変わった順
-    changed: Vec<(Vec<u8>, Vec<u8>)>,
-    /// 読みかけの制御シーケンス（`TEXT` まで）
-    sequence: Vec<u8>,
-    /// 英字を罫線として描いている（`ESC ( 0` から `ESC ( B` まで）
-    lines: bool,
-}
-
-/// 罫線の文字集合で、0x60（`）から 0x7e（~）までが表す文字。
-const LINES: &str = "◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·";
-
-impl Settings {
-    /// 1 バイト読み、vt100 に渡すものを `drawn` に足す。
-    fn pass(&mut self, byte: u8, drawn: &mut Vec<u8>) {
-        match self.line(byte) {
-            Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
-            None => drawn.push(byte),
-        }
-        self.read(byte);
-    }
-
-    /// 罫線として描く文字。vt100 はこの文字集合を知らないので、渡す前に置き換える。
-    fn line(&self, byte: u8) -> Option<char> {
-        let shown = self.lines && self.sequence.is_empty();
-        shown.then(|| LINES.chars().nth(byte.checked_sub(0x60)?.into())).flatten()
-    }
-
-    fn read(&mut self, byte: u8) {
-        // タイトルやリンク（ESC ]）など、中に文字列を持つもの。BEL か ESC \ か、取り消し（CAN・SUB）まで続く
-        let text = matches!(self.sequence.get(1), Some(b']' | b'P' | b'_' | b'^' | b'X'));
-        match (self.sequence.len(), byte) {
-            (_, 0x1b) => {
-                self.color();
-                self.sequence = vec![byte];
-            }
-            (0, _) => {}
-            _ if text => match byte {
-                0x07 => {
-                    self.color();
-                    self.sequence.clear();
-                }
-                0x18 | 0x1a => self.sequence.clear(),
-                _ if self.sequence.len() < TEXT => self.sequence.push(byte),
-                _ => {}
-            },
-            (1, b'[' | b']' | b'P' | b'_' | b'^' | b'X') | (1..TEXT, 0x20..=0x2f) => self.sequence.push(byte),
-            (2..TEXT, 0x30..=0x3f) if self.sequence[1] == b'[' => self.sequence.push(byte),
-            (_, last) => self.finish(last),
-        }
-    }
-
-    /// 文字列を持たない制御シーケンスの終わり。
-    fn finish(&mut self, last: u8) {
-        let sequence = std::mem::take(&mut self.sequence);
-        match (&*sequence, last) {
-            // 端末の初期化（reset コマンドなど）
-            (b"\x1b", b'c') => *self = Self::default(),
-            (b"\x1b(", _) => self.lines = last == b'0',
-            ([0x1b, b'[', b'?', numbers @ ..], b'h' | b'l') => {
-                for number in numbers.split(|b| *b == b';') {
-                    let mode = [b"\x1b[?", number].concat();
-                    self.remember(mode.clone(), [&*mode, &[last]].concat());
-                }
-            }
-            // カーソルの形
-            ([0x1b, b'[', .., b' '], b'q') => self.remember(b" q".to_vec(), [&*sequence, b"q"].concat()),
-            _ => {}
-        }
-    }
-
-    /// 読み終えた文字列が、配色の変更（`ESC ] 4 ; 番号 ; 色` など）か、それを戻すものなら覚える。
-    fn color(&mut self) {
-        let Some(body) = self.sequence.strip_prefix(b"\x1b]").filter(|_| self.sequence.len() < TEXT) else { return };
-        let kind = body.split(|b| *b == b';').next().unwrap_or_default();
-        let colors: [&[u8]; 8] = [b"4", b"10", b"11", b"12", b"104", b"110", b"111", b"112"];
-        // ? で終わるのは、今の色の問い合わせ
-        if colors.contains(&kind) && !body.ends_with(b"?") {
-            let target = body.iter().rposition(|b| *b == b';').map_or(body, |i| &body[..i]).to_vec();
-            self.remember(target, [&*self.sequence, b"\x07"].concat());
-        }
-    }
-
-    fn remember(&mut self, target: Vec<u8>, sequence: Vec<u8>) {
-        self.changed.retain(|(t, _)| *t != target);
-        self.changed.push((target, sequence));
-        if self.changed.len() > SETTINGS {
-            self.changed.remove(0);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -961,6 +890,50 @@ mod tests {
         let (seen, unseen) = (without_key(seen, &new), without_key(unseen, &new));
         assert_eq!(seen, [&*sized(20, 5), b"a\x1b[3"].concat());
         assert_eq!(unseen, [b"1m", &*sized(8, 5), b"b\xe8\xaa\x9e", &sized(20, 5), b"c"].concat());
+    }
+
+    #[test]
+    fn the_way_to_send_keys_asked_in_the_dropped_part_is_restored() {
+        let log = [b'x'; TAIL];
+        let shown = |chunks: &[&[u8]]| {
+            let mut settings = Settings::default();
+            settings.scan(&replay(chunks));
+            settings.flags()
+        };
+        assert_eq!(shown(&[b"\x1b[>1u\x1b[>7u", &log]), 7);
+        // 残っている分で外すと、捨てた分で積んだものに戻る
+        assert_eq!(shown(&[b"\x1b[>1u\x1b[>7u", &log, b"\x1b[<u"]), 1);
+        assert_eq!(shown(&[b"\x1b[>1u\x1b[?1049h\x1b[>3u", &log]), 3);
+        assert_eq!(shown(&[b"\x1b[>1u\x1b[?1049h\x1b[>3u", &log, b"\x1b[?1049l"]), 1);
+        let mut log = history(&[b"\x1b[>1u"]);
+        assert_eq!(log.now().flags(), 1);
+        log.push(b"\x1b[<", true);
+        log.push(b"u", true);
+        assert_eq!(log.now().flags(), 0);
+    }
+
+    #[test]
+    fn clearing_leaves_only_the_line_with_the_cursor() {
+        let read = |history: &History| text(&history.replay().0, SIZE, Some(FARTHEST));
+        let clear = |history: &mut History| {
+            let output = cleared(&history.replay().0, SIZE).unwrap();
+            history.push(output.as_bytes(), true);
+        };
+        let mut log = history(&[numbered(1..=20).as_bytes(), b"$ ls"]);
+        clear(&mut log);
+        assert_eq!(read(&log), "$ ls");
+        // 続きは、残した行の後から
+        log.push(b" -a\r\nfile\r\n$ ", true);
+        assert_eq!(read(&log), "$ ls -a\nfile\n$");
+        // 折り返した行は、始まりから残す。もう一番上にあれば、何も動かさない
+        for _ in 0..2 {
+            let long = "日本語を打つ".repeat(3);
+            let mut log = history(&[numbered(1..=20).as_bytes(), long.as_bytes()]);
+            clear(&mut log);
+            clear(&mut log);
+            assert_eq!(read(&log), long);
+        }
+        assert_eq!(cleared(b"\x1b[?1049hfull", SIZE), None);
     }
 
     #[test]

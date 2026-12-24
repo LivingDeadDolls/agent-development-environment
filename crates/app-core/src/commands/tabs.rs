@@ -212,6 +212,19 @@ impl Core {
                 }
                 DONE
             }
+            "clear" => {
+                let OfTab { tab } = ask.read()?;
+                let terminal = self.terminal_tab(&tab)?;
+                let joined = self.join_terminal(terminal)?;
+                self.terminals.detach(joined.listener, 0);
+                let output = terminal::cleared(&joined.output, joined.size);
+                self.show(terminal, output.ok_or_else(|| phrases::error_tab_full_screen(Arg::Text(tab)))?)
+            }
+            "reset" => {
+                let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
+                let idle = !self.terminals.front(terminal).map_err(host_error)?.busy;
+                self.show(terminal, terminal::reset(idle))
+            }
             "move" => {
                 let Move { tab, place, inside } = ask.read()?;
                 let TerminalId { task, number } = self.tab(&tab)?;
@@ -267,6 +280,15 @@ impl Core {
                 DONE
             }
             _ => ask.unknown(),
+        }
+    }
+
+    /// 中のプログラムの出力として足す。
+    fn show(&self, terminal: TerminalId, output: String) -> Result<Value, Message> {
+        if self.terminals.show(terminal, output).map_err(host_error)? {
+            DONE
+        } else {
+            Err(phrases::error_terminal_old())
         }
     }
 

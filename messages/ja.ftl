@@ -391,8 +391,13 @@ find-label = ターミナルを検索
 find-count = { $index } / { $count }
 find-many = { $count } 件以上
 find-none = 見つかりません
+find-invalid = 正規表現の誤り
+find-case = 大文字と小文字を区別
+find-regex = 正規表現
 find-older = 上へ
 find-newer = 下へ
+terminal-menu = ターミナルのメニュー
+terminal-reset-detail = キーやマウスの入力、表示がおかしくなったときに使います。
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
 terminal-ended = シェルが終了しました
@@ -436,6 +441,8 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
+    tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
+    tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -512,6 +519,7 @@ error-tab-data = タブに保存する内容が大きすぎます（64 KB まで
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-full-screen = 全画面のプログラムが動いているため、画面をクリアできません: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-chat-unknown = 会話が見つかりません: { $chat }
 error-chat-agent = 「{ $agent }」とは会話できません。プラグインが有効か確認してください
@@ -571,6 +579,7 @@ error-panel-unknown = この名前の画面はありません: { $view }（使�
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
+error-terminal-old = このターミナルは、前のバージョンで開いたものです。新しいタブで開き直すと使えます
 error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください
@@ -601,6 +610,8 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-screen-clear = 画面をクリア
+menu-terminal-reset = ターミナルをリセット
 menu-pane = 表示
 menu-split-right = 右に分割
 menu-split-down = 下に分割

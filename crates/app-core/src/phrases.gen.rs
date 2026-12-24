@@ -1473,12 +1473,32 @@ pub fn find_none() -> Message {
     Message { key: "find-none".into(), args: [].into() }
 }
 
+pub fn find_invalid() -> Message {
+    Message { key: "find-invalid".into(), args: [].into() }
+}
+
+pub fn find_case() -> Message {
+    Message { key: "find-case".into(), args: [].into() }
+}
+
+pub fn find_regex() -> Message {
+    Message { key: "find-regex".into(), args: [].into() }
+}
+
 pub fn find_older() -> Message {
     Message { key: "find-older".into(), args: [].into() }
 }
 
 pub fn find_newer() -> Message {
     Message { key: "find-newer".into(), args: [].into() }
+}
+
+pub fn terminal_menu() -> Message {
+    Message { key: "terminal-menu".into(), args: [].into() }
+}
+
+pub fn terminal_reset_detail() -> Message {
+    Message { key: "terminal-reset-detail".into(), args: [].into() }
 }
 
 pub fn terminal_link(arg_link: Arg) -> Message {
@@ -1575,6 +1595,10 @@ pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
 
 pub fn error_tab_label(arg_tab: Arg) -> Message {
     Message { key: "error-tab-label".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_full_screen(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-full-screen".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
 pub fn error_tab_border(arg_tab: Arg) -> Message {
@@ -1805,6 +1829,10 @@ pub fn error_terminal_failed() -> Message {
     Message { key: "error-terminal-failed".into(), args: [].into() }
 }
 
+pub fn error_terminal_old() -> Message {
+    Message { key: "error-terminal-old".into(), args: [].into() }
+}
+
 pub fn error_terminal_lost() -> Message {
     Message { key: "error-terminal-lost".into(), args: [].into() }
 }
@@ -1907,6 +1935,14 @@ pub fn menu_select_all() -> Message {
 
 pub fn menu_find() -> Message {
     Message { key: "menu-find".into(), args: [].into() }
+}
+
+pub fn menu_screen_clear() -> Message {
+    Message { key: "menu-screen-clear".into(), args: [].into() }
+}
+
+pub fn menu_terminal_reset() -> Message {
+    Message { key: "menu-terminal-reset".into(), args: [].into() }
 }
 
 pub fn menu_pane() -> Message {

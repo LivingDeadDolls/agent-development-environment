@@ -120,6 +120,9 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
                     &line()?,
                     &item("find")?,
+                    &line()?,
+                    &item("screen-clear")?,
+                    &item("terminal-reset")?,
                 ],
             )?,
             &Submenu::with_items(

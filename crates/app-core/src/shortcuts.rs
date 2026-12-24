@@ -33,6 +33,8 @@ pub const OPERATIONS: &[Operation] = &[
     one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
     one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
     one("find", "cmd+f", phrases::menu_edit, phrases::menu_find),
+    one("screen-clear", "", phrases::menu_edit, phrases::menu_screen_clear),
+    one("terminal-reset", "", phrases::menu_edit, phrases::menu_terminal_reset),
     one("split-right", "cmd+d", phrases::menu_pane, phrases::menu_split_right),
     one("split-down", "cmd+shift+d", phrases::menu_pane, phrases::menu_split_down),
     one("focus-left", "cmd+alt+left", phrases::menu_pane, phrases::menu_focus_left),
