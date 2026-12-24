@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
 import { serve } from './site.mjs';
@@ -32,7 +32,7 @@ const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', statu
 const project = join(home, 'work/日本語 フォルダ');
 /** 先の試験が落ちて、まだリポジトリになっていなくても、外側（作業中のリポジトリ）に書かない。 */
 const git = (...words) =>
-  execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe', env: { ...process.env, GIT_CEILING_DIRECTORIES: join(home, 'work') } });
+  execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe', encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: join(home, 'work') } }).trim();
 const settings = async (page) => {
   key(',', 'cmd');
   await sees('設定の分類');
@@ -117,6 +117,13 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
   await until(() => assert.equal(rows('task', 'list').length, 4));
 });
 
+/** 一覧の最後のタスクの、番号と worktree。できるまで待つ */
+const made = () =>
+  until(() => {
+    const [id, , , folder] = rows('task', 'list').at(-1);
+    assert.ok(folder, 'まだ worktree が無い');
+    return [id, folder];
+  }, 20000);
 test('タスクに worktree を作り、そこで作業し、変更が残っていれば消さない', async () => {
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
@@ -131,11 +138,10 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
   await sees('worktree を作る');
-  await sees('ブランチ名');
   type('tree');
   key('return');
   await until(() => assert.equal(rows('task', 'list').length, 5));
-  const [id, , , folder] = rows('task', 'list').at(-1);
+  const [id, folder] = await made();
   assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
   assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
   assert.ok(!existsSync(join(folder, '.other')));
@@ -165,6 +171,64 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
   cli(['plugin', 'disable', 'claude']);
+});
+
+test('選んだブランチから、エージェントへの最初の指示を付けて作る。作る間もほかのタスクを使え、途中でやめられる', async () => {
+  git('switch', '-q', '-c', 'dev');
+  git('commit', '-q', '--allow-empty', '-m', 'from dev');
+  git('switch', '-q', '-');
+  // 許すまで、作り終わらないようにする
+  const [go, hook] = [join(home, 'go'), join(project, '.git/hooks/post-checkout')];
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\nuntil [ -e '${go}' ]; do sleep 0.1; done\n`, { mode: 0o755 });
+  cli(['plugin', 'enable', 'claude']);
+  const count = rows('task', 'list').length;
+  const ask = async () => {
+    cli(['task', 'open', 3]);
+    click('button', '新しいタスク');
+    await sees('詳細');
+  };
+  try {
+    await ask();
+    click('popupbutton', 'エージェント');
+    click('statictext', 'Claude Code');
+    click('textarea', '最初の指示');
+    type('fix it');
+    click('button', '詳細');
+    click('combobox', 'ベースブランチ');
+    type('dev');
+    shot('新しいタスク');
+    key('return');
+    await sees('Claude Code を起動');
+    await sees('worktree を作成');
+    shot('準備中');
+    // その間に、別のタスクを使う
+    cli(['task', 'open', 1]);
+    await gone('worktree を作成');
+    writeFileSync(go, '');
+    const [id, folder] = await made();
+    const tab = await until(() => rows('tab', 'list', '--task', id).find(([, , command]) => command === 'claude')?.[0] ?? assert.fail('claude が無い'), 15000);
+    await reads(tab, '引数: --|fix it');
+    assert.equal(rows('tab', 'list', '--task', id).length, 1, '1 つ目のタブで始まる');
+    assert.equal(execFileSync('git', ['-C', folder, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
+    // 画面が切り替わるなら、すぐに切り替わる
+    await wait(1500);
+    assert.ok(!screen().includes('claude を閉じる'), '見ている所が変わった');
+    cli(['task', 'remove', id, '--force']);
+    rmSync(go);
+    await ask();
+    type('slow');
+    key('return');
+    await sees('worktree を作成');
+    click('button', 'キャンセル');
+    await until(() => assert.equal(rows('task', 'list').length, count));
+    assert.equal(git('branch', '--list', 'slow', 'fix/named'), '');
+  } finally {
+    // 待たせているものを、先へ進める
+    writeFileSync(go, '');
+    rmSync(hook);
+    cli(['plugin', 'disable', 'claude']);
+  }
 });
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
@@ -280,6 +344,9 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   key('e', 'cmd', 'shift');
   await sees('ファイルの一覧');
+  // 開き直した後も、外で変わると変わる
+  writeFileSync(join(web, 'src/main/a8.txt'), '');
+  await sees('a8.txt');
   key('l', 'cmd');
   type('abc');
   await reads(front(1), 'abc');
@@ -287,6 +354,102 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
   rmSync(join(web, 'src'), { recursive: true });
+});
+
+test('ファイルを、名前でも、関数名でも、中身でも探して開ける', async () => {
+  mkdirSync(join(home, 'work/web-app/src'), { recursive: true });
+  writeFileSync(join(home, 'work/web-app/src/view.ts'), 'const a = 1;\nexport function showView() {}\n');
+  writeFileSync(join(home, 'work/web-app/src/view.test.ts'), 'showView();\n');
+  cli(['task', 'open', 1]);
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  type('view:2');
+  await sees('view.test.ts');
+  key('return');
+  await sees('2 行 1 列');
+  key('w', 'cmd');
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  // # は、⇧ と一緒に打つキー
+  key('3', 'shift');
+  type('showv');
+  await sees('showView');
+  key('return');
+  await sees('2 行 17 列');
+  key('w', 'cmd');
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('showview');
+  await sees('2 件（2 ファイル）');
+  shot('中身の検索');
+  click('row', 'export function showView() {}');
+  await sees('2 行 17 列');
+  // 仮のタブで見ている間も、続きは、検索の欄に打てる
+  type('x');
+  await sees('見つかりません');
+  // 開き直した後も、探せる。前の語は、打てば置き換わる
+  cli(['panel', 'close']);
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('const');
+  await sees('1 件（1 ファイル）');
+  cli(['panel', 'close']);
+  key('w', 'cmd');
+  await gone('view.ts を閉じる');
+  rmSync(join(home, 'work/web-app/src'), { recursive: true });
+});
+
+test('ファイルを開いて直すと保存でき、外で書き換えられていたら上書きせず、保存していない直しは残る', async () => {
+  const at = join(home, 'work/web-app/note.txt');
+  const text = () => readFileSync(at, 'utf8');
+  writeFileSync(at, 'one\r\ntwo\r\n');
+  cli(['task', 'open', 1]);
+  const tab = cli(['file', 'open', 'work/web-app/note.txt:2', '--task', 1]);
+  cli(['tab', 'focus', tab]);
+  await sees('2 行 1 列');
+  type('ab');
+  await sees('● note.txt');
+  key('s', 'cmd');
+  await gone('● note.txt');
+  assert.equal(text(), 'one\r\nabtwo\r\n', '直していない所と、改行の形は変えない');
+  // 打つたびに、合う所へ移る。欄を離れても、もう一度押せば戻る
+  key('f', 'cmd');
+  await sees('このファイルを検索');
+  type('two');
+  await sees('1 / 1');
+  // 閉じると、見つけた所が選ばれている。その手前へ
+  key('escape');
+  key('left');
+  // 直していなければ、外での書き換えにそろう
+  writeFileSync(at, 'agent\r\nabtwo\r\n');
+  await sees('agent');
+  type('c');
+  await sees('● note.txt');
+  writeFileSync(at, 'agent 2\r\nabtwo\r\n');
+  await sees('ほかで書き換えられました');
+  shot('ファイルを直す');
+  key('s', 'cmd');
+  await wait(500);
+  assert.equal(text(), 'agent 2\r\nabtwo\r\n', '決めるまで、上書きしない');
+  key('w', 'cmd');
+  await sees('「note.txt」の変更を保存しますか？');
+  assert.throws(() => cli(['tab', 'close', tab]), /保存していない変更があります/);
+  click('button', 'キャンセル');
+  await gone('変更を保存しますか？');
+  restart();
+  await sees('● note.txt');
+  click('button', '上書き保存');
+  await gone('● note.txt');
+  assert.equal(text(), 'agent\r\nabctwo\r\n');
+  // Enter で選ばれるのは、直しが失われないほう
+  type('z');
+  await sees('● note.txt');
+  key('w', 'cmd');
+  await sees('変更を保存しますか？');
+  key('return');
+  await gone('note.txt を閉じる');
+  assert.match(text(), /z/);
+  rmSync(at);
 });
 
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {

@@ -11,6 +11,8 @@ pub struct Config {
     pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
+    pub editor: Editor,
+    pub files: Files,
     pub notifications: Notifications,
     pub chat: Chat,
     pub changes: Changes,
@@ -278,6 +280,46 @@ impl Default for Notifications {
     }
 }
 
+/// ファイルを直す画面。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Editor {
+    /// 打ち終えて少し待ったら、自動で保存する
+    pub autosave: bool,
+    /// 自動で保存するまで待つ長さ（ミリ秒）
+    pub autosave_delay: i64,
+    /// 長い行を、画面の幅で折り返す
+    pub wrap: bool,
+    /// 空白とタブを、記号で見せる
+    pub whitespace: bool,
+    /// フォントの名前。空なら、ターミナルと同じ
+    pub font: String,
+    /// 文字の大きさ（px）。0 なら、ターミナルと同じ
+    pub font_size: i64,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: String::new(), font_size: 0 }
+    }
+}
+
+/// 作業フォルダのファイルの一覧。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Files {
+    /// `.` で始まるものも出す
+    pub hidden: bool,
+    /// git が無視しているものも出す
+    pub ignored: bool,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Self { hidden: true, ignored: true }
+    }
+}
+
 impl Default for Terminal {
     fn default() -> Self {
         Self {
@@ -344,9 +386,14 @@ impl Config {
         terminal.line_height = if terminal.line_height.is_nan() { 1.0 } else { terminal.line_height.clamp(1.0, 2.0) };
         terminal.padding = terminal.padding.clamp(0, 40);
         terminal.scrollback = terminal.scrollback.clamp(0, 100_000);
-        // 画面では、引用符で囲んで CSS に入れる
-        terminal.font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
-        terminal.font = terminal.font.trim().into();
+        let editor = &mut self.editor;
+        editor.autosave_delay = editor.autosave_delay.clamp(200, 60_000);
+        editor.font_size = if editor.font_size == 0 { 0 } else { editor.font_size.clamp(8, 32) };
+        for font in [&mut self.terminal.font, &mut self.editor.font] {
+            // 画面では、引用符で囲んで CSS に入れる
+            font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
+            *font = font.trim().into();
+        }
         self
     }
 }
