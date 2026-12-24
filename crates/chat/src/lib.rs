@@ -270,8 +270,7 @@ impl Chats {
 
     /// 書きかけの文を覚える。
     pub fn keep_draft(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
-        self.get(chat)?.with(|session| session.keep_draft(text));
-        Ok(())
+        Ok(self.get(chat)?.with(|session| session.keep_draft(text))?)
     }
 
     /// 書きかけの指示に、文を足す。送らない。

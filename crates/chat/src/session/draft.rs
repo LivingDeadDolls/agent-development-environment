@@ -18,12 +18,14 @@ fn check<'a>(all: impl Iterator<Item = &'a Attached> + Clone) -> Result<(), Chat
 }
 
 impl Session {
-    pub fn keep_draft(&mut self, text: &str) {
+    /// 打つのが止まるたびに届くので、すぐに書く（急にアプリが終わっても、残るように）。
+    pub fn keep_draft(&mut self, text: &str) -> Result<(), StoreError> {
         let draft = &mut self.chat.notes.draft.text;
         if draft != text {
             *draft = text.into();
             self.unsaved = true;
         }
+        self.save()
     }
 
     /// 文を足す。画面が付いていれば、画面に渡す（打っている途中の文は、画面だけが持っている）。

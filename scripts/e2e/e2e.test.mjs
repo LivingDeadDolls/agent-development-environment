@@ -1455,6 +1455,8 @@ test('会話に画像とファイルを付け、/ の候補から選んで送れ
   cli(['chat', 'draft', chat, 'look', '--file', join(root, 'apps/desktop/icons/icon.png'), '--file', file]);
   await sees('icon.png を外す');
   await input('look');
+  // 打つのが止まってから、書き留める
+  await wait(700);
   restart();
   cli(['tab', 'focus', tab]);
   await sees('資料 1.txt を外す');
