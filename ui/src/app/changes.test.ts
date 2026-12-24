@@ -18,18 +18,20 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const asked: unknown[] = [];
-  const state = { files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
+  const state = { branch: 'main', files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
   const port = {
-    read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, head: state.head, next: state.next, staged: 's1' }),
+    read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, branch: state.branch, head: state.head, next: state.next, staged: 's1' }),
     files: async () => ({ from: state.from, to: 'work', files: state.files, more: 0 }),
     patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
     text: async () => state.text,
     message: async (_task: number, commit: string) => `before ${commit}`,
     write: async () => (asked.push('write'), await state.writing, 'written\n\nbody'),
-    branchName: async (_task: number, title: string) => `fix/${title}`,
-    act: async (_task: number, act: { do: string }) => {
+    branchName: async (_task: number, title: string) => (await state.writing, `fix/${title}`),
+    stop: async () => void asked.push('stop'),
+    act: async (_task: number, act: { do: string; name?: string }) => {
       asked.push(act);
       if (state.fails) throw state.fails;
+      if (act.do === 'branch') state.branch = act.name!;
       return act.do === 'discard' ? 'kept' : null;
     },
   };
@@ -72,7 +74,7 @@ test('コミットは、見ていたステージの印を渡し、できなけ�
   assert.deepEqual([changes.message, changes.failure], ['first', null], '自分でやめたものは、失敗として見せない');
   state.fails = null;
   await changes.commit();
-  assert.deepEqual(asked.at(-2), { do: 'commit', message: 'first', staged: null, amend: null });
+  assert.deepEqual(asked.at(-2), { do: 'commit', message: 'first', staged: null, amend: null, on: 'main' });
   assert.deepEqual([changes.message, kept], ['', ['']], '保存してある下書きも消す');
   state.next = 'commit';
   await changes.load();
@@ -91,7 +93,7 @@ test('メッセージは、書いてもらっている間に打ったものを�
   assert.equal(await changes.write(), false, '続けて頼まない');
   changes.message = 'mine';
   done();
-  assert.ok(await writing);
+  assert.equal(await writing, false, '欄に入れなかった');
   assert.deepEqual([changes.message, changes.busy], ['mine', null]);
   changes.message = '';
   await changes.write();
@@ -123,6 +125,52 @@ test('コミットしてプッシュは、書いてもらい、ブランチを�
   assert.deepEqual([acts(), changes.message, changes.tried], [['branch'], 'mine', 'branch']);
 });
 
+test('コミットしてプッシュは、やめるか、打ち始めるか、ブランチが切り替わったら、その先へ進まない', async () => {
+  const { changes, asked, state } = await place();
+  await changes.load();
+  const acts = () => asked.flatMap((one) => (typeof one === 'object' && 'do' in one! ? [one.do] : []));
+  /** 書いてもらうか、名前を付けてもらうのを待っている間に、何かをする */
+  const during = async (branch: string | null, what: () => void) => {
+    asked.length = 0;
+    let done = () => {};
+    state.writing = new Promise((end) => (done = end));
+    const shipping = changes.ship(branch);
+    await settled();
+    what();
+    done();
+    return shipping;
+  };
+  changes.message = 'mine';
+  assert.equal(await during('', () => changes.stop()), false);
+  assert.deepEqual(acts(), [], '名前を付けてもらっている間にやめた');
+
+  changes.message = '';
+  assert.equal(await during(null, () => (changes.message = '打ちかけ')), false);
+  assert.deepEqual([acts(), changes.message], [[], '打ちかけ']);
+
+  changes.message = '';
+  assert.equal(await during(null, () => ((state.branch = 'other'), void changes.load())), false);
+  assert.deepEqual([acts(), changes.failure?.key], [[], 'error-change-moved']);
+
+  // コミットした後の、読み直しの間
+  state.writing = null;
+  asked.length = 0;
+  changes.message = 'mine';
+  const { act } = changes.port;
+  changes.port.act = async (task: number, one: { do: string }) => {
+    const said = await act(task, one);
+    if (one.do === 'commit') queueMicrotask(changes.stop);
+    return said;
+  };
+  assert.equal(await changes.ship(null), false);
+  assert.deepEqual(acts(), ['commit']);
+  assert.deepEqual((asked.find((one) => (one as { do?: string }).do === 'commit') as { on: string }).on, 'other');
+  changes.port.act = act;
+  changes.message = 'mine';
+  assert.ok(await changes.ship(null));
+  assert.deepEqual(asked.findLast((one) => typeof one === 'object'), { do: 'push', on: 'other' });
+});
+
 test('直前のコミットの修正は、前のメッセージから始まり、ほかの変更を巻き込まない', async () => {
   const { changes, asked, state } = await place();
   await changes.load();
@@ -136,7 +184,7 @@ test('直前のコミットの修正は、前のメッセージから始まり�
   state.head = 'h2';
   await changes.load();
   await changes.commit();
-  assert.deepEqual(asked.at(-2), { do: 'commit', message: 'after', staged: 's1', amend: 'h1' });
+  assert.deepEqual(asked.at(-2), { do: 'commit', message: 'after', staged: 's1', amend: 'h1', on: 'main' });
   assert.ok(!changes.amending);
 });
 

@@ -96,6 +96,7 @@ export interface PluginSetting {
   /** プロジェクトごとに変えられる */
   project: boolean;
   /** 鍵やパスワード。値は届かず、保存してあるかだけが分かる（空でなければ、してある） */
+  /** 鍵やパスワード。value は、置いてあるか */
   secret: boolean;
   /** 全体の設定の値 */
   value: SettingValue;

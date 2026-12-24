@@ -42,6 +42,7 @@ title = "言葉"
 default = "こんにちは"            # 文字・整数・true / false。値の種類は、ここで決まる
 # choices = ["こんにちは", "やあ"]  # この中から選ぶ。"" は「指定なし」と表示される
 # secret = true                   # 鍵やパスワード。設定ファイルではなく、macOS のキーチェーンに置く（default は ""）
+# secret_for = ["service"]        # 鍵を、この項目の値ごとに分ける。接続先を変えても、前の接続先の鍵は渡らない
 # choices_run = "./words.sh"      # 選択肢を調べる。1 行に 1 つ「値<タブ>表示名」を出す。引数は key。失敗したら choices を使う（choices も要る）
 project = true                    # プロジェクトごとに変えられる
 

@@ -123,6 +123,11 @@ impl Hand<'_> {
     /// 新しいブランチを `from`（無ければ、今いる所）から作り、`switch` なら切り替える。
     pub(crate) fn branch(&self, name: &str, from: Option<&str>, switch: bool) -> Result<(), ChangeError> {
         self.at.check_name(name)?;
+        // リモートにだけあると、push したときに、その（ほかの人の）ブランチに入ってしまう
+        let theirs = |remote: &String| self.at.commit(&format!("refs/remotes/{remote}/{name}")).is_ok();
+        if self.at.remotes().iter().any(theirs) {
+            return Err(ChangeError::BranchTaken(name.into()));
+        }
         let from = from.map(|from| self.at.commit(from)).transpose()?;
         let from: Vec<_> = from.iter().map(String::as_str).collect();
         if !switch {

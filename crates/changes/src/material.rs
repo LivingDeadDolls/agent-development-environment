@@ -15,7 +15,8 @@ pub fn material(files: &[File], patches: &[Option<Patch>], branch: Option<&str>,
     };
     let mut diff = String::new();
     for (file, patch) in files.iter().zip(patches) {
-        let patch = patch.as_ref().filter(|patch| !patch.hunks.is_empty() && !secret(&file.path));
+        let named = secret(&file.path) || file.old.as_deref().is_some_and(secret);
+        let patch = patch.as_ref().filter(|patch| !patch.hunks.is_empty() && !named && !holds_secret(patch));
         let Some(Patch { hunks, .. }) = patch else { continue };
         let lines = hunks.iter().flat_map(|hunk| {
             std::iter::once(format!("@@ -{} +{} @@ {}", hunk.old, hunk.new, hunk.title)).chain(hunk.lines.clone())
@@ -52,14 +53,77 @@ fn line(file: &File) -> String {
     format!("{kind} {old}{}{counts}", file.path)
 }
 
-/// 鍵やパスワードの入っていそうな名前か。
+/// 鍵やパスワードの入っていそうな名前か。送ったものは取り消せないので、広めに見る（名前だけは渡す）。
 fn secret(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-    let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
-    [".env", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", "secrets", ".netrc", ".npmrc"]
-        .iter()
-        .any(|start| name.starts_with(start))
-        || ["pem", "key", "p8", "p12", "pfx", "jks", "keystore", "tfvars"].contains(&extension)
+    let path = path.to_lowercase();
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let extension = name.trim_start_matches('.').rsplit_once('.').map_or("", |(_, extension)| extension);
+    let starts = [
+        ".env",
+        ".netrc",
+        "_netrc",
+        ".npmrc",
+        ".pypirc",
+        ".pgpass",
+        ".my.cnf",
+        ".htpasswd",
+        ".dockercfg",
+        "kubeconfig",
+    ];
+    let starts = starts.iter().chain(&["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]);
+    let keys = ["env", "pem", "key", "p8", "p12", "pfx", "ppk", "jks", "keystore", "kdbx", "tfvars", "tfstate"];
+    // プログラム（secret_store.rs など）は、中身を渡す
+    let data = [
+        "",
+        "json",
+        "yaml",
+        "yml",
+        "toml",
+        "ini",
+        "cfg",
+        "conf",
+        "txt",
+        "properties",
+        "xml",
+        "plist",
+        "csv",
+        "bak",
+        "backup",
+        "old",
+    ];
+    let words = [
+        "secret",
+        "credential",
+        "password",
+        "passwd",
+        "service-account",
+        "service_account",
+        "serviceaccount",
+        "tfstate",
+    ];
+    starts.into_iter().any(|start| name.starts_with(start))
+        || keys.contains(&extension)
+        || data.contains(&extension) && words.iter().any(|word| name.contains(word))
+        || folder.split('/').any(|part| [".ssh", ".aws", ".kube", ".docker", ".gnupg"].contains(&part))
+}
+
+/// 中身に、鍵がそのまま書いてあるか。よくあるサービスの鍵の、決まった始まり方だけを見る。
+fn holds_secret(patch: &Patch) -> bool {
+    let marks = [
+        "PRIVATE KEY-----",
+        "sk-ant-",
+        "sk-proj-",
+        "sk-or-",
+        "ghp_",
+        "gho_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "xoxp-",
+        "AKIA",
+        "AIza",
+    ];
+    patch.hunks.iter().flat_map(|hunk| &hunk.lines).any(|line| marks.iter().any(|mark| line.contains(mark)))
 }
 
 #[cfg(test)]
@@ -94,6 +158,35 @@ mod tests {
             material(&files, &patches, None, &["直す".into()]),
             "<recent>\n直す\n</recent>\n<files>\nrenamed old -> a\nchanged b.png (+1 -0)\nchanged web/.env.local (+1 -0)\nchanged Server.PEM (+1 -0)\n</files>\n<diff>\n--- a\n@@ -1 +1 @@ fn a()\n+x\n</diff>\n"
         );
+    }
+
+    #[test]
+    fn only_the_names_of_files_that_may_hold_a_key_are_told() {
+        let told = |file: File, line: &str| material(&[file], &[patch(line)], None, &[]).contains("<diff>");
+        for path in [
+            ".env.production",
+            "prod.env",
+            "secret.yaml",
+            "k8s/Secrets.yml",
+            ".git-credentials",
+            "aws_credentials",
+            ".aws/config",
+            "service-account.json",
+            "terraform.tfstate",
+            "terraform.tfstate.backup",
+            ".pgpass",
+            "kubeconfig",
+            "config/db-password.txt",
+            "a/id_rsa",
+        ] {
+            assert!(!told(file(path), "+x"), "{path}");
+        }
+        for path in ["src/secret_store.rs", "ui/PasswordField.svelte", "environment.ts", "keys.md", "src/env.rs"] {
+            assert!(told(file(path), "+x"), "{path}");
+        }
+        assert!(!told(File { old: Some(".env".into()), kind: Kind::Renamed, ..file("env.sample") }, "+x"), "前の名前");
+        assert!(!told(file("a.ts"), "+const key = \"sk-ant-api03-x\""));
+        assert!(!told(file("a.txt"), "+-----BEGIN OPENSSH PRIVATE KEY-----"));
     }
 
     #[test]

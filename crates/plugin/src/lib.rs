@@ -228,6 +228,9 @@ pub struct Setting {
     /// 鍵やパスワード。設定ファイルには書かずに、キーチェーンに置く
     #[serde(default)]
     pub secret: bool,
+    /// `secret` のものを、これらの項目（接続先など）の値ごとに分ける。値を変えても、前の値のときの鍵は渡さない
+    #[serde(default)]
+    pub secret_for: Vec<String>,
 }
 
 impl Setting {
@@ -285,6 +288,12 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         }
         if setting.secret && (setting.default != Value::from("") || setting.project || !setting.choices.is_empty()) {
             return Err(format!("setting {key:?} is secret, so default must be \"\", without project or choices"));
+        }
+        let shared = |key: &String| settings.iter().any(|one| one.key == *key && !one.secret && !one.project);
+        if !setting.secret_for.is_empty() && !(setting.secret && setting.secret_for.iter().all(shared)) {
+            return Err(format!(
+                "secret_for of setting {key:?} must be on a secret, and name settings without project"
+            ));
         }
         // 画面は、choices のあるものを、選ぶ欄で出す
         if setting.choices_run.is_some() && setting.choices.is_empty() {

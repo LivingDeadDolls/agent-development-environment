@@ -26,6 +26,31 @@ impl Repository {
         ask(&format!("branch.{branch}.pushRemote")).or_else(|| ask("remote.pushDefault"))
     }
 
+    /// push する先のリモートと、そこでの名前（`refs/heads/main` の形）。もう 1 つは、まだ追いかけていない（初めての push）か。
+    pub(crate) fn destination(&self, branch: &str) -> Result<(String, String, bool), ChangeError> {
+        let own = self.push_remote(branch);
+        Ok(match self.tracked(branch) {
+            Some((remote, _)) if own.as_ref().is_some_and(|own| *own != remote) => {
+                (own.unwrap_or(remote), format!("refs/heads/{branch}"), false)
+            }
+            Some((remote, theirs)) => (remote, theirs, false),
+            None => (self.first_remote()?, format!("refs/heads/{branch}"), true),
+        })
+    }
+
+    /// push すると、起点のブランチ（`base`）か、リモートの既定のブランチに、そのまま入るか。同じブランチでも、手元とリモートや、
+    /// フォークの元と先では名前が違うので、リモートの名前を除いて比べる。
+    pub(crate) fn is_direct(&self, branch: &str, base: Option<&str>) -> bool {
+        let Ok((remote, theirs, _)) = self.destination(branch) else { return false };
+        let theirs = theirs.trim_start_matches("refs/heads/");
+        let short = |name: &str| match self.remote_of(name) {
+            Some(remote) => name[remote.len() + 1..].to_owned(),
+            None => name.to_owned(),
+        };
+        let usual = self.look.text(&["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{remote}/HEAD")]);
+        base.is_some_and(|base| short(base) == theirs) || usual.is_ok_and(|usual| short(&usual) == theirs)
+    }
+
     /// 初めて push する先のリモート。
     fn first_remote(&self) -> Result<String, ChangeError> {
         let remotes = self.remotes();
@@ -72,13 +97,8 @@ impl Hand<'_> {
     /// push する。初めてなら、リモートに同じ名前のブランチを作り、push する先として覚える。
     pub(crate) fn push(&self) -> Result<(), ChangeError> {
         let branch = self.at.branch()?;
-        let own = self.at.push_remote(&branch);
-        let (remote, theirs, first) = match (self.at.tracked(&branch), own) {
-            (Some((remote, _)), Some(own)) if own != remote => (own, format!("refs/heads/{branch}"), &[][..]),
-            (Some((remote, theirs)), _) => (remote, theirs, &[][..]),
-            (None, _) => (self.at.first_remote()?, format!("refs/heads/{branch}"), &["--set-upstream"][..]),
-        };
-        self.send(first, &remote, &branch, &theirs)
+        let (remote, theirs, first) = self.at.destination(&branch)?;
+        self.send(if first { &["--set-upstream"] } else { &[] }, &remote, &branch, &theirs)
     }
 
     /// 書き換えた後の push。リモートの先端が `tip`（利用者が見たもの）で、それを自分が前に持っていたときだけ、置き換える。

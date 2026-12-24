@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { changesIn, diffRows, type Patch } from './patch.ts';
-import { pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
+import { fenced, pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
 
 const patch: Patch = {
   hunks: [
@@ -28,6 +28,11 @@ test('選んだ行は、片方の側だけを、隠れている行の手前ま�
   const beside = diffRows(patch, true);
   assert.deepEqual(shown(beside), ['…', 'b|b', 'c|C', 'd|', 'e|e', '…', 'h|h', '|i', 'j|j']);
   assert.deepEqual(pickedIn(beside, 2, 4, true), { old: true, from: 3, to: 5, quote: 'c\nd\ne', before: ['b'], after: [] });
+});
+
+test('出力は、中にある囲みより長い囲みに入れる', () => {
+  assert.equal(fenced('a'), '```\na\n```');
+  assert.equal(fenced('```\nb\n`````'), '``````\n```\nb\n`````\n``````');
 });
 
 test('メモは、付いている行の下に出て、行を直しても書いている途中のものは消えない', () => {

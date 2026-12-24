@@ -225,7 +225,7 @@ const listed = [
 ];
 const now = {
   top: '/work/web-app', prefix: '', branch: doing ? null : 'fix/login-redirect', head: '1234567890', upstream: doing ? null : { name: 'origin/fix/login-redirect', tip: '1', ahead: 2, behind: 1, rewritten: scene === 'changes-menu' }, base: { name: 'origin/main', ahead: 4, behind: 2 },
-  doing: doing ? { operation: 'rebase', branch: 'fix/login-redirect', step: [2, 5] } : null, files: listed, more: 0, staged: 'x', remote: true, next: doing ? null : 'commit',
+  doing: doing ? { operation: 'rebase', branch: 'fix/login-redirect', step: [2, 5] } : null, files: listed, more: 0, staged: 'x', remote: true, direct: false, next: doing ? null : 'commit',
 };
 const hunk = (old, now, title, ...lines) => ({ old, new: now, title, lines });
 const patchOf = {

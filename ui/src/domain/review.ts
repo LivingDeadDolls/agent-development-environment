@@ -60,6 +60,12 @@ export type Recipient = { tab: string } | { agent: string; chat: boolean };
 /** メモと一緒に覚える、前と後の行の数。crates/changes/src/review.rs の NEAR と同じ */
 const NEAR = 3;
 
+/** エージェントに渡す文の中で、出力などの、指示ではない文字を囲む。中に ``` があれば、それより長い囲みにする */
+export function fenced(text: string): string {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map(([marks]) => marks.length + 1)));
+  return `${fence}\n${text}\n${fence}`;
+}
+
 /** 行の範囲の書き方 */
 export const rangeOf = (from: number, to: number): string => (from === to ? String(from) : `${from}-${to}`);
 

@@ -20,7 +20,7 @@ use crate::{
     Core,
     errors::task_error,
     phrases,
-    plugins::{Installed, KEPT, misused, own, shared},
+    plugins::{Installed, Secret, misused, own, shared},
 };
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
@@ -118,17 +118,22 @@ impl Core {
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
-                    let setting = |s: plugin::Setting| {
+                    let setting = |s: &plugin::Setting| {
+                        // 鍵は、置いてあるかだけ
+                        let value = match s.secret {
+                            true => json!(Secret::new(&config, &id, &settings, s).is_kept()),
+                            false => json!(shared(&config, &id, s)),
+                        };
                         json!({
                             "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project, "secret": s.secret,
-                            "value": shared(&config, &id, &s),
-                            "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
+                            "value": value,
+                            "own": project.as_ref().and_then(|path| own(&config, path, &id, s)),
                         })
                     };
                     let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
                     let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
-                    let settings: Vec<_> = settings.into_iter().map(setting).collect();
+                    let settings: Vec<_> = settings.iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
                     json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
                 };
@@ -362,8 +367,10 @@ impl Core {
         let one = |setting: &Setting| {
             let own = project.and_then(|path| own(config, path, plugin, setting));
             let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
-                config::Value::String(text) if setting.secret && text == KEPT => {
-                    self.keychain.find(&format!("{plugin}.{}", setting.key)).unwrap_or_default()
+                _ if setting.secret => {
+                    let secret = Secret::new(config, plugin, settings, setting);
+                    let found = secret.is_kept().then(|| self.keychain.find(&secret.place())).flatten();
+                    found.unwrap_or_default()
                 }
                 config::Value::String(text) => text,
                 other => other.to_string(),
