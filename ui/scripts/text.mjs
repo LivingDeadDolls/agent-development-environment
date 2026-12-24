@@ -17,6 +17,22 @@ export const agentNames = (strings, names) =>
     .filter((s) => !s.path.startsWith('plugins/') && new RegExp(`\\b(${names.join('|')})\\b`, 'i').test(s.text))
     .map((s) => `${s.path}:${s.line}: 「${s.text.trim()}」にエージェントの名前がある。標準は、どのエージェントかで動きを変えない。plugins/ に置くか、どのプログラムでも使える口にする（ARCHITECTURE.md「標準かプラグインか」）`);
 
+/**
+ * 言語を変えても、前の言語のまま残る文。部品を作るときに 1 回だけ動く所（<script> の一番上）で引いていて、$derived でも関数の中でもないもの。
+ */
+export function frozenText(path, source) {
+  const { ast, text } = parseMarkup(source);
+  const problems = [];
+  const visit = (node) => {
+    const called = node.type === 'CallExpression' && node.callee.name;
+    if (called === '$derived' || /Function/.test(node.type)) return;
+    if (called === 't' || called === 'format') problems.push(`${path}:${lineOf(text, node.start)}: ここで引いた文は、言語を変えても替わらない。$derived(…) で包むか、使う所で引く`);
+    children(node).forEach(visit);
+  };
+  if (ast.instance) visit(ast.instance.content);
+  return problems;
+}
+
 /** 式の値になりうる文字列（{ start, text }）。比較の相手や関数の引数は、値にならないので含まない。 */
 function results(e) {
   if (e.type === 'Literal') return typeof e.value === 'string' ? [{ start: e.start, text: e.value }] : [];

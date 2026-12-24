@@ -44,8 +44,10 @@ settings-unit-percent = %
 settings-unit-times = ×
 settings-unit-lines = lines
 settings-language = Display language
-settings-language-soon = Coming soon: only Japanese is available for now.
+settings-language-detail = Reopen the app to switch macOS dialogs too.
+settings-language-system = Match macOS
 settings-language-ja = 日本語
+settings-language-en = English
 settings-version = Version
 settings-update-soon = Coming soon: you’ll be able to check for updates once the app is released.
 settings-update-check = Check Now
@@ -453,5 +455,5 @@ quit-all-title = { $count ->
     [one] End { $count } open terminal?
    *[other] End { $count } open terminals?
   }
-quit-all-detail = The work running in them will stop too. If you choose “Quit { -app }” instead, the work keeps going after the app closes.
+quit-all-detail = Any running work will stop too. If you choose “Quit { -app }” instead, it keeps going after the app closes.
 quit-all-submit = Quit and End Terminals
