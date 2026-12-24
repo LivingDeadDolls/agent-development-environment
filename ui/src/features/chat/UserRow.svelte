@@ -1,19 +1,25 @@
 <script lang="ts">
+  import type { Chat } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
   import IconButton from '../../components/IconButton.svelte';
+  import type { Attachment } from '../../domain/draft.ts';
+  import Attachments from './Attachments.svelte';
 
-  /** 利用者の指示。onRewind があれば、この前まで戻って、やり直せる。 */
-  let { text, onRewind }: { text: string; onRewind: (() => void) | null } = $props();
+  /** 利用者の指示と、付けたもの。onRewind があれば、この前まで戻って、やり直せる。 */
+  let { chat, text, attachments, onRewind }: { chat: Chat; text: string; attachments: Attachment[]; onRewind: (() => void) | null } = $props();
   const t = getTranslate();
 </script>
 
-<div>
+<div class="row">
   {#if onRewind}<span><IconButton icon="rotate-left" size={13} label={t('chat-rewind')} onclick={onRewind} /></span>{/if}
-  <p>{text}</p>
+  <div class="said">
+    {#if attachments.length}<Attachments {chat} items={attachments} />{/if}
+    {#if text}<p>{text}</p>{/if}
+  </div>
 </div>
 
 <style>
-  div {
+  .row {
     display: flex;
     gap: var(--space-1);
     align-items: flex-end;
@@ -21,12 +27,17 @@
     margin-block: var(--space-2);
   }
 
-  p {
+  .said {
+    display: grid;
+    gap: var(--space-2);
     max-width: 85%;
-    margin: 0;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-xl);
     background: var(--raised);
+  }
+
+  p {
+    margin: 0;
     line-height: 1.6;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -38,7 +49,7 @@
     opacity: 0;
   }
 
-  div:hover span,
+  .row:hover span,
   span:focus-within {
     opacity: 1;
   }

@@ -3,7 +3,10 @@ use std::{collections::BTreeMap, path::PathBuf};
 use kernel::{StoreError, TaskId};
 use serde::Serialize;
 
-use crate::model::{Chat, ChatId, Detail, Item, Notes};
+use crate::{
+    draft::Body,
+    model::{Chat, ChatId, Detail, Item, Notes},
+};
 
 /// やり取りの中の番号（1 から）が付いたもの。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -54,6 +57,16 @@ pub trait ChatRepository: Send + Sync {
     /// やり取りを入れ替え、`notes` も一緒に書く。取っておいたものは、`items` には出ない。
     fn swap(&self, chat: ChatId, notes: &Notes, swap: Swap) -> Result<(), StoreError>;
     fn remove(&self, chat: ChatId) -> Result<(), StoreError>;
+    /// 利用者の指示だけを、`before` より前から、最後の `count` 個。番号の順。
+    fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError>;
+    /// 添付の中身を書く。会話が無くなれば、一緒に消える。
+    fn put_body(&self, chat: ChatId, id: u32, body: &Body) -> Result<(), StoreError>;
+    fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, StoreError>;
+    /// `Body` の `small` だけ。
+    fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, StoreError>;
+    fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError>;
+    /// 添付の中身を全部、ほかの会話のものにする。
+    fn move_bodies(&self, from: ChatId, to: ChatId) -> Result<(), StoreError>;
 }
 
 /// エージェントの起動に要るもの。

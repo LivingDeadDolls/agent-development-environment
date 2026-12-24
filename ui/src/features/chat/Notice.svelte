@@ -8,7 +8,12 @@
   const t = getTranslate();
   const plugins = getPlugins();
   const agent = (id: string): string => plugins.all.find((plugin) => plugin.id === id)?.name ?? id;
-  const title = $derived(item.type === 'notice' ? item.title : item.note === 'switched' ? t('chat-note-switched', { agent: agent(item.name) }) : item.note === 'fresh' ? t('chat-note-fresh') : item.note === 'cleared' ? t('chat-note-cleared') : item.note === 'unrecorded' ? t('chat-note-unrecorded') : t('chat-note-unset', { name: item.name, value: item.value }));
+  const title = $derived.by(() => {
+    if (item.type === 'notice') return item.title;
+    if (item.note === 'unset') return t('chat-note-unset', { name: item.name, value: item.value });
+    if (item.note === 'switched') return t('chat-note-switched', { agent: agent(item.name) });
+    return t(({ fresh: 'chat-note-fresh', cleared: 'chat-note-cleared', unrecorded: 'chat-note-unrecorded', no_images: 'chat-note-no-images', lost: 'chat-note-lost' } as const)[item.note]);
+  });
 </script>
 
 <div class={item.type === 'notice' ? item.severity : item.note === 'switched' ? 'info' : 'warning'}>

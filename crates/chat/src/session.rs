@@ -14,14 +14,16 @@ use serde_json::{Value, json};
 use crate::{
     ChatError, acp,
     checkpoint::Snapshot,
+    draft::Command,
     model::{
         Can, Chat, Choice, Compaction, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
-        Progress, Question, Status, Subagent, Tool, View,
+        Progress, Question, Status, Subagent, Tool, View, Waiting,
     },
     ports::{Agent, ChatRepository, Exit, Numbered, Written},
 };
 
 mod branch;
+mod draft;
 mod handoff;
 mod queue;
 mod quota;
@@ -54,8 +56,15 @@ pub enum Change<'a> {
     Start {
         view: Box<View>,
         items: Vec<Numbered>,
+        /// 書きかけの指示の文。この後は、画面が持つ。伝え直すときは None（画面が持っているものを、そのまま使う）
+        draft: Option<String>,
+        commands: Vec<Command>,
     },
     View(&'a View),
+    /// `/` で呼べるもの
+    Commands(&'a [Command]),
+    /// 書きかけの指示に、外から足す文
+    Insert(&'a str),
     /// 足したか、変わった
     Item {
         number: u32,
@@ -172,6 +181,8 @@ pub(crate) struct Session {
     wanted: BTreeMap<String, Value>,
     /// 値を `session/set_mode` で変える、前からあるエージェント
     by_mode: bool,
+    /// `/` で呼べるもの。起動すると届く
+    commands: Vec<Command>,
     /// アプリを開いてからの、最後の結果
     result: Option<Status>,
     /// 結果の説明
@@ -254,6 +265,7 @@ impl Session {
             last_asked: 0,
             wanted: BTreeMap::new(),
             by_mode: false,
+            commands: vec![],
             result: None,
             summary: String::new(),
             changes: 0,
@@ -286,6 +298,8 @@ impl Session {
             phase: self.phase,
             since: self.chat.notes.turn,
             options: self.chat.notes.options.clone(),
+            takes: self.chat.notes.takes,
+            attachments: self.chat.notes.draft.attachments.clone(),
             queue: self.chat.notes.queue.clone(),
             held: self.held,
             asks: self.asks.iter().map(|(number, _)| *number).collect(),
@@ -302,12 +316,17 @@ impl Session {
         }
     }
 
-    /// 付いている画面に、初めから伝え直す（やり取りを入れ替えた後）。
+    /// 付いている画面に、初めから伝え直す（やり取りを入れ替えた後）。書きかけの文は、画面が持っているものを使う。
     fn retell(&mut self) -> Result<(), StoreError> {
         self.save()?;
         for (_, within, listener) in &self.listeners {
             let items = self.repository.items(self.chat.id, *within, u32::MAX, PAGE)?;
-            listener(&Change::Start { view: Box::new(self.view()), items });
+            listener(&Change::Start {
+                view: Box::new(self.view()),
+                items,
+                draft: None,
+                commands: self.commands.clone(),
+            });
         }
         Ok(())
     }
@@ -315,7 +334,8 @@ impl Session {
     /// `within` は、見るサブエージェントの番号。会話そのものなら None。
     pub fn listen(&mut self, id: ListenerId, within: Option<u32>, listener: Listener) -> Result<(), StoreError> {
         let items = self.items(within, u32::MAX, PAGE)?;
-        listener(&Change::Start { view: Box::new(self.view()), items });
+        let (draft, commands) = (Some(self.chat.notes.draft.text.clone()), self.commands.clone());
+        listener(&Change::Start { view: Box::new(self.view()), items, draft, commands });
         self.listeners.push((id, within, listener));
         Ok(())
     }
@@ -445,13 +465,14 @@ impl Session {
             self.agent_unsaved = false;
         }
         let changed = self.kept.iter().filter(|(_, kept)| kept.unsaved);
-        let written = |(number, Kept { item, within, detail, .. }): (&u32, &'_ Kept)| Written {
-            number: *number,
-            within: *within,
-            item,
-            detail: detail.as_ref(),
-        };
-        let changed: Vec<_> = changed.map(written).collect();
+        let changed: Vec<_> = changed
+            .map(|(number, Kept { item, within, detail, .. })| Written {
+                number: *number,
+                within: *within,
+                item,
+                detail: detail.as_ref(),
+            })
+            .collect();
         if changed.is_empty() && !self.unsaved {
             return Ok(());
         }
@@ -595,8 +616,10 @@ impl Session {
                 }
             }
             "available_commands_update" => {
-                self.chat.notes.can.compact = acp::compacts(&update["availableCommands"]);
+                self.commands = acp::commands(&update["availableCommands"]);
+                self.chat.notes.can.compact = self.commands.iter().any(|one| one.name == acp::COMPACT);
                 self.show();
+                self.tell(None, &Change::Commands(&self.commands));
             }
             "cursor_update" => self.mark(update),
             "usage_update" => self.measured(update["used"].as_u64()),
@@ -837,6 +860,7 @@ impl Session {
             (Asked::Initialize, Ok(result)) => {
                 let can = &result["agentCapabilities"];
                 self.chat.notes.can = Can { compact: self.chat.notes.can.compact, ..acp::can(result) };
+                self.chat.notes.takes = Some(acp::takes(can));
                 let place = json!({ "cwd": self.folder, "mcpServers": [] });
                 let mut params = place.clone();
                 params["sessionId"] = json!(self.chat.notes.session);
@@ -1031,10 +1055,15 @@ impl Session {
         self.unsaved = true;
     }
 
-    /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
+    /// 止める。待っていた指示は、送らずに返す（添付は、書きかけの指示に戻す）。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         self.stop_waiting();
-        let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
+        let mut waiting = vec![];
+        for Waiting { text, attachments, .. } in mem::take(&mut self.chat.notes.queue) {
+            waiting.push(text);
+            self.chat.notes.draft.attachments.extend(attachments);
+        }
+        waiting.retain(|text| !text.is_empty());
         if self.drop_prepared() {
             self.finish(End::Stopped, String::new());
         }

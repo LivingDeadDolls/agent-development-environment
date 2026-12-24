@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, time::Duration};
 
-use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Progress, Question};
+use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Progress, Question, Way};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content as Shown, Layout};
 use serde::Deserialize;
@@ -34,6 +34,9 @@ struct Open {
     agent: Option<String>,
     /// 初めの指示
     text: Option<String>,
+    /// 初めの指示に付けるもの（絶対パス）
+    #[serde(default)]
+    files: Vec<String>,
 }
 
 /// `chat` は、会話の番号か、会話の出ているタブの名前。
@@ -51,6 +54,9 @@ struct Send {
     /// 作業の途中でも、すぐに渡す
     #[serde(default)]
     now: bool,
+    /// 付けるもの（絶対パス）
+    #[serde(default)]
+    files: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -97,17 +103,16 @@ struct Set {
 }
 
 impl Core {
-    /// 指示を送る。`now` なら、作業の途中でも、すぐに渡す。
-    pub(super) fn tell_chat(&self, chat: ChatId, text: &str, now: bool) -> Result<(), Message> {
+    /// 指示を送る。`files` は、付けるもの（絶対パス）。
+    pub(super) fn tell_chat(&self, chat: ChatId, text: &str, files: &[String], way: Way) -> Result<(), Message> {
+        let added = self.added_files(chat, files)?;
         self.wake_chat(chat)?;
-        let chats = self.chats()?;
-        let sent = if now { chats.send_now(chat, text) } else { chats.send(chat, text) };
-        sent.map_err(|e| chat_error(e, chat))?;
+        self.chats()?.send_with(chat, text, added, way).map_err(|e| chat_error(e, chat))?;
         self.used_chat(chat)
     }
 
     /// 会話に頼んだ。片付けたタスクのものなら、一覧に戻る。
-    pub(super) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
+    pub(crate) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
         self.typed.add(self.find_chat(chat)?.task);
         Ok(())
     }
@@ -122,19 +127,27 @@ impl Core {
                 chats.iter().map(|chat| self.chat_row(chat)).collect()
             }
             "open" => {
-                let Open { task, agent, text } = ask.read()?;
+                let Open { task, agent, text, files } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 let content = Shown { kind: CHAT.into(), data: json!({ "agent": agent }) };
                 let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
-                if let Some(text) = text {
-                    self.tell_chat(chat, &text, false)?;
+                if text.is_some() || !files.is_empty() {
+                    self.tell_chat(chat, &text.unwrap_or_default(), &files, Way::Queue)?;
                 }
                 Ok(json!(chat))
             }
             "send" => {
-                let Send { chat, text, now } = ask.read()?;
-                self.tell_chat(self.shown_chat(&chat, by)?, &text, now)?;
+                let Send { chat, text, now, files } = ask.read()?;
+                let way = if now { Way::Now } else { Way::Queue };
+                self.tell_chat(self.shown_chat(&chat, by)?, &text, &files, way)?;
+                DONE
+            }
+            "draft" => {
+                let Send { chat, text, files, .. } = ask.read()?;
+                let chat = self.chat_named(&chat)?.id;
+                self.attach_files(chat, &files)?;
+                self.chats()?.insert(chat, &text).map_err(|e| chat_error(e, chat))?;
                 DONE
             }
             "read" => {
@@ -208,9 +221,10 @@ impl Core {
     fn chat_row(&self, chat: &Chat) -> Result<Value, Message> {
         let status = self.chats()?.front(chat.id, false).status;
         let Chat { id, task, agent, notes, .. } = chat;
+        let title = if notes.title.is_empty() { notes.draft.title() } else { notes.title.clone() };
         Ok(json!({
             "chat": id, "task": task, "tab": self.chat_tab_name(chat), "agent": agent, "status": status,
-            "title": notes.title, "updated": notes.updated,
+            "title": title, "updated": notes.updated, "draft": !notes.draft.is_empty(),
         }))
     }
 
@@ -279,7 +293,11 @@ impl Core {
         for Numbered { number, item, .. } in all.into_iter().rev() {
             let part = match item {
                 Item::Agent { text } => Some(text),
-                Item::User { text, .. } if turns.is_some() => Some(quoted(&text)),
+                Item::User { text, attachments, .. } if turns.is_some() => {
+                    let names = attachments.into_iter().map(|one| format!("[{}]", one.name));
+                    let all: Vec<_> = [text].into_iter().filter(|text| !text.is_empty()).chain(names).collect();
+                    Some(quoted(&all.join("\n")))
+                }
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Subagent(one) if turns.is_some() => {
                     Some(self.text(&phrases::chat_subagent_line(Arg::Number(number.into()), Arg::Text(one.title))))

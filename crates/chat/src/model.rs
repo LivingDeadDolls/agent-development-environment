@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     checkpoint::{Snapshot, Work},
+    draft::{Attachment, Draft, Takes},
     ports::Numbered,
 };
 
@@ -37,6 +38,11 @@ pub struct Notes {
     /// 名前。初めの指示か、エージェントが付けたもの
     pub title: String,
     pub options: Vec<Choice>,
+    /// 受け取れるもの。起動するまで分からない
+    pub takes: Option<Takes>,
+    pub draft: Draft,
+    /// 添付に付けた、最後の番号
+    pub attached: u32,
     /// 順番を待っている指示
     pub queue: Vec<Waiting>,
     /// 今の往復が始まった時刻（UNIX 秒）。開いたときに残っていたら、途中でアプリが終わっている
@@ -175,6 +181,8 @@ pub struct Spot {
 pub struct Waiting {
     pub id: u64,
     pub text: String,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     /// 作業の途中で渡していて、返事を待っている
     #[serde(skip)]
     pub(crate) handed: bool,
@@ -223,6 +231,8 @@ pub enum Item {
     /// files は、渡す前の作業フォルダの様子
     User {
         text: String,
+        #[serde(default)]
+        attachments: Vec<Attachment>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spot: Option<Spot>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -291,6 +301,10 @@ pub enum Note {
     Unrecorded,
     /// 相手のエージェントを替えた
     Switched,
+    /// エージェントが画像を受け取れないので、すぐ上の指示を送っていない
+    NoImages,
+    /// 添付の中身を読めないので、すぐ上の指示を送っていない
+    Lost,
 }
 
 /// 往復の終わり方。
@@ -492,6 +506,10 @@ pub struct View {
     /// 今の往復が始まった時刻（UNIX 秒）
     pub since: Option<i64>,
     pub options: Vec<Choice>,
+    /// 受け取れるもの。まだ分からなければ None
+    pub takes: Option<Takes>,
+    /// 書きかけの指示に付けたもの
+    pub attachments: Vec<Attachment>,
     pub queue: Vec<Waiting>,
     /// 利用者が直している、待っている指示
     pub held: Option<u64>,

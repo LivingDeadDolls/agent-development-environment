@@ -52,10 +52,11 @@
     </div>
   </header>
   <ul bind:this={list}>
-    {#each view.queue as { id, text } (id)}
+    {#each view.queue as { id, text, attachments } (id)}
       <li class={reorder.classes(id)}>
         <QueueRow
           text={view.held === id ? chat.edited(id, text) : text}
+          attached={attachments.map(({ name }) => name).join(', ')}
           editing={view.held === id}
           now={view.can.steer && view.phase === 'working'}
           onGrab={(event) => reorder.press(event, id)}

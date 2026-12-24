@@ -1,3 +1,5 @@
+import type { Attachment, Command, Takes } from './draft.ts';
+
 /** エージェントとの会話。形は crates/chat/src/model.rs と同じ。 */
 export interface View {
   /** 相手のプラグイン */
@@ -9,6 +11,10 @@ export interface View {
   since: number | null;
   /** エージェントが選ばせるもの（モデル、権限モードなど） */
   options: Choice[];
+  /** 受け取れるもの。まだ分からなければ null */
+  takes: Takes | null;
+  /** 書きかけの指示に付けたもの */
+  attachments: Attachment[];
   /** 順番を待っている指示 */
   queue: Waiting[];
   /** 利用者が直している、待っている指示 */
@@ -86,9 +92,18 @@ export interface Can {
 /** idle は、エージェントが動いていない（指示を送ると起動する）。stopping は、止めるように頼んで、終わるのを待っている */
 export type Phase = 'idle' | 'starting' | 'ready' | 'working' | 'stopping';
 
+/** 指示の渡し方。どちらも無ければ、作業の途中なら順番を待つ */
+export interface Way {
+  /** 作業の途中でも、すぐに渡す（できるのは can.steer の相手だけ） */
+  now?: boolean;
+  /** 許可の確認（やり取りの番号）を断り、代わりに伝える */
+  instead?: number;
+}
+
 export interface Waiting {
   id: number;
   text: string;
+  attachments: Attachment[];
 }
 
 export interface Choice {
@@ -117,15 +132,15 @@ export interface Problem {
 /** やり取りに並ぶもの */
 export type Item =
   /** steered は、作業の途中で渡したもの。spot があれば、この前まで戻れる */
-  | { type: 'user'; text: string; steered?: boolean; spot?: object }
+  | { type: 'user'; text: string; attachments: Attachment[]; steered?: boolean; spot?: object }
   | { type: 'agent' | 'thought'; text: string }
   | ({ type: 'tool' } & Tool)
   | { type: 'plan'; steps: Step[] }
   | ({ type: 'permission' } & Permission)
   | ({ type: 'question' } & Question)
   | { type: 'notice'; severity: string; title: string; detail: string }
-  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した。switched は、相手を name（プラグイン）に替えた */
-  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared' | 'unrecorded' | 'switched'; name: string; value: string }
+  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した。switched は、相手を name（プラグイン）に替えた。no_images と lost は、すぐ上の指示を送っていない（画像を受け取れない、添付を読めない） */
+  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared' | 'unrecorded' | 'switched' | 'no_images' | 'lost'; name: string; value: string }
   | ({ type: 'compaction' } & Compaction)
   | ({ type: 'subagent' } & Subagent)
   /** 会話を戻した。turns は、戻した往復の数 */
@@ -230,8 +245,14 @@ export interface Field {
   default: unknown;
 }
 
-/** 会話から届くもの。start は、付いたときに必ず最初に届く */
-export type Change = { start: { view: View; items: Numbered[] } } | { view: View } | { item: Numbered } | { text: { number: number; text: string } };
+/** 会話から届くもの。start は、付いたときに必ず最初に届く。insert は、書きかけの指示に、外から足す文 */
+export type Change =
+  | { start: { view: View; items: Numbered[]; draft: string | null; commands: Command[] } }
+  | { view: View }
+  | { commands: Command[] }
+  | { insert: string }
+  | { item: Numbered }
+  | { text: { number: number; text: string } };
 
 /** 保存してある会話。形は CLI の chat.list と同じ（crates/app-core/src/commands/chats.rs） */
 export interface Listed {
@@ -243,6 +264,8 @@ export interface Listed {
   title: string;
   /** 最後に動いた時刻（UNIX 秒）。まだ何も話していなければ 0 */
   updated: number;
+  /** 送っていない指示がある */
+  draft: boolean;
 }
 
 /** 作業をまとめるときの分け方。アイコンと数で見せる */

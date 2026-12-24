@@ -1,5 +1,6 @@
 // 決まった返事をする、偽の ACP エージェント。会話を試すときに、本物の代わりに使う（本物は、利用者のアカウントで動いてしまう）。
-// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・team・/compact。ほかは、そのまま言い返す。
+// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・team・/compact。
+// ほかは、付けたものの形も含めて、そのまま言い返す。
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -51,8 +52,6 @@ async function stream(words) {
 }
 /** 今の会話の終わり。ここまでを写して、分岐できる。番号は、起動し直しても重ならない */
 const mark = (name) => update('cursor_update', { cursorId: `${name}:${turns}:${process.pid}`, anchor: { type: 'agent_message', messageId: 'm', position: 'after' }, capabilities: { fork: {} } });
-/** 使えるコマンドは、会話を始めた返事の後に届く */
-const announce = () => setTimeout(() => update('available_commands_update', { availableCommands: [{ name: 'compact', description: '会話を要約する' }] }));
 let calls = 0;
 const call = (title, kind, more) => {
   const toolCallId = `t${++calls}`;
@@ -150,8 +149,12 @@ async function compact() {
   update('usage_update', { used: 18_000, size: 200_000 });
 }
 
+/** 指示に付いてきたもの */
+const given = ({ type, mimeType, data, uri }) => ({ image: () => [`- 画像 ${mimeType} ${Buffer.from(data, 'base64').length > 0 ? '中身あり' : '空'}`], resource_link: () => [`- 場所 ${uri}`] })[type]?.() ?? [];
+
 async function prompt(id, params) {
-  const words = params.prompt.map(({ text }) => text).join('');
+  const words = params.prompt.flatMap(({ text }) => text ?? []).join('');
+  const added = params.prompt.flatMap(given).join('\n');
   const [, act, more] = /\b(permit|question|plan|wait|fail|crash|long|edit|team)\b ?(\S*)/.exec(words) ?? [];
   if (turns) mark('before');
   turns++;
@@ -164,12 +167,23 @@ async function prompt(id, params) {
   const stopped = new Promise((resolve) => (cancel = () => resolve((isStopped = true))));
   if (words === '/compact') await compact();
   else if (act) await acts[act](stopped, more);
-  else await stream(`${before}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n`);
+  else await stream(`${before}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n${added && `\n${added}\n`}`);
   cancel = null;
   mark('after');
   send({ id, result: { stopReason: isStopped ? 'cancelled' : 'end_turn' } });
 }
 
+/** `/` で呼べるもの。会話が始まった後に届く */
+const commands = () =>
+  setTimeout(() =>
+    update('available_commands_update', {
+      availableCommands: [
+        { name: 'review', description: '変更を見直す', input: { hint: 'ブランチ' } },
+        { name: 'compact', description: '会話を短くまとめる' },
+        { name: 'release-notes', description: '変更点をまとめる' },
+      ],
+    }),
+  );
 /** 作業の途中で渡されたもの。作業していなければ、受け取らずに返す */
 function steer(params) {
   if (!cancel) return { outcome: 'promptRequired', reason: 'noRunningTurn' };
@@ -178,20 +192,20 @@ function steer(params) {
 }
 
 const methods = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {}, fork: {} } }, authMethods: [], _meta: { steering: { supported: true } } }),
+  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, promptCapabilities: { image: true, embeddedContext: true }, sessionCapabilities: { resume: {}, fork: {} } }, authMethods: [], _meta: { steering: { supported: true } } }),
   'session/new': () => {
-    announce();
+    commands();
     return { sessionId, configOptions: options() };
   },
   'session/fork': ({ cursorId }) => {
     [sessionId, before] = [`s${process.pid}`, `分岐（${cursorId.split(':')[1]} 往復目の後）: `];
-    announce();
+    commands();
     return { sessionId, configOptions: options() };
   },
   '_session/steering': steer,
   'session/resume': (params) => {
     [sessionId, before] = [params.sessionId, '続き: '];
-    announce();
+    commands();
     return { configOptions: options() };
   },
   'session/set_config_option': ({ configId, value }) => {

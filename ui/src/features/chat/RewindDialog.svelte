@@ -11,9 +11,9 @@
 
   /**
    * 会話を戻す前に、変わるファイルを見せて確かめる。number は、どの指示の前まで戻すか。null なら、前に戻したのを、元に戻す。
-   * onMoved には、戻した指示の文と、戻せなかったファイルを渡す。
+   * onMoved には、戻せなかったファイルを渡す。
    */
-  let { chat, number, onMoved, onClose }: { chat: Chat; number: number | null; onMoved: (text: string, left: string[]) => void; onClose: () => void } = $props();
+  let { chat, number, onMoved, onClose }: { chat: Chat; number: number | null; onMoved: (left: string[]) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
   const attempt = getAttempt();
@@ -47,8 +47,8 @@
   async function run() {
     const files = plan && withFiles ? [...own, ...outside] : [];
     const failed = await attempt(async () => {
-      const { text, left } = await chat.port.move(chat.id, number, files, plan?.seen ?? '');
-      onMoved(text, left);
+      const { left } = await chat.port.move(chat.id, number, files, plan?.seen ?? '');
+      onMoved(left);
     });
     // 見せた後に変わっていたら、今の様子を見せ直す
     if (failed !== null) await look();

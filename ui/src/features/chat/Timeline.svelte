@@ -99,7 +99,7 @@
         {#if 'work' in row}
           <Work {chat} entries={row.work} live={chat.writing && row === last} {openLink} {onOpen} />
         {:else if row.entry.item.type === 'user'}
-          <UserRow text={row.entry.text} onRewind={rewindable(row.entry) ? () => onRewind?.(row.key) : null} />
+          <UserRow {chat} text={row.entry.text} attachments={row.entry.item.attachments} onRewind={rewindable(row.entry) ? () => onRewind?.(row.key) : null} />
         {:else if row.entry.item.type === 'agent'}
           {@render said(row.entry)}
         {:else if row.entry.item.type === 'end'}

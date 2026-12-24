@@ -83,6 +83,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     }
     let words = COMMANDS.iter().find(|c| c.id == id)?.words;
     let (mut args, mut json) = (Map::new(), false);
+    let mut files = vec![];
     let (mut names, mut rest) = (words.iter(), rest.iter());
     while let Some(word) = rest.next() {
         let (name, text) = match word.strip_prefix("--") {
@@ -92,6 +93,12 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             }
             Some(flag) if FLAGS.contains(&flag) => {
                 args.insert(flag.into(), true.into());
+                continue;
+            }
+            // いくつでも書ける
+            Some("file") => {
+                let file = here.join(rest.next()?);
+                files.push(json!(file.canonicalize().unwrap_or(file)));
                 continue;
             }
             // -- の次は、「-」で始まっても、名前の無い引数
@@ -106,6 +113,9 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             _ => json!(text),
         };
         args.insert(name.into(), value);
+    }
+    if !files.is_empty() {
+        args.insert("files".into(), files.into());
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
     if folder.is_some()
@@ -204,6 +214,8 @@ mod tests {
         let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
         ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
+        let files = json!({ "chat": "2", "text": "見て", "files": ["/w/web/a.png", "/b c"] });
+        ok("chat send 2 見て --file a.png --file /b_c", "chat.send", files);
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
         let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
         ok("tab resize 3.7 60 --side left", "tab.resize", resized);

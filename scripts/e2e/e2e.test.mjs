@@ -17,7 +17,8 @@ const test = (name, body) =>
     try {
       await body();
     } catch (e) {
-      shot(`落ちた-${name.slice(0, 20)}`);
+      // 名前に / があると、ファイルにできない
+      shot(`落ちた-${name.slice(0, 20).replaceAll('/', '／')}`);
       const by = coveredBy();
       if (by) e.message = `試験用の窓が ${by} の窓に隠れていて、画面が止まっている。少しでも見えるようにするか、E2E_AT=<x>,<y> で空いている所に置く\n${e.message}`;
       throw e;
@@ -1607,6 +1608,60 @@ test('会話の許可と質問に答えると続き、止めると、待たせ�
   assert.equal(cli(['chat', 'wait', chat]), '');
 });
 
+test('会話に画像とファイルを付け、/ の候補から選んで送れる。書きかけは開き直しても残り、前の指示も呼び出せる', async () => {
+  const { chat, tab } = chats().at(-1);
+  const input = (text) => sees(`AXTextArea "メッセージ" = "${text}"`);
+  const file = join(home, 'work/日本語 フォルダ/資料 1.txt');
+  writeFileSync(file, 'x');
+  // 前の試験の「next」が、入力欄に残っている
+  click('button', '送信');
+  await sees('next を a が受け取りました');
+  cli(['chat', 'draft', chat, 'look', '--file', join(root, 'apps/desktop/icons/icon.png'), '--file', file]);
+  await sees('icon.png を外す');
+  await input('look');
+  // 打つのが止まってから、書き留める
+  await wait(700);
+  restart();
+  cli(['tab', 'focus', tab]);
+  await sees('資料 1.txt を外す');
+  await input('look');
+  shot('会話の添付');
+  click('button', '送信');
+  await sees(`場所 file://${file}`);
+  await sees('画像 image/png 中身あり');
+  await gone('資料 1.txt を外す');
+  cli(['chat', 'wait', chat]);
+
+  const press = (...keys) => act(...keys.map((key) => ({ press_key: { key } })));
+  click('textfield', 'メッセージ');
+  press('/', 'r');
+  await sees('変更を見直す');
+  shot('会話の候補');
+  press('down', 'return');
+  // 後ろの空白は、画面の読み取りでは落ちる
+  await input('/release-notes');
+  press('x', 'return');
+  await sees('/release-notes x を');
+  cli(['chat', 'wait', chat]);
+  // 作業フォルダのファイルを、@ で指す
+  writeFileSync(join(home, 'work/web-app/メモ 1.md'), '');
+  press('@', '1');
+  await sees('メモ 1.md');
+  shot('会話のファイルの候補');
+  press('return');
+  await input('@"メモ 1.md"');
+  press('return');
+  await sees('@"メモ 1.md" を');
+  cli(['chat', 'wait', chat]);
+  press('up');
+  await input('@"メモ 1.md"');
+  press('up');
+  await input('/release-notes x');
+  press('down', 'down');
+  // 空になると、例の文が出る
+  await sees('AXTextArea "メッセージ" = "メッセージを入力');
+});
+
 test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
   cli(['task', 'open', 2]);
   key('shift');
@@ -1765,6 +1820,7 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('前の会話');
   click('button', 'permit');
   await sees('続き: ');
+  cli(['chat', 'wait', chat]);
   // 話さなかった会話は残らない
   await until(() => assert.equal(chats().at(-1).chat, chat));
   cli(['tab', 'close', chats().at(-1).tab]);

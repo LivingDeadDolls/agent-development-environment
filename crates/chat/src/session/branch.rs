@@ -67,6 +67,8 @@ impl Session {
             from: Some(from),
             origin: Some(self.chat.id),
             subagents: notes.subagents.clone(),
+            takes: notes.takes,
+            attached: notes.attached,
             ..Notes::default()
         };
         Ok((last, notes, agent.unwrap_or_else(|| self.chat.agent.clone())))

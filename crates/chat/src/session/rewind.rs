@@ -4,6 +4,7 @@ use super::{PAGE, Session, handoff::agent_before};
 use crate::{
     ChatError,
     checkpoint::{Snapshot, Span, Work},
+    draft::Attachment,
     model::{Brief, Held, Item, Note, Notes, Undo},
     ports::{Numbered, Swap},
 };
@@ -110,11 +111,11 @@ impl Session {
     /// 会話を戻す。返すのは、戻した指示の文（元に戻したときは空）。`now` は、ファイルも戻すときの、戻す前の様子。
     pub fn move_to(&mut self, aim: Aim, now: Option<Snapshot>) -> Result<String, ChatError> {
         self.save()?;
-        let (from, back, text) = match aim {
-            Aim::Before(number) => (number, None, self.text_of(number)?),
+        let (from, back, (text, attachments)) = match aim {
+            Aim::Before(number) => (number, None, self.asked_at(number)?),
             Aim::Undo => {
                 let undo = self.chat.notes.undo.clone().ok_or(ChatError::Unable)?;
-                (undo.start, Some(undo), String::new())
+                (undo.start, Some(undo), (String::new(), vec![]))
             }
         };
         let leaving = self.since(from)?;
@@ -180,15 +181,21 @@ impl Session {
         if self.chat.notes.undo.is_some() {
             self.push(Item::Rewound { turns }, None);
         }
+        // 戻した指示は、直して送れるように、書きかけに足す
+        self.chat.notes.draft.attachments.extend(attachments);
         self.show();
         self.save()?;
         self.retell()?;
+        if !text.is_empty() {
+            self.insert(&text);
+        }
         Ok(text)
     }
 
-    fn text_of(&self, number: u32) -> Result<String, ChatError> {
+    /// `number` 番の指示の、文と、付けたもの。
+    fn asked_at(&self, number: u32) -> Result<(String, Vec<Attachment>), ChatError> {
         match self.repository.item(self.chat.id, number)? {
-            Some(Numbered { within: None, item: Item::User { text, .. }, .. }) => Ok(text),
+            Some(Numbered { within: None, item: Item::User { text, attachments, .. }, .. }) => Ok((text, attachments)),
             _ => Err(ChatError::Unable),
         }
     }

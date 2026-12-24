@@ -7,7 +7,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChanges, getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChanges, getChats, getFormat, getHost, getPlugins, getSearches, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import type { Worked } from '../../domain/chat.ts';
@@ -26,6 +27,7 @@
   import SubagentList from './SubagentList.svelte';
   import SubagentView from './SubagentView.svelte';
   import Timeline from './Timeline.svelte';
+  import type { FileFinder } from './suggestions.svelte.ts';
   import Welcome from './Welcome.svelte';
 
   /** 1 つの会話。上から、やり取り・答えを待っているもの・入力欄。 */
@@ -46,6 +48,8 @@
   const plugins = getPlugins();
   const workspace = getWorkspace();
   const terminals = getTerminals();
+  const settings = getSettings();
+  const host = getHost();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
   /** 途中で替わることがある */
@@ -56,6 +60,23 @@
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
   onMount(() => chat.open());
+  /** ファイルを、この会話の上までドラッグしてきた */
+  let dragging = $state(false);
+  onMount(() => {
+    // ダイアログを出している間は、ダイアログの上
+    const here = (x: number, y: number) => root.contains(elementAt(settings, x, y));
+    const stops = [
+      host.onDrag((at) => (dragging = !!at && here(at.x, at.y))),
+      host.onDrop((paths, x, y) => {
+        dragging = false;
+        // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く
+        if (!paths.length || !here(x, y)) return;
+        composer?.focus();
+        void chat.draft.addFiles(paths);
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  });
   /** 失敗は、渡した先が画面に出す */
   const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
@@ -85,9 +106,8 @@
   const showWork = ({ from, to }: Worked) => void changes.of(task).show({ kind: 'trees', from, to: to.tree }, null);
   /** 戻してよいか確かめている所。undefined なら、出していない */
   let rewinding = $state<number | null>();
-  /** 戻した指示は、直して送れるように、入力欄に戻す */
-  function moved(text: string, left: string[]) {
-    if (text) composer?.fill(text);
+  /** 戻した指示は、直して送れるように、core が入力欄に足す */
+  function moved(left: string[]) {
     if (left.length) chat.error = message('chat-rewind-left', { files: left.join(', ') });
   }
 
@@ -105,6 +125,15 @@
     event.preventDefault();
     queue.editLast();
   }
+
+  const { port: files } = getSearches();
+  const finder: FileFinder = {
+    async find(query, fresh) {
+      const { found, more } = await files.names(task, query, fresh);
+      return { paths: found.map(({ text }) => text), more };
+    },
+    close: () => files.closeNames(),
+  };
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   function openLink(href: string) {
@@ -143,7 +172,7 @@
         </div>
       {/if}
       <!-- サブエージェントには、親だけが頼める -->
-      {#if !inside}<Composer bind:this={composer} {chat} {view} agent={talking} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
+      {#if !inside}<Composer bind:this={composer} {chat} {view} agent={talking} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

@@ -1,0 +1,105 @@
+//! 書きかけの指示。文は、打っている間は画面が持ち、落ち着いたら届く。添付は、いつもここが持つ。
+
+use kernel::StoreError;
+
+use super::{Change, Session};
+use crate::{
+    ChatError, Way,
+    draft::{Added, Attached, Attachment, Draft, MOST, TOTAL},
+    ports::Numbered,
+};
+
+/// 1 回の指示に付けられるか。
+pub(super) fn check<'a>(all: impl Iterator<Item = &'a Attached> + Clone) -> Result<(), ChatError> {
+    if all.clone().count() > MOST {
+        return Err(ChatError::TooMany);
+    }
+    if all.map(Attached::bytes).sum::<u64>() > TOTAL { Err(ChatError::TooLarge) } else { Ok(()) }
+}
+
+impl Session {
+    /// 打つのが止まるたびに届くので、すぐに書く（急にアプリが終わっても、残るように）。
+    pub fn keep_draft(&mut self, text: &str) -> Result<(), StoreError> {
+        let draft = &mut self.chat.notes.draft.text;
+        if draft != text {
+            *draft = text.into();
+            self.unsaved = true;
+        }
+        self.save()
+    }
+
+    /// 文を足す。画面が付いていれば、画面に渡す（打っている途中の文は、画面だけが持っている）。
+    pub fn insert(&mut self, text: &str) {
+        if self.listeners.iter().all(|(_, within, _)| within.is_some()) {
+            let before = self.chat.notes.draft.text.trim_end();
+            let all: Vec<_> = [before, text].into_iter().filter(|part| !part.is_empty()).collect();
+            self.chat.notes.draft.text = all.join("\n");
+            self.unsaved = true;
+        } else {
+            self.tell(None, &Change::Insert(text));
+        }
+    }
+
+    /// 番号を付け、中身を保存する。
+    fn put(&mut self, added: Vec<Added>) -> Result<Vec<Attachment>, ChatError> {
+        let mut all = vec![];
+        for Added { name, kind, body } in added {
+            self.chat.notes.attached += 1;
+            let id = self.chat.notes.attached;
+            if let Some(body) = &body {
+                self.repository.put_body(self.chat.id, id, body)?;
+            }
+            all.push(Attachment { id, name, kind });
+        }
+        self.unsaved = true;
+        Ok(all)
+    }
+
+    /// 書きかけの指示に付ける。
+    pub fn attach(&mut self, added: Vec<Added>) -> Result<(), ChatError> {
+        let before = self.chat.notes.draft.attachments.iter().map(|one| &one.kind);
+        check(before.chain(added.iter().map(|one| &one.kind)))?;
+        let added = self.put(added)?;
+        self.chat.notes.draft.attachments.extend(added);
+        self.show();
+        Ok(self.save()?)
+    }
+
+    pub fn detach(&mut self, id: u32) -> Result<(), ChatError> {
+        self.chat.notes.draft.attachments.retain(|one| one.id != id);
+        self.repository.remove_body(self.chat.id, id)?;
+        self.show();
+        Ok(self.save()?)
+    }
+
+    /// 書きかけの指示を送る。`text` は、画面が持っている今の文。送れなければ、書きかけのまま残る。
+    pub fn send_draft(&mut self, text: &str, way: Way) -> Result<(), ChatError> {
+        let Draft { attachments, .. } = std::mem::take(&mut self.chat.notes.draft);
+        let checked = check(attachments.iter().map(|one| &one.kind));
+        let sent = checked.and_then(|()| self.send(text, attachments.clone(), way));
+        if sent.is_err() {
+            self.chat.notes.draft = Draft { text: text.into(), attachments };
+        }
+        sent
+    }
+
+    /// 書きかけの指示とは別のものを、添付と一緒に送る。
+    pub fn send_with(&mut self, text: &str, added: Vec<Added>, way: Way) -> Result<(), ChatError> {
+        check(added.iter().map(|one| &one.kind))?;
+        let attachments = self.put(added)?;
+        self.send(text, attachments, way)
+    }
+
+    /// ほかの会話の書きかけを、引き継ぐ。`attached` は、そこで添付に付けた最後の番号。
+    pub fn take_over(&mut self, draft: Draft, attached: u32) -> Result<(), StoreError> {
+        (self.chat.notes.draft, self.chat.notes.attached) = (draft, attached);
+        self.show();
+        self.save()
+    }
+
+    /// 利用者の指示だけを、`before` より前から、最後の `count` 個。
+    pub fn sent(&mut self, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        self.save()?;
+        self.repository.sent(self.chat.id, before, count)
+    }
+}

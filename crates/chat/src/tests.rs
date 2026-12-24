@@ -1,3 +1,5 @@
+mod draft;
+
 use std::{sync::Weak, thread};
 
 use super::*;
@@ -20,6 +22,7 @@ struct Memory {
     aside: Mutex<BTreeMap<(ChatId, u32), u32>>,
     /// サブエージェントの中のもの（そのサブエージェントの番号）
     within: Mutex<BTreeMap<(ChatId, u32), u32>>,
+    bodies: Mutex<BTreeMap<(ChatId, u32), Body>>,
     full: Mutex<bool>,
 }
 
@@ -90,6 +93,9 @@ impl ChatRepository for Memory {
         let within: Vec<_> =
             lock(&self.within).range((chat, 0)..=(chat, last)).map(|(key, own)| (key.1, *own)).collect();
         lock(&self.within).extend(within.into_iter().map(|(number, own)| ((id, number), own)));
+        let bodies: Vec<_> =
+            lock(&self.bodies).range((chat, 0)..=(chat, u32::MAX)).map(|(key, body)| (key.1, body.clone())).collect();
+        lock(&self.bodies).extend(bodies.into_iter().map(|(number, body)| ((id, number), body)));
         Ok(id)
     }
     fn set_agent(&self, chat: ChatId, agent: &str) -> Result<(), StoreError> {
@@ -109,6 +115,34 @@ impl ChatRepository for Memory {
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         lock(&self.chats).remove(&chat);
         lock(&self.items).retain(|(of, _), _| *of != chat);
+        lock(&self.bodies).retain(|(of, _), _| *of != chat);
+        Ok(())
+    }
+    fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let mut all = self.items(chat, None, before, u32::MAX)?;
+        all.retain(|one| matches!(one.item, Item::User { .. }));
+        Ok(all.split_off(all.len().saturating_sub(count as usize)))
+    }
+    fn put_body(&self, chat: ChatId, id: u32, body: &Body) -> Result<(), StoreError> {
+        lock(&self.bodies).insert((chat, id), body.clone());
+        Ok(())
+    }
+    fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, StoreError> {
+        Ok(lock(&self.bodies).get(&(chat, id)).cloned())
+    }
+    fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, StoreError> {
+        Ok(self.body(chat, id)?.map(|body| body.small))
+    }
+    fn remove_body(&self, chat: ChatId, id: u32) -> Result<(), StoreError> {
+        lock(&self.bodies).remove(&(chat, id));
+        Ok(())
+    }
+    fn move_bodies(&self, from: ChatId, to: ChatId) -> Result<(), StoreError> {
+        let mut bodies = lock(&self.bodies);
+        *bodies = std::mem::take(&mut *bodies)
+            .into_iter()
+            .map(|((of, id), body)| ((if of == from { to } else { of }, id), body))
+            .collect();
         Ok(())
     }
 }
@@ -214,6 +248,14 @@ impl Table {
         self.answer("session/new", json!({ "sessionId": "s1", "configOptions": options }));
     }
 
+    fn send_now(&self, text: &str) -> Result<(), ChatError> {
+        self.chats.send_with(self.chat, text, vec![], Way::Now)
+    }
+
+    fn send_instead(&self, number: u32, text: &str) -> Result<(), ChatError> {
+        self.chats.send_with(self.chat, text, vec![], Way::Instead(number))
+    }
+
     fn view(&self) -> View {
         self.chats.view(self.chat).unwrap()
     }
@@ -238,7 +280,7 @@ fn message(text: &str) -> Value {
 }
 
 fn user(text: &str) -> Item {
-    Item::User { text: text.into(), spot: None, steered: false, files: None }
+    Item::User { text: text.into(), attachments: vec![], spot: None, steered: false, files: None }
 }
 
 fn agent(text: &str) -> Item {

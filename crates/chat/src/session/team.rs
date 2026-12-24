@@ -104,7 +104,7 @@ impl Session {
         if text.trim().is_empty() || self.chat.notes.subagents.get(to).copied() != self.thread.within {
             return;
         }
-        let item = Item::User { text, spot: None, steered: false, files: None };
+        let item = Item::User { text, attachments: vec![], spot: None, steered: false, files: None };
         let known = self.thread.messages.get(id).copied();
         if let Some((number, kept)) = known.and_then(|number| Some((number, self.keep(number)?))) {
             (kept.item, kept.unsaved) = (item, true);

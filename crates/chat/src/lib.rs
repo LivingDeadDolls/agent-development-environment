@@ -3,11 +3,13 @@
 
 mod acp;
 mod checkpoint;
+mod draft;
 mod model;
 mod ports;
 mod session;
 
 pub use checkpoint::{Changed, Checkpoints, How, Plan, Planned, Snapshot, Span, Work};
+pub use draft::{Added, Attached, Attachment, Body, Command, Draft, MOST, TOTAL, Takes};
 pub use model::{
     Allow, Born, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held,
     Item, Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Quota, Spot,
@@ -54,6 +56,10 @@ pub enum ChatError {
     Unrecorded,
     /// 見せた後に、作業フォルダが変わった
     Stale,
+    /// 添付が多すぎる
+    TooMany,
+    /// 添付が大きすぎる
+    TooLarge,
     Store(StoreError),
 }
 
@@ -61,6 +67,17 @@ impl From<StoreError> for ChatError {
     fn from(e: StoreError) -> Self {
         Self::Store(e)
     }
+}
+
+/// 指示の渡し方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// 作業の途中なら、順番を待つ
+    Queue,
+    /// 作業の途中でも、すぐに渡す。相手が受け取れなければ断る
+    Now,
+    /// 許可の確認（やり取りの番号）を断り、代わりに伝える
+    Instead(u32),
 }
 
 /// 待っている指示 1 つにすること。
@@ -355,19 +372,66 @@ impl Chats {
         self.get(chat).is_ok_and(|live| live.lock().busy())
     }
 
-    /// 指示を送る。作業の途中か、まだ動いていなければ、順番を待つ。
+    /// 指示を送る。作業の途中か、まだ動いていなければ、順番を待つ。書きかけの指示には触らない。
     pub fn send(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
-        self.get(chat)?.with(|session| session.send(text))
+        self.send_with(chat, text, vec![], Way::Queue)
     }
 
-    /// 指示を、作業の途中でも、すぐに渡す。相手が受け取れなければ断る。
-    pub fn send_now(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
-        self.get(chat)?.with(|session| session.send_now(text))
+    pub fn send_with(&self, chat: ChatId, text: &str, added: Vec<Added>, way: Way) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.send_with(text, added, way))
     }
 
-    /// 許可の確認（やり取りの `number` 番）を断り、代わりの指示を渡す。
-    pub fn send_instead(&self, chat: ChatId, number: u32, text: &str) -> Result<(), ChatError> {
-        self.get(chat)?.with(|session| session.send_instead(number, text))
+    /// 書きかけの指示を、付けたものと一緒に送る。`text` は、画面が持っている今の文。
+    pub fn send_draft(&self, chat: ChatId, text: &str, way: Way) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.send_draft(text, way))
+    }
+
+    /// 書きかけの文を覚える。
+    pub fn keep_draft(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        Ok(self.get(chat)?.with(|session| session.keep_draft(text))?)
+    }
+
+    /// 書きかけの指示に、文を足す。送らない。
+    pub fn insert(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.insert(text));
+        Ok(())
+    }
+
+    /// 書きかけの指示に付ける。
+    pub fn attach(&self, chat: ChatId, added: Vec<Added>) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.attach(added))
+    }
+
+    /// 付けたものを外す。
+    pub fn detach(&self, chat: ChatId, id: u32) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.detach(id))
+    }
+
+    /// 添付の中身。
+    pub fn body(&self, chat: ChatId, id: u32) -> Result<Option<Body>, ChatError> {
+        Ok(self.repository.body(chat, id)?)
+    }
+
+    /// 添付の画像の、小さく見せるもの。
+    pub fn small(&self, chat: ChatId, id: u32) -> Result<Option<String>, ChatError> {
+        Ok(self.repository.small(chat, id)?)
+    }
+
+    /// 書きかけの指示を、まだ何も書いていない、ほかの会話に移す。
+    pub fn move_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
+        let (old, new) = (self.get(from)?, self.get(to)?);
+        let Notes { draft, attached, .. } = old.lock().chat.notes.clone();
+        if !draft.is_empty() {
+            self.repository.move_bodies(from, to)?;
+            new.with(|session| session.take_over(draft, attached))?;
+            old.with(|session| session.take_over(Draft::default(), attached))?;
+        }
+        Ok(())
+    }
+
+    /// 利用者の指示だけを、`before` より前から、最後の `count` 個。番号の順。
+    pub fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, ChatError> {
+        Ok(self.get(chat)?.with(|session| session.sent(before, count))?)
     }
 
     /// 待っている指示にすること。

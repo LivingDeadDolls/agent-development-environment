@@ -1,54 +1,76 @@
-<script module lang="ts">
-  /** 打ちかけの文（会話ごと）。ほかのタブへ移ると中身は消えるので、戻ったときに続きを打てるように */
-  const drafts = new Map<number, string>();
-  /** 相手を替えると、別の会話になる。打ちかけの文は、そこへ持っていく */
-  let carried = '';
-</script>
-
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
-  import { getSettings, getTranslate } from '../../app/context.ts';
+  import { getHost, getSettings, getTranslate } from '../../app/context.ts';
   import ChoiceButton from '../../components/ChoiceButton.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
+  import SuggestList from '../../components/SuggestList.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import type { Choice, View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
+  import Attachments from './Attachments.svelte';
+  import { Recall } from './recall.ts';
+  import { Suggestions, type FileFinder, type Suggestion } from './suggestions.svelte.ts';
   import ChatMenu from './ChatMenu.svelte';
 
-  /** 入力欄。下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
+  /** 入力欄。上に付けたもの、下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
   interface Props {
     chat: Chat;
     view: View;
     agent: string;
     agents: Pick<Plugin, 'id' | 'name' | 'icon'>[];
+    finder: FileFinder;
+    /** ファイルを、この会話の上までドラッグしてきた */
+    dragging: boolean;
     onAgent: (agent: string) => void;
     onSend: () => void;
   }
-  let { chat, view, agent, agents, onAgent, onSend }: Props = $props();
+  let { chat, view, agent, agents, finder, dragging, onAgent, onSend }: Props = $props();
   const t = getTranslate();
+  const host = getHost();
   const settings = getSettings();
-  let text = $state(untrack(() => drafts.get(chat.id) ?? (view.title ? '' : carried)));
-  carried = '';
+  const id = $props.id();
+  // 会話が替わると、この部品ごと作り直す（Chat.svelte）
+  // svelte-ignore state_referenced_locally
+  const { draft, port } = chat;
+  let root = $state<HTMLDivElement>();
   let area: TextArea;
   export const focus = () => area.focus();
-  /** 打ちかけの文の前に足す */
-  export const fill = (more: string) => keep([more, text].filter(Boolean).join('\n\n'));
+
+  // svelte-ignore state_referenced_locally
+  const suggestions = new Suggestions(() => draft.commands, finder);
+  const recall = new Recall((before) => port.sent(chat.id, before));
+  const suggested = $derived(suggestions.rows.length > 0);
+
+  // 画面で打っても、外から足しても、落ち着いたら書き留める
+  $effect(() => {
+    void draft.text;
+    draft.touch();
+  });
+  // `/` を打った後に届いたら、出し直す
+  $effect(() => {
+    void draft.commands;
+    untrack(() => suggestions.refresh());
+  });
 
   /** 往復が終わった後に、エージェントが自分で続けている作業 */
   const going = $derived(chat.background.length > 0 || (view.phase === 'ready' && view.subagents.length > 0));
   const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0) || going);
+
+  /** 画像を受け取れない相手に、画像を付けている */
+  const refused = $derived(view.takes?.images === false && view.attachments.some(({ type }) => type === 'image'));
+  const ready = $derived(!refused && (!!draft.text.trim() || (!draft.sending && (view.attachments.length > 0 || draft.adding > 0))));
 
   /** 打っている途中に確認が届いたか。そのまま送ったら、断ることにはせずに、順番を待たせる */
   let ahead = $state(false);
   const ask = $derived(view.asks.length && chat.item(view.asks[0]!)?.type === 'permission' ? view.asks[0]! : null);
   $effect(() => {
     void ask;
-    ahead = untrack(() => !!text.trim());
+    ahead = untrack(() => !!draft.text.trim());
   });
   $effect(() => {
-    if (!text.trim()) ahead = false;
+    if (!draft.text.trim()) ahead = false;
   });
   /** 許可の確認を待っている間に書き始めた文は、断る代わりの指示になる */
   const asked = $derived(ahead ? null : ask);
@@ -57,60 +79,112 @@
   const steersFirst = $derived(steers && settings.config.chat.follow_up === 'steer');
   const label = $derived(asked !== null ? t('chat-send-instead') : steersFirst ? t('chat-send-now') : working && !going ? t('chat-send-later') : t('chat-send'));
 
-  function keep(now: string) {
-    text = now;
-    if (now) drafts.set(chat.id, now);
-    else drafts.delete(chat.id);
-  }
-  // 打つたびに覚える（欄は、値を直に変える）
-  $effect(() => keep(text));
-
   /** other は、作業の途中での渡し方を、設定とは逆にする */
   async function send(other = false) {
-    const sent = text;
-    if (!sent.trim()) return;
-    keep('');
+    if (!ready) return;
+    const way = asked !== null ? { instead: asked } : { now: steers && steersFirst !== other };
+    suggestions.close();
+    recall.reset();
     onSend();
-    // 送れなかったら、打ったものを戻す。待つ間に打った続きは、後ろに残す
-    const done = asked !== null ? chat.sendInstead(asked, sent) : steers && steersFirst !== other ? chat.sendNow(sent) : chat.send(sent);
-    if (!(await done)) keep([sent, text].filter(Boolean).join('\n'));
+    await chat.send(way);
   }
 
   /** 止める。送っていなかった指示は、入力欄に戻す */
   async function stop() {
     const waiting = await chat.stop();
-    if (waiting.length) keep([...waiting, text].filter(Boolean).join('\n\n'));
+    if (waiting.length) draft.text = [...waiting, draft.text].filter(Boolean).join('\n\n');
   }
 
-  function change(id: string) {
-    carried = text;
+  /** 相手を替えると、別の会話になる。書きかけの指示は、core がそこへ移すので、先に全部を届ける */
+  async function change(id: string) {
+    await draft.settle();
     onAgent(id);
   }
 
+  function look(text: string) {
+    // コマンドは、エージェントが動いていないと分からない
+    if (suggestions.look(text, area.caret()) && !draft.commands.length && view.phase === 'idle' && !view.problem) void chat.wake();
+  }
+
+  function pick(row: Suggestion) {
+    const place = suggestions.pick(row);
+    if (!place) return;
+    const spaced = row.deeper || draft.text[place.to] === ' ';
+    area.replace(place.from, place.to, spaced ? place.text : `${place.text} `);
+  }
+
+  async function older(up: boolean) {
+    const text = await recall.step(up).catch(() => null);
+    if (text === null) return;
+    area.replace(0, draft.text.length, text);
+    // 前の指示が / で始まっていても、候補は出さない
+    suggestions.close();
+  }
+
+  /** 矢印で、前後の指示に移るか。呼び出した指示が何行もあれば、端に着くまでは、その中を動く */
+  function leaves(up: boolean): boolean {
+    const { text } = draft;
+    return (up && !text) || (recall.shows(text) && (area.isOneLine() || area.caret() === (up ? 0 : text.length)));
+  }
+
   function onkeydown(event: KeyboardEvent) {
-    // 日本語の変換を確定する Enter や、やめる Escape では動かさない（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
+    // 日本語の変換を確定する Enter や、やめる Escape、変換の候補を選ぶ矢印では動かさない
+    // （WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
-      event.preventDefault();
-      void send(event.metaKey);
-    } else if (event.key === 'Escape' && working && !text) {
-      event.preventDefault();
-      void stop();
-    }
+    const { key } = event;
+    const step = event.shiftKey || event.altKey || event.metaKey || event.ctrlKey ? undefined : { ArrowDown: 1, ArrowUp: -1 }[key];
+    if (suggested && step) suggestions.move(step);
+    else if (suggested && key === 'Escape') suggestions.dismiss();
+    // もう全部打ってあれば、Enter は送る
+    else if (suggested && (key === 'Tab' || (key === 'Enter' && !suggestions.isTyped(draft.text)))) pick(suggestions.rows[suggestions.at]!);
+    else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send(event.metaKey);
+    else if (key === 'Escape' && working && !draft.text) void stop();
+    else if (step && leaves(step < 0)) void older(step < 0);
+    else return;
+    event.preventDefault();
+  }
+
+  async function onpaste(event: ClipboardEvent) {
+    const { clipboardData: data } = event;
+    // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
+    if (data?.getData('text/plain')) return;
+    event.preventDefault();
+    const images = [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
+    // Finder でコピーしたファイルは、WebKit からは見えない
+    const paths = await host.pastedFiles().catch(() => []);
+    if (paths.length) void draft.addFiles(paths);
+    else images.forEach(draft.addImage);
   }
 
   const items = ({ id, value, picks }: Choice): MenuItem[] =>
     picks.map((pick) => ({ label: pick.name, detail: pick.detail && pick.detail !== pick.name ? pick.detail : undefined, selected: pick.value === value, onclick: () => void chat.choose(id, pick.value) }));
   const now = ({ value, picks }: Choice) => picks.find((pick) => pick.value === value)?.name ?? String(value);
-  const others = $derived(agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && change(id) })));
+  const others = $derived(agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && void change(id) })));
   const own = $derived(agents.find(({ id }) => id === agent));
 </script>
 
-<div class="composer">
+<div class={['composer', { dragging }]} bind:this={root}>
+  {#if view.attachments.length || draft.adding}
+    <div class="attached"><Attachments {chat} items={view.attachments} busy={draft.adding > 0} onRemove={(id) => void chat.detach(id)} /></div>
+  {/if}
+  {#if refused}<p role="alert">{t('error-chat-no-images')}</p>{/if}
   <div class="text">
-    <TextArea bind:this={area} label={t('chat-input')} placeholder={asked !== null ? t('chat-instead-example') : t('chat-input-example')} bind:value={text} {onkeydown} />
+    <TextArea
+      bind:this={area}
+      label={t('chat-input')}
+      placeholder={dragging ? t('chat-drop') : asked !== null ? t('chat-instead-example') : t('chat-input-example')}
+      bind:value={draft.text}
+      aria-autocomplete="list"
+      aria-controls={suggested ? `${id}-suggest` : undefined}
+      aria-activedescendant={suggested ? `${id}-suggest-${suggestions.at}` : undefined}
+      oninput={(event) => look(event.currentTarget.value)}
+      onblur={() => suggestions.close()}
+      {onkeydown}
+      {onpaste}
+    />
   </div>
   <div class="tools">
+    <IconButton icon="plus" size={16} label={t('chat-attach')} onclick={() => void draft.choose()} />
     <div class="options">
       {#if agents.length > 1 && own}<ChoiceButton label={t('chat-agent')} value={own.name} image={own.icon} items={others} />{/if}
       {#each view.options as option (option.id)}
@@ -124,9 +198,12 @@
     <!-- 失敗した後などに残った指示も、取り消せるように -->
     {#if working || view.queue.length}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : working ? t('chat-stop') : t('chat-queue-back')} onclick={stop} />{/if}
     {#if view.title}<ChatMenu {chat} {view} {working} />{/if}
-    <IconButton icon="arrow-up" size={16} {label} disabled={!text.trim()} onclick={() => send()} />
+    <IconButton icon="arrow-up" size={16} {label} disabled={!ready} onclick={() => send()} />
   </div>
 </div>
+{#if suggested && root}
+  <SuggestList id="{id}-suggest" label={suggestions.kind === 'command' ? t('chat-suggest-commands') : t('chat-suggest-files')} rows={suggestions.rows} at={suggestions.at} anchor={root} onPick={pick} onPoint={(at) => (suggestions.at = at)} />
+{/if}
 
 <style>
   .composer {
@@ -140,13 +217,32 @@
     background: var(--bg);
   }
 
-  .composer:focus-within {
+  .composer:focus-within,
+  .dragging {
     border-color: var(--focus);
+  }
+
+  .dragging {
+    background: var(--raised);
   }
 
   .text {
     overflow-y: auto;
     max-height: 35vh;
+  }
+
+  .attached {
+    overflow-y: auto;
+    max-height: 20vh;
+    /* 外すボタンが、角からはみ出す分 */
+    margin: -6px;
+    padding: 6px;
+  }
+
+  p {
+    margin: 0;
+    color: var(--err);
+    font-size: var(--text-m);
   }
 
   .tools,

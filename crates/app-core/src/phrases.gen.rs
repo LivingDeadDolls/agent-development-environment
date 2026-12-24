@@ -1489,6 +1489,38 @@ pub fn chat_input_example() -> Message {
     Message { key: "chat-input-example".into(), args: [].into() }
 }
 
+pub fn chat_attach() -> Message {
+    Message { key: "chat-attach".into(), args: [].into() }
+}
+
+pub fn chat_attaching() -> Message {
+    Message { key: "chat-attaching".into(), args: [].into() }
+}
+
+pub fn chat_attachments() -> Message {
+    Message { key: "chat-attachments".into(), args: [].into() }
+}
+
+pub fn chat_detach(arg_name: Arg) -> Message {
+    Message { key: "chat-detach".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn chat_draft() -> Message {
+    Message { key: "chat-draft".into(), args: [].into() }
+}
+
+pub fn chat_drop() -> Message {
+    Message { key: "chat-drop".into(), args: [].into() }
+}
+
+pub fn chat_suggest_commands() -> Message {
+    Message { key: "chat-suggest-commands".into(), args: [].into() }
+}
+
+pub fn chat_suggest_files() -> Message {
+    Message { key: "chat-suggest-files".into(), args: [].into() }
+}
+
 pub fn chat_agent() -> Message {
     Message { key: "chat-agent".into(), args: [].into() }
 }
@@ -1987,6 +2019,14 @@ pub fn chat_note_fresh() -> Message {
 
 pub fn chat_note_unset(arg_name: Arg, arg_value: Arg) -> Message {
     Message { key: "chat-note-unset".into(), args: [("name".into(), arg_name), ("value".into(), arg_value)].into() }
+}
+
+pub fn chat_note_no_images() -> Message {
+    Message { key: "chat-note-no-images".into(), args: [].into() }
+}
+
+pub fn chat_note_lost() -> Message {
+    Message { key: "chat-note-lost".into(), args: [].into() }
 }
 
 pub fn chat_setup_title(arg_agent: Arg) -> Message {
@@ -3487,6 +3527,26 @@ pub fn error_chat_stale() -> Message {
 
 pub fn error_chat_folder_busy() -> Message {
     Message { key: "error-chat-folder-busy".into(), args: [].into() }
+}
+
+pub fn error_chat_file(arg_path: Arg) -> Message {
+    Message { key: "error-chat-file".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_chat_image() -> Message {
+    Message { key: "error-chat-image".into(), args: [].into() }
+}
+
+pub fn error_chat_no_images() -> Message {
+    Message { key: "error-chat-no-images".into(), args: [].into() }
+}
+
+pub fn error_chat_too_many(arg_count: Arg) -> Message {
+    Message { key: "error-chat-too-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_chat_too_large(arg_size: Arg) -> Message {
+    Message { key: "error-chat-too-large".into(), args: [("size".into(), arg_size)].into() }
 }
 
 pub fn error_busy() -> Message {

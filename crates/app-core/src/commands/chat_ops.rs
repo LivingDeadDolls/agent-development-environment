@@ -1,6 +1,6 @@
 //! 会話の操作（待っている指示の変更、続ける、分岐、要約、削除など）。
 
-use chat::{Chat, ChatId, Item, Numbered, QueueChange};
+use chat::{Chat, ChatId, Item, Numbered, QueueChange, Way};
 use kernel::{Arg, Message};
 use layout::{Content, Layout, Side};
 use serde::Deserialize;
@@ -117,7 +117,7 @@ impl Core {
                 let (chats, chat) = (self.chats()?, self.chat_named(&chat)?.id);
                 let waiting = chats.view(chat).map_err(|e| chat_error(e, chat))?.asks.first().copied();
                 let number = ask.or(waiting).ok_or_else(|| chat_error(chat::ChatError::NotAsking, chat))?;
-                chats.send_instead(chat, number, &text).map_err(|e| chat_error(e, chat))?;
+                chats.send_with(chat, &text, vec![], Way::Instead(number)).map_err(|e| chat_error(e, chat))?;
                 self.used_chat(chat).map(|()| Value::Null)
             }
             "queue" => {
@@ -217,7 +217,7 @@ impl Core {
                 let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
                 self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
                 if let Some(text) = text {
-                    self.tell_chat(new, &text, false)?;
+                    self.tell_chat(new, &text, &[], Way::Queue)?;
                 }
                 Ok(json!(new))
             }

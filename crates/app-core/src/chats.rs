@@ -94,19 +94,28 @@ impl Core {
         Some(TerminalId { task: chat.task, number: pane })
     }
 
-    /// ペインから外れた会話の、エージェントを止める。何も話していなければ、会話も消す。
+    /// ペインから外れた会話の、エージェントを止める。何も話していなければ、会話も消す（書きかけの指示があれば、残す）。
     pub(crate) fn release_chat(&self, task: TaskId, chat: ChatId, left: &Layout) {
         if left.panes().into_iter().any(|pane| chat_in(pane) == Some(chat)) {
             return;
         }
         let Ok(chats) = self.chats() else { return };
         let released = match chats.find(chat) {
-            Ok(found) if found.task == task && found.notes.updated == 0 => chats.remove(chat),
+            Ok(Chat { task: of, notes, .. }) if of == task && notes.updated == 0 && notes.draft.is_empty() => {
+                chats.remove(chat)
+            }
             Ok(_) => chats.close(chat),
             Err(e) => Err(e),
         };
         if let Err(e) = released {
             log::error!("could not release a chat: {e:?}");
+        }
+    }
+
+    /// 書きかけの指示を、代わりに出す新しい会話に持っていく。できなければ、元の会話に残る。
+    pub(crate) fn move_draft(&self, from: ChatId, to: ChatId) {
+        if let Err(e) = self.chats().map(|chats| chats.move_draft(from, to)) {
+            log::error!("could not move a draft: {e:?}");
         }
     }
 
@@ -276,10 +285,11 @@ impl Core {
         self.chats()?.wait_for_quota(chat, on).map_err(|e| chat_error(e, chat))
     }
 
-    /// タスクの、話したことのある会話の数。
+    /// タスクの、話したことがあるか、書きかけの指示がある会話の数。
     pub(crate) fn chats_of(&self, task: TaskId) -> Result<usize, Message> {
         let chats = self.chats()?.list().map_err(store_error)?;
-        Ok(chats.iter().filter(|chat| chat.task == task && chat.notes.updated > 0).count())
+        let kept = |chat: &&Chat| chat.task == task && (chat.notes.updated > 0 || !chat.notes.draft.is_empty());
+        Ok(chats.iter().filter(kept).count())
     }
 
     /// アプリを終えると止まる、作業の途中の会話の数。
@@ -409,8 +419,7 @@ done
         let said = format!("plan {task} {} extra work", tab["tab"].as_str().unwrap());
         assert_eq!(room.run("chat.read", json!({ "chat": tab["tab"] })).unwrap(), said);
         assert_eq!(room.run("chat.read", json!({ "chat": name, "turns": 5 })).unwrap(), format!("> hi\n\n{said}"));
-        let listed =
-            json!([{ "chat": chat, "task": task, "tab": tab["tab"], "agent": "x", "status": "done", "title": "hi" }]);
+        let listed = json!([{ "chat": chat, "task": task, "tab": tab["tab"], "agent": "x", "status": "done", "title": "hi", "draft": false }]);
         let mut list = room.run("chat.list", json!({ "task": task })).unwrap();
         list[0].as_object_mut().unwrap().remove("updated");
         assert_eq!(list, listed);

@@ -6,6 +6,7 @@ mod commands;
 mod control;
 mod core;
 mod documents;
+mod drafts;
 mod errors;
 mod events;
 mod files;

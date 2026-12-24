@@ -9,7 +9,7 @@ use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
-use chat::{Change, ChatId, Detail, Moved, Numbered, Plan};
+use chat::{Change, ChatId, Detail, Moved, Numbered, Plan, Way};
 use config::{Config, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
@@ -948,6 +948,61 @@ pub fn chat_items(core: State<Core>, chat: ChatId, within: Option<u32>, before: 
 #[command(async)]
 pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Option<Detail>, Message> {
     core.chat_detail(chat, number)
+}
+
+/// 前に送った指示を、`before` 番より前から、新しいほうを 1 回分。
+#[command(async)]
+pub fn sent_prompts(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.sent_prompts(chat, before)
+}
+
+/// 書きかけの文を覚える。
+#[command(async)]
+pub fn keep_chat_draft(core: State<Core>, chat: ChatId, text: &str) -> Result<(), Message> {
+    core.keep_chat_draft(chat, text)
+}
+
+/// 書きかけの指示を送る。`now` は、作業の途中でも、すぐに渡す。`instead` は、断る許可の確認（やり取りの番号）。
+#[command(async)]
+pub fn send_chat_draft(
+    core: State<Core>,
+    chat: ChatId,
+    text: &str,
+    now: bool,
+    instead: Option<u32>,
+) -> Result<(), Message> {
+    core.send_chat_draft(chat, text, instead.map_or(if now { Way::Now } else { Way::Queue }, Way::Instead))
+}
+
+/// 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける。画像の変換に時間がかかるので、別のスレッドで動かす。
+#[command]
+pub async fn attach_files(handle: AppHandle, chat: ChatId, paths: Vec<String>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().attach_files(chat, &paths)).await.expect("attach_files panicked")
+}
+
+/// 書きかけの指示に、ファイルになっていない画像（base64）を付ける。
+#[command]
+pub async fn attach_image(handle: AppHandle, chat: ChatId, name: String, data: String) -> Result<(), Message> {
+    let attach = move || handle.state::<Core>().attach_image(chat, name, &data);
+    spawn_blocking(attach).await.expect("attach_image panicked")
+}
+
+/// 付けるファイルを選んでもらう。選ばずに閉じたら空。
+#[command(async)]
+pub fn choose_attachments(handle: AppHandle) -> Vec<String> {
+    let files = handle.dialog().file().blocking_pick_files().unwrap_or_default();
+    files.iter().map(ToString::to_string).collect()
+}
+
+#[command(async)]
+pub fn detach(core: State<Core>, chat: ChatId, id: u32) -> Result<(), Message> {
+    core.detach(chat, id)
+}
+
+/// 付けた画像の URL。
+#[command(async)]
+pub fn attached_image(core: State<Core>, chat: ChatId, id: u32, small: bool) -> Result<Option<String>, Message> {
+    core.attached_image(chat, id, small)
 }
 
 /// エージェントが動いていなければ、動かす。

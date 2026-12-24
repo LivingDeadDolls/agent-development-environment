@@ -403,7 +403,15 @@ chat-past = 前の会話
 chat-timeline = やり取り
 chat-copy = コピー
 chat-input = メッセージ
-chat-input-example = メッセージを入力（Shift + Enter で改行）
+chat-input-example = メッセージを入力（@ でファイル、/ でコマンド）
+chat-attach = 画像やファイルを添付
+chat-attaching = 添付中
+chat-attachments = 添付
+chat-detach = { $name } を外す
+chat-draft = 下書き
+chat-drop = ドロップして添付
+chat-suggest-commands = コマンド
+chat-suggest-files = ファイル
 chat-agent = エージェント
 chat-mode = モード
 chat-send = 送信
@@ -539,6 +547,8 @@ chat-end-closed = 途中で終わりました
 chat-continue-prompt = 続けてください。
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
+chat-note-no-images = エージェントが画像に対応していないため、上のメッセージは送っていません
+chat-note-lost = 添付したものを読み込めなかったため、上のメッセージは送っていません
 chat-setup-title = { $agent } と会話するための部品をインストールします
 chat-setup-submit = インストール
 chat-setup-busy = インストール中…
@@ -985,6 +995,13 @@ cli-usage =
                                         最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す。--subagent を付けると、
                                         そのサブエージェントの中のやり取りを出す
+    chat send <会話> <文字> [--file パス]…
+                                        指示を送る。作業の途中なら、終わってから届く。--file で、画像やファイルを付ける
+                                        （いくつでも書ける。chat open と chat draft でも使える）
+    chat draft <会話> <文字> [--file パス]…
+                                        送らずに、入力欄に足す
+    chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
+                                        最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
     chat answer <会話> <答え> [--ask 番号]
                                         許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
@@ -1098,6 +1115,11 @@ error-chat-unable = このエージェントでは使えない操作です
 error-chat-unrecorded = ファイルの変更の記録が残っていません
 error-chat-stale = 確認している間に、ファイルが変わりました。もう一度確認してください
 error-chat-folder-busy = 同じフォルダで、ほかの会話が作業中です。終わってから、もう一度試してください
+error-chat-file = ファイルが見つかりません: { $path }
+error-chat-image = 画像を読み込めませんでした
+error-chat-no-images = このエージェントは画像に対応していません
+error-chat-too-many = 一度に添付できるのは { $count } 個までです
+error-chat-too-large = 添付した画像が大きすぎます。合計 { $size } MB までにしてください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください

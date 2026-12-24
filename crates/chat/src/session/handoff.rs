@@ -7,6 +7,7 @@ use kernel::StoreError;
 use super::{Due, PAGE, Session, branch::Copied};
 use crate::{
     ChatError, acp,
+    draft::{Attached, Attachment},
     model::{Born, Brief, Can, Compaction, Item, Next, Note, Notes, Progress, Question, Spot, Tool},
     ports::Numbered,
 };
@@ -63,6 +64,7 @@ impl Session {
         Ok(Notes {
             options: notes.options.clone(),
             can: notes.can,
+            takes: notes.takes,
             seen: true,
             end: from.clone().filter(|from| from.cursor.is_some()),
             from,
@@ -75,7 +77,9 @@ impl Session {
 
     /// 相手だけを替えて、前の相手を返す。選ばせるものの値は、相手ごとに違う。
     pub(super) fn become_agent(&mut self, agent: String) -> String {
-        (self.chat.notes.options, self.chat.notes.can) = (vec![], Can::default());
+        let notes = &mut self.chat.notes;
+        (notes.options, notes.can, notes.takes) = (vec![], Can::default(), None);
+        self.commands.clear();
         self.agent_unsaved = true;
         mem::replace(&mut self.chat.agent, agent)
     }
@@ -136,7 +140,14 @@ pub(super) fn agent_before(items: &[Numbered]) -> Option<String> {
 /// 次の相手に渡す文字。読んだだけのファイルなどは、渡さない（要れば、また読む）。
 fn told(item: &Item) -> Option<String> {
     let text = match item {
-        Item::User { text, .. } => quoted(&acp::clipped(text.clone(), LONGEST)),
+        Item::User { text, attachments, .. } => {
+            let place = |one: &Attachment| match &one.kind {
+                Attached::File { path, .. } | Attached::Image { path: Some(path), .. } => format!("[{path}]"),
+                Attached::Image { path: None, .. } => format!("[{}]", one.name),
+            };
+            let text = Some(acp::clipped(text.clone(), LONGEST)).filter(|text| !text.is_empty());
+            quoted(&text.into_iter().chain(attachments.iter().map(place)).collect::<Vec<_>>().join("\n"))
+        }
         Item::Agent { text } => acp::clipped(text.clone(), LONGEST),
         Item::Tool(Tool { title, kind, progress: Progress::Completed, .. })
             if ["edit", "delete", "move", "execute"].contains(&kind.as_str()) =>

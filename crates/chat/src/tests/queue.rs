@@ -42,7 +42,7 @@ fn waiting_prompts_are_rewritten_moved_and_removed_before_they_are_sent() {
     // 途中で渡せない相手には、渡さない
     assert!(!table.view().can.steer);
     assert_eq!(table.change(QueueChange::Deliver { id: b }), Err(ChatError::Unable));
-    assert_eq!(table.chats.send_now(table.chat, "d"), Err(ChatError::Unable));
+    assert_eq!(table.send_now("d"), Err(ChatError::Unable));
     table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
     // 送ったものの番号は使い回さず、もう変えられない
     table.chats.send(table.chat, "d").unwrap();
@@ -137,15 +137,15 @@ fn a_prompt_is_handed_over_in_the_middle_of_the_work() {
     let steer = table.answer("_session/steering", json!({ "outcome": "injected" }));
     assert_eq!((&steer["sessionId"], &steer["prompt"][0]["text"]), (&json!("s1"), &json!("b")));
     table.update(message("続き"));
-    let steered = Item::User { text: "b".into(), spot: None, steered: true, files: None };
+    let steered = Item::User { text: "b".into(), attachments: vec![], spot: None, steered: true, files: None };
     assert_eq!(table.items(), [user("first"), agent("途中"), steered.clone(), agent("続き")]);
     assert_eq!(texts(&table.queue()), ["a"]);
     // 送ると同時に渡す
-    table.chats.send_now(table.chat, "c").unwrap();
+    table.send_now("c").unwrap();
     table.answer("_session/steering", json!({ "outcome": "injected" }));
     assert_eq!((table.items().len(), texts(&table.queue())), (5, vec!["a"]));
     // 受け取れなければ、順番に戻る
-    table.chats.send_now(table.chat, "d").unwrap();
+    table.send_now("d").unwrap();
     table.refuse("_session/steering", -32602);
     assert_eq!(texts(&table.queue()), ["a", "d"]);
 }
@@ -154,7 +154,7 @@ fn a_prompt_is_handed_over_in_the_middle_of_the_work() {
 fn a_prompt_handed_over_just_as_the_work_ends_is_sent_next_and_only_once() {
     let table = Table::working(true, &["a"]);
     let prompt = table.heard().into_iter().rfind(|one| one["method"] == "session/prompt").unwrap();
-    table.chats.send_now(table.chat, "now").unwrap();
+    table.send_now("now").unwrap();
     table.say(json!({ "id": prompt["id"], "result": { "stopReason": "end_turn" } }));
     assert_eq!((table.view().phase, table.queue().len()), (Phase::Ready, 2), "返事を待つ間に、追い越さない");
     table.answer("_session/steering", json!({ "outcome": "promptRequired", "reason": "noRunningTurn" }));
@@ -163,7 +163,7 @@ fn a_prompt_handed_over_just_as_the_work_ends_is_sent_next_and_only_once() {
     assert_eq!(sent["prompt"][0]["text"], "now");
     // 渡している間に止めたものは、入力欄に戻す。後から受け取ったと言われても、並べない
     let table = Table::working(true, &[]);
-    table.chats.send_now(table.chat, "x").unwrap();
+    table.send_now("x").unwrap();
     let asked = table.heard().into_iter().rfind(|one| one["method"] == "_session/steering").unwrap();
     assert_eq!(table.chats.stop(table.chat).unwrap(), ["x"]);
     table.say(json!({ "id": asked["id"], "result": { "outcome": "injected" } }));
@@ -184,11 +184,11 @@ fn saying_something_instead_refuses_what_was_asked() {
         let ask = json!({ "sessionId": "s1", "toolCall": call, "options": options });
         table.say(json!({ "id": 1, "method": "session/request_permission", "params": ask }));
         let [asked] = table.view().asks[..] else { panic!() };
-        assert_eq!(table.chats.send_instead(table.chat, asked, " "), Err(ChatError::Blank));
-        table.chats.send_instead(table.chat, asked, "mv にして").unwrap();
+        assert_eq!(table.send_instead(asked, " "), Err(ChatError::Blank));
+        table.send_instead(asked, "mv にして").unwrap();
         let heard = table.heard();
         assert_eq!((heard.len(), &heard[0]["result"]["outcome"]["optionId"]), (1, &json!("n")), "この 1 回だけを断る");
-        assert_eq!(table.chats.send_instead(table.chat, asked, "x"), Err(ChatError::NotAsking));
+        assert_eq!(table.send_instead(asked, "x"), Err(ChatError::NotAsking));
         // 断られた道具の結果だけでは、続けるのか、止まるのか、まだ分からない
         table.update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "failed" }));
         assert_eq!((table.heard().len(), texts(&table.queue())), (0, vec!["mv にして", "a"]));
@@ -205,7 +205,7 @@ fn saying_something_instead_refuses_what_was_asked() {
     let options = json!([{ "optionId": "n", "name": "No", "kind": "reject_once" }]);
     let ask = json!({ "sessionId": "s1", "toolCall": { "toolCallId": "t", "title": "rm x" }, "options": options });
     table.say(json!({ "id": 1, "method": "session/request_permission", "params": ask }));
-    table.chats.send_instead(table.chat, table.view().asks[0], "mv にして").unwrap();
+    table.send_instead(table.view().asks[0], "mv にして").unwrap();
     table.say(json!({ "id": prompt["id"], "result": { "stopReason": "cancelled" } }));
     assert_eq!((table.items().last(), texts(&table.queue())), (Some(&user("mv にして")), vec!["a"]));
 }
@@ -219,15 +219,15 @@ fn a_reply_being_written_is_not_cut_in_two_and_the_order_is_kept() {
     };
     chunk("m1", "```\n1");
     table.heard();
-    table.chats.send_now(table.chat, "x").unwrap();
+    table.send_now("x").unwrap();
     table.answer("_session/steering", json!({ "outcome": "injected" }));
     chunk("m1", "\n```");
     chunk("m2", "次");
-    let steered = Item::User { text: "x".into(), spot: None, steered: true };
+    let steered = Item::User { text: "x".into(), attachments: vec![], spot: None, steered: true, files: None };
     assert_eq!(table.items(), [user("first"), agent("```\n1\n```"), steered, agent("次")]);
     // 続けて渡して、どちらも返ってきたら、渡した順に送る
     for text in ["1", "2"] {
-        table.chats.send_now(table.chat, text).unwrap();
+        table.send_now(text).unwrap();
         table.answer("_session/steering", json!({ "outcome": "promptRequired" }));
     }
     assert_eq!(texts(&table.queue()), ["1", "2"]);
