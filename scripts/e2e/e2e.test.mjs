@@ -1489,38 +1489,84 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   git('push', '-q', '-u', 'origin', 'main');
   const task = cli(['task', 'add', 'review', '--project', cli(['project', 'add', folder])]);
   cli(['task', 'open', task]);
-  cli(['panel', 'open', 'changes']);
-  await sees('変更はありません');
+  try {
+    cli(['panel', 'open', 'changes']);
+    await sees('変更はありません');
 
-  // 外で変わると、すぐに出る
-  write('a.txt', 'one\nTWO\nthree\n');
-  write('新しい.txt', 'new\n');
-  await sees('新しい.txt をステージ');
-  click('button', 'a.txt をステージ');
-  await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
-  await sees('a.txt のステージングを解除');
-  click('textarea', 'コミットメッセージ');
-  type('second');
-  key('return', 'cmd');
-  await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
-  assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+    // 外で変わると、すぐに出る
+    write('a.txt', 'one\nTWO\nthree\n');
+    write('新しい.txt', 'new\n');
+    await sees('新しい.txt をステージ');
+    click('button', 'a.txt をステージ');
+    await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
+    await sees('a.txt のステージングを解除');
+    click('textarea', 'コミットメッセージ');
+    type('second');
+    key('return', 'cmd');
+    await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+    assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
 
-  // 差分は、タブで開く
-  click('row', '新しい.txt 追跡対象外');
-  await sees('コミットしていない変更');
-  await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+    // 差分は、タブで開く
+    click('row', '新しい.txt 追跡対象外');
+    await sees('コミットしていない変更');
+    await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
 
-  // 破棄しても、元に戻せる
-  click('button', '新しい.txt の変更を破棄…');
-  await sees('の変更を破棄しますか？');
-  act({ click: { role: 'button', name: '破棄' } });
-  await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
-  await sees('1 件の変更を破棄しました');
-  click('button', '元に戻す');
-  await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
-  rmSync(join(folder, '新しい.txt'));
-  await sees('プッシュ（1 件）');
-  click('button', 'プッシュ（1 件）');
-  await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
-  cli(['panel', 'close']);
+    // 破棄しても、元に戻せる
+    click('button', '新しい.txt の変更を破棄…');
+    await sees('の変更を破棄しますか？');
+    act({ click: { role: 'button', name: '破棄' } });
+    await until(() => assert.ok(!existsSync(join(folder, '新しい.txt'))));
+    await sees('1 件の変更を破棄しました');
+    click('button', '元に戻す');
+    await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
+    rmSync(join(folder, '新しい.txt'));
+    await sees('プッシュ（1 件）');
+    click('button', 'プッシュ（1 件）');
+    await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+  } finally {
+    cli(['panel', 'close']);
+  }
+});
+
+test('差分の行にメモを付け、動いているエージェントにまとめて送り、確認済みの印を付ける', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const [from, project] = rows('task', 'list').find(([, , title]) => title === 'review');
+  const at = { from, cwd: folder };
+  cli(['plugin', 'enable', 'claude']);
+  const agent = cli(['claude', 'start'], at);
+  try {
+    await until(() => assert.equal(rows('tab', 'list', '--task', from).find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    // 端末を読まないもの（-p など）に送ると、終わった後に、シェルがコマンドとして読む
+    assert.throws(() => cli(['tab', 'prompt', agent, 'x']), /指示を受け取れる/);
+    say(agent, 'paste');
+    writeFileSync(join(folder, 'a.txt'), 'one\n2\nthree\n');
+    cli(['tab', 'focus', cli(['diff', 'open', '--path', 'a.txt'], at)]);
+    await sees('a.txt を折りたたむ');
+    // 変更箇所へ移って、メモを書く
+    key('f7');
+    key('return');
+    await sees('行目のメモ');
+    type('naosu');
+    key('return', 'cmd');
+    await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'naosu']]));
+    // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
+    cli(['note', 'add', 'a.txt', '3', '残す'], at);
+    writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
+    await sees('4 行目のメモ');
+    click('popupbutton', '送信していないメモ 2 件');
+    click('menuitem', 'claude に送る');
+    await reads(agent, '残す');
+    assert.ok(read(agent).includes('naosu'));
+    await until(() => assert.ok(rows('note', 'list', '--task', from).every(([, , , sent]) => sent === 'true')));
+    assert.throws(() => cli(['note', 'send', '--tab', agent], at), /送るメモがありません/);
+    // 確認待ちの間と、エージェントでないタブには、送らない
+    say(agent, 'blocked');
+    await has(agent, 'blocked');
+    assert.throws(() => cli(['tab', 'prompt', agent, 'x']), /確認待ち/);
+    assert.throws(() => cli(['tab', 'prompt', front(from), 'x']), /ターミナルのタブではありません/);
+    click('checkbox', '確認済みにする');
+    await sees('a.txt を展開');
+  } finally {
+    cli(['project', 'remove', project, '--force']);
+  }
 });

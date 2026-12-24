@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { root } from './repo.mjs';
 
-const SCENES = ['empty', 'list', 'stopped', 'files', 'split', 'status', 'symbols', 'icons', 'theme', 'background', 'zoom', 'page', 'chat', 'chat-work', 'chat-ask', 'chat-question', 'chat-new', 'chat-setup', 'rows', 'changes', 'changes-split', 'changes-doing', 'changes-branch', 'changes-discard', 'changes-menu', 'no-tabs', 'close-tab', 'dialog', 'menu', 'tab-menu', 'tab-list', 'plugin-menu', 'remove', 'fold', 'search', 'arranged', 'archived', 'hidden', 'tooltip', 'select', 'palette', 'palette-typed', 'palette-inside', 'palette-none', 'running', 'update', 'updating', 'settings', 'settings-search', 'settings-found', 'settings-language', 'settings-update', 'settings-appearance', 'settings-theme', 'settings-theme-end', 'settings-theme-remove', 'settings-terminal', 'settings-terminal-end', 'settings-notifications', 'settings-shortcuts', 'settings-shortcuts-change', 'settings-plugins', 'settings-plugin', 'settings-project', 'settings-project-named', 'settings-project-plugins'];
+const SCENES = ['empty', 'list', 'stopped', 'files', 'split', 'status', 'symbols', 'icons', 'theme', 'background', 'zoom', 'page', 'chat', 'chat-work', 'chat-ask', 'chat-question', 'chat-new', 'chat-setup', 'rows', 'changes', 'changes-split', 'changes-doing', 'changes-branch', 'changes-discard', 'changes-menu', 'changes-notes', 'no-tabs', 'close-tab', 'dialog', 'menu', 'tab-menu', 'tab-list', 'plugin-menu', 'remove', 'fold', 'search', 'arranged', 'archived', 'hidden', 'tooltip', 'select', 'palette', 'palette-typed', 'palette-inside', 'palette-none', 'running', 'update', 'updating', 'settings', 'settings-search', 'settings-found', 'settings-language', 'settings-update', 'settings-appearance', 'settings-theme', 'settings-theme-end', 'settings-theme-remove', 'settings-terminal', 'settings-terminal-end', 'settings-notifications', 'settings-shortcuts', 'settings-shortcuts-change', 'settings-plugins', 'settings-plugin', 'settings-project', 'settings-project-named', 'settings-project-plugins'];
 const MODES = { dark: 0, light: 1 };
 const [commit = 'HEAD', locale = 'ja', size = '1000,640'] = process.argv.slice(2);
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -38,12 +38,17 @@ async function shoot(tree, name) {
     for (let shot = shots.pop(); shot; shot = shots.pop()) {
       const { scene, mode, value } = shot;
       const profile = mkdtempSync(join(tmpdir(), 'shots-'));
-      const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', `--window-size=${size}`, '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`];
-      const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: 'ignore' });
+      const flags = ['--headless=new', '--no-first-run', '--hide-scrollbars', `--window-size=${size}`, '--virtual-time-budget=6000', `--user-data-dir=${profile}`, `--blink-settings=preferredColorScheme=${value}`, '--enable-logging=stderr'];
+      const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: ['ignore', 'ignore', 'pipe'] });
+      let said = '';
+      chrome.stderr.on('data', (data) => (said += data));
       await new Promise((done, fail) => chrome.on('close', done).on('error', fail));
       // 時間切れで止めると、補助のプロセスが残る
       spawnSync('pkill', ['-f', profile]);
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+      // 撮れていても、画面の中では落ちていることがある（描き直しが終わらないなど）
+      const [problem] = said.match(/"Uncaught[^\n]*/) ?? [];
+      if (problem && name === 'after') console.log(`${scene} ${mode} 画面の中で落ちた: ${problem}`);
     }
   };
   // 全部を一度に開くと、CPU が足りず、描き終わらないうちに撮ってしまう
