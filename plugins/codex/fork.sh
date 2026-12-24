@@ -1,0 +1,17 @@
+#!/bin/sh
+# タブの会話を分岐して、新しいタブで開く。元の会話も、そのまま続けられる。引数は、タブの番号（無ければ、今いるタブ）と、最初の指示
+set -eu
+here=$(dirname "$0")
+tab=${1-${TASK_TAB-}}
+[ $# = 0 ] || shift
+# 設定も開く所も、そのタブのタスクのものにする
+[ "${TASK_ID-}" = "${tab%.*}" ] || exec env TASK_ID="${tab%.*}" "$TASK_CLI" codex fork "$tab" "$@"
+. "$here/accounts.sh"
+if recall "$tab"; then
+  export FOLDER
+  exec "$here/open.sh" fork "$session" ${1+-- "$@"}
+fi
+# 覚えていなくても、アカウントが 1 つなら、codex の一覧から選んでもらえる
+if [ $# = 0 ] && [ -z "$PLUGIN_ACCOUNTS" ]; then exec "$here/open.sh" fork; fi
+echo "このタブの会話が分かりません。設定の「会話をタブごとに覚える」をオンにした後で開き、1 回でもやり取りした Codex で使えます" >&2
+exit 1

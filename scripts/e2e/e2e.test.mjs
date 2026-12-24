@@ -596,6 +596,40 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   shot('Codex');
 });
 
+test('Codex の会話も、覚える設定にすると、分岐と、中断した会話の再開が、元のアカウントでできる', async () => {
+  cli(['config', 'set', 'plugins.codex.accounts', '仕事=~/.codex-work']);
+  cli(['task', 'open', 3]);
+  const first = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
+  await accounts(first, '.codex-work');
+  assert.ok(existsSync(join(home, '.codex-work')), '無いフォルダだと、本物は起動しない');
+  assert.throws(() => cli(['codex', 'fork', first]), /このタブの会話が分かりません/);
+  assert.throws(() => cli(['codex', 'reopen']), /中断した会話はありません/);
+  cli(['config', 'set', 'plugins.codex.remember', 'true']);
+  const second = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
+  await accounts(second, '.codex-work');
+  cli(['tab', 'focus', second]);
+  await sees('codex 2 を閉じる');
+  menu('AXRadioButton', 'codex 2');
+  click('menuitem', '会話を分岐');
+  await until(() => assert.notEqual(front(3), second));
+  const forked = front(3);
+  await reads(forked, `|fork|${talk(second)}`);
+  await accounts(forked, '.codex-work');
+  // 自分で終えたものは、開き直さない
+  cli(['tab', 'send', second, '--enter', 'quit']);
+  await idle(second);
+  const stopped = talk(forked);
+  cli(['tab', 'send', forked, '\x03']);
+  await idle(forked);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'Codex（中断した会話をすべて再開）');
+  await accounts(forked, '.codex-work', '.codex-work');
+  await reads(forked, `|resume|${stopped}`);
+  await idle(second);
+  for (const tab of [first, second, forked]) cli(['tab', 'close', tab, '--force']);
+  for (const item of ['accounts', 'remember']) cli(['config', 'reset', `plugins.codex.${item}`]);
+});
+
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
   cli(['config', 'set', 'terminal.font_size', 15]);
   assert.match(config(), /font_size = 15/);

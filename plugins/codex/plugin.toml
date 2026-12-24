@@ -22,6 +22,23 @@ title = "Codex（会話を再開）"
 run = "./resume.sh"
 menu = "tab-new"
 
+[[commands]]
+id = "reopen"
+title = "Codex（中断した会話をすべて再開）"
+run = "./reopen.sh"
+menu = "tab-new"
+
+[[commands]]
+id = "fork"
+title = "会話を分岐"
+run = "./fork.sh"
+menu = "tab"
+
+[[commands]]
+id = "remember"
+title = "タブの会話を覚える（codex の hook が呼ぶ）"
+run = "./remember.sh"
+
 # 選択肢は、codex の引数と同じ（codex --help）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている codex に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
@@ -76,6 +93,12 @@ key = "accounts"
 title = "アカウントの登録"
 detail = "名前と設定ディレクトリです。例: 仕事=~/.codex-work, 個人=~/.codex-home"
 default = ""
+
+[[settings]]
+key = "remember"
+title = "会話をタブごとに覚える"
+detail = "分岐と、中断した会話の再開に使います。初めに、Codex の確認が出ます。"
+default = false
 
 [[settings]]
 key = "command"

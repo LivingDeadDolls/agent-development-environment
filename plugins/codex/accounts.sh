@@ -12,6 +12,11 @@ accounts() {
   printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | sed -n "s/^ *\([^=]*[^= ]\) *= *\([~/].*[^ ]\) *\$/\2$(printf '\t')\1/p"
 }
 
+# タブ（引数）の会話を思い出し、$session と $FOLDER に入れる。アカウントも、その会話のものにする
+recall() {
+  { IFS= read -r session && IFS= read -r FOLDER && IFS= read -r dir && PLUGIN_CONFIG_DIR=$dir; } 2> /dev/null < "$TASK_PLUGIN_DATA/tabs/$1"
+}
+
 # 引数が「--account <名前>」で始まっていれば、そのアカウントにして、引数から除く。名前が空なら、アカウントを指定しない。
 # 見つからなければ、ほかのアカウントで動かさずに断る
 if [ "${1-}" = --account ] && [ $# != 1 ]; then
