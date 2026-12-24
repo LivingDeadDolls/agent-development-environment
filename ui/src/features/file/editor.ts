@@ -1,7 +1,7 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
-import { unifiedMergeView } from '@codemirror/merge';
+import { diff, unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type Line, type StateCommand } from '@codemirror/state';
 import {
@@ -19,7 +19,7 @@ import {
 import type { FileView, OpenFile } from '../../app/documents.svelte.ts';
 import type { EditorConfig, TerminalConfig } from '../../domain/config.ts';
 import type { Translate } from '../../domain/translate.ts';
-import { indentOf, smallestChange, withPlace } from '../../domain/document.ts';
+import { indentOf, withPlace } from '../../domain/document.ts';
 import { findPanel } from './find-panel.svelte.ts';
 import { jumping, wordHere, type Jumps } from './jump.ts';
 import { noted, showNotes, type LineNote } from './notes.ts';
@@ -147,6 +147,17 @@ function against(original: string | null, t: Translate): Extension {
   return unifiedMergeView({ original, mergeControls, highlightChanges: true });
 }
 
+/** before を after にする、変わった所ごとの変更。間にあるカーソルと、見ている所を、動かさないため */
+const changesTo = (before: string, after: string) =>
+  before === after ? [] : diff(before, after, { scanLimit: 500, timeout: 200 }).map(({ fromA, toA, fromB, toB }) => ({ from: fromA, to: toA, insert: after.slice(fromB, toB) }));
+
+/** 選んでいる所。選んでいなければ、カーソルの行（改行も） */
+function chosen({ doc, selection }: EditorState): { from: number; to: number }[] {
+  const some = selection.ranges.filter(({ empty }) => !empty);
+  const { from, to } = doc.lineAt(selection.main.head);
+  return some.length ? some.map(({ from, to }) => ({ from, to })) : [{ from, to: Math.min(doc.length, to + 1) }];
+}
+
 /** 選んでいる行（無ければ、カーソルの行）の、初めと終わり。 */
 function chosenLines({ doc, selection: { main } }: EditorState): [Line, Line] {
   const [first, last] = [doc.lineAt(main.from), doc.lineAt(main.to)];
@@ -171,11 +182,8 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     EditorView.domEventHandlers({
       // ⌥ だけと一緒の文字のキーは、macOS では文字（Ω など）を打つものなので、keymap では受けられない
       keydown: ({ altKey, metaKey, ctrlKey, shiftKey, code }) => altKey && !metaKey && !ctrlKey && !shiftKey && code === 'KeyZ' && (onWrap(), true),
-      // 選んだ所の外を右クリックしたら、カーソルをそこへ。メニューの操作は、カーソルの所にする
-      contextmenu(event, view) {
-        const at = view.posAtCoords(event);
-        if (at !== null && !view.state.selection.ranges.some(({ from, to }) => from <= at && at <= to)) view.dispatch({ selection: { anchor: at } });
-      },
+      // Ctrl+クリックは、右クリックと同じ。選んだ所を、ふつうのクリックのように外さない
+      mousedown: ({ button, ctrlKey }) => !button && ctrlKey,
     }),
     jumping(jumps),
     keymap.of([
@@ -189,19 +197,22 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     }),
   ];
   const extensions = [typing.of([]), mapping.of([]), always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
-  const changed = kept && smallestChange(kept.state.doc.toString(), text);
+  const changed = kept ? changesTo(kept.state.doc.toString(), text) : [];
   // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
   const state = kept
-    ? kept.state.update({ changes: changed ?? undefined, effects: StateEffect.reconfigure.of(extensions), annotations: synced.of(true) }).state
+    ? kept.state.update({ changes: changed, effects: StateEffect.reconfigure.of(extensions), annotations: synced.of(true) }).state
     : EditorState.create({ doc: text, extensions });
-  const view = new EditorView({ parent: host, state, scrollTo: kept && !changed ? kept.scroll : undefined });
+  const view = new EditorView({ parent: host, state, scrollTo: kept && !changed.length ? kept.scroll : undefined });
+  // 選んだ所の外を右クリックしたら、カーソルをそこへ（行番号の上なら、その行へ）。メニューの操作は、カーソルの所にする
+  host.addEventListener('contextmenu', ({ clientX: x, clientY: y, target }) => {
+    if (!view.scrollDOM.contains(target as Node)) return;
+    const at = view.posAtCoords({ x, y }, false);
+    if (!view.state.selection.ranges.some(({ from, to }) => from <= at && at <= to)) view.dispatch({ selection: { anchor: at } });
+  });
 
   const shown: Shown = {
     text: () => view.state.doc.toString(),
-    replace(next) {
-      const change = smallestChange(view.state.doc.toString(), next);
-      if (change) view.dispatch({ changes: change, annotations: synced.of(true) });
-    },
+    replace: (next) => view.dispatch({ changes: changesTo(view.state.doc.toString(), next), annotations: synced.of(true) }),
     apply: (changes) => view.dispatch({ changes, annotations: synced.of(true) }),
   };
   const hide = file.show(shown);
@@ -245,14 +256,17 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       else if (act === 'use') here && jumps.use(here.word);
       else if (act === 'copy-place') copy(selectedLines(file.path, view.state));
       else if (act === 'copy-line') copy(`${file.path}:${cursorOf(view.state).line}`);
-      // 選んでいなければ行の全部、いくつも選んでいればその全部、という決まりは、CodeMirror が持つ
-      else document.execCommand(act);
+      else {
+        const ranges = chosen(view.state);
+        copy(ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'));
+        if (act === 'cut') view.dispatch({ changes: ranges, scrollIntoView: true, userEvent: 'delete.cut' });
+      }
     },
     lines() {
       const [first, last] = chosenLines(view.state);
       return [first.number, last.number];
     },
-    note: (notes, onEdit) => view.dispatch({ effects: showNotes.of({ notes, onEdit }) }),
+    note: (notes, onEdit) => view.dispatch({ effects: showNotes.of({ notes, onEdit, keep: file.dirty }) }),
     close() {
       closed = true;
       file.kept = { state: view.state, scroll: view.scrollSnapshot() } satisfies Kept;

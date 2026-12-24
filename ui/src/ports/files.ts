@@ -19,8 +19,8 @@ export interface FilesPort {
   read(task: number, path: string): Promise<Document>;
   /** 保存し、新しい版を返す。base は直し始めたときの版で、外で書き換えられていれば error-file-changed、消されていれば error-file-missing。null なら、新しいファイルを作る */
   save(task: number, path: string, text: string, format: Format, base: string | null): Promise<string>;
-  /** 保存した後に、プロジェクトで決めた道具で整える。整えたら、読み直したもの。その種類の道具を決めていなければ null */
-  tidy(task: number, path: string): Promise<Document | null>;
+  /** 保存した後に、プロジェクトで決めた道具で整える。version は、保存したときの版。整えたら、読み直したもの。その種類の道具を決めていないか、もう書き換えられていれば null */
+  tidy(task: number, path: string, version: string): Promise<Document | null>;
   /** line 行目（1 から）を、最後に変えたコミット。git で管理していないか、まだコミットしていない行なら null */
   blame(task: number, path: string, line: number): Promise<Blame | null>;
   /** 保存していない直しのあるファイル */

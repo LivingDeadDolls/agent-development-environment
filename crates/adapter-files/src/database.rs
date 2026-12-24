@@ -51,7 +51,7 @@ fn open(file: &Path) -> Result<Connection> {
     let how = if beside("-wal") && beside("-shm") { "mode=ro" } else { "immutable=1" };
     let path = file.to_string_lossy().replace('%', "%25").replace('?', "%3f").replace('#', "%23");
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let connection = Connection::open_with_flags(format!("file:{path}?{how}"), flags)?;
+    let mut connection = Connection::open_with_flags(format!("file:{path}?{how}"), flags)?;
     // 誰が作ったか分からないファイル。中に書かれた式に、勝手なことをさせない
     connection.execute_batch(&format!(
         "PRAGMA trusted_schema = OFF; PRAGMA query_only = ON; PRAGMA cell_size_check = ON; PRAGMA hard_heap_limit = {MEMORY}"
@@ -75,7 +75,7 @@ pub fn rows(file: &Path, table: &str, from: usize, count: usize) -> Result<DataR
     let connection = open(file)?;
     let name = table.replace('"', "\"\"");
     let mut asked = connection.prepare(&format!("SELECT * FROM \"{name}\" LIMIT ?1 OFFSET ?2"))?;
-    let columns: Vec<String> = asked.column_names().into_iter().take(COLUMNS).map(str::to_owned).collect();
+    let columns: Vec<String> = asked.column_names().take(COLUMNS).map(str::to_owned).collect();
     let (width, taken) = (asked.column_count(), columns.len());
     let cell = |value: ValueRef| match value {
         ValueRef::Null => Cell::Null,

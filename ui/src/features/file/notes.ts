@@ -41,22 +41,27 @@ class NoteWidget extends WidgetType {
   }
 }
 
-/** 出すメモを入れ替える */
-export const showNotes = StateEffect.define<{ notes: LineNote[]; onEdit: (id: number) => void }>();
+/** 出すメモを入れ替える。keep なら（保存していない直しがある）、もう出しているものは、今の行のままにする */
+export const showNotes = StateEffect.define<{ notes: LineNote[]; keep: boolean; onEdit: (id: number) => void }>();
 
-const shown = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(now, { effects, changes, state: { doc } }) {
+/** at は、付いている行の終わり。直している間も、同じ行に付いていく。切り取って戻しても、行ごと動かしても、消えない */
+type Placed = { widget: NoteWidget; at: number }[];
+
+const shown = StateField.define<{ placed: Placed; look: DecorationSet }>({
+  create: () => ({ placed: [], look: Decoration.none }),
+  update(now, { effects, changes, docChanged, state: { doc } }) {
+    let { placed } = now;
+    if (docChanged && placed.length) placed = placed.map(({ widget, at }) => ({ widget, at: changes.mapPos(at, -1) }));
     for (const effect of effects) {
       if (!effect.is(showNotes)) continue;
-      const { notes, onEdit } = effect.value;
-      const below = (note: LineNote) => Decoration.widget({ widget: new NoteWidget(note, onEdit), block: true, side: 1 }).range(doc.line(Math.max(1, Math.min(doc.lines, note.line))).to);
-      return Decoration.set(notes.map(below), true);
+      const { notes, keep, onEdit } = effect.value;
+      const known = keep ? new Map(placed.map(({ widget, at }) => [widget.note.id, at])) : null;
+      placed = notes.map((note) => ({ widget: new NoteWidget(note, onEdit), at: known?.get(note.id) ?? doc.line(Math.max(1, Math.min(doc.lines, note.line))).to }));
     }
-    // 直している間も、同じ行に付いていく
-    return now.map(changes);
+    if (placed === now.placed) return now;
+    return { placed, look: Decoration.set(placed.map(({ widget, at }) => Decoration.widget({ widget, block: true, side: 1 }).range(doc.lineAt(at).to)), true) };
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => EditorView.decorations.from(field, ({ look }) => look),
 });
 
 export const noted: Extension = [

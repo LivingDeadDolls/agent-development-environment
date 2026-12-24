@@ -12,7 +12,8 @@ pub fn blame(folder: &Path, path: &str, line: u32) -> Option<Blame> {
     if !folder.ancestors().any(|above| above.join(".git").exists()) {
         return None;
     }
-    let told = Look::at(folder).bytes(&["blame", "--porcelain", "-L", &format!("{line},{line}"), "--", path]);
+    let told =
+        Look::at(folder).bytes(&["blame", "--no-textconv", "--porcelain", "-L", &format!("{line},{line}"), "--", path]);
     read(&String::from_utf8_lossy(&told.ok()?))
 }
 

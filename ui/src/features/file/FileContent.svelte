@@ -30,9 +30,9 @@
   let noting = $state<ReturnType<typeof FileNotes>>();
   let notes = $state.raw<ComponentProps<typeof TextEditor>['notes']>();
   let content = $state<HTMLElement>();
-  /** 選んだ所に、メモを付ける。見た目だけを出しているときは、選んだ段落に */
+  /** 選んだ所に、メモを付ける。見た目の側で選んでいれば、その段落に */
   function note() {
-    const lines = mode === 'view' ? linesIn(content) : editor?.lines();
+    const lines = (viewer === 'markdown' && linesIn(content, file.text)) || editor?.lines();
     if (lines) noting?.add(...lines);
   }
 
@@ -72,7 +72,7 @@
     if (focused) documents.front = path;
   });
   $effect(() => {
-    if (documents.front === path && cursor) documents.line = cursor.line;
+    if (documents.front === path) documents.line = (mode !== 'view' && cursor?.line) || 0;
   });
   onDestroy(() => documents.front === path && (documents.front = null));
   // 直し始めたら、次に開いたファイルと入れ替えない

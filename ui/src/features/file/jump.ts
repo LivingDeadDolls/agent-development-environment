@@ -23,15 +23,15 @@ const underline = StateField.define<DecorationSet>({
 });
 
 /** カーソルのある所の、名前と行。 */
-export function wordHere(state: EditorState, at = state.selection.main.head): { word: string; line: number } | null {
-  const range = state.wordAt(at);
+export function wordHere(state: EditorState): { word: string; line: number } | null {
+  const range = state.wordAt(state.selection.main.head);
   return range && { word: state.sliceDoc(range.from, range.to), line: state.doc.lineAt(range.from).number };
 }
 
 /** ⌘ を押しながらのクリックと F12 で定義へ、⇧F12 で使っている所へ。⌃- で、移る前の所に戻る。 */
 export function jumping(jumps: Jumps): Extension {
-  const define = (state: EditorState, at?: number) => {
-    const here = wordHere(state, at);
+  const define = (state: EditorState) => {
+    const here = wordHere(state);
     if (here) jumps.define(here.word, here.line);
     return !!here;
   };
@@ -51,7 +51,10 @@ export function jumping(jumps: Jumps): Extension {
         if (event.button || !event.metaKey || event.shiftKey || event.altKey || event.ctrlKey) return false;
         const at = view.posAtCoords(event);
         point(view, null);
-        return at !== null && define(view.state, at);
+        if (at === null || !view.state.wordAt(at)) return false;
+        // 移った先から戻ると、押した所に来るように
+        view.dispatch({ selection: { anchor: at } });
+        return define(view.state);
       },
     }),
     keymap.of([

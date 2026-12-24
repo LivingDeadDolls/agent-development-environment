@@ -8,6 +8,9 @@ import { Trail, type Spot } from './trail.ts';
 /** 打つ手が止まってから、直しを書き留めるまで（ミリ秒）。アプリが落ちても、これより前のものは残る */
 const PAUSE = 300;
 
+/** 整える道具が変えるもの（空白・引用符・区切り）を除いた中身。ほかも変わっていれば、道具のほかに、誰かが書き換えた */
+const words = (text: string): string => text.replace(/[\s'"`;,()]/g, '');
+
 /** 開いているファイルを見せている画面。 */
 export interface FileView {
   /** 今の中身 */
@@ -24,6 +27,8 @@ export class OpenFile {
   document = $state.raw<Document | null>(null);
   /** 読めない・保存できない理由 */
   error = $state.raw<Message | null>(null);
+  /** 整えられなかった理由。保存は、済んでいる */
+  untidy = $state.raw<Message | null>(null);
   /** 保存していない直しがある */
   dirty = $state(false);
   /** 直している間に、外で書き換えられた（changed）か、消された（gone）。どうするかを選ぶまで、保存しない */
@@ -52,6 +57,8 @@ export class OpenFile {
   #saving = 0;
   /** 読む・保存するを、頼んだ順に行うための列 */
   #turn: Promise<void>;
+  /** 道具が整えている間。終わるまで、保存しない・ディスクのものと比べない */
+  #tidying: Promise<void> | null = null;
 
   constructor(task: number, path: string, port: FilesPort, settings: () => EditorConfig) {
     this.task = task;
@@ -138,30 +145,38 @@ export class OpenFile {
     if (!this.#timer) return this.#turn;
     clearTimeout(this.#timer);
     this.#timer = 0;
-    return this.#queue(async () => {
-      if (!this.#format || !this.dirty) return;
-      const text = this.text;
-      if (text === this.document?.text && this.conflict !== 'gone') {
-        this.#base = this.document.version;
-        this.conflict = this.against = null;
-        this.dirty = false;
-        return this.#forget();
-      }
-      await this.#port.keepDraft(this.task, this.path, { path: this.path, text, format: this.#format, version: this.#base });
-    });
+    return this.#queue(() => this.#keep());
+  }
+
+  async #keep(): Promise<void> {
+    if (!this.#format || !this.dirty) return;
+    const text = this.text;
+    if (text === this.document?.text && this.conflict !== 'gone') {
+      this.#base = this.document.version;
+      this.conflict = this.against = null;
+      this.dirty = false;
+      return this.#forget();
+    }
+    await this.#port.keepDraft(this.task, this.path, { path: this.path, text, format: this.#format, version: this.#base });
   }
 
   #forget = (): Promise<void> => this.#port.keepDraft(this.task, this.path, null);
 
-  /** 保存する。外で書き換えられていたら、書かずに、どうするかを聞く（conflict）。auto は、打つ手が止まったとき。 */
+  /**
+   * 保存する。外で書き換えられていたら、書かずに、どうするかを聞く（conflict）。auto は、打つ手が止まったとき。
+   * 自動で保存した後にも、整えられるように、auto でなければ、直しが無くても行う。整え終わるのは待たない。
+   */
   save(auto = false): Promise<void> {
     clearTimeout(this.#saving);
-    return this.#queue(async () => {
-      if (!this.dirty || this.conflict || !this.document || !this.#format) return;
-      if (!auto && this.#settings().final_newline && !/(^|\n)$/.test(this.text)) this.#replace(`${this.text}\n`);
-      await this.#write(this.document, this.#format, this.against === null ? this.#base : this.#seen);
+    return this.#calmly(async () => {
+      if (this.conflict || !this.document || !this.#format || (!this.dirty && (auto || this.document.locked))) return;
+      if (!auto && this.#settings().final_newline && !/(^|\n)$/.test(this.text)) {
+        this.#replace(`${this.text}\n`);
+        this.dirty = true;
+      }
+      if (this.dirty) await this.#write(this.document, this.#format, this.against === null ? this.#base : this.#seen);
       // 自動の保存では、打っている途中のことがあるので、整えない
-      if (!auto && !this.dirty && !this.error) await this.#tidy(this.text);
+      if (!auto && !this.dirty && !this.conflict) this.#tidying = this.#tidy(this.text).finally(() => (this.#tidying = null));
     });
   }
 
@@ -171,19 +186,28 @@ export class OpenFile {
     this.changes++;
   }
 
-  /** 保存したものを、プロジェクトで決めた道具で整える。待つ間に打ったものがあれば、そちらを残す。 */
+  /** 保存したものを、プロジェクトで決めた道具で整える。待つ間も、打てて、書き留めて、閉じられる。 */
   async #tidy(saved: string): Promise<void> {
+    let made: Document | null = null;
+    let untidy: Message | null = null;
     try {
-      const made = await this.#port.tidy(this.task, this.path);
-      if (made?.text == null) return;
+      made = await this.#port.tidy(this.task, this.path, this.#base);
+    } catch (e) {
+      untidy = toMessage(e);
+    }
+    await this.#queue(async () => {
+      this.untidy = untidy;
+      const typed = this.text !== saved;
+      // 直しがあるのに dirty でないのは、保存せずに閉じたとき
+      if (made?.text == null || (typed && !this.dirty)) return;
+      // 待つ間に打ったものを残すと、同じ間にエージェントが書いたものが消える。どうするかを聞く
+      if (typed && words(made.text) !== words(saved)) return this.#look();
       this.document = made;
       this.#base = made.version;
       this.#format = made.format;
-      if (this.text === saved && made.text !== saved) this.#replace(made.text);
-      this.dirty = this.text !== made.text;
-    } catch (e) {
-      this.error = toMessage(e);
-    }
+      if (!typed && made.text !== saved) this.#replace(made.text);
+      await this.#keep();
+    });
   }
 
   async #write(document: Document, format: Format, base: string | null): Promise<void> {
@@ -203,7 +227,7 @@ export class OpenFile {
   }
 
   /** ディスクのものが変わっていないか見る。直していなければ、そろえる。 */
-  check = (): Promise<void> => this.#queue(() => this.#look());
+  check = (): Promise<void> => this.#calmly(() => this.#look());
 
   async #look(): Promise<void> {
     if (!this.document) return this.#load();
@@ -271,6 +295,15 @@ export class OpenFile {
     this.dirty = false;
   }
 
+  /** 整えている間なら、終わってから行う。直しを書き留めることなど、ほかのことは、その間も進む。 */
+  #calmly(act: () => Promise<void>): Promise<void> {
+    let waits = null as Promise<void> | null;
+    return this.#queue(async () => {
+      waits = this.#tidying;
+      if (!waits) await act();
+    }).then(() => waits?.then(() => this.#calmly(act)));
+  }
+
   #queue(act: () => Promise<void>): Promise<void> {
     this.#turn = this.#turn.then(act).catch((e) => void (this.error = toMessage(e)));
     return this.#turn;
@@ -281,8 +314,8 @@ export class OpenFile {
 export class Documents {
   /** 使っているペインが見せているファイルのパス。ファイルでなければ null */
   front = $state<string | null>(null);
-  /** そのファイルの、カーソルのある行（1 から） */
-  line = $state(1);
+  /** そのファイルの、カーソルのある行（1 から）。文字の画面を出していなければ 0 */
+  line = $state(0);
   readonly #files = new Map<string, OpenFile>();
   /** 直しのあるファイル（タスク → パス）。開き直した後、まだ読んでいないタブにも、印を出すため */
   #drafts = $state.raw<Record<number, string[]>>({});

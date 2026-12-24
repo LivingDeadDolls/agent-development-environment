@@ -43,7 +43,7 @@ pub fn version(bytes: &[u8]) -> String {
 pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     let (encoding, mark) = match Encoding::for_bom(bytes) {
         Some(found) => found,
-        None => (guess(bytes)?, 0),
+        None => (guess(bytes, true)?, 0),
     };
     let (text, _) = encoding.decode_without_bom_handling(&bytes[mark..]);
     // UTF-8 でないものは推測なので、文字のファイルに出てこない制御文字があれば、文字ではなかったとみなす
@@ -70,7 +70,7 @@ impl Coding {
         let cut = std::str::from_utf8(head).err().filter(|e| e.error_len().is_none()).map(|e| e.valid_up_to());
         let encoding = match Encoding::for_bom(head) {
             Some((found, _)) => found,
-            None => guess(&head[..cut.unwrap_or(head.len())])?,
+            None => guess(&head[..cut.unwrap_or(head.len())], false)?,
         };
         (encoding != UTF_16LE && encoding != UTF_16BE).then_some(Self(encoding))
     }
@@ -84,12 +84,13 @@ impl Coding {
 pub fn plain(bytes: &[u8]) -> Option<Cow<'_, str>> {
     let (encoding, mark) = match Encoding::for_bom(bytes) {
         Some(found) => found,
-        None => (guess(bytes)?, 0),
+        None => (guess(bytes, true)?, 0),
     };
     Some(encoding.decode_without_bom_handling(&bytes[mark..]).0)
 }
 
-fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
+/// `whole` でなければ、途中で切れている（最後の文字が半分でも、間違いとみなさない）。
+fn guess(bytes: &[u8], whole: bool) -> Option<&'static Encoding> {
     if bytes[..bytes.len().min(HEAD)].contains(&0) {
         return None;
     }
@@ -97,7 +98,7 @@ fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
         return Some(UTF_8);
     }
     let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
-    detector.feed(bytes, true);
+    detector.feed(bytes, whole);
     Some(detector.guess(None, Utf8Detection::Deny))
 }
 

@@ -44,7 +44,7 @@ impl Core {
         Some((outer, file, name))
     }
 
-    pub(crate) fn content(&self, task: TaskId, path: &str) -> Result<Content, Message> {
+    pub(crate) fn view_content(&self, task: TaskId, path: &str) -> Result<Content, Message> {
         let Some((_, file, name)) = self.packed(task, path) else {
             return self.viewable(task, path).map(Content::File);
         };
@@ -156,11 +156,11 @@ mod tests {
         fs::write(work.join("long.log"), "new\n").unwrap();
         assert_eq!(core.long_lines(task, "long.log", 0, 9).unwrap().lines, ["new"]);
         let key = |e: Message| e.key;
-        assert_eq!(core.long_lines(task, "binary", 0, 9).map_err(key), Err("file-binary"));
-        assert_eq!(core.long_lines(task, "../secret.log", 0, 9).map_err(key), Err("error-file-outside"));
-        assert_eq!(core.archive(task, "long.log").map_err(key), Err("error-view-archive"));
-        assert_eq!(core.book(task, "long.log").map_err(key), Err("error-view-archive"));
-        assert_eq!(core.database(task, "long.log").map_err(key), Err("error-view-database"));
-        assert_eq!(core.view_bytes(task, "long.log!/a").map_err(key), Err("error-view-archive"));
+        assert_eq!(core.long_lines(task, "binary", 0, 9).map_err(key), Err("file-binary".into()));
+        assert_eq!(core.long_lines(task, "../secret.log", 0, 9).map_err(key), Err("error-file-outside".into()));
+        assert_eq!(core.archive(task, "long.log").map_err(key), Err("error-view-archive".into()));
+        assert_eq!(core.book(task, "long.log").map_err(key), Err("error-view-archive".into()));
+        assert_eq!(core.database(task, "long.log").map_err(key), Err("error-view-database".into()));
+        assert_eq!(core.view_bytes(task, "long.log!/a").map_err(key), Err("error-view-archive".into()));
     }
 }

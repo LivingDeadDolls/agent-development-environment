@@ -92,11 +92,12 @@
   });
   // 上の知らせのボタン（上書き保存など）を押すと、ボタンごと消えて、キーボードの行き先が無くなる
   $effect(() => {
-    void [file.conflict, file.against, file.error];
+    void [file.conflict, file.against, file.error, file.untidy];
     if (focused && document.activeElement === document.body) untrack(() => editor)?.focus();
   });
   $effect(() => {
-    if (editor && notes) editor.note(notes.all, notes.onEdit);
+    const [own, shown] = [editor, notes];
+    if (own && shown) untrack(() => own.note(shown.all, shown.onEdit));
   });
   $effect(() => editor?.configure(settings.config.editor, settings.config.terminal));
   $effect(() => {

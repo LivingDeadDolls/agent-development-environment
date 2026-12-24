@@ -11,8 +11,8 @@ use crate::{
 };
 
 impl Core {
-    /// 整えたら、読み直したもの。その種類の道具を決めていなければ None。
-    pub fn tidy_file(&self, task: TaskId, path: &str) -> Result<Option<Document>, Message> {
+    /// `version` は、保存したときの版。整えたら、読み直したもの。その種類の道具を決めていないか、もう書き換えられていれば None。
+    pub fn tidy_file(&self, task: TaskId, path: &str, version: &str) -> Result<Option<Document>, Message> {
         let project = self.tasks()?.project_folder(task).map_err(task_error)?;
         let Some(own) = self.load_config().config.projects.remove(&project) else { return Ok(None) };
         let command = formatter(&own.format, path).map_err(|e| match e {
@@ -22,6 +22,9 @@ impl Core {
         let root = self.work_folder(task)?;
         let file = self.files.target(&root, path).map_err(file_error)?;
         let env = self.shell_environment(&root);
+        if self.read_file(task, path)?.version != version {
+            return Ok(None);
+        }
         tidy(&command, &root, &file, &env).map_err(|detail| phrases::error_format_failed(Arg::Text(detail)))?;
         self.read_file(task, path).map(Some)
     }
@@ -44,17 +47,22 @@ mod tests {
     fn a_saved_file_is_tidied_with_what_the_project_says() {
         let (_data, core, task, work) = opened();
         fs::write(work.join("a.txt"), "b\na\n").unwrap();
-        assert_eq!(core.tidy_file(task, "a.txt"), Ok(None));
+        let tidy = |path: &str| core.tidy_file(task, path, &core.read_file(task, path).unwrap().version);
+        assert_eq!(tidy("a.txt"), Ok(None));
         let project = core.board().unwrap().projects[0].id;
         let set = |rules: &str| {
             core.run("config.set", json!({ "key": "editor.format", "value": rules, "project": project })).unwrap()
         };
         set("*.txt: sh -c 'sort -o \"$0\" \"$0\"'\n*.md: no-such-tool");
-        assert_eq!(core.tidy_file(task, "a.txt").unwrap().unwrap().text.as_deref(), Some("a\nb\n"));
+        // 保存した後に、エージェントが書き換えていたら、触らない
+        let saved = core.read_file(task, "a.txt").unwrap().version;
+        fs::write(work.join("a.txt"), "c\nb\n").unwrap();
+        assert_eq!(core.tidy_file(task, "a.txt", &saved), Ok(None));
+        assert_eq!(tidy("a.txt").unwrap().unwrap().text.as_deref(), Some("b\nc\n"));
         fs::write(work.join("a.md"), "").unwrap();
-        assert_eq!(core.tidy_file(task, "a.md").unwrap_err().key, "error-format-failed");
+        assert_eq!(tidy("a.md").unwrap_err().key, "error-format-failed");
         set("*.txt");
-        assert_eq!(core.tidy_file(task, "a.txt").unwrap_err().key, "error-format-rule");
+        assert_eq!(tidy("a.txt").unwrap_err().key, "error-format-rule");
         assert_eq!(core.blame(task, "a.txt", 1), Ok(None));
     }
 }

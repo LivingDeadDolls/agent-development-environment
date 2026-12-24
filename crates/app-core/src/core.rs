@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     fs::File,
     path::{Path, PathBuf},
     sync::{
@@ -113,7 +113,7 @@ pub struct Core {
     pub(crate) previews: PathBuf,
     pub(crate) converted: Mutex<Vec<u32>>,
     /// 外の読み込みを許した、HTML のページ
-    pub(crate) online: Mutex<HashSet<(TaskId, String)>>,
+    pub(crate) online: Mutex<BTreeSet<(TaskId, String)>>,
     /// 開けた ZIP の、パスワード
     pub(crate) passwords: Mutex<HashMap<PathBuf, String>>,
     /// 見せている大きいファイルの、行の場所

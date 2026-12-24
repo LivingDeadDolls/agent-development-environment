@@ -553,8 +553,13 @@ pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Resu
 
 /// 保存したファイルを、プロジェクトで決めた道具で整える。決めていなければ null。
 #[command]
-pub async fn tidy_file(handle: AppHandle, task: TaskId, path: String) -> Result<Option<Document>, Message> {
-    spawn_blocking(move || handle.state::<Core>().tidy_file(task, &path)).await.expect("tidy_file panicked")
+pub async fn tidy_file(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    version: String,
+) -> Result<Option<Document>, Message> {
+    spawn_blocking(move || handle.state::<Core>().tidy_file(task, &path, &version)).await.expect("tidy_file panicked")
 }
 
 /// `line` 行目を、最後に変えたコミット。

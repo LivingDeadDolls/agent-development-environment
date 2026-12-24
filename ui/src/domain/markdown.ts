@@ -121,7 +121,10 @@ function blocks(tokens: Token[], html: Html = null): Block[] {
  */
 export const parseMarkdown = (text: string): Block[] => blocks(marked.lexer(text, { gfm: true, breaks: true }));
 
-/** 数式（$…$ と、行を分けた $$…$$）も読むもの。値段（$5 と $10）は、数式としない。 */
+/** 数式の無い文書を読むもの。数式を探すと、長い文書では時間がかかる */
+const plain = new Marked({ gfm: true });
+
+/** 数式（$…$ と、行を分けた $$…$$）も読むもの。値段（$5 と $10）と、変数（$HOME と $PATH）は、数式としない。 */
 const withMath = new Marked({
   gfm: true,
   extensions: [
@@ -140,7 +143,7 @@ const withMath = new Marked({
       // US$ のように、英数字に続くものは、値段
       start: (source) => /(?<![A-Za-z0-9])\$/.exec(source)?.index,
       tokenizer(source) {
-        const found = /^\$(?![\s$])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(source);
+        const found = /^\$(?![\s$])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?![A-Za-z0-9_])/.exec(source);
         return found ? { type: 'math', raw: found[0], text: found[1] } : undefined;
       },
     },
@@ -155,7 +158,7 @@ export function parseFile(text: string, html: NonNullable<Html>): { block: Block
   let line = 1 + front.split('\n').length - 1;
   /** 開いたままの <details>。中は Markdown で書かれ、閉じるまでが別のまとまりとして届く */
   const open: Extract<Block, { type: 'fold' }>[] = [];
-  for (const token of withMath.lexer(text.slice(front.length))) {
+  for (const token of (text.includes('$') ? withMath : plain).lexer(text.slice(front.length))) {
     const starts = token.type === 'html' && /<details\b/i.test(token.raw) && !/<\/details>/i.test(token.raw);
     const ends = token.type === 'html' && /^\s*<\/details>/i.test(token.raw);
     const found = blocks([token], html);

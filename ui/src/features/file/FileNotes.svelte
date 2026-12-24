@@ -7,6 +7,7 @@
   import CountMenu from '../../components/CountMenu.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import TextArea from '../../components/TextArea.svelte';
+  import { samePath } from '../../domain/changes.ts';
   import { picked, placeOf, rangeOf, type Note, type Places, type Writing } from '../../domain/review.ts';
   import type { LineNote } from './notes.ts';
 
@@ -25,7 +26,7 @@
   /** 覚えているのは、リポジトリの一番上から見たパス。作業フォルダが、その中のフォルダのことがある */
   let prefix = $state('');
   const path = $derived(prefix + file.path);
-  const own = $derived(review.now.notes.filter((note) => !note.old && note.path === path));
+  const own = $derived(review.now.notes.filter((note) => !note.old && samePath(note.path, path)));
   let places = $state.raw<Places>({});
 
   $effect(() => {
@@ -36,7 +37,8 @@
   $effect(() => {
     void file.document?.version;
     const notes = own;
-    if (!notes.length) return;
+    // 直している間は、ディスクのものとは行が違う。エディターが、直しに合わせて動かす（notes.ts）
+    if (!notes.length || untrack(() => file.dirty)) return;
     let gone = false;
     void review.port
       .places(task, 'index', 'work')
@@ -96,6 +98,7 @@
     submit={writing.note === null ? t('note-add') : t('note-save')}
     cancel={t('dialog-cancel')}
     disabled={!text.trim()}
+    hold={!!text.trim()}
     run={keep}
     other={writing.note === null ? undefined : { label: t('note-remove'), run: remove }}
     onClose={() => (writing = null)}

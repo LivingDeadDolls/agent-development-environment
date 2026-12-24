@@ -56,7 +56,7 @@ impl Core {
             let within = Path::new(path).components().all(|part| matches!(part, Component::Normal(_)));
             within.then(|| Content::File(self.previews.join(path)))?
         } else {
-            self.content(TaskId(host.parse().ok()?), path).ok()?
+            self.view_content(TaskId(host.parse().ok()?), path).ok()?
         };
         let size = match &content {
             Content::File(file) => file.metadata().ok().filter(|info| info.is_file())?.len(),
@@ -104,7 +104,7 @@ impl Core {
     /// 中身の全部。フォントや、ZIP の中のもののように、画面が自分で読むもの。
     pub fn view_bytes(&self, task: TaskId, path: &str) -> Result<Vec<u8>, Message> {
         let failed = |e| file_error(FileError::new(path, &e));
-        let file = match self.content(task, path)? {
+        let file = match self.view_content(task, path)? {
             Content::File(file) => file,
             Content::Inside(bytes) => return Ok(bytes),
         };

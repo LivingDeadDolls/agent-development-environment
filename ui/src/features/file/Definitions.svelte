@@ -29,12 +29,11 @@
     try {
       const named = (one: { name: string }) => one.name === word;
       // 保存していない直しの中からも見つかるように、このファイルは、画面の中身から
-      const own = (await port.symbols(file.path, file.text)).filter(named).map((one) => ({ ...one, path: file.path }));
-      let found: Place[] = own.filter((one) => one.line !== line);
-      if (!found.length) {
-        found = (await searches.port.symbols(task, word, true)).filter((one) => named(one) && one.path !== file.path);
-        searches.port.closeNames();
-      }
+      const own = (await port.symbols(file.path, file.text)).filter((one) => named(one) && one.line !== line).map((one) => ({ ...one, path: file.path }));
+      // 同じ名前は、いくつものファイルにある。どれのことかは分からないので、このファイルのものから順に、選んでもらう
+      const others = (await searches.port.symbols(task, word, true)).filter((one) => named(one) && one.path !== file.path);
+      searches.port.closeNames();
+      const found: Place[] = [...own, ...others];
       if (!found.length) use(word);
       else if (found.length === 1) go(found[0]);
       else [choices, typed] = [found.map((one, i) => ({ ...one, id: `${i}`, label: word, detail: `${one.path}:${one.line}`, icon: 'code' })), ''];
