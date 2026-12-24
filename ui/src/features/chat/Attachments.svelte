@@ -25,7 +25,7 @@
 
 <ul aria-label={t('chat-attachments')}>
   {#each items as item (item.id)}
-    <li class={item.type}>
+    <li>
       {#if item.type === 'image'}
         <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
         <button type="button" class="picture" tabindex="0" aria-label={item.name} data-tooltip={item.name} onclick={() => show(item)}>

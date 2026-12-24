@@ -75,7 +75,7 @@
     if (focused && composer && document.activeElement === document.body) composer.focus();
   });
 
-  // TODO(feat/files が poc に入ったら): getSearches().port.names につなぐ
+  // shortcut: `@` の候補は、名前でファイルを探す口（feat/files）が入ったらつなぐ。それまでは、何も出さない
   const findFiles: FindFiles = async () => ({ found: [], more: false });
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */

@@ -121,7 +121,7 @@ async function prompt(id, params) {
   let isStopped = false;
   const stopped = new Promise((resolve) => (cancel = () => resolve((isStopped = true))));
   if (act) await acts[act](stopped, Number(count));
-  else await stream(`${resumed ? '続き: ' : ''}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n\n${more}\n`);
+  else await stream(`${resumed ? '続き: ' : ''}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n${more && `\n${more}\n`}`);
   cancel = null;
   send({ id, result: { stopReason: isStopped ? 'cancelled' : 'end_turn' } });
 }

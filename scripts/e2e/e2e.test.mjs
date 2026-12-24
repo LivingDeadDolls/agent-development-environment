@@ -1347,13 +1347,15 @@ test('会話に画像とファイルを付け、/ の候補から選んで送れ
   const file = join(home, 'work/日本語 フォルダ/資料 1.txt');
   writeFileSync(file, 'x');
   // 前の試験の「next」が、入力欄に残っている
+  click('button', '送信');
+  await sees('next を a が受け取りました');
   cli(['chat', 'draft', chat, 'look', '--file', join(root, 'apps/desktop/icons/icon.png'), '--file', file]);
   await sees('icon.png を外す');
-  await input('next\nlook');
+  await input('look');
   restart();
   cli(['tab', 'focus', tab]);
   await sees('資料 1.txt を外す');
-  await input('next\nlook');
+  await input('look');
   shot('会話の添付');
   click('button', '送信');
   await sees(`場所 file://${file}`);
@@ -1374,7 +1376,7 @@ test('会話に画像とファイルを付け、/ の候補から選んで送れ
   press('up');
   await input('/release-notes x');
   press('up');
-  await input('next\nlook');
+  await input('look');
   press('down', 'down');
   await gone('AXTextArea "メッセージ" = "');
 });
@@ -1412,6 +1414,7 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('前の会話');
   click('button', 'permit');
   await sees('続き: ');
+  cli(['chat', 'wait', chat]);
   // 話さなかった会話は残らない
   await until(() => assert.equal(chats().at(-1).chat, chat));
   cli(['tab', 'close', chats().at(-1).tab]);
