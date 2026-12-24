@@ -88,7 +88,7 @@
     <div class="views">
       {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} onCursor={(now) => (cursor = now)} />{/if}
       {#if viewer && (mode === 'view' || mode === 'both')}
-        {#await views[viewer]!() then { default: View }}
+        {#await views[viewer]() then { default: View }}
           <View {task} {file} url={viewUrl(task, path, file.document.version || `${file.document.size}`)} {focused} line={mode === 'both' ? cursor?.line : undefined} />
         {/await}
       {/if}

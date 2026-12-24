@@ -433,6 +433,8 @@ export type MessageCall =
   | [key: 'image-copy']
   | [key: 'diagram-label']
   | [key: 'diagram-problem', args: { detail: string | number }]
+  | [key: 'notebook-output']
+  | [key: 'notebook-failed']
   | [key: 'media-failed']
   | [key: 'office-wait']
   | [key: 'font-sample']

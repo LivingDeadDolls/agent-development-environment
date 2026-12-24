@@ -1,5 +1,5 @@
 /** 文字を直す画面のほかの、ファイルの見せ方 */
-export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'font' | 'office';
+export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'notebook' | 'font' | 'office';
 /** 見た目のまま書く（Markdown だけ）・元の文字を直す・横に並べる・見た目 */
 export type Mode = 'rich' | 'source' | 'both' | 'view';
 
@@ -12,6 +12,7 @@ const EXTENSIONS: Record<Viewer, string> = {
   markdown: 'md markdown mdx',
   table: 'csv tsv',
   diagram: 'mmd mermaid',
+  notebook: 'ipynb',
   font: 'ttf otf woff woff2',
   office: 'docx doc docm rtf rtfd odt xlsx xls xlsm pptx ppt pptm pages numbers key',
 };
@@ -32,6 +33,7 @@ const MODES: Partial<Record<Viewer, Mode[]>> = {
   markdown: ['rich', 'source', 'both', 'view'],
   table: ['view', 'source'],
   diagram: ['both', 'source', 'view'],
+  notebook: ['view', 'source'],
 };
 /** 選べる見せ方。1 つ目が、初めの見せ方（Markdown は、設定で選べる）。文字のファイルでなければ、見た目だけ */
 export const modesOf = (viewer: Viewer | null, text: boolean): Mode[] => (!viewer ? ['source'] : text ? (MODES[viewer] ?? ['source']) : ['view']);

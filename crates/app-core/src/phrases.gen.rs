@@ -1733,6 +1733,14 @@ pub fn diagram_problem(arg_detail: Arg) -> Message {
     Message { key: "diagram-problem".into(), args: [("detail".into(), arg_detail)].into() }
 }
 
+pub fn notebook_output() -> Message {
+    Message { key: "notebook-output".into(), args: [].into() }
+}
+
+pub fn notebook_failed() -> Message {
+    Message { key: "notebook-failed".into(), args: [].into() }
+}
+
 pub fn media_failed() -> Message {
     Message { key: "media-failed".into(), args: [].into() }
 }

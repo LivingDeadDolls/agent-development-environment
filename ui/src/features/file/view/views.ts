@@ -3,7 +3,7 @@ import type { Viewer } from '../../../domain/view.ts';
 import type { ViewProps } from './props.ts';
 
 /** 見せ方 → 画面。大きいものがあるので、使うときに読み込む。 */
-export const views: Partial<Record<Viewer, () => Promise<{ default: Component<ViewProps> }>>> = {
+export const views: Record<Viewer, () => Promise<{ default: Component<ViewProps> }>> = {
   image: () => import('./ImageView.svelte'),
   media: () => import('./MediaView.svelte'),
   pdf: () => import('./PdfView.svelte'),
@@ -11,6 +11,7 @@ export const views: Partial<Record<Viewer, () => Promise<{ default: Component<Vi
   markdown: () => import('./MarkdownView.svelte'),
   table: () => import('./TableView.svelte'),
   diagram: () => import('./DiagramView.svelte'),
+  notebook: () => import('./NotebookView.svelte'),
   font: () => import('./FontView.svelte'),
   office: () => import('./OfficeView.svelte'),
 };
