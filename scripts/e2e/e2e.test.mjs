@@ -612,6 +612,27 @@ addEventListener('keydown', ({ key }) => (document.querySelector('p').textConten
   cli(['tab', 'close', beside]);
 });
 
+test('使用量が、サイドバーの行に出る。タスクを移っても聞き直さず、取れなければそう出る', async () => {
+  cli(['plugin', 'enable', 'usage']);
+  for (const text of ['Claude 5 時間', '42% ・', 'Claude 週', '81% ・', 'Codex 5 時間', '100% ・', 'Codex 週', '7% ・']) await sees(text);
+  shot('使用量');
+  assert.deepEqual(rows('plugin', 'rows', 'usage').map(([title, , ratio, , tone]) => [title, ratio, tone]), [['Claude 5 時間', '42', ''], ['Claude 週', '81', 'warning'], ['Codex 5 時間', '100', 'error'], ['Codex 週', '7', '']].map(([title, ratio, tone]) => [title, `${ratio}.0`, tone]));
+  cli(['task', 'open', 3]);
+  await sees('Claude 5 時間');
+  assert.equal(asked('asked-usage'), 1);
+  cli(['config', 'set', 'plugins.usage.codex', 'false']);
+  await gone('Codex 5 時間');
+  // 保存してあるものを捨てて、聞き直させる
+  rmSync(join(data(), 'plugin-data/usage'), { recursive: true });
+  cli(['config', 'set', 'plugins.claude.command', '/no/such/claude']);
+  cli(['config', 'reset', 'plugins.usage.codex']);
+  await sees('見つかりません');
+  await sees('Codex 5 時間');
+  cli(['config', 'set', 'plugins.claude.command', '~/bin/claude']);
+  cli(['plugin', 'disable', 'usage']);
+  await gone('Codex 5 時間');
+});
+
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
   cli(['config', 'set', 'terminal.font_size', 15]);
   assert.match(config(), /font_size = 15/);

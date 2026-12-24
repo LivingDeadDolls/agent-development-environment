@@ -1,0 +1,18 @@
+id = "usage"
+name = "使用量"
+version = "1.0.0"
+detail = "Claude Code と Codex の使用量を、サイドバーに出します。"
+
+[sidebar]
+run = "./usage.sh"
+every = 300
+
+[[settings]]
+key = "claude"
+title = "Claude Code"
+default = true
+
+[[settings]]
+key = "codex"
+title = "Codex"
+default = true
