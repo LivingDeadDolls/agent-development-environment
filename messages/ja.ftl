@@ -366,7 +366,8 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
-    省略すると、[タブ] と tab・chat open の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
+    省略すると、[タブ] は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
+    （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
