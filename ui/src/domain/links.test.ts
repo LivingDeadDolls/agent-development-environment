@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findPaths, findUrls, longest } from './links.ts';
+import { findPaths, findUrls, longest, targetOf } from './links.ts';
 
 const urls = (text: string) => findUrls(text).map(({ target }) => target);
 /** `files` だけがあるとして、残るリンクの文字と、開く相手と、行と桁 */
@@ -72,6 +72,13 @@ test('空白の入ったパスを、長いほうから選ぶ', () => {
     ['a.txt', 'a.txt'],
     ['b.txt', 'b.txt'],
   ]);
+});
+
+test('Markdown のリンクの行き先を、開く相手と、行と桁に分ける', () => {
+  assert.deepEqual(
+    ['https://a.example/x%20y:80#L3', 'src/a.rs:12:3', 'src/a.rs#L12-L20', '/w/%E3%83%A1%E3%83%A2%201.md', 'file:///w/a%20b.rs#L3', '100%.md', '#使い方'].map(targetOf).map(({ target, at }) => [target, ...at]),
+    [['https://a.example/x%20y:80#L3'], ['src/a.rs', 12, 3], ['src/a.rs', 12], ['/w/メモ 1.md'], ['file:///w/a%20b.rs', 3], ['100%.md'], ['#使い方']],
+  );
 });
 
 test('URL の中と、ただの記号や数は、パスとして調べない', () => {

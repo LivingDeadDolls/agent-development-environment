@@ -5,6 +5,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Core, LoadedConfig, Running};
+use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
 use kernel::{Message, TaskId};
@@ -212,7 +213,7 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 /// `content` が無ければ、ターミナルを開く。`split_pane` も同じ。
 #[command(async)]
 pub fn add_group(core: State<Core>, task: TaskId, content: Option<Content>) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.add(content))
 }
 
@@ -224,7 +225,7 @@ pub fn split_pane(
     side: Side,
     content: Option<Content>,
 ) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.split(pane, side, content))
 }
 
@@ -458,6 +459,40 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
+#[command(async)]
+pub fn listen_chat(core: State<Core>, chat: ChatId, screen: Channel) -> Result<chat::ListenerId, Message> {
+    let listener = move |change: &Change| {
+        let change = serde_json::to_string(change).expect("plain data");
+        // 送れないのは、画面がもう無いとき
+        let _ = screen.send(InvokeResponseBody::Json(change));
+    };
+    core.listen_chat(chat, Box::new(listener))
+}
+
+#[command(async)]
+pub fn leave_chat(core: State<Core>, chat: ChatId, listener: chat::ListenerId) {
+    core.leave_chat(chat, listener);
+}
+
+/// `before` 番より前のやり取りを、新しいほうから 1 画面分。
+#[command(async)]
+pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.chat_items(chat, before)
+}
+
+/// 道具の呼び出しの中身（渡したものと、返ってきたもの）。
+#[command(async)]
+pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Option<Detail>, Message> {
+    core.chat_detail(chat, number)
+}
+
+/// エージェントが動いていなければ、動かす。
+#[command(async)]
+pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
+    core.wake_chat(chat)
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

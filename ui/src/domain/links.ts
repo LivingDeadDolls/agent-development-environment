@@ -74,6 +74,20 @@ export function findPaths(text: string, from = 0, to = text.length): FoundLink[]
   return found;
 }
 
+/** Markdown のリンクの行き先を、開く相手（URL か、書かれたとおりのパス）と、行と桁（:12:3、#L12）に分ける。 */
+export function targetOf(href: string): Pick<FoundLink, 'target' | 'at'> {
+  if (/^https?:/i.test(href)) return { target: href, at: [] };
+  const [, path = href, ...place] = /^(.+?)(?::(\d{1,9})(?::(\d{1,9}))?|\((\d{1,9})(?:,(\d{1,9}))?\))?(?:#(?:L(\d{1,9}))?.*)?$/.exec(href) ?? [];
+  const at = place.filter(Boolean).map(Number);
+  // file:// は、開く側が %20 などを戻す
+  if (path.startsWith('file://')) return { target: path, at };
+  try {
+    return { target: decodeURIComponent(path), at };
+  } catch {
+    return { target: path, at };
+  }
+}
+
 /** 重なるものは、長いほうだけを残す。同じ所なら、名前の長いほう（「12:30」までが名前のファイルを、12 の 30 行目とみなさない）。 */
 export function longest(links: FoundLink[]): FoundLink[] {
   const kept: FoundLink[] = [];
