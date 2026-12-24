@@ -83,7 +83,9 @@ impl Core {
             "sites" => {
                 let Nothing {} = ask.read()?;
                 let sites = self.records()?.sites().map_err(store_error)?;
-                Ok(sites.into_iter().map(|(site, kept)| json!({ "site": site, "allows": kept.allows })).collect())
+                // 拡大率だけを覚えたサイトは、除く
+                let asked = sites.into_iter().filter(|(_, kept)| !kept.allows.is_empty());
+                Ok(asked.map(|(site, kept)| json!({ "site": site, "allows": kept.allows })).collect())
             }
             // 次に頼まれたときに、もう一度聞く
             "site-forget" => {
@@ -120,13 +122,9 @@ impl Core {
     /// タブの Cookie などの置き場所。もう消したプロファイルのタブは、残さないものにする（消した置き場所を、また作らないように）。
     pub(crate) fn store_of(&self, page: PageId) -> Store {
         let found = store(self.kept_data(page)["profile"].as_str().unwrap_or_default());
-        match &found {
-            // 設定を読めないときは、消したかが分からない
-            Store::Own(id) if self.config_now().is_ok_and(|now| !now.browser.profiles.contains_key(id)) => {
-                Store::Private
-            }
-            _ => found,
-        }
+        // 設定を読めないときは、消したかが分からない
+        let gone = |id: &String| self.config_now().is_ok_and(|now| !now.browser.profiles.contains_key(id));
+        if matches!(&found, Store::Own(id) if gone(id)) { Store::Private } else { found }
     }
 
     /// 新しいタブで使うプロファイル。プロジェクトで決めていれば、それ。

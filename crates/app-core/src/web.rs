@@ -603,7 +603,7 @@ mod tests {
         assert_eq!(core.remembered(page, &camera), None);
         core.remember(page, &nameless, true).unwrap();
         core.remember(private, &camera, true).unwrap();
-        assert_eq!(core.run("browser.sites", Value::Null).unwrap()[0]["allows"], json!({}), "拡大率だけ");
+        assert_eq!(core.run("browser.sites", Value::Null).unwrap(), json!([]), "覚えたのは、拡大率だけ");
         core.remember(page, &camera, true).unwrap();
         core.remember(page, &asking(Question::App, "Mail"), false).unwrap();
         core.remember(page, &asking(Question::Confirm, "x"), true).unwrap();
