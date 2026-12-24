@@ -226,7 +226,7 @@ pub fn split_pane(
 /// ペインが何を見せているか（ファイルのパス、URL など）を変える。
 #[command(async)]
 pub fn set_pane_data(core: State<Core>, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.set_data(pane, data))
+    core.set_pane_data(task, pane, data)
 }
 
 /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。

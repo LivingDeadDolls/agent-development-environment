@@ -301,6 +301,7 @@ export type MessageCall =
   | [key: 'error-command-arguments', args: { command: string | number }]
   | [key: 'error-tab-unknown', args: { tab: string | number }]
   | [key: 'error-tab-elsewhere']
+  | [key: 'error-tab-data']
   | [key: 'error-tab-kind', args: { kind: string | number }]
   | [key: 'error-tab-not-terminal', args: { kind: string | number; tab: string | number }]
   | [key: 'error-tab-label', args: { tab: string | number }]
