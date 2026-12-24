@@ -43,7 +43,7 @@ fn front(chat::Front { title, status, message, changes, result }: chat::Front) -
     };
     let (status, result) = (status.map(known), result.map(known));
     let busy = matches!(status, Some(Status::Working | Status::Blocked));
-    Front { busy, command: None, title, label: None, status, message, changes, result }
+    Front { busy, title, status, message, changes, result, ..Front::default() }
 }
 
 impl Core {
