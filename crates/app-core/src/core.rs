@@ -471,7 +471,8 @@ impl Core {
 
     /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
     pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
-        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        let task = terminal.task;
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at) || self.open_inside(task, path, at);
         self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
     }
 

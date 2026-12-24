@@ -86,6 +86,17 @@ impl Core {
         Ok((used, layout))
     }
 
+    /// 出力に出てきたファイルを、中で見られるなら、タブに開く。`at` は、パスに付いていた行と桁。
+    /// 見られないもの（文字でないもの、大きすぎるもの）は false で、既定のアプリに任せる。
+    pub(crate) fn open_inside(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
+        let path = path.to_string_lossy();
+        if !self.read_file(task, &path).is_ok_and(|document| document.text.is_some()) {
+            return false;
+        }
+        let [line, column] = [0, 1].map(|i| at.get(i).copied().unwrap_or(0));
+        self.show_file(task, &path, Place { line, column }, false, true).is_ok()
+    }
+
     /// 仮のタブを、残すタブにする。
     pub fn keep_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.arrange(task, |l| {
@@ -265,6 +276,23 @@ mod tests {
         show("b.rs", true, true);
         assert_eq!(turn(a), before + 1, "同じ所を、もう一度見せる");
         assert_eq!(core.show_file(task, "none", Place::default(), true, true).unwrap_err().key, "error-file-missing");
+    }
+
+    #[test]
+    fn a_file_from_the_output_opens_at_its_line_if_it_is_text() {
+        let Open { _data, core, task, work } = open();
+        fs::write(work.join("a.bin"), [0; 9]).unwrap();
+        fs::write(work.with_file_name("outside.txt"), "x").unwrap();
+        assert!(core.open_inside(task, &work.join("src/c.rs"), &[12, 5]));
+        assert!(core.open_inside(task, &work.with_file_name("outside.txt"), &[]), "外のものは、見るだけ");
+        for name in ["a.bin", "none", "src"] {
+            assert!(!core.open_inside(task, &work.join(name), &[]), "{name}");
+        }
+        let layout = core.layout(task).unwrap();
+        let shown: Vec<_> =
+            files_in(&layout).into_iter().map(|(_, file)| (file.path, file.line, file.column)).collect();
+        assert_eq!(shown[0], ("src/c.rs".into(), 12, 5));
+        assert!(shown[1].0.ends_with("/outside.txt") && shown.len() == 2);
     }
 
     #[test]
