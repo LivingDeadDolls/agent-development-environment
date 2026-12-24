@@ -59,7 +59,7 @@ function table(found, by, costly) {
     group.cost += sum(rows, from + 4);
     groups.set(key, group);
   };
-  if (by === 'talk') found.talks.forEach((talk, i) => add(i, `${baseName(talk[3])} ・ ${talk[0]}`, `${SERVICES[talk[1]]} ${talk[3]}`, [talk], 4));
+  if (by === 'talk') found.talks.forEach((talk, i) => add(i, `${talk[0]} ・ ${baseName(talk[3])}`, `${SERVICES[talk[1]]} ${talk[3]}`, [talk], 4));
   else
     for (const cell of found.cells) {
       const key = cell[COLUMNS[by]];
