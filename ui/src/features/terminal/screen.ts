@@ -84,7 +84,9 @@ const [INVERSE, COLOR_MODE] = [0x4000000, 0x3000000];
  */
 const paintThrough = (webgl: WebglAddon) => {
   type Draw = (vertices: unknown, offset: number, fg: number, bg: number, from: number, to: number, y: number) => void;
-  const { _renderer: renderer } = webgl as unknown as { _renderer: { _gl: WebGL2RenderingContext; _rectangleRenderer: { value: { _updateRectangle: Draw } } } };
+  const { _renderer: renderer } = webgl as unknown as { _renderer?: { _gl: WebGL2RenderingContext; _rectangleRenderer: { value: { _updateRectangle: Draw } } } };
+  // WebGL が使えず、xterm.js が標準の描画に戻した
+  if (!renderer) return;
   const { _gl: gl, _rectangleRenderer: { value: boxes } } = renderer;
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const draw = boxes._updateRectangle;
