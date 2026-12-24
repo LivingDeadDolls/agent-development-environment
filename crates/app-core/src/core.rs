@@ -201,20 +201,12 @@ impl Core {
         self.layouts()?.change(task, act).map_err(store_error)
     }
 
-    pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
-        self.close(task, &[pane])
-    }
-
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
-    /// 止められないものがあれば、そこでやめる。止めたものだけが消える。
-    fn close(&self, task: TaskId, panes: &[u32]) -> Result<Layout, Message> {
+    pub fn close_pane(&self, task: TaskId, pane: u32) -> Result<Layout, Message> {
         // データの番を取れていなければ、ほかのアプリのシェルなので、止めない
         self.layouts()?;
-        let stop = |pane: &u32| self.terminals.close(TerminalId { task, number: *pane }).map_err(host_error);
-        let mut failed = None;
-        let stopped = panes.iter().take_while(|pane| stop(pane).map_err(|e| failed = Some(e)).is_ok()).count();
-        let layout = self.arrange(task, |l| panes[..stopped].iter().for_each(|pane| l.close(*pane)))?;
-        failed.map_or(Ok(layout), Err)
+        self.terminals.close(TerminalId { task, number: pane }).map_err(host_error)?;
+        self.arrange(task, |l| l.close(pane))
     }
 
     /// 動いているターミナルの全部。一覧の順に並べる。

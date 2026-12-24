@@ -15,19 +15,19 @@ importers:
         specifier: ^2.13.0
         version: 2.13.0
       '@xterm/addon-fit':
-        specifier: ^0.11.0
+        specifier: 0.11.0
         version: 0.11.0
       '@xterm/addon-search':
-        specifier: ^0.16.0
+        specifier: 0.16.0
         version: 0.16.0
       '@xterm/addon-unicode11':
-        specifier: ^0.9.0
+        specifier: 0.9.0
         version: 0.9.0
       '@xterm/addon-webgl':
-        specifier: ^0.19.0
+        specifier: 0.19.0
         version: 0.19.0
       '@xterm/xterm':
-        specifier: ^6.0.0
+        specifier: 6.0.0
         version: 6.0.0
       svelte:
         specifier: ^5.63.0

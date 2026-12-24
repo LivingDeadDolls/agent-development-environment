@@ -12,8 +12,9 @@ import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installComposition } from './composition.ts';
 import { installLinks, type LinkActions } from './links.ts';
 import { speedUpSearch } from './search.ts';
+import { tame } from './tame.ts';
 
-/** 端末の画面。xterm.js を知っているのはこのファイルだけ。 */
+/** 端末の画面。xterm.js を知っているのは、このファイルと、ここから使う隣のファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   size(): TerminalSize;
   /** 貼り付けとして打ち込む */
@@ -73,6 +74,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
     return { background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };
   };
+  /** 片付けるときに、まとめて外す */
+  const listeners = new AbortController();
+  /** xterm.js より先に受け取る */
+  const early = { capture: true, signal: listeners.signal };
   const dark = matchMedia('(prefers-color-scheme: dark)');
   // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
   const contrast = () => (dark.matches ? 1 : 4.5);
@@ -183,7 +188,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     clearTimeout(restoring);
     restoring = window.setTimeout(attempt, 100, 5);
   };
-  host.addEventListener('webglcontextlost', restore, true);
+  host.addEventListener('webglcontextlost', restore, early);
   fit.fit();
 
   /** もう答えてある出力を描いている。もう一度答えると、プロンプトに打たれてしまう */
@@ -205,13 +210,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (redraws && !reply) held.push(send);
     else send();
   });
+  const pasteText = (text: string) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text));
   const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
     // 文字が無くても送る（画像だけを貼ったとき、空の貼り付けを合図にクリップボードの画像を読む CLI がある）
-    const text = pastedText(event.clipboardData?.getData('text/plain') ?? '');
-    if (redraws) held.push(() => term.paste(text));
-    else term.paste(text);
+    pasteText(pastedText(event.clipboardData?.getData('text/plain') ?? ''));
   };
   // 右クリックは xterm.js に渡さない。選んだ文字を入力欄に入れるので、次の日本語の変換が、その文字数だけ欠ける
   const noMenu = (event: MouseEvent) => {
@@ -255,13 +259,12 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     search.clearDecorations();
     term.write('');
   };
-  // xterm.js より先に受け取る
-  host.addEventListener('paste', paste, true);
-  host.addEventListener('contextmenu', noMenu, true);
-  host.addEventListener('mousedown', endMarks, true);
-  host.addEventListener('mousedown', copySelected, true);
-  host.addEventListener('mouseup', mouseup, true);
-  host.addEventListener('copy', copy, true);
+  host.addEventListener('paste', paste, early);
+  host.addEventListener('contextmenu', noMenu, early);
+  host.addEventListener('mousedown', endMarks, early);
+  host.addEventListener('mousedown', copySelected, early);
+  host.addEventListener('mouseup', mouseup, early);
+  host.addEventListener('copy', copy, early);
   // 古い形式のマウスの通知。1 文字が 1 バイト
   term.onBinary((data) => onInput(Uint8Array.from(data, (c) => c.charCodeAt(0)), false));
 
@@ -305,16 +308,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
     return true;
   });
-  // 引数を直してから、xterm.js に任せる。公開の registerCsiHandler は写ししか渡さないので、内部の口を使う
-  const { _core: core } = term as unknown as { _core: { registerCsiHandler(id: { prefix?: string; final: string }, act: (args: { params: Int32Array }) => boolean): void } };
-  // 大きすぎる回数（スクロール、行の挿入と削除、直前の文字の繰り返し、タブの移動）は、その数だけ繰り返し、画面全体が固まる
-  for (const final of 'STLMbIZ') core.registerCsiHandler({ final }, ({ params }) => ((params[0] = Math.min(params[0]!, LARGEST)), false));
-  // 右下の隅での「ここまでを消す」（1）は、例外が出て続きを描かなくなることがある。同じ意味の「全部を消す」（2）にする
-  for (const prefix of [undefined, '?'])
-    core.registerCsiHandler({ prefix, final: 'J' }, ({ params }) => {
-      if (params[0] === 1 && term.buffer.active.cursorX >= term.cols - 1 && term.buffer.active.cursorY >= term.rows - 1) params[0] = 2;
-      return false;
-    });
+  tame(term, LARGEST);
   // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
   term.parser.registerOscHandler(52, (data) => {
     const encoded = data.slice(data.indexOf(';') + 1);
@@ -340,7 +334,7 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const watchDensity = () => {
     density?.removeEventListener('change', moved);
     density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-    density.addEventListener('change', moved);
+    density.addEventListener('change', moved, { signal: listeners.signal });
   };
   const moved = () => {
     watchDensity();
@@ -348,11 +342,11 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   };
   watchDensity();
   const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
-  dark.addEventListener('change', recolor);
+  dark.addEventListener('change', recolor, { signal: listeners.signal });
 
   return {
     size: () => fitted,
-    paste: (text) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text)),
+    paste: pasteText,
     redraw(seen, unseen, drawn) {
       if (!first) redraws++;
       first = false;
@@ -408,17 +402,9 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       else search.findNext(text, { decorations });
     },
     dispose() {
-      host.removeEventListener('webglcontextlost', restore, true);
-      host.removeEventListener('paste', paste, true);
-      host.removeEventListener('contextmenu', noMenu, true);
-      host.removeEventListener('mousedown', endMarks, true);
-      host.removeEventListener('mousedown', copySelected, true);
-      host.removeEventListener('mouseup', mouseup, true);
-      host.removeEventListener('copy', copy, true);
       resized.disconnect();
-      density?.removeEventListener('change', moved);
       clearTimeout(restoring);
-      dark.removeEventListener('change', recolor);
+      listeners.abort();
       stopComposition();
       release(() => term.dispose());
     },
@@ -429,7 +415,6 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
  * WebGL の描画は、ます目の幅を「文字の幅 × 画素の比」の切り捨てで決める。幅が奇数だと、半分や 4 分の 1 のブロック文字の
  * 境目が 0.5 画素に来てにじみ、すき間の線に見える。奇数なら字間を 1 画素足して偶数にする。
  * WebGL を読み込む前に呼ぶ（読み込んだ後に字間を変えると描画が止まる）。
- * shortcut: 開いたときに 1 回だけ決める。画素の比が違う画面へ移してすき間が出たら見直す
  */
 function evenCellWidth(term: Terminal): void {
   const context = new OffscreenCanvas(1, 1).getContext('2d')!;

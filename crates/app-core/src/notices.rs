@@ -10,7 +10,7 @@ use config::{Active, Inactive, Notifications};
 use kernel::{Arg, Message};
 use message::Messages;
 use serde::Serialize;
-use terminal::{News, Said, Status, TerminalId, Watch};
+use terminal::{News, Status, TerminalId, Watch};
 
 use crate::{Core, commands, message_layers, phrases};
 
@@ -58,9 +58,7 @@ impl Core {
         }
         let mut fronts = self.fronts()?;
         fronts.retain(|(_, front)| front.status.is_some_and(|status| status != Status::Working));
-        let said =
-            |front: &terminal::Front| -> Option<Said> { Some((front.status?, front.message.clone(), front.changes)) };
-        let now = fronts.iter().filter_map(|(id, front)| Some((*id, said(front)?)));
+        let now = fronts.iter().filter_map(|(id, f)| Some((*id, (f.status?, f.message.clone(), f.changes))));
         let seen = if active { self.notices.seen() } else { vec![] };
         let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());

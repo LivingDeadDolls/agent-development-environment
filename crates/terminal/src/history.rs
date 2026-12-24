@@ -70,11 +70,7 @@ impl History {
                 }
             }
             dropped += 1;
-            match self.settings.line(byte) {
-                Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
-                None => drawn.push(byte),
-            }
-            self.settings.read(byte);
+            self.settings.pass(byte, &mut drawn);
         }
         if dropped > 0 {
             self.draw(&drawn);
@@ -125,7 +121,7 @@ impl History {
     /// まっさらな画面に続けて流すと、今の見た目になる出力。前の画面にもう渡したものと、まだどの画面にも渡していないもの。
     /// 分けるのは、後のほうにある端末への問い合わせには、まだ誰も答えていないため。
     /// 途中で大きさが変わった所には、`resized` の印が入る。
-    pub fn replay(&mut self) -> (Vec<u8>, Vec<u8>) {
+    pub fn replay(&self) -> (Vec<u8>, Vec<u8>) {
         // 中のプログラムが同じ印を出しても、当てられない合言葉。画面は、最初の印と違うものを読み飛ばす
         let key = RandomState::new().build_hasher().finish();
         let mut sizes = self.sizes.iter().copied().peekable();
@@ -174,7 +170,6 @@ impl History {
                 }
             }
         }
-        self.unseen = 0;
         let unseen = out.split_off(split.unwrap_or(out.len()));
         (out, unseen)
     }
@@ -398,11 +393,7 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
         let next = (1..end).find(|&i| rest[i] == 0x1b && mark(&rest[i..end]).is_some()).unwrap_or(end);
         let mut drawn = Vec::with_capacity(next);
         for &byte in &rest[..next] {
-            match settings.line(byte) {
-                Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
-                None => drawn.push(byte),
-            }
-            settings.read(byte);
+            settings.pass(byte, &mut drawn);
         }
         if catch_unwind(AssertUnwindSafe(|| terminal.process(&drawn))).is_err() {
             terminal = new(at);
@@ -461,6 +452,15 @@ struct Settings {
 const LINES: &str = "◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·";
 
 impl Settings {
+    /// 1 バイト読み、vt100 に渡すものを `drawn` に足す。
+    fn pass(&mut self, byte: u8, drawn: &mut Vec<u8>) {
+        match self.line(byte) {
+            Some(line) => drawn.extend(line.encode_utf8(&mut [0; 4]).bytes()),
+            None => drawn.push(byte),
+        }
+        self.read(byte);
+    }
+
     /// 罫線として描く文字。vt100 はこの文字集合を知らないので、渡す前に置き換える。
     fn line(&self, byte: u8) -> Option<char> {
         let shown = self.lines && self.sequence.is_empty();
@@ -885,6 +885,7 @@ mod tests {
         history.push(b"\x1b[6n", false);
         history.push(b"?", false);
         assert_eq!(history.replay(), (b"seen".to_vec(), b"\x1b[6n?".to_vec()));
+        history.seen();
         assert_eq!(history.replay(), (b"seen\x1b[6n?".to_vec(), vec![]));
         history.push(&[b'x'; TAIL + 1], false);
         assert_eq!(history.replay().1, vec![b'x'; TAIL]);

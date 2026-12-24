@@ -65,6 +65,7 @@ impl Screen {
     fn redraw(&mut self, history: &mut History) {
         self.fresh = history.unseen();
         let (seen, unseen) = history.replay();
+        history.seen();
         self.behind = false;
         self.sent += seen.len() + unseen.len();
         (self.listener)(Output::Redraw { seen: &seen, unseen: &unseen });
@@ -139,9 +140,7 @@ impl Session {
 
     /// 画面として数えずに付く。数えると、端末への問い合わせが、答えない相手に渡ったことになる。
     pub fn glance(&mut self, id: ListenerId, listener: Listener) {
-        let left = self.history.unseen();
         let (seen, unseen) = self.history.replay();
-        self.history.unsee(left);
         listener(Output::Redraw { seen: &seen, unseen: &unseen });
         if self.exited {
             return listener(Output::Exit);
@@ -246,7 +245,7 @@ mod tests {
     use super::*;
 
     /// 画面を付けて `drawn` バイト描いたところで外し、描き直しで届いた分を返す。
-    fn glance(session: &mut Session, id: ListenerId, drawn: usize) -> (String, String) {
+    fn attach_and_leave(session: &mut Session, id: ListenerId, drawn: usize) -> (String, String) {
         let seen = Arc::new(Mutex::new(None));
         let log = seen.clone();
         let text = |d: &[u8]| String::from_utf8(d.to_vec()).unwrap();
@@ -266,13 +265,13 @@ mod tests {
     fn what_a_screen_left_without_drawing_is_unseen_for_the_next_one() {
         let mut session = Session::default();
         session.output(b"ab");
-        assert_eq!(glance(&mut session, 1, 1), (String::new(), "ab".into()));
+        assert_eq!(attach_and_leave(&mut session, 1, 1), (String::new(), "ab".into()));
         // 1 バイト目だけ描いて外れた
-        assert_eq!(glance(&mut session, 2, 0), ("a".into(), "b".into()));
+        assert_eq!(attach_and_leave(&mut session, 2, 0), ("a".into(), "b".into()));
         // 何も描かずに外れても、前の画面が描いた分は戻さない
-        assert_eq!(glance(&mut session, 3, 2), ("a".into(), "b".into()));
-        assert_eq!(glance(&mut session, 4, 0), ("ab".into(), String::new()));
-        assert_eq!(glance(&mut session, 5, 0), ("ab".into(), String::new()));
+        assert_eq!(attach_and_leave(&mut session, 3, 2), ("a".into(), "b".into()));
+        assert_eq!(attach_and_leave(&mut session, 4, 0), ("ab".into(), String::new()));
+        assert_eq!(attach_and_leave(&mut session, 5, 0), ("ab".into(), String::new()));
     }
 
     #[test]
@@ -329,19 +328,19 @@ mod tests {
         // まだ動いていれば、答える
         set(Some("ask"));
         session.output(b"\x1b[6n");
-        assert_eq!(glance(&mut session, 1, 0), (String::new(), "\x1b[6n".into()));
+        assert_eq!(attach_and_leave(&mut session, 1, 0), (String::new(), "\x1b[6n".into()));
         // 終わった後の、シェルの問い合わせには答える
         set(None);
         session.output(b"$ \x1b[6n");
-        assert_eq!(glance(&mut session, 2, 0), ("\x1b[6n".into(), "$ \x1b[6n".into()));
+        assert_eq!(attach_and_leave(&mut session, 2, 0), ("\x1b[6n".into(), "$ \x1b[6n".into()));
         set(Some("ask"));
         session.output(b"\x1b[5n");
         set(None);
-        assert_eq!(glance(&mut session, 3, 0).1, "");
+        assert_eq!(attach_and_leave(&mut session, 3, 0).1, "");
         // 画面が無くても答える。画面は、もう答えない
         session.output(b"\x1b]11;?\x07\x1b[0c");
         assert_eq!(*typed.lock().unwrap(), IDENTITY);
-        assert_eq!(glance(&mut session, 4, 0).1, "");
+        assert_eq!(attach_and_leave(&mut session, 4, 0).1, "");
     }
 
     #[test]

@@ -34,7 +34,7 @@ adapter（責務の port を実装する。外の世界と話すのはここだ�
 core（crate は app-core） 組み立てと、出来事の配り先の対応表。ロジックなし（知らせの出し先を、設定から決める所だけは例外）
   commands/            外から頼めること。対象 1 つにつき 1 ファイル。返す形は、内の型をそのまま出さない
   ↑
-desktop（Tauri） / cli
+desktop（Tauri） / cli / terminal-host（端末ホストの実行ファイル）
 ```
 
 - **責務の crate はプラグインの存在を知らない。** つなぐのは app-core だけ。

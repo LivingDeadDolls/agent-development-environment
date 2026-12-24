@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { tame } from './tame.ts';
+
+// Node では CommonJS 版が読まれ、名前付きの import が失敗する
+Object.assign(globalThis, { window: globalThis });
+const { Terminal } = createRequire(import.meta.url)('@xterm/xterm');
+
+async function shown(output: string) {
+  const term = new Terminal({ cols: 10, rows: 4, scrollback: 5000, allowProposedApi: true });
+  tame(term, 100);
+  await new Promise<void>((done) => term.write(output, done));
+  const { active } = term.buffer;
+  const text = Array.from({ length: active.length }, (_, y) => active.getLine(y).translateToString(true)).join('');
+  term.dispose();
+  return text;
+}
+
+test('大きすぎる回数は抑え、ふつうの回数はそのまま', async () => {
+  assert.equal(await shown('a\x1b[5000b'), 'a'.repeat(101));
+  assert.equal(await shown('a\x1b[3b'), 'aaaa');
+});
+
+test('右下の隅から消しても、全部が消えて、続きを描く', async () => {
+  for (const erase of ['\x1b[1J', '\x1b[?1J']) assert.equal(await shown(`abc\x1b[4;10H${erase}\x1b[Hnext`), 'next', JSON.stringify(erase));
+});
