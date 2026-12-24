@@ -141,6 +141,14 @@ if (scene.startsWith('settings')) {
   }
   [...document.querySelectorAll('dialog nav button')].find((button) => button.textContent.trim().startsWith(t(`settings-page-${page}`)))?.click();
   await wait(50);
+  // 項目を探したところと、見つけたものを選んだところ。前の版に無ければ、何もしない
+  if (['settings-search', 'settings-found'].includes(scene)) {
+    const input = document.querySelector('dialog nav input');
+    if (input) input.value = own('文字', 'text');
+    input?.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(50);
+    if (scene === 'settings-found') document.querySelector('dialog nav button')?.click();
+  }
   // 言語を選ぶ一覧
   if (scene === 'settings-language') document.querySelector('dialog .row [aria-haspopup="listbox"]')?.click();
   // 一覧から詳細を開く。前の版に無ければ、何もしない

@@ -1,13 +1,12 @@
 import type { AppContext } from '../../app/context.ts';
 import type { Found, Source } from '../../app/sources.ts';
 import type { MessageCall } from '../../domain/messages.gen.ts';
-import type { Label, Shortcut } from '../../domain/shortcut.ts';
+import { textOf, type Shortcut } from '../../domain/shortcut.ts';
 import type { Translate } from '../../domain/translate.ts';
 
 /** メニューにある操作と、プラグインのコマンド。名前とキーは、ショートカットの表（crates/app-core/src/shortcuts.rs）のもの。 */
 export function operations({ format, workspace, settings, plugins, layouts, host }: AppContext): Source {
   const t = format as Translate;
-  const name = (label: Label) => (typeof label === 'string' ? label : format(label.key, label.args));
 
   /** プラグインのコマンドとページ。画面のメニューと同じく、開いているタスクと、使っているタブで動くものだけ */
   async function ofPlugins(task: number, keys: Map<string, string | null>): Promise<Found[]> {
@@ -61,7 +60,7 @@ export function operations({ format, workspace, settings, plugins, layouts, host
       const standard = [...listed.filter((one) => !ofApp(one)), ...listed.filter(ofApp)];
       return [
         // 名前は英語なので、画面の言語が何でも、英語で見つかる
-        ...standard.map(({ id, title, keys }): Found => ({ id, label: name(title), words: id.replaceAll('-', ' '), icon: 'command', keys, run: () => host.act(id) })),
+        ...standard.map(({ id, title, keys }): Found => ({ id, label: textOf(format, title), words: id.replaceAll('-', ' '), icon: 'command', keys, run: () => host.act(id) })),
         ...(task === null ? [] : await ofPlugins(task, new Map(all.map(({ id, keys }) => [id, keys])))),
       ];
     },

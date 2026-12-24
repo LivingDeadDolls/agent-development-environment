@@ -6,7 +6,8 @@ export interface Found extends Omit<PickRow, 'deeper'> {
   words?: string;
   /** 選んだときにすること。探す画面を閉じて、キーボードが元の所に戻ってから呼ばれる */
   run?: () => unknown;
-  /** 選ぶと、閉じずに、続けてこの中から選ぶ */
+  /** 選ぶと、閉じずに、続けてこの中から選ぶ。asking は、そのとき入力欄に薄く出す文字（無ければ label） */
+  asking?: string;
   next?: () => Found[] | Promise<Found[]>;
 }
 

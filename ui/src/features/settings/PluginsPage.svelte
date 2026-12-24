@@ -10,15 +10,13 @@
   import Section from './Section.svelte';
   import { turnPage } from './turn-page.ts';
 
-  /** プラグインの一覧と、選んだものの詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
-  let { project }: { project: number | null } = $props();
+  /** プラグインの一覧と、選んだもの（opened）の詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
+  let { project, opened = $bindable(null) }: { project: number | null; opened?: string | null } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const plugins = getPlugins();
   let shown = $state.raw<Plugin[]>([]);
   let error = $state<string | null>(null);
-  /** 詳細を開いているもの */
-  let opened = $state<string | null>(null);
   const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
 
   $effect(() => {

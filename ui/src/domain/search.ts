@@ -147,6 +147,12 @@ export function search<T extends Sought>(items: readonly T[], query: string, rea
   return found.toSorted((a, b) => b.score - a.score);
 }
 
+/** よく合う順に返す。1 つも無ければ、打ち間違いとみなして探し直す。 */
+export function find<T extends Sought>(items: readonly T[], query: string, readings?: ReadonlyMap<string, Reading>): T[] {
+  const found = search(items, query, readings);
+  return found.length ? found.map(({ item }) => item) : guess(items, query);
+}
+
 /** 打ち間違いとみなして、似た名前のものを探す。search で 1 つも見つからなかったときに使う。 */
 export function guess<T extends Sought>(items: readonly T[], query: string): T[] {
   const words = wordsOf(query);

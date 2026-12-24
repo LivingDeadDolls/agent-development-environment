@@ -3,8 +3,10 @@ import type { Found, Source } from '../../app/sources.ts';
 import { plain } from '../../domain/project-filter.ts';
 import { guess, search, type Reading } from '../../domain/search.ts';
 
-/** 1 つの見出しに出す数。ほかは、続きを打って絞り込む */
-const MOST = 20;
+/** 1 つの見出しに出す数。いくつも見出しがあるときは、1 つの元のものが、ほかを下へ押しやらないように、少なくする */
+const [ALONE, BESIDE] = [100, 6];
+/** 打つ前の、1 つの見出しに出す数 */
+const FIRST = 30;
 
 export type Row = Found & PickRow;
 /** 元 → 読んだもの */
@@ -27,16 +29,23 @@ function find(sources: Source[], loaded: Loaded, word: string, readings: Reading
   return sources.map((source) => ({ source, score: 0, found: guess(loaded[source.id] ?? [], word) }));
 }
 
-/** 探す画面に並べるもの。いちばん合うものの入っている元から並べ、同じなら、元の順。asked は、打つたびに聞いたもの。 */
-export function gather(sources: Source[], loaded: Loaded, asked: Loaded, query: string, readings: Readings): PickGroup<Row>[] {
+/**
+ * 探す画面に並べるもの。いちばん合うものの入っている元から並べ、同じなら、元の順。asked は、打つたびに聞いたもの。
+ * 出しきれない分は、選ぶと続きが出る行（名前は more）にまとめる。
+ */
+export function gather(sources: Source[], loaded: Loaded, asked: Loaded, query: string, readings: Readings, more: (count: number) => string): PickGroup<Row>[] {
   const { only, word } = parse(sources, query);
   const from = only ? [only] : sources;
-  const group = (source: Source, found: Found[]): PickGroup<Row> => ({ title: source.title(), rows: rowsOf(source.id, found.slice(0, MOST)) });
-  const groups = word
+  const all = (source: Source) => loaded[source.id] ?? [];
+  const parts = word
     ? // 後から届くものは、下に足す（選ぼうとしている行を、動かさないように）
-      [...find(from, loaded, word, readings).toSorted((a, b) => b.score - a.score), ...from.map((source) => ({ source, found: asked[source.id] ?? [] }))].map(({ source, found }) => group(source, found))
-    : only
-      ? [{ title: only.title(), rows: rowsOf(only.id, loaded[only.id] ?? []) }]
-      : from.map((source) => group(source, source.first?.(loaded[source.id] ?? []) ?? []));
-  return groups.filter(({ rows }) => rows.length);
+      [...find(from, loaded, word, readings).toSorted((a, b) => b.score - a.score), ...from.map((source) => ({ source, found: asked[source.id] ?? [] }))]
+    : from.map((source) => ({ source, found: only ? all(source) : (source.first?.(all(source)) ?? []) }));
+  const shown = parts.filter(({ found }) => found.length);
+  const most = shown.length < 2 ? ALONE : word ? BESIDE : FIRST;
+  return shown.map(({ source, found }) => {
+    const title = source.title();
+    const rest: Found[] = found.length > most ? [{ id: 'more', label: more(found.length - most), icon: 'more', asking: title, next: () => found }] : [];
+    return { title, rows: rowsOf(source.id, [...found.slice(0, most), ...rest]) };
+  });
 }

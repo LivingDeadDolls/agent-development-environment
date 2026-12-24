@@ -25,6 +25,122 @@ pub fn settings_pages() -> Message {
     Message { key: "settings-pages".into(), args: [].into() }
 }
 
+pub fn settings_search() -> Message {
+    Message { key: "settings-search".into(), args: [].into() }
+}
+
+pub fn settings_search_none() -> Message {
+    Message { key: "settings-search-none".into(), args: [].into() }
+}
+
+pub fn settings_language_words() -> Message {
+    Message { key: "settings-language-words".into(), args: [].into() }
+}
+
+pub fn settings_confirm_close_words() -> Message {
+    Message { key: "settings-confirm-close-words".into(), args: [].into() }
+}
+
+pub fn settings_file_words() -> Message {
+    Message { key: "settings-file-words".into(), args: [].into() }
+}
+
+pub fn settings_cli_words() -> Message {
+    Message { key: "settings-cli-words".into(), args: [].into() }
+}
+
+pub fn settings_version_words() -> Message {
+    Message { key: "settings-version-words".into(), args: [].into() }
+}
+
+pub fn settings_theme_words() -> Message {
+    Message { key: "settings-theme-words".into(), args: [].into() }
+}
+
+pub fn settings_background_words() -> Message {
+    Message { key: "settings-background-words".into(), args: [].into() }
+}
+
+pub fn settings_transparency_words() -> Message {
+    Message { key: "settings-transparency-words".into(), args: [].into() }
+}
+
+pub fn settings_zoom_words() -> Message {
+    Message { key: "settings-zoom-words".into(), args: [].into() }
+}
+
+pub fn settings_marks_words() -> Message {
+    Message { key: "settings-marks-words".into(), args: [].into() }
+}
+
+pub fn settings_tab_names_words() -> Message {
+    Message { key: "settings-tab-names-words".into(), args: [].into() }
+}
+
+pub fn settings_dim_words() -> Message {
+    Message { key: "settings-dim-words".into(), args: [].into() }
+}
+
+pub fn settings_shell_words() -> Message {
+    Message { key: "settings-shell-words".into(), args: [].into() }
+}
+
+pub fn settings_font_words() -> Message {
+    Message { key: "settings-font-words".into(), args: [].into() }
+}
+
+pub fn settings_font_size_words() -> Message {
+    Message { key: "settings-font-size-words".into(), args: [].into() }
+}
+
+pub fn settings_line_height_words() -> Message {
+    Message { key: "settings-line-height-words".into(), args: [].into() }
+}
+
+pub fn settings_padding_words() -> Message {
+    Message { key: "settings-padding-words".into(), args: [].into() }
+}
+
+pub fn settings_scrollback_words() -> Message {
+    Message { key: "settings-scrollback-words".into(), args: [].into() }
+}
+
+pub fn settings_yen_words() -> Message {
+    Message { key: "settings-yen-words".into(), args: [].into() }
+}
+
+pub fn settings_option_words() -> Message {
+    Message { key: "settings-option-words".into(), args: [].into() }
+}
+
+pub fn settings_copy_words() -> Message {
+    Message { key: "settings-copy-words".into(), args: [].into() }
+}
+
+pub fn settings_paste_words() -> Message {
+    Message { key: "settings-paste-words".into(), args: [].into() }
+}
+
+pub fn settings_trim_words() -> Message {
+    Message { key: "settings-trim-words".into(), args: [].into() }
+}
+
+pub fn settings_notice_words() -> Message {
+    Message { key: "settings-notice-words".into(), args: [].into() }
+}
+
+pub fn settings_notice_sound_words() -> Message {
+    Message { key: "settings-notice-sound-words".into(), args: [].into() }
+}
+
+pub fn settings_project_name_words() -> Message {
+    Message { key: "settings-project-name-words".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_words() -> Message {
+    Message { key: "settings-project-icon-words".into(), args: [].into() }
+}
+
 pub fn settings_page_general() -> Message {
     Message { key: "settings-page-general".into(), args: [].into() }
 }
@@ -975,6 +1091,14 @@ pub fn palette_projects() -> Message {
 
 pub fn palette_operations() -> Message {
     Message { key: "palette-operations".into(), args: [].into() }
+}
+
+pub fn palette_settings() -> Message {
+    Message { key: "palette-settings".into(), args: [].into() }
+}
+
+pub fn palette_more(arg_count: Arg) -> Message {
+    Message { key: "palette-more".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn palette_task_new(arg_title: Arg) -> Message {

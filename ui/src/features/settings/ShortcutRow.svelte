@@ -28,7 +28,7 @@
   }
 </script>
 
-<div class="row">
+<div class="row" data-item={title}>
   <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
   <button type="button" tabindex="0" aria-labelledby="{id}-title {id}-keys" {onclick} onblur={() => waiting && onLeave()}><b id="{id}-title">{title}</b></button>
   <div class="tools">

@@ -70,16 +70,17 @@
     const { only, word } = parse(sources, query);
     return word && !only && !inside ? otherwise(word) : null;
   });
+  const more = (count: number) => t('palette-more', { count });
   const groups = $derived([
-    ...(inside ? gather([{ id: 'next', title: () => '', first: (all) => all }], { next: inside.found }, {}, query, readings.all) : gather(sources, loaded, asked, query, readings.all)),
+    ...(inside ? gather([{ id: 'next', title: () => '', first: (all) => all }], { next: inside.found }, {}, query, readings.all, more) : gather(sources, loaded, asked, query, readings.all, more)),
     ...(other ? [{ title: '', rows: rowsOf('other', [other]) }] : []),
   ]);
 
-  async function pick({ label, run, next }: Row) {
+  async function pick({ label, asking = label, run, next }: Row) {
     if (!next) return onClose(run);
     try {
       const found = await next();
-      path = [...path, { title: label, found, before: query }];
+      path = [...path, { title: asking, found, before: query }];
       query = '';
       await readings.learn(found.map((one) => one.label));
     } catch (e) {

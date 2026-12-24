@@ -10,7 +10,7 @@ const sources: Source[] = [
   { id: 'file', title: () => 'F' },
 ];
 const loaded = { task: items('fix login', 'タブを直す'), act: items('新しいタブ', 'タブ', '設定'), file: items('login.ts') };
-const shown = (query: string, asked = {}) => gather(sources, loaded, asked, query, new Map()).map(({ title, rows }) => [title, ...rows.map(({ id }) => id)]);
+const shown = (query: string, asked = {}) => gather(sources, loaded, asked, query, new Map(), String).map(({ title, rows }) => [title, ...rows.map(({ id }) => id)]);
 
 test('打つ前は、元が選んだものだけ。打つと、いちばん合う元から並ぶ', () => {
   assert.deepEqual(shown(' '), [['T', 'task.fix login'], ['A', 'act.新しいタブ', 'act.タブ', 'act.設定']]);
@@ -35,7 +35,11 @@ test('後から届いたものは、下に足す', () => {
   assert.deepEqual(shown('', { task: items('talk') }).length, 2);
 });
 
-test('1 つの見出しに、たくさんは出さない', () => {
-  const many = { file: items(...Array.from({ length: 5000 }, (_, i) => `a${i}`)) };
-  assert.equal(gather(sources, many, {}, 'a', new Map())[0].rows.length, 20);
+test('出しきれない分は、続きが出る行にまとめる', async () => {
+  const many = { ...loaded, file: items(...Array.from({ length: 5000 }, (_, i) => `login${i}`)) };
+  const rows = (query: string) => gather(sources, many, {}, query, new Map(), (count) => `+${count}`).map(({ rows }) => rows);
+  const [files, tasks] = rows('login');
+  assert.deepEqual([files.length, files.at(-1)!.label, files.at(-1)!.deeper, tasks.length], [7, '+4994', true, 1]);
+  assert.equal((await files.at(-1)!.next!()).length, 5000);
+  assert.equal(rows('login4')[0].length, 101, 'ほかの見出しが無ければ、多めに出す');
 });

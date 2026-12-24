@@ -17,6 +17,7 @@
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import { settingItems, type Place } from './features/settings/items.ts';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -42,10 +43,16 @@
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
-  const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app)];
+  const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
   /** 出している画面（探す画面か、動いているターミナルの一覧か、設定） */
   let shown = $state<'palette' | 'terminals' | 'settings' | null>(null);
+  /** 設定を開いたときに見せる所 */
+  let place = $state.raw<Place>();
+  function showSetting(at?: Place) {
+    place = at;
+    shown = 'settings';
+  }
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
   /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
@@ -57,7 +64,9 @@
   }
   onMount(() =>
     app.host.onMenu((command) => {
-      if ((command === 'palette' || command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
+      if (inUse || document.querySelector('dialog[open]')) return;
+      if (command === 'settings') showSetting();
+      else if (command === 'palette' || command === 'terminals') shown = command;
     }),
   );
   /** 設定ファイルとプラグインのフォルダを読み直す */
@@ -139,7 +148,7 @@
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
 <div class="app">
   {#if !inUse}
-    <ActivityBar onSettings={() => (shown = 'settings')} />
+    <ActivityBar onSettings={() => showSetting()} />
     <Sidebar bind:this={sidebar} />
   {/if}
   <main>
@@ -167,7 +176,7 @@
   />
 {/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
-{#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
+{#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert">

@@ -1,14 +1,18 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { getFormat, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount, untrack } from 'svelte';
+  import { getFormat, getHost, getPlugins, getReadings, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
+  import SearchField from '../../components/SearchField.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
+  import { find } from '../../domain/search.ts';
+  import { textOf } from '../../domain/shortcut.ts';
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
+  import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
   import ProjectPage from './ProjectPage.svelte';
@@ -17,9 +21,13 @@
   import ShortcutsPage from './ShortcutsPage.svelte';
   import UpdateSection from './UpdateSection.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
-  /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
-  let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
+  /** 設定の画面。変えたものは、すぐに保存して反映する。at は、開いたときに見せる所。 */
+  let { at = { page: 'general' }, onClose }: { at?: Place; onClose: () => void } = $props();
+  let page = $state(untrack(() => at.page));
+  /** 設定の対象（null なら、すべてのプロジェクト） */
+  let project = $state(untrack(() => at.project ?? null));
+  /** 詳細を開いているプラグイン */
+  let plugin = $state(untrack(() => at.plugin ?? null));
   const t = getTranslate();
   const format = getFormat();
   const settings = getSettings();
@@ -32,23 +40,50 @@
   const { general, appearance, terminal } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
-  const plugins = $derived({ id: 'plugins', label: t('settings-page-plugins'), icon: 'plug', group: t('settings-group-more') } as const);
-  const everywhere = $derived([
-    { id: 'general', label: t('settings-page-general'), icon: 'sliders', group: t('settings-group-app') },
-    { id: 'appearance', label: t('settings-page-appearance'), icon: 'eye', group: t('settings-group-app') },
-    { id: 'terminal', label: t('settings-page-terminal'), icon: 'terminal', group: t('settings-group-app') },
-    { id: 'notifications', label: t('settings-page-notifications'), icon: 'bell', group: t('settings-group-app') },
-    { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
-    plugins,
-  ] as const);
-  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, plugins] as const);
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
-  const pages = $derived(scoped ? [...inProject] : [...everywhere]);
+  const pages = $derived.by(() => {
+    const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
+    const own = scoped ? list(t('settings-group-project'), 'project') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'notifications', 'shortcuts');
+    return [...own, ...list(t('settings-group-more'), 'plugins')];
+  });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
   function choose(id: number | null) {
     project = id;
     if (!pages.some((one) => one.id === page)) page = pages[0].id;
+  }
+
+  let dialog: ReturnType<typeof PagesDialog>;
+  let query = $state('');
+  let keys = $state.raw<Item[]>([]);
+  const readings = getReadings();
+  const items = $derived([...itemsOf(t, installed.all, project), ...keys]);
+  const found = $derived(query.trim() ? find(items, query, readings.all) : null);
+  onMount(async () => {
+    const all = await settings.shortcuts();
+    keys = all.map(({ id, title }): Item => {
+      const label = textOf(format, title);
+      return { id: `shortcuts.${id}`, label, detail: t(PAGES.shortcuts.label), words: id.replaceAll('-', ' '), icon: 'keyboard', place: { page: 'shortcuts', label } };
+    });
+    await readings.learn(items.map(({ label }) => label));
+  });
+  // 「検索…」のキー（⌘F）は、開いている間は、ここの検索欄のもの
+  const host = getHost();
+  onMount(() => host.onMenu((command) => command === 'find' && document.querySelectorAll('dialog[open]').length === 1 && dialog.focusSearch()));
+  /** 見つけた項目を見せる */
+  function go(place: Place) {
+    [page, project, plugin] = [place.page, place.project ?? null, place.plugin ?? null];
+    if (place.label) void dialog.reveal(place.label);
+  }
+  onMount(() => go(at));
+  function onkeydown(event: KeyboardEvent) {
+    // 日本語を変換している途中のキー（FindBar.svelte と同じ）
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter' && found?.length) go(found[0].place);
+    // 打ってあるときの Escape は、消すだけにする
+    else if (event.key === 'Escape' && query) query = '';
+    else return;
+    event.preventDefault();
   }
   const setGeneral = (change: Partial<GeneralConfig>) => settings.set('general', change);
   const setAppearance = (change: Partial<AppearanceConfig>) => settings.set('appearance', change);
@@ -66,7 +101,17 @@
   <Row {label} {detail}><Switch {label} {checked} {onchange} /></Row>
 {/snippet}
 
+{#snippet results()}
+  {#each found ?? [] as { id, label, detail, place } (id)}
+    <button type="button" tabindex="0" class="found" onclick={() => go(place)}><span>{label}</span><small>{detail}</small></button>
+  {:else}
+    <p class="note" role="status">{t('settings-search-none')}</p>
+  {/each}
+{/snippet}
+
 <PagesDialog
+  bind:this={dialog}
+  results={found ? results : undefined}
   title={t('settings-title')}
   label={t('settings-pages')}
   close={t('dialog-close')}
@@ -74,6 +119,7 @@
   bind:page
   {onClose}
 >
+  {#snippet search()}<SearchField label={t('settings-search')} bind:value={query} {onkeydown} />{/snippet}
   {#snippet tools()}
     <SelectField
       inline
@@ -187,7 +233,7 @@
   {:else}
     {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
     {#if page === 'plugins'}
-      <PluginsPage project={chosen?.id ?? null} />
+      <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}
@@ -198,6 +244,19 @@
   .buttons {
     display: flex;
     gap: var(--space-2);
+  }
+
+  .found {
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-start;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: var(--text-s);
   }
 
   p {
@@ -216,6 +275,10 @@
     white-space: pre-wrap;
     padding-block: var(--space-2);
     background: var(--panel);
+  }
+
+  p.note[role='status'] {
+    padding-inline: var(--space-2);
   }
 
   p.note {

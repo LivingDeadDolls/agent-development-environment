@@ -6,7 +6,7 @@
   let { label, detail, soon, children }: { label: string; detail?: string; soon?: string; children: Snippet } = $props();
 </script>
 
-<div class="row">
+<div class="row" data-item={label}>
   <div class="text">
     <b>{label}</b>
     {#if soon}<span role="img" aria-label={soon} data-tooltip={soon}><Icon name="circle-alert" size={14} /></span>{/if}
