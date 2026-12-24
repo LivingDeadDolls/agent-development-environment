@@ -91,6 +91,7 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    Command { id: "chat.subagents", words: &["chat"], columns: &["subagent", "state", "title", "detail", "model"] },
     act("chat.show", &["chat"]),
     act("chat.instead", &["chat", "text"]),
     Command { id: "chat.queue", words: &["chat"], columns: &["waiting", "text"] },

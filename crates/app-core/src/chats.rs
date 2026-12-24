@@ -195,9 +195,9 @@ impl Core {
         self.chats()?.change_queue(chat, QueueChange::Hold { id }).map_err(|e| chat_error(e, chat))
     }
 
-    /// 画面を付ける。`listener` の中で待ったり、`Core` を呼んだりしない。
-    pub fn listen_chat(&self, chat: ChatId, listener: Listener) -> Result<ListenerId, Message> {
-        self.chats()?.listen(chat, listener).map_err(|e| chat_error(e, chat))
+    /// 画面を付ける。`listener` の中で待ったり、`Core` を呼んだりしない。`within` は、見るサブエージェントの番号。
+    pub fn listen_chat(&self, chat: ChatId, within: Option<u32>, listener: Listener) -> Result<ListenerId, Message> {
+        self.chats()?.listen(chat, within, listener).map_err(|e| chat_error(e, chat))
     }
 
     pub fn leave_chat(&self, chat: ChatId, listener: ListenerId) {
@@ -212,9 +212,9 @@ impl Core {
         }
     }
 
-    /// `before` より前のやり取りを、新しいほうから 1 画面分。番号の順。
-    pub fn chat_items(&self, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
-        self.chats()?.items(chat, before, PAGE).map_err(|e| chat_error(e, chat))
+    /// `before` より前のやり取りを、新しいほうから 1 画面分。番号の順。`within` は、見るサブエージェントの番号。
+    pub fn chat_items(&self, chat: ChatId, within: Option<u32>, before: u32) -> Result<Vec<Numbered>, Message> {
+        self.chats()?.items(chat, within, before, PAGE).map_err(|e| chat_error(e, chat))
     }
 
     /// 道具の呼び出しの中身。

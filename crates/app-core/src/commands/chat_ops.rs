@@ -205,13 +205,13 @@ impl Core {
     fn turns(&self, chat: &Chat) -> Result<Vec<Turn>, Message> {
         let (mut all, mut before): (Vec<Numbered>, _) = (vec![], u32::MAX);
         loop {
-            let page = self.chat_items(chat.id, before)?;
+            let page = self.chat_items(chat.id, None, before)?;
             let Some(first) = page.first() else { break };
             before = first.number;
             all.splice(0..0, page);
         }
         let mut turns: Vec<Turn> = vec![];
-        for Numbered { number, item } in all {
+        for Numbered { number, item, .. } in all {
             match item {
                 Item::User { text, steered: false, .. } => turns.push(Turn { number, text, result: None }),
                 Item::End { result, .. } => {

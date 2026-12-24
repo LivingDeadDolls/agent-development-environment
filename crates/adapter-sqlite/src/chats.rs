@@ -130,13 +130,13 @@ mod tests {
         let detail = Detail { input: "in".into(), ..Detail::default() };
         let all: Vec<_> = (1..)
             .zip(&items)
-            .map(|(number, item)| Written { number, item, detail: (number == 4999).then_some(&detail) })
+            .map(|(number, item)| Written { number, within: None, item, detail: (number == 4999).then_some(&detail) })
             .collect();
         let notes = Notes { title: "題".into(), session: Some("s".into()), ..Notes::default() };
         ChatRepository::save(&db, chat, &notes, &all).unwrap();
         // 中身を渡さずに書いても、前の中身は残る
         let changed = said("変えた");
-        ChatRepository::save(&db, chat, &notes, &[Written { number: 4999, item: &changed, detail: None }]).unwrap();
+        ChatRepository::save(&db, chat, &notes, &[Written { number: 4999, within: None, item: &changed, detail: None }]).unwrap();
         drop(db);
 
         let db = Database::open(&path).unwrap();
@@ -144,18 +144,19 @@ mod tests {
         assert_eq!(loaded[0], Chat { id: chat, task, agent: "x".into(), notes, last: 5000 });
         assert_eq!((loaded[1].id, loaded[1].last), (kept, 0));
         let numbers = |before, count| -> Vec<_> {
-            db.items(chat, before, count).unwrap().into_iter().map(|one| one.number).collect()
+            db.items(chat, None, before, count).unwrap().into_iter().map(|one| one.number).collect()
         };
         assert_eq!((numbers(u32::MAX, 2), numbers(3, 10)), (vec![4999, 5000], vec![1, 2]));
-        assert_eq!(db.items(chat, 5000, 1).unwrap()[0].item, changed);
+        assert_eq!(db.items(chat, None, 5000, 1).unwrap()[0].item, changed);
+        assert_eq!(db.item(chat, 4999).unwrap().map(|one| one.item), Some(changed));
         assert_eq!((db.detail(chat, 4999), db.detail(chat, 1)), (Ok(Some(detail)), Ok(None)));
         db.remove_task(task).unwrap();
         assert_eq!(ChatRepository::load(&db).unwrap().len(), 1);
-        assert_eq!(db.items(chat, u32::MAX, 10), Ok(vec![]));
+        assert_eq!(db.items(chat, None, u32::MAX, 10), Ok(vec![]));
         // 消した後に届いた保存は、残さない
-        ChatRepository::save(&db, chat, &Notes::default(), &[Written { number: 1, item: &said("x"), detail: None }])
-            .unwrap();
-        assert_eq!(db.items(chat, u32::MAX, 10), Ok(vec![]));
+        let late = Written { number: 1, within: None, item: &said("x"), detail: None };
+        ChatRepository::save(&db, chat, &Notes::default(), &[late]).unwrap();
+        assert_eq!(db.items(chat, None, u32::MAX, 10), Ok(vec![]));
         ChatRepository::remove(&db, kept).unwrap();
         assert!(ChatRepository::load(&db).unwrap().is_empty());
     }
@@ -170,15 +171,19 @@ mod tests {
         let items: Vec<_> = (1..=4).map(|n| said(&n.to_string())).collect();
         let detail = Detail { log: "out".into(), ..Detail::default() };
         let all: Vec<_> =
-            (1..).zip(&items).map(|(number, item)| Written { number, item, detail: Some(&detail) }).collect();
+            (1..).zip(&items).map(|(number, item)| Written { number, within: (number == 2).then_some(1), item, detail: Some(&detail) }).collect();
         ChatRepository::save(&db, chat, &Notes::default(), &all).unwrap();
         let notes = Notes { origin: Some(chat), ..Notes::default() };
         let fork = db.fork(chat, 2, &notes).unwrap();
         ChatRepository::remove(&db, chat).unwrap();
         let left = ChatRepository::load(&db).unwrap();
         assert_eq!(left, [Chat { id: fork, task, agent: "x".into(), notes, last: 2 }]);
-        let copied: Vec<_> = db.items(fork, u32::MAX, 10).unwrap().into_iter().map(|one| one.item).collect();
-        assert_eq!((copied, db.detail(fork, 2)), (items[..2].to_vec(), Ok(Some(detail))));
+        // サブエージェントの中のものは、分かれたまま写る
+        let copied = |within| -> Vec<_> {
+            db.items(fork, within, u32::MAX, 10).unwrap().into_iter().map(|one| one.item).collect()
+        };
+        assert_eq!((copied(None), copied(Some(1))), (items[..1].to_vec(), items[1..2].to_vec()));
+        assert_eq!(db.detail(fork, 2), Ok(Some(detail)));
     }
 
     #[test]

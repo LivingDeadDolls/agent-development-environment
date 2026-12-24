@@ -150,7 +150,7 @@ impl Desk {
 
     /// `text` の指示の番号。
     fn number(&self, text: &str) -> u32 {
-        let all = self.table.chats.items(self.table.chat, u32::MAX, 100).unwrap();
+        let all = self.table.chats.items(self.table.chat, None, u32::MAX, 100).unwrap();
         let found = all.into_iter().find(|one| matches!(&one.item, Item::User { text: own, .. } if own == text));
         found.unwrap().number
     }
@@ -186,7 +186,7 @@ fn the_chat_goes_back_to_before_a_prompt_and_forth_again() {
     let changes = Arc::new(Mutex::new(vec![]));
     let log = changes.clone();
     let listener = move |change: &Change| lock(&log).push(serde_json::to_value(change).unwrap());
-    desk.table.chats.listen(chat, Box::new(listener)).unwrap();
+    desk.table.chats.listen(chat, None, Box::new(listener)).unwrap();
 
     let moved = desk.table.chats.move_to(chat, "/w", Aim::Before(desk.number("b")), None).unwrap();
     assert_eq!((moved.text.as_str(), desk.texts()), ("b", vec!["a".into(), "戻した 2".into()]));

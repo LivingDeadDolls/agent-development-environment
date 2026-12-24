@@ -50,6 +50,10 @@ impl Session {
             one.since = now();
         }
         *unsaved = true;
+        // 往復が終わった後も裏で続けていたものが、全部終わった
+        if was == Progress::InProgress && !self.busy() {
+            self.changes += 1;
+        }
         self.show_item(number);
         self.show();
     }

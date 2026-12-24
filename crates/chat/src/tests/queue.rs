@@ -59,7 +59,7 @@ fn waiting_prompts_are_rewritten_moved_and_removed_before_they_are_sent() {
 fn a_prompt_being_rewritten_is_not_sent_under_the_hands_of_the_user() {
     let table = Table::working(false, &["a", "b"]);
     let (first, _) = table.queue()[0];
-    let listener = table.chats.listen(table.chat, Box::new(|_| {})).unwrap();
+    let listener = table.chats.listen(table.chat, None, Box::new(|_| {})).unwrap();
     table.change(QueueChange::Hold { id: Some(first) }).unwrap();
     let done = || table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
     done();

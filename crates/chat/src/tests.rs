@@ -5,6 +5,7 @@ use super::*;
 mod branch;
 mod queue;
 mod rewind;
+mod team;
 
 type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 
@@ -15,6 +16,8 @@ struct Memory {
     items: Mutex<Kept>,
     /// 戻して取っておいたもの（まとまりの番号）
     aside: Mutex<BTreeMap<(ChatId, u32), u32>>,
+    /// サブエージェントの中のもの（そのサブエージェントの番号）
+    within: Mutex<BTreeMap<(ChatId, u32), u32>>,
     full: Mutex<bool>,
 }
 
@@ -41,22 +44,37 @@ impl ChatRepository for Memory {
         let mut chats = lock(&self.chats);
         let Some(kept) = chats.get_mut(&chat) else { return Ok(()) };
         kept.notes = notes;
-        for Written { number, item, detail } in items {
+        for Written { number, within, item, detail } in items {
             let item: Item = serde_json::from_str(&serde_json::to_string(item).unwrap()).unwrap();
             kept.last = kept.last.max(*number);
             let mut all = lock(&self.items);
             let before = all.get(&(chat, *number)).and_then(|(_, detail)| detail.clone());
             all.insert((chat, *number), (item, detail.cloned().or(before)));
+            if let Some(within) = within {
+                lock(&self.within).insert((chat, *number), *within);
+            }
         }
         Ok(())
     }
-    fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let (all, aside) = (lock(&self.items), lock(&self.aside));
-        let own =
-            all.iter().filter(|(key @ (of, number), _)| *of == chat && *number < before && !aside.contains_key(key));
-        let mut last: Vec<_> = own.rev().take(count as usize).collect();
-        last.reverse();
-        Ok(last.into_iter().map(|((_, number), (item, _))| Numbered { number: *number, item: item.clone() }).collect())
+    fn items(
+        &self,
+        chat: ChatId,
+        within: Option<u32>,
+        before: u32,
+        count: u32,
+    ) -> Result<Vec<Numbered>, StoreError> {
+        let numbers: Vec<_> = lock(&self.items).range((chat, 0)..(chat, before)).map(|((_, number), _)| *number).collect();
+        let all = numbers.into_iter().filter_map(|number| self.item(chat, number).unwrap());
+        let own: Vec<_> = all.filter(|one| one.within == within).collect();
+        Ok(own[own.len().saturating_sub(count as usize)..].to_vec())
+    }
+    fn item(&self, chat: ChatId, number: u32) -> Result<Option<Numbered>, StoreError> {
+        let key = (chat, number);
+        if lock(&self.aside).contains_key(&key) {
+            return Ok(None);
+        }
+        let within = lock(&self.within).get(&key).copied();
+        Ok(lock(&self.items).get(&key).map(|(item, _)| Numbered { number, within, item: item.clone() }))
     }
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError> {
         Ok(lock(&self.items).get(&(chat, number)).and_then(|(_, detail)| detail.clone()))
@@ -72,6 +90,8 @@ impl ChatRepository for Memory {
             own.map(|((_, number), one)| ((id, *number), one.clone())).collect()
         };
         lock(&self.items).extend(copied);
+        let within: Vec<_> = lock(&self.within).range((chat, 0)..=(chat, last)).map(|(key, own)| (key.1, *own)).collect();
+        lock(&self.within).extend(within.into_iter().map(|(number, own)| ((id, number), own)));
         Ok(id)
     }
     fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
@@ -197,7 +217,7 @@ impl Table {
     }
 
     fn items(&self) -> Vec<Item> {
-        self.chats.items(self.chat, u32::MAX, 100).unwrap().into_iter().map(|one| one.item).collect()
+        self.chats.items(self.chat, None, u32::MAX, 100).unwrap().into_iter().map(|one| one.item).collect()
     }
 
     fn status(&self, seen: bool) -> (Option<Status>, Option<String>) {
@@ -244,7 +264,7 @@ fn a_prompt_waits_for_the_agent_and_the_reply_is_kept_as_it_is_written() {
     let seen = Arc::new(Mutex::new(vec![]));
     let log = seen.clone();
     let listener = move |change: &Change| lock(&log).push(serde_json::to_value(change).unwrap());
-    let id = table.chats.listen(table.chat, Box::new(listener)).unwrap();
+    let id = table.chats.listen(table.chat, None, Box::new(listener)).unwrap();
     let think = json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "うーん" } });
     for update in [think, message("は"), message("い。"), json!({ "sessionUpdate": "new_kind" })] {
         table.update(update);

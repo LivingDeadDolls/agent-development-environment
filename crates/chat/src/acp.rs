@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::model::{
-    Allow, Can, Choice, Compaction, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool,
+    Allow, Can, Choice, Compaction, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Subagent, Tool,
 };
 
 /// 話せる版。
