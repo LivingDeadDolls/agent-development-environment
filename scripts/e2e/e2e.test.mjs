@@ -205,11 +205,12 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
     await gone('設定の分類');
   }
   await settings('表示');
+  click('checkbox', 'タブに名前を表示');
+  await until(() => assert.match(config(), /tab_names = false/));
+  // 上の操作で、ここまで送られている。隠れている欄を押すと、送る動きで、開いた一覧が閉じる
   click('popupbutton', '作業の印');
   click('statictext', '記号');
   await until(() => assert.match(config(), /status_marks = "symbol"/));
-  click('checkbox', 'タブに名前を表示');
-  await until(() => assert.match(config(), /tab_names = false/));
   shot('設定');
   cli(['config', 'reset', 'appearance.tab_names']);
   cli(['config', 'reset', 'appearance.status_marks']);
@@ -278,6 +279,35 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
   close();
   await gone('設定の分類');
   await near([0x15, 0x1a, 0x20]);
+  cli(['config', 'reset', 'appearance.theme']);
+});
+
+test('背景の画像は、開いてあるターミナルでも透けて見え、外すと戻る', async () => {
+  cli(['config', 'set', 'appearance.theme', 'dark']);
+  // 1 画素の GIF（#607080）
+  const image = join(home, '背景.gif');
+  writeFileSync(image, Buffer.from('47494638396101000100800000607080000000' + '2c00000000010001000002024401003b', 'hex'));
+  cli(['config', 'set', 'appearance.background_image', image]);
+  cli(['config', 'set', 'appearance.background_strength', 50]);
+  await near([0x3a, 0x45, 0x50]);
+  shot('背景の画像');
+  assert.throws(() => cli(['config', 'set', 'appearance.background_image', join(home, '.zshrc')]), /zshrc/);
+  await settings('表示');
+  await sees('背景.gif');
+  click('textfield', 'ウィンドウの透過');
+  key('a', 'cmd');
+  type('20');
+  key('return');
+  await until(() => assert.match(config(), /transparency = 20/));
+  shot('背景の設定');
+  cli(['config', 'reset', 'appearance.transparency']);
+  click('button', '外す');
+  await gone('画像の濃さ');
+  assert.doesNotMatch(config(), /background_image/);
+  close();
+  await gone('設定の分類');
+  await near([0x15, 0x1a, 0x20]);
+  cli(['config', 'reset', 'appearance.background_strength']);
   cli(['config', 'reset', 'appearance.theme']);
 });
 

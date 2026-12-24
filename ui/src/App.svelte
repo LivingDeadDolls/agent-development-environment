@@ -4,6 +4,7 @@
   import { terminalTitle } from './app/terminal-title.ts';
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
+  import { backdrop, backdropCss } from './domain/backdrop.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
@@ -69,7 +70,7 @@
       workspace.toTerminal();
     }),
   );
-  const themed = $derived(themeCss(settings.config, plugins.all));
+  const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
     const sheet = new CSSStyleSheet();
@@ -94,6 +95,7 @@
 <!-- 戻ってきたときは、設定ファイルやプラグインが直接書き換えられていることがある -->
 <svelte:window oncontextmenu={(event) => event.preventDefault()} onfocus={reload} />
 
+{#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} />{/if}
 <div class="app">
   {#if !inUse}
     <ActivityBar onSettings={() => (shown = 'settings')} />
@@ -126,6 +128,15 @@
 {/if}
 
 <style>
+  img {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
   .app {
     display: flex;
     /* ターミナルが新しい大きさに合わせ直すまでの間、はみ出した分で画面全体のスクロールバーが出ないように。 */
@@ -134,6 +145,10 @@
     height: 100%;
     /* 中の重なり順（xterm.js の透明な canvas は z-index: 2）を、ここで閉じる。外に漏れると、下のエラーの「×」が押せない */
     isolation: isolate;
+  }
+
+  .title-row {
+    background: var(--bg-veil);
   }
 
   main {
@@ -148,7 +163,7 @@
     flex: 1;
     place-items: center;
     margin: 0;
-    background: var(--panel);
+    background: var(--panel-veil);
     color: var(--muted);
     font-size: var(--text-m);
   }

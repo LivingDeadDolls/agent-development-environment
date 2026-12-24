@@ -6,8 +6,8 @@ use std::{
 
 use adapter_config_fs::TomlFile;
 use adapter_git_worktree::GitWorktrees;
+use adapter_image::FolderImages;
 use adapter_macos::MacOs;
-use adapter_project_image::FolderImages;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
@@ -16,6 +16,7 @@ use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts};
 use open::Links;
 use serde::Serialize;
+use serde_json::json;
 use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
@@ -92,6 +93,11 @@ pub(crate) struct Joined {
     pub ended: bool,
 }
 
+pub(crate) fn background(path: &str) -> Result<String, Message> {
+    let unusable = || phrases::error_background(Arg::Text(path.into()));
+    adapter_image::background(Path::new(path)).ok_or_else(unusable)
+}
+
 impl Core {
     /// `data` は、アプリのデータを置くフォルダ。`program` は、このアプリの実行ファイル（隣に端末ホストのものが無ければ、端末ホストとしても動く）。
     /// `bundled` は、付属のプラグインのフォルダ。
@@ -136,6 +142,19 @@ impl Core {
     /// 使える値に直したものを返す。
     pub(crate) fn save_config(&self, config: Config) -> Result<Config, Message> {
         self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
+    }
+
+    /// 窓の背景にする画像の URL。選んでいなければ None。
+    pub fn background(&self) -> Result<Option<String>, Message> {
+        let chosen = self.load_config().config.appearance.background_image;
+        if chosen.is_empty() { Ok(None) } else { background(&chosen).map(Some) }
+    }
+
+    /// 選んだ画像を、窓の背景にする。変えた後の設定と、画像の URL を返す。
+    pub fn set_background(&self, path: &str) -> Result<(Config, String), Message> {
+        let image = background(path)?;
+        let config = self.change_config(json!({ "appearance": { "background_image": path } }))?;
+        Ok((config, image))
     }
 
     /// 設定ファイルを、文字を編集するアプリで開く。まだ無ければ、空のものを作る。

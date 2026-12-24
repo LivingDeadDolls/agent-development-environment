@@ -109,6 +109,18 @@
     </Section>
   {:else if page === 'appearance'}
     <AppearancePage>
+      <Section title={t('settings-section-background')}>
+        <Row label={t('settings-background')} detail={appearance.background_image.split('/').at(-1) || t('settings-background-none')}>
+          <div class="buttons">
+            {#if appearance.background_image}<Button label={t('settings-background-remove')} size="small" onclick={() => void setAppearance({ background_image: '' })} />{/if}
+            <Button label={t('settings-background-choose')} size="small" onclick={() => void settings.chooseBackground()} />
+          </div>
+        </Row>
+        {#if appearance.background_image}
+          {@render number(t('settings-background-strength'), appearance.background_strength, t('settings-unit-percent'), 0, 100, (background_strength) => setAppearance({ background_strength }), undefined, 5)}
+        {/if}
+        {@render number(t('settings-transparency'), appearance.transparency, t('settings-unit-percent'), 0, 90, (transparency) => setAppearance({ transparency }), t('settings-transparency-detail'), 5)}
+      </Section>
       <Section>
         {@render number(t('settings-zoom'), appearance.zoom, t('settings-unit-percent'), 50, 200, (zoom) => setAppearance({ zoom }), t('settings-zoom-detail'), 10)}
         {@render toggle(t('settings-animation'), appearance.animation, (animation) => setAppearance({ animation }), t('settings-animation-detail'))}
@@ -181,6 +193,11 @@
 </PagesDialog>
 
 <style>
+  .buttons {
+    display: flex;
+    gap: var(--space-2);
+  }
+
   span {
     margin-inline-end: var(--space-3);
     color: var(--muted);

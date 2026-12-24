@@ -47,6 +47,15 @@
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
 
+  /*
+   * 窓の地の色。背景の画像や、窓の後ろを透かすときは、薄くする（domain/backdrop.ts）。
+   * 重ねて塗ると濃くなるので、どこも 1 回だけ塗る。--ground は、一番下（画像の後ろ）
+   */
+  --veil: 100%;
+  --ground: var(--bg);
+  --bg-veil: color-mix(in srgb, var(--bg) var(--veil), transparent);
+  --panel-veil: color-mix(in srgb, var(--panel) var(--veil), transparent);
+
   /* 文字の大きさ。xs: 印 / s: 入力欄の見出し / m: ボタンと知らせ / l: 本文 / xl: ダイアログの題と入力 / 2xl: 設定の分類の題 */
   --text-xs: 10px;
   --text-s: 11px;
@@ -90,7 +99,7 @@ html {
 }
 
 body {
-  background: var(--bg);
+  background: var(--ground);
   color: var(--fg);
   font:
     var(--text-l) -apple-system,

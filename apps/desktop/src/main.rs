@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 mod clipboard;
 mod commands;
+mod glass;
 mod menu;
 mod quit;
 
@@ -111,6 +112,8 @@ fn main() {
             commands::log_error,
             commands::load_config,
             commands::change_config,
+            commands::choose_background,
+            commands::background,
             commands::open_config,
             commands::open_plugins,
             commands::run_command,

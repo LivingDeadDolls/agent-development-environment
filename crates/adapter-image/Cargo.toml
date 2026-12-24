@@ -1,5 +1,5 @@
 [package]
-name = "adapter-project-image"
+name = "adapter-image"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

@@ -26,7 +26,7 @@ kernel                 ID・エラー・出来事・配色の色の型だけ。�
 adapter（責務の port を実装する。外の世界と話すのはここだけ）
   adapter-sqlite  adapter-pty  adapter-macos  adapter-log-file
   adapter-config-fs        設定ファイル（`<データの置き場所>/config.toml`）
-  adapter-project-image    一覧に出す画像を、プロジェクトのフォルダの中から探す
+  adapter-image            画像のファイルを、画面に出せる形にする（一覧のプロジェクトの画像と、背景の画像）
   adapter-git-worktree     タスクごとの作業フォルダを、git の worktree で用意して片付ける
   adapter-terminal-host    terminal を、アプリとは別のプロセス（端末ホスト）で動かす
   adapter-control-socket   動いているアプリに、外（CLI など）からの頼みを届ける

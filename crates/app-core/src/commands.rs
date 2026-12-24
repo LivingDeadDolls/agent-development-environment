@@ -404,6 +404,31 @@ mod tests {
     }
 
     #[test]
+    fn only_an_image_can_be_the_background() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let set = |value: &str| core.run("config.set", json!({ "key": "appearance.background_image", "value": value }));
+        let at = |name: &str| data.path().join(name).to_str().unwrap().to_owned();
+        std::fs::write(at("text.png"), "not an image").unwrap();
+        std::fs::write(at("moving.gif"), b"GIF89a\x01\0\x01\0").unwrap();
+        assert_eq!(set(&at("text.png")).unwrap_err().key, "error-background");
+        assert_eq!(core.set_background(&at("none.png")).unwrap_err().key, "error-background");
+        assert_eq!(core.background(), Ok(None));
+        assert!(told.lock().unwrap().is_empty());
+
+        assert_eq!(set(&at("moving.gif")), Ok(json!(at("moving.gif"))));
+        let (config, url) = core.set_background(&at("moving.gif")).unwrap();
+        assert_eq!(config.appearance.background_image, at("moving.gif"));
+        assert_eq!(core.background(), Ok(Some(url)));
+        // 後から消したファイル。設定は残り、ほかの項目は変えられる
+        std::fs::remove_file(at("moving.gif")).unwrap();
+        assert_eq!(core.background().unwrap_err().key, "error-background");
+        assert!(core.run("config.set", json!({ "key": "appearance.zoom", "value": 110 })).is_ok());
+        assert_eq!(set(""), Ok(json!("")));
+        assert_eq!(core.background(), Ok(None));
+    }
+
+    #[test]
     fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);

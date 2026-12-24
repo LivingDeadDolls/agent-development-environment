@@ -278,9 +278,10 @@ mod tests {
         assert_eq!((config.terminal.font_size, config.terminal.font.as_str()), (32, "a; b"));
         let small = Config { terminal: Terminal { font_size: 0, ..config.terminal }, ..config };
         assert_eq!(settings.save(small).unwrap().terminal.font_size, 8);
-        let text = "[appearance]\nzoom = 1\n[terminal]\nline_height = nan\npadding = -1\nscrollback = 9999999\nshell = \" /bin/sh \"\n";
+        let text = "[appearance]\nzoom = 1\nbackground_strength = 101\ntransparency = 100\n[terminal]\nline_height = nan\npadding = -1\nscrollback = 9999999\nshell = \" /bin/sh \"\n";
         let Config { appearance, terminal, .. } = self::settings(text).0.get().unwrap();
         assert_eq!((appearance.zoom, terminal.line_height, terminal.padding), (50, 1.0, 0));
+        assert_eq!((appearance.background_strength, appearance.transparency), (100, 90));
         assert_eq!((terminal.scrollback, terminal.shell.as_str()), (100_000, "/bin/sh"));
     }
 }

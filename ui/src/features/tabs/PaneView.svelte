@@ -80,7 +80,6 @@
     align-items: center;
     height: 24px;
     padding-inline: var(--space-2) var(--space-1);
-    background: var(--panel);
     color: var(--muted);
     font-size: var(--text-s);
   }

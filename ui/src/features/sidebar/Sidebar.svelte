@@ -109,6 +109,7 @@
     box-sizing: border-box;
     width: 260px;
     border-inline-end: 1px solid var(--line);
+    background: var(--bg-veil);
   }
 
   /* 左は信号機ボタンの分（窓の左端から 14〜74px）を空ける。アクティビティバーの幅を引いた値 */
