@@ -18,12 +18,13 @@
     /** 相手のプラグイン */
     agent: string;
     task: number;
+    pane: number;
     /** キーボードの相手か */
     focused: boolean;
     /** 見せる会話を変える。`{ chat }` なら、その会話。`{ agent }` なら、その相手との新しい会話 */
     onData: (data: unknown) => Promise<void>;
   }
-  let { id, agent, task, focused, onData }: Props = $props();
+  let { id, agent, task, pane, focused, onData }: Props = $props();
   const t = getTranslate();
   const format = getFormat();
   const plugins = getPlugins();
@@ -61,7 +62,10 @@
   });
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
-  const openLink = (href: string) => void terminals.openLink(task, targetOf(href)).catch((e) => (workspace.error = toMessage(e)));
+  function openLink(href: string) {
+    const { target, at } = targetOf(href);
+    void terminals.openLink(task, pane, target, at).catch((e) => (workspace.error = toMessage(e)));
+  }
 </script>
 
 <!-- ダイアログを出している間に使うペインが替わると、閉じたときに、フォーカスの戻る所が無い -->
