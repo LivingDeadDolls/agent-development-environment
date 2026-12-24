@@ -1,0 +1,27 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+import type { Change } from '../../domain/chat.ts';
+import type { ChatPort } from '../../ports/chat.ts';
+
+/** CLI と同じ名前と引数で頼む（crates/app-core/src/commands/chats.rs）。会話は、番号を文字で渡す。 */
+const run = <T = void>(action: string, chat: number, args: object = {}) => invoke<T>('run_command', { id: `chat.${action}`, args: { chat: String(chat), ...args } });
+
+export const tauriChats: ChatPort = {
+  async listen(chat, hear) {
+    const screen = new Channel<Change>();
+    screen.onmessage = hear;
+    const listener = await invoke<number>('listen_chat', { chat, screen });
+    return () => {
+      screen.onmessage = () => {};
+      void invoke('leave_chat', { chat, listener });
+    };
+  },
+  items: (chat, before) => invoke('chat_items', { chat, before }),
+  detail: (chat, number) => invoke('chat_detail', { chat, number }),
+  wake: (chat) => invoke('wake_chat', { chat }),
+  setUp: (chat) => run('setup', chat),
+  send: (chat, text) => run('send', chat, { text }),
+  stop: (chat) => run('stop', chat),
+  answer: (chat, number, answer) => run('answer', chat, { ask: number, answer }),
+  choose: (chat, option, value) => run('set', chat, { option, value }),
+  list: (task) => invoke('run_command', { id: 'chat.list', args: { task } }),
+};

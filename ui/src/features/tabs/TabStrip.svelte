@@ -48,7 +48,9 @@
     void plugins.all;
     void plugins.askPicks(project);
   });
-  const openers = $derived([...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
+  /** 会話は、相手にできるプラグインがあるときだけ */
+  const chat = $derived<MenuItem[]>(plugins.agents.length ? [{ label: t('chat-new'), icon: 'chat', onclick: () => void tabs.add({ kind: 'chat' }) }] : []);
+  const openers = $derived([...chat, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);

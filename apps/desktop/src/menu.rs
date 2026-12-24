@@ -14,6 +14,8 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem as Item, Submenu},
 };
 
+/// 「終了」の番号。macOS が用意したものは、押したら必ず終わるので、確かめてから終わるものを作る。
+pub const QUIT: &str = "quit";
 /// 「完全に終了…」の番号。
 pub const QUIT_ALL: &str = "quit-all";
 /// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
@@ -123,7 +125,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::hide_others(app, Some(&t(phrases::menu_hide_others())))?,
                     &Item::show_all(app, Some(&t(phrases::menu_show_all())))?,
                     &line()?,
-                    &Item::quit(app, Some(&t(phrases::menu_quit())))?,
+                    &MenuItem::with_id(app, QUIT, t(phrases::menu_quit()), true, Some("Cmd+Q"))?,
                     &MenuItem::with_id(app, QUIT_ALL, t(phrases::menu_quit_all()), true, None::<&str>)?,
                 ],
             )?,

@@ -11,7 +11,9 @@ mod quit;
 mod update;
 
 use app_core::Core;
-use tauri::{AppHandle, Context, Emitter, Manager, RunEvent, async_runtime::spawn_blocking, webview::PageLoadEvent};
+use tauri::{
+    AppHandle, Context, Emitter, Manager, RunEvent, WindowEvent, async_runtime::spawn_blocking, webview::PageLoadEvent,
+};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -19,6 +21,8 @@ fn watch(app: AppHandle) {
         let mut badge = 0;
         loop {
             std::thread::sleep(Duration::from_secs(1));
+            // 保存できないことは、次に指示を送ったときに、画面が知らせる
+            let _ = app.state::<Core>().save_chats();
             let windows = app.webview_windows();
             let active = windows.values().any(|window| window.is_focused().unwrap_or(false));
             // 一覧を読めないことは、画面が知らせる
@@ -72,7 +76,9 @@ fn main() {
         })
         .menu(move |app| menu::build(app, language))
         .on_menu_event(|app, event| {
-            if event.id() == menu::QUIT_ALL {
+            if event.id() == menu::QUIT {
+                quit::app(app.clone());
+            } else if event.id() == menu::QUIT_ALL {
                 quit::all(app.clone());
             } else if menu::FOR_SCREEN.contains(&event.id().as_ref()) {
                 // 送れないのは、画面がまだ無いとき
@@ -113,12 +119,23 @@ fn main() {
             });
             Ok(())
         })
+        // 窓は 1 つなので、閉じるとアプリも終わる
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && app.state::<Core>().working_chats() > 0
+            {
+                api.prevent_close();
+                quit::app(app.clone());
+            }
+        })
         // 画面が読み込み直される（表示のプロセスが落ちたとき）と、前の画面は外すと言わずに消える
         .on_page_load(|webview, page| {
             if page.event() == PageLoadEvent::Started
                 && let Some(core) = webview.try_state::<Core>()
             {
                 core.detach_all_terminals();
+                core.leave_all_chats();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -187,6 +204,11 @@ fn main() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::replace_terminals,
+            commands::listen_chat,
+            commands::leave_chat,
+            commands::chat_items,
+            commands::chat_detail,
+            commands::wake_chat,
             commands::can_update,
             commands::check_update,
             commands::install_update,
@@ -196,6 +218,7 @@ fn main() {
         .expect("failed to start the app")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                app.state::<Core>().quit_chats();
                 update::reopen(app);
             }
         });

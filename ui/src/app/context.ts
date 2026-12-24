@@ -1,5 +1,6 @@
 import { createContext } from 'svelte';
 import type { Format, Translate } from '../domain/translate.ts';
+import type { ChatPort } from '../ports/chat.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
@@ -26,6 +27,7 @@ export interface AppContext {
   updates: Updates;
   layouts: LayoutPort;
   terminals: TerminalPort;
+  chats: ChatPort;
   host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
 }
 
@@ -41,6 +43,7 @@ export const getFiles = () => getApp().files;
 export const getPanel = () => getApp().panel;
 export const getUpdates = () => getApp().updates;
 export const getTerminals = () => getApp().terminals;
+export const getChats = () => getApp().chats;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;
 

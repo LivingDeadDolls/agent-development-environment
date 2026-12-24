@@ -205,7 +205,7 @@ impl Core {
     }
 
     /// 今の設定。ファイルを読めなければ失敗（既定の値を土台に保存すると、手で書いたものを失う）。
-    pub(super) fn config_now(&self) -> Result<Config, Message> {
+    pub(crate) fn config_now(&self) -> Result<Config, Message> {
         let loaded = self.load_config();
         loaded.error.map_or(Ok(loaded.config), Err)
     }
