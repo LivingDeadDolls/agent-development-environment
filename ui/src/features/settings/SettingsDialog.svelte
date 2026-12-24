@@ -22,8 +22,11 @@
   const format = getFormat();
   const settings = getSettings();
   const version = getHost().version();
-  // 中のターミナルで設定ファイルを直したときは、窓に戻ってこないので、読み直されていない
-  onMount(() => void settings.reload());
+  // 中のターミナルで設定ファイルやプラグインを直したときは、窓に戻ってこないので、読み直されていない
+  onMount(() => {
+    void settings.reload();
+    void installed.load();
+  });
   const { general, appearance, terminal } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));

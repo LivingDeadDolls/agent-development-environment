@@ -566,10 +566,15 @@ mod tests {
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
         let scheme = || t.write(FIRST, id, b"\x1b[?997;1n", true);
-        let ask = || (started.lock().unwrap()[0].out)(b"\x1b[?2031h");
+        let output = |data: &[u8]| (started.lock().unwrap()[0].out)(data);
+        let ask = || output(b"\x1b[?2031h");
         let clear = || started.lock().unwrap()[0].typed.lock().unwrap().clear();
-        // プロンプトで頼むシェル（fish）
+        // 頼んで、すぐ終わったプログラム
         ask();
+        scheme();
+        assert_eq!(typed(), "");
+        // プロンプトで頼むシェル（fish）
+        output(b"\x1b[?2004h\x1b[?2031h");
         scheme();
         assert_eq!(typed(), "\x1b[?997;1n");
         clear();
