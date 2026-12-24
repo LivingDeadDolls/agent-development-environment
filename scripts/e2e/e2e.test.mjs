@@ -1485,6 +1485,14 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     click('row', '新しい.txt 追跡対象外');
     await sees('コミットしていない変更');
     await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+    // 差分の中を探す。ファイルの一覧は、横に出せる
+    cli(['config', 'set', 'changes.files', 'true']);
+    choose('編集', '検索…');
+    await sees('差分を検索');
+    type('new');
+    await sees('1 / 1');
+    key('escape');
+    await gone('差分を検索');
 
     // 破棄しても、元に戻せる
     click('button', '新しい.txt の変更を破棄…');
@@ -1499,6 +1507,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     click('button', 'プッシュ（1 件）');
     await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
   } finally {
+    cli(['config', 'reset', 'changes.files']);
     cli(['panel', 'close']);
   }
 });
