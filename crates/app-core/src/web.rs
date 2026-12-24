@@ -7,7 +7,7 @@ use std::{
         PoisonError,
         mpsc::{Receiver, RecvTimeoutError},
     },
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use browser::{Asking, Hole, News, PageId, Progress, Question, Rect, Refused, Saving, Shot, State, Store};
@@ -31,6 +31,8 @@ pub(crate) const PRIVATE: &str = "private";
 const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// これだけ見ていないページは、休ませる。
 const IDLE: Duration = Duration::from_secs(4 * 60 * 60);
+/// 休ませるものを探す間隔。
+const EVERY: Duration = Duration::from_secs(60);
 
 /// ページの今。画面と CLI に、この形で出す。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -124,13 +126,16 @@ impl Core {
         self.forget_shots();
         let news: Option<Receiver<News>> = self.page_news.lock().unwrap_or_else(PoisonError::into_inner).take();
         let Some(news) = news else { return };
+        let mut looked = Instant::now();
         loop {
-            let one = match news.recv_timeout(Duration::from_secs(60)) {
+            // 知らせを出し続けるページがあっても、ほかのページを休ませる
+            if looked.elapsed() >= EVERY {
+                self.rest_pages();
+                looked = Instant::now();
+            }
+            let one = match news.recv_timeout(EVERY) {
                 Ok(one) => one,
-                Err(RecvTimeoutError::Timeout) => {
-                    self.rest_pages();
-                    continue;
-                }
+                Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             match one {
@@ -180,6 +185,8 @@ impl Core {
     /// 音を出しているもの、打ちかけの欄があるもの、サインインが消えるものは、そのままにする。
     fn rest_pages(&self) {
         for page in self.browser.idle(IDLE) {
+            // 調べるだけでも、ページは起きる。残すものは、次に調べるまで、また同じだけ待つ
+            self.browser.touch(page);
             let State { sound, asking, .. } = self.browser.state(page).unwrap_or_default();
             let busy = sound || asking.is_some() || self.store_of(page) == Store::Private;
             if !busy && self.browser.engine().ask(page, "unsaved", json!([])) == Ok(json!(false)) {
