@@ -10,11 +10,12 @@
   const t = getTranslate();
   const format = getFormat();
   const workspace = getWorkspace();
-  const { port } = getPlugins();
+  const plugins = getPlugins();
   // plugin は、窓に戻るたびに読み直されて別のものになる。中身が変わったときだけ聞き直すように、値にして見る
   const id = $derived(plugin.id);
   const every = $derived(plugin.sidebar!.every);
-  const settings = $derived(JSON.stringify(plugin.settings.map(({ value }) => value)));
+  // ほかのプラグインの設定（使うアカウントなど）を読むものもある
+  const settings = $derived(JSON.stringify(plugins.all.map(({ settings }) => settings.map(({ value }) => value))));
 
   let rows = $state.raw<PluginRow[]>([]);
   /** 出ているのは、切り替える前のもの（返事が遅い） */
@@ -28,7 +29,7 @@
     const stop = everySecond(async () => {
       if (Date.now() < next) return;
       next = Date.now() + wait;
-      const found = await port.rows(asked, task).catch((e): PluginRow[] => {
+      const found = await plugins.port.rows(asked, task).catch((e): PluginRow[] => {
         const { key, args } = toMessage(e);
         return [{ title: plugin.name, value: t('sidebar-rows-failed'), ratio: null, detail: format(key, args), tone: null }];
       });

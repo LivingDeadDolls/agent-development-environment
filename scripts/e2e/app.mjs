@@ -210,12 +210,12 @@ done
   const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
   const window = (usedPercent, windowDurationMins) => ({ usedPercent, windowDurationMins, resetsAt: 1925167500 });
   const usage = JSON.stringify({ id: 2, result: { rateLimits: { primary: window(100, 300), secondary: window(7, 10080) } } });
-  writeFileSync(join(bin, 'codex'), `#!${bin}/fake/codex\n[ "$1" = debug ] && echo '${catalog}' && exit\n[ "$1" = app-server ] && while read -r line; do case $line in *rateLimits*) echo '${usage}'; exit ;; esac; done\nIFS='|'; echo "引数: $*"\ncat\n`);
   writeFileSync(
     join(bin, 'codex'),
     `#!${bin}/fake/codex
 # 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
 [ "\${1-}" = debug ] && echo '${catalog}' && exit
+[ "\${1-}" = app-server ] && while read -r line; do case $line in *rateLimits*) echo '${usage}'; exit ;; esac; done
 given=("$@")
 # 会話の番号。再開なら、元のまま
 id=c$$
