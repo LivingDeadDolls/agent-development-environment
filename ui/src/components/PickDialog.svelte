@@ -54,6 +54,11 @@
   onMount(() => dialog.showModal());
 
   const rows = $derived(groups.flatMap((group) => group.rows));
+  /** 見出しごとの行と、全部を通した番号 */
+  const parts = $derived.by(() => {
+    let last = 0;
+    return groups.map(({ title, rows }) => ({ title, own: rows.map((row) => ({ row, n: last++ })) }));
+  });
   /** 利用者が選んだ行。後から行が足されても、同じ行のままにする。無ければ 1 つ目 */
   let chosen = $state<string | null>(null);
   const at = $derived(Math.max(0, rows.findIndex((row) => row.id === chosen)));
@@ -137,23 +142,21 @@
   </form>
   <!-- 押しても、入力欄からキーボードを奪わない -->
   <div bind:this={list} id="{id}-list" class="list" role="listbox" tabindex="-1" aria-label={label} onmousedown={(event) => event.preventDefault()}>
-    {#each groups as { title, rows: own }, g (g)}
-      {@const before = groups.slice(0, g).reduce((sum, group) => sum + group.rows.length, 0)}
+    {#each parts as { title, own }, g (g)}
       <div role="group" aria-labelledby={title ? `${id}-title-${g}` : undefined}>
         {#if title}<h2 id="{id}-title-{g}">{title}</h2>{/if}
-        {#each own as row, i (row.id)}
-          {@const { label, detail, icon, status, keys, deeper } = row}
+        {#each own as { row, n } (row.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events: キーは入力欄が受ける -->
-          <div role="option" id="{id}-{before + i}" class="row" tabindex="-1" aria-selected={before + i === at} onpointermove={(event) => onpointermove(event, row)} onclick={() => pick(row)}>
+          <div role="option" id="{id}-{n}" class="row" tabindex="-1" aria-selected={n === at} onpointermove={(event) => onpointermove(event, row)} onclick={() => pick(row)}>
             <span class="icon">
-              {#if typeof icon === 'string'}<Icon name={icon} size={16} />{:else if 'project' in icon}<ProjectImage src={icon.image} name={icon.project} />{:else}<img src={icon.image} alt="" width="16" height="16" draggable="false" />{/if}
+              {#if typeof row.icon === 'string'}<Icon name={row.icon} size={16} />{:else if 'project' in row.icon}<ProjectImage src={row.icon.image} name={row.icon.project} />{:else}<img src={row.icon.image} alt="" width="16" height="16" draggable="false" />{/if}
             </span>
-            <span class="label">{label}</span>
-            {#if detail}<span class="detail">{detail}</span>{/if}
+            <span class="label">{row.label}</span>
+            {#if row.detail}<span class="detail">{row.detail}</span>{/if}
             <span class="end">
-              {#if status}<StatusMark {...status} />{/if}
-              {#if keys}<kbd>{keys}</kbd>{/if}
-              {#if deeper}<Icon name="chevron-right" size={14} />{/if}
+              {#if row.status}<StatusMark {...row.status} />{/if}
+              {#if row.keys}<kbd>{row.keys}</kbd>{/if}
+              {#if row.deeper}<Icon name="chevron-right" size={14} />{/if}
             </span>
           </div>
         {/each}
