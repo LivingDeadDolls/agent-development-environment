@@ -145,6 +145,7 @@ mod tests {
                 "folder" => "/",
                 "plugin" => "claude",
                 "key" => "permission_mode",
+                "percent" => "50",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);

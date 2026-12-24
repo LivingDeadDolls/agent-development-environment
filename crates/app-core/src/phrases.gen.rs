@@ -1173,6 +1173,10 @@ pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
 }
 
+pub fn error_tab_border(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-border".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn error_busy() -> Message {
     Message { key: "error-busy".into(), args: [].into() }
 }

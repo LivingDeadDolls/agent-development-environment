@@ -186,6 +186,30 @@ test('キーで分割し、使うペインを閉じる', async () => {
   await until(() => assert.equal(count(), before));
 });
 
+test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
+  cli(['task', 'open', 1]);
+  const first = front(1);
+  const second = cli(['tab', 'split', first]);
+  let asked = 0;
+  const width = async (tab) => {
+    const mark = `w${++asked}-`;
+    cli(['tab', 'send', tab, '--enter', `echo ${mark}$(tput cols)`]);
+    return until(() => Number(new RegExp(`\\n${mark}(\\d+)`).exec(read(tab))[1]));
+  };
+  const half = await width(second);
+  cli(['tab', 'resize', second, 75]);
+  await until(async () => assert.ok((await width(second)) > half * 1.4));
+  assert.throws(() => cli(['tab', 'resize', second, 75, '--side', 'up']), /境目がありません/);
+  const pair = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab).filter((tab) => [first, second].includes(tab));
+  assert.deepEqual(pair(), [first, second]);
+  cli(['tab', 'move', second, 1, '--inside']);
+  assert.deepEqual(pair(), [second, first]);
+  assert.equal(front(1), first, '使っているタブは、前に出たまま');
+  // 左の 25% に移った
+  await until(async () => assert.ok((await width(second)) < half * 0.6));
+  cli(['tab', 'close', second]);
+});
+
 test('ターミナルの中を検索する', async () => {
   const tab = front(1);
   cli(['tab', 'send', tab, '--enter', 'echo find-me']);
