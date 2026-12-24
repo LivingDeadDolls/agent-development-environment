@@ -9,6 +9,7 @@ import type { Plugins } from './plugins.svelte.ts';
 import type { Settings } from './settings.svelte.ts';
 import { Tabs } from './tabs.svelte.ts';
 import { toMessage } from './to-message.ts';
+import type { Updates } from './updates.svelte.ts';
 import type { Words } from './words.svelte.ts';
 import type { Workspace } from './workspace.svelte.ts';
 
@@ -22,6 +23,7 @@ export interface AppContext {
   plugins: Plugins;
   files: Files;
   panel: SidePanel;
+  updates: Updates;
   layouts: LayoutPort;
   terminals: TerminalPort;
   host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste'>;
@@ -37,6 +39,7 @@ export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
 export const getFiles = () => getApp().files;
 export const getPanel = () => getApp().panel;
+export const getUpdates = () => getApp().updates;
 export const getTerminals = () => getApp().terminals;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;

@@ -1,0 +1,33 @@
+name: Release
+
+# v1.2.3 の形のタグを push したときだけ動く。できた Release は下書きで、公開は人が行う（公開すると、使っている人に更新が届く）
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      # 鍵を渡すので、付け替えられるタグではなく、コミットで決める
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+      - run: mise run dist "${GITHUB_REF_NAME#v}"
+        env:
+          # 登録していないものは空になり、その分を抜いて作る（RELEASE.md）
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - run: gh release create "$GITHUB_REF_NAME" target/dist/* --draft --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

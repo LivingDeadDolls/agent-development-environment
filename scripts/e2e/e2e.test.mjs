@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -166,7 +167,7 @@ test('プロジェクトを折りたたみ、広げる', async () => {
   await sees('web-app のタスク一覧を折りたたむ');
 });
 
-test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わり、開き直しても開いたまま', async () => {
+test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わる', async () => {
   const web = join(home, 'work/web-app');
   mkdirSync(join(web, 'src/main'), { recursive: true });
   writeFileSync(join(web, 'src/main/a10.txt'), '');
@@ -193,11 +194,6 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   type('abc');
   await reads(front(1), 'abc');
   key('u', 'ctrl');
-  cli(['panel', 'open', 'files']);
-  await sees('a10.txt');
-  restart();
-  await sees('src/main');
-  cli(['panel', 'close']);
   await gone('ファイルの一覧');
   assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
   rmSync(join(web, 'src'), { recursive: true });
@@ -621,8 +617,12 @@ test('アプリを開き直しても、動いているものと並びが残る',
   say(tab, 'working');
   await has(tab, 'working');
   const tabs = rows('tab', 'list').map(([name]) => name);
+  cli(['panel', 'open', 'files']);
   restart();
   await sees('web-app');
+  await sees('ファイルの一覧');
+  cli(['panel', 'close']);
+  await gone('ファイルの一覧');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
@@ -777,4 +777,45 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
+});
+
+test('新しい版は、押したときだけ入れ替わり、動いているものは続く。書き換えられたものは断る', async () => {
+  const tab = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'send', tab, '--enter', 'echo before; sleep 3000']);
+  const shop = await distribute('9.9.9');
+  try {
+    const list = () => rows('tab', 'list').map(([name, , command]) => (name === tab ? command : name));
+    const [tabs, rights] = [list(), signed()];
+    assert.ok(tabs.includes('sleep') && rights.includes('apple-events'));
+    await settings('一般');
+    click('button', '確認');
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の設定');
+    click('button', 'アップデート…');
+    // 聞くときに確かめ直し、済むまでは押せない
+    const start = () => until(() => click('button', 'アップデート'));
+    shop.fault = 'altered';
+    await start();
+    await sees('配布元のものか確認できない');
+    shop.fault = 'stuck';
+    await start();
+    await sees('ダウンロード中…');
+    shot('更新の途中');
+    click('button', 'キャンセル');
+    await gone('アップデートしますか？');
+    assert.equal(installed(), '0.0.0');
+    shop.fault = null;
+    click('button', 'アップデート…');
+    await reopened(start);
+    assert.equal(installed(), '9.9.9');
+    assert.equal(signed(), rights);
+    // 中身は同じ版なので、開いたときの確認で、また見つかる
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の知らせ');
+    assert.deepEqual(list(), tabs);
+    await reads(tab, '\nbefore');
+    cli(['tab', 'close', tab, '--force']);
+  } finally {
+    shop.close();
+  }
 });

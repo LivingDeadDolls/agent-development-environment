@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const work = join(root, 'target/verify');
+export const work = join(root, 'target/verify');
 export const home = join(work, 'home');
 const output = join(work, 'e2e');
 mkdirSync(output, { recursive: true });
@@ -28,6 +28,7 @@ export async function until(check, ms = 8000) {
 
 const pid = () => Number(readFileSync(join(work, 'pid'), 'utf8'));
 export const data = () => globSync(join(home, 'Library/Application Support/*/state.db')).map(dirname)[0];
+export const bundle = () => globSync(join(work, 'build/release/bundle/macos/*.app'))[0];
 
 // 今いるターミナルのアプリではなく、試験用のものに頼む
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASK_')));
@@ -54,7 +55,8 @@ function driver(tool, args) {
 let window;
 const target = () => {
   if (window?.pid === pid()) return window;
-  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer }) => layer === 0).window_id };
+  // 開いた直後は、メニューバーの分しか無いことがある
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, bounds }) => layer === 0 && bounds.height > 100).window_id };
   // 空いている所に置く。前には出さない
   const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
   if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });
@@ -111,6 +113,16 @@ export const type = (text) => act(...[...text].map((letter) => ({ press_key: let
 
 /** アプリだけを終えて、開き直す。 */
 export const restart = () => execFileSync('bash', [join(root, 'scripts/verify.sh'), 'restart'], { stdio: 'pipe' });
+/** act の後に、アプリが自分で開き直すのを待ち、開いたほうを試験の相手にする。 */
+export async function reopened(act) {
+  const before = pid();
+  await act();
+  await until(() => {
+    const now = Number(execFileSync('pgrep', ['-nf', `^${bundle()}/Contents/MacOS/`], { encoding: 'utf8' }));
+    assert.notEqual(now, before);
+    writeFileSync(join(work, 'pid'), `${now}\n`);
+  }, 30000);
+}
 
 /** 画面の写しを残す。落ちたときに見る。 */
 export function shot(name) {
