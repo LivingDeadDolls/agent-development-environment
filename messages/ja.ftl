@@ -766,17 +766,11 @@ cli-usage =
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
                                         場所: listed・pinned・snoozed・archived、状態、メモ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--parent 番号]
+    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--parent 番号] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
-                                        中のターミナルから足すと、今いるタスクの下に入れ子にする（--parent 0 で、しない）。
-                                        名前に '' を渡すと、中の会話の題に合わせる
-                                        場所: ピン留めなら pinned、片付けたものは archived）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
-    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
-                                        タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
+                                        中のターミナルから足すと、今いるタスクの下に入る（--parent 0 で、入れない）。
+                                        名前に '' を渡すと、中の会話の題に合わせる。
                                         --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
@@ -789,7 +783,7 @@ cli-usage =
     task mute <番号>                    中のプログラムのことを通知しない。task unmute で戻す
     task state <状態> [--task 番号]     状態を付ける（標準は todo・in-progress・in-review・done）。'' を渡すと外す
     task note <メモ> [--task 番号]      今していることなどのメモを付ける。'' を渡すと消す
-    task parent <番号> <親の番号>       ほかのタスクの下に、入れ子で出す。0 を渡すと出す
+    task parent <番号> <親の番号>       ほかのタスクの下に入れる。0 を渡すと外す
     task stop <番号> [--force]          中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる
     task remove <番号> [--force] [--keep]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが

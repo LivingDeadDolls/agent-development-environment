@@ -795,17 +795,11 @@ cli-usage =
 
     task list                           List tasks (number, project, name, worktree folder, and place:
                                         listed, pinned, snoozed, or archived, then status and note)
-    task add <name> [--project number] [--worktree] [--branch name] [--parent number]
+    task add <name> [--project number] [--worktree] [--branch name] [--parent number] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
                                         task and it works there. --branch names the branch (automatic if omitted).
                                         Added from a terminal in the app, it goes under the current task (--parent 0 to avoid it).
-                                        Pass '' as the name to follow the title of the conversation inside
-                                        pinned or archived)
-    task add <name> [--project number] [--worktree] [--branch name]
-    task list                           List tasks (number, project, name, worktree folder)
-    task add <name> [--project number] [--worktree] [--branch name] [--wait]
-                                        Add a task and print its number. With --worktree, a worktree is created for the
-                                        task and it works there. --branch names the branch (automatic if omitted).
+                                        Pass '' as the name to follow the title of the conversation inside.
                                         With --wait, wait until plugins finish preparing it (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
