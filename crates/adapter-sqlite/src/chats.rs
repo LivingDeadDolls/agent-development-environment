@@ -6,6 +6,15 @@ use rusqlite::OptionalExtension;
 
 use crate::{Database, failed};
 
+/// `number, within, item` の順に読む。
+fn numbered(row: &rusqlite::Row) -> rusqlite::Result<(u32, Option<u32>, String)> {
+    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+}
+
+fn read((number, within, item): (u32, Option<u32>, String)) -> Result<Numbered, StoreError> {
+    Ok(Numbered { number, within, item: serde_json::from_str::<Item>(&item).map_err(failed)? })
+}
+
 impl ChatRepository for Database {
     fn load(&self) -> Result<Vec<Chat>, StoreError> {
         let last = "SELECT max(number) FROM chat_items WHERE chat = chats.id";
@@ -32,9 +41,9 @@ impl ChatRepository for Database {
 
     fn save(&self, chat: ChatId, notes: &Notes, items: &[Written]) -> Result<(), StoreError> {
         let notes = serde_json::to_string(notes).map_err(failed)?;
-        let row = |Written { number, item, detail }: &Written| {
+        let row = |Written { number, within, item, detail }: &Written| {
             let detail = detail.map(serde_json::to_string).transpose()?;
-            Ok((*number, serde_json::to_string(item)?, detail))
+            Ok((*number, *within, serde_json::to_string(item)?, detail))
         };
         let rows = items.iter().map(row).collect::<serde_json::Result<Vec<_>>>().map_err(failed)?;
         self.run(|tx| {
@@ -42,24 +51,25 @@ impl ChatRepository for Database {
                 return Ok(());
             }
             let mut write = tx.prepare(
-                "INSERT INTO chat_items (chat, number, item, detail) VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO chat_items (chat, number, within, item, detail) VALUES (?1, ?2, ?3, ?4, ?5)
                 ON CONFLICT (chat, number) DO UPDATE SET item = excluded.item, detail = ifnull(excluded.detail, detail)",
             )?;
-            rows.iter()
-                .try_for_each(|(number, item, detail)| write.execute((chat.0, number, item, detail)).map(drop))
+            let mut row = |(number, within, item, detail)| write.execute((chat.0, number, within, item, detail));
+            rows.iter().try_for_each(|(number, within, item, detail)| row((number, within, item, detail)).map(drop))
         })
     }
 
-    fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let last = "SELECT number, item FROM chat_items WHERE chat = ?1 AND number < ?2 AND aside IS NULL
-            ORDER BY number DESC LIMIT ?3";
-        let rows: Vec<(u32, String)> = self.run(|tx| {
-            tx.prepare(last)?.query_map((chat.0, before, count), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
-        })?;
-        let item = |(number, item): &(u32, String)| {
-            Ok(Numbered { number: *number, item: serde_json::from_str::<Item>(item).map_err(failed)? })
-        };
-        rows.iter().rev().map(item).collect()
+    fn items(&self, chat: ChatId, within: Option<u32>, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let last = "SELECT number, within, item FROM chat_items
+            WHERE chat = ?1 AND within IS ?2 AND number < ?3 AND aside IS NULL ORDER BY number DESC LIMIT ?4";
+        let rows: Vec<_> =
+            self.run(|tx| tx.prepare(last)?.query_map((chat.0, within, before, count), numbered)?.collect())?;
+        rows.into_iter().rev().map(read).collect()
+    }
+
+    fn item(&self, chat: ChatId, number: u32) -> Result<Option<Numbered>, StoreError> {
+        let one = "SELECT number, within, item FROM chat_items WHERE chat = ?1 AND number = ?2 AND aside IS NULL";
+        self.run(|tx| tx.query_row(one, (chat.0, number), numbered).optional())?.map(read).transpose()
     }
 
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError> {
@@ -75,8 +85,9 @@ impl ChatRepository for Database {
             let own = "INSERT INTO chats (task, agent, notes) SELECT task, agent, ?2 FROM chats WHERE id = ?1";
             tx.execute(own, (chat.0, notes))?;
             let id = tx.last_insert_rowid();
-            let items = "INSERT INTO chat_items (chat, number, item, detail)
-                SELECT ?2, number, item, detail FROM chat_items WHERE chat = ?1 AND number <= ?3 AND aside IS NULL";
+            let items = "INSERT INTO chat_items (chat, number, within, item, detail)
+                SELECT ?2, number, within, item, detail FROM chat_items
+                WHERE chat = ?1 AND number <= ?3 AND aside IS NULL";
             tx.execute(items, (chat.0, id, last))?;
             Ok(ChatId(id))
         })

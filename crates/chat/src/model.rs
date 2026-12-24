@@ -1,10 +1,15 @@
 //! 会話の形。保存先と画面に、この形のまま渡す（画面の側は ui/src/domain/chat.ts）。
 
+use std::collections::BTreeMap;
+
 use kernel::TaskId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::checkpoint::{Snapshot, Work};
+use crate::{
+    checkpoint::{Snapshot, Work},
+    ports::Numbered,
+};
 
 /// 会話の番号。消しても、ほかの会話に使い回さない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -54,6 +59,8 @@ pub struct Notes {
     pub undo: Option<Undo>,
     /// 戻して取っておいた、やり取りのまとまりの数
     pub groups: u32,
+    /// サブエージェントの、エージェントの側での番号と、やり取りの中の番号
+    pub subagents: BTreeMap<String, u32>,
 }
 
 /// 会話を戻したときに、取っておいたもの。元に戻すときは、今のものと入れ替える。
@@ -193,6 +200,8 @@ pub enum Item {
     },
     /// 会話を要約して、短くした
     Compaction(Compaction),
+    /// サブエージェント。中でのやり取りは、これの番号を `Numbered::within` に持つ
+    Subagent(Subagent),
     /// 会話を戻した。turns は、戻した往復の数
     Rewound {
         turns: u32,
@@ -309,6 +318,22 @@ pub struct Compaction {
     pub after: Option<u64>,
 }
 
+/// エージェントが作った、別のエージェント。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Subagent {
+    /// 親が付けた名前と役割。空のことがある
+    pub title: String,
+    pub detail: String,
+    /// 使っているモデル。分からなければ空
+    pub model: String,
+    /// Pending なら、様子が分からない
+    pub progress: Progress,
+    /// 利用者が、これだけを止められる
+    pub stoppable: bool,
+    /// 今の作業を始めた時刻（UNIX 秒）
+    pub since: i64,
+}
+
 /// 作業リストの 1 行。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
@@ -409,6 +434,10 @@ pub struct View {
     pub held: Option<u64>,
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,
+    /// そのうち、サブエージェントの中のものの中身。許可なら、頼まれた道具も。会話そのもののやり取りには出ないので、ここで渡す
+    pub asked: Vec<Numbered>,
+    /// 動いているサブエージェント
+    pub subagents: Vec<Numbered>,
     pub problem: Option<Problem>,
     pub can: Can,
     /// 分岐する前の会話

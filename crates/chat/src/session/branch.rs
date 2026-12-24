@@ -58,6 +58,7 @@ impl Session {
             end: Some(from.clone()).filter(|from| from.cursor.is_some()),
             from: Some(from),
             origin: Some(self.chat.id),
+            subagents: notes.subagents.clone(),
             ..Notes::default()
         };
         Ok((last, notes))
@@ -68,7 +69,7 @@ impl Session {
         let (mut before, mut found) = (u32::MAX, None);
         loop {
             // 新しいほうから見ていく
-            let page = self.repository.items(self.chat.id, before, PAGE)?;
+            let page = self.repository.items(self.chat.id, None, before, PAGE)?;
             let Some(first) = page.first().map(|one| one.number) else { return found.ok_or(ChatError::Unable) };
             for one in page.into_iter().rev() {
                 if at.is_some_and(|at| one.number < at) {

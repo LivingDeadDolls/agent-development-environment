@@ -163,9 +163,9 @@ impl Session {
             Some("injected" | "startedNewTurn") => {
                 let Waiting { text, .. } = self.chat.notes.queue.remove(at);
                 // この往復の初めの指示の、位置を待っているかは変わらない。書いている途中の返事も、そのまま続く
-                let (quiet, open) = (self.quiet, self.open.take().filter(|open| open.message.is_some()));
+                let (quiet, open) = (self.quiet, self.thread.open.take().filter(|open| open.message.is_some()));
                 self.push(Item::User { text, spot: None, steered: true, files: None }, None);
-                (self.quiet, self.open) = (quiet, open);
+                (self.quiet, self.thread.open) = (quiet, open);
                 self.chat.notes.updated = now();
             }
             outcome => {
@@ -202,7 +202,7 @@ impl Session {
         (self.chat.notes.turn, self.chat.notes.updated) = (Some(now()), now());
         self.phase = Phase::Working;
         self.changes += 1;
-        self.plan = None;
+        self.thread.plan = None;
         let params = json!({ "sessionId": self.chat.notes.session, "prompt": prompt(&waiting) });
         self.prepare(number, params);
     }

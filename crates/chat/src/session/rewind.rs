@@ -31,7 +31,7 @@ impl Session {
     fn since(&self, from: u32) -> Result<Vec<Numbered>, ChatError> {
         let (mut all, mut before) = (vec![], u32::MAX);
         loop {
-            let mut page = self.repository.items(self.chat.id, before, PAGE)?;
+            let mut page = self.repository.items(self.chat.id, None, before, PAGE)?;
             let Some(first) = page.first().map(|one| one.number) else { break };
             page.retain(|one| one.number >= from);
             all.splice(0..0, page);
@@ -93,7 +93,7 @@ impl Session {
     fn asked_before(&self, number: u32) -> Result<bool, ChatError> {
         let mut before = number;
         loop {
-            let page = self.repository.items(self.chat.id, before, PAGE)?;
+            let page = self.repository.items(self.chat.id, None, before, PAGE)?;
             let Some(first) = page.first() else { return Ok(false) };
             if page.iter().any(|one| matches!(one.item, Item::User { .. })) {
                 return Ok(true);
@@ -150,7 +150,7 @@ impl Session {
         self.repository.swap(self.chat.id, &notes, swap)?;
         self.chat.notes = notes;
         self.kept.clear();
-        (self.plan, self.quiet, self.compacting, self.problem) = (None, None, None, None);
+        (self.quiet, self.compacting, self.problem) = (None, None, None);
         (self.result, self.summary) = (None, String::new());
         // 待たせた指示は、戻す前の続きとして書いたもの。勝手には送らない
         self.paused = !self.chat.notes.queue.is_empty();
@@ -164,8 +164,8 @@ impl Session {
     }
 
     fn text_of(&self, number: u32) -> Result<String, ChatError> {
-        match self.repository.items(self.chat.id, number + 1, 1)?.pop() {
-            Some(Numbered { number: found, item: Item::User { text, .. } }) if found == number => Ok(text),
+        match self.repository.item(self.chat.id, number)? {
+            Some(Numbered { within: None, item: Item::User { text, .. }, .. }) => Ok(text),
             _ => Err(ChatError::Unable),
         }
     }

@@ -10,8 +10,8 @@ mod session;
 pub use checkpoint::{Changed, Checkpoints, How, Plan, Planned, Snapshot, Span, Work};
 pub use model::{
     Allow, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held, Item, Note,
-    Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Tool, Undo,
-    View, Waiting,
+    Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Subagent,
+    Tool, Undo, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Swap, Written};
 pub use session::{Aim, Change, Listener, ListenerId};
@@ -283,10 +283,10 @@ impl Chats {
     }
 
     /// 画面を付ける。`listener` には、今の状態と最後のほうのやり取りが、すぐに届く。ロックの中で呼ぶので、
-    /// 中で待ったり、`Chats` を呼んだりしない。
-    pub fn listen(&self, chat: ChatId, listener: Listener) -> Result<ListenerId, ChatError> {
+    /// 中で待ったり、`Chats` を呼んだりしない。`within` は、見るサブエージェントの番号。会話そのものなら None。
+    pub fn listen(&self, chat: ChatId, within: Option<u32>, listener: Listener) -> Result<ListenerId, ChatError> {
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
-        self.get(chat)?.with(|session| session.listen(id, listener))?;
+        self.get(chat)?.with(|session| session.listen(id, within, listener))?;
         Ok(id)
     }
 
@@ -302,9 +302,25 @@ impl Chats {
         all.into_iter().flatten().for_each(|live| live.with(Session::leave_all));
     }
 
-    /// `before` より前の、最後の `count` 個のやり取り。番号の順。
-    pub fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, ChatError> {
-        Ok(self.get(chat)?.with(|session| session.items(before, count))?)
+    /// 会話そのもの（None）か、`within` 番のサブエージェントのやり取りの、`before` より前の、最後の `count` 個。番号の順。
+    pub fn items(
+        &self,
+        chat: ChatId,
+        within: Option<u32>,
+        before: u32,
+        count: u32,
+    ) -> Result<Vec<Numbered>, ChatError> {
+        Ok(self.get(chat)?.with(|session| session.items(within, before, count))?)
+    }
+
+    /// `number` 番のやり取り。サブエージェントの中のものでもよい。
+    pub fn item(&self, chat: ChatId, number: u32) -> Result<Option<Numbered>, ChatError> {
+        Ok(self.get(chat)?.with(|session| session.item(number))?)
+    }
+
+    /// サブエージェント（やり取りの `number` 番）だけを止める。
+    pub fn stop_subagent(&self, chat: ChatId, number: u32) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.stop_subagent(number))
     }
 
     /// 道具の呼び出しの中身。

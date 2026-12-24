@@ -27,6 +27,7 @@ pub fn introduction(client: &Value) -> Value {
         "clientCapabilities": {
             "elicitation": { "form": {} },
             "session": { "configOptions": { "boolean": {} }, "notices": {}, "cursors": {}, "compaction": {} },
+            "subagents": {},
         },
     })
 }
@@ -170,6 +171,42 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
 /// 始まったばかりの道具の呼び出し。`tool_call` に書かれていない項目の値。
 pub fn blank_tool() -> Tool {
     Tool { title: String::new(), kind: "other".into(), progress: Progress::Pending, places: vec![] }
+}
+
+/// 聞いたばかりのサブエージェント。
+pub fn blank_subagent() -> Subagent {
+    let text = String::new;
+    Subagent { title: text(), detail: text(), model: text(), progress: Progress::Pending, stoppable: false, since: 0 }
+}
+
+/// サブエージェントの知らせ（`subagent_update`）で、書かれている項目だけを変える。null は、分からなくなった。
+pub fn update_subagent(update: &Value, one: &mut Subagent) {
+    let plainly = |name: &str| update.get(name).map(|value| text(value).unwrap_or_default());
+    if let Some(title) = plainly("title") {
+        one.title = title;
+    }
+    if let Some(detail) = plainly("description") {
+        one.detail = detail;
+    }
+    if let Some(can) = update.get("capabilities") {
+        one.stoppable = can["cancel"].is_object();
+    }
+    if let Some(state) = update.get("state") {
+        one.progress = match (state["state"].as_str(), state["stopReason"].as_str()) {
+            (Some("running" | "requires_action"), _) => Progress::InProgress,
+            (Some("idle"), None | Some("end_turn")) => Progress::Completed,
+            (Some("idle"), Some("cancelled")) => Progress::Cancelled,
+            (Some("idle"), Some(_)) => Progress::Failed,
+            _ => Progress::Pending,
+        };
+    }
+}
+
+/// 選ばせるもの（`configOptions`）から、使っているモデルの名前。
+pub fn model(options: &Value) -> Option<String> {
+    let choice = choices(options).into_iter().find(|choice| choice.category == "model")?;
+    let name = choice.picks.iter().find(|pick| choice.value == pick.value).map(|pick| pick.name.clone());
+    name.or_else(|| choice.value.as_str().map(str::to_owned))
 }
 
 /// 道具の呼び出しの知らせ（`tool_call` か `tool_call_update`）で、書かれている項目だけを変える。`folder` は、作業するフォルダ。
