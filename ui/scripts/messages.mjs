@@ -1,21 +1,23 @@
 import { FluentParser, Visitor } from '@fluent/syntax';
+import { JAPANESE } from './text.mjs';
 
 // 1 語だけのキーは、ほかの用途の文字列（アイコンの名前など）と見分けられない
 const KEY = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
 const ARG = /^[a-z][a-z0-9]*$/;
 
 /**
- * .ftl を読む。戻り値は { path, messages, terms, references, problems }。
- * messages はキー → 差し込む値の名前、terms は term の名前（`-` を除く）、references は文が使っている term。
+ * .ftl を読む。戻り値は { path, messages, terms, references, japanese, problems }。
+ * messages はキー → 差し込む値の名前、terms は term の名前（`-` を除く）、references は文が使っている term、japanese は日本語の入ったものの名前。
  */
 export function readFtl(path, source) {
-  const table = { path, messages: new Map(), terms: new Set(), references: [], problems: [] };
+  const table = { path, messages: new Map(), terms: new Set(), references: [], japanese: [], problems: [] };
   for (const entry of new FluentParser().parse(source).body) {
     const report = (text) => table.problems.push(`${path}:${source.slice(0, entry.span.start).split('\n').length}: ${text}`);
     if (entry.type === 'Junk') report(`読めない。${entry.annotations.map((a) => a.message).join(' ')}`);
     if (entry.type !== 'Message' && entry.type !== 'Term') continue;
     const { name } = entry.id;
     const found = scan(entry);
+    if (entry.value && JAPANESE.test(source.slice(entry.value.span.start, entry.value.span.end))) table.japanese.push(name);
     // Rust の Fluent は、同じ名前の文と term を区別しない（後のものが前のものを消す）
     if (table.messages.has(name) || table.terms.has(name)) report(`${name} が 2 回ある（term の -${name} も同じ名前とみなす）。片方の名前を変える`);
     if (entry.attributes.length) report(`${name} に属性がある。上書きすると消えるので、別のキーに分ける`);
@@ -74,7 +76,9 @@ export function compare([base, ...others], brand, { strings, phrases }) {
     const used = new Set(references.map((r) => r.term));
     for (const term of terms) if (!used.has(term)) problems.push(`${path}: -${term} はどこでも使っていない。消す`);
   }
-  for (const { path, messages } of others) {
+  for (const { path, messages, japanese } of others) {
+    // 言語の名前（settings-language-ja など）は、どの表でも、その言語で書く
+    for (const name of japanese) if (!name.startsWith('settings-language-')) problems.push(`${path}: ${name} が日本語のまま。訳す`);
     for (const [key, args] of base.messages) {
       const other = messages.get(key);
       if (!other) problems.push(`${path}: ${key} が無い。${base.path} から訳す`);

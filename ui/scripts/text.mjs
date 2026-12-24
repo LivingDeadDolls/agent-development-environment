@@ -2,11 +2,11 @@ import { children, isRaw, lineOf, parseMarkup } from './strings.mjs';
 
 /** 画面に出る属性。後半は components/ の部品が受け取るもの */
 const VISIBLE = new Set(['title', 'data-tooltip', 'aria-label', 'aria-description', 'placeholder', 'alt', 'label', 'hint', 'submit', 'cancel']);
-const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+export const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const LETTER = /\p{L}/u;
 
 const prose = (path, line, text) =>
-  `${path}:${line}: 「${text.trim()}」が直に書かれている。messages/ja.ftl に足し、画面は t('キー')、Rust は phrases::名前() で呼ぶ`;
+  `${path}:${line}: 「${text.trim()}」が直に書かれている。messages/ の ja.ftl と en.ftl に足し、画面は t('キー')、Rust は phrases::名前() で呼ぶ`;
 
 /** コードの文字列に書かれた日本語。 */
 export const japanese = (strings) => strings.filter((s) => JAPANESE.test(s.text)).map((s) => prose(s.path, s.line, s.text));
