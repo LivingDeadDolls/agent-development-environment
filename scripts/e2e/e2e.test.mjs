@@ -25,6 +25,11 @@ const read = (tab) => cli(['tab', 'read', tab]);
 const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
 const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
 const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', status));
+/** worktree を作れるプロジェクト（2 番目）。 */
+const project = join(home, 'work/日本語 フォルダ');
+/** 先の試験が落ちて、まだリポジトリになっていなくても、外側（作業中のリポジトリ）に書かない。 */
+const git = (...words) =>
+  execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe', env: { ...process.env, GIT_CEILING_DIRECTORIES: join(home, 'work') } });
 const settings = async (page) => {
   key(',', 'cmd');
   await sees('設定の分類');
@@ -110,8 +115,6 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
 });
 
 test('タスクに worktree を作り、そこで作業し、変更が残っていれば消さない', async () => {
-  const project = join(home, 'work/日本語 フォルダ');
-  const git = (...words) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { stdio: 'pipe' });
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
   await sees('作成');
@@ -159,6 +162,45 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
   cli(['plugin', 'disable', 'claude']);
+});
+
+test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
+  const removed = join(`${project}.worktrees`, 'removed');
+  const add = (...words) => cli(['task', 'add', 'deps', '--project', 2, '--worktree', ...words]);
+  const tab = (task) => rows('tab', 'list', '--task', task)[1]?.[0];
+  const made = (task) => join(rows('task', 'list').find(([id]) => id === task)[3], 'made');
+  cli(['plugin', 'enable', 'setup']);
+  cli(['config', 'set', 'notifications.done', 'false']);
+  cli(['config', 'set', 'plugins.setup.command', 'touch made', '--project', 2]);
+  const own = add('--wait');
+  assert.ok(existsSync(made(own)), '終わるまで待つ');
+  // リポジトリのファイルは、中身を見て許可するまで動かない
+  cli(['config', 'reset', 'plugins.setup.command', '--project', 2]);
+  writeFileSync(join(project, '.worktreesetup'), 'touch made\n');
+  writeFileSync(join(project, '.worktreecleanup'), 'basename "$PWD" >> ../removed\n');
+  git('add', '-f', '.worktreesetup', '.worktreecleanup');
+  git('commit', '-q', '-m', 'setup');
+  const asked = add();
+  await until(() => assert.equal(statusOf(tab(asked)), 'blocked'));
+  assert.notEqual(front(asked), tab(asked), '利用者が使うタブは、前に出たまま');
+  cli(['tab', 'focus', tab(asked)]);
+  await sees('確認待ち sh');
+  await reads(tab(asked), '1 touch made');
+  assert.ok(!existsSync(made(asked)));
+  shot('セットアップの許可');
+  key('return');
+  await until(() => assert.ok(existsSync(made(asked))));
+  // 許可したものは、中身が変わるまで聞かない
+  const allowed = add('--wait');
+  assert.ok(existsSync(made(allowed)));
+  assert.equal(statusOf(tab(allowed)), 'done');
+  for (const task of [own, asked, allowed]) {
+    rmSync(made(task));
+    cli(['task', 'remove', task]);
+  }
+  assert.equal(readFileSync(removed, 'utf8'), 'deps-2\ndeps-3\n');
+  cli(['config', 'reset', 'notifications.done']);
+  cli(['plugin', 'disable', 'setup']);
 });
 
 test('プロジェクトを折りたたみ、広げる', async () => {
@@ -634,6 +676,64 @@ test('通知の種類と内容は、設定で変わる', async () => {
   assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
   for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);
   say(tab, 'idle');
+});
+
+test('スクリプトから出した通知は、押すと、そのタブかタスクに移る', async () => {
+  const [other, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  cli(['tab', 'focus', other]);
+  cli(['task', 'open', 1]);
+  await gone('claude を閉じる');
+  cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
+  await sees('ビルドが終わりました');
+  await sees('警告が 3 件あります');
+  await sees('web-app ・ second');
+  shot('スクリプトからの通知');
+  click('button', '開く');
+  await sees('claude を閉じる');
+  await until(() => assert.equal(front(2), tab));
+  await gone('ビルドが終わりました');
+  cli(['task', 'open', 1]);
+  await gone('claude を閉じる');
+  // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
+  cli(['notice', 'show', 'タスクの通知'], { from: 2 });
+  await sees('タスクの通知');
+  click('button', '開く');
+  await sees('claude を閉じる');
+  cli(['config', 'set', 'notifications.content', 'false']);
+  cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
+  await sees('タイトル');
+  assert.ok(!screen().includes('本文'));
+  click('button', '閉じる');
+  cli(['config', 'reset', 'notifications.content']);
+});
+
+test('プラグインは、作業が終わったときに 1 回だけ動き、自分のしたことでは動かない', async () => {
+  const folder = join(data(), 'plugins/watcher');
+  const log = () => readFileSync(join(data(), 'plugin-data/watcher/log'), 'utf8').trim().split('\n');
+  const events = ['task-added', 'tab-done', 'tab-error'].map((on) => `[[events]]\non = "${on}"\nrun = "./go.sh"\n`);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), `id = "watcher"\n${events.join('')}`);
+  // タスクを作ると、もう 1 つ作る
+  const script = ['echo "$TASK_EVENT ${TASK_TAB-$TASK_ID}" >> "$TASK_PLUGIN_DATA/log"', '[ "$TASK_EVENT" != tab-error ] || { echo why >&2; exit 3; }', '[ "$TASK_EVENT" != task-added ] || "$TASK_CLI" task add again'];
+  writeFileSync(join(folder, 'go.sh'), `#!/bin/sh\n${script.join('\n')}\n`, { mode: 0o755 });
+  cli(['plugin', 'enable', 'watcher']);
+  const count = rows('task', 'list').length;
+  const made = cli(['task', 'add', 'loop', '--project', 1]);
+  await until(() => assert.equal(rows('task', 'list').length, count + 2));
+  // 見ているタブでも動く。作業の途中で、一瞬だけ完了になっても、最後の 1 回だけ
+  cli(['task', 'open', 1]);
+  const tab = front(1);
+  const say = (state) => `printf '\\e]7501;state=${state}\\a'`;
+  cli(['tab', 'send', tab, '--enter', `for i in 1 2 3 4 5; do ${say('working')}; sleep 0.3; ${say('done')}; sleep 0.3; done`]);
+  await until(() => assert.deepEqual(log(), [`task-added ${made}`, `tab-done ${tab}`]), 15000);
+  // 失敗の理由は、記録に残る
+  cli(['tab', 'send', tab, '--enter', say('error')]);
+  await until(() => assert.match(readFileSync(join(data(), 'log.txt'), 'utf8'), /the event tab-error failed in the plugin watcher: exit status: 3: why/));
+  await wait(2500);
+  assert.deepEqual(log(), [`task-added ${made}`, `tab-done ${tab}`, `tab-error ${tab}`]);
+  assert.equal(rows('task', 'list').length, count + 2);
+  for (const [task] of rows('task', 'list').slice(count)) cli(['task', 'remove', task]);
+  cli(['plugin', 'disable', 'watcher']);
 });
 
 test('入りきらないタブは、状態の印と一緒に一覧に出る', async () => {

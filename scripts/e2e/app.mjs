@@ -55,8 +55,8 @@ function driver(tool, args) {
 let window;
 const target = () => {
   if (window?.pid === pid()) return window;
-  // 開いた直後は、メニューバーの分しか無いことがある
-  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, bounds }) => layer === 0 && bounds.height > 100).window_id };
+  // 開いた直後は、題の無い隠れた窓や、メニューバーの分しか無い窓がある
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, title, bounds }) => layer === 0 && title && bounds.height > 100).window_id };
   // 空いている所に置く。前には出さない
   const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
   if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });

@@ -141,7 +141,7 @@ pub enum Inactive {
     Off,
 }
 
-/// 中のプログラムの状態の知らせ。見ているタブのことは、いつも知らせない。
+/// 中のプログラムの状態の知らせ。見ているタブのことは、いつも知らせない。初めの 3 つと `badge` のほかは、CLI の `notice show` にも使う。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Notifications {
