@@ -13,7 +13,7 @@ use message::Messages;
 use serde_json::Value;
 use terminal::TerminalId;
 
-use crate::{CLI, Change, Core, commands, message_layers, phrases};
+use crate::{CLI, Change, Core, commands, phrases, table};
 
 /// 中のターミナルに渡す環境変数。今いるタブの名前。
 pub const TAB: &str = "TASK_TAB";
@@ -83,9 +83,9 @@ impl Control {
     }
 }
 
-/// CLI の名前。
+/// CLI の名前。どの言語でも同じ。
 pub fn command_name() -> String {
-    Messages::new(&message_layers()).format(&phrases::command_name())
+    Messages::new(&table("en")).format(&phrases::command_name())
 }
 
 impl Core {

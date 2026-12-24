@@ -1,7 +1,7 @@
 id = "setup"
-name = "worktree のセットアップ"
+name = { ja = "worktree のセットアップ", en = "Worktree Setup" }
 version = "1.0.0"
-detail = "worktree を作ったとき、決めたコマンドを新しいタブで実行します。"
+detail = { ja = "worktree を作ったとき、決めたコマンドを新しいタブで実行します。", en = "Runs your command in a new tab when a worktree is created." }
 
 [[events]]
 on = "task-added"
@@ -9,7 +9,7 @@ run = "./setup.sh"
 
 [[settings]]
 key = "command"
-title = "コマンド"
-detail = "例: pnpm install"
+title = { ja = "コマンド", en = "Command" }
+detail = { ja = "例: pnpm install", en = "e.g. pnpm install" }
 default = ""
 project = true

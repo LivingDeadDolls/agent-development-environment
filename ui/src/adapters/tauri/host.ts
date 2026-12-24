@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { Change, HostPort, MenuCommand, Notice } from '../../ports/host.ts';
 
 export const tauriHost: HostPort = {
-  messageLayers: () => invoke('message_layers'),
+  messages: () => invoke('messages'),
   version: getVersion,
   // 記録に失敗したことを記録しようとして、繰り返さないように
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),

@@ -1,17 +1,15 @@
 //! 「完全に終了…」。ふつうの終了では、ターミナルは裏で動き続ける。
 
-use std::sync::Arc;
-
 use app_core::{Core, phrases};
 use kernel::{Arg, Message};
-use message::Messages;
 use tauri::{AppHandle, Manager, Wry, async_runtime::spawn_blocking};
 use tauri_plugin_dialog::{DialogExt, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind};
 
 /// 動いているものがあれば確かめてから、全部止めて終わる。止められないか、分からなければ、終わらない。
-pub fn all(app: AppHandle, messages: Arc<Messages>) {
+pub fn all(app: AppHandle) {
     spawn_blocking(move || {
-        let t = |message: Message| messages.format(&message);
+        let core = app.state::<Core>();
+        let t = |message: Message| core.text(&message);
         match stop(&app, t) {
             Ok(true) => app.exit(0),
             Ok(false) => {}

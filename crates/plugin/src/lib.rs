@@ -6,6 +6,33 @@ use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 pub use toml::Value;
 
+/// 画面に出す文。文字で書くと、どの言語でも同じ。`{ ja = "…", en = "…" }` と書くと、言語ごと。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged, expecting = "expected text, or text for each language like { ja = \"…\", en = \"…\" }")]
+pub enum Text {
+    Same(String),
+    Each(BTreeMap<String, String>),
+}
+
+impl Text {
+    /// `language` の文。無ければ英語、それも無ければ、書いてあるうちの 1 つ。
+    pub fn of(&self, language: &str) -> &str {
+        match self {
+            Self::Same(text) => text,
+            Self::Each(all) => {
+                let found = all.get(language).or_else(|| all.get("en")).or_else(|| all.values().next());
+                found.map_or("", String::as_str)
+            }
+        }
+    }
+}
+
+impl Default for Text {
+    fn default() -> Self {
+        Self::Same(String::new())
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -13,13 +40,13 @@ pub struct Manifest {
     pub id: String,
     /// 画面に出す名前。無ければ `id`
     #[serde(default)]
-    pub name: String,
+    pub name: Text,
     #[serde(default)]
     pub version: String,
     #[serde(default)]
     pub author: String,
     #[serde(default)]
-    pub detail: String,
+    pub detail: Text,
     /// このコマンドが動いているタブに、プラグインのアイコンを出す
     #[serde(default)]
     pub programs: Vec<String>,
@@ -39,11 +66,11 @@ pub struct Manifest {
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Theme {
     pub id: String,
-    pub title: String,
+    pub title: Text,
     pub base: Base,
     pub colors: Colors,
 }
@@ -53,7 +80,7 @@ pub struct Theme {
 #[serde(deny_unknown_fields)]
 pub struct Command {
     pub id: String,
-    pub title: String,
+    pub title: Text,
     /// 動かすファイル（プラグインのフォルダから見たパス）
     pub run: String,
     /// 画面で並べる所。無ければ、CLI とほかのプラグインからだけ呼べる
@@ -99,9 +126,9 @@ pub enum On {
 #[serde(deny_unknown_fields)]
 pub struct Setting {
     pub key: String,
-    pub title: String,
+    pub title: Text,
     #[serde(default)]
-    pub detail: String,
+    pub detail: Text,
     pub default: Value,
     /// 文字の項目で、この中から選ぶ。空の文字は「指定なし」
     #[serde(default)]
@@ -136,8 +163,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     if id != folder {
         return Err(format!("id {id:?} must be the name of the folder ({folder:?})"));
     }
-    if name.is_empty() {
-        name.clone_from(id);
+    if *name == Text::default() {
+        *name = Text::Same(id.clone());
     }
     // 使えない名前を渡すと、シェルが起動しない
     let plain = |name: &str| {
@@ -210,7 +237,7 @@ mod tests {
     #[test]
     fn a_manifest_is_read_with_its_defaults() {
         let manifest = read(FULL, "x-1", &[]).unwrap();
-        assert_eq!((manifest.name.as_str(), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
+        assert_eq!((manifest.name.of("ja"), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
         assert_eq!(manifest.events, [Hook { on: On::TaskAdded, run: "./prepare.sh".into() }]);
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
@@ -220,6 +247,19 @@ mod tests {
         assert_eq!((manifest.themes[0].base, &manifest.themes[0].colors), (Base::Dark, &colors));
         let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
+    }
+
+    #[test]
+    fn a_text_is_written_once_or_for_each_language() {
+        let title = |written: &str| {
+            let manifest = read(&FULL.replace("title = \"Start\"", &format!("title = {written}")), "x-1", &[]);
+            manifest.map(|manifest| ["ja", "en"].map(|language| manifest.commands[0].title.of(language).to_owned()))
+        };
+        assert_eq!(title("'Start'").unwrap(), ["Start", "Start"]);
+        assert_eq!(title("{ ja = '始める', en = 'Start' }").unwrap(), ["始める", "Start"]);
+        assert_eq!(title("{ de = 'Starten', en = 'Start' }").unwrap(), ["Start", "Start"], "無い言語は、英語");
+        assert_eq!(title("{ ja = '始める' }").unwrap(), ["始める", "始める"]);
+        assert!(title("1").unwrap_err().contains("for each language"), "{:?}", title("1"));
     }
 
     #[test]

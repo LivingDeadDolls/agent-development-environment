@@ -1,5 +1,5 @@
 import type { Status } from '../domain/layout.ts';
-import type { MessageLayer } from '../domain/translate.ts';
+import type { MessageTable } from '../domain/translate.ts';
 
 /** メニューから届く操作。名前は apps/desktop/src/menu.rs と同じ */
 export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | 'tab-previous' | 'find' | 'split-right' | 'split-down' | 'pane-zoom' | 'pane-equalize' | 'terminals';
@@ -23,8 +23,8 @@ export interface Notice {
 
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
-  /** 引く順に並んだ文言の表（1 つ以上） */
-  messageLayers(): Promise<MessageLayer[]>;
+  /** 今の設定の言語の、文言の表 */
+  messages(): Promise<MessageTable>;
   /** アプリの版 */
   version(): Promise<string>;
   /** 予期しないエラーを、調べるための記録に残す。失敗しても reject しない */

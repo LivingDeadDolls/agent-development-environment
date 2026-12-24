@@ -8,12 +8,11 @@ use std::{
 use adapter_macos::notice;
 use config::{Active, Inactive, Notifications};
 use kernel::{Arg, Message, TaskId};
-use message::Messages;
 use serde::Serialize;
 use serde_json::json;
 use terminal::{Front, News, Status, TerminalId, Watch};
 
-use crate::{Core, commands, message_layers, phrases};
+use crate::{Core, commands, phrases};
 
 /// 画面が、見ているペインを知らせてくる間隔（1 秒）より長くする。
 const LOOKING: Duration = Duration::from_millis(2500);
@@ -61,36 +60,32 @@ impl Notices {
     }
 }
 
-fn text(message: Message) -> String {
-    Messages::new(&message_layers()).format(&message)
-}
-
-/// 設定で決まる所に出す。
-fn deliver(notice: Notice, title: &str, active: bool, config: &Notifications, screen: &impl Fn(Notice)) {
-    let (inside, outside) = match (active, config.active, config.inactive) {
-        (true, Active::App, _) => (true, false),
-        (true, Active::Both, _) => (true, true),
-        (true, Active::System, _) | (false, _, Inactive::System) => (false, true),
-        (true, Active::Off, _) | (false, _, Inactive::Off) => (false, false),
-    };
-    if outside {
-        let place = phrases::notice_place(Arg::Text(notice.project.clone()), Arg::Text(notice.task.clone()));
-        notice::show(&notice::Notice {
-            id: &notice.id,
-            title,
-            subtitle: &text(place),
-            body: &notice.detail,
-            sound: config.sound,
-        });
-    } else if inside && config.sound {
-        notice::chime();
-    }
-    if inside {
-        screen(notice);
-    }
-}
-
 impl Core {
+    /// 設定で決まる所に出す。
+    fn deliver(&self, notice: Notice, title: &str, active: bool, config: &Notifications, screen: &impl Fn(Notice)) {
+        let (inside, outside) = match (active, config.active, config.inactive) {
+            (true, Active::App, _) => (true, false),
+            (true, Active::Both, _) => (true, true),
+            (true, Active::System, _) | (false, _, Inactive::System) => (false, true),
+            (true, Active::Off, _) | (false, _, Inactive::Off) => (false, false),
+        };
+        if outside {
+            let place = phrases::notice_place(Arg::Text(notice.project.clone()), Arg::Text(notice.task.clone()));
+            notice::show(&notice::Notice {
+                id: &notice.id,
+                title,
+                subtitle: &self.text(&place),
+                body: &notice.detail,
+                sound: config.sound,
+            });
+        } else if inside && config.sound {
+            notice::chime();
+        }
+        if inside {
+            screen(notice);
+        }
+    }
+
     /// 1 秒ごとに呼ぶ。`active` は、アプリを使っているか。`screen` は、アプリの中に出すもの。返すのは、Dock に出す件数。
     pub fn watch(&self, active: bool, screen: impl Fn(Notice)) -> Result<usize, Message> {
         // 知らせるものが無いときも読む。後で設定ファイルが壊れたときに使う
@@ -101,7 +96,7 @@ impl Core {
                 notice.detail.clear();
             }
             let title = notice.title.clone();
-            deliver(notice, &title, active, &config, &screen);
+            self.deliver(notice, &title, active, &config, &screen);
         }
         // つながる前は、前から出ていた状態と、今変わった状態を見分けられない
         if !self.terminals.reach() {
@@ -138,7 +133,7 @@ impl Core {
                 task,
                 detail: detail(front, config.content),
             };
-            deliver(notice, &text(title), active, &config, &screen);
+            self.deliver(notice, &self.text(&title), active, &config, &screen);
         }
         Ok(if config.badge { fronts.len() } else { 0 })
     }

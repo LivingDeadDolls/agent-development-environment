@@ -5,6 +5,7 @@ mod control;
 mod core;
 mod errors;
 mod events;
+mod language;
 mod notices;
 mod plugins;
 mod routes;
@@ -18,11 +19,10 @@ pub mod phrases;
 pub use self::core::{Core, LoadedConfig, Running, TERMINAL};
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
+pub use language::{language, table};
 pub use notices::Notice;
 
 use std::path::Path;
-
-use message::Layer;
 
 /// 失敗の記録を、アプリのデータを置くフォルダ `data` に残し始める。
 pub fn init_log(data: &Path) {
@@ -43,12 +43,4 @@ pub fn run_terminal_host(folder: &Path) {
     // アプリと同じファイルに書くと、大きくなったときの入れ替えがぶつかる
     adapter_log_file::init(&folder.join("log.txt"));
     adapter_terminal_host::serve(folder, Box::<adapter_pty::LoginShell>::default());
-}
-
-/// 引く順に並べた文言の表。
-pub fn message_layers() -> Vec<Layer> {
-    // 製品名は別の表を見に行けないので、どの表にも入れる
-    let brand = include_str!("../../../messages/brand.ftl");
-    let ja = include_str!("../../../messages/ja.ftl");
-    vec![Layer { locale: "ja".into(), source: format!("{brand}\n{ja}") }]
 }
