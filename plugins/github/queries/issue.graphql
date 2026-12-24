@@ -1,0 +1,39 @@
+# Issue 1 つと、その会話
+query ($owner: String!, $name: String!, $number: Int!, $before: String) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    id
+    viewerPermission
+    issue(number: $number) {
+      ...Issue
+      bodyHTML
+      milestone { title }
+      closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number title url state isDraft repository { nameWithOwner } } }
+      timelineItems(
+        last: 60
+        before: $before
+        itemTypes: [
+          ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT, RENAMED_TITLE_EVENT, CROSS_REFERENCED_EVENT
+          ASSIGNED_EVENT, UNASSIGNED_EVENT, LABELED_EVENT, UNLABELED_EVENT, MARKED_AS_DUPLICATE_EVENT
+        ]
+      ) {
+        totalCount
+        pageInfo { hasPreviousPage startCursor }
+        nodes {
+          __typename
+          ... on Node { id }
+          ... on IssueComment { id url author { __typename login } createdAt lastEditedAt bodyHTML isMinimized }
+          ... on ClosedEvent { actor { login } createdAt stateReason }
+          ... on ReopenedEvent { actor { login } createdAt }
+          ... on RenamedTitleEvent { actor { login } createdAt previousTitle currentTitle }
+          ... on CrossReferencedEvent { actor { login } createdAt source { __typename ... on PullRequest { number title url repository { nameWithOwner } } ... on Issue { number title url repository { nameWithOwner } } } }
+          ... on AssignedEvent { actor { login } createdAt assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+          ... on UnassignedEvent { actor { login } createdAt assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+          ... on LabeledEvent { actor { login } createdAt label { name color } }
+          ... on UnlabeledEvent { actor { login } createdAt label { name color } }
+          ... on MarkedAsDuplicateEvent { actor { login } createdAt }
+        }
+      }
+    }
+  }
+}

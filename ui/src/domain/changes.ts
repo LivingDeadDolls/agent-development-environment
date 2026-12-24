@@ -131,6 +131,9 @@ const names = new Intl.Collator(undefined, { numeric: true });
 /** 一覧に並べる順 */
 const AREAS: Area[] = ['conflicted', 'staged', 'unstaged', 'untracked', 'committed'];
 
+/** 同じパスか。macOS で付けた名前は、濁点が分かれていることがあり（か + ゛）、git は分けずに返す */
+export const samePath = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC');
+
 /** パスの最後の名前と、入っているフォルダ（無ければ空） */
 export function split(path: string): { name: string; folder: string } {
   const at = path.lastIndexOf('/');

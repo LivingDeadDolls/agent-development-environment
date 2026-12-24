@@ -5,7 +5,10 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Running, Shortcut};
-use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
+use browser::{Hole, PageId, Rect};
+use changes::{
+    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Listing, Mark};
@@ -136,6 +139,19 @@ pub fn composing(keyboard: State<Keyboard>, on: bool) {
 #[command]
 pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<Value, Message> {
     spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
+}
+
+/// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。
+#[command]
+pub async fn run_page_command(
+    handle: AppHandle,
+    plugin: String,
+    command: String,
+    task: TaskId,
+    args: Vec<String>,
+) -> Result<Value, Message> {
+    let run = move || handle.state::<Core>().run_from_page(&plugin, &command, task, args);
+    spawn_blocking(run).await.expect("run_page_command panicked")
 }
 
 /// クリップボードに文字を入れる。
@@ -493,6 +509,29 @@ pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
 }
 
+/// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。
+#[command(async)]
+pub fn review(core: State<Core>, task: TaskId) -> Result<Review, Message> {
+    core.review(task)
+}
+
+#[command(async)]
+pub fn change_review(core: State<Core>, task: TaskId, act: ReviewAct) -> Result<(), Message> {
+    core.change_review(task, act).map(drop)
+}
+
+/// メモの番号 → 今の行。引数の意味は `patches` と同じ。
+#[command]
+pub async fn note_places(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
+    let find = move || handle.state::<Core>().note_places(task, &from, &to);
+    spawn_blocking(find).await.expect("note_places panicked")
+}
+
 /// 作業フォルダを、git で管理し始める。
 #[command]
 pub async fn start_managing(handle: AppHandle, task: TaskId) -> Result<(), Message> {
@@ -614,6 +653,18 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 画面に開けた穴に、ブラウザーのページを置く。`over` は、穴の上に出している画面の部品。`covered` は、ダイアログなどを出している間。
+#[command]
+pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered: bool) {
+    core.place_pages(&holes, &over, covered);
+}
+
+/// キーボードを、そのペインのページに渡す。無ければ、画面に戻す。
+#[command]
+pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
+    core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
