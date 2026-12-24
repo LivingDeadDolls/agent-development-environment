@@ -169,7 +169,8 @@ done
   writeFileSync(
     join(bin, 'codex'),
     `#!${bin}/fake/codex
-[ "$1" = debug ] && echo '${catalog}' && exit
+# 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
+[ "\${1-}" = debug ] && echo '${catalog}' && exit
 given=("$@")
 # 会話の番号。再開なら、元のまま
 id=c$$
