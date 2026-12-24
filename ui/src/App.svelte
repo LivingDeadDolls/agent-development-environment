@@ -43,9 +43,9 @@
   const { format, words, workspace, settings, plugins, pages, panel, updates } = app;
   const t = format as Translate;
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
-  const standard: Record<string, (pane: Pane) => TabKind> = {
+  const standard: Record<string, (pane: Pane, task: number | null) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
-    browser: ({ id, data }) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${workspace.task}.${id}`, data)) || t('browser-title') }),
+    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
     chat: ({ data }) => {
       const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
       return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
@@ -64,7 +64,7 @@
     const page = plugins.pages.find((one) => one.kind === kind);
     return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
   }
-  const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
+  const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();

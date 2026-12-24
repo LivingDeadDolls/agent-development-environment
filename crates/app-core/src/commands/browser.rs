@@ -136,7 +136,7 @@ impl Core {
     fn page_tab(&self, name: &str) -> Result<PageId, Message> {
         let found = self.tab(name)?;
         let page = PageId { task: found.task, pane: found.number };
-        self.has_page(page).then_some(page).ok_or_else(|| phrases::error_tab_not_browser(Arg::Text(name.into())))
+        self.is_page(page).then_some(page).ok_or_else(|| phrases::error_tab_not_browser(Arg::Text(name.into())))
     }
 
     /// 後ろに新しいタブを開き、`start` でページを動かす。`url` は、`address` を通したものか、ページが開いたもの。

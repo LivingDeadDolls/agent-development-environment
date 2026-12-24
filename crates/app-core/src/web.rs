@@ -160,7 +160,7 @@ impl Core {
     /// ページが開いたタブが、自分を閉じた。使っていたなら、開いた元のタブに戻る。
     fn close_from(&self, page: PageId, opener: PageId) {
         // 元のタブが無ければ、閉じない。隣のタブが前に出て、打っている続きが、そこに入る
-        if !self.has_page(page) || !self.has_page(opener) {
+        if !self.is_page(page) || !self.is_page(opener) {
             return;
         }
         let layout = self.layout(page.task).unwrap_or_default();
@@ -183,7 +183,7 @@ impl Core {
     }
 
     /// そのブラウザーのタブが、並びにあるか。
-    pub(crate) fn has_page(&self, PageId { task, pane }: PageId) -> bool {
+    pub(crate) fn is_page(&self, PageId { task, pane }: PageId) -> bool {
         let layout = self.layout(task).unwrap_or_default();
         layout.panes().iter().any(|one| one.id == pane && one.kind == BROWSER)
     }
@@ -198,7 +198,7 @@ impl Core {
     /// 画面に開けた穴に、ページを置く。`over` は、穴の上に出している画面の部品。`covered` は、ダイアログなどを出している間。
     pub fn place_pages(&self, holes: &[Hole], over: &[Rect], covered: bool) {
         // 閉じたばかりのタブの穴が、遅れて届くことがある。動かし直さない
-        let here = |hole: &&Hole| self.browser.state(hole.page()).is_some() || self.has_page(hole.page());
+        let here = |hole: &&Hole| self.browser.state(hole.page()).is_some() || self.is_page(hole.page());
         let holes: Vec<_> = holes.iter().filter(here).cloned().collect();
         self.browser.place(&holes, over, covered);
     }
@@ -302,12 +302,12 @@ mod tests {
 
         // 自分を閉じたら、開いた元のタブに戻る。元のタブが無ければ、閉じない
         core.close_from(made, page);
-        assert_eq!((front(), core.has_page(made)), (page.pane, false));
+        assert_eq!((front(), core.is_page(made)), (page.pane, false));
         core.open_from(page, "blob:http://a.example/1", false, None);
         let made = PageId { task, pane: front() };
         core.close_pane(task, page.pane).unwrap();
         core.close_from(made, page);
-        assert!(core.has_page(made));
+        assert!(core.is_page(made));
         core.remove_task(task, true).unwrap();
         assert_eq!(core.browser.state(made), None);
     }
