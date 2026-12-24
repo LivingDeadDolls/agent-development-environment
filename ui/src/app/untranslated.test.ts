@@ -51,8 +51,6 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }] }, panel: { open: true, width: 1, view: 'files', data: () => null }, files: { tree: () => tree, follow: () => () => {} }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, chats: {}, host: { version: async () => '1', commandLink: async () => ({ path: '1', ready: false, taken: false }), onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
@@ -68,7 +66,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     layouts: {},
     terminals: {},
     chats: {},
-    host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} },
+    host: {
+      version: async () => '1',
+      commandLink: async () => ({ path: '1', ready: false, taken: false }),
+      onNoticeOpened: () => () => {},
+      onNotice: () => () => {},
+    },
   });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
