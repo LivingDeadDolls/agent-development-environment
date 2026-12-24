@@ -2,10 +2,10 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running, Shortcut, TERMINAL};
+use app_core::{Core, LoadedConfig, Running, Shortcut};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
-use layout::{Layout, Side};
+use layout::{Content, Layout, Side};
 use message::Table;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
@@ -233,14 +233,29 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
     core.layout(task)
 }
 
+/// `content` が無ければ、ターミナルを開く。`split_pane` も同じ。
 #[command(async)]
-pub fn add_group(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.add(TERMINAL))
+pub fn add_group(core: State<Core>, task: TaskId, content: Option<Content>) -> Result<Layout, Message> {
+    let content = core.content(content)?;
+    core.arrange(task, |l| l.add(content))
 }
 
 #[command(async)]
-pub fn split_pane(core: State<Core>, task: TaskId, pane: u32, side: Side) -> Result<Layout, Message> {
-    core.arrange(task, |l| l.split(pane, side, TERMINAL))
+pub fn split_pane(
+    core: State<Core>,
+    task: TaskId,
+    pane: u32,
+    side: Side,
+    content: Option<Content>,
+) -> Result<Layout, Message> {
+    let content = core.content(content)?;
+    core.arrange(task, |l| l.split(pane, side, content))
+}
+
+/// ペインが何を見せているか（ファイルのパス、URL など）を変える。
+#[command(async)]
+pub fn set_pane_data(core: State<Core>, task: TaskId, pane: u32, data: Value) -> Result<Layout, Message> {
+    core.arrange(task, |l| l.set_data(pane, data))
 }
 
 /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。

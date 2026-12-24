@@ -85,9 +85,9 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
-                    let Manifest { name, version, author, detail, programs, commands, settings, themes, .. } = manifest;
-                    let command =
-                        |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu });
+                    let Manifest { name, version, author, detail, programs, commands, settings, themes, pages, .. } =
+                        manifest;
+                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let setting = |s: plugin::Setting| {
                         json!({
@@ -96,10 +96,12 @@ impl Core {
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })
                     };
+                    let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
+                    let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -116,7 +118,7 @@ impl Core {
         }
     }
 
-    /// 設定の選択肢。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名`）。聞けなければ、宣言に書いてあるもの。
+    /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名`）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
         let Choices { plugin: id, key, project } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
@@ -134,9 +136,11 @@ impl Core {
             // 理由には、設定の値などが入ることがある
             said.inspect_err(|_| log::warn!("cannot ask for the choices of plugins.{id}.{key}")).ok()
         });
+        let own = project.and_then(|path| own(&config, &path, &id, setting));
+        let now = own.unwrap_or_else(|| shared(&config, &id, setting));
         let choice = |line: &str| {
             let (value, title) = line.split_once('\t').unwrap_or((line, line));
-            json!({ "value": value, "title": title })
+            json!({ "value": value, "title": title, "selected": now.as_str() == Some(value) })
         };
         let unset = setting.choices.iter().filter(|value| said.is_none() || value.is_empty());
         Ok(unset.map(String::as_str).chain(said.iter().flat_map(|said| said.lines())).map(choice).collect())

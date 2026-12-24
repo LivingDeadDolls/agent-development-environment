@@ -103,7 +103,8 @@ impl Core {
         let text = |text: &Text| Label::Text(text.of(language).into());
         let on = self.installed().into_iter().filter(|plugin| config.plugins.enabled.contains(&plugin.id));
         let own = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, name, commands, .. }| {
-            let shown = commands.into_iter().filter(|command| command.menu.is_some());
+            // 選んでから動かすもの（choices）は、キーだけでは動かせない
+            let shown = commands.into_iter().filter(|command| command.menu.is_some() && command.choices.is_none());
             shown.map(move |c| (format!("{id}.{}", c.id), text(&name), text(&c.title)))
         });
         let all: Vec<_> = standard.chain(own).collect();

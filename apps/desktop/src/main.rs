@@ -7,12 +7,13 @@ mod commands;
 mod glass;
 mod keys;
 mod menu;
+mod pages;
 mod quit;
 mod update;
 
 use app_core::Core;
 use keys::Keyboard;
-use tauri::{AppHandle, Context, Emitter, Manager, RunEvent, webview::PageLoadEvent};
+use tauri::{AppHandle, Context, Emitter, Manager, RunEvent, async_runtime::spawn_blocking, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -66,6 +67,12 @@ fn main() {
     }
     builder
         .manage(Keyboard::default())
+        .plugin(pages::listener())
+        .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            // ファイルを読むのを待つ間、画面を止めない
+            spawn_blocking(move || responder.respond(pages::answer(&app.state::<Core>(), request.uri())));
+        })
         .menu(move |app| menu::build(app, language))
         .on_menu_event(|app, event| menu::act(app, event.id().as_ref()))
         .setup(move |app| {
@@ -157,6 +164,7 @@ fn main() {
             commands::move_group,
             commands::equalize_panes,
             commands::resize_split,
+            commands::set_pane_data,
             commands::running,
             commands::panes_busy,
             commands::pane_fronts,

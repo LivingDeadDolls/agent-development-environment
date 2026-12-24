@@ -61,6 +61,20 @@ pub struct Manifest {
     pub settings: Vec<Setting>,
     #[serde(default)]
     pub themes: Vec<Theme>,
+    #[serde(default)]
+    pub pages: Vec<Page>,
+}
+
+/// タブとして開く HTML のページ 1 つ。ペインの中身の種類としては、`<プラグイン>.<id>` と呼ぶ。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    pub id: String,
+    pub title: Text,
+    /// HTML のファイル（プラグインのフォルダから見たパス）
+    pub file: String,
+    /// 画面で並べる所（`TabNew` だけ）。無ければ、CLI とスクリプトからだけ開ける
+    pub menu: Option<Menu>,
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
@@ -83,6 +97,8 @@ pub struct Command {
     pub run: String,
     /// 画面で並べる所。無ければ、CLI とほかのプラグインからだけ呼べる
     pub menu: Option<Menu>,
+    /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
+    pub choices: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -129,7 +145,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, .. } = &mut manifest;
+    let Manifest { id, name, env, commands, settings, themes, pages, .. } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -171,9 +187,22 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             ));
         }
     }
+    let listed = |key: &String| settings.iter().any(|setting| setting.key == *key && !setting.choices.is_empty());
+    if let Some(command) = commands.iter().find(|c| c.choices.as_ref().is_some_and(|key| !listed(key))) {
+        return Err(format!("choices of command {:?} must be the key of a setting that has choices", command.id));
+    }
     for (i, theme) in themes.iter().enumerate() {
         if !word(&theme.id) || themes[..i].iter().any(|other| other.id == theme.id) {
             return Err(format!("theme id {:?} cannot be used", theme.id));
+        }
+    }
+    for (i, page) in pages.iter().enumerate() {
+        if !word(&page.id) || pages[..i].iter().any(|other| other.id == page.id) {
+            return Err(format!("page id {:?} cannot be used", page.id));
+        }
+        // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
+        if page.menu == Some(Menu::Tab) {
+            return Err(format!("menu of page {:?} must be \"tab-new\"", page.id));
         }
     }
     Ok(manifest)
@@ -191,6 +220,7 @@ mod tests {
         title = "Start"
         run = "./start.sh"
         menu = "tab-new"
+        choices = "model_name"
         [[settings]]
         key = "model_name"
         title = "Model"
@@ -202,12 +232,18 @@ mod tests {
         title = "Night"
         base = "dark"
         colors = { panel = "#0A1b2c", bright_red = "#ff0000" }
+        [[pages]]
+        id = "main"
+        title = "Main"
+        file = "./main.html"
+        menu = 'tab-new'
     "##;
 
     #[test]
     fn a_manifest_is_read_with_its_defaults() {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.of("ja"), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
+        assert_eq!(manifest.commands[0].choices.as_deref(), Some("model_name"));
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
@@ -244,11 +280,14 @@ mod tests {
             assert!(refused("X_1", name).contains("name of a variable"), "{name}");
         }
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
+        assert!(refused("choices = \"model_name\"", "choices = \"other\"").contains("choices of command"));
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
         assert!(refused("choices = [\"a\", \"b\"]", "choices_run = \"./c.sh\"").contains("also needs choices"));
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
+        assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
+        assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));
         for color in ["red", "#fff", "#12345g", "#ff0000;}"] {

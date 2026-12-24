@@ -4,12 +4,12 @@
   import { arrange, half, neighbor, type Side } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
-  import type { TabKind } from './kind.ts';
+  import type { KindOf } from './kind.ts';
   import PaneView from './PaneView.svelte';
   import TabStrip from './TabStrip.svelte';
 
   /** タスクのタブと分割。タスクごとに作り直す。changes が増えたら、ほかで並びが変わったので、読み直す。called が増えたら、キーボードを向け直す。covered は、上にダイアログを出している間。 */
-  let { task, kinds, changes, called, covered }: { task: number; kinds: Record<string, TabKind>; changes: number; called: number; covered: boolean } = $props();
+  let { task, kindOf, changes, called, covered }: { task: number; kindOf: KindOf; changes: number; called: number; covered: boolean } = $props();
   const t = getTranslate();
   const tabs = untrack(() => getOpenTabs()(task));
   const front = $derived(tabs.front);
@@ -70,11 +70,11 @@
   });
 </script>
 
-<TabStrip {task} {kinds} {tabs} />
+<TabStrip {task} {kindOf} {tabs} />
 <div class="area" bind:this={area}>
   <!-- 確認や一覧を出している間は、どこにも向けない。閉じた後に向け直すと、消えたペインではなく、次に使うペインに打てる -->
   {#each drawn as { pane, at } (pane.id)}
-    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kinds} {tabs} focused={front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
+    <PaneView {task} {pane} at={tabs.zoomed === pane.id ? WHOLE : at} {kindOf} {tabs} focused={front?.focused === pane.id && !tabs.closing && !tabs.picking && !covered} />
   {/each}
   {#each tabs.zoomed ? [] : arranged.borders as { split, at } (split.id)}
     <Border {split} {at} {area} {tabs} />
@@ -87,7 +87,7 @@
   {/if}
 </div>
 {#if tabs.closing}
-  <CloseTabDialog title={kinds[tabs.closing.panes[0].kind].title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
+  <CloseTabDialog title={kindOf(tabs.closing.panes[0]).title(tabs.label(tabs.closing.panes[0]))} count={tabs.closing.panes.length} others={tabs.closing.others} run={tabs.closeAsked} onClose={() => (tabs.closing = null)} />
 {/if}
 
 <style>

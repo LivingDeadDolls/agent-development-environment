@@ -8,7 +8,7 @@
 
   /** タブのアイコン。動いているコマンドのものがあれば、それを出す。状態は、アイコンの代わりに出すか、corner なら隅に重ねる（名前が無いとき、何が動いているか分かるように）。 */
   interface Props {
-    icon: IconName;
+    icon: IconName | { image: string };
     command: string | null;
     status?: Status | null;
     /** 状態の説明。乗せたときに出す */
@@ -20,14 +20,14 @@
   const t = getTranslate();
   const plugins = getPlugins();
   const settings = getSettings();
-  const image = $derived(plugins.iconOf(command));
+  const image = $derived(plugins.iconOf(command) ?? (typeof icon === 'string' ? null : icon.image));
 </script>
 
 {#if status && !corner}
   <StatusMark {status} label={statusLabel(t, status)} detail={message} {size} />
 {:else}
   <span>
-    {#if image}<img src={image} alt="" width={size} height={size} />{:else}<Icon name={icon} {size} />{/if}
+    {#if image}<img src={image} alt="" width={size} height={size} />{:else if typeof icon === 'string'}<Icon name={icon} {size} />{/if}
     {#if status}<i><StatusMark {status} label={statusLabel(t, status)} detail={message} size={settings.config.appearance.status_marks === 'symbol' ? 11 : 9} /></i>{/if}
   </span>
 {/if}

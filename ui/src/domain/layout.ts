@@ -23,6 +23,14 @@ export interface Pane {
   kind: string;
   /** タスクの中の、同じ種類の中での番号 */
   number: number;
+  /** 何を見せているか（ファイルのパス、URL など）。形は種類が決める */
+  data?: unknown;
+}
+
+/** これから開くペインの中身。項目の意味は Pane と同じ */
+export interface Content {
+  kind: string;
+  data?: unknown;
 }
 
 export interface Split {
@@ -69,6 +77,8 @@ export interface Front {
   command: string | null;
   /** そのコマンドが付けた題 */
   title: string | null;
+  /** 外（プラグインなど）から、そのコマンドに付けた短い文字（使っているアカウントの名前など） */
+  label: string | null;
   status: Status | null;
   /** その説明（何の確認を待っているかなど） */
   message: string | null;
