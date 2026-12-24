@@ -1105,6 +1105,14 @@ pub fn menu_pane() -> Message {
     Message { key: "menu-pane".into(), args: [].into() }
 }
 
+pub fn menu_split_right() -> Message {
+    Message { key: "menu-split-right".into(), args: [].into() }
+}
+
+pub fn menu_split_down() -> Message {
+    Message { key: "menu-split-down".into(), args: [].into() }
+}
+
 pub fn menu_pane_zoom() -> Message {
     Message { key: "menu-pane-zoom".into(), args: [].into() }
 }

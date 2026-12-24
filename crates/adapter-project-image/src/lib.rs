@@ -37,19 +37,38 @@ const PATIENCE: Duration = Duration::from_secs(1);
 /// PNG に、これより多くの画素があれば、画面で直に描かない（小さなファイルでも、描くのに何秒もかかる）。
 const MAX_PIXELS: u64 = 4096 * 4096;
 
-/// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style などを無視して、透明や黒の絵を作る。
-/// 隠してある層も描き、透明度の付いた色（#rrggbbaa）と transparent は黒にする。
+/// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style・新しい色の書き方などを無視して、透明や黒の絵を作る。
 fn is_beyond_sips(svg: &str) -> bool {
     let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
     let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
     let late = svg.rfind("<style").is_some_and(|style| style > first);
+    // sips は、透明さで切り抜くマスクを、明るさで切り抜く。全体を切り抜くものは、薄くなるか消える
+    let masked =
+        svg.contains("mask-type") && svg.contains("alpha") && svg.find("<mask").is_some_and(|mask| mask < first);
+    // sips は、隠してある層（Inkscape など）も描き、透明度の付いた色（#rgba・#rrggbbaa）を黒にする
     let tight = svg.replace(char::is_whitespace, "").replace(['"', '\''], "");
     let hidden = ["display:none", "display=none", "visibility:hidden", "visibility=hidden"];
     let digits = |color: &str| color.bytes().take_while(u8::is_ascii_hexdigit).count();
     let clear = svg.split('#').skip(1).any(|color| matches!(digits(color), 4 | 8));
-    let parts =
-        ["<text", "<foreignObject", "<switch", "<a ", "<a>", "@media", "/*", "mask-type", "transparent", "oklch("];
-    late || clear || hidden.iter().any(|part| tight.contains(part)) || parts.iter().any(|part| svg.contains(part))
+    late || masked
+        || clear
+        || hidden.iter().any(|part| tight.contains(part))
+        || [
+            "<text",
+            "<foreignObject",
+            "<switch",
+            "@media",
+            "/*",
+            "transparent",
+            "hsl(",
+            "hsla(",
+            "oklch(",
+            "oklab(",
+            "color-mix(",
+            "transform-origin",
+        ]
+        .iter()
+        .any(|part| svg.contains(part))
 }
 
 /// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
@@ -152,19 +171,24 @@ mod tests {
         assert!(start.elapsed() < PATIENCE * 10);
         // sips では正しく描けないもの
         let shape = "<rect class='a' width='9' height='9'/>";
+        let mask = "<mask id='m' style='mask-type:alpha'><rect width='9' height='9'/></mask>";
         for body in [
+            format!("{mask}<g mask='url(#m)'>{shape}</g>"),
             "<text>x</text>".into(),
             format!("{shape}<style>.a{{fill:red}}</style>"),
             format!("<g style=\"display: none\">{shape}</g>{shape}"),
             format!("<g display='none'>{shape}</g>{shape}"),
             format!("<switch><g>{shape}</g></switch>"),
             shape.replace("class='a'", "fill='#ff0000cc'"),
-            shape.replace("class='a'", "fill='transparent'"),
         ] {
             put("favicon.svg", svg(&body).as_bytes());
             assert_eq!(image(), web, "{body}");
         }
-        for body in [shape.into(), format!("<style><![CDATA[.a{{fill:#f00}}]]></style>{shape}")] {
+        for body in [
+            format!("{shape}{mask}<g mask='url(#m)'>{shape}</g>"),
+            shape.into(),
+            format!("<style><![CDATA[.a{{fill:#f00}}]]></style>{shape}"),
+        ] {
             put("favicon.svg", svg(&body).as_bytes());
             assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"), "{body}");
         }

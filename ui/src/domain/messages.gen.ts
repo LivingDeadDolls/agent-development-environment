@@ -276,6 +276,8 @@ export type MessageCall =
   | [key: 'menu-select-all']
   | [key: 'menu-find']
   | [key: 'menu-pane']
+  | [key: 'menu-split-right']
+  | [key: 'menu-split-down']
   | [key: 'menu-pane-zoom']
   | [key: 'menu-pane-equalize']
   | [key: 'menu-window']

@@ -118,6 +118,16 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
   await until(() => assert.equal(front(1), first));
 });
 
+test('キーで分割し、使うペインを閉じる', async () => {
+  cli(['task', 'open', 1]);
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  key('d', 'cmd');
+  await until(() => assert.equal(count(), before + 1));
+  key('w', 'cmd');
+  await until(() => assert.equal(count(), before));
+});
+
 test('ターミナルの中を検索する', async () => {
   const tab = front(1);
   cli(['tab', 'send', tab, '--enter', 'echo find-me']);

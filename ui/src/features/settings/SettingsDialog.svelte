@@ -8,6 +8,7 @@
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import { themesFor } from '../../domain/theme.ts';
+  import { projectLabel } from '../../domain/workspace.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import { planned, type PlannedPage } from './planned.ts';
   import PlannedPageView from './PlannedPage.svelte';
@@ -23,8 +24,11 @@
   const settings = getSettings();
   const installed = getPlugins();
   const version = getHost().version();
-  // 中のターミナルで設定ファイルを直したときは、窓に戻ってこないので、読み直されていない
-  onMount(() => void settings.reload());
+  // 中のターミナルで設定ファイルやプラグインを直したときは、窓に戻ってこないので、読み直されていない
+  onMount(() => {
+    void settings.reload();
+    void installed.load();
+  });
   const { general, appearance, terminal } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
@@ -87,7 +91,7 @@
       inline
       label={t('settings-scope')}
       bind:value={() => chosen?.id ?? null, choose}
-      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map(({ id, name }) => ({ value: id, label: name }))]}
+      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map((one) => ({ value: one.id, label: projectLabel(one, projects) }))]}
     />
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}

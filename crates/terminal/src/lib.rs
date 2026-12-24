@@ -258,9 +258,6 @@ impl Terminals {
     /// `reply` は、端末への問い合わせに自動で答えたもの。同じ出力が全部の画面に届くので、1 つの画面のものだけを受ける。
     pub fn write(&self, terminal: TerminalId, id: ListenerId, data: &[u8], reply: bool) {
         self.with(terminal, |s| {
-            if !reply && s.has(id) {
-                s.typed();
-            }
             if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
                 if reply && data.starts_with(SCHEME) && s.scheme_asker_ended() {
                     return;
@@ -569,10 +566,15 @@ mod tests {
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
         let scheme = || t.write(FIRST, id, b"\x1b[?997;1n", true);
-        let ask = || (started.lock().unwrap()[0].out)(b"\x1b[?2031h");
+        let output = |data: &[u8]| (started.lock().unwrap()[0].out)(data);
+        let ask = || output(b"\x1b[?2031h");
         let clear = || started.lock().unwrap()[0].typed.lock().unwrap().clear();
-        // プロンプトで頼むシェル（fish）
+        // 頼んで、すぐ終わったプログラム
         ask();
+        scheme();
+        assert_eq!(typed(), "");
+        // プロンプトで頼むシェル（fish）
+        output(b"\x1b[?2004h\x1b[?2031h");
         scheme();
         assert_eq!(typed(), "\x1b[?997;1n");
         clear();
@@ -584,13 +586,6 @@ mod tests {
         clear();
         scheme();
         assert_eq!(typed(), "");
-        // 打ったコマンドがすぐ終わり、届いたときには、もうプロンプト
-        let id = t.open(&t.reserve(OTHER), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
-        let typed = || started.lock().unwrap()[1].typed.lock().unwrap().clone();
-        t.write(OTHER, id, b"cat doc\r", false);
-        (started.lock().unwrap()[1].out)(b"\x1b[?2031h$ ");
-        t.write(OTHER, id, b"\x1b[?997;1n", true);
-        assert_eq!(typed(), b"cat doc\r");
     }
 
     #[test]

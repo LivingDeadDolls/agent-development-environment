@@ -4,4 +4,5 @@
 pub mod boundaries;
 pub mod brand;
 pub mod literals;
+pub mod plugins;
 pub mod repo;

@@ -331,7 +331,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const tellScheme = () => tellsScheme && term.input(`\x1b[?997;${dark.matches ? 1 : 2}n`, false);
   for (const final of ['h', 'l'])
     term.parser.registerCsiHandler({ prefix: '?', final }, (modes) => {
-      if (modes.includes(2031)) tellsScheme = final === 'h';
+      // ほかのモードと一緒に頼まれたものは、core が見分けられないので、受けない
+      if (modes.length === 1 && modes[0] === 2031) tellsScheme = final === 'h';
       return false;
     });
   // 端末の初期化。頼んだプログラムが終わった後のものは、core が捨てる（プロンプトで頼むシェルがあるので、ここでは分からない）

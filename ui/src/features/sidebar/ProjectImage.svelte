@@ -25,7 +25,9 @@
       const [x, y] = [i % size, Math.floor(i / size)];
       margin = Math.min(margin, x, y, size - 1 - x, size - 1 - y);
     }
-    if (margin < size / 2) image.style.scale = String(size / (size - 2 * margin));
+    // 何も見えない（変換で消えた）なら、頭文字にする
+    if (margin === size / 2) src = null;
+    else image.style.scale = String(size / (size - 2 * margin));
   }
 </script>
 

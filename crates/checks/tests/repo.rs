@@ -4,7 +4,7 @@ use std::process::Command;
 
 use checks::{
     boundaries::{check::check, graph::Graph, table::Table},
-    brand,
+    brand, plugins,
     repo::{files, root},
 };
 
@@ -31,6 +31,11 @@ fn crates_follow_the_dependency_table() {
 #[test]
 fn brand_name_lives_in_one_place() {
     pass(brand::written_elsewhere(&files(), &brand::read().name));
+}
+
+#[test]
+fn bundled_plugins_can_be_moved_out_as_they_are() {
+    pass(plugins::entangled(&files()));
 }
 
 #[test]

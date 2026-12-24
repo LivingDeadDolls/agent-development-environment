@@ -77,6 +77,7 @@ impl Screen {
 
 /// 明暗の切り替わりを知らせる頼み（mode 2031）。
 const SCHEMES: &[u8] = b"\x1b[?2031h";
+const SHELL_SCHEMES: &[u8] = b"\x1b[?2004h\x1b[?2031h";
 
 fn has(data: &[u8], ask: &[u8]) -> bool {
     data.windows(ask.len()).any(|part| part == ask)
@@ -94,12 +95,8 @@ pub struct Session {
     glances: Vec<ListenerId>,
     /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
     asker: Option<String>,
-    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None
+    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わっていれば空
     scheme_asker: Option<String>,
-    /// シェル自身が、明暗の切り替わりを知らせるよう頼む（fish）
-    shell_asks_scheme: bool,
-    /// 利用者が、もう何か打った
-    typed: bool,
 }
 
 impl Session {
@@ -174,18 +171,9 @@ impl Session {
     }
 
     /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
-    /// すぐ終わるコマンド（cat した文書など）の頼みは、届いたときにはもうプロンプトなので、シェルの頼みに見える。
-    /// シェルが自分で頼むなら、最初のプロンプトで頼むので、それで見分ける。
-    // shortcut: ssh の先で終わったものは、前面が ssh のままなので分からない
+    // shortcut: ssh の先や、中で開いたシェルの中で終わったものは、前面が変わらないので分からない
     pub fn scheme_asker_ended(&self) -> bool {
-        match (self.command(), &self.scheme_asker) {
-            (None, None) => !self.shell_asks_scheme,
-            (now, asker) => asker.is_some() && now != *asker,
-        }
-    }
-
-    pub fn typed(&mut self) {
-        self.typed = true;
+        self.scheme_asker.is_some() && self.command() != self.scheme_asker
     }
 
     /// 画面が無い間に問い合わせたコマンドが、もう終わっていれば、答えない（答えると、プロンプトに打ち込まれる）。
@@ -234,8 +222,10 @@ impl Session {
             self.forget_ended_asker();
         }
         if has(data, SCHEMES) {
-            self.scheme_asker = self.command();
-            self.shell_asks_scheme |= self.scheme_asker.is_none() && !self.typed;
+            // 出力はまとめて届くので、すぐ終わるプログラムが頼んだものは、もうシェルが前面にいる。シェル自身が頼んだと
+            // みなすのは、行の編集を始めるときの並び（fish）だけ
+            let shell = has(data, SHELL_SCHEMES);
+            self.scheme_asker = self.command().or_else(|| (!shell).then(String::new));
         }
         let mut seen = false;
         for screen in &mut self.screens {

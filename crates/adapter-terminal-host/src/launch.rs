@@ -95,15 +95,6 @@ pub fn idle(folder: &Path, running: usize) -> io::Result<bool> {
     Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running))
 }
 
-/// 利用者の打ち込みを待つシェルか。ログインシェルとして起動したものは、名前が - で始まる。
-/// exec zsh -l などで読み込み直したものは、シェルの名前と、オプションだけ。
-fn is_shell(command: &str) -> bool {
-    let mut words = command.split_whitespace();
-    let name = words.next().unwrap_or_default();
-    let known = ["zsh", "bash", "fish", "sh", "ksh"].contains(&name.rsplit('/').next().unwrap_or_default());
-    name.starts_with('-') || known && words.all(|word| word.starts_with('-') && word != "-c")
-}
-
 fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
     let program = format!("{} ", program.display());
     let read = |line: &str| {
@@ -111,8 +102,9 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
         let (parent, rest) = rest.trim_start().split_once(' ')?;
         let (terminal, command) = rest.trim_start().split_once(' ')?;
         let command = command.trim_start();
+        // ログインシェルとして起動したものは、名前が - で始まる。exec で置き換わると、変わる
         let who = (pid.to_owned(), parent.to_owned(), terminal.to_owned());
-        Some((who, command.starts_with(&program), is_shell(command)))
+        Some((who, command.starts_with(&program), command.starts_with('-')))
     };
     let all: Vec<_> = processes.lines().filter_map(read).collect();
     let children = |of: &str| all.iter().filter(|((_, parent, _), ..)| parent == of).collect::<Vec<_>>();
@@ -163,10 +155,6 @@ mod tests {
         assert!(!idle(&format!("{prompt}  30     1 ttys001  node server.js\n"), 1));
         // シェルと置き換わったもの（exec）
         assert!(!idle("  11    10 ttys001  -zsh\n  12    10 ttys002  claude\n", 2));
-        // 設定を読み直すための exec
-        assert!(idle("  11    10 ttys001  zsh -l\n  12    10 ttys002  /bin/zsh\n", 2));
-        assert!(!idle("  11    10 ttys001  zsh deploy.sh\n", 1));
-        assert!(!idle("  11    10 ttys001  -zsh\n  12    11 ttys001  zsh\n", 1));
         // 起動の途中など、数が合わない
         assert!(!idle("  11    10 ttys001  -zsh\n", 2));
         // プロンプトの部品が、別の端末で動かしているもの
