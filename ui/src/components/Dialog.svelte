@@ -38,6 +38,8 @@
     event.preventDefault();
     if (busy || !run) return;
     busy = true;
+    // やり直している間に、前の失敗が残っていると、もう失敗したように見える
+    error = null;
     // 押せなくしたボタンからは、キーボードが外れる
     const at = document.activeElement as HTMLElement | null;
     try {
