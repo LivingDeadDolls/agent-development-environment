@@ -271,6 +271,12 @@ pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
     core.statuses()
 }
 
+/// アプリの中の知らせが押された。そのタブかタスクを画面に出す。
+#[command(async)]
+pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
+    core.open_notice(id)
+}
+
 /// 通知の許可を変える、システム設定の画面を開く。
 #[command]
 pub fn open_notice_settings(core: State<Core>) {

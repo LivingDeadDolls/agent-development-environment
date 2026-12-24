@@ -328,6 +328,9 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
+    notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
+                                        通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
+
     config list [--project 番号]        設定の一覧
     config set <項目> <値> [--project 番号]
                                         設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
@@ -343,7 +346,7 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] と tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
+    省略すると、[タブ]・notice の --tab・tab の --task は今いるタブとタスク、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。

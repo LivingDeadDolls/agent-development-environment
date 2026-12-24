@@ -484,6 +484,35 @@ test('通知の種類と内容は、設定で変わる', async () => {
   say(tab, 'idle');
 });
 
+test('スクリプトから出した通知は、押すと、そのタブかタスクに移る', async () => {
+  const [other, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  cli(['tab', 'focus', other]);
+  cli(['task', 'open', 1]);
+  await gone('claude を閉じる');
+  cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
+  await sees('ビルドが終わりました');
+  await sees('警告が 3 件あります');
+  await sees('web-app ・ second');
+  shot('スクリプトからの通知');
+  click('button', '開く');
+  await sees('claude を閉じる');
+  await until(() => assert.equal(front(2), tab));
+  await gone('ビルドが終わりました');
+  cli(['task', 'open', 1]);
+  await gone('claude を閉じる');
+  // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
+  cli(['notice', 'show', 'タスクの通知'], { from: 2 });
+  await sees('タスクの通知');
+  click('button', '開く');
+  await sees('claude を閉じる');
+  cli(['config', 'set', 'notifications.content', 'false']);
+  cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
+  await sees('タイトル');
+  assert.ok(!screen().includes('本文'));
+  click('button', '閉じる');
+  cli(['config', 'reset', 'notifications.content']);
+});
+
 test('プラグインは、作業が終わったときに 1 回だけ動き、自分のしたことでは動かない', async () => {
   const folder = join(data(), 'plugins/watcher');
   const log = () => readFileSync(join(data(), 'plugin-data/watcher/log'), 'utf8').trim().split('\n');
