@@ -114,6 +114,18 @@ export class Chat {
   wake = () => this.#attempt(() => this.port.wake(this.id));
   setUp = () => this.#attempt(() => this.port.setUp(this.id));
   send = (text: string) => this.#attempt(() => this.port.send(this.id, text));
+  sendNow = (text: string) => this.#attempt(() => this.port.sendNow(this.id, text));
+  sendInstead = (number: number, text: string) => this.#attempt(() => this.port.sendInstead(this.id, number, text));
+  requeue = (waiting: number, change: Parameters<ChatPort['requeue']>[2]) => this.#attempt(() => this.port.requeue(this.id, waiting, change));
+  unqueue = (waiting: number) => this.#attempt(() => this.port.unqueue(this.id, waiting));
+  hold = (waiting: number | null) => this.#attempt(() => this.port.hold(this.id, waiting));
+  resume = () => this.#attempt(() => this.port.resume(this.id));
+  /** 分岐した会話を、前に出す。 */
+  fork = (number: number) => this.#attempt(async () => this.port.show(await this.port.fork(this.id, number)));
+  show = (chat: number) => this.#attempt(() => this.port.show(chat));
+  compact = () => this.#attempt(() => this.port.compact(this.id));
+  clear = () => this.#attempt(() => this.port.clear(this.id));
+  restart = () => this.#attempt(() => this.port.restart(this.id));
   answer = (number: number, answer: unknown) => this.#attempt(() => this.port.answer(this.id, number, answer));
   choose = (option: string, value: string | boolean) => this.#attempt(() => this.port.choose(this.id, option, value));
 

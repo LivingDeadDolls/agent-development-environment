@@ -1316,6 +1316,48 @@ test('会話は、別のタスクにいても進んで知らせ、CLI だけで�
   assert.match(cli(['chat', 'read', chat]), /使える回数の上限に達しました/);
 });
 
+test('待たせた指示を直して途中で渡し、止めた作業を続け、返事から分岐して、圧縮できる', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'hi']);
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    await sees('hi を b が受け取りました');
+    cli(['chat', 'send', chat, 'wait']);
+    cli(['chat', 'send', chat, 'typo']);
+    // 直している間に、元のものが送られない
+    click('button', '編集');
+    await sees('編集するメッセージ');
+    act({ press_key: { key: 'a', modifiers: ['cmd'] } }, ...[...'fixed', 'return'].map((key) => ({ press_key: { key } })));
+    await until(() => assert.match(cli(['chat', 'queue', chat]), /\tfixed$/));
+    click('button', '今すぐ渡す');
+    await sees('途中で受け取りました: fixed');
+    assert.equal(cli(['chat', 'queue', chat]), '');
+    click('button', '停止');
+    await sees('停止しました');
+    shot('止めた会話');
+    click('button', '続ける');
+    await sees('続けてください。 を b が受け取りました');
+    cli(['chat', 'wait', chat]);
+    // 1 つ目の返事から分岐すると、そこまでのやり取りを持つ、別のタブが前に出る
+    const [[first]] = rows('chat', 'turns', chat);
+    const forked = cli(['chat', 'fork', chat, '--at', first]);
+    cli(['chat', 'show', forked]);
+    await sees('分岐した会話');
+    await gone('停止しました');
+    cli(['chat', 'send', forked, 'again']);
+    await sees('分岐（1 往復目の後）: again を b が受け取りました');
+    act({ click: { role: 'popupbutton', name: 'その他の操作' } }, { click: { role: 'menuitem', name: '会話を圧縮' } });
+    await sees('会話を圧縮しました（120K → 18K トークン）');
+    shot('分岐した会話');
+    act({ click: { role: 'popupbutton', name: 'その他の操作' } }, { click: { role: 'menuitem', name: '会話を削除…' } });
+    await sees('「hi」を削除しますか？');
+    click('button', '削除');
+    await until(() => assert.ok(!chats().some((one) => one.chat === forked)));
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
+});
+
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);

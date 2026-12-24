@@ -133,6 +133,10 @@ pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
 
+pub fn settings_chat_follow_up_words() -> Message {
+    Message { key: "settings-chat-follow-up-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_sound_words() -> Message {
     Message { key: "settings-notice-sound-words".into(), args: [].into() }
 }
@@ -163,6 +167,10 @@ pub fn settings_page_shortcuts() -> Message {
 
 pub fn settings_page_notifications() -> Message {
     Message { key: "settings-page-notifications".into(), args: [].into() }
+}
+
+pub fn settings_page_chat() -> Message {
+    Message { key: "settings-page-chat".into(), args: [].into() }
 }
 
 pub fn settings_page_plugins() -> Message {
@@ -1281,6 +1289,138 @@ pub fn chat_queue_back() -> Message {
     Message { key: "chat-queue-back".into(), args: [].into() }
 }
 
+pub fn chat_queue_resume() -> Message {
+    Message { key: "chat-queue-resume".into(), args: [].into() }
+}
+
+pub fn chat_queue_now() -> Message {
+    Message { key: "chat-queue-now".into(), args: [].into() }
+}
+
+pub fn chat_queue_edit() -> Message {
+    Message { key: "chat-queue-edit".into(), args: [].into() }
+}
+
+pub fn chat_queue_save() -> Message {
+    Message { key: "chat-queue-save".into(), args: [].into() }
+}
+
+pub fn chat_queue_cancel() -> Message {
+    Message { key: "chat-queue-cancel".into(), args: [].into() }
+}
+
+pub fn chat_queue_remove() -> Message {
+    Message { key: "chat-queue-remove".into(), args: [].into() }
+}
+
+pub fn chat_queue_move() -> Message {
+    Message { key: "chat-queue-move".into(), args: [].into() }
+}
+
+pub fn chat_queue_text() -> Message {
+    Message { key: "chat-queue-text".into(), args: [].into() }
+}
+
+pub fn chat_send_now() -> Message {
+    Message { key: "chat-send-now".into(), args: [].into() }
+}
+
+pub fn chat_send_instead() -> Message {
+    Message { key: "chat-send-instead".into(), args: [].into() }
+}
+
+pub fn chat_instead_example() -> Message {
+    Message { key: "chat-instead-example".into(), args: [].into() }
+}
+
+pub fn chat_continue() -> Message {
+    Message { key: "chat-continue".into(), args: [].into() }
+}
+
+pub fn chat_fork() -> Message {
+    Message { key: "chat-fork".into(), args: [].into() }
+}
+
+pub fn chat_origin() -> Message {
+    Message { key: "chat-origin".into(), args: [].into() }
+}
+
+pub fn chat_origin_open() -> Message {
+    Message { key: "chat-origin-open".into(), args: [].into() }
+}
+
+pub fn chat_more() -> Message {
+    Message { key: "chat-more".into(), args: [].into() }
+}
+
+pub fn chat_compact() -> Message {
+    Message { key: "chat-compact".into(), args: [].into() }
+}
+
+pub fn chat_restart() -> Message {
+    Message { key: "chat-restart".into(), args: [].into() }
+}
+
+pub fn chat_clear() -> Message {
+    Message { key: "chat-clear".into(), args: [].into() }
+}
+
+pub fn chat_remove() -> Message {
+    Message { key: "chat-remove".into(), args: [].into() }
+}
+
+pub fn chat_remove_title(arg_title: Arg) -> Message {
+    Message { key: "chat-remove-title".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn chat_remove_detail() -> Message {
+    Message { key: "chat-remove-detail".into(), args: [].into() }
+}
+
+pub fn chat_remove_submit() -> Message {
+    Message { key: "chat-remove-submit".into(), args: [].into() }
+}
+
+pub fn chat_compacting() -> Message {
+    Message { key: "chat-compacting".into(), args: [].into() }
+}
+
+pub fn chat_compacted() -> Message {
+    Message { key: "chat-compacted".into(), args: [].into() }
+}
+
+pub fn chat_compacted_size(arg_after: Arg, arg_before: Arg) -> Message {
+    Message { key: "chat-compacted-size".into(), args: [("after".into(), arg_after), ("before".into(), arg_before)].into() }
+}
+
+pub fn chat_compact_failed() -> Message {
+    Message { key: "chat-compact-failed".into(), args: [].into() }
+}
+
+pub fn chat_compact_cancelled() -> Message {
+    Message { key: "chat-compact-cancelled".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up() -> Message {
+    Message { key: "settings-chat-follow-up".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_detail() -> Message {
+    Message { key: "settings-chat-follow-up-detail".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_queue() -> Message {
+    Message { key: "settings-chat-follow-up-queue".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_steer() -> Message {
+    Message { key: "settings-chat-follow-up-steer".into(), args: [].into() }
+}
+
+pub fn chat_note_cleared() -> Message {
+    Message { key: "chat-note-cleared".into(), args: [].into() }
+}
+
 pub fn chat_starting() -> Message {
     Message { key: "chat-starting".into(), args: [].into() }
 }
@@ -1415,6 +1555,10 @@ pub fn chat_end_failed() -> Message {
 
 pub fn chat_end_closed() -> Message {
     Message { key: "chat-end-closed".into(), args: [].into() }
+}
+
+pub fn chat_continue_prompt() -> Message {
+    Message { key: "chat-continue-prompt".into(), args: [].into() }
 }
 
 pub fn chat_note_fresh() -> Message {
@@ -2363,6 +2507,18 @@ pub fn error_chat_option(arg_option: Arg) -> Message {
 
 pub fn error_chat_value() -> Message {
     Message { key: "error-chat-value".into(), args: [].into() }
+}
+
+pub fn error_chat_not_waiting() -> Message {
+    Message { key: "error-chat-not-waiting".into(), args: [].into() }
+}
+
+pub fn error_chat_busy() -> Message {
+    Message { key: "error-chat-busy".into(), args: [].into() }
+}
+
+pub fn error_chat_unable() -> Message {
+    Message { key: "error-chat-unable".into(), args: [].into() }
 }
 
 pub fn error_busy() -> Message {

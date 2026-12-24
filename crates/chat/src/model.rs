@@ -40,6 +40,35 @@ pub struct Notes {
     pub seen: bool,
     /// 最後に指示を送ったか、往復が終わった時刻（UNIX 秒）
     pub updated: i64,
+    /// エージェントにできること。動いていない間もボタンを出せるように、最後に聞いたものを覚えておく
+    pub can: Can,
+    /// エージェントの側での、今の会話の終わり
+    pub end: Option<Spot>,
+    /// 始めるときに写す、別の会話（分岐したとき）。写し終わったら None
+    pub from: Option<Spot>,
+    /// 分岐する前の会話
+    pub origin: Option<ChatId>,
+}
+
+/// エージェントにできること（ACP で名乗ったもの）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Can {
+    /// 作業の途中で、指示を渡せる
+    pub steer: bool,
+    /// 会話を写して、別の会話を始められる
+    pub fork: bool,
+    /// 会話を要約して、短くできる
+    pub compact: bool,
+}
+
+/// エージェントの側での、会話の中の位置。そこまでを写して、別の会話を始められる。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spot {
+    /// どの会話か（写したものには、写す前の位置が残っている）
+    pub session: String,
+    /// その中のどこか（ACP の session cursor）。None なら、終わり
+    pub cursor: Option<String>,
 }
 
 /// 順番を待っている指示 1 つ。
@@ -47,6 +76,9 @@ pub struct Notes {
 pub struct Waiting {
     pub id: u64,
     pub text: String,
+    /// 作業の途中で渡していて、返事を待っている
+    #[serde(skip)]
+    pub(crate) handed: bool,
 }
 
 /// エージェントが選ばせるもの 1 つ（モデル、権限モードなど）。
@@ -85,9 +117,13 @@ pub struct Pick {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Item {
-    /// 利用者の指示
+    /// 利用者の指示。spot は、エージェントの側での、この指示のすぐ前。steered は、作業の途中で渡したもの
     User {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spot: Option<Spot>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        steered: bool,
     },
     /// エージェントの返事（Markdown）
     Agent {
@@ -116,11 +152,15 @@ pub enum Item {
         name: String,
         value: String,
     },
-    /// 往復の終わり。detail は、エージェントが返した失敗の説明
+    /// 会話を要約して、短くした
+    Compaction(Compaction),
+    /// 往復の終わり。detail は、エージェントが返した失敗の説明。spot は、エージェントの側での、この往復のすぐ後
     End {
         result: End,
         seconds: i64,
         detail: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spot: Option<Spot>,
     },
 }
 
@@ -131,6 +171,8 @@ pub enum Note {
     Fresh,
     /// 選んであった値にできなかった
     Unset,
+    /// 利用者が、エージェントの側を新しい会話にした
+    Cleared,
 }
 
 /// 往復の終わり方。
@@ -205,6 +247,18 @@ pub enum Content {
     Diff { path: String, old: Option<String>, new: String },
     /// まだ画面に出せないもの（画像など）と、大きすぎる差分。kind は ACP での種類
     Other { kind: String },
+}
+
+/// 会話の要約（圧縮）。before と after は、会話の長さ（トークン）。分からなければ None。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Compaction {
+    pub progress: Progress,
+    /// 要約した中身（Markdown）。エージェントが見せなければ空
+    pub summary: String,
+    /// 失敗した理由
+    pub error: String,
+    pub before: Option<u64>,
+    pub after: Option<u64>,
 }
 
 /// 作業リストの 1 行。
@@ -306,6 +360,9 @@ pub struct View {
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,
     pub problem: Option<Problem>,
+    pub can: Can,
+    /// 分岐する前の会話
+    pub origin: Option<ChatId>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

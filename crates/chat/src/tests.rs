@@ -2,6 +2,9 @@ use std::{sync::Weak, thread};
 
 use super::*;
 
+mod branch;
+mod queue;
+
 type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 
 /// 手元だけの保存先。`full` の間は、書けない。
@@ -53,6 +56,19 @@ impl ChatRepository for Memory {
     }
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError> {
         Ok(lock(&self.items).get(&(chat, number)).and_then(|(_, detail)| detail.clone()))
+    }
+    fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError> {
+        let Chat { task, agent, .. } = lock(&self.chats)[&chat].clone();
+        let id = self.add(task, &agent)?;
+        let new = Chat { id, task, agent, notes: notes.clone(), last };
+        lock(&self.chats).insert(id, new);
+        let copied: Vec<_> = {
+            let all = lock(&self.items);
+            let own = all.range((chat, 0)..=(chat, last));
+            own.map(|((_, number), one)| ((id, *number), one.clone())).collect()
+        };
+        lock(&self.items).extend(copied);
+        Ok(id)
     }
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         lock(&self.chats).remove(&chat);
@@ -186,7 +202,7 @@ fn message(text: &str) -> Value {
 }
 
 fn user(text: &str) -> Item {
-    Item::User { text: text.into() }
+    Item::User { text: text.into(), spot: None, steered: false }
 }
 
 fn agent(text: &str) -> Item {

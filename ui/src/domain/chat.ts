@@ -14,6 +14,19 @@ export interface View {
   /** 答えを待っているもの（やり取りの中の番号） */
   asks: number[];
   problem: Problem | null;
+  can: Can;
+  /** 分岐する前の会話 */
+  origin: number | null;
+}
+
+/** エージェントにできること */
+export interface Can {
+  /** 作業の途中で、指示を渡せる */
+  steer: boolean;
+  /** 会話を写して、別の会話を始められる */
+  fork: boolean;
+  /** 会話を要約して、短くできる */
+  compact: boolean;
 }
 
 /** idle は、エージェントが動いていない（指示を送ると起動する）。stopping は、止めるように頼んで、終わるのを待っている */
@@ -49,15 +62,19 @@ export interface Problem {
 
 /** やり取りに並ぶもの */
 export type Item =
-  | { type: 'user' | 'agent' | 'thought'; text: string }
+  /** steered は、作業の途中で渡したもの */
+  | { type: 'user'; text: string; steered?: boolean }
+  | { type: 'agent' | 'thought'; text: string }
   | ({ type: 'tool' } & Tool)
   | { type: 'plan'; steps: Step[] }
   | ({ type: 'permission' } & Permission)
   | ({ type: 'question' } & Question)
   | { type: 'notice'; severity: string; title: string; detail: string }
-  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった */
-  | { type: 'note'; note: 'fresh' | 'unset'; name: string; value: string }
-  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string };
+  /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した */
+  | { type: 'note'; note: 'fresh' | 'unset' | 'cleared'; name: string; value: string }
+  | ({ type: 'compaction' } & Compaction)
+  /** spot があれば、ここまでを写して分岐できる */
+  | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object };
 
 export interface Numbered {
   number: number;
@@ -89,6 +106,16 @@ export interface Detail {
 }
 
 export type Content = { type: 'text'; text: string } | { type: 'diff'; path: string; old: string | null; new: string } | { type: 'other'; kind: string };
+
+/** 会話の要約（圧縮）。before と after は、会話の長さ（トークン） */
+export interface Compaction {
+  progress: Progress;
+  /** Markdown。見せてもらえなければ空 */
+  summary: string;
+  error: string;
+  before: number | null;
+  after: number | null;
+}
 
 export interface Step {
   text: string;

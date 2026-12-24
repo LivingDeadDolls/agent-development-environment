@@ -48,6 +48,9 @@ struct OfChat {
 struct Send {
     chat: String,
     text: String,
+    /// 作業の途中でも、すぐに渡す
+    #[serde(default)]
+    now: bool,
 }
 
 #[derive(Deserialize)]
@@ -106,10 +109,12 @@ impl Core {
                 Ok(json!(chat))
             }
             "send" => {
-                let Send { chat, text } = ask.read()?;
+                let Send { chat, text, now } = ask.read()?;
                 let chat = self.shown_chat(&chat, by)?;
                 self.wake_chat(chat)?;
-                self.chats()?.send(chat, &text).map_err(|e| chat_error(e, chat))?;
+                let chats = self.chats()?;
+                let sent = if now { chats.send_now(chat, &text) } else { chats.send(chat, &text) };
+                sent.map_err(|e| chat_error(e, chat))?;
                 DONE
             }
             "read" => {
@@ -159,12 +164,12 @@ impl Core {
                 self.set_up_chat(chat)?;
                 DONE
             }
-            _ => ask.unknown(),
+            _ => self.chat_operation(action, ask),
         }
     }
 
     /// `name` の指す会話。閉じてあれば、後ろのタブに出す（出ていない所でエージェントを動かすと、確認待ちにも気づけず、止めることもできない）。
-    fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
+    pub(super) fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
         let chat = self.chat_named(name)?;
         if self.chat_tab(&chat).is_none() {
             let content = Shown { kind: CHAT.into(), data: json!({ "chat": chat.id }) };
@@ -215,7 +220,7 @@ impl Core {
             let page = chats.items(chat.id, before, 100).map_err(failed)?;
             let Some(first) = page.first().map(|one| one.number) else { break };
             for one in page.into_iter().rev() {
-                let started = matches!(one.item, Item::User { .. });
+                let started = matches!(one.item, Item::User { steered: false, .. });
                 all.push(one);
                 left -= usize::from(started);
                 if left == 0 {
@@ -229,7 +234,7 @@ impl Core {
         for Numbered { number, item } in all.into_iter().rev() {
             let part = match item {
                 Item::Agent { text } => Some(text),
-                Item::User { text } if turns.is_some() => Some(quoted(&text)),
+                Item::User { text, .. } if turns.is_some() => Some(quoted(&text)),
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Permission(asked) if asks.contains(&number) => Some(self.permission_text(chat, number, &asked)?),
                 Item::Question(asked) if asks.contains(&number) => Some(self.question_text(number, &asked)),

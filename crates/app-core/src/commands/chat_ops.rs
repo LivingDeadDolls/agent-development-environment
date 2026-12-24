@@ -1,0 +1,214 @@
+//! 会話の操作（待っている指示の変更、続ける、分岐、要約、削除など）。
+
+use chat::{Chat, ChatId, Item, Numbered, QueueChange};
+use kernel::{Arg, Message};
+use layout::{Content, Layout};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Ask, Change, DONE};
+use crate::{Core, errors::chat_error, panes::CHAT, phrases};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfChat {
+    chat: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Instead {
+    chat: String,
+    text: String,
+    /// 何番のやり取りを断るか。無ければ、待っているうちの初めのもの
+    ask: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Requeue {
+    chat: String,
+    /// 待っている指示の番号
+    waiting: u64,
+    /// 新しい中身
+    text: Option<String>,
+    /// 何番目にするか（1 から）
+    place: Option<usize>,
+    /// 作業の途中でも、すぐに渡す
+    #[serde(default)]
+    now: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Unqueue {
+    chat: String,
+    waiting: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fork {
+    chat: String,
+    /// どの往復まで写すか（`chat.turns` の番号）。無ければ、最後に終わったものまで
+    at: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Remove {
+    chat: String,
+    #[serde(default)]
+    force: bool,
+}
+
+/// 1 往復。
+#[derive(Debug)]
+struct Turn {
+    /// 初めの指示の、やり取りの中の番号
+    number: u32,
+    text: String,
+    /// 終わり方。まだ終わっていなければ None
+    result: Option<chat::End>,
+}
+
+impl Core {
+    pub(super) fn chat_operation(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+        let by = ask.by;
+        let done = |chat: ChatId, result: Result<(), chat::ChatError>| match result {
+            Ok(()) => DONE,
+            Err(e) => Err(chat_error(e, chat)),
+        };
+        match action {
+            "show" => {
+                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
+                let Some(tab) = self.chat_tab_name(&self.find_chat(chat)?) else { return DONE };
+                self.tab_command("focus", Ask { id: "tab.focus", args: json!({ "tab": tab }), by })
+            }
+            "instead" => {
+                let Instead { chat, text, ask } = ask.read()?;
+                let (chats, chat) = (self.chats()?, self.chat_named(&chat)?.id);
+                let waiting = chats.view(chat).map_err(|e| chat_error(e, chat))?.asks.first().copied();
+                let number = ask.or(waiting).ok_or_else(|| chat_error(chat::ChatError::NotAsking, chat))?;
+                done(chat, chats.send_instead(chat, number, &text))
+            }
+            "queue" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                Ok(chat.notes.queue.iter().map(|one| json!({ "waiting": one.id, "text": one.text })).collect())
+            }
+            "requeue" => {
+                let unclear = phrases::error_command_arguments(Arg::Text(ask.id.into()));
+                let Requeue { chat, waiting: id, text, place, now } = ask.read()?;
+                if text.is_none() && place.is_none() && !now {
+                    return Err(unclear);
+                }
+                let chat = self.chat_named(&chat)?.id;
+                let changes = [
+                    text.map(|text| QueueChange::Rewrite { id, text }),
+                    place.map(|place| QueueChange::Move { id, place: place.saturating_sub(1) }),
+                    now.then_some(QueueChange::Deliver { id }),
+                ];
+                for change in changes.into_iter().flatten() {
+                    self.chats()?.change_queue(chat, change).map_err(|e| chat_error(e, chat))?;
+                }
+                // 相手が動いていなければ、起動して届ける
+                if now {
+                    self.shown_chat(&chat.0.to_string(), by).and_then(|chat| self.wake_chat(chat))?
+                };
+                DONE
+            }
+            "unqueue" => {
+                let Unqueue { chat, waiting: id } = ask.read()?;
+                let chat = self.chat_named(&chat)?.id;
+                done(chat, self.chats()?.change_queue(chat, QueueChange::Remove { id }))
+            }
+            "continue" => {
+                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
+                self.wake_chat(chat)?;
+                done(chat, self.chats()?.resume(chat, &self.text(&phrases::chat_continue_prompt())))
+            }
+            "turns" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                let row = |Turn { number, text, result }: Turn| {
+                    let line = text.trim().lines().next().unwrap_or_default();
+                    json!({ "number": number, "result": result, "text": line })
+                };
+                Ok(self.turns(&chat)?.into_iter().map(row).collect())
+            }
+            "fork" => {
+                let Fork { chat, at } = ask.read()?;
+                let chat = self.chat_named(&chat)?;
+                let new = self.chats()?.fork(chat.id, at).map_err(|e| chat_error(e, chat.id))?;
+                let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
+                self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
+                Ok(json!(new))
+            }
+            "compact" => {
+                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
+                // できない相手なら、起動する前に断る
+                self.chats()?.compact(chat).map_err(|e| chat_error(e, chat))?;
+                self.wake_chat(chat).map(|()| Value::Null)
+            }
+            "clear" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?.id;
+                done(chat, self.chats()?.clear(chat))
+            }
+            "restart" => {
+                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
+                let chats = self.chats()?;
+                if chats.is_busy(chat) {
+                    return Err(phrases::error_chat_busy());
+                }
+                chats.close(chat).map_err(|e| chat_error(e, chat))?;
+                self.wake_chat(chat).map(|()| Value::Null)
+            }
+            "remove" => {
+                let Remove { chat, force } = ask.read()?;
+                let chat = self.chat_named(&chat)?;
+                if !force && self.chats()?.is_busy(chat.id) {
+                    return Err(phrases::error_busy());
+                }
+                self.remove_chat(&chat).map(|()| Value::Null)
+            }
+            _ => ask.unknown(),
+        }
+    }
+
+    /// 会話を消す。出ているタブは閉じる。
+    fn remove_chat(&self, chat: &Chat) -> Result<(), Message> {
+        while let Some(tab) = self.chat_tab(chat) {
+            self.close_pane(tab.task, tab.number)?;
+        }
+        match self.chats()?.remove(chat.id) {
+            // 何も話していないものは、タブと一緒に消えている
+            Ok(()) | Err(chat::ChatError::Unknown) => {}
+            Err(e) => return Err(chat_error(e, chat.id)),
+        }
+        self.tell(Change::Layout { task: chat.task });
+        Ok(())
+    }
+
+    /// 会話の、往復の全部。古いものから。
+    fn turns(&self, chat: &Chat) -> Result<Vec<Turn>, Message> {
+        let (mut all, mut before): (Vec<Numbered>, _) = (vec![], u32::MAX);
+        loop {
+            let page = self.chat_items(chat.id, before)?;
+            let Some(first) = page.first() else { break };
+            before = first.number;
+            all.splice(0..0, page);
+        }
+        let mut turns: Vec<Turn> = vec![];
+        for Numbered { number, item } in all {
+            match item {
+                Item::User { text, steered: false, .. } => turns.push(Turn { number, text, result: None }),
+                Item::End { result, .. } => {
+                    if let Some(turn) = turns.last_mut() {
+                        turn.result = Some(result);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(turns)
+    }
+}
