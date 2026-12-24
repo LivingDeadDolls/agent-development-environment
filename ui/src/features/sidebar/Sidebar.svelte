@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { getHost, getLayouts, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
+  import { pluginItems } from '../../app/plugin-items.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import { single } from '../../components/clicks.ts';
@@ -168,6 +169,9 @@
     else cards[cards.indexOf(at) + by]?.querySelector('button')?.focus();
   }
 
+  /** プラグインのコマンドを、そのタスクのフォルダで動かす */
+  const run = (task: number, plugin: string, command: string, ...picked: string[]) => void plugins.port.run(plugin, command, task, picked).catch((e) => (workspace.error = toMessage(e)));
+
   /** 右クリックしたタスク */
   let aimed = $state<number | null>(null);
   const menu = $derived.by((): MenuItem[] => {
@@ -178,6 +182,7 @@
       ...(archived === null ? [{ label: pinned ? t('task-unpin') : t('task-pin'), onclick: () => void tidy.pin([task.id], !pinned) }] : []),
       archived === null ? { label: t('task-archive'), onclick: () => archive(task) } : { label: t('task-restore'), onclick: () => restore(task) },
       { label: t('task-rename'), onclick: () => void rename(task) },
+      ...(archived === null ? pluginItems(t, plugins.taskActions, (...called) => run(task.id, ...called)) : []).map((item, i) => ({ ...item, lined: i === 0 })),
       { label: t('task-remove'), lined: true, onclick: () => (dialog = { kind: 'remove-task', task }) },
     ];
   });

@@ -66,12 +66,11 @@ impl Core {
         Ok(found.iter().map(|task| task.id.0).collect())
     }
 
-    /// `folder` で作業しているタスクが 1 つだけなら、それ。
+    /// `folder` で作業しているタスクが 1 つだけなら、それ。片付けたものは数えない。
     pub(super) fn only_task_in(&self, folder: &str) -> Option<TaskId> {
-        match self.tasks_at(&format!("path:{folder}")).ok()?[..] {
-            [task] => Some(TaskId(task)),
-            _ => None,
-        }
+        let found = self.tasks_at(&format!("path:{folder}")).ok()?;
+        let [task] = found[..] else { return None };
+        self.board().ok()?.tasks.iter().any(|t| t.id.0 == task && t.archived.is_none()).then_some(TaskId(task))
     }
 
     fn projects_at(&self, text: &str) -> Result<Vec<i64>, Message> {

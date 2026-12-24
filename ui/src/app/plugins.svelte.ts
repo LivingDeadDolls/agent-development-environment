@@ -2,7 +2,7 @@ import { pageUrl, type Plugin, type PluginChoice, type PluginCommand } from '../
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
-interface Opener {
+export interface Opener {
   plugin: string;
   command: string;
   title: string;

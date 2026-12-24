@@ -1126,10 +1126,18 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const left = () => rows('tab', 'list').some(([tab]) => tab === opened);
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
-  // タスクのフォルダも、「+」の隣のメニューから
-  const inFolder = await openFrom(1, 'エディターで開く');
-  await reads(inFolder, `引数: ${join(home, 'work/web-app')}|`);
-  for (const tab of [inFolder, shell]) cli(['tab', 'close', tab, '--force']);
+  cli(['tab', 'close', shell, '--force']);
+  // タスクのフォルダは、開いていないタスクでも、右クリックのメニューから開ける
+  const place = join(home, 'work/日本語 フォルダ');
+  const task = cli(['task', 'add', 'open me', '--project', `path:${place}`]);
+  const before = front(task);
+  await sees('open me');
+  menu('AXButton', 'open me');
+  await sees('ほかのエディターで開く');
+  shot('タスクのメニュー');
+  click('menuitem', 'エディターで開く');
+  await reads(await until(() => (front(task) === before ? assert.fail('開かない') : front(task))), `引数: ${place}|`);
+  cli(['task', 'remove', task, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 
