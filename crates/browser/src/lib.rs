@@ -6,13 +6,15 @@ mod records;
 
 pub use address::{QUERY, Refused, address};
 pub use page::{
-    Act, Asking, Engine, Gesture, Hole, Look, Miss, News, PageId, Problem, Question, Rect, Scheme, Shot, State, Store,
+    Act, Asking, Engine, Gesture, Hole, Look, Miss, News, PageId, Problem, Progress, Question, Rect, Saving, Scheme,
+    Shot, State, Store,
 };
 pub use records::{Records, Site, Visit, new_store, origin};
 
 use std::{
     collections::BTreeMap,
     sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
 };
 
 use kernel::TaskId;
@@ -21,11 +23,13 @@ pub struct Browser {
     engine: Box<dyn Engine>,
     /// 動いているページの今。まだ見せていないペインのものは無い
     pages: Mutex<BTreeMap<PageId, State>>,
+    /// 最後に見せたか、使ったとき
+    used: Mutex<BTreeMap<PageId, Instant>>,
 }
 
 impl Browser {
     pub fn new(engine: Box<dyn Engine>) -> Self {
-        Self { engine, pages: Mutex::default() }
+        Self { engine, pages: Mutex::default(), used: Mutex::default() }
     }
 
     fn pages(&self) -> MutexGuard<'_, BTreeMap<PageId, State>> {
@@ -34,6 +38,18 @@ impl Browser {
 
     pub fn state(&self, page: PageId) -> Option<State> {
         self.pages().get(&page).cloned()
+    }
+
+    /// 今、使った。
+    pub fn touch(&self, page: PageId) {
+        self.used.lock().unwrap_or_else(PoisonError::into_inner).insert(page, Instant::now());
+    }
+
+    /// `long` の間、見せても使ってもいないページ。
+    pub fn idle(&self, long: Duration) -> Vec<PageId> {
+        let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        let old = |page: &PageId| used.get(page).is_none_or(|last| last.elapsed() >= long);
+        self.running().into_iter().filter(old).collect()
     }
 
     /// 動いているページの全部。
@@ -46,6 +62,7 @@ impl Browser {
         // 読み込み始めたことは、後から届く。それまでの間に聞かれても、読み終えたと答えないように
         let state = State { url: url.into(), loading: true, ..State::default() };
         self.pages().insert(page, state);
+        self.touch(page);
         self.engine.load(page, url, store);
     }
 
@@ -70,6 +87,7 @@ impl Browser {
                 }
             }
         }
+        holes.iter().for_each(|hole| self.touch(hole.page()));
         self.engine.place(holes, over, covered);
     }
 
@@ -114,6 +132,7 @@ impl Browser {
     /// ページが自分で開いたページ（`News::Open` の `made`）を、ペインに入れる。
     pub fn adopt(&self, made: u32, page: PageId, url: &str) {
         self.pages().insert(page, State { url: url.into(), loading: true, ..State::default() });
+        self.touch(page);
         self.engine.adopt(made, Some(page));
     }
 
@@ -162,6 +181,12 @@ mod tests {
         }
         fn focus(&self, page: Option<PageId>) {
             self.did(format!("focus {:?}", page.map(|page| page.pane)));
+        }
+        fn stop_saving(&self, id: u32) {
+            self.did(format!("stop {id}"));
+        }
+        fn trust(&self, page: PageId) {
+            self.did(format!("trust {}", page.pane));
         }
         fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
             self.did(format!("answer {} {yes} {text:?}", page.pane));
@@ -227,6 +252,20 @@ mod tests {
         browser.close_tasks(&[TaskId(2)]);
         browser.close_tasks(&[TaskId(1)]);
         assert_eq!(engine.take(), ["load 2 http://b.example/", "close 2"]);
+    }
+
+    #[test]
+    fn a_page_that_has_not_been_used_for_long_is_found() {
+        let browser = Browser::new(Box::new(Fake::default()));
+        for pane in [1, 2] {
+            browser.load(page(pane), "http://a.example/", Store::Usual);
+        }
+        assert_eq!(browser.idle(Duration::from_secs(60)), []);
+        std::thread::sleep(Duration::from_millis(20));
+        browser.place(&[hole(2, "http://a.example/")], &[], false, usual);
+        assert_eq!(browser.idle(Duration::from_millis(15)), [page(1)]);
+        browser.close(page(1));
+        assert_eq!(browser.idle(Duration::ZERO), [page(2)], "閉じたものは、数えない");
     }
 
     #[test]

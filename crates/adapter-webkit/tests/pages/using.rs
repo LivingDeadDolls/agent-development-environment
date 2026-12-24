@@ -155,11 +155,11 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
     assert_eq!(bench.run(page, "done.splice(0)"), json!([true, "山田", null, null]));
 
     // 答えを待っている間に、ほかへ移る・閉じる
-    bench.run(page, "void setTimeout(() => confirm('移る前'))");
+    bench.run(page, "void setTimeout(() => confirm('移る前'), 300)");
     asked("移る前");
     bench.go(page, &site.url("/?next"));
     bench.state(page, "移った", |state| state.url.ends_with("?next") && !state.loading && state.asking.is_none());
-    bench.run(page, "void setTimeout(() => confirm('閉じる前'))");
+    bench.run(page, "void setTimeout(() => confirm('閉じる前'), 300)");
     asked("閉じる前");
     bench.engine.close(page);
 }
@@ -170,7 +170,7 @@ const FILES: &str = "<title>d</title><a id=a href=/file>a</a> <a id=b href=/file
 pub fn saving_files(bench: &Bench) {
     let site = Site::start(&[
         ("/", FILES),
-        ("/file", "!Content-Type: text/plain\r\nContent-Disposition: attachment; filename=\"a.txt\"\nPK"),
+        ("/file", "!Content-Type: text/plain\r\nContent-Disposition: attachment; filename=\"a.txt\"\n\nPK"),
     ]);
     let folder = PathBuf::from(std::env::var("HOME").unwrap()).join("Downloads");
     let page = bench.open(&site.url("/"));

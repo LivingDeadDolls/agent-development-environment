@@ -3,15 +3,21 @@
   import { getFormat, getHost, getLayouts, getPages, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
-  import { lookOf, nextZoom, notesIn, type Box, type Look, type Picture } from '../../domain/page.ts';
+  import IconButton from '../../components/IconButton.svelte';
+  import type { MessageCall } from '../../domain/messages.gen.ts';
+  import { lookOf, nextZoom, notesIn, profileOf, shownAddress, type Box, type Look, type Picture } from '../../domain/page.ts';
   import type { PageAct } from '../../ports/pages.ts';
   import Asking from './Asking.svelte';
   import Corner from './Corner.svelte';
+  import Downloads from './Downloads.svelte';
   import Find from './Find.svelte';
   import Give from './Give.svelte';
+  import History from './History.svelte';
   import More from './More.svelte';
   import Picker from './Picker.svelte';
+  import { record, type Recording } from './recording.ts';
   import SizeDialog from './SizeDialog.svelte';
+  import Start from './Start.svelte';
   import Toolbar from './Toolbar.svelte';
 
   /** 画像に書き込む画面は、使うときに読み込む */
@@ -46,6 +52,10 @@
   let finding = $state(false);
   let find = $state<Find>();
   let asksSize = $state(false);
+  let looksBack = $state(false);
+  const profile = $derived(profileOf(data));
+  const profileName = $derived(profile === 'private' ? t('page-private') : (settings.config.browser.profiles[profile] ?? ''));
+  let recording = $state.raw<Recording | null>(null);
   /** 要素を選んでいるか、撮った画像に書き込んでいる途中 */
   let doing = $state<'pick' | 'sketch' | null>(null);
   /** 撮って、まだ渡していない画像 */
@@ -73,7 +83,19 @@
     enter();
   }
 
-  const answer = (yes: boolean, text: string) => attempt(pages.port.answer(tab, yes, text));
+  const answer = (yes: boolean, text: string, always: boolean) => attempt(pages.port.answer(tab, yes, text, always));
+  /** 別のプロファイルの、新しいタブで開く */
+  const openIn = (profile: string) => attempt(pages.port.open(task, page.url, null, profile).then(host.showTab));
+  /** 録り始めるか、終えて、置いた場所を写す */
+  async function toggleRecording() {
+    const now = recording;
+    recording = null;
+    if (now) await attempt(now.stop().then(pages.port.keepRecording).then((file) => (recorded = file)));
+    else await attempt(record(() => pages.port.frame(tab)).then((started) => (recording = started)));
+  }
+  /** 録り終えて、置いた場所 */
+  let recorded = $state<string | null>(null);
+  onMount(() => () => void recording?.stop());
 
   const resize = (size: Look['size'], mobile = look.mobile) => attempt(pages.port.size(tab, size?.join('x') ?? 'full', mobile));
   const zoom = (step: 'in' | 'out' | 'reset') => void attempt(pages.port.zoom(tab, step === 'reset' ? 100 : nextZoom(page.zoom, step === 'in')));
@@ -144,6 +166,7 @@
       else if (command === 'page-zoom-out') zoom('out');
       else if (command === 'page-zoom-reset') zoom('reset');
       else if (command === 'page-devtools') act('devtools');
+      else if (command === 'page-history') looksBack = true;
       else if (command === 'page-reload') act('reload');
       else if (command === 'page-back') act('back');
       else if (command === 'page-forward') act('forward');
@@ -156,9 +179,13 @@
     {#snippet chips()}
       <!-- 変えてあることに気づけるように出し、押すと戻す -->
       {#if look.size}<Button label={look.size.join(' × ')} size="small" data-tooltip={t('page-size-reset')} onclick={() => void resize(null, false)} />{/if}
+      {#if profileName}<span class="profile" data-tooltip={t('page-profile')}>{profileName}</span>{/if}
+      {#if recording}<Button label={t('page-record-stop')} icon="record" size="small" onclick={() => void toggleRecording()} />{/if}
+      {#if page.sound && !page.muted}<IconButton icon="speaker" label={t('page-mute')} onclick={() => act('mute')} />{:else if page.muted}<IconButton icon="speaker-off" label={t('page-unmute')} onclick={() => act('unmute')} />{/if}
       {#if !look.size && page.zoom !== 100}<Button label={t('page-zoom-now', { zoom: page.zoom })} size="small" data-tooltip={t('page-zoom-reset')} onclick={() => zoom('reset')} />{/if}
     {/snippet}
     {#snippet more()}
+      <Downloads />
       <More
         {page}
         look={saved}
@@ -169,6 +196,11 @@
         onSizeDialog={() => (asksSize = true)}
         onScheme={(scheme) => void attempt(pages.port.scheme(tab, scheme))}
         onCopy={() => void duplicate()}
+        {profile}
+        onProfile={(id) => void openIn(id)}
+        onHistory={() => (looksBack = true)}
+        recording={!!recording}
+        onRecord={() => void toggleRecording()}
       />
     {/snippet}
   </Toolbar>
@@ -176,6 +208,13 @@
     <div class="message" role="alert">
       <p>{format(page.problem.key, page.problem.args)}</p>
       <Button label={t('browser-reload')} icon="reload" onclick={() => act('reload')} />
+      <!-- 自分で作った証明書の開発サーバーなど -->
+      {#if page.problem.key === ('browser-problem-certificate' satisfies MessageCall[0])}<Button label={t('page-trust')} onclick={() => act('trust')} />{/if}
+    </div>
+  {:else if page.apart}
+    <div class="message">
+      <p>{t('page-apart-now')}</p>
+      <Button label={t('page-together')} onclick={() => act('together')} />
     </div>
   {:else if page.url}
     <div class="stage">
@@ -196,6 +235,7 @@
         {#if pages.acted.at}<span class="hand" style:left="{pages.acted.at[0] * scale}px" style:top="{pages.acted.at[1] * scale}px"></span>{/if}
         <p class="acting" role="status">{t('page-acting')}</p>
       {/if}
+      {#if pages.hovered?.tab === tab && !doing}<p class="link">{shownAddress(pages.hovered.link)}</p>{/if}
       {#if page.asking}
         <!-- 同じものの間は、作り直さない（打っている途中のものが消える） -->
         {#key JSON.stringify(page.asking)}<Asking asking={page.asking} {focused} onAnswer={answer} />{/key}
@@ -218,12 +258,20 @@
       {/if}
     </div>
     {#if asksSize}<SizeDialog look={saved} onSize={(width, height, mobile) => pages.port.size(tab, `${width}x${height}`, mobile)} onClose={() => (asksSize = false)} />{/if}
+    {#if recorded}
+      <div class="recorded" role="status">
+        <span>{t('page-recorded')}</span>
+        <Button label={t('file-copy-path')} size="small" onclick={() => host.copy(recorded!)} />
+        <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => (recorded = null)} />
+      </div>
+    {/if}
     {#if notes.length || picture}
       <Give {tab} {task} {notes} {picture} onRemove={(note) => void attempt(pages.port.unnote(tab, note))} onSketch={() => (doing = 'sketch')} onDrop={() => (picture = null)} onGive={give} />
     {/if}
   {:else}
-    <div class="message"></div>
+    <Start {task} onGo={go} />
   {/if}
+  {#if looksBack}<History onGo={go} onClose={() => (looksBack = false)} />{/if}
 </div>
 
 <style>
@@ -247,6 +295,52 @@
   .hole {
     flex: 1;
     min-height: 0;
+  }
+
+  .profile {
+    flex: none;
+    max-width: 120px;
+    overflow: hidden;
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-s);
+    background: var(--raised);
+    color: var(--muted);
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .recorded {
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+    align-items: center;
+    padding: var(--space-1) var(--space-3);
+    border-block-start: 1px solid var(--line);
+    background: var(--panel-veil);
+    font-size: var(--text-m);
+  }
+
+  .recorded span {
+    flex: 1;
+  }
+
+  /* 乗せたリンクの行き先。ページの上に出すので、何も受け取らない */
+  .link {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-start: 0;
+    max-width: 70%;
+    overflow: hidden;
+    margin: 0;
+    padding: 2px var(--space-2);
+    border-start-end-radius: var(--radius-s);
+    background: var(--raised);
+    color: var(--muted);
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   /* エージェントが操作した所 */

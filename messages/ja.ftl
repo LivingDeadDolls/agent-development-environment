@@ -39,6 +39,7 @@ settings-page-general = 一般
 settings-page-appearance = 表示
 settings-page-terminal = ターミナル
 settings-page-shortcuts = ショートカット
+settings-page-browser = ブラウザー
 settings-page-notifications = 通知
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
@@ -72,6 +73,12 @@ settings-section-links = リンク
 settings-section-profiles = プロファイル
 settings-section-automation = CLI
 settings-section-sites = サイトの許可
+search-google = Google
+search-bing = Bing
+search-duckduckgo = DuckDuckGo
+search-yahoo-japan = Yahoo! JAPAN
+search-brave = Brave Search
+search-ecosia = Ecosia
 settings-browser-search = 検索エンジン
 settings-browser-search-words = Google Bing DuckDuckGo アドレス
 settings-browser-search-other = その他…
@@ -465,6 +472,7 @@ chat-retry = もう一度試す
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
 browser-title = ブラウザー
 menu-browser-new = 新しいブラウザーのタブ
+menu-browser-split = 右に分割してブラウザーを開く
 menu-page-address = アドレスを入力
 browser-back = 戻る
 browser-forward = 進む
@@ -484,6 +492,44 @@ browser-asking = { $site } の内容
 browser-asking-ok = OK
 browser-downloaded = ダウンロードしました
 browser-download-failed = ダウンロードできませんでした
+browser-suggestions = 候補
+start-servers = 動いているサーバー
+start-frequent = よく見るページ
+history-open = 閲覧履歴
+history-search = 閲覧履歴を検索
+history-none = 見つかりません
+history-forget = 閲覧履歴を消去
+history-forget-hour = 過去 1 時間
+history-forget-day = 過去 24 時間
+history-forget-all = すべて
+download-title = ダウンロード
+download-count = ダウンロード（{ $count } 件）
+download-going = ダウンロード中
+download-percent = { $percent }%
+download-done = 完了
+download-failed = 失敗
+download-stopped = 中止
+download-stop = 中止
+download-forget = 一覧から削除
+page-asks-login = { $site } にログイン
+page-asks-app = 「{ $app }」でリンクを開きますか？
+page-asks-camera = カメラの使用を許可しますか？
+page-asks-microphone = マイクの使用を許可しますか？
+page-asks-both = カメラとマイクの使用を許可しますか？
+page-asks-always = このサイトでは次から確認しない
+page-asks-allow = 許可
+page-asks-refuse = 許可しない
+page-login-user = ユーザー名
+page-login-password = パスワード
+page-trust = 証明書を確認せずに開く
+page-apart = 別のウィンドウで表示
+page-apart-now = 別のウィンドウで表示しています
+page-together = タブに戻す
+page-profile = プロファイル
+page-private = プライベート
+page-record = 録画を開始
+page-record-stop = 録画を停止
+page-recorded = 録画を保存しました
 page-allowed = { $what }: 許可
 page-refused = { $what }: 拒否
 page-menu = ページのメニュー
@@ -835,14 +881,21 @@ cli-usage =
     browser forward <タブ>              次のページに進む
     browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
     browser stop <タブ>                 読み込みを中止する
-    browser answer <タブ> <yes|no> [--text 文字]
-                                        ページが出した確認に答える。--text は、入力の欄に入れる文字
+    browser answer <タブ> <yes|no> [--text 文字] [--always]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字。--always は、カメラなどで、次から聞かない
+    browser trust <タブ>                証明書を確認できなかったサイトを、そのまま開く（アプリを終了するまで）
+    browser apart <タブ>                別のウィンドウに出す（戻すのは browser together）
+    browser downloads                   ダウンロードの一覧（番号、場所、進み、状態）
+    browser download-stop <番号>        止める（browser download-open で開き、browser download-reveal で Finder に表示）
+    browser download-forget [--download 番号]
+                                        一覧から消す。ファイルは残る
+    browser servers [--task 番号]       タスクのフォルダで動いているサーバーの、ポートと名前
     browser size <タブ> <幅x高さ|full> [--mobile]
                                         ページの画面の大きさを決める（390x844 など）。--mobile は、スマートフォンとして開く
     browser zoom <タブ> <割合>          拡大率を変える（25〜500 %）。サイトごとに覚える
     browser scheme <タブ> <system|light|dark>
                                         ページに伝える外観を変える
-    browser mute <タブ>                 音を消す（戻すのは unmute）
+    browser mute <タブ>                 音を消す（戻すのは browser unmute）
     browser devtools <タブ>             開発者ツールを開く
     browser print <タブ>                印刷の画面を出す
     browser outside <タブ>              既定のブラウザーで開く
@@ -850,11 +903,12 @@ cli-usage =
     browser forget [--url URL] [--since 時刻]
                                         見たページの記録を消す。--since は、その UNIX 時刻（秒）より後のものだけ
     browser profiles                    プロファイル（Cookie などを分けたもの）の一覧
-    browser profile-add <名前>          プロファイルを作り、その ID を出す（変えるのは profile-rename、消すのは profile-remove）
+    browser profile-add <名前>          プロファイルを作り、その ID を出す
+    browser profile-rename <ID> <名前>  名前を変える（browser profile-remove <ID> で、中の Cookie ごと消す）
     browser profile-use <プロジェクトの番号> [--profile ID]
                                         そのプロジェクトの新しいタブで使うプロファイルを決める（付けないと、全体と同じ）
     browser clear <ID>                  Cookie とサイトのデータを消す。ID が空（''）なら、標準のもの
-    browser sites                       カメラなどを許したサイトの一覧（忘れるのは site-forget）
+    browser sites                       カメラなどを許したサイトの一覧（browser site-forget <サイト> で、また聞く）
     browser read <タブ> [--in 対象] [--html]
                                         見えているものを、文字で出す。押せるものに付く番号（e12）は、下の <対象> に使える
     browser wait <タブ> [--in 対象] [--text 文字] [--gone 文字] [--url 一部] [--seconds 秒]
@@ -968,6 +1022,7 @@ error-page-covered = ほかの要素が重なっていて、押せません: { $
 error-page-key = キーの名前が違います（例: Enter、cmd+k）
 error-page-silent = ページから応答がありません
 error-page-script = スクリプトが失敗しました: { $detail }
+error-page-download = 終わっているダウンロードではありません: { $download }
 error-page-profile = プロファイルがありません: { $profile }
 error-page-automation = 設定で、CLI からのページの操作がオフになっています（browser.automation）
 error-page-size = 画面の大きさの書き方が違います（例: 390x844）: { $size }

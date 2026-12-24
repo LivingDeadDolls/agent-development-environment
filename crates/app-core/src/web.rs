@@ -3,11 +3,14 @@
 use std::{
     ffi::c_void,
     path::Path,
-    sync::{PoisonError, mpsc::Receiver},
+    sync::{
+        PoisonError,
+        mpsc::{Receiver, RecvTimeoutError},
+    },
     time::{Duration, SystemTime},
 };
 
-use browser::{Asking, Hole, News, PageId, Rect, Refused, Shot, State, Store};
+use browser::{Asking, Hole, News, PageId, Progress, Question, Rect, Refused, Saving, Shot, State, Store};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout};
 use serde::Serialize;
@@ -26,6 +29,8 @@ pub(crate) const PRIVATE: &str = "private";
 
 /// 撮ったものを残しておく時間。
 const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// これだけ見ていないページは、休ませる。
+const IDLE: Duration = Duration::from_secs(4 * 60 * 60);
 
 /// ページの今。画面と CLI に、この形で出す。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -48,6 +53,8 @@ pub struct Page {
     pub muted: bool,
     /// 拡大率（%）
     pub zoom: u32,
+    /// 別の窓に出している
+    pub apart: bool,
 }
 
 /// 撮った画像。`url` は、画面に出すもの。
@@ -55,6 +62,14 @@ pub struct Page {
 pub struct Picture {
     pub file: String,
     pub url: String,
+}
+
+/// リンクの先のページの、題と説明と画像（画面に出せる URL）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LinkPreview {
+    pub title: String,
+    pub detail: String,
+    pub image: Option<String>,
 }
 
 /// ページで起きたこと。画面が受け取る。
@@ -71,6 +86,13 @@ pub enum PageNews {
         tab: String,
         at: Option<(f64, f64)>,
     },
+    /// マウスを乗せたリンクの行き先。離れたら null
+    Hover {
+        tab: String,
+        link: Option<String>,
+    },
+    /// ダウンロードが進んだか、終わった
+    Saving(Saving),
 }
 
 pub(crate) fn name(PageId { task, pane }: PageId) -> String {
@@ -101,7 +123,16 @@ impl Core {
     pub fn serve_pages(&self, tell: impl Fn(PageNews)) {
         self.forget_shots();
         let news: Option<Receiver<News>> = self.page_news.lock().unwrap_or_else(PoisonError::into_inner).take();
-        for one in news.into_iter().flatten() {
+        let Some(news) = news else { return };
+        loop {
+            let one = match news.recv_timeout(Duration::from_secs(60)) {
+                Ok(one) => one,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.rest_pages();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
             match one {
                 News::State(page, state) => {
                     let before = self.browser.state(page).unwrap_or_default();
@@ -112,17 +143,83 @@ impl Core {
                     if changed {
                         self.keep_page(page, &state);
                     }
+                    // 前に決めたことは、聞かずに答える
+                    if let Some(yes) = state.asking.as_ref().and_then(|asking| self.remembered(asking)) {
+                        self.browser.answer(page, yes, None);
+                        continue;
+                    }
                     tell(PageNews::State(self.page(page, state)));
                 }
                 News::Focus(page) => tell(PageNews::Focus { tab: page.map(name) }),
                 News::Open { from, url, behind, made } => self.open_from(from, &url, behind, made),
                 News::Acted { page, at } => tell(PageNews::Acted { tab: name(page), at }),
                 News::Closed { page, opener } => self.close_from(page, opener),
-                News::Downloaded { page, file, done } => {
-                    page.into_iter().for_each(|page| self.tell_download(page, &file, done));
+                News::Hover { page, link } => tell(PageNews::Hover { tab: name(page), link }),
+                News::Saving { page, saving } => {
+                    let done = match saving.now {
+                        Progress::Done => Some(true),
+                        Progress::Failed => Some(false),
+                        Progress::Going | Progress::Stopped => None,
+                    };
+                    if let (Some(page), Some(done)) = (page, done) {
+                        self.tell_download(page, &saving.file, done);
+                    }
+                    let mut all = self.savings();
+                    match all.iter_mut().find(|one| one.id == saving.id) {
+                        Some(one) => *one = saving.clone(),
+                        None => all.push(saving.clone()),
+                    }
+                    drop(all);
+                    tell(PageNews::Saving(saving));
                 }
             }
         }
+    }
+
+    /// しばらく見ていないページを止めて、メモリを空ける。次に見せたときに、読み込み直す。
+    /// 音を出しているもの、打ちかけの欄があるもの、サインインが消えるものは、そのままにする。
+    fn rest_pages(&self) {
+        for page in self.browser.idle(IDLE) {
+            let State { sound, asking, .. } = self.browser.state(page).unwrap_or_default();
+            let busy = sound || asking.is_some() || self.store_of(page) == Store::Private;
+            if !busy && self.browser.engine().ask(page, "unsaved", json!([])) == Ok(json!(false)) {
+                self.browser.close(page);
+            }
+        }
+    }
+
+    /// 覚えられる頼みごとの名前。毎回聞くもの（confirm など）なら、空。
+    fn wishes(Asking { question, text, .. }: &Asking) -> Vec<String> {
+        match question {
+            Question::Camera => vec!["camera".into()],
+            Question::Microphone => vec!["microphone".into()],
+            Question::Both => vec!["camera".into(), "microphone".into()],
+            Question::App => vec![text.clone()],
+            Question::Alert | Question::Confirm | Question::Prompt | Question::Login => vec![],
+        }
+    }
+
+    /// 前に決めたこと。頼みごとの全部を決めてあるときだけ。
+    fn remembered(&self, asking: &Asking) -> Option<bool> {
+        let wishes = Self::wishes(asking);
+        if wishes.is_empty() || asking.origin.is_empty() {
+            return None;
+        }
+        let site = self.records().ok()?.site(&asking.origin).ok()?;
+        let all: Option<Vec<_>> = wishes.iter().map(|wish| site.allows.get(wish).copied()).collect();
+        all.map(|all| all.into_iter().all(|yes| yes))
+    }
+
+    /// 次から聞かずに、同じ答えにする。
+    pub(crate) fn remember(&self, asking: &Asking, yes: bool) -> Result<(), Message> {
+        let wishes = Self::wishes(asking);
+        if wishes.is_empty() || asking.origin.is_empty() {
+            return Ok(());
+        }
+        let records = self.records()?;
+        let mut site = records.site(&asking.origin).map_err(store_error)?;
+        site.allows.extend(wishes.into_iter().map(|wish| (wish, yes)));
+        records.save_site(&asking.origin, &site).map_err(store_error)
     }
 
     /// 撮ったものは、エージェントに渡すためのもの。古いものを消す。
@@ -137,9 +234,23 @@ impl Core {
     }
 
     fn page(&self, page: PageId, state: State) -> Page {
-        let State { url, title, loading, progress, back, forward, problem, asking, sound, muted } = state;
+        let State { url, title, loading, progress, back, forward, problem, asking, sound, muted, apart } = state;
         let (problem, zoom) = (problem.map(page_error), self.zoom_of(&url));
-        Page { tab: name(page), url, title, loading, progress, back, forward, problem, asking, sound, muted, zoom }
+        Page {
+            tab: name(page),
+            url,
+            title,
+            loading,
+            progress,
+            back,
+            forward,
+            problem,
+            asking,
+            sound,
+            muted,
+            zoom,
+            apart,
+        }
     }
 
     /// 開き直しても残るように、ペインに書いておく。書けなくても、次に開いたときに前の URL に戻るだけなので、知らせない。
@@ -296,6 +407,27 @@ impl Core {
         self.keep_picture(&self.browser.engine().shoot(page, shot).map_err(page_miss)?)
     }
 
+    /// リンクの先のページ。相手のサイトにアクセスが届くので、設定でオンにしたときだけ、画面が呼ぶ。
+    pub fn link_preview(&self, url: &str) -> Option<LinkPreview> {
+        if !self.load_config().config.browser.link_preview {
+            return None;
+        }
+        let adapter_macos::Preview { title, detail, image } = adapter_macos::preview(url)?;
+        let image = image.map(|(kind, bytes)| adapter_image::url(&kind, &bytes));
+        Some(LinkPreview { title, detail, image })
+    }
+
+    /// 動画の 1 コマ（JPEG の URL）。
+    pub fn page_frame(&self, page: PageId) -> Result<String, Message> {
+        let frame = self.browser.engine().shoot(page, Shot::Frame).map_err(page_miss)?;
+        Ok(adapter_image::url("image/jpeg", &frame))
+    }
+
+    /// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
+    pub fn keep_recording(&self, movie: &[u8]) -> Result<String, Message> {
+        Ok(self.keep_file(movie, None, "mp4")?.as_str().unwrap_or_default().into())
+    }
+
     /// 撮ったか、書き込んだ画像（PNG）を、エージェントに渡せるように、ファイルにする。
     pub fn keep_picture(&self, png: &[u8]) -> Result<Picture, Message> {
         let file = self.keep_file(png, None, "png")?;
@@ -371,6 +503,117 @@ mod tests {
         assert_eq!(core.browser.state(id(&tab)), None, "閉じた後に届いた穴");
         let empty = run("tab.open", json!({ "task": task, "kind": "browser" })).unwrap();
         assert_eq!(shown(&empty).0, "");
+    }
+
+    /// 表（commands.rs の COMMANDS）に書いてある列が、返すものにある。
+    fn has_columns(core: &Core, id: &str) {
+        let command = commands::COMMANDS.iter().find(|command| command.id == id).unwrap();
+        let rows = core.run(id, Value::Null).unwrap();
+        for column in command.columns {
+            assert!(rows[0].get(column).is_some(), "{id}: {column}");
+        }
+    }
+
+    #[test]
+    fn what_was_seen_and_allowed_is_remembered_unless_the_tab_is_private() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task) = core(&data);
+        let open = |profile: &str| {
+            let tab =
+                core.run("browser.open", json!({ "task": task, "url": "a.example", "profile": profile })).unwrap();
+            id(&tab)
+        };
+        let seen = State { url: "https://a.example/x".into(), title: "A".into(), ..State::default() };
+        core.keep_page(open(PRIVATE), &seen);
+        assert_eq!(core.run("browser.history", Value::Null).unwrap(), json!([]));
+        let page = open("");
+        core.keep_page(page, &State { loading: true, ..seen.clone() });
+        core.keep_page(page, &seen);
+        has_columns(&core, "browser.history");
+        assert_eq!(core.run("browser.history", Value::Null).unwrap()[0]["url"], "https://a.example/x");
+        core.run("browser.forget", Value::Null).unwrap();
+        assert_eq!(core.run("browser.history", Value::Null).unwrap(), json!([]));
+
+        // 拡大率は、サイトごと
+        core.browser.heard(page, &seen);
+        core.run("browser.zoom", json!({ "tab": name(page), "percent": 150 })).unwrap();
+        assert_eq!((core.zoom_of("https://a.example/y"), core.zoom_of("https://b.example/")), (150, 100));
+
+        // 許したことは、覚えると答えたときだけ、次から聞かない
+        let asking = |question: Question, text: &str| {
+            let [site, origin] = ["a.example", "https://a.example"].map(str::to_owned);
+            Asking { question, site, origin, text: text.into(), usual: String::new() }
+        };
+        let camera = asking(Question::Camera, "");
+        assert_eq!(core.remembered(&camera), None);
+        core.remember(&camera, true).unwrap();
+        core.remember(&asking(Question::App, "Mail"), false).unwrap();
+        core.remember(&asking(Question::Confirm, "x"), true).unwrap();
+        assert_eq!(core.remembered(&camera), Some(true));
+        assert_eq!(core.remembered(&asking(Question::Both, "")), None, "マイクは、まだ決めていない");
+        assert_eq!(core.remembered(&asking(Question::App, "Mail")), Some(false));
+        assert_eq!(core.remembered(&asking(Question::App, "Zoom")), None);
+        assert_eq!(core.remembered(&asking(Question::Confirm, "x")), None, "毎回聞くもの");
+        has_columns(&core, "browser.sites");
+        core.run("browser.site-forget", json!({ "site": "https://a.example" })).unwrap();
+        assert_eq!(core.remembered(&camera), None);
+        assert_eq!(core.zoom_of("https://a.example/"), 150, "拡大率は残る");
+    }
+
+    #[test]
+    fn a_profile_is_used_by_new_tabs_and_by_the_tabs_they_open() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args).unwrap();
+        let work = run("browser.profile-add", json!({ "name": " 仕事 " }));
+        has_columns(&core, "browser.profiles");
+        assert_eq!(run("browser.profiles", Value::Null), json!([{ "profile": work, "name": "仕事" }]));
+        let new = || core.store_of(id(&run("tab.open", json!({ "task": task, "kind": "browser" }))));
+        assert_eq!(new(), Store::Usual);
+        run("browser.profile-use", json!({ "project": 1, "profile": work }));
+        let own = Store::Own(work.as_str().unwrap().into());
+        assert_eq!(new(), own, "プロジェクトで決めたもの");
+        let page = id(&run("browser.open", json!({ "task": task, "url": "a.example", "profile": "" })));
+        assert_eq!(core.store_of(page), Store::Usual, "選んで開いたもの");
+        let page = id(&run("browser.open", json!({ "task": task, "url": "a.example" })));
+        core.focus_pane(task, page.pane).unwrap();
+        core.open_from(page, "http://b.example/", false, None);
+        let layout = core.layout(task).unwrap();
+        let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
+        assert_ne!(front, page.pane);
+        assert_eq!(core.store_of(PageId { task, pane: front }), own, "ページが開いたタブ");
+        let refused = core.run("browser.profile-remove", json!({ "profile": "x" })).unwrap_err();
+        assert_eq!(refused.key, "error-page-profile");
+        run("browser.profile-remove", json!({ "profile": work }));
+        assert_eq!(run("browser.profiles", Value::Null), json!([]));
+        run("browser.profile-use", json!({ "project": 1 }));
+        assert_eq!(new(), Store::Usual);
+    }
+
+    #[test]
+    fn pages_are_not_read_from_outside_when_it_is_turned_off() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task) = core(&data);
+        let tab = core.run_outside("browser.open", json!({ "task": task, "url": "a.example" })).unwrap();
+        core.run("config.set", json!({ "key": "browser.automation", "value": false })).unwrap();
+        let read = |id: &str| core.run_outside(id, json!({ "tab": tab })).unwrap_err().key;
+        assert_eq!([read("browser.read"), read("browser.shot"), read("browser.log")], ["error-page-automation"; 3]);
+        core.run_outside("browser.reload", json!({ "tab": tab })).unwrap();
+        core.run_outside("browser.list", Value::Null).unwrap();
+    }
+
+    #[test]
+    fn a_link_opens_beside_the_terminal_and_the_next_one_in_the_same_place() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task) = core(&data);
+        let terminal = format!("{}.1", task.0);
+        let open =
+            |url: &str| core.run("browser.open", json!({ "task": task, "url": url, "beside": terminal })).unwrap();
+        let first = open("a.example");
+        assert_eq!(open("b.example"), first);
+        assert_eq!(core.browser.state(id(&first)).unwrap().url, "https://b.example/");
+        let layout = core.layout(task).unwrap();
+        assert_eq!((layout.groups.len(), layout.panes().len()), (1, 2));
     }
 
     #[test]

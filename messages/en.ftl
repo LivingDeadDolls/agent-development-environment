@@ -39,6 +39,7 @@ settings-page-general = General
 settings-page-appearance = Appearance
 settings-page-terminal = Terminal
 settings-page-shortcuts = Shortcuts
+settings-page-browser = Browser
 settings-page-notifications = Notifications
 settings-page-plugins = Plugins
 settings-page-project = Project
@@ -72,6 +73,12 @@ settings-section-links = Links
 settings-section-profiles = Profiles
 settings-section-automation = CLI
 settings-section-sites = Site permissions
+search-google = Google
+search-bing = Bing
+search-duckduckgo = DuckDuckGo
+search-yahoo-japan = Yahoo! JAPAN
+search-brave = Brave Search
+search-ecosia = Ecosia
 settings-browser-search = Search engine
 settings-browser-search-words = Google Bing DuckDuckGo address
 settings-browser-search-other = Other…
@@ -396,6 +403,7 @@ tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
 browser-title = Browser
 menu-browser-new = New Browser Tab
+menu-browser-split = Split Right With a Browser
 menu-page-address = Enter Address
 browser-back = Back
 browser-forward = Forward
@@ -415,6 +423,44 @@ browser-asking = { $site } says:
 browser-asking-ok = OK
 browser-downloaded = Downloaded
 browser-download-failed = Couldn’t download
+browser-suggestions = Suggestions
+start-servers = Running servers
+start-frequent = Frequently visited
+history-open = History
+history-search = Search history
+history-none = Nothing found
+history-forget = Clear History
+history-forget-hour = Last Hour
+history-forget-day = Last 24 Hours
+history-forget-all = All
+download-title = Downloads
+download-count = Downloads ({ $count })
+download-going = Downloading
+download-percent = { $percent }%
+download-done = Done
+download-failed = Failed
+download-stopped = Stopped
+download-stop = Stop
+download-forget = Remove From List
+page-asks-login = Log in to { $site }
+page-asks-app = Open the link with “{ $app }”?
+page-asks-camera = Allow it to use the camera?
+page-asks-microphone = Allow it to use the microphone?
+page-asks-both = Allow it to use the camera and the microphone?
+page-asks-always = Don’t ask again for this site
+page-asks-allow = Allow
+page-asks-refuse = Don’t Allow
+page-login-user = User name
+page-login-password = Password
+page-trust = Open Without Checking the Certificate
+page-apart = Show in Separate Window
+page-apart-now = Shown in a separate window
+page-together = Return to Tab
+page-profile = Profile
+page-private = Private
+page-record = Start Recording
+page-record-stop = Stop Recording
+page-recorded = Recording saved
 page-allowed = { $what }: allowed
 page-refused = { $what }: not allowed
 page-menu = Page menu
@@ -865,14 +911,21 @@ cli-usage =
     browser forward <tab>               Go forward to the next page
     browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
     browser stop <tab>                  Stop loading
-    browser answer <tab> <yes|no> [--text text]
-                                        Answer a dialog shown by the page. --text goes into its text field
+    browser answer <tab> <yes|no> [--text text] [--always]
+                                        Answer a dialog shown by the page. --text goes into its text field. --always remembers it (camera and so on)
+    browser trust <tab>                 Open a site whose certificate couldn't be verified (until the app quits)
+    browser apart <tab>                 Move the page to a separate window (browser together to undo)
+    browser downloads                   List downloads (number, file, progress, status)
+    browser download-stop <number>      Stop it (browser download-open opens it, browser download-reveal shows it in Finder)
+    browser download-forget [--download number]
+                                        Remove it from the list. The file stays
+    browser servers [--task number]     List servers running in the task's folder (port, name)
     browser size <tab> <WxH|full> [--mobile]
                                         Set the size of the page's screen (such as 390x844). --mobile opens it as a phone
     browser zoom <tab> <percent>        Zoom the page (25-500 %). Remembered for each site
     browser scheme <tab> <system|light|dark>
                                         Change the appearance the page sees
-    browser mute <tab>                  Mute the page (unmute to undo)
+    browser mute <tab>                  Mute the page (browser unmute to undo)
     browser devtools <tab>              Open the developer tools
     browser print <tab>                 Show the print dialog
     browser outside <tab>               Open the page in the default browser
@@ -880,11 +933,12 @@ cli-usage =
     browser forget [--url url] [--since time]
                                         Clear the history. --since takes a UNIX time in seconds and clears only what came after
     browser profiles                    List profiles (separate cookies and site data)
-    browser profile-add <name>          Create a profile and print its ID (also profile-rename and profile-remove)
+    browser profile-add <name>          Create a profile and print its ID
+    browser profile-rename <id> <name>  Rename it (browser profile-remove <id> deletes it with its cookies)
     browser profile-use <project number> [--profile id]
                                         Choose the profile for new tabs in that project (without it, same as everywhere)
     browser clear <id>                  Clear cookies and site data. An empty ID ('') means the default profile
-    browser sites                       List sites allowed to use the camera and so on (site-forget to ask again)
+    browser sites                       List sites allowed to use the camera and so on (browser site-forget <site> to ask again)
     browser read <tab> [--in target] [--html]
                                         Print what is visible. Use the numbers (e12) as <target> below
     browser wait <tab> [--in target] [--text text] [--gone text] [--url part] [--seconds n]
@@ -1013,6 +1067,7 @@ error-page-covered = Another element covers it: { $over }
 error-page-key = Unknown key (try Enter or cmd+k)
 error-page-silent = The page didn’t respond
 error-page-script = The script failed: { $detail }
+error-page-download = Not a finished download: { $download }
 error-page-profile = No such profile: { $profile }
 error-page-automation = Controlling pages from the CLI is turned off in the settings (browser.automation)
 error-page-size = Not a valid size (try 390x844): { $size }

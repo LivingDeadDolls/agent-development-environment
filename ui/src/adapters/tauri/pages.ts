@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { AllowedSite, Page, Picture } from '../../domain/page.ts';
+import type { AllowedSite, LinkPreview, Page, Picture, Saving, Server, Visit } from '../../domain/page.ts';
 import type { PageNews, PagePort } from '../../ports/pages.ts';
 
 /** CLI と同じ名前と引数で頼む（crates/app-core/src/commands/browser.rs）。 */
@@ -16,7 +16,7 @@ export const tauriPages: PagePort = {
   list: () => run<Page[]>('browser.list', {}),
   go: (tab, url) => run('browser.go', { tab, url }),
   act: (tab, act, fresh) => run(`browser.${act}`, { tab, ...(fresh && { fresh }) }),
-  answer: (tab, yes, text) => run('browser.answer', { tab, answer: yes ? 'yes' : 'no', text }),
+  answer: (tab, yes, text, always) => run('browser.answer', { tab, answer: yes ? 'yes' : 'no', text, always }),
   place: (holes, over, covered) => void invoke('place_pages', { holes, over, covered }),
   focus(tab) {
     const { task, pane } = tab ? placeOf(tab) : {};
@@ -39,7 +39,18 @@ export const tauriPages: PagePort = {
     return invoke<Picture>('shoot_page', { task, pane, area });
   },
   keepPicture: async (png) => invoke<Picture>('keep_picture', new Uint8Array(await png.arrayBuffer())),
-  open: (task, url, beside) => run<string>('browser.open', { task, url, beside }),
+  open: (task, url, beside, profile) => run<string>('browser.open', { task, url, beside, profile }),
+  history: () => run<Visit[]>('browser.history', { count: 5000 }),
+  forgetHistory: (since) => run('browser.forget', { since }),
+  servers: (task) => run<Server[]>('browser.servers', { task }),
+  downloads: () => run<Saving[]>('browser.downloads', {}),
+  download: (act, download) => run(`browser.download-${act}`, { download }),
+  preview: (url) => invoke<LinkPreview | null>('link_preview', { url }),
+  frame(tab) {
+    const { task, pane } = placeOf(tab);
+    return invoke<string>('page_frame', { task, pane });
+  },
+  keepRecording: async (movie) => invoke<string>('keep_recording', new Uint8Array(await movie.arrayBuffer())),
   addProfile: (name) => run('browser.profile-add', { name }),
   renameProfile: (profile, name) => run('browser.profile-rename', { profile, name }),
   removeProfile: (profile) => run('browser.profile-remove', { profile }),

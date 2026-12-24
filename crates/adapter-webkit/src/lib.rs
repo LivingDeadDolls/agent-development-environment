@@ -1,9 +1,12 @@
 //! ページを、macOS の WebKit で動かす。Tauri の子の webview は使わない: ページの側にも、アプリを操作する口が入る。
 
+mod apart;
 mod asker;
 mod downloads;
+mod ear;
 mod gesture;
 mod private;
+mod settings;
 mod stage;
 mod tools;
 mod view;
@@ -58,7 +61,7 @@ impl Engine for WebKit {
 
     fn clear(&self, store: &Store, whole: bool) {
         let store = store.clone();
-        stage::later(move |stage| stage.clear(&store, whole));
+        stage::later(move |stage| settings::clear(&store, whole, stage.main));
     }
 
     fn act(&self, page: PageId, act: Act) {
@@ -76,6 +79,14 @@ impl Engine for WebKit {
 
     fn focus(&self, page: Option<PageId>) {
         stage::later(move |stage| stage.focus(page));
+    }
+
+    fn stop_saving(&self, id: u32) {
+        stage::later(move |stage| stage.downloads.stop(id));
+    }
+
+    fn trust(&self, page: PageId) {
+        stage::later(move |stage| stage.trust(page));
     }
 
     fn answer(&self, page: PageId, yes: bool, text: Option<String>) {

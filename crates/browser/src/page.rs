@@ -29,6 +29,8 @@ pub struct State {
     /// 音を出しているか、消しているか
     pub sound: bool,
     pub muted: bool,
+    /// 別の窓に出している
+    pub apart: bool,
 }
 
 /// Cookie などの置き場所。
@@ -77,8 +79,10 @@ pub enum Scheme {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Asking {
     pub question: Question,
-    /// 聞いているサイト（ホストの名前）
+    /// 聞いているサイト（ホストの名前と、決まったものでないポート）
     pub site: String,
+    /// 許したことを覚えるときの、サイトの名前（`https://a.example`）
+    pub origin: String,
     pub text: String,
     /// 入力の欄に、初めから入れておくもの
     pub usual: String,
@@ -93,6 +97,35 @@ pub enum Question {
     Confirm,
     /// 文字を入れてもらう
     Prompt,
+    /// ユーザー名とパスワード（答えは、改行でつないだもの）
+    Login,
+    /// 別のアプリ（`text`）で、リンク（`usual`）を開いてよいか
+    App,
+    Camera,
+    Microphone,
+    /// カメラとマイク
+    Both,
+}
+
+/// ダウンロード 1 つの今。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Saving {
+    pub id: u32,
+    /// 置く所。まだ決まっていなければ空
+    pub file: PathBuf,
+    /// 進み（%）。大きさが分からなければ None
+    pub percent: Option<u8>,
+    pub now: Progress,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Progress {
+    Going,
+    Done,
+    Failed,
+    /// 利用者が止めた
+    Stopped,
 }
 
 /// 開けない理由。
@@ -129,6 +162,9 @@ pub enum Act {
     Inspect,
     /// 印刷の画面を出す
     Print,
+    /// 別の窓に出す・タブに戻す
+    Apart,
+    Together,
 }
 
 /// 四角。左上から、画面かページ（CSS）の px で。
@@ -195,6 +231,8 @@ pub enum Shot {
     Part(Rect),
     /// ページの全体を、PDF で
     Pdf,
+    /// 見えている所を、小さな JPEG で（動画の 1 コマ）
+    Frame,
 }
 
 /// マウスとキーボードの代わり。場所は、見えている所の左上から、ページの px で。本物のポインターと、使っている所のキーボードは動かない。
@@ -250,11 +288,15 @@ pub enum News {
         page: PageId,
         opener: PageId,
     },
-    /// ダウンロードが終わった。`done` でなければ、失敗した。`page` は、始めたページ
-    Downloaded {
+    /// ダウンロードが進んだか、終わった。`page` は、始めたページ
+    Saving {
         page: Option<PageId>,
-        file: PathBuf,
-        done: bool,
+        saving: Saving,
+    },
+    /// マウスを乗せたリンクの行き先。離れたら None
+    Hover {
+        page: PageId,
+        link: Option<String>,
     },
 }
 
@@ -271,6 +313,10 @@ pub trait Engine: Send + Sync {
     /// 穴の下にページを置き、穴の無いページは隠す。
     fn place(&self, holes: &[Hole], over: &[Rect], covered: bool);
     fn focus(&self, page: Option<PageId>);
+    /// ダウンロードを止める。
+    fn stop_saving(&self, id: u32);
+    /// 開けなかったページのサイトの証明書を、確かめないことにして、開き直す。アプリを終えるまで。
+    fn trust(&self, page: PageId);
     /// ページが聞いていること（`State::asking`）に答える。
     fn answer(&self, page: PageId, yes: bool, text: Option<String>);
     fn close(&self, page: PageId);

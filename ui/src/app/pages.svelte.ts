@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { savedPage, type Box, type Hole, type Page } from '../domain/page.ts';
+import { savedPage, type Box, type Hole, type Page, type Saving } from '../domain/page.ts';
 import type { PagePort } from '../ports/pages.ts';
 
 /** 上に出ている間、ページを押せなくするもの */
@@ -17,6 +17,10 @@ export class Pages {
   /** CLI が操作しているタブと、最後に操作した場所（ページの px。キーなどなら null）。しばらくすると消える */
   acted = $state.raw<{ tab: string; at: [number, number] | null } | null>(null);
   #forget = 0;
+  /** マウスを乗せているリンクの行き先 */
+  hovered = $state.raw<{ tab: string; link: string } | null>(null);
+  /** ダウンロード。始めた順 */
+  savings = $state.raw<Saving[]>([]);
   /** 穴の場所 */
   holes = $state.raw<Box[]>([]);
   /** ダイアログやメニューが、上に出ている */
@@ -41,6 +45,12 @@ export class Pages {
   start(): () => void {
     const stop = this.port.onNews((news) => {
       if (news.kind === 'focus') this.focused = news.tab;
+      else if (news.kind === 'hover') this.hovered = news.link === null ? null : { tab: news.tab, link: news.link };
+      else if (news.kind === 'saving') {
+        const { kind: _, ...saving } = news;
+        const known = this.savings.some(({ id }) => id === saving.id);
+        this.savings = known ? this.savings.map((one) => (one.id === saving.id ? saving : one)) : [...this.savings, saving];
+      }
       else if (news.kind === 'acted') {
         const at = news.at ?? (this.acted?.tab === news.tab ? this.acted.at : null);
         this.acted = { tab: news.tab, at };
@@ -54,7 +64,19 @@ export class Pages {
       (pages) => (this.#now = { ...Object.fromEntries(pages.map((page) => [page.tab, page])), ...this.#now }),
       () => {},
     );
+    void this.port.downloads().then(
+      (all) => (this.savings = [...all.filter(({ id }) => !this.savings.some((one) => one.id === id)), ...this.savings]),
+      () => {},
+    );
     return stop;
+  }
+
+  /** ほかの、開いているページ。 */
+  opened = (tab: string): Page[] => Object.values(this.#now).filter((page) => page.tab !== tab);
+
+  async forgetSaving(id: number): Promise<void> {
+    await this.port.download('forget', id);
+    this.savings = this.savings.filter((one) => one.id !== id);
   }
 
   /** el の所に穴を開け、ページを見せる。hole は、見せるページ。返した口でふさぐ。 */

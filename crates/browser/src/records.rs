@@ -59,7 +59,7 @@ pub fn new_store() -> String {
 pub fn origin(url: &str) -> Option<&str> {
     let start = ["https://", "http://"].into_iter().find(|scheme| url.starts_with(scheme))?.len();
     let end = url[start..].find(['/', '?', '#']).map_or(url.len(), |end| start + end);
-    Some(&url[..end]).filter(|_| end > start)
+    (end > start).then_some(&url[..end])
 }
 
 #[cfg(test)]

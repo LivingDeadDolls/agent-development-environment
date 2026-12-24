@@ -1,6 +1,7 @@
 //! macOS に頼むこと。
 
 pub mod notice;
+mod preview;
 mod reading;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
@@ -8,6 +9,7 @@ use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Pa
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSArray, NSBundle, NSLocale, NSString, NSURL};
 use open::{Kind, System};
+pub use preview::{Preview, preview};
 pub use reading::readings;
 
 /// 実行する印（x）が無くても、既定のアプリで開くと、何かを動かす・設定を変える・別の所へつなぐもの。

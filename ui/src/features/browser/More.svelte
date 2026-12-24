@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getHost, getTranslate } from '../../app/context.ts';
+  import { getHost, getPages, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import type { Look, Page } from '../../domain/page.ts';
@@ -18,8 +19,14 @@
     onScheme: (scheme: Look['scheme']) => void;
     /** 同じページを、もう 1 つのタブで開く */
     onCopy: () => void;
+    /** 開いているプロファイルの ID と、別のプロファイルで開く口 */
+    profile: string;
+    onProfile: (profile: string) => void;
+    onHistory: () => void;
+    recording: boolean;
+    onRecord: () => void;
   }
-  let { page, look, onAct, onFind, onZoom, onSize, onSizeDialog, onScheme, onCopy }: Props = $props();
+  let { page, look, onAct, onFind, onZoom, onSize, onSizeDialog, onScheme, onCopy, profile, onProfile, onHistory, recording, onRecord }: Props = $props();
   const t = getTranslate();
   const host = getHost();
 
@@ -47,6 +54,18 @@
     { label: t('page-zoom-out'), onclick: () => onZoom('out') },
     { label: t('page-zoom-reset'), onclick: () => onZoom('reset') },
   ]);
+  const { port } = getPages();
+  const settings = getSettings();
+  const workspace = getWorkspace();
+  const profiles = $derived<MenuItem[]>(
+    [['', t('settings-browser-profile-usual')], ...Object.entries(settings.config.browser.profiles), ['private', t('page-private')]].map(([id, label]) => ({ label: label!, selected: id === profile, onclick: () => id !== profile && onProfile(id!) })),
+  );
+  const forget = (hours: number) => void port.forgetHistory(hours ? Math.floor(Date.now() / 1000) - hours * 3600 : 0).catch((e) => (workspace.error = toMessage(e)));
+  const forgets = $derived<MenuItem[]>([
+    { label: t('history-forget-hour'), onclick: () => forget(1) },
+    { label: t('history-forget-day'), onclick: () => forget(24) },
+    { label: t('history-forget-all'), onclick: () => forget(0) },
+  ]);
   const items = $derived<MenuItem[]>([
     { label: t('page-find-open'), icon: 'search', onclick: onFind },
     { label: t('page-size'), icon: 'device', submenu: sizes },
@@ -55,9 +74,14 @@
     { label: page.muted ? t('page-unmute') : t('page-mute'), icon: page.muted ? 'speaker' : 'speaker-off', onclick: () => onAct(page.muted ? 'unmute' : 'mute') },
     { label: t('page-refresh'), icon: 'reload', lined: true, onclick: () => onAct('reload', true) },
     { label: t('page-duplicate'), icon: 'copy', onclick: onCopy },
-    { label: t('page-outside'), icon: 'box-out', onclick: () => onAct('outside') },
+    { label: t('page-apart'), icon: 'box-out', onclick: () => onAct('apart') },
+    { label: t('page-profile'), icon: 'user', submenu: profiles },
+    { label: t('page-outside'), icon: 'globe', onclick: () => onAct('outside') },
     { label: t('page-copy-url'), onclick: () => host.copy(page.url) },
-    { label: t('page-print'), lined: true, onclick: () => onAct('print') },
+    { label: t('history-open'), icon: 'history', lined: true, onclick: onHistory },
+    { label: t('history-forget'), submenu: forgets },
+    { label: recording ? t('page-record-stop') : t('page-record'), icon: 'record', lined: true, onclick: onRecord },
+    { label: t('page-print'), onclick: () => onAct('print') },
     { label: t('page-devtools'), icon: 'command', onclick: () => onAct('devtools') },
   ]);
 </script>

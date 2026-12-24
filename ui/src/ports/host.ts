@@ -41,6 +41,8 @@ export type MenuCommand =
   | 'page-zoom-out'
   | 'page-zoom-reset'
   | 'page-devtools'
+  | 'page-history'
+  | 'browser-split'
   | 'palette'
   | 'task-new'
   | 'project-add'

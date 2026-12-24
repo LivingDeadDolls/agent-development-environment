@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lookOf, nextZoom, notesIn, pageName, savedPage, shownAddress, withoutHoles } from './page.ts';
+import { byDay, frequent, lookOf, nextZoom, notesIn, pageName, savedPage, shownAddress, suggested, withoutHoles } from './page.ts';
 
 test('アドレスは読める形にし、行き先を偽れる文字はそのまま見せない', () => {
   for (const [url, shown] of [
@@ -25,6 +25,28 @@ test('タブの名前は、題か、サイトの名前', () => {
   assert.equal(pageName({ url: 'about:blank', title: '' }), 'about:blank');
   assert.equal(pageName(savedPage('1.2', { url: 1, title: null })), '');
   assert.equal(pageName(savedPage('1.2', null)), '');
+});
+
+const visit = (url: string, title = '', count = 1, last = 0) => ({ url, title, count, last });
+
+test('打ったものに合うページを、よく見る順に出す', () => {
+  const visits = [visit('https://b.example/', 'メモ', 1), visit('https://a.example/x', 'A の一覧', 3), visit('https://c.example/?u=a.example', '', 9)];
+  const found = (typed: string, opened: { url: string; title: string }[] = []) => suggested(typed, visits, opened).map(({ url }) => url);
+  assert.deepEqual(found('a.ex'), ['https://a.example/x', 'https://c.example/?u=a.example'], '打ち始めと同じホストが先');
+  assert.deepEqual(found('一覧 a.example'), ['https://a.example/x']);
+  assert.deepEqual(found('メモ', [{ url: 'https://d.example/', title: 'メモ帳' }]), ['https://d.example/', 'https://b.example/'], '開いているものが先');
+  assert.deepEqual([found(' '), found('zzz')], [[], []]);
+});
+
+test('よく見るページは、1 つのサイトから 2 つまで', () => {
+  const visits = [1, 2, 3].map((n) => visit(`https://a.example/${n}`, '', 10 - n)).concat(visit('https://b.example/', '', 1));
+  assert.deepEqual(frequent(visits).map(({ url }) => url), ['https://a.example/1', 'https://a.example/2', 'https://b.example/']);
+});
+
+test('履歴は、見た日ごとに分ける', () => {
+  const at = (day: number, hour: number) => new Date(2026, 0, day, hour).getTime() / 1000;
+  const days = byDay([visit('c', '', 1, at(2, 9)), visit('b', '', 1, at(2, 1)), visit('a', '', 1, at(1, 23))]);
+  assert.deepEqual(days.map((all) => all.map(({ url }) => url)), [['c', 'b'], ['a']]);
 });
 
 test('見え方は、使えるものだけを読む', () => {

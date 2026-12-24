@@ -170,6 +170,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 true,
                 &[
                     &item("browser-new")?,
+                    &item("browser-split")?,
                     &line()?,
                     &item("page-address")?,
                     &item("page-reload")?,
@@ -180,6 +181,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("page-zoom-out")?,
                     &item("page-zoom-reset")?,
                     &line()?,
+                    &item("page-history")?,
                     &item("page-pick")?,
                     &item("page-devtools")?,
                 ],

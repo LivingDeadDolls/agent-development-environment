@@ -11,15 +11,18 @@ use std::{
 use block2::{DynBlock, RcBlock};
 use browser::{Asking, News, PageId, Question};
 use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::Retained,
     runtime::{Bool, NSObject},
 };
-use objc2_app_kit::{NSEventModifierFlags, NSModalResponse, NSModalResponseOK, NSOpenPanel};
-use objc2_foundation::{NSArray, NSObjectProtocol, NSString, NSURL};
+use objc2_app_kit::{NSEventModifierFlags, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSWorkspace};
+use objc2_foundation::{
+    NSArray, NSObjectProtocol, NSString, NSURL, NSURLCredential, NSURLCredentialPersistence,
+    NSURLSessionAuthChallengeDisposition,
+};
 use objc2_web_kit::{
-    WKFrameInfo, WKMediaCaptureType, WKNavigationAction, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin,
-    WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
+    WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigationAction, WKOpenPanelParameters, WKPermissionDecision,
+    WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
 };
 
 use crate::{
@@ -42,6 +45,9 @@ enum Reply {
     Alert(RcBlock<dyn Fn()>),
     Confirm(RcBlock<dyn Fn(Bool)>),
     Prompt(RcBlock<dyn Fn(*mut NSString)>),
+    Login(RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>),
+    App(Retained<NSURL>),
+    Capture(RcBlock<dyn Fn(WKPermissionDecision)>),
 }
 
 pub struct Asked {
@@ -87,12 +93,12 @@ define_class!(
 
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn alert(&self, _: &WKWebView, text: &NSString, frame: &WKFrameInfo, answer: &DynBlock<dyn Fn()>) {
-            self.ask(Question::Alert, frame, text, "", Reply::Alert(answer.copy()));
+            self.ask(Question::Alert, &site_of(frame), &text.to_string(), "", Reply::Alert(answer.copy()));
         }
 
         #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn confirm(&self, _: &WKWebView, text: &NSString, frame: &WKFrameInfo, answer: &DynBlock<dyn Fn(Bool)>) {
-            self.ask(Question::Confirm, frame, text, "", Reply::Confirm(answer.copy()));
+            self.ask(Question::Confirm, &site_of(frame), &text.to_string(), "", Reply::Confirm(answer.copy()));
         }
 
         #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
@@ -105,7 +111,7 @@ define_class!(
             answer: &DynBlock<dyn Fn(*mut NSString)>,
         ) {
             let usual = usual.map(|usual| usual.to_string()).unwrap_or_default();
-            self.ask(Question::Prompt, frame, text, &usual, Reply::Prompt(answer.copy()));
+            self.ask(Question::Prompt, &site_of(frame), &text.to_string(), &usual, Reply::Prompt(answer.copy()));
         }
 
         #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
@@ -126,20 +132,49 @@ define_class!(
             }
         }
 
-        /// カメラとマイクは、まだ渡さない。
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
         fn capture(
             &self,
             _: &WKWebView,
-            _: &WKSecurityOrigin,
+            site: &WKSecurityOrigin,
             _: &WKFrameInfo,
-            _: WKMediaCaptureType,
+            what: WKMediaCaptureType,
             answer: &DynBlock<dyn Fn(WKPermissionDecision)>,
         ) {
-            answer.call((WKPermissionDecision::Deny,));
+            let question = match what {
+                WKMediaCaptureType::Camera => Question::Camera,
+                WKMediaCaptureType::Microphone => Question::Microphone,
+                _ => Question::Both,
+            };
+            self.ask(question, &named(site), "", "", Reply::Capture(answer.copy()));
+        }
+    }
+
+    impl Asker {
+        /// 右クリックの「リンク先のファイルをダウンロード」など。Apple の文書に無い口で、WebKit が、あれば呼ぶ。
+        #[unsafe(method(_webView:contextMenuDidCreateDownload:))]
+        fn save_from_menu(&self, _: &WKWebView, download: &WKDownload) {
+            stage::keep_download(download, self.page());
         }
     }
 );
+
+/// サイトの、見せる名前（ホストとポート）と、覚えるときの名前（オリジン）。
+type Site = (String, String);
+
+fn named(site: &WKSecurityOrigin) -> Site {
+    // SAFETY: WebKit から渡された、生きているもの
+    let (scheme, host, port) = unsafe { (site.protocol(), site.host(), site.port()) };
+    let place = if port == 0 { host.to_string() } else { format!("{host}:{port}") };
+    let origin = format!("{scheme}://{place}");
+    (place, origin)
+}
+
+fn site_of(frame: &WKFrameInfo) -> Site {
+    // SAFETY: WebKit から渡された、生きているもの
+    let site = unsafe { frame.securityOrigin() };
+    named(&site)
+}
 
 impl Asker {
     pub fn new(
@@ -205,15 +240,33 @@ impl Asker {
         self.ivars().waiting.borrow().as_ref().map(|(asking, _)| asking.clone())
     }
 
-    fn ask(&self, question: Question, frame: &WKFrameInfo, text: &NSString, usual: &str, reply: Reply) {
+    /// ユーザー名とパスワードを聞く。`place` は、頼んでいるサーバー。
+    pub fn ask_login(
+        &self,
+        place: &str,
+        realm: &str,
+        answer: RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
+    ) {
+        self.ask(Question::Login, &(place.into(), String::new()), realm, "", Reply::Login(answer));
+    }
+
+    /// 別のアプリでリンクを開いてよいか聞く。開けるアプリが無ければ、何もしない。
+    pub fn ask_app(&self, url: &NSURL, from: Option<&WKFrameInfo>) {
+        let Some(app) = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(url) else { return };
+        let name = app.lastPathComponent().map(|name| name.to_string()).unwrap_or_default();
+        let site = from.map(site_of).unwrap_or_default();
+        let link = url.absoluteString().map(|link| link.to_string()).unwrap_or_default();
+        self.ask(Question::App, &site, name.trim_end_matches(".app"), &link, Reply::App(url.retain()));
+    }
+
+    fn ask(&self, question: Question, (site, origin): &Site, text: &str, usual: &str, reply: Reply) {
         // 別のサイトの枠が、答えを待つ間に聞いてきたもの。見えているものを、差し替えさせない
         if self.ivars().waiting.borrow().is_some() {
             return reply.give(false, None);
         }
-        // SAFETY: WebKit から渡された、生きているもの
-        let site = unsafe { frame.securityOrigin().host() }.to_string();
         let short = |text: &str| text.chars().take(LONGEST).collect::<String>();
-        let asking = Asking { question, site, text: short(&text.to_string()), usual: short(usual) };
+        let (site, origin) = (site.clone(), origin.clone());
+        let asking = Asking { question, site, origin, text: short(text), usual: short(usual) };
         self.ivars().waiting.replace(Some((asking, reply)));
         self.mark();
         self.page().into_iter().for_each(stage::report);
@@ -256,6 +309,26 @@ impl Reply {
             Self::Prompt(answer) => {
                 let text = text.filter(|_| yes).map(|text| NSString::from_str(&text));
                 answer.call((text.as_deref().map_or(null_mut(), |text| std::ptr::from_ref(text).cast_mut()),));
+            }
+            Self::Login(answer) => {
+                let typed = text.filter(|_| yes);
+                let (user, password) = typed.as_deref().and_then(|typed| typed.split_once('\n')).unwrap_or_default();
+                let [user, password] = [user, password].map(NSString::from_str);
+                let kept = NSURLCredentialPersistence::ForSession;
+                let credential = NSURLCredential::credentialWithUser_password_persistence(&user, &password, kept);
+                match yes {
+                    true => answer.call((
+                        NSURLSessionAuthChallengeDisposition::UseCredential,
+                        Retained::as_ptr(&credential).cast_mut(),
+                    )),
+                    // 断ると、サーバーが返した「入れません」のページが出る
+                    false => answer.call((NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, null_mut())),
+                }
+            }
+            Self::App(url) if yes => drop(NSWorkspace::sharedWorkspace().openURL(&url)),
+            Self::App(_) => {}
+            Self::Capture(answer) => {
+                answer.call((if yes { WKPermissionDecision::Grant } else { WKPermissionDecision::Deny },));
             }
         }
     }

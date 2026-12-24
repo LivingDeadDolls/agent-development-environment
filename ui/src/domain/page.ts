@@ -21,6 +21,30 @@ export interface Page {
   muted: boolean;
   /** 拡大率（%）。サイトごとに覚える */
   zoom: number;
+  /** 別のウィンドウに出している */
+  apart: boolean;
+}
+
+/** ダウンロード 1 つの今。percent は、大きさが分からなければ null */
+export interface Saving {
+  id: number;
+  file: string;
+  percent: number | null;
+  now: 'going' | 'done' | 'failed' | 'stopped';
+}
+
+/** 見たページ。last は、最後に見た UNIX 時刻（秒） */
+export interface Visit {
+  url: string;
+  title: string;
+  count: number;
+  last: number;
+}
+
+/** タスクのフォルダで動いているサーバー */
+export interface Server {
+  port: number;
+  command: string;
 }
 
 /** ページの見え方。タブごとに、ペインの data の look に残る */
@@ -38,10 +62,15 @@ const ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 30
 /** 次に大きい（小さい）割合。端なら、そのまま。 */
 export const nextZoom = (now: number, larger: boolean): number => (larger ? ZOOMS.find((zoom) => zoom > now) : ZOOMS.findLast((zoom) => zoom < now)) ?? now;
 
-/** ページが出した、alert・confirm・prompt。site は、出したサイト。usual は、入力の欄に初めから入れておくもの */
+/**
+ * ページが聞いていること。alert・confirm・prompt のほかは、login（ユーザー名とパスワード）、app（別のアプリ text でリンク usual を開く）、
+ * camera・microphone・both（カメラとマイク）。site は、聞いているサイト。usual は、入力の欄に初めから入れておくもの
+ */
 export interface Asking {
-  question: 'alert' | 'confirm' | 'prompt';
+  question: 'alert' | 'confirm' | 'prompt' | 'login' | 'app' | 'camera' | 'microphone' | 'both';
   site: string;
+  /** 許したことを覚えるときの、サイトの名前。空なら、覚えられない */
+  origin: string;
   text: string;
   usual: string;
 }
@@ -71,6 +100,13 @@ export interface AllowedSite {
   allows: Record<string, boolean>;
 }
 
+/** リンクの先のページ。image は、画面に出せる URL */
+export interface LinkPreview {
+  title: string;
+  detail: string;
+  image: string | null;
+}
+
 /** 撮った画像。file は置いてある所で、url は画面に出すもの */
 export interface Picture {
   file: string;
@@ -97,7 +133,7 @@ export interface Hole {
 export function savedPage(tab: string, data: unknown): Page {
   const { url, title } = (data ?? {}) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
-  return { tab, url: text(url), title: text(title), loading: false, progress: 0, back: false, forward: false, problem: null, asking: null, sound: false, muted: false, zoom: 100 };
+  return { tab, url: text(url), title: text(title), loading: false, progress: 0, back: false, forward: false, problem: null, asking: null, sound: false, muted: false, zoom: 100, apart: false };
 }
 
 /** ペインの data にある見え方。CLI からは何でも渡せるので、形を確かめる。 */
@@ -128,6 +164,46 @@ export function shownAddress(url: string): string {
   }
   // 名前だけの URL の、最後の「/」
   return /^https?:\/\/[^/]+\/$/.test(shown) ? shown.slice(0, -1) : shown;
+}
+
+/** 打ったものに合う、見たページ。開いているページ（opened）を先に、よく見る順。どの言葉も、題か URL に入っているもの。 */
+export function suggested(typed: string, visits: Visit[], opened: Pick<Page, 'url' | 'title'>[]): Pick<Visit, 'url' | 'title'>[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '');
+  const matches = ({ url, title }: Pick<Visit, 'url' | 'title'>) => words.every((word) => `${title} ${shownAddress(url)}`.toLowerCase().includes(word));
+  // 打ち始めと同じホストのものを、先にする
+  const starts = ({ url }: Pick<Visit, 'url'>) => Number(bare(url).toLowerCase().startsWith(bare(words[0]!)));
+  const seen = visits.filter(matches).toSorted((a, b) => starts(b) - starts(a) || b.count - a.count || b.last - a.last);
+  const all = [...opened.filter(({ url }) => url).filter(matches), ...seen];
+  return all.filter(({ url }, i) => all.findIndex((other) => other.url === url) === i).slice(0, 8);
+}
+
+/** よく見るページ。同じサイトばかりにならないように、1 つのサイトから 2 つまで。 */
+export function frequent(visits: Visit[]): Visit[] {
+  const site = ({ url }: Visit) => /^https?:\/\/[^/]+/.exec(url)?.[0];
+  return visits
+    .toSorted((a, b) => b.count - a.count || b.last - a.last)
+    .filter((visit, i, all) => all.slice(0, i).filter((other) => site(other) === site(visit)).length < 2)
+    .slice(0, 10);
+}
+
+/** 見た日ごとに分ける。visits は、新しい順。 */
+export function byDay(visits: Visit[]): Visit[][] {
+  const days: Visit[][] = [];
+  const day = ({ last }: Visit) => new Date(last * 1000).toDateString();
+  for (const visit of visits) {
+    const now = days.at(-1);
+    if (now && day(now[0]!) === day(visit)) now.push(visit);
+    else days.push([visit]);
+  }
+  return days;
+}
+
+/** ペインの data にある、プロファイルの ID。空なら、標準のもの。private は、どこにも残さない */
+export function profileOf(data: unknown): string {
+  const { profile } = (data ?? {}) as { profile?: unknown };
+  return typeof profile === 'string' ? profile : '';
 }
 
 /** タブの名前。題が無ければ、サイトの名前。何も開いていなければ空。 */

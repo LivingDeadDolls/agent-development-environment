@@ -17,7 +17,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use adapter_webkit::WebKit;
-use browser::{Browser, News, PageId, Records};
+use browser::{Browser, News, PageId, Records, Saving};
 use chat::Chats;
 use config::{Config, Language, Settings};
 use files::Files;
@@ -110,6 +110,8 @@ pub struct Core {
     pub(crate) webkit: WebKit,
     /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
     pub(crate) page_news: Mutex<Option<Receiver<News>>>,
+    /// ブラウザーのダウンロード。アプリを終えるまで覚える
+    pub(crate) savings: Mutex<Vec<Saving>>,
     /// ブラウザーのページを撮ったものを置く所
     pub(crate) shots: PathBuf,
     pub(crate) acting: Acting,
@@ -196,6 +198,7 @@ impl Core {
             browser: Browser::new(Box::new(webkit.clone())),
             webkit,
             page_news: Mutex::new(Some(page_news)),
+            savings: Mutex::default(),
             shots: data.join("shots"),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),

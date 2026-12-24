@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Core, LoadedConfig, Opened, Picture, Running, Shortcut, phrases};
+use app_core::{Active, Core, LinkPreview, LoadedConfig, Opened, Picture, Running, Shortcut, phrases};
 use browser::{Hole, PageId, Rect};
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
@@ -647,6 +647,28 @@ pub async fn page_tool(
 pub async fn shoot_page(handle: AppHandle, task: TaskId, pane: u32, area: Option<Rect>) -> Result<Picture, Message> {
     let page = PageId { task, pane };
     spawn_blocking(move || handle.state::<Core>().shoot_page(page, area)).await.expect("shoot_page panicked")
+}
+
+/// リンクの先のページの、題と説明と画像。分からなければ None。
+#[command]
+pub async fn link_preview(handle: AppHandle, url: String) -> Option<LinkPreview> {
+    spawn_blocking(move || handle.state::<Core>().link_preview(&url)).await.expect("link_preview panicked")
+}
+
+/// 動画の 1 コマ（画面に出せる URL）。
+#[command]
+pub async fn page_frame(handle: AppHandle, task: TaskId, pane: u32) -> Result<String, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_frame(page)).await.expect("page_frame panicked")
+}
+
+/// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
+#[command(async)]
+pub fn keep_recording(core: State<Core>, request: Request) -> Result<String, Message> {
+    let InvokeBody::Raw(movie) = request.body() else {
+        return Err(phrases::error_page_file(Arg::Text(String::new())));
+    };
+    core.keep_recording(movie)
 }
 
 /// 書き込んだ画像（PNG）を、ファイルにする。

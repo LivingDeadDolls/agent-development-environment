@@ -1,8 +1,17 @@
 //! Apple の文書に無い WKWebView の口。どれも Safari が使っているもので、無ければ何もしない。
 
-use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
-use objc2_foundation::{NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, ns_string};
-use objc2_web_kit::{WKPreferences, WKWebView};
+use objc2::{
+    class,
+    encode::{Encoding, RefEncode},
+    msg_send,
+    rc::Retained,
+    runtime::AnyObject,
+    sel,
+};
+use objc2_foundation::{
+    NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSURLCredential, NSURLProtectionSpace, ns_string,
+};
+use objc2_web_kit::{WKNavigationAction, WKPreferences, WKWebView};
 
 /// 音を出しているかの、見張る項目の名前（`WKWebView` の KVO）。
 pub const SOUND: &str = "_isPlayingAudio";
@@ -32,6 +41,27 @@ pub fn inspect(view: &WKWebView) {
 pub fn has_sound(view: &WKWebView) -> bool {
     // SAFETY: 引数の無い、真偽を返す口。あることを確かめてから呼ぶ
     view.respondsToSelector(sel!(_isPlayingAudio)) && unsafe { msg_send![view, _isPlayingAudio] }
+}
+
+/// 利用者が押したことで始まった移動か（スクリプトを通しても分かる）。
+pub fn is_by_user(action: &WKNavigationAction) -> bool {
+    // SAFETY: 引数の無い、真偽を返す口。あることを確かめてから呼ぶ
+    action.respondsToSelector(sel!(_isUserInitiated)) && unsafe { msg_send![action, _isUserInitiated] }
+}
+
+/// サーバーの証明書を、確かめずに受け入れるもの。`Security` の型を 1 つだけ使うので、crate を足さずに、じかに呼ぶ。
+pub fn trust(space: &NSURLProtectionSpace) -> Option<Retained<NSURLCredential>> {
+    #[repr(C)]
+    struct SecTrust([u8; 0]);
+    // SAFETY: `SecTrustRef` の、Objective-C から見た型
+    unsafe impl RefEncode for SecTrust {
+        const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("__SecTrust", &[]));
+    }
+    // SAFETY: 証明書を確かめるときだけ、値がある。渡す先は、それを取る決まった口
+    unsafe {
+        let trust: *const SecTrust = msg_send![space, serverTrust];
+        if trust.is_null() { None } else { msg_send![class!(NSURLCredential), credentialForTrust: trust] }
+    }
 }
 
 /// 音を消す・戻す。できたら true。

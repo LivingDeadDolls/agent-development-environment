@@ -12,28 +12,28 @@ use std::{
 use block2::RcBlock;
 use browser::{Act, Hole, Look, News, PageId, Problem, Rect, Scheme, State, Store};
 use dispatch2::{DispatchQueue, DispatchTime};
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, rc::Retained, runtime::ProtocolObject};
+use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained, runtime::ProtocolObject};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSAutoresizingMaskOptions as Sizing, NSPrintInfo, NSView, NSWindowDidBecomeKeyNotification,
     NSWindowDidResignKeyNotification, NSWindowOrderingMode as Order,
 };
 use objc2_foundation::{
-    NSBundle, NSDate, NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectNSKeyValueCoding, NSPoint,
-    NSRect, NSSize, NSString, NSURL, NSURLRequest, NSUUID, ns_string,
+    NSNotification, NSNotificationCenter, NSNumber, NSObjectNSKeyValueCoding, NSPoint, NSRect, NSSize, NSString, NSURL,
+    NSURLRequest, ns_string,
 };
-use objc2_web_kit::{WKNavigation, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore};
+use objc2_web_kit::{WKDownload, WKNavigation, WKWebView, WKWebViewConfiguration};
 
 use crate::{
+    apart::{self, Apart},
     asker::Asker,
     downloads::Downloads,
-    private, tools,
+    private,
+    settings::{phone, settings},
     view::{Door, PageView, cover, has_keyboard},
-    watcher::Watcher,
+    watcher::{Trusted, Watcher},
 };
 
-/// Cookie などの置き場所の名前。変えると、サインインが全部消える。画面（Tauri の webview）のものとも、普段のブラウザーとも別になる。
-const STORE: &str = "C052BD3E-3773-47A1-BD8D-F1B8F3EEE6BA";
 /// まだ見せていないページの大きさ。
 const USUAL: NSSize = NSSize { width: 1280.0, height: 800.0 };
 
@@ -55,7 +55,8 @@ pub struct Stage {
     spare: BTreeMap<u32, Page>,
     /// 最後に作った、spare の番号
     last: u32,
-    downloads: Retained<Downloads>,
+    pub downloads: Retained<Downloads>,
+    trusted: Trusted,
     news: Sender<News>,
 }
 
@@ -73,6 +74,8 @@ struct Page {
     told: State,
     /// 見せずに動かし始めたか、最後に使ったとき。見せていれば None
     awake: Option<Instant>,
+    /// 別の窓に出していれば、それ
+    window: Option<Retained<Apart>>,
 }
 
 impl Page {
@@ -112,6 +115,23 @@ pub fn report(page: PageId) {
     later(move |stage| stage.report(page));
 }
 
+/// 続いているダウンロードの進みを、終わるまで知らせ続ける。
+pub fn watch_downloads() {
+    let when = DispatchTime::try_from(Duration::from_millis(300)).unwrap_or(DispatchTime::FOREVER);
+    let _ = DispatchQueue::main().after(when, || {
+        let downloads = STAGE.with_borrow(|stage| stage.as_ref().map(|stage| stage.downloads.clone()));
+        if downloads.is_some_and(|downloads| downloads.tell_all()) {
+            watch_downloads();
+        }
+    });
+}
+
+/// 右クリックのメニューから始まったダウンロードを、受け持つ。
+pub fn keep_download(download: &WKDownload, page: Option<PageId>) {
+    let downloads = STAGE.with(|stage| stage.try_borrow().ok()?.as_ref().map(|stage| stage.downloads.clone()));
+    downloads.into_iter().for_each(|downloads| downloads.keep(download, page));
+}
+
 fn doze_later(page: PageId, after: Duration) {
     let when = DispatchTime::try_from(after).unwrap_or(DispatchTime::FOREVER);
     let _ = DispatchQueue::main().after(when, move || {
@@ -134,8 +154,9 @@ pub fn attach(screen: Retained<WKWebView>, news: Sender<News>, main: MainThreadM
     // SAFETY: WebKit が読む、真偽の項目
     unsafe { screen.setValue_forKey(Some(&NSNumber::new_bool(false)), ns_string!("drawsBackground")) };
     watch_window(&screen);
-    let ((pages, spare), downloads) = (Default::default(), Downloads::new(news.clone(), main));
-    STAGE.set(Some(Stage { main, screen, parent, pages, spare, last: 0, downloads, news }));
+    let (pages, spare, trusted) = Default::default();
+    let downloads = Downloads::new(news.clone(), main);
+    STAGE.set(Some(Stage { main, screen, parent, pages, spare, last: 0, downloads, trusted, news }));
 }
 
 /// 窓を使い始めたことと、使わなくなったこと（ほかのアプリや、ファイルを選ぶ画面に移った）を受け取る。
@@ -159,60 +180,10 @@ fn watch_window(screen: &WKWebView) {
 }
 
 impl Stage {
-    /// Cookie などの置き場所。ID が読めなければ（設定ファイルを手で直したなど）、残さないものにする。ほかの置き場所と、混ざらないように。
-    fn store(&self, store: &Store) -> Retained<WKWebsiteDataStore> {
-        // SAFETY: 画面のスレッドにいる
-        match name_of(store) {
-            Some(name) => unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&name, self.main) },
-            None => unsafe { WKWebsiteDataStore::nonPersistentDataStore(self.main) },
-        }
-    }
-
-    pub fn clear(&self, store: &Store, whole: bool) {
-        let Some(name) = name_of(store) else { return };
-        // SAFETY: 画面のスレッドにいる
-        unsafe {
-            let all = WKWebsiteDataStore::allWebsiteDataTypes(self.main);
-            // 使っているタブがある間は、置き場所ごとは消せないので、先に中身を消す
-            let main = self.main;
-            let cleared = RcBlock::new(move || {
-                let done = RcBlock::new(|error: *mut NSError| {
-                    if let Some(error) = error.as_ref() {
-                        log::error!("could not remove a profile: {}", error.localizedDescription());
-                    }
-                });
-                if whole {
-                    WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(&name, &done, main);
-                }
-            });
-            let ever = NSDate::distantPast();
-            self.store(store).removeDataOfTypes_modifiedSince_completionHandler(&all, &ever, &cleared);
-        }
-    }
-
-    fn settings(&self, store: &Store) -> Retained<WKWebViewConfiguration> {
-        // SAFETY: 画面のスレッドにいる。渡すものは、どれも決まった型
-        unsafe {
-            let settings = WKWebViewConfiguration::new(self.main);
-            settings.setWebsiteDataStore(&self.store(store));
-            // 無いと、Safari ではないものとして断るサイトがある
-            let name = format!("Version/{} Safari/605.1.15", safari());
-            settings.setApplicationNameForUserAgent(Some(&NSString::from_str(&name)));
-            let preferences = settings.preferences();
-            // 押してもいないのに開くものを止める
-            preferences.setJavaScriptCanOpenWindowsAutomatically(false);
-            preferences.setElementFullscreenEnabled(true);
-            preferences.setTabFocusesLinks(true);
-            private::allow_inspector(&preferences);
-            tools::install(&settings.userContentController(), self.main);
-            settings
-        }
-    }
-
     fn make(&self, page: Option<PageId>, opener: Option<PageId>, settings: &WKWebViewConfiguration) -> Page {
         let whole = NSRect::new(NSPoint::ZERO, USUAL);
         let asker = Asker::new(page, opener, self.news.clone(), self.main);
-        let watcher = Watcher::new(asker.clone(), self.downloads.clone(), self.main);
+        let watcher = Watcher::new(asker.clone(), self.downloads.clone(), self.trusted.clone(), self.main);
         let view = PageView::new(whole, settings, asker.clone(), self.main);
         let frame = NSView::initWithFrame(NSView::alloc(self.main), whole);
         frame.setClipsToBounds(true);
@@ -231,8 +202,8 @@ impl Stage {
             view.setUIDelegate(Some(ProtocolObject::from_ref(&*asker)));
         }
         watcher.watch(&view);
-        let (look, muted, told, awake) = Default::default();
-        Page { view, frame, door, asker, watcher, look, muted, told, awake }
+        let (look, muted, told, awake, window) = Default::default();
+        Page { view, frame, door, asker, watcher, look, muted, told, awake, window }
     }
 
     fn make_spare(
@@ -258,7 +229,7 @@ impl Stage {
 
     pub fn load(&mut self, id: PageId, url: &str, store: &Store) {
         if !self.pages.contains_key(&id) {
-            let page = self.make(Some(id), None, &self.settings(store));
+            let page = self.make(Some(id), None, &settings(store, self.main));
             self.pages.insert(id, page);
         }
         let Page { view, asker, watcher, .. } = &self.pages[&id];
@@ -271,7 +242,10 @@ impl Stage {
 
     fn report(&mut self, id: PageId) {
         let Some(page) = self.pages.get_mut(&id) else { return };
-        let state = State { muted: page.muted, ..page.watcher.state(&page.view) };
+        let state = State { muted: page.muted, apart: page.window.is_some(), ..page.watcher.state(&page.view) };
+        if let Some(window) = &page.window {
+            window.setTitle(&NSString::from_str(if state.title.is_empty() { &state.url } else { &state.title }));
+        }
         if state != page.told {
             page.told = state.clone();
             page.asker.tell(News::State(id, state));
@@ -279,6 +253,11 @@ impl Stage {
     }
 
     pub fn act(&mut self, id: PageId, act: Act) {
+        match act {
+            Act::Apart => return self.apart(id),
+            Act::Together => return self.together(id),
+            _ => {}
+        }
         if let Act::Mute | Act::Unmute = act {
             if let Some(page) = self.pages.get_mut(&id) {
                 page.muted = private::mute(&page.view, act == Act::Mute) && act == Act::Mute;
@@ -294,7 +273,7 @@ impl Stage {
             // まだ何も出ていないものは、開き直す
             let failed = problem.is_some() || view.URL().is_none();
             match act {
-                Act::Mute | Act::Unmute => {}
+                Act::Mute | Act::Unmute | Act::Apart | Act::Together => {}
                 Act::Inspect => private::inspect(view),
                 Act::Print => self.print_out(view),
                 Act::Stop => view.stopLoading(),
@@ -306,6 +285,37 @@ impl Stage {
                 Act::Reload => watcher.expect(view.reload()),
                 Act::Refresh => watcher.expect(view.reloadFromOrigin()),
             }
+        }
+    }
+
+    /// 別の窓に出す。
+    fn apart(&mut self, id: PageId) {
+        self.hide(id);
+        let Some(page) = self.pages.get_mut(&id).filter(|page| page.window.is_none()) else { return };
+        page.awake = None;
+        page.frame.setAlphaValue(1.0);
+        page.window = Some(apart::open(id, &page.frame, self.screen.window().as_deref(), self.main));
+        page.fit();
+        self.report(id);
+    }
+
+    /// 別の窓に出していたものを、タブに戻す。
+    pub fn together(&mut self, id: PageId) {
+        let Some(window) = self.pages.get_mut(&id).and_then(|page| page.window.take()) else { return };
+        // 入れ物まで捨てられないように、先に外す
+        window.setContentView(None);
+        window.orderOut(None);
+        self.report(id);
+    }
+
+    /// 開けなかったページのサーバーを、確かめないことにして、開き直す。
+    pub fn trust(&mut self, id: PageId) {
+        let Some(Page { view, watcher, .. }) = self.pages.get(&id) else { return };
+        let Some(url) = NSURL::URLWithString(&NSString::from_str(&watcher.wanted())) else { return };
+        let port = url.port().map_or(443, |port| port.integerValue());
+        if let Some(host) = url.host() {
+            self.trusted.borrow_mut().insert(format!("{host}:{port}"));
+            watcher.expect(open(view, &watcher.wanted()));
         }
     }
 
@@ -381,19 +391,18 @@ impl Stage {
         cover(covered, over.iter().map(at).collect());
         // 見せずに動かしているもの（CLI が操作している）は、そのまま
         let left = |(id, page): (&PageId, &Page)| {
-            let gone = page.awake.is_none() && holes.iter().all(|hole| hole.page() != *id);
+            let gone = page.awake.is_none() && page.window.is_none() && holes.iter().all(|hole| hole.page() != *id);
             gone.then_some(*id)
         };
         let hidden: Vec<_> = self.pages.iter().filter_map(left).collect();
         hidden.iter().for_each(|id| self.hide(*id));
         for hole in holes {
-            let Some(page) = self.pages.get_mut(&hole.page()) else { continue };
-            let Page { frame, door, awake, .. } = &mut *page;
-            if awake.take().is_some() {
-                frame.removeFromSuperview();
-                frame.setAlphaValue(1.0);
+            let Some(page) = self.pages.get_mut(&hole.page()).filter(|page| page.window.is_none()) else { continue };
+            if page.awake.take().is_some() {
+                page.frame.removeFromSuperview();
+                page.frame.setAlphaValue(1.0);
             }
-            let at = at(&hole.at);
+            let (Page { frame, door, .. }, at) = (&*page, at(&hole.at));
             frame.setFrame(at);
             door.setFrame(at);
             page.fit();
@@ -464,6 +473,7 @@ impl Stage {
     }
 
     pub fn close(&mut self, id: PageId) {
+        self.together(id);
         self.hide(id);
         self.pages.remove(&id);
     }
@@ -476,30 +486,4 @@ fn open(view: &WKWebView, url: &str) -> Option<Retained<WKNavigation>> {
     };
     // SAFETY: 画面のスレッドにいる
     unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) }
-}
-
-fn name_of(store: &Store) -> Option<Retained<NSUUID>> {
-    let name = match store {
-        Store::Usual => STORE,
-        Store::Own(name) => name,
-        Store::Private => return None,
-    };
-    NSUUID::initWithUUIDString(NSUUID::alloc(), &NSString::from_str(name))
-}
-
-/// スマートフォンの名乗り方。
-fn phone() -> String {
-    let version = safari();
-    let system = version.replace('.', "_");
-    format!(
-        "Mozilla/5.0 (iPhone; CPU iPhone OS {system} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{version} Mobile/15E148 Safari/604.1"
-    )
-}
-
-/// Safari の版。名乗り方を、この Mac の Safari とそろえる。
-fn safari() -> String {
-    let app = NSBundle::bundleWithPath(ns_string!("/Applications/Safari.app"));
-    let version = app.and_then(|app| app.objectForInfoDictionaryKey(ns_string!("CFBundleShortVersionString")));
-    let version = version.and_then(|version| version.downcast::<NSString>().ok());
-    version.map_or_else(|| "18.0".into(), |version| version.to_string())
 }

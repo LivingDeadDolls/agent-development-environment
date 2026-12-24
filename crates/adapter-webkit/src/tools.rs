@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::{
     asker::asking,
+    ear::Ear,
     stage::{Stage, later},
 };
 
@@ -40,6 +41,15 @@ fn hidden(main: MainThreadMarker) -> Retained<WKContentWorld> {
 /// 新しく開くページに、いつも中の道具を入れておく。
 pub fn install(scripts: &WKUserContentController, main: MainThreadMarker) {
     add(scripts, include_str!("kit.js"), &hidden(main), main);
+    let ear = Ear::new(main);
+    // SAFETY: 画面のスレッドにいる。受け取る側は、scripts が持つ
+    unsafe {
+        scripts.addScriptMessageHandler_contentWorld_name(
+            ProtocolObject::from_ref(&*ear),
+            &hidden(main),
+            ns_string!("kit"),
+        );
+    }
 }
 
 /// これから読み込むページで、初めに動かすもの。
@@ -152,7 +162,7 @@ pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
             }
             _ => None,
         };
-        stage.shoot(page, part, done);
+        stage.shoot(page, part, shot == Shot::Frame, done);
     })
 }
 
@@ -208,8 +218,8 @@ impl Stage {
         unsafe { view.createPDFWithConfiguration_completionHandler(None, &made) };
     }
 
-    /// `part` は、ページの px で。
-    fn shoot(&mut self, page: PageId, part: Option<Rect>, done: Sender<Result<Vec<u8>, Miss>>) {
+    /// `part` は、ページの px で。`small` は、JPEG で。
+    fn shoot(&mut self, page: PageId, part: Option<Rect>, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
         // SAFETY: 画面のスレッドにいる
         unsafe {
@@ -220,9 +230,9 @@ impl Stage {
                 settings.setRect(NSRect::new(NSPoint::new(x * zoom, y * zoom), size));
             }
             let taken = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
-                let png = image.as_ref().and_then(png);
+                let taken = image.as_ref().and_then(|image| encoded(image, small));
                 let failed = || Miss::Script(error.as_ref().map(reason).unwrap_or_default());
-                let _ = done.send(png.ok_or_else(failed));
+                let _ = done.send(taken.ok_or_else(failed));
             });
             view.takeSnapshotWithConfiguration_completionHandler(Some(&settings), &taken);
         }
@@ -236,9 +246,10 @@ fn reason(error: &NSError) -> String {
     thrown.unwrap_or_else(|| error.localizedDescription().to_string())
 }
 
-fn png(image: &NSImage) -> Option<Vec<u8>> {
+fn encoded(image: &NSImage, small: bool) -> Option<Vec<u8>> {
     let bitmap = NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?;
+    let kind = if small { NSBitmapImageFileType::JPEG } else { NSBitmapImageFileType::PNG };
     // SAFETY: 渡す項目は無い
-    let png = unsafe { bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
-    Some(png.to_vec())
+    let encoded = unsafe { bitmap.representationUsingType_properties(kind, &NSDictionary::new()) }?;
+    Some(encoded.to_vec())
 }

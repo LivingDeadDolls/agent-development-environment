@@ -259,6 +259,7 @@ impl Core {
             }
             std::thread::sleep(Duration::from_millis(30));
         }
+        self.browser.touch(page);
         // 開けなかったページを、読めたことにしない
         match self.page_now(page)?.problem {
             Some(problem) => Err(problem),

@@ -63,6 +63,9 @@ struct Answer {
     answer: YesNo,
     /// 入力の欄（prompt）に入れるもの
     text: Option<String>,
+    /// カメラや別のアプリなら、次から聞かずに、同じ答えにする
+    #[serde(default)]
+    always: bool,
 }
 
 #[derive(Deserialize)]
@@ -137,8 +140,12 @@ impl Core {
                 DONE
             }
             "answer" => {
-                let Answer { tab, answer, text } = ask.read()?;
-                self.browser.answer(self.page_tab(&tab)?, answer == YesNo::Yes, text);
+                let Answer { tab, answer, text, always } = ask.read()?;
+                let (page, yes) = (self.page_tab(&tab)?, answer == YesNo::Yes);
+                if let Some(asking) = self.browser.state(page).and_then(|state| state.asking).filter(|_| always) {
+                    self.remember(&asking, yes)?;
+                }
+                self.browser.answer(page, yes, text);
                 DONE
             }
             "history" => {
@@ -150,7 +157,7 @@ impl Core {
                 self.records()?.forget_visits(since.unwrap_or_default(), url.as_deref()).map_err(store_error)?;
                 DONE
             }
-            _ => self.profile_command(action, ask),
+            _ => self.download_command(action, ask),
         }
     }
 

@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use browser::News;
+use browser::{Act, News};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -13,7 +13,7 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSUndoManager};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
-use crate::asker::Asker;
+use crate::{asker::Asker, stage};
 
 thread_local! {
     /// 扉を閉じておくか（ダイアログなどを出している間）と、穴の上に出している部品の場所（窓の中の座標）。
@@ -95,6 +95,20 @@ define_class!(
             unsafe { msg_send![super(self), performKeyEquivalent: event] }
         }
 
+        /// 横の 2 つのボタンは、戻ると進む。
+        #[unsafe(method(otherMouseUp:))]
+        fn other_mouse_up(&self, event: &NSEvent) {
+            let act = match event.buttonNumber() {
+                3 => Act::Back,
+                4 => Act::Forward,
+                // SAFETY: 受け取ったものを、そのまま親に渡す
+                _ => return unsafe { msg_send![super(self), otherMouseUp: event] },
+            };
+            if let Some(page) = self.ivars().asker.page() {
+                stage::later(move |stage| stage.act(page, act));
+            }
+        }
+
         #[unsafe(method_id(undoManager))]
         fn undo_manager(&self) -> Option<Retained<NSUndoManager>> {
             Some(self.ivars().undo.clone())
@@ -132,6 +146,14 @@ impl PageView {
         let view = Self::alloc(main).set_ivars(Inside { asker, undo: NSUndoManager::new(main) });
         // SAFETY: WKWebView の決まった初期化
         unsafe { msg_send![super(view), initWithFrame: frame, configuration: settings] }
+    }
+}
+
+impl PageView {
+    pub fn hover(&self, link: Option<String>) {
+        if let Some(page) = self.ivars().asker.page() {
+            self.ivars().asker.tell(News::Hover { page, link });
+        }
     }
 }
 

@@ -20,16 +20,16 @@
   const profiles = $derived(Object.entries(browser.profiles));
   const set = (change: Partial<BrowserConfig>) => settings.set('browser', change);
 
-  /** 検索サービスの名前と、URL。名前は、どの言語でも同じ */
-  const SERVICES: Record<string, string> = {
-    Google: 'https://www.google.com/search?q=%s',
-    Bing: 'https://www.bing.com/search?q=%s',
-    DuckDuckGo: 'https://duckduckgo.com/?q=%s',
-    'Yahoo! JAPAN': 'https://search.yahoo.co.jp/search?p=%s',
-    'Brave Search': 'https://search.brave.com/search?q=%s',
-    Ecosia: 'https://www.ecosia.org/search?q=%s',
-  };
-  const known = $derived(Object.values(SERVICES).includes(browser.search));
+  /** 検索サービス。値は、検索の URL */
+  const services = $derived([
+    { value: 'https://www.google.com/search?q=%s', label: t('search-google') },
+    { value: 'https://www.bing.com/search?q=%s', label: t('search-bing') },
+    { value: 'https://duckduckgo.com/?q=%s', label: t('search-duckduckgo') },
+    { value: 'https://search.yahoo.co.jp/search?p=%s', label: t('search-yahoo-japan') },
+    { value: 'https://search.brave.com/search?q=%s', label: t('search-brave') },
+    { value: 'https://www.ecosia.org/search?q=%s', label: t('search-ecosia') },
+  ]);
+  const known = $derived(services.some(({ value }) => value === browser.search));
   /** 一覧に無いものを、自分で書く */
   let custom = $state(false);
 
@@ -50,7 +50,7 @@
         inline
         label={t('settings-browser-search')}
         bind:value={() => (known && !custom ? browser.search : ''), (search) => ((custom = !search), search && void set({ search }))}
-        options={[...Object.entries(SERVICES).map(([label, value]) => ({ value, label })), { value: '', label: t('settings-browser-search-other') }]}
+        options={[...services, { value: '', label: t('settings-browser-search-other') }]}
       />
       {#if custom || !known}<ValueField label={t('settings-browser-search-url')} value={browser.search} commit={(search) => set({ search })} />{/if}
     </div>

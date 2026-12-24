@@ -161,6 +161,10 @@ pub fn settings_page_shortcuts() -> Message {
     Message { key: "settings-page-shortcuts".into(), args: [].into() }
 }
 
+pub fn settings_page_browser() -> Message {
+    Message { key: "settings-page-browser".into(), args: [].into() }
+}
+
 pub fn settings_page_notifications() -> Message {
     Message { key: "settings-page-notifications".into(), args: [].into() }
 }
@@ -291,6 +295,30 @@ pub fn settings_section_automation() -> Message {
 
 pub fn settings_section_sites() -> Message {
     Message { key: "settings-section-sites".into(), args: [].into() }
+}
+
+pub fn search_google() -> Message {
+    Message { key: "search-google".into(), args: [].into() }
+}
+
+pub fn search_bing() -> Message {
+    Message { key: "search-bing".into(), args: [].into() }
+}
+
+pub fn search_duckduckgo() -> Message {
+    Message { key: "search-duckduckgo".into(), args: [].into() }
+}
+
+pub fn search_yahoo_japan() -> Message {
+    Message { key: "search-yahoo-japan".into(), args: [].into() }
+}
+
+pub fn search_brave() -> Message {
+    Message { key: "search-brave".into(), args: [].into() }
+}
+
+pub fn search_ecosia() -> Message {
+    Message { key: "search-ecosia".into(), args: [].into() }
 }
 
 pub fn settings_browser_search() -> Message {
@@ -1721,6 +1749,10 @@ pub fn menu_browser_new() -> Message {
     Message { key: "menu-browser-new".into(), args: [].into() }
 }
 
+pub fn menu_browser_split() -> Message {
+    Message { key: "menu-browser-split".into(), args: [].into() }
+}
+
 pub fn menu_page_address() -> Message {
     Message { key: "menu-page-address".into(), args: [].into() }
 }
@@ -1795,6 +1827,158 @@ pub fn browser_downloaded() -> Message {
 
 pub fn browser_download_failed() -> Message {
     Message { key: "browser-download-failed".into(), args: [].into() }
+}
+
+pub fn browser_suggestions() -> Message {
+    Message { key: "browser-suggestions".into(), args: [].into() }
+}
+
+pub fn start_servers() -> Message {
+    Message { key: "start-servers".into(), args: [].into() }
+}
+
+pub fn start_frequent() -> Message {
+    Message { key: "start-frequent".into(), args: [].into() }
+}
+
+pub fn history_open() -> Message {
+    Message { key: "history-open".into(), args: [].into() }
+}
+
+pub fn history_search() -> Message {
+    Message { key: "history-search".into(), args: [].into() }
+}
+
+pub fn history_none() -> Message {
+    Message { key: "history-none".into(), args: [].into() }
+}
+
+pub fn history_forget() -> Message {
+    Message { key: "history-forget".into(), args: [].into() }
+}
+
+pub fn history_forget_hour() -> Message {
+    Message { key: "history-forget-hour".into(), args: [].into() }
+}
+
+pub fn history_forget_day() -> Message {
+    Message { key: "history-forget-day".into(), args: [].into() }
+}
+
+pub fn history_forget_all() -> Message {
+    Message { key: "history-forget-all".into(), args: [].into() }
+}
+
+pub fn download_title() -> Message {
+    Message { key: "download-title".into(), args: [].into() }
+}
+
+pub fn download_count(arg_count: Arg) -> Message {
+    Message { key: "download-count".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn download_going() -> Message {
+    Message { key: "download-going".into(), args: [].into() }
+}
+
+pub fn download_percent(arg_percent: Arg) -> Message {
+    Message { key: "download-percent".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
+pub fn download_done() -> Message {
+    Message { key: "download-done".into(), args: [].into() }
+}
+
+pub fn download_failed() -> Message {
+    Message { key: "download-failed".into(), args: [].into() }
+}
+
+pub fn download_stopped() -> Message {
+    Message { key: "download-stopped".into(), args: [].into() }
+}
+
+pub fn download_stop() -> Message {
+    Message { key: "download-stop".into(), args: [].into() }
+}
+
+pub fn download_forget() -> Message {
+    Message { key: "download-forget".into(), args: [].into() }
+}
+
+pub fn page_asks_login(arg_site: Arg) -> Message {
+    Message { key: "page-asks-login".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn page_asks_app(arg_app: Arg) -> Message {
+    Message { key: "page-asks-app".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn page_asks_camera() -> Message {
+    Message { key: "page-asks-camera".into(), args: [].into() }
+}
+
+pub fn page_asks_microphone() -> Message {
+    Message { key: "page-asks-microphone".into(), args: [].into() }
+}
+
+pub fn page_asks_both() -> Message {
+    Message { key: "page-asks-both".into(), args: [].into() }
+}
+
+pub fn page_asks_always() -> Message {
+    Message { key: "page-asks-always".into(), args: [].into() }
+}
+
+pub fn page_asks_allow() -> Message {
+    Message { key: "page-asks-allow".into(), args: [].into() }
+}
+
+pub fn page_asks_refuse() -> Message {
+    Message { key: "page-asks-refuse".into(), args: [].into() }
+}
+
+pub fn page_login_user() -> Message {
+    Message { key: "page-login-user".into(), args: [].into() }
+}
+
+pub fn page_login_password() -> Message {
+    Message { key: "page-login-password".into(), args: [].into() }
+}
+
+pub fn page_trust() -> Message {
+    Message { key: "page-trust".into(), args: [].into() }
+}
+
+pub fn page_apart() -> Message {
+    Message { key: "page-apart".into(), args: [].into() }
+}
+
+pub fn page_apart_now() -> Message {
+    Message { key: "page-apart-now".into(), args: [].into() }
+}
+
+pub fn page_together() -> Message {
+    Message { key: "page-together".into(), args: [].into() }
+}
+
+pub fn page_profile() -> Message {
+    Message { key: "page-profile".into(), args: [].into() }
+}
+
+pub fn page_private() -> Message {
+    Message { key: "page-private".into(), args: [].into() }
+}
+
+pub fn page_record() -> Message {
+    Message { key: "page-record".into(), args: [].into() }
+}
+
+pub fn page_record_stop() -> Message {
+    Message { key: "page-record-stop".into(), args: [].into() }
+}
+
+pub fn page_recorded() -> Message {
+    Message { key: "page-recorded".into(), args: [].into() }
 }
 
 pub fn page_allowed(arg_what: Arg) -> Message {
@@ -3023,6 +3207,10 @@ pub fn error_page_silent() -> Message {
 
 pub fn error_page_script(arg_detail: Arg) -> Message {
     Message { key: "error-page-script".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_page_download(arg_download: Arg) -> Message {
+    Message { key: "error-page-download".into(), args: [("download".into(), arg_download)].into() }
 }
 
 pub fn error_page_profile(arg_profile: Arg) -> Message {

@@ -2,8 +2,10 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeSet,
     ffi::c_void,
     ptr::null_mut,
+    rc::Rc,
 };
 
 use block2::DynBlock;
@@ -16,7 +18,10 @@ use objc2::{
 use objc2_app_kit::NSEventModifierFlags;
 use objc2_foundation::{
     NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueChangeKey, NSKeyValueObservingOptions,
-    NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSString, NSURL, NSURLRequest, ns_string,
+    NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSString, NSURL, NSURLAuthenticationChallenge,
+    NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM,
+    NSURLAuthenticationMethodServerTrust, NSURLCredential, NSURLRequest, NSURLSessionAuthChallengeDisposition,
+    ns_string,
 };
 use objc2_web_kit::{
     WKDownload, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
@@ -39,7 +44,11 @@ pub struct Watched {
     asked: RefCell<Option<Retained<WKNavigation>>>,
     /// ページが自分で、ほかへ移ろうとしている。その間も、見えているのは前のページ
     leaving: Cell<bool>,
+    /// 証明書を確かめないサーバー（`<ホスト>:<ポート>`）。どのページも、同じものを見る
+    trusted: Trusted,
 }
+
+pub type Trusted = Rc<RefCell<BTreeSet<String>>>;
 
 define_class!(
     // SAFETY: NSObject の子クラスにするのに、ほかの決まりは無い
@@ -131,6 +140,37 @@ define_class!(
             }
         }
 
+        #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
+        fn challenge(
+            &self,
+            _: &WKWebView,
+            challenge: &NSURLAuthenticationChallenge,
+            answer: &DynBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
+        ) {
+            let space = challenge.protectionSpace();
+            let (place, method) = (format!("{}:{}", space.host(), space.port()), space.authenticationMethod());
+            // SAFETY: Foundation が持つ、変わらない文字列
+            let [server, basic, digest, ntlm] = unsafe {
+                [
+                    NSURLAuthenticationMethodServerTrust,
+                    NSURLAuthenticationMethodHTTPBasic,
+                    NSURLAuthenticationMethodHTTPDigest,
+                    NSURLAuthenticationMethodNTLM,
+                ]
+            };
+            let trusted = self.ivars().trusted.borrow().contains(&place);
+            if &*method == server && trusted && let Some(credential) = private::trust(&space) {
+                let credential = Retained::as_ptr(&credential).cast_mut();
+                return answer.call((NSURLSessionAuthChallengeDisposition::UseCredential, credential));
+            }
+            // 間違えたら聞き直す。やめるまで続ける
+            if [basic, digest, ntlm].contains(&&*method) {
+                let realm = space.realm().map(|realm| realm.to_string()).unwrap_or_default();
+                return self.ivars().asker.ask_login(&place, &realm, answer.copy());
+            }
+            answer.call((NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, null_mut()));
+        }
+
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn crash(&self, view: &WKWebView) {
             // SAFETY: WebKit から渡された、生きているもの
@@ -145,9 +185,14 @@ define_class!(
 );
 
 impl Watcher {
-    pub fn new(asker: Retained<Asker>, downloads: Retained<Downloads>, main: MainThreadMarker) -> Retained<Self> {
+    pub fn new(
+        asker: Retained<Asker>,
+        downloads: Retained<Downloads>,
+        trusted: Trusted,
+        main: MainThreadMarker,
+    ) -> Retained<Self> {
         let (wanted, problem, asked, leaving) = Default::default();
-        let watched = Watched { asker, downloads, wanted, problem, asked, leaving };
+        let watched = Watched { asker, downloads, wanted, problem, asked, leaving, trusted };
         let watcher = Self::alloc(main).set_ivars(watched);
         // SAFETY: NSObject の init
         unsafe { msg_send![super(watcher), init] }
@@ -250,7 +295,9 @@ impl Watcher {
             problem,
             asking: self.ivars().asker.asking(),
             sound: private::has_sound(view),
+            // この 2 つは、`Stage` が知っている
             muted: false,
+            apart: false,
         }
     }
 
@@ -270,6 +317,12 @@ impl Watcher {
         // SAFETY: 同じ
         let whole = target.as_ref().is_none_or(|frame| unsafe { frame.isMainFrame() });
         if !is_open(&url) && (whole || !is_inner(&url)) {
+            // 押したときだけ。開いただけで、ほかのアプリを出させない
+            let pressed = kind == WKNavigationType::LinkActivated || private::is_by_user(action);
+            if let Some(url) = request.URL().filter(|_| pressed && is_app(&url)) {
+                // SAFETY: 同じ
+                self.ivars().asker.ask_app(&url, unsafe { action.sourceFrame() }.as_deref());
+            }
             return false;
         }
         // ⌘ を押しながらのクリックと、中ボタン。新しいタブで開くリンクは、`Asker` に届く
@@ -304,6 +357,12 @@ fn starts(url: &str, schemes: &[&str]) -> bool {
 /// タブで開いてよいもの。手元のファイル（`file:`）と、ほかのアプリを開くもの（`mailto:` など）は、開かない。
 pub fn is_open(url: &str) -> bool {
     starts(url, &["http", "https", "blob"]) || url == "about:blank"
+}
+
+/// ほかのアプリで開くもの（`mailto:` など）。中のことば（`javascript:` など）と、手元のファイルは、渡さない。
+fn is_app(url: &str) -> bool {
+    let own = ["http", "https", "blob", "data", "about", "javascript", "file", "ws", "wss", "tauri", "plugin", "ipc"];
+    url.contains(':') && !starts(url, &own)
 }
 
 /// ダウンロードしてよいもの。`blob:` と `data:` は、ページが作ったファイル。
@@ -357,5 +416,7 @@ mod tests {
         for url in ["file:///etc/passwd", "tauri://localhost", "plugin://x/", "ipc://localhost", "mailto:a@b"] {
             assert!(!is_inner(url) && !is_saved(url), "{url}");
         }
+        let apps = ["mailto:a@b", "vscode://file/a", "file:///etc/passwd", "javascript:1", "tauri://localhost", "x"];
+        assert_eq!(apps.map(is_app), [true, true, false, false, false, false]);
     }
 }

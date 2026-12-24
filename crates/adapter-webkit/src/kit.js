@@ -9,6 +9,15 @@ globalThis.kit ??= (() => {
   /** 離されたキーの数 */
   let released = 0;
   addEventListener('keyup', () => released++, true);
+  // 乗せたリンクの行き先を、変わったときだけ知らせる
+  let over = '';
+  const hover = (link) => {
+    if (link === over) return;
+    over = link;
+    webkit.messageHandlers.kit?.postMessage(link.slice(0, 500));
+  };
+  addEventListener('mouseover', (event) => hover(event.composedPath().find((el) => el.localName === 'a' && el.href)?.href?.toString() ?? ''), { capture: true, passive: true });
+  document.addEventListener('mouseleave', () => hover(''));
   /** ページで起きたエラーと、console に出たもの（console.js を入れた後だけ）。新しい 200 件 */
   const logged = [];
   const log = (text) => {

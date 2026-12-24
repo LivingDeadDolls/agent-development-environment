@@ -6,6 +6,7 @@ mod board;
 mod browser;
 mod chats;
 mod config;
+mod downloads;
 mod look;
 mod notes;
 mod notices;
@@ -88,6 +89,15 @@ pub const COMMANDS: &[Command] = &[
     act("browser.unmute", &["tab"]),
     act("browser.devtools", &["tab"]),
     act("browser.print", &["tab"]),
+    act("browser.apart", &["tab"]),
+    act("browser.together", &["tab"]),
+    act("browser.trust", &["tab"]),
+    list("browser.downloads", &["id", "file", "percent", "now"]),
+    act("browser.download-stop", &["download"]),
+    act("browser.download-open", &["download"]),
+    act("browser.download-reveal", &["download"]),
+    act("browser.download-forget", &[]),
+    list("browser.servers", &["port", "command"]),
     act("browser.outside", &["tab"]),
     Command { id: "browser.history", words: &[], columns: &["url", "title", "count", "last"] },
     act("browser.forget", &[]),

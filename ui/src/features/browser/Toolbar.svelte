@@ -5,6 +5,7 @@
   import SearchField from '../../components/SearchField.svelte';
   import { shownAddress, type Page } from '../../domain/page.ts';
   import type { PageAct } from '../../ports/pages.ts';
+  import Suggest from './Suggest.svelte';
 
   /** ページの上の行。戻る・進む・読み直しと、アドレスの欄。 */
   interface Props {
@@ -30,6 +31,7 @@
   let typed = $state<string | null>(null);
   /** 欄に入ったばかり */
   let entered = false;
+  let suggest = $state<Suggest>();
   const input = () => bar.querySelector('input')!;
 
   /** 欄に入り、すぐ打ち替えられるように、全部を選ぶ。 */
@@ -55,6 +57,7 @@
   function onkeydown(event: KeyboardEvent) {
     // 日本語の変換を確定する Enter や、やめる Escape（FindBar と同じ）
     if (event.isComposing || event.keyCode === 229 || event.metaKey) return;
+    if (suggest?.key(event)) return event.preventDefault();
     if (event.key === 'Escape') leave();
     else if (event.key === 'Enter' && input().value.trim()) {
       const { value } = input();
@@ -63,6 +66,12 @@
       onGo(value);
     } else return;
     event.preventDefault();
+  }
+
+  function pick(url: string) {
+    typed = null;
+    input().blur();
+    onGo(url);
   }
 
   /** 押して入ったら、全部を選ぶ。文字の間を押し直したときと、ドラッグで選んだときは、そのままにする */
@@ -82,11 +91,12 @@
     <IconButton icon="reload" label={t('browser-reload')} disabled={!page.url} onclick={() => onAct('reload')} />
   {/if}
   <!-- type: 検索欄の「×」を出さない -->
-  <SearchField type="text" label={t('browser-address-example')} aria-label={t('browser-address')} bind:value={() => typed ?? shownAddress(page.url), (value) => (typed = value)} {onkeydown} {onmouseup} onfocus={() => (entered = true)} />
+  <SearchField type="text" label={t('browser-address-example')} aria-label={t('browser-address')} bind:value={() => typed ?? shownAddress(page.url), (value) => (typed = value)} {onkeydown} {onmouseup} onfocus={() => (entered = true)} onblur={() => (typed = null)} />
   {@render chips()}
   <IconButton icon="pick" label={t('page-pick')} disabled={picking === null} aria-pressed={!!picking} onclick={onPick} />
   <IconButton icon="camera" label={t('page-shot')} disabled={picking === null} onclick={onShoot} />
   {@render more()}
+  {#if typed?.trim()}<Suggest bind:this={suggest} tab={page.tab} {typed} onGo={pick} />{/if}
   {#if page.loading}<div class="progress" style:width="{page.progress}%"></div>{/if}
 </div>
 

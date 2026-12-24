@@ -7,23 +7,26 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] =
-    &["project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "by", "note", "count", "since"];
+const NUMBERS: &[&str] = &[
+    "project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "by", "note", "count", "since",
+    "download",
+];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "in", "gone", "url", "file", "note", "count", "since", "beside", "profile",
+    "seconds", "ask", "in", "gone", "url", "file", "note", "count", "since", "beside", "profile", "download",
 ];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
-    "enter", "force", "worktree", "wait", "keep", "inside", "fresh", "html", "double", "right", "add", "full", "mobile",
+    "enter", "force", "worktree", "wait", "keep", "inside", "fresh", "html", "double", "right", "add", "full",
+    "mobile", "always",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
-const THIS_TASK: &[&str] = &["tab.open", "tab.equalize", "chat.open", "browser.open"];
+const THIS_TASK: &[&str] = &["tab.open", "tab.equalize", "chat.open", "browser.open", "browser.servers"];
 
 /// 呼んだ所。`tab` は今いるタブの名前（`<タスク>.<ペイン>`）、`task` は今いるタスクの番号。
 #[derive(Clone, Copy)]

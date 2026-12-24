@@ -5,10 +5,12 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getOpenLink, getPlugins, getSettings, getTerminals, getTranslate } from '../../app/context.ts';
+  import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
+  import LinkCard from '../../components/LinkCard.svelte';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
   import { isWeb } from '../../domain/links.ts';
+  import type { LinkPreview } from '../../domain/page.ts';
   import { droppedText } from '../../domain/shell-path.ts';
   import { isSeeThrough } from '../../domain/backdrop.ts';
   import { themeCss } from '../../domain/theme.ts';
@@ -26,6 +28,7 @@
   const settings = getSettings();
   const plugins = getPlugins();
   const openLink = getOpenLink();
+  const pages = getPages();
 
   /** 開いてからこれより早く、何も打たないうちに終わったシェルは、起動に失敗したとみなす（ms） */
   const SOON = 5000;
@@ -37,6 +40,19 @@
   let stopped = $state.raw<Message | null>(null);
   /** 乗せているリンクの行き先 */
   let link = $state<string | null>(null);
+  /** 乗せているリンクの先のページ。設定でオンにしたときだけ、少し待ってから聞く（通り過ぎただけのものは聞かない） */
+  let ahead = $state.raw<LinkPreview | null>(null);
+  $effect(() => {
+    const url = link;
+    ahead = null;
+    if (!url || !isWeb(url) || !settings.config.browser.link_preview) return;
+    let gone = false;
+    const timer = setTimeout(() => void pages.port.preview(url).then((found) => gone || (ahead = found), () => {}), 500);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  });
   /** クリックしたリンクと、その開き方のメニュー */
   let clicked = $state('');
   let linkMenu: MenuList;
@@ -215,6 +231,7 @@
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <div class="screen" bind:this={host}></div>
   {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction) => shown?.find(text, direction)} onClose={endFind} />{/if}
+  {#if ahead}<div class="ahead"><LinkCard page={ahead} /></div>{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
   <MenuList bind:this={linkMenu} id="link-{task}-{pane}" label={t('link-menu')} items={linkItems} />
 </div>
@@ -268,6 +285,15 @@
   }
 
   /* ブラウザと同じ、左下の隅 */
+  /* 行き先の上 */
+  .ahead {
+    position: absolute;
+    inset: auto auto 32px var(--space-2);
+    z-index: 3;
+    max-width: calc(100% - 2 * var(--space-2));
+    pointer-events: none;
+  }
+
   .link {
     position: absolute;
     bottom: var(--space-1);

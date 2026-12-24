@@ -1,23 +1,28 @@
 //! ダウンロード。ページを閉じても続く。
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     path::{Path, PathBuf},
     ptr::null_mut,
     sync::mpsc::Sender,
 };
 
 use block2::DynBlock;
-use browser::{News, PageId};
+use browser::{News, PageId, Progress, Saving};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, NSObject, ProtocolObject},
 };
-use objc2_foundation::{NSData, NSDictionary, NSError, NSObjectProtocol, NSString, NSURL, NSURLResponse, ns_string};
+use objc2_foundation::{
+    NSData, NSDictionary, NSError, NSObjectProtocol, NSProgressReporting, NSString, NSURL, NSURLResponse, ns_string,
+};
 use objc2_web_kit::{WKDownload, WKDownloadDelegate};
 
+use crate::stage;
+
 struct One {
+    id: u32,
     download: Retained<WKDownload>,
     page: Option<PageId>,
     /// 置く所。まだ決まっていなければ空
@@ -27,6 +32,8 @@ struct One {
 pub struct Going {
     news: Sender<News>,
     all: RefCell<Vec<One>>,
+    /// 最後に付けた番号
+    last: Cell<u32>,
 }
 
 define_class!(
@@ -61,17 +68,17 @@ define_class!(
 
         #[unsafe(method(downloadDidFinish:))]
         fn finish(&self, download: &WKDownload) {
-            if let Some(One { page, file, .. }) = self.take(download) {
-                distrust(&file);
-                self.tell(News::Downloaded { page, file, done: true });
+            if let Some(one) = self.take(|one| &*one.download == download) {
+                distrust(&one.file);
+                self.tell(&one, Progress::Done);
             }
         }
 
         #[unsafe(method(download:didFailWithError:resumeData:))]
         fn fail(&self, download: &WKDownload, error: &NSError, _: Option<&NSData>) {
             log::error!("could not download: {} {}", error.domain(), error.code());
-            if let Some(One { page, file, .. }) = self.take(download) {
-                self.tell(News::Downloaded { page, file, done: false });
+            if let Some(one) = self.take(|one| &*one.download == download) {
+                self.tell(&one, Progress::Failed);
             }
         }
     }
@@ -79,7 +86,8 @@ define_class!(
 
 impl Downloads {
     pub fn new(news: Sender<News>, main: MainThreadMarker) -> Retained<Self> {
-        let downloads = Self::alloc(main).set_ivars(Going { news, all: RefCell::default() });
+        let (all, last) = Default::default();
+        let downloads = Self::alloc(main).set_ivars(Going { news, all, last });
         // SAFETY: NSObject の init
         unsafe { msg_send![super(downloads), init] }
     }
@@ -88,18 +96,42 @@ impl Downloads {
     pub fn keep(&self, download: &WKDownload, page: Option<PageId>) {
         // SAFETY: 画面のスレッドにいる。受け取る側は、アプリが終わるまである
         unsafe { download.setDelegate(Some(ProtocolObject::from_ref(self))) };
-        self.ivars().all.borrow_mut().push(One { download: download.into(), page, file: PathBuf::new() });
+        let Going { all, last, .. } = self.ivars();
+        last.set(last.get() + 1);
+        all.borrow_mut().push(One { id: last.get(), download: download.into(), page, file: PathBuf::new() });
+        // 2 つ目からは、もう見張っている
+        if all.borrow().len() == 1 {
+            stage::watch_downloads();
+        }
     }
 
-    fn take(&self, download: &WKDownload) -> Option<One> {
+    fn take(&self, which: impl Fn(&One) -> bool) -> Option<One> {
         let mut all = self.ivars().all.borrow_mut();
-        let at = all.iter().position(|one| &*one.download == download)?;
+        let at = all.iter().position(which)?;
         Some(all.remove(at))
     }
 
-    fn tell(&self, news: News) {
+    fn tell(&self, One { id, download, page, file }: &One, now: Progress) {
+        let progress = download.progress();
+        let percent = (progress.totalUnitCount() > 0).then(|| (progress.fractionCompleted() * 100.0) as u8);
+        let saving = Saving { id: *id, file: file.clone(), percent, now };
         // 送れないのは、アプリが終わるとき
-        let _ = self.ivars().news.send(news);
+        let _ = self.ivars().news.send(News::Saving { page: *page, saving });
+    }
+
+    /// 続いているものの進みを知らせる。もう無ければ false。
+    pub fn tell_all(&self) -> bool {
+        let all = self.ivars().all.borrow();
+        all.iter().for_each(|one| self.tell(one, Progress::Going));
+        !all.is_empty()
+    }
+
+    pub fn stop(&self, id: u32) {
+        let Some(one) = self.take(|one| one.id == id) else { return };
+        // SAFETY: 画面のスレッドにいる。続きを取っておくことは、しない
+        unsafe { one.download.cancel(None) };
+        let _ = std::fs::remove_file(&one.file);
+        self.tell(&one, Progress::Stopped);
     }
 }
 
