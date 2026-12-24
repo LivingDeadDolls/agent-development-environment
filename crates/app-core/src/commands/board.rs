@@ -70,6 +70,9 @@ struct AddTask {
     worktree: bool,
     /// そのブランチの名前。書けば、`worktree` が無くても作る
     branch: Option<String>,
+    /// プラグインの準備（依存のインストールなど）が終わるまで待つ。失敗したものがあれば、タスクは残して、失敗を返す
+    #[serde(default)]
+    wait: bool,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +132,7 @@ impl Core {
                 DONE
             }
             "remove" => {
+                let by = ask.by;
                 let Remove { project, force } = ask.read()?;
                 self.known(project)?;
                 let tasks: Vec<_> = self.board()?.tasks.into_iter().filter(|task| task.project == project).collect();
@@ -136,7 +140,7 @@ impl Core {
                 if !force && !tasks.is_empty() {
                     return Err(phrases::error_project_tasks(Arg::Number(tasks.len() as i64)));
                 }
-                self.remove_project(project)?;
+                self.remove_project_by(project, by)?;
                 self.tell(Change::Board);
                 DONE
             }
@@ -160,14 +164,19 @@ impl Core {
                 Ok(self.board()?.tasks.into_iter().map(one).collect())
             }
             "add" => {
-                let AddTask { title, project, folder, worktree, branch } = ask.read()?;
+                let by = ask.by;
+                let AddTask { title, project, folder, worktree, branch, wait } = ask.read()?;
                 let project = match project {
                     Some(project) => self.known(project)?,
                     None => self.project_at(&folder)?,
                 };
                 let branch = branch.or(worktree.then(String::new));
-                let added = self.add_task(project, &title, branch.as_deref())?;
+                let (added, preparing) = self.add_task_by(project, &title, branch.as_deref(), by)?;
                 self.tell(Change::Board);
+                // どのスクリプトにも、時間の上限がある
+                if wait && preparing.iter().count() > 0 {
+                    return Err(phrases::error_task_unprepared(Arg::Text(added.task.id.0.to_string())));
+                }
                 Ok(json!(added.task.id))
             }
             "rename" => {
@@ -177,8 +186,12 @@ impl Core {
                 DONE
             }
             "open" => {
+                let by = ask.by;
                 let OfTask { task } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
+                if !by.is_empty() {
+                    return DONE;
+                }
                 // 画面がまだ読み込まれていなければ、これで開く
                 self.open_task(task)?;
                 self.tell(Change::Show { task });
@@ -197,13 +210,14 @@ impl Core {
             "archive" => self.change_one(ask, &TaskChange { archived: Some(Some(now())), ..TaskChange::default() }),
             "restore" => self.change_one(ask, &TaskChange { archived: Some(None), ..TaskChange::default() }),
             "remove" => {
+                let by = ask.by;
                 let RemoveTask { task, force, keep } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 // force なら、並びを読めないタスクも消せる
                 if !force {
                     self.check_idle(task, &self.panes_of(task)?, force)?;
                 }
-                self.remove_task(task, keep)?;
+                self.remove_task_by(task, keep, by)?;
                 self.tell(Change::Board);
                 DONE
             }

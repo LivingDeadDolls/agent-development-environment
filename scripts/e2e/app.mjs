@@ -55,8 +55,8 @@ function driver(tool, args) {
 let window;
 const target = () => {
   if (window?.pid === pid()) return window;
-  // 開いた直後は、メニューバーの分しか無いことがある
-  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, bounds }) => layer === 0 && bounds.height > 100).window_id };
+  // 開いた直後は、題の無い隠れた窓や、メニューバーの分しか無い窓がある
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, title, bounds }) => layer === 0 && title && bounds.height > 100).window_id };
   // 空いている所に置く。前には出さない
   const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
   if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });
@@ -81,7 +81,11 @@ export function screen(query) {
   }
   throw new Error('画面を最後まで読めない');
 }
-export const sees = (text) => until(() => assert.ok(screen(text).includes(text), `画面に「${text}」が無い\n${screen()}`));
+export const sees = (text) =>
+  until(() => {
+    // 見つからなかったときだけ、全部を読む
+    if (!screen(text).includes(text)) assert.fail(`画面に「${text}」が無い\n${screen()}`);
+  });
 export const gone = (text) => until(() => assert.ok(!screen(text).includes(text), `画面に「${text}」が残っている`));
 
 /** 画面を順に操作する。{ click: { role, name } }・{ press_key: { key, modifiers } } など（cua-driver の run_steps）。 */

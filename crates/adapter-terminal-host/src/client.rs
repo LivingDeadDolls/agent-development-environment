@@ -293,12 +293,13 @@ impl Client {
     }
 
     /// それぞれのシェルの中で、何が動いているか。`seen` は、利用者が見ているもの。何度も聞かれるので、つながっていなければ、つなぎに行かない。
-    pub fn fronts(&self, terminals: &[TerminalId], seen: &[TerminalId]) -> Vec<Front> {
-        let ask = |link: Arc<Link>| {
-            let ask = |id: &TerminalId| Self::ask_front::<()>(&link, *id, seen.contains(id), None);
-            terminals.iter().map(ask).collect::<Result<_, _>>().ok()
-        };
-        self.current().and_then(ask).unwrap_or_else(|| vec![Front::default(); terminals.len()])
+    /// 分からなければ None（何も動いていないのとは違う）。
+    pub fn fronts(&self, terminals: &[TerminalId], seen: &[TerminalId]) -> Option<Vec<Front>> {
+        let link = self.current()?;
+        let ask = |id: &TerminalId| Self::ask_front::<()>(&link, *id, seen.contains(id), None).ok();
+        let fronts = terminals.iter().map(ask).collect::<Option<_>>();
+        // 途中で切れると、残りは、何も動いていないものとして返っている
+        fronts.filter(|_| lock(&link.screens).is_some())
     }
 
     fn ask_front<E>(
