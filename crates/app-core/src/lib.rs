@@ -6,6 +6,7 @@ mod core;
 mod errors;
 mod language;
 mod notices;
+mod panes;
 mod plugins;
 mod routes;
 mod tidy;
@@ -16,7 +17,7 @@ mod tidy;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::{Active, Core, LoadedConfig, Running, TERMINAL};
+pub use self::core::{Active, Core, LoadedConfig, Running};
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};

@@ -5,10 +5,10 @@
   import { single } from '../../components/clicks.ts';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
   import { panesOf, type Pane } from '../../domain/layout.ts';
-  import type { TabKind } from './kind.ts';
+  import type { KindOf } from './kind.ts';
 
   /** タブが入りきらないときに出す、開いているタブの数。押すと、タブの一覧を出す。 */
-  let { kinds, tabs }: { kinds: Record<string, TabKind>; tabs: Tabs } = $props();
+  let { kindOf, tabs }: { kindOf: KindOf; tabs: Tabs } = $props();
   const t = getTranslate();
   const plugins = getPlugins();
   const id = $props.id();
@@ -18,12 +18,13 @@
     return groups.flatMap((group, g): MenuItem[] =>
       panesOf(group).map((pane, p) => {
         const label = tabs.label(pane);
-        const title = kinds[pane.kind].title(label);
+        const title = kindOf(pane).title(label);
         const image = plugins.iconOf(label.command);
         const status = tabs.status(pane);
         return {
           label: title,
-          icon: status ? { status, label: statusLabel(t, status) } : image ? { image } : kinds[pane.kind].icon,
+          badge: tabs.badge(pane),
+          icon: status ? { status, label: statusLabel(t, status) } : image ? { image } : kindOf(pane).icon,
           selected: group.id === active && pane.id === group.focused,
           // 分割したグループの前後
           lined: g > 0 && p === 0 && ('split' in group.root || 'split' in groups[g - 1].root),

@@ -5,11 +5,13 @@
   import IconButton from './components/IconButton.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import { backdrop, backdropCss } from './domain/backdrop.ts';
+  import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
   import Notices from './features/notices/Notices.svelte';
+  import PluginPage from './features/plugin-page/PluginPage.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -24,10 +26,16 @@
   provideApp(app);
   const { format, words, workspace, settings, plugins, updates } = app;
   const t = format as Translate;
-  /** タブの種類と、その中身 */
-  const kinds: Record<string, TabKind> = {
-    terminal: { view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) },
+  /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
+  const standard: Record<string, (pane: Pane) => TabKind> = {
+    terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
   };
+  /** ほかは、プラグインのページ。もう無いものも、名前の代わりに種類を出して、閉じられるようにする */
+  function pageKind({ kind }: Pane): TabKind {
+    const page = plugins.pages.find((one) => one.kind === kind);
+    return { view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
+  }
+  const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
   /** 出している画面（動いているターミナルの一覧か、設定） */
   let shown = $state<'terminals' | 'settings' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
@@ -118,7 +126,7 @@
   <main>
     {#if workspace.task !== null}
       {#key workspace.task}
-        <TabArea task={workspace.task} {kinds} {changes} called={workspace.called} covered={shown !== null} />
+        <TabArea task={workspace.task} {kindOf} {changes} called={workspace.called} covered={shown !== null} />
       {/key}
     {:else}
       <div class="title-row" data-tauri-drag-region></div>

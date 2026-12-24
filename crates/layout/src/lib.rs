@@ -3,7 +3,7 @@
 mod model;
 mod saved;
 
-pub use model::{Direction, Group, Layout, Node, Pane, Side, Split};
+pub use model::{Content, Direction, Group, Layout, Node, Pane, Side, Split};
 
 use std::{collections::BTreeMap, sync::Mutex};
 

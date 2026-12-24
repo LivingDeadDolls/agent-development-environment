@@ -2,21 +2,30 @@
   import { tick } from 'svelte';
   import { getSettings, getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
+  import Badge from '../../components/Badge.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
-  import type { TabKind } from './kind.ts';
+  import type { KindOf } from './kind.ts';
   import TabIcon from './TabIcon.svelte';
 
   /** 1 つのペイン。 */
-  let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
+  let { task, pane, at, kindOf, tabs, focused }: { task: number; pane: Pane; at: Rect; kindOf: KindOf; tabs: Tabs; focused: boolean } = $props();
   const t = getTranslate();
   const settings = getSettings();
-  const View = $derived(kinds[pane.kind].view);
+  const { view: View, icon, title } = $derived(kindOf(pane));
   const divided = $derived(!!tabs.front && 'split' in tabs.front.root);
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
   const used = $derived(tabs.front?.focused === pane.id);
+  const badge = $derived(tabs.badge(pane));
   const percent = (part: number) => `${part * 100}%`;
+
+  let section: HTMLElement;
+  // 中身がキーボードを受け取らなければ、ペインが受け取る。前に使っていたターミナルに、打ったものが入り続けないように。
+  // 中身の $effect は、これより先に動く。iframe の中のことは、ここからは分からないので、中身に任せる
+  $effect(() => {
+    if (focused && !section.contains(document.activeElement) && !section.querySelector('iframe')) section.focus({ preventScroll: true });
+  });
 
   /**
    * 中身が自分で終わったペインを閉じる。キーボードは、今ある所に残す（次に使うペインの中身が取るので、
@@ -42,7 +51,10 @@
   }
 </script>
 
+<!-- tabindex: 中身のどこを押しても、使っているペインになる -->
 <section
+  bind:this={section}
+  tabindex="-1"
   class={{ right: at.x > 0, below: at.y > 0, covered: tabs.zoomed !== null && tabs.zoomed !== pane.id, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
@@ -53,11 +65,11 @@
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>
-      <TabIcon icon={kinds[pane.kind].icon} command={tabs.label(pane).command} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>
+      <TabIcon {icon} command={tabs.label(pane).command} size={12} /><span class="name">{title(tabs.label(pane))}</span>{#if badge}<Badge text={badge} />{/if}
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}
-  <View {task} pane={pane.id} {focused} onExit={exited} />
+  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} onData={(data) => void tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
 <style>
@@ -68,6 +80,7 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
+    outline: none;
     /* 中身の重なり順を、ペインの中で閉じる（低いペインからはみ出した xterm.js の透明な canvas が、下のペインのボタンを覆う） */
     isolation: isolate;
   }

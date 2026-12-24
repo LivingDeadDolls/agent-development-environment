@@ -50,6 +50,7 @@ export const SHAPES = [
   ['crates/layout/src/model.rs', 'Group', 'ui/src/domain/layout.ts', 'Group'],
   ['crates/layout/src/model.rs', 'Pane', 'ui/src/domain/layout.ts', 'Pane'],
   ['crates/layout/src/model.rs', 'Split', 'ui/src/domain/layout.ts', 'Split'],
+  ['crates/layout/src/model.rs', 'Content', 'ui/src/domain/layout.ts', 'Content'],
   ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
   ['crates/app-core/src/core.rs', 'Active', 'ui/src/domain/layout.ts', 'Active'],
   ['crates/app-core/src/core.rs', 'LoadedConfig', 'ui/src/domain/config.ts', 'LoadedConfig'],
