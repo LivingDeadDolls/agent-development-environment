@@ -11,6 +11,7 @@ export interface PlannedRow {
 /** メニューのキー。apps/desktop/src/menu.rs と同じ（planned.test.ts で確かめる） */
 export const SHORTCUTS = [
   ['menu-settings', '⌘,'],
+  ['menu-quit', '⌘Q'],
   ['menu-tab-new', '⌘T'],
   ['menu-pane-close', '⌘W'],
   ['menu-find', '⌘F'],

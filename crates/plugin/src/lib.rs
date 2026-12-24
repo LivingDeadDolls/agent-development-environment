@@ -52,6 +52,10 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
+    pub agent_run: Option<String>,
+    /// `agent_run` に足りないものを入れるファイル。利用者が押したときだけ動かす
+    pub agent_setup: Option<String>,
     /// 新しいタブの環境変数に足すもの。「./」で始まる値は、プラグインのフォルダからのパス
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -230,7 +234,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, pages, sidebar, .. } = &mut manifest;
+    let Manifest { id, name, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, .. } =
+        &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -248,6 +253,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     };
     if let Some(name) = env.keys().find(|name| !plain(name)) {
         return Err(format!("env {name:?} cannot be used as the name of a variable"));
+    }
+    if agent_setup.is_some() && agent_run.is_none() {
+        return Err("agent_setup needs agent_run".into());
     }
     for (i, command) in commands.iter().enumerate() {
         if !word(&command.id) || commands[..i].iter().any(|other| other.id == command.id) {
@@ -305,6 +313,8 @@ mod tests {
 
     const FULL: &str = r##"
         id = "x-1"
+        agent_run = "./agent.sh"
+        agent_setup = "./setup.sh"
         env = { X_1 = "./a" }
         [[commands]]
         id = "start"
@@ -403,6 +413,7 @@ mod tests {
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
         assert!(refused("\"task-added\"", "\"task-made\"").contains("`tab-blocked`"), "使える名前を並べる");
         assert!(refused("choices = \"model_name\"", "choices = \"other\"").contains("choices of command"));
+        assert!(refused("agent_run = \"./agent.sh\"", "").contains("agent_run"));
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));

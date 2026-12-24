@@ -1,0 +1,48 @@
+<script lang="ts">
+  import type { HTMLTextareaAttributes } from 'svelte/elements';
+
+  /** 何行でも書ける入力欄。書いた分だけ伸びる（高さの上限は、置く側が決める）。枠は無い。label は読み上げの名前。 */
+  interface Props extends Omit<HTMLTextareaAttributes, 'class' | 'style' | 'title' | 'aria-label' | 'value'> {
+    label: string;
+    value: string;
+  }
+  let { label, value = $bindable(), ...rest }: Props = $props();
+  let area: HTMLTextAreaElement;
+
+  export const focus = () => area.focus();
+
+  // field-sizing の無い WebKit（macOS 26 より前）では、中身に合わせて、高さを付け直す
+  $effect(() => {
+    void value;
+    if (CSS.supports('field-sizing', 'content')) return;
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight}px`;
+  });
+</script>
+
+<!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
+<textarea bind:this={area} bind:value aria-label={label} rows="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest}></textarea>
+
+<style>
+  textarea {
+    field-sizing: content;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 1lh;
+    max-height: inherit;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: 1.6;
+    resize: none;
+  }
+
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 0.7;
+  }
+</style>
