@@ -22,11 +22,11 @@ tab=$("$TASK_CLI" tab open)              # 利用者が使っているタブは�
 at=$("$TASK_CLI" tab mark "$tab")
 done=$(mktemp -d)/code; to=$("$TASK_CLI" quote "$done")
 "$TASK_CLI" tab send "$tab" "npm test && echo 0 > $to || echo 1 > $to" --enter
-"$TASK_CLI" tab wait "$tab"              # 終わると idle。600 秒か --timeout で諦める
+"$TASK_CLI" tab wait "$tab"              # 終わると idle。600 秒か --seconds で諦めると working
 "$TASK_CLI" tab read "$tab" --since "$at"; cat "$done"
 ```
 
-終わらないもの（開発サーバーなど）は、`tab wait "$tab" --text 'ready in'`（その文字が出力に出るまで）か、`--quiet 3`（出力が 3 秒止まるまで）で待つ。
+終わらないもの（開発サーバーなど）は、`tab wait "$tab" --text 'ready in'`（打ち込んだ後の出力に、その文字が出るまで）か、`--quiet 3`（出力が 3 秒止まるまで）で待つ。
 
 ## 別の Claude Code に任せる
 

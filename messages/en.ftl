@@ -21,7 +21,12 @@ settings-inherit-value = Inherit ({ $value })
 settings-none = Not set
 settings-on = On
 settings-off = Off
-settings-shortcuts-note = These are the current shortcuts. They can’t be changed yet.
+settings-shortcuts-note = Click an item, then press the new keys.
+settings-shortcut-press = Press keys
+settings-shortcut-none = None
+settings-shortcut-clear = Remove shortcut for “{ $title }”
+settings-shortcut-reset = Reset “{ $title }” to default
+settings-shortcut-taken = { $keys } is used by “{ $title }”
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
 settings-section-confirm = Confirmation
@@ -56,7 +61,7 @@ update-latest = You’re up to date.
 update-found = Version { $version } is available.
 update-open = Update…
 update-title = Update to version { $version }?
-update-detail = The app will reopen. Running commands keep going, but if nothing is running, the terminals may be cleared.
+update-detail = The app will reopen. Running commands keep going, but the work of chats stops partway. If nothing is running, the terminals may be cleared.
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
@@ -227,9 +232,9 @@ task-rename-title = Rename Task
 task-rename-submit = Rename
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
-task-remove-detail = This removes it from the list and ends its running terminals. The folder and files are kept.
+task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
 task-remove-worktree = Delete the worktree too
-task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
+task-remove-worktree-detail = This deletes it along with its chats and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
 task-remove-submit = Delete
 task-removing = Deleting…
 project-fold = Collapse { $project }
@@ -239,8 +244,8 @@ project-remove = Remove from List…
 project-remove-title = Remove “{ $project }” from the list?
 project-remove-detail = { $count ->
     [0] The folder and files are kept.
-    [one] This also removes its { $count } task from the list and ends any running terminals. The folder and files are kept.
-   *[other] This also removes its { $count } tasks from the list and ends any running terminals. The folder and files are kept.
+    [one] This also deletes its { $count } task along with the chats and ends any running terminals. The folder and files are kept.
+   *[other] This also deletes its { $count } tasks along with their chats and ends any running terminals. The folder and files are kept.
   }
 project-remove-submit = Remove from List
 dialog-cancel = Cancel
@@ -276,6 +281,82 @@ tab-close-detail = { $count ->
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
+chat-asks-permission = [{ $number }] Asking for permission: { $what }
+chat-asks-question = [{ $number }] Question: { $what }
+chat-failed = Something went wrong: { $detail }
+chat-new = New Chat
+tab-chat = { $number ->
+    [1] Chat
+   *[other] Chat { $number }
+  }
+chat-missing = Chat not found
+chat-welcome = What should { $agent } work on?
+chat-past = Previous chats
+chat-timeline = Conversation
+chat-copy = Copy
+chat-input = Message
+chat-input-example = Type a message (Shift + Enter for a new line)
+chat-agent = Agent
+chat-mode = Mode
+chat-send = Send
+chat-send-later = Send After the Current Work
+chat-stop = Stop
+chat-stop-force = Force Stop
+chat-queue = Waiting to be sent
+chat-queue-back = Move Back to the Message Box
+chat-starting = Starting
+chat-stopping = Stopping
+chat-took = { $minutes ->
+    [0] { $seconds } sec
+   *[other] { $minutes } min { $seconds } sec
+  }
+chat-work = { $count ->
+    [one] { $count } step
+   *[other] { $count } steps
+  }
+chat-thought = Thinking
+chat-work-execute = Commands run
+chat-work-edit = Files changed
+chat-work-read = Files read
+chat-work-search = Searches
+chat-work-other = Other
+chat-plan = To-do list ({ $done } of { $count } done)
+chat-tool-failed = Failed
+chat-tool-cancelled = Cancelled
+chat-content-other = This can’t be shown ({ $kind })
+chat-open-file = Open File
+chat-permission-title = Allow this?
+chat-permission-plan = Go ahead with this plan?
+chat-permission-waiting = Waiting for permission
+chat-permission-none = Permission request (ended without an answer)
+chat-permission-allowed = Allowed: { $choice }
+chat-permission-rejected = Rejected: { $choice }
+chat-allow-once = Allow
+chat-allow-always = Always allow
+chat-reject-once = Reject
+chat-reject-always = Always reject
+chat-ask-more = { $count ->
+    [one] { $count } more request is waiting
+   *[other] { $count } more requests are waiting
+  }
+chat-question-submit = Answer
+chat-question-skip = Continue Without Answering
+chat-question-skipped = Continued without an answer
+chat-end-stopped = Stopped
+chat-end-limit = Stopped partway because the agent reached a limit
+chat-end-refused = The agent declined this request
+chat-end-failed = Ended with an error
+chat-end-closed = Ended partway. Send a message to continue where it left off.
+chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
+chat-note-unset = Couldn’t set “{ $name }” to { $value }
+chat-setup-title = Install what’s needed to chat with { $agent }
+chat-setup-submit = Install
+chat-setup-busy = Installing…
+chat-auth-title = You’re not signed in to { $agent }
+chat-auth-detail = Start { $agent } in a terminal and sign in, then try again
+chat-version-title = This version of { $agent } isn’t supported
+chat-problem-title = Couldn’t start { $agent }
+chat-retry = Try Again
 side-right = Right
 side-left = Left
 side-down = Down
@@ -294,6 +375,27 @@ running-place = { $project } / { $task }
 running-busy = Running a command
 running-idle = Idle
 running-stop = End
+
+panel-label = Side Panel
+panel-open = Open Side Panel
+panel-close = Close Side Panel
+panel-files = Files
+panel-no-task = Open a task to see this
+
+file-tree = File list
+file-tree-empty = No files
+file-tree-more = { $count } more
+file-mark-changed = Modified
+file-mark-added = New
+file-mark-conflicted = Conflicted
+file-mark-letter-changed = M
+file-mark-letter-added = A
+file-mark-letter-conflicted = !
+file-menu = { $file } menu
+file-open = Open
+file-reveal = Show in Finder
+file-copy-path = Copy Path
+file-copy-relative = Copy Relative Path
 
 terminal-input = Terminal input
 terminal-none = No task is open. Select a task in the sidebar.
@@ -352,11 +454,12 @@ cli-usage =
                                         came after that place
     tab mark <tab>                      Print the current place in the output. Pass it to --since later to see only
                                         what came after it
-    tab wait <tab> [--text text] [--since place] [--quiet seconds] [--timeout seconds]
-                                        Wait until the running command ends or the agent is free, and print how it
-                                        is (idle, done, blocked, or error). Prints text once that text is in the
-                                        output, or quiet once the output stops for that long. Gives up after
-                                        600 seconds, or --timeout
+    tab wait <tab> [--text text] [--since place] [--quiet count] [--seconds count]
+                                        Wait until the running command ends or the agent is free, and print the status
+                                        (idle, done, blocked, or error; working if time runs out, after 600 seconds
+                                        if omitted). With --text, also stop once that text is in the output (text),
+                                        looking from the last tab send or the --since place.
+                                        With --quiet, also stop once the output pauses for that many seconds (quiet)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
@@ -369,6 +472,25 @@ cli-usage =
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
+    chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
+    chat open [--task number] [--agent name] [--text prompt]
+                                        Open a chat in a tab and print its number. --agent is the plugin to talk to
+                                        (the last one used if omitted). --text is the first prompt
+    chat send <chat> <text>             Send a prompt. If the agent is working, it is delivered after that
+    chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
+                                        print that many of the last turns, including prompts and work
+    chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
+                                        (up to 600 seconds if omitted)
+    chat answer <chat> <answer> [--ask number]
+                                        Answer a permission request (the ID or name of an option) or a question
+                                        (the answer, or JSON with a value for each field). Pass empty text to skip a question
+    chat stop <chat>                    Stop the work and print the prompts that were not sent. Run it again to force it to stop
+    chat options <chat>                 List what you can choose, such as the model and permission mode
+                                        (option, current value, choices)
+    chat set <chat> <option> <value>    Change one of them
+    chat setup <chat>                   Install what the chat needs and start the agent
+    panel open <name>                   Open the side panel and show that view (files: Files)
+    panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
                                         whether it makes a sound. Opening it goes to that tab or task
@@ -388,14 +510,16 @@ cli-usage =
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
 
-    <tab> is a number like "3.7". <side> is right, left, up, or down.
+    <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
     Tasks and projects can be given by number, by name, or as path:<folder>. Tasks can also be given as branch:<branch>.
     For any of them, current means the one you are in.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open and tab equalize means
-    the current task (tab list shows the tabs of every task), [folder] means the current folder,
+    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
+    means the current task (tab list and chat list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
+    To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
+    to remove the shortcut.
     Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
@@ -416,6 +540,14 @@ error-config-shared = This setting can’t be changed per project: { $key }
 error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
+error-chat-unknown = Chat not found: { $chat }
+error-chat-agent = You can’t chat with “{ $agent }”. Check that the plugin is enabled.
+error-chat-no-agent = No plugin to chat with is enabled. Enable one under “Plugins” in Settings.
+error-chat-blank = Enter something to send
+error-chat-not-asking = This chat isn’t waiting for an answer
+error-chat-answer = That isn’t one of the answers. Choose again.
+error-chat-option = There’s no such option: { $option }
+error-chat-value = That value can’t be chosen
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
@@ -427,6 +559,10 @@ error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.
    *[other] { $count } tasks are left. To delete them too, add --force.
   }
+error-task-chats = { $count ->
+    [one] This task has { $count } chat. To delete it too, add --force.
+   *[other] This task has { $count } chats. To delete them too, add --force.
+  }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }
 error-project-icon = This can’t be used as an icon: { $path }. PNG, JPEG, HEIC, WebP, GIF, ICO, and ICNS are supported, as well as simple SVGs.
@@ -434,8 +570,11 @@ error-background = This can’t be used as a background image: { $path }. PNG, J
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
 error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
+error-shortcut-unreadable = Invalid shortcut: { $keys } (example: cmd+shift+t)
+error-shortcut-input = { $keys } is used for terminal input. Use a combination that includes ⌘
+error-shortcut-system = { $keys } is a standard macOS shortcut and can’t be used
+error-shortcut-taken = { $keys } is already used by shortcuts.{ $by }
 error-tab-ended = The shell in this tab has already exited: { $tab }
-error-tab-wait = Still running after { $seconds } seconds: { $tab }
 error-select-none = Nothing matches: { $text }
 error-select-many = More than one matches ({ $ids }). Give a number instead: { $text }
 error-unexpected = An unexpected error occurred
@@ -465,6 +604,11 @@ error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
 error-folder-missing = Folder not found: { $path }
 error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
+error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
+error-file-missing = Not found. It may have been moved or deleted: { $path }
+error-file-denied = You don’t have permission to access this: { $path }
+error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
+error-panel-unknown = There’s no view with this name: { $view } (valid names: { $choices })
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
@@ -502,15 +646,32 @@ menu-find = Find…
 menu-pane = View
 menu-split-right = Split Right
 menu-split-down = Split Down
+menu-focus-left = Select Split Left
+menu-focus-right = Select Split Right
+menu-focus-up = Select Split Above
+menu-focus-down = Select Split Below
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
+menu-panel = Open or Close Side Panel
+menu-panel-files = Show Files
 menu-window = Window
 menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen
 menu-tab-next = Show Next Tab
 menu-tab-previous = Show Previous Tab
+menu-tab-pick = Select Tab
+menu-tab-number = Tab { $number }
+menu-tab-last = Last Tab
+menu-task-next = Show Next Task
+menu-task-previous = Show Previous Task
 menu-terminals = Show Open Terminals…
 
+quit-chats-title = { $count ->
+    [1] An agent is still working. Quit anyway?
+   *[other] { $count } agents are still working. Quit anyway?
+  }
+quit-chats-detail = Their work stops partway. You can continue the chats the next time you open the app.
+quit-submit = Quit
 quit-all-title = { $count ->
     [one] End { $count } open terminal?
    *[other] End { $count } open terminals?

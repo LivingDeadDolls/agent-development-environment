@@ -49,6 +49,9 @@ export const SHAPES = [
   ['crates/layout/src/model.rs', 'Group', 'ui/src/domain/layout.ts', 'Group'],
   ['crates/layout/src/model.rs', 'Pane', 'ui/src/domain/layout.ts', 'Pane'],
   ['crates/layout/src/model.rs', 'Split', 'ui/src/domain/layout.ts', 'Split'],
+  ['crates/layout/src/panel.rs', 'Panel', 'ui/src/domain/layout.ts', 'Panel'],
+  ['crates/files/src/tree.rs', 'Entry', 'ui/src/domain/files.ts', 'Entry'],
+  ['crates/files/src/tree.rs', 'Listing', 'ui/src/domain/files.ts', 'Listing'],
   ['crates/layout/src/model.rs', 'Content', 'ui/src/domain/layout.ts', 'Content'],
   ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
   ['crates/app-core/src/core.rs', 'LoadedConfig', 'ui/src/domain/config.ts', 'LoadedConfig'],
@@ -60,11 +63,14 @@ export const SHAPES = [
   ['crates/config/src/model.rs', 'CustomTheme', 'ui/src/domain/config.ts', 'CustomTheme'],
   ['crates/app-core/src/notices.rs', 'Notice', 'ui/src/ports/host.ts', 'Notice'],
   ['crates/app-core/src/outside.rs', 'CommandLink', 'ui/src/ports/host.ts', 'CommandLink'],
+  ['crates/app-core/src/shortcuts.rs', 'Shortcut', 'ui/src/domain/shortcut.ts', 'Shortcut'],
   ['crates/plugin/src/lib.rs', 'Row', 'ui/src/domain/plugin.ts', 'PluginRow'],
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'foreground', 'changes', 'result', 'reports', 'output'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
+  ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
+  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
 ];
 
 const fields = (source, start, field, rename = (name) => name) => {

@@ -11,15 +11,14 @@
   import AppearancePage from './AppearancePage.svelte';
   import CommandLinkRow from './CommandLinkRow.svelte';
   import NotificationsPage from './NotificationsPage.svelte';
-  import { planned, type PlannedPage } from './planned.ts';
-  import PlannedPageView from './PlannedPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
   import ProjectPage from './ProjectPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import ShortcutsPage from './ShortcutsPage.svelte';
   import UpdateSection from './UpdateSection.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -145,6 +144,8 @@
     </AppearancePage>
   {:else if page === 'notifications'}
     <NotificationsPage />
+  {:else if page === 'shortcuts'}
+    <ShortcutsPage />
   {:else if page === 'terminal'}
     <Section title={t('settings-section-start')}>
       <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
@@ -189,9 +190,6 @@
     {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
     {#if page === 'plugins'}
       <PluginsPage project={chosen?.id ?? null} />
-    {:else if page === 'shortcuts'}
-      <p class="note">{t('settings-shortcuts-note')}</p>
-      <PlannedPageView rows={planned(t)} />
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}

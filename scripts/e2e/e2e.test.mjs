@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, addParrot } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -210,6 +210,38 @@ test('プロジェクトを折りたたみ、広げる', async () => {
   await sees('web-app のタスク一覧を折りたたむ');
 });
 
+test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わる', async () => {
+  const web = join(home, 'work/web-app');
+  mkdirSync(join(web, 'src/main'), { recursive: true });
+  writeFileSync(join(web, 'src/main/a10.txt'), '');
+  cli(['task', 'open', 1]);
+  assert.ok(!screen().includes('ファイルの一覧'), '初めは、しまってある');
+  click('button', 'サイドパネルを開く');
+  await sees('ファイルの一覧');
+  // 中身がフォルダ 1 つだけのフォルダは、つながって 1 行になる
+  click('row', 'src/main');
+  await sees('a10.txt');
+  writeFileSync(join(web, 'src/main/a9.txt'), '');
+  await sees('a9.txt');
+  assert.ok(screen().indexOf('a9.txt') < screen().indexOf('a10.txt'), '数字は、大きさの順');
+  menu('AXRow', 'a10.txt');
+  await sees('Finder で表示');
+  shot('ファイルの一覧');
+  key('escape');
+  // ⌘L で開け閉めしても、打ったものはターミナルに入る
+  key('l', 'cmd');
+  await gone('ファイルの一覧');
+  key('e', 'cmd', 'shift');
+  await sees('ファイルの一覧');
+  key('l', 'cmd');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  await gone('ファイルの一覧');
+  assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
+  rmSync(join(web, 'src'), { recursive: true });
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');
@@ -248,6 +280,39 @@ test('キーで分割し、使うペインを閉じる', async () => {
   await until(() => assert.equal(count(), before + 1));
   key('w', 'cmd');
   await until(() => assert.equal(count(), before));
+});
+
+test('タブを、番号のキーで選ぶ', async () => {
+  cli(['task', 'open', 1]);
+  const tabs = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  for (const [number, tab] of [['9', tabs.at(-1)], ['1', tabs[0]]]) {
+    key(number, 'cmd');
+    await until(() => assert.equal(front(1), tab));
+  }
+});
+
+test('分割した隣へ、矢印のキーで移る', async () => {
+  const left = front(1);
+  key('d', 'cmd');
+  await until(() => assert.notEqual(front(1), left));
+  const right = front(1);
+  key('left', 'cmd', 'option');
+  await until(() => assert.equal(front(1), left));
+  cli(['tab', 'close', right, '--force']);
+});
+
+test('タスクを、付けたキーで切り替え、続けて打てる', async () => {
+  cli(['config', 'set', 'shortcuts.task-previous', 'ctrl+shift+k']);
+  await wait(500);
+  // 端の次は、反対の端
+  const last = rows('task', 'list').at(-1)[0];
+  key('k', 'ctrl', 'shift');
+  await wait(800);
+  key('x');
+  await reads(front(last), '% x');
+  key('c', 'ctrl');
+  cli(['config', 'reset', 'shortcuts.task-previous']);
+  cli(['task', 'open', 1]);
 });
 
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
@@ -306,6 +371,43 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   cli(['config', 'reset', 'appearance.status_marks']);
   close();
   await gone('設定の分類');
+});
+
+test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  // 直に書いた、読めないもの。ほかは使える
+  writeFileSync(join(data(), 'config.toml'), `${config().replace('[shortcuts]\n', '')}\n[shortcuts]\nfind = "cmd-k"\n`);
+  await settings('ショートカット');
+  await sees('書き方が違います: cmd-k');
+  click('button', '新しいタブ ⌘T');
+  // 待っている間に打ったキーは、その操作をしない
+  key('w', 'cmd');
+  await sees('⌘W は「タブを閉じる」で使っています');
+  shot('ショートカット');
+  key('n', 'ctrl', 'shift');
+  await sees('新しいタブ ⌃⇧N');
+  assert.match(config(), /\[shortcuts\]\nfind = "cmd-k"\ntab-new = "ctrl\+shift\+n"/);
+  close();
+  await gone('設定の分類');
+  // 前のキーと、⇧ を足した別のキーは、何もしない
+  key('t', 'cmd');
+  key('w', 'cmd', 'shift');
+  key('n', 'ctrl', 'shift');
+  await until(() => assert.equal(count(), before + 1));
+  await wait(500);
+  assert.equal(count(), before + 1);
+  for (const id of ['tab-new', 'find']) cli(['config', 'reset', `shortcuts.${id}`]);
+  // 外したキーは、ターミナルに届く
+  cli(['config', 'set', 'shortcuts.tab-next', '']);
+  cli(['tab', 'send', front(1), '--enter', 'cat -vt']);
+  await wait(500);
+  key('tab', 'ctrl');
+  key('return');
+  await reads(front(1), '^I');
+  cli(['config', 'reset', 'shortcuts.tab-next']);
+  cli(['tab', 'close', front(1), '--force']);
+  assert.throws(() => cli(['config', 'set', 'shortcuts.find', 'cmd+w']), /shortcuts\.pane-close で使っています/);
 });
 
 test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
@@ -433,13 +535,28 @@ test('CLI で、コマンドの終わりと、エージェントの手が空く�
   cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
   await reads(tab, '引数:');
   say(tab, 'working');
-  assert.throws(() => cli(['tab', 'wait', tab, '--timeout', 1]), /1 秒待っても終わりませんでした/);
+  assert.equal(cli(['tab', 'wait', tab, '--seconds', 1]), 'working');
   say(tab, 'blocked');
   assert.equal(cli(['tab', 'wait', tab]), 'blocked');
   assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /fin-42/);
   cli(['task', 'remove', task, '--force']);
 });
 
+test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
+  for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
+  cli(['task', 'open', 1]);
+  const before = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  const opened = (text) => until(() => assert.ok(!before.includes(front(1)) && read(front(1)).includes(text), read(front(1))));
+  await wait(500);
+  key('c', 'ctrl', 'option');
+  await opened('引数: --model|haiku');
+  // 右クリックのメニューのものは、使っているタブで動かす
+  await sees('claude を閉じる');
+  key('f', 'ctrl', 'option');
+  await opened('--fork-session');
+  for (const [tab] of rows('tab', 'list', '--task', 1)) if (!before.includes(tab)) cli(['tab', 'close', tab, '--force']);
+  for (const id of ['start', 'fork']) cli(['config', 'reset', `shortcuts.claude.${id}`]);
+});
 /** 何も動いていない。 */
 const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name]) => name === tab)[2] ?? '', ''));
 /** 最後に動いた、偽の claude・codex の会話の番号。 */
@@ -704,10 +821,11 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
-  await sees('ビルドが終わりました');
-  await sees('警告が 3 件あります');
-  await sees('web-app ・ second');
-  shot('スクリプトからの通知');
+  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む
+  await until(() => {
+    const now = screen();
+    for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
+  });
   click('button', '開く');
   await sees('claude を閉じる');
   await until(() => assert.equal(front(2), tab));
@@ -779,8 +897,12 @@ test('アプリを開き直しても、動いているものと並びが残る',
   await has(tab, 'working');
   cli(['tab', 'label', tab, 'mine']);
   const tabs = rows('tab', 'list').map(([name]) => name);
+  cli(['panel', 'open', 'files']);
   restart();
   await sees('web-app');
+  await sees('ファイルの一覧');
+  cli(['panel', 'close']);
+  await gone('ファイルの一覧');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
@@ -1009,6 +1131,18 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   key('a');
   await reads(beside, '% a');
   shot('ページ');
+  // 右のサイドパネルにも出せる
+  const manifest = join(folder, 'plugin.toml');
+  writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/メモ.html"\nmenu = "panel"\n`);
+  cli(['panel', 'open', 'memo.side']);
+  key('l', 'cmd');
+  cli(['plugin', 'enable', 'memo']);
+  cli(['panel', 'open', 'memo.side']);
+  await sees('横のメモ');
+  // 左のページは、打ったので「書いた …」に変わっている
+  await sees('動いた plugin://memo');
+  shot('サイドパネルのページ');
+  cli(['panel', 'close']);
   restart();
   await sees('動いた plugin://memo');
   await sees('前に覚えた: 1');
@@ -1057,6 +1191,98 @@ test('プラグインのページから、アプリの操作・本体の画面�
   assert.deepEqual([config(), rows('task', 'list')], before);
   for (const tab of tabs) cli(['tab', 'close', tab]);
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
+});
+
+/** 会話の番号と、出ているタブ */
+const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));
+
+test('会話を開いて相手を選び、足りない部品を入れて話すと、返事と作業が出る', async () => {
+  addParrot();
+  cli(['task', 'open', 1]);
+  const press = (role, name) => ({ click: { role, name } });
+  act(
+    press('popupbutton', 'プラグインで開く'),
+    press('menuitem', '新しい会話'),
+    press('popupbutton', 'エージェント'),
+    press('menuitem', 'オウム'),
+    press('button', 'インストール'),
+    // 始めるときの値は、プラグインが決める
+    press('popupbutton', 'モデル モデル B'),
+    press('menuitem', 'モデル A'),
+    press('textfield', 'メッセージ'),
+    ...[...'hi', 'return'].map((key) => ({ press_key: { key } })),
+  );
+  await sees('hi を a が受け取りました');
+  // 作業はまとまって出て、開くと中身が見える
+  const { chat } = chats().at(-1);
+  cli(['chat', 'send', chat, 'plan']);
+  await sees('戻り先を直す を閉じる');
+  cli(['chat', 'wait', chat]);
+  click('button', '作業 1 件');
+  click('button', 'src/login.ts');
+  await sees('redirect("/");');
+  shot('会話');
+});
+
+test('会話の許可と質問に答えると続き、止めると、待たせた指示が入力欄に戻る', async () => {
+  const { chat } = chats().at(-1);
+  const send = (text) => cli(['chat', 'send', chat, text]);
+  send('permit');
+  await sees('この操作を許可しますか？');
+  await sees('確認待ち 戻り先を直す');
+  shot('許可');
+  click('button', '許可 Yes');
+  await sees('答え: yes');
+  send('question');
+  await sees('どちらにしますか？');
+  click('radiobutton', '右');
+  click('button', '回答');
+  await sees('答え: accept {"which":"right"}');
+  send('wait');
+  await sees('sleep 1000');
+  send('next');
+  await sees('送信待ち');
+  click('button', '停止');
+  await sees('AXTextArea "メッセージ" = "next"');
+  assert.equal(cli(['chat', 'wait', chat]), '');
+});
+
+test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
+  cli(['task', 'open', 2]);
+  key('shift');
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'permit']);
+  // 作業の途中で送ったものは、終わってから届く
+  cli(['chat', 'send', chat, 'last']);
+  assert.equal(cli(['chat', 'wait', chat]), 'blocked');
+  assert.match(cli(['chat', 'read', chat]), /rm -rf dist[^]*- no: No/);
+  await sees('AXStaticText = "rm -rf dist"');
+  cli(['chat', 'answer', chat, 'No']);
+  assert.equal(cli(['chat', 'wait', chat]), 'done');
+  assert.match(cli(['chat', 'read', chat, '--turns', 2]), /> permit[^]*答え: no[^]*> last[^]*受け取りました/);
+  assert.throws(() => cli(['chat', 'set', chat, 'model', 'c']), /a, b/);
+  cli(['chat', 'send', chat, 'fail']);
+  assert.equal(cli(['chat', 'wait', chat]), 'error');
+  assert.match(cli(['chat', 'read', chat]), /使える回数の上限に達しました/);
+});
+
+test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
+  const { chat, tab } = chats().at(-1);
+  cli(['chat', 'send', chat, 'wait']);
+  await has(tab, 'working');
+  restart();
+  cli(['tab', 'focus', tab]);
+  await sees('途中で終わりました');
+  cli(['chat', 'send', chat, 'back']);
+  await sees('続き: ');
+  cli(['tab', 'close', tab]);
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', '新しい会話');
+  await sees('前の会話');
+  click('button', 'permit');
+  await sees('続き: ');
+  // 話さなかった会話は残らない
+  await until(() => assert.equal(chats().at(-1).chat, chat));
+  cli(['tab', 'close', chats().at(-1).tab]);
 });
 
 test('使用量が、サイドバーの行に出る。タスクを移っても聞き直さず、取れなければそう出る', async () => {

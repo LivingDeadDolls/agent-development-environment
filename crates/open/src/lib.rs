@@ -61,23 +61,31 @@ impl Links {
     /// 既定のアプリで開くと実行されるものは、中身が文字のものだけを渡す。`chosen` は、中身を見せるだけで、動かさない。
     pub fn open(&self, folders: &[PathBuf], link: &str, chosen: impl FnOnce(&Path) -> bool) -> Result<(), OpenError> {
         let scheme = link.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
-        let opened = if matches!(scheme.as_deref(), Some("http" | "https")) && !link.contains(char::is_control) {
-            self.system.open(link)
-        } else {
-            let path = self.find(folders, link).ok_or(OpenError::Unknown)?;
-            let kind = self.system.kind(&path).ok_or(OpenError::Unknown)?;
-            if matches!(kind, Kind::File | Kind::Script) && chosen(&path) {
-                return Ok(());
-            }
-            match kind {
-                Kind::Folder => self.system.open(&path.to_string_lossy()),
-                // 開くアプリが決まっていない種類（.svelte など）は、文字として開く
-                Kind::File => self.system.open(&path.to_string_lossy()).or_else(|_| self.system.edit(&path)),
-                Kind::Script => self.system.edit(&path),
-                Kind::Program => self.system.reveal(&path),
-            }
+        if matches!(scheme.as_deref(), Some("http" | "https")) && !link.contains(char::is_control) {
+            return self.system.open(link).map_err(OpenError::Failed);
+        }
+        let path = self.find(folders, link).ok_or(OpenError::Unknown)?;
+        let readable = matches!(self.system.kind(&path), Some(Kind::File | Kind::Script));
+        if readable && chosen(&path) { Ok(()) } else { self.open_path(&path) }
+    }
+
+    /// 場所の決まっているもの（ファイルの一覧など）を、既定のアプリで開く。実行されるものの扱いは、`open` と同じ。
+    pub fn open_path(&self, path: &Path) -> Result<(), OpenError> {
+        let whole = path.to_string_lossy();
+        let opened = match self.system.kind(path).ok_or(OpenError::Unknown)? {
+            Kind::Folder => self.system.open(&whole),
+            // 開くアプリが決まっていない種類（.svelte など）は、文字として開く
+            Kind::File => self.system.open(&whole).or_else(|_| self.system.edit(path)),
+            Kind::Script => self.system.edit(path),
+            Kind::Program => self.system.reveal(path),
         };
         opened.map_err(OpenError::Failed)
+    }
+
+    /// Finder で場所を示す。
+    pub fn reveal(&self, path: &Path) -> Result<(), OpenError> {
+        self.system.kind(path).ok_or(OpenError::Unknown)?;
+        self.system.reveal(path).map_err(OpenError::Failed)
     }
 }
 
@@ -182,6 +190,17 @@ mod tests {
         }
         assert_eq!(*asked.lock().unwrap(), ["/w/src/a.rs", "/w/run.sh", "/h/メモ 1.md"]);
         assert_eq!(*system.0.lock().unwrap(), ["open /w/src", "reveal /w/X.app", "open https://a.example"]);
+    }
+
+    #[test]
+    fn a_known_place_opens_in_the_same_way() {
+        let system = Fake::default();
+        let links = Links::new(Box::new(system.clone()), "/h".into());
+        for path in ["/w/src", "/w/a.svelte", "/w/run.sh", "/w/X.app"] {
+            assert_eq!(links.open_path(path.as_ref()), Ok(()));
+        }
+        assert_eq!(links.open_path("/w/none".as_ref()), Err(OpenError::Unknown));
+        assert_eq!(*system.0.lock().unwrap(), ["open /w/src", "edit /w/a.svelte", "edit /w/run.sh", "reveal /w/X.app"]);
     }
 
     #[test]

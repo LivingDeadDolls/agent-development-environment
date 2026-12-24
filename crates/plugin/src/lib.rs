@@ -54,6 +54,10 @@ pub struct Manifest {
     pub branch_run: Option<String>,
     /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
     pub open_run: Option<String>,
+    /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
+    pub agent_run: Option<String>,
+    /// `agent_run` に足りないものを入れるファイル。利用者が押したときだけ動かす
+    pub agent_setup: Option<String>,
     /// 新しいタブの環境変数に足すもの。「./」で始まる値は、プラグインのフォルダからのパス
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -78,7 +82,7 @@ pub struct Page {
     pub title: Text,
     /// HTML のファイル（プラグインのフォルダから見たパス）
     pub file: String,
-    /// 画面で並べる所（`TabNew` だけ）。無ければ、CLI とスクリプトからだけ開ける
+    /// 画面で並べる所（`TabNew` か `Panel`）。無ければ、CLI とスクリプトからだけ開ける
     pub menu: Option<Menu>,
 }
 
@@ -168,6 +172,8 @@ pub enum Menu {
     TabNew,
     /// `programs` のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの名前が渡る
     Tab,
+    /// 右のサイドパネル。HTML のページだけ
+    Panel,
 }
 
 /// 出来事が起きたときに、自動で動かすもの 1 つ。
@@ -230,7 +236,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, pages, sidebar, .. } = &mut manifest;
+    let Manifest { id, name, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, .. } =
+        &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -249,9 +256,15 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     if let Some(name) = env.keys().find(|name| !plain(name)) {
         return Err(format!("env {name:?} cannot be used as the name of a variable"));
     }
+    if agent_setup.is_some() && agent_run.is_none() {
+        return Err("agent_setup needs agent_run".into());
+    }
     for (i, command) in commands.iter().enumerate() {
         if !word(&command.id) || commands[..i].iter().any(|other| other.id == command.id) {
             return Err(format!("command id {:?} cannot be used", command.id));
+        }
+        if command.menu == Some(Menu::Panel) {
+            return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
         }
     }
     for (i, setting) in settings.iter().enumerate() {
@@ -287,7 +300,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         }
         // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
         if page.menu == Some(Menu::Tab) {
-            return Err(format!("menu of page {:?} must be \"tab-new\"", page.id));
+            return Err(format!("menu of page {:?} must be \"tab-new\" or \"panel\"", page.id));
         }
     }
     if sidebar.as_ref().is_some_and(|sidebar| sidebar.every < OFTEN) {
@@ -302,6 +315,8 @@ mod tests {
 
     const FULL: &str = r##"
         id = "x-1"
+        agent_run = "./agent.sh"
+        agent_setup = "./setup.sh"
         env = { X_1 = "./a" }
         [[commands]]
         id = "start"
@@ -400,6 +415,7 @@ mod tests {
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
         assert!(refused("\"task-added\"", "\"task-made\"").contains("`tab-blocked`"), "使える名前を並べる");
         assert!(refused("choices = \"model_name\"", "choices = \"other\"").contains("choices of command"));
+        assert!(refused("agent_run = \"./agent.sh\"", "").contains("agent_run"));
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
@@ -407,6 +423,7 @@ mod tests {
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
+        assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
         assert!(refused("every = 60", "every = 9").contains("10 or more"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));
