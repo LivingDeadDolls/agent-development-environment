@@ -8,6 +8,7 @@ use std::{
 };
 
 use adapter_git::{Repository, Stop};
+use adapter_image::Picture;
 use changes::{Act, Branch, ChangeError, Changes, Commit, Discarded, Listing, Patch, Point, Scope, Wanted};
 use kernel::{Arg, Message, TaskId};
 use layout::Content;
@@ -18,6 +19,9 @@ use crate::{Change, Core, errors::change_error, panes::DIFF, phrases};
 
 /// 聞いたシェルの環境変数を使う時間。`.zshrc` などを直したら、このうちに効く。
 const FRESH: Duration = Duration::from_secs(10 * 60);
+
+/// 差分で見せる画像の、大きさの上限（バイト）
+const PICTURE: usize = 20 << 20;
 
 type Environment = Arc<BTreeMap<String, String>>;
 
@@ -163,6 +167,12 @@ impl Core {
     /// 比べている片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
     pub fn change_text(&self, task: TaskId, at: &Point, path: &str) -> Result<Option<String>, Message> {
         self.repository(task)?.text(at, path).map_err(change_error)
+    }
+
+    /// 比べている片方の側の、画像。画像でないか、使えないものなら None。
+    pub fn change_image(&self, task: TaskId, at: &Point, path: &str) -> Result<Option<Picture>, Message> {
+        let (bytes, cut) = self.repository(task)?.content(at, path, PICTURE).map_err(change_error)?;
+        Ok(if cut { None } else { adapter_image::picture(path, &bytes) })
     }
 
     pub fn branches(&self, task: TaskId) -> Result<Vec<Branch>, Message> {

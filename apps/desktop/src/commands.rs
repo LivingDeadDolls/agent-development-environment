@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Core, LoadedConfig, Opened, Recipient, Running, Shortcut};
+use app_core::{Active, Core, LoadedConfig, Opened, Picture, Recipient, Running, Shortcut};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
@@ -481,6 +481,18 @@ pub async fn discarded(handle: AppHandle, task: TaskId) -> Result<Vec<Discarded>
 #[command]
 pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<String>, Message> {
     spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
+}
+
+/// 比べている片方の側の、画像。
+#[command]
+pub async fn change_image(
+    handle: AppHandle,
+    task: TaskId,
+    at: Point,
+    path: String,
+) -> Result<Option<Picture>, Message> {
+    let read = move || handle.state::<Core>().change_image(task, &at, &path);
+    spawn_blocking(read).await.expect("change_image panicked")
 }
 
 /// コミットメッセージを、プラグインに書いてもらう。

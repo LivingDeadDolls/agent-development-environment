@@ -240,6 +240,7 @@ const difference = {
   files: async () => ({ from: 'index', to: 'work', files: listed.filter(({ area }) => area !== 'staged'), more: 0 }),
   patches: async (_, __, ___, all) => all.map(({ path }) => ({ hunks: patchOf[path] ?? [], binary: path.endsWith('.png'), cut: false, modes: null, version: path })),
   text: async () => null,
+  image: async (_, at) => ({ url: drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><circle cx="${at === 'index' ? 32 : 60}" cy="32" r="24" fill="teal"/></svg>`), width: 96, height: 64 }),
   commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],
   branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, time: 0, subject: '最後のコミットの題' })),
   discarded: async () => [{ id: '1', time: 0, paths: ['src/lib.rs', 'a'] }],
@@ -249,7 +250,7 @@ const diffs = new DiffStore(difference, () => true);
 // 差分に付けたメモ。3 つ目は、付けた行が書き換えられたもの
 const note = (id, line, text, more) => ({ id, path: 'src/lib.rs', old: false, from: line, to: line, quote: '', text, sent: null, ...more });
 const notes = [note(1, 13, '外から来る値なので、同じサイトの中だけに限ってください。'), note(2, 41, 'ここは残してください。', { old: true, to: 42, sent: 1 }), note(3, 60, '名前を next_path にしてください。', { quote: 'fn next()', sent: 1 })];
-const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
+const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: scene === 'changes-split' ? [] : ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };

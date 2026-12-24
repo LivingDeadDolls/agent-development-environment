@@ -1,5 +1,5 @@
 import type { ChangedFile } from '../domain/changes.ts';
-import { sameScope, type Listing, type Opened, type Patch, type Scope } from '../domain/patch.ts';
+import { sameScope, type Listing, type Opened, type Patch, type Picture, type Point, type Scope } from '../domain/patch.ts';
 import type { Places, Writing } from '../domain/review.ts';
   import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
@@ -203,6 +203,14 @@ export class DiffView {
     const text = await this.#port.text(this.task, this.#listing.to, one.file.path).catch(() => null);
     one.sealed = text === null;
     one.text = text === null ? null : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
+  }
+
+  /** 画像の、前と後。無いか、使えない側は null */
+  async pictures({ file }: FileDiff): Promise<(Picture | null)[]> {
+    const listing = this.#listing;
+    if (!listing) return [null, null];
+    const read = (at: Point, path: string, none: boolean) => (none ? null : this.#port.image(this.task, at, path).catch(() => null));
+    return Promise.all([read(listing.from, file.old ?? file.path, file.kind === 'added'), read(listing.to, file.path, file.kind === 'deleted')]);
   }
 
   /** 隠れている行を開く。from と to は、後の側の行の番号。 */

@@ -203,6 +203,7 @@ fn main() {
             commands::commit_message,
             commands::discarded,
             commands::change,
+            commands::change_image,
             commands::write_message,
             commands::free_branch,
             commands::ask_agent,

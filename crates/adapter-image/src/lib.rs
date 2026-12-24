@@ -1,6 +1,7 @@
 //! 画像のファイルを、画面に出せる形にする。ここは、一覧に出すプロジェクトの画像（フォルダの中から探すものと、利用者が選んだもの）。
 
 mod background;
+mod picture;
 
 use std::{
     path::Path,
@@ -12,6 +13,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use task::ProjectImages;
 
 pub use background::background;
+pub use picture::{Picture, picture};
 
 /// 探す所。先にあるものを使う。
 const PLACES: &[&str] = &[

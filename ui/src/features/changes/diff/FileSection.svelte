@@ -11,8 +11,9 @@
   import IconButton from '../../../components/IconButton.svelte';
   import { samePath, split as splitPath } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
-  import { diffRows, type Gap } from '../../../domain/patch.ts';
+  import { diffRows, isPicture, type Gap } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
+  import ImageDiff from './ImageDiff.svelte';
   import type { Nearby } from './nearby.ts';
   import NoteCard from './NoteCard.svelte';
   import NoteEditor from './NoteEditor.svelte';
@@ -228,7 +229,9 @@
     <div class="note"><span>{t('diff-large')}</span><Button label={t('diff-large-show')} size="small" onclick={() => (diff.forced = true)} /></div>
   {:else if patch}
     {#if patch.modes}<div class="note">{t('diff-modes', { before: patch.modes[0], after: patch.modes[1] })}</div>{/if}
-    {#if patch.binary}
+    {#if patch.binary && isPicture(file.path)}
+      {#if near}<ImageDiff {view} {diff} />{/if}
+    {:else if patch.binary}
       <div class="note">{t('diff-binary')}</div>
     {:else if !patch.hunks.length && !patch.modes}
       <div class="note">{t('diff-same')}</div>

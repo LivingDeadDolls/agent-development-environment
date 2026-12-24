@@ -2489,6 +2489,18 @@ pub fn diff_binary() -> Message {
     Message { key: "diff-binary".into(), args: [].into() }
 }
 
+pub fn diff_before() -> Message {
+    Message { key: "diff-before".into(), args: [].into() }
+}
+
+pub fn diff_after() -> Message {
+    Message { key: "diff-after".into(), args: [].into() }
+}
+
+pub fn diff_picture(arg_height: Arg, arg_side: Arg, arg_width: Arg) -> Message {
+    Message { key: "diff-picture".into(), args: [("height".into(), arg_height), ("side".into(), arg_side), ("width".into(), arg_width)].into() }
+}
+
 pub fn diff_same() -> Message {
     Message { key: "diff-same".into(), args: [].into() }
 }

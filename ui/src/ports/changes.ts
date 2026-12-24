@@ -1,5 +1,5 @@
 import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Discarded } from '../domain/changes.ts';
-import type { Listing, Patch, Point, Scope } from '../domain/patch.ts';
+import type { Listing, Patch, Picture, Point, Scope } from '../domain/patch.ts';
 
 /** タスクの作業フォルダの変更（ソース管理）。失敗したら Message で reject する。 */
 export interface ChangesPort {
@@ -11,6 +11,8 @@ export interface ChangesPort {
   patches(task: number, from: Point, to: Point, files: ChangedFile[], spaces: boolean): Promise<(Patch | null)[]>;
   /** 片方の側の、中身の全部。文字のファイルでないか、大きすぎれば null */
   text(task: number, at: Point, path: string): Promise<string | null>;
+  /** 片方の側の、画像。使えないものなら null */
+  image(task: number, at: Point, path: string): Promise<Picture | null>;
   branches(task: number): Promise<Branch[]>;
   /** to までのコミットのうち、from に入っていないもの（from が null なら全部）。新しいものから 100 件まで */
   commits(task: number, from: string | null, to: string): Promise<Commit[]>;

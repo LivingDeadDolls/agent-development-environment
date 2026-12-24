@@ -223,3 +223,12 @@ export function changesIn(rows: (DiffRow | { type: 'note' } | { type: 'write' })
     return starts ? [i] : [];
   });
 }
+
+/** 差分で見せる画像。大きさは、元のもの（px） */
+export interface Picture {
+  url: string;
+  width: number;
+  height: number;
+}
+/** 画像の名前か。中身が本当に画像かは、読む側が見る */
+export const isPicture = (path: string): boolean => /\.(png|jpe?g|gif|webp|avif|heic|bmp|tiff?|ico|icns)$/i.test(path);
