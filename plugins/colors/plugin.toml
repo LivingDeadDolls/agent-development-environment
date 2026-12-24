@@ -1,7 +1,7 @@
 id = "colors"
-name = "配色"
+name = "テーマ"
 version = "1.0.0"
-detail = "設定の「表示」で選べる配色です。"
+detail = "設定の「表示」で選べるテーマです。"
 
 [[themes]]
 id = "blue-gray"
