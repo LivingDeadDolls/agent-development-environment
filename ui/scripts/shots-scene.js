@@ -62,7 +62,7 @@ if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
 const commands = ['split', 'status', 'symbols', 'icons', 'theme'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const layouts = { statuses: async () => (['status', 'symbols', 'theme'].includes(scene) ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : []), running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
-const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false } }, error: null, set: async () => {}, reload: async () => {} };
+const settings = { config: { general: { confirm_close: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, set: async () => {}, reload: async () => {} };
 const model = { key: 'model', title: 'モデル', detail: 'opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', choices: [], project: true, value: 'opus', own: null };
 const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: 'Claude Code を新しいタブで開きます。', enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new' }], settings: [model, { ...model, key: 'mode', title: '権限モード', detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: '計画から始める', detail: '', value: false }], themes: [] };
 const memo = { id: 'memo', programs: [], version: '0.3.0', author: 'example', name: 'メモ', detail: '思いついたことを、1 つのファイルに書き足します。', enabled: false, problem: null, commands: [], settings: [], themes: [] };
@@ -79,7 +79,7 @@ if (scene.startsWith('settings')) {
   document.querySelector('[aria-label^="設定"]').click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { appearance: '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', notifications: '通知', plugins: 'プラグイン', plugin: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
+  const page = { appearance: '表示', theme: '表示', 'theme-end': '表示', 'theme-remove': '表示', terminal: 'ターミナル', 'terminal-end': 'ターミナル', shortcuts: 'ショートカット', notifications: '通知', plugins: 'プラグイン', plugin: 'プラグイン', project: 'プロジェクト' }[scene.replace(/^settings-(project-)?/, '')];
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -90,6 +90,13 @@ if (scene.startsWith('settings')) {
   await wait(50);
   // 一覧から詳細を開く。前の版に無ければ、何もしない
   if (scene === 'settings-plugin') [...document.querySelectorAll('.item > button')].find((button) => button.textContent.includes('Claude'))?.click();
+  // 作った配色の編集と、削除の確認
+  if (scene.startsWith('settings-theme')) {
+    document.querySelector('[aria-label="「夜の海」を編集"]')?.click();
+    await wait(300);
+    if (scene !== 'settings-theme') document.querySelector('dialog .scroll')?.scrollTo(0, 9999);
+    if (scene === 'settings-theme-remove') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === '削除')?.click();
+  }
   if (scene === 'settings-terminal-end') document.querySelector('dialog .scroll')?.scrollTo(0, 9999);
 }
 

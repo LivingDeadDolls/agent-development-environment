@@ -385,6 +385,186 @@ pub fn settings_theme_standard() -> Message {
     Message { key: "settings-theme-standard".into(), args: [].into() }
 }
 
+pub fn settings_section_themes() -> Message {
+    Message { key: "settings-section-themes".into(), args: [].into() }
+}
+
+pub fn settings_theme_custom(arg_number: Arg) -> Message {
+    Message { key: "settings-theme-custom".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn settings_theme_create() -> Message {
+    Message { key: "settings-theme-create".into(), args: [].into() }
+}
+
+pub fn settings_theme_create_detail() -> Message {
+    Message { key: "settings-theme-create-detail".into(), args: [].into() }
+}
+
+pub fn settings_theme_create_submit() -> Message {
+    Message { key: "settings-theme-create-submit".into(), args: [].into() }
+}
+
+pub fn settings_theme_edit() -> Message {
+    Message { key: "settings-theme-edit".into(), args: [].into() }
+}
+
+pub fn settings_theme_edit_name(arg_theme: Arg) -> Message {
+    Message { key: "settings-theme-edit-name".into(), args: [("theme".into(), arg_theme)].into() }
+}
+
+pub fn settings_theme_back() -> Message {
+    Message { key: "settings-theme-back".into(), args: [].into() }
+}
+
+pub fn settings_theme_name() -> Message {
+    Message { key: "settings-theme-name".into(), args: [].into() }
+}
+
+pub fn settings_theme_remove() -> Message {
+    Message { key: "settings-theme-remove".into(), args: [].into() }
+}
+
+pub fn settings_theme_remove_submit() -> Message {
+    Message { key: "settings-theme-remove-submit".into(), args: [].into() }
+}
+
+pub fn settings_theme_remove_title(arg_theme: Arg) -> Message {
+    Message { key: "settings-theme-remove-title".into(), args: [("theme".into(), arg_theme)].into() }
+}
+
+pub fn settings_theme_remove_detail() -> Message {
+    Message { key: "settings-theme-remove-detail".into(), args: [].into() }
+}
+
+pub fn settings_section_colors_app() -> Message {
+    Message { key: "settings-section-colors-app".into(), args: [].into() }
+}
+
+pub fn settings_section_colors_terminal() -> Message {
+    Message { key: "settings-section-colors-terminal".into(), args: [].into() }
+}
+
+pub fn settings_color_background() -> Message {
+    Message { key: "settings-color-background".into(), args: [].into() }
+}
+
+pub fn settings_color_panel() -> Message {
+    Message { key: "settings-color-panel".into(), args: [].into() }
+}
+
+pub fn settings_color_raised() -> Message {
+    Message { key: "settings-color-raised".into(), args: [].into() }
+}
+
+pub fn settings_color_text() -> Message {
+    Message { key: "settings-color-text".into(), args: [].into() }
+}
+
+pub fn settings_color_muted() -> Message {
+    Message { key: "settings-color-muted".into(), args: [].into() }
+}
+
+pub fn settings_color_line() -> Message {
+    Message { key: "settings-color-line".into(), args: [].into() }
+}
+
+pub fn settings_color_accent() -> Message {
+    Message { key: "settings-color-accent".into(), args: [].into() }
+}
+
+pub fn settings_color_on_accent() -> Message {
+    Message { key: "settings-color-on-accent".into(), args: [].into() }
+}
+
+pub fn settings_color_focus() -> Message {
+    Message { key: "settings-color-focus".into(), args: [].into() }
+}
+
+pub fn settings_color_blocked() -> Message {
+    Message { key: "settings-color-blocked".into(), args: [].into() }
+}
+
+pub fn settings_color_done() -> Message {
+    Message { key: "settings-color-done".into(), args: [].into() }
+}
+
+pub fn settings_color_error() -> Message {
+    Message { key: "settings-color-error".into(), args: [].into() }
+}
+
+pub fn settings_color_match() -> Message {
+    Message { key: "settings-color-match".into(), args: [].into() }
+}
+
+pub fn settings_color_match_current() -> Message {
+    Message { key: "settings-color-match-current".into(), args: [].into() }
+}
+
+pub fn settings_color_black() -> Message {
+    Message { key: "settings-color-black".into(), args: [].into() }
+}
+
+pub fn settings_color_red() -> Message {
+    Message { key: "settings-color-red".into(), args: [].into() }
+}
+
+pub fn settings_color_green() -> Message {
+    Message { key: "settings-color-green".into(), args: [].into() }
+}
+
+pub fn settings_color_yellow() -> Message {
+    Message { key: "settings-color-yellow".into(), args: [].into() }
+}
+
+pub fn settings_color_blue() -> Message {
+    Message { key: "settings-color-blue".into(), args: [].into() }
+}
+
+pub fn settings_color_magenta() -> Message {
+    Message { key: "settings-color-magenta".into(), args: [].into() }
+}
+
+pub fn settings_color_cyan() -> Message {
+    Message { key: "settings-color-cyan".into(), args: [].into() }
+}
+
+pub fn settings_color_white() -> Message {
+    Message { key: "settings-color-white".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_black() -> Message {
+    Message { key: "settings-color-bright-black".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_red() -> Message {
+    Message { key: "settings-color-bright-red".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_green() -> Message {
+    Message { key: "settings-color-bright-green".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_yellow() -> Message {
+    Message { key: "settings-color-bright-yellow".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_blue() -> Message {
+    Message { key: "settings-color-bright-blue".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_magenta() -> Message {
+    Message { key: "settings-color-bright-magenta".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_cyan() -> Message {
+    Message { key: "settings-color-bright-cyan".into(), args: [].into() }
+}
+
+pub fn settings_color_bright_white() -> Message {
+    Message { key: "settings-color-bright-white".into(), args: [].into() }
+}
+
 pub fn settings_zoom() -> Message {
     Message { key: "settings-zoom".into(), args: [].into() }
 }
@@ -1179,6 +1359,14 @@ pub fn menu_find() -> Message {
 
 pub fn menu_pane() -> Message {
     Message { key: "menu-pane".into(), args: [].into() }
+}
+
+pub fn menu_split_right() -> Message {
+    Message { key: "menu-split-right".into(), args: [].into() }
+}
+
+pub fn menu_split_down() -> Message {
+    Message { key: "menu-split-down".into(), args: [].into() }
 }
 
 pub fn menu_pane_zoom() -> Message {

@@ -1,5 +1,5 @@
 import { message, type Message } from '../domain/translate.ts';
-import type { Board } from '../domain/workspace.ts';
+import type { Board, Project } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { toMessage } from './to-message.ts';
 
@@ -70,16 +70,17 @@ export class Workspace {
     if (task !== this.task && this.board.tasks.some((t) => t.id === task)) this.task = task;
   }
 
-  async addProject(): Promise<void> {
+  /** 足したもの（もうあるフォルダを選んだときは、その項目）を返す。 */
+  async addProject(): Promise<Project | null> {
     this.adding = true;
     this.error = null;
     try {
       const project = await this.#port.addProject();
-      // もうあるフォルダを選んだときは、その項目が返る
-      if (!project || this.board.projects.some((p) => p.id === project.id)) return;
-      this.board = { ...this.board, projects: [...this.board.projects, project] };
+      if (project && !this.board.projects.some((p) => p.id === project.id)) this.board = { ...this.board, projects: [...this.board.projects, project] };
+      return project;
     } catch (e) {
       this.error = toMessage(e);
+      return null;
     } finally {
       this.adding = false;
     }

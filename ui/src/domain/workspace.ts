@@ -26,3 +26,6 @@ export interface Board {
   /** 最後に開いたタスク。起動したときにだけ見る */
   opened: number | null;
 }
+
+/** 選ぶ欄に出す名前。同じ名前のものがあれば、場所も付ける。 */
+export const projectLabel = ({ id, name, path }: Project, all: Project[]): string => (all.some((other) => other.id !== id && other.name === name) ? `${name} (${path})` : name);
