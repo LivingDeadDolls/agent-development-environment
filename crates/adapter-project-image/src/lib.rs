@@ -34,84 +34,15 @@ const MAX_BYTES: u64 = 256 * 1024;
 /// 変換を待つ時間。ふつうは 0.1 秒もかからない。
 const PATIENCE: Duration = Duration::from_secs(1);
 
-/// 画面で直に描く SVG の、大きさの上限。style があると、選び方と部品の数の掛け算で手間が増えるので、小さくする。
-const MAX_PLAIN: usize = 64 * 1024;
-const MAX_STYLED: usize = 8 * 1024;
-/// 描く手間が、書いてある長さで決まる部品。使い回し（use）などは、1 KB でもアプリ全体を固まらせられる。
-const PLAIN: &[&str] = &[
-    "svg",
-    "g",
-    "defs",
-    "title",
-    "desc",
-    "style",
-    "path",
-    "rect",
-    "circle",
-    "ellipse",
-    "line",
-    "polyline",
-    "polygon",
-    "lineargradient",
-    "radialgradient",
-    "stop",
-    "text",
-    "tspan",
-];
 /// PNG に、これより多くの画素があれば、画面で直に描かない（小さなファイルでも、描くのに何秒もかかる）。
 const MAX_PIXELS: u64 = 4096 * 4096;
-
-/// 画面で直に描いてよい SVG か。危ないものを数え上げると漏れるので、知っている形だけを通す。
-fn is_plain(svg: &str) -> bool {
-    let svg = svg.to_ascii_lowercase();
-    let known = |tag: &str| {
-        let name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || "/>".contains(c)).next();
-        tag.starts_with("?xml ") || tag.starts_with("!--") || name.is_some_and(|name| PLAIN.contains(&name))
-    };
-    // 値だけで手間が増えるもの。& は、ほかの文字を隠せる
-    let heavy = ["filter", "dash", "shadow", "var(", "&"].iter().any(|word| svg.contains(word));
-    // 絵の外を読むもの。中に、別の SVG を書ける
-    let inside = svg.split("url").skip(1).all(|rest| rest.starts_with("(#"));
-    // style が出てくるのは、部品か、属性か、名前（font-style: など）
-    let styles = svg.match_indices("style").all(|(at, word)| {
-        let rest = &svg[at + word.len()..];
-        let css = |end: &str| rest[1..].split(end).next().is_some_and(is_simple);
-        match rest.bytes().next() {
-            Some(b'>') if svg[..at].ends_with('<') => css("</style>"),
-            Some(b'>') => svg[..at].ends_with("</"),
-            Some(b'=') if rest.starts_with("=\"") => rest[2..].split('"').next().is_some_and(is_simple),
-            next => next == Some(b':'),
-        }
-    });
-    let max = if svg.contains("<style") { MAX_STYLED } else { MAX_PLAIN };
-    svg.len() <= max && !heavy && inside && styles && svg.split('<').skip(1).all(known)
-}
 
 /// `sips` が正しく描けない SVG か。文字・外観の切り替え・図形より後ろの style などを無視して、透明や黒の絵を作る。
 fn is_beyond_sips(svg: &str) -> bool {
     let shapes = ["<path", "<rect", "<circle", "<ellipse", "<polygon", "<polyline", "<line ", "<use"];
     let first = shapes.iter().filter_map(|shape| svg.find(shape)).min().unwrap_or(svg.len());
     let late = svg.rfind("<style").is_some_and(|style| style > first);
-    late || ["<text", "<foreignObject", "@media", "/*"].iter().any(|part| svg.contains(part))
-}
-
-/// 名前とクラスで選ぶだけの規則と、外観の切り替えだけの CSS か。規則の入れ子や `:has` は、数百文字でも画面を固まらせられる。
-fn is_simple(css: &str) -> bool {
-    // 引用符・コメント・\\ などで、ほかのものを隠せないように
-    if !css.chars().all(|c| c.is_ascii_alphanumeric() || c.is_ascii_whitespace() || ".,:;#%()-_*{}@!".contains(c)) {
-        return false;
-    }
-    let (mut rule, mut media) = (false, false);
-    css.split_inclusive(['{', '}']).all(|part| {
-        if let Some(head) = part.strip_suffix('{') {
-            let head: String = head.split_whitespace().collect();
-            let scheme = ["@media(prefers-color-scheme:dark)", "@media(prefers-color-scheme:light)"];
-            let named = head.chars().all(|c| c.is_ascii_alphanumeric() || ".#,-_*".contains(c));
-            let opens = if scheme.contains(&head.as_str()) { &mut media } else { &mut rule };
-            return (named || scheme.contains(&head.as_str())) && !std::mem::replace(opens, true) && (!rule || named);
-        }
-        !part.ends_with('}') || std::mem::take(&mut rule) || std::mem::take(&mut media)
-    })
+    late || ["<text", "<foreignObject", "@media", "/*", "mask-type"].iter().any(|part| svg.contains(part))
 }
 
 /// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
@@ -122,19 +53,19 @@ fn pixels(image: &[u8]) -> u64 {
 }
 
 /// 一覧に出せる形（種類と中身）。
-fn image(path: &Path, extension: &str, mime: &'static str) -> Option<(&'static str, Vec<u8>)> {
+///
+/// 細工した画像を画面で直に描くと、1 KB ほどでも、アプリ全体が固まるか、メモリを使い切る。SVG は、危ない書き方を見分けようと
+/// しても抜け道が残ったので、直には描かない。ほかも、中身が PNG か ICO で、大きすぎず、動かないものだけを直に渡す。
+fn image(path: &Path, mime: &'static str) -> Option<(&'static str, Vec<u8>)> {
     let bytes = std::fs::read(path).ok()?;
-    let direct = match extension {
-        "svg" => {
-            let svg = str::from_utf8(&bytes).ok()?;
-            if !is_plain(svg) && is_beyond_sips(svg) {
-                return None;
-            }
-            is_plain(svg)
-        }
-        _ => pixels(&bytes) <= MAX_PIXELS,
-    };
-    if direct { Some((mime, bytes)) } else { Some(("image/png", drawn(path)?)) }
+    let still = [&b"\x89PNG"[..], b"\0\0\x01\0"].iter().any(|head| bytes.starts_with(head))
+        && pixels(&bytes) <= MAX_PIXELS
+        && !bytes.windows(4).any(|name| name == b"acTL");
+    if still {
+        return Some((mime, bytes));
+    }
+    let beyond = mime == "image/svg+xml" && is_beyond_sips(str::from_utf8(&bytes).ok()?);
+    if beyond { None } else { Some(("image/png", drawn(path)?)) }
 }
 
 /// 別のプロセスで PNG にする。画面で描くと固まるものも、時間がかかれば止められる。
@@ -166,7 +97,7 @@ impl ProjectImages for FolderImages {
                 let path = folder.join(format!("{place}.{extension}"));
                 // ふつうのファイルだけ（パイプなどを読むと、終わらない）
                 std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES)?;
-                let (mime, bytes) = image(&path, extension, mime)?;
+                let (mime, bytes) = image(&path, mime)?;
                 Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
             })
         })
@@ -197,10 +128,12 @@ mod tests {
         // 画素の多すぎるもの。変換もできないので、次の候補を使う
         put("logo.png", &png(30_000));
         assert_eq!(image(), Some(format!("data:image/png;base64,{}", STANDARD.encode(png(9)))));
-        put("public/favicon.ico", b"web");
-        assert_eq!(image().as_deref(), Some("data:image/x-icon;base64,d2Vi"));
+        let ico = b"\0\0\x01\0web";
+        let web = Some(format!("data:image/x-icon;base64,{}", STANDARD.encode(ico)));
+        put("public/favicon.ico", ico);
+        assert_eq!(image(), web);
         put("favicon.ico", &vec![0; MAX_BYTES as usize + 1]);
-        assert_eq!(image().as_deref(), Some("data:image/x-icon;base64,d2Vi"));
+        assert_eq!(image(), web);
 
         // 描き終わらない SVG は止めて、次の候補を使う
         let nested = |i: usize| format!("<g id='a{}'>{}</g>", i + 1, format!("<use href='#a{i}'/>").repeat(10));
@@ -208,55 +141,24 @@ mod tests {
         let svg = |body: &str| format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'>{body}</svg>");
         put("favicon.svg", svg(&format!("<rect id='a0' width='9' height='9'/>{nested}")).as_bytes());
         let start = Instant::now();
-        assert_eq!(image().as_deref(), Some("data:image/x-icon;base64,d2Vi"));
+        assert_eq!(image(), web);
         assert!(start.elapsed() < PATIENCE * 10);
         // sips では正しく描けないもの
-        put("favicon.svg", svg("<use href='#a'/><text id='a'>x</text>").as_bytes());
-        assert_eq!(image().as_deref(), Some("data:image/x-icon;base64,d2Vi"));
-        put("favicon.svg", svg("<clipPath id='a'/><rect width='9' height='9'/>").as_bytes());
-        assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"));
-        // 画面が固まる書き方は、SVG のまま渡さない
-        let raw = |text: String| {
-            put("favicon.svg", text.as_bytes());
-            image().is_some_and(|image| image.starts_with("data:image/svg"))
-        };
-        for css in [
-            "g:has(g) { }",
-            "g { g { } }",
-            "g { @media (prefers-color-scheme: dark) { } }",
-            "@import 'a'; g:not(g) { }",
-            "g{}<!-- -->g{g{}}",
-            "g&#123;g&#123;}}",
-            "g { background: url(data:image/svg+xml,a) }",
-            "g { STROKE-DASHARRAY: .001 }",
-            "/**/ g { }",
-        ] {
-            assert!(!raw(svg(&format!("<style>{css}</style><g/>"))), "{css}");
+        let shape = "<rect class='a' width='9' height='9'/>";
+        for body in ["<text>x</text>".into(), format!("{shape}<style>.a{{fill:red}}</style>")] {
+            put("favicon.svg", svg(&body).as_bytes());
+            assert_eq!(image(), web, "{body}");
         }
-        for body in [
-            "<g style=\"background:url(data:,a)\"/>",
-            "<g STYLE = \"a\"/>",
-            "<g fill='URL( data:,a)'/>",
-            "<use href='#a'/>",
-            "<svg:use/>",
-        ] {
-            assert!(!raw(svg(body)), "{body}");
+        for body in [shape.into(), format!("<style><![CDATA[.a{{fill:#f00}}]]></style>{shape}")] {
+            put("favicon.svg", svg(&body).as_bytes());
+            assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"), "{body}");
         }
-        assert!(!raw(format!("<?xml-stylesheet href='data:text/css,a'?>{}", svg("<g/>"))));
-        assert!(raw(format!("<?xml version='1.0' encoding='UTF-8'?>{}", svg("<g/>"))));
-        // 先頭の style は、sips でも描ける
-        put(
-            "favicon.svg",
-            svg("<style><![CDATA[.a{fill:#f00}]]></style><rect class='a' width='9' height='9'/>").as_bytes(),
-        );
-        assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"));
-        // 画面で直に描けるもの
-        for body in [
-            "<path d='M0 0h9v9z'/><style> path, .a #b { fill: red } @media (prefers-color-scheme: dark) { path { fill: #fff } } g { }</style>",
-            "<!-- a --><text y='.9em' style=\"font-style:italic;fill:url(#a)\">🎯</text>",
-        ] {
-            put("favicon.svg", svg(body).as_bytes());
-            assert!(image().unwrap().starts_with("data:image/svg+xml;base64,"), "{body}");
+        // 名前と違う中身と、動くもの。直には渡さず、変換もできないので、次の候補を使う
+        std::fs::remove_file(folder.path().join("favicon.svg")).unwrap();
+        std::fs::remove_dir(folder.path().join("favicon.png")).unwrap();
+        for bytes in [b"GIF89a".to_vec(), [&png(9)[..], b"acTL"].concat()] {
+            put("favicon.png", &bytes);
+            assert_eq!(image(), web);
         }
     }
 }

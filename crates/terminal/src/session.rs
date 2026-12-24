@@ -75,6 +75,9 @@ impl Screen {
     }
 }
 
+/// 明暗の切り替わりを知らせる頼み（mode 2031）。
+const SCHEMES: &[u8] = b"\x1b[?2031h";
+
 fn has(data: &[u8], ask: &[u8]) -> bool {
     data.windows(ask.len()).any(|part| part == ask)
 }
@@ -91,6 +94,8 @@ pub struct Session {
     glances: Vec<ListenerId>,
     /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
     asker: Option<String>,
+    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None
+    scheme_asker: Option<String>,
 }
 
 impl Session {
@@ -164,6 +169,12 @@ impl Session {
         self.process.as_ref().and_then(|process| process.command())
     }
 
+    /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
+    // shortcut: ssh の先で終わったものは、前面が ssh のままなので分からない
+    pub fn scheme_asker_ended(&self) -> bool {
+        self.scheme_asker.is_some() && self.command() != self.scheme_asker
+    }
+
     /// 画面が無い間に問い合わせたコマンドが、もう終わっていれば、答えない（答えると、プロンプトに打ち込まれる）。
     // shortcut: シェル自身（組み込みのコマンドを含む）の問い合わせは、見分けられないので答える
     fn forget_ended_asker(&mut self) {
@@ -208,6 +219,9 @@ impl Session {
         }
         if self.screens.is_empty() {
             self.forget_ended_asker();
+        }
+        if has(data, SCHEMES) {
+            self.scheme_asker = self.command();
         }
         let mut seen = false;
         for screen in &mut self.screens {

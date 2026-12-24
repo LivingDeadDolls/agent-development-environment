@@ -259,8 +259,7 @@ impl Terminals {
     pub fn write(&self, terminal: TerminalId, id: ListenerId, data: &[u8], reply: bool) {
         self.with(terminal, |s| {
             if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
-                // 頼んだプログラムが、やめると言わずに終わっている。プロンプトに、文字として残ってしまう
-                if reply && data.starts_with(SCHEME) && !process.busy() {
+                if reply && data.starts_with(SCHEME) && s.scheme_asker_ended() {
                     return;
                 }
                 process.write(data);
@@ -566,11 +565,22 @@ mod tests {
         let t = Terminals::new(Box::new(FakePty(started.clone())));
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
-        t.write(FIRST, id, b"\x1b[?997;1n", true);
-        assert_eq!(typed(), "");
+        let scheme = || t.write(FIRST, id, b"\x1b[?997;1n", true);
+        let ask = || (started.lock().unwrap()[0].out)(b"\x1b[?2031h");
+        let clear = || started.lock().unwrap()[0].typed.lock().unwrap().clear();
+        // プロンプトで頼むシェル（fish）
+        ask();
+        scheme();
+        assert_eq!(typed(), "\x1b[?997;1n");
+        clear();
         t.write(FIRST, id, b"busy", false);
-        t.write(FIRST, id, b"\x1b[?997;1n", true);
+        ask();
+        scheme();
         assert_eq!(typed(), "busy\x1b[?997;1n");
+        // 頼んだプログラムが、やめると言わずに終わった
+        clear();
+        scheme();
+        assert_eq!(typed(), "");
     }
 
     #[test]

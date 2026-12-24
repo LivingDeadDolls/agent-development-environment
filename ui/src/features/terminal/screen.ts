@@ -334,10 +334,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
       if (modes.includes(2031)) tellsScheme = final === 'h';
       return false;
     });
-  // 端末の初期化と、シェルのプロンプト（OSC 133）。頼んだプログラムは、もう終わっている
-  const untell = () => ((tellsScheme = false), false);
-  term.parser.registerEscHandler({ final: 'c' }, untell);
-  term.parser.registerOscHandler(133, (mark) => mark.startsWith('A') && untell());
+  // 端末の初期化。頼んだプログラムが終わった後のものは、core が捨てる（プロンプトで頼むシェルがあるので、ここでは分からない）
+  term.parser.registerEscHandler({ final: 'c' }, () => ((tellsScheme = false), false));
   term.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, ([mode]) => {
     if (mode !== 2031) return false;
     term.input(`\x1b[?2031;${tellsScheme ? 1 : 2}$y`, false);
