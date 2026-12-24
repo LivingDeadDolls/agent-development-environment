@@ -23,6 +23,7 @@ title = "あいさつする"
 run = "./say.sh"                  # 実行できるファイル（chmod +x）。どの言語でもよい
 menu = "tab-new"                  # 「+」の隣のメニューに出す（省略できる）
                                   # "tab" なら、programs のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの番号が渡る
+# choices = "word"                # メニューでは、設定 word の選択肢を横に並べ、選んだ値を最後の引数で渡す。選べるものが 1 つだけなら、並べない
 
 [[settings]]                      # 設定の画面と `config set plugins.hello.word …` に出る
 key = "word"

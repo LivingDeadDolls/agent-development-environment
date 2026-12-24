@@ -15,6 +15,7 @@ id = "pick"
 title = "Codex（アカウントを選ぶ）"
 run = "./pick.sh"
 menu = "tab-new"
+choices = "config_dir"
 
 [[commands]]
 id = "resume"

@@ -341,11 +341,13 @@ const idle = (tab) => until(() => assert.equal(rows('tab', 'list').find(([name])
 const talk = (tab) => /会話: (\w+)/.exec(read(tab).split('引数:').at(-2))[1];
 /** これまでに動いた、偽の claude・codex の設定ディレクトリ（ホームからのパス。無ければ「なし」）。 */
 const accounts = (tab, ...expected) => until(() => assert.deepEqual([...read(tab).matchAll(/設定: (.*)/g)].map(([, folder]) => folder.replace(`${home}/`, '')), expected));
-/** 「+」の隣のメニューから開き、前に出たタブ。 */
-async function openFrom(task, item) {
+/** タブの名前の後ろに出ている、短い文字。 */
+const badge = (tab, expected) => until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--json'])).find((one) => one.tab === tab).label, expected));
+/** 「+」の隣のメニューから開き、前に出たタブ。横に開く一覧があれば、その行も渡す。 */
+async function openFrom(task, ...items) {
   const before = front(task);
   click('popupbutton', 'プラグインで開く');
-  click('menuitem', item);
+  for (const item of items) click('menuitem', item);
   return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
 }
 
@@ -403,13 +405,18 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   cli(['task', 'open', 3]);
   const work = await openFrom(3, 'Claude Code');
   await accounts(work, '.claude-work');
-  // このプロジェクトのものと違うアカウントを、一覧から選ぶ
-  const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）');
-  await reads(usual, '2  仕事  ~/.claude-work  （このプロジェクト）');
-  shot('アカウントを選ぶ');
-  type('1');
-  key('return');
+  await badge(work, '仕事');
+  await sees('"仕事"');
+  shot('タブのアカウント');
+  // このプロジェクトのものと違うアカウントを、メニューで選ぶ
+  const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '指定なし');
   await accounts(usual, 'なし');
+  await badge(usual, null);
+  const home2 = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '個人');
+  await accounts(home2, '.claude-home');
+  await badge(home2, '個人');
+  cli(['tab', 'close', home2, '--force']);
+  cli(['tab', 'focus', usual]);
   await sees('claude 2 を閉じる');
   menu('AXRadioButton', 'claude 2');
   click('menuitem', '会話を分岐');
@@ -420,9 +427,11 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   for (const tab of [work, forked]) cli(['tab', 'send', tab, '\x03']);
   await idle(work);
   await idle(forked);
+  await badge(work, null);
   click('popupbutton', 'プラグインで開く');
   click('menuitem', 'Claude Code（中断した会話をすべて再開）');
   await accounts(work, '.claude-work', '.claude-work');
+  await badge(work, '仕事');
   await accounts(forked, 'なし', 'なし');
   // 名前でも、会話の ID だけでも、そのアカウントで開く
   const named = cli(['claude', 'start', '--account', '個人', '直して'], { from: 3 });
@@ -435,6 +444,11 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await accounts(resumed, '.claude-home');
   for (const tab of [work, usual, forked, named, resumed]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
+  // 選べるものが無くなれば、メニューに並べない
+  click('popupbutton', 'プラグインで開く');
+  await sees('Claude Code（会話を再開）');
+  await gone('Claude Code（アカウントを選ぶ）');
+  key('escape');
 });
 
 test('モデルの一覧は、版が変わったときだけ聞き直す', async () => {
@@ -565,12 +579,17 @@ test('アプリを開き直しても、動いているものと並びが残る',
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
   await has(tab, 'working');
+  cli(['tab', 'label', tab, 'mine']);
   const tabs = rows('tab', 'list').map(([name]) => name);
   restart();
   await sees('web-app');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
+  await badge(tab, 'mine');
+  await sees('"mine"');
+  cli(['tab', 'label', tab, '']);
+  await badge(tab, null);
   await reads(tab, '引数:');
 });
 
@@ -607,6 +626,7 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   cli(['config', 'set', 'plugins.codex.remember', 'true']);
   const second = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
   await accounts(second, '.codex-work');
+  await badge(second, '仕事');
   cli(['tab', 'focus', second]);
   await sees('codex 2 を閉じる');
   menu('AXRadioButton', 'codex 2');

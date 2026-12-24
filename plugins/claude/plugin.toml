@@ -21,6 +21,7 @@ id = "pick"
 title = "Claude Code（アカウントを選ぶ）"
 run = "./pick.sh"
 menu = "tab-new"
+choices = "config_dir"
 
 [[commands]]
 id = "resume"

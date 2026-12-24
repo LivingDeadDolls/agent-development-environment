@@ -31,7 +31,22 @@
     workspace.toTerminal();
     void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
   }
-  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] => commands.map(({ plugin, command, title, icon }) => ({ label: title, icon: icon ? { image: icon } : 'plug', onclick: () => run(plugin, command, ...args) }));
+  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
+    commands
+      // 選べるものが 1 つだけなら、選んでもらう意味が無い
+      .filter(({ picks }) => !picks || picks.length > 1)
+      .map(({ plugin, command, title, icon, picks }) => ({
+        label: title,
+        icon: icon ? { image: icon } : 'plug',
+        onclick: () => run(plugin, command, ...args),
+        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
+      }));
+  const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
+  $effect(() => {
+    // 設定が変わると読み直されるので、選べるものと今の値も聞き直す
+    void plugins.all;
+    void plugins.askPicks(project);
+  });
   const openers = $derived(items(plugins.openers));
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;

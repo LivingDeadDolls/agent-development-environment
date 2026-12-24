@@ -56,6 +56,8 @@ pub struct Command {
     pub run: String,
     /// 画面で並べる所。無ければ、CLI とほかのプラグインからだけ呼べる
     pub menu: Option<Menu>,
+    /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
+    pub choices: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -144,6 +146,10 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             ));
         }
     }
+    let listed = |key: &String| settings.iter().any(|setting| setting.key == *key && !setting.choices.is_empty());
+    if let Some(command) = commands.iter().find(|c| c.choices.as_ref().is_some_and(|key| !listed(key))) {
+        return Err(format!("choices of command {:?} must be the key of a setting that has choices", command.id));
+    }
     for (i, theme) in themes.iter().enumerate() {
         if !word(&theme.id) || themes[..i].iter().any(|other| other.id == theme.id) {
             return Err(format!("theme id {:?} cannot be used", theme.id));
@@ -164,6 +170,7 @@ mod tests {
         title = "Start"
         run = "./start.sh"
         menu = "tab-new"
+        choices = "model_name"
         [[settings]]
         key = "model_name"
         title = "Model"
@@ -181,6 +188,7 @@ mod tests {
     fn a_manifest_is_read_with_its_defaults() {
         let manifest = read(FULL, "x-1", &[]).unwrap();
         assert_eq!((manifest.name.as_str(), manifest.commands[0].menu), ("x-1", Some(Menu::TabNew)));
+        assert_eq!(manifest.commands[0].choices.as_deref(), Some("model_name"));
         let model = &manifest.settings[0];
         let accepted = ["a".into(), "c".into(), Value::Integer(1)].map(|value: Value| model.accepts(&value));
         assert_eq!(accepted, [true, false, false]);
@@ -204,6 +212,7 @@ mod tests {
             assert!(refused("X_1", name).contains("name of a variable"), "{name}");
         }
         assert!(refused("\"start\"", "\"a b\"").contains("command id"));
+        assert!(refused("choices = \"model_name\"", "choices = \"other\"").contains("choices of command"));
         assert!(refused("model_name", "model-name").contains("setting key"));
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
