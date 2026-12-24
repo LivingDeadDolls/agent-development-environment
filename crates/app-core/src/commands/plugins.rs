@@ -1,6 +1,11 @@
 //! プラグインの一覧と、オンとオフ。プラグインのコマンドの呼び出し。
 
-use std::{collections::BTreeMap, path::Path, sync::PoisonError};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::{PoisonError, mpsc::channel},
+    time::{Duration, Instant},
+};
 
 use config::Config;
 use kernel::{Arg, Message, TaskId};
@@ -19,6 +24,9 @@ use crate::{
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
 const PLUGIN_DATA: &str = "TASK_PLUGIN_DATA";
+
+/// ブランチの名前が付くのを待つ時間。
+const NAMING: Duration = Duration::from_secs(10);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -140,6 +148,37 @@ impl Core {
         Ok(commands.collect())
     }
 
+    /// ブランチの名前を付けてもらい始める。返す関数は、付くまで待つ。付けるものが無いか、間に合わなければ None。
+    pub(crate) fn name_branch(&self, project: ProjectId, title: &str) -> impl FnOnce() -> Option<String> + use<> {
+        let (tell, named) = channel();
+        let start = Instant::now();
+        if let Some((script, folder, env)) = self.branch_namer(project) {
+            let title = title.to_owned();
+            // 間に合わなければ、待たずに置いていく
+            std::thread::spawn(move || match adapter_plugin_folder::run(&script, &[title], &folder, &env) {
+                Ok(name) => drop(tell.send(name)),
+                Err(e) => log::warn!("could not name a branch: {e}"),
+            });
+        }
+        move || {
+            let name = named.recv_timeout(NAMING.saturating_sub(start.elapsed())).ok();
+            name.filter(|name| !name.is_empty())
+        }
+    }
+
+    /// ブランチの名前を付けるプラグインの、スクリプト・フォルダ・環境変数。いくつもあれば、先に有効にしたもの。
+    fn branch_namer(&self, project: ProjectId) -> Option<(PathBuf, PathBuf, BTreeMap<String, String>)> {
+        let project = self.project_path(project).ok()?;
+        let config = self.load_config().config;
+        config.plugins.enabled.iter().find_map(|id| {
+            let Installed { folder, manifest, .. } = self.plugin(id)?;
+            let Manifest { branch_run, settings, .. } = manifest.ok()?;
+            let mut env = self.control.env(None, None);
+            env.extend(self.given(&config, Some(&project), id, &settings));
+            Some((folder.join(branch_run?), folder, env))
+        })
+    }
+
     fn switch(&self, plugin: &str, on: bool) -> Result<Value, Message> {
         let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut config = self.config_now()?;
@@ -168,14 +207,16 @@ impl Core {
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
+        // worktree の中でも、設定は元のプロジェクトのもの
+        let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in &manifest.settings {
-            if let Some((key, value)) = misused(&config, place.as_deref(), id, setting) {
+            if let Some((key, value)) = misused(&config, project.as_deref(), id, setting) {
                 return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
             }
         }
         let mut env = self.control.env(task, tab);
-        env.extend(self.given(&config, place.as_deref(), id, &manifest.settings));
+        env.extend(self.given(&config, project.as_deref(), id, &manifest.settings));
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.clone(), Into::into);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));

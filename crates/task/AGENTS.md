@@ -1,9 +1,10 @@
 # task
 
-責務: プロジェクトとタスクの一覧。タスクの作業フォルダを答える。
+責務: プロジェクトとタスクの一覧。タスクの作業フォルダを答える（自分の worktree か、プロジェクトのフォルダ）。
 
 やらないこと:
 - 保存の方法を知らない。`TaskRepository`（port）を実装するのは `adapter-sqlite`。
+- git を知らない。`Worktrees`（port）を実装するのは `adapter-git-worktree`。
 - ターミナルやエージェントを知らない。つなぐのは `app-core`。
 
 試し方: `cargo test -p task`

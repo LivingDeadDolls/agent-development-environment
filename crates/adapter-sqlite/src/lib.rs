@@ -32,6 +32,8 @@ const STEPS: &[&str] = &[
     "",
     // 最後に開いたタスクだけが 1
     "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
+    // タスクだけの作業フォルダ。NULL なら、プロジェクトのフォルダ
+    "ALTER TABLE tasks ADD COLUMN folder TEXT",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -137,7 +139,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let db = Database::open(&folder.path().join("state.db")).unwrap();
         let project = db.add_project("/w/web").unwrap();
-        let task = db.add_task(project, "a").unwrap();
+        let task = db.add_task(project, "a", None).unwrap();
         let mut layout = Layout::default();
         layout.add("terminal");
         let mut saved = 0;
@@ -149,7 +151,7 @@ mod tests {
         }
         assert_eq!(LayoutRepository::load(&db, task).unwrap().unwrap().panes().len(), saved);
         db.0.lock().unwrap().pragma_update(None, "max_page_count", 1).unwrap();
-        assert_eq!(db.add_task(project, &"a".repeat(100_000)).err(), Some(StoreError::Full));
+        assert_eq!(db.add_task(project, &"a".repeat(100_000), None).err(), Some(StoreError::Full));
         assert!(LayoutRepository::load(&db, task).is_ok());
     }
 
@@ -158,7 +160,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let db = Database::open(&folder.path().join("state.db")).unwrap();
         let project = db.add_project("/w/web").unwrap();
-        let [a, b] = ["a", "b"].map(|title| db.add_task(project, title).unwrap());
+        let [a, b] = ["a", "b"].map(|title| db.add_task(project, title, None).unwrap());
         assert_eq!(LayoutRepository::load(&db, a), Ok(None));
         let mut layout = Layout::default();
         for tabs in [1, 2] {
@@ -209,7 +211,7 @@ mod tests {
         let path = folder.path().join("state.db");
         let db = Database::open(&path).unwrap();
         let project = db.add_project("/w/web").unwrap();
-        db.save(db.add_task(project, "a").unwrap(), &Layout::default()).unwrap();
+        db.save(db.add_task(project, "a", None).unwrap(), &Layout::default()).unwrap();
         drop(db);
         // 列の制約は ALTER TABLE で変えられないので、変えるときは表を作り直す
         let rebuild = "
@@ -258,13 +260,18 @@ mod tests {
         let web = db.add_project("/w/web").unwrap();
         let api = db.add_project("/w/api").unwrap();
         assert_eq!(db.add_project("/w/web").unwrap(), web);
-        let task = db.add_task(api, "ログインを直す").unwrap();
+        let task = db.add_task(api, "ログインを直す", Some("/w/api.worktrees/a")).unwrap();
         drop(db);
         assert_eq!(
             board(&Database::open(&path).unwrap()).unwrap(),
             Board {
                 projects: vec![Project::new(web, "/w/web".into()), Project::new(api, "/w/api".into())],
-                tasks: vec![Task { id: task, project: api, title: "ログインを直す".into() }],
+                tasks: vec![Task {
+                    id: task,
+                    project: api,
+                    title: "ログインを直す".into(),
+                    folder: Some("/w/api.worktrees/a".into())
+                }],
                 opened: None,
             }
         );
@@ -290,7 +297,8 @@ mod tests {
         let db = Database::open(&folder.path().join("state.db")).unwrap();
         let web = db.add_project("/w/web").unwrap();
         let api = db.add_project("/w/api").unwrap();
-        let [a, b, c, d] = [(web, "a"), (web, "b"), (web, "c"), (api, "d")].map(|(p, t)| db.add_task(p, t).unwrap());
+        let [a, b, c, d] =
+            [(web, "a"), (web, "b"), (web, "c"), (api, "d")].map(|(p, t)| db.add_task(p, t, None).unwrap());
         assert_eq!(db.rename_task(d, "e"), Ok(true));
         db.remove_task(a).unwrap();
         assert_eq!(db.rename_task(a, "x"), Ok(false));
@@ -300,7 +308,7 @@ mod tests {
             board(&db).unwrap(),
             Board {
                 projects: vec![Project::new(api, "/w/api".into())],
-                tasks: vec![Task { id: d, project: api, title: "e".into() }],
+                tasks: vec![Task { id: d, project: api, title: "e".into(), folder: None }],
                 opened: None,
             }
         );
@@ -313,7 +321,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let db = Database::open(&folder.path().join("state.db")).unwrap();
         let project = db.add_project("/w/web").unwrap();
-        let [a, b] = ["a", "b"].map(|title| db.add_task(project, title).unwrap());
+        let [a, b] = ["a", "b"].map(|title| db.add_task(project, title, None).unwrap());
         for task in [a, b, b] {
             db.open_task(task).unwrap();
             assert_eq!(board(&db).unwrap().opened, Some(task));
@@ -350,6 +358,6 @@ mod tests {
         let web = db.add_project("/w/web").unwrap();
         Connection::open(&path).unwrap().pragma_update(None, "user_version", 99).unwrap();
         assert_eq!(board(&db), Err(StoreError::Newer));
-        assert_eq!(db.add_task(web, "a"), Err(StoreError::Newer));
+        assert_eq!(db.add_task(web, "a", None), Err(StoreError::Newer));
     }
 }

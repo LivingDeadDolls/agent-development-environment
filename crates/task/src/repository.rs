@@ -9,7 +9,8 @@ pub trait TaskRepository: Send + Sync {
     fn load(&self) -> Result<Board, StoreError>;
     /// 同じパスがもうあれば、足さずにその番号を返す。
     fn add_project(&self, path: &str) -> Result<ProjectId, StoreError>;
-    fn add_task(&self, project: ProjectId, title: &str) -> Result<TaskId, StoreError>;
+    /// `folder` は、タスクだけの作業フォルダ。
+    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError>;
     /// タスクが無ければ false。
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
     /// 最後に開いたタスクとして覚える。もう無ければ、何も覚えていないことになる。

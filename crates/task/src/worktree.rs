@@ -1,0 +1,60 @@
+use std::path::Path;
+
+/// タスクごとの作業フォルダ（git の worktree）を、作って片付けるもの。`project` は、プロジェクトのフォルダ。
+pub trait Worktrees: Send + Sync {
+    /// 作れるプロジェクトか。
+    fn available(&self, project: &Path) -> bool;
+    /// 起点にするコミット。ネットワークの先に聞くので、時間がかかることがある。
+    fn base(&self, project: &Path) -> Result<Base, WorktreeError>;
+    /// ブランチとフォルダを作り、作業するフォルダを返す。失敗したら、何も残さない。
+    fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<String, WorktreeError>;
+    /// `folder` を消してよいか。失うものがあれば断る。もう無いのは、失敗ではない。
+    fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
+    /// 確かめてから消す。`create` が付けたブランチは、取り込み済みのときだけ一緒に消す。
+    fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Base {
+    pub commit: String,
+    /// 最新のものを取れなかったので、前に取ったもの
+    pub stale: bool,
+}
+
+/// 付けるブランチの名前。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Branch<'a> {
+    /// このとおりに付ける。使えなければ断る
+    Exact(&'a str),
+    /// これを元に、使える名前を付ける
+    Near(&'a str),
+}
+
+/// 作れない・消せない理由。フォルダの付いたものは、その場所を見せる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorktreeError {
+    /// git で管理していないフォルダか、まだコミットが無い
+    Unavailable,
+    /// ブランチに使えない名前
+    BranchName(String),
+    /// もうあるブランチ
+    BranchTaken(String),
+    /// プロジェクトのフォルダが、起点のコミットにまだ無い
+    NotCommitted(String),
+    /// コミットしていない変更がある
+    Changed(String),
+    /// どのブランチにも入っていないコミットがある
+    Detached(String),
+    /// 中に別の worktree がある
+    Nested(String),
+    /// 中のサブモジュールを取得してある
+    Submodule(String),
+    /// `git worktree lock` で固定してある
+    Pinned(String),
+    /// 置き場所ごと見えない（ディスクが外れているなど）
+    Away(String),
+    /// 作れなかった、そのほかの理由（英語の説明）
+    Failed(String),
+    /// 消せなかった、そのほかの理由
+    Stuck { folder: String, detail: String },
+}

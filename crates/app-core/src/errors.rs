@@ -9,7 +9,7 @@ use std::{
 use adapter_terminal_host::HostError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
-use task::TaskError;
+use task::{TaskError, WorktreeError};
 use terminal::PtyError;
 
 use crate::phrases;
@@ -18,7 +18,32 @@ pub fn task_error(e: TaskError) -> Message {
     match e {
         TaskError::BlankTitle => phrases::error_task_title_blank(),
         TaskError::UnknownTask => phrases::error_task_unknown(),
+        TaskError::UnknownProject(project) => phrases::error_project_unknown(Arg::Number(project.0)),
+        TaskError::Worktree(e) => worktree_error(e),
         TaskError::Store(e) => store_error(e),
+    }
+}
+
+fn worktree_error(e: WorktreeError) -> Message {
+    match e {
+        WorktreeError::Unavailable => phrases::error_worktree_unavailable(),
+        WorktreeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
+        WorktreeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        WorktreeError::NotCommitted(folder) => phrases::error_worktree_not_committed(Arg::Text(folder)),
+        WorktreeError::Changed(folder) => phrases::error_worktree_changed(Arg::Text(folder)),
+        WorktreeError::Detached(folder) => phrases::error_worktree_detached(Arg::Text(folder)),
+        WorktreeError::Nested(folder) => phrases::error_worktree_nested(Arg::Text(folder)),
+        WorktreeError::Submodule(folder) => phrases::error_worktree_submodule(Arg::Text(folder)),
+        WorktreeError::Pinned(folder) => phrases::error_worktree_pinned(Arg::Text(folder)),
+        WorktreeError::Away(folder) => phrases::error_worktree_away(Arg::Text(folder)),
+        WorktreeError::Failed(detail) => {
+            log::error!("could not make a worktree: {detail}");
+            phrases::error_worktree_failed()
+        }
+        WorktreeError::Stuck { folder, detail } => {
+            log::error!("could not remove a worktree: {detail}");
+            phrases::error_worktree_stuck(Arg::Text(folder))
+        }
     }
 }
 

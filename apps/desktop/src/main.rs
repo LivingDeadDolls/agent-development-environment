@@ -120,6 +120,7 @@ fn main() {
             commands::add_project,
             commands::move_project,
             commands::project_image,
+            commands::can_have_worktrees,
             commands::add_task,
             commands::rename_task,
             commands::open_task,

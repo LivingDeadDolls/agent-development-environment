@@ -1,4 +1,4 @@
-import type { Board, Project, Task } from '../domain/workspace.ts';
+import type { Added, Board, Project } from '../domain/workspace.ts';
 
 /** プロジェクトとタスクの一覧。失敗したら Message で reject する。 */
 export interface WorkspacePort {
@@ -9,13 +9,16 @@ export interface WorkspacePort {
   moveProject(project: number, index: number): Promise<Board>;
   /** 一覧に出す画像の URL。無ければ null */
   projectImage(project: number): Promise<string | null>;
-  addTask(project: number, title: string): Promise<Task>;
+  /** タスクだけの作業フォルダ（worktree）を作れるプロジェクトか */
+  canHaveWorktrees(project: number): Promise<boolean>;
+  /** worktree は、作る worktree のブランチの名前。空なら自動で付ける。null なら作らない */
+  addTask(project: number, title: string, worktree: string | null): Promise<Added>;
   /** 付けた名前を返す（前後の空白は除かれる） */
   renameTask(task: number, title: string): Promise<string>;
   /** 次に起動したときに開くタスクとして覚える */
   openTask(task: number): Promise<void>;
-  /** ターミナルも止める。フォルダには触らない */
-  removeTask(task: number): Promise<void>;
+  /** ターミナルも止め、worktree も消す。keep なら、worktree は残す */
+  removeTask(task: number, keep: boolean): Promise<void>;
   /** 中のタスクも消し、ターミナルも止める。フォルダには触らない */
   removeProject(project: number): Promise<void>;
 }

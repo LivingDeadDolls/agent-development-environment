@@ -25,6 +25,16 @@ pub struct Task {
     pub id: TaskId,
     pub project: ProjectId,
     pub title: String,
+    /// このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する
+    pub folder: Option<String>,
+}
+
+/// 足したタスク。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Added {
+    pub task: Task,
+    /// 最新のものを取れなかったので、worktree は、前に取ったものから始まっている
+    pub stale: bool,
 }
 
 /// 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。

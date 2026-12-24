@@ -1,0 +1,330 @@
+use super::*;
+
+/// 1 回コミットしたリポジトリ。
+fn repository(root: &Path) -> PathBuf {
+    let folder = root.canonicalize().unwrap().join("web app");
+    std::fs::create_dir_all(folder.join("packages/a")).unwrap();
+    std::fs::write(folder.join("packages/a/x"), "1").unwrap();
+    run(&folder, &["init", "-q", "-b", "main"]);
+    for (key, value) in [("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+        run(&folder, &["config", key, value]);
+    }
+    run(&folder, &["add", "."]);
+    run(&folder, &["commit", "-qm", "first"]);
+    folder
+}
+
+/// origin のあるリポジトリ。返すのは、手元のものと origin。
+fn with_origin(root: &Path) -> (PathBuf, PathBuf) {
+    let project = repository(root);
+    let origin = root.canonicalize().unwrap().join("origin.git");
+    run(&project, &["clone", "-q", "--bare", ".", origin.to_str().unwrap()]);
+    run(&project, &["remote", "add", "origin", origin.to_str().unwrap()]);
+    run(&project, &["fetch", "-q", "origin"]);
+    (project, origin)
+}
+
+fn run(folder: &Path, args: &[&str]) -> String {
+    git(folder, args).unwrap()
+}
+
+fn commit(folder: &Path) {
+    run(folder, &["commit", "-q", "--allow-empty", "-m", "work"]);
+}
+
+fn make(project: &Path, branch: Branch) -> Result<PathBuf, WorktreeError> {
+    let trees = GitWorktrees::default();
+    trees.create(project, &trees.base(project)?, branch).map(Into::into)
+}
+
+fn near(project: &Path, title: &str) -> PathBuf {
+    make(project, Branch::Near(title)).unwrap()
+}
+
+fn check(project: &Path, folder: &Path) -> Result<(), WorktreeError> {
+    GitWorktrees::default().check(project, folder)
+}
+
+fn remove(project: &Path, folder: &Path) -> Result<(), WorktreeError> {
+    GitWorktrees::default().remove(project, folder)
+}
+
+fn has(project: &Path, branch: &str) -> bool {
+    exists(project, &format!("refs/heads/{branch}"))
+}
+
+fn text(path: &Path) -> String {
+    path.display().to_string()
+}
+
+#[test]
+fn a_task_gets_its_own_branch_and_folder_that_go_away_only_when_nothing_is_lost() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let first = near(&project, "Fix the login!");
+    assert!(first.ends_with("web app.worktrees/fix-the-login"), "{first:?}");
+    assert_eq!(run(&first, &["branch", "--show-current"]), "fix-the-login");
+    let second = near(&project, "fix the login");
+    assert!(second.ends_with("fix-the-login-2"));
+    let third = near(&project, "ログインを直す");
+    assert!(third.ends_with("task"));
+
+    std::fs::write(first.join("new"), "").unwrap();
+    assert_eq!(remove(&project, &first), Err(WorktreeError::Changed(text(&first))));
+    assert!(first.join("new").exists());
+    run(&first, &["add", "."]);
+    run(&first, &["commit", "-qm", "work"]);
+    remove(&project, &first).unwrap();
+    assert!(!first.exists() && has(&project, "fix-the-login"), "取り込んでいないブランチは残す");
+
+    // 手で消したもの
+    std::fs::remove_dir_all(&third).unwrap();
+    remove(&project, &third).unwrap();
+    remove(&project, &second).unwrap();
+    assert!(!has(&project, "fix-the-login-2") && !has(&project, "task"));
+    assert_eq!(trees(&project).unwrap().len(), 1);
+    // もう無いものを、もう一度
+    remove(&project, &second).unwrap();
+}
+
+#[test]
+fn what_was_set_aside_and_the_empty_place_are_cleaned_up() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let tree = near(&project, "a");
+    std::fs::write(project.join(".git/info/exclude"), "/cache\n").unwrap();
+    // 書き込めないフォルダ（Go のモジュールの写しなど）
+    std::fs::create_dir(tree.join("cache")).unwrap();
+    std::fs::write(tree.join("cache/x"), "").unwrap();
+    std::fs::set_permissions(tree.join("cache"), std::os::unix::fs::PermissionsExt::from_mode(0o555)).unwrap();
+    remove(&project, &tree).unwrap();
+    let place = tree.parent().unwrap();
+    let start = std::time::Instant::now();
+    while place.exists() {
+        assert!(start.elapsed().as_secs() < 20, "{:?}", std::fs::read_dir(place).unwrap().collect::<Vec<_>>());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_chosen_name_is_used_as_it_is_or_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    let exact = |name| make(&project, Branch::Exact(name));
+    let tree = exact("fix/ログイン").unwrap();
+    assert!(tree.ends_with("fix-ログイン"), "{tree:?}");
+    assert_eq!(run(&tree, &["branch", "--show-current"]), "fix/ログイン");
+    for bad in ["a b", "-x", "a..b", "x.lock", "", "@{-1}"] {
+        assert_eq!(exact(bad), Err(WorktreeError::BranchName(bad.into())), "{bad}");
+    }
+    // main は手元にも origin にもある。fix/ログイン があるので、fix も、fix/ログイン/x も作れない
+    run(&project, &["update-ref", "refs/remotes/origin/theirs", "HEAD"]);
+    for old in ["main", "theirs", "fix", "fix/ログイン/x"] {
+        assert_eq!(exact(old), Err(WorktreeError::BranchTaken(old.into())), "{old}");
+    }
+    // フォルダの名前だけが重なる
+    assert!(exact("fix-ログイン").unwrap().ends_with("fix-ログイン-2"));
+}
+
+#[test]
+fn a_suggested_name_is_made_usable() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let name = |text: &str| run(&near(&project, text), &["branch", "--show-current"]);
+    assert_eq!(name("feat/Add project name\n"), "feat/add-project-name");
+    assert_eq!(name("feat/add-project-name"), "feat/add-project-name-2");
+    run(&project, &["branch", "docs"]);
+    assert_eq!(name("docs/readme"), "docs-readme", "docs があると、その下には作れない");
+    assert_eq!(slug("  A--b/../c  "), "a-b/c");
+    assert_eq!(slug(&"long ".repeat(20)).len(), 39);
+}
+
+#[test]
+fn work_starts_from_the_newest_default_branch_of_origin() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, origin) = with_origin(root.path());
+    let trees = GitWorktrees::default();
+    // ほかの人が push した
+    let other = root.path().join("other");
+    run(&project, &["clone", "-q", origin.to_str().unwrap(), other.to_str().unwrap()]);
+    run(&other, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "new"]);
+    run(&other, &["push", "-q", "origin", "HEAD"]);
+    // 手元は、別のブランチで作業中
+    run(&project, &["checkout", "-q", "-b", "mine"]);
+    commit(&project);
+    let newest = run(&other, &["rev-parse", "HEAD"]);
+    assert_eq!(trees.base(&project), Ok(Base { commit: newest.clone(), stale: false }));
+    assert_eq!(run(&near(&project, "a"), &["rev-parse", "HEAD"]), newest);
+    // つながらない
+    std::fs::rename(&origin, root.path().join("moved")).unwrap();
+    assert_eq!(trees.base(&project), Ok(Base { commit: newest, stale: true }));
+    // origin が無い
+    let alone = root.path().join("alone");
+    std::fs::create_dir(&alone).unwrap();
+    let alone = repository(&alone);
+    assert_eq!(trees.base(&alone), Ok(Base { commit: run(&alone, &["rev-parse", "HEAD"]), stale: false }));
+}
+
+#[test]
+fn a_branch_goes_away_only_after_it_is_merged() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    let pushed = near(&project, "pushed");
+    commit(&pushed);
+    run(&pushed, &["push", "-q", "-u", "origin", "HEAD"]);
+    remove(&project, &pushed).unwrap();
+    assert!(has(&project, "pushed"), "push しただけのブランチ");
+    let here = near(&project, "here");
+    commit(&here);
+    run(&project, &["merge", "-q", "here"]);
+    remove(&project, &here).unwrap();
+    assert!(!has(&project, "here"), "手元に取り込んだ");
+    // 手元の main は、まだ進めていない
+    let there = near(&project, "there");
+    commit(&there);
+    run(&there, &["push", "-q", "origin", "HEAD:main"]);
+    remove(&project, &there).unwrap();
+    assert!(!has(&project, "there"), "origin に取り込んだ");
+    let other = near(&project, "other");
+    run(&other, &["checkout", "-q", "-b", "develop"]);
+    remove(&project, &other).unwrap();
+    assert!(has(&project, "develop") && has(&project, "other"), "途中で切り替えたブランチ");
+}
+
+#[test]
+fn a_project_inside_a_repository_stays_inside_and_other_folders_are_left_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let inner = near(&project.join("packages/a"), "x");
+    assert!(inner.ends_with("web app.worktrees/x/packages/a") && inner.join("x").exists(), "{inner:?}");
+    remove(&project, &inner).unwrap();
+    assert!(!inner.exists());
+    let trees = GitWorktrees::default();
+    assert!(trees.available(&project) && !trees.available(root.path()));
+    assert_eq!(make(root.path(), Branch::Near("x")), Err(WorktreeError::Unavailable));
+    let empty = root.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    run(&empty, &["init", "-q"]);
+    assert!(!trees.available(&empty), "まだコミットが無い");
+}
+
+#[test]
+fn nothing_is_lost_without_being_told() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    // まだ足していないファイルを見せない設定
+    run(&project, &["config", "status.showUntrackedFiles", "no"]);
+    let hidden = near(&project, "hidden");
+    std::fs::write(hidden.join("new"), "").unwrap();
+    assert_eq!(remove(&project, &hidden), Err(WorktreeError::Changed(text(&hidden))));
+    // どのブランチにも無いコミット
+    let detached = near(&project, "detached");
+    run(&detached, &["checkout", "-q", "--detach"]);
+    commit(&detached);
+    assert_eq!(remove(&project, &detached), Err(WorktreeError::Detached(text(&detached))));
+    run(&detached, &["branch", "kept"]);
+    remove(&project, &detached).unwrap();
+    // 中の、無視されたフォルダにある worktree
+    let outer = near(&project, "outer");
+    std::fs::write(project.join(".git/info/exclude"), "/inner\n").unwrap();
+    run(&outer, &["worktree", "add", "-q", "-b", "inner", "inner"]);
+    assert_eq!(remove(&project, &outer), Err(WorktreeError::Nested(text(&outer.join("inner")))));
+    assert!(hidden.exists() && outer.exists());
+    // もう無いものは、数えない
+    std::fs::remove_dir_all(outer.join("inner")).unwrap();
+    assert_eq!(check(&project, &outer), Ok(()));
+    let locked = near(&project, "locked");
+    run(&project, &["worktree", "lock", locked.to_str().unwrap()]);
+    assert_eq!(remove(&project, &locked), Err(WorktreeError::Pinned(text(&locked))));
+    // 見えないようにしたファイルの変更
+    let marked = near(&project, "marked");
+    run(&marked, &["update-index", "--skip-worktree", "packages/a/x"]);
+    assert_eq!(check(&project, &marked), Ok(()));
+    std::fs::write(marked.join("packages/a/x"), "mine").unwrap();
+    assert_eq!(remove(&project, &marked), Err(WorktreeError::Changed(text(&marked))));
+}
+
+#[test]
+fn a_submodule_is_kept_only_when_it_was_fetched() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let library = root.path().join("library");
+    std::fs::create_dir(&library).unwrap();
+    let library = repository(&library);
+    let allow = ["-c", "protocol.file.allow=always"];
+    run(&project, &[&allow[..], &["submodule", "add", "-q", library.to_str().unwrap(), "lib"]].concat());
+    run(&project, &["commit", "-qm", "sub"]);
+    let [plain, fetched] = ["plain", "fetched"].map(|title| near(&project, title));
+    remove(&project, &plain).unwrap();
+    assert!(!plain.exists());
+    run(&fetched, &[&allow[..], &["submodule", "update", "-q", "--init"]].concat());
+    assert_eq!(remove(&project, &fetched), Err(WorktreeError::Submodule(text(&fetched))));
+}
+
+#[test]
+fn only_the_registration_of_this_task_goes_away() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let [gone, away] = ["gone", "away"].map(|title| near(&project, title));
+    std::fs::remove_dir_all(&gone).unwrap();
+    let elsewhere = root.path().join("unplugged");
+    std::fs::rename(&away, &elsewhere).unwrap();
+    remove(&project, &gone).unwrap();
+    std::fs::rename(&elsewhere, &away).unwrap();
+    git(&away, &["status"]).expect("見えていなかった worktree の登録は残る");
+    // 置き場所ごと見えない
+    let disk = root.path().canonicalize().unwrap().join("disk/trees/x");
+    run(&project, &["worktree", "add", "-q", "-b", "x", disk.to_str().unwrap()]);
+    std::fs::rename(root.path().join("disk"), &elsewhere).unwrap();
+    assert_eq!(remove(&project, &disk), Err(WorktreeError::Away(text(&disk))));
+}
+
+#[test]
+fn the_worktree_the_project_itself_lives_in_is_never_removed() {
+    let root = tempfile::tempdir().unwrap();
+    let main = repository(root.path());
+    let project = root.path().canonicalize().unwrap().join("feature");
+    run(&main, &["worktree", "add", "-q", "-b", "feature", project.to_str().unwrap()]);
+    std::fs::write(main.join(".git/info/exclude"), "/.trees\n").unwrap();
+    // プロジェクトの中に置いた worktree
+    let inside = project.join(".trees/x");
+    run(&project, &["worktree", "add", "-q", "-b", "x", inside.to_str().unwrap()]);
+    run(&project, &["worktree", "remove", inside.to_str().unwrap()]);
+    remove(&project, &inside).unwrap();
+    assert!(matches!(remove(&project, &project), Err(WorktreeError::Stuck { .. })));
+    assert!(matches!(remove(&main, &main), Err(WorktreeError::Stuck { .. })));
+    assert!(project.join("packages").exists() && main.join("packages").exists());
+}
+
+#[test]
+fn a_folder_name_with_separated_accents_is_recognized() {
+    let root = tempfile::tempdir().unwrap();
+    // Finder や一部の道具が作る、濁点を分けた形
+    let parent = root.path().join("フ\u{309a}ロシ\u{3099}ェクト");
+    std::fs::create_dir(&parent).unwrap();
+    let project = repository(&parent);
+    let folder = near(&project, "x");
+    remove(&project, &folder).unwrap();
+    assert!(!folder.exists());
+}
+
+#[test]
+fn what_cannot_be_made_is_refused_and_leaves_nothing_behind() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    let left = || (trees(&project).unwrap().len(), run(&project, &["branch"]).lines().count());
+    let fresh = project.join("packages/new");
+    std::fs::create_dir(&fresh).unwrap();
+    std::fs::write(fresh.join("x"), "").unwrap();
+    assert_eq!(make(&fresh, Branch::Near("x")), Err(WorktreeError::Unavailable));
+    run(&project, &["add", "."]);
+    run(&project, &["commit", "-qm", "not pushed"]);
+    assert_eq!(make(&fresh, Branch::Near("x")), Err(WorktreeError::NotCommitted(text(&fresh))));
+    assert_eq!(left(), (1, 1));
+    let hook = project.join(".git/hooks/post-checkout");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert!(matches!(make(&project, Branch::Near("x")), Err(WorktreeError::Failed(_))));
+    assert_eq!(left(), (1, 1));
+    assert!(!project.with_file_name("web app.worktrees").exists());
+}
