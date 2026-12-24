@@ -68,7 +68,7 @@
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}
-  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
+  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} {divided} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
 <style>

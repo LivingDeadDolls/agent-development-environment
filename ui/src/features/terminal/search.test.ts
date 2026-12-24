@@ -55,12 +55,46 @@ test('全角の文字が行の端で折り返していても、近いほうを�
   terminal.dispose();
 });
 
+test('正規表現は、折り返しをつないだ 1 行ごとに当て、同じ所を 2 度数えない', async () => {
+  const { terminal, engines } = await searched(['id=12345 日本語 id=67', 'xid=8', '', 'ID=9 a'].join('\r\n'), 8);
+  const [, engine] = engines;
+  /** 部品が、全部に印を付けるときの探し方 */
+  const all = (pattern: string, options = {}) => {
+    const found = [];
+    let at = engine.find(pattern, 0, 0, { regex: true, ...options });
+    while (at && found.length < 99) {
+      found.push(at.term);
+      const over = at.col + at.term.length >= 8;
+      at = engine.find(pattern, over ? at.row + 1 : at.row, over ? 0 : at.col + 1, { regex: true, ...options });
+    }
+    return found;
+  };
+  assert.deepEqual(all('\\d+'), ['12345', '67', '8', '9']);
+  assert.deepEqual(all('^id=\\d'), ['id=1', 'ID=9']);
+  assert.deepEqual(all('^id=\\d', { caseSensitive: true }), ['id=1']);
+  assert.deepEqual(all('日.+?id'), ['日本語 id']);
+  // 空の文字に当たるだけの所は、数えない
+  assert.deepEqual([all('z*'), all('8*')], [[], ['8']]);
+  // 上へ
+  const up = [];
+  let from = { x: 0, y: 6 };
+  for (let i = 0; i < 4; i++) {
+    Object.assign(terminal, { getSelectionPosition: () => ({ start: from, end: from }), clearSelection() {} });
+    const { term, col, row } = engine.findPreviousWithSelection('\\d+', { regex: true }, '\\d+');
+    up.push(term);
+    from = { x: col, y: row };
+  }
+  assert.deepEqual(up, ['9', '8', '67', '12345']);
+  terminal.dispose();
+});
+
 test('長い 1 行の中を探しても、固まらない', async () => {
   const { terminal, engines } = await searched(`${'x'.repeat(390_000)}end`, 80);
   const start = performance.now();
   assert.equal(engines[1].find('none', 0, 0), undefined);
   assert.equal(engines[1].findPreviousWithSelection('none'), undefined);
   assert.ok(engines[1].find('end', 0, 0));
+  for (const pattern of ['.', 'x+', '[^x]+$']) assert.ok(engines[1].findPreviousWithSelection(pattern, { regex: true }), pattern);
   // 差し替えないと 10 秒を超える。機械が混んでいても落ちないように、余裕を持たせる
   assert.ok(performance.now() - start < 5000);
   terminal.dispose();

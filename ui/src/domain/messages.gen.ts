@@ -562,6 +562,7 @@ export type MessageCall =
   | [key: 'find-older']
   | [key: 'find-newer']
   | [key: 'terminal-menu']
+  | [key: 'terminal-copy-name', args: { tab: string | number }]
   | [key: 'terminal-reset-detail']
   | [key: 'terminal-link', args: { link: string | number }]
   | [key: 'terminal-lost']

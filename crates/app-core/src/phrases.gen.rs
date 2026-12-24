@@ -2249,6 +2249,10 @@ pub fn terminal_menu() -> Message {
     Message { key: "terminal-menu".into(), args: [].into() }
 }
 
+pub fn terminal_copy_name(arg_tab: Arg) -> Message {
+    Message { key: "terminal-copy-name".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn terminal_reset_detail() -> Message {
     Message { key: "terminal-reset-detail".into(), args: [].into() }
 }

@@ -626,6 +626,7 @@ find-none = Not found
 find-older = Up
 find-newer = Down
 terminal-menu = Terminal menu
+terminal-copy-name = Copy Tab Number "{ $tab }"
 terminal-reset-detail = Use this when the keyboard, mouse, or display stops working properly.
 terminal-link = ⌘-click to open: { $link }
 terminal-lost = The background process ended, and the work in every tab has stopped.

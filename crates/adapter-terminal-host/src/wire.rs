@@ -279,7 +279,10 @@ mod tests {
         let Reply::Busy { front, .. } = serde_json::from_str(newer).unwrap() else { panic!() };
         assert_eq!(front, Front { busy: true, ..Front::default() }, "後の版で足した状態");
         let ask = r#"{"Busy":{"terminal":{"task":2,"number":7}}}"#;
-        assert!(matches!(serde_json::from_str(ask).unwrap(), Request::Busy { seen: false, label: None, show: None, .. }));
+        assert!(matches!(
+            serde_json::from_str(ask).unwrap(),
+            Request::Busy { seen: false, label: None, show: None, .. }
+        ));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
         let Request::Open { shell, env, keep, .. } = serde_json::from_str(open).unwrap() else { panic!() };
         assert_eq!((shell.as_str(), env.len(), keep), ("", 0, false));

@@ -169,6 +169,8 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
   const search = new SearchAddon();
+  /** 前に探したときの、探し方 */
+  let chosen = '';
   term.loadAddon(search);
   speedUpSearch(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
@@ -491,6 +493,9 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       if (term.options.theme?.selectionBackground !== selectionBackground) {
         term.options.theme = { ...theme(), selectionBackground, selectionInactiveBackground: selectionBackground, selectionForeground };
       }
+      // 部品は、探し方だけを変えたときに、印と数を直さない
+      if (String(Object.values(options)) !== chosen) search.clearDecorations();
+      chosen = String(Object.values(options));
       if (direction === 'older') search.findPrevious(text, { ...options, decorations });
       else search.findNext(text, { ...options, decorations });
     },

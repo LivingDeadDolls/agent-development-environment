@@ -597,6 +597,7 @@ find-regex = 正規表現
 find-older = 上へ
 find-newer = 下へ
 terminal-menu = ターミナルのメニュー
+terminal-copy-name = タブの番号「{ $tab }」をコピー
 terminal-reset-detail = キーやマウスの入力、表示がおかしくなったときに使います。
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました

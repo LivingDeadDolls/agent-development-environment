@@ -7,6 +7,8 @@ export type MenuCommand =
   | 'tab-new'
   | 'pane-close'
   | 'find'
+  | 'screen-clear'
+  | 'terminal-reset'
   | 'split-right'
   | 'split-down'
   | 'focus-left'
@@ -84,6 +86,10 @@ export interface HostPort {
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
   paste(): void;
+  /** クリップボードにあるファイル（Finder でコピーしたものなど）の絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。どちらも無ければ空 */
+  clipboardFiles(): Promise<string[]>;
+  /** 落とされたファイルのうち、すぐ消えるもの（撮ったばかりのスクリーンショットの札など）を、残る所に写す。渡した順に、使うパスを返す */
+  keepFiles(paths: string[]): Promise<string[]>;
   /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */
   onDrop(act: (paths: string[], x: number, y: number) => void): () => void;
 }
