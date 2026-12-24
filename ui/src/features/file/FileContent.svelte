@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { getDocuments, getFiles, getFormat, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
-  import { toMessage } from '../../app/to-message.ts';
-  import Button from '../../components/Button.svelte';
+  import { getDocuments, getFiles, getFormat, getHost, getSettings, getTranslate } from '../../app/context.ts';
   import type { FileData } from '../../domain/document.ts';
   import { isWithin } from '../../domain/files.ts';
   import { modesOf, viewerOf, viewUrl, type Mode } from '../../domain/view.ts';
@@ -11,6 +9,7 @@
   import FileNotice from './FileNotice.svelte';
   import MarkdownTools from './markdown/MarkdownTools.svelte';
   import TextEditor from './TextEditor.svelte';
+  import Unshown from './view/Unshown.svelte';
   import { views } from './view/views.ts';
   import ViewSwitch from './ViewSwitch.svelte';
 
@@ -20,7 +19,6 @@
   const format = getFormat();
   const files = getFiles();
   const documents = getDocuments();
-  const workspace = getWorkspace();
   const host = getHost();
   const settings = getSettings();
   const { path } = untrack(() => at);
@@ -28,7 +26,7 @@
   let cursor = $state.raw<Cursor | null>(null);
   let editor = $state<ReturnType<typeof TextEditor>>();
 
-  const viewer = viewerOf(path);
+  const viewer = $derived(viewerOf(path, file.document?.locked === 'large'));
   const modes = $derived(modesOf(viewer, file.document?.text != null));
   /** 選んでいなければ、種類ごとの初めの見せ方 */
   const mode = $derived(modes.find((one) => one === at.mode) ?? modes.find((one) => viewer === 'markdown' && one === settings.config.editor.markdown) ?? modes[0]);
@@ -74,9 +72,6 @@
     before = mode;
     choose('both');
   }
-  const fail = (e: unknown) => void (workspace.error = toMessage(e));
-  const openOutside = () => void files.port.openOutside(task, path).catch(fail);
-  const reveal = () => void files.port.reveal(task, path).catch(fail);
 </script>
 
 <!-- 作業フォルダの外のファイルは、見張っていない -->
@@ -92,19 +87,16 @@
       {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} onCursor={(now) => (cursor = now)} />{/if}
       {#if viewer && (mode === 'view' || mode === 'both')}
         {#await views[viewer]() then { default: View }}
-          <View {task} {file} url={viewUrl(task, path, file.document.version || `${file.document.size}`)} {focused} line={mode === 'both' ? cursor?.line : undefined} />
+          <View {task} {file} {at} url={viewUrl(task, path, file.document.version)} {focused} line={mode === 'both' ? cursor?.line : undefined} />
         {/await}
       {/if}
     </div>
   {:else}
-    <div class="none">
-      <p>{file.document.locked === 'large' ? t('file-large') : t('file-binary')}</p>
-      <div><Button label={t('file-open-outside')} onclick={openOutside} /><Button label={t('file-reveal')} onclick={reveal} /></div>
-    </div>
+    <Unshown {task} {path} reason={t('file-binary')} />
   {/if}
   <FileBar {file} cursor={mode === 'view' ? null : cursor} />
 {:else if file.error}
-  <div class="none" role="alert"><p>{format(file.error.key, file.error.args)}</p></div>
+  <p role="alert">{format(file.error.key, file.error.args)}</p>
 {/if}
 
 <style>
@@ -118,29 +110,16 @@
     border-inline-start: 1px solid var(--line);
   }
 
-  .none {
-    display: flex;
+  p {
+    display: grid;
     flex: 1;
-    flex-direction: column;
-    gap: var(--space-3);
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
+    place-items: center;
+    margin: 0;
     padding: var(--space-4);
     color: var(--muted);
     font-size: var(--text-m);
-    text-align: center;
-  }
-
-  .none div {
-    display: flex;
-    gap: var(--space-2);
-    color: var(--fg);
-  }
-
-  p {
-    margin: 0;
     overflow-wrap: anywhere;
+    text-align: center;
     user-select: text;
   }
 </style>

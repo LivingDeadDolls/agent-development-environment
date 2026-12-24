@@ -4,7 +4,9 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Converted, Core, LoadedConfig, Place, Running, Shortcut, phrases};
+use app_core::{
+    Archive, Converted, Core, DataRows, DataTable, LoadedConfig, Place, Portion, Running, Shortcut, phrases,
+};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
@@ -500,6 +502,64 @@ pub async fn view_bytes(handle: AppHandle, task: TaskId, path: String) -> Result
 #[command]
 pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Result<Converted, Message> {
     spawn_blocking(move || handle.state::<Core>().convert_file(task, &path)).await.expect("convert_file panicked")
+}
+
+/// ZIP の中のものの一覧。
+#[command]
+pub async fn archive_entries(handle: AppHandle, task: TaskId, path: String) -> Result<Archive, Message> {
+    spawn_blocking(move || handle.state::<Core>().archive(task, &path)).await.expect("archive_entries panicked")
+}
+
+/// パスワードの付いた ZIP の中を、見られるようにする。`name` は、合っているかを確かめるもの。
+#[command]
+pub async fn unlock_archive(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    name: String,
+    password: String,
+) -> Result<(), Message> {
+    let unlock = move || handle.state::<Core>().unlock_archive(task, &path, &name, &password);
+    spawn_blocking(unlock).await.expect("unlock_archive panicked")
+}
+
+/// EPUB の章（読む順。中のパス）。
+#[command]
+pub async fn book_chapters(handle: AppHandle, task: TaskId, path: String) -> Result<Vec<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().book(task, &path)).await.expect("book_chapters panicked")
+}
+
+/// SQLite の表とビュー。
+#[command]
+pub async fn database_tables(handle: AppHandle, task: TaskId, path: String) -> Result<Vec<DataTable>, Message> {
+    spawn_blocking(move || handle.state::<Core>().database(task, &path)).await.expect("database_tables panicked")
+}
+
+/// SQLite の表の、`from`（0 から）からの行。
+#[command]
+pub async fn database_rows(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    table: String,
+    from: usize,
+    count: usize,
+) -> Result<DataRows, Message> {
+    let read = move || handle.state::<Core>().database_rows(task, &path, &table, from, count);
+    spawn_blocking(read).await.expect("database_rows panicked")
+}
+
+/// 大きい文字のファイルの、`from`（0 から）からの行。
+#[command]
+pub async fn long_lines(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    from: usize,
+    count: usize,
+) -> Result<Portion, Message> {
+    let read = move || handle.state::<Core>().long_lines(task, &path, from, count);
+    spawn_blocking(read).await.expect("long_lines panicked")
 }
 
 /// 画像を、クリップボードに入れる。

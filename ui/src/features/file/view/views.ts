@@ -14,4 +14,8 @@ export const views: Record<Viewer, () => Promise<{ default: Component<ViewProps>
   notebook: () => import('./NotebookView.svelte'),
   font: () => import('./FontView.svelte'),
   office: () => import('./OfficeView.svelte'),
+  archive: () => import('./ArchiveView.svelte'),
+  book: () => import('./BookView.svelte'),
+  database: () => import('./DatabaseView.svelte'),
+  long: () => import('./LongView.svelte'),
 };

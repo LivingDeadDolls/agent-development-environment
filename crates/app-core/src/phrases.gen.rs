@@ -1517,10 +1517,6 @@ pub fn file_binary() -> Message {
     Message { key: "file-binary".into(), args: [].into() }
 }
 
-pub fn file_large() -> Message {
-    Message { key: "file-large".into(), args: [].into() }
-}
-
 pub fn file_open_outside() -> Message {
     Message { key: "file-open-outside".into(), args: [].into() }
 }
@@ -1575,6 +1571,10 @@ pub fn file_take_theirs() -> Message {
 
 pub fn file_locked_outside() -> Message {
     Message { key: "file-locked-outside".into(), args: [].into() }
+}
+
+pub fn file_locked_packed() -> Message {
+    Message { key: "file-locked-packed".into(), args: [].into() }
 }
 
 pub fn file_locked_denied() -> Message {
@@ -1765,8 +1765,88 @@ pub fn office_wait() -> Message {
     Message { key: "office-wait".into(), args: [].into() }
 }
 
+pub fn archive_filter() -> Message {
+    Message { key: "archive-filter".into(), args: [].into() }
+}
+
+pub fn archive_count(arg_count: Arg) -> Message {
+    Message { key: "archive-count".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn archive_more(arg_count: Arg) -> Message {
+    Message { key: "archive-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn archive_locked() -> Message {
+    Message { key: "archive-locked".into(), args: [].into() }
+}
+
+pub fn archive_password_title() -> Message {
+    Message { key: "archive-password-title".into(), args: [].into() }
+}
+
+pub fn archive_password_submit() -> Message {
+    Message { key: "archive-password-submit".into(), args: [].into() }
+}
+
+pub fn archive_password() -> Message {
+    Message { key: "archive-password".into(), args: [].into() }
+}
+
+pub fn book_before() -> Message {
+    Message { key: "book-before".into(), args: [].into() }
+}
+
+pub fn book_after() -> Message {
+    Message { key: "book-after".into(), args: [].into() }
+}
+
+pub fn book_place(arg_all: Arg, arg_at: Arg) -> Message {
+    Message { key: "book-place".into(), args: [("all".into(), arg_all), ("at".into(), arg_at)].into() }
+}
+
+pub fn database_table() -> Message {
+    Message { key: "database-table".into(), args: [].into() }
+}
+
+pub fn database_view(arg_name: Arg) -> Message {
+    Message { key: "database-view".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn database_empty() -> Message {
+    Message { key: "database-empty".into(), args: [].into() }
+}
+
+pub fn database_none() -> Message {
+    Message { key: "database-none".into(), args: [].into() }
+}
+
+pub fn database_rows(arg_from: Arg, arg_to: Arg) -> Message {
+    Message { key: "database-rows".into(), args: [("from".into(), arg_from), ("to".into(), arg_to)].into() }
+}
+
+pub fn database_before() -> Message {
+    Message { key: "database-before".into(), args: [].into() }
+}
+
+pub fn database_after() -> Message {
+    Message { key: "database-after".into(), args: [].into() }
+}
+
+pub fn database_null() -> Message {
+    Message { key: "database-null".into(), args: [].into() }
+}
+
+pub fn database_bytes(arg_size: Arg) -> Message {
+    Message { key: "database-bytes".into(), args: [("size".into(), arg_size)].into() }
+}
+
 pub fn font_sample() -> Message {
     Message { key: "font-sample".into(), args: [].into() }
+}
+
+pub fn font_letters() -> Message {
+    Message { key: "font-letters".into(), args: [].into() }
 }
 
 pub fn font_failed() -> Message {
@@ -1787,6 +1867,18 @@ pub fn error_view_large() -> Message {
 
 pub fn error_view_convert() -> Message {
     Message { key: "error-view-convert".into(), args: [].into() }
+}
+
+pub fn error_view_password() -> Message {
+    Message { key: "error-view-password".into(), args: [].into() }
+}
+
+pub fn error_view_archive() -> Message {
+    Message { key: "error-view-archive".into(), args: [].into() }
+}
+
+pub fn error_view_database() -> Message {
+    Message { key: "error-view-database".into(), args: [].into() }
 }
 
 pub fn error_view_image() -> Message {

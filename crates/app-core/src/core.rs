@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
@@ -6,7 +7,7 @@ use std::{
 
 use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
-use adapter_files::{Finder, LocalDisk, Watch};
+use adapter_files::{Finder, Lines, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -81,6 +82,10 @@ pub struct Core {
     /// 画面で見せるために作り直した文書の置き場所と、今ある番号
     pub(crate) previews: PathBuf,
     pub(crate) converted: Mutex<Vec<u32>>,
+    /// 開けた ZIP の、パスワード
+    pub(crate) passwords: Mutex<HashMap<PathBuf, String>>,
+    /// 見せている大きいファイルの、行の場所
+    pub(crate) long: Mutex<Vec<Arc<Lines>>>,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) settings: Settings,
@@ -163,6 +168,8 @@ impl Core {
             finder: Finder::default(),
             previews: data.join("previews"),
             converted: Mutex::default(),
+            passwords: Mutex::default(),
+            long: Mutex::default(),
             watching: Mutex::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,

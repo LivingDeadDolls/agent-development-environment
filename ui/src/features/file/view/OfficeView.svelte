@@ -4,6 +4,7 @@
   import { baseName } from '../../../domain/document.ts';
   import Frame from './Frame.svelte';
   import type { ViewProps } from './props.ts';
+  import Unshown from './Unshown.svelte';
 
   /** Word・Excel・PowerPoint・Pages などの文書。macOS の「クイックルック」が作った HTML か PDF を見せる。 */
   let { task, file, url, focused }: ViewProps = $props();
@@ -23,7 +24,7 @@
 {:then { url: src, plain }}
   <Frame {src} label={baseName(file.path)} {focused} {plain} />
 {:catch e}
-  <p role="alert">{reason(e)}</p>
+  <Unshown {task} path={file.path} reason={reason(e)} />
 {/await}
 
 <style>

@@ -1,10 +1,10 @@
 /** 文字を直す画面のほかの、ファイルの見せ方 */
-export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'notebook' | 'font' | 'office';
+export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'notebook' | 'font' | 'office' | 'archive' | 'book' | 'database' | 'long';
 /** 見た目のまま書く（Markdown だけ）・元の文字を直す・横に並べる・見た目 */
 export type Mode = 'rich' | 'source' | 'both' | 'view';
 
 /** 見せ方 → 拡張子 */
-const EXTENSIONS: Record<Viewer, string> = {
+const EXTENSIONS: Record<Exclude<Viewer, 'long'>, string> = {
   image: 'png jpg jpeg jfif gif webp avif heic heif bmp ico icns tif tiff jxl svg',
   media: 'mp4 m4v mov webm mkv mp3 m4a aac wav aif aiff flac ogg oga opus',
   pdf: 'pdf',
@@ -15,13 +15,21 @@ const EXTENSIONS: Record<Viewer, string> = {
   notebook: 'ipynb',
   font: 'ttf otf woff woff2',
   office: 'docx doc docm rtf rtfd odt xlsx xls xlsm pptx ppt pptm pages numbers key',
+  archive: 'zip jar war apk aar ipa whl vsix xpi crx nupkg cbz',
+  book: 'epub',
+  database: 'db db3 sqlite sqlite3',
 };
 const viewers = new Map(Object.entries(EXTENSIONS).flatMap(([viewer, names]) => names.split(' ').map((name) => [name, viewer as Viewer])));
 
 /** 小さな文字にした拡張子。無ければ空 */
 export const extensionOf = (path: string): string => /[^/]\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? '';
-/** 無ければ、文字を直す画面だけ */
-export const viewerOf = (path: string): Viewer | null => viewers.get(extensionOf(path)) ?? null;
+/** 中の文字を読んで見せるもの。大きすぎると、文字が渡されない */
+const TEXTS: (Viewer | null)[] = [null, 'markdown', 'table', 'diagram', 'notebook'];
+/** 無ければ、文字を直す画面だけ。large は、大きすぎて、中の文字がまとめて渡されないもの */
+export function viewerOf(path: string, large = false): Viewer | null {
+  const viewer = viewers.get(extensionOf(path)) ?? null;
+  return large && TEXTS.includes(viewer) ? 'long' : viewer;
+}
 
 /** 音だけのもの。絵の枠は要らない */
 export const isSound = (path: string): boolean => 'mp3 m4a aac wav aif aiff flac ogg oga opus'.split(' ').includes(extensionOf(path));
@@ -40,3 +48,49 @@ export const modesOf = (viewer: Viewer | null, text: boolean): Mode[] => (!viewe
 
 /** ファイルをそのまま見せるときの URL（配るのは apps/desktop/src/work.rs）。外のファイル（絶対パス）は `//` から始まる。version が替わると、読み直す */
 export const viewUrl = (task: number, path: string, version: string): string => `work://${task}/${path.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(version)}`;
+
+/** ZIP の中のものを指すパス（core の contents.rs が読む） */
+export const inside = (archive: string, name: string): string => `${archive}!/${name}`;
+
+/** ZIP の中の 1 つ */
+export interface ArchiveEntry {
+  name: string;
+  folder: boolean;
+  /** 展開した後のバイト数 */
+  size: number;
+  /** パスワードが要る */
+  locked: boolean;
+}
+
+/** SQLite の表か、ビュー */
+export interface DataTable {
+  name: string;
+  view: boolean;
+}
+/** SQLite の、続いた行。値は、文字か、NULL か、大きさだけのもの */
+export interface DataRows {
+  columns: string[];
+  rows: (string | null | { bytes: number })[][];
+}
+
+/** 「1.2 MB」のように書く */
+export function byteSize(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const step = Math.min(units.length - 1, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
+  const value = bytes / 1024 ** step;
+  return `${step && value < 10 ? value.toFixed(1) : Math.round(value)} ${units[step]}`;
+}
+
+/** 縦に描ける高さ（px）。WebKit は、3300 万ほどを越えると、正しく描かない */
+const TALLEST = 15_000_000;
+
+/** 同じ高さの行がとても多いときの、スクロールの場所と行（0 から）の対応。高くなりすぎるなら、縮めて対応させる。size は、見えている高さ。 */
+export function longPlace(count: number, row: number, size: number) {
+  const all = count * row;
+  const height = Math.min(TALLEST, all);
+  const short = all > TALLEST;
+  /** 1px 送るごとの、行の数 */
+  const step = short ? (all - size) / row / (height - size) : 1 / row;
+  const first = (top: number) => Math.max(0, Math.floor(top * step));
+  return { height, first, top: (line: number) => Math.max(0, line / step), shift: (top: number) => (short ? top : first(top) * row) };
+}

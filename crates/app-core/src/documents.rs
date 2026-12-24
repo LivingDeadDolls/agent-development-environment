@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::{
     Change, Core,
+    contents::WITHIN,
     errors::{file_error, store_error},
     panes::FILE,
 };
@@ -116,6 +117,9 @@ impl Core {
 
     /// 作業フォルダから見たパスにそろえる。外のファイルは、絶対パスのまま。無ければ失敗。
     fn path_in(&self, task: TaskId, path: &str) -> Result<String, Message> {
+        if let Some((outer, _, name)) = self.packed(task, path) {
+            return Ok(format!("{}{WITHIN}{name}", self.path_in(task, outer)?));
+        }
         let root = self.work_folder(task)?;
         let at = root.join(path);
         let missing = |_| file_error(FileError::Missing(path.into()));
@@ -132,6 +136,9 @@ impl Core {
     }
 
     pub fn read_file(&self, task: TaskId, path: &str) -> Result<Document, Message> {
+        if self.packed(task, path).is_some() {
+            return self.view_bytes(task, path).map(|bytes| Document::packed(&bytes));
+        }
         self.files.read(&self.work_folder(task)?, path).map_err(file_error)
     }
 

@@ -6,7 +6,7 @@
   /** ファイルの下の細い帯。場所と、今いる所と、いつもと違うこと（直せない理由・文字コード・改行）。 */
   let { file, cursor }: { file: OpenFile; cursor: Cursor | null } = $props();
   const t = getTranslate();
-  const locks = $derived({ binary: null, large: null, outside: t('file-locked-outside'), denied: t('file-locked-denied'), encoding: t('file-locked-encoding') });
+  const locks = $derived({ binary: null, large: null, outside: t('file-locked-outside'), packed: t('file-locked-packed'), denied: t('file-locked-denied'), encoding: t('file-locked-encoding') });
   const lock = $derived(file.document?.locked && locks[file.document.locked]);
   const format = $derived(file.document?.format);
 </script>

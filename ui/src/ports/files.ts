@@ -1,5 +1,6 @@
 import type { Document, Draft, Format } from '../domain/document.ts';
 import type { Listing, Marks } from '../domain/files.ts';
+import type { ArchiveEntry, DataRows, DataTable } from '../domain/view.ts';
 
 /** タスクの作業フォルダの中のファイル。パスは、作業フォルダから見たもの。失敗したら Message で reject する。 */
 export interface FilesPort {
@@ -43,6 +44,18 @@ export interface FilesPort {
   symbols(path: string, text: string): Promise<{ name: string; kind: 'function' | 'type' | 'value'; line: number; column: number }[]>;
   /** 中身の全部（フォントなど、画面が自分で読むもの） */
   bytes(task: number, path: string): Promise<ArrayBuffer>;
+  /** 大きい文字のファイルの、from（0 から）からの行。count は、全部の行の数 */
+  lines(task: number, path: string, from: number, count: number): Promise<{ lines: string[]; count: number }>;
+  /** ZIP の中のもの。more は、入れきれなかった数。中のものは、`a.zip!/中のパス` として、ほかのファイルと同じように読める */
+  archive(task: number, path: string): Promise<{ entries: ArchiveEntry[]; more: number }>;
+  /** パスワードの付いた ZIP の中を、読めるようにする。name は、合っているかを確かめるもの。違えば error-view-password */
+  unlock(task: number, path: string, name: string, password: string): Promise<void>;
+  /** EPUB の章（読む順。中のパス） */
+  chapters(task: number, path: string): Promise<string[]>;
+  /** SQLite の表とビュー */
+  tables(task: number, path: string): Promise<DataTable[]>;
+  /** SQLite の表の、from（0 から）からの行 */
+  rows(task: number, path: string, table: string, from: number, count: number): Promise<DataRows>;
   /** Word や Excel などの文書を、見せられる形に作り直す。plain は、中に動くものの無い種類（PDF など） */
   convert(task: number, path: string): Promise<{ url: string; plain: boolean }>;
   /** 画像を、クリップボードに入れる */

@@ -8,8 +8,8 @@ export interface Format {
   crlf: boolean;
 }
 
-/** 直せない理由。binary は文字のファイルではない、outside は作業フォルダの外、denied は許可が無い、encoding は保存すると直していない所まで変わる */
-export type Locked = 'binary' | 'large' | 'outside' | 'denied' | 'encoding';
+/** 直せない理由。binary は文字のファイルではない、outside は作業フォルダの外、packed は ZIP の中、denied は許可が無い、encoding は保存すると直していない所まで変わる */
+export type Locked = 'binary' | 'large' | 'outside' | 'packed' | 'denied' | 'encoding';
 
 /** 開いたファイル */
 export interface Document {

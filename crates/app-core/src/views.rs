@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::{
     Core,
+    contents::Content,
     documents::files_in,
     errors::{file_error, open_error},
     phrases,
@@ -49,25 +50,30 @@ impl Core {
     /// 見せてよいのは、作業フォルダの中のものと、そのタスクで開いているものだけ。無いか、見せられなければ None。
     pub fn view_part(&self, host: &str, path: &str, asked: Option<&str>) -> Option<Part> {
         let path = path.strip_prefix('/')?;
-        let file = if host == CONVERTED {
+        let content = if host == CONVERTED {
             let within = Path::new(path).components().all(|part| matches!(part, Component::Normal(_)));
-            within.then(|| self.previews.join(path))?
+            within.then(|| Content::File(self.previews.join(path)))?
         } else {
-            self.viewable(TaskId(host.parse().ok()?), path).ok()?
+            self.content(TaskId(host.parse().ok()?), path).ok()?
         };
-        let info = file.metadata().ok().filter(|info| info.is_file())?;
-        let size = info.len();
+        let size = match &content {
+            Content::File(file) => file.metadata().ok().filter(|info| info.is_file())?.len(),
+            Content::Inside(bytes) => bytes.len() as u64,
+        };
         let (from, start, end) = match asked.and_then(|asked| range(asked, size)) {
             Some((from, to)) => (Some(from), from, to.min(from + CHUNK)),
             None if size > WHOLE => return None,
             None => (None, 0, size),
         };
-        let bytes = part(&file, start, end).map_err(|e| log::warn!("could not read {path}: {e}")).ok()?;
+        let bytes = match content {
+            Content::File(file) => part(&file, start, end).map_err(|e| log::warn!("could not read {path}: {e}")).ok()?,
+            Content::Inside(bytes) => bytes[start as usize..end as usize].to_vec(),
+        };
         Some(Part { bytes, from, size, mime: mime(path) })
     }
 
     /// 見せてよいファイルの、絶対パス。
-    fn viewable(&self, task: TaskId, path: &str) -> Result<PathBuf, Message> {
+    pub(crate) fn viewable(&self, task: TaskId, path: &str) -> Result<PathBuf, Message> {
         let root = self.work_folder(task)?;
         let within = self.files.target(&root, path);
         // 外のファイルと、外を指すリンクは、利用者が開いたものだけ
@@ -78,10 +84,13 @@ impl Core {
         within.or_else(open)
     }
 
-    /// 中身の全部。フォントのように、画面が自分で読むもの。
+    /// 中身の全部。フォントや、ZIP の中のもののように、画面が自分で読むもの。
     pub fn view_bytes(&self, task: TaskId, path: &str) -> Result<Vec<u8>, Message> {
         let failed = |e| file_error(FileError::new(path, &e));
-        let file = self.viewable(task, path)?;
+        let file = match self.content(task, path)? {
+            Content::File(file) => file,
+            Content::Inside(bytes) => return Ok(bytes),
+        };
         let size = file.metadata().map_err(failed)?.len();
         if size > WHOLE {
             return Err(phrases::error_view_large());
@@ -134,24 +143,31 @@ fn encoded(path: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
     use crate::Place;
 
-    #[test]
-    fn only_files_of_the_task_and_open_ones_can_be_viewed() {
+    /// 空の作業フォルダと、そのタスク。
+    pub(crate) fn opened() -> (tempfile::TempDir, Core, TaskId, PathBuf) {
         let data = tempfile::tempdir().unwrap();
         let work = data.path().canonicalize().unwrap().join("work");
-        fs::create_dir_all(work.join("src")).unwrap();
+        fs::create_dir(&work).unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(work.to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        (data, core, task, work)
+    }
+
+    #[test]
+    fn only_files_of_the_task_and_open_ones_can_be_viewed() {
+        let (_data, core, task, work) = opened();
+        fs::create_dir(work.join("src")).unwrap();
         let outside = work.with_file_name("secret.png");
         fs::write(&outside, "secret").unwrap();
         fs::write(work.join("src/a.png"), "0123456789").unwrap();
         symlink(&outside, work.join("link.png")).unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        let project = core.add_project(work.to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let host = task.0.to_string();
         let view = |path: &str, asked: Option<&str>| {
             let Part { bytes, from, size, mime } = core.view_part(&host, path, asked)?;
@@ -181,14 +197,9 @@ mod tests {
 
     #[test]
     fn a_document_becomes_a_page() {
-        let data = tempfile::tempdir().unwrap();
-        let work = data.path().join("work");
-        fs::create_dir_all(&work).unwrap();
+        let (_data, core, task, work) = opened();
         fs::write(work.join("表 1.csv"), "名前,数\nりんご,3\n").unwrap();
         fs::write(work.join("empty.docx"), "").unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        let project = core.add_project(work.to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let Converted { url, plain } = core.convert_file(task, "表 1.csv").unwrap();
         assert!(!plain && url.starts_with("work://converted/1/%E8"), "{url}");
         assert_eq!(core.convert_file(task, "empty.docx").unwrap_err().key, "error-view-convert");

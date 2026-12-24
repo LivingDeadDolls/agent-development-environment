@@ -1,16 +1,22 @@
 //! 作業フォルダの中のファイルを、本物のディスクで読み書きする。
 
+mod archive;
 mod changes;
+mod database;
 mod disk;
 mod finder;
+mod lines;
 mod names;
 mod search;
 #[cfg(test)]
 mod tests;
 mod watch;
 
+pub use archive::{ArchiveEntry, ArchiveError, chapters, entries, entry};
 pub use changes::changes;
+pub use database::{DataRows, DataTable, rows, tables};
 pub use finder::Finder;
+pub use lines::{Lines, Portion};
 pub use search::SearchError;
 pub use watch::{Watch, watch};
 

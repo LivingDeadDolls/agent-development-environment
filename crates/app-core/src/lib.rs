@@ -2,6 +2,7 @@
 
 mod chats;
 mod commands;
+mod contents;
 mod control;
 mod core;
 mod documents;
@@ -25,12 +26,15 @@ pub mod phrases;
 
 pub use self::core::{Core, LoadedConfig, Running};
 pub use commands::{COMMANDS, Change, Command};
+pub use contents::Archive;
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use documents::Place;
 pub use language::{language, table};
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
 pub use views::{Converted, Part};
+
+pub use adapter_files::{DataRows, DataTable, Portion};
 
 use std::path::Path;
 

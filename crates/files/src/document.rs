@@ -35,10 +35,22 @@ pub enum Locked {
     Large,
     /// 作業フォルダの外にある（リンクをたどった先も）
     Outside,
+    /// 圧縮ファイルの中にある
+    Packed,
     /// 書き込む許可が無い
     Denied,
     /// 保存すると、直していない所まで変わる
     Encoding,
+}
+
+impl Document {
+    /// 圧縮ファイルの中のもの。見るだけで、直せない。
+    pub fn packed(bytes: &[u8]) -> Self {
+        let decoded = decode(bytes);
+        let locked = Some(if decoded.is_some() { Locked::Packed } else { Locked::Binary });
+        let (text, format) = decoded.map(|decoded| (decoded.text, decoded.format)).unzip();
+        Self { text, format, version: version(bytes), size: bytes.len() as u64, locked }
+    }
 }
 
 impl Files {
@@ -51,7 +63,8 @@ impl Files {
             return Ok(Document {
                 text: None,
                 format: None,
-                version: String::new(),
+                // 書き足されていくもの（記録など）の、変わったことが分かるように
+                version: size.to_string(),
                 size,
                 locked: Some(Locked::Large),
             });
