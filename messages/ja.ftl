@@ -213,6 +213,7 @@ sidebar-pinned = ピン留め
 sidebar-snoozed = スヌーズ中
 sidebar-archived = 片付け済み
 sidebar-more = さらに { $count } 件を表示
+sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = 新しいタスク
@@ -456,6 +457,7 @@ cli-usage =
 
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
+    plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす

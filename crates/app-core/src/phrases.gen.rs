@@ -853,6 +853,10 @@ pub fn sidebar_more(arg_count: Arg) -> Message {
     Message { key: "sidebar-more".into(), args: [("count".into(), arg_count)].into() }
 }
 
+pub fn sidebar_rows_failed() -> Message {
+    Message { key: "sidebar-rows-failed".into(), args: [].into() }
+}
+
 pub fn project_add() -> Message {
     Message { key: "project-add".into(), args: [].into() }
 }

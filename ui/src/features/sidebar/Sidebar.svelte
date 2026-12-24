@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { getHost, getLayouts, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getLayouts, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
@@ -17,6 +17,7 @@
   import Edge from './Edge.svelte';
   import NewTaskDialog from './NewTaskDialog.svelte';
   import NoteDialog from './NoteDialog.svelte';
+  import PluginRows from './PluginRows.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
   import type { RowActs } from './row-acts.ts';
@@ -32,6 +33,7 @@
   const settings = getSettings();
   const host = getHost();
   const { tidy, view } = workspace;
+  const plugins = getPlugins();
   let query = $state('');
   const searching = $derived(query.trim() !== '');
   /** 新しいタスクを足す先の、最初の選択 */
@@ -268,6 +270,7 @@
       </div>
     </ContextMenu>
     <UndoBar {programsOf} />
+    {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
   </nav>
   <Edge {view} />
 </div>
