@@ -47,6 +47,8 @@ pub trait ChatRepository: Send + Sync {
     /// `number` 番のもの。どのサブエージェントのものでもよい。
     fn item(&self, chat: ChatId, number: u32) -> Result<Option<Numbered>, StoreError>;
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError>;
+    /// 相手のエージェントを替える。
+    fn set_agent(&self, chat: ChatId, agent: &str) -> Result<(), StoreError>;
     /// `last` 番までのやり取りを写した、新しい会話を足す。タスクと相手は、同じもの。
     fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError>;
     /// やり取りを入れ替え、`notes` も一緒に書く。取っておいたものは、`items` には出ない。

@@ -188,7 +188,8 @@ impl Session {
     pub(super) fn pump(&mut self) {
         let queue = &self.chat.notes.queue;
         let next = queue.first().filter(|one| self.held != Some(one.id) && !queue.iter().any(|one| one.handed));
-        if self.phase != Phase::Ready || self.paused || next.is_none() {
+        // 相手が替わるのを待っているなら、前の相手には送らない
+        if self.phase != Phase::Ready || self.paused || next.is_none() || self.chat.notes.next.is_some() {
             return;
         }
         let waiting = self.chat.notes.queue.remove(0);
@@ -203,7 +204,11 @@ impl Session {
         self.phase = Phase::Working;
         self.changes += 1;
         self.thread.plan = None;
-        let params = json!({ "sessionId": self.chat.notes.session, "prompt": prompt(&waiting) });
+        let mut blocks = prompt(&waiting);
+        if let (Some(brief), Some(blocks)) = (self.briefing(&waiting.text, number), blocks.as_array_mut()) {
+            blocks.insert(0, json!({ "type": "text", "text": brief }));
+        }
+        let params = json!({ "sessionId": self.chat.notes.session, "prompt": blocks });
         self.prepare(number, params);
     }
 }

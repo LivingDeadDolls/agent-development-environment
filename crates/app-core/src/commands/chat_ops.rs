@@ -56,6 +56,24 @@ struct Fork {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Switch {
+    chat: String,
+    /// 新しい相手のプラグイン
+    agent: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Hand {
+    chat: String,
+    /// 引き継ぐ相手のプラグイン。無ければ、同じ相手
+    agent: Option<String>,
+    /// 初めの指示
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Remove {
     chat: String,
     #[serde(default)]
@@ -149,6 +167,27 @@ impl Core {
                 // すぐに写し終える。後にすると、元の会話で続けて話した分まで写ることがある
                 if let Err(e) = self.wake_chat(new) {
                     log::warn!("could not start the agent of a forked chat: {}", e.key);
+                }
+                Ok(json!(new))
+            }
+            "switch" => {
+                let Switch { chat, agent } = ask.read()?;
+                let chat = self.shown_chat(&chat, by)?;
+                let (agent, intro) = (self.pick_agent(Some(agent))?, self.brief_intro(chat));
+                self.chats()?.switch(chat, &agent, intro).map_err(|e| chat_error(e, chat))?;
+                self.start_due_chats();
+                DONE
+            }
+            "hand" => {
+                let Hand { chat, agent, text } = ask.read()?;
+                let chat = self.chat_named(&chat)?;
+                let agent = self.pick_agent(agent.or(Some(chat.agent)))?;
+                let intro = self.brief_intro(chat.id);
+                let new = self.chats()?.hand(chat.id, &agent, intro).map_err(|e| chat_error(e, chat.id))?;
+                let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
+                self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
+                if let Some(text) = text {
+                    self.tell_chat(new, &text, false)?;
                 }
                 Ok(json!(new))
             }

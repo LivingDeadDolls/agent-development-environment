@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Asked, Kept, PAGE, Session, now};
+use super::{Asked, Kept, PAGE, Session, handoff::agent_before, now};
 use crate::{
     ChatError, acp,
     model::{Compaction, Item, Note, Notes, Progress, Spot},
@@ -39,8 +39,8 @@ impl Session {
     }
 
     /// `at` 番のやり取りが入っている往復の終わりまでを写した、新しい会話のもと。無ければ、最後に終わった往復まで。
-    /// 返すのは、写すやり取りの最後の番号と、新しい会話の `Notes`。
-    pub fn branch(&mut self, at: Option<u32>) -> Result<(u32, Notes), ChatError> {
+    /// 返すのは、写すやり取りの最後の番号と、新しい会話の `Notes` と、そのときの相手。
+    pub fn branch(&mut self, at: Option<u32>) -> Result<(u32, Notes, String), ChatError> {
         self.save()?;
         let (last, spot) = self.end_of(at)?;
         let (newest, _) = self.end_of(None)?;
@@ -49,9 +49,11 @@ impl Session {
         let whole = last == newest && notes.turn.is_none() && notes.can.fork;
         let whole = notes.session.clone().filter(|_| whole).map(|session| Spot { session, cursor: None });
         let from = spot.or(whole).ok_or(ChatError::Unable)?;
+        // 後で相手を替えていたら、選ばせるものも、前の相手のものではない
+        let agent = agent_before(&self.since(last + 1)?).filter(|agent| *agent != self.chat.agent);
         let notes = Notes {
             title: notes.title.clone(),
-            options: notes.options.clone(),
+            options: if agent.is_none() { notes.options.clone() } else { vec![] },
             can: notes.can,
             updated: now(),
             seen: true,
@@ -61,7 +63,7 @@ impl Session {
             subagents: notes.subagents.clone(),
             ..Notes::default()
         };
-        Ok((last, notes))
+        Ok((last, notes, agent.unwrap_or_else(|| self.chat.agent.clone())))
     }
 
     /// `at` 番か、その後で、初めに往復が終わった所。無ければ、最後に終わった所。

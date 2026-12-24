@@ -98,7 +98,7 @@ struct Set {
 
 impl Core {
     /// 指示を送る。`now` なら、作業の途中でも、すぐに渡す。
-    fn tell_chat(&self, chat: ChatId, text: &str, now: bool) -> Result<(), Message> {
+    pub(super) fn tell_chat(&self, chat: ChatId, text: &str, now: bool) -> Result<(), Message> {
         self.wake_chat(chat)?;
         let chats = self.chats()?;
         let sent = if now { chats.send_now(chat, text) } else { chats.send(chat, text) };

@@ -53,6 +53,7 @@ impl Session {
         // 往復が終わった後も裏で続けていたものが、全部終わった
         if was == Progress::InProgress && !self.busy() {
             self.changes += 1;
+            self.change_over();
         }
         self.show_item(number);
         self.show();

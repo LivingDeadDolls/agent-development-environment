@@ -9,9 +9,9 @@ mod session;
 
 pub use checkpoint::{Changed, Checkpoints, How, Plan, Planned, Snapshot, Span, Work};
 pub use model::{
-    Allow, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held, Item, Note,
-    Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Subagent,
-    Tool, Undo, View, Waiting,
+    Allow, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held, Item,
+    Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step,
+    Subagent, Tool, Undo, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Swap, Written};
 pub use session::{Aim, Change, Listener, ListenerId};
@@ -398,14 +398,46 @@ impl Chats {
     /// エージェントの側は、新しい会話を始めるときに写す。元の会話は変わらない。
     pub fn fork(&self, chat: ChatId, at: Option<u32>) -> Result<ChatId, ChatError> {
         let live = self.get(chat)?;
-        let (last, notes) = live.with(|session| session.branch(at))?;
-        let Chat { task, agent, .. } = live.lock().chat.clone();
+        let (last, notes, agent) = live.with(|session| session.branch(at))?;
+        let task = live.lock().chat.task;
         self.with_all(|all| {
             let id = self.repository.fork(chat, last, &notes)?;
+            self.repository.set_agent(id, &agent)?;
             let chat = Chat { id, task, agent, notes, last };
             all.insert(id, seat(Session::new(chat, self.repository.clone(), self.client.clone())));
             Ok(id)
         })?
+    }
+
+    /// 相手を `agent` に替える。作業の途中なら、終わってから。前の相手の記憶は引き継げないので、次の指示に、これまでの要点を付ける。
+    /// `intro` は、要点の初めに付ける説明。
+    pub fn switch(&self, chat: ChatId, agent: &str, intro: String) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.switch(agent, intro))
+    }
+
+    /// `chat` の要点を引き継ぐ、新しい会話を足す。元の会話は変わらない。要点は、初めの指示に付く。
+    pub fn hand(&self, chat: ChatId, agent: &str, intro: String) -> Result<ChatId, ChatError> {
+        let read = |session: &mut Session| session.save().map(|()| (session.chat.task, session.chat.last));
+        let (task, last) = self.get(chat)?.with(read)?;
+        let brief = Some(Brief { chat, last, intro, given: None });
+        let notes = Notes { brief, origin: Some(chat), handed: true, ..Notes::default() };
+        self.with_all(|all| {
+            let id = self.repository.add(task, agent)?;
+            self.repository.save(id, &notes, &[])?;
+            let chat = Chat { id, task, agent: agent.into(), notes, last: 0 };
+            all.insert(id, seat(Session::new(chat, self.repository.clone(), self.client.clone())));
+            Ok(id)
+        })?
+    }
+
+    /// 利用者が触らなくても、動かし始めてよい会話（相手を替えた後など）。1 回だけ返す。
+    pub fn due(&self) -> Vec<ChatId> {
+        let all = self.with_all(|all| all.values().cloned().collect::<Vec<_>>()).unwrap_or_default();
+        let due = |live: Arc<Live>| {
+            let mut session = live.lock();
+            std::mem::take(&mut session.due).then_some(session.chat.id)
+        };
+        all.into_iter().filter_map(due).collect()
     }
 
     /// `aim` に戻すと変わるファイル。作業フォルダの記録が無ければ None。`folder` は、作業フォルダ。

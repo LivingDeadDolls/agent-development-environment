@@ -61,6 +61,32 @@ pub struct Notes {
     pub groups: u32,
     /// サブエージェントの、エージェントの側での番号と、やり取りの中の番号
     pub subagents: BTreeMap<String, u32>,
+    /// 前のやり取りを覚えていない相手に、指示と一緒に渡す要点（相手を替えたときと、別の会話から引き継いだとき）
+    pub brief: Option<Brief>,
+    /// 別の会話から引き継いで始めた
+    pub handed: bool,
+    /// 今の作業が終わったら替える相手
+    pub next: Option<Next>,
+}
+
+/// これまでの会話の要点。中身は、渡すときに作る。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Brief {
+    /// どの会話の、何番まで
+    pub chat: ChatId,
+    pub last: u32,
+    /// 初めに付ける説明（利用者の言語）
+    pub intro: String,
+    /// 付けて渡した指示の番号。まだなら None
+    pub given: Option<u32>,
+}
+
+/// 次の相手。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Next {
+    pub agent: String,
+    /// 要点に付ける説明
+    pub intro: String,
 }
 
 /// 会話を戻したときに、取っておいたもの。元に戻すときは、今のものと入れ替える。
@@ -81,6 +107,11 @@ pub struct Undo {
     pub title: String,
     /// ファイルも戻したなら、その前と後の様子
     pub files: Option<Held>,
+    /// 相手と、渡す要点。戻した範囲で、相手を替えていることがある
+    #[serde(default)]
+    pub agent: String,
+    #[serde(default)]
+    pub brief: Option<Brief>,
 }
 
 /// ファイルを戻す前と後の、作業フォルダの様子。after が None なら、戻している途中で終わった
@@ -192,7 +223,7 @@ pub enum Item {
         title: String,
         detail: String,
     },
-    /// アプリからの知らせ。name と value は、`Unset` のときの、選ばせるものの名前と値
+    /// アプリからの知らせ。name と value は、`Unset` なら選ばせるものの名前と値、`Switched` なら新しい相手と前の相手
     Note {
         note: Note,
         name: String,
@@ -230,6 +261,8 @@ pub enum Note {
     Cleared,
     /// 時間がかかりすぎるので、作業フォルダの様子を残すのをやめた
     Unrecorded,
+    /// 相手のエージェントを替えた
+    Switched,
 }
 
 /// 往復の終わり方。
@@ -440,10 +473,16 @@ pub struct View {
     pub subagents: Vec<Numbered>,
     pub problem: Option<Problem>,
     pub can: Can,
-    /// 分岐する前の会話
+    /// 分岐する前か、引き継ぐ前の会話
     pub origin: Option<ChatId>,
+    /// 分岐ではなく、要点だけを引き継いだ
+    pub handed: bool,
     /// 最後に戻したのを、元に戻せる
     pub undo: bool,
+    /// 今の作業が終わったら替わる相手
+    pub next: Option<String>,
+    /// 次の指示に、これまでの要点が付く
+    pub briefing: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

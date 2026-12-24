@@ -3,6 +3,7 @@ use std::{sync::Weak, thread};
 use super::*;
 
 mod branch;
+mod handoff;
 mod queue;
 mod rewind;
 mod team;
@@ -89,6 +90,10 @@ impl ChatRepository for Memory {
             lock(&self.within).range((chat, 0)..=(chat, last)).map(|(key, own)| (key.1, *own)).collect();
         lock(&self.within).extend(within.into_iter().map(|(number, own)| ((id, number), own)));
         Ok(id)
+    }
+    fn set_agent(&self, chat: ChatId, agent: &str) -> Result<(), StoreError> {
+        lock(&self.chats).get_mut(&chat).unwrap().agent = agent.into();
+        Ok(())
     }
     fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
         let mut aside = lock(&self.aside);

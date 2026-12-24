@@ -61,7 +61,7 @@ pub fn update_compaction(update: &Value, compaction: &mut Compaction) {
     }
     if update.get("summary").is_some() {
         let parts: Vec<_> = list(&update["summary"]).filter_map(markdown).collect();
-        compaction.summary = clipped(parts.join("\n\n"));
+        compaction.summary = clipped(parts.join("\n\n"), LARGE);
     }
     if let Some(error) = text(&update["error"]) {
         compaction.error = error;
@@ -106,12 +106,12 @@ fn fenced(text: &str) -> String {
     format!("{fence}\n{text}\n{fence}")
 }
 
-/// 長すぎる文字の、真ん中を除く。
-fn clipped(text: String) -> String {
-    if text.len() <= LARGE {
+/// `most` バイトより長い文字の、真ん中を除く。
+pub fn clipped(text: String, most: usize) -> String {
+    if text.len() <= most {
         return text;
     }
-    let (head, tail) = (text.floor_char_boundary(LARGE / 2), text.ceil_char_boundary(text.len() - LARGE / 2));
+    let (head, tail) = (text.floor_char_boundary(most / 2), text.ceil_char_boundary(text.len() - most / 2));
     format!("{}\n\n…\n\n{}", &text[..head], &text[tail..])
 }
 
@@ -124,7 +124,7 @@ fn raw(value: &Value) -> Value {
         other => other.clone(),
     };
     let text = shown.to_string();
-    if text.len() <= LARGE { shown } else { clipped(text).into() }
+    if text.len() <= LARGE { shown } else { clipped(text, LARGE).into() }
 }
 
 fn progress(value: &Value) -> Option<Progress> {
@@ -150,7 +150,7 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
     let other = |kind: &str| Content::Other { kind: plain(kind) };
     Some(match kind {
         "content" => match markdown(&value["content"]) {
-            Some(text) => Content::Text { text: clipped(text) },
+            Some(text) => Content::Text { text: clipped(text, LARGE) },
             None => other(value["content"]["type"].as_str()?),
         },
         "diff" => {
@@ -234,7 +234,7 @@ pub fn update_tool(update: &Value, folder: &str, tool: &mut Tool, detail: &mut D
     }
     // コマンドの出力を、書かれるそばから送る、ACP の外の形（Codex のアダプターなど）
     if let Some(more) = text(&update["_meta"]["terminal_output_delta"]["data"]) {
-        detail.log = clipped(format!("{}{more}", detail.log));
+        detail.log = clipped(format!("{}{more}", detail.log), LARGE);
     }
 }
 

@@ -79,6 +79,10 @@ impl ChatRepository for Database {
         detail.flatten().map(|detail| serde_json::from_str(&detail).map_err(failed)).transpose()
     }
 
+    fn set_agent(&self, chat: ChatId, agent: &str) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("UPDATE chats SET agent = ?2 WHERE id = ?1", (chat.0, agent)).map(drop))
+    }
+
     fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError> {
         let notes = serde_json::to_string(notes).map_err(failed)?;
         self.run(|tx| {
@@ -163,6 +167,8 @@ mod tests {
         let late = Written { number: 1, within: None, item: &said("x"), detail: None };
         ChatRepository::save(&db, chat, &Notes::default(), &[late]).unwrap();
         assert_eq!(db.items(chat, None, u32::MAX, 10), Ok(vec![]));
+        db.set_agent(kept, "y").unwrap();
+        assert_eq!(ChatRepository::load(&db).unwrap()[0].agent, "y");
         ChatRepository::remove(&db, kept).unwrap();
         assert!(ChatRepository::load(&db).unwrap().is_empty());
     }

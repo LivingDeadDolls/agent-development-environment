@@ -1,10 +1,10 @@
 //! 前の指示まで戻して、やり直す。戻した分は消さずに取っておき、元に戻すときに入れ替える。
 
-use super::{PAGE, Session};
+use super::{PAGE, Session, handoff::agent_before};
 use crate::{
     ChatError,
     checkpoint::{Snapshot, Span, Work},
-    model::{Held, Item, Notes, Undo},
+    model::{Brief, Held, Item, Note, Notes, Undo},
     ports::{Numbered, Swap},
 };
 
@@ -28,7 +28,7 @@ pub(crate) struct Course {
 
 impl Session {
     /// `from` 番からの、見えているやり取りの全部。
-    fn since(&self, from: u32) -> Result<Vec<Numbered>, ChatError> {
+    pub(super) fn since(&self, from: u32) -> Result<Vec<Numbered>, ChatError> {
         let (mut all, mut before) = (vec![], u32::MAX);
         loop {
             let mut page = self.repository.items(self.chat.id, None, before, PAGE)?;
@@ -61,7 +61,7 @@ impl Session {
                 else {
                     return Err(ChatError::Unable);
                 };
-                // 位置を知らされていないのが、一番初めの指示なら、何も話していない会話から始めればよい
+                // 位置を知らされていないのが、相手の側での初めの指示なら、何も話していない会話から始めればよい
                 if (spot.is_none() || !self.chat.notes.can.fork) && self.asked_before(number)? {
                     return Err(ChatError::Unable);
                 }
@@ -89,16 +89,21 @@ impl Session {
         Ok(end.flatten())
     }
 
-    /// `number` 番より前に、指示があるか。
+    /// 相手の側での同じ会話の中で、`number` 番より前に、指示があるか。
     fn asked_before(&self, number: u32) -> Result<bool, ChatError> {
         let mut before = number;
         loop {
             let page = self.repository.items(self.chat.id, None, before, PAGE)?;
-            let Some(first) = page.first() else { return Ok(false) };
-            if page.iter().any(|one| matches!(one.item, Item::User { .. })) {
-                return Ok(true);
+            let Some(first) = page.first().map(|one| one.number) else { return Ok(false) };
+            for one in page.into_iter().rev() {
+                match one.item {
+                    Item::User { .. } => return Ok(true),
+                    // 相手の側は、ここから新しい会話になっている
+                    Item::Note { note: Note::Fresh | Note::Cleared | Note::Switched, .. } => return Ok(false),
+                    _ => {}
+                }
             }
-            before = first.number;
+            before = first;
         }
     }
 
@@ -127,8 +132,16 @@ impl Session {
             end: old.end.clone(),
             title: old.title.clone(),
             files: now.map(|before| Held { before, after: None }),
+            agent: self.chat.agent.clone(),
+            brief: old.brief.clone(),
         };
-        let mut notes = Notes { groups: group, undo: Some(undo), turn: None, ended: None, seen: true, ..old };
+        // 戻す範囲で相手を替えていたら、その前の相手に戻る
+        let agent = match &back {
+            None => agent_before(&leaving),
+            Some(undo) => Some(undo.agent.clone()).filter(|agent| !agent.is_empty()),
+        };
+        let mut notes =
+            Notes { groups: group, undo: Some(undo), turn: None, ended: None, seen: true, next: None, ..old };
         let swap = Swap { from, group, back: back.as_ref().map(|back| back.group) };
         match back {
             None => {
@@ -137,9 +150,16 @@ impl Session {
                     _ => None,
                 };
                 (notes.session, notes.from, notes.end) = (None, spot.clone(), spot);
+                // 替える前まで戻れば、要点は要らない。渡した指示ごと戻すなら、また渡す
+                let own = self.chat.id;
+                notes.brief = notes.brief.take().filter(|brief| brief.chat != own || brief.last < from).map(|brief| {
+                    let given = brief.given.filter(|given| *given < from);
+                    Brief { given, ..brief }
+                });
             }
-            Some(Undo { session, from, end, title, .. }) => {
+            Some(Undo { session, from, end, title, brief, .. }) => {
                 (notes.session, notes.from, notes.end, notes.title) = (session, from, end, title);
+                notes.brief = brief;
                 // 戻した後に何も話していなければ、入れ替えて見るものが無い
                 if turns == 0 && notes.undo.as_ref().is_some_and(|undo| undo.files.is_none()) {
                     notes.undo = None;
@@ -149,6 +169,9 @@ impl Session {
         self.part();
         self.repository.swap(self.chat.id, &notes, swap)?;
         self.chat.notes = notes;
+        if let Some(agent) = agent.filter(|agent| *agent != self.chat.agent) {
+            self.become_agent(agent);
+        }
         self.kept.clear();
         (self.quiet, self.compacting, self.problem) = (None, None, None);
         (self.result, self.summary) = (None, String::new());

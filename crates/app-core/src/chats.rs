@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use terminal::{Front, Status, TerminalId};
 
 use crate::{
-    Core,
+    Change, Core,
     commands::{self, broken},
     errors::{chat_error, store_error, task_error},
     panes::CHAT,
@@ -53,7 +53,7 @@ impl Core {
         self.load_config().config.plugins.enabled.into_iter().filter(talks).collect()
     }
 
-    fn pick_agent(&self, name: Option<String>) -> Result<String, Message> {
+    pub(crate) fn pick_agent(&self, name: Option<String>) -> Result<String, Message> {
         let agents = self.agents();
         if let Some(name) = name {
             let unknown = || phrases::error_chat_agent(Arg::Text(name.clone()));
@@ -231,8 +231,28 @@ impl Core {
 
     /// 届いたものを保存する。1 秒ごとに呼ぶ。
     pub fn save_chats(&self) -> Result<(), Message> {
+        self.start_due_chats();
         // 保存先を開けていないことは、一覧が知らせている
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))
+    }
+
+    /// 要点に付ける説明。
+    pub(crate) fn brief_intro(&self, chat: ChatId) -> String {
+        self.text(&phrases::chat_brief(Arg::Number(chat.0)))
+    }
+
+    /// 相手を替えた会話などの、エージェントを動かす。タブに出ていなければ、次に指示を送ったときに動く。
+    pub(crate) fn start_due_chats(&self) {
+        let due = self.chats().map(Chats::due).unwrap_or_default();
+        for (chat, tab) in due.into_iter().filter_map(|chat| Some((chat, self.chat_tab(&self.find_chat(chat).ok()?)?)))
+        {
+            // タブに出ている、相手の印も替える
+            let shown = self.set_pane_data(tab.task, tab.number, json!({ "chat": chat }));
+            self.tell(Change::Layout { task: tab.task });
+            if let Err(e) = shown.map(drop).and_then(|()| self.wake_chat(chat)) {
+                log::warn!("could not start the new agent of a chat: {}", e.key);
+            }
+        }
     }
 
     /// タスクの、話したことのある会話の数。

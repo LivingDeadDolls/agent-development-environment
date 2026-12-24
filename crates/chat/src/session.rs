@@ -22,6 +22,7 @@ use crate::{
 };
 
 mod branch;
+mod handoff;
 mod queue;
 mod record;
 mod rewind;
@@ -163,6 +164,10 @@ pub(crate) struct Session {
     changes: u32,
     /// `chat` に、保存していない変更がある
     unsaved: bool,
+    /// 替えた相手を、まだ保存していない
+    agent_unsaved: bool,
+    /// 利用者が触らなくても、エージェントを動かしてよい（相手を替えた後など）
+    pub due: bool,
     /// 付いている画面と、見ているサブエージェント（会話そのものなら None）
     listeners: Vec<(ListenerId, Option<u32>, Listener)>,
     /// 最後に待たせた指示の番号
@@ -239,6 +244,8 @@ impl Session {
             summary: String::new(),
             changes: 0,
             unsaved: false,
+            agent_unsaved: false,
+            due: false,
             listeners: vec![],
             last_waiting: 0,
             held: None,
@@ -273,6 +280,9 @@ impl Session {
             problem: self.problem.clone(),
             can: self.chat.notes.can,
             origin: self.chat.notes.origin,
+            handed: self.chat.notes.handed,
+            next: self.chat.notes.next.as_ref().map(|next| next.agent.clone()),
+            briefing: self.chat.notes.brief.as_ref().is_some_and(|brief| brief.given.is_none()),
             undo: self.chat.notes.undo.is_some(),
         }
     }
@@ -415,6 +425,10 @@ impl Session {
 
     /// 変わったものを保存する。できなければ手元に残り、次に呼んだときに、もう一度試す。
     pub fn save(&mut self) -> Result<(), StoreError> {
+        if self.agent_unsaved {
+            self.repository.set_agent(self.chat.id, &self.chat.agent)?;
+            self.agent_unsaved = false;
+        }
         let changed = self.kept.iter().filter(|(_, kept)| kept.unsaved);
         let written = |(number, Kept { item, within, detail, .. }): (&u32, &'_ Kept)| Written {
             number: *number,
@@ -455,6 +469,9 @@ impl Session {
             self.kept.insert(number, Kept { item, within, detail: None, unsaved: false });
         }
         self.finish(End::Closed, String::new());
+        self.change_over();
+        // 開いただけでは、動かさない
+        self.due = false;
         self.save()?;
         self.tidy();
         Ok(())
@@ -629,7 +646,7 @@ impl Session {
     /// 起動した。`folder` は、エージェントが作業するフォルダ。
     pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String) {
         (self.agent, self.folder) = (Some(agent), folder);
-        (self.phase, self.problem) = (Phase::Starting, None);
+        (self.phase, self.problem, self.due) = (Phase::Starting, None, false);
         // 前に選んだ値のまま、続ける
         self.wanted = self.chat.notes.options.iter().map(|one| (one.id.clone(), one.value.clone())).collect();
         self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client));
@@ -663,6 +680,7 @@ impl Session {
     pub fn close(&mut self) {
         self.part();
         self.finish(End::Stopped, String::new());
+        self.change_over();
         self.show();
         self.try_save();
         self.tidy();
@@ -688,6 +706,7 @@ impl Session {
                 self.part();
                 self.finish(if phase == Phase::Stopping { End::Stopped } else { End::Failed }, said);
                 self.paused = !self.chat.notes.queue.is_empty();
+                self.change_over();
                 self.show();
                 self.try_save();
                 self.tidy();
@@ -876,6 +895,7 @@ impl Session {
                 self.finish(end, detail);
                 // 止めた後に待っているのは、止めてから送ったもの。失敗した後は、次に送るまで待つ（同じ理由で、続けて失敗しやすい）
                 self.paused = !matches!(end, End::Done | End::Stopped) && !self.chat.notes.queue.is_empty();
+                self.change_over();
                 self.pump();
                 self.show();
                 self.try_save();
@@ -888,6 +908,10 @@ impl Session {
     fn start_over(&mut self) {
         let notes = &mut self.chat.notes;
         (notes.session, notes.from, notes.end) = (None, None, None);
+        // 要点を渡してあったなら、また渡す
+        if let Some(brief) = &mut notes.brief {
+            brief.given = None;
+        }
         // まだ何も話していなければ、引き継ぐものが無い
         if !self.chat.notes.title.is_empty() {
             self.push(Item::Note { note: Note::Fresh, name: String::new(), value: String::new() }, None);
