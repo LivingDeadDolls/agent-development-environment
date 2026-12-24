@@ -65,6 +65,7 @@ pub struct Manifest {
     pub themes: Vec<Theme>,
     #[serde(default)]
     pub pages: Vec<Page>,
+    pub sidebar: Option<Sidebar>,
 }
 
 /// タブとして開く HTML のページ 1 つ。ペインの中身の種類としては、`<プラグイン>.<id>` と呼ぶ。
@@ -77,6 +78,61 @@ pub struct Page {
     pub file: String,
     /// 画面で並べる所（`TabNew` だけ）。無ければ、CLI とスクリプトからだけ開ける
     pub menu: Option<Menu>,
+}
+
+/// サイドバーの下に出す行。渡すのはデータだけで（`rows`）、描くのは標準の部品。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sidebar {
+    /// 行を出すファイル（プラグインのフォルダから見たパス）
+    pub run: String,
+    /// 何秒ごとに動かすか
+    pub every: u64,
+}
+
+/// サイドバーの行 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    pub title: String,
+    pub value: String,
+    /// 棒の長さ（0〜100）。無ければ、棒を出さない
+    pub ratio: Option<f64>,
+    /// 乗せたときに出す説明
+    pub detail: String,
+    pub tone: Option<Tone>,
+}
+
+/// 行の目立たせ方。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    Warning,
+    Error,
+}
+
+/// 出す行の上限。
+const ROWS: usize = 12;
+/// 行のスクリプトを動かす間隔の下限（秒）。
+const OFTEN: u64 = 10;
+
+/// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色」で、見出しのほかは、無くてもよい。
+pub fn rows(text: &str) -> Vec<Row> {
+    let row = |line: &str| {
+        let mut parts = line.split('\t').map(str::trim);
+        let [title, value, ratio, detail, tone] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+        Row {
+            title: title.into(),
+            value: value.into(),
+            ratio: ratio.parse().ok().filter(|ratio: &f64| ratio.is_finite()).map(|ratio| ratio.clamp(0.0, 100.0)),
+            detail: detail.into(),
+            tone: match tone {
+                "warning" => Some(Tone::Warning),
+                "error" => Some(Tone::Error),
+                _ => None,
+            },
+        }
+    };
+    text.lines().filter(|line| !line.trim().is_empty()).take(ROWS).map(row).collect()
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
@@ -172,7 +228,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, pages, .. } = &mut manifest;
+    let Manifest { id, name, env, commands, settings, themes, pages, sidebar, .. } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -232,6 +288,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             return Err(format!("menu of page {:?} must be \"tab-new\"", page.id));
         }
     }
+    if sidebar.as_ref().is_some_and(|sidebar| sidebar.every < OFTEN) {
+        return Err(format!("every of the sidebar must be {OFTEN} or more (seconds)"));
+    }
     Ok(manifest)
 }
 
@@ -267,6 +326,9 @@ mod tests {
         title = "Main"
         file = "./main.html"
         menu = 'tab-new'
+        [sidebar]
+        run = "./rows.sh"
+        every = 60
     "##;
 
     #[test]
@@ -283,6 +345,29 @@ mod tests {
         assert_eq!((manifest.themes[0].base, &manifest.themes[0].colors), (Base::Dark, &colors));
         let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
+    }
+
+    #[test]
+    fn rows_are_read_whatever_is_missing_or_wrong() {
+        let row = |title: &str, value: &str, ratio, detail: &str, tone| Row {
+            title: title.into(),
+            value: value.into(),
+            ratio,
+            detail: detail.into(),
+            tone,
+        };
+        let text =
+            "週\t42%\t42.5\t戻る\twarning\n\n見出しだけ\n a \t\t-3\t\tpink\textra\nb\tx\tNaN\t\terror\r\nc\t\t999\n";
+        let expected = [
+            row("週", "42%", Some(42.5), "戻る", Some(Tone::Warning)),
+            row("見出しだけ", "", None, "", None),
+            row("a", "", Some(0.0), "", None),
+            row("b", "x", None, "", Some(Tone::Error)),
+            row("c", "", Some(100.0), "", None),
+        ];
+        assert_eq!(rows(text), expected);
+        assert_eq!(rows(&"a\n".repeat(99)).len(), ROWS);
+        assert_eq!(rows(""), []);
     }
 
     #[test]
@@ -320,6 +405,7 @@ mod tests {
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
+        assert!(refused("every = 60", "every = 9").contains("10 or more"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));
         for color in ["red", "#fff", "#12345g", "#ff0000;}"] {
