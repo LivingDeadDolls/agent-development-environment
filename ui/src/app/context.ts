@@ -3,6 +3,7 @@ import type { Format, Translate } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
+import type { ServerPort } from '../ports/server.ts';
 import type { TerminalPort } from '../ports/terminal.ts';
 import type { ChangeStore } from './changes.svelte.ts';
 import type { DiffStore } from './diffs.svelte.ts';
@@ -33,6 +34,7 @@ export interface AppContext {
   readings: Readings;
   layouts: LayoutPort;
   terminals: TerminalPort;
+  servers: ServerPort;
   chats: ChatPort;
   host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'copy' | 'paste' | 'clipboardFiles' | 'keepFiles'>;
 }
@@ -52,6 +54,7 @@ export const getPanel = () => getApp().panel;
 export const getUpdates = () => getApp().updates;
 export const getReadings = () => getApp().readings;
 export const getTerminals = () => getApp().terminals;
+export const getServers = () => getApp().servers;
 export const getChats = () => getApp().chats;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;

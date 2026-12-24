@@ -118,6 +118,8 @@ const layout = {
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
   stopped: { groups: [single(1)], active: 101 },
   files: { groups: [single(1), single(2)], active: 101 },
+  ports: { groups: [single(1), single(2)], active: 101 },
+  'ports-stop': { groups: [single(1), single(2)], active: 101 },
   split: { groups: [split, single(2), pair], active: 100 },
   symbols: { groups: [split, single(2), pair], active: 100 },
   theme: { groups: [split, single(2), pair], active: 100 },
@@ -194,6 +196,18 @@ const files = new Files({ list: async (_, folders) => folders.map((one) => lists
 const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
 if (scene === 'files') panel.show('files');
 if (scene.startsWith('changes')) panel.show('changes');
+if (scene.startsWith('ports')) panel.show('ports');
+// 待ち受けているポート。前の版では使われない
+const server = (port, command, tab, more) => ({ port, command, tab, url: `http://localhost:${port}`, shared: false, pid: port, ...more });
+const servers = {
+  list: async () => [
+    server(3000, 'next', '2.1'),
+    server(5173, 'vite', '1.2'),
+    server(5432, 'postgres', null),
+    server(7000, 'ControlCenter', null, { shared: true }),
+    server(8080, 'とても長い名前のサーバーは、末尾が切れて、乗せるボタンに重ならない', '1.1', { shared: true }),
+  ],
+};
 // ソース管理と差分
 const doing = scene === 'changes-doing';
 const changed = (area, path, more) => ({ area, path, old: null, kind: 'changed', added: 4, deleted: 2, submodule: false, sides: null, ...more });
@@ -233,7 +247,7 @@ const diffs = new DiffStore(difference, () => true);
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, panel, updates, readings, layouts, terminals, chats, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, panel, updates, readings, layouts, terminals, servers, chats, host } } });
 const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
 if (called) {
   await wait(100);
@@ -262,6 +276,13 @@ if (scene.startsWith('changes')) {
     await wait(100);
     button?.click();
   }
+}
+// 行のボタンにキーボードを移すか、ほかのアプリのものを終了するか確かめる
+if (scene.startsWith('ports')) {
+  await wait(300);
+  const button = (name) => document.querySelector(`aside [aria-label="${t('port-stop', { command: name })}"]`);
+  if (scene === 'ports') button('vite')?.closest('li').querySelector('button').focus();
+  else button('postgres')?.click();
 }
 if (scene === 'updating') {
   await wait(100);

@@ -96,6 +96,9 @@ uses = ["kernel", "task", "layout", "chat"]
 role = "adapter"
 uses = ["terminal"]
 
+[crates.adapter-lsof]
+role = "adapter"
+
 [crates.adapter-agent-process]
 role = "adapter"
 uses = ["chat"]
@@ -135,7 +138,7 @@ uses = ["kernel", "config"]
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "chat", "config", "plugin", "shortcut", "files", "changes", "adapter-plugin-folder", "adapter-agent-process", "adapter-files", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-git", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "chat", "config", "plugin", "shortcut", "files", "changes", "adapter-plugin-folder", "adapter-agent-process", "adapter-files", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-lsof", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-git", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
 
 [crates.cli]
 role = "app"

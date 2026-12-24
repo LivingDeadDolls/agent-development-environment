@@ -428,6 +428,18 @@ pane-close-others-title = Close the other tabs?
 pane-zoom = Maximize This Tab
 pane-unzoom = Restore Size
 
+ports-here = This Task
+ports-tasks = Other Tasks
+ports-apps = Other Apps
+ports-none = No servers are running
+port-open = Open { $url } in the browser
+port-shared = Other devices can connect too
+port-copy = Copy URL
+port-tab = Show Terminal
+port-stop = End { $command }
+port-stop-title = End { $command } (port { $port })?
+port-stop-detail = Another app may be using it. Unsaved data will be lost.
+
 running-title = Open Terminals
 running-none = No open terminals
 running-place = { $project } / { $task }
@@ -440,6 +452,7 @@ panel-open = Open Side Panel
 panel-close = Close Side Panel
 panel-files = Files
 panel-changes = Source Control
+panel-ports = Ports
 panel-no-task = Open a task to see this
 
 file-tree = File list
@@ -709,6 +722,10 @@ cli-usage =
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
 
+    server list [--task number]         List running servers (port, command, tab, URL), including those of other apps
+    server open <port>                  Open in the browser
+    server stop <port> [--force]        End a server. Refuses one that was not started in a tab of this app, without --force
+
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
@@ -726,7 +743,8 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
-    panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control,
+                                        ports: Ports)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -749,7 +767,7 @@ cli-usage =
 
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
-    means the current task (tab list and chat list show those of every task), [folder] means the current folder,
+    means the current task (tab list, chat list and server list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
@@ -868,6 +886,10 @@ error-file-outside = This can’t be changed because it’s outside the folder o
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
 error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
+error-servers = Couldn’t check which ports are in use
+error-server-unknown = No server is running on port { $port }
+error-server-elsewhere = Port { $port } isn’t used by a terminal in this app. Add --force to end it
+error-server-stuck = Couldn’t end the server on port { $port }
 error-panel-unknown = There’s no view with this name: { $view } (valid names: { $choices })
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
@@ -924,6 +946,7 @@ menu-pane-equalize = Equalize Splits
 menu-panel = Open or Close Side Panel
 menu-panel-files = Show Files
 menu-panel-changes = Show Source Control
+menu-panel-ports = Show Ports
 menu-window = Window
 menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen

@@ -25,6 +25,7 @@
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import PortsPanel from './features/ports/PortsPanel.svelte';
   import { settingItems, type Place } from './features/settings/items.ts';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
@@ -53,6 +54,7 @@
   const views = $derived<PanelView[]>([
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
     { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
+    { id: 'ports', title: t('panel-ports'), icon: 'server', view: PortsPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
@@ -95,6 +97,7 @@
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-changes') panel.enter('changes');
+      else if (command === 'panel-ports') panel.enter('ports');
     }),
   );
   /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */

@@ -25,6 +25,7 @@ adapter-files.workspace = true
 adapter-macos.workspace = true
 adapter-sqlite.workspace = true
 adapter-pty.workspace = true
+adapter-lsof.workspace = true
 adapter-agent-process.workspace = true
 adapter-terminal-host.workspace = true
 adapter-image.workspace = true

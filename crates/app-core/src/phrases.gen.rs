@@ -1601,6 +1601,50 @@ pub fn pane_unzoom() -> Message {
     Message { key: "pane-unzoom".into(), args: [].into() }
 }
 
+pub fn ports_here() -> Message {
+    Message { key: "ports-here".into(), args: [].into() }
+}
+
+pub fn ports_tasks() -> Message {
+    Message { key: "ports-tasks".into(), args: [].into() }
+}
+
+pub fn ports_apps() -> Message {
+    Message { key: "ports-apps".into(), args: [].into() }
+}
+
+pub fn ports_none() -> Message {
+    Message { key: "ports-none".into(), args: [].into() }
+}
+
+pub fn port_open(arg_url: Arg) -> Message {
+    Message { key: "port-open".into(), args: [("url".into(), arg_url)].into() }
+}
+
+pub fn port_shared() -> Message {
+    Message { key: "port-shared".into(), args: [].into() }
+}
+
+pub fn port_copy() -> Message {
+    Message { key: "port-copy".into(), args: [].into() }
+}
+
+pub fn port_tab() -> Message {
+    Message { key: "port-tab".into(), args: [].into() }
+}
+
+pub fn port_stop(arg_command: Arg) -> Message {
+    Message { key: "port-stop".into(), args: [("command".into(), arg_command)].into() }
+}
+
+pub fn port_stop_title(arg_command: Arg, arg_port: Arg) -> Message {
+    Message { key: "port-stop-title".into(), args: [("command".into(), arg_command), ("port".into(), arg_port)].into() }
+}
+
+pub fn port_stop_detail() -> Message {
+    Message { key: "port-stop-detail".into(), args: [].into() }
+}
+
 pub fn running_title() -> Message {
     Message { key: "running-title".into(), args: [].into() }
 }
@@ -1643,6 +1687,10 @@ pub fn panel_files() -> Message {
 
 pub fn panel_changes() -> Message {
     Message { key: "panel-changes".into(), args: [].into() }
+}
+
+pub fn panel_ports() -> Message {
+    Message { key: "panel-ports".into(), args: [].into() }
 }
 
 pub fn panel_no_task() -> Message {
@@ -2737,6 +2785,22 @@ pub fn error_file_failed(arg_path: Arg) -> Message {
     Message { key: "error-file-failed".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_servers() -> Message {
+    Message { key: "error-servers".into(), args: [].into() }
+}
+
+pub fn error_server_unknown(arg_port: Arg) -> Message {
+    Message { key: "error-server-unknown".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn error_server_elsewhere(arg_port: Arg) -> Message {
+    Message { key: "error-server-elsewhere".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn error_server_stuck(arg_port: Arg) -> Message {
+    Message { key: "error-server-stuck".into(), args: [("port".into(), arg_port)].into() }
+}
+
 pub fn error_panel_unknown(arg_choices: Arg, arg_view: Arg) -> Message {
     Message { key: "error-panel-unknown".into(), args: [("choices".into(), arg_choices), ("view".into(), arg_view)].into() }
 }
@@ -2939,6 +3003,10 @@ pub fn menu_panel_files() -> Message {
 
 pub fn menu_panel_changes() -> Message {
     Message { key: "menu-panel-changes".into(), args: [].into() }
+}
+
+pub fn menu_panel_ports() -> Message {
+    Message { key: "menu-panel-ports".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

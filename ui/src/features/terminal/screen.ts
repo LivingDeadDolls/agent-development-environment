@@ -200,18 +200,24 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (coded !== null || event.type === 'keydown') term.input(sent, event.type === 'keydown');
     return false;
   });
-  /** まだ送っていない、ホイールの動き（px） */
+  /** まだ送っていない、ホイールの動き（送る数） */
   let wheel = 0;
   // 遡れる出力の無い全画面のプログラム（less など）には、動いた行の数だけ矢印を送る。xterm.js は、いくつ動いても 1 つしか送らない
   term.attachCustomWheelEventHandler((event) => {
-    if (term.buffer.active.type !== 'alternate' || term.modes.mouseTrackingMode !== 'none' || event.shiftKey || !event.deltaY) return true;
+    const { deltaMode, deltaY, altKey, ctrlKey, shiftKey, clientX, clientY } = event;
+    /** ホイールの知らせを、自分で受け取るプログラム */
+    const told = term.modes.mouseTrackingMode !== 'none';
+    // 行で数えるもの（下で渡し直したもの）は、そのまま 1 つ送られる
+    if (deltaMode || !deltaY || shiftKey || (!told && term.buffer.active.type !== 'alternate')) return true;
     event.preventDefault();
-    if (Math.sign(wheel) !== Math.sign(event.deltaY)) wheel = 0;
-    wheel += event.deltaY * config.scroll_programs;
-    const height = term.element!.querySelector('.xterm-screen')!.clientHeight / term.rows;
-    const lines = Math.trunc(wheel / height);
-    wheel -= lines * height;
-    if (lines) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${lines < 0 ? 'A' : 'B'}`.repeat(Math.abs(lines)));
+    if (Math.sign(wheel) !== Math.sign(deltaY)) wheel = 0;
+    const lines = (deltaY * term.rows) / term.element!.querySelector('.xterm-screen')!.clientHeight;
+    // 知らせ 1 つで何行動くかは、プログラムが決める。xterm.js の送り方に合わせているものもあるので、1 倍なら、同じ数（1 回に 1 つまで）にする
+    wheel += config.scroll_programs * (told ? Math.max(-1, Math.min(1, Math.abs(deltaY) < 50 ? lines * 0.3 : lines)) : lines);
+    const count = Math.trunc(wheel);
+    wheel -= count;
+    if (told) for (let i = 0; i < Math.abs(count); i++) event.target!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaMode: 1, deltaY: Math.sign(count), altKey, ctrlKey, clientX, clientY }));
+    else if (count) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${count < 0 ? 'A' : 'B'}`.repeat(Math.abs(count)));
     return false;
   });
   /** 描画を作ったときの、画素の比。画面の拡大率でも変わる */

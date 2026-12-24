@@ -23,6 +23,7 @@ export type MenuCommand =
   | 'panel'
   | 'panel-files'
   | 'panel-changes'
+  | 'panel-ports'
   | 'tab-next'
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`

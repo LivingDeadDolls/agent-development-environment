@@ -7,7 +7,7 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent", "turns", "seconds", "ask"];
+const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "port", "pid"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。

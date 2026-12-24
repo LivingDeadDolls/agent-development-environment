@@ -8,6 +8,7 @@ mod config;
 mod notices;
 mod panel;
 mod plugins;
+mod servers;
 mod tabs;
 
 use kernel::{Arg, Message, TaskId};
@@ -65,6 +66,9 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    list("server.list", &["port", "command", "tab", "url"]),
+    act("server.open", &["port"]),
+    act("server.stop", &["port"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -156,6 +160,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("server", action)) => self.server_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),

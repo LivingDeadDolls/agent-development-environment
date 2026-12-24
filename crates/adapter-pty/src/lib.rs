@@ -398,6 +398,21 @@ pub fn folder(group: i32) -> Option<String> {
     first_known(group, folder_of)
 }
 
+/// プロセス（かプロセスグループ）のいる端末の番号。端末から離れたもの（自分のセッションで動くサーバーなど）は、親のいる端末。
+pub fn terminal_of(pid: i32) -> Option<u32> {
+    first_known(pid, |mut pid| {
+        // 親が 1 なら、もう切り離されている
+        while pid > 1 {
+            let info = info(pid)?;
+            if info.e_tdev != u32::MAX {
+                return Some(info.e_tdev);
+            }
+            pid = info.pbi_ppid as i32;
+        }
+        None
+    })
+}
+
 /// プロセスグループの先頭から順に聞いて、初めに分かったもの。パイプの先頭は、先に終わっていることがある。
 fn first_known<T>(group: i32, ask: impl FnMut(i32) -> Option<T>) -> Option<T> {
     let members = members(group).into_iter().map(|(pid, _)| pid);

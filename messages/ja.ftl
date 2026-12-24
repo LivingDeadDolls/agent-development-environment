@@ -421,6 +421,18 @@ pane-close-others-title = その他のタブを閉じますか？
 pane-zoom = このタブだけを広げる
 pane-unzoom = 元の大きさに戻す
 
+ports-here = このタスク
+ports-tasks = ほかのタスク
+ports-apps = ほかのアプリ
+ports-none = 動いているサーバーはありません
+port-open = { $url } をブラウザで開く
+port-shared = ほかの機器からも接続できます
+port-copy = URL をコピー
+port-tab = ターミナルを表示
+port-stop = { $command } を終了
+port-stop-title = { $command }（ポート { $port }）を終了しますか？
+port-stop-detail = ほかのアプリが使っていることがあります。保存していないデータは失われます。
+
 running-title = 開いているターミナル
 running-none = 開いているターミナルはありません
 running-place = { $project } / { $task }
@@ -433,6 +445,7 @@ panel-open = サイドパネルを開く
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
 panel-changes = ソース管理
+panel-ports = ポート
 panel-no-task = タスクを開くと、ここに表示されます
 
 file-tree = ファイルの一覧
@@ -677,6 +690,10 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
+    server list [--task 番号]           動いているサーバーの一覧（ポート、コマンド、タブ、URL）。ほかのアプリのものも出す
+    server open <ポート>                ブラウザで開く
+    server stop <ポート> [--force]      サーバーを終了する。このアプリのタブで動かしたものでなければ、--force を付けないと断る
+
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -692,7 +709,7 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理、ports: ポート）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
@@ -714,7 +731,7 @@ cli-usage =
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
-    （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
+    （tab list・chat list・server list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
@@ -822,6 +839,10 @@ error-file-outside = 作業フォルダの外にあるため、変更できま�
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
 error-file-failed = 読み書きできませんでした。詳細は log.txt にあります: { $path }
+error-servers = 使われているポートを確認できませんでした
+error-server-unknown = ポート { $port } で動いているサーバーはありません
+error-server-elsewhere = ポート { $port } は、このアプリのターミナルで動かしたものではありません。終了するには --force を付けてください
+error-server-stuck = ポート { $port } のサーバーを終了できませんでした
 error-panel-unknown = この名前の画面はありません: { $view }（使える名前: { $choices }）
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
@@ -877,6 +898,7 @@ menu-pane-equalize = 分割の大きさをそろえる
 menu-panel = サイドパネルを開く・閉じる
 menu-panel-files = ファイルの一覧
 menu-panel-changes = ソース管理
+menu-panel-ports = ポートの一覧
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
