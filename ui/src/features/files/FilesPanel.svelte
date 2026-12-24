@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { getFiles, getFormat, getHost, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFiles, getFormat, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
@@ -15,7 +15,6 @@
   const format = getFormat();
   const files = getFiles();
   const host = getHost();
-  const terminals = getTerminals();
   const workspace = getWorkspace();
   const tree = untrack(() => files.tree(task));
   /** 1 行の高さ（px）。FileRow の CSS と同じ */
@@ -38,8 +37,7 @@
   });
 
   const fail = (e: unknown) => void (workspace.error = toMessage(e));
-  // ./: 名前が ~ のフォルダを、ホームとみなさないように
-  const open = (row: Row) => void terminals.openLink(task, `./${row.path}`).catch(fail);
+  const open = (row: Row) => void files.port.openOutside(task, row.path).catch(fail);
   const act = (row: Row) => (row.folder ? void tree.toggle(row) : open(row));
 
   async function select(index: number) {

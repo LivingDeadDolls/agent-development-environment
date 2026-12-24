@@ -14,5 +14,6 @@ export const tauriFiles: FilesPort = {
       void invoke('unwatch_files', { watcher: changed.id });
     };
   },
+  openOutside: (task, path) => invoke('open_file', { task, path }),
   reveal: (task, path) => invoke('reveal_file', { task, path }),
 };

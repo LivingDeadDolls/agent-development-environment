@@ -166,6 +166,7 @@ fn main() {
             commands::file_marks,
             commands::watch_files,
             commands::unwatch_files,
+            commands::open_file,
             commands::reveal_file,
             commands::set_pane_data,
             commands::running,

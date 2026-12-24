@@ -10,6 +10,8 @@ export interface FilesPort {
   marks(task: number): Promise<Marks>;
   /** 中で変わったもののパスを受け取る（多すぎれば null、git の状態が変わったら .git）。受け取れるのは 1 つだけで、次に呼ぶと入れ替わる。返した口で外す */
   watch(task: number, act: (paths: string[] | null) => void): () => void;
+  /** 既定のアプリで開く */
+  openOutside(task: number, path: string): Promise<void>;
   /** Finder で場所を示す */
   reveal(task: number, path: string): Promise<void>;
 }
