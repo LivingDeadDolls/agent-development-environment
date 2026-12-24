@@ -1,7 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -534,6 +534,40 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await until(() => assert.notEqual(front(1), started));
   await reads(front(1), `引数: ${options}|resume`);
   shot('Codex');
+});
+
+test('プラグインのページは、ターミナルと並べて開け、開き直しても残り、無効にしても閉じられる', async () => {
+  const folder = join(data(), 'plugins/memo');
+  mkdirSync(join(folder, 'page'), { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), 'id = "memo"\n[[pages]]\nid = "main"\ntitle = "メモ帳"\nfile = "./page/メモ.html"\nmenu = "tab-new"\n');
+  writeFileSync(join(folder, 'page/メモ.html'), '<!doctype html><h1>まだ</h1><script src="main.js"></script>');
+  writeFileSync(join(folder, 'page/main.js'), "document.querySelector('h1').textContent = `動いた ${location.origin}`;");
+  cli(['plugin', 'enable', 'memo']);
+  cli(['task', 'open', 1]);
+  const tabs = () => JSON.parse(cli(['tab', 'list', '--task', 1, '--json']));
+  const before = tabs().length;
+  click('popupbutton', 'プラグインで開く');
+  click('menuitem', 'メモ帳');
+  await sees('動いた plugin://memo');
+  await sees('メモ帳 を閉じる');
+  const page = tabs().find(({ kind }) => kind === 'memo.main');
+  assert.ok(page.front);
+  assert.throws(() => cli(['tab', 'send', page.tab, 'x']), /ターミナルのタブではありません/);
+  assert.throws(() => cli(['tab', 'open', '--task', 1, '--kind', 'memo.typo']), /memo\.typo/);
+  // 分けた隣は、ターミナル。広げても、ページは残る
+  key('d', 'cmd');
+  await until(() => assert.equal(tabs().length, before + 2));
+  await sees('このタブだけを広げる');
+  await reads(front(1), '%');
+  shot('ページ');
+  restart();
+  await sees('動いた plugin://memo');
+  key('w', 'cmd');
+  await until(() => assert.equal(tabs().length, before + 1));
+  cli(['plugin', 'disable', 'memo']);
+  await sees('「memo.main」を表示できません');
+  click('button', 'memo.main を閉じる');
+  await until(() => assert.equal(tabs().length, before));
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {

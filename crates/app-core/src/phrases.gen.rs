@@ -977,6 +977,10 @@ pub fn tab_none() -> Message {
     Message { key: "tab-none".into(), args: [].into() }
 }
 
+pub fn page_missing(arg_page: Arg) -> Message {
+    Message { key: "page-missing".into(), args: [("page".into(), arg_page)].into() }
+}
+
 pub fn side_right() -> Message {
     Message { key: "side-right".into(), args: [].into() }
 }
@@ -1163,6 +1167,14 @@ pub fn error_tab_unknown(arg_tab: Arg) -> Message {
 
 pub fn error_tab_elsewhere() -> Message {
     Message { key: "error-tab-elsewhere".into(), args: [].into() }
+}
+
+pub fn error_tab_kind(arg_kind: Arg) -> Message {
+    Message { key: "error-tab-kind".into(), args: [("kind".into(), arg_kind)].into() }
+}
+
+pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
+    Message { key: "error-tab-not-terminal".into(), args: [("kind".into(), arg_kind), ("tab".into(), arg_tab)].into() }
 }
 
 pub fn error_busy() -> Message {

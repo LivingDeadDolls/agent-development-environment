@@ -8,8 +8,10 @@ use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &["project", "task", "place", "lines"];
+/// JSON で渡す引数。
+const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
-const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch"];
+const OPTIONS: &[&str] = &["project", "task", "side", "lines", "folder", "branch", "kind", "data"];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force", "worktree", "keep"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
@@ -73,7 +75,11 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             Some(_) => return None,
             None => (*names.next()?, word),
         };
-        let value = if NUMBERS.contains(&name) { json!(text.parse::<i64>().ok()?) } else { json!(text) };
+        let value = match name {
+            _ if NUMBERS.contains(&name) => json!(text.parse::<i64>().ok()?),
+            _ if JSON.contains(&name) => serde_json::from_str(text).ok()?,
+            _ => json!(text),
+        };
         args.insert(name.into(), value);
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
@@ -122,6 +128,8 @@ mod tests {
         ok("tab open", "tab.open", json!({ "task": 3 }));
         ok("tab open --task 4", "tab.open", json!({ "task": 4 }));
         ok("tab split --side down", "tab.split", json!({ "tab": "3.7", "side": "down" }));
+        let page = json!({ "task": 3, "kind": "x.main", "data": { "a": 1 } });
+        ok("tab open --kind x.main --data {\"a\":1}", "tab.open", page);
         ok("tab read 3.8 --lines 50", "tab.read", json!({ "tab": "3.8", "lines": 50 }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
@@ -141,6 +149,7 @@ mod tests {
             "tab focus",
             "tab read 1 2",
             "tab read --lines x",
+            "tab open --kind x.main --data {",
             "run a.b no",
         ] {
             assert_eq!(parse(wrong), None, "{wrong}");

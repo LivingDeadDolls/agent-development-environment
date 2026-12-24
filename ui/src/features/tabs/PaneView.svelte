@@ -4,14 +4,14 @@
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
-  import type { TabKind } from './kind.ts';
+  import type { KindOf } from './kind.ts';
   import TabIcon from './TabIcon.svelte';
 
   /** 1 つのペイン。 */
-  let { task, pane, at, kinds, tabs, focused }: { task: number; pane: Pane; at: Rect; kinds: Record<string, TabKind>; tabs: Tabs; focused: boolean } = $props();
+  let { task, pane, at, kindOf, tabs, focused }: { task: number; pane: Pane; at: Rect; kindOf: KindOf; tabs: Tabs; focused: boolean } = $props();
   const t = getTranslate();
   const settings = getSettings();
-  const View = $derived(kinds[pane.kind].view);
+  const { view: View, icon, title } = $derived(kindOf(pane));
   const divided = $derived(!!tabs.front && 'split' in tabs.front.root);
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
@@ -53,11 +53,11 @@
 >
   {#if divided}
     <div class="head" role="presentation" onmousedown={press}>
-      <TabIcon icon={kinds[pane.kind].icon} command={tabs.label(pane).command} size={12} /><span class="name">{kinds[pane.kind].title(tabs.label(pane))}</span>
+      <TabIcon {icon} command={tabs.label(pane).command} size={12} /><span class="name">{title(tabs.label(pane))}</span>
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}
-  <View {task} pane={pane.id} {focused} onExit={exited} />
+  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} onData={(data) => void tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
 <style>

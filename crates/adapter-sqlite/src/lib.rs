@@ -35,6 +35,9 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
     // タスクだけの作業フォルダ。NULL なら、プロジェクトのフォルダ
     "ALTER TABLE tasks ADD COLUMN folder TEXT",
+    // 表は変わらず、layouts.data のペインに、ターミナルでない種類と、見せているもの（data）が入るようになった。
+    // 前の版は、知らない種類のタブを描けず、そのタスクの画面が出なくなるので、開かせない
+    "",
     // 会話。detail は大きいことがあるので、一覧を読むときに触らないように、後ろの列に分ける
     "
     CREATE TABLE chats (
