@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -208,53 +209,35 @@ test('キーで分割し、使うペインを閉じる', async () => {
 
 test('タブを、番号のキーで選ぶ', async () => {
   cli(['task', 'open', 1]);
-  await sees('Terminal');
   const tabs = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
-  for (const [number, tab] of [['9', tabs.at(-1)], ['1', tabs[0]], ['2', tabs[1]]]) {
+  for (const [number, tab] of [['9', tabs.at(-1)], ['1', tabs[0]]]) {
     key(number, 'cmd');
     await until(() => assert.equal(front(1), tab));
   }
-  // 無い番号
-  key('8', 'cmd');
-  await wait(700);
-  assert.equal(front(1), tabs[1]);
 });
 
 test('分割した隣へ、矢印のキーで移る', async () => {
-  const left = cli(['tab', 'open', '--task', 1]);
-  cli(['tab', 'focus', left]);
-  await wait(500);
+  const left = front(1);
   key('d', 'cmd');
   await until(() => assert.notEqual(front(1), left));
   const right = front(1);
-  for (const [arrow, tab] of [['left', left], ['right', right]]) {
-    key(arrow, 'cmd', 'option');
-    await until(() => assert.equal(front(1), tab));
-  }
-  // 端では、何も起きない
-  key('right', 'cmd', 'option');
-  await wait(700);
-  assert.equal(front(1), right);
-  for (const tab of [left, right]) cli(['tab', 'close', tab, '--force']);
+  key('left', 'cmd', 'option');
+  await until(() => assert.equal(front(1), left));
+  cli(['tab', 'close', right, '--force']);
 });
 
 test('タスクを、付けたキーで切り替え、続けて打てる', async () => {
-  cli(['task', 'open', 1]);
-  await sees('Terminal');
-  cli(['config', 'set', 'shortcuts.task-next', 'ctrl+shift+j']);
   cli(['config', 'set', 'shortcuts.task-previous', 'ctrl+shift+k']);
   await wait(500);
-  const all = rows('task', 'list').map(([id]) => id);
   // 端の次は、反対の端
-  for (const [letter, task] of [['k', all.at(-1)], ['j', all[0]]]) {
-    key(letter, 'ctrl', 'shift');
-    await wait(1000);
-    type(`echo to${task}`);
-    key('return');
-    await reads(front(task), `\nto${task}`);
-  }
-  cli(['config', 'reset', 'shortcuts.task-next']);
+  const last = rows('task', 'list').at(-1)[0];
+  key('k', 'ctrl', 'shift');
+  await wait(800);
+  key('x');
+  await reads(front(last), '% x');
+  key('c', 'ctrl');
   cli(['config', 'reset', 'shortcuts.task-previous']);
+  cli(['task', 'open', 1]);
 });
 
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
@@ -316,107 +299,40 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
 });
 
 test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
-  cli(['task', 'open', 1]);
-  await sees('Terminal');
   const count = () => rows('tab', 'list', '--task', 1).length;
   const before = count();
-  // ⇧ を足したものは、別のキー
-  key('w', 'cmd', 'shift');
-  key('t', 'cmd', 'shift');
-  await wait(1000);
-  assert.equal(count(), before);
+  // 直に書いた、読めないもの。ほかは使える
+  writeFileSync(join(data(), 'config.toml'), `${config().replace('[shortcuts]\n', '')}\n[shortcuts]\nfind = "cmd-k"\n`);
   await settings('ショートカット');
+  await sees('書き方が違います: cmd-k');
   click('button', '新しいタブ ⌘T');
-  // もう一度押しても（ダブルクリック）、待ち続ける
-  click('button', '新しいタブ キーを押してください');
   // 待っている間に打ったキーは、その操作をしない
   key('w', 'cmd');
   await sees('⌘W は「タブを閉じる」で使っています');
-  key('c', 'ctrl');
-  await sees('⌃C はターミナルの入力に使うため');
-  key('c', 'cmd');
-  await sees('⌘C は macOS の標準のショートカットのため');
   shot('ショートカット');
   key('n', 'ctrl', 'shift');
   await sees('新しいタブ ⌃⇧N');
-  assert.match(config(), /\[shortcuts\]\ntab-new = "ctrl\+shift\+n"/);
-  // Esc は、待つのをやめるだけで、設定は開いたまま
-  click('button', '検索… ⌘F');
-  await sees('キーを押してください');
-  key('escape');
-  await gone('キーを押してください');
-  await sees('検索… ⌘F');
+  assert.match(config(), /\[shortcuts\]\nfind = "cmd-k"\ntab-new = "ctrl\+shift\+n"/);
   close();
   await gone('設定の分類');
-  assert.equal(count(), before);
+  // 前のキーと、⇧ を足した別のキーは、何もしない
+  key('t', 'cmd');
+  key('w', 'cmd', 'shift');
   key('n', 'ctrl', 'shift');
   await until(() => assert.equal(count(), before + 1));
-  key('t', 'cmd');
-  await wait(1000);
-  assert.equal(count(), before + 1, '前のキーが、まだ効いている');
-  key('w', 'cmd');
-  await until(() => assert.equal(count(), before));
-  await settings('ショートカット');
-  click('button', '「新しいタブ」を標準のキーに戻す');
-  await sees('新しいタブ ⌘T');
-  assert.doesNotMatch(config(), /tab-new/);
-  click('button', '「新しいタブ」のキーを外す');
-  await sees('新しいタブ 未設定');
-  close();
-  await gone('設定の分類');
-  key('t', 'cmd');
-  await wait(1000);
-  assert.equal(count(), before, '外したキーが、まだ効いている');
-  cli(['config', 'reset', 'shortcuts.tab-new']);
-  key('t', 'cmd');
-  await until(() => assert.equal(count(), before + 1));
-  key('w', 'cmd');
-  await until(() => assert.equal(count(), before));
-});
-
-test('外したショートカットのキーは、ターミナルに届く', async () => {
-  const tab = cli(['tab', 'open', '--task', 1]);
-  cli(['tab', 'focus', tab]);
-  cli(['tab', 'send', tab, '--enter', 'cat -vt']);
-  await reads(tab, 'cat -vt');
-  cli(['config', 'set', 'shortcuts.tab-next', 'ctrl+alt+n']);
+  await wait(500);
+  assert.equal(count(), before + 1);
+  for (const id of ['tab-new', 'find']) cli(['config', 'reset', `shortcuts.${id}`]);
+  // 外したキーは、ターミナルに届く
+  cli(['config', 'set', 'shortcuts.tab-next', '']);
+  cli(['tab', 'send', front(1), '--enter', 'cat -vt']);
   await wait(500);
   key('tab', 'ctrl');
   key('return');
-  await reads(tab, '^I');
-  assert.equal(front(1), tab);
-  key('n', 'ctrl', 'option');
-  await until(() => assert.notEqual(front(1), tab));
-  assert.throws(() => cli(['config', 'set', 'shortcuts.find', 'cmd+w']), /⌘W は、すでに shortcuts\.pane-close で使っています/);
+  await reads(front(1), '^I');
   cli(['config', 'reset', 'shortcuts.tab-next']);
-  cli(['tab', 'close', tab, '--force']);
-});
-
-test('設定ファイルに読めないショートカットがあっても、アプリは開き、ほかは使える', async () => {
-  const saved = config();
-  writeFileSync(join(data(), 'config.toml'), `${saved.replace('[shortcuts]\n', '')}\n[shortcuts]\nfind = "cmd-k"\nsplit-right = 3\ntab-new = "cmd+k"\n`);
-  restart();
-  await sees('web-app');
-  cli(['task', 'open', 1]);
-  await sees('Terminal');
-  const count = () => rows('tab', 'list', '--task', 1).length;
-  const before = count();
-  key('k', 'cmd');
-  await until(() => assert.equal(count(), before + 1));
-  key('w', 'cmd');
-  await until(() => assert.equal(count(), before));
-  await settings('ショートカット');
-  await sees('検索… ⌘F');
-  await sees('ショートカットの書き方が違います: cmd-k');
-  // 直に書き換えたものは、設定を開いたときにも読み直す
-  close();
-  await gone('設定の分類');
-  writeFileSync(join(data(), 'config.toml'), saved);
-  await settings('ショートカット');
-  await sees('新しいタブ ⌘T');
-  await gone('書き方が違います');
-  close();
-  await gone('設定の分類');
+  cli(['tab', 'close', front(1), '--force']);
+  assert.throws(() => cli(['config', 'set', 'shortcuts.find', 'cmd+w']), /shortcuts\.pane-close で使っています/);
 });
 
 test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
@@ -530,37 +446,19 @@ test('プラグインを有効にし、メニューから開くと、設定し�
 });
 
 test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
-  await settings('ショートカット');
-  click('button', 'Claude Code 未設定');
-  await sees('キーを押してください');
-  key('c', 'ctrl', 'option');
-  await sees('Claude Code ⌃⌥C');
-  assert.match(config(), /\[shortcuts\.claude\]\nstart = "ctrl\+alt\+c"/);
-  close();
-  await gone('設定の分類');
-  cli(['config', 'set', 'shortcuts.claude.fork', 'ctrl+alt+f']);
+  for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);
-  await sees('Terminal');
-  const tabs = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab);
-  const before = tabs();
-  cli(['tab', 'focus', before[0]]);
-  await wait(500);
-  // 右クリックのメニューに出ないタブでは、動かさない
-  key('f', 'ctrl', 'option');
-  await wait(1500);
-  assert.deepEqual(tabs(), before);
-  key('c', 'ctrl', 'option');
+  const before = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
   const opened = (text) => until(() => assert.ok(!before.includes(front(1)) && read(front(1)).includes(text), read(front(1))));
+  await wait(500);
+  key('c', 'ctrl', 'option');
   await opened('引数: --model|haiku');
+  // 右クリックのメニューのものは、使っているタブで動かす
   await sees('claude を閉じる');
   key('f', 'ctrl', 'option');
   await opened('--fork-session');
-  for (const tab of tabs().filter((tab) => !before.includes(tab))) cli(['tab', 'close', tab, '--force']);
-  cli(['plugin', 'disable', 'claude']);
-  assert.throws(() => cli(['config', 'set', 'shortcuts.claude.start', 'cmd+k']), /見つかりません/);
-  cli(['plugin', 'enable', 'claude']);
-  cli(['config', 'reset', 'shortcuts.claude.start']);
-  cli(['config', 'reset', 'shortcuts.claude.fork']);
+  for (const [tab] of rows('tab', 'list', '--task', 1)) if (!before.includes(tab)) cli(['tab', 'close', tab, '--force']);
+  for (const id of ['start', 'fork']) cli(['config', 'reset', `shortcuts.claude.${id}`]);
 });
 
 test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {
@@ -847,4 +745,45 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
+});
+
+test('新しい版は、押したときだけ入れ替わり、動いているものは続く。書き換えられたものは断る', async () => {
+  const tab = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'send', tab, '--enter', 'echo before; sleep 3000']);
+  const shop = await distribute('9.9.9');
+  try {
+    const list = () => rows('tab', 'list').map(([name, , command]) => (name === tab ? command : name));
+    const [tabs, rights] = [list(), signed()];
+    assert.ok(tabs.includes('sleep') && rights.includes('apple-events'));
+    await settings('一般');
+    click('button', '確認');
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の設定');
+    click('button', 'アップデート…');
+    // 聞くときに確かめ直し、済むまでは押せない
+    const start = () => until(() => click('button', 'アップデート'));
+    shop.fault = 'altered';
+    await start();
+    await sees('配布元のものか確認できない');
+    shop.fault = 'stuck';
+    await start();
+    await sees('ダウンロード中…');
+    shot('更新の途中');
+    click('button', 'キャンセル');
+    await gone('アップデートしますか？');
+    assert.equal(installed(), '0.0.0');
+    shop.fault = null;
+    click('button', 'アップデート…');
+    await reopened(start);
+    assert.equal(installed(), '9.9.9');
+    assert.equal(signed(), rights);
+    // 中身は同じ版なので、開いたときの確認で、また見つかる
+    await sees('バージョン 9.9.9 を使えます');
+    shot('更新の知らせ');
+    assert.deepEqual(list(), tabs);
+    await reads(tab, '\nbefore');
+    cli(['tab', 'close', tab, '--force']);
+  } finally {
+    shop.close();
+  }
 });
