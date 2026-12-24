@@ -703,8 +703,6 @@ cli-usage =
 
     task list                           List tasks (number, project, name, worktree folder, and place:
                                         pinned or archived)
-    task add <name> [--project number] [--worktree] [--branch name]
-    task list                           List tasks (number, project, name, worktree folder)
     task add <name> [--project number] [--agent plugin] [--prompt text]
                                         Add a task and print its number. --agent starts that plugin in the first tab and
                                         passes it the text of --prompt (if the name is '', its first line is used)

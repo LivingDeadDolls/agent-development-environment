@@ -673,8 +673,6 @@ cli-usage =
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
                                         場所: ピン留めなら pinned、片付けたものは archived）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
-    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
     task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
                                         タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
                                         タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
