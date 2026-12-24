@@ -1,7 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, cli, click, coveredBy, data, gone, home, key, mainColor, menu, prepare, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -142,6 +142,43 @@ test('プロジェクトを折りたたみ、広げる', async () => {
   await sees('web-app のタスク一覧を展開');
   click('button', 'web-app のタスク一覧を展開');
   await sees('web-app のタスク一覧を折りたたむ');
+});
+
+test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わり、開き直しても開いたまま', async () => {
+  const web = join(home, 'work/web-app');
+  mkdirSync(join(web, 'src/main'), { recursive: true });
+  writeFileSync(join(web, 'src/main/a10.txt'), '');
+  cli(['task', 'open', 1]);
+  assert.ok(!screen().includes('ファイルの一覧'), '初めは、しまってある');
+  click('button', 'サイドパネルを開く');
+  await sees('ファイルの一覧');
+  // 中身がフォルダ 1 つだけのフォルダは、つながって 1 行になる
+  click('row', 'src/main');
+  await sees('a10.txt');
+  writeFileSync(join(web, 'src/main/a9.txt'), '');
+  await sees('a9.txt');
+  assert.ok(screen().indexOf('a9.txt') < screen().indexOf('a10.txt'), '数字は、大きさの順');
+  menu('AXRow', 'a10.txt');
+  await sees('Finder で表示');
+  shot('ファイルの一覧');
+  key('escape');
+  // ⌘L で開け閉めしても、打ったものはターミナルに入る
+  key('l', 'cmd');
+  await gone('ファイルの一覧');
+  key('e', 'cmd', 'shift');
+  await sees('ファイルの一覧');
+  key('l', 'cmd');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  cli(['panel', 'open', 'files']);
+  await sees('a10.txt');
+  restart();
+  await sees('src/main');
+  cli(['panel', 'close']);
+  await gone('ファイルの一覧');
+  assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
+  rmSync(join(web, 'src'), { recursive: true });
 });
 
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {

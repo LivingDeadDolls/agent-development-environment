@@ -276,6 +276,27 @@ running-busy = コマンドを実行中
 running-idle = 入力待ち
 running-stop = 終了
 
+panel-label = サイドパネル
+panel-open = サイドパネルを開く
+panel-close = サイドパネルを閉じる
+panel-files = ファイル
+panel-no-task = タスクを開くと、ここに表示されます
+
+file-tree = ファイルの一覧
+file-tree-empty = ファイルがありません
+file-tree-more = ほかに { $count } 件あります
+file-mark-changed = 変更あり
+file-mark-added = 新規
+file-mark-conflicted = 競合
+file-mark-letter-changed = M
+file-mark-letter-added = A
+file-mark-letter-conflicted = !
+file-menu = { $file } のメニュー
+file-open = 開く
+file-reveal = Finder で表示
+file-copy-path = パスをコピー
+file-copy-relative = 相対パスをコピー
+
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
 terminal-no-project = プロジェクトがありません。サイドバーの「プロジェクトを追加」で追加できます
@@ -327,6 +348,9 @@ cli-usage =
     tab detach <タブ>                   グループから外す
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
+
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル）
+    panel close                         サイドパネルを閉じる
 
     config list [--project 番号]        設定の一覧
     config set <項目> <値> [--project 番号]
@@ -404,6 +428,11 @@ error-store-open = データのファイルを開けませんでした。壊れ�
 error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
 error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
+error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
+error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
+error-file-denied = アクセス権がありません: { $path }
+error-file-failed = 読み書きできませんでした。詳細は log.txt にあります: { $path }
+error-panel-unknown = この名前の画面はありません: { $view }（使える名前: { $choices }）
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
@@ -437,6 +466,8 @@ menu-split-right = 右に分割
 menu-split-down = 下に分割
 menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
+menu-panel = サイドパネルを開く・閉じる
+menu-panel-files = ファイルの一覧
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする

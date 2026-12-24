@@ -1045,6 +1045,82 @@ pub fn running_stop() -> Message {
     Message { key: "running-stop".into(), args: [].into() }
 }
 
+pub fn panel_label() -> Message {
+    Message { key: "panel-label".into(), args: [].into() }
+}
+
+pub fn panel_open() -> Message {
+    Message { key: "panel-open".into(), args: [].into() }
+}
+
+pub fn panel_close() -> Message {
+    Message { key: "panel-close".into(), args: [].into() }
+}
+
+pub fn panel_files() -> Message {
+    Message { key: "panel-files".into(), args: [].into() }
+}
+
+pub fn panel_no_task() -> Message {
+    Message { key: "panel-no-task".into(), args: [].into() }
+}
+
+pub fn file_tree() -> Message {
+    Message { key: "file-tree".into(), args: [].into() }
+}
+
+pub fn file_tree_empty() -> Message {
+    Message { key: "file-tree-empty".into(), args: [].into() }
+}
+
+pub fn file_tree_more(arg_count: Arg) -> Message {
+    Message { key: "file-tree-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn file_mark_changed() -> Message {
+    Message { key: "file-mark-changed".into(), args: [].into() }
+}
+
+pub fn file_mark_added() -> Message {
+    Message { key: "file-mark-added".into(), args: [].into() }
+}
+
+pub fn file_mark_conflicted() -> Message {
+    Message { key: "file-mark-conflicted".into(), args: [].into() }
+}
+
+pub fn file_mark_letter_changed() -> Message {
+    Message { key: "file-mark-letter-changed".into(), args: [].into() }
+}
+
+pub fn file_mark_letter_added() -> Message {
+    Message { key: "file-mark-letter-added".into(), args: [].into() }
+}
+
+pub fn file_mark_letter_conflicted() -> Message {
+    Message { key: "file-mark-letter-conflicted".into(), args: [].into() }
+}
+
+pub fn file_menu(arg_file: Arg) -> Message {
+    Message { key: "file-menu".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn file_open() -> Message {
+    Message { key: "file-open".into(), args: [].into() }
+}
+
+pub fn file_reveal() -> Message {
+    Message { key: "file-reveal".into(), args: [].into() }
+}
+
+pub fn file_copy_path() -> Message {
+    Message { key: "file-copy-path".into(), args: [].into() }
+}
+
+pub fn file_copy_relative() -> Message {
+    Message { key: "file-copy-relative".into(), args: [].into() }
+}
+
 pub fn terminal_input() -> Message {
     Message { key: "terminal-input".into(), args: [].into() }
 }
@@ -1297,6 +1373,26 @@ pub fn error_project_folder_missing(arg_path: Arg) -> Message {
     Message { key: "error-project-folder-missing".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_file_outside(arg_path: Arg) -> Message {
+    Message { key: "error-file-outside".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_missing(arg_path: Arg) -> Message {
+    Message { key: "error-file-missing".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_denied(arg_path: Arg) -> Message {
+    Message { key: "error-file-denied".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_file_failed(arg_path: Arg) -> Message {
+    Message { key: "error-file-failed".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_panel_unknown(arg_choices: Arg, arg_view: Arg) -> Message {
+    Message { key: "error-panel-unknown".into(), args: [("choices".into(), arg_choices), ("view".into(), arg_view)].into() }
+}
+
 pub fn error_link() -> Message {
     Message { key: "error-link".into(), args: [].into() }
 }
@@ -1411,6 +1507,14 @@ pub fn menu_pane_zoom() -> Message {
 
 pub fn menu_pane_equalize() -> Message {
     Message { key: "menu-pane-equalize".into(), args: [].into() }
+}
+
+pub fn menu_panel() -> Message {
+    Message { key: "menu-panel".into(), args: [].into() }
+}
+
+pub fn menu_panel_files() -> Message {
+    Message { key: "menu-panel-files".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

@@ -7,6 +7,7 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
+use files::FileError;
 use kernel::{Arg, Message, StoreError};
 use open::OpenError;
 use task::{TaskError, WorktreeError};
@@ -92,6 +93,18 @@ pub fn host_error(e: HostError<Message>) -> Message {
         HostError::Lost(detail) => {
             log::error!("terminal host lost: {detail}");
             phrases::error_terminal_lost()
+        }
+    }
+}
+
+pub fn file_error(e: FileError) -> Message {
+    match e {
+        FileError::Outside(path) => phrases::error_file_outside(Arg::Text(path)),
+        FileError::Missing(path) => phrases::error_file_missing(Arg::Text(path)),
+        FileError::Denied(path) => phrases::error_file_denied(Arg::Text(path)),
+        FileError::Failed { path, detail } => {
+            log::error!("could not use a file: {detail}");
+            phrases::error_file_failed(Arg::Text(path))
         }
     }
 }

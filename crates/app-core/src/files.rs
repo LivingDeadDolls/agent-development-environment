@@ -1,0 +1,109 @@
+//! タスクの作業フォルダの中のファイル。
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::PoisonError,
+};
+
+use adapter_files::{changes, watch};
+use files::{FileError, Listing, Mark, marks};
+use kernel::{Arg, Message, TaskId};
+
+use crate::{
+    Core,
+    errors::{file_error, open_error, task_error},
+    phrases,
+};
+
+impl Core {
+    pub fn work_folder(&self, task: TaskId) -> Result<PathBuf, Message> {
+        self.tasks()?.folder(task).map(PathBuf::from).map_err(task_error)
+    }
+
+    /// それぞれのフォルダ（作業フォルダから見たパス。空なら作業フォルダそのもの）の中身。もう無いか、読めないフォルダは None。
+    pub fn list_files(&self, task: TaskId, folders: &[String]) -> Result<Vec<Option<Listing>>, Message> {
+        let root = self.work_folder(task)?;
+        let one = |folder: &String| match self.files.list(&root, folder) {
+            Ok(listing) => Ok(Some(listing)),
+            Err(FileError::Missing(_)) if folder.is_empty() => {
+                Err(phrases::error_project_folder_missing(Arg::Text(root.display().to_string())))
+            }
+            Err(e) if folder.is_empty() => Err(file_error(e)),
+            Err(_) => Ok(None),
+        };
+        folders.iter().map(one).collect()
+    }
+
+    /// git から見て変わったファイルと、それが入っているフォルダの印。
+    pub fn file_marks(&self, task: TaskId) -> Result<BTreeMap<String, Mark>, Message> {
+        Ok(marks(changes(&self.work_folder(task)?)))
+    }
+
+    /// 作業フォルダの中で変わったもののパスを、`tell` に渡し続ける（多すぎれば None、git の状態は `.git`）。
+    /// 見張るのは、画面に出ている 1 つだけ。次に呼ぶと入れ替わる。`id` は、やめるときに渡す番号。
+    pub fn watch_files(
+        &self,
+        id: u32,
+        task: TaskId,
+        tell: impl Fn(Option<Vec<String>>) + Send + 'static,
+    ) -> Result<(), Message> {
+        let folder = self.work_folder(task)?;
+        let mut watching = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
+        // 見張れなくても、読み直せば使える
+        let new = watch(&folder, tell).map_err(|e| log::warn!("could not watch files: {e}"));
+        *watching = new.ok().map(|watch| (id, watch));
+        Ok(())
+    }
+
+    /// もうほかのものに入れ替わっていれば、何もしない（頼みは、順に届くとは限らない）。
+    pub fn unwatch_files(&self, id: u32) {
+        let mut watching = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
+        *watching = watching.take().filter(|(watched, _)| *watched != id);
+    }
+
+    /// Finder で場所を示す。
+    pub fn reveal_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
+        self.links.reveal(&self.work_folder(task)?.join(Path::new(path))).map_err(open_error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, sync::mpsc::channel, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn the_files_of_a_task_are_those_of_its_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let work = data.path().join("work");
+        fs::create_dir_all(work.join("src")).unwrap();
+        fs::write(work.join("src/a.rs"), "").unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(work.to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        let names = |listing: &Option<Listing>| {
+            listing.as_ref().map(|l| l.entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>())
+        };
+        let listed = core.list_files(task, &["", "src", "none", "../data"].map(String::from)).unwrap();
+        let expected = [Some(vec!["src".to_owned()]), Some(vec!["src/a.rs".to_owned()]), None, None];
+        assert_eq!(listed.iter().map(names).collect::<Vec<_>>(), expected);
+        assert_eq!(core.file_marks(task), Ok([].into()));
+
+        let (send, told) = channel();
+        core.watch_files(1, task, move |paths| drop(send.send(paths))).unwrap();
+        core.unwatch_files(7);
+        fs::write(work.join("src/b.rs"), "").unwrap();
+        while told.recv_timeout(Duration::from_secs(10)).expect("知らせが届く") != Some(vec!["src/b.rs".into()]) {
+        }
+        core.unwatch_files(1);
+        while told.recv_timeout(Duration::from_secs(5)).is_ok() {}
+        assert!(told.recv().is_err(), "やめたら、届かない");
+
+        fs::remove_dir_all(&work).unwrap();
+        assert_eq!(core.list_files(task, &[String::new()]).unwrap_err().key, "error-project-folder-missing");
+        assert_eq!(core.list_files(TaskId(99), &[]).unwrap_err().key, "error-task-unknown");
+        assert!(core.watch_files(2, task, |_| {}).is_ok(), "見張れなくても、続ける");
+    }
+}

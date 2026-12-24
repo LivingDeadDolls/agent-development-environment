@@ -277,6 +277,27 @@ running-busy = Running a command
 running-idle = Idle
 running-stop = End
 
+panel-label = Side Panel
+panel-open = Open Side Panel
+panel-close = Close Side Panel
+panel-files = Files
+panel-no-task = Open a task to see this
+
+file-tree = File list
+file-tree-empty = No files
+file-tree-more = { $count } more
+file-mark-changed = Modified
+file-mark-added = New
+file-mark-conflicted = Conflicted
+file-mark-letter-changed = M
+file-mark-letter-added = A
+file-mark-letter-conflicted = !
+file-menu = { $file } menu
+file-open = Open
+file-reveal = Show in Finder
+file-copy-path = Copy Path
+file-copy-relative = Copy Relative Path
+
 terminal-input = Terminal input
 terminal-none = No task is open. Select a task in the sidebar.
 terminal-no-project = No projects yet. Click “Add Project” in the sidebar to add one.
@@ -328,6 +349,9 @@ cli-usage =
     tab detach <tab>                    Remove a tab from its group
     tab equalize [--task number]        Make the splits the same size
     tab close <tab> [--force]           Close a tab
+
+    panel open <name>                   Open the side panel and show that view (files: Files)
+    panel close                         Close the side panel
 
     config list [--project number]      List settings
     config set <key> <value> [--project number]
@@ -409,6 +433,11 @@ error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
 error-folder-missing = Folder not found: { $path }
 error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
+error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
+error-file-missing = Not found. It may have been moved or deleted: { $path }
+error-file-denied = You don’t have permission to access this: { $path }
+error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
+error-panel-unknown = There’s no view with this name: { $view } (valid names: { $choices })
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
@@ -443,6 +472,8 @@ menu-split-right = Split Right
 menu-split-down = Split Down
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
+menu-panel = Open or Close Side Panel
+menu-panel-files = Show Files
 menu-window = Window
 menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen

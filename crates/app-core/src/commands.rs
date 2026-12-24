@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod panel;
 mod plugins;
 mod tabs;
 
@@ -54,6 +55,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.detach", &["tab"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("panel.open", &["view"]),
+    act("panel.close", &[]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
@@ -79,6 +82,8 @@ pub enum Change {
     Show {
         task: TaskId,
     },
+    /// 右のサイドパネル
+    Panel,
 }
 
 /// 頼まれたこと 1 つ。
@@ -122,6 +127,7 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("panel", action)) => self.panel_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),

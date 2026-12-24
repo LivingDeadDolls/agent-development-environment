@@ -20,6 +20,8 @@ export const SHORTCUTS = [
   ['menu-split-right', '⌘D'],
   ['menu-split-down', '⇧⌘D'],
   ['menu-pane-zoom', '⇧⌘↩'],
+  ['menu-panel', '⌘L'],
+  ['menu-panel-files', '⇧⌘E'],
   ['menu-tab-next', '⌃⇥'],
   ['menu-tab-previous', '⌃⇧⇥'],
 ] as const;

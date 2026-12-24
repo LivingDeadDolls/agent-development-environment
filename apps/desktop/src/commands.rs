@@ -2,10 +2,13 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
+use std::{collections::BTreeMap, path::PathBuf};
+
 use app_core::{Core, LoadedConfig, Running, TERMINAL};
 use config::{Config, Theme};
+use files::{Listing, Mark};
 use kernel::{Message, TaskId};
-use layout::{Layout, Side};
+use layout::{Layout, Panel, Side};
 use message::Layer;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
@@ -242,6 +245,58 @@ pub fn equalize_panes(core: State<Core>, task: TaskId) -> Result<Layout, Message
 #[command(async)]
 pub fn resize_split(core: State<Core>, task: TaskId, split: u32, ratio: f64) -> Result<Layout, Message> {
     core.arrange(task, |l| l.resize(split, ratio))
+}
+
+/// 右のサイドパネル。
+#[command(async)]
+pub fn panel(core: State<Core>) -> Result<Panel, Message> {
+    core.panel()
+}
+
+#[command(async)]
+pub fn set_panel(core: State<Core>, panel: Panel) -> Result<(), Message> {
+    core.set_panel(&panel)
+}
+
+/// タスクの作業フォルダの、絶対パス。
+#[command(async)]
+pub fn work_folder(core: State<Core>, task: TaskId) -> Result<PathBuf, Message> {
+    core.work_folder(task)
+}
+
+/// フォルダの中のファイル（`folders` の順）。`project_image` と同じ理由で、別のスレッドで動かす。`file_marks` も同じ。
+#[command]
+pub async fn list_files(
+    handle: AppHandle,
+    task: TaskId,
+    folders: Vec<String>,
+) -> Result<Vec<Option<Listing>>, Message> {
+    spawn_blocking(move || handle.state::<Core>().list_files(task, &folders)).await.expect("list_files panicked")
+}
+
+/// git から見て変わったファイルと、それが入っているフォルダの印。
+#[command]
+pub async fn file_marks(handle: AppHandle, task: TaskId) -> Result<BTreeMap<String, Mark>, Message> {
+    spawn_blocking(move || handle.state::<Core>().file_marks(task)).await.expect("file_marks panicked")
+}
+
+/// 作業フォルダの中で変わったもののパスを、`changed` に送り続ける。
+#[command(async)]
+pub fn watch_files(core: State<Core>, task: TaskId, changed: Channel<Option<Vec<String>>>) -> Result<(), Message> {
+    // 送れないのは、画面がもう無いとき
+    core.watch_files(changed.id(), task, move |paths| drop(changed.send(paths)))
+}
+
+/// `watcher` は、`watch_files` に渡した `changed` の番号。
+#[command(async)]
+pub fn unwatch_files(core: State<Core>, watcher: u32) {
+    core.unwatch_files(watcher);
+}
+
+/// Finder で場所を示す。
+#[command(async)]
+pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    core.reveal_file(task, path)
 }
 
 /// 動いているターミナルの全部。

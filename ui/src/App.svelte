@@ -9,7 +9,10 @@
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
+  import SidePanel from './features/panel/SidePanel.svelte';
+  import type { PanelView } from './features/panel/view.ts';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -21,12 +24,14 @@
   // 起動のときに 1 回だけ渡され、変わらない
   const app = untrack(() => props.app);
   provideApp(app);
-  const { format, workspace, settings, plugins } = app;
+  const { format, workspace, settings, plugins, panel } = app;
   const t = format as Translate;
   /** タブの種類と、その中身 */
   const kinds: Record<string, TabKind> = {
     terminal: { view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) },
   };
+  /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
+  const views: PanelView[] = [{ id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel }];
   /** 出している画面（動いているターミナルの一覧か、設定） */
   let shown = $state<'terminals' | 'settings' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
@@ -40,9 +45,18 @@
   }
   onMount(() =>
     app.host.onMenu((command) => {
-      if ((command === 'terminals' || command === 'settings') && !inUse && !document.querySelector('dialog[open]')) shown = command;
+      if (inUse || document.querySelector('dialog[open]')) return;
+      if (command === 'terminals' || command === 'settings') shown = command;
+      else if (command === 'panel') togglePanel();
+      else if (command === 'panel-files') panel.enter('files');
     }),
   );
+  /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */
+  function togglePanel() {
+    const inside = panel.open && document.activeElement?.closest('aside');
+    panel.toggle();
+    if (inside) workspace.toTerminal();
+  }
   /** 設定ファイルとプラグインのフォルダを読み直す */
   function reload() {
     void settings.reload();
@@ -52,6 +66,7 @@
     app.host.onChange((change) => {
       if (change.kind === 'config') reload();
       else if (change.kind === 'board') void workspace.reload();
+      else if (change.kind === 'panel') void panel.load();
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
         const { task } = change;
@@ -101,7 +116,7 @@
     <ActivityBar onSettings={() => (shown = 'settings')} />
     <Sidebar />
   {/if}
-  <main>
+  <main class={{ alone: !panel.open }}>
     {#if workspace.task !== null}
       {#key workspace.task}
         <TabArea task={workspace.task} {kinds} {changes} called={workspace.called} covered={shown !== null} />
@@ -115,6 +130,11 @@
       {/if}
     {/if}
   </main>
+  {#if !inUse}
+    {#if panel.open}<SidePanel {views} />{/if}
+    <!-- 開いても閉じても、同じ所にある -->
+    <div class="toggle"><IconButton icon="panel-right" size={16} label={panel.open ? t('panel-close') : t('panel-open')} aria-expanded={panel.open} onclick={togglePanel} /></div>
+  {/if}
 </div>
 <Tooltip />
 <Notices />
@@ -138,6 +158,7 @@
   }
 
   .app {
+    position: relative;
     display: flex;
     /* ターミナルが新しい大きさに合わせ直すまでの間、はみ出した分で画面全体のスクロールバーが出ないように。 */
     /* hidden ではなく clip: hidden だと、はみ出したタブを見える所へ送る処理（scrollIntoView）が、画面全体を横にずらす */
@@ -156,6 +177,20 @@
     flex: 1;
     flex-direction: column;
     min-width: 0;
+  }
+
+  /* 右上の角の、サイドパネルのボタンの分。パネルを開いていれば、パネルの上に重なる */
+  .alone > :global(.title-row) {
+    padding-inline-end: 36px;
+  }
+
+  .toggle {
+    position: absolute;
+    top: 0;
+    right: var(--space-2);
+    display: grid;
+    place-items: center;
+    height: 35px;
   }
 
   p {

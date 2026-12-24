@@ -23,6 +23,8 @@ pub const FOR_SCREEN: &[&str] = &[
     SPLIT_DOWN,
     PANE_ZOOM,
     PANE_EQUALIZE,
+    PANEL,
+    PANEL_FILES,
     TERMINALS,
 ];
 const SETTINGS: &str = "settings";
@@ -35,6 +37,8 @@ const SPLIT_RIGHT: &str = "split-right";
 const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
+const PANEL: &str = "panel";
+const PANEL_FILES: &str = "panel-files";
 const TERMINALS: &str = "terminals";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
@@ -113,6 +117,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, messages: &Messages) -> Result<Menu
                     &line()?,
                     &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
                     &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
+                    &line()?,
+                    &MenuItem::with_id(app, PANEL, t(phrases::menu_panel()), true, Some("Cmd+L"))?,
+                    &MenuItem::with_id(app, PANEL_FILES, t(phrases::menu_panel_files()), true, Some("Cmd+Shift+E"))?,
                 ],
             )?,
             &Submenu::with_items(

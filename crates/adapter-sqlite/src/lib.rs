@@ -34,6 +34,8 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN opened INTEGER NOT NULL DEFAULT 0",
     // タスクだけの作業フォルダ。NULL なら、プロジェクトのフォルダ
     "ALTER TABLE tasks ADD COLUMN folder TEXT",
+    // どのタスクでも同じ、画面の部分ごとの状態（右のサイドパネルなど）。data は JSON
+    "CREATE TABLE screen (part TEXT PRIMARY KEY, data TEXT NOT NULL)",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

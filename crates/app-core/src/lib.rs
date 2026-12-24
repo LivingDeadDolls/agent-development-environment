@@ -4,6 +4,7 @@ mod commands;
 mod control;
 mod core;
 mod errors;
+mod files;
 mod notices;
 mod plugins;
 mod routes;
