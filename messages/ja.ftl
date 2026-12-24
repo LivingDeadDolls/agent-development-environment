@@ -321,10 +321,12 @@ cli-usage =
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
-    tab move <タブ> <順番>              タブ列の左からその順番に動かす
+    tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
     tab detach <タブ>                   グループから外す
+    tab resize <タブ> <割合> [--side 向き]  一番近い分割の境目を動かし、タブの側をその割合（10〜90 %）にする。
+                                        --side を付けると、その側にある境目を動かす
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
@@ -368,6 +370,7 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-project-unknown = プロジェクトが見つかりません: { $project }
