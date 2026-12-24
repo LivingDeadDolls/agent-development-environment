@@ -320,6 +320,19 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     return true;
   });
   tame(term, LARGEST);
+  // 明るい・暗いの切り替わりを、中のプログラムに知らせる（mode 2031。xterm.js は知らない）
+  let tellsScheme = false;
+  const tellScheme = () => tellsScheme && term.input(`\x1b[?997;${dark.matches ? 1 : 2}n`, false);
+  for (const final of ['h', 'l'])
+    term.parser.registerCsiHandler({ prefix: '?', final }, (modes) => {
+      if (modes.includes(2031)) tellsScheme = final === 'h';
+      return false;
+    });
+  term.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, ([mode]) => {
+    if (mode !== 2031) return false;
+    term.input(`\x1b[?2031;${tellsScheme ? 1 : 2}$y`, false);
+    return true;
+  });
   // 中のプログラムからのコピー（OSC 52）。読み取り（?）には答えない。描き直しの間は、もう済んだものなので、しない
   term.parser.registerOscHandler(52, (data) => {
     const encoded = data.slice(data.indexOf(';') + 1);
@@ -342,7 +355,10 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   resized.observe(host);
   // 画素の比が違う画面へ窓を移したとき。要素の大きさは変わらない。devicePixelRatio の値で聞くと、拡大しているときに合わない
   matchMedia('(min-resolution: 1.5dppx)').addEventListener('change', refit, { signal: listeners.signal });
-  const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
+  const recolor = () => {
+    term.options = { theme: theme(), minimumContrastRatio: contrast() };
+    tellScheme();
+  };
   dark.addEventListener('change', recolor, { signal: listeners.signal });
 
   return {
@@ -368,6 +384,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
         refit();
         // 描き直しの間のフォーカスの通知は捨てている（REPLY）。戻ってきたことを知らせ直す
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
+        // 見えていない間に、切り替わったかもしれない
+        tellScheme();
         if (!redraws) held.splice(0).forEach((send) => send());
         drawn();
       });

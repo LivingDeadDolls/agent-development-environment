@@ -66,6 +66,8 @@ export interface Front {
   /** 動いていないか、分からなければ null */
   command: string | null;
   status: Status | null;
+  /** その説明（何の確認を待っているかなど） */
+  message: string | null;
 }
 
 /** panes は、同じタスクのペインの全部。 */

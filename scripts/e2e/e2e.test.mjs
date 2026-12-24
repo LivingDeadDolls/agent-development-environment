@@ -189,7 +189,7 @@ test('作業の状態が、タブとサイドバーに出て、見ると消え�
   await has(first, 'working');
   await sees('作業中 claude');
   say(first, 'blocked', 'ok?');
-  await sees('確認待ち claude');
+  await sees('確認待ち: ok? claude');
   cli(['task', 'open', 1]);
   await sees('確認待ちsecond');
   // 折りたたむと、プロジェクトの側に出る
@@ -247,6 +247,12 @@ test('通知の種類と内容は、設定で変わる', async () => {
   assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
   assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
   click('button', '閉じる');
+  // 完了の後に、要約を付けてもう一度知らせるものがある。2 回は出さない
+  assert.ok((await notice('done')).includes('web-app ・ second'));
+  click('button', '閉じる');
+  say(tab, 'done', 'summary');
+  await wait(3500);
+  assert.ok(!screen().includes('web-app ・ second'), '同じ完了を 2 回知らせた');
   cli(['config', 'set', 'notifications.active', 'off']);
   assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
   for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);

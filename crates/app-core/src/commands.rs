@@ -224,7 +224,7 @@ mod tests {
         let task = core.add_task(project.id, "a").unwrap().id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "status": null, "message": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "status": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "status": null, "message": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);

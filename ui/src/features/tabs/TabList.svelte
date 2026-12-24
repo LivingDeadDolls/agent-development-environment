@@ -23,7 +23,7 @@
         const status = tabs.status(pane);
         return {
           label: title,
-          icon: status ? { status, label: statusLabel(t, status) } : image ? { image } : kinds[pane.kind].icon,
+          icon: status ? { status, label: statusLabel(t, status, tabs.message(pane)) } : image ? { image } : kinds[pane.kind].icon,
           selected: group.id === active && pane.id === group.focused,
           // 分割したグループの前後
           lined: g > 0 && p === 0 && ('split' in group.root || 'split' in groups[g - 1].root),

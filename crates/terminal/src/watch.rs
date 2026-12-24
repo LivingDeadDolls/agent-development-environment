@@ -22,6 +22,11 @@ pub struct News {
     pub gone: Vec<TerminalId>,
 }
 
+/// 同じ知らせか。結果は、説明が後から付いても同じ。
+fn same(a: &Said, b: &Said) -> bool {
+    a.0 == b.0 && a.2 == b.2 && (a.0.is_result() || a.1 == b.1)
+}
+
 impl Watch {
     /// 続けて呼ぶ。`now` は、利用者を待っているか、結果の出たもの。`seen` は、利用者が見ているもの。
     /// 続けて 2 回同じだったものだけを知らせる（作業の途中で、一瞬だけ「完了」になるプログラムがある）。
@@ -30,7 +35,7 @@ impl Watch {
         let mut news = News::default();
         let mut known = BTreeMap::new();
         for (id, said) in now {
-            let same = before.as_ref().and_then(|before| before.get(&id)).filter(|(last, _)| *last == said);
+            let same = before.as_ref().and_then(|before| before.get(&id)).filter(|(last, _)| same(last, &said));
             // アプリを開く前から出ていたものは、知らせない
             let mut told = before.is_none() || seen.contains(&id) || same.is_some_and(|(_, told)| *told);
             if !told && same.is_some() {
@@ -40,7 +45,7 @@ impl Watch {
             known.insert(id, (said, told));
         }
         let gone = |(id, (said, told)): (TerminalId, (Said, bool))| {
-            (told && known.get(&id).is_none_or(|(now, _)| *now != said)).then_some(id)
+            (told && known.get(&id).is_none_or(|(now, _)| !same(now, &said))).then_some(id)
         };
         news.gone = before.into_iter().flatten().filter_map(gone).collect();
         self.known = Some(known);
@@ -69,6 +74,13 @@ mod tests {
         assert_eq!(watch.step([blocked("x")], &[]), told(&[], &[B]));
         // 答えた後の、次の確認
         assert_eq!(watch.step([blocked("y")], &[]), told(&[], &[A]));
+        assert_eq!(watch.step([blocked("y")], &[]), told(&[A], &[]));
+        // 要約が後から付いた完了
+        let summed = (B, (Status::Done, Some("z".into()), 0));
+        assert_eq!(watch.step([done(B)], &[]), told(&[], &[A]));
+        assert_eq!(watch.step([done(B)], &[]), told(&[B], &[]));
+        assert_eq!(watch.step([summed.clone()], &[]), told(&[], &[]));
+        assert_eq!(watch.step([blocked("y")], &[]), told(&[], &[B]));
         assert_eq!(watch.step([blocked("y")], &[]), told(&[A], &[]));
         // 一瞬だけの完了
         assert_eq!(watch.step([done(A)], &[]), told(&[], &[A]));

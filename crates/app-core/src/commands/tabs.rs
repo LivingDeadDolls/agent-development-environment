@@ -138,9 +138,9 @@ impl Core {
                 let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
                 self.terminals.write(joined.listener, text.as_bytes(), false);
                 if enter {
-                    // 文字と一緒に届くと、貼り付けとみなして、Enter を改行にするプログラムがある
+                    // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
                     if !text.is_empty() {
-                        std::thread::sleep(Duration::from_millis(100));
+                        std::thread::sleep(Duration::from_millis(200));
                     }
                     self.terminals.write(joined.listener, b"\r", false);
                 }
@@ -223,7 +223,7 @@ impl Core {
         let fronts = self.pane_fronts(task, &panes, &[]);
         let one = |(number, now): (&u32, Front)| {
             let tab = name(TerminalId { task, number: *number });
-            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status })
+            json!({ "tab": tab, "front": Some(*number) == front, "command": now.command, "status": now.status, "message": now.message })
         };
         Ok(panes.iter().zip(fronts).map(one).collect())
     }

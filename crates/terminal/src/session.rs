@@ -17,6 +17,9 @@ const _: () = assert!(CAUGHT_UP + TAIL + FLOWED + FLOWED / 8 < AHEAD);
 /// 端末の種類の問い合わせ（DA1）と、xterm.js と同じ答え。
 const IDENTIFY: [&[u8]; 2] = [b"\x1b[c", b"\x1b[0c"];
 const IDENTITY: &[u8] = b"\x1b[?1;2c";
+/// 描き終わりまで画面に出さない描き方（同期描画）に対応しているかの問い合わせと、xterm.js と同じ答え。
+const SYNCS: &[u8] = b"\x1b[?2026$p";
+const SYNC: &[u8] = b"\x1b[?2026;2$y";
 
 /// 画面に届くもの。
 #[derive(Debug, PartialEq, Eq)]
@@ -72,6 +75,10 @@ impl Screen {
     }
 }
 
+fn has(data: &[u8], ask: &[u8]) -> bool {
+    data.windows(ask.len()).any(|part| part == ask)
+}
+
 #[derive(Default)]
 pub struct Session {
     /// 動いているシェル。終わったら手放す（端末とスレッドを残さない）
@@ -95,14 +102,19 @@ impl Session {
         let Some(process) = &self.process else { return Front::default() };
         let (busy, stopped) = (process.busy(), process.stopped());
         // 何も言わずに終わったプログラムの「作業中」を残さない
-        self.status.status.take_if(|status| if status.is_result() { seen } else { !busy });
-        let message = self.status.message.clone().filter(|_| self.status.status.is_some());
+        if !busy {
+            self.status.end();
+        }
+        if seen {
+            self.status.see();
+        }
+        let (status, message) = self.status.now().unzip();
         Front {
             busy: busy || stopped,
             command: process.command(),
-            changes: self.status.changes,
-            status: self.status.status,
-            message,
+            changes: self.status.changes(),
+            status,
+            message: message.flatten(),
         }
     }
 
@@ -207,8 +219,11 @@ impl Session {
         // shortcut: 2 回に分かれて届いたら気づかない。そのときは、次に開いた画面が答える
         if self.screens.is_empty()
             && let Some(process) = &self.process
-            && IDENTIFY.iter().any(|ask| data.windows(ask.len()).any(|part| part == *ask))
+            && IDENTIFY.iter().any(|ask| has(data, ask))
         {
+            if has(data, SYNCS) {
+                process.write(SYNC);
+            }
             process.write(IDENTITY);
             self.history.seen();
         }
