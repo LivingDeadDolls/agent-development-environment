@@ -15,6 +15,8 @@ export type MenuCommand =
   | 'focus-down'
   | 'pane-zoom'
   | 'pane-equalize'
+  | 'panel'
+  | 'panel-files'
   | 'tab-next'
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`

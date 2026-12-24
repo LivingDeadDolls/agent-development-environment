@@ -25,7 +25,7 @@ const fn one(id: &'static str, keys: &'static str, menu: fn() -> Message, title:
 
 /// メニューにある操作の全部。設定にも、この順に並ぶ。足すときは、並べる所（apps/desktop/src/menu.rs）と、
 /// 画面が受け取る所（ui/src/ports/host.ts の MenuCommand）にも足す。
-/// 標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものと、探す画面だけに付ける。
+/// ターミナルの操作の標準のキーは、macOS のターミナルのアプリ（Terminal・iTerm2・Ghostty・Warp など）でそろっているものだけに付ける。
 #[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
     one("settings", "cmd+,", phrases::app_name, phrases::menu_settings),
