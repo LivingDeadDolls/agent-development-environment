@@ -2,8 +2,11 @@
 
 use std::{
     collections::BTreeMap,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
+    sync::mpsc::{RecvTimeoutError, channel},
+    time::Duration,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -58,9 +61,37 @@ pub fn file(folder: &Path, path: &str) -> Option<Vec<u8>> {
 
 /// スクリプトを動かして、終わるまで待つ。返すのは標準出力。失敗したら、標準エラー出力か、動かせなかった理由。
 pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
+    said(program, Command::new(program).args(args).current_dir(cwd).env_clear().envs(env).stdin(Stdio::null()).output())
+}
+
+/// `run` と同じ。`limit` で終わらなければ、中で動かしたものごと止める（決めた間隔で動かすものが、たまっていかないように）。
+pub fn read_within(
+    limit: Duration,
+    program: &Path,
+    cwd: &Path,
+    env: &BTreeMap<String, String>,
+) -> Result<String, String> {
     let mut command = Command::new(program);
-    command.args(args).current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
-    let output = command.output().map_err(|e| format!("{}: {e}", program.display()))?;
+    command.current_dir(cwd).env_clear().envs(env).stdin(Stdio::null());
+    // 止めるときに、中で動かしたものを、まとめて指せるように
+    command.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let output = command.spawn().and_then(|script| {
+        let group = format!("-{}", script.id());
+        let (ended, end) = channel::<()>();
+        std::thread::spawn(move || {
+            if end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+                let _ = Command::new("/bin/kill").args(["-KILL", "--", &group]).output();
+            }
+        });
+        let output = script.wait_with_output();
+        drop(ended);
+        output
+    });
+    said(program, output)
+}
+
+fn said(program: &Path, output: std::io::Result<Output>) -> Result<String, String> {
+    let output = output.map_err(|e| format!("{}: {e}", program.display()))?;
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_owned();
     if output.status.success() {
         return Ok(text(&output.stdout));
@@ -148,5 +179,23 @@ mod tests {
         assert_eq!(go("a b"), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
         assert_eq!(go("bad"), Err("no".into()));
         assert!(go("quiet").unwrap_err().contains('3'));
+    }
+
+    #[test]
+    fn a_script_that_takes_too_long_is_stopped_with_what_it_started() {
+        let root = tempfile::tempdir().unwrap();
+        let script = root.path().join("s.sh");
+        let env = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+        let go = |body: &str, limit| {
+            std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+            read_within(Duration::from_secs(limit), &script, root.path(), &env)
+        };
+        assert_eq!(go("echo a", 60), Ok("a".into()));
+        assert_eq!(go("echo why >&2; exit 1", 60), Err("why".into()));
+        // 中で動かしたものが出力をつかんでいるので、一緒に止めないと、終わらない
+        let start = std::time::Instant::now();
+        assert!(go("sleep 300", 1).is_err());
+        assert!(start.elapsed() < Duration::from_secs(60));
     }
 }

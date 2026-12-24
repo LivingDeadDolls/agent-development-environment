@@ -821,6 +821,10 @@ pub fn sidebar_search_none() -> Message {
     Message { key: "sidebar-search-none".into(), args: [].into() }
 }
 
+pub fn sidebar_rows_failed() -> Message {
+    Message { key: "sidebar-rows-failed".into(), args: [].into() }
+}
+
 pub fn project_add() -> Message {
     Message { key: "project-add".into(), args: [].into() }
 }
