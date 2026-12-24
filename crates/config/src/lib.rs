@@ -209,7 +209,8 @@ mod tests {
             "[themes.night]\ntitle = \"夜\"\nbase = \"dark\"\n\n[themes.night.colors]\npanel = \"#101010\" # mine\n";
         let (settings, file) = settings(text);
         let mut config = settings.get().unwrap();
-        config.themes.insert("day".into(), CustomTheme { base: kernel::Base::Light, ..config.themes["night"].clone() });
+        let day = CustomTheme { title: "昼".into(), base: kernel::Base::Light, colors: kernel::Colors::default() };
+        config.themes.insert("day".into(), day);
         settings.save(config.clone()).unwrap();
         assert!(file.read().unwrap().contains(text), "{}", file.read().unwrap());
         assert_eq!(settings.get().unwrap(), config);

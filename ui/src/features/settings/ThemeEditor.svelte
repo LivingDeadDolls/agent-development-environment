@@ -4,10 +4,9 @@
   import ColorField from '../../components/ColorField.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { CustomTheme } from '../../domain/config.ts';
-  import { written } from '../../domain/theme.ts';
+  import { standardColors, written } from '../../domain/theme.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
-  import { standardColors } from './standard-colors.ts';
 
   /** 利用者が作った配色の編集。変えたものは、すぐに保存する。その配色を選んでいれば、画面の色もすぐに変わる。 */
   let { id, onBack, onRemove }: { id: string; onBack: () => void; onRemove: () => void } = $props();
@@ -16,10 +15,7 @@
   /** 保存を待っているもの */
   let draft = $state.raw<CustomTheme | null>(null);
   const theme = $derived(draft ?? settings.config.themes[id]);
-  const base = $derived(theme.base);
-  let standard = $state.raw<Record<string, string>>({});
-  $effect(() => void (standard = standardColors(base)));
-  const colors = $derived<Record<string, string>>({ ...standard, ...written(theme.colors) });
+  const colors = $derived({ ...standardColors(theme.base), ...written(theme.colors) });
 
   /** 色を引きずって選ぶ間は、続けて呼ばれる。保存を待つ間に変えたものは、最後の 1 つだけを保存する */
   async function change(part: Partial<CustomTheme>) {

@@ -28,6 +28,8 @@ const settings = async (page) => {
   click('button', page);
 };
 const close = () => key('escape');
+/** 窓で一番広い色（ターミナルの背景）。撮った画像の色は、モニターの設定で少しずれる。設定を開いていると、背景が暗くなっていて測れない */
+const near = (expected) => until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - expected[i]) < 12), `${mainColor()} が ${expected} でない`));
 
 before(async () => {
   prepare();
@@ -153,8 +155,6 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
 
 test('配色を選ぶと、窓の色が変わり、外すと戻る', async () => {
   cli(['config', 'set', 'appearance.theme', 'dark']);
-  // 撮った画像の色は、モニターの設定で少しずれる
-  const near = (expected) => until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - expected[i]) < 12), `${mainColor()} が ${expected} でない`));
   await near([0x15, 0x1a, 0x20]);
   await settings('表示');
   click('popupbutton', 'ダークの配色');
@@ -182,25 +182,27 @@ test('配色を作り、色と名前を変え、消すと標準に戻る', async
     type(text);
     key('return');
   };
-  fill('ターミナルとダイアログの背景', '#3b4252');
+  fill('ターミナルとダイアログの背景', '3b4252');
   await until(() => assert.match(config(), /panel = "#3b4252"/));
-  await until(() => assert.ok(mainColor().every((value, i) => Math.abs(value - [0x3b, 0x42, 0x52][i]) < 12), `${mainColor()}`));
-  // 色として読めないものは、保存しない
+  // 色として読めないものは、元の値に戻る
   fill('ターミナルとダイアログの背景', 'red');
   await sees('"ターミナルとダイアログの背景" = "#3b4252"');
   fill('名前', 'night');
   await until(() => assert.match(config(), /title = "night"/));
   shot('配色の編集');
-  click('button', '表示の設定に戻る');
-  await sees('「night」を編集');
+  close();
+  await gone('設定の分類');
+  await near([0x3b, 0x42, 0x52]);
+  await settings('表示');
   click('button', '「night」を編集');
   click('button', '削除');
   await sees('「night」を削除しますか？');
-  act({ click: { role: 'button', name: '削除', nth: 1 } });
+  click('button', '削除');
   await gone('「night」');
   await until(() => assert.doesNotMatch(config(), /themes|dark_theme/));
   close();
   await gone('設定の分類');
+  await near([0x15, 0x1a, 0x20]);
   cli(['config', 'reset', 'appearance.theme']);
 });
 

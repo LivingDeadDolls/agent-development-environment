@@ -59,6 +59,8 @@ pub struct CustomTheme {
     /// 選ぶときに出す名前
     pub title: String,
     pub base: Base,
+    /// まだ何も変えていなければ、ファイルには書かれない
+    #[serde(default)]
     pub colors: Colors,
 }
 

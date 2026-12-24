@@ -80,7 +80,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   const theme = () => {
     const style = getComputedStyle(host);
     const { backgroundColor: background, color } = style;
-    const ansi = Object.fromEntries(ANSI.map((name) => [name, style.getPropertyValue(`--ansi-${name}`).trim()]));
+    // 配色で決めていない色は、xterm.js の既定のものになる
+    const ansi = Object.fromEntries(ANSI.map((name) => [name, style.getPropertyValue(`--ansi-${name}`).trim() || undefined]));
     // 選んだ範囲とカーソルの下の文字の既定の色は、暗い背景用。明るい背景では見えない
     const selectionBackground = color.replace(/^rgb\((.+)\)$/, 'rgba($1, 0.3)');
     return { ...ansi, background, foreground: color, cursor: color, cursorAccent: background, selectionBackground };

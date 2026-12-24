@@ -321,7 +321,7 @@ mod tests {
             ("themes.night.title", json!("x"), "error-config-unknown"),
             ("themes.", night.clone(), "error-config-unknown"),
             ("themes.x", json!("{"), "error-config-value"),
-            ("themes.x", json!({ "title": "x", "base": "dark" }), "error-config-value"),
+            ("themes.x", json!({ "title": "x", "colors": {} }), "error-config-value"),
         ] {
             assert_eq!(key(name, value), expected, "{name}");
         }

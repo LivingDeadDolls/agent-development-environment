@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Config, CustomTheme } from './config.ts';
 import type { Plugin } from './plugin.ts';
-import { COLORS, themeCss, themesFor } from './theme.ts';
+import { ANSI, standardColors, themeCss, themesFor } from './theme.ts';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 /** core が受け取る色の名前 */
@@ -16,11 +16,24 @@ const css = (light_theme: string, dark_theme: string, themes: Config['themes'], 
 test('core が受け取る色は、どれも、画面かターミナルの色になり、編集の画面に並ぶ', () => {
   const used = [...css('', 'x.one', {}, [plugin('dark')]).matchAll(/(--[\w-]+): #123456;/g)].map(([, variable]) => variable);
   assert.equal(new Set(used).size, names.length);
-  const known = [...read('../app.css').matchAll(/^ {2}(--[\w-]+):/gm)].map(([, variable]) => variable);
+  const known = [...ANSI.map((name) => `--ansi-${name}`), ...[...read('../app.css').matchAll(/^ {2}(--[\w-]+):/gm)].map(([, variable]) => variable)];
   assert.deepEqual(used.filter((variable) => !known.includes(variable)), []);
-  assert.deepEqual(COLORS.toSorted(), names.toSorted());
   const fields = [...read('../features/settings/ThemeEditor.svelte').matchAll(/^ {4}\['(\w+)', t\(/gm)].map(([, name]) => name);
   assert.deepEqual(fields.toSorted(), names.toSorted());
+});
+
+test('編集の画面に出す標準の値が、app.css と xterm.js の値と同じ', () => {
+  const [light, dark] = (['light', 'dark'] as const).map(standardColors);
+  assert.deepEqual(Object.keys(dark).toSorted(), names.toSorted());
+  const xterm = [...read('../../node_modules/@xterm/xterm/src/browser/Types.ts').matchAll(/css\.toColor\('(#\w+)'\)/g)].map(([, color]) => color);
+  assert.deepEqual([light, dark].map((colors) => Object.values(colors).slice(-16)), [xterm, xterm]);
+  // 色ごとに目印の値を付けた配色から、どの変数になるかを見る
+  const numbered = Object.fromEntries(names.map((name, i) => [name, `#${String(i).padStart(6, '0')}`]));
+  for (const [, variable, mark] of css('', 'mine', own(numbered), []).matchAll(/(--(?!ansi)[\w-]+): (#\d+);/g)) {
+    const name = names[Number(mark.slice(1))];
+    const value = light[name] === dark[name] ? light[name] : `light-dark(${light[name]}, ${dark[name]})`;
+    assert.ok(read('../app.css').includes(`\n  ${variable}: ${value};\n`), `${variable}: ${value}`);
+  }
 });
 
 test('枠の色は、書いていなければ強調の色になる', () => {

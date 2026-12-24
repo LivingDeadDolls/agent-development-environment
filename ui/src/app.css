@@ -41,23 +41,6 @@
   /* 検索で見つかった所と、そのうち今いる所の背景 */
   --match: light-dark(#ccfbf1, #134e4a);
   --match-current: light-dark(#5eead4, #0f766e);
-  /* ターミナルの 16 色。xterm.js の既定と同じ */
-  --ansi-black: #2e3436;
-  --ansi-red: #cc0000;
-  --ansi-green: #4e9a06;
-  --ansi-yellow: #c4a000;
-  --ansi-blue: #3465a4;
-  --ansi-magenta: #75507b;
-  --ansi-cyan: #06989a;
-  --ansi-white: #d3d7cf;
-  --ansi-brightBlack: #555753;
-  --ansi-brightRed: #ef2929;
-  --ansi-brightGreen: #8ae234;
-  --ansi-brightYellow: #fce94f;
-  --ansi-brightBlue: #729fcf;
-  --ansi-brightMagenta: #ad7fa8;
-  --ansi-brightCyan: #34e2e2;
-  --ansi-brightWhite: #eeeeec;
   /* スイッチのつまみ */
   --knob: #ffffff;
   --scrim: rgb(0 0 0 / 0.5);
