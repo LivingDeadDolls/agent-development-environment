@@ -187,21 +187,29 @@ fn main() {
     // SAFETY: 上で、窓に入れた
     unsafe { engine.attach(Retained::as_ptr(&screen).cast_mut().cast()) };
     let only = std::env::args().nth(1).filter(|arg| !arg.starts_with('-'));
-    // 落ちた試験があれば、待ち続けずに終わる
+    // 画面のスレッドで落ちたら、続けられない
     std::panic::set_hook(Box::new(|info| {
         eprintln!("{info}");
-        std::process::exit(1);
+        if MainThreadMarker::new().is_some() {
+            std::process::exit(1);
+        }
     }));
     std::thread::spawn(move || {
         let bench = Bench { engine, news, last: Cell::new(0) };
+        let mut failed = 0;
         for (name, test) in TESTS.iter().filter(|(name, _)| only.as_ref().is_none_or(|only| name.contains(only))) {
             let start = Instant::now();
-            test(&bench);
-            println!("ok {name}（{:.1} 秒）", start.elapsed().as_secs_f32());
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&bench)));
+            println!(
+                "{} {name}（{:.1} 秒）",
+                if done.is_ok() { "ok" } else { "FAILED" },
+                start.elapsed().as_secs_f32()
+            );
+            failed += i32::from(done.is_err());
         }
         // すぐ終わるので、片付けは、ここでする
         let _ = home.close();
-        std::process::exit(0);
+        std::process::exit(failed);
     });
     app.run();
 }

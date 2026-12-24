@@ -188,8 +188,8 @@ impl Asker {
     pub fn answer(&self, yes: bool, text: Option<String>) {
         // 答えると、続けて次のことを聞いてくることがある。先に外す
         let waiting = self.ivars().waiting.take();
-        if let Some((_, reply)) = waiting {
-            reply.give(yes, text);
+        if let Some((asking, reply)) = waiting {
+            reply.give(yes, text.or(Some(asking.usual)));
             self.page().into_iter().for_each(stage::report);
         }
     }
