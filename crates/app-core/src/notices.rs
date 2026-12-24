@@ -11,7 +11,7 @@ use kernel::{Arg, Message, TaskId};
 use message::Messages;
 use serde::Serialize;
 use serde_json::json;
-use terminal::{News, Status, TerminalId, Watch};
+use terminal::{Front, News, Status, TerminalId, Watch};
 
 use crate::{Core, commands, message_layers, phrases};
 
@@ -29,8 +29,14 @@ pub struct Notice {
     pub title: String,
     pub project: String,
     pub task: String,
-    /// プログラムの説明か、コマンドの名前
+    /// プログラムの説明、付けた題、コマンドの名前のうち、初めにあるもの
     pub detail: String,
+}
+
+/// 知らせの本文。説明と題からは、何をしているかが分かるので、`content` を切ってあれば使わない。
+fn detail(front: &Front, content: bool) -> String {
+    let said = front.message.as_ref().or(front.title.as_ref()).filter(|_| content);
+    said.or(front.command.as_ref()).cloned().unwrap_or_default()
 }
 
 #[derive(Default)]
@@ -124,14 +130,13 @@ impl Core {
                 continue;
             }
             let Some((project, task)) = self.place(id.task)? else { continue };
-            let message = front.message.clone().filter(|_| config.content);
             let notice = Notice {
                 id: commands::name(*id),
                 status: Some(status),
                 title: String::new(),
                 project,
                 task,
-                detail: message.or(front.command.clone()).unwrap_or_default(),
+                detail: detail(front, config.content),
             };
             deliver(notice, &text(title), active, &config, &screen);
         }
@@ -240,6 +245,20 @@ mod tests {
         assert_eq!(refused(json!({ "title": "c", "task": 99 })), "error-task-unknown");
         for args in [json!({ "title": "\t", "task": task }), json!({ "title": "c" })] {
             assert_eq!(refused(args), "error-command-arguments");
+        }
+    }
+
+    #[test]
+    fn the_text_is_what_was_said_or_the_title_and_neither_when_the_content_is_off() {
+        for (message, title, shown) in [
+            (Some("ok?"), Some("fix"), "ok?"),
+            (Some("ok?"), None, "ok?"),
+            (None, Some("fix"), "fix"),
+            (None, None, "x"),
+        ] {
+            let [command, message, title] = [Some("x"), message, title].map(|text| text.map(str::to_owned));
+            let front = Front { command, message, title, ..Front::default() };
+            assert_eq!([detail(&front, true), detail(&front, false)], [shown, "x"]);
         }
     }
 

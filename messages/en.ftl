@@ -1,0 +1,467 @@
+app-name = { -app }
+command-name = { -command }
+
+activity-bar-label = Activity Bar
+settings-open = Settings
+settings-title = Settings
+settings-pages = Settings categories
+settings-page-general = General
+settings-page-appearance = Appearance
+settings-page-terminal = Terminal
+settings-page-shortcuts = Shortcuts
+settings-page-notifications = Notifications
+settings-page-plugins = Plugins
+settings-page-project = Project
+settings-group-app = App
+settings-group-more = Extensions
+settings-group-project = Project
+settings-scope = Apply settings to
+settings-scope-all = All projects
+settings-inherit-value = Inherit ({ $value })
+settings-none = Not set
+settings-on = On
+settings-off = Off
+settings-soon = Soon
+settings-soon-note = This page isn’t available yet. You’ll be able to change these settings once the feature is ready.
+settings-shortcuts-note = These are the current shortcuts. They can’t be changed yet.
+settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
+settings-section-language = Language
+settings-section-confirm = Confirmation
+settings-section-file = Settings file
+settings-section-cli = Command line
+settings-section-update = Updates
+settings-section-plugins = Installed
+settings-section-plugins-builtin = Built-in
+settings-section-plugin-settings = Settings
+settings-section-plugin-commands = Commands
+settings-section-plugin-themes = Themes
+settings-section-start = Startup
+settings-section-text = Text and display
+settings-section-keys = Keyboard
+settings-section-copy = Copy and paste
+settings-unit-px = px
+settings-unit-percent = %
+settings-unit-times = ×
+settings-unit-lines = lines
+settings-language = Display language
+settings-language-soon = Coming soon: only Japanese is available for now.
+settings-language-ja = 日本語
+settings-version = Version
+settings-update-soon = Coming soon: you’ll be able to check for updates once the app is released.
+settings-update-check = Check Now
+settings-update-auto = Check automatically
+settings-update-auto-detail = Checks for a new version when the app opens.
+settings-confirm-close = Ask before closing a tab that’s running something
+settings-file = config.toml
+settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
+settings-file-open = Open
+settings-cli = Control from the command line
+settings-cli-detail = Control tabs and settings from a terminal in this app.
+settings-cli-help = { -command } help
+settings-project-name = Display name
+settings-project-name-default = Folder name
+settings-project-icon = Icon
+settings-project-icon-detail = Path to the image shown in the sidebar.
+settings-project-icon-default = Found in the folder
+settings-plugin-add = Add a plugin
+settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
+settings-plugin-folder = Open Folder
+settings-plugin-problem = There’s a mistake in plugin.toml: { $problem }
+settings-plugins-none = None of the enabled plugins have per-project settings. You can enable plugins under “All projects”.
+settings-plugin-back = Back to Plugins
+settings-plugin-version = Version { $version }
+settings-plugin-author = By { $author }
+settings-plugin-command = { -command } { $plugin } { $command }
+settings-plugin-files = Plugin files
+settings-plugin-files-detail = To make changes, copy this plugin’s folder into the one you open from “Add a plugin”.
+settings-section-notice-what = Notify me about (supported programs only, such as Claude Code)
+settings-section-notice-how = How to notify
+settings-notice-active = While using this app
+settings-notice-inactive = While using other apps
+settings-notice-in-app = In the app
+settings-notice-system = macOS notification
+settings-notice-both = Both
+settings-notice-off = Off
+settings-notice-sound = Play a sound
+settings-notice-content = Show details
+settings-notice-content-detail = Includes details such as what needs your approval.
+settings-notice-badge = Show a count on the Dock icon
+settings-notice-allow = Notification permission in macOS
+settings-notice-allow-open = Open System Settings
+settings-theme = Theme
+settings-theme-system = Match system
+settings-theme-light = Light
+settings-theme-dark = Dark
+settings-theme-for-light = In light mode
+settings-theme-for-dark = In dark mode
+settings-section-themes = Custom themes
+settings-section-background = Background
+settings-theme-custom = Custom { $number }
+settings-theme-create = Create a theme
+settings-theme-create-detail = Starts as a copy of the current theme.
+settings-theme-create-submit = Create
+settings-theme-edit = Edit
+settings-theme-edit-name = Edit “{ $theme }”
+settings-theme-back = Back to Appearance
+settings-theme-name = Name
+settings-theme-remove = Delete theme
+settings-theme-remove-submit = Delete
+settings-theme-remove-title = Delete “{ $theme }”?
+settings-theme-remove-detail = If you’re using it, the app goes back to the standard theme.
+settings-section-colors-app = App colors
+settings-section-colors-terminal = Terminal colors
+settings-color-background = Background
+settings-color-panel = Terminal and dialog background
+settings-color-raised = Button and selected row background
+settings-color-text = Text
+settings-color-muted = Secondary text
+settings-color-line = Borders
+settings-color-accent = Accent
+settings-color-on-accent = Text on accent
+settings-color-focus = Focus border
+settings-color-blocked = “Needs input” mark
+settings-color-done = “Done” mark
+settings-color-error = Error
+settings-color-match = Search matches
+settings-color-match-current = Current search match
+settings-color-black = Black
+settings-color-red = Red
+settings-color-green = Green
+settings-color-yellow = Yellow
+settings-color-blue = Blue
+settings-color-magenta = Magenta
+settings-color-cyan = Cyan
+settings-color-white = White
+settings-color-bright-black = Bright black
+settings-color-bright-red = Bright red
+settings-color-bright-green = Bright green
+settings-color-bright-yellow = Bright yellow
+settings-color-bright-blue = Bright blue
+settings-color-bright-magenta = Bright magenta
+settings-color-bright-cyan = Bright cyan
+settings-color-bright-white = Bright white
+settings-background = Background image
+settings-background-none = PNG, JPEG, HEIC, WebP, and GIF are supported.
+settings-background-choose = Choose…
+settings-background-remove = Remove
+settings-background-strength = Image opacity
+settings-transparency = Window transparency
+settings-transparency-detail = Shows a blurred view of what’s behind the window.
+settings-zoom = Zoom
+settings-zoom-detail = Scales the whole interface, including text and buttons.
+settings-animation = Animations
+settings-animation-detail = Smoothly animates button colors, arrows, and so on.
+settings-marks = Status marks
+settings-marks-dot = Dots
+settings-marks-symbol = Symbols
+settings-tab-names = Show names on tabs
+settings-tab-names-detail = When this is off, tabs show only icons.
+settings-dim = Dim unfocused tabs
+settings-dim-detail = Makes it easy to see which tab you’re typing in when tabs are split.
+settings-shell = Shell
+settings-shell-detail = Used for terminals you open from now on. Leave blank to use your Mac login shell.
+settings-shell-default = e.g. /bin/bash
+settings-font = Font
+settings-font-detail = Menlo is used if this is blank or the font isn’t found.
+settings-font-default = Menlo
+settings-font-size = Font size
+settings-line-height = Line height
+settings-padding = Padding
+settings-padding-detail = Space between the terminal text and its edges.
+settings-cursor = Cursor shape
+settings-cursor-block = Block
+settings-cursor-bar = Bar
+settings-cursor-underline = Underline
+settings-cursor-blink = Blink the cursor
+settings-scrollback = Scrollback
+settings-scrollback-detail = After you switch tabs or tasks, or reopen the app, about 5000 lines are kept.
+settings-shift-enter = Shift+Enter inserts a new line
+settings-shift-enter-detail = Adds a line in prompts such as Claude Code’s instead of sending. When this is off, it works like Enter.
+settings-option = Use Option as Alt
+settings-option-detail = Programs can use Option with letter keys as shortcuts. While this is on, you can’t type symbols with Option.
+settings-yen = Type \ with the ¥ key
+settings-yen-detail = On Japanese keyboards, the ¥ key types a backslash.
+settings-copy-select = Copy on select
+settings-paste-right = Paste on right-click
+settings-paste-middle = Paste on middle-click
+settings-trim = Trim indentation when copying
+settings-trim-detail = Removes only the leading spaces that all selected lines share.
+settings-program-copy = Allow programs to copy
+settings-program-copy-detail = Lets programs in the terminal write to the clipboard (OSC 52), including over SSH. They can’t read it.
+
+sidebar-label = Projects and tasks
+sidebar-search = Search projects and tasks
+sidebar-search-none = No matching projects or tasks
+project-add = Add Project
+project-add-hint = Choose a folder to add as a project
+task-new = New Task
+task-project = Project
+task-title = Task
+task-title-example = e.g. Fix the redirect after login
+task-worktree = Create a worktree
+task-branch = Branch name
+task-branch-example = Leave blank to name it automatically
+task-create = Create
+task-creating = Creating…
+task-worktree-incomplete = Some files listed in .worktreeinclude couldn’t be copied to the worktree. See log.txt for details.
+task-worktree-stale = Couldn’t fetch the latest commits. The worktree was created from the last commit fetched.
+task-menu = { $task } menu
+task-rename = Rename…
+task-rename-title = Rename Task
+task-rename-submit = Rename
+task-remove = Delete…
+task-remove-title = Delete “{ $task }”?
+task-remove-detail = This removes it from the list and ends its running terminals. The folder and files are kept.
+task-remove-worktree = Delete the worktree too
+task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
+task-remove-submit = Delete
+task-removing = Deleting…
+project-fold = Collapse { $project }
+project-unfold = Expand { $project }
+project-menu = { $project } menu
+project-remove = Remove from List…
+project-remove-title = Remove “{ $project }” from the list?
+project-remove-detail = { $count ->
+    [0] The folder and files are kept.
+    [one] This also removes its { $count } task from the list and ends any running terminals. The folder and files are kept.
+   *[other] This also removes its { $count } tasks from the list and ends any running terminals. The folder and files are kept.
+  }
+project-remove-submit = Remove from List
+dialog-cancel = Cancel
+dialog-close = Close
+
+tab-new = New Tab
+tab-new-other = Open with a Plugin
+tab-terminal = { $number ->
+    [1] Terminal
+   *[other] Terminal { $number }
+  }
+tab-command = { $number ->
+    [1] { $command }
+   *[other] { $command } { $number }
+  }
+tab-close = Close { $tab }
+tab-list = Open tabs ({ $count })
+notice-place = { $project } · { $task }
+notice-open = Open
+tab-working = Working
+tab-blocked = Needs input
+tab-done = Done
+tab-error = Error
+tab-menu = { $tab } menu
+tab-split = Split Tab
+group-close = Close Tab Group
+group-close-title = Close the tab group?
+tab-close-title = Close “{ $tab }”?
+tab-close-detail = { $count ->
+    [1] The command running in it will end too.
+   *[other] All { $count } terminals will end, along with any commands running in them.
+  }
+tab-close-submit = Close
+tab-none = No tabs. Click “+” to open one.
+side-right = Right
+side-left = Left
+side-down = Down
+side-up = Up
+pane-place = Move
+pane-detach = Remove from Group
+pane-close = Close
+pane-close-others = Close Others
+pane-close-others-title = Close the other tabs?
+pane-zoom = Maximize This Tab
+pane-unzoom = Restore Size
+
+running-title = Open Terminals
+running-none = No open terminals
+running-place = { $project } / { $task }
+running-busy = Running a command
+running-idle = Idle
+running-stop = End
+
+terminal-input = Terminal input
+terminal-none = No task is open. Select a task in the sidebar.
+terminal-no-project = No projects yet. Click “Add Project” in the sidebar to add one.
+terminal-no-task = No tasks yet. Create one in the sidebar.
+find-label = Find in terminal
+find-count = { $index } of { $count }
+find-many = { $count }+ matches
+find-none = Not found
+find-older = Up
+find-newer = Down
+terminal-link = ⌘-click to open: { $link }
+terminal-lost = The background process ended, and the work in every tab has stopped.
+terminal-ended = The shell exited.
+terminal-reopen = Reopen
+terminal-replace = End All and Open
+
+cli-not-running = { -app } isn't running
+cli-misused = Invalid usage: { $words }. Run "{ $name } help" to see how to use it
+cli-usage =
+    Usage: { $name } <object> <action> [arguments]
+
+    project list                        List projects (number, name, folder)
+    project add [folder]                Add a project and print its number
+    project move <number> <position>    Move a project to that position, counting from the top
+    project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
+
+    task list                           List tasks (number, project, name, worktree folder)
+    task add <name> [--project number] [--worktree] [--branch name]
+                                        Add a task and print its number. With --worktree, a worktree is created for the
+                                        task and it works there. --branch names the branch (automatic if omitted)
+    task rename <number> <name>         Rename a task
+    task open <number>                  Show a task on the screen
+    task remove <number> [--force] [--keep]
+                                        Delete a task along with its worktree. Refused if there are uncommitted
+                                        changes and the like. Files excluded by .gitignore, such as .env, are
+                                        deleted without asking. With --keep, the worktree is kept
+
+    tab list [--task number]            List tabs (number, whether it's in front, running command,
+                                        status: working, blocked, done, or error. done and error clear once seen on the screen)
+    tab open [--task number]            Open a tab and print its number
+    tab split [tab] [--side side]       Split a tab and print the number of the new one
+    tab focus <tab>                     Show a tab on the screen
+    tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
+    tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
+                                        including those scrolled away (up to 10000)
+    tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
+                                        --inside moves it to that position within its group instead
+    tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
+    tab place <tab> <side>              Move a tab to that edge of its group
+    tab detach <tab>                    Remove a tab from its group
+    tab resize <tab> <percent> [--side side]  Move the nearest split border so that the tab's side takes that share
+                                        (10-90 %). --side moves the border on that side of the tab instead
+    tab equalize [--task number]        Make the splits the same size
+    tab close <tab> [--force]           Close a tab
+
+    notice show <title> [--detail text] [--tab tab | --task number]
+                                        Show a notification. "Notifications" in the settings decides where it appears and
+                                        whether it makes a sound. Opening it goes to that tab or task
+
+    config list [--project number]      List settings
+    config set <key> <value> [--project number]
+                                        Change a setting and print the saved value (e.g. config set terminal.font_size 14)
+    config reset <key> [--project number]
+                                        Reset a setting
+
+    plugin list                         List plugins (name, enabled, version, display name)
+    plugin choices <name> <key>         List the choices for a setting (value, display name)
+    plugin enable <name>                Enable a plugin
+    plugin disable <name>               Disable a plugin
+    <plugin> <action> [arguments]       Run a plugin's command
+    quote <text>...                     Print the text quoted so that it can be typed into a shell
+
+
+    <tab> is a number like "3.7". <side> is right, left, up, or down.
+    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open and tab equalize means
+    the current task (tab list shows the tabs of every task), [folder] means the current folder,
+    and --project of task add means the project of the current folder.
+    --project of the config commands sets a value for that project only (for plugin settings).
+    To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
+    Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
+    New tabs open in the background. Use tab focus to show one on the screen.
+    Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
+    Add --json to print the result as JSON.
+    Exit codes: 0 for success, 1 for failure (such as a wrong value), 2 for wrong usage, 3 when the app isn't running.
+    The running command in tab list is also empty before it starts and between commands. To wait for the end,
+    write to a file at the end of the text you send
+    (e.g. tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter).
+
+cli-no-task = Can't tell which task you mean. Give its number with --task or the TASK_ID environment variable
+cli-no-tab = Can't tell which tab you mean. Give its number
+cli-plugins = Plugin commands:
+
+error-plugin-unknown = Plugin not found: { $plugin }
+error-plugin-off = The plugin “{ $plugin }” is disabled. To use it, enable it under “Plugins” in Settings.
+error-plugin-broken = There’s a mistake in plugin.toml of the plugin “{ $plugin }”: { $detail }
+error-plugin-failed = { $command } failed: { $detail }
+error-config-shared = This setting can’t be changed per project: { $key }
+error-command-unknown = Command not found: { $command }
+error-command-arguments = Invalid arguments for the command: { $command }
+error-tab-unknown = Tab not found: { $tab }
+error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-border = There is no split border to move: { $tab }
+error-busy = A command is running. To stop it, add --force.
+error-project-tasks = { $count ->
+    [one] { $count } task is left. To delete it too, add --force.
+   *[other] { $count } tasks are left. To delete them too, add --force.
+  }
+error-project-unknown = Project not found: { $project }
+error-project-outside = This folder isn’t in any project: { $folder }
+error-background = This can’t be used as a background image: { $path }. PNG, JPEG, HEIC, and WebP are supported, as well as GIFs up to 30 MB.
+error-config-unknown = Setting not found: { $key }
+error-config-value = Invalid value for “{ $key }”: { $value }
+error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
+error-tab-ended = The shell in this tab has already exited: { $tab }
+error-unexpected = An unexpected error occurred
+error-close = Dismiss Error
+error-task-title-blank = Enter a task name
+error-task-unknown = Task not found
+error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
+error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
+error-worktree-branch-taken = This branch name is already in use: { $branch }
+error-worktree-not-committed = Can’t create a worktree. This folder isn’t in the default branch of origin yet: { $folder }
+error-worktree-failed = Couldn’t create the worktree. See log.txt for details.
+error-worktree-changed = There are uncommitted changes: { $folder }
+error-worktree-detached = There are commits that aren’t on any branch: { $folder }
+error-worktree-nested = There’s another worktree inside: { $folder }
+error-worktree-submodule = This can’t be deleted automatically because it has submodules: { $folder }
+error-worktree-pinned = This is locked with git worktree lock: { $folder }
+error-worktree-away = The worktree folder can’t be found. Make sure its disk is connected: { $folder }
+error-worktree-stuck = Couldn’t delete the worktree. See log.txt for details: { $folder }
+error-store-in-use = Another copy of { -app } is open. Use that one, or quit it and reopen this one.
+error-store-newer = This data was created by a newer version of { -app }, so it can’t be opened. Update { -app }.
+error-settings =
+    Couldn’t read or write the settings file. Check it for mistakes: { $path }
+    { $detail }
+error-store-failed = Couldn’t read or write data
+error-store-open = Couldn’t open the data file. It may be damaged: { $path }
+error-store-full = Couldn’t save because the disk is full
+error-folder-missing = Folder not found: { $path }
+error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
+error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
+error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
+error-terminal-failed = Couldn’t open the terminal
+error-terminal-lost = Couldn’t connect to the background process that runs terminals
+error-terminal-version = { $count ->
+    [0] The previous version of { -app } is still open. Quit it, then open this one again.
+    [one] { $count } terminal from the previous version of { -app } is still running. To open or delete anything in this version, you need to end it. The work running in it will stop too.
+   *[other] { $count } terminals from the previous version of { -app } are still running. To open or delete anything in this version, you need to end them all. The work running in them will stop too.
+  }
+error-terminal-stop = Couldn’t end the terminals
+
+menu-about = About { -app }
+menu-settings = Settings…
+menu-hide = Hide { -app }
+menu-hide-others = Hide Others
+menu-show-all = Show All
+menu-quit = Quit { -app }
+menu-quit-all = Quit and End Terminals…
+menu-file = File
+menu-tab-new = New Tab
+menu-pane-close = Close Tab
+menu-edit = Edit
+menu-undo = Undo
+menu-redo = Redo
+menu-cut = Cut
+menu-copy = Copy
+menu-paste = Paste
+menu-select-all = Select All
+menu-find = Find…
+menu-pane = View
+menu-split-right = Split Right
+menu-split-down = Split Down
+menu-pane-zoom = Maximize or Restore Tab
+menu-pane-equalize = Equalize Splits
+menu-window = Window
+menu-minimize = Minimize
+menu-fullscreen = Enter Full Screen
+menu-tab-next = Show Next Tab
+menu-tab-previous = Show Previous Tab
+menu-terminals = Show Open Terminals…
+
+quit-all-title = { $count ->
+    [one] End { $count } open terminal?
+   *[other] End { $count } open terminals?
+  }
+quit-all-detail = The work running in them will stop too. If you choose “Quit { -app }” instead, the work keeps going after the app closes.
+quit-all-submit = Quit and End Terminals
