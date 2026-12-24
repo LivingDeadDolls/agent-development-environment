@@ -31,6 +31,10 @@ settings-option-words = meta key
 settings-copy-words = clipboard auto copy
 settings-paste-words = clipboard mouse
 settings-trim-words = indentation whitespace
+settings-autosave-words = auto save
+settings-wrap-words = word wrap line break
+settings-whitespace-words = spaces tabs invisibles
+file-show-words = hidden dotfiles gitignore explorer
 settings-notice-words = notify alert
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
@@ -38,6 +42,7 @@ settings-project-icon-words = image logo
 settings-page-general = General
 settings-page-appearance = Appearance
 settings-page-terminal = Terminal
+settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
 settings-page-plugins = Plugins
@@ -68,13 +73,16 @@ settings-section-plugins-builtin = Built-in
 settings-section-plugin-settings = Settings
 settings-section-plugin-commands = Commands
 settings-section-plugin-themes = Themes
+settings-section-save = Saving
 settings-section-start = Startup
+settings-section-files = File list
 settings-section-text = Text and display
 settings-section-keys = Keyboard
 settings-section-copy = Copy and paste
 settings-unit-px = px
 settings-unit-percent = %
 settings-unit-times = ×
+settings-unit-ms = ms
 settings-unit-lines = lines
 settings-language = Display language
 settings-language-detail = Reopen the app to switch macOS dialogs too.
@@ -218,6 +226,12 @@ settings-cursor-underline = Underline
 settings-cursor-blink = Blink the cursor
 settings-scrollback = Scrollback
 settings-scrollback-detail = After you switch tabs or tasks, or reopen the app, about 5000 lines are kept.
+settings-autosave = Save automatically
+settings-autosave-detail = Saves shortly after you stop typing.
+settings-autosave-delay = Time before saving
+settings-editor-font-detail = Leave blank to use the same as the terminal.
+settings-wrap = Wrap long lines
+settings-whitespace = Show spaces and tabs
 settings-shift-enter = Shift+Enter inserts a new line
 settings-shift-enter-detail = Adds a line in prompts such as Claude Code’s instead of sending. When this is off, it works like Enter.
 settings-option = Use Option as Alt
@@ -309,6 +323,10 @@ task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
 task-remove-worktree = Delete the worktree too
+task-remove-unsaved = { $count ->
+    [one] { $count } file has unsaved changes, which will be lost.
+   *[other] { $count } files have unsaved changes, which will be lost.
+  }
 task-remove-worktree-detail = This deletes it along with its chats and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
 task-remove-submit = Delete
 task-removing = Deleting…
@@ -366,6 +384,11 @@ tab-close-detail = { $count ->
    *[other] All { $count } tabs will close, and any commands running in them will end.
   }
 tab-close-submit = Close
+save-title = Save changes to “{ $file }”?
+save-title-many = Save changes to { $count } files?
+save-detail = If you don’t save, your changes will be lost.
+save-discard = Don’t Save
+save-failed = Some files couldn’t be saved. Open their tabs to see why.
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
 browser-title = Browser
@@ -487,6 +510,7 @@ running-stop = End
 panel-label = Side Panel
 panel-open = Open Side Panel
 panel-close = Close Side Panel
+panel-search = Search
 panel-files = Files
 panel-changes = Source Control
 panel-no-task = Open a task to see this
@@ -504,6 +528,76 @@ file-mark-letter-conflicted = !
 file-menu = { $file } menu
 file-open = Open
 file-reveal = Show in Finder
+file-none = No file to show
+file-binary = This kind of file can’t be shown here
+file-large = This file is too large to show here
+file-open-outside = Open in Default App
+file-save = Save
+file-conflict-changed = This file was changed elsewhere
+file-conflict-gone = This file has been deleted
+file-compare = Compare
+file-reload = Discard Edits and Reload
+file-overwrite = Overwrite
+file-recreate = Save as a New File
+file-later = Decide Later
+file-comparing = Comparing with the version changed elsewhere
+file-compare-close = Stop Comparing
+file-keep-mine = Keep my edit
+file-take-theirs = Use the other version
+file-locked-outside = View only (outside the folder of the task)
+file-locked-denied = View only (no permission to write)
+file-locked-encoding = View only (saving would change other characters)
+file-bom = { $encoding } with BOM
+file-crlf = CRLF
+file-cursor = Ln { $line }, Col { $column }
+file-selected = { $count } selected
+file-search-in = Find in Folder
+quick-open = Go to file
+quick-open-hint = File name (# for functions, : for a line)
+quick-open-wait = Looking for files…
+symbol-letter-function = ƒ
+symbol-letter-type = T
+symbol-letter-value = =
+search-contents = Find in files
+search-results = Search results
+search-names = File names
+search-count = { $lines ->
+    [one] 1 result
+   *[other] { $lines } results
+} in { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}
+search-running = Searching…
+search-more = Too many results. Showing only some of them.
+search-narrow = Choose which files to search
+search-include = Files to include (e.g. *.ts, src)
+search-exclude = Files to exclude (e.g. *.test.ts, docs)
+search-ignored = Include files ignored by git
+search-folder = In { $folder }
+search-folder-clear = Search all folders
+error-search-regex = Invalid regular expression: { $detail }
+error-search-glob = Invalid file name pattern: { $detail }
+file-find = Find in this file
+file-unsaved = ● { $file }
+file-show-hidden = Show files starting with “.”
+file-show-ignored = Show files ignored by git
+file-collapse = Collapse All Folders
+file-tools = File list menu
+file-new = New File…
+folder-new = New Folder…
+file-new-title = New File
+folder-new-title = New Folder
+file-new-submit = Create
+file-name = Name
+file-name-in = Name (in { $folder })
+file-rename = Rename…
+file-rename-title = Rename
+file-rename-submit = Rename
+file-duplicate = Duplicate
+file-trash = Move to Trash
+file-copy = Copy
+file-paste = Paste
 file-copy-path = Copy Path
 file-copy-relative = Copy Relative Path
 
@@ -728,6 +822,16 @@ find-count = { $index } of { $count }
 find-many = { $count }+ matches
 find-none = Not found
 find-older = Up
+find-previous = Previous
+find-next = Next
+find-invalid = Invalid regular expression
+find-case = Match Case
+find-word = Match Whole Word
+find-regex = Use Regular Expression
+find-instead = Replace with
+find-replace = Replace
+find-replace-all = Replace All
+find-replace-toggle = Show or Hide Replace
 find-newer = Down
 terminal-link = ⌘-click to open: { $link }
 terminal-lost = The background process ended, and the work in every tab has stopped.
@@ -814,6 +918,7 @@ cli-usage =
                                         Send the notes not sent yet to the tab of a running agent or a chat. --agent starts a new
                                         one and sends them (with --chat, as a chat instead of in a terminal)
 
+    file open <file> [--task number]    Open a file in a tab and print its number. Write it as a.rs:12 to show that line
     browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
     browser open <url> [--task number]  Open a browser tab and print its number
     browser go <tab> <url>              Open another page in the tab
@@ -840,7 +945,7 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
-    panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -914,6 +1019,7 @@ error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
 error-tab-border = There is no split border to move: { $tab }
+error-unsaved = There are unsaved changes. To discard them, add --force: { $files }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
     [one] { $count } task is left. To delete it too, add --force.
@@ -1007,6 +1113,10 @@ error-project-folder-missing = The folder to work in can’t be found. Move it b
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
+error-file-used = Not undone, because something was added after it was created: { $path }
+error-file-taken = Something with this name already exists: { $path }
+error-file-changed = This was changed elsewhere after you opened it: { $path }
+error-file-letter = “{ $letter }” can’t be saved in this file’s encoding ({ $encoding })
 error-file-failed = Couldn’t read or write this. See log.txt for details: { $path }
 error-panel-unknown = There’s no view with this name: { $view } (valid names: { $choices })
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
@@ -1037,6 +1147,8 @@ menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
 menu-pane-close = Close Tab
+menu-file-open = Go to File…
+menu-file-save = Save
 menu-edit = Edit
 menu-undo = Undo
 menu-redo = Redo
@@ -1044,6 +1156,7 @@ menu-cut = Cut
 menu-copy = Copy
 menu-paste = Paste
 menu-select-all = Select All
+menu-panel-search = Find in Files…
 menu-find = Find…
 menu-pane = View
 menu-sidebar = Show or Hide Sidebar

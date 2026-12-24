@@ -148,6 +148,13 @@ pub fn file_error(e: FileError) -> Message {
         FileError::Outside(path) => phrases::error_file_outside(Arg::Text(path)),
         FileError::Missing(path) => phrases::error_file_missing(Arg::Text(path)),
         FileError::Denied(path) => phrases::error_file_denied(Arg::Text(path)),
+        FileError::Taken(path) => phrases::error_file_taken(Arg::Text(path)),
+        FileError::Changed(path) => phrases::error_file_changed(Arg::Text(path)),
+        FileError::Used(path) => phrases::error_file_used(Arg::Text(path)),
+        FileError::Unwritable { letter, encoding } => {
+            phrases::error_file_letter(Arg::Text(encoding), Arg::Text(letter.into()))
+        }
+        FileError::Full => phrases::error_store_full(),
         FileError::Failed { path, detail } => {
             log::error!("could not use a file: {detail}");
             phrases::error_file_failed(Arg::Text(path))

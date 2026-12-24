@@ -4,6 +4,7 @@ use std::{path::PathBuf, time::Duration};
 
 mod clipboard;
 mod commands;
+mod drag;
 mod glass;
 mod keys;
 mod menu;
@@ -164,6 +165,9 @@ fn main() {
             commands::run_page_command,
             commands::copy_text,
             commands::paste_clipboard,
+            commands::copy_file_items,
+            commands::pasted_files,
+            commands::drag_files,
             commands::board,
             commands::add_project,
             commands::choose_folder,
@@ -213,6 +217,25 @@ fn main() {
             commands::unwatch_files,
             commands::open_file,
             commands::reveal_file,
+            commands::show_file,
+            commands::keep_file,
+            commands::read_file,
+            commands::save_file,
+            commands::create_file,
+            commands::rename_file,
+            commands::shift_files,
+            commands::copy_files,
+            commands::trash_files,
+            commands::undo_files,
+            commands::find_names,
+            commands::find_symbols,
+            commands::close_names,
+            commands::search_files,
+            commands::stop_search,
+            commands::draft_paths,
+            commands::draft,
+            commands::keep_draft,
+            commands::unsaved,
             commands::set_pane_data,
             commands::changes,
             commands::changed_files,

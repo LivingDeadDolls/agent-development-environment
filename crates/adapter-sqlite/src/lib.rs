@@ -1,7 +1,9 @@
 //! 一覧と並びを SQLite に保存する。
 
 mod chats;
+mod drafts;
 mod layouts;
+mod recents;
 mod reviews;
 mod tasks;
 
@@ -65,6 +67,19 @@ const STEPS: &[&str] = &[
     ALTER TABLE tasks ADD COLUMN archived INTEGER",
     // 差分のレビューの記録（メモなど）。data は JSON
     "CREATE TABLE reviews (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL)",
+    // 保存していない、ファイルの直し（data は JSON）と、最近開いたファイル（turn の大きいほうが新しい）
+    "CREATE TABLE drafts (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (task, path)
+    );
+    CREATE TABLE recent_files (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        turn INTEGER NOT NULL,
+        PRIMARY KEY (task, path)
+    )",
     // まだ使えないタスクの、残っていること（JSON）。使えるなら NULL
     "ALTER TABLE tasks ADD COLUMN plan TEXT",
 ];
