@@ -276,12 +276,8 @@ impl Screen {
     /// 上に足された空の行のうち、まだ画面の一番上に残っている数。
     fn blank(&self) -> usize {
         let screen = self.parser.screen();
-        if screen.alternate_screen() {
-            return 0;
-        }
         let empty = screen.rows(0, screen.size().1.get()).take_while(|row| row.trim().is_empty()).count();
-        // カーソルのある行は、これから使う
-        self.parser.callbacks().padding.min(empty).min(screen.cursor_position().0.into())
+        self.parser.callbacks().padding.min(empty)
     }
 
     /// 短い行が大量に続く所（`yes` など）は、流れた行として残るものだけを文字にする。全部をすると、何倍も遅い。
@@ -325,6 +321,15 @@ impl Screen {
                     // 全画面の表示の中で消しても、裏の行は残る
                     if byte == b'c' || !self.parser.screen().alternate_screen() {
                         *self.parser.callbacks_mut() = Flowed::default();
+                    }
+                }
+                // 画面を消すと、上に足された空の行も、消した後の空きになる
+                (3, b'J') if self.held == b"\x1b[2" => {
+                    tamed.append(&mut self.held);
+                    tamed.push(byte);
+                    self.parser.process(&std::mem::take(&mut tamed));
+                    if !self.parser.screen().alternate_screen() {
+                        self.parser.callbacks_mut().padding = 0;
                     }
                 }
                 (2.., 0x20..=0x3f) => {
@@ -698,12 +703,31 @@ mod tests {
         // 画面を消した後の空きには、前の行を出さない
         let mut log = history(&[numbered(1..=20).as_bytes()]);
         log.resize(high);
-        log.push(b"\x1b[H\x1b[2Jtop\r\n", true);
-        assert!(flowed(&mut log).ends_with(&["top".into(), "* working".into()]));
+        log.push(b"\x1b[H\x1b[2J\r\n\r\nprompt\r\n", true);
+        flowed(&mut log);
         let (rows, cols) = cells(high);
         let mut shown = vt100::Parser::new(rows, cols, 0);
         shown.process(&log.replay().0);
-        assert!(shown.screen().contents().starts_with("top\n"));
+        assert!(shown.screen().contents().starts_with("\n\nprompt\n"), "{:?}", shown.screen().contents());
+    }
+
+    #[test]
+    fn blank_lines_of_the_output_are_kept_when_nothing_was_there_to_come_back() {
+        let blank = "\r\n".repeat(20) + "end\r\n";
+        let breaking = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H";
+        // 全画面の中で流れたものと、vt100 が落ちる前に流れたものは、画面に戻らない
+        for before in
+            [format!("\x1b[?1049h{}\x1b[?1049l", numbered(1..=50)), numbered(1..=50) + breaking + "\x1b[H\x1b[2J"]
+        {
+            let mut log = history(&[before.as_bytes()]);
+            // 捨てさせてから広げる
+            log.push("\x1b[H".repeat(TAIL / 2).as_bytes(), true);
+            log.resize(Size { rows: 12, ..SIZE });
+            log.push(blank.as_bytes(), true);
+            let shown = flowed(&mut log);
+            let end = shown.iter().position(|line| line == "end").unwrap();
+            assert_eq!(shown[..end].iter().rev().take_while(|line| line.is_empty()).count(), 20);
+        }
     }
 
     #[test]

@@ -55,15 +55,16 @@ const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamil
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
 const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
 
-/** 描いた文字の絵は、同じ見た目の画面どうしで 1 枚の表を分け合う */
-const drawing = new Set<WebglAddon>();
 /**
- * 表がいっぱいになって詰め直されると、前の場所を指したままの文字が、別の文字に化ける。表を空にして描き直す。
- * 1 つずつ間を空けて行うと、先に描き直した画面がまた化けるので、全部を一度に行う。
+ * 描いた文字の絵の表が、いっぱいになって詰め直された後、GPU に古い絵が残り、別の文字に化けることがある。上げ直して描き直す。
+ * 表は画面どうしで分け合っているので、空にすると（公開の clearTextureAtlas）、ほかの画面が化ける。
  * shortcut: https://github.com/xtermjs/xterm.js/pull/5883 が入った版にしたら消す
  */
-let clearing = 0;
-const clearDrawn = () => (clearing ||= window.setTimeout(() => ((clearing = 0), drawing.forEach((webgl) => webgl.clearTextureAtlas()))));
+const uploadAgain = (webgl: WebglAddon) => {
+  const { _renderer: renderer } = webgl as unknown as { _renderer: { _refreshCharAtlas(): void; _requestRedrawViewport(): void } };
+  renderer._refreshCharAtlas();
+  renderer._requestRedrawViewport();
+};
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
 export function createScreen(host: HTMLElement, { label, config, clipboard, onInput, onResize, links, onFound }: Options): Screen {
@@ -97,15 +98,18 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   // 絵文字を 2 ますで数える。既定の古い表では 1 ますで、シェルや macOS の数え方とずれる
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = '11';
+  /** 今使っている描画。片付けた後は null */
+  const used = () => (listeners.signal.aborted ? null : webgl);
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
   const accelerate = () => {
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
-      webgl.onRemoveTextureAtlasCanvas(clearDrawn);
+      let again = 0;
+      // 詰め直しは、描いている途中に起きる
+      webgl.onRemoveTextureAtlasCanvas(() => (again ||= window.setTimeout(() => ((again = 0), webgl === used() && uploadAgain(webgl)))));
       evenCellWidth(term);
       term.loadAddon(webgl);
-      drawing.add(webgl);
       return webgl;
     } catch (e) {
       reportError(e);
@@ -161,7 +165,6 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
   /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
   const release = (end: () => void) => {
     const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
-    if (webgl) drawing.delete(webgl);
     end();
     contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
   };
@@ -287,6 +290,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
     };
     let lines = 0;
     const line = find((y, back) => ((lines = back), y <= viewportY));
+    // 一番上は、数えずに見つかる
+    if (!line) lines = -1;
     /** 折り返しの先頭から、何文字目を読んでいるか */
     const inside = kept?.at === viewportY ? kept.inside : (viewportY - line) * cols;
     resize();
@@ -329,18 +334,8 @@ export function createScreen(host: HTMLElement, { label, config, clipboard, onIn
 
   const resized = new ResizeObserver(refit);
   resized.observe(host);
-  // 画素の比が違う画面へ窓を移したとき。要素の大きさは変わらない
-  let density: MediaQueryList | undefined;
-  const watchDensity = () => {
-    density?.removeEventListener('change', moved);
-    density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-    density.addEventListener('change', moved, { signal: listeners.signal });
-  };
-  const moved = () => {
-    watchDensity();
-    refit();
-  };
-  watchDensity();
+  // 画素の比が違う画面へ窓を移したとき。要素の大きさは変わらない。devicePixelRatio の値で聞くと、拡大しているときに合わない
+  matchMedia('(min-resolution: 1.5dppx)').addEventListener('change', refit, { signal: listeners.signal });
   const recolor = () => (term.options = { theme: theme(), minimumContrastRatio: contrast() });
   dark.addEventListener('change', recolor, { signal: listeners.signal });
 

@@ -56,7 +56,7 @@ test('全角の文字が行の端で折り返していても、近いほうを�
 });
 
 test('長い 1 行の中を探しても、固まらない', async () => {
-  const { terminal, engines } = await searched(`${'x'.repeat(200_000)}end`, 80);
+  const { terminal, engines } = await searched(`${'x'.repeat(390_000)}end`, 80);
   const start = performance.now();
   assert.equal(engines[1].find('none', 0, 0), undefined);
   assert.equal(engines[1].findPreviousWithSelection('none'), undefined);
