@@ -119,7 +119,9 @@ pub fn taking_pictures(bench: &Bench) {
     let (width, height) = size(Shot::View);
     let scale = width / 1280;
     assert_eq!((width, height), (1280 * scale, 800 * scale));
-    assert_eq!(size(Shot::Whole), (1280 * scale, 2000 * scale));
+    // スクロールバーをいつも出す設定の Mac では、その分だけ狭い
+    let wide = bench.run(page, "document.documentElement.scrollWidth").as_u64().unwrap() as u32;
+    assert_eq!(size(Shot::Whole), (wide * scale, 2000 * scale));
     assert_eq!(size(Shot::Part(Rect { x: 10.0, y: 10.0, width: 100.0, height: 50.0 })), (100 * scale, 50 * scale));
     bench.engine.close(page);
 }
