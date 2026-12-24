@@ -181,8 +181,8 @@ pub fn settings_language() -> Message {
     Message { key: "settings-language".into(), args: [].into() }
 }
 
-pub fn settings_language_detail() -> Message {
-    Message { key: "settings-language-detail".into(), args: [].into() }
+pub fn settings_language_soon() -> Message {
+    Message { key: "settings-language-soon".into(), args: [].into() }
 }
 
 pub fn settings_language_ja() -> Message {
@@ -193,8 +193,8 @@ pub fn settings_version() -> Message {
     Message { key: "settings-version".into(), args: [].into() }
 }
 
-pub fn settings_update_detail() -> Message {
-    Message { key: "settings-update-detail".into(), args: [].into() }
+pub fn settings_update_soon() -> Message {
+    Message { key: "settings-update-soon".into(), args: [].into() }
 }
 
 pub fn settings_update_check() -> Message {
