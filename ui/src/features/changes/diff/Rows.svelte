@@ -188,7 +188,6 @@
   }
 
   mark {
-    border-radius: var(--radius-s);
     background: color-mix(in srgb, var(--added) 32%, transparent);
     color: inherit;
   }
