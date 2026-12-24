@@ -898,6 +898,8 @@ cli-usage =
                                         Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
+    tab prompt <tab> <text>             Paste into the input of the running agent and send. Refused if no agent is running, or it is
+                                        waiting for an answer
     tab read [tab] [--lines count] [--since place]
                                         Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000). With --since, print only what
@@ -910,8 +912,6 @@ cli-usage =
                                         if omitted). With --text, also stop once that text is in the output (text),
                                         looking from the last tab send or the --since place.
                                         With --quiet, also stop once the output pauses for that many seconds (quiet)
-    tab prompt <tab> <text>             Paste into the input of the running agent and send. Refused if no agent is running, or it is
-                                        waiting for an answer
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
@@ -938,6 +938,7 @@ cli-usage =
                                         one and sends them (with --chat, as a chat instead of in a terminal)
 
     file open <file> [--task number]    Open a file in a tab and print its number. Write it as a.rs:12 to show that line
+
     browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
     browser open <url> [--task number]  Open a browser tab and print its number
     browser go <tab> <url>              Open another page in the tab
@@ -947,6 +948,7 @@ cli-usage =
     browser stop <tab>                  Stop loading
     browser answer <tab> <yes|no> [--text text]
                                         Answer a dialog shown by the page. --text goes into its text field
+
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
@@ -964,6 +966,7 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
+
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
@@ -984,15 +987,11 @@ cli-usage =
     <plugin> <action> [arguments]       Run a plugin's command
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
-
-    <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
-    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
     Tasks and projects can be given by number, by name, or as path:<folder>. Tasks can also be given as branch:<branch>.
     For any of them, current means the one you are in.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
-    means the current task (tab list and chat list show those of every task), [folder] means the current folder,
+    When omitted, [tab] and --tab of notice show mean the current tab, --task means the current task (tab list,
+    browser list, and chat list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
