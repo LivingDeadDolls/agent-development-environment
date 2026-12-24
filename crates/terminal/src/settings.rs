@@ -22,6 +22,11 @@ pub fn cleared(output: &[u8]) -> Option<&'static str> {
     (!after(output).full).then_some(CLEAR)
 }
 
+/// `output` を描き終えた端末が、何行もの貼り付けを、1 つの入力として受け取るか（モード 2004）。
+pub fn pastes(output: &[u8]) -> bool {
+    after(output).editing
+}
+
 /// おかしくなった表示と入力の形を、初めのものに戻す出力。シェルが行の編集で使うもの（貼り付けの印）には触らない。
 /// `output` は、直前までのもの。`idle` は、何も動いていないとき。落ちたプログラムの全画面の表示からも抜ける。
 pub fn reset(output: &[u8], idle: bool) -> String {
@@ -301,6 +306,20 @@ mod tests {
             ("\x1b[?2004h\x1b[=5u\x1b[?2004l\x1b[>1u", (2, false)),
         ] {
             assert_eq!(after(output).asked(), asked, "{output:?}");
+        }
+    }
+
+    #[test]
+    fn a_terminal_takes_a_paste_as_one_while_the_program_asks_for_it() {
+        for (output, taken) in [
+            (&b""[..], false),
+            (b"\x1b[?2004h$ ", true),
+            (b"\x1b[?2004h$ \x1b[?2004l", false),
+            (b"\x1b[?1004;2004hx", true),
+            (b"\x1b[?2004h\x1bc", false),
+            (b"\x1b]0;\x1b[?2004h", true),
+        ] {
+            assert_eq!(pastes(output), taken, "{}", output.escape_ascii());
         }
     }
 

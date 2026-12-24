@@ -18,7 +18,7 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
       { id: 4, project: 2, title: 'b' },
     ],
   };
-  const workspace = new Workspace({ board: async () => board, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
+  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
   assert.equal(workspace.project, null);
   await workspace.load();
   assert.deepEqual([workspace.task, workspace.project], [3, 1], '最後に開いていたタスク');
@@ -104,7 +104,7 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   const closed: number[] = [];
   let [busy, confirm] = [true, true];
   const port = { layout: async () => layout, panesBusy: async () => busy, closePane: async (_: number, id: number) => void closed.push(id) };
-  const tabs = new Tabs(1, port, assert.fail, () => confirm);
+  const tabs = new Tabs(1, port, assert.fail, () => confirm, () => true);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
   layout.groups.push({ id: 12, root: pane(4), focused: 4 });

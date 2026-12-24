@@ -1,7 +1,10 @@
 use std::{
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_agent_process::Programs;
@@ -13,6 +16,9 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId};
+use changes::Reviews;
 use chat::Chats;
 use config::{Config, Language, Settings};
 use files::Files;
@@ -35,6 +41,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    tidy::Typed,
 };
 
 /// 動いているターミナル。
@@ -50,6 +57,17 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 中で何かが動いているか、状態を知らせているペイン。
+#[derive(Debug, Serialize)]
+pub struct Active {
+    pub task: TaskId,
+    pub pane: u32,
+    pub command: Option<String>,
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    pub message: Option<String>,
 }
 
 /// 開いているタブ 1 つと、その中で前面にあるもの。
@@ -74,6 +92,7 @@ struct Saved {
     tasks: Tasks,
     layouts: Layouts,
     chats: Chats,
+    reviews: Reviews,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -88,6 +107,10 @@ pub struct Core {
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -99,6 +122,7 @@ pub struct Core {
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
@@ -153,18 +177,24 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
-                chats: Chats::new(Arc::new(r), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
+                chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
+                reviews: Reviews::new(Box::new(r)),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             watching: Mutex::default(),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -172,6 +202,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            typed: Typed::default(),
             events: Events::default(),
             program,
             control: Control::new(data),
@@ -231,6 +262,10 @@ impl Core {
 
     pub(crate) fn chats(&self) -> Result<&Chats, Message> {
         self.saved.as_ref().map(|saved| &saved.chats).map_err(Clone::clone)
+    }
+
+    pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {
+        self.saved.as_ref().map(|saved| &saved.reviews).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -379,6 +414,7 @@ impl Core {
         if let Some(chat) = chat {
             self.release_chat(task, chat, &left);
         }
+        self.browser.close(PageId { task, pane });
         Ok(left)
     }
 
@@ -434,10 +470,14 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 状態を知らせているペインの、タスクと状態。
-    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
+    /// 中で何かが動いているか、状態を知らせているペインの全部。
+    pub fn active(&self) -> Result<Vec<Active>, Message> {
+        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+            let Front { busy, command, title, status, message, .. } = front;
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+        };
         let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
-        Ok(all.filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+        Ok(all.filter_map(one).collect())
     }
 
     /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
@@ -565,6 +605,10 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
+            self.typed.add(terminal.task);
+        }
         self.terminals.write(listener, data, reply);
     }
 

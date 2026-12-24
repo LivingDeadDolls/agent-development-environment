@@ -106,6 +106,14 @@ fn main() {
                 // もう閉じたタブなら、アプリが前に出るだけ
                 let _ = opening.state::<Core>().open_notice(&id);
             });
+            if let Some(window) = app.get_webview_window("main") {
+                let pages = app.handle().clone();
+                // SAFETY: 窓に入っている、画面の WKWebView
+                window.with_webview(move |screen| unsafe { pages.state::<Core>().attach_browser(screen.inner()) })?;
+            }
+            let pages = app.handle().clone();
+            // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
+            std::thread::spawn(move || pages.state::<Core>().serve_pages(|news| drop(pages.emit("page", news))));
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 handle.state::<Core>().renew_terminals();
@@ -142,6 +150,7 @@ fn main() {
                 keyboard.stop();
                 keyboard.compose(false);
                 core.leave_all_chats();
+                core.place_pages(&[], &[], false);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -159,6 +168,7 @@ fn main() {
             commands::stop_keys,
             commands::composing,
             commands::run_command,
+            commands::run_page_command,
             commands::copy_text,
             commands::paste_clipboard,
             commands::clipboard_files,
@@ -173,6 +183,10 @@ fn main() {
             commands::can_have_worktrees,
             commands::add_task,
             commands::rename_task,
+            commands::change_tasks,
+            commands::move_tasks,
+            commands::view,
+            commands::save_view,
             commands::open_task,
             commands::remove_task,
             commands::remove_project,
@@ -210,11 +224,14 @@ fn main() {
             commands::change,
             commands::stop_change,
             commands::show_changes,
+            commands::review,
+            commands::change_review,
+            commands::note_places,
             commands::start_managing,
             commands::running,
             commands::panes_busy,
             commands::pane_fronts,
-            commands::statuses,
+            commands::active,
             commands::tabs,
             commands::readings,
             commands::open_notice,
@@ -226,6 +243,8 @@ fn main() {
             commands::terminal_drawn,
             commands::write_terminal,
             commands::resize_terminal,
+            commands::place_pages,
+            commands::focus_page,
             commands::replace_terminals,
             commands::listen_chat,
             commands::leave_chat,

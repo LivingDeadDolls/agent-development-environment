@@ -17,6 +17,7 @@ task.workspace = true
 layout.workspace = true
 terminal.workspace = true
 chat.workspace = true
+browser.workspace = true
 config.workspace = true
 shortcut.workspace = true
 files.workspace = true

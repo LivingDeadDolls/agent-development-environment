@@ -9,6 +9,7 @@ export type MenuCommand =
   | 'find'
   | 'screen-clear'
   | 'terminal-reset'
+  | 'sidebar'
   | 'split-right'
   | 'split-down'
   | 'focus-left'
@@ -20,6 +21,11 @@ export type MenuCommand =
   | 'panel'
   | 'panel-files'
   | 'panel-changes'
+  | 'task-rename'
+  | 'task-pin'
+  | 'task-archive'
+  | 'task-up'
+  | 'task-down'
   | 'tab-next'
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
@@ -27,15 +33,18 @@ export type MenuCommand =
   | 'task-next'
   | 'task-previous'
   | 'terminals'
+  | 'browser-new'
+  | 'page-address'
+  | 'page-reload'
+  | 'page-back'
+  | 'page-forward'
   | 'palette'
-  | 'panel'
-  | 'panel-files'
   | 'task-new'
   | 'project-add'
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' };
+export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' } | { kind: 'review'; task: number };
 
 /** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {

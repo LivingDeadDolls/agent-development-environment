@@ -11,6 +11,7 @@ id = "start"
 title = "Codex"
 run = "./start.sh"
 menu = "tab-new"
+prompt = true
 
 [[commands]]
 id = "pick"
