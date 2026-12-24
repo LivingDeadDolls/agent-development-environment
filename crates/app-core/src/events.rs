@@ -26,7 +26,7 @@ use crate::{
 
 /// 出来事の名前。1 つのスクリプトで、いくつもの出来事を受けられるように。
 const EVENT: &str = "TASK_EVENT";
-/// タスクだけの作業フォルダ。無いタスクでは、渡さない。
+/// タスクだけの作業フォルダ。無いタスクと、タスクを消しても残すときには、渡さない。
 const WORKTREE: &str = "TASK_WORKTREE";
 
 /// 1 つのスクリプトを動かしておく時間。超えたら止める。
@@ -103,14 +103,25 @@ impl Core {
         settled.into_iter().for_each(|tab| self.route_status(tab, now[&tab].0));
     }
 
-    /// `on` のスクリプトを、全部のプラグインで動かし始める。待たない。返すものは、全部が終わると切れる。
-    pub(crate) fn run_hooks(&self, on: On, task: TaskId, tab: Option<TerminalId>, by: &By) -> Receiver<()> {
+    /// `on` のスクリプトを、全部のプラグインで動かし始める。待たない。返すものは、1 つ失敗するたびに届き、全部が終わると切れる。
+    /// `worktree` は、タスクだけの作業フォルダがあれば、それを伝えるか。
+    pub(crate) fn run_hooks(
+        &self,
+        on: On,
+        task: TaskId,
+        tab: Option<TerminalId>,
+        by: &By,
+        worktree: bool,
+    ) -> Receiver<()> {
         let (running, ended) = channel();
         let folders = |tasks: &task::Tasks| Some((tasks.folder(task).ok()?, tasks.project_folder(task).ok()?));
         // もう無いタスクのことは、伝えない
         let Some((folder, project)) = self.tasks().ok().and_then(folders) else { return ended };
         let event = json!(on).as_str().unwrap_or_default().to_owned();
-        let failed = |plugin: &str, why: &str| log::error!("the event {event} failed in the plugin {plugin}: {why}");
+        let failed = |plugin: &str, why: &str| {
+            log::error!("the event {event} failed in the plugin {plugin}: {why}");
+            let _ = running.send(());
+        };
         let config = self.load_config().config;
         let one = |plugin: &str| format!("{plugin}/{event}");
         let able = |plugin: &Installed| config.plugins.enabled.contains(&plugin.id) && !by.0.contains(&one(&plugin.id));
@@ -136,12 +147,13 @@ impl Core {
                 env.extend(self.given(&config, Some(&project), &id, &settings));
                 env.extend(by.and(one(&id)).env());
                 env.insert(EVENT.into(), event.clone());
-                env.extend((folder != project).then(|| (WORKTREE.into(), folder.clone())));
+                env.extend((worktree && folder != project).then(|| (WORKTREE.into(), folder.clone())));
                 let (script, folder, event, id) = (home.join(hook.run), folder.clone(), event.clone(), id.clone());
                 let running = running.clone();
                 thread::spawn(move || {
                     if let Err(why) = adapter_plugin_folder::run_within(LIMIT, &script, Path::new(&folder), &env) {
                         log::error!("the event {event} failed in the plugin {id}: {why}");
+                        let _ = running.send(());
                     }
                     *lock(&count).entry(id).or_default() -= 1;
                     drop(running);

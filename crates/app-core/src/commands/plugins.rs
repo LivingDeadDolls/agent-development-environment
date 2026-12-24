@@ -265,7 +265,13 @@ impl Core {
             log::error!("cannot make the data folder of the plugin {plugin}: {e}");
         }
         let more = [(PLUGIN_DATA, data.display().to_string()), (LANGUAGE, self.language().into())];
-        settings.iter().map(one).chain(more.map(|(name, value)| (name.into(), value))).collect()
+        // 設定で選んだシェル。タブで使えるコマンドが、スクリプトでも見つかるように
+        let shell = Some(("SHELL", config.terminal.shell.clone())).filter(|(_, shell)| !shell.is_empty());
+        settings
+            .iter()
+            .map(one)
+            .chain(more.into_iter().chain(shell).map(|(name, value)| (name.into(), value)))
+            .collect()
     }
 }
 

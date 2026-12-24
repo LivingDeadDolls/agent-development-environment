@@ -308,6 +308,7 @@ export type MessageCall =
   | [key: 'error-close']
   | [key: 'error-task-title-blank']
   | [key: 'error-task-unknown']
+  | [key: 'error-task-unprepared', args: { task: string | number }]
   | [key: 'error-worktree-unavailable']
   | [key: 'error-worktree-branch-name', args: { branch: string | number }]
   | [key: 'error-worktree-branch-taken', args: { branch: string | number }]

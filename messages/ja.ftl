@@ -306,9 +306,10 @@ cli-usage =
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前]
+    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）
+                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
+                                        --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task remove <番号> [--force] [--keep]
@@ -391,6 +392,7 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-task-unprepared = タスク { $task } は作成しましたが、プラグインの準備が失敗しました。理由は、タスクのタブか log.txt にあります
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }

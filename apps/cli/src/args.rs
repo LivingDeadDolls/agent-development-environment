@@ -11,7 +11,7 @@ const NUMBERS: &[&str] = &["project", "task", "place", "lines", "percent"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &["project", "task", "tab", "side", "lines", "folder", "branch", "detail"];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "keep", "inside"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -126,8 +126,8 @@ mod tests {
         ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
-        ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
+        ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
         let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
