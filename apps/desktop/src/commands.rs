@@ -6,8 +6,8 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Picture, Recipient, Running, Shortcut};
 use changes::{
-    Act, Branch, Changes, Commit, Discarded, History, Listing as Differing, Patch, Point, Review, ReviewAct, Scope,
-    Wanted,
+    Act, Branch, Changes, Commit, Conflict, Discarded, History, Listing as Differing, Patch, Point, Review, ReviewAct,
+    Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
@@ -494,6 +494,12 @@ pub async fn change_image(
 ) -> Result<Option<Picture>, Message> {
     let read = move || handle.state::<Core>().change_image(task, &at, &path);
     spawn_blocking(read).await.expect("change_image panicked")
+}
+
+/// ぶつかったファイルの、まだ決めていない所。
+#[command]
+pub async fn conflicts(handle: AppHandle, task: TaskId, path: String) -> Result<Option<Vec<Conflict>>, Message> {
+    spawn_blocking(move || handle.state::<Core>().conflicts(task, &path)).await.expect("conflicts panicked")
 }
 
 /// コミットメッセージを、プラグインに書いてもらう。

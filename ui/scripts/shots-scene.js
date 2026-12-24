@@ -234,6 +234,7 @@ const now = {
 };
 const hunk = (old, now, title, ...lines) => ({ old, new: now, title, lines });
 const patchOf = {
+  'src/parser.rs': [hunk(8, 8, 'fn parse(text: &str) -> Vec<Token>', '     let mut tokens = vec![];', '+<<<<<<< HEAD', '     for part in text.split(\' \') {', '+=======', '+    for part in text.split_whitespace() {', '+>>>>>>> 空白が続いても読めるようにする', '         tokens.push(Token::new(part));', '     }', '     tokens')],
   'src/lib.rs': [hunk(12, 12, 'pub fn login(user: &User) -> Result<Session>', '     let session = Session::new(user);', '-    redirect("/home")', '+    redirect(session.next.unwrap_or("/home"))', ' }', ' '), hunk(40, 40, 'impl Session', '     /// 次に開く画面', '-    pub fn next(&self) -> &str {', '-        "/"', '+    pub fn next(&self) -> Option<&str> {', '+        // とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする', '+        self.next.as_deref()', '+    }', '     }', ' }', ' ')],
   'src/new.rs': [hunk(0, 1, '', '+fn main() {', '+\tprintln!("こんにちは");', '+}', '\\ No newline at end of file')],
   'docs/日本語 の名前.md': [hunk(1, 1, '', '-# 前の題', '+# 新しい題', ' ', ' 本文', ' ')],
@@ -258,10 +259,11 @@ const logged = [
 });
 const difference = {
   read: async () => now,
-  files: async () => ({ from: 'index', to: 'work', files: listed.filter(({ area }) => area !== 'staged'), more: 0 }),
+  files: async (_, { kind }) => ({ from: 'index', to: 'work', files: kind === 'committed' ? [changed('committed', 'src/login.rs'), changed('committed', 'tests/login.rs', { kind: 'added' })] : listed.filter(({ area }) => area !== 'staged'), more: 0 }),
   patches: async (_, __, ___, all) => all.map(({ path }) => ({ hunks: patchOf[path] ?? [], binary: path.endsWith('.png'), cut: false, modes: null, version: path })),
   text: async () => null,
   image: async (_, at) => ({ url: drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><circle cx="${at === 'index' ? 32 : 60}" cy="32" r="24" fill="teal"/></svg>`), width: 96, height: 64 }),
+  conflicts: async () => [{ line: 9, base: ["    for part in text.split(',') {"], mark: '1' }],
   commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],
   branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, time: 0, subject: '最後のコミットの題' })),
   discarded: async () => [{ id: '1', time: 0, paths: ['src/lib.rs', 'a'] }],

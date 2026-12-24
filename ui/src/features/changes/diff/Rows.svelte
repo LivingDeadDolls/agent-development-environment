@@ -25,10 +25,10 @@
     /** 行の番号を押した。left は、左右に並べたときの、左の側 */
     onPick: (event: PointerEvent, row: number, left: boolean) => void;
     onOpen: (gap: Gap, from: number, to: number) => void;
-    /** 行の下に入れるもの（メモと、書く欄） */
-    below: Snippet<[ShownRow]>;
+    /** 行の間に入れるもの（メモなど） */
+    between: Snippet<[ShownRow]>;
   }
-  let { rows, from, height, nearby, current, sealed, word, picked, onPick, onOpen, below }: Props = $props();
+  let { rows, from, height, nearby, current, sealed, word, picked, onPick, onOpen, between }: Props = $props();
   const t = getTranslate();
   let near = $state(false);
   let el = $state<HTMLElement>();
@@ -84,9 +84,9 @@
 <!-- メモは、Enter でも付けられる（DiffPane） -->
 <div bind:this={el} data-hold data-part role="presentation" style:height={drawn ? undefined : `${measured || rows.length * height}px`} {onpointerdown} onpointerover={(event) => (over = placeOf(event))} onpointerleave={() => (over = null)}>
   {#if drawn}
-    {#each rows as row, i (row.type === 'write' ? 'write' : row.type === 'note' ? `note ${row.note.id}` : from + i)}
-      {#if row.type === 'note' || row.type === 'write'}
-        {@render below(row)}
+    {#each rows as row, i (row.type === 'write' ? 'write' : row.type === 'note' ? `note ${row.note.id}` : row.type === 'conflict' ? `conflict ${row.conflict.line}` : from + i)}
+      {#if row.type === 'note' || row.type === 'write' || row.type === 'conflict'}
+        {@render between(row)}
       {:else if row.type === 'gap'}
         <GapRow gap={row.gap} row={from + i} {sealed} {onOpen} />
       {:else if row.type === 'line'}

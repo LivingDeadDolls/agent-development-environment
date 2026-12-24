@@ -629,6 +629,10 @@ change-resolve-request =
     { $what }。次のファイルの競合を、両方の変更の意図を確かめて解決してください。解決したファイルは git add してください。続行（--continue）と中止（--abort）は、私が行います。
 
     { $files }
+conflict-at = { $line } 行目からの競合
+conflict-base = 分かれる前の行
+conflict-base-none = 分かれる前には、行がありません
+conflict-done = 競合した箇所は、すべて選び終えました
 change-continue = 続行
 change-skip = スキップ
 change-abort = 中止…

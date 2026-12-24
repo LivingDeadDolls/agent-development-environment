@@ -1,26 +1,26 @@
 //! マージやリベースのように、途中で止まることのある操作。
 
-use std::{env::temp_dir, fs};
+use std::fs;
 
 use changes::{Area, ChangeError, Operation, Point, Step, Take};
 
-use crate::{Repository, act::Hand, status::binary};
+use crate::{Repository, act::Hand};
 
 /// ぶつかったファイルの、こちらの側と、相手の側の番号。
-const OURS: &str = "2";
-const THEIRS: &str = "3";
+pub(crate) const OURS: &str = "2";
+pub(crate) const THEIRS: &str = "3";
 
 /// ぶつかったファイルの、片方の側。
-struct Blob {
-    number: String,
+pub(crate) struct Blob {
+    pub number: String,
     /// `100644` など。リンクは `120000`、サブモジュールは `160000`
-    kind: String,
+    pub kind: String,
     id: String,
 }
 
 impl Repository {
     /// ぶつかったファイルの、それぞれの側。消した側は、入らない。
-    fn sides(&self, path: &str) -> Result<Vec<Blob>, ChangeError> {
+    pub(crate) fn sides(&self, path: &str) -> Result<Vec<Blob>, ChangeError> {
         let found = self.look.text(&["ls-files", "--unmerged", "-z", "--", path]).map_err(ChangeError::Failed)?;
         let one = |record: &str| {
             let (fields, _) = record.split_once('\t')?;
@@ -144,7 +144,7 @@ impl Hand<'_> {
         let (number, how) = if take == Take::Theirs { (THEIRS, "--theirs") } else { (OURS, "--ours") };
         match side(number) {
             _ if take == Take::Both => {
-                let both = self.both(path)?;
+                let both = self.at.merged(path, &["--union"])?;
                 fs::write(self.at.inside(path)?, both).map_err(|e| ChangeError::Failed(e.to_string()))?;
             }
             // そちらの側では、消している
@@ -157,32 +157,5 @@ impl Hand<'_> {
             _ => drop(self.git(&["--literal-pathspecs", "checkout", "--quiet", how, "--", path])?),
         }
         self.with(&["add", "-A"], &[path])
-    }
-
-    /// 両方の行を残したもの。
-    fn both(&self, path: &str) -> Result<Vec<u8>, ChangeError> {
-        let failed = |e: std::io::Error| ChangeError::Failed(e.to_string());
-        let folder = temp_dir().join(format!("merge-{}-{}", std::process::id(), crate::mark(path.as_bytes())));
-        fs::create_dir_all(&folder).map_err(failed)?;
-        let merge = || {
-            let mut names = vec![];
-            for (stage, name) in [(2, "ours"), (1, "base"), (3, "theirs")] {
-                // 両方が足したものには、元が無い
-                let blob = self.at.look.bytes(&["cat-file", "blob", &format!(":{stage}:{path}")]);
-                let blob = if stage == 1 { blob.unwrap_or_default() } else { blob.map_err(ChangeError::Failed)? };
-                if binary(&blob) {
-                    return Err(ChangeError::Binary);
-                }
-                let at = folder.join(name);
-                fs::write(&at, blob).map_err(failed)?;
-                names.push(at.display().to_string());
-            }
-            let names: Vec<_> = names.iter().map(String::as_str).collect();
-            let args = [&["merge-file", "-p", "--union", "-q"], &names[..]].concat();
-            self.at.look.bytes(&args).map_err(ChangeError::Failed)
-        };
-        let done = merge();
-        let _ = fs::remove_dir_all(&folder);
-        done
     }
 }

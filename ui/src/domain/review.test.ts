@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { changesIn, diffRows, type Patch } from './patch.ts';
-import { hitsIn, piecesOf, pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
+import { hitsIn, piecesOf, pickedIn, withConflicts, withNotes, type Note, type Places, type ShownRow } from './review.ts';
 
 const patch: Patch = {
   hunks: [
@@ -41,6 +41,20 @@ test('メモは、付いている行の下に出て、行を直しても書い�
   assert.deepEqual(shown(withNotes(rows, notes, places, writing)).slice(8), ['h', 'i', 4, '_', 'j']);
   assert.deepEqual(shown(withNotes(rows, [], {}, { ...writing, to: 50 })).slice(0, 2), ['_', '…']);
   assert.equal(withNotes(rows, [], {}, null), rows);
+});
+
+test('ぶつかった所の始まりの行の上に、選ぶ欄が入る', () => {
+  for (const split of [false, true]) {
+    const rows = diffRows(patch, split);
+    const conflict = { line: rows.flatMap((row) => (row.type === 'line' ? [row.line] : row.type === 'pair' ? [row.pair.right] : [])).find((line) => line?.kind === 'add')!.new!, base: null, mark: '1' };
+    const shown = withConflicts(rows, [conflict]);
+    const at = shown.findIndex(({ type }) => type === 'conflict');
+    assert.deepEqual([shown.length, shown.toSpliced(at, 1)], [rows.length + 1, rows]);
+    const next = shown[at + 1]!;
+    assert.equal(next.type === 'line' ? next.line.new : next.type === 'pair' && next.pair.right?.new, conflict.line);
+  }
+  const rows = diffRows(patch, false);
+  assert.equal(withConflicts(rows, []), rows);
 });
 
 test('探している文字は、大文字と小文字を区別せず、違う所と重なっていても分かる', () => {

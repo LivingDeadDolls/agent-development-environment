@@ -25,6 +25,16 @@ export interface ChangedFile {
   sides: Sides | null;
 }
 
+/** ぶつかったファイルの、まだ決めていない 1 か所 */
+export interface Conflict {
+  /** 始まり（<<<<<<<）の行 */
+  line: number;
+  /** 分かれる前の行。分からなければ null */
+  base: string[] | null;
+  /** 中身の印。決めるときに渡す */
+  mark: string;
+}
+
 /** push する先 */
 export interface Upstream {
   /** origin/main の形 */
@@ -117,7 +127,8 @@ export type ChangeAct =
   | { do: 'update'; merge: boolean }
   | { do: 'pick'; commit: string; undo: boolean }
   | { do: 'step'; step: 'continue' | 'skip' | 'abort' }
-  | { do: 'resolve'; path: string; take: 'ours' | 'theirs' | 'both' | 'now' };
+  | { do: 'resolve'; path: string; take: 'ours' | 'theirs' | 'both' | 'now' }
+  | { do: 'settle'; path: string; line: number; mark: string; take: 'ours' | 'theirs' | 'both' };
 
 /** 一覧の 1 行。id は、読み直しても同じものを指す */
 export type ChangeRow = { id: string; area: Area; open: boolean } & (

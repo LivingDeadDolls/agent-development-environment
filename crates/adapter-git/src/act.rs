@@ -66,6 +66,7 @@ impl Hand<'_> {
             Act::Pick { commit, undo } => self.pick_commit(commit, *undo),
             Act::Step { step } => self.step(*step),
             Act::Resolve { path, take } => self.resolve(path, *take),
+            Act::Settle { path, line, mark, take } => self.settle(path, *line, mark, *take),
         }
         .map(|()| None)
     }

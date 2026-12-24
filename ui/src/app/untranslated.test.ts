@@ -202,10 +202,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     [{ do: 'pick', undo: true }, 'history-undo-title', 'history-undo-detail', 'history-undo-submit'],
   ] as [object, ...string[]][]) assert.match(await dialog('history/CommitDialog', { commit: logged, act, branch: '1' }), new RegExp(keys.map((key) => `⟦${key}⟧`).join('.*'), 's'));
   const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
-  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 });
+  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true, task: 1 }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 }, {}, {}, stores);
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
   assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-view⟧.*⟦diff-modes⟧.*⟦note-lost⟧.*⟦note-sent⟧.*⟦note-edit⟧.*⟦note-remove⟧.*⟦note-on⟧.*⟦diff-cut⟧/s);
   assert.match(await section({ patch: { ...read, version: '5' } }), /⟦diff-viewed⟧/);
+  assert.match(await section({ file: { ...files[0], old: null }, patch: read, conflicts: [] }), /⟦conflict-done⟧.*⟦change-resolve⟧/s);
+  const bar = (rebasing: boolean) => drawPart('/src/features/changes/diff/ConflictBar.svelte', { conflict: { line: 1, base: ['1'], mark: '1' }, rebasing });
+  assert.match(await bar(false), /⟦conflict-at⟧.*⟦change-take-current⟧.*⟦change-take-incoming⟧.*⟦change-take-both⟧.*⟦conflict-base⟧/s);
+  assert.match(await bar(true), /⟦change-take-onto⟧.*⟦change-take-own⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: null }, text: '' }), /⟦note-on⟧.*⟦note-text⟧.*⟦note-hint⟧.*⟦dialog-cancel⟧.*⟦note-add⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: 1 }, text: '' }), /⟦note-save⟧/);
   assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review, places: {} }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-send-chat⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);

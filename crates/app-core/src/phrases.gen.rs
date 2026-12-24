@@ -2297,6 +2297,22 @@ pub fn change_resolve_request(arg_files: Arg, arg_what: Arg) -> Message {
     Message { key: "change-resolve-request".into(), args: [("files".into(), arg_files), ("what".into(), arg_what)].into() }
 }
 
+pub fn conflict_at(arg_line: Arg) -> Message {
+    Message { key: "conflict-at".into(), args: [("line".into(), arg_line)].into() }
+}
+
+pub fn conflict_base() -> Message {
+    Message { key: "conflict-base".into(), args: [].into() }
+}
+
+pub fn conflict_base_none() -> Message {
+    Message { key: "conflict-base-none".into(), args: [].into() }
+}
+
+pub fn conflict_done() -> Message {
+    Message { key: "conflict-done".into(), args: [].into() }
+}
+
 pub fn change_continue() -> Message {
     Message { key: "change-continue".into(), args: [].into() }
 }

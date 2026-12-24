@@ -86,6 +86,57 @@ fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
 }
 
 #[test]
+fn a_clash_is_settled_one_place_at_a_time() {
+    let place = Place::new();
+    let lines = |change: &[(usize, &str)]| -> String {
+        let one = |i| change.iter().find(|(at, _)| *at == i).map_or(format!("{i}"), |(_, text)| (*text).into()) + "\n";
+        (1..=30).map(one).collect()
+    };
+    place.write("a", lines(&[]));
+    place.write("gone", "1\n");
+    place.commit("first");
+    place.git(&["switch", "-q", "-c", "fix"]);
+    // UTF-8 でないファイルも、ほかの行を壊さない
+    let sjis = [&b"\x93\xfa\x96{\n"[..], lines(&[(5, "ours 5"), (15, "ours 15"), (25, "ours 25")]).as_bytes()].concat();
+    place.write("a", &sjis);
+    place.write("gone", "2\n");
+    place.commit("ours");
+    place.git(&["switch", "-q", "main"]);
+    place.write("a", lines(&[(5, "theirs 5"), (15, "theirs 15"), (25, "theirs 25")]));
+    fs::remove_file(place.at("gone")).unwrap();
+    place.commit("theirs");
+    place.git(&["switch", "-q", "fix"]);
+    assert_eq!(place.does(|hand| hand.update(true)), Err(ChangeError::Conflicted));
+
+    let found = || place.repository().conflicts("a").unwrap().unwrap();
+    let settle = |line, mark: &str, take| place.does(|hand| hand.settle("a", line, mark, take));
+    let first = found();
+    assert_eq!(first.iter().map(|one| one.line).collect::<Vec<_>>(), [6, 20, 34]);
+    assert_eq!(first[1].base, Some(vec!["15".to_owned()]));
+    assert_eq!(place.repository().conflicts("gone"), Ok(None), "片方が消したもの");
+    assert_eq!(place.repository().conflicts("none"), Ok(None));
+    settle(first[0].line, &first[0].mark, Take::Ours).unwrap();
+    assert_eq!(settle(first[0].line, &first[0].mark, Take::Ours), Err(ChangeError::Moved), "もう決めた");
+    // 上を決めた後の、ずれた行のままでも、同じ所を決める
+    settle(first[1].line, &first[1].mark, Take::Both).unwrap();
+    assert_eq!(place.repository().discarded(), [], "git が書いたままのものは、控えない");
+    let text = || String::from_utf8_lossy(&fs::read(place.at("a")).unwrap()).into_owned();
+    let [last] = &found()[..] else { panic!("{}", text()) };
+    place
+        .write("a", [&sjis[..5], text().replace("ours 25", "by hand").split_once('\n').unwrap().1.as_bytes()].concat());
+    assert_eq!(settle(last.line, &last.mark, Take::Theirs), Err(ChangeError::Moved), "見ていたものと違う");
+    settle(found()[0].line, &found()[0].mark, Take::Theirs).unwrap();
+    assert_eq!(place.repository().discarded().len(), 1, "手で直した分は、控える");
+    assert_eq!(found(), []);
+    let done = [&sjis[..5], lines(&[(5, "ours 5"), (15, "ours 15\ntheirs 15"), (25, "theirs 25")]).as_bytes()].concat();
+    assert_eq!(fs::read(place.at("a")).unwrap(), done);
+    // まだ、ぶつかったまま。解決済みにするのは、利用者
+    assert_eq!(all(&place.changes().files)[0], "! M a +x -x");
+    place.does(|hand| hand.resolve("a", Take::Now)).unwrap();
+    assert_eq!(settle(1, "", Take::Ours), Err(ChangeError::Moved));
+}
+
+#[test]
 fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     let place = clashing();
     let pick = |name: &str, undo| place.does(|hand| hand.pick_commit(name, undo));

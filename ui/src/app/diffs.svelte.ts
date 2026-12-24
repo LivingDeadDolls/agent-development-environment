@@ -1,4 +1,4 @@
-import type { ChangedFile } from '../domain/changes.ts';
+import type { ChangedFile, Conflict } from '../domain/changes.ts';
 import { sameScope, type Listing, type Opened, type Patch, type Picture, type Point, type Scope } from '../domain/patch.ts';
 import type { Places, Writing } from '../domain/review.ts';
 import type { Message } from '../domain/translate.ts';
@@ -22,6 +22,8 @@ export class FileDiff {
   patch = $state.raw<Patch | null>(null);
   /** 読めなかった */
   failed = $state(false);
+  /** ぶつかって、まだ決めていない所。差分と一緒に替わる。ぶつかっていないか、1 か所ずつは決められなければ null */
+  conflicts = $state.raw<Conflict[] | null>(null);
   folded = $state(false);
   /** 大きいものも見せる */
   forced = $state(false);
@@ -175,7 +177,8 @@ export class DiffView {
       const { from, to } = this.#listing;
       const files = batch.map(({ file }) => file);
       for (const one of batch) [one.stale, one.asked] = [false, true];
-      const patches = await this.#port.patches(this.task, from, to, files, this.#spaces()).catch(() => files.map(() => null));
+      const clashing = ({ area, path }: ChangedFile) => (area === 'conflicted' && to === 'work' ? this.#port.conflicts(this.task, path).catch(() => null) : null);
+      const [patches, conflicts] = await Promise.all([this.#port.patches(this.task, from, to, files, this.#spaces()).catch(() => files.map(() => null)), Promise.all(files.map(clashing))]);
       batch.forEach((one, i) => {
         one.asked = false;
         // 待っている間に、書き始めた。終わってから読み直す
@@ -185,6 +188,7 @@ export class DiffView {
         if (!patch || patch.version !== one.patch?.version) {
           one.failed = !patch;
           one.patch = patch ?? one.patch;
+          one.conflicts = conflicts[i] ?? null;
           one.sealed = false;
           // 開いた所を見せるために読んだ中身も、古くなった
           if (one.text) void this.#read(one);

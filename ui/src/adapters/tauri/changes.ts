@@ -7,6 +7,7 @@ export const tauriChanges: ChangesPort = {
   patches: (task, from, to, all, spaces) => invoke('patches', { task, from, to, files: all.map(({ path, old, area }) => ({ path, old, fresh: area === 'untracked' })), spaces }),
   text: (task, at, path) => invoke('change_text', { task, at, path }),
   image: (task, at, path) => invoke('change_image', { task, at, path }),
+  conflicts: (task, path) => invoke('conflicts', { task, path }),
   branches: (task) => invoke('branches', { task }),
   commits: (task, from, to) => invoke('commits', { task, from, to }),
   history: (task, all, most) => invoke('history', { task, all, most }),

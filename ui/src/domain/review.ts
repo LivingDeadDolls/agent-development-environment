@@ -1,4 +1,5 @@
 /** レビューの記録。項目の詳しい意味は crates/changes/src/review.rs */
+import type { Conflict } from './changes.ts';
 import type { DiffRow, Line } from './patch.ts';
 
 /** 行に付けたメモ */
@@ -51,8 +52,8 @@ export type Picked = Pick<Note, 'old' | 'from' | 'to' | 'quote' | 'before' | 'af
 /** 書いている途中のメモ。note は、直しているメモの番号で、新しいものなら null */
 export type Writing = Picked & { note: number | null };
 
-/** 差分の行と、その下に入れるもの。write は、メモを書く欄 */
-export type ShownRow = DiffRow | { type: 'note'; note: Note } | { type: 'write' };
+/** 差分の行と、その間に入れるもの。write は、メモを書く欄、conflict は、ぶつかった所の始まり */
+export type ShownRow = DiffRow | { type: 'note'; note: Note } | { type: 'write' } | { type: 'conflict'; conflict: Conflict };
 
 /** エージェントに渡す相手。動いているエージェントか会話のタブ（1.2 の形）か、新しく始めるエージェントのプラグイン。chat なら、ターミナルではなく会話で始める */
 export type Recipient = { tab: string } | { agent: string; chat: boolean };
@@ -113,6 +114,12 @@ export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writin
   }
   if (writing) put(writing.old, writing.to, { type: 'write' });
   return below.size ? [...(below.get(-1) ?? []), ...rows.flatMap((row, i) => [row, ...(below.get(i) ?? [])])] : rows;
+}
+
+/** ぶつかった所の始まりの行のすぐ上に、選ぶ欄を入れる。 */
+export function withConflicts(rows: ShownRow[], conflicts: Conflict[]): ShownRow[] {
+  const at = new Map(conflicts.map((conflict) => [conflict.line, conflict]));
+  return at.size ? rows.flatMap((row): ShownRow[] => (at.has(lineOn(row, false)?.new ?? 0) ? [{ type: 'conflict', conflict: at.get(lineOn(row, false)!.new!)! }, row] : [row])) : rows;
 }
 
 /** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）。 */

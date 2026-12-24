@@ -1,4 +1,4 @@
-import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Discarded } from '../domain/changes.ts';
+import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Conflict, Discarded } from '../domain/changes.ts';
 import type { History } from '../domain/history.ts';
 import type { Listing, Patch, Picture, Point, Scope } from '../domain/patch.ts';
 
@@ -14,6 +14,8 @@ export interface ChangesPort {
   text(task: number, at: Point, path: string): Promise<string | null>;
   /** 片方の側の、画像。使えないものなら null */
   image(task: number, at: Point, path: string): Promise<Picture | null>;
+  /** ぶつかったファイルの、まだ決めていない所。1 か所ずつは決められないもの（片方が消したなど）なら null */
+  conflicts(task: number, path: string): Promise<Conflict[] | null>;
   branches(task: number): Promise<Branch[]>;
   /** to までのコミットのうち、from に入っていないもの（from が null なら全部）。新しいものから 100 件まで */
   commits(task: number, from: string | null, to: string): Promise<Commit[]>;

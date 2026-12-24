@@ -9,7 +9,9 @@ use std::{
 
 use adapter_git::{Repository, Stop};
 use adapter_image::Picture;
-use changes::{Act, Branch, ChangeError, Changes, Commit, Discarded, History, Listing, Patch, Point, Scope, Wanted};
+use changes::{
+    Act, Branch, ChangeError, Changes, Commit, Conflict, Discarded, History, Listing, Patch, Point, Scope, Wanted,
+};
 use kernel::{Arg, Message, TaskId};
 use layout::Content;
 use serde::{Deserialize, Serialize};
@@ -197,6 +199,11 @@ impl Core {
     pub fn change_image(&self, task: TaskId, at: &Point, path: &str) -> Result<Option<Picture>, Message> {
         let (bytes, cut) = self.repository(task)?.content(at, path, PICTURE).map_err(change_error)?;
         Ok(if cut { None } else { adapter_image::picture(path, &bytes) })
+    }
+
+    /// ぶつかったファイルの、まだ決めていない所。1 か所ずつは決められないものなら None。
+    pub fn conflicts(&self, task: TaskId, path: &str) -> Result<Option<Vec<Conflict>>, Message> {
+        self.repository(task)?.conflicts(path).map_err(change_error)
     }
 
     pub fn branches(&self, task: TaskId) -> Result<Vec<Branch>, Message> {

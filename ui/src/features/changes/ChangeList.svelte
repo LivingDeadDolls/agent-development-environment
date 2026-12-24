@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { takeLabels } from '../../app/change-label.ts';
   import type { TaskChanges } from '../../app/changes.svelte.ts';
   import { getFiles, getHost, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
@@ -129,9 +130,8 @@
     else if (only && row.area === 'conflicted') {
       const { path } = only;
       const take = (label: string, take: 'ours' | 'theirs' | 'both' | 'now', lined = false): MenuItem => ({ label, lined, onclick: () => void changes.act({ do: 'resolve', path, take }) });
-      // リベースでは、git の言う ours が取り込み先で、theirs が自分のコミット
-      const rebasing = now.doing?.operation === 'rebase';
-      items.push(take(rebasing ? t('change-take-onto') : t('change-take-current'), 'ours', true), take(rebasing ? t('change-take-own') : t('change-take-incoming'), 'theirs'));
+      const { ours, theirs } = takeLabels(t, now.doing?.operation === 'rebase');
+      items.push(take(ours, 'ours', true), take(theirs, 'theirs'));
       if (only.sides?.ours !== 'deleted' && only.sides?.theirs !== 'deleted') items.push(take(t('change-take-both'), 'both'));
       items.push(take(t('change-resolve'), 'now', true));
     } else if (row.area === 'unstaged' || row.area === 'untracked') {

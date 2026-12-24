@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { kindLabel } from '../../../app/change-label.ts';
-  import { getTranslate } from '../../../app/context.ts';
+  import { getChanges, getTranslate } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
   import type { TaskReview } from '../../../app/reviews.svelte.ts';
   import Button from '../../../components/Button.svelte';
@@ -9,10 +9,11 @@
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
-  import { samePath, split as splitPath } from '../../../domain/changes.ts';
+  import { samePath, split as splitPath, type Conflict } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
   import { diffRows, isPicture, type Gap } from '../../../domain/patch.ts';
-  import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
+  import { pickedIn, placeOf, withConflicts, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
+  import ConflictBar from './ConflictBar.svelte';
   import ImageDiff from './ImageDiff.svelte';
   import type { Nearby } from './nearby.ts';
   import NoteCard from './NoteCard.svelte';
@@ -36,6 +37,7 @@
   }
   let { view, review, diff, split, wrap, height, nearby, word, current, onmenu }: Props = $props();
   const t = getTranslate();
+  const changes = untrack(() => getChanges().of(view.task));
   /** 一度に描く行の数 */
   const PART = 60;
   /** メモの付いた、隠れている行の、前後も一緒に開く数 */
@@ -68,7 +70,7 @@
   const lines = $derived.by(() => (patch ? diffRows(patch, split, diff.opened, diff.text).filter(({ type }) => type !== 'gap' || !whole) : []));
   /** 名前を変えたファイルには、前の名前で付けたものも出す。ほかの範囲では、行の無いもの（後から書いた所に付けたもの）は出さない */
   const notes = $derived(review.now.notes.filter(({ id, path }) => (samePath(path, file.path) || (file.kind === 'renamed' && samePath(path, file.old!))) && (view.live || diff.places[id])));
-  const rows = $derived(withNotes(lines, notes, diff.places, diff.writing));
+  const rows = $derived(withConflicts(withNotes(lines, notes, diff.places, diff.writing), diff.conflicts ?? []));
   const parts = $derived(Array.from({ length: Math.ceil(rows.length / PART) }, (_, i) => ({ from: i * PART, rows: rows.slice(i * PART, (i + 1) * PART) })));
   /** 行の番号の桁の数 */
   const digits = $derived(Math.max(3, String(patch?.hunks.reduce((most, hunk) => Math.max(most, hunk.old + hunk.lines.length, hunk.new + hunk.lines.length), 0) ?? 0).length));
@@ -164,6 +166,9 @@
     if (done) close();
   }
 
+  /** ぶつかった 1 か所を決める。 */
+  const settle = ({ line, mark }: Conflict, take: 'ours' | 'theirs' | 'both') => void changes.act({ do: 'settle', path: file.path, line, mark, take });
+
   async function mark(on: boolean) {
     if (on && !diff.words.trim()) diff.writing = null;
     if (!patch) await view.want(diff);
@@ -204,8 +209,10 @@
   }
 </script>
 
-{#snippet below(row: ShownRow)}
-  {#if row.type === 'note'}
+{#snippet between(row: ShownRow)}
+  {#if row.type === 'conflict'}
+    <ConflictBar conflict={row.conflict} rebasing={changes.now?.doing?.operation === 'rebase'} disabled={!!changes.busy} onTake={(take) => settle(row.conflict, take)} />
+  {:else if row.type === 'note'}
     <NoteCard note={row.note} place={placeOf(row.note, diff.places)} onEdit={() => edit(row.note)} onRemove={() => void review.act({ do: 'remove', notes: [row.note.id] })} />
   {:else if row.type === 'write' && diff.writing}
     <NoteEditor writing={diff.writing} bind:text={diff.words} focus={fresh} onSave={save} onCancel={close} onLeave={() => (diff.writing = null)} />
@@ -236,12 +243,15 @@
     {:else if !patch.hunks.length && !patch.modes}
       <div class="note">{t('diff-same')}</div>
     {/if}
+    {#if diff.conflicts?.length === 0 && file.area === 'conflicted'}
+      <div class="note"><span>{t('conflict-done')}</span><Button label={t('change-resolve')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'resolve', path: file.path, take: 'now' })} /></div>
+    {/if}
     <!-- 付けた行が書き換えられたもの -->
     {#each absent.filter((note) => !hidden.includes(note)) as note (note.id)}
       <NoteCard {note} place={placeOf(note, diff.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
     {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
-      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {word} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {below} />{/each}
+      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {word} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {between} />{/each}
     </div>
     {#if patch.cut}<div class="note">{t('diff-cut')}</div>{/if}
   {:else if diff.failed}

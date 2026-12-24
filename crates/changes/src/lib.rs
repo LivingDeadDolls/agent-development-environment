@@ -13,7 +13,7 @@ pub use history::{History, Logged, Ref, RefKind};
 pub use material::material;
 pub use review::{NewNote, Note, Review, ReviewAct, ReviewRepository, Reviews};
 pub use state::{
-    Area, Base, Branch, Changes, Commit, Discarded, Doing, File, Kind, Next, Operation, Side, Sides, Upstream,
+    Area, Base, Branch, Changes, Commit, Conflict, Discarded, Doing, File, Kind, Next, Operation, Side, Sides, Upstream,
 };
 
 /// できなかった理由。

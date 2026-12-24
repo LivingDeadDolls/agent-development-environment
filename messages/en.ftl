@@ -652,6 +652,10 @@ change-resolve-request =
     { $what }. Resolve the conflicts in the files below, keeping the intent of both sides. Run git add on the files you resolved. I will continue (--continue) or abort (--abort) myself.
 
     { $files }
+conflict-at = Conflict at line { $line }
+conflict-base = Original Lines
+conflict-base-none = There were no lines here originally
+conflict-done = You’ve chosen a version for every conflict in this file
 change-continue = Continue
 change-skip = Skip
 change-abort = Abort…
