@@ -74,6 +74,25 @@ test('1 行につながっていたフォルダは、分かれても、開いた
   assert.deepEqual(shown(tree), ['src 開', 'src/main/java', 'src/b']);
 });
 
+test('つながった行を開いたまま読み直しても、その途中に足されたものが出る', async () => {
+  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
+  const { port, folders } = disk({ '': ['.github/workflows/'], '.github': ['workflows/'], '.github/workflows': ['ci.yml'] });
+  const tree = new FileTree(1, port);
+  await tree.load();
+  await tree.toggle(tree.rows[0]);
+  // 別のタスクへ移って戻ると、全部を読み直す
+  await tree.load();
+  Object.assign(folders, { '': ['.github/'], '.github': ['workflows/', 'dependabot.yml'] });
+  tree.changed(['.github/dependabot.yml']);
+  await settled();
+  assert.deepEqual(shown(tree), ['.github 開', '.github/workflows 開', '.github/workflows/ci.yml', '.github/dependabot.yml']);
+  // フォルダごと入れ替わると、知らせは、そのフォルダの名前だけで届く
+  folders['.github/workflows'] = ['release.yml'];
+  tree.changed(['.github/workflows']);
+  await settled();
+  assert.deepEqual(shown(tree)[2], '.github/workflows/release.yml');
+});
+
 test('作業フォルダを読めなければ、理由を出し、戻ったら直る', async () => {
   const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port } = disk({ '': ['a'] });

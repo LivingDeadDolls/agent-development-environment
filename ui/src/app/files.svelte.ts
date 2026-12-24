@@ -1,4 +1,4 @@
-import { foldersAbove, inOrder, isWithin, rowsOf, type Listing, type Marks, type Row } from '../domain/files.ts';
+import { foldersAbove, inOrder, isWithin, rowsOf, sameNames, type Listing, type Marks, type Row } from '../domain/files.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FilesPort } from '../ports/files.ts';
 import { toMessage } from './to-message.ts';
@@ -8,7 +8,7 @@ const REST = 1500;
 
 /** 1 つのタスクの作業フォルダの、ファイルの木。サイドパネルをしまっても、開いていたフォルダは残る。 */
 export class FileTree {
-  /** フォルダ → 中身。一番上は、空の名前 */
+  /** 見えているフォルダ → 中身。一番上は、空の名前 */
   #lists = $state.raw<Record<string, Listing>>({});
   #open = $state.raw<ReadonlySet<string>>(new Set());
   #marks = $state.raw<Marks>({});
@@ -36,23 +36,19 @@ export class FileTree {
     return !this.#lists[''] && !this.error;
   }
 
-  /** 全部を読み直す。 */
+  /** 見えているものを、全部読み直す。 */
   load(): Promise<void> {
     void this.#askMarks();
-    return this.#read(['', ...this.#open]);
+    return this.#read(() => Object.keys({ '': 0, ...this.#lists }));
   }
 
   /** フォルダの行を開く、開いていれば閉じる。 */
   async toggle({ path, name, open }: Row): Promise<void> {
     // 1 行につながっているフォルダ（src/main/java）は、途中のものも一緒に。中身が増えると、行が分かれる
     const joined = [...foldersAbove(path).filter((folder) => folder.length > path.length - name.length), path];
-    if (open) {
-      this.#open = new Set([...this.#open].filter((folder) => !joined.includes(folder)));
-      return;
-    }
-    // 中身を読んでから開く。先に開くと、一瞬、空に見える
-    await this.#read([path]);
-    this.#open = new Set([...this.#open, ...joined]);
+    this.#open = new Set(open ? [...this.#open].filter((folder) => !joined.includes(folder)) : [...this.#open, ...joined]);
+    // 開いたものは、読めたら見えるようになる
+    await this.#read(() => []);
   }
 
   /** 外で変わったもの（FilesPort の watch）に合わせる。 */
@@ -61,6 +57,8 @@ export class FileTree {
     const stale = new Set<string>();
     let seen = false;
     for (const path of paths) {
+      // フォルダごと入れ替わった
+      for (const folder of Object.keys(this.#lists)) if (folder && isWithin(folder, path)) stale.add(folder);
       const folder = this.#nearest(path);
       const inside = this.#lists[folder]?.entries.find((entry) => entry.path !== path && isWithin(path, entry.path));
       // git が無視しているもの（ビルドの結果など）は、書き換わり続けることがある
@@ -68,20 +66,21 @@ export class FileTree {
       seen = true;
       if (path !== '.git') stale.add(folder);
     }
-    if (stale.size) void this.#read([...stale]);
+    if (stale.size) void this.#read(() => [...stale]);
     if (seen) void this.#askMarks();
   }
 
-  /** path の入っているフォルダのうち、中身を読んであるもの。 */
+  /** path の入っているフォルダのうち、見えているもの。 */
   #nearest(path: string): string {
     return foldersAbove(path).findLast((folder) => this.#lists[folder]) ?? '';
   }
 
-  #read(folders: string[]): Promise<void> {
+  /** フォルダを読み直し、開いているのにまだ読んでいないものも読む。 */
+  #read(folders: () => string[]): Promise<void> {
     this.#turn = this.#turn.then(async () => {
       try {
-        // 読み直すと、つながっていた行が分かれて、開いているのに読んでいないフォルダが出ることがある
-        for (let left = folders; left.length; left = this.rows.filter(({ path, open }) => open && !this.#lists[path]).map(({ path }) => path)) {
+        // 開いたものの中や、つながっていた行が分かれた所に、また開いているフォルダが出ることがある
+        for (let left = folders(); left.length || (left = this.#unread()).length; left = []) {
           const lists = await this.#port.list(this.#task, left);
           const next = { ...this.#lists };
           left.forEach((folder, i) => {
@@ -94,6 +93,9 @@ export class FileTree {
           });
           this.#lists = next;
         }
+        // 見えなくなったものは忘れる。残すと、変わったのがどの行の中のことか、分からなくなる
+        const shown = new Set(['', ...this.rows.filter(({ open }) => open).map(({ path }) => path)]);
+        this.#lists = Object.fromEntries(Object.entries(this.#lists).filter(([folder]) => shown.has(folder)));
         this.error = null;
       } catch (e) {
         this.#lists = {};
@@ -103,6 +105,8 @@ export class FileTree {
     return this.#turn;
   }
 
+  #unread = (): string[] => this.rows.filter(({ path, folder }) => folder && this.#open.has(path) && !this.#lists[path]).map(({ path }) => path);
+
   /** 印を聞く。出ないだけなので、失敗は知らせない。 */
   async #askMarks(): Promise<void> {
     this.#stale = true;
@@ -111,7 +115,7 @@ export class FileTree {
     // 聞いている間と、空けている間にまた変わったら、もう一度
     while (this.#stale) {
       this.#stale = false;
-      this.#marks = await this.#port.marks(this.#task).catch(() => ({}));
+      this.#marks = sameNames(await this.#port.marks(this.#task).catch(() => ({})));
       await new Promise((done) => setTimeout(done, REST));
     }
     this.#asking = false;

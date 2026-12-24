@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { foldersAbove, inOrder, isWithin, rowsOf, shownName, type Entry, type Listing } from './files.ts';
+import { foldersAbove, inOrder, isWithin, rowsOf, sameNames, shownName, type Entry, type Listing } from './files.ts';
 
 const entry = (path: string, more: Partial<Entry> = {}): Entry => ({ path, name: path.split('/').at(-1)!, folder: false, link: false, ignored: false, ...more });
 const folder = (path: string, more: Partial<Entry> = {}) => entry(path, { folder: true, ...more });
@@ -16,6 +16,8 @@ test('開いているフォルダの中だけが、段を下げて並ぶ', () =>
   const rows = (open: string[]) => rowsOf(lists, new Set(open), {}).map(({ path, depth, open: on, ignored, more }) => `${depth} ${path}${on ? ' 開' : ''}${ignored ? ' 無視' : ''}${more ? ` +${more}` : ''}`);
   assert.deepEqual(rows([]), ['0 src/main', '0 target 無視', '0 a.rs']);
   assert.deepEqual(rows(['src/main', 'target', 'gone']), ['0 src/main 開', '1 src/main/b.rs', '0 target 開 無視', '1 target/x 無視', '1 target/ 無視 +3', '0 a.rs']);
+  lists['src/main'] = undefined as unknown as Listing;
+  assert.deepEqual(rows(['src/main']), ['0 src/main', '0 target 無視', '0 a.rs'], 'まだ読んでいないもの');
   assert.deepEqual(rowsOf({}, new Set(), {}), []);
 });
 
@@ -24,6 +26,16 @@ test('まるごと新しいフォルダの中のものにも、新しい印が�
   const marks = { new: 'added', 'new/': 'added', old: 'changed', 'old/a': 'changed' } as const;
   const rows = rowsOf(lists, new Set(['new', 'new/deep', 'old']), marks);
   assert.deepEqual(rows.map(({ path, mark }) => [path, mark]), [['new', 'added'], ['new/deep', 'added'], ['new/deep/a', 'added'], ['old', 'changed'], ['old/a', 'changed'], ['old/b', null]]);
+  // 1 行につながったフォルダの、途中からまるごと新しい。見ているフォルダごと新しい
+  const joined = { '': list(folder('.github/workflows', { name: '.github/workflows' })) };
+  assert.equal(rowsOf(joined, new Set(), { '.github': 'added', '.github/': 'added' })[0].mark, 'added');
+  assert.equal(rowsOf(joined, new Set(), { '/': 'added' })[0].mark, 'added');
+});
+
+test('濁点の分かれた名前にも、git の印が付く', () => {
+  const apart = 'ガイド.md'.normalize('NFD');
+  assert.equal(rowsOf({ '': list(entry(apart)) }, new Set(), sameNames({ 'ガイド.md': 'changed' }))[0].mark, 'changed');
+  assert.equal(rowsOf({ '': list(entry('ガイド.md')) }, new Set(), sameNames({ [apart]: 'added' }))[0].mark, 'added');
 });
 
 test('名前の中の見えない文字は、印にして出す', () => {

@@ -2135,7 +2135,6 @@ dependencies = [
  "kernel",
  "serde",
  "serde_json",
- "unic-langid",
 ]
 
 [[package]]

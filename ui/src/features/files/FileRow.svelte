@@ -1,21 +1,23 @@
 <script lang="ts">
+  import { on } from 'svelte/events';
   import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
   import { shownName, type Row } from '../../domain/files.ts';
 
-  /** ファイルの一覧の 1 行。押したことは、一覧のほうで受ける（data-row は、何行目か）。 */
-  let { id, row, index, current }: { id: string; row: Row; index: number; current: boolean } = $props();
+  /** ファイルの一覧の 1 行。data-row は、何行目か（右クリックは、一覧のほうで受ける）。 */
+  let { id, row, index, current, onpress }: { id: string; row: Row; index: number; current: boolean; onpress: (event: MouseEvent) => void } = $props();
   const t = getTranslate();
   const name = $derived(shownName(row.name));
-  const marks = {
+  const marks = $derived({
     added: { letter: t('file-mark-letter-added'), label: t('file-mark-added') },
     changed: { letter: t('file-mark-letter-changed'), label: t('file-mark-changed') },
     conflicted: { letter: t('file-mark-letter-conflicted'), label: t('file-mark-conflicted') },
-  };
+  });
   const mark = $derived(row.mark && marks[row.mark]);
 </script>
 
-<!-- 名前は、git の状態も合わせて読み上げる -->
+<!-- 名前は、git の状態も合わせて読み上げる。
+     onclick で受けないのは、Svelte が画面の根元でまとめて受けるため。WebKit は、押せるものとみなさず、読み上げの操作で押せない -->
 <div
   {id}
   class={['row', row.mark, { current, ignored: row.ignored }]}
@@ -26,6 +28,7 @@
   aria-label={row.more ? undefined : mark ? `${name} ${mark.label}` : name}
   data-row={index}
   style:--depth={row.depth}
+  {@attach (el: HTMLElement) => on(el, 'click', (event) => onpress(event))}
 >
   {#if row.more}
     <span class="icon"></span><span class="name">{t('file-tree-more', { count: row.more })}</span>

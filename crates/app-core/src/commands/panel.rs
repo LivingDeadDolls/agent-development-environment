@@ -20,11 +20,18 @@ struct Open {
 }
 
 impl Core {
+    /// 有効なプラグインの、サイドパネルに出すページか。
+    fn has_panel_page(&self, view: &str) -> bool {
+        let Some((plugin, id)) = view.split_once('.') else { return false };
+        let shown = |page: &plugin::Page| page.id == id && page.menu == Some(plugin::Menu::Panel);
+        self.enabled(plugin).is_some_and(|(_, manifest)| manifest.pages.iter().any(shown))
+    }
+
     pub(super) fn panel_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         let panel = match action {
             "open" => {
                 let Open { view } = ask.read()?;
-                if !VIEWS.contains(&view.as_str()) && !self.has_page(&view) {
+                if !VIEWS.contains(&view.as_str()) && !self.has_panel_page(&view) {
                     return Err(phrases::error_panel_unknown(Arg::Text(VIEWS.join(", ")), Arg::Text(view)));
                 }
                 Panel { open: true, view, ..self.panel()? }

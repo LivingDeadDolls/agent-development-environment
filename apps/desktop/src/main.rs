@@ -1,6 +1,6 @@
 //! Tauri の窓口。組み立てと薄い中継だけを置く。
 
-use std::{sync::Arc, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 mod clipboard;
 mod commands;
@@ -10,8 +10,7 @@ mod pages;
 mod quit;
 
 use app_core::Core;
-use message::Messages;
-use tauri::{AppHandle, Emitter, Manager, async_runtime::spawn_blocking, webview::PageLoadEvent};
+use tauri::{AppHandle, Context, Emitter, Manager, async_runtime::spawn_blocking, webview::PageLoadEvent};
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
 fn watch(app: AppHandle) {
@@ -35,6 +34,13 @@ fn watch(app: AppHandle) {
     });
 }
 
+/// データを置くフォルダ。Tauri の `app_data_dir` と同じ所を、アプリを作る前に知るため。
+fn data_folder(identifier: &str) -> PathBuf {
+    let data = std::env::home_dir().expect("no home folder").join("Library/Application Support").join(identifier);
+    // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
+    if cfg!(debug_assertions) { data.join("dev") } else { data }
+}
+
 fn main() {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -47,8 +53,10 @@ fn main() {
         }
         _ => {}
     }
-    menu::set_system_defaults();
-    let messages = Arc::new(Messages::new(&app_core::message_layers()));
+    let context: Context = tauri::generate_context!();
+    let data = data_folder(&context.config().identifier);
+    let language = app_core::language(&data);
+    menu::set_system_defaults(language);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(pages::listener())
@@ -57,22 +65,16 @@ fn main() {
             // ファイルを読むのを待つ間、画面を止めない
             spawn_blocking(move || responder.respond(pages::answer(&app.state::<Core>(), request.uri())));
         })
-        .menu({
-            let messages = messages.clone();
-            move |app| menu::build(app, &messages)
-        })
-        .on_menu_event(move |app, event| {
+        .menu(move |app| menu::build(app, language))
+        .on_menu_event(|app, event| {
             if event.id() == menu::QUIT_ALL {
-                quit::all(app.clone(), messages.clone());
+                quit::all(app.clone());
             } else if menu::FOR_SCREEN.contains(&event.id().as_ref()) {
                 // 送れないのは、画面がまだ無いとき
                 let _ = app.emit("menu", event.id().as_ref());
             }
         })
-        .setup(|app| {
-            let data = app.path().app_data_dir()?;
-            // 開発用の起動（mise run start）は置き場所を分ける。作りかけの表の形が、普段使っている .app のデータに入らないように
-            let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
+        .setup(move |app| {
             app_core::init_log(&data);
             // 開発用の起動では、リポジトリのものを使う
             let bundled = if cfg!(debug_assertions) {
@@ -115,7 +117,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            commands::message_layers,
+            commands::messages,
             commands::log_error,
             commands::load_config,
             commands::change_config,
@@ -129,6 +131,9 @@ fn main() {
             commands::board,
             commands::add_project,
             commands::move_project,
+            commands::rename_project,
+            commands::choose_project_icon,
+            commands::reset_project_icon,
             commands::project_image,
             commands::can_have_worktrees,
             commands::add_task,
@@ -172,6 +177,6 @@ fn main() {
             commands::resize_terminal,
             commands::replace_terminals,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("failed to start the app");
 }

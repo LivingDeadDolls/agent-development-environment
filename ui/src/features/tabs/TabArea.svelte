@@ -41,7 +41,7 @@
     const at = document.activeElement;
     await tabs.load();
     await tick();
-    if (at instanceof HTMLElement && at !== document.body && at.isConnected && !area?.contains(at)) at.focus();
+    if (at instanceof HTMLElement && (at instanceof HTMLInputElement || at.closest('aside')) && at.isConnected && !area?.contains(at)) at.focus();
   }
   const before = untrack(() => called);
   $effect(() => {

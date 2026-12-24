@@ -7,6 +7,12 @@ export interface WorkspacePort {
   addProject(): Promise<Project | null>;
   /** 並べ替え、変えた後の一覧を返す。index は、自分を除いた並びでの場所 */
   moveProject(project: number, index: number): Promise<Board>;
+  /** 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す */
+  renameProject(project: number, name: string): Promise<Board>;
+  /** 一覧に出す画像を選んでもらい、変えた後の一覧を返す。選ばずに閉じたら null */
+  chooseProjectIcon(project: number): Promise<Board | null>;
+  /** 一覧に出す画像を、自動で探すものに戻し、変えた後の一覧を返す */
+  resetProjectIcon(project: number): Promise<Board>;
   /** 一覧に出す画像の URL。無ければ null */
   projectImage(project: number): Promise<string | null>;
   /** タスクだけの作業フォルダ（worktree）を作れるプロジェクトか */

@@ -31,6 +31,10 @@ impl Folders for LocalDisk {
     }
 
     fn some(&self, folder: &Path, most: usize) -> Vec<Item> {
+        // ホームのすぐ下は、読むだけで、macOS が利用者に許可を尋ねるものがある（書類・デスクトップなど）
+        if folder.parent().is_some_and(|above| std::env::home_dir().is_some_and(|home| above == home)) {
+            return vec![];
+        }
         let all = read_dir(folder).into_iter().flatten().flatten();
         all.take(most).map(|entry| item(&entry, false)).collect()
     }
