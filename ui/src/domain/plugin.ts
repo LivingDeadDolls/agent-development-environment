@@ -18,7 +18,21 @@ export interface Plugin {
   commands: PluginCommand[];
   settings: PluginSetting[];
   themes: PluginTheme[];
+  pages: PluginPage[];
 }
+
+/** タブとして開く HTML のページ 1 つ */
+export interface PluginPage {
+  id: string;
+  title: string;
+  /** HTML のファイル（プラグインのフォルダから見たパス） */
+  file: string;
+  /** 画面で並べる所 */
+  menu: 'tab-new' | null;
+}
+
+/** ページの URL（apps/desktop/src/pages.rs が配る）。プラグインごとに、別のオリジンになる。 */
+export const pageUrl = (plugin: string, file: string): string => `plugin://${plugin}/${file.replace(/^\.\//, '').split('/').map(encodeURIComponent).join('/')}`;
 
 /** 配色 1 つ */
 export interface PluginTheme {

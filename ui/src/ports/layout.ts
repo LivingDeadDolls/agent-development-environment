@@ -1,12 +1,12 @@
-import type { Front, Layout, Opened, Running, Side, Status } from '../domain/layout.ts';
+import type { Content, Front, Layout, Opened, Running, Side, Status } from '../domain/layout.ts';
 
 /** タブと分割。変える口は、変えた後の並びを返す。失敗したら Message で reject する。 */
 export interface LayoutPort {
   layout(task: number): Promise<Layout>;
-  /** 前に出ているグループの次に、ターミナル 1 つのグループを足し、前に出す */
-  addGroup(task: number): Promise<Layout>;
-  /** ペインを分け、side の側にターミナルを開く */
-  splitPane(task: number, pane: number, side: Side): Promise<Layout>;
+  /** 前に出ているグループの次に、content（無ければターミナル）を 1 つ入れたグループを足し、前に出す */
+  addGroup(task: number, content?: Content): Promise<Layout>;
+  /** ペインを分け、side の側に content（無ければターミナル）を開く */
+  splitPane(task: number, pane: number, side: Side, content?: Content): Promise<Layout>;
   /** 別のグループの pane の side の側に、中の分割を保ったまま入れる */
   mergeGroup(task: number, group: number, pane: number, side: Side): Promise<Layout>;
   /** ペインを、グループの中の side の端へ動かす */
@@ -26,6 +26,8 @@ export interface LayoutPort {
   /** 前に出ているグループの、並んだペインの大きさをそろえる */
   equalizePanes(task: number): Promise<Layout>;
   resizeSplit(task: number, split: number, ratio: number): Promise<Layout>;
+  /** ペインが何を見せているかを変える */
+  setPaneData(task: number, pane: number, data: unknown): Promise<Layout>;
   /** 動いているターミナルの全部。サイドバーの順 */
   running(): Promise<Running[]>;
   /** 全部のタスクの、開いているタブ。サイドバーと、タブ列の順 */
