@@ -64,7 +64,8 @@
 
   /** 作業フォルダから見たパス。作業フォルダの外にあるものは、絶対パス */
   const place = (path: string) => (path.startsWith(now.prefix) ? path.slice(now.prefix.length) : `${now.top}/${path}`);
-  const openFile = (path: string) => void terminals.openLink(changes.task, path.startsWith(now.prefix) ? `./${place(path)}` : place(path)).catch(fail);
+  /** ターミナルの出力から開くのと同じ。絶対パスなので、どのペインからでも同じものを指す */
+  const openFile = (path: string) => void terminals.openLink(changes.task, 0, `${now.top}/${path}`, []).catch(fail);
 
   /** 始まりの行から、この行までを選ぶ。 */
   function extend(row: ChangeRow) {

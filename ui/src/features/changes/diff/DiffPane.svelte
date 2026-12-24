@@ -186,10 +186,8 @@
     const file = pointed?.file;
     const now = changes.now;
     if (!file || !now) return [];
-    const inside = file.path.startsWith(now.prefix);
-    const place = inside ? `./${file.path.slice(now.prefix.length)}` : `${now.top}/${file.path}`;
     const items: MenuItem[] = [];
-    if (file.kind !== 'deleted' && !file.submodule) items.push({ label: t('change-open-file'), onclick: () => void terminals.openLink(task, place).catch((e) => (workspace.error = toMessage(e))) });
+    if (file.kind !== 'deleted' && !file.submodule) items.push({ label: t('change-open-file'), onclick: () => void terminals.openLink(task, 0, `${now.top}/${file.path}`, []).catch((e) => (workspace.error = toMessage(e))) });
     items.push({ label: t('file-copy-path'), onclick: () => host.copy(`${now.top}/${file.path}`) }, { label: t('file-copy-relative'), onclick: () => host.copy(file.path) });
     return items;
   });
