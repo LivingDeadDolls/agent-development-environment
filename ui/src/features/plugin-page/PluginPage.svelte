@@ -3,12 +3,13 @@
   import { toMessage } from '../../app/to-message.ts';
   import { pageOrigin } from '../../domain/plugin.ts';
   import { pageCss } from '../../domain/theme.ts';
+  import type { Message } from '../../domain/translate.ts';
 
   /**
    * プラグインの HTML のページ。本体とは別のオリジンから配り（apps/desktop/src/pages.rs）、sandbox で囲む。
    * どちらかが欠けると、ページから本体の画面とアプリの操作に触れる（ARCHITECTURE.md §3）。
    */
-  let { task, kind, data, focused, onData }: { task: number; kind: string; data: unknown; focused: boolean; onData: (data: unknown) => Promise<void> } = $props();
+  let { task, kind, data, focused, onData }: { task: number; kind: string; data?: unknown; focused: boolean; onData?: (data: unknown) => Promise<void> } = $props();
   const t = getTranslate();
   const format = getFormat();
   const plugins = getPlugins();
@@ -58,12 +59,14 @@
   function onmessage({ source, origin, data: what }: MessageEvent) {
     // 中で、ほかのプラグインのページに移ることもできる
     if (!frame || source !== frame.contentWindow || origin !== pageOrigin(plugin) || typeof what !== 'object' || !what) return;
-    const { ready: began, id, run, args, load, tab, focus } = what;
+    const { ready: began, id, run, args, load, composing, focus } = what;
     if (began) ready++;
     if (typeof run === 'string') void answer(id, () => plugins.port.run(plugin, run, task, args).then((said) => said ?? ''));
     if (load) void answer(id, async () => data);
-    if ('save' in what) void answer(id, () => onData(what.save));
-    if (tab) frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: tab === 'previous', bubbles: true }));
+    // サイドパネルに出しているときは、覚えておくタブが無い
+    if ('save' in what) void answer(id, () => onData?.(what.save) ?? Promise.reject({ key: 'page-save-panel' } satisfies Message));
+    // 変換できるのは、キーボードを持っているページだけ。隠れたページに、ショートカットを止めさせない
+    if (composing === false || (composing === true && inside)) frame.dispatchEvent(new CompositionEvent(composing ? 'compositionstart' : 'compositionend', { bubbles: true }));
     if (typeof focus !== 'boolean') return;
     if (focus && getComputedStyle(frame).visibility === 'hidden') {
       // 隠れている間に、自分で取りに来た（返事が届くと、入力欄に戻るなど）。打っている続きが入らないように、元の所に返す

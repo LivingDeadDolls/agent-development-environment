@@ -3,7 +3,10 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod chats;
 mod config;
+mod notices;
+mod panel;
 mod plugins;
 mod tabs;
 
@@ -12,7 +15,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use task::ProjectId;
 
-use crate::{Core, phrases};
+use crate::{Core, events::By, phrases};
+pub(crate) use plugins::broken;
 pub(crate) use tabs::name;
 
 /// 外から頼めること 1 つ。
@@ -59,6 +63,19 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
+    act("chat.open", &[]),
+    act("chat.send", &["chat", "text"]),
+    act("chat.read", &["chat"]),
+    act("chat.wait", &["chat"]),
+    act("chat.answer", &["chat", "answer"]),
+    act("chat.stop", &["chat"]),
+    Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
+    act("chat.set", &["chat", "option", "value"]),
+    act("chat.setup", &["chat"]),
+    act("panel.open", &["view"]),
+    act("panel.close", &[]),
+    act("notice.show", &["title"]),
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
@@ -89,12 +106,16 @@ pub enum Change {
     Show {
         task: TaskId,
     },
+    /// 右のサイドパネル
+    Panel,
 }
 
 /// 頼まれたこと 1 つ。
 struct Ask<'a> {
     id: &'a str,
     args: Value,
+    /// 頼んだのが出来事のスクリプトなら、そこまでに動いたもの
+    by: &'a By,
 }
 
 impl Ask<'_> {
@@ -126,12 +147,16 @@ const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
     /// 名前で頼まれたことをする。返す形は外との約束なので、内の型をそのまま出さない。
-    pub fn run(&self, id: &str, args: Value) -> Result<Value, Message> {
-        let ask = Ask { id, args };
+    pub fn run(&self, id: &str, mut args: Value) -> Result<Value, Message> {
+        let by = &By::take(&mut args);
+        let ask = Ask { id, args, by };
         match id.split_once('.') {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("chat", action)) => self.chat_command(action, ask),
+            Some(("panel", action)) => self.panel_command(action, ask),
+            Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
@@ -346,7 +371,7 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null, "kind": "terminal", "data": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -403,7 +428,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "kind": "terminal", "data": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
@@ -481,6 +506,87 @@ mod tests {
             core.run("config.reset", json!({ "key": "themes.custom-1" })).unwrap_err().key,
             "error-config-unknown"
         );
+    }
+
+    #[test]
+    fn shortcuts_are_changed_by_name_and_never_taken_from_another() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let folder = data.path().join("plugins/x");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = "
+            id = 'x'
+            commands = [
+                { id = 'go', title = 'Go', run = 'a', menu = 'tab-new' },
+                { id = 'hook', title = 'Hook', run = 'a' },
+                { id = 'pick', title = 'Pick', run = 'a', menu = 'tab-new', choices = 'word' },
+            ]
+            settings = [{ key = 'word', title = 'Word', default = 'a', choices = ['a', 'b'] }]
+        ";
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        let set = |id: &str, keys: Value| {
+            core.run("config.set", json!({ "key": format!("shortcuts.{id}"), "value": keys })).map_err(|e| e.key)
+        };
+        let reset = |id: &str| core.run("config.reset", json!({ "key": format!("shortcuts.{id}") })).map_err(|e| e.key);
+        let now = |id: &str| {
+            let all = core.run("config.list", Value::Null).unwrap();
+            let found = all.as_array().unwrap().iter().find(|one| one["key"] == format!("shortcuts.{id}"));
+            found.map(|one| one["value"].as_str().unwrap().to_owned())
+        };
+        let written = || std::fs::read_to_string(data.path().join("config.toml")).unwrap_or_default();
+        let key = |key: &str| Err(key.to_owned());
+
+        assert_eq!(now("tab-new").as_deref(), Some("cmd+t"));
+        assert_eq!(set("tab-new", json!("Shift+Cmd+T")), Ok(json!("cmd+shift+t")));
+        assert_eq!(now("tab-new").as_deref(), Some("cmd+shift+t"));
+        assert_eq!(*told.lock().unwrap(), [Change::Config]);
+        // 有効にしたプラグインの、画面のメニューから、そのまま動かせるコマンドだけ
+        assert_eq!((set("x.go", json!("cmd+t")), now("x.go")), (key("error-config-unknown"), None));
+        core.run("plugin.enable", json!({ "plugin": "x" })).unwrap();
+        for id in ["x.hook", "x.pick"] {
+            assert_eq!(set(id, json!("cmd+t")), key("error-config-unknown"), "{id}");
+        }
+        assert_eq!(set("x.go", json!("cmd+t")), Ok(json!("cmd+t")));
+        // ほかの操作のキーは、標準に戻すときも奪わない
+        assert_eq!(set("find", json!("cmd+t")), key("error-shortcut-taken"));
+        assert_eq!(reset("tab-new"), key("error-shortcut-taken"));
+        assert_eq!((now("find").as_deref(), now("x.go").as_deref()), (Some("cmd+f"), Some("cmd+t")));
+        let taken = core.run("config.set", json!({ "key": "shortcuts.find", "value": "cmd+t" })).unwrap_err();
+        assert_eq!(
+            [&taken.args["by"], &taken.args["keys"]],
+            ["x.go", "⌘T"].map(|text| Arg::Text(text.into())).each_ref()
+        );
+        assert_eq!(set("x.go", json!("")), Ok(json!("")));
+        assert_eq!((reset("tab-new"), now("tab-new").as_deref()), (Ok(Value::Null), Some("cmd+t")));
+        assert_eq!(set("find", json!("")), Ok(json!("")));
+        assert_eq!(now("find").as_deref(), Some(""));
+        assert!(written().contains("[shortcuts]\nfind = \"\"\n") && !written().contains("tab-new"), "{}", written());
+        for (keys, expected) in [
+            (json!("a"), "error-shortcut-input"),
+            (json!("cmd+c"), "error-shortcut-system"),
+            (json!("cmd-t"), "error-shortcut-unreadable"),
+            (json!(1), "error-config-value"),
+        ] {
+            assert_eq!(set("find", keys), key(expected));
+        }
+        assert_eq!(set("typo", json!("cmd+k")), key("error-config-unknown"));
+
+        // 手で書いた間違い。ほかのキーと設定は、そのまま使える
+        let text = "[terminal]\nfont_size = 15\n[shortcuts]\nfind = 3\nsettings = \"cmd+w\"\nterminals = \"cmd+k\"\n";
+        std::fs::write(data.path().join("config.toml"), text).unwrap();
+        let loaded = core.load_config();
+        assert_eq!((loaded.error, loaded.config.terminal.font_size), (None, 15));
+        let all = core.shortcuts(&loaded.config);
+        let one = |id: &str| {
+            let one = all.iter().find(|one| one.id == id).unwrap();
+            (one.keys.as_ref().map(ToString::to_string), one.problem.as_ref().map(|problem| problem.key.as_str()))
+        };
+        assert_eq!(one("find"), (Some("cmd+f".into()), Some("error-shortcut-input")));
+        assert_eq!(one("settings"), (Some("cmd+w".into()), None));
+        assert_eq!(one("pane-close"), (None, Some("error-shortcut-taken")));
+        assert_eq!(one("terminals"), (Some("cmd+k".into()), None));
+        assert_eq!(set("terminals", json!("cmd+j")), Ok(json!("cmd+j")));
+        assert!(written().contains("find = 3\n"), "直していないものは、書いてあるまま");
     }
 
     #[test]
@@ -705,6 +811,11 @@ mod tests {
         let night = json!([{ "id": "night", "title": "Night", "base": "dark", "colors": { "panel": "#000000" } }]);
         assert_eq!(listed[0]["themes"], night);
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+
+        // 設定で選んだシェルも渡る
+        run("config.set", json!({ "key": "terminal.shell", "value": "/bin/sh" })).unwrap();
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\necho \"$SHELL\"\n").unwrap();
+        assert_eq!(say(json!({})), Ok(json!("/bin/sh")));
 
         // 書き間違えたら、理由が分かり、動かない
         std::fs::write(folder.join("plugin.toml"), "id = \"other\"").unwrap();

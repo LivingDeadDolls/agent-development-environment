@@ -9,7 +9,7 @@ use config::{Config, PluginSettings, Value};
 use kernel::{Arg, Base, Message};
 use plugin::{Manifest, Setting};
 
-use crate::{COMMANDS, Core, errors::open_error, phrases};
+use crate::{COMMANDS, Core, OPERATIONS, errors::open_error, phrases};
 
 /// 置いてあるプラグイン。
 pub(crate) struct Installed {
@@ -24,7 +24,9 @@ pub(crate) struct Installed {
 /// プラグインに使わせない名前（標準のコマンドの 1 つ目の語と、CLI と設定で別の意味のあるもの）。
 fn reserved() -> Vec<&'static str> {
     let first = COMMANDS.iter().filter_map(|command| command.id.split('.').next());
-    first.chain(["run", "help", "enabled", crate::QUOTE]).collect()
+    // 設定の `shortcuts.<名前>` で、操作のキーと重なる
+    let operations = OPERATIONS.iter().map(|one| one.id);
+    first.chain(operations).chain(["run", "help", "enabled", crate::QUOTE]).collect()
 }
 
 impl Core {

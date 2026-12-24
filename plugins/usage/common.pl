@@ -277,9 +277,10 @@ sub row_of {
   my $title = title_of($window);
   my ($used, $left) = map { sprintf '%.0f%%', $_ } $percent, 100 - $percent;
   my ($mark, $out);
-  if ($at && $minutes) {
+  # 枠の長さより先に戻ると言われたら、数え方が分からない
+  if ($at && $minutes && $at - time <= $minutes * 60) {
     $mark = 100 - ($at - time) / ($minutes * 60) * 100;
-    $mark = $mark < 0 ? 0 : $mark > 100 ? 100 : $mark;
+    $mark = 100 if $mark > 100;
     my $start = $at - $minutes * 60;
     # 今の速さで使い続けると、戻る前に使い切る
     $out = $start + (time - $start) * 100 / $percent if $percent >= $ENOUGH && $percent < 100 && $percent > $mark;

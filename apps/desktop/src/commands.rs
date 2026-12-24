@@ -2,10 +2,14 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running};
+use std::{collections::BTreeMap, path::PathBuf};
+
+use app_core::{Core, LoadedConfig, Running, Shortcut};
+use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
+use files::{Listing, Mark};
 use kernel::{Message, TaskId};
-use layout::{Content, Layout, Side};
+use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId};
@@ -18,7 +22,11 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
 
-use crate::{clipboard, glass, menu, update};
+use crate::{
+    clipboard, glass,
+    keys::{self, Keyboard},
+    menu, update,
+};
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -50,6 +58,7 @@ pub fn apply(app: &AppHandle, config: &Config) {
             log::error!("could not change transparency: {e}");
         }
     }
+    keys::set(app, config);
 }
 
 #[command(async)]
@@ -90,6 +99,30 @@ pub fn open_config(core: State<Core>) -> Result<(), Message> {
 #[command(async)]
 pub fn open_plugins(core: State<Core>, plugin: Option<String>) -> Result<(), Message> {
     core.open_plugins(plugin.as_deref())
+}
+
+/// ショートカットを付けられる操作と、今のキー。
+#[command(async)]
+pub fn shortcuts(core: State<Core>) -> Vec<Shortcut> {
+    core.shortcuts(&core.load_config().config)
+}
+
+/// 次に打たれるキーを 1 つ、ほかに渡さずに受け取る（`cmd+shift+t` のような文字）。`stop_keys` で取りやめたら None。
+#[command]
+pub async fn next_keys(handle: AppHandle) -> Option<String> {
+    let next = handle.state::<Keyboard>().next();
+    spawn_blocking(move || next.recv().ok()).await.expect("next_keys panicked")
+}
+
+#[command]
+pub fn stop_keys(keyboard: State<Keyboard>) {
+    keyboard.stop();
+}
+
+/// 日本語などの変換を始めた・終えた。
+#[command]
+pub fn composing(keyboard: State<Keyboard>, on: bool) {
+    keyboard.compose(on);
 }
 
 /// CLI と同じ名前と引数で頼む。プラグインのスクリプトは長くかかることがあるので、ほかのコマンドと分け合わないスレッドで動かす。
@@ -187,15 +220,17 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
     core.open_task(task)
 }
 
+/// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
 pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
     let remove = move || handle.state::<Core>().remove_task(task, keep);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 
-#[command(async)]
-pub fn remove_project(core: State<Core>, project: ProjectId) -> Result<(), Message> {
-    core.remove_project(project)
+#[command]
+pub async fn remove_project(handle: AppHandle, project: ProjectId) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_project(project);
+    spawn_blocking(remove).await.expect("remove_project panicked")
 }
 
 /// タスクの、タブと分割の並び。変えるコマンドは、変えた後の並びを返す。
@@ -207,7 +242,7 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 /// `content` が無ければ、ターミナルを開く。`split_pane` も同じ。
 #[command(async)]
 pub fn add_group(core: State<Core>, task: TaskId, content: Option<Content>) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.add(content))
 }
 
@@ -219,7 +254,7 @@ pub fn split_pane(
     side: Side,
     content: Option<Content>,
 ) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.split(pane, side, content))
 }
 
@@ -283,6 +318,73 @@ pub fn resize_split(core: State<Core>, task: TaskId, split: u32, ratio: f64) -> 
     core.arrange(task, |l| l.resize(split, ratio))
 }
 
+/// 右のサイドパネル。
+#[command(async)]
+pub fn panel(core: State<Core>) -> Result<Panel, Message> {
+    core.panel()
+}
+
+#[command(async)]
+pub fn set_panel(core: State<Core>, panel: Panel) -> Result<(), Message> {
+    core.set_panel(&panel)
+}
+
+/// タスクの作業フォルダの、絶対パス。
+#[command(async)]
+pub fn work_folder(core: State<Core>, task: TaskId) -> Result<PathBuf, Message> {
+    core.work_folder(task)
+}
+
+/// フォルダの中のファイル（`folders` の順）。`project_image` と同じ理由で、別のスレッドで動かす。`file_marks` も同じ。
+#[command]
+pub async fn list_files(
+    handle: AppHandle,
+    task: TaskId,
+    folders: Vec<String>,
+) -> Result<Vec<Option<Listing>>, Message> {
+    spawn_blocking(move || handle.state::<Core>().list_files(task, &folders)).await.expect("list_files panicked")
+}
+
+/// git から見て変わったファイルと、それが入っているフォルダの印。
+#[command]
+pub async fn file_marks(handle: AppHandle, task: TaskId) -> Result<BTreeMap<String, Mark>, Message> {
+    spawn_blocking(move || handle.state::<Core>().file_marks(task)).await.expect("file_marks panicked")
+}
+
+/// 作業フォルダの中で変わったもののパスを、`changed` に送り続ける。`id` は、頼んだ順に増える番号。
+#[command]
+pub async fn watch_files(
+    handle: AppHandle,
+    id: u64,
+    task: TaskId,
+    changed: Channel<Option<Vec<String>>>,
+) -> Result<(), Message> {
+    // 送れないのは、画面がもう無いとき
+    let watch = move || {
+        let core = handle.state::<Core>();
+        core.watch_files(id, task, move |paths| drop(changed.send(paths)))
+    };
+    spawn_blocking(watch).await.expect("watch_files panicked")
+}
+
+/// `id` は、`watch_files` に渡した番号。
+#[command(async)]
+pub fn unwatch_files(core: State<Core>, id: u64) {
+    core.unwatch_files(id);
+}
+
+/// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。
+#[command]
+pub async fn open_file(handle: AppHandle, task: TaskId, path: String) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().open_file(task, &path)).await.expect("open_file panicked")
+}
+
+/// Finder で場所を示す。
+#[command(async)]
+pub fn reveal_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    core.reveal_file(task, path)
+}
+
 /// 動いているターミナルの全部。
 #[command(async)]
 pub fn running(core: State<Core>) -> Result<Vec<Running>, Message> {
@@ -306,6 +408,12 @@ pub fn pane_fronts(core: State<Core>, task: TaskId, panes: Vec<u32>, seen: Vec<u
 #[command(async)]
 pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
     core.statuses()
+}
+
+/// アプリの中の知らせが押された。そのタブかタスクを画面に出す。
+#[command(async)]
+pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
+    core.open_notice(id)
 }
 
 /// 通知の許可を変える、システム設定の画面を開く。
@@ -378,6 +486,40 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
+#[command(async)]
+pub fn listen_chat(core: State<Core>, chat: ChatId, screen: Channel) -> Result<chat::ListenerId, Message> {
+    let listener = move |change: &Change| {
+        let change = serde_json::to_string(change).expect("plain data");
+        // 送れないのは、画面がもう無いとき
+        let _ = screen.send(InvokeResponseBody::Json(change));
+    };
+    core.listen_chat(chat, Box::new(listener))
+}
+
+#[command(async)]
+pub fn leave_chat(core: State<Core>, chat: ChatId, listener: chat::ListenerId) {
+    core.leave_chat(chat, listener);
+}
+
+/// `before` 番より前のやり取りを、新しいほうから 1 画面分。
+#[command(async)]
+pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.chat_items(chat, before)
+}
+
+/// 道具の呼び出しの中身（渡したものと、返ってきたもの）。
+#[command(async)]
+pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Option<Detail>, Message> {
+    core.chat_detail(chat, number)
+}
+
+/// エージェントが動いていなければ、動かす。
+#[command(async)]
+pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
+    core.wake_chat(chat)
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

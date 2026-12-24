@@ -16,7 +16,10 @@ message.workspace = true
 task.workspace = true
 layout.workspace = true
 terminal.workspace = true
+chat.workspace = true
 config.workspace = true
+shortcut.workspace = true
+files.workspace = true
 app-core.workspace = true
 cli.workspace = true
 log.workspace = true
@@ -25,6 +28,7 @@ tauri = { version = "2.13", features = ["custom-protocol"] }
 tauri-plugin-dialog = "2.9"
 percent-encoding = "2.3"
 tauri-plugin-updater = "2.14"
+block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSPasteboard", "NSResponder", "NSWindow"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSEvent", "NSMenu", "NSMenuItem", "NSPasteboard", "NSResponder", "NSWindow", "block2"] }

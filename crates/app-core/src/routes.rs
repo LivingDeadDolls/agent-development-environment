@@ -1,10 +1,22 @@
 //! 出来事の配り先。何が起きたら何が動くかは、ここだけを見れば分かる（ほかの場所で受け手を登録しない）。
+//! `run_hooks` が、プラグインの宣言の `[[events]]` に書いたスクリプトを動かす。`by` は、したのが出来事のスクリプトなら、そこまでに動いたもの。
 
-use kernel::Event;
+use std::{
+    sync::mpsc::Receiver,
+    time::{Duration, Instant},
+};
 
-use crate::Core;
+use kernel::{Event, TaskId};
+use plugin::On;
+use terminal::{Status, TerminalId};
+
+use crate::{Core, events::By};
+
+/// タスクを消す前に、プラグインの片付けを待つ時間。
+const TIDYING: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 10 });
 
 impl Core {
+    /// 責務の crate が返した、済んだこと。
     pub(crate) fn route(&self, events: Vec<Event>) {
         let mut removed = vec![];
         for event in events {
@@ -13,5 +25,35 @@ impl Core {
             }
         }
         self.terminals.close_tasks(&removed);
+        if let Ok(chats) = self.chats() {
+            removed.iter().for_each(|task| chats.forget_task(*task));
+        }
+    }
+
+    /// タスクを作った。worktree を作るなら、できた後。待たない。返すものは、`run_hooks` と同じ。
+    pub(crate) fn route_added(&self, task: TaskId, by: &By) -> Receiver<()> {
+        self.run_hooks(On::TaskAdded, task, None, by, true)
+    }
+
+    /// これからタスクを消す。片付けが間に合わなければ、スクリプトは動かしたままで戻る。`worktree` は、一緒に消すか。
+    pub(crate) fn route_removing(&self, tasks: &[TaskId], worktree: bool, by: &By) {
+        let tidy = |task: &TaskId| self.run_hooks(On::TaskRemoving, *task, None, by, worktree);
+        let tidying: Vec<_> = tasks.iter().map(tidy).collect();
+        let start = Instant::now();
+        for one in tidying {
+            // 失敗したものがあっても、ほかのものを待つ
+            while one.recv_timeout(TIDYING.saturating_sub(start.elapsed())).is_ok() {}
+        }
+    }
+
+    /// 中のプログラムの状態が変わって、落ち着いた。
+    pub(crate) fn route_status(&self, tab: TerminalId, status: Status) {
+        let on = match status {
+            Status::Working => return,
+            Status::Blocked => On::TabBlocked,
+            Status::Done => On::TabDone,
+            Status::Error => On::TabError,
+        };
+        drop(self.run_hooks(on, tab.task, Some(tab), &self.events.maker(tab), true));
     }
 }

@@ -55,8 +55,8 @@ function driver(tool, args) {
 let window;
 const target = () => {
   if (window?.pid === pid()) return window;
-  // 開いた直後は、メニューバーの分しか無いことがある
-  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, bounds }) => layer === 0 && bounds.height > 100).window_id };
+  // 開いた直後は、題の無い隠れた窓や、メニューバーの分しか無い窓がある
+  window = { pid: pid(), window_id: driver('list_windows', { pid: pid() }).windows.find(({ layer, title, bounds }) => layer === 0 && title && bounds.height > 100).window_id };
   // 空いている所に置く。前には出さない
   const [x, y] = (process.env.E2E_AT ?? '').split(',').map(Number);
   if (process.env.E2E_AT) driver('set_window_frame', { ...window, x, y, width: 1280, height: 820 });
@@ -240,6 +240,21 @@ done
   );
   chmodSync(join(bin, 'codex'), 0o755);
   setVersion('1');
+}
+/** 決まった返事をする偽のエージェント（agent.mjs）と会話するプラグイン。初めは、部品が足りない。始めるときの値は、モデル B。 */
+export function addParrot() {
+  const folder = join(data(), 'plugins/parrot');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'plugin.toml'), 'id = "parrot"\nname = "オウム"\nagent_run = "./agent.sh"\nagent_setup = "./setup.sh"\n');
+  const script = (name, ...lines) => writeFileSync(join(folder, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
+  script('setup.sh', ': > "$TASK_PLUGIN_DATA/ready"');
+  script(
+    'agent.sh',
+    `[ -e "$TASK_PLUGIN_DATA/ready" ] || { echo '偽の部品を入れます' >&2; exit 3; }`,
+    `echo '{"jsonrpc":"2.0","method":"_options","params":{"model":"b"}}'`,
+    `exec '${process.execPath}' '${join(root, 'scripts/e2e/agent.mjs')}'`,
+  );
+  cli(['plugin', 'enable', 'parrot']);
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
 /** claude に、モデルの一覧（what なら使用量など）を聞いた回数。 */
