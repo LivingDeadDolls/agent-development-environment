@@ -308,6 +308,7 @@ running-stop = End
 panel-label = Side Panel
 panel-open = Open Side Panel
 panel-close = Close Side Panel
+panel-search = Search
 panel-files = Files
 panel-no-task = Open a task to see this
 
@@ -346,6 +347,31 @@ file-bom = { $encoding } with BOM
 file-crlf = CRLF
 file-cursor = Ln { $line }, Col { $column }
 file-selected = { $count } selected
+file-search-in = Find in Folder
+quick-open = Go to file
+quick-open-hint = File name (# for functions, : for a line)
+quick-open-wait = Looking for files…
+symbol-letter-function = ƒ
+symbol-letter-type = T
+symbol-letter-value = =
+search-contents = Find in files
+search-results = Search results
+search-names = File names
+search-count = { $lines ->
+    [one] 1 result
+   *[other] { $lines } results
+} in { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}
+search-running = Searching…
+search-more = Too many results. Showing only some of them.
+search-narrow = Choose which files to search
+search-include = Files to include (e.g. *.ts, src)
+search-exclude = Files to exclude (e.g. *.test.ts, docs)
+search-ignored = Include files ignored by git
+search-folder = In { $folder }
+search-folder-clear = Search all folders
 error-search-regex = Invalid regular expression: { $detail }
 error-search-glob = Invalid file name pattern: { $detail }
 file-find = Find in this file
@@ -444,7 +470,7 @@ cli-usage =
     tab close <tab> [--force]           Close a tab
 
     file open <file> [--task number]    Open a file in a tab and print its number. Write it as a.rs:12 to show that line
-    panel open <name>                   Open the side panel and show that view (files: Files)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search)
     panel close                         Close the side panel
 
     config list [--project number]      List settings
@@ -567,6 +593,7 @@ menu-quit-all = Quit and End Terminals…
 menu-file = File
 menu-tab-new = New Tab
 menu-pane-close = Close Tab
+menu-file-open = Go to File…
 menu-file-save = Save
 menu-edit = Edit
 menu-undo = Undo
@@ -575,6 +602,7 @@ menu-cut = Cut
 menu-copy = Copy
 menu-paste = Paste
 menu-select-all = Select All
+menu-panel-search = Find in Files…
 menu-find = Find…
 menu-pane = View
 menu-split-right = Split Right

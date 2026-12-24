@@ -199,6 +199,40 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   rmSync(join(web, 'src'), { recursive: true });
 });
 
+test('ファイルを、名前でも、関数名でも、中身でも探して開ける', async () => {
+  mkdirSync(join(home, 'work/web-app/src'), { recursive: true });
+  writeFileSync(join(home, 'work/web-app/src/view.ts'), 'const a = 1;\nexport function showView() {}\n');
+  writeFileSync(join(home, 'work/web-app/src/view.test.ts'), 'showView();\n');
+  cli(['task', 'open', 1]);
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  type('view:2');
+  await sees('view.test.ts');
+  key('return');
+  await sees('2 行 1 列');
+  key('w', 'cmd');
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  // # は、⇧ と一緒に打つキー
+  key('3', 'shift');
+  type('showv');
+  await sees('showView');
+  key('return');
+  await sees('2 行 17 列');
+  key('w', 'cmd');
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('showview');
+  await sees('2 件（2 ファイル）');
+  shot('中身の検索');
+  click('row', 'export function showView() {}');
+  await sees('2 行 17 列');
+  cli(['panel', 'close']);
+  key('w', 'cmd');
+  await gone('view.ts を閉じる');
+  rmSync(join(home, 'work/web-app/src'), { recursive: true });
+});
+
 test('ファイルを開いて直すと保存でき、外で書き換えられていたら上書きせず、保存していない直しは残る', async () => {
   const at = join(home, 'work/web-app/note.txt');
   const text = () => readFileSync(at, 'utf8');

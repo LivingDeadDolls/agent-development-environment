@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Core, LoadedConfig, Place, Running};
 use config::{Config, Theme};
-use files::{Document, Draft, Format, Listing, Mark};
+use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
@@ -442,6 +442,52 @@ pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) ->
 #[command]
 pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
     spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 名前でファイルを探す。空なら、最近開いたもの。`fresh` は、探す画面を開いた最初の 1 回だけ。
+#[command]
+pub async fn find_names(handle: AppHandle, task: TaskId, query: String, fresh: bool) -> Result<FoundFiles, Message> {
+    spawn_blocking(move || handle.state::<Core>().find_names(task, &query, fresh)).await.expect("find_names panicked")
+}
+
+/// 関数や型などを、名前で全体から探す。
+#[command]
+pub async fn find_symbols(
+    handle: AppHandle,
+    task: TaskId,
+    query: String,
+    fresh: bool,
+) -> Result<Vec<FoundSymbol>, Message> {
+    let find = move || handle.state::<Core>().find_symbols(task, &query, fresh);
+    spawn_blocking(find).await.expect("find_symbols panicked")
+}
+
+/// 名前で探す画面を閉じた。
+#[command(async)]
+pub fn close_names(core: State<Core>) {
+    core.close_names();
+}
+
+/// 中身を探し、見つかるたびに `found` に送る。動くのは 1 つだけで、次に呼ぶと、前のものは途中で終わる。
+#[command]
+pub async fn search_files(
+    handle: AppHandle,
+    task: TaskId,
+    query: Query,
+    found: Channel<Vec<Hits>>,
+) -> Result<Searched, Message> {
+    // 送れないのは、画面がもう無いとき
+    let search = move || {
+        let core = handle.state::<Core>();
+        core.search_files(found.id(), task, &query, |hits| drop(found.send(hits)))
+    };
+    spawn_blocking(search).await.expect("search_files panicked")
+}
+
+/// 動いている中身の検索をやめる。
+#[command(async)]
+pub fn stop_search(core: State<Core>) {
+    core.stop_search();
 }
 
 /// 保存していない直しのあるファイル。

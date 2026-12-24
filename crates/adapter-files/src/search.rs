@@ -141,7 +141,7 @@ impl Sink for &mut Found<'_> {
         let text = String::from_utf8_lossy(bytes);
         let mut places = vec![];
         self.matcher.find_iter(text.as_bytes(), |hit| {
-            places.push(hit.start()..hit.end());
+            places.push((hit.start(), hit.end()));
             true
         })?;
         self.hits.push(cut(line.line_number().unwrap_or(1) as u32, &text, &places));

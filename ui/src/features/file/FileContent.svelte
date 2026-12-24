@@ -37,6 +37,11 @@
       else if (command === 'find') editor?.find();
     }),
   );
+  $effect(() => {
+    if (!focused) return;
+    documents.front = path;
+    return () => (documents.front = null);
+  });
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {
     if (file.dirty && at.preview) void files.port.keep(task, path);

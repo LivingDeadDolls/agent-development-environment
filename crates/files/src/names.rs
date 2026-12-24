@@ -1,6 +1,6 @@
 //! 名前で探す。打った文字との合い方で、順を決める。
 
-use std::{cmp::Reverse, collections::HashMap, ops::Range};
+use std::{cmp::Reverse, collections::HashMap};
 
 use serde::Serialize;
 use unicode_normalization::{UnicodeNormalization, char::canonical_combining_class};
@@ -36,8 +36,11 @@ pub struct Found {
     pub text: String,
     pub ignored: bool,
     /// 合った文字の範囲（`text` の UTF-16 の番号。画面で太くする）
-    pub marks: Vec<(usize, usize)>,
+    pub marks: Vec<Span>,
 }
+
+/// 合った文字の範囲（始まりと、終わりの次）。
+type Span = (usize, usize);
 
 /// 名前で見つけたファイル。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -54,7 +57,7 @@ pub struct FoundSymbol {
     #[serde(flatten)]
     pub symbol: Symbol,
     /// 合った文字の範囲（`name` の UTF-16 の番号）
-    pub marks: Vec<(usize, usize)>,
+    pub marks: Vec<Span>,
 }
 
 impl Name {
@@ -75,9 +78,9 @@ impl Name {
     }
 
     /// 合い方の点（大きいほど良い）と、合った場所（`even` の中）。合わなければ None。
-    fn hit(&self, term: &str) -> Option<(i32, Vec<Range<usize>>)> {
+    fn hit(&self, term: &str) -> Option<(i32, Vec<Span>)> {
         let name = &self.even[self.last..];
-        let one = |points: i32, at: usize| Some((points, vec![at..at + term.len()]));
+        let one = |points: i32, at: usize| Some((points, vec![(at, at + term.len())]));
         match name.strip_prefix(term) {
             Some("") => return one(1000, self.last),
             // 拡張子の前までの全部
@@ -98,7 +101,7 @@ impl Name {
     }
 
     /// 飛び飛びに合うとき。続いている所と、語の頭に合う所を、良いとみなす。`from` より前は見ない。点は 0 から 99。
-    fn scattered(&self, term: &str, from: usize) -> Option<(i32, Vec<Range<usize>>)> {
+    fn scattered(&self, term: &str, from: usize) -> Option<(i32, Vec<Span>)> {
         // ほとんどの名前は、ここで外れる
         let mut left = self.even[from..].chars();
         if !term.chars().all(|c| left.any(|own| own == c)) {
@@ -130,12 +133,12 @@ impl Name {
         }
         let all = best.iter().enumerate().filter_map(|(i, points)| Some(((*points)?, Reverse(i))));
         let (points, Reverse(mut i)) = all.max()?;
-        let mut ranges: Vec<Range<usize>> = vec![];
+        let mut ranges: Vec<Span> = vec![];
         for origin in back.iter().rev() {
             let (at, c) = letters[i];
             match ranges.last_mut() {
-                Some(next) if next.start == at + c.len_utf8() => next.start = at,
-                _ => ranges.push(at..at + c.len_utf8()),
+                Some(next) if next.0 == at + c.len_utf8() => next.0 = at,
+                _ => ranges.push((at, at + c.len_utf8())),
             }
             i = origin[i];
         }
@@ -182,13 +185,13 @@ pub fn find(names: &[&[Name]], recent: &[String], query: &str) -> Vec<Found> {
 }
 
 /// 合った文字の範囲。
-fn marks(name: &Name, terms: &[String]) -> Vec<(usize, usize)> {
+fn marks(name: &Name, terms: &[String]) -> Vec<Span> {
     let hits: Vec<_> = terms.iter().filter_map(|term| name.hit(term)).flat_map(|(_, ranges)| ranges).collect();
-    let mut all: Vec<(usize, usize)> = vec![];
+    let mut all: Vec<Span> = vec![];
     let (mut at, mut wide) = (0, 0);
     for (even, own) in even(&name.text) {
         let size: usize = own.chars().map(char::len_utf16).sum();
-        if hits.iter().any(|hit| hit.start < at + even.len() && at < hit.end) {
+        if hits.iter().any(|(from, to)| *from < at + even.len() && at < *to) {
             match all.last_mut() {
                 Some(last) if last.1 == wide => last.1 += size,
                 _ => all.push((wide, wide + size)),

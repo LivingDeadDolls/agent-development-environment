@@ -1,6 +1,6 @@
 <script lang="ts">
   import { closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, SearchQuery, setSearchQuery } from '@codemirror/search';
-  import type { EditorView } from '@codemirror/view';
+  import { EditorView } from '@codemirror/view';
   import { onMount, untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -21,7 +21,19 @@
   let replacing = $state(false);
   let bar: HTMLDivElement;
   const query = $derived(new SearchQuery({ search: text, replace: instead, caseSensitive: exact, wholeWord: word, regexp: regex, literal: !regex }));
-  $effect(() => view.dispatch({ effects: setSearchQuery.of(query) }));
+  /** 探し始めた所。打つたびに、ここから見て次のものを見せる */
+  const { from: start } = untrack(() => view.state.selection.main);
+  let typing = false;
+  $effect(() => {
+    view.dispatch({ effects: setSearchQuery.of(query) });
+    // 開いただけでは、動かさない
+    if (typing && query.valid) {
+      const next = query.getCursor(view.state, start).next();
+      const { done, value } = next.done ? query.getCursor(view.state).next() : next;
+      if (!done) view.dispatch({ selection: { anchor: value.from, head: value.to }, effects: EditorView.scrollIntoView(value.from, { y: 'center' }) });
+    }
+    typing = true;
+  });
 
   /** 見つかった数と、今いる所（1 から） */
   const found = $derived.by(() => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { getFiles, getFormat, getSettings, getTranslate } from '../../app/context.ts';
+  import { getFiles, getFormat, getPanel, getSearches, getSettings, getTranslate } from '../../app/context.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import VirtualRows from '../../components/VirtualRows.svelte';
@@ -18,6 +18,8 @@
   const format = getFormat();
   const files = getFiles();
   const settings = getSettings();
+  const panel = getPanel();
+  const searches = getSearches();
   const tree = untrack(() => files.tree(task));
   const operations = untrack(() => createOperations(task, tree));
   /** 1 行の高さ（px）。FileRow の CSS と同じ */
@@ -109,6 +111,12 @@
     event.preventDefault();
   }
 
+  /** そのフォルダの中だけを探す画面に移る */
+  function searchIn(folder: string) {
+    searches.of(task).change({ folder });
+    panel.enter('search');
+  }
+
   function menu(row: Row | null): MenuItem[] {
     const made: MenuItem[] = [
       { label: t('file-new'), lined: !!row, onclick: () => create(false, row) },
@@ -121,6 +129,7 @@
       ...(row.folder ? [] : [{ label: t('file-open'), onclick: () => operations.open(row, false) }]),
       { label: row.folder ? t('file-open') : t('file-open-outside'), onclick: () => operations.openOutside(row) },
       { label: t('file-reveal'), onclick: () => operations.revealOutside(row) },
+      ...(row.folder ? [{ label: t('file-search-in'), onclick: () => searchIn(row.path) }] : []),
       ...made,
       { label: t('file-rename'), lined: true, onclick: () => void (naming = { row }) },
     ];

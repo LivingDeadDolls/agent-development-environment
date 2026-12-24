@@ -30,6 +30,8 @@ pub const FOR_SCREEN: &[&str] = &[
     PANE_EQUALIZE,
     PANEL,
     PANEL_FILES,
+    PANEL_SEARCH,
+    FILE_OPEN,
     FILE_SAVE,
     TERMINALS,
 ];
@@ -44,8 +46,10 @@ const SPLIT_DOWN: &str = "split-down";
 const PANE_ZOOM: &str = "pane-zoom";
 const PANE_EQUALIZE: &str = "pane-equalize";
 const PANEL: &str = "panel";
-const FILE_SAVE: &str = "file-save";
 const PANEL_FILES: &str = "panel-files";
+const PANEL_SEARCH: &str = "panel-search";
+const FILE_OPEN: &str = "file-open";
+const FILE_SAVE: &str = "file-save";
 const TERMINALS: &str = "terminals";
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
@@ -125,6 +129,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &MenuItem::with_id(app, TAB_NEW, t(phrases::menu_tab_new()), true, Some("Cmd+T"))?,
                     &MenuItem::with_id(app, PANE_CLOSE, t(phrases::menu_pane_close()), true, Some("Cmd+W"))?,
                     &line()?,
+                    &MenuItem::with_id(app, FILE_OPEN, t(phrases::menu_file_open()), true, Some("Cmd+P"))?,
                     &MenuItem::with_id(app, FILE_SAVE, t(phrases::menu_file_save()), true, Some("Cmd+S"))?,
                 ],
             )?,
@@ -142,6 +147,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
                     &line()?,
                     &MenuItem::with_id(app, FIND, t(phrases::menu_find()), true, Some("Cmd+F"))?,
+                    &MenuItem::with_id(app, PANEL_SEARCH, t(phrases::menu_panel_search()), true, Some("Cmd+Shift+F"))?,
                 ],
             )?,
             &Submenu::with_items(

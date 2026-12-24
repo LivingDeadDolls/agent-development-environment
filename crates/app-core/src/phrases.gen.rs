@@ -1161,6 +1161,10 @@ pub fn panel_files() -> Message {
     Message { key: "panel-files".into(), args: [].into() }
 }
 
+pub fn panel_search() -> Message {
+    Message { key: "panel-search".into(), args: [].into() }
+}
+
 pub fn panel_no_task() -> Message {
     Message { key: "panel-no-task".into(), args: [].into() }
 }
@@ -1307,6 +1311,82 @@ pub fn file_selected(arg_count: Arg) -> Message {
 
 pub fn file_find() -> Message {
     Message { key: "file-find".into(), args: [].into() }
+}
+
+pub fn file_search_in() -> Message {
+    Message { key: "file-search-in".into(), args: [].into() }
+}
+
+pub fn quick_open() -> Message {
+    Message { key: "quick-open".into(), args: [].into() }
+}
+
+pub fn quick_open_hint() -> Message {
+    Message { key: "quick-open-hint".into(), args: [].into() }
+}
+
+pub fn quick_open_wait() -> Message {
+    Message { key: "quick-open-wait".into(), args: [].into() }
+}
+
+pub fn symbol_letter_function() -> Message {
+    Message { key: "symbol-letter-function".into(), args: [].into() }
+}
+
+pub fn symbol_letter_type() -> Message {
+    Message { key: "symbol-letter-type".into(), args: [].into() }
+}
+
+pub fn symbol_letter_value() -> Message {
+    Message { key: "symbol-letter-value".into(), args: [].into() }
+}
+
+pub fn search_contents() -> Message {
+    Message { key: "search-contents".into(), args: [].into() }
+}
+
+pub fn search_results() -> Message {
+    Message { key: "search-results".into(), args: [].into() }
+}
+
+pub fn search_names() -> Message {
+    Message { key: "search-names".into(), args: [].into() }
+}
+
+pub fn search_count(arg_files: Arg, arg_lines: Arg) -> Message {
+    Message { key: "search-count".into(), args: [("files".into(), arg_files), ("lines".into(), arg_lines)].into() }
+}
+
+pub fn search_running() -> Message {
+    Message { key: "search-running".into(), args: [].into() }
+}
+
+pub fn search_more() -> Message {
+    Message { key: "search-more".into(), args: [].into() }
+}
+
+pub fn search_narrow() -> Message {
+    Message { key: "search-narrow".into(), args: [].into() }
+}
+
+pub fn search_include() -> Message {
+    Message { key: "search-include".into(), args: [].into() }
+}
+
+pub fn search_exclude() -> Message {
+    Message { key: "search-exclude".into(), args: [].into() }
+}
+
+pub fn search_ignored() -> Message {
+    Message { key: "search-ignored".into(), args: [].into() }
+}
+
+pub fn search_folder(arg_folder: Arg) -> Message {
+    Message { key: "search-folder".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn search_folder_clear() -> Message {
+    Message { key: "search-folder-clear".into(), args: [].into() }
 }
 
 pub fn error_search_regex(arg_detail: Arg) -> Message {
@@ -1833,6 +1913,10 @@ pub fn menu_pane_close() -> Message {
     Message { key: "menu-pane-close".into(), args: [].into() }
 }
 
+pub fn menu_file_open() -> Message {
+    Message { key: "menu-file-open".into(), args: [].into() }
+}
+
 pub fn menu_file_save() -> Message {
     Message { key: "menu-file-save".into(), args: [].into() }
 }
@@ -1867,6 +1951,10 @@ pub fn menu_select_all() -> Message {
 
 pub fn menu_find() -> Message {
     Message { key: "menu-find".into(), args: [].into() }
+}
+
+pub fn menu_panel_search() -> Message {
+    Message { key: "menu-panel-search".into(), args: [].into() }
 }
 
 pub fn menu_pane() -> Message {

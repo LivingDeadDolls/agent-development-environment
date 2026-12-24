@@ -18,6 +18,8 @@
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import QuickOpen from './features/quick-open/QuickOpen.svelte';
+  import SearchPanel from './features/search/SearchPanel.svelte';
   import SettingsDialog from './features/settings/SettingsDialog.svelte';
   import Sidebar from './features/sidebar/Sidebar.svelte';
   import RunningDialog from './features/tabs/RunningDialog.svelte';
@@ -49,6 +51,7 @@
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
   const views = $derived<PanelView[]>([
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
+    { id: 'search', title: t('panel-search'), icon: 'search', view: SearchPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
@@ -58,8 +61,8 @@
     return { view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => t('tab-command', { command: page?.title ?? kind, number }) };
   }
   const kindOf = (pane: Pane) => (standard[pane.kind] ?? pageKind)(pane);
-  /** 出している画面（動いているターミナルの一覧か、設定） */
-  let shown = $state<'terminals' | 'settings' | null>(null);
+  /** 出している画面（動いているターミナルの一覧・設定・ファイルを名前で開く） */
+  let shown = $state<'terminals' | 'settings' | 'file-open' | null>(null);
   /** 開いているタスクの並びが、ほかで変わった回数（一覧から止めた、CLI で開いた） */
   let changes = $state(0);
   /** 出している画面を閉じる。キーボードは、戻った所に残す（閉じるとターミナルが取るので、サイドバーの検索欄で打っている続きが、そこに入ってしまう） */
@@ -75,6 +78,8 @@
       if (command === 'terminals' || command === 'settings') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
+      else if (command === 'panel-search') panel.enter('search');
+      else if (command === 'file-open' && workspace.task !== null) shown = command;
     }),
   );
   /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */
@@ -179,6 +184,7 @@
 <Notices />
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
 {#if shown === 'settings'}<SettingsDialog onClose={closeShown} />{/if}
+{#if shown === 'file-open' && workspace.task !== null}<QuickOpen task={workspace.task} onClose={() => (shown = null)} />{/if}
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert">

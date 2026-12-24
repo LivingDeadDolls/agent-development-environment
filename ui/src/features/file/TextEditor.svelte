@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { getSettings, getTranslate } from '../../app/context.ts';
+  import { getHost, getSettings, getTranslate } from '../../app/context.ts';
   import type { OpenFile } from '../../app/documents.svelte.ts';
   import { baseName, type FileData } from '../../domain/document.ts';
   import type { Cursor, Editor } from './editor.ts';
@@ -9,6 +9,7 @@
   let { file, at, focused, onCursor }: { file: OpenFile; at: FileData; focused: boolean; onCursor: (cursor: Cursor) => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
+  const { copy } = getHost();
   let host: HTMLDivElement;
   let editor = $state.raw<Editor>();
   export const find = () => editor?.find();
@@ -18,7 +19,7 @@
     void import('./editor.ts').then(({ createEditor }) => {
       if (gone) return;
       const { editor: looks, terminal } = settings.config;
-      editor = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor });
+      editor = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor, onWrap: () => void settings.set('editor', { wrap: !settings.config.editor.wrap }), copy });
     });
     return () => {
       gone = true;

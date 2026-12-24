@@ -52,6 +52,13 @@ export const baseName = (path: string): string => path.slice(path.lastIndexOf('/
 /** 入っているフォルダ。一番上なら空 */
 export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
+/** 文字を、場所つきにする。エージェントに貼ると、どこのことかが伝わる */
+export function withPlace(path: string, from: number, to: number, text: string): string {
+  // 中に ``` があれば、それより長い囲みにする
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map(([marks]) => marks.length + 1)));
+  return `${path}:${from}${to > from ? `-${to}` : ''}\n${fence}\n${text}\n${fence}\n`;
+}
+
 /** 失敗が、その種類か（core のエラーは Message で届く）。 */
 export const isError = (e: unknown, key: string): e is Message => typeof e === 'object' && e !== null && 'key' in e && e.key === key;
 

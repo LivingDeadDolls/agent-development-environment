@@ -305,6 +305,7 @@ panel-label = サイドパネル
 panel-open = サイドパネルを開く
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
+panel-search = 検索
 panel-no-task = タスクを開くと、ここに表示されます
 
 file-tree = ファイルの一覧
@@ -343,6 +344,25 @@ file-crlf = CRLF
 file-cursor = { $line } 行 { $column } 列
 file-selected = { $count } 文字を選択
 file-find = このファイルを検索
+file-search-in = このフォルダの中を検索
+quick-open = 名前でファイルを開く
+quick-open-hint = ファイル名（# で関数名、: で行番号）
+quick-open-wait = ファイルを調べています…
+symbol-letter-function = ƒ
+symbol-letter-type = T
+symbol-letter-value = =
+search-contents = すべてのファイルから検索
+search-results = 検索結果
+search-names = ファイル名
+search-count = { $lines } 件（{ $files } ファイル）
+search-running = 検索しています…
+search-more = 多すぎるため、途中までの結果です
+search-narrow = 検索するファイルを絞り込む
+search-include = 含めるファイル（例: *.ts, src）
+search-exclude = 除くファイル（例: *.test.ts, docs）
+search-ignored = git が無視するファイルも検索
+search-folder = { $folder } の中
+search-folder-clear = フォルダの指定をやめる
 error-search-regex = 正規表現の書き方が正しくありません: { $detail }
 error-search-glob = ファイル名の書き方が正しくありません: { $detail }
 file-unsaved = ● { $file }
@@ -439,7 +459,7 @@ cli-usage =
     tab close <タブ> [--force]          タブを閉じる
 
     file open <ファイル> [--task 番号]  ファイルをタブで開き、その番号を出す。a.rs:12 のように書くと、その行を見せる
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索）
     panel close                         サイドパネルを閉じる
 
     config list [--project 番号]        設定の一覧
@@ -557,6 +577,7 @@ menu-quit-all = 完全に終了…
 menu-file = ファイル
 menu-tab-new = 新しいタブ
 menu-pane-close = タブを閉じる
+menu-file-open = 名前でファイルを開く…
 menu-file-save = 保存
 menu-edit = 編集
 menu-undo = 取り消す
@@ -566,6 +587,7 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-split-right = 右に分割
 menu-split-down = 下に分割

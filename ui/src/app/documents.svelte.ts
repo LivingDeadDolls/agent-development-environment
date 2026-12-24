@@ -226,6 +226,8 @@ export class OpenFile {
 
 /** 開いているファイルの全部。 */
 export class Documents {
+  /** 使っているペインが見せているファイルのパス。ファイルでなければ null */
+  front = $state<string | null>(null);
   readonly #files = new Map<string, OpenFile>();
   /** 直しのあるファイル（タスク → パス）。開き直した後、まだ読んでいないタブにも、印を出すため */
   #drafts = $state.raw<Record<number, string[]>>({});

@@ -20,7 +20,7 @@ import {
 import type { FileView, OpenFile } from '../../app/documents.svelte.ts';
 import type { EditorConfig, TerminalConfig } from '../../domain/config.ts';
 import type { Translate } from '../../domain/translate.ts';
-import { indentOf, smallestChange } from '../../domain/document.ts';
+import { indentOf, smallestChange, withPlace } from '../../domain/document.ts';
 import { findPanel } from './find-panel.svelte.ts';
 import { loadLanguage } from './languages.ts';
 import { colors } from './syntax.ts';
@@ -40,6 +40,9 @@ export interface EditorOptions {
   terminal: TerminalConfig;
   t: Translate;
   onCursor: (cursor: Cursor) => void;
+  /** 折り返しを切り替える */
+  onWrap: () => void;
+  copy: (text: string) => void;
 }
 
 /** 直す画面。使うときに読み込む（CodeMirror は大きい）ので、import は型だけにするか、import() で行う。 */
@@ -104,8 +107,8 @@ const always: Extension = [
   highlightActiveLine(),
   highlightSelectionMatches(),
   colors,
-  // ⌘F はメニューから届く（キーを変えられるように）
-  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap.filter(({ key }) => key !== 'Mod-f'), ...historyKeymap, ...foldKeymap, indentWithTab]),
+  // ⌘F はメニューから届く（キーを変えられるように）。行へ移る欄（⌘⌥G）は英語なので使わない（⌘P に「:12」と打つ）
+  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap.filter(({ key }) => key !== 'Mod-f' && key !== 'Mod-Alt-g'), ...historyKeymap, ...foldKeymap, indentWithTab]),
 ];
 
 const cursorOf = ({ selection, doc }: EditorState): Cursor => {
@@ -126,13 +129,25 @@ function against(original: string | null, t: Translate): Extension {
   return unifiedMergeView({ original, mergeControls, highlightChanges: true });
 }
 
-export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor }: EditorOptions): Editor {
+/** 選んでいる行（無ければ、カーソルの行）を、場所つきの文字にする。 */
+function selectedLines(path: string, { doc, selection: { main } }: EditorState): string {
+  const [first, last] = [doc.lineAt(main.from), doc.lineAt(main.to)];
+  // 行の頭まで選んだときは、その行を含めない
+  const end = last.from === main.to && last.number > first.number ? doc.line(last.number - 1) : last;
+  return withPlace(path, first.number, end.number, doc.sliceString(first.from, end.to));
+}
+
+export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor, onWrap, copy }: EditorOptions): Editor {
   const text = file.text;
   const kept = file.kept as Kept | null;
   const readOnly = () => EditorState.readOnly.of(!!file.document?.locked);
   const own: Extension = [
     EditorView.contentAttributes.of({ 'aria-label': label }),
     search(findPanel(t)),
+    keymap.of([
+      { key: 'Alt-z', run: () => (onWrap(), true) },
+      { key: 'Mod-Alt-c', run: ({ state }) => (copy(selectedLines(file.path, state)), true) },
+    ]),
     EditorView.updateListener.of((update) => {
       if (update.selectionSet || update.docChanged) onCursor(cursorOf(update.state));
       if (!update.docChanged || update.transactions.every((one) => one.annotation(synced))) return;

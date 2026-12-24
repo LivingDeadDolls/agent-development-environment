@@ -1,7 +1,5 @@
 //! ファイルの中身を探すときの、頼み方と結果の形。
 
-use std::ops::Range;
-
 use serde::{Deserialize, Serialize};
 
 /// 1 行のうち、見せる長さ（文字の数）。1 行に詰めたファイルでも、画面が重くならないように
@@ -58,10 +56,10 @@ pub struct Searched {
     pub more: bool,
 }
 
-/// 見せる分だけにする。`line` は 1 行の全部、`found` は合った所（バイトの番号）。
-pub fn cut(number: u32, line: &str, found: &[Range<usize>]) -> Hit {
+/// 見せる分だけにする。`line` は 1 行の全部、`found` は合った所（始まりと、終わりの次。バイトの番号）。
+pub fn cut(number: u32, line: &str, found: &[(usize, usize)]) -> Hit {
     let line = line.trim_end_matches(['\n', '\r']);
-    let first = found.first().map_or(0, |hit| hit.start.min(line.len()));
+    let first = found.first().map_or(0, |(from, _)| (*from).min(line.len()));
     let wide = |text: &str| text.encode_utf16().count();
     // 字下げは見せない。長い行なら、合った所の少し前から
     let indent = line.len() - line.trim_start().len();
@@ -69,8 +67,8 @@ pub fn cut(number: u32, line: &str, found: &[Range<usize>]) -> Hit {
     let long = line.char_indices().nth(WIDE).is_some();
     let start = if long && near > indent { near } else { indent.min(first) };
     let end = line[start..].char_indices().nth(WIDE).map_or(line.len(), |(at, _)| start + at);
-    let shown = |hit: &Range<usize>| {
-        let (from, to) = (hit.start.clamp(start, end), hit.end.clamp(start, end));
+    let shown = |(from, to): &(usize, usize)| {
+        let (from, to) = ((*from).clamp(start, end), (*to).clamp(start, end));
         (from < to).then(|| (wide(&line[start..from]), wide(&line[start..to])))
     };
     Hit {
@@ -99,15 +97,15 @@ mod tests {
 
     #[test]
     fn a_line_is_cut_around_what_was_found() {
-        let hit = cut(3, "    let 名前 = 名前();\r\n", &[8..14, 17..23]);
+        let hit = cut(3, "    let 名前 = 名前();\r\n", &[(8, 14), (17, 23)]);
         let expected = Hit { line: 3, column: 9, text: "let 名前 = 名前();".into(), marks: vec![(4, 6), (9, 11)] };
         assert_eq!(hit, expected);
         // 空白そのものを探したときは、字下げも見せる
-        assert_eq!(cut(1, "  a", &[0..2]).marks, [(0, 2)]);
-        assert_eq!(cut(1, "", &[0..0]), Hit { line: 1, column: 1, text: String::new(), marks: vec![] });
+        assert_eq!(cut(1, "  a", &[(0, 2)]).marks, [(0, 2)]);
+        assert_eq!(cut(1, "", &[(0, 0)]), Hit { line: 1, column: 1, text: String::new(), marks: vec![] });
 
         let long = format!("{}x{}", "あ".repeat(5000), "い".repeat(5000));
-        let hit = cut(1, &long, &[15000..15001, 29000..29001]);
+        let hit = cut(1, &long, &[(15000, 15001), (29000, 29001)]);
         assert_eq!((hit.text.chars().count(), hit.column, &hit.marks[..]), (WIDE, 5001, &[(41, 42)][..]));
     }
 
