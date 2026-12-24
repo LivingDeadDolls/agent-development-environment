@@ -1,11 +1,13 @@
 import type { IBufferRange, ILink, Terminal } from '@xterm/xterm';
+import { single } from '../../components/clicks.ts';
 import { findPaths, findUrls, longest, type FoundLink } from '../../domain/links.ts';
 
 /** リンクを扱う側。 */
 export interface LinkActions {
   /** 書かれたもののうち、本当にあるファイルかフォルダ */
   findFiles(texts: string[]): Promise<boolean[]>;
-  open(link: string): void;
+  /** at は、パスに付いていた行と桁 */
+  open(link: string, at: number[]): void;
   /** リンクに乗せた・離れた（null） */
   onHover(link: string | null): void;
 }
@@ -40,8 +42,9 @@ function readLine(term: Terminal, y: number) {
 
 /** 出力の中の URL とファイルのパスを、⌘ を押しながらのクリックで開けるようにする。 */
 export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkActions): void {
-  const activate = (event: MouseEvent, link: string) => {
-    if (event.metaKey) open(link);
+  const openOnce = single(open);
+  const activate = (event: MouseEvent, link: string, at: number[] = []) => {
+    if (event.metaKey) openOnce(event, link, at);
   };
   let leaving = 0;
   const hover = (_: MouseEvent, link: string) => {
@@ -54,16 +57,17 @@ export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkA
     leaving = window.setTimeout(onHover, 150, null);
   };
   // 出力が付けたリンク（OSC 8）。見えている文字と行き先が違うことがあるので、乗せたときに行き先を見せる
-  term.options.linkHandler = { activate, hover, leave, allowNonHttpProtocols: true };
+  term.options.linkHandler = { activate: (event, link) => activate(event, link), hover, leave, allowNonHttpProtocols: true };
   term.registerLinkProvider({
     async provideLinks(y, callback) {
       const { text, cells } = readLine(term, y);
-      const paths = findPaths(text);
+      const here = (cell: { y: number }) => cell.y === y;
+      const paths = findPaths(text, cells.findIndex(here), cells.findLastIndex(here) + 1);
       const there = paths.length ? await findFiles(paths.map(({ target }) => target)).catch(() => []) : [];
-      const links = [...findUrls(text), ...longest(paths.filter((_, i) => there[i]))].map(({ start, end, target }: FoundLink): ILink => {
+      const links = [...findUrls(text), ...longest(paths.filter((_, i) => there[i]))].map(({ start, end, target, at }: FoundLink): ILink => {
         const [from, to] = [cells[start], cells[end - 1]];
         const range: IBufferRange = { start: { x: from.left, y: from.y }, end: { x: to.right, y: to.y } };
-        return { range, text: target, activate, hover, leave };
+        return { range, text: [target, ...at].join(':'), activate: (event) => activate(event, target, at), hover, leave };
       });
       callback(links.filter(({ range }) => range.start.y <= y && range.end.y >= y));
     },

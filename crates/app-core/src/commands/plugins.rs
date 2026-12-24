@@ -57,6 +57,9 @@ struct Choices {
     project: Option<ProjectId>,
 }
 
+/// プラグインのファイル 1 つと、動かすときのフォルダと環境変数。
+type Script = (PathBuf, PathBuf, BTreeMap<String, String>);
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rows {
@@ -217,16 +220,41 @@ impl Core {
         }
     }
 
-    /// ブランチの名前を付けるプラグインの、スクリプト・フォルダ・環境変数。いくつもあれば、先に有効にしたもの。
-    fn branch_namer(&self, project: ProjectId) -> Option<(PathBuf, PathBuf, BTreeMap<String, String>)> {
+    /// ブランチの名前を付けるもの。いくつもあれば、先に有効にしたプラグインのもの。
+    fn branch_namer(&self, project: ProjectId) -> Option<Script> {
         let project = self.project_path(project).ok()?;
+        self.scripts(&project, None, |manifest| manifest.branch_run.as_ref()).into_iter().next()
+    }
+
+    /// 有効なプラグインの、`which` が選ぶファイル。先に有効にしたものから。`project` は、設定を引くプロジェクトのフォルダ。
+    fn scripts(
+        &self,
+        project: &str,
+        task: Option<TaskId>,
+        which: impl Fn(&Manifest) -> Option<&String>,
+    ) -> Vec<Script> {
         let config = self.load_config().config;
-        config.plugins.enabled.iter().find_map(|id| {
+        let one = |id: &String| {
             let Installed { folder, manifest, .. } = self.plugin(id)?;
-            let Manifest { branch_run, settings, .. } = manifest.ok()?;
-            let mut env = self.control.env(None, None);
-            env.extend(self.given(&config, Some(&project), id, &settings));
-            Some((folder.join(branch_run?), folder, env))
+            let manifest = manifest.ok()?;
+            let script = folder.join(which(&manifest)?);
+            let mut env = self.control.env(task, None);
+            env.extend(self.given(&config, Some(project), id, &manifest.settings));
+            Some((script, folder, env))
+        };
+        config.plugins.enabled.iter().filter_map(one).collect()
+    }
+
+    /// ターミナルに出たファイルを、プラグインに開いてもらう。`at` は、行と桁。先に有効にしたものから順に頼み、どれも開けなければ false。
+    pub(crate) fn open_with_plugin(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
+        let project = self.tasks().and_then(|tasks| tasks.project_folder(task).map_err(task_error));
+        let place = at.iter().map(u32::to_string);
+        let args: Vec<_> = std::iter::once(path.to_string_lossy().into_owned()).chain(place).collect();
+        let scripts = project.map(|project| self.scripts(&project, Some(task), |manifest| manifest.open_run.as_ref()));
+        scripts.unwrap_or_default().iter().any(|(script, folder, env)| {
+            let opened = adapter_plugin_folder::run(script, &args, folder, env);
+            // 理由には、ターミナルに出たパスが入ることがある
+            opened.inspect_err(|_| log::warn!("{} did not open a file", script.display())).is_ok()
         })
     }
 
