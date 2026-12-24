@@ -26,5 +26,5 @@ tab=${INTO:-$("$TASK_CLI" tab open)}
 [ -n "${TASK_TAB-}${INTO-}" ] || "$TASK_CLI" tab focus "$tab"
 # 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
 "$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
-show_account "$tab" "$(basename "${PLUGIN_COMMAND:-claude}")" "$dir"
+show_account "$tab" "$dir"
 echo "$tab"

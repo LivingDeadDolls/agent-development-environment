@@ -3,6 +3,7 @@
 set -eu
 here=$(dirname "$0")
 . "$here/accounts.sh"
+[ -n "$chosen" ] || inherit
 # 追加の引数が、値をいくつでも取るもの（--add-dir など）で終わっていると、指示まで値として読まれる。1 つだけなら、-- で区切る
 if [ $# = 1 ]; then
   case $1 in

@@ -7,7 +7,11 @@ tab=${1-${TASK_TAB-}}
 # 設定も開く所も、そのタブのタスクのものにする
 [ "${TASK_ID-}" = "${tab%.*}" ] || exec env TASK_ID="${tab%.*}" "$TASK_CLI" codex fork "$tab" "$@"
 . "$here/accounts.sh"
-if recall "$tab"; then
+[ -z "$chosen" ] || {
+  echo "分岐した会話は、元の会話と同じアカウントで開きます。--account は付けられません" >&2
+  exit 1
+}
+if recall_live "$tab"; then
   export FOLDER
   exec "$here/open.sh" fork "$session" ${1+-- "$@"}
 fi

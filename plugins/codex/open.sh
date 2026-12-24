@@ -29,7 +29,7 @@ option -c "${PLUGIN_EFFORT:+model_reasoning_effort=$PLUGIN_EFFORT}"
 # 会話を覚える hook。利用者の ~/.codex には書かずに、引数で渡す。初めの 1 回は、codex が中身を見せて、信頼するかを聞く
 # （信頼は、この文のハッシュで codex が覚える。変えると、また聞かれるので、変わるものを入れない）
 if [ "$PLUGIN_REMEMBER" = true ]; then
-  hook='"$TASK_CLI" codex remember "${CODEX_HOME-}" "$(cat)" > /dev/null 2>&1 || :'
+  hook='"$TASK_CLI" codex remember "${CODEX_HOME-}" "$PPID" "$(cat)" > /dev/null 2>&1 || :'
   for event in SessionStart SessionEnd; do
     option -c "hooks.$event=[{hooks=[{type=\"command\",command='$hook',timeout=3}]}]"
   done
@@ -43,5 +43,5 @@ tab=${INTO:-$("$TASK_CLI" tab open)}
 [ -n "${TASK_TAB-}${INTO-}" ] || "$TASK_CLI" tab focus "$tab"
 # 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
 "$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
-show_account "$tab" "$(basename "${PLUGIN_COMMAND:-codex}")" "$dir"
+show_account "$tab" "$dir"
 echo "$tab"
