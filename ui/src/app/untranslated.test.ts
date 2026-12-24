@@ -62,6 +62,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', title: '2', icon: null }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
+    pages: { holes: [], of: (_: string, page: object) => page },
     updates: { possible: true, port: {}, ...updates },
     readings: { all: new Map() },
     layouts: {},
@@ -163,6 +164,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await seeing('NotebookView', seen('1', '')), /⟦notebook-failed⟧/);
   assert.match(await seeing('Unshown', { task: 1, path: '1', reason: mark('file-binary') }), /⟦file-binary⟧.*⟦file-open-outside⟧.*⟦file-reveal⟧/s);
   assert.match(await drawPart('/src/features/outline/OutlinePanel.svelte', { task: 1, focused: false }), /⟦outline-no(ne|-file)⟧/);
+  const browser = (page: object) => drawPart('/src/features/browser/Browser.svelte', { data: { url: '', problem: null, ...page } });
+  assert.match(await browser({}), /⟦browser-back⟧.*⟦browser-forward⟧.*⟦browser-reload⟧.*⟦browser-address(-example)?⟧/s);
+  assert.match(await browser({ url: 'http://1', loading: true }), /⟦browser-stop⟧/);
+  assert.match(await browser({ url: 'http://1', problem: { key: 'browser-problem-refused' } }), /⟦browser-problem-refused⟧.*⟦browser-reload⟧/s);
   // ソース管理
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];

@@ -177,6 +177,19 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
             )?,
             &Submenu::with_items(
                 app,
+                t(phrases::browser_title()),
+                true,
+                &[
+                    &item("browser-new")?,
+                    &line()?,
+                    &item("page-address")?,
+                    &item("page-reload")?,
+                    &item("page-back")?,
+                    &item("page-forward")?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
                 t(phrases::menu_window()),
                 true,
                 &[

@@ -3,6 +3,7 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod browser;
 mod chats;
 mod config;
 mod file;
@@ -72,6 +73,14 @@ pub const COMMANDS: &[Command] = &[
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
     act("file.open", &["path"]),
+    list("browser.list", &["tab", "url", "title", "loading"]),
+    act("browser.open", &["url"]),
+    act("browser.go", &["tab", "url"]),
+    act("browser.back", &["tab"]),
+    act("browser.forward", &["tab"]),
+    act("browser.reload", &["tab"]),
+    act("browser.stop", &["tab"]),
+    act("browser.answer", &["tab", "answer"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -174,6 +183,7 @@ impl Core {
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
             Some(("file", action)) => self.file_command(action, ask),
+            Some(("browser", action)) => self.browser_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
             Some(("note", action)) => self.note_command(action, ask),
@@ -182,7 +192,7 @@ impl Core {
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
-            Some((plugin, action)) => self.call_plugin(plugin, action, ask),
+            Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),
             _ => ask.unknown(),
         }
     }
@@ -742,6 +752,39 @@ mod tests {
             assert_eq!([shown.as_slice(), &[&theme["title"]]].concat(), texts);
             assert_eq!(run("command.list", Value::Null)[0]["title"], texts[2]);
             assert_eq!(run("hi.say", Value::Null), language, "スクリプトにも渡る");
+        }
+    }
+
+    #[test]
+    fn what_only_a_page_may_run_is_refused_from_everywhere_else() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r##"
+            id = "hi"
+            commands = [
+                { id = "send", title = "Send", run = "send.sh", page_only = true },
+                { id = "say", title = "Say", run = "send.sh" },
+            ]
+            pages = [{ id = "main", title = "Main", file = "a.html" }]
+        "##;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("send.sh"), "#!/bin/sh\necho \"$TASK_ID $*\"\n").unwrap();
+        std::fs::set_permissions(folder.join("send.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = TaskId(run("task.add", json!({ "title": "a", "project": project })).unwrap().as_i64().unwrap());
+        let page = |command: &str| core.run_from_page("hi", command, task, vec!["a b".into(), "c".into()]);
+        assert_eq!(page("send").unwrap_err().key, "error-plugin-off");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!([page("send"), page("say")], [(); 2].map(|()| Ok(json!(format!("{} a b c", task.0)))));
+        for args in [json!({ "args": ["a"] }), json!({ "page": true }), Value::Null] {
+            assert_eq!(run("hi.send", args).unwrap_err().key, "error-command-page-only");
+        }
+        assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
+        for command in ["fly", "../tab.list", "tab.list", ""] {
+            assert_eq!(page(command).unwrap_err().key, "error-command-unknown", "{command}");
         }
     }
 

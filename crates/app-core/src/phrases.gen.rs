@@ -1617,6 +1617,90 @@ pub fn page_missing(arg_page: Arg) -> Message {
     Message { key: "page-missing".into(), args: [("page".into(), arg_page)].into() }
 }
 
+pub fn browser_title() -> Message {
+    Message { key: "browser-title".into(), args: [].into() }
+}
+
+pub fn menu_browser_new() -> Message {
+    Message { key: "menu-browser-new".into(), args: [].into() }
+}
+
+pub fn menu_page_address() -> Message {
+    Message { key: "menu-page-address".into(), args: [].into() }
+}
+
+pub fn browser_back() -> Message {
+    Message { key: "browser-back".into(), args: [].into() }
+}
+
+pub fn browser_forward() -> Message {
+    Message { key: "browser-forward".into(), args: [].into() }
+}
+
+pub fn browser_reload() -> Message {
+    Message { key: "browser-reload".into(), args: [].into() }
+}
+
+pub fn browser_stop() -> Message {
+    Message { key: "browser-stop".into(), args: [].into() }
+}
+
+pub fn browser_address() -> Message {
+    Message { key: "browser-address".into(), args: [].into() }
+}
+
+pub fn browser_address_example() -> Message {
+    Message { key: "browser-address-example".into(), args: [].into() }
+}
+
+pub fn browser_problem_address() -> Message {
+    Message { key: "browser-problem-address".into(), args: [].into() }
+}
+
+pub fn browser_problem_unknown() -> Message {
+    Message { key: "browser-problem-unknown".into(), args: [].into() }
+}
+
+pub fn browser_problem_refused() -> Message {
+    Message { key: "browser-problem-refused".into(), args: [].into() }
+}
+
+pub fn browser_problem_offline() -> Message {
+    Message { key: "browser-problem-offline".into(), args: [].into() }
+}
+
+pub fn browser_problem_timeout() -> Message {
+    Message { key: "browser-problem-timeout".into(), args: [].into() }
+}
+
+pub fn browser_problem_certificate() -> Message {
+    Message { key: "browser-problem-certificate".into(), args: [].into() }
+}
+
+pub fn browser_problem_crashed() -> Message {
+    Message { key: "browser-problem-crashed".into(), args: [].into() }
+}
+
+pub fn browser_problem_failed() -> Message {
+    Message { key: "browser-problem-failed".into(), args: [].into() }
+}
+
+pub fn browser_asking(arg_site: Arg) -> Message {
+    Message { key: "browser-asking".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn browser_asking_ok() -> Message {
+    Message { key: "browser-asking-ok".into(), args: [].into() }
+}
+
+pub fn browser_downloaded() -> Message {
+    Message { key: "browser-downloaded".into(), args: [].into() }
+}
+
+pub fn browser_download_failed() -> Message {
+    Message { key: "browser-download-failed".into(), args: [].into() }
+}
+
 pub fn side_right() -> Message {
     Message { key: "side-right".into(), args: [].into() }
 }
@@ -3225,6 +3309,10 @@ pub fn error_command_unknown(arg_command: Arg) -> Message {
     Message { key: "error-command-unknown".into(), args: [("command".into(), arg_command)].into() }
 }
 
+pub fn error_command_page_only(arg_command: Arg) -> Message {
+    Message { key: "error-command-page-only".into(), args: [("command".into(), arg_command)].into() }
+}
+
 pub fn error_command_arguments(arg_command: Arg) -> Message {
     Message { key: "error-command-arguments".into(), args: [("command".into(), arg_command)].into() }
 }
@@ -3247,6 +3335,14 @@ pub fn error_tab_kind(arg_kind: Arg) -> Message {
 
 pub fn error_tab_not_terminal(arg_kind: Arg, arg_tab: Arg) -> Message {
     Message { key: "error-tab-not-terminal".into(), args: [("kind".into(), arg_kind), ("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_not_browser(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-not-browser".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_browser_address(arg_url: Arg) -> Message {
+    Message { key: "error-browser-address".into(), args: [("url".into(), arg_url)].into() }
 }
 
 pub fn error_tab_label(arg_tab: Arg) -> Message {
