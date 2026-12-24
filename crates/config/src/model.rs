@@ -41,6 +41,9 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+    /// 保存したときに整える道具。1 行に 1 つの「対象: コマンド」（`*.ts, *.tsx: prettier --write`）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub format: String,
 }
 
 /// 変更の一覧と、差分の見せ方。画面のメニューで変える。
@@ -271,6 +274,8 @@ pub struct Editor {
     pub font_size: i64,
     /// Markdown の、初めの見せ方
     pub markdown: Reading,
+    /// 保存するとき、最後が改行でなければ足す
+    pub final_newline: bool,
 }
 
 /// Markdown の見せ方。
@@ -298,6 +303,7 @@ impl Default for Editor {
             font: String::new(),
             font_size: 0,
             markdown: Reading::Rich,
+            final_newline: false,
         }
     }
 }

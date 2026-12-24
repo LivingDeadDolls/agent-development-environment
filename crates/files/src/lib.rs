@@ -1,5 +1,6 @@
 //! 作業フォルダの中のファイル。
 
+mod blame;
 mod change;
 mod document;
 mod draft;
@@ -12,6 +13,7 @@ mod symbols;
 mod text;
 mod tree;
 
+pub use blame::Blame;
 pub use change::Moved;
 pub use document::{Document, Locked};
 pub use draft::{Draft, Drafts, Recents};

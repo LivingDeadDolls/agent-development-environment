@@ -76,6 +76,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
   ['editor', 'settings-autosave', 'editor.autosave', 'settings-autosave-words'],
   ['editor', 'settings-autosave-delay', 'editor.autosave_delay', 'settings-autosave-words'],
+  ['editor', 'settings-final-newline', 'editor.final_newline', 'settings-final-newline-words'],
   ['editor', 'settings-font', 'editor.font', 'settings-font-words'],
   ['editor', 'settings-font-size', 'editor.font_size', 'settings-font-size-words'],
   ['editor', 'settings-wrap', 'editor.wrap', 'settings-wrap-words'],
@@ -95,6 +96,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['plugins', 'settings-plugin-add', 'plugin add install'],
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
+  ['project', 'settings-format', 'editor.format', 'settings-format-words'],
 ];
 
 export interface Item extends Sought {

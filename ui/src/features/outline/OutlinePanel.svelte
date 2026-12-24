@@ -56,7 +56,7 @@
   }
   function go(item: OutlineItem | undefined) {
     if (!item || !file) return;
-    void port.show(task, file.path, { line: item.line, column: item.column }, false).catch((e) => (workspace.error = toMessage(e)));
+    void documents.go(task, file.path, { line: item.line, column: item.column }, false).catch((e) => (workspace.error = toMessage(e)));
   }
   function select(index: number) {
     at = Math.max(0, Math.min(rows.length - 1, index));

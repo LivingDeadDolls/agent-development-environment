@@ -18,6 +18,7 @@ mod plugins;
 mod routes;
 mod shortcuts;
 mod tidy;
+mod tidying;
 mod views;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。

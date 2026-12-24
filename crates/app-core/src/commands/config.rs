@@ -23,6 +23,15 @@ use crate::{
 const SECTIONS: &[&str] =
     &["general", "appearance", "terminal", "editor", "files", "notifications", "changes", "themes"];
 
+/// プロジェクトごとにだけ決める、標準の項目。無ければ None
+fn own_item<'a>(project: &'a mut config::Project, key: &str) -> Option<&'a mut String> {
+    match key {
+        "editor.format" => Some(&mut project.format),
+        _ => None,
+    }
+}
+const OWN: &[&str] = &["editor.format"];
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct List {
@@ -86,6 +95,10 @@ impl Core {
                         json!({ "key": format!("shortcuts.{id}"), "value": keys })
                     }));
                 }
+                if let Some(path) = &project {
+                    let mut own = config.projects.get(path).cloned().unwrap_or_default();
+                    all.extend(OWN.iter().map(|key| json!({ "key": key, "value": own_item(&mut own, key) })));
+                }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
                     for setting in settings.iter().filter(|setting| project.is_none() || setting.project) {
@@ -97,8 +110,13 @@ impl Core {
                 Ok(all.into())
             }
             "set" => {
-                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Set { key, value, project } = ask.read()?;
+                if OWN.contains(&key.as_str()) {
+                    let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.clone())))?;
+                    let value = value.as_str().unwrap_or_default();
+                    return self.set_own_config(&key, value, project).map(|()| value.into());
+                }
+                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
@@ -106,8 +124,11 @@ impl Core {
                 }
             }
             "reset" => {
-                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
+                if let Some(project) = project.filter(|_| OWN.contains(&key.as_str())) {
+                    return self.set_own_config(&key, "", project).and(DONE);
+                }
+                let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
@@ -125,6 +146,19 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    /// プロジェクトごとにだけ決める項目を変える。空なら、決めていないことにする。
+    pub fn set_own_config(&self, key: &str, value: &str, project: ProjectId) -> Result<(), Message> {
+        let path = self.project_path(project)?;
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut config = self.config_now()?;
+        let own = config.projects.entry(path).or_default();
+        *own_item(own, key).ok_or_else(|| unknown(key))? = value.into();
+        config.projects.retain(|_, project| *project != config::Project::default());
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {

@@ -61,6 +61,16 @@ export function withPlace(path: string, from: number, to: number, text: string):
   return `${path}:${from}${to > from ? `-${to}` : ''}\n${fence}\n${text}\n${fence}\n`;
 }
 
+/** 行を、最後に変えたコミット */
+export interface Blame {
+  commit: string;
+  author: string;
+  /** 書かれた時刻（1970 年からの秒） */
+  time: number;
+  /** コミットメッセージの 1 行目 */
+  summary: string;
+}
+
 /** 失敗が、その種類か（core のエラーは Message で届く）。 */
 export const isError = (e: unknown, key: string): e is Message => typeof e === 'object' && e !== null && 'key' in e && e.key === key;
 
@@ -86,4 +96,15 @@ export function indentOf(text: string): string {
     last = space.length;
   }
   return [...steps].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '  ';
+}
+
+/** 直した後（after）の line 行目（1 から）は、直す前（before）の何行目か。直した所なら null。いくつもの所を直していれば、その間も、直した所とみなす。 */
+export function lineBefore(before: string, after: string, line: number): number | null {
+  const change = smallestChange(before, after);
+  if (!change) return line;
+  const ends = (text: string) => text.split('\n').length - 1;
+  const first = ends(after.slice(0, change.from)) + 1;
+  const [removed, added] = [ends(before.slice(change.from, change.to)), ends(change.insert)];
+  if (line < first) return line;
+  return line > first + added ? line - added + removed : null;
 }

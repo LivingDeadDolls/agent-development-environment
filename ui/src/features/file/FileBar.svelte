@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { getTranslate } from '../../app/context.ts';
+  import { ago } from '../../app/ago.ts';
+  import { getChanges, getFiles, getTranslate } from '../../app/context.ts';
   import type { OpenFile } from '../../app/documents.svelte.ts';
+  import { lineBefore, type Blame } from '../../domain/document.ts';
   import type { Cursor } from './editor.ts';
 
   /** ファイルの下の細い帯。場所と、今いる所と、いつもと違うこと（直せない理由・文字コード・改行）。 */
@@ -9,10 +11,33 @@
   const locks = $derived({ binary: null, large: null, outside: t('file-locked-outside'), packed: t('file-locked-packed'), denied: t('file-locked-denied'), encoding: t('file-locked-encoding') });
   const lock = $derived(file.document?.locked && locks[file.document.locked]);
   const format = $derived(file.document?.format);
+
+  const { port } = getFiles();
+  const changes = getChanges();
+  /** カーソルが止まってから、聞くまで（ミリ秒） */
+  const PAUSE = 300;
+  /** カーソルの行を、最後に変えたコミット */
+  let blame = $state.raw<Blame | null>(null);
+  const about = $derived(blame && t('blame-line', { author: blame.author, when: ago(blame.time), summary: blame.summary }));
+  $effect(() => {
+    void [file.changes, file.document?.version];
+    const at = cursor?.line;
+    let gone = false;
+    const timer = setTimeout(async () => {
+      const line = at && (file.dirty ? lineBefore(file.document?.text ?? '', file.text, at) : at);
+      const found = line ? await port.blame(file.task, file.path, line).catch(() => null) : null;
+      if (!gone) blame = found;
+    }, PAUSE);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  });
 </script>
 
 <footer>
   <span class="path" data-tooltip={file.path}>{file.path}</span>
+  {#if blame}<button type="button" data-tooltip={about} onclick={() => changes.of(file.task).show({ kind: 'commit', id: blame!.commit }, null)}>{about}</button>{/if}
   {#if lock}<span class="lock">{lock}</span>{/if}
   {#if format && (format.encoding !== 'UTF-8' || format.bom)}<span>{format.bom ? t('file-bom', { encoding: format.encoding }) : format.encoding}</span>{/if}
   {#if format?.crlf}<span>{t('file-crlf')}</span>{/if}
@@ -32,6 +57,16 @@
     font-size: var(--text-s);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  button {
+    overflow: hidden;
+    max-width: 45%;
+    text-overflow: ellipsis;
+  }
+
+  button:hover {
+    color: var(--fg);
   }
 
   .path {

@@ -11,7 +11,7 @@ use app_core::{
 use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Theme};
-use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
+use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
@@ -533,6 +533,24 @@ pub async fn view_bytes(handle: AppHandle, task: TaskId, path: String) -> Result
 #[command]
 pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Result<Converted, Message> {
     spawn_blocking(move || handle.state::<Core>().convert_file(task, &path)).await.expect("convert_file panicked")
+}
+
+/// 保存したファイルを、プロジェクトで決めた道具で整える。決めていなければ null。
+#[command]
+pub async fn tidy_file(handle: AppHandle, task: TaskId, path: String) -> Result<Option<Document>, Message> {
+    spawn_blocking(move || handle.state::<Core>().tidy_file(task, &path)).await.expect("tidy_file panicked")
+}
+
+/// `line` 行目を、最後に変えたコミット。
+#[command]
+pub async fn blame(handle: AppHandle, task: TaskId, path: String, line: u32) -> Result<Option<Blame>, Message> {
+    spawn_blocking(move || handle.state::<Core>().blame(task, &path, line)).await.expect("blame panicked")
+}
+
+/// プロジェクトごとにだけ決める項目を変える。
+#[command(async)]
+pub fn set_own_config(core: State<Core>, project: ProjectId, key: &str, value: &str) -> Result<(), Message> {
+    core.set_own_config(key, value, project)
 }
 
 /// ZIP の中のものの一覧。

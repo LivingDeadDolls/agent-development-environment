@@ -1,6 +1,7 @@
 //! 作業フォルダの中のファイルを、本物のディスクで読み書きする。
 
 mod archive;
+mod blame;
 mod changes;
 mod database;
 mod disk;
@@ -10,14 +11,17 @@ mod names;
 mod search;
 #[cfg(test)]
 mod tests;
+mod tidy;
 mod watch;
 
 pub use archive::{ArchiveEntry, ArchiveError, chapters, entries, entry};
+pub use blame::blame;
 pub use changes::changes;
 pub use database::{DataRows, DataTable, rows, tables};
 pub use finder::Finder;
 pub use lines::{Lines, Portion};
 pub use search::SearchError;
+pub use tidy::{formatter, tidy};
 pub use watch::{Watch, watch};
 
 use std::{

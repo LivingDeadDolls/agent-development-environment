@@ -33,6 +33,9 @@
       />
     </Row>
   {/if}
+  <Row label={t('settings-final-newline')}>
+    <Switch label={t('settings-final-newline')} checked={editor.final_newline} onchange={(final_newline) => void set({ final_newline })} />
+  </Row>
 </Section>
 <Section title={t('settings-section-text')}>
   <Row label={t('settings-font')} detail={t('settings-editor-font-detail')}>

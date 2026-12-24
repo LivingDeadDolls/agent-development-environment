@@ -3,6 +3,7 @@ import type { EditorConfig } from '../domain/config.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FilesPort } from '../ports/files.ts';
 import { toMessage } from './to-message.ts';
+import { Trail, type Spot } from './trail.ts';
 
 /** 打つ手が止まってから、直しを書き留めるまで（ミリ秒）。アプリが落ちても、これより前のものは残る */
 const PAUSE = 300;
@@ -120,7 +121,7 @@ export class OpenFile {
     clearTimeout(this.#saving);
     const { autosave, autosave_delay } = this.#settings();
     // 見比べている間は、どちらにするかを決めている途中
-    if (autosave && this.against === null) this.#saving = window.setTimeout(() => void this.save(), autosave_delay);
+    if (autosave && this.against === null) this.#saving = window.setTimeout(() => void this.save(true), autosave_delay);
   }
 
   /** 文字を直す画面のほかから、中身を直す（表など）。 */
@@ -150,13 +151,37 @@ export class OpenFile {
 
   #forget = (): Promise<void> => this.#port.keepDraft(this.task, this.path, null);
 
-  /** 保存する。外で書き換えられていたら、書かずに、どうするかを聞く（conflict）。 */
-  save(): Promise<void> {
+  /** 保存する。外で書き換えられていたら、書かずに、どうするかを聞く（conflict）。auto は、打つ手が止まったとき。 */
+  save(auto = false): Promise<void> {
     clearTimeout(this.#saving);
     return this.#queue(async () => {
       if (!this.dirty || this.conflict || !this.document || !this.#format) return;
+      if (!auto && this.#settings().final_newline && !/(^|\n)$/.test(this.text)) this.#replace(`${this.text}\n`);
       await this.#write(this.document, this.#format, this.against === null ? this.#base : this.#seen);
+      // 自動の保存では、打っている途中のことがあるので、整えない
+      if (!auto && !this.dirty && !this.error) await this.#tidy(this.text);
     });
+  }
+
+  #replace(text: string): void {
+    this.#text = text;
+    this.#views.forEach((view) => view.replace(text));
+    this.changes++;
+  }
+
+  /** 保存したものを、プロジェクトで決めた道具で整える。待つ間に打ったものがあれば、そちらを残す。 */
+  async #tidy(saved: string): Promise<void> {
+    try {
+      const made = await this.#port.tidy(this.task, this.path);
+      if (made?.text == null) return;
+      this.document = made;
+      this.#base = made.version;
+      this.#format = made.format;
+      if (this.text === saved && made.text !== saved) this.#replace(made.text);
+      this.dirty = this.text !== made.text;
+    } catch (e) {
+      this.error = toMessage(e);
+    }
   }
 
   async #write(document: Document, format: Format, base: string | null): Promise<void> {
@@ -272,6 +297,26 @@ export class Documents {
     const file = this.#files.get(key) ?? new OpenFile(task, path, this.#port, this.#settings);
     this.#files.set(key, file);
     return file;
+  }
+
+  readonly #trails = new Map<number, Trail>();
+  #here = (): Spot | null => (this.front === null ? null : { path: this.front, line: this.line, column: 0 });
+
+  /** 定義や検索の結果へ移る。今いる所には、step で戻れる。 */
+  async go(task: number, path: string, place: { line: number; column: number }, preview: boolean): Promise<void> {
+    const here = this.#here();
+    await this.#port.show(task, path, place, preview);
+    if (!here) return;
+    const trail = this.#trails.get(task) ?? new Trail();
+    this.#trails.set(task, trail);
+    trail.leave(here);
+  }
+
+  /** 移る前にいた所（-1）か、戻る前にいた所（1）へ。無ければ、何もしない。 */
+  async step(task: number, by: 1 | -1): Promise<void> {
+    const here = this.#here();
+    const spot = here && this.#trails.get(task)?.step(by, here);
+    if (spot) await this.#port.show(task, spot.path, spot, false);
   }
 
   /** 保存していない直しがあるか。 */

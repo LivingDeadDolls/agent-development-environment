@@ -5,7 +5,6 @@ import { unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type StateCommand } from '@codemirror/state';
 import {
-  crosshairCursor,
   drawSelection,
   dropCursor,
   EditorView,
@@ -22,6 +21,7 @@ import type { EditorConfig, TerminalConfig } from '../../domain/config.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { indentOf, smallestChange, withPlace } from '../../domain/document.ts';
 import { findPanel } from './find-panel.svelte.ts';
+import { jumping, wordHere, type Jumps } from './jump.ts';
 import { loadLanguage } from './languages.ts';
 import { colors } from './syntax.ts';
 
@@ -43,7 +43,11 @@ export interface EditorOptions {
   /** 折り返しを切り替える */
   onWrap: () => void;
   copy: (text: string) => void;
+  jumps: Jumps;
 }
+
+/** 右クリックのメニューですること */
+export type EditorAct = 'define' | 'use' | 'cut' | 'copy' | 'copy-place';
 
 /** 直す画面。使うときに読み込む（CodeMirror は大きい）ので、import は型だけにするか、import() で行う。 */
 export interface Editor {
@@ -57,6 +61,7 @@ export interface Editor {
   /** その種類のファイルだけに足すもの（Markdown のキーや見た目）を入れ替える */
   extend(extension: Extension): void;
   run(command: StateCommand): void;
+  act(act: EditorAct): void;
   close(): void;
 }
 
@@ -106,8 +111,9 @@ const always: Extension = [
   indentOnInput(),
   bracketMatching(),
   closeBrackets(),
-  rectangularSelection(),
-  crosshairCursor(),
+  // ⌘ を押しながらのクリックは、定義へ移るのに使う（jump.ts）。カーソルを足すのは ⌥、四角く選ぶのは ⌥⇧ とドラッグ
+  EditorView.clickAddsSelectionRange.of((event) => event.altKey && !event.shiftKey),
+  rectangularSelection({ eventFilter: (event) => event.altKey && event.shiftKey && !event.button }),
   highlightActiveLine(),
   highlightSelectionMatches(),
   colors,
@@ -141,7 +147,7 @@ function selectedLines(path: string, { doc, selection: { main } }: EditorState):
   return withPlace(path, first.number, end.number, doc.sliceString(first.from, end.to));
 }
 
-export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor, onWrap, copy }: EditorOptions): Editor {
+export function createEditor(host: HTMLElement, { file, label, editor, terminal, t, onCursor, onWrap, copy, jumps }: EditorOptions): Editor {
   const text = file.text;
   const panel = findPanel(t);
   const kept = file.kept as Kept | null;
@@ -152,7 +158,13 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     EditorView.domEventHandlers({
       // ⌥ だけと一緒の文字のキーは、macOS では文字（Ω など）を打つものなので、keymap では受けられない
       keydown: ({ altKey, metaKey, ctrlKey, shiftKey, code }) => altKey && !metaKey && !ctrlKey && !shiftKey && code === 'KeyZ' && (onWrap(), true),
+      // 選んだ所の外を右クリックしたら、カーソルをそこへ。メニューの操作は、カーソルの所にする
+      contextmenu(event, view) {
+        const at = view.posAtCoords(event);
+        if (at !== null && !view.state.selection.ranges.some(({ from, to }) => from <= at && at <= to)) view.dispatch({ selection: { anchor: at } });
+      },
     }),
+    jumping(jumps),
     keymap.of([
       { key: 'Mod-Alt-c', run: ({ state }) => (copy(selectedLines(file.path, state)), true) },
     ]),
@@ -201,6 +213,15 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
     run(command) {
       if (!view.state.readOnly) command(view);
       view.focus();
+    },
+    act(act) {
+      view.focus();
+      const here = wordHere(view.state);
+      if (act === 'define') here && jumps.define(here.word, here.line);
+      else if (act === 'use') here && jumps.use(here.word);
+      else if (act === 'copy-place') copy(selectedLines(file.path, view.state));
+      // 選んでいなければ行の全部、いくつも選んでいればその全部、という決まりは、CodeMirror が持つ
+      else document.execCommand(act);
     },
     close() {
       closed = true;

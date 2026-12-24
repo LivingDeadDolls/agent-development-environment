@@ -149,6 +149,14 @@ pub fn settings_markdown_words() -> Message {
     Message { key: "settings-markdown-words".into(), args: [].into() }
 }
 
+pub fn settings_final_newline_words() -> Message {
+    Message { key: "settings-final-newline-words".into(), args: [].into() }
+}
+
+pub fn settings_format_words() -> Message {
+    Message { key: "settings-format-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
@@ -931,6 +939,22 @@ pub fn settings_editor_font_detail() -> Message {
 
 pub fn settings_wrap() -> Message {
     Message { key: "settings-wrap".into(), args: [].into() }
+}
+
+pub fn settings_final_newline() -> Message {
+    Message { key: "settings-final-newline".into(), args: [].into() }
+}
+
+pub fn settings_format() -> Message {
+    Message { key: "settings-format".into(), args: [].into() }
+}
+
+pub fn settings_format_hint() -> Message {
+    Message { key: "settings-format-hint".into(), args: [].into() }
+}
+
+pub fn settings_format_note() -> Message {
+    Message { key: "settings-format-note".into(), args: [].into() }
 }
 
 pub fn settings_markdown() -> Message {
@@ -1937,6 +1961,42 @@ pub fn search_folder_clear() -> Message {
     Message { key: "search-folder-clear".into(), args: [].into() }
 }
 
+pub fn editor_menu() -> Message {
+    Message { key: "editor-menu".into(), args: [].into() }
+}
+
+pub fn editor_define() -> Message {
+    Message { key: "editor-define".into(), args: [].into() }
+}
+
+pub fn editor_use() -> Message {
+    Message { key: "editor-use".into(), args: [].into() }
+}
+
+pub fn editor_cut() -> Message {
+    Message { key: "editor-cut".into(), args: [].into() }
+}
+
+pub fn editor_copy() -> Message {
+    Message { key: "editor-copy".into(), args: [].into() }
+}
+
+pub fn editor_copy_place() -> Message {
+    Message { key: "editor-copy-place".into(), args: [].into() }
+}
+
+pub fn editor_paste() -> Message {
+    Message { key: "editor-paste".into(), args: [].into() }
+}
+
+pub fn definition_choose() -> Message {
+    Message { key: "definition-choose".into(), args: [].into() }
+}
+
+pub fn blame_line(arg_author: Arg, arg_summary: Arg, arg_when: Arg) -> Message {
+    Message { key: "blame-line".into(), args: [("author".into(), arg_author), ("summary".into(), arg_summary), ("when".into(), arg_when)].into() }
+}
+
 pub fn view_modes() -> Message {
     Message { key: "view-modes".into(), args: [].into() }
 }
@@ -2135,6 +2195,14 @@ pub fn error_view_archive() -> Message {
 
 pub fn error_view_database() -> Message {
     Message { key: "error-view-database".into(), args: [].into() }
+}
+
+pub fn error_format_rule(arg_detail: Arg) -> Message {
+    Message { key: "error-format-rule".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_format_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-format-failed".into(), args: [("detail".into(), arg_detail)].into() }
 }
 
 pub fn error_view_image() -> Message {
@@ -3083,6 +3151,10 @@ pub fn error_plugin_broken(arg_detail: Arg, arg_plugin: Arg) -> Message {
 
 pub fn error_plugin_failed(arg_command: Arg, arg_detail: Arg) -> Message {
     Message { key: "error-plugin-failed".into(), args: [("command".into(), arg_command), ("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_config_project(arg_key: Arg) -> Message {
+    Message { key: "error-config-project".into(), args: [("key".into(), arg_key)].into() }
 }
 
 pub fn error_config_shared(arg_key: Arg) -> Message {

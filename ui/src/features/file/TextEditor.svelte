@@ -1,20 +1,25 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { StateCommand } from '@codemirror/state';
-  import { getFiles, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getDocuments, getFiles, getHost, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { OpenFile } from '../../app/documents.svelte.ts';
+  import ContextMenu from '../../components/ContextMenu.svelte';
+  import type { MenuItem } from '../../components/MenuList.svelte';
   import { baseName, folderOf, type FileData } from '../../domain/document.ts';
   import { linkedPath } from '../../domain/files.ts';
   import { viewerOf, viewUrl } from '../../domain/view.ts';
-  import type { Cursor, Editor } from './editor.ts';
+  import Definitions from './Definitions.svelte';
+  import type { Cursor, Editor, EditorAct } from './editor.ts';
 
   /** 文字のファイルを直す画面。中身（CodeMirror）は、初めて使うときに読み込む。 */
   /** rich は、見た目のまま書く（Markdown だけ） */
   let { file, at, focused, rich = false, onCursor }: { file: OpenFile; at: FileData; focused: boolean; rich?: boolean; onCursor: (cursor: Cursor) => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
-  const { copy } = getHost();
+  const { copy, paste } = getHost();
+  const documents = getDocuments();
+  let definitions = $state<ReturnType<typeof Definitions>>();
   let host: HTMLDivElement;
   let editor = $state.raw<Editor>();
   export const find = () => editor?.find();
@@ -22,6 +27,15 @@
 
   const { port } = getFiles();
   const workspace = getWorkspace();
+  const act = (what: EditorAct) => () => editor?.act(what);
+  const menu = $derived<MenuItem[]>([
+    { label: t('editor-define'), onclick: act('define') },
+    { label: t('editor-use'), onclick: act('use') },
+    ...(file.document?.locked ? [] : [{ label: t('editor-cut'), lined: true, onclick: act('cut') }]),
+    { label: t('editor-copy'), lined: !!file.document?.locked, onclick: act('copy') },
+    { label: t('editor-copy-place'), onclick: act('copy-place') },
+    ...(file.document?.locked ? [] : [{ label: t('editor-paste'), onclick: () => (editor?.focus(), paste()) }]),
+  ]);
   /** 貼り付けた画像を、ファイルの隣の images に置く */
   async function onImage(image: File): Promise<string | null> {
     const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
@@ -51,7 +65,11 @@
     void import('./editor.ts').then(({ createEditor }) => {
       if (gone) return;
       const { editor: looks, terminal } = settings.config;
-      const opened = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor, onWrap: () => void settings.set('editor', { wrap: !settings.config.editor.wrap }), copy });
+      const opened = createEditor(host, { file, label: baseName(file.path), editor: looks, terminal, t, onCursor, onWrap: () => void settings.set('editor', { wrap: !settings.config.editor.wrap }), copy, jumps: {
+        define: (word, line) => void definitions?.define(word, line),
+        use: (word) => definitions?.use(word),
+        step: (by) => void documents.step(file.task, by).catch((e) => (workspace.error = toMessage(e))),
+      } });
       editor = opened;
       // 読み込む間に、ほかの所（ファイルの一覧や検索欄）で打ち始めていたら、奪わない
       const at = document.activeElement;
@@ -81,7 +99,8 @@
   });
 </script>
 
-<div bind:this={host}></div>
+<ContextMenu label={t('editor-menu')} items={menu}><div bind:this={host}></div></ContextMenu>
+<Definitions bind:this={definitions} task={file.task} {file} />
 
 <style>
   div {
