@@ -49,8 +49,8 @@ fn git(folder: &Path, args: &[&str]) -> Option<String> {
     // 範囲と名前が、交互に並ぶ。利用者自身のもの（global・system）は残す。リポジトリのものは、別のファイルに分けて書いてあっても、ここに出る
     let all = run(&[], &["config", "--show-scope", "-z", "--name-only", "--get-regexp", filters]).unwrap_or_default();
     let all: Vec<_> = all.split('\0').collect();
-    let own = all.chunks_exact(2).filter(|pair| matches!(pair[0], "local" | "worktree")).map(|pair| pair[1]);
-    run(&own.collect::<Vec<_>>(), args)
+    let own = all.as_chunks().0.iter().filter(|[scope, _]| matches!(*scope, "local" | "worktree"));
+    run(&own.map(|[_, name]| *name).collect::<Vec<_>>(), args)
 }
 
 /// `git status --porcelain=v1 -z` の結果。パスは、いつもリポジトリの一番上から。`below` は、見ているフォルダまで（末尾は `/`）。
