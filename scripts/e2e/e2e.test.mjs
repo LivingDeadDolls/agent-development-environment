@@ -216,6 +216,9 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   click('button', 'それでも削除');
   await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === kept)));
   cli(['config', 'reset', 'worktree.cleanup', '--project', 2]);
+  // 残すと、後の試験の worktree でも動く
+  git('rm', '-q', '.worktreesetup', '.worktreecleanup');
+  git('commit', '-q', '-m', 'no setup');
   cli(['config', 'reset', 'notifications.done']);
 });
 

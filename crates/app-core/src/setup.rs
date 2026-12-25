@@ -77,14 +77,14 @@ impl Setups {
             Run::Ask => true,
             Run::Auto => false,
         };
-        let ask = |ask, message| Some(message).filter(|_| ask).map(&say);
+        let ask = |ask: bool, message| ask.then(|| say(message));
         if !setup.is_empty() {
             let ask = ask(asks, phrases::setup_ask());
             return Some(Setup { folder: folder.into(), command: setup, files: vec![], ask });
         }
         let making = self.scripts.find(folder, SETUP);
         // 設定に書いてあれば、リポジトリのものは動かさないので、許可も聞かない
-        let removing = Some(CLEANUP).filter(|_| cleanup.is_empty()).and_then(|name| self.scripts.find(folder, name));
+        let removing = cleanup.is_empty().then(|| self.scripts.find(folder, CLEANUP)).flatten();
         let top = making.as_ref().or(removing.as_ref())?.folder.clone();
         let command = making.as_ref().map(Script::command).unwrap_or_default();
         let making = making.filter(|script| asks || !script.allowed);
