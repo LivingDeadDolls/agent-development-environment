@@ -912,7 +912,7 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   const count = rows('task', 'list').length;
   cli(['tab', 'send', shell, '--enter', `id=$("$TASK_CLI" task add 'other' --worktree) && TASK_ID=$id "$TASK_CLI" claude start '直して'`]);
   await until(() => assert.equal(rows('task', 'list').length, count + 1), 20000);
-  const [other, , , folder] = rows('task', 'list').at(-1);
+  const [other, folder] = await made();
   const [third] = await until(() => rows('tab', 'list', '--task', other).find(([, , command]) => command === 'claude') ?? assert.fail('claude が無い'), 20000);
   await reads(third, `場所: ${basename(folder)}`);
   await reads(third, '|--|直して');

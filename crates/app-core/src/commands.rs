@@ -51,7 +51,7 @@ pub const COMMANDS: &[Command] = &[
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
     Command { id: "project.branches", words: &["project"], columns: &["name", "folder"] },
-    list("task.list", &["id", "project", "title", "folder", "place"]),
+    list("task.list", &["id", "project", "title", "folder", "place", "making"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
