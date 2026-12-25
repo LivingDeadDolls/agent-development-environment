@@ -1,0 +1,213 @@
+/* 会話 */
+.page-head + .talk {
+  margin-block-start: 14px;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.comment {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.comment > header {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 6px 2px 12px;
+  border-block-end: 1px solid var(--line);
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  font-size: var(--middle);
+}
+
+.comment > header:last-child {
+  border-block-end: 0;
+  border-radius: 8px;
+}
+
+.comment > .markup {
+  padding: 10px 12px;
+}
+
+.comment > .plain {
+  padding: 8px 12px;
+}
+
+.minor {
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.minor > header {
+  border: 0;
+  background: none;
+}
+
+.minor > .markup {
+  padding-block-start: 0;
+}
+
+.verdict {
+  display: inline-flex;
+  vertical-align: bottom;
+  gap: 4px;
+  align-items: center;
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review > .thread {
+  margin-inline-start: 20px;
+}
+
+.thread {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.thread .where {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px 6px 8px;
+}
+
+.thread .hunk {
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.resolved {
+  opacity: 0.75;
+}
+
+.hunk {
+  padding: 4px 0;
+}
+
+.hunk span {
+  display: block;
+  width: fit-content;
+  min-width: 100%;
+  padding-inline: 12px;
+}
+
+.added,
+.blob-code-addition {
+  background: color-mix(in srgb, var(--done) 14%, transparent);
+}
+
+.removed,
+.blob-code-deletion {
+  background: color-mix(in srgb, var(--err) 14%, transparent);
+}
+
+.event {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding-inline: 12px;
+  color: var(--muted);
+  font-size: var(--middle);
+}
+
+.event > svg {
+  margin-block-start: 2px;
+}
+
+/* 直している間に、ほかの人が書いた文 */
+.now pre {
+  overflow: auto;
+  max-height: 200px;
+  margin-block-start: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+
+/* 書く欄と、補う候補 */
+.writer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.answer,
+.editing {
+  padding: 10px 12px;
+}
+
+.talk > .answer {
+  padding: 0;
+}
+
+.complete {
+  position: fixed;
+  inset: auto;
+  width: 420px;
+  max-width: calc(100vw - 24px);
+  max-height: 220px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--fg);
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.complete button {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  padding: 5px 12px;
+  font-size: var(--middle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.complete button:is(:hover, [aria-selected='true']) {
+  background: var(--raised);
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 0 12px 8px;
+}
+
+.reaction {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: var(--middle);
+}
+
+.reaction[aria-pressed='true'] {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 14%, transparent);
+}
+
+/* 分割して狭いとき */
+@media (width < 560px) {
+  .review > .thread {
+    margin-inline-start: 0;
+  }
+}

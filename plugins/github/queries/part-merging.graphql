@@ -4,6 +4,6 @@ fragment Merging on PullRequest {
   mergeStateStatus
   isInMergeQueue
   autoMergeRequest { mergeMethod }
-  reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug } } } }
+  reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { id login } ... on Bot { id login } ... on Mannequin { id login } ... on Team { id slug } } } }
   latestOpinionatedReviews(first: 20) { nodes { state author { __typename login } } }
 }

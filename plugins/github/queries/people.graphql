@@ -1,0 +1,4 @@
+# @ で補う人
+query ($owner: String!, $name: String!, $words: String!) {
+  repository(owner: $owner, name: $name) { mentionableUsers(query: $words, first: 8) { nodes { login name } } }
+}
