@@ -57,16 +57,21 @@
       checked = done;
       asking!(password);
     });
+  /** 閉じた。合っていたなら、もう答えてあるので、何も起きない */
   function cancel() {
-    // 合っていれば、もう答えてある
-    if (!page.count) asking?.(null);
+    asking?.(null);
     asking = null;
   }
 
+  let turn = 0;
   async function load(own: Pdf) {
+    const mine = ++turn;
     [error, locked] = [null, false];
     try {
-      locked = !(await own.load(await port.bytes(task, file.path), passwords.get(key), place));
+      const data = await port.bytes(task, file.path);
+      // 読む間に、また書き換えられた
+      if (mine !== turn) return;
+      locked = !(await own.load(data, passwords.get(key), place));
       if (password) passwords.set(key, password);
     } catch (e) {
       // 読めたのに見せられない（壊れている）ときは、Message ではない
@@ -183,8 +188,8 @@
   {/if}
   <div class={['room', { hidden: error !== null || locked }]}>
     <!-- リンクのクリックだけを受ける -->
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
-    <div bind:this={box} class="box" tabindex="0" aria-label={baseName(file.path)} {onclick} {@attach listen}><div class="pdfViewer"></div></div>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+    <div bind:this={box} class="box" role="region" tabindex="0" aria-label={baseName(file.path)} {onclick} {@attach listen}><div class="pdfViewer"></div></div>
     {#if page.count}
       <div class="tools">
         <span>{t('pdf-page', page)}</span>

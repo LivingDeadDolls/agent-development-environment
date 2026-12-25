@@ -70,9 +70,10 @@ export function openPdf(container: HTMLDivElement, { onPage, nameOf, onScale, on
   eventBus.on('updateviewarea', ({ location }: { location: { pdfOpenParams: string } }) => onPlace(location.pdfOpenParams.slice(1)));
   eventBus.on('updatefindmatchescount', found);
   eventBus.on('updatefindcontrolstate', found);
-  // 欄や分割の幅が変わったら、合わせ直す
+  // 欄や分割の幅が変わったら、合わせ直す。隠れていて幅が無いときは、倍率が負になる
   const sized = new ResizeObserver(() => {
-    if (viewer.pagesCount && ['page-width', 'auto'].includes(viewer.currentScaleValue)) viewer.currentScaleValue = 'page-width';
+    if (!viewer.pagesCount || container.clientWidth < 80) return;
+    if (viewer.currentScaleValue === 'page-width') viewer.currentScaleValue = 'page-width';
     viewer.update();
   });
   sized.observe(container);
@@ -115,7 +116,8 @@ export function openPdf(container: HTMLDivElement, { onPage, nameOf, onScale, on
     },
     close() {
       sized.disconnect();
-      viewer.cleanup();
+      // 描きかけと、文字を選ぶための受け口（document に付いている）を外す
+      viewer.setDocument(null as never);
       void task?.destroy().finally(() => (worker.destroy(), port.terminate()));
     },
   };
