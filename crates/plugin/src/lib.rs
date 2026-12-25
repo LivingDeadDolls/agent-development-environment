@@ -62,6 +62,8 @@ pub struct Manifest {
     #[serde(default)]
     pub settings: Vec<Setting>,
     #[serde(default)]
+    pub setting_groups: Vec<SettingGroup>,
+    #[serde(default)]
     pub setting_pages: Vec<SettingPage>,
     #[serde(default)]
     pub themes: Vec<Theme>,
@@ -119,6 +121,31 @@ pub struct Setting {
     /// プロジェクトごとに変えられる
     #[serde(default)]
     pub project: bool,
+}
+
+/// いくつかの設定を、決まった組み合わせ（`sets`）から 1 つ選んで、まとめて変えるもの。設定の画面では 1 行にし、個別の項目は折りたたんでおく。
+/// 覚えるのは個別の値だけで、どの組み合わせかは、値から分かる（どれとも違えば「カスタム」と出る）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingGroup {
+    pub id: String,
+    pub title: Text,
+    #[serde(default)]
+    pub detail: Text,
+    /// まとめる設定（`Setting` の `key`）
+    pub keys: Vec<String>,
+    pub sets: Vec<SettingSet>,
+}
+
+/// 組み合わせ 1 つ。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingSet {
+    pub title: Text,
+    #[serde(default)]
+    pub detail: Text,
+    /// `keys` の全部の値
+    pub values: BTreeMap<String, Value>,
 }
 
 /// 設定の画面で、プラグインの中に開く子ページ 1 つ。渡すのは行のデータだけで（`page_rows`）、描くのは標準の部品。
@@ -252,7 +279,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, skill_folder, env, commands, settings, setting_pages, themes, .. } = &mut manifest;
+    let Manifest { id, name, skill_folder, env, commands, settings, setting_groups, setting_pages, themes, .. } =
+        &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -300,6 +328,28 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     let listed = |key: &String| settings.iter().any(|setting| setting.key == *key && !setting.choices.is_empty());
     if let Some(command) = commands.iter().find(|c| c.choices.as_ref().is_some_and(|key| !listed(key))) {
         return Err(format!("choices of command {:?} must be the key of a setting that has choices", command.id));
+    }
+    for (i, group) in setting_groups.iter().enumerate() {
+        let SettingGroup { id, keys, sets, .. } = group;
+        if !word(id) || setting_groups[..i].iter().any(|other| other.id == *id) {
+            return Err(format!("setting group id {id:?} cannot be used"));
+        }
+        let parts: Vec<_> = settings.iter().filter(|setting| keys.contains(&setting.key)).collect();
+        let taken = setting_groups[..i].iter().any(|other| other.keys.iter().any(|key| keys.contains(key)));
+        if parts.len() != keys.len() || parts.len() < 2 || taken {
+            return Err(format!("keys of setting group {id:?} must be two or more settings, each in only one group"));
+        }
+        // 片方だけをプロジェクトで変えられると、画面でまとめて選べない
+        if parts.iter().any(|setting| setting.project != parts[0].project || setting.page.is_some()) {
+            return Err(format!("settings of group {id:?} must have the same `project` and no `page`"));
+        }
+        let whole = |set: &SettingSet| {
+            set.values.len() == parts.len()
+                && parts.iter().all(|part| set.values.get(&part.key).is_some_and(|value| part.accepts(value)))
+        };
+        if sets.is_empty() || !sets.iter().all(whole) {
+            return Err(format!("each set of group {id:?} must have a usable value for every key"));
+        }
     }
     for (i, page) in setting_pages.iter().enumerate() {
         if !word(&page.id) || setting_pages[..i].iter().any(|other| other.id == page.id) {
@@ -384,6 +434,39 @@ mod tests {
         assert_eq!((manifest.themes[0].base, &manifest.themes[0].colors), (Base::Dark, &colors));
         let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
+    }
+
+    #[test]
+    fn a_group_of_settings_needs_a_value_for_every_key() {
+        let read = |from: &str, to: &str| {
+            let text = r#"
+                id = "x"
+                settings = [
+                    { key = "a", title = "A", default = "", choices = ["", "1"], project = true },
+                    { key = "b", title = "B", default = false, project = true },
+                    { key = "c", title = "C", default = "" },
+                ]
+                [[setting_groups]]
+                id = "both"
+                title = "Both"
+                keys = ["a", "b"]
+                sets = [{ title = "On", values = { a = "1", b = true } }]
+            "#;
+            assert!(text.contains(from), "{from}");
+            read(&text.replace(from, to), "x", &[])
+        };
+        assert_eq!(read("both", "both").unwrap().setting_groups[0].sets[0].values["b"], Value::Boolean(true));
+        for (from, to, reason) in [
+            ("\"a\", \"b\"]", "\"a\", \"z\"]", "two or more settings"),
+            ("\"a\", \"b\"]", "\"a\"]", "two or more settings"),
+            ("\"a\", \"b\"]", "\"a\", \"c\"]", "same `project`"),
+            (", b = true", "", "every key"),
+            ("a = \"1\"", "a = \"9\"", "every key"),
+            ("\"both\"", "\"a.b\"", "group id"),
+        ] {
+            let e = read(from, to).unwrap_err();
+            assert!(e.contains(reason), "{to}: {e}");
+        }
     }
 
     #[test]

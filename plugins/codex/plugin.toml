@@ -64,6 +64,46 @@ default = ""
 choices = ["", "on-request", "never"]
 project = true
 
+# 承認の確認に、誰が答えるか（approvals_reviewer）。auto_review なら、codex が審査する
+[[settings]]
+key = "reviewer"
+title = { ja = "承認する人", en = "Who approves" }
+default = ""
+choices = ["", "user", "auto_review"]
+choices_run = "./choices.sh"
+project = true
+
+# codex の /permissions で選べるものと、--approve-for-me に、同じ値を付けたもの（openai/codex の approval-presets と cli）
+[[setting_groups]]
+id = "permissions"
+title = { ja = "権限", en = "Permissions" }
+keys = ["sandbox", "approval", "reviewer"]
+
+[[setting_groups.sets]]
+title = { ja = "指定なし", en = "Not set" }
+detail = { ja = "Codex の設定に従う", en = "Follows your Codex settings" }
+values = { sandbox = "", approval = "", reviewer = "" }
+
+[[setting_groups.sets]]
+title = "Read Only"
+detail = { ja = "読むだけ。変更は確認", en = "Reads only. Asks before changes" }
+values = { sandbox = "read-only", approval = "on-request", reviewer = "user" }
+
+[[setting_groups.sets]]
+title = "Default"
+detail = { ja = "作業フォルダの中は自由", en = "Free inside the working folder" }
+values = { sandbox = "workspace-write", approval = "on-request", reviewer = "user" }
+
+[[setting_groups.sets]]
+title = { ja = "自動で承認", en = "Approve for me" }
+detail = { ja = "確認を Codex が審査", en = "Codex reviews the requests" }
+values = { sandbox = "workspace-write", approval = "on-request", reviewer = "auto_review" }
+
+[[setting_groups.sets]]
+title = "Full Access"
+detail = { ja = "制限も確認もなし", en = "No limits and no questions" }
+values = { sandbox = "danger-full-access", approval = "never", reviewer = "user" }
+
 [[settings]]
 key = "effort"
 title = { ja = "effort レベル", en = "Effort level" }

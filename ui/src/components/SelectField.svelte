@@ -3,7 +3,7 @@
   import MenuList from './MenuList.svelte';
 
   /** 見出しの付いた、1 つを選ぶ欄。inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。 */
-  let { label, value = $bindable(), options, inline = false, disabled = false }: { label: string; value: T; options: { value: T; label: string }[]; inline?: boolean; disabled?: boolean } = $props();
+  let { label, value = $bindable(), options, inline = false, disabled = false }: { label: string; value: T; options: { value: T; label: string; detail?: string }[]; inline?: boolean; disabled?: boolean } = $props();
   const id = $props.id();
   /** 一覧を開いたときの選択肢。開いている間に替わっても（後から調べて届くなど）、押す行をずらさない */
   let opened = $state.raw<typeof options | null>(null);
@@ -22,7 +22,7 @@
     <span class="value">{options.find((option) => option.value === value)?.label}</span>
     <Icon name="chevron-down" size={14} />
   </button>
-  <MenuList {id} {label} choice items={(opened ?? options).map((option) => ({ label: option.label, selected: option.value === value, onclick: () => (value = option.value) }))} />
+  <MenuList {id} {label} choice items={(opened ?? options).map((option) => ({ label: option.label, detail: option.detail, selected: option.value === value, onclick: () => (value = option.value) }))} />
 </div>
 
 <style>

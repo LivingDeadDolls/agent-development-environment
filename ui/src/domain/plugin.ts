@@ -17,6 +17,7 @@ export interface Plugin {
   programs: string[];
   commands: PluginCommand[];
   settings: PluginSetting[];
+  setting_groups: SettingGroup[];
   setting_pages: SettingPage[];
   themes: PluginTheme[];
 }
@@ -38,6 +39,16 @@ export interface PluginCommand {
   menu: 'tab-new' | 'tab' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
+}
+
+/** いくつかの設定を、決まった組み合わせから 1 つ選んで、まとめて変えるもの */
+export interface SettingGroup {
+  id: string;
+  title: string;
+  detail: string;
+  /** まとめる設定（PluginSetting の key） */
+  keys: string[];
+  sets: { title: string; detail: string; values: Record<string, SettingValue> }[];
 }
 
 /** 設定の画面で、プラグインの中に開く子ページ 1 つ */

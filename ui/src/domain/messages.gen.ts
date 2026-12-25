@@ -20,6 +20,8 @@ export type MessageCall =
   | [key: 'settings-path']
   | [key: 'settings-scope-all']
   | [key: 'settings-inherit-value', args: { value: string | number }]
+  | [key: 'settings-group-custom']
+  | [key: 'settings-group-parts']
   | [key: 'settings-none']
   | [key: 'settings-on']
   | [key: 'settings-off']

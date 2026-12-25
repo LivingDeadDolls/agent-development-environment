@@ -81,6 +81,14 @@ pub fn settings_inherit_value(arg_value: Arg) -> Message {
     Message { key: "settings-inherit-value".into(), args: [("value".into(), arg_value)].into() }
 }
 
+pub fn settings_group_custom() -> Message {
+    Message { key: "settings-group-custom".into(), args: [].into() }
+}
+
+pub fn settings_group_parts() -> Message {
+    Message { key: "settings-group-parts".into(), args: [].into() }
+}
+
 pub fn settings_none() -> Message {
     Message { key: "settings-none".into(), args: [].into() }
 }

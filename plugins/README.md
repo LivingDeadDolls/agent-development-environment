@@ -39,6 +39,19 @@ project = true                    # プロジェクトごとに変えられる
 # page = "people"                 # 全体の値は、下の子ページで変える。設定の画面に欄を並べない
 ```
 
+いくつかの設定を、決まった組み合わせから 1 つ選んで、まとめて変えられる（例: [codex](codex/plugin.toml) の権限）。個別の項目は折りたたまれ、どの組み合わせとも違えば「カスタム」と出る。
+
+```toml
+[[setting_groups]]
+id = "manner"
+title = "話し方"
+keys = ["word", "loud"]           # まとめる設定。2 つ以上で、project は同じにする
+sets = [
+  { title = "静か", detail = "小さな声で", values = { word = "やあ", loud = false } },  # keys の全部の値を書く
+  { title = "元気", values = { word = "こんにちは", loud = true } },
+]
+```
+
 設定の画面に、子ページを足せる（例: [claude](claude/plugin.toml) のアカウント）。行はスクリプトが出し、描くのはアプリ。
 
 ```toml

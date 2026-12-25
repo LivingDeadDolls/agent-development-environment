@@ -106,6 +106,7 @@ impl Core {
                         programs,
                         commands,
                         settings,
+                        setting_groups,
                         setting_pages,
                         themes,
                         ..
@@ -123,10 +124,13 @@ impl Core {
                     let action = |a: plugin::PageAction| json!({ "id": a.id, "title": a.title.of(language), "place": a.place, "icon": a.icon, "input": text(a.input), "waiting": text(a.waiting) });
                     let page = |p: plugin::SettingPage| json!({ "id": p.id, "title": p.title.of(language), "heading": p.heading.of(language), "icon": p.icon, "actions": p.actions.into_iter().map(action).collect::<Vec<_>>() });
                     let setting_pages: Vec<_> = setting_pages.into_iter().map(page).collect();
+                    let set = |s: plugin::SettingSet| json!({ "title": s.title.of(language), "detail": s.detail.of(language), "values": s.values });
+                    let group = |g: plugin::SettingGroup| json!({ "id": g.id, "title": g.title.of(language), "detail": g.detail.of(language), "keys": g.keys, "sets": g.sets.into_iter().map(set).collect::<Vec<_>>() });
+                    let setting_groups: Vec<_> = setting_groups.into_iter().map(group).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "setting_pages": setting_pages, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }

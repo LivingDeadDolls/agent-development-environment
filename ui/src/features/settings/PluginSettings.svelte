@@ -1,9 +1,11 @@
 <script lang="ts">
   import { getPlugins, getTranslate } from '../../app/context.ts';
+  import Icon from '../../components/Icon.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
-  import type { Plugin, PluginSetting, SettingValue } from '../../domain/plugin.ts';
+  import type { Plugin, PluginSetting, SettingGroup, SettingValue } from '../../domain/plugin.ts';
+  import { chosenSet, type Chosen } from '../../domain/setting-group.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
@@ -46,11 +48,54 @@
   }
 
   const set = (key: string, value: SettingValue | null) => act(() => (value === null ? port.reset(plugin.id, key, project) : port.set(plugin.id, key, value, project)));
+
+  /** 折りたたみを、押して開いたか閉じたか。押すまでは、カスタムのときだけ開いておく */
+  const unfolded = $state<Record<string, boolean>>({});
+  /** 選んだばかりのセット。1 つずつ保存する間に、途中の組み合わせ（カスタム）を見せない */
+  let picking = $state.raw<{ id: string; set: Chosen } | null>(null);
+  const groupOf = (key: string) => plugin.setting_groups.find(({ keys }) => keys.includes(key));
+  const partsOf = (group: SettingGroup) => settings.filter(({ key }) => group.keys.includes(key));
+  const saved = (group: SettingGroup) => chosenSet(group, settings, project !== null);
+  const chosen = (group: SettingGroup) => (picking?.id === group.id ? picking.set : saved(group));
+  function setsOf(group: SettingGroup) {
+    const sets: { value: Chosen; label: string; detail?: string }[] = group.sets.map((set, i) => ({ value: i, label: set.title, detail: set.detail }));
+    const custom = { value: 'custom' as const, label: t('settings-group-custom') };
+    const whole = chosenSet(group, settings, false);
+    return [...(project === null ? [] : [{ value: null, label: inherited((typeof whole === 'number' ? group.sets[whole] : undefined)?.title ?? custom.label) }]), ...sets, ...(chosen(group) === 'custom' ? [custom] : [])];
+  }
+  async function pick(group: SettingGroup, set: Chosen) {
+    if (set === 'custom') return;
+    picking = { id: group.id, set };
+    await act(async () => {
+      for (const key of group.keys) await (set === null ? port.reset(plugin.id, key, project) : port.set(plugin.id, key, group.sets[set].values[key], project));
+    });
+    // 保存したものが、読み直されて届くまで
+    setTimeout(() => (picking = null), 500);
+  }
 </script>
 
 <Section {title}>
   {#each settings as setting (setting.key)}
-    <Row label={setting.title} detail={setting.detail}>{@render control(setting)}</Row>
+    {const group = $derived(groupOf(setting.key))}
+    {#if !group}
+      <Row label={setting.title} detail={setting.detail}>{@render control(setting)}</Row>
+    {:else if group.keys[0] === setting.key}
+      {const open = $derived(unfolded[group.id] ?? chosen(group) === 'custom')}
+      <Row label={group.title} detail={group.detail}>
+        {#snippet below()}
+          <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
+          <button type="button" tabindex="0" aria-expanded={open} onclick={() => (unfolded[group.id] = !open)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />{t('settings-group-parts')}</button>
+        {/snippet}
+        <SelectField inline label={group.title} bind:value={() => chosen(group), (set) => void pick(group, set)} options={setsOf(group)} />
+      </Row>
+      {#if open}
+        <div class="parts">
+          {#each partsOf(group) as part (part.key)}
+            <Row label={part.title} detail={part.detail}>{@render control(part)}</Row>
+          {/each}
+        </div>
+      {/if}
+    {/if}
   {/each}
 </Section>
 
@@ -69,3 +114,35 @@
     />
   {/if}
 {/snippet}
+
+<style>
+  button {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    margin-block-start: 2px;
+    margin-inline-start: -2px;
+    border-radius: var(--radius-s);
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+
+  button:hover {
+    color: var(--fg);
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .parts {
+    padding-inline-start: var(--space-4);
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+  }
+
+  /* 上の行に属するものなので、見出しを軽くする */
+  .parts :global(b) {
+    font-weight: normal;
+  }
+</style>

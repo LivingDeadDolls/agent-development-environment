@@ -4,6 +4,8 @@
 
   export interface MenuItem {
     label: string;
+    /** 名前の下に出す、短い説明 */
+    detail?: string;
     /** 名前の後ろに出す、短い文字 */
     badge?: string | null;
     /** 名前の左に出す、割合の円。どれかにあれば、無い行も左を空けて、名前の頭をそろえる */
@@ -178,7 +180,7 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
-  {#each items as { label, badge, meter, icon, onclick, selected, submenu, more, close, lined }, i}
+  {#each items as { label, detail, badge, meter, icon, onclick, selected, submenu, more, close, lined }, i}
     <button
       type="button"
       class={{ closable: close, split: more, lined }}
@@ -196,7 +198,7 @@
     >
       {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
       {#if metered}<span class="meter">{#if meter}<Donut {...meter} />{/if}</span>{/if}
-      <span class="label">{label}</span>
+      <span class="label">{label}{#if detail}<small>{detail}</small>{/if}</span>
       {#if badge}<Badge text={badge} />{/if}
       {#if selected}<Icon name="check" size={12} />{/if}
       {#if submenu}<Icon name="chevron-right" size={12} />{/if}
@@ -283,6 +285,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  small {
+    display: block;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
   }
 
   .meter {

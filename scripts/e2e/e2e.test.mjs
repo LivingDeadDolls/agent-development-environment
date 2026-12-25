@@ -769,8 +769,24 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   cli(['config', 'set', 'plugins.codex.model', 'gpt-b']);
   assert.deepEqual(choices('effort'), ['', 'low']);
   cli(['config', 'set', 'plugins.codex.effort', 'low']);
+  // 権限は、まとめて選ぶ。個別に変えるとカスタムになり、同じ組み合わせに戻すと名前に戻る
+  const permissions = () => ['sandbox', 'approval', 'reviewer'].map((key) => rows('config', 'list').find(([name]) => name === `plugins.codex.${key}`)[1]);
+  await settings('プラグイン');
+  click('button', 'Codex バージョン');
+  click('popupbutton', '権限 指定なし');
+  click('statictext', '自動で承認');
+  await until(() => assert.deepEqual(permissions(), ['workspace-write', 'on-request', 'auto_review']));
+  await sees('権限 自動で承認');
+  shot('権限');
   cli(['config', 'set', 'plugins.codex.approval', 'never']);
-  const options = '--no-daemon|--model|gpt-b|--ask-for-approval|never|-c|model_reasoning_effort=low';
+  await sees('権限 カスタム');
+  await sees('承認ポリシー never');
+  shot('権限-カスタム');
+  cli(['config', 'set', 'plugins.codex.approval', 'on-request']);
+  await sees('権限 自動で承認');
+  close();
+  await gone('設定の分類');
+  const options = '--no-daemon|--model|gpt-b|--sandbox|workspace-write|--ask-for-approval|on-request|-c|approvals_reviewer=auto_review|-c|model_reasoning_effort=low';
   // サブコマンドと同じ名前の指示
   const started = cli(['codex', 'start', 'review'], { from: 1 });
   await reads(started, `引数: ${options}|--|review`);
