@@ -1034,7 +1034,8 @@ cli-usage =
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
     tab open [--task 番号] [--kind 種類] [--data JSON]
                                         タブを開き、その番号を出す。--kind は、開くものの種類（省略するとターミナル。
-                                        プラグインのページは <プラグイン>.<ページ>）、--data は、種類ごとに決まっている値
+                                        history はコミットの履歴。プラグインのページは <プラグイン>.<ページ>）、
+                                        --data は、種類ごとに決まっている値
     tab split [タブ] [--side 向き] [--kind 種類] [--data JSON]
                                         タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
@@ -1136,12 +1137,9 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
 
-    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
-    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
-    （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
+    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・browser open・chat open の --task は
+    今いるタスク（tab list・browser list・chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・changes.message_note で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。

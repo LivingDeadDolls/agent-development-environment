@@ -1077,7 +1077,8 @@ cli-usage =
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
     tab open [--task number] [--kind kind] [--data JSON]
                                         Open a tab and print its number. --kind is what to open (a terminal if omitted;
-                                        <plugin>.<page> for a plugin's page), and --data is a value that depends on the kind
+                                        history for the commit history; <plugin>.<page> for a plugin's page),
+                                        and --data is a value that depends on the kind
     tab split [tab] [--side side] [--kind kind] [--data JSON]
                                         Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
@@ -1188,13 +1189,10 @@ cli-usage =
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
 
-    <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
-    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
-    means the current task (tab list and chat list show those of every task), [folder] means the current folder,
-    and --project of task add means the project of the current folder.
+    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, browser open,
+    and chat open means the current task (tab list, browser list, and chat list show those of every task),
+    [folder] means the current folder, and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings, changes.base and changes.message_note).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""

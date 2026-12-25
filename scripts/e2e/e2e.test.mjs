@@ -2013,6 +2013,7 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
 
     writeFileSync(join(folder, 'b.txt'), 'atarashii\n');
     cli(['panel', 'open', 'changes']);
+    cli(['tab', 'focus', cli(['tab', 'open', '--task', from, '--kind', 'history'])]);
     await sees('b.txt をステージ');
     click('button', '文を書く API にメッセージを書いてもらう');
     await sees('kaita');
@@ -2023,6 +2024,11 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
     click('button', 'コミットしてプッシュ');
     await until(() => assert.equal(git('rev-parse', 'origin/fix/written'), git('rev-parse', 'HEAD')));
     assert.deepEqual([git('branch', '--show-current'), git('log', '-1', '--format=%s')], ['fix/written', 'kaita']);
+    // 履歴にも、すぐに出る。選ぶと、中身が出る
+    const time = new Intl.DateTimeFormat('ja', { dateStyle: 'short', timeStyle: 'short' }).format(git('log', '-1', '--format=%ct') * 1000);
+    await sees(`kaita t ${time}`);
+    click('statictext', `kaita t ${time}`);
+    await sees('コミットの詳細');
   } finally {
     server.close();
     // 鍵は、接続先ごとに置いてあるので、先に消す
