@@ -19,7 +19,7 @@ if recall_live "$tab"; then
   exec "$here/open.sh" fork "$session" ${1+-- "$@"}
 fi
 # 覚えていなくても、アカウントが 1 つなら、codex の一覧から選んでもらえる
-if [ $# = 0 ] && [ -z "$PLUGIN_ACCOUNTS" ]; then exec "$here/open.sh" fork; fi
+if [ $# = 0 ] && [ "$(accounts | wc -l)" -eq 1 ]; then exec "$here/open.sh" fork; fi
 case $TASK_LANGUAGE in
   ja) echo "このタブの会話が分かりません。設定の「会話をタブごとに覚える」をオンにした後で開き、1 回でもやり取りした Codex で使えます" ;;
   *) echo "Can't tell which conversation is in this tab. Turn on “Remember conversations per tab” in the settings, then use this with Codex tabs opened after that, once you have sent a message" ;;

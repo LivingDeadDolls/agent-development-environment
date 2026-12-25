@@ -10,23 +10,46 @@ home() {
 # 設定には「仕事=~/.codex-work, ~/.codex-home, 自宅=」のように、並べる順に書いてある。最後のものは普段のログインで、名前が無ければ
 # 「=」だけ。書いてなければ、普段のログインを先頭にする。
 # 相対パスのものは出さない（動かしたフォルダごとに、別の設定ディレクトリになる）
-accounts() {
-  printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | awk '
+accounts() { listed; }
+# 設定に書いてあるが、フォルダとして読めない項目を、1 行に 1 つ、書いてあるまま出す（書き戻すときに消さないため）
+unread() { listed unread; }
+listed() {
+  printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | awk -v unread="${1-}" '
     function trim(text) { gsub(/^ +| +$/, "", text); return text }
-    { name = ""; folder = trim($0) }
+    { name = ""; written = folder = trim($0) }
+    written == "" { next }
     folder !~ /^~?\// && (at = index(folder, "=")) {
       name = trim(substr(folder, 1, at - 1))
       folder = trim(substr(folder, at + 1))
-      if (folder == "" && !usual++) all = all "\t" name "\n"
+      if (folder == "") {
+        if (!usual++) all = all "\t" name "\n"
+        next
+      }
     }
-    folder ~ /^~?\/./ { all = all folder "\t" name "\n" }
-    END { printf "%s%s", (usual ? "" : "\t\n"), all }'
+    folder ~ /^~?\/./ {
+      if (!seen[folder]++) all = all folder "\t" name "\n"
+      next
+    }
+    { rest = rest written "\n" }
+    END { printf "%s", (unread ? rest : (usual ? "" : "\t\n") all) }'
 }
 
-# 調べた結果を、保存しておいて出す。引数は、調べるもの（ask_ の後ろの名前）・設定ディレクトリ・何分前までを新しいとみなすか・待つか。
-# 4 つ目が now なら、調べ終わるまで待つ。無ければ、古いものを出しつつ、次のために裏で調べ直す
+# 使っている設定ディレクトリが一覧に無ければ（前の版の「設定ディレクトリ」に書いたものなど）、最後に足す
+adopt() {
+  case $PLUGIN_CONFIG_DIR in *,*) return 0 ;; "~/"* | /*) ;; *) return 0 ;; esac
+  accounts | cut -f 1 | {
+    while IFS= read -r folder; do [ "$(home "$folder")" != "$(home "$PLUGIN_CONFIG_DIR")" ] || exit 0; done
+    exit 1
+  } || PLUGIN_ACCOUNTS="${PLUGIN_ACCOUNTS:+$PLUGIN_ACCOUNTS, }$PLUGIN_CONFIG_DIR"
+}
+
+# 調べた結果を保存しておくファイル。引数は、調べるもの（ask_ の後ろの名前）と、設定ディレクトリ
+saved_at() { printf '%s/%s-%s' "$TASK_PLUGIN_DATA" "$1" "$(printf %s "$2" | cksum | cut -d ' ' -f 1)"; }
+
+# 調べた結果を、保存しておいて出す。引数は、調べるもの・設定ディレクトリ・何分前までを新しいとみなすか・待つか。4 つ目は、
+# now なら、調べ終わるまで待つ。saved なら、調べずに、新しいものがあれば出す。無ければ、古いものを出しつつ、次のために裏で調べ直す
 cached() (
-  saved=$TASK_PLUGIN_DATA/$1-$(printf %s "$2" | cksum | cut -d ' ' -f 1)
+  saved=$(saved_at "$1" "$2")
   renew() {
     new=$(mktemp "$saved.XXXXXX")
     if ("ask_$1" "$2") > "$new" 2> /dev/null; then
@@ -38,23 +61,33 @@ cached() (
     fi
   }
   if [ -z "$(find "$saved" -mmin "-$3" 2> /dev/null)" ]; then
-    if [ -e "$saved" ] && [ "${4-}" != now ]; then
-      renew "$1" "$2" > /dev/null 2>&1 &
-    else
-      renew "$1" "$2"
-    fi
+    case ${4-} in
+      saved) exit 0 ;;
+      now) renew "$1" "$2" ;;
+      *) if [ -e "$saved" ]; then renew "$1" "$2" > /dev/null 2>&1 & else renew "$1" "$2"; fi ;;
+    esac
   fi
   cat "$saved"
 )
 
 # 設定ディレクトリ（引数。空なら、普段のログイン）でログインしている人を「メールアドレス<タブ>組織名<タブ>プラン」で出す。
-# ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空。2 つ目の引数は、cached の 4 つ目
-who() { cached who "$1" 2 "${2-}"; }
+# ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空。2 つ目の引数は、cached の 4 つ目（saved なら、古くてもよい）
+who() {
+  case ${2-} in
+    saved) cached who "$1" 100000 saved ;;
+    *) cached who "$1" 2 "${2-}" ;;
+  esac
+}
 
-# 設定ディレクトリ（引数）の使用量を、枠ごとに「長さ（分）:使った割合:色:名前」で、タブで区切って出す。取れない枠は出さない。色は warning か error。名前は、
-# 特定のモデルだけの枠のもの（ほかの枠は空）
+# 設定ディレクトリ（引数）の使用量を、枠ごとに「長さ（分）:使った割合:色:名前」で、タブで区切って出す。取れない枠は出さない。
+# 色は warning か error。名前は、特定のモデルだけの枠のもの（ほかの枠は空）。2 つ目の引数は、cached の 4 つ目（saved なら、1 時間前まで）。
 # 設定でオフにしていれば、聞かない
-used() { [ "$PLUGIN_USAGE" = false ] || cached used "$1" 4 now; }
+used() {
+  [ "$PLUGIN_USAGE" = false ] || case $2 in
+    saved) cached used "$1" 60 saved ;;
+    *) cached used "$1" 4 "$2" ;;
+  esac
+}
 
 # 使用量（used の出力を標準入力に）を、棒の形「見出し=割合=文=色」にして、タブで区切る
 meters() {
@@ -79,7 +112,7 @@ look_up() {
   accounts | cut -f 1 | {
     while IFS= read -r folder; do
       dir=$(home "$folder")
-      { [ "$(who "$dir" now | cut -f 4)" = out ] || used "$dir" > /dev/null; } &
+      { [ "$(who "$dir" now | cut -f 4)" = out ] || used "$dir" now > /dev/null; } &
     done
     wait
   }
@@ -112,11 +145,11 @@ folder_of() {
 }
 
 # アカウント（accounts の 1 行）を「フォルダ<タブ>見出し<タブ>短い文字」にする。見出しはメールアドレスで、名前は短い文字にする。
-# メールアドレスが分からなければ、名前を見出しにする
+# メールアドレスが分からなければ、名前を見出しにする。look_up の後に使う
 shown() {
   folder=${1%%	*}
   name=${1#*	}
-  title=$(who "$(home "$folder")" | cut -f 1)
+  title=$(who "$(home "$folder")" saved | cut -f 1)
   if [ -z "$title" ]; then
     title=$name
     name=
@@ -163,6 +196,7 @@ login() {
   PLUGIN_CONFIG_DIR=$1
   . "$(dirname "$0")/codex.sh"
   cd /
+  command -v "$codex" > /dev/null || exit 127
   exec "$codex" login
 }
 

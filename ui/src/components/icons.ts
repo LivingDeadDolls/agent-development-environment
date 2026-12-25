@@ -8,7 +8,6 @@ export const icons = {
   collapse: 'M4 14h6v6M20 10h-6V4M10 14l-6 6M14 10l6-6',
   expand: 'M14 4h6v6M10 20H4v-6M20 4l-6 6M4 20l6-6',
   'chevron-down': 'M6 9l6 6 6-6',
-  'chevron-left': 'M15 6l-6 6 6 6',
   'chevron-right': 'M9 6l6 6-6 6',
   'arrow-down': 'M12 5v14M6 13l6 6 6-6',
   'arrow-up': 'M12 19V5M6 11l6-6 6 6',

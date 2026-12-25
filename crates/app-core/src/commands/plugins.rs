@@ -158,11 +158,11 @@ impl Core {
             return Err(phrases::error_plugin_off(Arg::Text(plugin)));
         }
         let Manifest { settings, setting_pages, .. } = manifest.map_err(|problem| broken(&plugin, problem))?;
-        let known = |action: &String| {
-            action == plugin::CANCEL
-                || setting_pages.iter().any(|p| p.id == page && p.actions.iter().any(|a| a.id == *action))
+        let can = |page: &plugin::SettingPage, action: &str| {
+            action == plugin::CANCEL || page.actions.iter().any(|known| known.id == action)
         };
-        let Some(found) = setting_pages.iter().find(|p| p.id == page).filter(|_| action.iter().all(known)) else {
+        let found = setting_pages.iter().find(|p| p.id == page);
+        let Some(found) = found.filter(|page| action.iter().all(|action| can(page, action))) else {
             return Err(phrases::error_command_arguments(Arg::Text(id)));
         };
         let mut env = self.control.env(None, None);

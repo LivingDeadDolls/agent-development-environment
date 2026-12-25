@@ -39,6 +39,10 @@ open target/release/bundle/macos
 
 会話・設定・指示ファイル（`CLAUDE.md` など）も、アカウントごとに分かれます。別のアカウントの会話を再開するには、そのアカウントで開いて `/resume` を使います。
 
+## エージェントに、このアプリを操作させる
+
+設定の「一般」にある「CLI 操作用のスキル」でインストールすると、Claude Code や Codex が、タスクやタブの操作のしかたを読めるようになります（CLI では `skills install`）。
+
 ## 直すとき
 
 [AGENTS.md](AGENTS.md) に検証のしかたと決まり、[ARCHITECTURE.md](ARCHITECTURE.md) に設計と理由があります。

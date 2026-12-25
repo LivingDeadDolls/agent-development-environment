@@ -12,4 +12,6 @@ rm -f "$TASK_TAB"
 grep -lxF -e "$1" -- * 2> /dev/null | xargs rm -f
 printf '%s\n' "$1" "$2" "$3" > "$TASK_TAB"
 # 利用者が自分で打って起動したものにも、アカウントの名前を出す
-[ $# != 3 ] || [ -z "$3" ] || "$TASK_CLI" tab label "$TASK_TAB" "$(name_of "$3")"
+[ $# = 3 ] || exit 0
+name=$(name_of "$3")
+[ -z "$name" ] || "$TASK_CLI" tab label "$TASK_TAB" "$name"

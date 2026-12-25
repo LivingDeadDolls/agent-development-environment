@@ -260,7 +260,14 @@ pub fn page_rows(text: &str) -> Vec<PageRow> {
             meters: parts.filter_map(meter).collect(),
         }
     };
-    text.lines().filter(|line| !line.trim().is_empty()).map(row).collect()
+    let mut rows: Vec<PageRow> = vec![];
+    for row in text.lines().filter(|line| !line.trim().is_empty()).map(row) {
+        // 値で見分けるので、同じものは 1 つ目だけ
+        if rows.iter().all(|other| other.value != row.value) {
+            rows.push(row);
+        }
+    }
+    rows
 }
 
 impl Setting {
@@ -481,7 +488,7 @@ mod tests {
             meters: vec![],
         };
         // 値が空の行もある
-        let text = "\tme\t\tPro\tcurrent\trename\n\n~/a b\tyou\twork\t\t\tuse  rename\nalone\n";
+        let text = "\tme\t\tPro\tcurrent\trename\n\n~/a b\tyou\twork\t\t\tuse  rename\nalone\n~/a b\tagain\n";
         let expected = [
             row("", "me", "", "Pro", true, &["rename"]),
             row("~/a b", "you", "work", "", false, &["use", "rename"]),

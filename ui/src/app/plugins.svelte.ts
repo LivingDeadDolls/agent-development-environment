@@ -16,9 +16,11 @@ export class Plugins {
   all = $state.raw<Plugin[]>([]);
   /** 最後に聞いた選択肢（設定の名前 → 選択肢）。次に開いたとき、聞き終わるまで出しておく */
   readonly choices = $state<Record<string, PluginChoice[]>>({});
-  /** メニューで選んでもらうもの（<プラグイン>.<設定> → 選択肢）。メニューを開いてから届くと、押す行がずれるので、先に聞いておく */
+  /** メニューで選んでもらうもの（<プラグイン>.<設定> → 選択肢）。メニューを開いてすぐ出せるように、先に聞いておく */
   #picks = $state.raw<Record<string, PluginChoice[]>>({});
   #asked = 0;
+  #project: number | null = null;
+  #asking: Promise<void> | null = null;
   /** 最後に聞いた、設定の子ページの行（<プラグイン>.<ページ> → 行）。次に開いたとき、聞き終わるまで出しておく */
   #rows = $state.raw<Record<string, PageRow[]>>({});
   readonly #turns: Record<string, number> = {};
@@ -35,12 +37,19 @@ export class Plugins {
   }
 
   /** メニューで選んでもらうものを、聞き直す。今の値は、プロジェクトで変わる */
-  async askPicks(project: number | null): Promise<void> {
-    const turn = ++this.#asked;
+  askPicks(project: number | null): Promise<void> {
+    this.#project = project;
+    this.#asked++;
+    // 調べるのに時間がかかるので、重ねて聞かない。聞いている間に頼まれたら、終わってからもう 1 回聞く
+    return (this.#asking ??= this.#askPicks().finally(() => (this.#asking = null)));
+  }
+
+  async #askPicks(): Promise<void> {
+    const [turn, project] = [this.#asked, this.#project];
     const wanted = this.#usable.flatMap(({ id, commands }) => commands.flatMap(({ choices }) => (choices === null ? [] : [[id, choices] as const])));
     const found = await Promise.all(wanted.map(async ([id, key]) => [`${id}.${key}`, await this.port.choices(id, key, project).catch(() => this.#picks[`${id}.${key}`] ?? [])] as const));
-    // 先に聞いたものが、後から届くことがある
-    if (turn === this.#asked) this.#picks = Object.fromEntries(found);
+    if (turn !== this.#asked) return this.#askPicks();
+    this.#picks = Object.fromEntries(found);
   }
 
   rowsOf = (plugin: string, page: string): PageRow[] | undefined => this.#rows[`${plugin}.${page}`];

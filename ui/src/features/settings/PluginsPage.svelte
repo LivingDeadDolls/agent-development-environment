@@ -22,6 +22,8 @@
   const host = getHost();
   let shown = $state.raw<Plugin[]>([]);
   let error = $state<string | null>(null);
+  /** 子ページの行を聞けなかった理由。裏で聞き直すので、操作の失敗とは分ける（成功しても、操作の失敗を消さない） */
+  let unread = $state<string | null>(null);
   /** 詳細を開いているもの */
   let opened = $state<string | null>(null);
   const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
@@ -46,7 +48,7 @@
   $effect(() => {
     // 子ページの操作で設定が変わると、読み直されて、ここも動く
     const id = detailed?.id;
-    for (const page of subpages) if (id) void act(() => plugins.askRows(id, page.id));
+    for (const page of subpages) if (id) void attempt(() => plugins.askRows(id, page.id)).then((problem) => (unread = problem));
   });
 
   let top: HTMLElement;
@@ -97,7 +99,7 @@
 {/snippet}
 
 <div bind:this={top}></div>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error ?? unread}<p role="alert">{error ?? unread}</p>{/if}
 
 {#if project !== null}
   {#each changeable as { plugin, settings } (plugin.id)}

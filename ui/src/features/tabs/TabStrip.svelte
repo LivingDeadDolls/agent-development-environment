@@ -57,6 +57,10 @@
       return [{ ...first, more: { label: t('tab-new-more', { name: first.label }), items: rest.map((item) => ({ ...item, icon: undefined })) } }];
     }),
   );
+  /** 開いたときのメニュー。開いている間に調べ直したものが届いても、行が増えたり減ったりするなら、押す行をずらさないために替えない */
+  let opened = $state.raw<MenuItem[]>([]);
+  const lines = (items: MenuItem[]): unknown => items.map(({ label, more, submenu }) => [label, more && lines(more.items), submenu && lines(submenu)]);
+  const steady = $derived(!opened.length || JSON.stringify(lines(opened)) === JSON.stringify(lines(openers)) ? openers : opened);
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);
@@ -257,7 +261,10 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
-  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} onopen={() => void plugins.askPicks(project)} />{/if}
+  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={steady} onopen={() => {
+        opened = openers;
+        void plugins.askPicks(project);
+      }} />{/if}
   {#if crowded}<TabList {kinds} {tabs} />{/if}
 </div>
 

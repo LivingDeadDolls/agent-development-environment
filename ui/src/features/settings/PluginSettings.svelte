@@ -59,19 +59,30 @@
   const chosen = (group: SettingGroup) => (picking?.id === group.id ? picking.set : saved(group));
   function setsOf(group: SettingGroup) {
     const sets: { value: Chosen; label: string; detail?: string }[] = group.sets.map((set, i) => ({ value: i, label: set.title, detail: set.detail }));
-    const custom = { value: 'custom' as const, label: t('settings-group-custom') };
+    const custom = { value: 'custom' as const, label: t('settings-plugin-group-custom') };
     const whole = chosenSet(group, settings, false);
     return [...(project === null ? [] : [{ value: null, label: inherited((typeof whole === 'number' ? group.sets[whole] : undefined)?.title ?? custom.label) }]), ...sets, ...(chosen(group) === 'custom' ? [custom] : [])];
   }
   async function pick(group: SettingGroup, set: Chosen) {
     if (set === 'custom') return;
-    picking = { id: group.id, set };
+    const mine = { id: group.id, set };
+    picking = mine;
+    const done = () => picking === mine && (picking = null);
     await act(async () => {
-      for (const key of group.keys) await (set === null ? port.reset(plugin.id, key, project) : port.set(plugin.id, key, group.sets[set].values[key], project));
+      try {
+        for (const key of group.keys) await (set === null ? port.reset(plugin.id, key, project) : port.set(plugin.id, key, group.sets[set].values[key], project));
+      } catch (e) {
+        done();
+        throw e;
+      }
     });
-    // 保存したものが、読み直されて届くまで
-    setTimeout(() => (picking = null), 500);
+    // ふつうは、保存したものが読み直されて届いたときに消える（下の $effect）。届かなくても、いつまでも残さない
+    setTimeout(done, 5000);
   }
+  $effect(() => {
+    const group = plugin.setting_groups.find(({ id }) => id === picking?.id);
+    if (group && saved(group) === picking?.set) picking = null;
+  });
 </script>
 
 <Section {title}>
@@ -84,7 +95,7 @@
       <Row label={group.title} detail={group.detail}>
         {#snippet below()}
           <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-          <button type="button" tabindex="0" aria-expanded={open} onclick={() => (unfolded[group.id] = !open)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />{t('settings-group-parts')}</button>
+          <button type="button" tabindex="0" aria-expanded={open} onclick={() => (unfolded[group.id] = !open)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />{t('settings-plugin-group-parts')}</button>
         {/snippet}
         <SelectField inline label={group.title} bind:value={() => chosen(group), (set) => void pick(group, set)} options={setsOf(group)} />
       </Row>

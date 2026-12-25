@@ -484,6 +484,13 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   move('~/.claude-work', 2);
   assert.deepEqual(order(), ['', '~/.claude-work', '~/.claude-home']);
   assert.match(config(), /accounts = "仕事=~\/\.claude-work, 個人=~\/\.claude-home"/);
+  // 前の版で「設定ディレクトリ」に書いたものも並び、切り替えても残る
+  cli(['config', 'set', 'plugins.claude.config_dir', '~/.mine']);
+  assert.equal(order().at(-1), '~/.mine');
+  cli(['plugin', 'page', 'claude', 'accounts', '--action', 'use', '--row', '']);
+  assert.equal(order().at(-1), '~/.mine');
+  cli(['plugin', 'page', 'claude', 'accounts', '--action', 'remove', '--row', '~/.mine']);
+  assert.deepEqual(order(), ['', '~/.claude-work', '~/.claude-home']);
   // 使用量は、オフにすると聞かない
   cli(['config', 'set', 'plugins.claude.usage', 'false']);
   await gone('使用済み');

@@ -7,11 +7,12 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$1" = config_dir ]; then
   . "$here/accounts.sh"
+  adopt
   look_up
   accounts | while IFS= read -r line; do
     dir=$(home "${line%%	*}")
     used=
-    [ "$(who "$dir" | cut -f 4)" = out ] || used=$(used "$dir" | fullest | meters)
+    [ "$(who "$dir" saved | cut -f 4)" = out ] || used=$(used "$dir" saved | fullest | meters)
     printf '%s\t%s\n' "$(shown "$line")" "$used"
   done
   exit
