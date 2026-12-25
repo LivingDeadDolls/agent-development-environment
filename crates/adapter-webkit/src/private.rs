@@ -11,7 +11,7 @@ use objc2::{
 use objc2_foundation::{
     NSNumber, NSObjectNSKeyValueCoding, NSObjectProtocol, NSURLCredential, NSURLProtectionSpace, ns_string,
 };
-use objc2_web_kit::{WKNavigationAction, WKPreferences, WKWebView};
+use objc2_web_kit::{WKNavigationAction, WKPreferences, WKSnapshotConfiguration, WKWebView};
 
 /// 音を出しているかの、見張る項目の名前（`WKWebView` の KVO）。
 pub const SOUND: &str = "_isPlayingAudio";
@@ -41,6 +41,16 @@ pub fn inspect(view: &WKWebView) {
 pub fn has_sound(view: &WKWebView) -> bool {
     // SAFETY: 引数の無い、真偽を返す口。あることを確かめてから呼ぶ
     view.respondsToSelector(sel!(_isPlayingAudio)) && unsafe { msg_send![view, _isPlayingAudio] }
+}
+
+/// 見えていない所も含む、ページの全体を撮るようにする（四角は見なくなる）。できたら true。macOS 15 から。
+pub fn shoot_whole(settings: &WKSnapshotConfiguration) -> bool {
+    let can = settings.respondsToSelector(sel!(_setUsesContentsRect:));
+    if can {
+        // SAFETY: 真偽を 1 つ取る口。あることを確かめた
+        unsafe { msg_send![settings, _setUsesContentsRect: true] }
+    }
+    can
 }
 
 /// 利用者が押したことで始まった移動か（スクリプトを通しても分かる）。

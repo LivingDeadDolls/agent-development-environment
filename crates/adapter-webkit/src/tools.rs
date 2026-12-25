@@ -13,17 +13,20 @@ use objc2::{
     rc::{Retained, autoreleasepool},
     runtime::{AnyObject, ProtocolObject},
 };
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage};
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSView,
+};
 use objc2_foundation::{NSCopying, NSData, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, ns_string};
 use objc2_web_kit::{
     WKContentWorld, WKPDFConfiguration, WKSnapshotConfiguration, WKUserContentController, WKUserScript,
-    WKUserScriptInjectionTime,
+    WKUserScriptInjectionTime, WKWebView,
 };
 use serde_json::{Value, json};
 
 use crate::{
     asker::asking,
     ear::Ear,
+    private,
     stage::{Stage, later},
 };
 
@@ -162,9 +165,10 @@ pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
         _ => Value::Null,
     };
     let side = |name: &str| size[name].as_f64().unwrap_or_default();
-    // 見えている所からはみ出すと、その分が真っ白になる。PDF なら、見えない所も描かれる。数えるのは、ページの左上から
+    let whole = Rect { x: 0.0, y: 0.0, width: side("wholeWidth"), height: side("wholeHeight") };
+    // 四角が見えている所からはみ出すと、その分が真っ白になる。はみ出すものは、別に撮る。数えるのは、ページの左上から
     let over = match shot {
-        Shot::Whole => Some(Rect { x: 0.0, y: 0.0, width: side("wholeWidth"), height: side("wholeHeight") }),
+        Shot::Whole => Some(whole),
         Shot::Part(Rect { x, y, width, height }) => {
             // 端の 1px は、数え方の丸めで、はみ出すことがある
             let within = |from: f64, long: f64, most: f64| from >= -1.0 && from + long <= most + 1.0;
@@ -177,7 +181,7 @@ pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
         (Shot::Pdf, _) => stage.print(page, None, done),
         (_, Some(Rect { x, y, width, height })) => {
             let part = Rect { x, y, width: width.min(TALLEST), height: height.min(TALLEST) };
-            stage.print(page, Some(part), done);
+            stage.shoot_far(page, part, whole.width.max(whole.height) <= TALLEST, done);
         }
         (Shot::Part(part), None) => stage.shoot(page, Some(part), false, done),
         _ => stage.shoot(page, None, shot == Shot::Frame, done),
@@ -228,18 +232,30 @@ impl Stage {
         }
     }
 
+    /// 見えていない所も含む `part`（ページの左上から数えた px）を、画像で。全体を撮ってから、切り取る。
+    /// 全体が大きすぎる（`fits` でない）か、全体を撮る口の無い macOS 14 では、PDF を描く。透けるグラデーションが、透けない色になる。
+    fn shoot_far(&mut self, page: PageId, part: Rect, fits: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+        let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
+        // SAFETY: 画面のスレッドにいる
+        let (settings, zoom) = unsafe { (WKSnapshotConfiguration::new(self.main), view.pageZoom()) };
+        if fits && private::shoot_whole(&settings) {
+            take(&view, &settings, Some((fine(&view), Some(on_view(part, zoom)))), false, done);
+        } else {
+            self.print(page, Some(part), done);
+        }
+    }
+
     /// ページの全体を、PDF で。`part`（ページの左上から数えた px）を渡すと、そこだけを、画像で。
     fn print(&mut self, page: PageId, part: Option<Rect>, done: Sender<Result<Vec<u8>, Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
-        // 見えている所を撮ったものと、同じ細かさにする
-        let fine = view.window().map_or(1.0, |window| window.backingScaleFactor());
+        let fine = fine(&view);
         let made = RcBlock::new(move |data: *mut NSData, error: *mut NSError| {
             // SAFETY: WebKit が渡す、呼ばれている間は生きているもの。どちらかは null
             let (data, error) = unsafe { (data.as_ref(), error.as_ref()) };
             let failed = || Miss::Script(error.map(reason).unwrap_or_default());
             let image = data.filter(|_| part.is_some()).and_then(|data| NSImage::initWithData(NSImage::alloc(), data));
             match (image, data) {
-                (Some(image), _) => encode(Taken(image), Some(fine), false, done.clone()),
+                (Some(image), _) => encode(Taken(image), Some((fine, None)), false, done.clone()),
                 (None, Some(data)) if part.is_none() => drop(done.send(Ok(data.to_vec()))),
                 _ => drop(done.send(Err(failed()))),
             }
@@ -263,16 +279,34 @@ impl Stage {
             if let Some(part) = part {
                 settings.setRect(on_view(part, view.pageZoom()));
             }
-            let taken = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
-                let failed = || Miss::Script(error.as_ref().map(reason).unwrap_or_default());
-                match Retained::retain(image) {
-                    Some(image) => encode(Taken(image), None, small, done.clone()),
-                    None => drop(done.send(Err(failed()))),
-                }
-            });
-            view.takeSnapshotWithConfiguration_completionHandler(Some(&settings), &taken);
+            take(&view, &settings, None, small, done);
         }
     }
+}
+
+/// 撮って、画像のファイルにする。
+fn take(
+    view: &WKWebView,
+    settings: &WKSnapshotConfiguration,
+    cut: Cut,
+    small: bool,
+    done: Sender<Result<Vec<u8>, Miss>>,
+) {
+    let taken = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+        // SAFETY: WebKit が渡す、呼ばれている間は生きているもの。どちらかは null
+        let (image, error) = unsafe { (Retained::retain(image), error.as_ref()) };
+        match image {
+            Some(image) => encode(Taken(image), cut, small, done.clone()),
+            None => drop(done.send(Err(Miss::Script(error.map(reason).unwrap_or_default())))),
+        }
+    });
+    // SAFETY: 画面のスレッドにいる
+    unsafe { view.takeSnapshotWithConfiguration_completionHandler(Some(settings), &taken) };
+}
+
+/// 画面の細かさ（1 つの長さに、いくつの点があるか）。見えている所を撮ったものと、そろえる。
+fn fine(view: &NSView) -> f64 {
+    view.window().map_or(1.0, |window| window.backingScaleFactor())
 }
 
 /// ページの px を、`WKWebView` の座標にする。
@@ -293,18 +327,21 @@ struct Taken(Retained<NSImage>);
 // SAFETY: 渡した側は、もう使わない。NSImage は、1 度に 1 つのスレッドからなら、どこで使ってもよい
 unsafe impl Send for Taken {}
 
-/// 画像のファイルにする。`fine` は、PDF を描く細かさ。長いページでは何秒もかかるので、画面のスレッドを使わない。
-fn encode(image: Taken, fine: Option<f64>, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+/// 描き直すときの細かさと、切り取る所（`drawn`）。None なら、撮ったまま。
+type Cut = Option<(f64, Option<NSRect>)>;
+
+/// 画像のファイルにする。長いページでは何秒もかかるので、画面のスレッドを使わない。
+fn encode(image: Taken, cut: Cut, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
     std::thread::spawn(move || {
         let Taken(image) = { image };
-        let made = autoreleasepool(|_| encoded(&image, fine, small));
+        let made = autoreleasepool(|_| encoded(&image, cut, small));
         let _ = done.send(made.ok_or_else(|| Miss::Script(String::new())));
     });
 }
 
-fn encoded(image: &NSImage, fine: Option<f64>, small: bool) -> Option<Vec<u8>> {
-    let bitmap = match fine {
-        Some(fine) => drawn(image, fine)?,
+fn encoded(image: &NSImage, cut: Cut, small: bool) -> Option<Vec<u8>> {
+    let bitmap = match cut {
+        Some((fine, part)) => drawn(image, fine, part)?,
         None => NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?,
     };
     let kind = if small { NSBitmapImageFileType::JPEG } else { NSBitmapImageFileType::PNG };
@@ -313,10 +350,15 @@ fn encoded(image: &NSImage, fine: Option<f64>, small: bool) -> Option<Vec<u8>> {
     Some(encoded.to_vec())
 }
 
-/// PDF を、`fine` 倍の細かさで描く。大きさを変えて `TIFFRepresentation` に頼むと、何も描かれない。
-fn drawn(pdf: &NSImage, fine: f64) -> Option<Retained<NSBitmapImageRep>> {
-    let NSSize { width, height } = pdf.size();
-    let size = NSSize::new((width * fine).round(), (height * fine).round());
+/// `image`（撮ったものか PDF）の `part`（左上から数える。無ければ全体）を、`fine` 倍の細かさで描く。
+/// PDF の大きさを変えて `TIFFRepresentation` に頼むと、何も描かれないので、じかに描く。
+fn drawn(image: &NSImage, fine: f64, part: Option<NSRect>) -> Option<Retained<NSBitmapImageRep>> {
+    let whole = image.size();
+    let NSRect { origin, size } = part.unwrap_or(NSRect::new(NSPoint::ZERO, whole));
+    // 描く先は、左下から数える
+    let below = whole.height - origin.y - size.height;
+    let corner = NSPoint::new(-origin.x * fine, -below * fine);
+    let size = NSSize::new((size.width * fine).round(), (size.height * fine).round());
     // SAFETY: 点の置き場所は渡さない（向こうで用意する）
     let bitmap = unsafe {
         NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
@@ -336,7 +378,7 @@ fn drawn(pdf: &NSImage, fine: f64) -> Option<Retained<NSBitmapImageRep>> {
     let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
     NSGraphicsContext::saveGraphicsState_class();
     NSGraphicsContext::setCurrentContext(Some(&context));
-    pdf.drawInRect(NSRect::new(NSPoint::ZERO, size));
+    image.drawInRect(NSRect::new(corner, NSSize::new(whole.width * fine, whole.height * fine)));
     NSGraphicsContext::restoreGraphicsState_class();
     Some(bitmap)
 }

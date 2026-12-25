@@ -142,7 +142,8 @@ pub fn taking_pictures(bench: &Bench) {
     let site = Site::start(&[(
         "/",
         "<style>body{margin:0;height:2000px;background:linear-gradient(red 1000px,blue 1000px)}
-        #tall{position:absolute;top:100px;width:200px;height:1800px;background:linear-gradient(lime 900px,blue 900px)}</style><div id=tall></div>",
+        #tall{position:absolute;top:100px;width:200px;height:1800px;background:linear-gradient(lime 900px,blue 900px)}
+        #thin{position:absolute;top:1500px;left:600px;width:400px;height:400px;background:linear-gradient(transparent 50%,lime)}</style><div id=tall></div><div id=thin></div>",
     )]);
     let page = bench.open(&site.url("/"));
     let size = |shot| sides(&bench.engine.shoot(page, shot).unwrap());
@@ -161,6 +162,7 @@ pub fn taking_pictures(bench: &Bench) {
         let tall = shoot(bench, page, "#tall");
         assert_eq!(sides(&tall), (200 * scale, 1800 * scale));
         assert_eq!([color(&tall, 0.5, 0.1), color(&tall, 0.5, 0.9)], ['緑', '青'], "{top}");
+        assert_eq!([color(&whole, 0.6, 0.8), color(&whole, 0.6, 0.94)], ['青', '緑'], "透けるグラデーション {top}");
     }
     bench.engine.close(page);
 }
