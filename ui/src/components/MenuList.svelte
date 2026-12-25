@@ -99,7 +99,9 @@
   function ontoggle({ newState }: ToggleEvent) {
     // マウスで開いた横の一覧は、まだどの行も選んでいない
     if (newState !== 'open' || (beside && list.previousElementSibling?.matches(':hover'))) return;
-    (list.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]') ?? rows(list)[0])?.focus();
+    const all = rows(list);
+    // 自分の行だけを見る。閉じている横の一覧にも、選んでいる行がある
+    (all.find((row) => row.matches('[aria-selected="true"], [aria-current]')) ?? all[0])?.focus();
   }
 
   function onbeforetoggle({ newState }: ToggleEvent) {
