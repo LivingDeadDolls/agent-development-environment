@@ -38,49 +38,65 @@
     // 文字を作り直すと、選んでいる所が消える
     else if (getSelection()?.isCollapsed !== false) painted = PLAIN;
   });
+
+  /** 色の付いた文字を並べる。何百もあるので、1 つずつを Svelte に描かせない。変わっていない所は残す（選んでいる文字が消えないように）。 */
+  function fill(el: HTMLElement) {
+    const before = [...el.childNodes];
+    parts.forEach(({ text, kind }, i) => {
+      const old = before[i];
+      if (old && (old instanceof HTMLElement ? old.className : '') === kind) {
+        if (old.textContent !== text) old.textContent = text;
+        return;
+      }
+      const made = kind ? Object.assign(document.createElement('span'), { className: kind, textContent: text }) : document.createTextNode(text);
+      if (old) old.replaceWith(made);
+      else el.append(made);
+    });
+    before.slice(parts.length).forEach((old) => old.remove());
+  }
 </script>
 
-{#each parts as part, i (i)}{#if part.kind}<span class={part.kind}>{part.text}</span>{:else}{part.text}{/if}{/each}
+{#if painted.parts.length}<span class="painted" {@attach fill}></span>{:else}{source}{/if}
 
 <style>
-  span:global(.tok-keyword),
-  span:global(.tok-operator) {
+  .painted :global(.tok-keyword),
+  .painted :global(.tok-operator) {
     color: var(--syntax-keyword);
   }
 
-  span:global(.tok-string),
-  span:global(.tok-string2) {
+  .painted :global(.tok-string),
+  .painted :global(.tok-string2) {
     color: var(--syntax-string);
   }
 
-  span:global(.tok-number),
-  span:global(.tok-bool),
-  span:global(.tok-atom),
-  span:global(.tok-literal) {
+  .painted :global(.tok-number),
+  .painted :global(.tok-bool),
+  .painted :global(.tok-atom),
+  .painted :global(.tok-literal) {
     color: var(--syntax-constant);
   }
 
-  span:global(.tok-typeName),
-  span:global(.tok-className),
-  span:global(.tok-namespace) {
+  .painted :global(.tok-typeName),
+  .painted :global(.tok-className),
+  .painted :global(.tok-namespace) {
     color: var(--syntax-type);
   }
 
-  span:global(.tok-propertyName),
-  span:global(.tok-labelName) {
+  .painted :global(.tok-propertyName),
+  .painted :global(.tok-labelName) {
     color: var(--syntax-property);
   }
 
-  span:global(.tok-comment),
-  span:global(.tok-meta) {
+  .painted :global(.tok-comment),
+  .painted :global(.tok-meta) {
     color: var(--muted);
   }
 
-  span:global(.tok-inserted) {
+  .painted :global(.tok-inserted) {
     color: var(--done);
   }
 
-  span:global(.tok-deleted) {
+  .painted :global(.tok-deleted) {
     color: var(--err);
   }
 </style>

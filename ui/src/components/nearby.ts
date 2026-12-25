@@ -26,7 +26,7 @@ export function nearbyIn(box: HTMLElement): { nearby: Nearby; stop: () => void }
  * free は、ほかの所が送る場所を決めているので、手を出さない間（一番下に付いていくなど）。
  * grows なら、上の端に掛かっているものは、描かれると仮の高さから下へ伸びる（content-visibility）。その次のものを目印にする。
  */
-export function holdPlace(box: HTMLElement, content: HTMLElement, below: number, { free = () => false, grows = false } = {}): () => void {
+export function holdPlace(box: HTMLElement, content: HTMLElement, below: number, { free = () => false, grows = false }: { free?: () => boolean; grows?: boolean } = {}): () => void {
   let mark: { el: Element; top: number } | null = null;
   const remember = () => {
     const { left, top, width, bottom } = box.getBoundingClientRect();
