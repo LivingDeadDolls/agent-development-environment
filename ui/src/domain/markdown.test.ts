@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseMarkdown, type Block } from './markdown.ts';
+import { parseFile, parseMarkdown, type Block } from './markdown.ts';
 
 const text = (text: string) => ({ type: 'text' as const, text });
 const paragraph = (...of: Extract<Block, { type: 'paragraph' }>['of']): Block => ({ type: 'paragraph', of });
@@ -36,4 +36,29 @@ test('一覧・チェックリスト・引用・表を読む', () => {
   assert.deepEqual(quote, { type: 'quote', of: [paragraph(text('引用'))] });
   assert.deepEqual(table, { type: 'table', align: ['center', 'right'], head: [[text('a')], [text('b')]], rows: [[[text('1')], [{ type: 'code', text: '2' }]]] });
   assert.deepEqual(rule, { type: 'rule' });
+});
+
+test('自分のファイルは、画像と折りたたみも読み、始まる行が分かる', () => {
+  // DOMParser は、画面にしか無い。ここでは、印だけを見分ける
+  const html = {
+    blocks: (raw: string): Block[] => (raw.startsWith('<details') ? [{ type: 'fold', title: [text('題')], of: [] }] : []),
+    inline: (raw: string) => (raw === '<br>' ? [{ type: 'break' as const }] : []),
+  };
+  const source = '---\ntitle: a\n---\n# 題\n\n![絵](a.png)<br><b>太</b>\n\n<details>\n<summary>題</summary>\n\n中\n\n</details>\n\n後\n';
+  assert.deepEqual(parseFile(source, html), [
+    { line: 4, block: { type: 'heading', depth: 1, of: [text('題')] } },
+    { line: 6, block: paragraph({ type: 'image', href: 'a.png', text: '絵', width: null }, { type: 'break' }, text('太')) },
+    { line: 8, block: { type: 'fold', title: [text('題')], of: [paragraph(text('中'))] } },
+    { line: 15, block: paragraph(text('後')) },
+  ]);
+});
+
+test('自分のファイルの数式を読み、値段とは間違えない', () => {
+  const html = { blocks: () => [], inline: () => [] };
+  const read = (source: string) => parseFile(source, html).map(({ block }) => block);
+  assert.deepEqual(read('円は $\\pi r^2$ で、\n\n$$\na = b\n$$\n\n後'), [paragraph(text('円は '), { type: 'math', text: '\\pi r^2' }, text(' で、')), { type: 'math', text: 'a = b' }, paragraph(text('後'))]);
+  assert.deepEqual(read('環境変数$HOMEと$PATHを使う'), [paragraph(text('環境変数$HOMEと$PATHを使う'))]);
+  assert.deepEqual(read('```math\nx\n```'), [{ type: 'math', text: 'x' }]);
+  for (const plain of ['$5 と $10', '$ a $', 'US$5、$x']) assert.deepEqual(read(plain), [paragraph(text(plain))], plain);
+  assert.deepEqual(parseMarkdown('$a$'), [paragraph(text('$a$'))], '会話の文は、これまでどおり');
 });

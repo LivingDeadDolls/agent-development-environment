@@ -243,7 +243,11 @@ fn read_files(found: &str, area: Area, same: impl Fn(&str, &str) -> bool) -> Vec
 
 /// 中身を、文字にする。UTF-8 でなければ（Shift_JIS など）、ファイルの全部（`whole`）から、文字コードを見分ける。
 fn shown(bytes: &[u8], whole: impl FnOnce() -> Vec<u8>) -> Cow<'_, str> {
-    std::str::from_utf8(bytes).map_or_else(|_| files::plain_like(bytes, &whole()), Cow::Borrowed)
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.into();
+    }
+    let coding = files::Coding::of(&whole());
+    coding.map_or_else(|| String::from_utf8_lossy(bytes), |coding| coding.decode(bytes).into())
 }
 
 /// ファイルの全部を、足したものとして見せる。

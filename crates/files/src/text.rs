@@ -43,7 +43,7 @@ pub fn version(bytes: &[u8]) -> String {
 pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     let (encoding, mark) = match Encoding::for_bom(bytes) {
         Some(found) => found,
-        None => (guess(bytes)?, 0),
+        None => (guess(bytes, true)?, 0),
     };
     let (text, _) = encoding.decode_without_bom_handling(&bytes[mark..]);
     // UTF-8 でないものは推測なので、文字のファイルに出てこない制御文字があれば、文字ではなかったとみなす
@@ -59,24 +59,38 @@ pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     Some(Decoded { text, format, faithful })
 }
 
+/// 大きいファイルを、行ごとに読むときの、文字コード。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Coding(&'static Encoding);
+
+impl Coding {
+    /// 初めの部分から決める。文字のファイルでないか、行ごとに分けられない文字コード（UTF-16）なら None。
+    pub fn of(head: &[u8]) -> Option<Self> {
+        // 途中で切れた文字は、間違いとみなさない
+        let cut = std::str::from_utf8(head).err().filter(|e| e.error_len().is_none()).map(|e| e.valid_up_to());
+        let encoding = match Encoding::for_bom(head) {
+            Some((found, _)) => found,
+            None => guess(&head[..cut.unwrap_or(head.len())], false)?,
+        };
+        (encoding != UTF_16LE && encoding != UTF_16BE).then_some(Self(encoding))
+    }
+
+    pub fn decode(self, line: &[u8]) -> String {
+        self.0.decode_with_bom_removal(line).0.into_owned()
+    }
+}
+
 /// 探すための文字。文字のファイルでなければ None。改行は元のまま。ほとんどのファイルは、写さずに済む。
 pub fn plain(bytes: &[u8]) -> Option<Cow<'_, str>> {
     let (encoding, mark) = match Encoding::for_bom(bytes) {
         Some(found) => found,
-        None => (guess(bytes)?, 0),
+        None => (guess(bytes, true)?, 0),
     };
     Some(encoding.decode_without_bom_handling(&bytes[mark..]).0)
 }
 
-/// ファイルの一部を、全部（`whole`。途中までのこともある）から見分けた文字コードで読む。短い一部だけでは、見分けを間違えるため。
-pub fn plain_like<'a>(part: &'a [u8], whole: &[u8]) -> Cow<'a, str> {
-    // 途中までなので、終わりの文字が切れているだけのことがある
-    let unfinished = std::str::from_utf8(whole).is_err_and(|e| e.error_len().is_none());
-    let encoding = if unfinished { None } else { guess(whole) };
-    encoding.unwrap_or(UTF_8).decode_without_bom_handling(part).0
-}
-
-fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
+/// `whole` でなければ、途中で切れている（最後の文字が半分でも、間違いとみなさない）。
+fn guess(bytes: &[u8], whole: bool) -> Option<&'static Encoding> {
     if bytes[..bytes.len().min(HEAD)].contains(&0) {
         return None;
     }
@@ -84,7 +98,7 @@ fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
         return Some(UTF_8);
     }
     let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
-    detector.feed(bytes, true);
+    detector.feed(bytes, whole);
     Some(detector.guess(None, Utf8Detection::Deny))
 }
 
@@ -144,15 +158,6 @@ mod tests {
         read_back("", format("UTF-8", false, false));
         read_back("最後に改行が無い", format("UTF-8", false, false));
         read_back("café crème, déjà vu\n", format("windows-1252", false, false));
-    }
-
-    #[test]
-    fn a_part_is_read_like_the_whole_file() {
-        let whole = encode("設定ファイルの説明です。\n名前 = 値\n", &format("Shift_JIS", false, false)).unwrap();
-        let part = encode("値", &format("Shift_JIS", false, false)).unwrap();
-        assert_eq!(plain_like(&part, &whole), "値");
-        let cut = "日本語".as_bytes();
-        assert_eq!(plain_like("語".as_bytes(), &cut[..cut.len() - 1]), "語");
     }
 
     #[test]

@@ -16,6 +16,7 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
   const { Documents } = await vite.ssrLoadModule('/src/app/documents.svelte.ts');
   const drafts: Record<string, { path: string; text: string; format: object; version: string }> = {};
   const refuse = (key: string) => Promise.reject({ key });
+  const shown: string[] = [];
   const port = {
     read: async (_: number, path: string) => {
       const text = texts[path];
@@ -31,6 +32,9 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
       return `v:${text}`;
     },
     committed: async (_: number, path: string) => (path === 'outside' ? refuse('error-change-outside') : `committed ${path}`),
+    /** 整える道具のふり。決めていなければ null */
+    tidy: async (_: number, __: string, ___: string): Promise<object | null> => null,
+    show: async (_: number, path: string, { line }: { line: number }) => void shown.push(`${path}:${line}`),
     draft: async (_: number, path: string) => drafts[path] ?? null,
     draftPaths: async () => Object.keys(drafts),
     keepDraft: async (_: number, path: string, draft: (typeof drafts)[string] | null) => void (draft ? (drafts[path] = draft) : delete drafts[path]),
@@ -49,7 +53,7 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
     await file.settle();
     return file;
   };
-  return { documents, texts, drafts, view, ready, port };
+  return { documents, texts, drafts, view, ready, port, shown };
 }
 
 test('前のコミットから変わった所を見せている間も、直して保存できる', async () => {
@@ -294,4 +298,106 @@ test('読めないファイルは「保存できた」とみなさず、文字�
   const again = documents.open(1, 'a');
   await again.check();
   assert.deepEqual([again.text, again.dirty, texts.a], ['mine', true, 'one']);
+});
+
+/** = の周りをあける道具で整える、開いたファイル。during は、整えている間に起きること。 */
+async function tidying(editor: object) {
+  const opened = await open({ a: 'a=1' }, editor);
+  const { texts, port } = opened;
+  const tool = { runs: 0, during: async () => {} };
+  port.tidy = async (_, path, version) => {
+    tool.runs++;
+    assert.equal(version, `v:${texts[path]}`, '保存した版を渡す');
+    await tool.during();
+    texts[path] = texts[path]!.replace(/ *= */g, ' = ');
+    return port.read(1, path);
+  };
+  const file = await opened.ready('a');
+  const save = async () => {
+    await file.save();
+    // 整え終わるまで、待つ
+    await file.check();
+  };
+  return { ...opened, tool, file, save, screen: opened.view(file) };
+}
+
+test('保存すると、決めた道具で整える。待つ間に打ったものは残り、整えられなくても、保存は済んでいる', async () => {
+  const { documents, texts, port, tool, file, save, screen } = await tidying({ autosave: false, final_newline: true });
+  screen.edit('b=2');
+  await save();
+  assert.deepEqual([texts.a, screen.text(), file.dirty], ['b = 2\n', 'b = 2\n', false], '最後の改行を足してから、整える');
+
+  screen.edit('c=3\n');
+  tool.during = async () => screen.edit('c=3 and more\n');
+  await save();
+  assert.deepEqual([texts.a, screen.text(), file.dirty, file.conflict], ['c = 3\n', 'c=3 and more\n', true, null]);
+  tool.during = async () => {};
+  await save();
+  assert.deepEqual([texts.a, file.dirty, file.conflict], ['c = 3 and more\n', false, null], '整えたものを、外での書き換えと間違えない');
+
+  port.tidy = () => Promise.reject({ key: 'error-format-failed' });
+  screen.edit('bad\n');
+  assert.equal(await documents.saveAll(1, ['a']), true);
+  await file.check();
+  assert.deepEqual([texts.a, file.dirty, file.error, file.untidy?.key], ['bad\n', false, null, 'error-format-failed']);
+});
+
+test('整えている間に、エージェントも書き、利用者も打ったら、どちらも消さずに聞く', async () => {
+  const { texts, tool, file, save, screen } = await tidying({ autosave: false });
+  screen.edit('b=2');
+  tool.during = async () => {
+    texts.a = 'agent=1';
+    screen.edit('b=2 mine');
+  };
+  await save();
+  assert.deepEqual([screen.text(), file.conflict], ['b=2 mine', 'changed']);
+  await file.save();
+  assert.equal(texts.a, 'agent = 1');
+  // 打っていなければ、エージェントのものにそろえる
+  await file.reload();
+  screen.edit('c=3');
+  tool.during = async () => void (texts.a = 'agent=2');
+  await save();
+  assert.deepEqual([screen.text(), file.conflict, file.dirty], ['agent = 2', null, false]);
+});
+
+test('整えている間も、打ったものを書き留め、閉じられる', async () => {
+  const { documents, drafts, tool, file, screen } = await tidying({ autosave: false });
+  let finish = () => {};
+  tool.during = () => new Promise((done) => (finish = done));
+  screen.edit('b=2');
+  await file.save();
+  assert.deepEqual(await documents.unsaved(1, [1]), [], '保存は済んでいる');
+  screen.edit('b=2 more');
+  assert.deepEqual([await documents.unsaved(1, [1]), drafts.a?.text], [['a'], 'b=2 more']);
+  // 「保存しない」で閉じた後に、整え終わっても、直しは戻らない
+  file.drop();
+  delete drafts.a;
+  finish();
+  await file.check();
+  assert.deepEqual([drafts, tool.runs], [{}, 1]);
+});
+
+test('自動の保存では整えず、その後に保存すると、整える', async () => {
+  const { texts, tool, save, screen } = await tidying({ autosave: true, autosave_delay: 0, final_newline: true });
+  screen.edit('b=2');
+  await pause(20);
+  assert.deepEqual([texts.a, tool.runs], ['b=2', 0]);
+  await save();
+  assert.deepEqual([texts.a, tool.runs], ['b = 2\n', 1]);
+});
+
+test('定義へ移った後、前にいた所へ戻れる', async () => {
+  const { documents, shown } = await open({ a: 'one' });
+  documents.front = 'a';
+  documents.line = 7;
+  await documents.go(1, 'b', { line: 3, column: 1 }, false);
+  documents.front = 'b';
+  documents.line = 4;
+  await documents.step(1, -1);
+  await documents.step(2, -1);
+  documents.front = 'a';
+  documents.line = 7;
+  await documents.step(1, 1);
+  assert.deepEqual(shown, ['b:3', 'a:7', 'b:4']);
 });

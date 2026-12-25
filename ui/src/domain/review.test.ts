@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { changesIn, diffRows, type Patch } from './patch.ts';
-import { hitsIn, piecesOf, pickedIn, withConflicts, withNotes, type Note, type Places, type ShownRow } from './review.ts';
+import { hitsIn, picked, pickedIn, piecesOf, withConflicts, withNotes, type Note, type Places, type ShownRow } from './review.ts';
 
 const patch: Patch = {
   hunks: [
@@ -68,4 +68,10 @@ test('探している文字は、大文字と小文字を区別せず、違う�
   assert.deepEqual(hitsIn(diffRows(patch, false), 'c'), [2, 4]);
   assert.deepEqual(hitsIn(diffRows(patch, true), 'c'), [2], '左右のどちらにもあれば、1 行');
   assert.deepEqual(hitsIn(diffRows(patch, false), ''), []);
+});
+
+test('ファイルの行に付けるメモは、前と後の行も覚える', () => {
+  const text = 'a\nb\nc\nd\ne\nf\n';
+  assert.deepEqual(picked(text, 2, 3), { old: false, from: 2, to: 3, quote: 'b\nc', before: ['a'], after: ['d', 'e', 'f'] });
+  assert.deepEqual(picked(text, 6, 6), { old: false, from: 6, to: 6, quote: 'f', before: ['c', 'd', 'e'], after: [''] });
 });

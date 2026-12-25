@@ -94,6 +94,7 @@ fn nothing_the_repository_says_runs_while_only_looking() {
         &["diff-files", "-p", "--no-ext-diff", "--no-textconv"],
         &["diff-index", "-p", "--no-ext-diff", "--no-textconv", "HEAD"],
         &["diff-index", "--numstat", "--no-ext-diff", "--no-textconv", "HEAD"],
+        &["blame", "--no-textconv", "--porcelain", "-L", "1,1", "--", "b"],
         &["log", "--format=%s", "signed"],
     ] {
         touch();

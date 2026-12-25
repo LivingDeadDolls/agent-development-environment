@@ -57,6 +57,9 @@ pub struct Project {
     /// 書いてもらうコミットメッセージへの指示。空なら、全体の `changes.message_note`
     #[serde(skip_serializing_if = "String::is_empty")]
     pub message_note: String,
+    /// 保存したときに整える道具。1 行に 1 つの「対象: コマンド」（`*.ts, *.tsx: prettier --write`）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub format: String,
 }
 
 /// 変更の一覧と、差分の見せ方（画面のメニューで変える）と、文を書いてもらうこと。
@@ -359,11 +362,45 @@ pub struct Editor {
     pub font: String,
     /// 文字の大きさ（px）。0 なら、ターミナルと同じ
     pub font_size: i64,
+    /// Markdown の、初めの見せ方
+    pub markdown: Reading,
+    /// 保存するとき、最後が改行でなければ足す
+    pub final_newline: bool,
+    /// 右の端に、全体の形を小さく出す
+    pub minimap: bool,
+    /// Vim の操作で直す
+    pub vim: bool,
+}
+
+/// Markdown の見せ方。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Reading {
+    /// 見た目のまま書く
+    #[default]
+    Rich,
+    /// 元の文字
+    Source,
+    /// 元の文字と見た目を、横に並べる
+    Both,
+    /// 見た目
+    View,
 }
 
 impl Default for Editor {
     fn default() -> Self {
-        Self { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: String::new(), font_size: 0 }
+        Self {
+            autosave: false,
+            autosave_delay: 1000,
+            wrap: true,
+            whitespace: false,
+            font: String::new(),
+            font_size: 0,
+            markdown: Reading::Rich,
+            final_newline: false,
+            minimap: false,
+            vim: false,
+        }
     }
 }
 

@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::{
     Change, Core,
+    contents::WITHIN,
     errors::{file_error, store_error},
     panes::FILE,
     phrases,
@@ -34,6 +35,9 @@ pub struct FileData {
     pub preview: bool,
     /// 前のコミットから変わった所を見せる
     pub changes: bool,
+    /// 選んだ見せ方（画面の側の名前。ui/src/domain/view.ts の Mode）。空なら、種類ごとの初めの見せ方
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mode: String,
 }
 
 /// 見せる行と桁（1 から。0 なら、決めない）と、前のコミットから変わった所を見せるか。
@@ -75,7 +79,8 @@ impl Core {
             let turn = kept.map_or(0, |(_, file)| file.turn) + 1;
             // 仮でないタブを、仮に戻さない
             let preview = preview && same.is_none_or(|(_, file)| file.preview);
-            let data = json!(FileData { path: path.clone(), line, column, turn, preview, changes });
+            let mode = same.map(|(_, file)| file.mode.clone()).unwrap_or_default();
+            let data = json!(FileData { path: path.clone(), line, column, turn, preview, changes, mode });
             if let Some((pane, _)) = kept {
                 used = *pane;
                 l.set_data(used, data);
@@ -120,6 +125,9 @@ impl Core {
 
     /// 作業フォルダから見たパスにそろえる。外のファイルは、絶対パスのまま。無ければ失敗。
     fn path_in(&self, task: TaskId, path: &str) -> Result<String, Message> {
+        if let Some((outer, _, name)) = self.packed(task, path) {
+            return Ok(format!("{}{WITHIN}{name}", self.path_in(task, outer)?));
+        }
         let root = self.work_folder(task)?;
         let at = root.join(path);
         let missing = |_| file_error(FileError::Missing(path.into()));
@@ -136,6 +144,9 @@ impl Core {
     }
 
     pub fn read_file(&self, task: TaskId, path: &str) -> Result<Document, Message> {
+        if self.packed(task, path).is_some() {
+            return self.view_bytes(task, path).map(|bytes| Document::packed(&bytes));
+        }
         self.files.read(&self.work_folder(task)?, path).map_err(file_error)
     }
 
@@ -234,7 +245,7 @@ impl Core {
     }
 }
 
-fn files_in(layout: &Layout) -> Vec<(u32, FileData)> {
+pub(crate) fn files_in(layout: &Layout) -> Vec<(u32, FileData)> {
     layout.panes().into_iter().filter_map(|pane| Some((pane.id, shown(pane)?))).collect()
 }
 
