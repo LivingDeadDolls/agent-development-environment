@@ -138,8 +138,8 @@
     });
     resized.observe(content);
     resized.observe(box);
-    const release = holdPlace(box, content, 0, { free: () => following, grows: true });
-    const { nearby, stop } = nearbyIn(box);
+    const { during, stop: release } = holdPlace(box, content, 0, { free: () => following, grows: true });
+    const { nearby, stop } = nearbyIn(box, during);
     near.nearby = nearby;
     return () => {
       resized.disconnect();

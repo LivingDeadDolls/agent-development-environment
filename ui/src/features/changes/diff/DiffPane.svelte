@@ -63,7 +63,7 @@
     if (!box || !content) return;
     const { nearby: watch, stop } = nearbyIn(box);
     nearby = watch;
-    const release = holdPlace(box, content, HEADER);
+    const { stop: release } = holdPlace(box, content, HEADER);
     return () => {
       stop();
       release();
