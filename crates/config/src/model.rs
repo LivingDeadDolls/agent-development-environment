@@ -45,13 +45,13 @@ pub struct General {
     pub confirm_close: bool,
 }
 
-/// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
+/// 画面・メニュー・通知・CLI の言語。英語を出すのはリリースのときなので、それまで初めの値は日本語で、設定の画面でも日本語しか選べない。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     /// macOS に合わせる
-    #[default]
     System,
+    #[default]
     Ja,
     En,
 }
@@ -188,7 +188,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { language: Language::System, confirm_close: true }
+        Self { language: Language::default(), confirm_close: true }
     }
 }
 

@@ -85,18 +85,10 @@
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
   {#if page === 'general'}
+    <!-- 英語を出すのはリリースのとき。それまでは見た目だけ -->
     <Section title={t('settings-section-language')}>
-      <Row label={t('settings-language')} detail={t('settings-language-detail')}>
-        <SelectField
-          inline
-          label={t('settings-language')}
-          bind:value={() => general.language, (language) => void setGeneral({ language })}
-          options={[
-            { value: 'system', label: t('settings-language-system') },
-            { value: 'ja', label: t('settings-language-ja') },
-            { value: 'en', label: t('settings-language-en') },
-          ]}
-        />
+      <Row label={t('settings-language')} soon={t('settings-language-soon')}>
+        <SelectField inline label={t('settings-language')} value="ja" options={[{ value: 'ja', label: t('settings-language-ja') }]} />
       </Row>
     </Section>
     <Section title={t('settings-section-confirm')}>

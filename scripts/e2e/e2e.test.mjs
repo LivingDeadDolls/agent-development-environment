@@ -614,17 +614,17 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   shot('Codex');
 });
 
-test('言語を選ぶと、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
+test('言語を変えると、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
   const wrong = () => cli(['config', 'set', 'terminal.font_sise', 1]);
   const tabs = () => rows('tab', 'list', '--task', 1).length;
   cli(['task', 'open', 1]);
   try {
     await settings('一般');
-    click('popupbutton', '表示する言語');
-    click('statictext', 'English');
+    // 英語を出すのはリリースのときなので、画面では選べない
+    cli(['config', 'set', 'general.language', 'en']);
     // 開いている設定の画面と、その後ろ
     await sees('Settings categories');
-    await sees('Display language');
+    await sees('Ask before closing a tab');
     shot('英語');
     click('button', 'Plugins');
     await sees('Opens Claude Code in a tab.');

@@ -36,7 +36,7 @@ fn chosen(settings: &Settings) -> Option<Language> {
     settings.get().ok().map(|config| config.general.language)
 }
 
-/// アプリのデータを置くフォルダ `data` の設定で選んだ言語。設定ファイルを読めなければ、macOS に合わせる。
+/// アプリのデータを置くフォルダ `data` の設定で選んだ言語。設定ファイルを読めなければ、初めの値。
 pub fn language(data: &Path) -> &'static str {
     name(chosen(&Settings::new(Box::new(TomlFile(data.join("config.toml"))))).unwrap_or_default())
 }
@@ -72,12 +72,12 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let write = |text: &str| std::fs::write(data.path().join("config.toml"), text).unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        assert_eq!((core.language(), language(data.path())), (*SYSTEM, *SYSTEM));
+        assert_eq!((core.language(), language(data.path())), ("ja", "ja"));
         for (written, expected) in [("ja", "ja"), ("en", "en"), ("system", *SYSTEM)] {
             write(&format!("[general]\nlanguage = {written:?}\n"));
             assert_eq!((core.language(), language(data.path())), (expected, expected));
             write("[general");
-            assert_eq!((core.language(), language(data.path())), (expected, *SYSTEM), "{written}");
+            assert_eq!((core.language(), language(data.path())), (expected, "ja"), "{written}");
         }
     }
 

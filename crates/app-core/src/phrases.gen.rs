@@ -173,20 +173,12 @@ pub fn settings_language() -> Message {
     Message { key: "settings-language".into(), args: [].into() }
 }
 
-pub fn settings_language_detail() -> Message {
-    Message { key: "settings-language-detail".into(), args: [].into() }
-}
-
-pub fn settings_language_system() -> Message {
-    Message { key: "settings-language-system".into(), args: [].into() }
+pub fn settings_language_soon() -> Message {
+    Message { key: "settings-language-soon".into(), args: [].into() }
 }
 
 pub fn settings_language_ja() -> Message {
     Message { key: "settings-language-ja".into(), args: [].into() }
-}
-
-pub fn settings_language_en() -> Message {
-    Message { key: "settings-language-en".into(), args: [].into() }
 }
 
 pub fn settings_version() -> Message {
