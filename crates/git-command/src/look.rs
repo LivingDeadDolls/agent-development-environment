@@ -35,6 +35,21 @@ pub struct Look {
 }
 
 impl Look {
+    /// 利用者がそこで作業させているフォルダ。設定に書かれた filter は、ふつうの git と同じに動かす。止めたまま中身を残すと、
+    /// 戻したときに壊れる（リポジトリの設定で入れた Git LFS や git-crypt）。フックは動かさない。
+    pub fn trusted(folder: &Path) -> Self {
+        Self { folder: folder.into(), off: vec![] }
+    }
+
+    /// 利用者のステージの代わりに `index` を使い、`input` を標準入力に渡す。
+    pub fn given_index(&self, index: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+        let mut git = self.command(args);
+        git.env("GIT_INDEX_FILE", index);
+        read(git, input, usize::MAX).map(|(bytes, _)| bytes)
+    }
+}
+
+impl Look {
     pub fn at(folder: &Path) -> Self {
         let mut look = Self { folder: folder.into(), off: vec![] };
         let ask = ["config", "--includes", "--show-scope", "--null", "--name-only", "--get-regexp"];

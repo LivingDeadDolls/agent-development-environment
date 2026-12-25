@@ -30,7 +30,7 @@
     ...(at.link
       ? [
           { label: t('chat-link-open'), icon: 'box-out' as const, onclick: () => openLink(at.link) },
-          { label: t('chat-link-copy'), icon: 'link' as const, onclick: () => copy(at.link) },
+          { label: t('link-copy'), icon: 'link' as const, onclick: () => copy(at.link) },
         ]
       : []),
     ...(at.said ? [{ label: t('chat-copy-said'), icon: 'copy' as const, lined: !!(at.chosen || at.link), onclick: () => copy(at.said) }] : []),

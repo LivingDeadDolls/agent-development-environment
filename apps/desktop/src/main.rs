@@ -101,7 +101,7 @@ fn main() {
             keys::set(app.handle(), &app.state::<Core>().load_config().config);
             let (outside, screen) = (app.handle().clone(), app.handle().clone());
             app.state::<Core>().serve(
-                move |id, args| outside.state::<Core>().run(id, args),
+                move |id, args| outside.state::<Core>().run_outside(id, args),
                 // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
                 move |change| drop(screen.emit("changed", change)),
             );
@@ -125,6 +125,7 @@ fn main() {
                 handle.state::<Core>().renew_terminals();
                 // 前の版のホストを入れ替えた後に、つなぐ
                 watch(handle.clone());
+                handle.state::<Core>().sweep_chat_records();
                 // 前の版のホストが動いている間などは、確かめられない
                 while !handle.state::<Core>().close_orphans() {
                     std::thread::sleep(Duration::from_secs(60));
@@ -330,14 +331,31 @@ fn main() {
             commands::resize_terminal,
             commands::place_pages,
             commands::focus_page,
+            commands::page_tool,
+            commands::shoot_page,
+            commands::keep_picture,
+            commands::page_frame,
+            commands::link_preview,
+            commands::keep_recording,
             commands::replace_terminals,
             commands::listen_chat,
             commands::leave_chat,
             commands::chat_items,
             commands::search_chat,
             commands::chat_detail,
+            commands::sent_prompts,
+            commands::keep_chat_draft,
+            commands::send_chat_draft,
+            commands::attach_files,
+            commands::attach_image,
+            commands::choose_attachments,
+            commands::detach,
+            commands::attached_image,
             commands::wake_chat,
             commands::hold_waiting,
+            commands::wait_for_quota,
+            commands::plan_chat,
+            commands::move_chat,
             commands::can_update,
             commands::check_update,
             commands::install_update,

@@ -20,6 +20,8 @@ export function wordsOf(item: Item): string[] {
       return textsOf(parseMarkdown(item.text));
     case 'tool':
       return [titleOf(item.title)];
+    case 'subagent':
+      return [[item.title, item.detail].filter(Boolean).join(' — ')];
     case 'plan':
       return item.steps.map(({ text }) => text);
     case 'question':

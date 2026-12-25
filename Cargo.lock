@@ -60,6 +60,7 @@ name = "adapter-git"
 version = "0.0.0"
 dependencies = [
  "changes",
+ "chat",
  "git-command",
  "libc",
  "log",
@@ -135,6 +136,7 @@ dependencies = [
 name = "adapter-sqlite"
 version = "0.0.0"
 dependencies = [
+ "browser",
  "changes",
  "chat",
  "files",
@@ -597,6 +599,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]

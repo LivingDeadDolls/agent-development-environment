@@ -19,8 +19,8 @@ async function open(count: number) {
   let hear = (_: Change) => {};
   const asked = { items: 0, find: 0 };
   const port = {
-    listen: async (_, act) => ((hear = act), () => {}),
-    async items(_, before) {
+    listen: async (_, _within, act) => ((hear = act), () => {}),
+    async items(_, _within, before) {
       asked.items++;
       await wait(2);
       return all.slice(Math.max(0, before - 101), before - 1);
@@ -34,12 +34,13 @@ async function open(count: number) {
   const chat = new Chat(1, port);
   chat.open();
   await wait(1);
-  hear({ start: { view: {} as never, items: all.slice(-100) } });
+  const start = (items: Numbered[]) => hear({ start: { view: {} as never, items, draft: null, commands: [] } });
+  start(all.slice(-100));
   const say = (text: string) => {
     all.push({ number: all.length + 1, item: { type: 'agent', text } });
     hear({ item: all.at(-1)! });
   };
-  return { chat, asked, say };
+  return { chat, asked, say, start };
 }
 const numbers = (chat: InstanceType<typeof Chat>) => chat.entries.map(({ number }) => number);
 
@@ -50,6 +51,16 @@ test('遠い所を続けて頼んでも、同じやり取りを 2 回足さな�
   assert.equal(chat.more, true);
   await chat.reach(1);
   assert.deepEqual([numbers(chat)[0], numbers(chat).length, chat.more], [1, 1000, false]);
+});
+
+test('読んでいる間に会話が戻されたら、前のやり取りを混ぜない', async () => {
+  const { chat, start } = await open(1000);
+  const reading = chat.reach(500);
+  start([{ number: 5, item: { type: 'agent', text: '戻した先' } }, { number: 1001, item: { type: 'rewound', turns: 9 } }]);
+  await reading;
+  assert.deepEqual([numbers(chat), chat.more], [[5, 1001], true]);
+  await chat.older();
+  assert.deepEqual([numbers(chat), chat.more], [[1, 2, 3, 4, 5, 1001], false]);
 });
 
 test('会話の中を、新しいほうから順に移り、増えても今いる所から続ける', async () => {

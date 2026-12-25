@@ -1,6 +1,7 @@
 //! 本物の git で確かめる。通信はしない（リモートは、隣のフォルダ）。
 
 mod act;
+mod checkpoints;
 mod flow;
 mod look;
 mod remote;

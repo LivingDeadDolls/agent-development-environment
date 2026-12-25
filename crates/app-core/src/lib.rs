@@ -7,6 +7,7 @@ mod contents;
 mod control;
 mod core;
 mod documents;
+mod drafts;
 mod environment;
 mod errors;
 mod events;
@@ -54,7 +55,7 @@ pub use shortcuts::{Label, OPERATIONS, Shortcut};
 pub use terminal::quoted;
 pub use tidy::STATES;
 pub use views::{Converted, Part};
-pub use web::{Page, PageNews};
+pub use web::{LinkPreview, Page, PageNews, Picture};
 pub use worktrees::Worktree;
 
 pub use adapter_files::{DataRows, DataTable, Portion};

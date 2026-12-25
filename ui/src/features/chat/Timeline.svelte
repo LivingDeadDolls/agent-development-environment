@@ -3,9 +3,11 @@
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
   import { holdPlace, nearbyIn, whenResized } from '../../components/nearby.ts';
-  import { rowsOf, type Row } from '../../domain/chat.ts';
+  import { rowsOf, type Numbered, type Row, type Worked } from '../../domain/chat.ts';
   import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
+  import Rewound from './Rewound.svelte';
+  import UserRow from './UserRow.svelte';
   import Notice from './Notice.svelte';
   import PictureRow from './PictureRow.svelte';
   import Reply from './Reply.svelte';
@@ -14,12 +16,28 @@
   import Work from './Work.svelte';
 
   /** やり取り。最後のほうだけを読んでおき、上にさかのぼると、続きを読む。一番下にいる間は、書かれるのに付いていく。 */
-  let { chat, openLink }: { chat: Chat; openLink: (href: string) => void } = $props();
+  interface Props {
+    chat: Chat;
+    openLink: (href: string) => void;
+    /** サブエージェントの中を見る */
+    onOpen: (one: Numbered) => void;
+    /** 1 往復で変わったものを、差分で見せる。サブエージェントの中には、往復の区切りが無い */
+    onWork?: (work: Worked) => void;
+    /** 戻してよいか確かめる。null なら、前に戻したのを、元に戻す。無ければ、戻せない */
+    onRewind?: (number: number | null) => void;
+  }
+  let { chat, openLink, onOpen, onWork = () => {}, onRewind }: Props = $props();
   const t = getTranslate();
   let shown: Row<Entry>[] = [];
   const rows = $derived.by(() => (shown = rowsOf(chat.entries, shown)));
   const last = $derived(rows.at(-1));
-  const working = $derived(chat.view?.phase === 'working' || chat.view?.phase === 'stopping');
+  /** 元に戻せるのは、最後に戻したものだけ */
+  const lastRewound = $derived(rows.findLast((row) => 'entry' in row && row.entry.item.type === 'rewound'));
+  /** この前まで戻れる指示か。一番初めの指示なら、位置を知らされていなくても、何も話していない会話に戻れる */
+  function rewindable({ number, item }: Entry): boolean {
+    if (!onRewind || !chat.resting || item.type !== 'user' || item.steered) return false;
+    return (!!item.spot && !!chat.view?.can.fork) || (!chat.more && chat.entries.find(({ item }) => item.type === 'user')?.number === number);
+  }
 
   /** i 番目の行で終わる往復の、最後の返事 */
   function replyBefore(i: number): Entry | undefined {
@@ -132,15 +150,17 @@
     {#each rows as row, i (row.key)}
       <div class="row" data-hold data-number={'entry' in row ? row.key : undefined}>
         {#if 'work' in row}
-          <Work {chat} entries={row.work} live={working && row === last} {openLink} />
+          <Work {chat} entries={row.work} live={chat.writing && row === last} {openLink} {onOpen} />
         {:else if row.entry.item.type === 'user'}
-          <p class="user" data-words>{row.entry.text}</p>
+          <UserRow {chat} text={row.entry.text} attachments={row.entry.item.attachments} onRewind={rewindable(row.entry) ? () => onRewind?.(row.key) : null} />
         {:else if row.entry.item.type === 'agent'}
-          {#if row.entry.text.trim()}<Reply text={row.entry.text} writing={working && row === last} {openLink} />{/if}
+          {#if row.entry.text.trim()}<Reply text={row.entry.text} writing={chat.writing && row === last} {openLink} />{/if}
         {:else if row.entry.item.type === 'image'}
           <PictureRow {chat} number={row.key} />
         {:else if row.entry.item.type === 'end'}
-          <End {chat} number={row.key} item={row.entry.item} last={row === last} reply={replyBefore(i)} />
+          <End {chat} number={row.key} item={row.entry.item} last={row === last} reply={replyBefore(i)} {onWork} />
+        {:else if row.entry.item.type === 'rewound'}
+          <Rewound turns={row.entry.item.turns} onUndo={chat.resting && chat.view?.undo && row === lastRewound ? () => onRewind?.(null) : null} />
         {:else if row.entry.item.type === 'compaction'}
           <CompactionRow compaction={row.entry.item} alive={chat.view?.phase !== 'idle'} {openLink} />
         {:else if row.entry.item.type === 'notice' || row.entry.item.type === 'note'}
@@ -180,18 +200,5 @@
 
   .row:empty {
     display: none;
-  }
-
-  .user {
-    width: fit-content;
-    max-width: 85%;
-    margin: var(--space-2) 0 var(--space-2) auto;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-xl);
-    background: var(--raised);
-    line-height: 1.6;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-    user-select: text;
   }
 </style>

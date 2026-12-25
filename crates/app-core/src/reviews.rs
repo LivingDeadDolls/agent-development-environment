@@ -115,7 +115,7 @@ impl Core {
         self.ask(task, to, text, Caller { tab: None, by: &By::default() })
     }
 
-    fn ask(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
+    pub(crate) fn ask(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
         match to {
             Recipient::Tab(tab) => self.prompt(tab, text),
             Recipient::New(plugin) => self.start_agent(plugin, task, text, caller),

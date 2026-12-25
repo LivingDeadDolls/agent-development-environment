@@ -1,8 +1,16 @@
 //! 会話の形。保存先と画面に、この形のまま渡す（画面の側は ui/src/domain/chat.ts）。
 
+use std::collections::BTreeMap;
+
 use kernel::TaskId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::{
+    checkpoint::{Snapshot, Work},
+    draft::{Attachment, Draft, Takes},
+    ports::Numbered,
+};
 
 /// 会話の番号。消しても、ほかの会話に使い回さない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -30,6 +38,11 @@ pub struct Notes {
     /// 名前。初めの指示か、エージェントが付けたもの
     pub title: String,
     pub options: Vec<Choice>,
+    /// 受け取れるもの。起動するまで分からない
+    pub takes: Option<Takes>,
+    pub draft: Draft,
+    /// 添付に付けた、最後の番号
+    pub attached: u32,
     /// 順番を待っている指示
     pub queue: Vec<Waiting>,
     /// 今の往復が始まった時刻（UNIX 秒）。開いたときに残っていたら、途中でアプリが終わっている
@@ -48,6 +61,24 @@ pub struct Notes {
     pub from: Option<Spot>,
     /// 分岐する前の会話
     pub origin: Option<ChatId>,
+    /// 最後に戻したときの、元に戻すのに要るもの
+    pub undo: Option<Undo>,
+    /// 戻して取っておいた、やり取りのまとまりの数
+    pub groups: u32,
+    /// サブエージェントの、エージェントの側での番号と、やり取りの中の番号
+    pub subagents: BTreeMap<String, u32>,
+    /// 前のやり取りを覚えていない相手に、指示と一緒に渡す要点（相手を替えたときと、別の会話から引き継いだとき）
+    pub brief: Option<Brief>,
+    /// 元の会話（`origin`）から、どう始めたか
+    pub born: Born,
+    /// 今の作業が終わったら替える相手
+    pub next: Option<Next>,
+    /// 契約の枠を使い切っている。ほかの終わり方をした往復で消える
+    pub quota: Option<Quota>,
+    /// 前に話していた相手ごとの、選んであったもの。その相手に戻ったら、また使う（絞った権限のまま続けられるように）
+    pub chosen: BTreeMap<String, Vec<Choice>>,
+    /// 最後の往復が終わったときに、まだ続いていたもの（裏で動かしたコマンドなど）の番号。開き直したら、もう止まっている
+    pub going: Vec<u32>,
     /// 最後に知らされた、会話の長さ
     pub usage: Option<Usage>,
 }
@@ -67,6 +98,84 @@ pub struct Cost {
     pub amount: f64,
     /// 通貨（USD など）
     pub currency: String,
+}
+
+/// 元の会話からの、始め方。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Born {
+    /// やり取りごと写した
+    #[default]
+    Fork,
+    /// 要点だけを引き継いだ
+    Handed,
+    /// 元の作業を止めずに、横で質問する。文脈だけを引き継ぐ
+    Side,
+}
+
+/// 契約の枠を使い切ったこと。時刻は UNIX 秒。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Quota {
+    /// 枠が戻る時刻。分からなければ None
+    pub resets: Option<i64>,
+    /// 続けて断られた回数（初めは 0）
+    pub tries: usize,
+    /// 戻ったら続けるように、利用者が決めた
+    pub auto: bool,
+    /// 自動で続ける時刻
+    pub retry: Option<i64>,
+}
+
+/// これまでの会話の要点。中身は、渡すときに作る。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Brief {
+    /// どの会話の、何番まで
+    pub chat: ChatId,
+    pub last: u32,
+    /// 初めに付ける説明（利用者の言語）
+    pub intro: String,
+    /// 付けて渡した指示の番号。まだなら None
+    pub given: Option<u32>,
+}
+
+/// 次の相手。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Next {
+    pub agent: String,
+    /// 要点に付ける説明
+    pub intro: String,
+}
+
+/// 会話を戻したときに、取っておいたもの。元に戻すときは、今のものと入れ替える。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undo {
+    /// 取っておいたやり取りの、まとまりの番号
+    pub group: u32,
+    /// 取っておいたものと、今のものが分かれる所。入れ替えるのは、この番号から後ろ
+    pub start: u32,
+    /// 戻したときの、最後の番号。これより後のものは、戻した後に足したもの
+    pub last: u32,
+    /// 戻した往復の数
+    pub turns: u32,
+    /// エージェントの側での会話と、その位置
+    pub session: Option<String>,
+    pub from: Option<Spot>,
+    pub end: Option<Spot>,
+    pub title: String,
+    /// ファイルも戻したなら、その前と後の様子
+    pub files: Option<Held>,
+    /// 相手と、渡す要点。戻した範囲で、相手を替えていることがある
+    #[serde(default)]
+    pub agent: String,
+    #[serde(default)]
+    pub brief: Option<Brief>,
+}
+
+/// ファイルを戻す前と後の、作業フォルダの様子。after が None なら、戻している途中で終わった
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub before: Snapshot,
+    pub after: Option<Snapshot>,
 }
 
 /// エージェントにできること（ACP で名乗ったもの）。
@@ -95,6 +204,8 @@ pub struct Spot {
 pub struct Waiting {
     pub id: u64,
     pub text: String,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     /// 作業の途中で渡していて、返事を待っている
     #[serde(skip)]
     pub(crate) handed: bool,
@@ -139,13 +250,18 @@ pub struct Pick {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Item {
-    /// 利用者の指示。spot は、エージェントの側での、この指示のすぐ前。steered は、作業の途中で渡したもの
+    /// 利用者の指示。spot は、エージェントの側での、この指示のすぐ前。steered は、作業の途中で渡したもの。
+    /// files は、渡す前の作業フォルダの様子
     User {
         text: String,
+        #[serde(default)]
+        attachments: Vec<Attachment>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spot: Option<Spot>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         steered: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        files: Option<Snapshot>,
     },
     /// エージェントの返事（Markdown）
     Agent {
@@ -168,7 +284,7 @@ pub enum Item {
         title: String,
         detail: String,
     },
-    /// アプリからの知らせ。name と value は、`Unset` のときの、選ばせるものの名前と値
+    /// アプリからの知らせ。name と value は、`Unset` なら選ばせるものの名前と値、`Switched` なら新しい相手と前の相手
     Note {
         note: Note,
         name: String,
@@ -180,13 +296,22 @@ pub enum Item {
     Image {
         mime: String,
     },
-    /// 往復の終わり。detail は、エージェントが返した失敗の説明。spot は、エージェントの側での、この往復のすぐ後
+    /// サブエージェント。中でのやり取りは、これの番号を `Numbered::within` に持つ
+    Subagent(Subagent),
+    /// 会話を戻した。turns は、戻した往復の数
+    Rewound {
+        turns: u32,
+    },
+    /// 往復の終わり。detail は、エージェントが返した失敗の説明。spot は、エージェントの側での、この往復のすぐ後。
+    /// work は、この往復で変わったファイル
     End {
         result: End,
         seconds: i64,
         detail: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spot: Option<Spot>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        work: Option<Work>,
     },
 }
 
@@ -199,6 +324,14 @@ pub enum Note {
     Unset,
     /// 利用者が、エージェントの側を新しい会話にした
     Cleared,
+    /// 時間がかかりすぎるので、作業フォルダの様子を残すのをやめた
+    Unrecorded,
+    /// 相手のエージェントを替えた
+    Switched,
+    /// エージェントが画像を受け取れないので、すぐ上の指示を送っていない
+    NoImages,
+    /// 添付の中身を読めないので、すぐ上の指示を送っていない
+    Lost,
 }
 
 /// 往復の終わり方。
@@ -212,6 +345,8 @@ pub enum End {
     Limit,
     /// エージェントが断った
     Refused,
+    /// 契約の枠を使い切った
+    Quota,
     Failed,
     /// 途中でアプリが終わった
     Closed,
@@ -287,6 +422,22 @@ pub struct Compaction {
     pub error: String,
     pub before: Option<u64>,
     pub after: Option<u64>,
+}
+
+/// エージェントが作った、別のエージェント。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Subagent {
+    /// 親が付けた名前と役割。空のことがある
+    pub title: String,
+    pub detail: String,
+    /// 使っているモデル。分からなければ空
+    pub model: String,
+    /// Pending なら、様子が分からない
+    pub progress: Progress,
+    /// 利用者が、これだけを止められる
+    pub stoppable: bool,
+    /// 今の作業を始めた時刻（UNIX 秒）
+    pub since: i64,
 }
 
 /// 作業リストの 1 行。
@@ -384,16 +535,32 @@ pub struct View {
     /// 今の往復が始まった時刻（UNIX 秒）
     pub since: Option<i64>,
     pub options: Vec<Choice>,
+    /// 受け取れるもの。まだ分からなければ None
+    pub takes: Option<Takes>,
+    /// 書きかけの指示に付けたもの
+    pub attachments: Vec<Attachment>,
     pub queue: Vec<Waiting>,
     /// 利用者が直している、待っている指示
     pub held: Option<u64>,
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,
+    /// そのうち、サブエージェントの中のものの中身。許可なら、頼まれた道具も。会話そのもののやり取りには出ないので、ここで渡す
+    pub asked: Vec<Numbered>,
+    /// 動いているサブエージェント
+    pub subagents: Vec<Numbered>,
     pub problem: Option<Problem>,
     pub can: Can,
-    /// 分岐する前の会話
+    /// 分岐する前か、引き継ぐ前の会話
     pub origin: Option<ChatId>,
     pub usage: Option<Usage>,
+    pub born: Born,
+    /// 最後に戻したのを、元に戻せる
+    pub undo: bool,
+    /// 今の作業が終わったら替わる相手
+    pub next: Option<String>,
+    /// 次の指示に、これまでの要点が付く
+    pub briefing: bool,
+    pub quota: Option<Quota>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -445,7 +612,7 @@ impl End {
         match self {
             Self::Done => Some(Status::Done),
             Self::Stopped => None,
-            Self::Limit | Self::Refused | Self::Failed | Self::Closed => Some(Status::Error),
+            Self::Limit | Self::Refused | Self::Quota | Self::Failed | Self::Closed => Some(Status::Error),
         }
     }
 }

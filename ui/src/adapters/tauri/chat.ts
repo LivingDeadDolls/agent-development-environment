@@ -6,28 +6,41 @@ import type { ChatPort } from '../../ports/chat.ts';
 const run = <T = void>(action: string, chat: number, args: object = {}) => invoke<T>('run_command', { id: `chat.${action}`, args: { chat: String(chat), ...args } });
 
 export const tauriChats: ChatPort = {
-  async listen(chat, hear) {
+  async listen(chat, within, hear) {
     const screen = new Channel<Change>();
     screen.onmessage = hear;
-    const listener = await invoke<number>('listen_chat', { chat, screen });
+    const listener = await invoke<number>('listen_chat', { chat, within, screen });
     return () => {
       screen.onmessage = () => {};
       void invoke('leave_chat', { chat, listener });
     };
   },
-  items: (chat, before) => invoke('chat_items', { chat, before }),
+  items: (chat, within, before) => invoke('chat_items', { chat, within, before }),
   find: (chat, text) => invoke('search_chat', { chat, text }),
   detail: (chat, number) => invoke('chat_detail', { chat, number }),
   wake: (chat) => invoke('wake_chat', { chat }),
   setUp: (chat) => run('setup', chat),
-  send: (chat, text) => run('send', chat, { text }),
-  sendNow: (chat, text) => run('send', chat, { text, now: true }),
-  sendInstead: (chat, number, text) => run('instead', chat, { ask: number, text }),
+  sendDraft: (chat, text, { now = false, instead }) => invoke('send_chat_draft', { chat, text, now, instead: instead ?? null }),
+  keep: (chat, text) => invoke('keep_chat_draft', { chat, text }),
+  attachFiles: (chat, paths) => invoke('attach_files', { chat, paths }),
+  attachImage: (chat, name, data) => invoke('attach_image', { chat, name, data }),
+  chooseAttachments: () => invoke('choose_attachments'),
+  detach: (chat, id) => invoke('detach', { chat, id }),
+  image: (chat, id, small) => invoke('attached_image', { chat, id, small }),
+  sent: (chat, before) => invoke('sent_prompts', { chat, before }),
   requeue: (chat, waiting, { place, ...change }) => run('requeue', chat, { waiting, ...change, ...(place !== undefined && { place: place + 1 }) }),
   unqueue: (chat, waiting) => run('unqueue', chat, { waiting }),
+  merge: (chat) => run('merge', chat),
   hold: (chat, id) => invoke('hold_waiting', { chat, id }),
   resume: (chat) => run('continue', chat),
   fork: (chat, number) => run('fork', chat, { at: number }),
+  switchAgent: (chat, agent) => run('switch', chat, { agent }),
+  hand: (chat, agent) => run('hand', chat, { agent }),
+  side: (chat) => run('side', chat),
+  bring: (chat) => run('bring', chat),
+  waitForQuota: (chat, on) => invoke('wait_for_quota', { chat, on }),
+  plan: (chat, number) => invoke('plan_chat', { chat, number }),
+  move: (chat, number, files, seen) => invoke('move_chat', { chat, number, files, seen }),
   show: (chat) => run('show', chat),
   compact: (chat) => run('compact', chat),
   clear: (chat) => run('clear', chat),
@@ -35,6 +48,7 @@ export const tauriChats: ChatPort = {
   // 画面では、押したときに確かめている
   remove: (chat) => run('remove', chat, { force: true }),
   stop: (chat) => run('stop', chat),
+  stopSubagent: (chat, subagent) => run('stop', chat, { subagent }),
   answer: (chat, number, answer) => run('answer', chat, { ask: number, answer }),
   choose: (chat, option, value) => run('set', chat, { option, value }),
   list: (task) => invoke('run_command', { id: 'chat.list', args: { task } }),

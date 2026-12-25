@@ -3,9 +3,14 @@
 //! 知らないものは読み飛ばす（新しい版のエージェントとも話せるように）。エージェントの書いた文字は、信用しない。
 
 use serde_json::{Value, json};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::model::{
-    Allow, Can, Choice, Compaction, Content, Cost, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool, Usage,
+use crate::{
+    draft::{Attached, Attachment, Body, Command, Takes},
+    model::{
+        Allow, Can, Choice, Compaction, Content, Cost, Detail, Field, FieldKind, Pick, Place, Progress, Step, Subagent,
+        Tool, Usage,
+    },
 };
 
 /// 話せる版。
@@ -29,11 +34,12 @@ pub fn introduction(client: &Value) -> Value {
         "clientCapabilities": {
             "elicitation": { "form": {} },
             "session": { "configOptions": { "boolean": {} }, "notices": {}, "cursors": {}, "compaction": {} },
+            "subagents": {},
         },
     })
 }
 
-/// `initialize` の返事から読む、できること。要約できるかは、後から届くコマンドの一覧で分かる（`compacts`）。
+/// `initialize` の返事から読む、できること。要約できるかは、後から届くコマンドの一覧（`commands`）で分かる。
 pub fn can(hello: &Value) -> Can {
     Can {
         // ACP の外の形。両方のアダプター（Claude と Codex）で同じ
@@ -43,9 +49,9 @@ pub fn can(hello: &Value) -> Can {
     }
 }
 
-/// 使えるコマンド（`available_commands_update`）に、会話の要約があるか。
-pub fn compacts(commands: &Value) -> bool {
-    list(commands).any(|command| command["name"] == COMPACT)
+/// 時刻（RFC 3339）を、UNIX 秒にする。
+pub fn time(value: &Value) -> Option<i64> {
+    Some(OffsetDateTime::parse(value.as_str()?, &Rfc3339).ok()?.unix_timestamp())
 }
 
 /// 会話の中の位置（`cursor_update`）のうち、手元にあるもののすぐ後で、そこから会話を写せるもの。
@@ -62,11 +68,74 @@ pub fn update_compaction(update: &Value, compaction: &mut Compaction) {
     }
     if update.get("summary").is_some() {
         let parts: Vec<_> = list(&update["summary"]).filter_map(markdown).collect();
-        compaction.summary = clipped(parts.join("\n\n"));
+        compaction.summary = clipped(parts.join("\n\n"), LARGE);
     }
     if let Some(error) = text(&update["error"]) {
         compaction.error = error;
     }
+}
+
+/// 指示として受け取れるもの。`can` は、`initialize` の返事の agentCapabilities。
+pub fn takes(can: &Value) -> Takes {
+    Takes { images: can["promptCapabilities"]["image"] == true }
+}
+
+/// ファイルの URI。エージェントは、これを文の中のリンクにしてモデルに見せるので、日本語や空白は、読めるようにそのまま書く。
+/// 逃がすのは、別の意味になる文字と、改行などの見えない文字だけ。
+fn uri(path: &str) -> String {
+    let mut uri = String::from("file://");
+    for c in path.chars() {
+        if matches!(c, '%' | '#' | '?') || c.is_control() {
+            uri.extend(c.to_string().bytes().map(|byte| format!("%{byte:02X}")));
+        } else {
+            uri.push(c);
+        }
+    }
+    uri
+}
+
+/// 指示（`session/prompt` の prompt）。`body` は、添付の中身を引く口で、引けないものがあれば None。
+/// 文を先頭に置く。エージェントは、先頭の文が / で始まるかで、コマンドを見分ける。
+pub fn prompt(text: &str, attachments: &[Attachment], body: impl Fn(u32) -> Option<Body>) -> Option<Value> {
+    // 名前は、文の中のリンクになる。改行があると、続きが利用者の指示に見える
+    let link = |name: &str, path: &str| json!({ "type": "resource_link", "name": plain(name).replace(['\n', '\t'], " "), "uri": uri(path) });
+    let words = json!({ "type": "text", "text": text });
+    let mut blocks = vec![];
+    if !text.is_empty() {
+        blocks.push(words.clone());
+    }
+    for Attachment { id, name, kind } in attachments {
+        match kind {
+            Attached::Image { path, .. } => {
+                // 場所も渡す。「この画像を使って」と頼めるように
+                blocks.extend(path.as_ref().map(|path| link(name, path)));
+                let Body { mime, data, .. } = body(*id)?;
+                blocks.push(json!({ "type": "image", "mimeType": mime, "data": data }));
+            }
+            Attached::File { path, .. } => blocks.push(link(name, path)),
+        }
+    }
+    // コマンドを、先頭で見分けるエージェントと、最後で見分けるエージェントがある。付けたものがあれば、両方に置く
+    if text.starts_with('/') && blocks.len() > 1 {
+        blocks.push(words);
+    }
+    Some(blocks.into())
+}
+
+/// `/` で呼べるもの（`available_commands_update`）。空白の入った名前は、打っても呼べないので出さない。
+pub fn commands(given: &Value) -> Vec<Command> {
+    let command = |one: &Value| {
+        let name = text(&one["name"]).filter(|name| !name.is_empty() && !name.contains(char::is_whitespace))?;
+        let detail = text(&one["description"]).unwrap_or_default();
+        Some(Command { name, detail, hint: text(&one["input"]["hint"]).unwrap_or_default() })
+    };
+    let mut all: Vec<Command> = vec![];
+    for command in list(given).filter_map(command) {
+        if all.iter().all(|one| one.name != command.name) {
+            all.push(command);
+        }
+    }
+    all
 }
 
 /// 利用者に見せる文字。並びを逆にする・見えないなど、中身を偽れる文字と、改行とタブのほかの制御文字は除く。
@@ -138,12 +207,12 @@ fn fenced(text: &str) -> String {
     format!("{fence}\n{text}\n{fence}")
 }
 
-/// 長すぎる文字の、真ん中を除く。
-fn clipped(text: String) -> String {
-    if text.len() <= LARGE {
+/// `most` バイトより長い文字の、真ん中を除く。
+pub fn clipped(text: String, most: usize) -> String {
+    if text.len() <= most {
         return text;
     }
-    let (head, tail) = (text.floor_char_boundary(LARGE / 2), text.ceil_char_boundary(text.len() - LARGE / 2));
+    let (head, tail) = (text.floor_char_boundary(most / 2), text.ceil_char_boundary(text.len() - most / 2));
     format!("{}\n\n…\n\n{}", &text[..head], &text[tail..])
 }
 
@@ -156,7 +225,7 @@ fn raw(value: &Value) -> Value {
         other => other.clone(),
     };
     let text = shown.to_string();
-    if text.len() <= LARGE { shown } else { clipped(text).into() }
+    if text.len() <= LARGE { shown } else { clipped(text, LARGE).into() }
 }
 
 fn progress(value: &Value) -> Option<Progress> {
@@ -182,7 +251,7 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
     let other = |kind: &str| Content::Other { kind: plain(kind) };
     Some(match kind {
         "content" => match markdown(&value["content"]) {
-            Some(text) => Content::Text { text: clipped(text) },
+            Some(text) => Content::Text { text: clipped(text, LARGE) },
             None => image(&value["content"]).or_else(|| Some(other(value["content"]["type"].as_str()?)))?,
         },
         "diff" => {
@@ -203,6 +272,42 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
 /// 始まったばかりの道具の呼び出し。`tool_call` に書かれていない項目の値。
 pub fn blank_tool() -> Tool {
     Tool { title: String::new(), kind: "other".into(), progress: Progress::Pending, places: vec![] }
+}
+
+/// 聞いたばかりのサブエージェント。
+pub fn blank_subagent() -> Subagent {
+    let text = String::new;
+    Subagent { title: text(), detail: text(), model: text(), progress: Progress::Pending, stoppable: false, since: 0 }
+}
+
+/// サブエージェントの知らせ（`subagent_update`）で、書かれている項目だけを変える。null は、分からなくなった。
+pub fn update_subagent(update: &Value, one: &mut Subagent) {
+    let plainly = |name: &str| update.get(name).map(|value| text(value).unwrap_or_default());
+    if let Some(title) = plainly("title") {
+        one.title = title;
+    }
+    if let Some(detail) = plainly("description") {
+        one.detail = detail;
+    }
+    if let Some(can) = update.get("capabilities") {
+        one.stoppable = can["cancel"].is_object();
+    }
+    if let Some(state) = update.get("state") {
+        one.progress = match (state["state"].as_str(), state["stopReason"].as_str()) {
+            (Some("running" | "requires_action"), _) => Progress::InProgress,
+            (Some("idle"), None | Some("end_turn")) => Progress::Completed,
+            (Some("idle"), Some("cancelled")) => Progress::Cancelled,
+            (Some("idle"), Some(_)) => Progress::Failed,
+            _ => Progress::Pending,
+        };
+    }
+}
+
+/// 選ばせるもの（`configOptions`）から、使っているモデルの名前。
+pub fn model(options: &Value) -> Option<String> {
+    let choice = choices(options).into_iter().find(|choice| choice.category == "model")?;
+    let name = choice.picks.iter().find(|pick| choice.value == pick.value).map(|pick| pick.name.clone());
+    name.or_else(|| choice.value.as_str().map(str::to_owned))
 }
 
 /// 道具の呼び出しの知らせ（`tool_call` か `tool_call_update`）で、書かれている項目だけを変える。`folder` は、作業するフォルダ。
@@ -230,7 +335,7 @@ pub fn update_tool(update: &Value, folder: &str, tool: &mut Tool, detail: &mut D
     }
     // コマンドの出力を、書かれるそばから送る、ACP の外の形（Codex のアダプターなど）
     if let Some(more) = text(&update["_meta"]["terminal_output_delta"]["data"]) {
-        detail.log = clipped(format!("{}{more}", detail.log));
+        detail.log = clipped(format!("{}{more}", detail.log), LARGE);
     }
 }
 
@@ -376,6 +481,57 @@ mod tests {
         assert_eq!((read.used, read.size, read.cost.unwrap().amount), (5, 10, 1.25));
         assert_eq!(usage(&json!({ "used": 5, "size": 10 })).unwrap().cost, None);
         assert_eq!((usage(&json!({ "used": 5, "size": 0 })), usage(&json!({ "used": 5 }))), (None, None));
+    }
+
+    #[test]
+    fn a_prompt_starts_with_the_words_and_names_every_file() {
+        let image = |id, path: Option<&str>| Attachment {
+            id,
+            name: "a.png".into(),
+            kind: Attached::Image { width: 1, height: 1, bytes: 3, path: path.map(str::to_owned) },
+        };
+        let file = |name: &str, path: &str| Attachment {
+            id: 9,
+            name: name.into(),
+            kind: Attached::File { path: path.into(), folder: false },
+        };
+        let body = |id| (id < 5).then(|| Body { mime: "image/png".into(), data: format!("d{id}"), small: "".into() });
+        let all = [image(1, None), image(2, Some("/w/a.png")), file("資料 1.pdf", "/w/資料 1.pdf")];
+        let linked = |name: &str, uri: &str| json!({ "type": "resource_link", "name": name, "uri": uri });
+        let pasted = |data: &str| json!({ "type": "image", "mimeType": "image/png", "data": data });
+        let expected = json!([
+            { "type": "text", "text": "直して" }, pasted("d1"), linked("a.png", "file:///w/a.png"), pasted("d2"),
+            linked("資料 1.pdf", "file:///w/資料 1.pdf"),
+        ]);
+        assert_eq!(prompt("直して", &all, body), Some(expected));
+        // コマンドは、先頭と最後の、どちらで見分けるエージェントにも届く
+        let command = json!({ "type": "text", "text": "/review main" });
+        assert_eq!(prompt("/review main", &all[..1], body), Some(json!([command, pasted("d1"), command])));
+        assert_eq!(prompt("/review main", &[], body), Some(json!([command])));
+        // 画像だけでも送れる。名前で、文を差し込めない
+        assert_eq!(prompt("", &[image(1, None)], body), Some(json!([pasted("d1")])));
+        let odd = file("a\nb\u{202e}#%.txt", "/w/a\nb#%.txt");
+        assert_eq!(prompt("", &[odd], body), Some(json!([linked("a b#%.txt", "file:///w/a%0Ab%23%25.txt")])));
+        assert_eq!(prompt("x", &[image(5, None)], body), None, "中身を引けない");
+    }
+
+    #[test]
+    fn commands_that_cannot_be_typed_are_left_out() {
+        let given = json!([
+            { "name": "review", "description": "Review\u{202e} changes", "input": { "hint": "branch" } },
+            { "name": "$skill", "description": "A skill", "input": null },
+            { "name": "two words", "description": "" }, { "name": "" }, { "description": "x" },
+            { "name": "review", "description": "Another" },
+        ]);
+        let command = |name: &str, detail: &str, hint: &str| Command {
+            name: name.into(),
+            detail: detail.into(),
+            hint: hint.into(),
+        };
+        assert_eq!(commands(&given), [command("review", "Review changes", "branch"), command("$skill", "A skill", "")]);
+        assert_eq!(commands(&Value::Null), []);
+        assert!(takes(&json!({ "promptCapabilities": { "image": true } })).images);
+        assert!(!takes(&Value::Null).images);
     }
 
     #[test]

@@ -11,6 +11,7 @@ workspace = true
 changes.workspace = true
 files.workspace = true
 kernel.workspace = true
+browser.workspace = true
 chat.workspace = true
 log.workspace = true
 layout.workspace = true
