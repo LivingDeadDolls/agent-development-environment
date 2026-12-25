@@ -527,7 +527,8 @@ impl Session {
         let open = self.threads.values().chain([&self.thread]);
         let open = open.flat_map(|one| [one.open.as_ref().map(|open| open.number), one.plan]).flatten();
         let needed: Vec<_> = asks.chain(open).collect();
-        self.kept.retain(|number, kept| kept.unsaved || kept.is_going() || !kept.held.is_empty() || needed.contains(number));
+        self.kept
+            .retain(|number, kept| kept.unsaved || kept.is_going() || !kept.held.is_empty() || needed.contains(number));
     }
 
     /// 前に起動したときの続き。裏で動いていたものは、アプリと一緒に止まっている。往復の途中だったら、そこで終わったことにする。
