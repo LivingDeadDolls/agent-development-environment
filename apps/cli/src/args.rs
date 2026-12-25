@@ -141,12 +141,12 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let image = here.join(image);
         args.insert("image".into(), json!(image.canonicalize().unwrap_or(image)));
     }
-    // 相手の会話を決めてあれば、今いるタブは要らない
+    // 相手の会話を決めてあれば、今いるタブもタスクも要らない
     if THIS_TAB.contains(&id.as_str()) && !args.contains_key("tab") && !args.contains_key("to") {
         let Some(tab) = tab else { return Some(Err(phrases::cli_no_tab())) };
         args.insert("tab".into(), json!(tab));
     }
-    if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") {
+    if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") && !args.contains_key("to") {
         let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
         args.insert("task".into(), json!(task));
     }
@@ -232,6 +232,7 @@ mod tests {
         ok("chat send 2 見て --file a.png --file /b_c", "chat.send", files);
         let attached = json!({ "task": 3, "text": "x", "at": "a.rs:3", "note": "4" });
         ok("chat attach x --at a.rs:3 --note 4", "chat.attach", attached);
+        ok("chat attach x --to 12", "chat.attach", json!({ "text": "x", "to": "12" }));
         ok("chat secret KEY", "chat.secret", json!({ "name": "KEY", "tab": "3.7" }));
         ok("chat secret KEY --to 12", "chat.secret", json!({ "name": "KEY", "to": "12" }));
         ok("chat fork 12 --at 3", "chat.fork", json!({ "chat": "12", "at": 3 }));
