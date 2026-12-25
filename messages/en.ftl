@@ -1101,8 +1101,6 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search,
-                                        changes: Source Control, ports: Ports)
     chat show <chat>                    Bring a chat to the front, opening a tab if it is closed
     chat instead <chat> <text>          Reject what is being asked for and say what to do instead
     chat queue <chat>                   List the prompts waiting to be sent (number, text)
@@ -1117,7 +1115,8 @@ cli-usage =
     chat clear <chat>                   Clear only the memory of the agent. What is shown stays
     chat restart <chat>                 Restart the agent. The chat goes on
     chat remove <chat> [--force]        Delete the chat
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search,
+                                        changes: Source Control, ports: Ports)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
