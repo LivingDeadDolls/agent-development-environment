@@ -5,12 +5,13 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LinkPreview, LoadedConfig, Opened,
-    Picture, Place, Port, Portion, Recipient, Running, Shortcut, Worktree, phrases,
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, DiffImage, Inside, LinkPreview, LoadedConfig,
+    Opened, Picture, Place, Port, Portion, Recipient, Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
-    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+    Act, Branch, Changes, Commit, Conflict, Discarded, History, Listing as Differing, Patch, Point, Review, ReviewAct,
+    Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Moved, Numbered, Way};
 use config::{Config, Quick, Theme};
@@ -995,6 +996,24 @@ pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<
     spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
 }
 
+/// 比べている片方の側の、画像。
+#[command]
+pub async fn change_image(
+    handle: AppHandle,
+    task: TaskId,
+    at: Point,
+    path: String,
+) -> Result<Option<DiffImage>, Message> {
+    let read = move || handle.state::<Core>().change_image(task, &at, &path);
+    spawn_blocking(read).await.expect("change_image panicked")
+}
+
+/// ぶつかったファイルの、まだ決めていない所。
+#[command]
+pub async fn conflicts(handle: AppHandle, task: TaskId, path: String) -> Result<Option<Vec<Conflict>>, Message> {
+    spawn_blocking(move || handle.state::<Core>().conflicts(task, &path)).await.expect("conflicts panicked")
+}
+
 /// コミットメッセージを、プラグインに書いてもらう。
 #[command]
 pub async fn write_message(handle: AppHandle, task: TaskId) -> Result<String, Message> {
@@ -1034,6 +1053,30 @@ pub fn stop_change(core: State<Core>, task: TaskId) {
 #[command(async)]
 pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// ファイルの、前のコミットの中身。
+#[command]
+pub async fn committed_text(handle: AppHandle, task: TaskId, path: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().committed_text(task, &path)).await.expect("committed_text panicked")
+}
+
+/// リモートの新しいものを、裏で取ってくる。設定で選んでいなければ、何もしない。
+#[command]
+pub async fn fetch_behind(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().fetch_behind(task)).await.expect("fetch_behind panicked")
+}
+
+/// コミットの履歴。
+#[command]
+pub async fn history(handle: AppHandle, task: TaskId, all: bool, most: usize) -> Result<History, Message> {
+    spawn_blocking(move || handle.state::<Core>().history(task, all, most)).await.expect("history panicked")
+}
+
+/// 履歴のタブを出す。もうあれば、そのタブを使う。
+#[command(async)]
+pub fn show_history(core: State<Core>, task: TaskId) -> Result<(), Message> {
+    core.show_history(task)
 }
 
 /// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。

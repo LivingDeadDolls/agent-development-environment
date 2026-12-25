@@ -111,6 +111,7 @@ const terminals = {
 };
 const pane = (id) => ({ pane: { id, kind: 'terminal', number: id } });
 const diff = () => ({ id: 109, root: { pane: { id: 9, kind: 'diff', number: 1, data: { scope: { kind: 'unstaged' } } } }, focused: 9 });
+const history = () => ({ id: 109, root: { pane: { id: 9, kind: 'history', number: 1, data: null } }, focused: 9 });
 const single = (id) => ({ id: id + 100, root: pane(id), focused: id });
 // 無効にしたプラグインのページ
 const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(1), { pane: { id: 2, kind: 'memo.main', number: 1 } }] } };
@@ -252,6 +253,7 @@ const layout = {
   'quick-open': { groups: [single(1), single(2)], active: 101 },
   // 左にターミナル、右に開いたファイル
   file: { groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'file', number: 1, data: { path: 'src/greeting.ts', line: 4, turn: 1 } } }] } }, focused: 2 }, { id: 98, root: { pane: { id: 3, kind: 'file', number: 2, data: { path: 'README.md', preview: true } } }, focused: 3 }], active: 100 },
+  'file-changes': { groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'file', number: 1, data: { path: 'src/greeting.ts', line: 4, turn: 1, changes: true } } }] } }, focused: 2 }, { id: 98, root: { pane: { id: 3, kind: 'file', number: 2, data: { path: 'README.md', preview: true } } }, focused: 3 }], active: 100 },
   'view-markdown': beside({ path: 'docs/guide.md' }, { path: 'docs/guide.md', mode: 'view' }),
   'view-table': beside({ path: 'data/items.csv' }, { path: 'docs/flow.mmd' }),
   split: { groups: [split, single(2), pair], active: 100 },
@@ -282,7 +284,11 @@ const layout = {
   'changes-menu': { groups: [single(1)], active: 101 },
   'changes-notes': { groups: [single(1), diff()], active: 109 },
   'changes-message': { groups: [single(1)], active: 101 },
+  'changes-find': { groups: [single(1), diff()], active: 109 },
   'changes-failed': { groups: [single(1)], active: 101 },
+  history: { groups: [single(1), history()], active: 109 },
+  'history-menu': { groups: [single(1), history()], active: 109 },
+  'history-pick': { groups: [single(1), history()], active: 109 },
   'changes-inside': { groups: [single(1)], active: 101 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
@@ -329,7 +335,7 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false, suggest: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', shell_args: [], restore_screen: true, word_separators: '()', hide_pointer: false, font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false, suggest: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, tests: true, files: scene === 'changes-find', colors: scene === 'changes-find' ? 'blue-orange' : 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', shell_args: [], restore_screen: true, word_separators: '()', hide_pointer: false, font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 // 標準の値。文字の大きさだけ変えてあると、戻すボタンが出る
 settings.usual = structuredClone(settings.config);
 if (scene === 'settings-terminal') settings.usual.terminal.font_size = 13;
@@ -413,7 +419,7 @@ export const answer: number = 42; // 答え
   'data/items.csv': `名前,数,メモ\nりんご,3,"赤い, 丸い"\nみかん,12,\nぶどう,5,とても長い説明は、列の幅で切れる。全部は、セルを開くと見える\n`,
   'docs/flow.mmd': 'graph TD\n  A[始め] --> B{選ぶ}\n  B -->|はい| C[終わり]\n  B -->|いいえ| A\n',
 };
-const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : (samples[path] ?? '# 題\n'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {}, show: async () => {} };
+const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : (samples[path] ?? '# 題\n'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {}, show: async () => {}, committed: async () => greeting.replace('times = 3', 'count: number').replace('length: times', 'length: count').replace('  // 日本語と英語が混ざった行\n', '') };
 const documents = new Documents(texts, () => settings.config.editor);
 const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {}, folder: async () => '/work/web-app', draftPaths: async () => [], show: async () => {}, blame: async () => ({ commit: 'abcdef1234', author: 'example', time: 1_700_000_000, summary: 'あいさつを足す' }), symbols: async () => [], online: async () => false }, () => settings.config.files);
 const hit = (line, text, word) => ({ line, column: text.indexOf(word) + 1, text, marks: [[text.indexOf(word), text.indexOf(word) + word.length]] });
@@ -462,19 +468,42 @@ const now = {
 };
 const hunk = (old, now, title, ...lines) => ({ old, new: now, title, lines });
 const patchOf = {
+  'src/parser.rs': [hunk(8, 8, 'fn parse(text: &str) -> Vec<Token>', '     let mut tokens = vec![];', '+<<<<<<< HEAD', '     for part in text.split(\' \') {', '+=======', '+    for part in text.split_whitespace() {', '+>>>>>>> 空白が続いても読めるようにする', '         tokens.push(Token::new(part));', '     }', '     tokens')],
   'src/lib.rs': [hunk(12, 12, 'pub fn login(user: &User) -> Result<Session>', '     let session = Session::new(user);', '-    redirect("/home")', '+    redirect(session.next.unwrap_or("/home"))', ' }', ' '), hunk(40, 40, 'impl Session', '     /// 次に開く画面', '-    pub fn next(&self) -> &str {', '-        "/"', '+    pub fn next(&self) -> Option<&str> {', '+        // とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする', '+        self.next.as_deref()', '+    }', '     }', ' }', ' ')],
   'src/new.rs': [hunk(0, 1, '', '+fn main() {', '+\tprintln!("こんにちは");', '+}', '\\ No newline at end of file')],
   'docs/日本語 の名前.md': [hunk(1, 1, '', '-# 前の題', '+# 新しい題', ' ', ' 本文', ' ')],
   'src/main/java/Login.java': [hunk(0, 1, '', ...Array.from({ length: 12 }, (_, i) => `+  line ${i + 1};`))],
 };
+/** 「番号 親… | 名前… | 題」 */
+const logged = [
+  'a000000 a100000 | branch:fix/login-redirect | ログインの後の移り先を直す',
+  'a100000 a200000 b100000 | remote:origin/fix/login-redirect | main を取り込む',
+  'b100000 b200000 | branch:main remote:origin/main tag:v1.2.0 branch:release/2026-12 | 依存を新しくする',
+  'a200000 a300000 | | 試験を足す',
+  'c100000 b200000 | remote:origin/feat/とても長い名前のブランチは末尾が切れる | 題がとても長いコミットは、行の終わりで切れて、乗せると全部が見える。読むのは、下の詳細で足りる',
+  'b200000 b300000 c200000 | | Merge pull request #12 from example/fix',
+  'c200000 b300000 | | 使っていない設定を消す',
+  'a300000 b300000 | | ログインの画面を分ける',
+  'b300000 d000000 | tag:v1.1.0 | 版を 1.1.0 にする',
+  ...Array.from({ length: 30 }, (_, i) => `d${String(i).padStart(6, '0')} ${i === 29 ? '' : `d${String(i + 1).padStart(6, '0')}`} | | 前のコミット ${i + 1}`),
+].map((line, i) => {
+  const [ids, refs, subject] = line.split('|').map((part) => part.trim());
+  const [id, ...parents] = ids.split(' ');
+  return { id, parents, author: i % 3 ? 'example' : 'とても長い名前の人', time: 1_798_000_000 - i * 7200, subject, refs: refs.split(' ').filter(Boolean).map((one) => ({ kind: one.slice(0, one.indexOf(':')), name: one.slice(one.indexOf(':') + 1) })) };
+});
 const difference = {
   read: async () => now,
-  files: async () => ({ from: 'index', to: 'work', files: listed.filter(({ area }) => area !== 'staged'), more: 0 }),
+  files: async (_, { kind }) => ({ from: 'index', to: 'work', files: kind === 'committed' ? [changed('committed', 'src/login.rs'), changed('committed', 'tests/login.rs', { kind: 'added' })] : listed.filter(({ area }) => area !== 'staged'), more: 0 }),
   patches: async (_, __, ___, all) => all.map(({ path }) => ({ hunks: patchOf[path] ?? [], binary: path.endsWith('.png'), cut: false, modes: null, version: path })),
   text: async () => null,
+  fetchBehind: async () => {},
+  image: async (_, at) => ({ url: drawing(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><circle cx="${at === 'index' ? 32 : 60}" cy="32" r="24" fill="teal"/></svg>`), width: 96, height: 64 }),
+  conflicts: async () => [{ line: 9, base: ["    for part in text.split(',') {"], mark: '1' }],
   commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],
   branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, time: 0, subject: '最後のコミットの題' })),
   discarded: async () => [{ id: '1', time: 0, paths: ['src/lib.rs', 'a'] }],
+  message: async (_, id) => `${logged.find((one) => one.id === id)?.subject}\n\n外から来た next をそのまま使うと、ほかのサイトに移せてしまう。\n同じサイトの中だけに限る。`,
+  history: async () => ({ head: 'a000000', branch: 'fix/login-redirect', commits: logged, more: true }),
   inside: async () => (scene === 'changes-inside' ? { all: ['api', 'web'], chosen: 'api' } : { all: [], chosen: '' }),
 };
 const changes = new ChangeStore(difference, files);
@@ -482,7 +511,7 @@ const diffs = new DiffStore(difference, () => true);
 // 差分に付けたメモ。3 つ目は、付けた行が書き換えられたもの
 const note = (id, line, text, more) => ({ id, path: 'src/lib.rs', old: false, from: line, to: line, quote: '', text, sent: null, ...more });
 const notes = [note(1, 13, '外から来る値なので、同じサイトの中だけに限ってください。'), note(2, 41, 'ここは残してください。', { old: true, to: 42, sent: 1 }), note(3, 60, '名前を next_path にしてください。', { quote: 'fn next()', sent: 1 })];
-const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
+const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: scene === 'changes-split' ? [] : ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
@@ -537,6 +566,14 @@ if (scene.startsWith('changes') && scene !== 'changes-message') {
   box?.dispatchEvent(new Event('input', { bubbles: true }));
   if (scene === 'changes-branch') document.querySelector('aside .branch')?.click();
   if (scene === 'changes-discard') document.querySelector(`aside [aria-label="${t('change-discard-all')}"]`)?.click();
+  // ファイルの一覧を横に出し、差分の中を探す
+  if (scene === 'changes-find') {
+    [...chosen].forEach((act) => act('find'));
+    await wait(100);
+    const input = document.querySelector('[role="search"] input');
+    if (input) input.value = 'NEXT';
+    input?.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   // 行の番号を押して、メモを書く欄を出す
   if (scene === 'changes-notes') {
     document.querySelector('[data-path="src/new.rs"] .number')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -555,6 +592,18 @@ if (scene.startsWith('ports')) {
   const button = (name) => document.querySelector(`aside [aria-label="${t('ports-stop', { command: name })}"]`);
   if (scene === 'ports') button('vite')?.closest('li').querySelector('button').focus();
   else button('postgres')?.click();
+}
+// 履歴の 1 つを選ぶ。右クリックのメニューと、そこから開く確認
+if (scene.startsWith('history')) {
+  await wait(300);
+  const row = document.querySelectorAll('[role="option"]')[2];
+  row?.click();
+  await wait(300);
+  if (scene !== 'history') {
+    row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 560, clientY: 120 }));
+    await wait(200);
+  }
+  if (scene === 'history-pick') [...document.querySelectorAll('[role="menuitem"]')].find((one) => one.textContent.includes(t('history-pick')))?.click();
 }
 // 押すと、選べるものが出る
 if (scene === 'rows') {

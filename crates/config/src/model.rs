@@ -186,12 +186,29 @@ pub struct Changes {
     pub wrap: bool,
     /// 空白だけの違いも見せる
     pub spaces: bool,
+    /// テストのファイルも見せる
+    pub tests: bool,
+    /// 差分の横に、変わったファイルの木を出す
+    pub files: bool,
+    /// 足した行と、消した行の色
+    pub colors: DiffColors,
+    /// ソース管理を見ている間、リモートの新しいものを、ときどき取ってくる
+    pub fetch: bool,
     /// コミットメッセージやブランチの名前を書くプラグイン。空か、有効でなければ、先に有効にしたもの
     pub writer: String,
     /// 書いてもらうコミットメッセージの形
     pub message_style: MessageStyle,
     /// 書いてもらうコミットメッセージへの、利用者の指示
     pub message_note: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DiffColors {
+    /// 足した行が緑、消した行が赤
+    GreenRed,
+    /// 足した行が青、消した行がオレンジ。赤と緑を見分けにくい人のため
+    BlueOrange,
 }
 
 /// コミットメッセージの形。
@@ -213,6 +230,10 @@ impl Default for Changes {
             split: false,
             wrap: true,
             spaces: true,
+            tests: true,
+            files: false,
+            colors: DiffColors::GreenRed,
+            fetch: false,
             writer: String::new(),
             message_style: MessageStyle::Recent,
             message_note: String::new(),

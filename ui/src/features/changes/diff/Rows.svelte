@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import { getTranslate } from '../../../app/context.ts';
-  import type { Gap, Line } from '../../../domain/patch.ts';
-  import type { ShownRow } from '../../../domain/review.ts';
+  import type { Colored, Gap, Line } from '../../../domain/patch.ts';
+  import { piecesOf, type ShownRow } from '../../../domain/review.ts';
   import GapRow from './GapRow.svelte';
   import type { Nearby } from './nearby.ts';
 
@@ -18,15 +18,19 @@
     current: number | null;
     /** 隠れている行は、大きすぎて開けない */
     sealed: boolean;
+    /** 探している文字（小文字） */
+    word: string;
+    /** コードの色分け。まだ分からなければ null */
+    colors: { old: Map<number, Colored[]>; new: Map<number, Colored[]> } | null;
     /** メモを付けるために選んでいる行（[始まり, 終わり]） */
     picked: [number, number] | null;
     /** 行の番号を押した。left は、左右に並べたときの、左の側 */
     onPick: (event: PointerEvent, row: number, left: boolean) => void;
     onOpen: (gap: Gap, from: number, to: number) => void;
-    /** 行の下に入れるもの（メモと、書く欄） */
-    below: Snippet<[ShownRow]>;
+    /** 行の間に入れるもの（メモなど） */
+    between: Snippet<[ShownRow]>;
   }
-  let { rows, from, height, nearby, current, sealed, picked, onPick, onOpen, below }: Props = $props();
+  let { rows, from, height, nearby, current, sealed, word, colors, picked, onPick, onOpen, between }: Props = $props();
   const t = getTranslate();
   let near = $state(false);
   let el = $state<HTMLElement>();
@@ -52,6 +56,7 @@
     untrack(() => (measured = 0));
   });
 
+  const coloredOf = (line: Line) => (line.new === null ? colors?.old.get(line.old!) : colors?.new.get(line.new));
   const isPicked = (row: number) => !!picked && picked[0] <= row && row <= picked[1];
   function placeOf({ target }: Event): { row: number; left: boolean } | null {
     const row = (target as Element).closest<HTMLElement>('.row');
@@ -65,7 +70,7 @@
 
 {#snippet code(line: Line, part: [number, number] | null)}
   <span class="sign" aria-hidden="true">{SIGNS[line.kind]}</span><span class="text"
-    >{#if part}{line.text.slice(0, part[0])}<mark>{line.text.slice(...part)}</mark>{line.text.slice(part[1])}{:else}{line.text}{/if}{#if line.open}<span class="end" data-tooltip={t('diff-no-newline')}>⏎</span>{/if}</span
+    >{#if part || word || colors}{#each piecesOf(line.text, part, word, coloredOf(line)) as { text, changed, hit, name }}{#if changed || hit}<mark class={[{ hit }, name]}>{text}</mark>{:else if name}<span class={name}>{text}</span>{:else}{text}{/if}{/each}{:else}{line.text}{/if}{#if line.open}<span class="end" data-tooltip={t('diff-no-newline')}>⏎</span>{/if}</span
   >
 {/snippet}
 {#snippet number(line: number | null | undefined, row: number, left: boolean, first = true)}
@@ -82,9 +87,9 @@
 <!-- メモは、Enter でも付けられる（DiffPane） -->
 <div bind:this={el} data-hold data-part role="presentation" style:height={drawn ? undefined : `${measured || rows.length * height}px`} {onpointerdown} onpointerover={(event) => (over = placeOf(event))} onpointerleave={() => (over = null)}>
   {#if drawn}
-    {#each rows as row, i (row.type === 'write' ? 'write' : row.type === 'note' ? `note ${row.note.id}` : from + i)}
-      {#if row.type === 'note' || row.type === 'write'}
-        {@render below(row)}
+    {#each rows as row, i (row.type === 'write' ? 'write' : row.type === 'note' ? `note ${row.note.id}` : row.type === 'conflict' ? `conflict ${row.conflict.line}` : from + i)}
+      {#if row.type === 'note' || row.type === 'write' || row.type === 'conflict'}
+        {@render between(row)}
       {:else if row.type === 'gap'}
         <GapRow gap={row.gap} row={from + i} {sealed} {onOpen} />
       {:else if row.type === 'line'}
@@ -183,7 +188,6 @@
   }
 
   mark {
-    border-radius: var(--radius-s);
     background: color-mix(in srgb, var(--added) 32%, transparent);
     color: inherit;
   }
@@ -214,5 +218,16 @@
   /* 「次の変更箇所」で来た行 */
   .current {
     box-shadow: inset 2px 0 var(--focus);
+  }
+
+  .hit,
+  .row .hit {
+    background: var(--match);
+    /* 足した行の色と近いので、囲んで見分ける */
+    box-shadow: 0 0 0 1px var(--match-current);
+  }
+
+  .current .hit {
+    background: var(--match-current);
   }
 </style>

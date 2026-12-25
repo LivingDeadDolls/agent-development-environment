@@ -1,7 +1,8 @@
 //! 差分。
 
 use std::{
-    collections::HashMap,
+    borrow::Cow,
+    collections::{HashMap, HashSet},
     fs::File as Opened,
     io::Read,
     os::unix::ffi::OsStrExt,
@@ -37,11 +38,21 @@ impl Repository {
         let area = match scope {
             Scope::Staged => Area::Staged,
             Scope::Uncommitted | Scope::Unstaged => Area::Unstaged,
-            Scope::Branch { .. } | Scope::Commit { .. } | Scope::Trees { .. } => Area::Committed,
+            Scope::Branch { .. } | Scope::Committed { .. } | Scope::Commit { .. } | Scope::Trees { .. } => {
+                Area::Committed
+            }
         };
         let mut files = read_files(&found, area, |path, before| self.same(path, before));
         if *scope == Scope::Staged {
             files.retain(|file| file.area != Area::Conflicted);
+        }
+        if to == Point::Work && from != Point::Index {
+            // コミットと比べると、競合しているものも、ふつうの変更に見える
+            let found = self.look.text(&["ls-files", "--unmerged", "-z"]).map_err(ChangeError::Failed)?;
+            let clashing: HashSet<_> =
+                found.split_terminator('\0').filter_map(|one| Some(one.split_once('\t')?.1)).collect();
+            let clashing = files.iter_mut().filter(|file| clashing.contains(file.path.as_str()));
+            clashing.for_each(|file| file.area = Area::Conflicted);
         }
         if to == Point::Work {
             files.extend(self.untracked()?.into_iter().map(added));
@@ -64,12 +75,13 @@ impl Repository {
             Scope::Uncommitted => (Point::Tree(self.head()?), Point::Work),
             Scope::Staged => (Point::Tree(self.head()?), Point::Index),
             Scope::Unstaged => (Point::Index, Point::Work),
-            Scope::Branch { base } => {
+            Scope::Branch { base } | Scope::Committed { base } => {
                 let name = base.clone().or_else(|| self.base_name(None)).ok_or(ChangeError::NoBase)?;
                 let base = self.commit(&name)?;
                 // 先端と比べると、そちらで進んだ分が、こちらで消したように見える
                 let fork = self.look.text(&["merge-base", &base, "HEAD"]);
-                (Point::Tree(fork.map_err(|_| ChangeError::Unknown(name))?), Point::Work)
+                let fork = Point::Tree(fork.map_err(|_| ChangeError::Unknown(name))?);
+                (fork, if matches!(scope, Scope::Branch { .. }) { Point::Work } else { Point::Tree(self.head()?) })
             }
             Scope::Commit { id } => {
                 let commit = self.commit(id)?;
@@ -137,14 +149,21 @@ impl Repository {
             let (bytes, cut) = self.content(to, path, PATCH)?;
             return Ok(whole(path, &bytes, cut));
         }
-        let patch = Patch { cut, ..read_patch(&String::from_utf8_lossy(&found)) };
+        // 見出し（パスは UTF-8）と、中身を分けて読む
+        let start = found.windows(4).position(|part| part == b"\n@@ ").map_or(found.len(), |at| at + 1);
+        let whole = || {
+            let after = self.content(to, path, WHOLE).ok().filter(|(bytes, _)| !bytes.is_empty());
+            after.or_else(|| self.content(from, old.as_deref().unwrap_or(path), WHOLE).ok()).unwrap_or_default().0
+        };
+        let patch = [String::from_utf8_lossy(&found[..start]), shown(&found[start..], whole)].concat();
+        let patch = Patch { cut, ..read_patch(&patch) };
         Ok(Patch { version: version(path, &patch, &found), ..patch })
     }
 
     /// 片方の側の、中身の全部。文字のファイルでないか、大きすぎれば None。
     pub fn text(&self, at: &Point, path: &str) -> Result<Option<String>, ChangeError> {
         let (bytes, cut) = self.content(at, path, WHOLE)?;
-        Ok((!cut && !binary(&bytes)).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+        Ok((!cut && !binary(&bytes)).then(|| shown(&bytes, || bytes.clone()).into_owned()))
     }
 
     /// `at` にある `path` の中身の、初めの `most` バイト。もう 1 つは、続きがあったか。
@@ -247,6 +266,15 @@ fn read_files(found: &str, area: Area, same: impl Fn(&str, &str) -> bool) -> Vec
     files
 }
 
+/// 中身を、文字にする。UTF-8 でなければ（Shift_JIS など）、ファイルの全部（`whole`）から、文字コードを見分ける。
+fn shown(bytes: &[u8], whole: impl FnOnce() -> Vec<u8>) -> Cow<'_, str> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.into();
+    }
+    let coding = files::Coding::of(&whole());
+    coding.map_or_else(|| String::from_utf8_lossy(bytes), |coding| coding.decode(bytes).into())
+}
+
 /// ファイルの全部を、足したものとして見せる。
 fn whole(path: &str, bytes: &[u8], cut: bool) -> Patch {
     let marked =
@@ -254,7 +282,7 @@ fn whole(path: &str, bytes: &[u8], cut: bool) -> Patch {
     if binary(bytes) {
         return marked(Patch { binary: true, cut, ..Patch::default() });
     }
-    let text = String::from_utf8_lossy(bytes);
+    let text = shown(bytes, || bytes.to_vec());
     let mut lines: Vec<_> = text.split_terminator('\n').map(|line| format!("+{line}")).collect();
     if !text.is_empty() && !text.ends_with('\n') {
         lines.push("\\".into());

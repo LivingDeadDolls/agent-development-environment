@@ -1,8 +1,9 @@
-import type { ChangeAct, Changes, Inside } from '../domain/changes.ts';
+import type { ChangeAct, ChangedFile, Changes, Inside } from '../domain/changes.ts';
 import type { Scope } from '../domain/patch.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
 import type { Files } from './files.svelte.ts';
+import { HistoryView } from './history.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** git に聞き直すまで、少なくとも空ける時間（ミリ秒）。エージェントが書き続けている間、聞き続けないように */
@@ -10,6 +11,10 @@ const REST = 1500;
 /** 聞くのにかかった時間の、何倍を空けるか（大きいリポジトリで、機械を占めないように） */
 const SHARE = 10;
 
+/** 裏で取ってくる間（ミリ秒） */
+const FETCH = 3 * 60 * 1000;
+/** 裏で取ってこられなかったとき（つながらない、認証が要るなど）に、次に試すまで（ミリ秒） */
+const RETRY = 15 * 60 * 1000;
 /** 中のリポジトリを見ているときに、読み直す間隔。並べた worktree の、コミットやステージは、見張りに届かない */
 const AGAIN = 5000;
 
@@ -21,6 +26,10 @@ export class TaskChanges {
   inside = $state.raw<Inside>({ all: [], chosen: '' });
   /** 今の様子。null は git で管理していない、undefined はまだ読んでいない */
   now = $state.raw<Changes | null | undefined>(undefined);
+  /** 起点のブランチと分かれてからの、コミットした分 */
+  committed = $state.raw<ChangedFile[]>([]);
+  /** committed を読んだときの、先端と起点 */
+  #apart: string | null = null;
   /** 読めない理由 */
   error = $state.raw<Message | null>(null);
   /** 読み直した回数。差分の画面は、これに合わせて読み直す */
@@ -48,13 +57,14 @@ export class TaskChanges {
   /** 修正を始めたときのメッセージと、直すコミット */
   #before = '';
   #amended: string | null = null;
-  /** 閉じている行 */
-  closed = $state.raw<ReadonlySet<string>>(new Set());
+  /** 閉じている行。コミットした分は、見たいときだけ開く */
+  closed = $state.raw<ReadonlySet<string>>(new Set(['committed']));
   /** 選んでいる行と、キーボードのいる行 */
   selected = $state.raw<ReadonlySet<string>>(new Set());
   current = $state<string | null>(null);
   readonly task: number;
   readonly port: ChangesPort;
+  readonly history: HistoryView;
   readonly #files: Files;
   /** 打ちかけのメッセージを、開き直しても残るように保存する */
   readonly #keep: (draft: string) => void;
@@ -64,12 +74,15 @@ export class TaskChanges {
   /** 今の様子が古い */
   #stale = false;
   #resting = false;
+  /** 裏で、次に取ってきてよい時刻 */
+  #rest = 0;
   /** 頼んだ順に読むための列。追い越されると、古い様子に戻ってしまう */
   #turn: Promise<void> = Promise.resolve();
 
   constructor(task: number, port: ChangesPort, files: Files, keep: (draft: string) => void) {
     this.task = task;
     this.port = port;
+    this.history = new HistoryView(task, port);
     this.#files = files;
     this.#keep = keep;
   }
@@ -79,12 +92,15 @@ export class TaskChanges {
     if (!this.#shown++) {
       const wake = () => !document.hidden && this.changed();
       const unfollow = this.#files.follow(this.task, (paths) => this.changed(paths));
+      const timer = setInterval(() => void this.#fetch(), FETCH);
       document.addEventListener('visibilitychange', wake);
+      void this.#fetch();
       this.port.inside(this.task).then((inside) => (this.inside = inside), () => {});
       const again = setInterval(() => this.inside.all.length && wake(), AGAIN);
       this.#stop = () => {
         clearInterval(again);
         unfollow();
+        clearInterval(timer);
         document.removeEventListener('visibilitychange', wake);
       };
     }
@@ -116,6 +132,17 @@ export class TaskChanges {
     if (!this.#resting) void this.#settle();
   }
 
+  /** 裏で取ってくる。新しいものがあれば、git の状態が変わったとして届く。 */
+  async #fetch(): Promise<void> {
+    if (document.hidden || this.busy || Date.now() < this.#rest) return;
+    try {
+      await this.port.fetchBehind(this.task);
+    } catch (e) {
+      // 頼まれた操作のために、途中でやめただけのことがある
+      if (toMessage(e).key !== 'error-change-stopped') this.#rest = Date.now() + RETRY;
+    }
+  }
+
   async #settle(): Promise<void> {
     this.#resting = true;
     while (this.#stale && this.#shown && !document.hidden) {
@@ -136,6 +163,7 @@ export class TaskChanges {
         const now = await this.port.read(this.task);
         // 同じなら、描き直させない
         if (JSON.stringify(now) !== JSON.stringify(this.now)) this.now = now;
+        await this.#compare(now);
         this.error = null;
       } catch (e) {
         this.error = toMessage(e);
@@ -146,8 +174,19 @@ export class TaskChanges {
     return this.#turn;
   };
 
+  /** コミットした分を読む。先端も起点も同じなら、変わらない。 */
+  async #compare(now: Changes | null): Promise<void> {
+    const apart = now?.base?.ahead ? [now.head, now.base.name, now.base.ahead, now.base.behind].join(' ') : null;
+    if (apart === this.#apart) return;
+    const listing = apart === null ? null : await this.port.files(this.task, { kind: 'committed', base: null }).catch(() => null);
+    this.committed = listing?.files ?? [];
+    this.#apart = apart;
+  }
+
   /** 頼まれたことをする。返すのは、core の返したもの（ChangesPort の act）。できなければ、理由の Message で reject する。 */
   async must(act: ChangeAct): Promise<string | null> {
+    // コミットの途中（フックが長いなど）に切り替えると、コミットが別のブランチに入る
+    if (this.busy) throw { key: 'error-change-busy' };
     this.busy = this.tried = act.do;
     this.failure = this.discarded = null;
     try {
@@ -273,6 +312,9 @@ export class TaskChanges {
   show(scope: Scope, path: string | null): void {
     void this.port.show(this.task, scope, path).catch((e) => (this.failure = toMessage(e)));
   }
+
+  /** 履歴のタブを出す。 */
+  showHistory = (): void => void this.port.showHistory(this.task).catch((e) => (this.failure = toMessage(e)));
 
   /** 行を閉じる、閉じていれば開く。 */
   toggle(id: string): void {

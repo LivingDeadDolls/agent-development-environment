@@ -60,7 +60,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
       notifications: {},
       chat: { follow_up: 'steer', suggest: true },
       browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' },
-      changes: { tree: false, split: false, wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '1' },
+      changes: { tree: false, split: false, wrap: true, spaces: true, tests: true, files: false, colors: 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '1' },
       plugins: { enabled: [] },
       worktree: { create: true, base: '', place: '', prefix: '', tidy_days: 0 },
       projects: {},
@@ -280,7 +280,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
   const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
-  const state = { task: 1, now, inside: { all: [], chosen: '' }, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, tried: 'commit', written: '', follow: () => () => {}, port: { branches: async () => [] } };
+  const state = { task: 1, now, inside: { all: [], chosen: '' }, committed: [changed('committed')], error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, tried: 'commit', written: '', follow: () => () => {}, port: { branches: async () => [] } };
   const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
   const review = { now: { base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
   const reviews = { of: () => review };
@@ -294,7 +294,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await panel({ now: null }), /⟦change-unmanaged⟧.*⟦change-start⟧/s);
   assert.match(await panel({ inside: { all: ['1', '2'], chosen: '1' } }), /⟦change-repository⟧.*⟦change-branch⟧/s);
   assert.match(await panel({ error: { key: 'error-change-failed' } }), /⟦error-change-failed⟧/);
-  assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-none⟧/);
+  assert.match(await panel({ now: { ...now, files: [], more: 0 }, committed: [] }), /⟦change-none⟧/);
+  assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-area-committed⟧.*⟦change-kind-changed⟧/s);
   assert.match(await panel({ now: { ...now, upstream: null, branch: null, next: 'publish' } }), /⟦change-branch-none⟧.*⟦change-publish⟧/s);
   assert.match(await panel({ now: { ...now, doing: { operation: 'rebase', branch: '1', step: [1, 2] } } }), /⟦change-doing-rebase⟧.*⟦change-doing-step⟧.*⟦change-doing-conflicts⟧.*⟦change-abort⟧.*⟦change-skip⟧.*⟦change-continue⟧.*⟦change-resolve-ask⟧/s);
   assert.match(await panel({ amending: true }), /⟦change-amend-detail⟧.*⟦change-amend-stop⟧.*⟦change-amend-submit⟧/s);
@@ -313,15 +314,36 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // 差分
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const stores = { reviews, changes: { of: () => state }, diffs: new DiffStore({}, () => true) };
-  for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'commit']) {
+  for (const kind of ['uncommitted', 'staged', 'unstaged', 'branch', 'committed', 'commit']) {
     const named = kind === 'branch' ? 'diff-scope-(?:branch|base)' : `diff-scope-${kind}`;
-    assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-fold-all⟧`, 's'));
+    assert.match(await drawPart('/src/features/changes/diff/DiffPane.svelte', { task: 1, data: { scope: { kind, id: '1' } } }, {}, {}, stores), new RegExp(`⟦diff-scope⟧.*⟦${named}⟧.*⟦diff-previous⟧.*⟦diff-next⟧.*⟦diff-split⟧.*⟦diff-menu⟧.*⟦diff-wrap⟧.*⟦diff-spaces⟧.*⟦diff-tests⟧.*⟦diff-beside⟧.*⟦diff-fold-all⟧`, 's'));
   }
+  assert.match(await drawPart('/src/features/changes/diff/DiffFind.svelte', { text: '1', found: { count: 2, index: 1 } }), /⟦diff-find⟧.*⟦find-count⟧.*⟦diff-find-previous⟧.*⟦diff-find-next⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/features/changes/diff/DiffTree.svelte', { files: files.slice(1, 3).map((file) => ({ file, viewed: true })), current: '4' }), /⟦change-list⟧.*⟦change-kind-renamed⟧.*⟦diff-viewed⟧/s);
+  // 履歴。日時の書き方に、画面の言語を使う
+  Object.assign(globalThis, { document: { documentElement: { lang: 'ja' } } });
+  const logged = { id: '1234567', parents: [], author: '1', time: 1, subject: '1', refs: ['branch', 'remote', 'tag', 'tag'].map((kind, i) => ({ kind, name: `${i}` })) };
+  const past = (now: object | null) => ({ task: 1, round: 0, follow: () => () => {}, port: {}, history: { now, error: null, chosen: '1234567', more: () => {}, load: async () => {} } });
+  const historyPane = (now: object | null) => drawPart('/src/features/changes/history/HistoryPane.svelte', { task: 1, data: { all: true } }, {}, {}, { reviews, changes: { of: () => past(now) } });
+  assert.match(await historyPane({ head: '1234567', branch: '9', commits: [logged], more: true }), /⟦history-scope⟧: ⟦history-all⟧.*⟦history-own⟧.*⟦history-list⟧.*⟦history-more⟧.*⟦change-open⟧.*⟦history-switch⟧.*⟦history-branch⟧.*⟦history-detach⟧.*⟦history-pick⟧.*⟦history-undo⟧.*⟦history-explain⟧.*⟦history-copy-id⟧.*⟦history-copy-message⟧.*⟦history-details⟧.*⟦dialog-close⟧/s);
+  assert.match(await historyPane({ head: null, branch: '1', commits: [], more: false }), /⟦history-no-commits⟧/);
+  for (const [act, ...keys] of [
+    [{ do: 'branch' }, 'history-branch-title', 'history-branch-name', 'change-branch-carry', 'change-branch-create'],
+    [{ do: 'switch', branch: '1', remote: false }, 'history-switch-title', 'change-branch-switch'],
+    [{ do: 'detach' }, 'history-detach-title', 'history-detach-detail', 'history-detach-submit'],
+    [{ do: 'pick', undo: false }, 'history-pick-title', 'history-pick-detail', 'history-pick-submit'],
+    [{ do: 'pick', undo: true }, 'history-undo-title', 'history-undo-detail', 'history-undo-submit'],
+  ] as [object, ...string[]][]) assert.match(await dialog('history/CommitDialog', { commit: logged, act, branch: '1' }), new RegExp(keys.map((key) => `⟦${key}⟧`).join('.*'), 's'));
   const hunk = { old: 50, new: 50, title: '', lines: [' 1', ' 2', ' 3', '+4', '\\ No newline'] };
-  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 });
+  const section = (diff: object) => drawPart('/src/features/changes/diff/FileSection.svelte', { view: { live: true, task: 1 }, review, diff: { file: { ...files[1], old: null }, opened: [], places: { 1: null }, writing: null, words: '', ...diff }, height: 1 }, {}, {}, stores);
   const read = { hunks: [hunk], binary: false, cut: true, modes: ['1', '2'] };
   assert.match(await section({ patch: read }), /⟦diff-fold⟧.*⟦change-kind-renamed⟧.*⟦diff-view⟧.*⟦diff-modes⟧.*⟦note-lost⟧.*⟦note-sent⟧.*⟦note-edit⟧.*⟦note-remove⟧.*⟦note-on⟧.*⟦diff-cut⟧/s);
   assert.match(await section({ patch: { ...read, version: '5' } }), /⟦diff-viewed⟧/);
+  assert.match(await section({ file: { ...files[0], old: null }, patch: read, conflicts: [] }), /⟦change-resolve⟧/);
+  assert.match(await section({ file: { ...files[0], old: null }, patch: read, conflicts: [{ line: 1, base: null, mark: '1' }] }), /⟦conflict-left⟧/);
+  const bar = (rebasing: boolean) => drawPart('/src/features/changes/diff/ConflictBar.svelte', { conflict: { line: 1, base: ['1'], mark: '1' }, rebasing });
+  assert.match(await bar(false), /⟦conflict-at⟧.*⟦change-take-current⟧.*⟦change-take-incoming⟧.*⟦change-take-both⟧.*⟦conflict-base⟧/s);
+  assert.match(await bar(true), /⟦change-take-onto⟧.*⟦change-take-own⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: null }, text: '' }), /⟦note-on⟧.*⟦note-text⟧.*⟦note-hint⟧.*⟦dialog-cancel⟧.*⟦note-add⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/NoteEditor.svelte', { writing: { ...note, note: 1 }, text: '' }), /⟦note-save⟧/);
   assert.match(await drawPart('/src/features/changes/diff/NotesMenu.svelte', { task: 1, review, places: {} }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-send-chat⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
@@ -361,6 +383,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.match(await drawPart('/src/features/file/FileBar.svelte', { file: { ...file, document: { ...file.document, locked } }, cursor }), new RegExp(`⟦${word}⟧.*⟦file-cursor⟧`, 's'));
   }
   assert.match(await drawPart('/src/features/file/FileBar.svelte', { file, cursor: { ...cursor, selected: 2 } }), /⟦file-selected⟧/);
+  assert.match(await drawPart('/src/features/file/FileBar.svelte', { file: { ...file, document: { ...file.document, text: '1' }, committed: '1' }, cursor }), /⟦change-none⟧.*⟦file-changes⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2, others: true }), /⟦pane-close-others-title⟧/);

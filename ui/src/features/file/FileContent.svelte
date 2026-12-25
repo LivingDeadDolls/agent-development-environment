@@ -50,12 +50,13 @@
   /** 選んでいなければ、種類ごとの初めの見せ方 */
   const mode = $derived((viewer === 'page' && !file.running ? undefined : modes.find((one) => one === at.mode)) ?? modes.find((one) => viewer === 'markdown' && one === settings.config.editor.markdown) ?? modes[0]);
   function choose(next: Mode) {
+    if (next === 'view') void file.mark(false);
     file.running = true;
     void onData({ ...at, mode: next }).catch(() => {});
   }
   // 違いを見せるのは、文字を直す画面だけ
   $effect(() => {
-    if (file.against !== null && mode === 'view' && modes.includes('source')) choose('source');
+    if ((file.against !== null || file.committed !== null) && mode === 'view' && modes.includes('source')) choose('source');
   });
   // 行を指して開いたら（検索の結果など）、その行のある、元の文字を見せる
   $effect(() => {
@@ -67,12 +68,15 @@
     if (file.document || file.error) void file.check();
     return files.follow(task, (paths) => {
       if (!paths || paths.some((one) => isWithin(path, one))) void file.check();
+      // コミットか、ブランチの切り替え
+      if (file.committed !== null && (!paths || paths.includes('.git'))) void file.mark(true);
     });
   });
   onMount(() =>
     host.onMenu((command) => {
       if (!focused || document.querySelector('dialog[open]')) return;
       if (command === 'file-save') void file.save();
+      else if (command === 'file-changes') void file.mark(file.committed === null);
       else if (command === 'find') (editor ?? view)?.find?.();
     }),
   );
@@ -84,6 +88,13 @@
     if (documents.front === path) documents.line = (mode !== 'view' && cursor?.line) || 0;
   });
   onDestroy(() => documents.front === path && (documents.front = null));
+  // 差分から開いた。開くたびに、変わった所を見せる
+  $effect(() => {
+    const { changes, turn } = at;
+    if (!changes || !turn || turn <= file.marked) return;
+    file.marked = turn;
+    untrack(() => void file.mark(true));
+  });
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {
     if (file.dirty && at.preview) void files.port.keep(task, path);

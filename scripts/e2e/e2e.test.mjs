@@ -2610,11 +2610,19 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     act({ click: { role: 'textarea', name: 'コミットメッセージ' } }, { press_key: { key: '2' } }, { press_key: { key: 'return', modifiers: ['cmd'] } });
     await until(() => assert.equal(git('log', '-1', '--format=%s'), '2'));
     assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+    // コミットした分も、一覧に出る（これが最後に出て、行が動く。その間のクリックは、断られる）
+    await sees('コミット済み', REREAD);
 
     // 差分は、タブで開く
     click('row', '新しい.txt 追跡対象外');
     await sees('コミットしていない変更');
     await until(() => assert.equal(JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).at(-1).data.path, '新しい.txt'));
+    // 差分の中を探す。ファイルの一覧は、横に出せる
+    cli(['config', 'set', 'changes.files', 'true']);
+    choose('編集', '検索…');
+    await sees('差分を検索');
+    type('w');
+    await sees('1 / 1');
 
     // 破棄しても、元に戻せる
     click('button', '新しい.txt の変更を破棄…');
@@ -2625,6 +2633,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     click('button', '元に戻す');
     await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
   } finally {
+    cli(['config', 'reset', 'changes.files']);
     cli(['panel', 'close']);
   }
 });
@@ -2632,6 +2641,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
 test('コミットメッセージを書いてもらい、新しいブランチに移して、続けてプッシュする', async () => {
   const folder = join(home, 'work/リポジトリ');
   const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const [from] = rows('task', 'list').find(([, , title]) => title === 'review');
   // 文を書く API のふり
   const told = [];
   const server = createServer((request, response) => {
@@ -2655,6 +2665,7 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
 
     writeFileSync(join(folder, 'b.txt'), 'atarashii\n');
     cli(['panel', 'open', 'changes']);
+    cli(['tab', 'focus', cli(['tab', 'open', '--task', from, '--kind', 'history'])]);
     await sees('b.txt をステージ', REREAD);
     click('button', '文を書く API にメッセージを書いてもらう');
     await sees('kaita');
@@ -2665,6 +2676,11 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
     click('button', 'コミットしてプッシュ');
     await until(() => assert.equal(git('rev-parse', 'origin/fix/written'), git('rev-parse', 'HEAD')));
     assert.deepEqual([git('branch', '--show-current'), git('log', '-1', '--format=%s')], ['fix/written', 'kaita']);
+    // 履歴にも、すぐに出る。選ぶと、中身が出る
+    const time = new Intl.DateTimeFormat('ja', { dateStyle: 'short', timeStyle: 'short' }).format(git('log', '-1', '--format=%ct') * 1000);
+    await sees(`kaita t ${time}`, REREAD);
+    click('statictext', `kaita t ${time}`);
+    await sees('コミットの詳細');
   } finally {
     server.close();
     // 鍵は、接続先ごとに置いてあるので、先に消す

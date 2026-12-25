@@ -32,6 +32,10 @@
   /* 差分で、足した行と、消した行 */
   --added: var(--done);
   --deleted: var(--err);
+  &.blue-orange {
+    --added: light-dark(#0b62c4, #6cb0ff);
+    --deleted: light-dark(#b35309, #ffa057);
+  }
   --accent: #5eead4;
   /* キーボードのある所の枠と線。--accent は、ライトでは背景に紛れる */
   --focus: light-dark(#0f766e, #5eead4);
@@ -44,6 +48,13 @@
   /* 検索で見つかった所と、そのうち今いる所の背景 */
   --match: light-dark(#ccfbf1, #134e4a);
   --match-current: light-dark(#5eead4, #0f766e);
+  /* 履歴の図の線。隣の枝と見分けるためのもので、色に意味は無い */
+  --lane-0: light-dark(#0b62c4, #6cb0ff);
+  --lane-1: light-dark(#b35309, #ffa057);
+  --lane-2: light-dark(#0f766e, #5eead4);
+  --lane-3: light-dark(#a21caf, #e58cf0);
+  --lane-4: light-dark(#4d7c0f, #a3d65c);
+  --lane-5: light-dark(#be185d, #ff8ab8);
   /* ファイルの中身の色分け。テーマがターミナルの色を決めていれば、それに合わせる。コメントは --muted */
   --syntax-keyword: var(--ansi-magenta, light-dark(#8250df, #c4a7f5));
   --syntax-string: var(--ansi-green, light-dark(#116329, #9bd4a0));
