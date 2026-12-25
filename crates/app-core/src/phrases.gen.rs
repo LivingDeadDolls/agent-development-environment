@@ -501,6 +501,34 @@ pub fn settings_cli_help() -> Message {
     Message { key: "settings-cli-help".into(), args: [].into() }
 }
 
+pub fn settings_cli_outside() -> Message {
+    Message { key: "settings-cli-outside".into(), args: [].into() }
+}
+
+pub fn settings_cli_outside_detail(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-detail".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_outside_ready(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-ready".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_outside_taken(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-taken".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_add() -> Message {
+    Message { key: "settings-cli-add".into(), args: [].into() }
+}
+
+pub fn settings_cli_remove() -> Message {
+    Message { key: "settings-cli-remove".into(), args: [].into() }
+}
+
+pub fn error_command_link(arg_path: Arg) -> Message {
+    Message { key: "error-command-link".into(), args: [("path".into(), arg_path)].into() }
+}
+
 pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
 }
@@ -4623,6 +4651,14 @@ pub fn error_shortcut_taken(arg_by: Arg, arg_keys: Arg) -> Message {
 
 pub fn error_tab_ended(arg_tab: Arg) -> Message {
     Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_select_none(arg_text: Arg) -> Message {
+    Message { key: "error-select-none".into(), args: [("text".into(), arg_text)].into() }
+}
+
+pub fn error_select_many(arg_ids: Arg, arg_text: Arg) -> Message {
+    Message { key: "error-select-many".into(), args: [("ids".into(), arg_ids), ("text".into(), arg_text)].into() }
 }
 
 pub fn error_unexpected() -> Message {

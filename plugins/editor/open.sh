@@ -1,10 +1,10 @@
 #!/bin/sh
-# 選んだエディターで、ファイルを開く。引数は、絶対パスと、行と桁（無いことがある）。0 以外で終わると、アプリが既定のアプリで開く
+# 選んだエディターで、ファイルかフォルダを開く。引数は、絶対パスと、行と桁（無いことがある）。0 以外で終わると、アプリが自分で開く（文字のファイルは中のエディター、ほかは既定のアプリ）
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 [ -n "$PLUGIN_APP" ] || exit 1
 # 画像などは、エディターでは読めない（空のファイルも、file は binary と答える）
-[ ! -s "$1" ] || [ "$(file -b --mime-encoding "$1")" != binary ] || exit 1
+[ -d "$1" ] || [ ! -s "$1" ] || [ "$(file -b --mime-encoding "$1")" != binary ] || exit 1
 
 # ターミナルで使うものは、新しいタブで動かす。パスは、利用者のシェルに読ませずに、ファイルで渡す（tab.sh が読む）
 case $PLUGIN_APP in
@@ -33,6 +33,7 @@ esac
 # ほかは、a.rs:12:5 の形で渡す。名前に : があると、行の区切りと見分けられないので、行を付けない
 goto=--goto at=$1${2:+:$2}${3:+:$3}
 case $1 in *:*) goto='' at=$1 ;; esac
+[ ! -d "$1" ] || goto=''
 case $PLUGIN_APP in
   # https://www.sublimetext.com/docs/command_line.html
   com.sublimetext.4) clean "$app/Contents/SharedSupport/bin/subl" "$at" ;;

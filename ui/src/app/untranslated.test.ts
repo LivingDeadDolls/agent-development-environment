@@ -86,7 +86,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     layouts: {},
     terminals: {},
     chats: {},
-    host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} },
+    host: {
+      version: async () => '1',
+      commandLink: async () => ({ path: '1', ready: false, taken: false }),
+      onNoticeOpened: () => () => {},
+      onNotice: () => () => {},
+    },
   });
   // ファイルを直す・探す画面
   const hit = { line: 1, column: 1, text: '1', marks: [[0, 1]] };
