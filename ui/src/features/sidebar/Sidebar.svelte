@@ -233,6 +233,7 @@
       else if (command === 'task-previous') void step(-1);
       else if (!task) return;
       else if (command === 'task-rename') void rename(task);
+      else if (command === 'task-remove') dialog = { kind: 'remove-task', task };
       else if (command === 'task-pin') void tidy.pin([task.id], !task.pinned);
       else if (command === 'task-archive') void (task.archived === null ? archive(task) : restore(task));
       else if (command === 'task-up' || command === 'task-down') void shift(task, command === 'task-up' ? -1 : 1);
