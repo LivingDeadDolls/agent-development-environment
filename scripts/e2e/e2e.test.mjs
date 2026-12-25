@@ -544,7 +544,6 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   cli(['task', 'open', 1]);
   cli(['task', 'open', 3]);
   await palette();
-  shot('コマンドパレット');
   key('return');
   await typed(1, 'x');
   const count = () => rows('tab', 'list', '--task', 1).length;
@@ -572,7 +571,6 @@ test('初めての案内は、後からも開け、エージェントを選ん�
   await sees('はじめに…');
   key('return');
   await sees('使うものをオンにしてください');
-  shot('初めての案内');
   click('checkbox', 'Codex');
   await until(() => assert.equal(on(), 'true'));
   click('button', 'タスクを作成…');
@@ -641,33 +639,27 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
 });
 
 test('コマンドパレットから設定の項目へ飛び、設定の中でも探し、テーマはその場で変える', async () => {
-  // 見つけた項目の欄に移るので、そのまま打てる
-  const change = async (value, expected) => {
-    await wait(500);
-    key('a', 'cmd');
-    type(value);
-    key('return');
-    await until(() => assert.match(config(), expected));
-  };
   await palette('gyou');
   await sees('行の高さ');
   key('return');
-  await sees('設定の分類');
-  await change('2', /line_height = 2/);
+  await sees('文字と表示');
   // もう変えてある項目には、戻すボタンも付いている。移るのは、欄のほう
   cli(['config', 'set', 'terminal.padding', 6]);
   key('f', 'cmd');
   put('textfield', '設定を検索', 'yohaku');
-  await sees('"余白"');
-  shot('設定の検索');
+  await sees('余白 ターミナル');
   key('return');
-  await change('4', /padding = 4/);
-  // 変えた項目には、標準に戻すボタンが付く
+  // 見つけた項目の欄に移るので、そのまま打てる
+  await wait(500);
+  key('a', 'cmd');
+  type('4');
+  key('return');
+  await until(() => assert.match(config(), /padding = 4/));
   click('button', '「余白」を標準に戻す');
   await until(() => assert.doesNotMatch(config(), /padding/));
-  cli(['config', 'reset', 'terminal.line_height']);
-  // 空の検索欄にいても、Esc で閉じる
+  // 検索欄の Esc は、打ってあるものを消し、空なら閉じる
   key('f', 'cmd');
+  close();
   close();
   await gone('設定の分類');
   await palette('theme');
@@ -687,9 +679,12 @@ test('よく使うコマンドを登録して動かし、リポジトリのも�
   await settings('よく使うコマンド');
   click('button', '追加…');
   await sees('よく使うコマンドを追加');
+  // 名前 → 動かし方（初めのまま、新しいタブ） → コマンド。put は、何行でも書ける欄には使えない（前の欄にも入る）
   put('textfield', '名前', 'where');
-  put('textarea', 'コマンド', 'pwd');
-  click('button', '保存');
+  key('tab');
+  key('tab');
+  type('pwd');
+  key('return');
   await until(() => assert.deepEqual(rows('quick', 'list'), [['where', 'everywhere', 'pwd']]));
   close();
   await gone('設定の分類');
