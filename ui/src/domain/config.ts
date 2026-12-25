@@ -11,16 +11,24 @@ export interface Config {
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
+  /** よく使うコマンド（名前 → 中身）。全体のもの。変えるのは QuickPort */
+  commands: Record<string, QuickConfig>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」） */
-  projects: Record<string, { base?: string; format?: string } | undefined>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド */
+  projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig> }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
 export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+
+/** 設定に書いてある、よく使うコマンド。to は、空なら無い */
+interface QuickConfig {
+  run: string;
+  to?: string;
+}
 
 export interface CustomTheme {
   title: string;
@@ -35,6 +43,10 @@ export interface GeneralConfig {
   language: 'system' | 'ja' | 'en';
   confirm_close: boolean;
   check_updates: boolean;
+  /** ⌘Q は、続けて 2 回で終わる */
+  quit_twice: boolean;
+  /** 初めての案内を、まだ出していない */
+  welcome: boolean;
 }
 
 export interface AppearanceConfig {
@@ -113,5 +125,7 @@ export interface TerminalConfig {
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */
 export interface LoadedConfig {
   config: Config;
+  /** 標準の値 */
+  usual: Config;
   error: Message | null;
 }

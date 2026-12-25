@@ -2,6 +2,7 @@
 
 mod history;
 mod pty;
+mod quote;
 mod session;
 mod settings;
 mod status;
@@ -9,6 +10,7 @@ mod watch;
 
 pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
+pub use quote::quoted;
 pub use session::{Listener, ListenerId, Output};
 pub use settings::{cleared, pastes, reset};
 pub use status::Status;

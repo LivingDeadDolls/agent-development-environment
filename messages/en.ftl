@@ -10,6 +10,7 @@ settings-place = { $page } / { $part }
 settings-search-none = No results
 settings-language-words = locale japanese english
 settings-confirm-close-words = warn dialog quit
+settings-quit-twice-words = exit close confirm accident
 settings-file-words = edit export backup
 settings-cli-words = command line script automation
 settings-version-words = upgrade latest release
@@ -50,6 +51,7 @@ settings-page-terminal = Terminal
 settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
+settings-page-quick = Quick commands
 settings-page-plugins = Plugins
 settings-page-project = Project
 settings-group-app = App
@@ -108,6 +110,9 @@ update-detail = The app will reopen. Running commands keep going, but the work o
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
+settings-quit-twice = Press ⌘Q twice to quit
+settings-quit-twice-detail = Keeps you from quitting by accident.
+settings-reset = Reset “{ $name }” to default
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
 settings-file-open = Open
@@ -119,6 +124,17 @@ settings-project-icon = Icon
 settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
 settings-project-icon-choose = Choose…
 settings-project-icon-remove = Remove
+settings-quick-words = script task action register
+settings-quick-add = Add a command
+settings-quick-add-detail = Commands in the repository’s .commands.toml work too.
+settings-quick-add-open = Add…
+settings-quick-menu = Menu for “{ $name }”
+settings-quick-edit = Edit…
+settings-quick-copy = Copy Command
+settings-quick-remove = Delete…
+settings-quick-remove-title = Delete “{ $name }”?
+settings-quick-remove-detail = This only removes it from your quick commands.
+settings-quick-remove-submit = Delete
 settings-plugin-add = Add a plugin
 settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
 settings-plugin-folder = Open Folder
@@ -355,6 +371,36 @@ project-remove-detail = { $count ->
 project-remove-submit = Remove from List
 dialog-cancel = Cancel
 dialog-close = Close
+
+welcome-title = Getting Started
+welcome-done = Done
+welcome-project = Project
+welcome-project-detail = Choose the folder you want to work in.
+welcome-project-choose = Choose Folder…
+welcome-agent = Agents
+welcome-agent-detail = Turn on the ones you use. You can change this later in Settings.
+welcome-task = Create a Task…
+welcome-skip = Skip
+
+quick-title = Quick commands
+quick-add-title = Add a quick command
+quick-edit-title = Edit quick command
+quick-name = Name
+quick-name-example = e.g. Dev server
+quick-taken = This name is already in use
+quick-run = Command
+quick-run-example = e.g. npm run dev
+quick-prompt = Prompt
+quick-prompt-example = e.g. Review my changes
+quick-to = Action
+quick-to-tab = Run in a new tab
+quick-to-insert = Type into the current tab
+quick-to-prompt = Prompt { $title }
+quick-save = Save
+quick-allow-title = Run “{ $name }”?
+quick-allow-detail = This comes from .commands.toml in the repository. Check what it does before you allow it.
+quick-allow-more = Scroll to the end to allow this
+quick-allow-submit = Allow and Run
 
 palette-search = Search places and actions
 palette-none = No results
@@ -1088,6 +1134,15 @@ cli-usage =
     config reset <key> [--project number]
                                         Reset a setting
 
+    quick list [--task number]          List quick commands (name, where it is written, command)
+    quick run <name> [--task number]    Run one in a new tab and print the tab’s number. Commands written in the repository
+                                        are refused until you check and allow them in the app
+    quick set <name> <command> [--project number] [--to action]
+                                        Add or change one. With --to insert, it is only typed into the current tab.
+                                        With --to <plugin>.<action>, it is a prompt for that agent (e.g. --to claude.start)
+    quick remove <name> [--project number]
+                                        Delete one
+
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
     plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
@@ -1168,6 +1223,13 @@ error-background = This can’t be used as a background image: { $path }. PNG, J
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
 error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
+error-quick-unknown = Quick command not found: { $name }
+error-quick-unseen = “{ $name }” comes from the repository and hasn’t been allowed yet. Check it and run it in the app
+error-quick-changed = “{ $name }” has changed. Please check it again
+error-quick-blank = Enter a name and a command
+error-quick-file =
+    There’s a mistake in the quick commands file: { $path }
+    { $detail }
 error-shortcut-unreadable = Invalid shortcut: { $keys } (example: cmd+shift+t)
 error-shortcut-input = { $keys } is used for terminal input. Use a combination that includes ⌘
 error-shortcut-system = { $keys } is a standard macOS shortcut and can’t be used
@@ -1269,6 +1331,7 @@ error-update-denied = Stopped updating because the app can’t be changed withou
 error-update-failed = Couldn’t update. See log.txt for details.
 
 menu-about = About { -app }
+menu-welcome = Getting Started…
 menu-settings = Settings…
 menu-hide = Hide { -app }
 menu-hide-others = Hide Others
@@ -1279,6 +1342,7 @@ menu-file = File
 menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
+menu-quick-edit = Edit Quick Commands…
 menu-pane-close = Close Tab
 menu-file-open = Go to File…
 menu-file-save = Save
@@ -1300,6 +1364,7 @@ menu-task-rename = Rename
 menu-task-pin = Pin or Unpin
 menu-task-archive = Archive or Unarchive
 menu-task-up = Move Up
+menu-task-remove = Delete…
 menu-task-down = Move Down
 menu-palette = Command Palette…
 menu-split-right = Split Right
@@ -1331,6 +1396,7 @@ quit-chats-title = { $count ->
    *[other] { $count } agents are still working. Quit anyway?
   }
 quit-chats-detail = Their work stops partway. You can continue the chats the next time you open the app.
+quit-again = Press ⌘Q again to quit
 quit-submit = Quit
 quit-all-title = { $count ->
     [one] End { $count } open terminal?

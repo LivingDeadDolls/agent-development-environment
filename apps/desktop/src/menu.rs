@@ -48,7 +48,7 @@ pub fn set_system_defaults(language: &str) {
     unsafe { defaults.setVolatileDomain_forName(&arguments, domain) };
 }
 
-/// 「終了」。macOS が用意したものは、押したら必ず終わるので、確かめてから終わるものを作る。キー（⌘Q）は、変えられない。
+/// 「終了」。macOS が用意したものは、押したら必ず終わるので、確かめてから終わるものを作る。キー（⌘Q）は、変えられない（続けて 2 回にはできる。keys.rs）。
 const QUIT: &str = "quit";
 /// 「完全に終了…」。
 pub const QUIT_ALL: &str = "quit-all";
@@ -96,6 +96,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::about(app, Some(&t(phrases::menu_about())), None)?,
                     &line()?,
                     &item("settings")?,
+                    &item("welcome")?,
                     &line()?,
                     &Item::hide(app, Some(&t(phrases::menu_hide())))?,
                     &Item::hide_others(app, Some(&t(phrases::menu_hide_others())))?,
@@ -113,6 +114,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("tab-new")?,
                     &item("task-new")?,
                     &item("project-add")?,
+                    &item("quick-edit")?,
                     &line()?,
                     &item("file-open")?,
                     &item("file-save")?,
@@ -176,6 +178,8 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &item("task-up")?,
                     &item("task-down")?,
+                    &line()?,
+                    &item("task-remove")?,
                 ],
             )?,
             &Submenu::with_items(

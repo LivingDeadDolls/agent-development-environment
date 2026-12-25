@@ -41,6 +41,7 @@ pub use language::{language, table};
 pub use making::Branch;
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use terminal::quoted;
 pub use views::{Converted, Part};
 pub use web::{Page, PageNews};
 

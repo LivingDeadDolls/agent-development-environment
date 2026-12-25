@@ -17,6 +17,7 @@
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
   import ProjectPage from './ProjectPage.svelte';
+  import QuickPage from './QuickPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
   import ShortcutsPage from './ShortcutsPage.svelte';
@@ -45,7 +46,7 @@
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'notifications', 'shortcuts');
+    const own = scoped ? list(t('settings-group-project'), 'project', 'quick') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'notifications', 'shortcuts', 'quick');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -150,6 +151,7 @@
     </Section>
     <Section title={t('settings-section-confirm')}>
       {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }))}
+      {@render toggle(t('settings-quit-twice'), general.quit_twice, (quit_twice) => setGeneral({ quit_twice }), t('settings-quit-twice-detail'))}
     </Section>
     <Section title={t('settings-section-file')}>
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
@@ -238,7 +240,9 @@
     </Section>
   {:else}
     {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
-    {#if page === 'plugins'}
+    {#if page === 'quick'}
+      <QuickPage project={chosen ?? null} />
+    {:else if page === 'plugins'}
       <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
