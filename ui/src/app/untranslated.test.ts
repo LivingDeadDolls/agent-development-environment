@@ -59,8 +59,6 @@ test('画面の文字がすべて文言の表から来ている', async () => {
       appearance: { theme: 'system', background_image: '/1' },
       notifications: {},
       chat: { follow_up: 'steer', suggest: true },
-      changes: { tree: false, split: false, wrap: true, spaces: true },
-      chat: { follow_up: 'steer' },
       changes: { tree: false, split: false, wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '1' },
       plugins: { enabled: [] },
       worktree: { create: true, base: '', place: '', prefix: '', tidy_days: 0 },
