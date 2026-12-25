@@ -1323,11 +1323,13 @@ cli-usage =
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
     task pin <number>                   Pin a task to the top of the list. task unpin undoes it
     task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
-    task snooze <number> [--for length] Snooze a task (length like 30m, 2h, or 3d; without it, until it needs you)
+    task snooze <number> [--for length]
+                                        Snooze a task (length like 30m, 2h, or 3d; without it, until it needs you)
     task restore <number>               Put an archived or snoozed task back in the list
     task unread <number>                Mark a task as unread. task read marks it as read
     task mute <number>                  Don't notify about the programs inside. task unmute undoes it
-    task state <status> [--task number] Set the status (todo, in-progress, in-review, or done by default). Pass '' to clear it
+    task state <status> [--task number]
+                                        Set the status (todo, in-progress, in-review, or done by default). Pass '' to clear it
     task note <text> [--task number]    Leave a note, such as what you are doing now. Pass '' to clear it
     task parent <number> <parent>       Show a task nested under another. Pass 0 to take it out
     task stop <number> [--force]        End all terminals of a task. The tabs stay, and start with a new shell when opened

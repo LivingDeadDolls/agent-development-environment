@@ -253,9 +253,9 @@ mod tests {
             "task.add",
             json!({ "title": "a", "project": 2, "checkout": "dev", "from": 3 }),
         );
-        let with = json!({ "title": "a", "project": 2, "agent": "x", "with": { "model": "big one", "args": "--a=b" }, "tab": "3.7" });
+        let with = json!({ "title": "a", "project": 2, "agent": "x", "with": { "model": "big one", "args": "--a=b" }, "tab": "3.7", "from": 3 });
         ok("task add a --project 2 --agent x --with model=big_one --with args=--a=b", "task.add", with);
-        let two = json!({ "title": "a", "project": 2, "worktree": true, "only": ["api", "web"] });
+        let two = json!({ "title": "a", "project": 2, "worktree": true, "only": ["api", "web"], "from": 3 });
         ok("task add a --project 2 --worktree --only api --only web", "task.add", two);
         ok("env set A b_c --run", "env.set", json!({ "name": "A", "value": "b c", "run": true, "folder": "/w/web" }));
         ok("env import .env --project 2", "env.import", json!({ "file": "/w/web/.env", "project": 2 }));
