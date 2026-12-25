@@ -6,7 +6,12 @@ use std::{
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        mpsc::channel,
+    },
+    thread,
+    time::Duration,
 };
 
 /// 起動の仕方。
@@ -91,8 +96,21 @@ impl Launcher {
 /// `folder` のホストの `running` 個のシェルが、どれも何も動かしていないか。前の版のホストにも効くように、OS に聞く。
 /// 裏に回したもの（`&`）も、動いているとみなす。数が合わないなど、確かめられなければ false。
 pub fn idle(folder: &Path, running: usize) -> io::Result<bool> {
-    let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,tty=,command="]).output()?;
-    Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running))
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-Awwo", "pid=,ppid=,tty=,command="]);
+    // テストは、混んだ機械でも、返るまで待つ
+    let limit = Duration::from_secs(if cfg!(test) { 60 } else { 2 });
+    let Some(processes) = output_within(ps, limit)? else { return Ok(false) };
+    Ok(all_idle(&processes, &folder.join("terminal-host"), running))
+}
+
+/// コマンドの出力。`limit` までに終わらなければ None。機械が混んでいると、ps は何分も返らないことがある。
+/// 更新した直後は、これを待つ間、ターミナルを開けず、タブの状態も出ない。
+fn output_within(mut command: Command, limit: Duration) -> io::Result<Option<String>> {
+    let (done, output) = channel();
+    thread::spawn(move || done.send(command.output()));
+    let Ok(output) = output.recv_timeout(limit) else { return Ok(None) };
+    Ok(Some(String::from_utf8_lossy(&output?.stdout).into_owned()))
 }
 
 fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
@@ -137,6 +155,17 @@ pub fn retire() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_that_does_not_answer_is_not_waited_for() {
+        let run = |line: &str, limit| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", line]);
+            output_within(command, limit).unwrap()
+        };
+        assert_eq!(run("echo ok", Duration::from_secs(60)).as_deref(), Some("ok\n"));
+        assert_eq!(run("sleep 5", Duration::from_millis(50)), None);
+    }
 
     #[test]
     fn shells_are_idle_only_when_nothing_else_is_on_their_terminals() {

@@ -819,7 +819,8 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
     // 中身は同じ版なので、開いたときの確認で、また見つかる
     await sees('バージョン 9.9.9 を使えます');
     shot('更新の知らせ');
-    assert.deepEqual(list(), tabs);
+    // 開いた直後は、まだ端末ホストにつながっていなくて、コマンドの名前が空のことがある
+    await until(() => assert.deepEqual(list(), tabs));
     await reads(tab, '\nbefore');
     cli(['tab', 'close', tab, '--force']);
   } finally {
