@@ -165,7 +165,10 @@ fn what_was_stopped_halfway_is_told() {
     };
     assert_eq!(halfway(&["merge", "one"]), (Operation::Merge, None, None));
     let listed = |scope: Scope| all(&place.repository().files(&scope).unwrap().files);
-    assert_eq!([listed(Scope::Unstaged), listed(Scope::Uncommitted)], [["! M a +4 -0"], ["U M a +4 -0"]]);
+    let branch = Scope::Branch { base: Some("main".into()) };
+    for scope in [Scope::Unstaged, Scope::Uncommitted, branch] {
+        assert_eq!(listed(scope.clone())[0][..6], *"! M a ", "{scope:?}");
+    }
     place.git(&["merge", "--abort"]);
     assert_eq!(halfway(&["cherry-pick", "one"]), (Operation::CherryPick, None, None));
     place.git(&["cherry-pick", "--abort"]);

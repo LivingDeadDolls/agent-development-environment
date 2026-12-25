@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File as Opened,
     io::Read,
     os::unix::ffi::OsStrExt,
@@ -41,6 +41,14 @@ impl Repository {
         let mut files = read_files(&found, area, |path, before| self.same(path, before));
         if *scope == Scope::Staged {
             files.retain(|file| file.area != Area::Conflicted);
+        }
+        if to == Point::Work && from != Point::Index {
+            // コミットと比べると、競合しているものも、ふつうの変更に見える
+            let found = self.look.text(&["ls-files", "--unmerged", "-z"]).map_err(ChangeError::Failed)?;
+            let clashing: HashSet<_> =
+                found.split_terminator('\0').filter_map(|one| Some(one.split_once('\t')?.1)).collect();
+            let clashing = files.iter_mut().filter(|file| clashing.contains(file.path.as_str()));
+            clashing.for_each(|file| file.area = Area::Conflicted);
         }
         if to == Point::Work {
             files.extend(self.untracked()?.into_iter().map(added));
