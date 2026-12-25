@@ -1,6 +1,6 @@
 // 使用量のプラグイン（plugins/usage）の、トークンの数え方を、偽の会話の記録で試す
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -8,6 +8,18 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const folder = fileURLToPath(new URL('../../plugins/usage', import.meta.url));
+
+test('集計の記録は、まっさらな所で同時に開いても、どれも失敗しない', async () => {
+  for (let round = 0; round < 6; round++) {
+    const work = mkdtempSync(join(tmpdir(), 'tokens-'));
+    const open = () =>
+      new Promise((done) =>
+        execFile('perl', ['-e', 'sub slurp { local (@ARGV, $/) = @_; scalar <> } require "./count.pl"; database(); 1'], { cwd: folder, env: { PATH: '/usr/bin:/bin', TASK_PLUGIN_DATA: work, TASK_LANGUAGE: 'ja' } }, (_, __, error) => done(error)),
+      );
+    assert.deepEqual(await Promise.all(Array.from({ length: 12 }, open)), Array(12).fill(''));
+    rmSync(work, { recursive: true });
+  }
+});
 
 test('トークンは、同じ返事を 1 回だけ数え、増えた分だけを読み、値段の分からないものは費用に入れない', async () => {
   const work = mkdtempSync(join(tmpdir(), 'tokens-'));

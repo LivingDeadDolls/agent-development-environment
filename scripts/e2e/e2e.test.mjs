@@ -29,6 +29,13 @@ const config = () => readFileSync(join(data(), 'config.toml'), 'utf8');
 const read = (tab) => cli(['tab', 'read', tab]);
 const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
 const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
+/** そのタスクを、ターミナルのタブを前にして開く。前の試験が、会話などを前に出したまま終わっていれば、新しいタブを足す。 */
+const terminal = (task) => {
+  const { kind } = JSON.parse(cli(['tab', 'list', '--task', task, '--json'])).find(({ front }) => front) ?? {};
+  const tab = kind === 'terminal' ? front(task) : cli(['tab', 'open', '--task', task]);
+  cli(['tab', 'focus', tab]);
+  return tab;
+};
 const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', status));
 /** worktree を作れるプロジェクト（2 番目）。 */
 const project = join(home, 'work/日本語 フォルダ');
@@ -777,6 +784,8 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   };
   cli(['task', 'open', 1]);
   cli(['task', 'open', 3]);
+  // 画面が 3 に替わる前に開くと、「前のタスク」が 3 になる
+  await wait(800);
   await palette();
   key('return');
   await typed(1, 'x');
@@ -2106,7 +2115,8 @@ test('GitHub の PR と CI をサイドパネルで見て、落ちたチェッ�
     await sees('外のサイトには戻さない');
     shot('GitHub の PR を作る');
     assert.deepEqual(writtenTo(gh), []);
-    click('button', 'プッシュして PR を作成');
+    // 下書きを読み直す間は、押せない
+    await until(() => click('button', 'プッシュして PR を作成'));
     await sees('#12・たった今');
     assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
     assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
@@ -2896,7 +2906,7 @@ test('差分の行にメモを付け、動いているエージェントにま�
 });
 
 test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文字の大きさを変えられる', async () => {
-  const tab = front(1);
+  const tab = terminal(1);
   // 桁は、等倍の画面では、1 つ変えても同じことがある
   const lines = (check) =>
     until(async () => {
@@ -2923,7 +2933,7 @@ test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文
 });
 
 test('ターミナルの中に、画像を表示する', async () => {
-  const tab = front(1);
+  const tab = terminal(1);
   const program = join(home, 'image.sh');
   // 16 × 16 の四角（RGB のままのデータ）を、20 桁 10 行に広げる。カーソルは動かさない
   const data = Buffer.from('405060'.repeat(256), 'hex').toString('base64');
@@ -2935,7 +2945,7 @@ test('ターミナルの中に、画像を表示する', async () => {
 });
 
 test('ポートの一覧に、タブで動かしたサーバーが出て、終了できる', async () => {
-  const tab = front(1);
+  const tab = terminal(1);
   cli(['tab', 'send', tab, '--enter', 'nc -lk 127.0.0.1 48123']);
   const listed = (port) => rows('port', 'list', '--all').find(([found]) => found === String(port));
   await until(() => assert.deepEqual(listed(48123), ['48123', tab, 'nc', 'http://localhost:48123']));
@@ -2979,7 +2989,7 @@ test('ほかのターミナルの設定を、確かめてから取り込む', as
 });
 
 test('端末ホストごと終わっても、前の画面が、新しいシェルの上に残る', async () => {
-  const tab = front(1);
+  const tab = terminal(1);
   cli(['tab', 'send', tab, '--enter', 'clear; echo remember-$((40+2))']);
   await reads(tab, 'remember-42');
   // ログアウトと再起動のときの合図

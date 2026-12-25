@@ -23,6 +23,9 @@ sub database {
   return $db if $db;
   $db = DBI->connect("dbi:SQLite:dbname=$data/tokens.db", '', '', { RaiseError => 1, PrintError => 0, sqlite_unicode => 1 });
   $db->sqlite_busy_timeout(10_000);
+  # wal への切り替えは、ほかが開いていると、待たずに失敗する（サイドバーの行とページが、同時に初めて開くとき）
+  open my $lock, '>>', "$data/tokens.opening" or die "$data/tokens.opening: $!\n";
+  flock $lock, LOCK_EX;
   # 数えている間も、集計を読めるように
   $db->do('pragma journal_mode = wal');
   # talk は会話の番号。Claude Code のサブエージェントの記録は、別のファイルでも同じ会話
