@@ -11,8 +11,8 @@ export type PageAct = 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'unmute'
 export interface PagePort {
   /** 全部のタスクの、ブラウザーのタブ。失敗したら Message で reject する。下の 4 つも同じ */
   list(): Promise<Page[]>;
-  /** 打たれた URL か言葉のページを、新しいタブで、使っているタブの後ろに開く。返すのは、そのタブ */
-  open(task: number, typed: string): Promise<string>;
+  /** 打たれた URL か言葉のページを、新しいタブで、使っているタブの後ろに開く。beside があれば、そのタブの横に分けて開く。profile が無ければ、設定のもの。返すのは、そのタブ */
+  open(task: number, typed: string, beside?: string | null, profile?: string): Promise<string>;
   /** そのタブで、打たれた URL か言葉のページを開く */
   go(tab: string, typed: string): Promise<void>;
   /** fresh は、キャッシュを使わない（reload だけ） */
@@ -41,8 +41,6 @@ export interface PagePort {
   shoot(tab: string, area: Box | null): Promise<Picture>;
   /** 書き込んだ画像を置く */
   keepPicture(png: Blob): Promise<Picture>;
-  /** 新しいタブで開き、その名前を返す。beside は、横に分けるタブ。profile は、無ければ、設定したもの */
-  open(task: number, url: string, beside: string | null, profile?: string): Promise<string>;
   /** 新しい順 */
   history(): Promise<Visit[]>;
   /** since（UNIX 時刻の秒）から後に見たものの記録を消す */

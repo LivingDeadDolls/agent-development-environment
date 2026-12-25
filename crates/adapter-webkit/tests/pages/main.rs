@@ -178,7 +178,7 @@ impl Bench {
             }
         });
         let end = Instant::now() + Duration::from_secs(10);
-        while self.run(page, "visualViewport.scale") != json!(by) {
+        while self.run(page, "visualViewport.scale").as_f64() != Some(by) {
             assert!(Instant::now() < end, "広がらない");
             std::thread::sleep(Duration::from_millis(50));
         }

@@ -106,7 +106,7 @@ pub fn reading_and_using_a_page_like_a_person(bench: &Bench) {
     bench.engine.close(page);
 }
 
-/// 撮った画像の、その場所（左上から、割合で）の色を、赤・緑・青のうちの、いちばん強いもので。
+/// 撮った画像の、その場所（左上から、割合で）の色を、赤・緑・青のうちの、いちばん強いもので。何も写っていなければ「無」。
 fn color(png: &[u8], x: f64, y: f64) -> char {
     let bitmap = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(png)).unwrap();
     let at = |side: isize, share: f64| (side as f64 * share) as isize;
@@ -115,6 +115,9 @@ fn color(png: &[u8], x: f64, y: f64) -> char {
     unsafe {
         let into = NonNull::from(&mut pixel).cast();
         bitmap.getPixel_atX_y(into, at(bitmap.pixelsWide(), x), at(bitmap.pixelsHigh(), y));
+    }
+    if pixel[0] == pixel[1] && pixel[1] == pixel[2] {
+        return '無';
     }
     let strongest = (0..3).max_by_key(|one| pixel[*one]).unwrap();
     ['赤', '緑', '青'][strongest]
