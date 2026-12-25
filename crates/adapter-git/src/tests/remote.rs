@@ -40,6 +40,21 @@ fn fetching_behind_runs_nothing_the_repository_brought() {
 }
 
 #[test]
+fn a_tag_with_the_same_name_is_not_taken_for_the_branch() {
+    let place = Place::new();
+    place.commit("first");
+    let remote = place.publish();
+    place.git(&["tag", "main"]);
+    assert_eq!(place.repository().branch().as_deref(), Ok("main"));
+    assert!(place.changes().direct);
+    place.write("a", "1\n");
+    let act = |act: Act| place.does(|hand| hand.run(&act));
+    act(Act::Commit { message: "second".into(), staged: None, amend: None, on: Some("main".into()) }).unwrap();
+    act(Act::Push { on: Some("main".into()) }).unwrap();
+    assert_eq!(git(&remote, &["log", "-1", "--format=%s", "refs/heads/main"]), "second");
+}
+
+#[test]
 fn a_branch_is_published_pushed_and_pulled() {
     let place = Place::new();
     place.write("a", "1\n");

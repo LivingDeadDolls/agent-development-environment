@@ -25,7 +25,15 @@ impl Repository {
 
     /// 今いるブランチ。どのブランチにもいなければ、断る。
     pub fn branch(&self) -> Result<String, ChangeError> {
-        self.look.text(&["symbolic-ref", "--quiet", "--short", "HEAD"]).map_err(|_| ChangeError::Detached)
+        self.points_to("HEAD")
+            .and_then(|full| Some(full.strip_prefix("refs/heads/")?.into()))
+            .ok_or(ChangeError::Detached)
+    }
+
+    /// `name`（`HEAD` など）の指す先の名前（`refs/heads/main` の形）。`--short` は、同じ名前のタグがあると `heads/v1` のように
+    /// 書き方が変わるので、使わない。
+    pub(crate) fn points_to(&self, name: &str) -> Option<String> {
+        self.look.text(&["symbolic-ref", "--quiet", name]).ok()
     }
 
     /// 利用者が、取り込む先とは別に決めた、push する先のリモート。
@@ -55,8 +63,9 @@ impl Repository {
             Some(remote) => name[remote.len() + 1..].to_owned(),
             None => name.to_owned(),
         };
-        let usual = self.look.text(&["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{remote}/HEAD")]);
-        base.is_some_and(|base| short(base) == theirs) || usual.is_ok_and(|usual| short(&usual) == theirs)
+        let usual = self.points_to(&format!("refs/remotes/{remote}/HEAD"));
+        let usual = usual.is_some_and(|usual| usual == format!("refs/remotes/{remote}/{theirs}"));
+        usual || base.is_some_and(|base| short(base) == theirs)
     }
 
     /// 初めて push する先のリモート。

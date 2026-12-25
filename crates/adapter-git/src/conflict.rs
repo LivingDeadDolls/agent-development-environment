@@ -155,17 +155,32 @@ impl Hand<'_> {
             Take::Both => [block.ours.concat(), block.theirs.concat()].concat(),
             Take::Now => return Err(ChangeError::Moved),
         };
+        let settled = [lines[..block.from].concat(), chosen, lines[block.to + 1..].concat()].concat();
+        let kept = self.rewrite(path, &settled, Some(&text))?;
         // 手で直しかけていたなら、控えを残す。git が書いたままなら、両側とも git にある
         let fresh = self.at.merged(path, &[]).unwrap_or_default();
-        if !blocks(&self::lines(&fresh)).iter().any(|one| one.same(&block)) {
-            self.at.keep(&[path])?;
+        if blocks(&self::lines(&fresh)).iter().any(|one| one.same(&block)) && self.at.shelved(&kept)? == text {
+            self.at.forget(&kept);
         }
-        let settled = [lines[..block.from].concat(), chosen, lines[block.to + 1..].concat()].concat();
-        // ここまでの間に書き換わっていたら、その分を消してしまう
-        if self.at.clashing(path)?.as_ref() != Some(&text) {
-            return Err(ChangeError::Moved);
-        }
-        fs::write(self.at.inside(path)?, settled).map_err(|e| ChangeError::Failed(e.to_string()))
+        Ok(())
+    }
+
+    /// ファイルを `text` に替え、前のものの控えの番号を返す。前のものが、見ていた中身（`seen`）と違えば、元に戻して断る。
+    pub(crate) fn rewrite(&self, path: &str, text: &[u8], seen: Option<&[u8]>) -> Result<String, ChangeError> {
+        let _held = self.patiently(|| self.at.hold())?;
+        let mode = self.at.inside(path)?.metadata().map(|info| info.permissions()).ok();
+        let kept = self.at.take(&[path])?;
+        let put = || {
+            if seen.is_some() && self.at.shelved(&kept).ok().as_deref() != seen {
+                return Err(ChangeError::Moved);
+            }
+            self.at.put(path, |made| {
+                fs::write(made, text)?;
+                mode.map_or(Ok(()), |mode| fs::set_permissions(made, mode))
+            })
+        };
+        put().inspect_err(|_| self.at.put_back(&kept))?;
+        Ok(kept)
     }
 }
 

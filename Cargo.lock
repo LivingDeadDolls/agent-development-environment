@@ -58,6 +58,7 @@ dependencies = [
  "changes",
  "files",
  "git-command",
+ "libc",
  "log",
  "serde",
  "serde_json",

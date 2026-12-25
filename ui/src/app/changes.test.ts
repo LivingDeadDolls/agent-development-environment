@@ -156,17 +156,17 @@ test('コミットしてプッシュは、書いてもらい、ブランチを�
   const { changes, asked, state } = await place();
   await changes.load();
   const acts = () => asked.filter((one) => one !== 'read').map((one) => (typeof one === 'string' ? one : (one as { do: string }).do));
-  assert.ok(await changes.ship(''));
+  assert.ok(await changes.ship('', 'main'));
   assert.deepEqual(acts(), ['write', 'branch', 'commit', 'push']);
-  assert.deepEqual(asked.find((one) => (one as { do: string }).do === 'branch'), { do: 'branch', name: 'fix/written', from: null, switch: true }, '1 行目から付けた名前');
+  assert.deepEqual(asked.find((one) => (one as { do: string }).do === 'branch'), { do: 'branch', name: 'fix/written', from: null, switch: true, on: 'main' }, '1 行目から付けた名前');
   asked.length = 0;
   changes.message = 'mine';
-  assert.ok(await changes.ship(null));
+  assert.ok(await changes.ship(null, 'fix/written'));
   assert.deepEqual(acts(), ['commit', 'push']);
   asked.length = 0;
   changes.message = 'mine';
   state.fails = { key: 'error-change-failed' };
-  assert.equal(await changes.ship('fix/a'), false);
+  assert.equal(await changes.ship('fix/a', 'fix/written'), false);
   assert.deepEqual([acts(), changes.message, changes.tried], [['branch'], 'mine', 'branch']);
 });
 
@@ -179,7 +179,7 @@ test('コミットしてプッシュは、やめるか、打ち始めるか、�
     asked.length = 0;
     let done = () => {};
     state.writing = new Promise((end) => (done = end));
-    const shipping = changes.ship(branch);
+    const shipping = changes.ship(branch, state.branch);
     await settled();
     what();
     done();
@@ -187,7 +187,12 @@ test('コミットしてプッシュは、やめるか、打ち始めるか、�
   };
   changes.message = 'mine';
   assert.equal(await during('', () => changes.stop()), false);
-  assert.deepEqual(acts(), [], '名前を付けてもらっている間にやめた');
+  assert.deepEqual([acts(), changes.failure], [[], null], '名前を付けてもらっている間にやめた');
+  assert.equal(await during('', () => ((state.branch = 'fix/a'), void changes.load())), false);
+  assert.deepEqual([acts(), changes.failure?.key], [[], 'error-change-moved'], 'ほかのブランチからは、作らない');
+  asked.length = 0;
+  assert.equal(await changes.ship('fix/b', 'main'), false);
+  assert.deepEqual([acts(), changes.failure?.key], [[], 'error-change-moved'], '確かめる窓を出している間に、切り替わっていた');
 
   changes.message = '';
   assert.equal(await during(null, () => (changes.message = '打ちかけ')), false);
@@ -204,15 +209,19 @@ test('コミットしてプッシュは、やめるか、打ち始めるか、�
   const { act } = changes.port;
   changes.port.act = async (task: number, one: { do: string }) => {
     const said = await act(task, one);
-    if (one.do === 'commit') queueMicrotask(changes.stop);
+    if (one.do === last) queueMicrotask(changes.stop);
     return said;
   };
-  assert.equal(await changes.ship(null), false);
+  let last = 'commit';
+  assert.equal(await changes.ship(null, 'other'), false);
   assert.deepEqual(acts(), ['commit']);
   assert.deepEqual((asked.find((one) => (one as { do?: string }).do === 'commit') as { on: string }).on, 'other');
+  last = 'push';
+  changes.message = 'mine';
+  assert.equal(await changes.ship(null, 'other'), false, 'プッシュは済んだが、続きの操作はしない');
   changes.port.act = act;
   changes.message = 'mine';
-  assert.ok(await changes.ship(null));
+  assert.ok(await changes.ship(null, 'other'));
   assert.deepEqual(asked.findLast((one) => typeof one === 'object'), { do: 'push', on: 'other' });
 });
 

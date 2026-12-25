@@ -134,7 +134,7 @@ impl Repository {
             let after = self.content(to, path, WHOLE).ok().filter(|(bytes, _)| !bytes.is_empty());
             after.or_else(|| self.content(from, old.as_deref().unwrap_or(path), WHOLE).ok()).unwrap_or_default().0
         };
-        let patch = String::from_utf8_lossy(&found[..start]) + &*shown(&found[start..], whole);
+        let patch = [String::from_utf8_lossy(&found[..start]), shown(&found[start..], whole)].concat();
         let patch = Patch { cut, ..read_patch(&patch) };
         Ok(Patch { version: version(path, &patch, &found), ..patch })
     }

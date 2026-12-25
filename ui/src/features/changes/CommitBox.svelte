@@ -75,11 +75,13 @@
   let asking = $state.raw<{ branch: string; then: Then } | null>(null);
   /** コミットして、プッシュする */
   function ship(then: Then) {
-    if (now.branch && now.direct) asking = { branch: now.branch, then };
-    else void go(null, then);
+    if (!now.branch) return;
+    if (now.direct) asking = { branch: now.branch, then };
+    else void go(null, now.branch, then);
   }
-  async function go(branch: string | null, then: Then) {
-    const done = await changes.ship(branch);
+  /** branch は、先に作るブランチ（ship と同じ）。from は、押したときのブランチ */
+  async function go(branch: string | null, from: string, then: Then) {
+    const done = await changes.ship(branch, from);
     // 自分で移ったので、「前は … でした」とは知らせない
     if (branch !== null && changes.now?.branch) void review.act({ do: 'branch', name: changes.now.branch });
     if (done && then) await plugins.port.run(then.plugin, then.command, changes.task, []).catch((e) => (changes.failure = toMessage(e)));
@@ -141,7 +143,7 @@
     </div>
   {/if}
 </div>
-{#if asking}<ShipDialog branch={asking.branch} ship={(branch) => void go(branch, asking!.then)} onClose={() => (asking = null)} />{/if}
+{#if asking}<ShipDialog branch={asking.branch} ship={(branch) => void go(branch, asking!.branch, asking!.then)} onClose={() => (asking = null)} />{/if}
 
 <style>
   .box {

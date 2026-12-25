@@ -25,7 +25,7 @@ use crate::{
     errors::task_error,
     events::By,
     phrases,
-    plugins::{Installed, Secret, misused, own, shared},
+    plugins::{Installed, Secret, in_use, misused, own, shared},
 };
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
@@ -138,7 +138,8 @@ impl Core {
                     let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
                     let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
-                    let settings: Vec<_> = settings.iter().map(setting).collect();
+                    let shown = settings.iter().filter(|s| in_use(&config, &id, &settings, s));
+                    let settings: Vec<_> = shown.map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
                     json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
                 };

@@ -1,7 +1,5 @@
 //! マージやリベースのように、途中で止まることのある操作。
 
-use std::fs;
-
 use changes::{Area, ChangeError, Operation, Point, Step, Take};
 
 use crate::{Repository, act::Hand};
@@ -144,13 +142,12 @@ impl Hand<'_> {
         match side(number) {
             _ if take == Take::Both => {
                 let both = self.at.merged(path, &["--union"])?;
-                self.at.keep(&[path])?;
-                fs::write(self.at.inside(path)?, both).map_err(|e| ChangeError::Failed(e.to_string()))?;
+                self.rewrite(path, &both, None)?;
             }
             // そちらの側では、消している
             None => {
-                self.at.take(&[path])?;
-                return self.with(&["rm", "--cached", "-qf"], &[path]);
+                self.with(&["rm", "--cached", "-qf"], &[path])?;
+                return self.at.take(&[path]).map(drop);
             }
             // サブモジュールは、使うコミットだけを決める。`git checkout` では変わらない
             Some(Blob { kind, id, .. }) if kind == "160000" => {
@@ -158,8 +155,10 @@ impl Hand<'_> {
                 return self.git(&["update-index", "--add", "--cacheinfo", &chosen]).map(drop);
             }
             _ => {
+                let held = self.patiently(|| self.at.hold())?;
                 let kept = self.at.take(&[path])?;
                 self.lay(&[path], Some(number), &kept)?;
+                drop(held);
             }
         }
         self.with(&["add", "-A"], &[path])

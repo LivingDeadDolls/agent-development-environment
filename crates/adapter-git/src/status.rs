@@ -120,7 +120,8 @@ impl Repository {
             return Some(chosen.into());
         }
         let look = &self.look;
-        let head = look.text(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok();
+        let head = self.points_to("refs/remotes/origin/HEAD");
+        let head = head.and_then(|full| Some(full.strip_prefix("refs/remotes/")?.to_owned()));
         // `git clone` していないリポジトリには、HEAD の記録が無い
         let mut names = head.into_iter().chain(["origin/main", "origin/master", "main", "master"].map(str::to_owned));
         names.find(|name| {

@@ -275,6 +275,9 @@ pub struct Setting {
     /// `secret` のものを、これらの項目（接続先など）の値ごとに分ける。値を変えても、前の値のときの鍵は渡さない
     #[serde(default)]
     pub secret_for: Vec<String>,
+    /// ほかの項目が、この値のときにだけ使う（`{ service = "other" }`）。使わない間は、画面に出さない
+    #[serde(default)]
+    pub when: BTreeMap<String, String>,
 }
 
 impl Setting {
@@ -341,6 +344,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             return Err(format!(
                 "secret_for of setting {key:?} must be on a secret, and name settings without project"
             ));
+        }
+        if !setting.when.keys().all(|one| one != key && shared(one)) {
+            return Err(format!("when of setting {key:?} must name other settings without project"));
         }
         // 画面は、choices のあるものを、選ぶ欄で出す
         if setting.choices_run.is_some() && setting.choices.is_empty() {
