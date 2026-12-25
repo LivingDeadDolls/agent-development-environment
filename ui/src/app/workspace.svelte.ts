@@ -1,5 +1,6 @@
+import { tick } from 'svelte';
 import { message, type Message } from '../domain/translate.ts';
-import type { Board, Branch, Making, Place, Plan, Project } from '../domain/workspace.ts';
+import type { Board, Branch, Making, Place, Plan, Port, Project, TaskChange } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { SidebarView } from './sidebar-view.svelte.ts';
 import { Tidy } from './tidy.svelte.ts';
@@ -22,8 +23,8 @@ export class Workspace {
   creating = $state.raw<Project | null>(null);
   /** 新しいタスクの画面で、書きかけのもの。閉じても、次に開くまで残す */
   draft = $state({ title: '', prompt: '' });
-  /** 足したばかりのプロジェクトか、タスクのプロジェクト。サイドバーが、折りたたみや検索で隠れていれば見せる */
-  added = $state.raw<{ project: number } | null>(null);
+  /** 足したばかりのプロジェクトか、タスク。サイドバーが、折りたたみや検索で隠れていれば見せる */
+  added = $state.raw<{ project: number; task?: number } | null>(null);
   /** 一覧に出す画像の URL（プロジェクトの番号 → URL）。無いか、まだ読んでいなければ、頭文字を出す */
   images = $state.raw<Record<number, string | null>>({});
   /** 最後に頼んだ画像 */
@@ -46,9 +47,35 @@ export class Workspace {
     return this.#task;
   }
   set task(task: number | null) {
+    if (this.#task !== null && task !== this.#task) {
+      this.#past = [...this.#past.slice(-49), this.#task];
+      this.#future = [];
+    }
+    this.#open(task);
+  }
+
+  /** 前に開いていたタスクと、戻ったので次に進めるタスク。新しいものほど後ろ */
+  #past: number[] = [];
+  #future: number[] = [];
+  /** 前に開いていたタスクに戻る（by が 1 なら、進む）。もう無いものは飛ばす。移ったら true。 */
+  travel(by: 1 | -1): boolean {
+    const here = (id: number) => id !== this.#task && this.board.tasks.some((task) => task.id === id);
+    const [from, to] = by < 0 ? [this.#past, this.#future] : [this.#future, this.#past];
+    const at = from.findLastIndex(here);
+    if (at < 0) return false;
+    const next = from[at];
+    from.length = at;
+    if (this.#task !== null) to.push(this.#task);
+    this.#open(next);
+    return true;
+  }
+
+  #open(task: number | null): void {
     this.#task = task;
     if (task === null) return;
     this.recent = [task, ...this.recent.filter((id) => id !== task)];
+    // 開くと、未読でなくなる（core でも消える）
+    if (this.board.tasks.some(({ id, unread }) => id === task && unread)) this.board = { ...this.board, tasks: this.board.tasks.map((one) => (one.id === task ? { ...one, unread: false } : one)) };
     // 覚えられなくても、次に開いたときに選び直すだけなので、知らせない
     void this.#port.openTask(task).catch(() => {});
   }
@@ -173,7 +200,7 @@ export class Workspace {
     if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
     // 渡していない指示（渡せないエージェントを選んだなど）は、次のために残す
     this.draft = { title: '', prompt: plan.launch?.prompt ? '' : this.draft.prompt };
-    this.added = { project: task.project };
+    this.added = { project: task.project, task: task.id };
     return task.id;
   }
 
@@ -192,16 +219,42 @@ export class Workspace {
     if (incomplete) this.error = message('task-worktree-incomplete');
   }
 
-  /** 失敗したら Message で reject する。下の 2 つも同じ。 */
+  /** 失敗したら Message で reject する。下のものも同じ。 */
   async renameTask(task: number, title: string): Promise<void> {
-    const renamed = await this.#port.renameTask(task, title);
-    this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
+    this.board = await this.#port.renameTask(task, title);
+  }
+
+  /** 元に戻すまでもない変更（未読・通知・メモ）。元に戻せるものは tidy。 */
+  async changeTasks(tasks: number[], change: TaskChange): Promise<void> {
+    this.board = await this.#port.changeTasks(tasks, change);
+  }
+
+  /** それぞれのタスクの作業フォルダで、今選んでいるブランチ。 */
+  taskBranches = () => this.#port.taskBranches();
+  /** 中で動いているものが待ち受けているポート。 */
+  ports = () => this.#port.ports();
+  stopPort = ({ pid, port }: Port) => this.#port.stopPort(pid, port);
+
+  /** グループに入れる。空なら、外す。 */
+  async groupProjects(projects: Project[], group: string): Promise<void> {
+    for (const { id } of projects) this.board = await this.#port.groupProject(id, group);
+  }
+
+  /** 中のターミナルを全部止める。開いているタスクなら、先に閉じる（出したまま止めると、終わったシェルのタブが閉じる）。 */
+  async stopTasks(tasks: number[]): Promise<void> {
+    if (this.task !== null && tasks.includes(this.task)) {
+      this.project = this.project;
+      await tick();
+    }
+    await this.#port.stopTasks(tasks);
   }
 
   /** save なら、失うものを、git の stash などに移してから消す。 */
   async removeTask(task: number, keep: boolean, save = false): Promise<void> {
     await this.#port.removeTask(task, keep, save);
-    this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
+    // 下のタスクは、1 つ上に付く（core も同じ）
+    const parent = this.board.tasks.find((t) => t.id === task)?.parent ?? null;
+    this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task).map((t) => (t.parent === task ? { ...t, parent } : t)) });
   }
 
   async removeProject(project: number): Promise<void> {

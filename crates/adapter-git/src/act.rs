@@ -51,16 +51,19 @@ impl Hand<'_> {
             Act::Unstage { paths } => self.unstage(paths.as_deref()),
             Act::Discard { paths } => return self.discard(paths.as_deref()).map(Some),
             Act::Restore { id } => self.restore(id),
-            Act::Commit { message, staged, amend } => {
+            Act::Commit { message, staged, amend, on } => {
+                self.still(on.as_deref())?;
                 return self.commit(message, staged.as_deref(), amend.as_deref()).map(Some);
             }
             Act::Fetch => self.fetch(),
             Act::Pull => self.pull(),
-            Act::Push => self.push(),
+            Act::Push { on } => self.still(on.as_deref()).and_then(|()| self.push()),
             Act::Sync => self.pull().and_then(|()| self.push()),
             Act::Replace { tip } => self.replace(tip),
             Act::Switch { branch, remote } => self.switch(branch, *remote),
-            Act::Branch { name, from, switch } => self.branch(name, from.as_deref(), *switch),
+            Act::Branch { name, from, switch, on } => {
+                self.still(on.as_deref()).and_then(|()| self.branch(name, from.as_deref(), *switch))
+            }
             Act::Detach { commit } => self.detach(commit),
             Act::Update { merge } => self.update(*merge),
             Act::Pick { commit, undo } => self.pick_commit(commit, *undo),
@@ -68,6 +71,12 @@ impl Hand<'_> {
             Act::Resolve { path, take } => self.resolve(path, *take),
         }
         .map(|()| None)
+    }
+
+    /// 見ていたブランチのままか。待っている間に、ほかの人（エージェントなど）が切り替えていたら断る。
+    fn still(&self, seen: Option<&str>) -> Result<(), ChangeError> {
+        let same = seen.is_none_or(|seen| self.at.branch().is_ok_and(|now| now == seen));
+        if same { Ok(()) } else { Err(ChangeError::Moved) }
     }
 
     pub(crate) fn git(&self, args: &[&str]) -> Result<String, ChangeError> {
@@ -80,7 +89,7 @@ impl Hand<'_> {
     }
 
     /// 1 回だけ頼む。ほかの git が使っていたら、`Locked`。
-    fn once(&self, args: &[&str], input: &[u8]) -> Result<String, ChangeError> {
+    pub(crate) fn once(&self, args: &[&str], input: &[u8]) -> Result<String, ChangeError> {
         act(&self.at.top, self.env, args, input, self.stop).map_err(|failure| match failure {
             Failure::Said(said) if said.contains("index.lock") => {
                 ChangeError::Locked(self.at.git.join("index.lock").display().to_string())
@@ -94,6 +103,7 @@ impl Hand<'_> {
         let end = Instant::now() + PATIENCE;
         loop {
             match act() {
+                Err(ChangeError::Locked(_)) if self.at.let_go() => {}
                 Err(ChangeError::Locked(_)) if Instant::now() < end => thread::sleep(Duration::from_millis(200)),
                 done => return done,
             }

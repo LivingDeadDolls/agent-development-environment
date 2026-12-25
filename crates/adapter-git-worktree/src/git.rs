@@ -160,6 +160,20 @@ fn end(running: &mut Child) {
     }
 }
 
+/// 今選んでいるブランチ。画面に出すために何度も聞くので、`git` を動かさずに、記録（HEAD）を読む。
+pub fn current_branch(folder: &Path) -> Option<String> {
+    let git = folder.ancestors().map(|above| above.join(".git")).find(|git| git.exists())?;
+    // worktree では、記録の場所を書いたファイル
+    let place = if git.is_file() {
+        let text = std::fs::read_to_string(&git).ok()?;
+        git.parent()?.join(text.strip_prefix("gitdir:")?.trim())
+    } else {
+        git
+    };
+    let head = std::fs::read_to_string(place.join("HEAD")).ok()?;
+    head.trim().strip_prefix("ref: refs/heads/").map(str::to_owned)
+}
+
 pub fn exists(folder: &Path, reference: &str) -> bool {
     git(folder, &["show-ref", "--verify", "--quiet", reference]).is_ok()
 }

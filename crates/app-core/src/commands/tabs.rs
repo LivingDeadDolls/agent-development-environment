@@ -360,7 +360,7 @@ impl Core {
         let held = enter == Enter::Free && front().is_ok_and(|front| front.status == Some(Status::Blocked));
         if enter != Enter::No && !held {
             self.terminals.write(listener, b"\r", false);
-            self.typed.add(terminal.task);
+            self.watched.typed(terminal.task);
         }
         drop(turn);
         // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）

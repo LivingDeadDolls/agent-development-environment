@@ -13,4 +13,6 @@ export interface ViewProps {
   at: FileData;
   /** 横に並べているときの、カーソルの行（1 から） */
   line?: number;
+  /** 見ている所を覚える。次に開いたときに、at.place で届く */
+  onPlace: (place: string) => void;
 }

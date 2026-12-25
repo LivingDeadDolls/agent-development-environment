@@ -14,9 +14,10 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
-  const { id, name, folder_name, icon } = $derived(project);
+  const { id, name, folder_name, icon, path } = $derived(project);
   const settings = getSettings();
-  const format = $derived(settings.config.projects[project.path]?.format ?? '');
+  const shared = $derived(settings.config.changes.message_note);
+  const format = $derived(settings.config.projects[path]?.format ?? '');
   /** 打っている途中のもの */
   let typed = $state<string | null>(null);
   async function keepFormat() {
@@ -54,6 +55,11 @@
       {#if icon}<Button label={t('settings-project-icon-remove')} size="small" onclick={() => void act(() => workspace.resetProjectIcon(id))} />{/if}
       <Button label={t('settings-project-icon-choose')} size="small" onclick={() => void choose()} />
     </div>
+  </Row>
+</Section>
+<Section title={t('settings-page-changes')}>
+  <Row label={t('settings-project-message')} detail={t('settings-message-note-detail')}>
+    <ValueField label={t('settings-project-message')} value={settings.config.projects[path]?.message_note ?? ''} placeholder={t('settings-inherit-value', { value: shared || t('settings-none') })} commit={(typed) => act(() => settings.setOwn(id, 'changes.message_note', typed))} />
   </Row>
 </Section>
 <Section title={t('settings-format')}>

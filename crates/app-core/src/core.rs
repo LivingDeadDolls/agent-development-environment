@@ -13,7 +13,7 @@ use adapter_config_fs::TomlFile;
 use adapter_files::{Finder, Lines, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
-use adapter_macos::MacOs;
+use adapter_macos::{Keychain, MacOs};
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
@@ -44,7 +44,7 @@ use crate::{
     panes::TERMINAL,
     phrases, programs,
     projects::Cloning,
-    tidy::Typed,
+    tidy::{Watched, enters},
 };
 
 /// 動いているターミナル。
@@ -68,9 +68,13 @@ pub struct Active {
     pub task: TaskId,
     pub pane: u32,
     pub command: Option<String>,
+    /// 会話なら、相手のプラグイン
+    pub agent: Option<String>,
     pub title: Option<String>,
     pub status: Option<Status>,
     pub message: Option<String>,
+    /// その状態になった時刻（UNIX 秒）。アプリを開く前からなら None
+    pub since: Option<i64>,
 }
 
 /// 開いているタブ 1 つと、その中で前面にあるもの。
@@ -143,8 +147,8 @@ pub struct Core {
     pub(crate) wanted: Mutex<Option<ProjectId>>,
     pub(crate) notices: Notices,
     pub(crate) cloning: Cloning,
+    pub(crate) watched: Watched,
     pub(crate) fetched: Fetched,
-    pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
@@ -152,6 +156,8 @@ pub struct Core {
     /// プラグインの置き場所（付属のものと、利用者のもの）
     pub(crate) plugin_folders: [PathBuf; 2],
     pub(crate) programs: programs::Programs,
+    /// プラグインの鍵やパスワードの置き場所
+    pub(crate) keychain: Keychain,
     /// 外からの頼みで変わったものを、画面に知らせるもの
     pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
@@ -200,6 +206,7 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let keychain = Keychain::new(&app);
         let (pages, page_news) = channel();
         let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
@@ -235,13 +242,14 @@ impl Core {
             wanted: Mutex::default(),
             notices: Notices::default(),
             cloning: Cloning::default(),
+            watched: Watched::default(),
             fetched: Fetched::default(),
-            typed: Typed::default(),
             events: Events::default(),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
             programs: programs::Programs::new(&std::env::var("PATH").unwrap_or_default()),
+            keychain,
             changed: OnceLock::new(),
         }
     }
@@ -360,8 +368,25 @@ impl Core {
         Ok(!self.is_scratch(project)? && self.tasks()?.can_have_worktrees(project).map_err(task_error)?)
     }
 
-    pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
-        self.tasks()?.rename_task(task, title).map_err(task_error)
+    /// 空なら、中のプログラムが付けた題に合わせる。変えた後の一覧を返す。
+    pub fn rename_task(&self, task: TaskId, title: &str) -> Result<Board, Message> {
+        let tasks = self.tasks()?;
+        if title.trim().is_empty() {
+            self.name_by_itself(task)?;
+        } else {
+            // 先に外す。後にすると、その間に `tidy` が、中の題で上書きすることがある
+            tasks.tidy(|one| one.auto &= one.id != task).map_err(task_error)?;
+            tasks.rename_task(task, title).map_err(task_error)?;
+        }
+        tasks.board().map_err(task_error)
+    }
+
+    pub fn group_project(&self, project: ProjectId, group: &str) -> Result<Board, Message> {
+        self.tasks()?.group_project(project, group).map_err(task_error)
+    }
+
+    pub fn task_branches(&self) -> Result<Vec<(TaskId, String)>, Message> {
+        self.tasks()?.task_branches().map_err(task_error)
     }
 
     /// 次に起動したときに開くタスクとして覚える。
@@ -509,19 +534,24 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 中で何かが動いているか、状態を知らせているペインの全部。まだ使えないタスクは、用意の途中なら作業中、止まっていればエラー。
+    /// 中で何かが動いているか、状態を知らせているペインの全部。会話は、一度でも答えたもの。
+    /// まだ使えないタスクは、用意の途中なら作業中、止まっていればエラー（ペインの番号は 0）。
     pub fn active(&self) -> Result<Vec<Active>, Message> {
-        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+        let since = self.watched.since();
+        let one = |(id, front, agent): (TerminalId, Front, Option<String>)| {
             let Front { busy, command, title, status, message, .. } = front;
-            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+            let (TerminalId { task, number: pane }, since) = (id, since.get(&id).copied());
+            let shown = busy || status.is_some() || agent.is_some();
+            shown.then_some(Active { task, pane, command, agent, title, status, message, since })
         };
         let making = self.board()?.tasks.into_iter().filter_map(|task| {
             let status = if task.making?.step.is_some() { Status::Working } else { Status::Error };
             let front = Front { status: Some(status), ..Front::default() };
-            Some((TerminalId { task: task.id, number: 0 }, front))
+            Some((TerminalId { task: task.id, number: 0 }, front, None))
         });
-        let all = self.fronts()?.unwrap_or_default().into_iter().chain(self.chat_fronts()?);
-        Ok(making.chain(all).filter_map(one).collect())
+        let terminals = self.fronts()?.unwrap_or_default().into_iter().map(|(id, front)| (id, front, None));
+        let chats = self.shown_chats()?.into_iter().map(|(agent, id, front)| (id, front, Some(agent)));
+        Ok(making.chain(terminals).chain(chats).filter_map(one).collect())
     }
 
     /// 裏で作っている worktree とクローンを、全部やめさせて片付ける。アプリを終える直前に呼ぶ。
@@ -631,7 +661,7 @@ impl Core {
             match output {
                 Output::Redraw { seen, unseen } => *all = [seen, unseen].concat(),
                 Output::Data(_) => {}
-                Output::Exit | Output::Lost => *ended = true,
+                Output::Exit | Output::Stopped | Output::Lost => *ended = true,
             }
         };
         let joined = self.terminals.join(terminal, || self.start(terminal), since, Box::new(listener));
@@ -662,8 +692,8 @@ impl Core {
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
         // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
-        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
-            self.typed.add(terminal.task);
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && enters(data)) {
+            self.watched.typed(terminal.task);
         }
         self.terminals.write(listener, data, reply);
     }

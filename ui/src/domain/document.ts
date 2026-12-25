@@ -44,6 +44,8 @@ export interface FileData {
   preview?: boolean;
   /** 選んだ見せ方。無ければ、種類ごとの初めの見せ方（view.ts の modesOf） */
   mode?: string;
+  /** 見ていた所。書き方は、見せる画面が決める */
+  place?: string;
 }
 
 /** CLI からは何でも渡せるので、形を確かめる。 */
@@ -57,12 +59,14 @@ export const folderOf = (path: string): string => path.slice(0, Math.max(0, path
 /** 作業フォルダの中の、ふつうのファイルか。外のもの（絶対パス）と、ZIP の中のものは違う */
 export const isInside = (path: string): boolean => !path.startsWith('/') && !path.includes('!/');
 
-/** 文字を、場所つきにする。エージェントに貼ると、どこのことかが伝わる */
-export function withPlace(path: string, from: number, to: number, text: string): string {
-  // 中に ``` があれば、それより長い囲みにする
+/** エージェントに渡す文の中で、出力などの、指示ではない文字を囲む。中に ``` があれば、それより長い囲みにする */
+export function fenced(text: string): string {
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map(([marks]) => marks.length + 1)));
-  return `${path}:${from}${to > from ? `-${to}` : ''}\n${fence}\n${text}\n${fence}\n`;
+  return `${fence}\n${text}\n${fence}`;
 }
+
+/** 文字を、場所つきにする。エージェントに貼ると、どこのことかが伝わる */
+export const withPlace = (path: string, from: number, to: number, text: string): string => `${path}:${from}${to > from ? `-${to}` : ''}\n${fenced(text)}\n`;
 
 /** 行を、最後に変えたコミット */
 export interface Blame {

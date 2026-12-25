@@ -42,7 +42,6 @@
   const { draft } = $derived(workspace);
   /** 渡す指示。渡せないものを選んだら、打ってあっても渡さない */
   const prompt = $derived(picked?.prompt ? draft.prompt : '');
-  const named = $derived(draft.title.trim() !== '' || prompt.trim() !== '');
 
   let detailed = $state(false);
   const repositories = new Repositories(projects.port, () => workspace.board.projects.find(({ id }) => id === chosen)?.path, () => (detailed = true));
@@ -96,7 +95,7 @@
   }
 </script>
 
-<Dialog title={t('task-new')} submit={already === undefined ? t('task-create') : t('task-open')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={(!named && already === undefined) || (worktree && repositories.none)} {run} onClose={close}>
+<Dialog title={t('task-new')} submit={already === undefined ? t('task-create') : t('task-open')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={worktree && repositories.none} {run} onClose={close}>
   <div class="row">
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={[...workspace.board.projects.map((p) => ({ value: p.id as number | null, label: projectLabel(p, workspace.board.projects) })), { value: null, label: t('project-none') }]} />
     {#if starters.length}

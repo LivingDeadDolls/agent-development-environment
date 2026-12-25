@@ -61,6 +61,8 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// 頼まれた文（コミットメッセージなど）を書くファイル。1 つ目の引数が書き方で、材料は標準入力に届く（プラグインのフォルダから見たパス）
+    pub text_run: Option<String>,
     /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
     pub open_run: Option<String>,
     /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
@@ -81,6 +83,8 @@ pub struct Manifest {
     #[serde(default)]
     pub pages: Vec<Page>,
     pub sidebar: Option<Sidebar>,
+    /// サイドバーのタスクのカードに、短い文字を足す
+    pub cards: Option<Sidebar>,
     /// アプリに組み込みのものなら、無効にするまで有効
     #[serde(default)]
     pub auto: bool,
@@ -153,11 +157,11 @@ pub struct Page {
     pub menu: Option<Menu>,
 }
 
-/// サイドバーの下に出す行。渡すのはデータだけで（`rows`）、描くのは標準の部品。
+/// サイドバーに出すもの。渡すのはデータだけで（下の行は `rows`、カードは `cards`）、描くのは標準の部品。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sidebar {
-    /// 行を出すファイル（プラグインのフォルダから見たパス）
+    /// データを出すファイル（プラグインのフォルダから見たパス）
     pub run: String,
     /// 何秒ごとに動かすか
     pub every: u64,
@@ -190,19 +194,46 @@ pub struct Item {
     pub args: Vec<String>,
 }
 
-/// 行の目立たせ方。
+/// 行とカードの目立たせ方。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tone {
+    Done,
     Warning,
     Error,
 }
 
+impl Tone {
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "done" => Some(Self::Done),
+            "warning" => Some(Self::Warning),
+            "error" => Some(Self::Error),
+            _ => None,
+        }
+    }
+}
+
+/// カードに足す短い文字 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Card {
+    /// タスクの番号
+    pub task: i64,
+    pub text: String,
+    /// 乗せたときに出す説明
+    pub detail: String,
+    pub tone: Option<Tone>,
+    /// 押すと開くページ
+    pub url: Option<String>,
+}
+
 /// 出す行の上限。
 const ROWS: usize = 12;
+/// カードに足すものの、全部のタスクを合わせた上限。
+const CARDS: usize = 1000;
 /// 1 つの行を押したときに出す項目の上限。
 const ITEMS: usize = 20;
-/// 行のスクリプトを動かす間隔の下限（秒）。
+/// サイドバーのスクリプトを動かす間隔の下限（秒）。
 const OFTEN: u64 = 10;
 
 /// 行のスクリプトの出力を読む。1 行に 1 つ「見出し<タブ>値<タブ>割合<タブ>説明<タブ>色<タブ>目印」で、見出しのほかは、無くてもよい。
@@ -235,16 +266,30 @@ pub fn rows(text: &str) -> Vec<Row> {
             value: value.into(),
             ratio: part(ratio),
             detail: detail.into(),
-            tone: match tone {
-                "warning" => Some(Tone::Warning),
-                "error" => Some(Tone::Error),
-                _ => None,
-            },
+            tone: Tone::of(tone),
             mark: part(mark),
             items: Vec::new(),
         });
     }
     rows
+}
+
+/// カードのスクリプトの出力を読む。1 行に 1 つ「タスクの番号<タブ>文字<タブ>説明<タブ>色<タブ>URL」で、文字の後ろは、無くてもよい。
+/// 番号か文字の無い行は飛ばす。開くのは、Web のページだけ。
+pub fn cards(text: &str) -> Vec<Card> {
+    let card = |line: &str| {
+        let mut parts = line.split('\t').map(str::trim);
+        let [task, text, detail, tone, url] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+        let web = url.starts_with("https://") || url.starts_with("http://");
+        Some(Card {
+            task: task.parse().ok()?,
+            text: Some(text).filter(|text| !text.is_empty())?.into(),
+            detail: detail.into(),
+            tone: Tone::of(tone),
+            url: web.then(|| url.into()),
+        })
+    };
+    text.lines().filter_map(card).take(CARDS).collect()
 }
 
 /// 配色 1 つ。設定では `<プラグイン>.<id>` で選ぶ。色を変えるだけで何も動かさないので、有効にしなくても選べる。
@@ -292,6 +337,8 @@ pub enum Menu {
     Task,
     /// 右のサイドパネル。HTML のページだけ
     Panel,
+    /// 「ソース管理」のメニューと、「コミットしてプッシュ」の後の続き。コマンドだけ
+    Changes,
 }
 
 /// 出来事が起きたときに、自動で動かすもの 1 つ。
@@ -336,6 +383,15 @@ pub struct Setting {
     /// プロジェクトごとに変えられる
     #[serde(default)]
     pub project: bool,
+    /// 鍵やパスワード。設定ファイルには書かずに、キーチェーンに置く
+    #[serde(default)]
+    pub secret: bool,
+    /// `secret` のものを、これらの項目（接続先など）の値ごとに分ける。値を変えても、前の値のときの鍵は渡さない
+    #[serde(default)]
+    pub secret_for: Vec<String>,
+    /// ほかの項目が、この値のときにだけ使う（`{ service = "other" }`）。使わない間は、画面に出さない
+    #[serde(default)]
+    pub when: BTreeMap<String, String>,
 }
 
 impl Setting {
@@ -375,7 +431,7 @@ fn check(manifest: &Manifest, reserved: &[&str]) -> Result<(), String> {
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, .. } = manifest;
+    let Manifest { id, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, cards, .. } = manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -396,7 +452,10 @@ fn check(manifest: &Manifest, reserved: &[&str]) -> Result<(), String> {
             return Err(format!("command id {:?} cannot be used", command.id));
         }
         if command.menu == Some(Menu::Panel) {
-            return Err(format!("menu of command {:?} must be \"tab-new\", \"tab\" or \"task\"", command.id));
+            return Err(format!(
+                "menu of command {:?} must be \"tab-new\", \"tab\", \"task\" or \"changes\"",
+                command.id
+            ));
         }
         if command.page_only && (command.menu.is_some() || pages.is_empty()) {
             return Err(format!("command {:?} is page_only, so it needs a page and cannot have a menu", command.id));
@@ -407,6 +466,18 @@ fn check(manifest: &Manifest, reserved: &[&str]) -> Result<(), String> {
         // 環境変数の名前にもなる
         if !word(&key.replace('_', "-")) || key.contains('-') || settings[..i].iter().any(|other| other.key == *key) {
             return Err(format!("setting key {key:?} cannot be used"));
+        }
+        if setting.secret && (setting.default != Value::from("") || setting.project || !setting.choices.is_empty()) {
+            return Err(format!("setting {key:?} is secret, so default must be \"\", without project or choices"));
+        }
+        let shared = |key: &String| settings.iter().any(|one| one.key == *key && !one.secret && !one.project);
+        if !setting.secret_for.is_empty() && !(setting.secret && setting.secret_for.iter().all(shared)) {
+            return Err(format!(
+                "secret_for of setting {key:?} must be on a secret, and name settings without project"
+            ));
+        }
+        if !setting.when.keys().all(|one| one != key && shared(one)) {
+            return Err(format!("when of setting {key:?} must name other settings without project"));
         }
         // 画面は、choices のあるものを、選ぶ欄で出す
         if setting.choices_run.is_some() && setting.choices.is_empty() {
@@ -433,13 +504,15 @@ fn check(manifest: &Manifest, reserved: &[&str]) -> Result<(), String> {
         if !word(&page.id) || pages[..i].iter().any(|other| other.id == page.id) {
             return Err(format!("page id {:?} cannot be used", page.id));
         }
-        // 右クリックのメニューは、そのタブかタスクのために、コマンドを動かすもの
-        if matches!(page.menu, Some(Menu::Tab | Menu::Task)) {
+        // ほかのメニューは、コマンドを動かすもの
+        if matches!(page.menu, Some(Menu::Tab | Menu::Task | Menu::Changes)) {
             return Err(format!("menu of page {:?} must be \"tab-new\" or \"panel\"", page.id));
         }
     }
-    if sidebar.as_ref().is_some_and(|sidebar| sidebar.every < OFTEN) {
-        return Err(format!("every of the sidebar must be {OFTEN} or more (seconds)"));
+    for (name, shown) in [("sidebar", sidebar), ("cards", cards)] {
+        if shown.as_ref().is_some_and(|shown| shown.every < OFTEN) {
+            return Err(format!("every of the {name} must be {OFTEN} or more (seconds)"));
+        }
     }
     Ok(())
 }
@@ -482,6 +555,9 @@ mod tests {
         [sidebar]
         run = "./rows.sh"
         every = 60
+        [cards]
+        run = "./cards.sh"
+        every = 30
     "##;
 
     #[test]
@@ -537,6 +613,25 @@ mod tests {
         let many = rows(&format!("{}{}", "a\n\tx\t\ty\n".repeat(ROWS + 1), "\tx\t\ty\n".repeat(99)));
         assert_eq!((many.len(), many.last().map(|row| row.items.len())), (ROWS, Some(1)));
         assert_eq!(rows(&format!("a\n{}", "\tx\t\ty\n".repeat(99)))[0].items.len(), ITEMS);
+    }
+
+    #[test]
+    fn cards_are_read_only_when_the_task_and_the_text_are_there() {
+        let card = |task, text: &str, detail: &str, tone, url: Option<&str>| Card {
+            task,
+            text: text.into(),
+            detail: detail.into(),
+            tone,
+            url: url.map(Into::into),
+        };
+        let text = "3\t#12\tマージできます\tdone\thttps://example.com/12\n4\t下書き\nx\t#1\n5\t \tなし\n\n6\ta\t\tpink\tfile:///etc/hosts\r\n";
+        let expected = [
+            card(3, "#12", "マージできます", Some(Tone::Done), Some("https://example.com/12")),
+            card(4, "下書き", "", None, None),
+            card(6, "a", "", None, None),
+        ];
+        assert_eq!(cards(text), expected);
+        assert_eq!(cards(&"1\ta\n".repeat(CARDS + 1)).len(), CARDS);
     }
 
     #[test]
