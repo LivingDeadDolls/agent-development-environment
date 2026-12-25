@@ -1,3 +1,4 @@
+import type { Config } from '../domain/config.ts';
 import { pageUrl, type Plugin, type PluginChoice, type PluginCommand } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
 
@@ -118,6 +119,19 @@ export class Plugins {
 
   /** 指示を打ち込める、エージェントのコマンドか。 */
   isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ prompt }) => prompt));
+
+  /** 短い文を書けるもの。 */
+  get writers(): Plugin[] {
+    return this.#usable.filter(({ writes }) => writes);
+  }
+
+  /** 文を書くもの。設定で選んだものか、無ければ、先に有効にしたもの（crates/app-core/src/commands/plugins.rs の writer と同じ）。 */
+  writer = ({ changes, plugins }: Config): Plugin | null => [changes.writer, ...plugins.enabled].map((id) => this.writers.find((one) => one.id === id)).find((one) => one) ?? null;
+
+  /** 「ソース管理」のメニューに並べるコマンド。 */
+  get changers(): Opener[] {
+    return this.#listed(this.#usable, 'changes');
+  }
 
   /** 「+」の隣に並べるコマンド。タスクのためのものも、開いているタスクのために並べる。 */
   get openers(): Opener[] {

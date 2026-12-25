@@ -3,8 +3,9 @@
 
 use crate::repo::{File, is_handwritten_product};
 
-/// プラグインの中に書いてはいけないもの: 本体のフォルダ、ほかのプラグインのフォルダ、アプリが内部で使うもの。
-const INSIDE: &[&str] = &["crates/", "ui/src", "apps/", "plugins/", "TASK_SOCKET", "state.db", "config.toml"];
+/// プラグインの中に書いてはいけないもの: 本体のフォルダ、ほかのプラグインのフォルダ、アプリが内部で使うもの（設定ファイルは、名前ではなく
+/// 置き場所で見る。config.toml は、ほかの道具も使う名前なので）。
+const INSIDE: &[&str] = &["crates/", "ui/src", "apps/", "plugins/", "TASK_SOCKET", "state.db", "Application Support"];
 
 pub fn entangled(files: &[File]) -> Vec<String> {
     let bundled: Vec<_> =
@@ -118,6 +119,7 @@ mod tests {
             ("plugins/x/a.sh", ". \"$here/../y/lib.sh\""),
             ("plugins/x/a.js", "import '../../ui/src/a.ts'"),
             ("plugins/x/a.sh", "nc -U \"$TASK_SOCKET\""),
+            ("plugins/x/a.sh", "cat \"$HOME/Library/Application Support/app/config.toml\""),
             ("plugins/y/plugin.toml", "run = \"../x/a.sh\""),
             ("crates/a/src/lib.rs", "include_str!(\"../../../plugins/x/a.sh\")"),
             ("ui/src/a.ts", "import '../../plugins/x/a.js'"),
@@ -126,6 +128,7 @@ mod tests {
         }
         for (path, text) in [
             ("plugins/x/a.sh", "\"$TASK_CLI\" tab open"),
+            ("plugins/x/a.sh", "grep provider \"$HOME/.tool/config.toml\""),
             ("plugins/y/plugin.toml", "detail = \"例: --add-dir ../docs\""),
             ("plugins/README.md", "plugins/x/a.sh"),
             ("crates/a/src/lib.rs", "data.join(\"plugins\")"),
