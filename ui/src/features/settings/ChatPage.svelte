@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getSettings, getTranslate } from '../../app/context.ts';
   import SelectField from '../../components/SelectField.svelte';
+  import Switch from '../../components/Switch.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
@@ -21,5 +22,11 @@
         { value: 'steer', label: t('settings-chat-follow-up-steer') },
       ]}
     />
+  </Row>
+  <Row label={t('settings-chat-after-limit')}>
+    <Switch label={t('settings-chat-after-limit')} checked={config.continue_after_limit} onchange={(continue_after_limit) => void settings.set('chat', { continue_after_limit })} />
+  </Row>
+  <Row label={t('settings-chat-after-restart')}>
+    <Switch label={t('settings-chat-after-restart')} checked={config.continue_after_restart} onchange={(continue_after_restart) => void settings.set('chat', { continue_after_restart })} />
   </Row>
 </Section>

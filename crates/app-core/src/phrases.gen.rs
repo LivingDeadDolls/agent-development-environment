@@ -209,6 +209,10 @@ pub fn settings_chat_follow_up_words() -> Message {
     Message { key: "settings-chat-follow-up-words".into(), args: [].into() }
 }
 
+pub fn settings_chat_continue_words() -> Message {
+    Message { key: "settings-chat-continue-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_sound_words() -> Message {
     Message { key: "settings-notice-sound-words".into(), args: [].into() }
 }
@@ -2777,6 +2781,38 @@ pub fn chat_input_example() -> Message {
     Message { key: "chat-input-example".into(), args: [].into() }
 }
 
+pub fn chat_attach() -> Message {
+    Message { key: "chat-attach".into(), args: [].into() }
+}
+
+pub fn chat_attaching() -> Message {
+    Message { key: "chat-attaching".into(), args: [].into() }
+}
+
+pub fn chat_attachments() -> Message {
+    Message { key: "chat-attachments".into(), args: [].into() }
+}
+
+pub fn chat_detach(arg_name: Arg) -> Message {
+    Message { key: "chat-detach".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn chat_draft() -> Message {
+    Message { key: "chat-draft".into(), args: [].into() }
+}
+
+pub fn chat_drop() -> Message {
+    Message { key: "chat-drop".into(), args: [].into() }
+}
+
+pub fn chat_suggest_commands() -> Message {
+    Message { key: "chat-suggest-commands".into(), args: [].into() }
+}
+
+pub fn chat_suggest_files() -> Message {
+    Message { key: "chat-suggest-files".into(), args: [].into() }
+}
+
 pub fn chat_agent() -> Message {
     Message { key: "chat-agent".into(), args: [].into() }
 }
@@ -2869,6 +2905,42 @@ pub fn chat_origin_open() -> Message {
     Message { key: "chat-origin-open".into(), args: [].into() }
 }
 
+pub fn chat_origin_handed() -> Message {
+    Message { key: "chat-origin-handed".into(), args: [].into() }
+}
+
+pub fn chat_origin_bring() -> Message {
+    Message { key: "chat-origin-bring".into(), args: [].into() }
+}
+
+pub fn chat_origin_briefing() -> Message {
+    Message { key: "chat-origin-briefing".into(), args: [].into() }
+}
+
+pub fn chat_switch() -> Message {
+    Message { key: "chat-switch".into(), args: [].into() }
+}
+
+pub fn chat_hand() -> Message {
+    Message { key: "chat-hand".into(), args: [].into() }
+}
+
+pub fn chat_next(arg_agent: Arg) -> Message {
+    Message { key: "chat-next".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_next_cancel() -> Message {
+    Message { key: "chat-next-cancel".into(), args: [].into() }
+}
+
+pub fn chat_note_switched(arg_agent: Arg) -> Message {
+    Message { key: "chat-note-switched".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn chat_brief(arg_chat: Arg) -> Message {
+    Message { key: "chat-brief".into(), args: [("chat".into(), arg_chat)].into() }
+}
+
 pub fn chat_more() -> Message {
     Message { key: "chat-more".into(), args: [].into() }
 }
@@ -2937,6 +3009,134 @@ pub fn settings_chat_follow_up_steer() -> Message {
     Message { key: "settings-chat-follow-up-steer".into(), args: [].into() }
 }
 
+pub fn settings_chat_after_limit() -> Message {
+    Message { key: "settings-chat-after-limit".into(), args: [].into() }
+}
+
+pub fn settings_chat_after_restart() -> Message {
+    Message { key: "settings-chat-after-restart".into(), args: [].into() }
+}
+
+pub fn chat_queue_merge() -> Message {
+    Message { key: "chat-queue-merge".into(), args: [].into() }
+}
+
+pub fn chat_side() -> Message {
+    Message { key: "chat-side".into(), args: [].into() }
+}
+
+pub fn chat_origin_side() -> Message {
+    Message { key: "chat-origin-side".into(), args: [].into() }
+}
+
+pub fn chat_background() -> Message {
+    Message { key: "chat-background".into(), args: [].into() }
+}
+
+pub fn chat_end_quota() -> Message {
+    Message { key: "chat-end-quota".into(), args: [].into() }
+}
+
+pub fn chat_quota() -> Message {
+    Message { key: "chat-quota".into(), args: [].into() }
+}
+
+pub fn chat_quota_resets(arg_time: Arg) -> Message {
+    Message { key: "chat-quota-resets".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn chat_quota_wait() -> Message {
+    Message { key: "chat-quota-wait".into(), args: [].into() }
+}
+
+pub fn chat_quota_waiting(arg_time: Arg) -> Message {
+    Message { key: "chat-quota-waiting".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn chat_quota_cancel() -> Message {
+    Message { key: "chat-quota-cancel".into(), args: [].into() }
+}
+
+pub fn chat_note_unrecorded() -> Message {
+    Message { key: "chat-note-unrecorded".into(), args: [].into() }
+}
+
+pub fn chat_changed(arg_added: Arg, arg_count: Arg, arg_deleted: Arg) -> Message {
+    Message { key: "chat-changed".into(), args: [("added".into(), arg_added), ("count".into(), arg_count), ("deleted".into(), arg_deleted)].into() }
+}
+
+pub fn chat_rewind() -> Message {
+    Message { key: "chat-rewind".into(), args: [].into() }
+}
+
+pub fn chat_rewound(arg_count: Arg) -> Message {
+    Message { key: "chat-rewound".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn chat_undo() -> Message {
+    Message { key: "chat-undo".into(), args: [].into() }
+}
+
+pub fn chat_rewind_title() -> Message {
+    Message { key: "chat-rewind-title".into(), args: [].into() }
+}
+
+pub fn chat_undo_title() -> Message {
+    Message { key: "chat-undo-title".into(), args: [].into() }
+}
+
+pub fn chat_rewind_detail() -> Message {
+    Message { key: "chat-rewind-detail".into(), args: [].into() }
+}
+
+pub fn chat_rewind_submit() -> Message {
+    Message { key: "chat-rewind-submit".into(), args: [].into() }
+}
+
+pub fn chat_rewind_files() -> Message {
+    Message { key: "chat-rewind-files".into(), args: [].into() }
+}
+
+pub fn chat_rewind_none() -> Message {
+    Message { key: "chat-rewind-none".into(), args: [].into() }
+}
+
+pub fn chat_rewind_unrecorded() -> Message {
+    Message { key: "chat-rewind-unrecorded".into(), args: [].into() }
+}
+
+pub fn chat_rewind_committed() -> Message {
+    Message { key: "chat-rewind-committed".into(), args: [].into() }
+}
+
+pub fn chat_rewind_outside() -> Message {
+    Message { key: "chat-rewind-outside".into(), args: [].into() }
+}
+
+pub fn chat_rewind_left(arg_files: Arg) -> Message {
+    Message { key: "chat-rewind-left".into(), args: [("files".into(), arg_files)].into() }
+}
+
+pub fn chat_rewind_how_added() -> Message {
+    Message { key: "chat-rewind-how-added".into(), args: [].into() }
+}
+
+pub fn chat_rewind_how_changed() -> Message {
+    Message { key: "chat-rewind-how-changed".into(), args: [].into() }
+}
+
+pub fn chat_rewind_how_deleted() -> Message {
+    Message { key: "chat-rewind-how-deleted".into(), args: [].into() }
+}
+
+pub fn chat_rewind_unsaved(arg_files: Arg) -> Message {
+    Message { key: "chat-rewind-unsaved".into(), args: [("files".into(), arg_files)].into() }
+}
+
+pub fn diff_scope_trees() -> Message {
+    Message { key: "diff-scope-trees".into(), args: [].into() }
+}
+
 pub fn chat_note_cleared() -> Message {
     Message { key: "chat-note-cleared".into(), args: [].into() }
 }
@@ -2977,8 +3177,36 @@ pub fn chat_work_search() -> Message {
     Message { key: "chat-work-search".into(), args: [].into() }
 }
 
+pub fn chat_work_agent() -> Message {
+    Message { key: "chat-work-agent".into(), args: [].into() }
+}
+
 pub fn chat_work_other() -> Message {
     Message { key: "chat-work-other".into(), args: [].into() }
+}
+
+pub fn chat_subagent() -> Message {
+    Message { key: "chat-subagent".into(), args: [].into() }
+}
+
+pub fn chat_subagent_line(arg_number: Arg, arg_title: Arg) -> Message {
+    Message { key: "chat-subagent-line".into(), args: [("number".into(), arg_number), ("title".into(), arg_title)].into() }
+}
+
+pub fn chat_subagents() -> Message {
+    Message { key: "chat-subagents".into(), args: [].into() }
+}
+
+pub fn chat_subagent_stop(arg_title: Arg) -> Message {
+    Message { key: "chat-subagent-stop".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn chat_subagent_back() -> Message {
+    Message { key: "chat-subagent-back".into(), args: [].into() }
+}
+
+pub fn chat_subagent_done() -> Message {
+    Message { key: "chat-subagent-done".into(), args: [].into() }
 }
 
 pub fn chat_plan(arg_count: Arg, arg_done: Arg) -> Message {
@@ -3087,6 +3315,14 @@ pub fn chat_note_fresh() -> Message {
 
 pub fn chat_note_unset(arg_name: Arg, arg_value: Arg) -> Message {
     Message { key: "chat-note-unset".into(), args: [("name".into(), arg_name), ("value".into(), arg_value)].into() }
+}
+
+pub fn chat_note_no_images() -> Message {
+    Message { key: "chat-note-no-images".into(), args: [].into() }
+}
+
+pub fn chat_note_lost() -> Message {
+    Message { key: "chat-note-lost".into(), args: [].into() }
 }
 
 pub fn chat_setup_title(arg_agent: Arg) -> Message {
@@ -5915,6 +6151,38 @@ pub fn error_chat_busy() -> Message {
 
 pub fn error_chat_unable() -> Message {
     Message { key: "error-chat-unable".into(), args: [].into() }
+}
+
+pub fn error_chat_unrecorded() -> Message {
+    Message { key: "error-chat-unrecorded".into(), args: [].into() }
+}
+
+pub fn error_chat_stale() -> Message {
+    Message { key: "error-chat-stale".into(), args: [].into() }
+}
+
+pub fn error_chat_folder_busy() -> Message {
+    Message { key: "error-chat-folder-busy".into(), args: [].into() }
+}
+
+pub fn error_chat_file(arg_path: Arg) -> Message {
+    Message { key: "error-chat-file".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_chat_image() -> Message {
+    Message { key: "error-chat-image".into(), args: [].into() }
+}
+
+pub fn error_chat_no_images() -> Message {
+    Message { key: "error-chat-no-images".into(), args: [].into() }
+}
+
+pub fn error_chat_too_many(arg_count: Arg) -> Message {
+    Message { key: "error-chat-too-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_chat_too_large(arg_size: Arg) -> Message {
+    Message { key: "error-chat-too-large".into(), args: [("size".into(), arg_size)].into() }
 }
 
 pub fn error_busy() -> Message {

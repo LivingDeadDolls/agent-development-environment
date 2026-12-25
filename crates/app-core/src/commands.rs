@@ -4,6 +4,7 @@
 
 mod board;
 mod browser;
+mod chat_moves;
 mod chat_ops;
 mod chats;
 mod config;
@@ -169,6 +170,7 @@ pub const COMMANDS: &[Command] = &[
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
+    act("chat.draft", &["chat", "text"]),
     act("chat.read", &["chat"]),
     act("chat.wait", &["chat"]),
     act("chat.answer", &["chat", "answer"]),
@@ -176,14 +178,23 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    Command { id: "chat.subagents", words: &["chat"], columns: &["subagent", "state", "title", "detail", "model"] },
     act("chat.show", &["chat"]),
     act("chat.instead", &["chat", "text"]),
     Command { id: "chat.queue", words: &["chat"], columns: &["waiting", "text"] },
     act("chat.requeue", &["chat", "waiting"]),
     act("chat.unqueue", &["chat", "waiting"]),
+    act("chat.merge", &["chat"]),
     act("chat.continue", &["chat"]),
     Command { id: "chat.turns", words: &["chat"], columns: &["number", "result", "text"] },
+    Command { id: "chat.changes", words: &["chat", "number"], columns: &["how", "path"] },
+    act("chat.rewind", &["chat", "number"]),
+    act("chat.undo", &["chat"]),
     act("chat.fork", &["chat"]),
+    act("chat.switch", &["chat", "agent"]),
+    act("chat.hand", &["chat"]),
+    act("chat.side", &["chat"]),
+    act("chat.bring", &["chat"]),
     act("chat.compact", &["chat"]),
     act("chat.clear", &["chat"]),
     act("chat.restart", &["chat"]),

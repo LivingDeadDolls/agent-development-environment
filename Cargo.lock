@@ -60,6 +60,7 @@ name = "adapter-git"
 version = "0.0.0"
 dependencies = [
  "changes",
+ "chat",
  "files",
  "git-command",
  "libc",
@@ -600,6 +601,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]

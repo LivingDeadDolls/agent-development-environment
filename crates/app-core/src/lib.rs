@@ -7,6 +7,7 @@ mod contents;
 mod control;
 mod core;
 mod documents;
+mod drafts;
 mod environment;
 mod errors;
 mod events;

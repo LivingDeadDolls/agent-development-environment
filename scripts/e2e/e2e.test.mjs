@@ -17,7 +17,8 @@ const test = (name, body) =>
     try {
       await body();
     } catch (e) {
-      shot(`落ちた-${name.slice(0, 20)}`);
+      // 名前に / があると、ファイルにできない
+      shot(`落ちた-${name.slice(0, 20).replaceAll('/', '／')}`);
       const by = coveredBy();
       if (by) e.message = `試験用の窓が ${by} の窓に隠れていて、画面が止まっている。少しでも見えるようにするか、E2E_AT=<x>,<y> で空いている所に置く\n${e.message}`;
       throw e;
@@ -2119,6 +2120,60 @@ test('会話の許可と質問に答えると続き、止めると、待たせ�
   assert.equal(cli(['chat', 'wait', chat]), '');
 });
 
+test('会話に画像とファイルを付け、/ の候補から選んで送れる。書きかけは開き直しても残り、前の指示も呼び出せる', async () => {
+  const { chat, tab } = chats().at(-1);
+  const input = (text) => sees(`AXTextArea "メッセージ" = "${text}"`);
+  const file = join(home, 'work/日本語 フォルダ/資料 1.txt');
+  writeFileSync(file, 'x');
+  // 前の試験の「next」が、入力欄に残っている
+  click('button', '送信');
+  await sees('next を a が受け取りました');
+  cli(['chat', 'draft', chat, 'look', '--file', join(root, 'apps/desktop/icons/icon.png'), '--file', file]);
+  await sees('icon.png を外す');
+  await input('look');
+  // 打つのが止まってから、書き留める
+  await wait(700);
+  restart();
+  cli(['tab', 'focus', tab]);
+  await sees('資料 1.txt を外す');
+  await input('look');
+  shot('会話の添付');
+  click('button', '送信');
+  await sees(`場所 file://${file}`);
+  await sees('画像 image/png 中身あり');
+  await gone('資料 1.txt を外す');
+  cli(['chat', 'wait', chat]);
+
+  const press = (...keys) => act(...keys.map((key) => ({ press_key: { key } })));
+  click('textfield', 'メッセージ');
+  press('/', 'r');
+  await sees('変更を見直す');
+  shot('会話の候補');
+  press('down', 'return');
+  // 後ろの空白は、画面の読み取りでは落ちる
+  await input('/release-notes');
+  press('x', 'return');
+  await sees('/release-notes x を');
+  cli(['chat', 'wait', chat]);
+  // 作業フォルダのファイルを、@ で指す
+  writeFileSync(join(home, 'work/web-app/メモ 1.md'), '');
+  press('@', '1');
+  await sees('メモ 1.md');
+  shot('会話のファイルの候補');
+  press('return');
+  await input('@"メモ 1.md"');
+  press('return');
+  await sees('@"メモ 1.md" を');
+  cli(['chat', 'wait', chat]);
+  press('up');
+  await input('@"メモ 1.md"');
+  press('up');
+  await input('/release-notes x');
+  press('down', 'down');
+  // 空になると、例の文が出る
+  await sees('AXTextArea "メッセージ" = "メッセージを入力');
+});
+
 test('会話は、別のタスクにいても進んで知らせ、CLI だけでも話せる', async () => {
   cli(['task', 'open', 2]);
   key('shift');
@@ -2179,6 +2234,115 @@ test('待たせた指示を直して途中で渡し、止めた作業を続け�
   }
 });
 
+test('前の指示まで戻すと、エージェントだけが変えたファイルが戻り、元にも戻せる', async () => {
+  const folder = join(home, 'work/やり直し');
+  const read = (name) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : null);
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' });
+  mkdirSync(folder);
+  git('init', '-q');
+  writeFileSync(join(folder, 'a.txt'), '1\n');
+  const project = cli(['project', 'add', folder]);
+  const task = cli(['task', 'add', 'back', '--project', project]);
+  try {
+    cli(['task', 'open', task]);
+    const chat = cli(['chat', 'open', '--task', task, '--agent', 'parrot', '--text', 'hi']);
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    const ask = (text) => {
+      cli(['chat', 'send', chat, text]);
+      cli(['chat', 'wait', chat]);
+    };
+    // 1 往復で変わったものは、差分で見られる
+    ask('edit a.txt');
+    click('button', '1 個のファイルを変更（+1 −0）');
+    await sees('会話での変更');
+    await sees('オウムが足した行（2 往復目）');
+    cli(['chat', 'show', chat]);
+    ask('edit b.txt');
+    writeFileSync(join(folder, 'b.txt'), '自分で直した\n');
+    writeFileSync(join(folder, 'own.txt'), '自分のもの\n');
+    // 2 つ目の指示の前まで戻す。自分で触ったものは、選ばなければ残る
+    click('button', 'ここからやり直す', { nth: 1 });
+    await sees('この指示の前まで戻しますか？');
+    await sees('会話の外でも変わったファイル');
+    shot('戻す前の確認');
+    click('button', '戻す');
+    await until(() => assert.equal(read('a.txt'), '1\n'));
+    await sees('AXTextArea "メッセージ" = "edit a.txt"');
+    assert.deepEqual([read('b.txt'), read('own.txt')], ['自分で直した\n', '自分のもの\n']);
+    ask('again');
+    await sees('分岐（1 往復目の後）: again');
+    shot('戻した会話');
+    // 続きを話した後でも、戻す前に戻せる
+    click('button', '元に戻す');
+    // 変わるファイルを調べ終わるまで、押せない
+    await sees('a.txt 変更前に戻す');
+    click('button', '元に戻す');
+    await until(() => assert.equal(read('a.txt'), '1\nオウムが足した行（2 往復目）\n'));
+    await gone('again');
+    assert.deepEqual(rows('chat', 'turns', chat).map((row) => row.at(-1)), ['hi', 'edit a.txt', 'edit b.txt']);
+    // 利用者のブランチや履歴に、記録は出ない。会話を消すと、記録も消える
+    const records = () => git('for-each-ref', '--format=%(refname)');
+    assert.match(records(), /^refs\/chat-checkpoints\//);
+    cli(['chat', 'remove', chat]);
+    await until(() => assert.equal(records(), ''));
+  } finally {
+    cli(['task', 'remove', task, '--force']);
+    cli(['project', 'remove', project]);
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('サブエージェントの中を見て、親の会話で確認に答え、1 つだけ止める', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'team']);
+  try {
+    cli(['chat', 'show', chat]);
+    // 誰の確認かが、名前で分かる
+    await sees('この操作を許可しますか？');
+    assert.equal(cli(['chat', 'wait', chat]), 'blocked');
+    shot('サブエージェント');
+    click('button', '許可 Yes');
+    await until(() => assert.deepEqual(rows('chat', 'subagents', chat).map(([, state, title]) => [state, title]), [['completed', '掃除'], ['in_progress', '見張り']]));
+    click('button', '見張り 変わるのを待つ');
+    await sees('見張りを始めます。');
+    await sees('変わったら教えてください');
+    shot('サブエージェントの中');
+    click('button', '戻る');
+    click('button', '「見張り」を停止');
+    await sees('2 つとも終わりました。');
+    const [[first]] = rows('chat', 'subagents', chat);
+    assert.match(cli(['chat', 'read', chat, '--subagent', first]), /答え: yes$/);
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
+});
+
+test('途中で別のエージェントに切り替えると、これまでの要点を渡して続き、切り替える前まで戻すと、元の相手に戻る', async () => {
+  addParrot('finch', 'フィンチ');
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'hi']);
+  const agent = () => rows('chat', 'list').find(([one]) => one === chat)[3];
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    act(...[['popupbutton', 'その他の操作'], ['menuitem', 'エージェントを切り替え'], ['menuitem', 'フィンチ']].map(([role, name]) => ({ click: { role, name } })));
+    await sees('フィンチ に切り替えました');
+    click('button', 'インストール');
+    cli(['chat', 'send', chat, 'next']);
+    cli(['chat', 'wait', chat]);
+    // 前の相手と話したことが、指示の前に付いている
+    assert.match(cli(['chat', 'read', chat]), /> hi\n[^]*next\*\* を b が受け取りました/);
+    assert.equal(agent(), 'finch');
+    shot('切り替えた会話');
+    click('button', 'ここからやり直す', { nth: 0 });
+    await sees('変わるファイルはありません');
+    click('button', '戻す');
+    await until(() => assert.equal(agent(), 'parrot'));
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+    cli(['plugin', 'disable', 'finch']);
+  }
+});
+
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);
@@ -2196,6 +2360,7 @@ test('会話は、開き直しても読めて続きから話せ、閉じても�
   await sees('前の会話');
   click('button', 'permit');
   await sees('続き: ');
+  cli(['chat', 'wait', chat]);
   // 話さなかった会話は残らない
   await until(() => assert.equal(chats().at(-1).chat, chat));
   cli(['tab', 'close', chats().at(-1).tab]);

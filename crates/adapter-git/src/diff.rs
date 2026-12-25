@@ -13,7 +13,9 @@ use std::{
 use changes::{Area, ChangeError, File, Hunk, Kind, Listing, Patch, Point, Scope, Wanted};
 
 use crate::{
-    Repository, mark,
+    Repository,
+    checkpoints::unsaved,
+    mark,
     status::{INNER, MOST, added, binary, counts, kind},
 };
 
@@ -36,7 +38,9 @@ impl Repository {
         let area = match scope {
             Scope::Staged => Area::Staged,
             Scope::Uncommitted | Scope::Unstaged => Area::Unstaged,
-            Scope::Branch { .. } | Scope::Committed { .. } | Scope::Commit { .. } => Area::Committed,
+            Scope::Branch { .. } | Scope::Committed { .. } | Scope::Commit { .. } | Scope::Trees { .. } => {
+                Area::Committed
+            }
         };
         let mut files = read_files(&found, area, |path, before| self.same(path, before));
         if *scope == Scope::Staged {
@@ -83,6 +87,15 @@ impl Repository {
                 let commit = self.commit(id)?;
                 let parent = self.commit(&format!("{commit}^1")).or_else(|_| self.nothing())?;
                 (Point::Tree(parent), Point::Tree(commit))
+            }
+            Scope::Trees { from, to } => {
+                // 会話の記録は、古いものから手放していく
+                let kept = |id: &str| {
+                    let found =
+                        self.look.text(&["rev-parse", "--verify", "--quiet", &format!("{}^{{tree}}", number(id)?)]);
+                    found.map(Point::Tree).map_err(|_| ChangeError::Unknown(id.into()))
+                };
+                (kept(from)?, kept(to)?)
             }
         })
     }
@@ -220,6 +233,10 @@ fn read_files(found: &str, area: Area, same: impl Fn(&str, &str) -> bool) -> Vec
         };
         let fields: Vec<_> = line.split(' ').collect();
         let (&[before, after, old_id, new_id, state], Some(path)) = (&fields[..], records.next()) else { continue };
+        // 会話の記録で、中身を残していないもの。比べても、変わったことしか分からない
+        if [old_id, new_id].into_iter().any(unsaved) {
+            continue;
+        }
         let letter = state.chars().next().unwrap_or_default();
         let moved = matches!(letter, 'R' | 'C').then(|| records.next()).flatten();
         let (path, old) = moved.map_or((path, None), |new| (new, Some(path.to_owned())));

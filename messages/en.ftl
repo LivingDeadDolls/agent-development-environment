@@ -51,6 +51,7 @@ settings-minimap-words = overview scrollbar
 settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
 settings-chat-follow-up-words = steer queue interrupt follow-up
+settings-chat-continue-words = continue resume automatic limit quota restart
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -880,7 +881,15 @@ chat-past = Previous chats
 chat-timeline = Conversation
 chat-copy = Copy
 chat-input = Message
-chat-input-example = Type a message (Shift + Enter for a new line)
+chat-input-example = Type a message (@ for files, / for commands)
+chat-attach = Attach images or files
+chat-attaching = Attaching
+chat-attachments = Attachments
+chat-detach = Remove { $name }
+chat-draft = Draft
+chat-drop = Drop to attach
+chat-suggest-commands = Commands
+chat-suggest-files = Files
 chat-agent = Agent
 chat-mode = Mode
 chat-send = Send
@@ -904,6 +913,19 @@ chat-continue = Continue
 chat-fork = Fork from Here
 chat-origin = Forked from another chat
 chat-origin-open = Open the Original Chat
+chat-origin-handed = Handed over from another chat
+chat-origin-bring = Take the Reply Back
+chat-origin-briefing = Handed over from another chat. Your first message will include a summary of it.
+chat-switch = Switch Agent
+chat-hand = Hand Over to a New Chat
+chat-next = Switching to { $agent } when the current work is done
+chat-next-cancel = Cancel
+chat-note-switched = Switched to { $agent }. Your next message will include a summary of the conversation so far.
+chat-brief =
+    This is a digest of the conversation so far. You are taking it over from here.
+    Lines starting with “>” were written by the user, lines starting with “- ” are work that was done, and the rest are the agent’s replies. “…” marks what didn’t fit.
+    Use the digest to understand the situation. The user’s current message comes right after it.
+    If you need more, `"$TASK_CLI" chat read { $chat } --turns 100` prints the earlier conversation.
 chat-more = More Actions
 chat-compact = Compact Conversation
 chat-restart = Restart Agent
@@ -921,6 +943,45 @@ settings-chat-follow-up = Messages sent while the agent works
 settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
 settings-chat-follow-up-queue = Deliver after the work
 settings-chat-follow-up-steer = Deliver at once
+settings-chat-after-limit = Continue automatically when a plan limit resets
+settings-chat-after-restart = Continue work cut off by quitting when the app opens again
+chat-queue-merge = Combine into One
+chat-side = Ask on the Side
+chat-origin-side = A question on the side. It knows what was said in the original chat.
+chat-background = Work Still Running
+chat-end-quota = Stopped partway because a plan limit was reached
+chat-quota = You’ve reached a plan limit
+chat-quota-resets = You’ve reached a plan limit. It resets at { $time }.
+chat-quota-wait = Continue When It Resets
+chat-quota-waiting = Continuing automatically at { $time }
+chat-quota-cancel = Cancel
+chat-note-unrecorded = Checking the folder takes too long, so file changes aren’t recorded in this chat
+chat-changed = { $count ->
+        [one] Changed { $count } file (+{ $added } −{ $deleted })
+       *[other] Changed { $count } files (+{ $added } −{ $deleted })
+    }
+chat-rewind = Rewind to Here
+chat-rewound = { $count ->
+        [0] Restored the files
+        [one] Went back { $count } turn
+       *[other] Went back { $count } turns
+    }
+chat-undo = Undo
+chat-rewind-title = Go back to before this message?
+chat-undo-title = Undo the rewind?
+chat-rewind-detail = What came after is hidden, and you can undo this later.
+chat-rewind-submit = Go Back
+chat-rewind-files = Restore files too
+chat-rewind-none = No files change
+chat-rewind-unrecorded = There’s no record of the files, so only the conversation goes back
+chat-rewind-committed = Commits and branches don’t go back
+chat-rewind-outside = Also changed outside this chat (kept as they are unless selected)
+chat-rewind-left = These files couldn’t be restored: { $files }
+chat-rewind-how-added = Delete
+chat-rewind-how-changed = Revert
+chat-rewind-how-deleted = Bring back
+chat-rewind-unsaved = Can’t be restored because their contents weren’t recorded: { $files }
+diff-scope-trees = Changes in a Chat
 chat-note-cleared = The agent’s memory was cleared. It doesn’t remember anything above.
 chat-starting = Starting
 chat-stopping = Stopping
@@ -937,7 +998,14 @@ chat-work-execute = Commands run
 chat-work-edit = Files changed
 chat-work-read = Files read
 chat-work-search = Searches
+chat-work-agent = Subagents
 chat-work-other = Other
+chat-subagent = Subagent
+chat-subagent-line = - Subagent { $number }: { $title }
+chat-subagents = Running Subagents
+chat-subagent-stop = Stop “{ $title }”
+chat-subagent-back = Back
+chat-subagent-done = Done
 chat-plan = To-do list ({ $done } of { $count } done)
 chat-tool-failed = Failed
 chat-tool-cancelled = Cancelled
@@ -968,6 +1036,8 @@ chat-end-closed = Ended partway
 chat-continue-prompt = Please continue.
 chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
 chat-note-unset = Couldn’t set “{ $name }” to { $value }
+chat-note-no-images = The agent doesn’t support images, so the message above wasn’t sent
+chat-note-lost = Couldn’t read an attachment, so the message above wasn’t sent
 chat-setup-title = Install what’s needed to chat with { $agent }
 chat-setup-submit = Install
 chat-setup-busy = Installing…
@@ -1749,15 +1819,24 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text> [--now]     Send a prompt. If the agent is working, it is delivered after that (--now: at once)
-    chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
-                                        print that many of the last turns, including prompts and work
+    chat read <chat> [--turns count] [--subagent number]
+                                        Print the last reply, and the question if an answer is needed. With --turns,
+                                        print that many of the last turns, including prompts and work. With --subagent,
+                                        print what was said inside that subagent
+    chat send <chat> <text> [--now] [--file path]…
+                                        Send a prompt. If the agent is working, it is delivered after that (--now: at once).
+                                        --file attaches an image or a file (repeatable; also works with chat open and chat draft)
+    chat draft <chat> <text> [--file path]…
+                                        Add to the message box without sending
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
                                         (up to 600 seconds if omitted)
     chat answer <chat> <answer> [--ask number]
                                         Answer a permission request (the ID or name of an option) or a question
                                         (the answer, or JSON with a value for each field). Pass empty text to skip a question
-    chat stop <chat>                    Stop the work and print the prompts that were not sent. Run it again to force it to stop
+    chat stop <chat> [--subagent number]
+                                        Stop the work and print the prompts that were not sent. Run it again to force it to stop.
+                                        With --subagent, stop only that subagent
+    chat subagents <chat>               List subagents (number, state, name, role, model)
     chat options <chat>                 List what you can choose, such as the model and permission mode
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
@@ -1771,10 +1850,25 @@ cli-usage =
     chat requeue <chat> <number> [--text text] [--place position] [--now]
                                         Rewrite or move a waiting prompt. --now delivers it in the middle of the work
     chat unqueue <chat> <number>        Cancel a waiting prompt
-    chat continue <chat>                Go on with work that stopped halfway. Sends the waiting prompts if there are any
+    chat merge <chat>                   Combine the waiting prompts into one
+    chat continue <chat> [--later]      Go on with work that stopped halfway. Sends the waiting prompts if there are any
+                                        --later waits until a plan limit resets (chat stop cancels it)
     chat turns <chat>                   List the prompts sent so far (number, result, text)
+    chat changes <chat> <number>        List the files the agent changed for that prompt (a number from chat turns)
+    chat rewind <chat> <number> [--files]
+                                        Go back to before that prompt, and print its text and the files left as they are.
+                                        --files also restores the files only the agent changed (not commits or branches)
+    chat undo <chat> [--files]          Undo the last rewind
     chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
                                         is the last to be carried over (a number from chat turns; the last one if omitted)
+    chat switch <chat> <agent>          Switch to another agent, after the work if it is working. The next prompt includes
+                                        a digest of the chat so far
+    chat side <chat>                    Open a chat for a question on the side, to the right, and print its number. It knows
+                                        what was said, and the work goes on. It goes away if closed unused
+    chat bring <chat>                   Add its last reply to the message box of the chat it came from
+    chat hand <chat> [--agent name] [--text prompt]
+                                        Open a new chat that takes over a digest of this one, and print its number.
+                                        Without --agent, it is with the same agent
     chat compact <chat>                 Compact the chat so that the agent has less to remember
     chat clear <chat>                   Clear only the memory of the agent. What is shown stays
     chat restart <chat>                 Restart the agent. The chat goes on
@@ -1867,6 +1961,14 @@ error-chat-value = That value can’t be chosen
 error-chat-not-waiting = This prompt was already sent or canceled
 error-chat-busy = The agent is working. Try again after it finishes or you stop it.
 error-chat-unable = This agent can’t do that
+error-chat-unrecorded = The file changes were not recorded or are no longer kept
+error-chat-stale = Files changed while you were looking. Check again.
+error-chat-folder-busy = Another chat is working in the same folder. Try again after it finishes.
+error-chat-file = File not found: { $path }
+error-chat-image = Couldn’t read the image
+error-chat-no-images = This agent doesn’t support images
+error-chat-too-many = You can attach up to { $count } items at a time
+error-chat-too-large = The attached images are too large. Keep the total under { $size } MB.
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }

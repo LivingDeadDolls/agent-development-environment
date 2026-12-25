@@ -269,10 +269,10 @@ done
   setVersion('1');
 }
 /** 決まった返事をする偽のエージェント（agent.mjs）と会話するプラグイン。初めは、部品が足りない。始めるときの値は、モデル B。 */
-export function addParrot() {
-  const folder = join(data(), 'plugins/parrot');
+export function addParrot(id = 'parrot', name = 'オウム') {
+  const folder = join(data(), 'plugins', id);
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'plugin.toml'), 'id = "parrot"\nname = "オウム"\nagent_run = "./agent.sh"\nagent_setup = "./setup.sh"\n');
+  writeFileSync(join(folder, 'plugin.toml'), `id = "${id}"\nname = "${name}"\nagent_run = "./agent.sh"\nagent_setup = "./setup.sh"\n`);
   const script = (name, ...lines) => writeFileSync(join(folder, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
   script('setup.sh', ': > "$TASK_PLUGIN_DATA/ready"');
   script(
@@ -281,7 +281,7 @@ export function addParrot() {
     `echo '{"jsonrpc":"2.0","method":"_options","params":{"model":"b"}}'`,
     `exec '${process.execPath}' '${join(root, 'scripts/e2e/agent.mjs')}'`,
   );
-  cli(['plugin', 'enable', 'parrot']);
+  cli(['plugin', 'enable', id]);
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
 /** claude に、モデルの一覧（what なら使用量など）を聞いた回数。 */

@@ -12,3 +12,5 @@ kernel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
+# ACP の時刻（RFC 3339）を読む
+time = { version = "0.3", features = ["parsing"] }

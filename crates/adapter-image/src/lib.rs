@@ -1,5 +1,6 @@
 //! 画像のファイルを、画面に出せる形にする。ここは、一覧に出すプロジェクトの画像（フォルダの中から探すものと、利用者が選んだもの）。
 
+mod attached;
 mod background;
 mod picture;
 
@@ -12,6 +13,7 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use task::ProjectImages;
 
+pub use attached::{Attached, attached, attached_data};
 pub use background::background;
 pub use picture::{Picture, picture};
 
@@ -109,8 +111,14 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
     let made = folder.path().join("image");
     let mut sips = Command::new("/usr/bin/sips");
     sips.args(["-Z", &side.to_string(), "-s", "format", format]).arg(image).arg("--out").arg(&made);
-    ended(sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?, patience)?;
+    run(sips, patience)?;
     std::fs::read(&made).ok()
+}
+
+/// 終わるまで待つ。時間がかかりすぎれば、止めて None。
+fn run(mut sips: Command, patience: Duration) -> Option<()> {
+    let sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    ended(sips, patience).map(drop)
 }
 
 /// 終わったもの。`patience` を過ぎても終わらなければ、止める。

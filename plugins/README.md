@@ -186,9 +186,11 @@ $(cat)"
 
 - 標準出力には、ACP のほかに何も書かない。説明は標準エラー出力へ（始められなかったときに、終わりの部分が画面に出る）。
 - 足りないものがあって始められないなら、理由を標準エラー出力に書いて、**終了コード 3** で終わる。画面に「インストール」のボタンが出て、押すと `agent_setup` が動き、もう一度 `agent_run` を動かす。
+- 画像を受け取れるなら、`initialize` の返事の `promptCapabilities.image` を `true` にする。`/` の候補には、`available_commands_update` で知らせたものが並ぶ。
 - 新しい会話を始めるときの値は、エージェントを動かす前に、1 行で書ける: `{"jsonrpc":"2.0","method":"_options","params":{"model":"opus"}}`。名前と値は、エージェントが選ばせるもの（`configOptions` の `id`。無ければ `mode`）。その値にできなければ、会話の中で知らせる（会話では使えない設定があるときも、設定の名前と値を同じ形で書くと、知らせになる）。
 - 標準入力が閉じたら終わる。残っていれば、中で動かしたものごと止められる。
 - `initialize` の返事で名乗ると、画面に出る操作: 分岐（`agentCapabilities.sessionCapabilities.fork`。返事の途中からも分岐できるようにするなら、`cursor_update` で位置を知らせる）、作業の途中で渡す（`_meta.steering.supported`。`_session/steering` に、受け取ったら `{"outcome":"injected"}`、作業していなければ `{"outcome":"promptRequired"}` を返す）。圧縮は、`available_commands_update` に `compact` があれば出て、`/compact` が届く。
+- サブエージェントは、`subagent_update` で知らせると画面に出る（`capabilities.cancel` があれば、1 つずつ止められる）。プランの上限で断るときは、`session/prompt` に失敗 -32003 を返し、`data.resetsAt` に戻る時刻（RFC 3339）を書くと、戻ってから続けられる。
 - 画面に出すもの（モデルなどの選ぶもの、許可の選択肢、質問）は、エージェントが ACP で伝えたものだけで決まる。使わないもの: `fs`・`terminal`・`mcpServers`。
 
 ## スクリプトに渡るもの

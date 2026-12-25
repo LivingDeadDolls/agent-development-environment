@@ -51,6 +51,7 @@ settings-minimap-words = 縮図 スクロールバー
 settings-vim-words = vi neovim キーバインド モード
 settings-notice-words = 通知 アラート お知らせ
 settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
+settings-chat-continue-words = 続ける 再開 自動 上限 制限 limit resume
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -742,7 +743,15 @@ chat-past = 前の会話
 chat-timeline = やり取り
 chat-copy = コピー
 chat-input = メッセージ
-chat-input-example = メッセージを入力（Shift + Enter で改行）
+chat-input-example = メッセージを入力（@ でファイル、/ でコマンド）
+chat-attach = 画像やファイルを添付
+chat-attaching = 添付中
+chat-attachments = 添付
+chat-detach = { $name } を外す
+chat-draft = 下書き
+chat-drop = ドロップして添付
+chat-suggest-commands = コマンド
+chat-suggest-files = ファイル
 chat-agent = エージェント
 chat-mode = モード
 chat-send = 送信
@@ -766,6 +775,19 @@ chat-continue = 続ける
 chat-fork = ここから分岐
 chat-origin = 分岐した会話
 chat-origin-open = 元の会話を開く
+chat-origin-handed = 引き継いだ会話
+chat-origin-bring = 返事を元の会話へ
+chat-origin-briefing = 引き継いだ会話。最初のメッセージに、元の会話の要点が付きます
+chat-switch = エージェントを切り替え
+chat-hand = 新しい会話に引き継ぐ
+chat-next = 今の作業が終わったら、{ $agent } に切り替えます
+chat-next-cancel = 取り消す
+chat-note-switched = { $agent } に切り替えました。次のメッセージに、これまでの要点が付きます
+chat-brief =
+    これは、これまでの会話の記録の要点です。あなたは、ここから続きを引き受けます。
+    「>」で始まる行は利用者の書いたもの、「- 」で始まる行は実行した作業、ほかはエージェントの返事です。入りきらなかった所は「…」です。
+    記録は、状況を知るために使ってください。利用者の今の指示は、この次に届きます。
+    足りなければ、`"$TASK_CLI" chat read { $chat } --turns 100` で、前のやり取りを読めます。
 chat-more = その他の操作
 chat-compact = 会話を圧縮
 chat-restart = エージェントを再起動
@@ -783,6 +805,41 @@ settings-chat-follow-up = 作業中に送ったメッセージ
 settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
 settings-chat-follow-up-queue = 作業が終わってから渡す
 settings-chat-follow-up-steer = 作業中でもすぐに渡す
+settings-chat-after-limit = プランの上限に達したら、戻ってから自動で続ける
+settings-chat-after-restart = 終了して止まった作業を、次に開いたときに自動で続ける
+chat-queue-merge = 1 つにまとめる
+chat-side = 横で質問
+chat-origin-side = 横での質問。元の会話の内容を引き継いでいます
+chat-background = 続いている作業
+chat-end-quota = プランの上限に達したため、途中で終わりました
+chat-quota = プランの上限に達しました
+chat-quota-resets = プランの上限に達しました。{ $time } に戻ります
+chat-quota-wait = 戻ったら続ける
+chat-quota-waiting = { $time } に自動で続けます
+chat-quota-cancel = 取り消す
+chat-note-unrecorded = フォルダの確認に時間がかかるため、この会話ではファイルの変更を記録しません
+chat-changed = { $count } 個のファイルを変更（+{ $added } −{ $deleted }）
+chat-rewind = ここからやり直す
+chat-rewound = { $count ->
+        [0] ファイルを元に戻しました
+       *[other] { $count } 往復分を戻しました
+    }
+chat-undo = 元に戻す
+chat-rewind-title = この指示の前まで戻しますか？
+chat-undo-title = 戻す前の状態に戻しますか？
+chat-rewind-detail = 後のやり取りは見えなくなりますが、後で元に戻せます。
+chat-rewind-submit = 戻す
+chat-rewind-files = ファイルも戻す
+chat-rewind-none = 変わるファイルはありません
+chat-rewind-unrecorded = ファイルの記録がないため、会話だけを戻します
+chat-rewind-committed = コミットとブランチは戻りません
+chat-rewind-outside = 会話の外でも変わったファイル（選ばなければ、そのまま残ります）
+chat-rewind-left = 次のファイルは戻せませんでした: { $files }
+chat-rewind-how-added = 削除
+chat-rewind-how-changed = 変更前に戻す
+chat-rewind-how-deleted = 復元
+chat-rewind-unsaved = 中身を記録していないため、戻せないファイル: { $files }
+diff-scope-trees = 会話での変更
 chat-note-cleared = エージェントの記憶を消去しました。ここより前のことは覚えていません
 chat-starting = 起動中
 chat-stopping = 停止中
@@ -796,7 +853,14 @@ chat-work-execute = コマンドの実行
 chat-work-edit = ファイルの変更
 chat-work-read = ファイルの読み取り
 chat-work-search = 検索
+chat-work-agent = サブエージェント
 chat-work-other = その他
+chat-subagent = サブエージェント
+chat-subagent-line = - サブエージェント { $number }: { $title }
+chat-subagents = 動作中のサブエージェント
+chat-subagent-stop = 「{ $title }」を停止
+chat-subagent-back = 戻る
+chat-subagent-done = 完了
 chat-plan = 作業リスト（{ $count } 件中 { $done } 件完了）
 chat-tool-failed = 失敗
 chat-tool-cancelled = 中止
@@ -824,6 +888,8 @@ chat-end-closed = 途中で終わりました
 chat-continue-prompt = 続けてください。
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
+chat-note-no-images = エージェントが画像に対応していないため、上のメッセージは送っていません
+chat-note-lost = 添付したものを読み込めなかったため、上のメッセージは送っていません
 chat-setup-title = { $agent } と会話するための部品をインストールします
 chat-setup-submit = インストール
 chat-setup-busy = インストール中…
@@ -1681,14 +1747,22 @@ cli-usage =
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
-    chat send <会話> <文字> [--now]     指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す
-    chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
-                                        最後のその数のやり取りを、指示と作業も含めて出す
+    chat read <会話> [--turns 数] [--subagent 番号]
+                                        最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
+                                        最後のその数のやり取りを、指示と作業も含めて出す。--subagent を付けると、
+                                        そのサブエージェントの中のやり取りを出す
+    chat send <会話> <文字> [--now] [--file パス]…
+                                        指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す。
+                                        --file で、画像やファイルを付ける（いくつでも書ける。chat open と chat draft でも使える）
+    chat draft <会話> <文字> [--file パス]…
+                                        送らずに、入力欄に足す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
     chat answer <会話> <答え> [--ask 番号]
                                         許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
                                         空の文字を渡すと、質問に答えずに進める
-    chat stop <会話>                    作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める
+    chat stop <会話> [--subagent 番号]  作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める。
+                                        --subagent を付けると、そのサブエージェントだけを止める
+    chat subagents <会話>               サブエージェントの一覧（番号、状態、名前、役割、モデル）
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
@@ -1700,10 +1774,22 @@ cli-usage =
     chat requeue <会話> <番号> [--text 文字] [--place 何番目] [--now]
                                         送信待ちの指示を書き換える・並べ替える。--now は、作業の途中でもすぐに渡す
     chat unqueue <会話> <番号>          送信待ちの指示を取り消す
-    chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
+    chat merge <会話>                   送信待ちの指示を、1 つにまとめる
+    chat continue <会話> [--later]      途中で止まった作業を続ける。送信待ちの指示があれば、それを送る。
+                                        --later は、プランの上限が戻ってから続ける（chat stop で取り消す）
     chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
+    chat changes <会話> <番号>          その指示でエージェントが変えたファイルの一覧（chat turns の番号）
+    chat rewind <会話> <番号> [--files] その指示の前まで会話を戻し、指示の文と、戻さずに残したファイルを出す。--files を付けると、
+                                        エージェントだけが変えたファイルも戻す（コミットとブランチは戻さない）
+    chat undo <会話> [--files]          最後に戻したのを、元に戻す
     chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
                                         引き継ぐか（chat turns の番号。省略すると、最後まで）
+    chat switch <会話> <エージェント>   相手のエージェントを切り替える。作業中なら、終わってから。次の指示に、これまでの要点が付く
+    chat side <会話>                    横で質問する会話を、右に並べて開き、その番号を出す。元の会話の内容を引き継ぎ、
+                                        作業は止まらない。何も話さずに閉じると消える
+    chat bring <会話>                   最後の返事を、分岐などをする前の、元の会話の入力欄に足す
+    chat hand <会話> [--agent 名前] [--text 指示]
+                                        会話の要点を引き継ぐ新しい会話を開き、その番号を出す。--agent を付けないと、同じ相手
     chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
     chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
     chat restart <会話>                 エージェントを起動し直す。会話は続きから
@@ -1832,6 +1918,14 @@ error-chat-value = 選べない値です
 error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
 error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
 error-chat-unable = このエージェントでは使えない操作です
+error-chat-unrecorded = ファイルの変更の記録が残っていません
+error-chat-stale = 確認している間に、ファイルが変わりました。もう一度確認してください
+error-chat-folder-busy = 同じフォルダで、ほかの会話が作業中です。終わってから、もう一度試してください
+error-chat-file = ファイルが見つかりません: { $path }
+error-chat-image = 画像を読み込めませんでした
+error-chat-no-images = このエージェントは画像に対応していません
+error-chat-too-many = 一度に添付できるのは { $count } 個までです
+error-chat-too-large = 添付した画像が大きすぎます。合計 { $size } MB までにしてください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください

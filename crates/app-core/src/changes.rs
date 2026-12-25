@@ -106,6 +106,7 @@ fn sort(scope: &Scope) -> u8 {
         Scope::Uncommitted | Scope::Staged | Scope::Unstaged => 0,
         Scope::Branch { .. } | Scope::Committed { .. } => 1,
         Scope::Commit { .. } => 2,
+        Scope::Trees { .. } => 3,
     }
 }
 

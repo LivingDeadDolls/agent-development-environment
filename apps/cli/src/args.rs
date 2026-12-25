@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &[
     "parent", "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet",
-    "down", "count", "download",
+    "number", "subagent", "down", "count", "download",
 ];
 /// 番号か、それを指す文字（名前、`branch:…`、`path:…`）で渡す引数。文字のものは、アプリが番号にする。
 const NAMED: &[&str] = &["project", "task"];
@@ -18,15 +18,16 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "parent", "for", "detail", "kind", "data", "agent",
-    "text", "turns", "seconds", "ask", "in", "gone", "url", "file", "note", "count", "since", "beside", "profile",
-    "download", "base", "checkout", "prompt", "name", "path", "commit", "to", "at", "place", "with", "only", "quiet",
+    "text", "turns", "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "with", "only",
+    "path", "commit", "note", "since", "quiet", "subagent", "in", "gone", "url", "file", "count", "beside", "profile",
+    "download",
 ];
 /// 今いるタブ・タスク・プロジェクトを指す語。
 const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
-    "enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat", "fresh", "html", "double", "right",
-    "add", "full", "mobile", "plain", "now", "stash", "scratch", "run",
+    "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
+    "chat", "fresh", "files", "later", "html", "double", "right", "add", "full", "mobile",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
@@ -96,6 +97,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     }
     let words = COMMANDS.iter().find(|c| c.id == id)?.words;
     let (mut args, mut json) = (Map::new(), false);
+    let mut files = vec![];
     let (mut names, mut rest) = (words.iter(), rest.iter());
     while let Some(word) = rest.next() {
         let (name, text) = match word.strip_prefix("--") {
@@ -105,6 +107,12 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             }
             Some(flag) if FLAGS.contains(&flag) => {
                 args.insert(flag.into(), true.into());
+                continue;
+            }
+            // いくつでも書ける
+            Some("file") => {
+                let file = here.join(rest.next()?);
+                files.push(json!(file.canonicalize().unwrap_or(file)));
                 continue;
             }
             // -- の次は、「-」で始まっても、名前の無い引数
@@ -146,6 +154,9 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             _ => json!(text),
         };
         args.insert(name.into(), value);
+    }
+    if !files.is_empty() {
+        args.insert("files".into(), files.into());
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
     let of_project = id == "task.add" || first == "env";
@@ -272,6 +283,8 @@ mod tests {
             json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true, "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
+        let files = json!({ "chat": "2", "text": "見て", "files": ["/w/web/a.png", "/b c"] });
+        ok("chat send 2 見て --file a.png --file /b_c", "chat.send", files);
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
         let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
         ok("tab resize 3.7 60 --side left", "tab.resize", resized);

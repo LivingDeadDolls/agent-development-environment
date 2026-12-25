@@ -99,6 +99,10 @@ pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
         ChatError::NotWaiting => phrases::error_chat_not_waiting(),
         ChatError::Busy => phrases::error_chat_busy(),
         ChatError::Unable => phrases::error_chat_unable(),
+        ChatError::Unrecorded => phrases::error_chat_unrecorded(),
+        ChatError::Stale => phrases::error_chat_stale(),
+        ChatError::TooMany => phrases::error_chat_too_many(Arg::Number(chat::MOST as i64)),
+        ChatError::TooLarge => phrases::error_chat_too_large(Arg::Number((chat::TOTAL / 1024 / 1024) as i64)),
         ChatError::Store(e) => store_error(e),
     }
 }
