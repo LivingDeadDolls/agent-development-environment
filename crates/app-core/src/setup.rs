@@ -93,7 +93,13 @@ impl Setups {
         let ask = |ask: bool, message| ask.then(|| say(message));
         if !setup.is_empty() {
             let ask = ask(asks, phrases::setup_ask());
-            return Some(Setup { folder: folder.into(), command: setup, files: vec![], ask });
+            return Some(Setup {
+                title: say(phrases::setup_title()),
+                folder: folder.into(),
+                command: setup,
+                files: vec![],
+                ask,
+            });
         }
         let making = self.scripts.find(folder, SETUP);
         // 設定に書いてあれば、リポジトリのものは動かさないので、許可も聞かない
@@ -110,7 +116,13 @@ impl Setups {
             (_, true) => phrases::setup_ask(),
             _ => phrases::setup_ask_files(),
         };
-        Some(Setup { folder: top, command, ask: ask(!files.is_empty(), message), files })
+        Some(Setup {
+            title: say(phrases::setup_title()),
+            folder: top,
+            command,
+            ask: ask(!files.is_empty(), message),
+            files,
+        })
     }
 }
 

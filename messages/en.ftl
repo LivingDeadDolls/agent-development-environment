@@ -79,14 +79,14 @@ settings-project-icon-detail = If none is chosen, an image from the folder or th
 settings-project-icon-none = None chosen
 settings-project-icon-choose = Choose an image
 settings-project-icon-remove = Remove the image
-settings-worktree-setup = Command on creation
-settings-worktree-setup-detail = If blank, uses .worktreesetup and .worktreecleanup
-settings-worktree-run = Run on creation
-settings-worktree-run-auto = Automatic
-settings-worktree-run-ask = Ask first
+settings-worktree-setup = Setup command
+settings-worktree-setup-detail = Runs after creation. If blank, uses .worktreesetup and .worktreecleanup
+settings-worktree-run = Run setup
+settings-worktree-run-auto = Automatically
+settings-worktree-run-ask = Ask every time
 settings-worktree-run-never = Never
-settings-worktree-cleanup = Command before deletion
-settings-worktree-cleanup-detail = e.g. docker compose down
+settings-worktree-cleanup = Cleanup command
+settings-worktree-cleanup-detail = Runs before deletion. e.g. docker compose down
 settings-plugin-add = Add a plugin
 settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
 settings-plugin-folder = Open Folder
@@ -247,12 +247,13 @@ task-remove-worktree-detail = This removes it from the list and ends its running
 task-remove-submit = Delete
 task-removing = Deleting…
 task-stopped-title = “{ $task }” was not deleted
-task-stopped-failed = The command before deletion failed. The task and its worktree are still there.
-task-stopped-late = The command before deletion didn’t finish within 1 minute. The task and its worktree are still there.
+task-stopped-failed = The cleanup command failed. The task and its worktree are still there.
+task-stopped-late = The cleanup command didn’t finish within 1 minute. The task and its worktree are still there.
 task-stopped-refused = { $file } wasn’t run because it isn’t allowed or has changed since you allowed it. The task and its worktree are still there.
 task-stopped-submit = Delete Anyway
 task-stopped-allow = Allow and Run
 
+setup-title = Setup
 setup-ask =
     Run this?
     Enter to run   Ctrl+C to cancel
@@ -359,14 +360,14 @@ cli-usage =
     task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
                                         task and it works there. --branch names the branch (automatic if omitted).
-                                        With --wait, wait until it is prepared (such as by the command on creation)
+                                        With --wait, wait until it is prepared (such as by the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task remove <number> [--force] [--keep] [--skip-cleanup]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
                                         deleted without asking. With --keep, the worktree is kept.
-                                        Not deleted if the command before deletion fails or takes over 1 minute.
+                                        Not deleted if the cleanup command fails or takes over 1 minute.
                                         With --skip-cleanup, delete without running that command
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
@@ -476,11 +477,11 @@ error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
 error-task-unprepared = Created task { $task }, but preparing it failed. See its tabs or log.txt for the reason
 error-cleanup-failed =
-    Not deleted because the command before deletion failed: { $command }
+    Not deleted because the cleanup command failed: { $command }
     { $detail }
     To delete without running it, add --skip-cleanup
 error-cleanup-late =
-    Not deleted because the command before deletion didn’t finish within 1 minute: { $command }
+    Not deleted because the cleanup command didn’t finish within 1 minute: { $command }
     { $detail }
     To delete without running it, add --skip-cleanup
 error-cleanup-refused = Not deleted because { $file } isn’t allowed or has changed since you allowed it. To delete without running it, add --skip-cleanup

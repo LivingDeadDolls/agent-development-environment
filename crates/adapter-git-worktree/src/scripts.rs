@@ -39,6 +39,8 @@ impl Script {
 
 /// タブの中で動かすもの。
 pub struct Setup {
+    /// タブの名前
+    pub title: String,
     pub folder: PathBuf,
     /// 空なら、許可するかを聞くだけ
     pub command: String,
@@ -101,6 +103,7 @@ impl Scripts {
         let repository = setup.files.first().map(|script| script.repository.clone());
         let env = [
             ("SETUP_SHELL", shell.to_owned()),
+            ("SETUP_TITLE", setup.title.clone()),
             ("SETUP_FOLDER", text(&setup.folder)),
             ("SETUP_COMMAND", setup.command.clone()),
             ("SETUP_FILES", files.join(" ")),
@@ -134,6 +137,7 @@ mod tests {
         let run = |answer: &str, ask: bool| {
             let files: Vec<_> = [SETUP, CLEANUP].into_iter().filter_map(|name| scripts.find(&inside, name)).collect();
             let setup = Setup {
+                title: "Setup".into(),
                 folder: files[0].folder.clone(),
                 command: files[0].command(),
                 files,

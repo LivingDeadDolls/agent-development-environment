@@ -28,7 +28,7 @@ cli=${TASK_CLI:-{cli}}
 
 ```sh
 "$cli" project list   # 番号、表示名、フォルダ
-"$cli" task list      # 番号、プロジェクト、名前、worktree のフォルダ
+"$cli" task list      # 番号、プロジェクト、名前、ワークツリーのフォルダ
 "$cli" tab list       # 番号、前に出ているか、動いているコマンド、状態
 ```
 
@@ -36,11 +36,11 @@ cli=${TASK_CLI:-{cli}}
 
 ```sh
 id=$("$cli" task add 'タスクの名前' --project 1)              # プロジェクトのフォルダで作業する
-id=$("$cli" task add 'タスクの名前' --project 1 --worktree)   # 専用の worktree とブランチを作る
+id=$("$cli" task add 'タスクの名前' --project 1 --worktree)   # 専用のワークツリーとブランチを作る
 "$cli" task rename "$id" '新しい名前'
 ```
 
-worktree は、origin の既定のブランチの最新から作る。手元だけの変更は入らない。作るのに 10 秒ほどかかることがある。
+ワークツリーは、origin の既定のブランチの最新から作る。手元だけの変更は入らない。作るのに 10 秒ほどかかることがある。
 
 ## タブでコマンドを動かす
 
@@ -84,4 +84,4 @@ TASK_ID=$id "$cli" <名前> start '指示'
 - 利用者が開いたタブには、頼まれずに打ち込まない・閉じない。
 - `blocked` のタブに `tab send` で代わりに答えない。利用者に伝える。
 - 自分で開いたタブは、用が済んだら `tab close` で閉じる。結果を見せたいものは残す。
-- 消すこと（`task remove`・`project remove`・動いているタブの `tab close`）は、利用者に確かめてから行う。断られても、確かめずに `--force` を付けない。worktree も一緒に消え、`.env` など `.gitignore` で除いたファイルは、断られずに消える。
+- 消すこと（`task remove`・`project remove`・動いているタブの `tab close`）は、利用者に確かめてから行う。断られても、確かめずに `--force` を付けない。ワークツリーも一緒に消え、`.env` など `.gitignore` で除いたファイルは、断られずに消える。

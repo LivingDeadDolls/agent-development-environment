@@ -52,7 +52,8 @@ impl App {
     fn allow(&self, folder: &Path) {
         let script = self.core.setups.scripts.find(folder, CLEANUP).unwrap();
         let ask = Some("?".to_owned());
-        let setup = Setup { folder: script.folder.clone(), command: "".into(), files: vec![script], ask };
+        let setup =
+            Setup { title: "".into(), folder: script.folder.clone(), command: "".into(), files: vec![script], ask };
         let (program, env) = self.core.setups.scripts.in_tab(&setup, "/bin/sh").unwrap();
         let answer = "echo | \"$0\" job > /dev/null 2>&1";
         assert!(Command::new("/bin/sh").args(["-c", answer, &program]).envs(env).status().unwrap().success());

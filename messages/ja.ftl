@@ -12,7 +12,7 @@ settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
-settings-page-worktree = worktree
+settings-page-worktree = ワークツリー
 settings-group-app = アプリ
 settings-group-more = 拡張
 settings-group-project = プロジェクト
@@ -79,14 +79,14 @@ settings-project-icon-detail = 選択しない場合は、フォルダ内の画�
 settings-project-icon-none = 未選択
 settings-project-icon-choose = 画像を選択
 settings-project-icon-remove = 画像を外す
-settings-worktree-setup = 作ったときのコマンド
-settings-worktree-setup-detail = 空欄なら .worktreesetup と .worktreecleanup を使用
-settings-worktree-run = 作ったときの実行
-settings-worktree-run-auto = 自動で実行
-settings-worktree-run-ask = 確認してから実行
+settings-worktree-setup = セットアップコマンド
+settings-worktree-setup-detail = 作成後に実行。空欄なら .worktreesetup と .worktreecleanup を使用
+settings-worktree-run = セットアップの実行
+settings-worktree-run-auto = 自動
+settings-worktree-run-ask = 毎回確認
 settings-worktree-run-never = 実行しない
-settings-worktree-cleanup = 消す前のコマンド
-settings-worktree-cleanup-detail = 例: docker compose down
+settings-worktree-cleanup = クリーンアップコマンド
+settings-worktree-cleanup-detail = 削除前に実行。例: docker compose down
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -228,13 +228,13 @@ task-new = 新しいタスク
 task-project = プロジェクト
 task-title = タスク
 task-title-example = 例: ログイン後のリダイレクトを直す
-task-worktree = worktree を作る
+task-worktree = ワークツリーを作成
 task-branch = ブランチ名
 task-branch-example = 空欄なら自動で付けます
 task-create = 作成
 task-creating = 作成中…
-task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、worktree にコピーできませんでした。詳細は log.txt にあります
-task-worktree-stale = 最新のコミットを取得できませんでした。worktree は、前回取得したコミットから作成しています
+task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、ワークツリーにコピーできませんでした。詳細は log.txt にあります
+task-worktree-stale = 最新のコミットを取得できませんでした。ワークツリーは、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
 task-rename = 名前を変更…
 task-rename-title = タスクの名前を変更
@@ -242,17 +242,18 @@ task-rename-submit = 変更
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
-task-remove-worktree = worktree も削除
-task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
+task-remove-worktree = ワークツリーも削除
+task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。ワークツリーのフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
 task-removing = 削除中…
 task-stopped-title = 「{ $task }」の削除を止めました
-task-stopped-failed = 消す前のコマンドが失敗しました。タスクと worktree は残っています。
-task-stopped-late = 消す前のコマンドが 1 分以内に終わりませんでした。タスクと worktree は残っています。
-task-stopped-refused = { $file } は、許可していないか、許可した後に変わったため、実行していません。タスクと worktree は残っています。
+task-stopped-failed = クリーンアップコマンドが失敗しました。タスクとワークツリーは残っています。
+task-stopped-late = クリーンアップコマンドが 1 分以内に終わりませんでした。タスクとワークツリーは残っています。
+task-stopped-refused = { $file } は、許可していないか、許可した後に変わったため、実行していません。タスクとワークツリーは残っています。
 task-stopped-submit = それでも削除
 task-stopped-allow = 許可して実行
 
+setup-title = セットアップ
 setup-ask =
     実行しますか？
     Enter 実行   Ctrl+C 中止
@@ -260,7 +261,7 @@ setup-ask-files =
     このリポジトリのファイルを実行しますか？（中身が変わるまで有効）
     Enter 許可して実行   Ctrl+C 中止
 setup-ask-cleanup =
-    worktree を消す前に、このファイルを実行しますか？（中身が変わるまで有効）
+    ワークツリーの削除前に、このファイルを実行しますか？（中身が変わるまで有効）
     Enter 許可   Ctrl+C 中止
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
@@ -354,18 +355,18 @@ cli-usage =
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
-    task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ）
+    task list                           タスクの一覧（番号、プロジェクト、名前、ワークツリーのフォルダ）
     task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
-                                        タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
+                                        タスクを追加し、その番号を出す。--worktree を付けると、専用のワークツリーを作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
-                                        --wait を付けると、準備（worktree を作ったときのコマンドなど）が終わるまで待つ
+                                        --wait を付けると、準備（セットアップコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task remove <番号> [--force] [--keep] [--skip-cleanup]
-                                        タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
+                                        タスクを、専用のワークツリーと一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
-                                        断らずに消える。--keep を付けると、worktree は残す。
-                                        消す前のコマンドが失敗するか、1 分で終わらないと、消さない。
+                                        断らずに消える。--keep を付けると、ワークツリーは残す。
+                                        クリーンアップコマンドが失敗するか、1 分で終わらないと、消さない。
                                         --skip-cleanup を付けると、そのコマンドを動かさずに消す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
@@ -470,26 +471,26 @@ error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-task-unprepared = タスク { $task } は作成しましたが、準備が失敗しました。理由は、タスクのタブか log.txt にあります
 error-cleanup-failed =
-    消す前のコマンドが失敗したため、削除を止めました: { $command }
+    クリーンアップコマンドが失敗したため、削除を止めました: { $command }
     { $detail }
     このコマンドを動かさずに削除するには、--skip-cleanup を付けます
 error-cleanup-late =
-    消す前のコマンドが 1 分以内に終わらなかったため、削除を止めました: { $command }
+    クリーンアップコマンドが 1 分以内に終わらなかったため、削除を止めました: { $command }
     { $detail }
     このコマンドを動かさずに削除するには、--skip-cleanup を付けます
 error-cleanup-refused = { $file } は、許可していないか、許可した後に変わったため、削除を止めました。実行せずに削除するには、--skip-cleanup を付けます
-error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
+error-worktree-unavailable = ワークツリーを作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
-error-worktree-not-committed = worktree を作成できません。origin の既定のブランチに、このフォルダがまだありません: { $folder }
-error-worktree-failed = worktree を作成できませんでした。詳細は log.txt にあります
+error-worktree-not-committed = ワークツリーを作成できません。origin の既定のブランチに、このフォルダがまだありません: { $folder }
+error-worktree-failed = ワークツリーを作成できませんでした。詳細は log.txt にあります
 error-worktree-changed = コミットしていない変更が残っています: { $folder }
 error-worktree-detached = どのブランチにも入っていないコミットがあります: { $folder }
-error-worktree-nested = 中に別の worktree があります: { $folder }
+error-worktree-nested = 中に別のワークツリーがあります: { $folder }
 error-worktree-submodule = サブモジュールがあるため、自動では削除できません: { $folder }
 error-worktree-pinned = git worktree lock でロックされています: { $folder }
-error-worktree-away = worktree の場所が見つかりません。ディスクが接続されているか確認してください: { $folder }
-error-worktree-stuck = worktree を削除できませんでした。詳細は log.txt にあります: { $folder }
+error-worktree-away = ワークツリーの場所が見つかりません。ディスクが接続されているか確認してください: { $folder }
+error-worktree-stuck = ワークツリーを削除できませんでした。詳細は log.txt にあります: { $folder }
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
 error-settings =

@@ -17,6 +17,9 @@
   <Row label={t('settings-worktree-setup')} detail={t('settings-worktree-setup-detail')}>
     {#snippet wide()}<ValueField code label={t('settings-worktree-setup')} value={own.setup ?? ''} commit={(text) => settings.setWorktree(project.id, 'setup', text)} />{/snippet}
   </Row>
+  <Row label={t('settings-worktree-cleanup')} detail={t('settings-worktree-cleanup-detail')}>
+    {#snippet wide()}<ValueField code label={t('settings-worktree-cleanup')} value={own.cleanup ?? ''} commit={(text) => settings.setWorktree(project.id, 'cleanup', text)} />{/snippet}
+  </Row>
   <Row label={t('settings-worktree-run')}>
     <SelectField
       inline
@@ -28,8 +31,5 @@
         { value: 'never', label: t('settings-worktree-run-never') },
       ]}
     />
-  </Row>
-  <Row label={t('settings-worktree-cleanup')} detail={t('settings-worktree-cleanup-detail')}>
-    {#snippet wide()}<ValueField code label={t('settings-worktree-cleanup')} value={own.cleanup ?? ''} commit={(text) => settings.setWorktree(project.id, 'cleanup', text)} />{/snippet}
   </Row>
 </Section>

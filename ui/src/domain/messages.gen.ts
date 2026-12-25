@@ -252,6 +252,7 @@ export type MessageCall =
   | [key: 'task-stopped-refused', args: { file: string | number }]
   | [key: 'task-stopped-submit']
   | [key: 'task-stopped-allow']
+  | [key: 'setup-title']
   | [key: 'setup-ask']
   | [key: 'setup-ask-files']
   | [key: 'setup-ask-cleanup']

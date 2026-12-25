@@ -118,7 +118,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
   await sees('作成');
-  assert.ok(!screen().includes('worktree を作る'), 'git で管理していないフォルダ');
+  assert.ok(!screen().includes('ワークツリーを作成'), 'git で管理していないフォルダ');
   key('escape');
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'first');
@@ -127,7 +127,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
-  await sees('worktree を作る');
+  await sees('ワークツリーを作成');
   await sees('ブランチ名');
   type('tree');
   key('return');
@@ -143,7 +143,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   const ask = async () => {
     menu('AXButton', 'tree');
     click('menuitem', '削除…');
-    await sees('worktree も削除');
+    await sees('ワークツリーも削除');
   };
   const remove = async () => {
     await ask();
@@ -152,7 +152,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   // 誤って Enter を押しても、何も起きない
   await ask();
   key('return');
-  await gone('worktree も削除');
+  await gone('ワークツリーも削除');
   assert.equal(rows('task', 'list').length, 5);
   await remove();
   await sees('コミットしていない変更が残っています');
@@ -183,7 +183,7 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   await until(() => assert.equal(statusOf(tab(asked)), 'blocked'));
   assert.notEqual(front(asked), tab(asked), '利用者が使うタブは、前に出たまま');
   cli(['tab', 'focus', tab(asked)]);
-  await sees('確認待ち sh');
+  await sees('確認待ち セットアップ');
   await reads(tab(asked), '1 touch made');
   assert.ok(!cli(['tab', 'read', tab(asked)]).includes('SETUP'), '内部の呼び方は見せない');
   assert.ok(!existsSync(made(asked)));
@@ -208,7 +208,7 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   await sees('完了deps');
   menu('AXButton', '完了deps');
   click('menuitem', '削除…');
-  await sees('worktree も削除');
+  await sees('ワークツリーも削除');
   act({ click: { role: 'button', name: '削除' } });
   await sees('の削除を止めました');
   await sees('why');
@@ -224,7 +224,7 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   await sees('確認待ちdeps');
   menu('AXButton', '確認待ちdeps');
   click('menuitem', '削除…');
-  await sees('worktree も削除');
+  await sees('ワークツリーも削除');
   act({ click: { role: 'button', name: '削除' } });
   await sees('echo again');
   shot('消す前のファイルの許可');

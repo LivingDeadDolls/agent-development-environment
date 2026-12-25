@@ -6,7 +6,7 @@ if [ "${1-}" != job ]; then
   set -m
   /bin/sh "$0" job
   export SHELL="$SETUP_SHELL"
-  unset SETUP_SHELL SETUP_FOLDER SETUP_COMMAND SETUP_FILES SETUP_ASK SETUP_REPOSITORY SETUP_ALLOWED
+  unset SETUP_SHELL SETUP_TITLE SETUP_FOLDER SETUP_COMMAND SETUP_FILES SETUP_ASK SETUP_REPOSITORY SETUP_ALLOWED
   exec "$SHELL" -l
 fi
 
@@ -21,6 +21,7 @@ heading() { printf '\033[1;36m%s\033[m\n' "$1"; }
 # 許可の名前。リポジトリの場所と、ファイルの名前と中身から決まる（scripts.rs の `mark` と同じ）。中身が変わると、許可していないことになる
 names() { for file in $SETUP_FILES; do { printf '%s\n' "$SETUP_REPOSITORY" "$file" && cat "$file"; } | shasum -a 256 | cut -c 1-64; done; }
 
+printf '\033]2;%s\033\\' "$SETUP_TITLE"
 if [ -z "$SETUP_ASK" ]; then
   heading "\$ $SETUP_COMMAND"
 else
@@ -50,7 +51,7 @@ if [ -n "$SETUP_COMMAND" ]; then
   mark working
   command=$SETUP_COMMAND
   export SHELL="$SETUP_SHELL"
-  unset SETUP_SHELL SETUP_FOLDER SETUP_COMMAND SETUP_FILES SETUP_ASK SETUP_REPOSITORY SETUP_ALLOWED
+  unset SETUP_SHELL SETUP_TITLE SETUP_FOLDER SETUP_COMMAND SETUP_FILES SETUP_ASK SETUP_REPOSITORY SETUP_ALLOWED
   # 利用者の .zshrc などで足した PATH を使えるように
   "$SHELL" -lic "$command" || {
     code=$?

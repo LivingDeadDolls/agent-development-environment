@@ -51,6 +51,14 @@ choices_run = "./choices.sh"
 project = true
 
 [[settings]]
+key = "effort"
+title = { ja = "effort レベル", en = "Effort level" }
+default = ""
+choices = ["", "low", "medium", "high", "xhigh", "max"]
+choices_run = "./choices.sh"
+project = true
+
+[[settings]]
 key = "sandbox"
 title = { ja = "サンドボックス", en = "Sandbox" }
 default = ""
@@ -104,22 +112,6 @@ title = "Full Access"
 detail = { ja = "制限も確認もなし", en = "No limits and no questions" }
 values = { sandbox = "danger-full-access", approval = "never", reviewer = "user" }
 
-[[settings]]
-key = "effort"
-title = { ja = "effort レベル", en = "Effort level" }
-default = ""
-choices = ["", "low", "medium", "high", "xhigh", "max"]
-choices_run = "./choices.sh"
-project = true
-
-[[settings]]
-key = "args"
-title = { ja = "追加の引数", en = "Additional arguments" }
-detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
-default = ""
-project = true
-code = true
-
 # アカウントは、設定ディレクトリ（CODEX_HOME）で分ける。値はフォルダのパスで、空なら普段のログイン。全体のものは、子ページで切り替える
 [[settings]]
 key = "config_dir"
@@ -130,13 +122,6 @@ choices_run = "./choices.sh"
 page = "accounts"
 project = true
 
-# オフにすると、使用量を聞かない（accounts.sh の used）
-[[settings]]
-key = "usage"
-title = { ja = "使用量を確認", en = "Check usage" }
-detail = { ja = "アカウントのページとメニューに、利用枠の使用率を出します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
-default = true
-
 # 追加したアカウント。子ページで書き換える。形は accounts.sh の accounts
 [[settings]]
 key = "accounts"
@@ -144,11 +129,26 @@ title = { ja = "追加したアカウント", en = "Added accounts" }
 default = ""
 page = "accounts"
 
+# オフにすると、使用量を聞かない（accounts.sh の used）
+[[settings]]
+key = "usage"
+title = { ja = "使用量を確認", en = "Check usage" }
+detail = { ja = "アカウントのページとメニューに、利用枠の使用率を出します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
+default = true
+
 [[settings]]
 key = "remember"
 title = { ja = "会話をタブごとに覚える", en = "Remember conversations per tab" }
 detail = { ja = "分岐と、中断した会話の再開に使います。初めに、Codex の確認が出ます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
 default = false
+
+[[settings]]
+key = "args"
+title = { ja = "追加の引数", en = "Additional arguments" }
+detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
+default = ""
+project = true
+code = true
 
 [[settings]]
 key = "command"

@@ -1009,6 +1009,10 @@ pub fn task_stopped_allow() -> Message {
     Message { key: "task-stopped-allow".into(), args: [].into() }
 }
 
+pub fn setup_title() -> Message {
+    Message { key: "setup-title".into(), args: [].into() }
+}
+
 pub fn setup_ask() -> Message {
     Message { key: "setup-ask".into(), args: [].into() }
 }
