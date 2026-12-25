@@ -1034,7 +1034,7 @@ mod tests {
         let shown = |output: &[u8], size| text(lines(output, size).unwrap().as_bytes(), SIZE, Some(FARTHEST));
         // 流れた行と、画面にある行。折り返しはつなぎ、色は残す
         let output = numbered(1..=20) + "\x1b[31mred\x1b[m " + &"x".repeat(30) + "\r\n$ ";
-        let expected: Vec<_> = (1..=20).map(|n| n.to_string()).chain([format!("red {}", "x".repeat(30)), "$".into()]);
+        let expected = (1..=20).map(|n| n.to_string()).chain([format!("red {}", "x".repeat(30)), "$".into()]);
         assert_eq!(shown(output.as_bytes(), SIZE), expected.collect::<Vec<_>>().join("\n"));
         assert!(lines(output.as_bytes(), SIZE).unwrap().contains("\x1b[31mred"));
         // 全画面のプログラムの途中なら、その裏の行。途中で切れた制御シーケンスの続きにしない
