@@ -6,8 +6,8 @@ mod quick;
 
 pub use dotenv::{is_env_name, read_env};
 pub use model::{
-    Active, Appearance, Config, Cursor, CustomTheme, EnvValue, General, Inactive, Language, Notifications, OwnWorktree,
-    PluginSettings, Plugins, Project, Terminal, Theme, Worktree,
+    Active, Appearance, Changes, Config, Cursor, CustomTheme, EnvValue, General, Inactive, Language, MessageStyle,
+    Notifications, OwnWorktree, PluginSettings, Plugins, Project, Tasks, Terminal, Theme, Worktree,
 };
 pub use quick::{Allowed, Offered, Place, QUICK_FILE, Quick, Quicks, parse_quicks};
 pub use toml::Value;

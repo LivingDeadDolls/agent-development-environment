@@ -108,17 +108,17 @@
         {#each rows as server (`${server.port} ${server.pid}`)}
           {const where = $derived(place(server))}
           <li class={{ ending: ending.includes(server.pid) }}>
-            <button type="button" class="open" data-tooltip={t('port-open', { url: server.url })} aria-label={`${server.port} ${server.command}`} onclick={() => void servers.open(server, task).catch(fail)}>
+            <button type="button" class="open" data-tooltip={t('ports-open', { url: server.url })} aria-label={`${server.port} ${server.command}`} onclick={() => void servers.open(server, task).catch(fail)}>
               <b>{server.port}</b>
               <span class="command">{server.command}</span>
               {#if where}<span class="place">{where}</span>{/if}
             </button>
-            {#if server.shared}<span class="shared" role="img" aria-label={t('port-shared')} data-tooltip={t('port-shared')}><Icon name="wifi" size={12} /></span>{/if}
+            {#if server.shared}<span class="shared" role="img" aria-label={t('ports-shared')} data-tooltip={t('ports-shared')}><Icon name="wifi" size={12} /></span>{/if}
             <span class="tools">
-              <IconButton icon="globe" label={t('port-open-outside')} onclick={() => void servers.openOutside(server).catch(fail)} />
+              <IconButton icon="globe" label={t('ports-open-outside')} onclick={() => void servers.openOutside(server).catch(fail)} />
               <IconButton icon="copy" label={t('port-copy')} onclick={() => host.copy(server.url)} />
-              {#if server.tab}<IconButton icon="terminal" label={t('port-tab')} onclick={() => host.showTab(server.tab!)} />{/if}
-              <IconButton icon="close" label={t('port-stop', { command: server.command })} disabled={ending.includes(server.pid)} onclick={() => stop(server)} />
+              {#if server.tab}<IconButton icon="terminal" label={t('ports-tab')} onclick={() => host.showTab(server.tab!)} />{/if}
+              <IconButton icon="close" label={t('ports-stop', { command: server.command })} disabled={ending.includes(server.pid)} onclick={() => stop(server)} />
             </span>
           </li>
         {/each}
@@ -128,8 +128,8 @@
 {/if}
 {#if asking}
   {const server = $derived(asking)}
-  <Dialog title={t('port-stop-title', { command: server.command, port: String(server.port) })} submit={t('running-stop')} cancel={t('dialog-cancel')} danger run={() => attempt(() => end(server))} onClose={() => (asking = null)}>
-    {t('port-stop-detail')}
+  <Dialog title={t('port-stop-title', { program: server.command, port: server.port })} submit={t('port-stop-submit')} cancel={t('dialog-cancel')} danger run={() => attempt(() => end(server))} onClose={() => (asking = null)}>
+    {t('ports-stop-detail')}
   </Dialog>
 {/if}
 

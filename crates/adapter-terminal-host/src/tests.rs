@@ -133,6 +133,7 @@ fn new_screen() -> (Listener, Arc<Mutex<String>>) {
             Output::Redraw { seen, unseen } => format!("<{}|{}>", text(seen), text(unseen)),
             Output::Data(d) => text(d),
             Output::Exit => "<exit>".into(),
+            Output::Stopped => "<stopped>".into(),
             Output::Lost => "<lost>".into(),
         }
     };
@@ -175,6 +176,30 @@ fn the_work_goes_on_while_no_app_is_connected() {
     second.close::<()>(FIRST).unwrap();
     until(|| running(&second) == 0);
     assert_eq!(*seen.lock().unwrap(), "<one|later>!");
+}
+
+/// 取り違えると、画面はシェルが自分で終わったとみなし、ペインを閉じて、並びから消す。
+#[test]
+fn a_screen_is_told_that_its_shell_was_stopped_and_not_that_it_ended() {
+    let place = Place::new();
+    let app = place.client();
+    let other = TerminalId { task: TaskId(FIRST.task.0 + 100), number: 1 };
+    let open = |terminal| {
+        let (listener, seen) = new_screen();
+        (app.open(terminal, home, SIZE, false, listener).unwrap(), seen)
+    };
+    let ((stopped, seen), (kept, beside)) = (open(FIRST), open(other));
+    app.stop_tasks(&[FIRST.task]);
+    until(|| running(&app) == 1);
+    // シェルの終わりも、続けて届いている
+    app.write(kept, b"!", false);
+    shows(&beside, "<|>!");
+    shows(&seen, "<|><stopped>");
+    app.detach(stopped, usize::MAX);
+    // 開き直すと、新しいシェル
+    let (screen, seen) = open(FIRST);
+    app.write(screen, b"new", false);
+    shows(&seen, "<|>new");
 }
 
 #[test]

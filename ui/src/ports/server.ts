@@ -1,4 +1,4 @@
-/** 動いているサーバー（待ち受けているポート）。形は crates/app-core/src/commands/servers.rs と同じ */
+/** 動いているサーバー（待ち受けているポート）。形は crates/app-core/src/commands/ports.rs と同じ */
 export interface Server {
   port: number;
   command: string;

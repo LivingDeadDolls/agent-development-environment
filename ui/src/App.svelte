@@ -261,7 +261,7 @@
 {#if settings.background}<img src={settings.background} alt="" style:opacity={backdrop(settings.config.appearance, true).image} style:clip-path={clip} />{/if}
 <div class={['app', { wide: workspace.view.now.hidden }]}>
   {#if !inUse}
-    <ActivityBar onSettings={() => showSetting()} />
+    <ActivityBar onSettings={(page, item) => showSetting(page && { page, items: item ? [item] : undefined })} />
     <Sidebar bind:this={sidebar} />
   {/if}
   <main class={{ alone: !panel.open }}>

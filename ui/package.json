@@ -37,6 +37,7 @@
     "@xterm/xterm": "6.1.0-beta.340",
     "marked": "18.4.4",
     "mermaid": "^13.0.0",
+    "pdfjs-dist": "^6.5.438",
     "svelte": "^5.63.0",
     "temml": "^0.14.1"
   },

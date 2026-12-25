@@ -28,7 +28,7 @@ export interface FindOptions {
 }
 
 /** 端末の画面。xterm.js を知っているのは、このファイルと、ここから使う隣のファイルだけ。 */
-export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
+export interface Screen extends Omit<TerminalSink, 'exit' | 'stopped' | 'lost'> {
   size(): TerminalSize;
   /** 貼り付けとして打ち込む */
   paste(text: string): void;

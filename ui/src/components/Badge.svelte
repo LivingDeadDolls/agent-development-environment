@@ -1,9 +1,11 @@
 <script lang="ts">
+  import type { Tone } from '../domain/plugin.ts';
+
   /** 名前の後ろに出す、短い文字（使っているアカウントの名前など）。 */
-  let { text }: { text: string } = $props();
+  let { text, tone = null }: { text: string; tone?: Tone | null } = $props();
 </script>
 
-<span>{text}</span>
+<span class={tone}>{text}</span>
 
 <style>
   span {
@@ -18,5 +20,17 @@
     line-height: 1.5;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .done {
+    color: var(--done);
+  }
+
+  .warning {
+    color: var(--warn);
+  }
+
+  .error {
+    color: var(--err);
   }
 </style>

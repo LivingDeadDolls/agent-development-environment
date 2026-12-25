@@ -1,4 +1,4 @@
-//! 動いているサーバー（待ち受けているポート）。
+//! 待ち受けているポート（動いている開発サーバーなど）。
 
 use kernel::{Message, TaskId};
 use serde::Deserialize;
@@ -11,6 +11,9 @@ use crate::{Core, servers::Server};
 #[serde(deny_unknown_fields)]
 struct List {
     task: Option<TaskId>,
+    /// ほかのアプリのものも出す
+    #[serde(default)]
+    all: bool,
 }
 
 /// `pid` は、同じポートのものがいくつもあるときに、どれか。
@@ -24,22 +27,25 @@ struct OfPort {
 }
 
 impl Core {
-    pub(super) fn server_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
+    pub(super) fn port_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
             "list" => {
-                let List { task } = ask.read()?;
-                let here = |server: &Server| task.is_none() || server.terminal.map(|terminal| terminal.task) == task;
+                let List { task, all } = ask.read()?;
+                let shown = |server: &Server| match server.terminal {
+                    Some(terminal) => task.is_none_or(|task| terminal.task == task),
+                    None => all && task.is_none(),
+                };
                 let row = |server: Server| {
                     json!({
                         "port": server.port,
-                        "command": server.command,
                         "tab": server.terminal.map(name),
+                        "command": server.command,
                         "url": server.url(),
                         "shared": server.is_shared(),
                         "pid": server.pids.first(),
                     })
                 };
-                Ok(self.servers()?.into_iter().filter(here).map(row).collect())
+                Ok(self.servers()?.into_iter().filter(shown).map(row).collect())
             }
             "open" => {
                 let OfPort { port, pid, .. } = ask.read()?;

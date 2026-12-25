@@ -18,6 +18,8 @@ export interface TerminalSink {
   data(bytes: Uint8Array, drawn: () => void): void;
   /** シェルが終わった */
   exit(): void;
+  /** 頼まれて、シェルを止めた（CLI の task stop）。自分で終わったのと違い、ペインは残す */
+  stopped(): void;
   /** シェルを持つ裏のプロセスごと無くなった */
   lost(): void;
 }

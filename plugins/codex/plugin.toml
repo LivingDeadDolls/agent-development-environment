@@ -3,6 +3,7 @@ name = "Codex"
 version = "1.0.0"
 detail = { ja = "Codex をタブで開きます。", en = "Opens Codex in a tab." }
 programs = ["codex"]
+text_run = "./text.sh"
 agent_run = "./agent.sh"
 agent_setup = "./setup.sh"
 
@@ -72,6 +73,15 @@ key = "effort"
 title = { ja = "effort レベル", en = "Effort level" }
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
+choices_run = "./choices.sh"
+project = true
+
+[[settings]]
+key = "text_model"
+title = { ja = "短い文を書くモデル", en = "Model for short texts" }
+detail = { ja = "コミットメッセージに使います。", en = "Used for commit messages." }
+default = ""
+choices = ["", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]
 choices_run = "./choices.sh"
 project = true
 
