@@ -16,6 +16,7 @@
   import Ask from './Ask.svelte';
   import BackgroundList from './BackgroundList.svelte';
   import Composer from './Composer.svelte';
+  import Find from './Find.svelte';
   import NextAgent from './NextAgent.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
@@ -24,10 +25,13 @@
   import Queue from './Queue.svelte';
   import QuotaCard from './QuotaCard.svelte';
   import RewindDialog from './RewindDialog.svelte';
+  import { provideRoom, RoomState } from './room.svelte.ts';
+  import RoomOverlay from './RoomOverlay.svelte';
   import SecretCard from './SecretCard.svelte';
   import SubagentList from './SubagentList.svelte';
   import SubagentView from './SubagentView.svelte';
   import Timeline from './Timeline.svelte';
+  import TimelineMenu from './TimelineMenu.svelte';
   import type { FileFinder } from './suggestions.svelte.ts';
   import Welcome from './Welcome.svelte';
 
@@ -52,6 +56,7 @@
   const host = getHost();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
+  const room = provideRoom(new RoomState(untrack(() => task)));
   /** 途中で替わることがある */
   const talking = $derived(view?.agent ?? agent);
   /** 相手の表示名 */
@@ -60,12 +65,23 @@
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
   onMount(() => chat.open());
+  let finding = $state(false);
+  let find = $state<Find>();
+  function endFind() {
+    finding = false;
+    composer?.focus();
+  }
   /** ファイルを、この会話の上までドラッグしてきた */
   let dragging = $state(false);
   onMount(() => {
     // ダイアログを出している間は、ダイアログの上
     const here = (x: number, y: number) => root.contains(elementAt(settings, x, y));
     const stops = [
+      host.onMenu((command) => {
+        if (command !== 'find' || !focused || !timeline || document.querySelector('dialog[open]')) return;
+        if (finding) find?.focus();
+        else finding = true;
+      }),
       host.onDrag((at) => (dragging = !!at && here(at.x, at.y))),
       host.onDrop((paths, x, y) => {
         dragging = false;
@@ -117,6 +133,7 @@
   let path = $state.raw(untrack(() => opened.get(id) ?? []));
   function look(next: Numbered[]) {
     path = next;
+    finding = false;
     opened.set(id, next);
   }
   const inside = $derived(path.at(-1));
@@ -156,7 +173,8 @@
     {:else if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
-      <Timeline bind:this={timeline} {chat} {openLink} onOpen={(one) => look([one])} onWork={showWork} onRewind={(number) => (rewinding = number)} />
+      {#if finding && timeline}<Find bind:this={find} {chat} {timeline} onClose={endFind} />{/if}
+      <TimelineMenu {chat} {openLink}><Timeline bind:this={timeline} {chat} {openLink} onOpen={(one) => look([one])} onWork={showWork} onRewind={(number) => (rewinding = number)} /></TimelineMenu>
     {/if}
     <div class="dock">
       {#if !inside}<Now {chat} {view} />{/if}
@@ -181,6 +199,7 @@
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>
   {/if}
 </div>
+<RoomOverlay {room} />
 {#if rewinding !== undefined}<RewindDialog {chat} number={rewinding} onMoved={moved} onClose={() => (rewinding = undefined)} />{/if}
 
 <style>

@@ -23,21 +23,25 @@ const MARK: &str = "\u{1}environment\u{1}";
 /// `folder` で開いたログインシェルの環境変数。利用者が `.zshrc` などで足した PATH や、入れた道具（mise・nvm など）のものが入る。
 /// `shell` は、シェルの絶対パス（空なら、利用者のログインシェル）。答えなければ、アプリが受け継いだもの。
 pub fn environment(folder: &Path, shell: &str) -> BTreeMap<String, String> {
-    let own = inherited();
-    let shell = if shell.is_empty() { CommandBuilder::new_default_prog().get_shell() } else { shell.into() };
-    let found = ask(folder, &shell, &own);
-    let found = found.inspect_err(|e| log::warn!("could not ask {shell} for the environment: {e}"));
-    let mut env = found.unwrap_or_else(|_| {
+    answered(folder, shell).unwrap_or_else(|| {
+        let own = inherited();
         // Finder から開いたアプリの PATH には、Homebrew が無い
         let path = own.get("PATH").map_or("/usr/bin:/bin", String::as_str);
         let path = format!("{path}:/opt/homebrew/bin:/usr/local/bin");
         own.into_iter().chain([("PATH".into(), path)]).collect()
-    });
+    })
+}
+
+/// `environment` と同じ。シェルが答えなければ None。
+pub fn answered(folder: &Path, shell: &str) -> Option<BTreeMap<String, String>> {
+    let shell = if shell.is_empty() { CommandBuilder::new_default_prog().get_shell() } else { shell.into() };
+    let found = ask(folder, &shell, &inherited());
+    let mut env = found.inspect_err(|e| log::warn!("could not ask {shell} for the environment: {e}")).ok()?;
     // そのシェルだけのもの
     for name in ["_", "PWD", "OLDPWD", "SHLVL"] {
         env.remove(name);
     }
-    env
+    Some(env)
 }
 
 fn ask(folder: &Path, shell: &str, own: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
@@ -104,6 +108,7 @@ mod tests {
         };
         assert!(ask(root.path(), &script("quits", "exit 0"), &BTreeMap::new()).is_err());
         assert!(environment(root.path(), "/no/such/shell").contains_key("LANG"), "聞けなければ、受け継いだもの");
+        assert_eq!(answered(root.path(), "/no/such/shell"), None);
         // 裏に残したものが、出力を持ったまま
         let own = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
         let start = Instant::now();

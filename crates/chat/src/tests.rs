@@ -10,6 +10,7 @@ mod handoff;
 mod queue;
 mod quota;
 mod rewind;
+mod shown;
 mod team;
 
 type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseFile, parseMarkdown, type Block } from './markdown.ts';
+import { disguised, parseFile, parseMarkdown, textsOf, type Block } from './markdown.ts';
 
 const text = (text: string) => ({ type: 'text' as const, text });
 const paragraph = (...of: Extract<Block, { type: 'paragraph' }>['of']): Block => ({ type: 'paragraph', of });
@@ -21,8 +21,28 @@ test('書かれた HTML は、動かさずに文字のまま見せる', () => {
   assert.deepEqual(parseMarkdown('a <b>c</b> &lt;d&gt; &#x26; &amp;amp; &unknown;'), [paragraph(...['a ', '<b>', 'c', '</b>', ' <d> & &amp; &unknown;'].map(text))]);
   // 文字参照で書いても、見えない文字や、並びを逆にする文字は入らない
   assert.deepEqual(parseMarkdown('a&#x202e;b&#8203;c [d&#x202e;](https://a.example/&#x202e;x)'), [paragraph(text('abc '), { type: 'link', href: 'https://a.example/x', of: [text('d')] })]);
-  // 画像は読みに行かない
-  assert.deepEqual(parseMarkdown('![絵](https://a.example/?q=secret)'), [paragraph({ type: 'link', href: 'https://a.example/?q=secret', of: [text('絵')] })]);
+  assert.deepEqual(parseMarkdown('![絵&#x202e;](https://a.example/?q=1)'), [paragraph({ type: 'image', href: 'https://a.example/?q=1', text: '絵', width: null })]);
+});
+
+test('アドレスに見える文字のリンクが、別の所へ行くなら、本当の行き先が分かる', () => {
+  const cases: [href: string, text: string, place: string | null][] = [
+    ['https://evil.example/x', 'https://github.com/a/b', 'evil.example'],
+    ['https://evil.example/x', 'github.com/a/b', 'evil.example'],
+    ['https://github.com@evil.example/', 'https://github.com', 'evil.example'],
+    ['https://github.com.evil.example/', 'www.github.com', 'github.com.evil.example'],
+    ['/etc/passwd', 'https://a.example', '/etc/passwd'],
+    ['https://www.github.com/a', 'https://github.com/b', null],
+    ['http://localhost:5173/', 'http://localhost', null],
+    ['https://a.example', '詳しくはこちら', null],
+    ['src/login.ts:3', 'src/login.ts', null],
+    ['https://a.example', 'README.md', null],
+    ['https://evil.example/', '\u200dhttps://git\u200chub.com', 'evil.example'],
+    ['https://evil.example/', '公式: https://github.com/login', 'evil.example'],
+    ['https://github.com/a', 'https://github.com/a と github.com', null],
+    ['bin/deploy.sh', 'deploy.sh', null],
+    ['mailto:a@example.com', 'a@example.com', null],
+  ];
+  for (const [href, text, place] of cases) assert.equal(disguised(href, text), place, `${text} → ${href}`);
 });
 
 test('書きかけのコードブロックも、コードとして見せる', () => {
@@ -36,6 +56,11 @@ test('一覧・チェックリスト・引用・表を読む', () => {
   assert.deepEqual(quote, { type: 'quote', of: [paragraph(text('引用'))] });
   assert.deepEqual(table, { type: 'table', align: ['center', 'right'], head: [[text('a')], [text('b')]], rows: [[[text('1')], [{ type: 'code', text: '2' }]]] });
   assert.deepEqual(rule, { type: 'rule' });
+});
+
+test('探すための文字は、画面に出るものを、描く順に並べる', () => {
+  const source = '# 題\n\n**太**い [字](https://a.example)\n\n- a\n  - `b`\n\n> c\n\n| d | e |\n|---|---|\n| f | ~~g~~ |\n\n```ts\nh\n```\n\n---';
+  assert.deepEqual(textsOf(parseMarkdown(source)), ['題', '太い 字', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
 });
 
 test('自分のファイルは、画像と折りたたみも読み、始まる行が分かる', () => {

@@ -851,9 +851,7 @@ test('ターミナルの中を検索する', async () => {
   click('checkbox', '大文字と小文字を区別');
   await sees('/ 1');
   shot('検索');
-  click('checkbox', '大文字と小文字を区別');
-  click('checkbox', '正規表現を使う');
-  key('escape');
+  act({ click: { role: 'checkbox', name: '大文字と小文字を区別' } }, { click: { role: 'checkbox', name: '正規表現を使う' } }, { press_key: { key: 'escape' } });
   await gone('ターミナルを検索');
 });
 
@@ -1055,8 +1053,11 @@ test('ショートカットは、設定でキーを打つと変わり、ほか�
 test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
   const choose = async (name, theme, chosen) => {
     await settings('表示');
-    click('popupbutton', 'テーマ');
-    click('statictext', name);
+    click('popupbutton', 'テーマ: ');
+    // 打った名前で絞り込まれてから、選ぶ
+    put('combobox', 'テーマ', name);
+    await gone('クリーム');
+    key('return');
     await until(() => assert.match(config(), theme));
     await until(() => chosen(config()));
     // 明るいときと暗いときで分けて選ぶのは、システムに合わせるときだけ
@@ -1068,8 +1069,8 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
   await sees('ダークのとき');
   close();
   await gone('設定の分類');
-  await choose('ブルーグレー', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.blue-gray"/));
-  await near([0x3b, 0x42, 0x52]);
+  await choose('dracu', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.dracula"/));
+  await near([0x28, 0x2a, 0x36]);
   shot('テーマ');
   assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
   await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
@@ -1092,7 +1093,7 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
   await until(() => assert.match(config(), /title = "night"/));
   shot('テーマの編集');
   click('button', '表示の設定に戻る');
-  await sees('テーマ night');
+  await sees('テーマ: night');
   shot('テーマの一覧');
   close();
   await gone('設定の分類');
@@ -1162,6 +1163,71 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   click('menuitem', 'Claude Code（会話を再開）');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
   await reads(front(2), '引数: --model|haiku|--resume');
+});
+
+test('入っているエージェントを見つけて、メニューと新しいタスクに出し、最初の指示を付けて始める', async () => {
+  const known = () => rows('plugin', 'list').map(([id]) => id);
+  assert.ok(known().includes('agents') && !known().includes('gemini'));
+  const fakes = ['gemini', 'kimi'].map((name) => [join(home, 'bin', name), join(home, 'bin/fake', name)]);
+  const clear = () => fakes.flat().forEach((file) => rmSync(file, { force: true }));
+  clear();
+  // どちらも、引数を出すだけの偽物。kimi は、指示を引数で渡せない。/bin/sh で動かすと、macOS が環境変数を隠し、タブの名前が sh になる
+  for (const [program, shell] of fakes) {
+    symlinkSync('/bin/zsh', shell);
+    writeFileSync(program, `#!${shell}\nIFS='|'; echo "引数: $*"\ncat\n`, { mode: 0o755 });
+  }
+  const tabs = (task) => rows('tab', 'list', '--task', task);
+  let made;
+  try {
+    await settings('プラグイン');
+    click('button', 'そのほかのエージェント バージョン');
+    click('button', '探し直す');
+    await sees('Kimi Code');
+    assert.ok(known().includes('gemini') && known().includes('kimi'));
+    shot('エージェントの設定');
+    click('checkbox', 'Kimi Code');
+    await until(() => assert.match(config(), /disabled = \["kimi"\]/));
+    cli(['plugin', 'enable', 'kimi']);
+    assert.doesNotMatch(config(), /disabled/);
+    close();
+    await gone('設定の分類');
+    cli(['config', 'set', 'plugins.gemini.args', '--', '--debug']);
+    cli(['task', 'open', 2]);
+    const before = tabs(2).length;
+    click('popupbutton', 'プラグインで開く');
+    await sees('Kimi Code');
+    shot('エージェントのメニュー');
+    click('menuitem', 'Gemini CLI');
+    await until(() => assert.equal(tabs(2).length, before + 1));
+    await reads(front(2), '引数: --debug');
+    await until(() => assert.equal(tabs(2).find(([tab]) => tab === front(2))[2], 'gemini'));
+    await palette('gemini');
+    await sees('Gemini CLI');
+    close();
+    await gone('移動先・操作を検索');
+    cli(['tab', 'close', front(2), '--force']);
+
+    // 新しいタスク。指示を渡せないものを選ぶと、指示の欄は出ない
+    click('button', '新しいタスク');
+    await sees('作成');
+    click('popupbutton', 'エージェント');
+    click('statictext', 'Kimi Code');
+    await gone('最初の指示');
+    click('popupbutton', 'エージェント');
+    click('statictext', 'Gemini CLI');
+    await sees('最初の指示');
+    put('textarea', '最初の指示', "it's 直して");
+    click('button', '作成');
+    made = await until(() => rows('task', 'list').find(([, , title]) => title === "it's 直して")?.[0] ?? assert.fail('タスクが無い'));
+    const tab = await until(() => tabs(made).find(([, , command]) => command === 'gemini')?.[0] ?? assert.fail('gemini が動いていない'), 15000);
+    await reads(tab, "引数: --debug|--prompt-interactive|it's 直して");
+    assert.throws(() => cli(['task', 'add', 'x', '--project', 'web-app', '--agent', 'kimi', '--prompt', 'a b']), /Kimi Code/);
+    shot('エージェント');
+  } finally {
+    if (made) cli(['task', 'remove', made, '--force']);
+    cli(['config', 'reset', 'plugins.gemini.args']);
+    clear();
+  }
 });
 
 test('CLI で、コマンドの終わりと、エージェントの手が空くのを待ち、その間の出力だけを読む', async () => {
@@ -2315,7 +2381,8 @@ test('前の指示まで戻すと、エージェントだけが変えたファ�
     // 利用者のブランチや履歴に、記録は出ない。会話を消すと、記録も消える
     const records = () => git('for-each-ref', '--format=%(refname)');
     assert.match(records(), /^refs\/chat-checkpoints\//);
-    cli(['chat', 'remove', chat]);
+    // 戻した後の様子を書き留め終わるまでは、作業中の扱いで消せない
+    await until(() => cli(['chat', 'remove', chat]));
     await until(() => assert.equal(records(), ''));
   } finally {
     cli(['task', 'remove', task, '--force']);
@@ -2371,6 +2438,45 @@ test('途中で別のエージェントに切り替えると、これまでの�
   } finally {
     cli(['chat', 'remove', chat, '--force']);
     cli(['plugin', 'disable', 'finch']);
+  }
+});
+
+test('会話で、画像と会話の長さを見て、古いやり取りを探し、一番下へ戻れる', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'rich']);
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    await sees('撮った画面です。');
+    // 見た目と行き先が違うリンクは、本当の行き先が分かる。外の画像は、読みに行かずにリンクにする
+    await sees('(example.org)');
+    await sees('AXLink "外の画像"');
+    shot('画像のある会話');
+    click('button', '撮った画面');
+    await sees('1 / 2');
+    act({ press_key: { key: 'right' } });
+    await sees('2 / 2');
+    act({ press_key: { key: 'escape' } });
+    await gone('2 / 2');
+    click('popupbutton', 'コンテキスト 71%');
+    await sees('142K / 200K トークン（71%）');
+    await sees('費用の目安: $1.23');
+    act({ press_key: { key: 'escape' } });
+    // まだ読んでいない古いものも見つかる
+    cli(['chat', 'send', chat, 'long 300']);
+    cli(['chat', 'wait', chat]);
+    await sees('299 番目。');
+    key('f', 'cmd');
+    await sees('会話を検索');
+    type('100');
+    await sees('1 / 1');
+    await sees('100 番目。');
+    shot('会話の中の検索');
+    act({ press_key: { key: 'escape' } });
+    await gone('会話を検索');
+    click('button', '一番下へ');
+    await gone('一番下へ');
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
   }
 });
 
@@ -2747,4 +2853,107 @@ test('差分の行にメモを付け、動いているエージェントにま�
   } finally {
     cli(['project', 'remove', project, '--force']);
   }
+});
+
+test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文字の大きさを変えられる', async () => {
+  const tab = front(1);
+  // 桁は、等倍の画面では、1 つ変えても同じことがある
+  const lines = (check) =>
+    until(async () => {
+      cli(['tab', 'send', tab, '--enter', 'clear; echo "[$LINES]"']);
+      await wait(200);
+      const count = Number(/\[(\d+)\]/.exec(read(tab))?.[1]);
+      assert.ok(count && check(count), read(tab));
+      return count;
+    });
+  const usual = await lines(() => true);
+  click('textfield', 'ターミナルの入力');
+  // 「+」のキーの場所は、キーボードの配列で違うので、メニューから
+  choose('表示', '拡大');
+  const fewer = await lines((count) => count < usual);
+  // ほかのタスクへ移って戻っても、そのまま
+  cli(['task', 'open', 2]);
+  cli(['task', 'open', 1]);
+  await lines((count) => count === fewer);
+  click('textfield', 'ターミナルの入力');
+  act(...Array(2).fill({ press_key: { key: '-', modifiers: ['cmd'] } }));
+  await lines((count) => count > usual);
+  key('0', 'cmd');
+  await lines((count) => count === usual);
+});
+
+test('ターミナルの中に、画像を表示する', async () => {
+  const tab = front(1);
+  const program = join(home, 'image.sh');
+  // 16 × 16 の四角（RGB のままのデータ）を、20 桁 10 行に広げる。カーソルは動かさない
+  const data = Buffer.from('405060'.repeat(256), 'hex').toString('base64');
+  writeFileSync(program, `clear; printf '\\033_Ga=T,f=24,s=16,v=16,c=20,r=10,C=1;${data}\\033\\\\'; read -r _; clear\n`);
+  cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
+  await until(() => similar(colorOf('AXTextArea', 'ターミナルの入力', 60), [0x40, 0x50, 0x60]));
+  shot('画像');
+  cli(['tab', 'send', tab, '--enter', '']);
+});
+
+test('ポートの一覧に、タブで動かしたサーバーが出て、終了できる', async () => {
+  const tab = front(1);
+  cli(['tab', 'send', tab, '--enter', 'nc -lk 127.0.0.1 48123']);
+  const listed = (port) => rows('port', 'list', '--all').find(([found]) => found === String(port));
+  await until(() => assert.deepEqual(listed(48123), ['48123', tab, 'nc', 'http://localhost:48123']));
+  // このアプリの外のもの（この試験）は、確かめずに終了させない
+  const other = createServer();
+  await new Promise((done) => other.listen(48124, '127.0.0.1', done));
+  try {
+    await until(() => assert.equal(listed(48124)?.[1], ''));
+    assert.throws(() => cli(['port', 'stop', 48124]), /--force/);
+    cli(['panel', 'open', 'ports']);
+    await sees('48123');
+    await sees('ほかのアプリ');
+    shot('ポート');
+    click('button', 'nc を終了');
+    await until(() => assert.equal(listed(48123), undefined));
+    await gone('48123');
+    assert.throws(() => cli(['port', 'stop', 48123]), /ありません/);
+  } finally {
+    other.close();
+    cli(['panel', 'close']);
+  }
+});
+
+test('ほかのターミナルの設定を、確かめてから取り込む', async () => {
+  const folder = join(home, '.config/ghostty');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'config'), 'font-size = 15\npalette = 1=#aa0000\nbackground = #102030\nforeground = #f0f0f0\n');
+  await settings('ターミナル');
+  click('button', 'Ghostty');
+  await sees('Ghostty の設定を取り込みますか？');
+  await sees('文字の大きさ');
+  shot('取り込み');
+  click('button', '取り込む');
+  await until(() => assert.match(config(), /font_size = 15/));
+  assert.match(config(), /dark_theme = "ghostty-dark"/);
+  close();
+  assert.throws(() => cli(['config', 'import', 'kitty']), /見つかりません/);
+  for (const key of ['terminal.font_size', 'appearance.dark_theme', 'appearance.theme']) cli(['config', 'reset', key]);
+  cli(['config', 'set', 'themes.ghostty-dark', 'null']);
+  rmSync(folder, { recursive: true });
+});
+
+test('端末ホストごと終わっても、前の画面が、新しいシェルの上に残る', async () => {
+  const tab = front(1);
+  cli(['tab', 'send', tab, '--enter', 'clear; echo remember-$((40+2))']);
+  await reads(tab, 'remember-42');
+  // ログアウトと再起動のときの合図
+  execFileSync('pkill', ['-TERM', '-f', `^${data()}/terminals/terminal-host`]);
+  await sees('開き直す');
+  click('button', '開き直す');
+  await reads(tab, 'ここまでは、前に開いていたときの画面です');
+  assert.match(read(tab), /remember-42[^]*ここまでは[^]*%/);
+  shot('前の画面');
+  // 閉じたタブのものは残さない
+  const kept = join(data(), 'terminals/screens', tab);
+  await until(() => assert.ok(existsSync(kept)), 20000);
+  const other = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'close', tab, '--force']);
+  assert.ok(!existsSync(kept));
+  cli(['tab', 'focus', other]);
 });

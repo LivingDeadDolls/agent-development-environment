@@ -3,12 +3,12 @@
   import { getPlugins, getSettings, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
-  import SelectField from '../../components/SelectField.svelte';
   import type { AppearanceConfig, CustomTheme } from '../../domain/config.ts';
   import { themesFor } from '../../domain/theme.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
   import ThemeEditor from './ThemeEditor.svelte';
+  import ThemePick from './ThemePick.svelte';
   import { choicesFor, CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
   import { turnPage } from './turn-page.ts';
 
@@ -56,9 +56,9 @@
 </script>
 
 {#snippet when(label: string, base: Base)}
-  {const options = $derived(choicesFor(t, base, themes, installed.all))}
-  <!-- 選んでいた配色が無くなっていれば、標準の色になっている -->
-  <Row {label}><SelectField inline {label} bind:value={() => options.find(({ value }) => value === appearance[CHOSEN[base]])?.value ?? '', (id) => void setAppearance({ [CHOSEN[base]]: id })} {options} /></Row>
+  <Row {label}>
+    <ThemePick {label} options={choicesFor(t, base, themes, installed.all)} now={appearance[CHOSEN[base]]} onPick={(id) => void setAppearance({ [CHOSEN[base]]: id })} />
+  </Row>
 {/snippet}
 
 <div bind:this={top}></div>
@@ -67,12 +67,7 @@
 {:else}
   <Section>
     <Row label={t('settings-theme')}>
-      <SelectField
-        inline
-        label={t('settings-theme')}
-        bind:value={() => theme.now, (value) => void setAppearance(themeChange(value))}
-        options={theme.options}
-      />
+      <ThemePick label={t('settings-theme')} options={theme.options} now={theme.now} onPick={(value) => void setAppearance(themeChange(value))} />
     </Row>
     {#if appearance.theme === 'system'}
       {@render when(t('settings-theme-for-light'), 'light')}

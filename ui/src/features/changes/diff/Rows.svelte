@@ -1,10 +1,10 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import { getTranslate } from '../../../app/context.ts';
+  import type { Nearby } from '../../../components/nearby.ts';
   import type { Colored, Gap, Line } from '../../../domain/patch.ts';
   import { piecesOf, type ShownRow } from '../../../domain/review.ts';
   import GapRow from './GapRow.svelte';
-  import type { Nearby } from './nearby.ts';
 
   /** 差分の行のひとかたまり。見える所の近くに来るまでは、同じ高さの空きだけを置く。 */
   interface Props {

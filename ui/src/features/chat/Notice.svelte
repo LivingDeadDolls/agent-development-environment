@@ -18,7 +18,7 @@
 
 <div class={item.type === 'notice' ? item.severity : item.note === 'switched' ? 'info' : 'warning'}>
   <Icon name="circle-alert" size={13} />
-  <span>{title}{#if item.type === 'notice' && item.detail}<small>{item.detail}</small>{/if}</span>
+  <span data-words>{title}{#if item.type === 'notice' && item.detail}<small>{item.detail}</small>{/if}</span>
 </div>
 
 <style>

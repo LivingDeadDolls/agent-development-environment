@@ -175,9 +175,9 @@
       if (command === 'page-address') toolbar.edit();
       else if (command === 'page-pick' && hole) doing = doing === 'pick' ? null : 'pick';
       else if (command === 'find' && hole) seek();
-      else if (command === 'page-zoom-in') zoom('in');
-      else if (command === 'page-zoom-out') zoom('out');
-      else if (command === 'page-zoom-reset') zoom('reset');
+      else if (command === 'zoom-in') zoom('in');
+      else if (command === 'zoom-out') zoom('out');
+      else if (command === 'zoom-reset') zoom('reset');
       else if (command === 'page-devtools') act('devtools');
       else if (command === 'page-history') looksBack = true;
       else if (command === 'page-reload') act('reload');

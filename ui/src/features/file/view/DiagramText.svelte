@@ -3,8 +3,8 @@
   import { getFiles, getTranslate, getWorkspace } from '../../../app/context.ts';
   import { toMessage } from '../../../app/to-message.ts';
   import IconButton from '../../../components/IconButton.svelte';
+  import Zoom from '../../../components/Zoom.svelte';
   import type { Drawn } from './diagram.ts';
-  import Zoom from './Zoom.svelte';
 
   /** Mermaid の図。書いている途中で間違いになったら、前の図を残して、どこが違うかを出す。inline なら、文書の中に、図の高さで置く。 */
   let { text, inline = false }: { text: string; inline?: boolean } = $props();
@@ -39,7 +39,7 @@
 
 <div class={['diagram', { inline }]} style:height={inline && drawn ? `min(60vh, ${Math.ceil(drawn.height) + 24}px)` : undefined}>
   {#if drawn}
-    <Zoom src={drawn.url} alt={t('diagram-label')} plain>
+    <Zoom {t} src={drawn.url} alt={t('diagram-label')} plain>
       {#snippet tools()}<IconButton icon="copy" label={t('image-copy')} onclick={() => void copy()} />{/snippet}
     </Zoom>
   {/if}

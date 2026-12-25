@@ -489,6 +489,22 @@ pub fn settings_section_plugin_themes() -> Message {
     Message { key: "settings-section-plugin-themes".into(), args: [].into() }
 }
 
+pub fn settings_section_plugin_agents() -> Message {
+    Message { key: "settings-section-plugin-agents".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look() -> Message {
+    Message { key: "settings-plugin-look".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look_detail() -> Message {
+    Message { key: "settings-plugin-look-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look_again() -> Message {
+    Message { key: "settings-plugin-look-again".into(), args: [].into() }
+}
+
 pub fn settings_section_links() -> Message {
     Message { key: "settings-section-links".into(), args: [].into() }
 }
@@ -1373,6 +1389,82 @@ pub fn settings_shell_default() -> Message {
     Message { key: "settings-shell-default".into(), args: [].into() }
 }
 
+pub fn settings_shell_args() -> Message {
+    Message { key: "settings-shell-args".into(), args: [].into() }
+}
+
+pub fn settings_shell_args_detail() -> Message {
+    Message { key: "settings-shell-args-detail".into(), args: [].into() }
+}
+
+pub fn settings_shell_args_example() -> Message {
+    Message { key: "settings-shell-args-example".into(), args: [].into() }
+}
+
+pub fn settings_restore() -> Message {
+    Message { key: "settings-restore".into(), args: [].into() }
+}
+
+pub fn settings_restore_detail() -> Message {
+    Message { key: "settings-restore-detail".into(), args: [].into() }
+}
+
+pub fn settings_restore_words() -> Message {
+    Message { key: "settings-restore-words".into(), args: [].into() }
+}
+
+pub fn settings_access() -> Message {
+    Message { key: "settings-access".into(), args: [].into() }
+}
+
+pub fn settings_access_detail() -> Message {
+    Message { key: "settings-access-detail".into(), args: [].into() }
+}
+
+pub fn settings_access_words() -> Message {
+    Message { key: "settings-access-words".into(), args: [].into() }
+}
+
+pub fn settings_hide_pointer() -> Message {
+    Message { key: "settings-hide-pointer".into(), args: [].into() }
+}
+
+pub fn settings_hide_pointer_words() -> Message {
+    Message { key: "settings-hide-pointer-words".into(), args: [].into() }
+}
+
+pub fn settings_separators() -> Message {
+    Message { key: "settings-separators".into(), args: [].into() }
+}
+
+pub fn settings_separators_detail() -> Message {
+    Message { key: "settings-separators-detail".into(), args: [].into() }
+}
+
+pub fn settings_separators_words() -> Message {
+    Message { key: "settings-separators-words".into(), args: [].into() }
+}
+
+pub fn settings_import() -> Message {
+    Message { key: "settings-import".into(), args: [].into() }
+}
+
+pub fn settings_import_none() -> Message {
+    Message { key: "settings-import-none".into(), args: [].into() }
+}
+
+pub fn settings_import_title(arg_app: Arg) -> Message {
+    Message { key: "settings-import-title".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn settings_import_submit() -> Message {
+    Message { key: "settings-import-submit".into(), args: [].into() }
+}
+
+pub fn settings_import_words() -> Message {
+    Message { key: "settings-import-words".into(), args: [].into() }
+}
+
 pub fn settings_font() -> Message {
     Message { key: "settings-font".into(), args: [].into() }
 }
@@ -1387,6 +1479,102 @@ pub fn settings_font_default() -> Message {
 
 pub fn settings_font_size() -> Message {
     Message { key: "settings-font-size".into(), args: [].into() }
+}
+
+pub fn settings_font_weight() -> Message {
+    Message { key: "settings-font-weight".into(), args: [].into() }
+}
+
+pub fn settings_bold_weight() -> Message {
+    Message { key: "settings-bold-weight".into(), args: [].into() }
+}
+
+pub fn settings_font_weight_words() -> Message {
+    Message { key: "settings-font-weight-words".into(), args: [].into() }
+}
+
+pub fn settings_ligatures() -> Message {
+    Message { key: "settings-ligatures".into(), args: [].into() }
+}
+
+pub fn settings_ligatures_detail() -> Message {
+    Message { key: "settings-ligatures-detail".into(), args: [].into() }
+}
+
+pub fn settings_ligatures_words() -> Message {
+    Message { key: "settings-ligatures-words".into(), args: [].into() }
+}
+
+pub fn settings_contrast() -> Message {
+    Message { key: "settings-contrast".into(), args: [].into() }
+}
+
+pub fn settings_contrast_detail() -> Message {
+    Message { key: "settings-contrast-detail".into(), args: [].into() }
+}
+
+pub fn settings_contrast_auto() -> Message {
+    Message { key: "settings-contrast-auto".into(), args: [].into() }
+}
+
+pub fn settings_contrast_ratio(arg_ratio: Arg) -> Message {
+    Message { key: "settings-contrast-ratio".into(), args: [("ratio".into(), arg_ratio)].into() }
+}
+
+pub fn settings_contrast_words() -> Message {
+    Message { key: "settings-contrast-words".into(), args: [].into() }
+}
+
+pub fn settings_bright_bold() -> Message {
+    Message { key: "settings-bright-bold".into(), args: [].into() }
+}
+
+pub fn settings_images() -> Message {
+    Message { key: "settings-images".into(), args: [].into() }
+}
+
+pub fn settings_images_detail() -> Message {
+    Message { key: "settings-images-detail".into(), args: [].into() }
+}
+
+pub fn settings_images_words() -> Message {
+    Message { key: "settings-images-words".into(), args: [].into() }
+}
+
+pub fn settings_section_screen() -> Message {
+    Message { key: "settings-section-screen".into(), args: [].into() }
+}
+
+pub fn settings_section_scroll() -> Message {
+    Message { key: "settings-section-scroll".into(), args: [].into() }
+}
+
+pub fn settings_scroll_speed() -> Message {
+    Message { key: "settings-scroll-speed".into(), args: [].into() }
+}
+
+pub fn settings_scroll_fast() -> Message {
+    Message { key: "settings-scroll-fast".into(), args: [].into() }
+}
+
+pub fn settings_scroll_fast_detail() -> Message {
+    Message { key: "settings-scroll-fast-detail".into(), args: [].into() }
+}
+
+pub fn settings_scroll_programs() -> Message {
+    Message { key: "settings-scroll-programs".into(), args: [].into() }
+}
+
+pub fn settings_scroll_programs_detail() -> Message {
+    Message { key: "settings-scroll-programs-detail".into(), args: [].into() }
+}
+
+pub fn settings_scroll_words() -> Message {
+    Message { key: "settings-scroll-words".into(), args: [].into() }
+}
+
+pub fn settings_scroll_input() -> Message {
+    Message { key: "settings-scroll-input".into(), args: [].into() }
 }
 
 pub fn settings_line_height() -> Message {
@@ -2777,6 +2965,58 @@ pub fn chat_copy() -> Message {
     Message { key: "chat-copy".into(), args: [].into() }
 }
 
+pub fn chat_copy_reply() -> Message {
+    Message { key: "chat-copy-reply".into(), args: [].into() }
+}
+
+pub fn chat_copy_said() -> Message {
+    Message { key: "chat-copy-said".into(), args: [].into() }
+}
+
+pub fn chat_copy_chosen() -> Message {
+    Message { key: "chat-copy-chosen".into(), args: [].into() }
+}
+
+pub fn chat_said_menu() -> Message {
+    Message { key: "chat-said-menu".into(), args: [].into() }
+}
+
+pub fn chat_link_open() -> Message {
+    Message { key: "chat-link-open".into(), args: [].into() }
+}
+
+pub fn chat_find() -> Message {
+    Message { key: "chat-find".into(), args: [].into() }
+}
+
+pub fn chat_to_end() -> Message {
+    Message { key: "chat-to-end".into(), args: [].into() }
+}
+
+pub fn chat_to_end_new() -> Message {
+    Message { key: "chat-to-end-new".into(), args: [].into() }
+}
+
+pub fn chat_context() -> Message {
+    Message { key: "chat-context".into(), args: [].into() }
+}
+
+pub fn chat_context_used(arg_percent: Arg, arg_size: Arg, arg_used: Arg) -> Message {
+    Message { key: "chat-context-used".into(), args: [("percent".into(), arg_percent), ("size".into(), arg_size), ("used".into(), arg_used)].into() }
+}
+
+pub fn chat_context_cost(arg_cost: Arg) -> Message {
+    Message { key: "chat-context-cost".into(), args: [("cost".into(), arg_cost)].into() }
+}
+
+pub fn picture_label() -> Message {
+    Message { key: "picture-label".into(), args: [].into() }
+}
+
+pub fn picture_place(arg_count: Arg, arg_index: Arg) -> Message {
+    Message { key: "picture-place".into(), args: [("count".into(), arg_count), ("index".into(), arg_index)].into() }
+}
+
 pub fn chat_input() -> Message {
     Message { key: "chat-input".into(), args: [].into() }
 }
@@ -4061,6 +4301,46 @@ pub fn pane_unzoom() -> Message {
     Message { key: "pane-unzoom".into(), args: [].into() }
 }
 
+pub fn ports_here() -> Message {
+    Message { key: "ports-here".into(), args: [].into() }
+}
+
+pub fn ports_tasks() -> Message {
+    Message { key: "ports-tasks".into(), args: [].into() }
+}
+
+pub fn ports_apps() -> Message {
+    Message { key: "ports-apps".into(), args: [].into() }
+}
+
+pub fn ports_none() -> Message {
+    Message { key: "ports-none".into(), args: [].into() }
+}
+
+pub fn ports_open(arg_url: Arg) -> Message {
+    Message { key: "ports-open".into(), args: [("url".into(), arg_url)].into() }
+}
+
+pub fn ports_open_outside() -> Message {
+    Message { key: "ports-open-outside".into(), args: [].into() }
+}
+
+pub fn ports_shared() -> Message {
+    Message { key: "ports-shared".into(), args: [].into() }
+}
+
+pub fn ports_tab() -> Message {
+    Message { key: "ports-tab".into(), args: [].into() }
+}
+
+pub fn ports_stop(arg_command: Arg) -> Message {
+    Message { key: "ports-stop".into(), args: [("command".into(), arg_command)].into() }
+}
+
+pub fn ports_stop_detail() -> Message {
+    Message { key: "ports-stop-detail".into(), args: [].into() }
+}
+
 pub fn worktrees_title() -> Message {
     Message { key: "worktrees-title".into(), args: [].into() }
 }
@@ -4141,6 +4421,14 @@ pub fn running_idle() -> Message {
     Message { key: "running-idle".into(), args: [].into() }
 }
 
+pub fn running_memory(arg_size: Arg) -> Message {
+    Message { key: "running-memory".into(), args: [("size".into(), arg_size)].into() }
+}
+
+pub fn running_cpu(arg_percent: Arg) -> Message {
+    Message { key: "running-cpu".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
 pub fn running_stop() -> Message {
     Message { key: "running-stop".into(), args: [].into() }
 }
@@ -4175,6 +4463,10 @@ pub fn panel_search() -> Message {
 
 pub fn panel_changes() -> Message {
     Message { key: "panel-changes".into(), args: [].into() }
+}
+
+pub fn panel_ports() -> Message {
+    Message { key: "panel-ports".into(), args: [].into() }
 }
 
 pub fn panel_no_task() -> Message {
@@ -5981,6 +6273,18 @@ pub fn terminal_copy_name(arg_tab: Arg) -> Message {
     Message { key: "terminal-copy-name".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn terminal_restored() -> Message {
+    Message { key: "terminal-restored".into(), args: [].into() }
+}
+
+pub fn terminal_save() -> Message {
+    Message { key: "terminal-save".into(), args: [].into() }
+}
+
+pub fn terminal_save_name(arg_tab: Arg) -> Message {
+    Message { key: "terminal-save-name".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn terminal_reset_detail() -> Message {
     Message { key: "terminal-reset-detail".into(), args: [].into() }
 }
@@ -6757,6 +7061,26 @@ pub fn error_file_failed(arg_path: Arg) -> Message {
     Message { key: "error-file-failed".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_import(arg_app: Arg) -> Message {
+    Message { key: "error-import".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn error_servers() -> Message {
+    Message { key: "error-servers".into(), args: [].into() }
+}
+
+pub fn error_server_unknown(arg_port: Arg) -> Message {
+    Message { key: "error-server-unknown".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn error_server_elsewhere(arg_port: Arg) -> Message {
+    Message { key: "error-server-elsewhere".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn error_server_stuck(arg_port: Arg) -> Message {
+    Message { key: "error-server-stuck".into(), args: [("port".into(), arg_port)].into() }
+}
+
 pub fn error_panel_unknown(arg_choices: Arg, arg_view: Arg) -> Message {
     Message { key: "error-panel-unknown".into(), args: [("choices".into(), arg_choices), ("view".into(), arg_view)].into() }
 }
@@ -6771,6 +7095,10 @@ pub fn error_shell_missing(arg_path: Arg) -> Message {
 
 pub fn error_terminal_failed() -> Message {
     Message { key: "error-terminal-failed".into(), args: [].into() }
+}
+
+pub fn error_save_file(arg_path: Arg) -> Message {
+    Message { key: "error-save-file".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_terminal_old() -> Message {
@@ -6997,6 +7325,18 @@ pub fn menu_palette() -> Message {
     Message { key: "menu-palette".into(), args: [].into() }
 }
 
+pub fn menu_zoom_in() -> Message {
+    Message { key: "menu-zoom-in".into(), args: [].into() }
+}
+
+pub fn menu_zoom_out() -> Message {
+    Message { key: "menu-zoom-out".into(), args: [].into() }
+}
+
+pub fn menu_zoom_reset() -> Message {
+    Message { key: "menu-zoom-reset".into(), args: [].into() }
+}
+
 pub fn menu_split_right() -> Message {
     Message { key: "menu-split-right".into(), args: [].into() }
 }
@@ -7043,6 +7383,10 @@ pub fn menu_panel_files() -> Message {
 
 pub fn menu_panel_changes() -> Message {
     Message { key: "menu-panel-changes".into(), args: [].into() }
+}
+
+pub fn menu_panel_ports() -> Message {
+    Message { key: "menu-panel-ports".into(), args: [].into() }
 }
 
 pub fn menu_history() -> Message {

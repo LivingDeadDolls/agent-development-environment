@@ -9,6 +9,7 @@
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
+  import FindBar from '../../components/FindBar.svelte';
   import LinkCard from '../../components/LinkCard.svelte';
   import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
   import { isWeb } from '../../domain/links.ts';
@@ -18,12 +19,21 @@
   import { themeCss } from '../../domain/theme.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
-  import FindBar from './FindBar.svelte';
   import { createScreen, type Screen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
   /** ペインの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。divided は、分割して並んでいるか。onExit は、シェルが自分で終わったとき。 */
-  let { task, pane, focused, divided, onExit }: { task: number; pane: number; focused: boolean; divided: boolean; onExit: () => void } = $props();
+  interface Props {
+    task: number;
+    pane: number;
+    /** このタブだけの、文字の大きさの差（px。`{ zoom: 2 }`）。CLI からは何でも届く */
+    data?: unknown;
+    focused: boolean;
+    divided: boolean;
+    onData: (data: unknown) => Promise<void>;
+    onExit: () => void;
+  }
+  let { task, pane, data, focused, divided, onData, onExit }: Props = $props();
   const t = getTranslate();
   const terminals = getTerminals();
   const workspace = getWorkspace();
@@ -38,6 +48,13 @@
   const SOON = 5000;
 
   const { padding } = $derived(settings.config.terminal);
+  const zoom = $derived(Math.round(Number((data as { zoom?: unknown } | null | undefined)?.zoom)) || 0);
+  const config = $derived({ ...settings.config.terminal, font_size: Math.min(Math.max(settings.config.terminal.font_size + zoom, 6), 48) });
+  /** 文字を大きく・小さくする。0 なら、設定の大きさに戻す。失敗は、onData が画面に出す */
+  function resize(by: number) {
+    const next = by && Math.min(Math.max(config.font_size + by, 6), 48) - settings.config.terminal.font_size;
+    if (next !== zoom) void onData(next ? { zoom: next } : null).catch(() => {});
+  }
 
   let panel: HTMLDivElement;
   let host: HTMLDivElement;
@@ -74,6 +91,8 @@
   let findBar = $state<FindBar>();
   let found = $state.raw({ count: 0, index: 0 });
   let menu: ContextMenu;
+  /** 打っている間、ポインタを隠している */
+  let typing = $state(false);
   /** 文字を選んである */
   let selected = $state(false);
   /** タブの番号。CLI やエージェントに、どのタブかを伝えるときに使う */
@@ -94,8 +113,11 @@
       : []),
     { label: t('menu-screen-clear'), icon: 'eraser', lined: true, onclick: () => tidy('clear') },
     { label: t('menu-terminal-reset'), detail: t('terminal-reset-detail'), icon: 'rotate-left', onclick: () => tidy('reset') },
-    { label: t('terminal-copy-name', { tab: name }), icon: 'hash', lined: true, onclick: () => appHost.copy(name) },
+    { label: t('terminal-save'), icon: 'file', lined: true, onclick: () => save() },
+    { label: t('terminal-copy-name', { tab: name }), icon: 'hash', onclick: () => appHost.copy(name) },
   ]);
+  const fail = (e: unknown) => void (workspace.error = toMessage(e));
+  const save = () => void appHost.saveText(t('terminal-save-name', { tab: name }), shown?.text() ?? '').catch(fail);
   /** 画面を消すか、入力の形などを元に戻す */
   const tidy = (how: 'clear' | 'reset') => void terminals.tidy(name, how).catch((e) => (workspace.error = toMessage(e)));
 
@@ -115,7 +137,7 @@
     const screen = createScreen(host, {
       reading: restart ? 0 : (readings.get(name) ?? 0),
       label: t('terminal-input'),
-      config: settings.config.terminal,
+      config,
       seeThrough: isSeeThrough(settings.config.appearance),
       clipboard: appHost,
       onInput: (data, reply) => {
@@ -208,8 +230,8 @@
 
   $effect(() => {
     // 画面がまだ無くても読む。読まないと、変わったときに呼ばれない
-    const { terminal } = settings.config;
-    shown?.configure(terminal);
+    const now = config;
+    shown?.configure(now);
   });
 
   $effect(() => {
@@ -258,6 +280,9 @@
       if (command === 'find') find();
       else if (command === 'screen-clear') tidy('clear');
       else if (command === 'terminal-reset') tidy('reset');
+      else if (command === 'zoom-in') resize(1);
+      else if (command === 'zoom-out') resize(-1);
+      else if (command === 'zoom-reset') resize(0);
     });
     return () => {
       stopMenu();
@@ -274,8 +299,8 @@
 <!-- 下は、1 行に足りない高さの余りが余白になる -->
 <div class="panel" bind:this={panel} style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
-  <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class="screen" bind:this={host}></div></ContextMenu>
-  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
+  <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class={['screen', { typing }]} role="presentation" bind:this={host} onkeydowncapture={() => (typing = settings.config.terminal.hide_pointer)} onpointermovecapture={() => (typing = false)}></div></ContextMenu>
+  {#if finding}<FindBar bind:this={findBar} {t} label={t('find-label')} {found} options onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
   {#if ahead}<div class="ahead"><LinkCard page={ahead} /></div>{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
   <MenuList bind:this={linkMenu} id="link-{task}-{pane}" label={t('link-menu')} items={linkItems} />
@@ -298,9 +323,16 @@
     color: var(--fg);
   }
 
+  .typing,
+  .typing :global(*) {
+    cursor: none;
+  }
+
   /* 変換中の文字（xterm.js の既定は黒地に白）と、その右へずらした文字（composition.ts） */
   .screen :global(.composition-view) {
-    background: var(--panel);
+    /* xterm.js が、1 行の高さで切る。文節の太い下線がはみ出す分だけ、広げる */
+    padding-bottom: 2px;
+    background: var(--panel) content-box;
     color: var(--fg);
     text-decoration: underline;
     text-underline-offset: 2px;

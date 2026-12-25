@@ -16,6 +16,7 @@ export const tauriChats: ChatPort = {
     };
   },
   items: (chat, within, before) => invoke('chat_items', { chat, within, before }),
+  find: (chat, text) => invoke('search_chat', { chat, text }),
   detail: (chat, number) => invoke('chat_detail', { chat, number }),
   wake: (chat) => invoke('wake_chat', { chat }),
   setUp: (chat) => run('setup', chat),

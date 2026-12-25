@@ -108,8 +108,8 @@ test('日本語を見つける', () => {
 
 test('標準のコードにある、エージェントの名前を見つける', () => {
   const at = (path, text) => ({ path, line: 1, text });
-  const strings = [at('a.rs', 'claude'), at('b.ts', '/bin/Codex --x'), at('c.rs', 'claudette'), at('plugins/claude/choices.js', 'claude')];
-  assert.deepEqual(places(agentNames(strings, ['claude', 'codex'])), ['a.rs:1:', 'b.ts:1:']);
+  const strings = [at('a.rs', 'claude'), at('b.ts', '/bin/Codex --x'), at('c.rs', 'claudette'), at('plugins/claude/choices.js', 'claude'), at('d.rs', 'a &amp; b')];
+  assert.deepEqual(places(agentNames(strings, ['claude', 'codex', 'amp'])), ['a.rs:1:', 'b.ts:1:']);
 });
 
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {

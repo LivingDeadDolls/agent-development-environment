@@ -2,12 +2,11 @@
 
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use task::{ProjectId, TaskChange};
-use terminal::TerminalId;
 
-use super::{Ask, Change, DONE, Nothing, OfTask, name};
-use crate::{Core, Port, errors::task_error, phrases, tidy::now};
+use super::{Ask, Change, DONE, OfTask};
+use crate::{Core, errors::task_error, phrases, tidy::now};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,10 +54,6 @@ struct Stop {
     task: TaskId,
     #[serde(default)]
     force: bool,
-}
-
-fn port_row(Port { task, pane, pid, port, program }: Port) -> Value {
-    json!({ "port": port, "tab": name(TerminalId { task, number: pane }), "command": program, "pid": pid })
 }
 
 /// `30m`・`2h`・`3d` のような長さを、秒にする。
@@ -120,15 +115,6 @@ impl Core {
         }
     }
 
-    /// 待ち受けているポート。
-    pub(super) fn port_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
-        if action != "list" {
-            return ask.unknown();
-        }
-        let Nothing {} = ask.read()?;
-        Ok(self.ports().into_iter().map(port_row).collect())
-    }
-
     /// 足すタスクの親。`parent` は、はっきり決めたもの（入れられなければ断る）。`from` は、呼んだ所。
     pub(super) fn parent_for(
         &self,
@@ -162,12 +148,6 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_port_is_listed_with_the_tab_it_was_opened_in() {
-        let port = Port { task: TaskId(3), pane: 7, pid: 40, port: 8000, program: "python3".into() };
-        assert_eq!(port_row(port), json!({ "port": 8000, "tab": "3.7", "command": "python3", "pid": 40 }));
-    }
 
     #[test]
     fn a_length_is_a_count_and_a_unit() {

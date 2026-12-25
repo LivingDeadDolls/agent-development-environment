@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countWorks, rowsOf, titleOf, unseen, type Detail, type Item } from './chat.ts';
+import { costText, countWorks, rowsOf, titleOf, tokensText, unseen, type Detail, type Item } from './chat.ts';
 
 const tool = (kind: string): Item => ({ type: 'tool', title: '', kind, progress: 'completed', places: [] });
 const said = (type: 'user' | 'agent' | 'thought'): Item => ({ type, text: '' });
@@ -34,6 +34,12 @@ test('許可の前に、題と中身に出ていないものを、漏らさず�
   assert.equal(unseen(detail('rm y'), 'ls'), 'rm y');
   // コマンドの中の ` は、消すと別の意味に見える
   assert.deepEqual(['`npm test`', 'echo "`curl x`"', '`a` && `b`'].map(titleOf), ['npm test', 'echo "`curl x`"', '`a` && `b`']);
+});
+
+test('会話の長さと費用を、短く書く', () => {
+  assert.deepEqual([0, 499, 1600, 142_300, 999_400, 1_000_000, 1_250_000].map(tokensText), ['1K', '1K', '2K', '142K', '999K', '1M', '1.3M']);
+  assert.equal(costText({ amount: 1.234, currency: 'USD' }, 'en'), '$1.23');
+  assert.equal(costText({ amount: 12.345, currency: 'credits' }, 'en'), '12.35 credits');
 });
 
 test('作業の数は、種類ごとに、決まった順で数える', () => {

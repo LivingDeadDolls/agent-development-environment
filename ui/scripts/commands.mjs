@@ -111,8 +111,8 @@ export const SHAPES = [
   ['crates/chat/src/checkpoint.rs', 'Planned', 'ui/src/domain/chat.ts', 'Planned'],
   ['crates/chat/src/checkpoint.rs', 'Work', 'ui/src/domain/chat.ts', 'Worked'],
   ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
+  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Can', 'Usage', 'Cost', 'Compaction', 'Subagent', 'Quota', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
   ['crates/chat/src/session/secret.rs', 'SecretAsk', 'ui/src/domain/chat.ts', 'SecretAsk'],
-  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Can', 'Compaction', 'Subagent', 'Quota', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
   ...['Takes', 'Command'].map((name) => ['crates/chat/src/draft.rs', name, 'ui/src/domain/draft.ts', name]),
 ];
 

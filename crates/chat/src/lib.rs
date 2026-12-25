@@ -4,6 +4,7 @@
 mod acp;
 mod checkpoint;
 mod draft;
+mod find;
 mod hidden;
 mod model;
 mod ports;
@@ -12,9 +13,9 @@ mod session;
 pub use checkpoint::{Changed, Checkpoints, How, KEPT_FOR, Plan, Planned, Snapshot, Span, Work};
 pub use draft::{Added, Attached, Attachment, Body, Command, Draft, LONG, MOST, Source, TOTAL, Takes, place};
 pub use model::{
-    Allow, Born, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held,
-    Item, Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Quota, Spot,
-    Status, Step, Subagent, Tool, Undo, View, Waiting,
+    Allow, Born, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Cost, Detail, End, Field, FieldKind, Front,
+    Held, Item, Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Quota,
+    Spot, Status, Step, Subagent, Tool, Undo, Usage, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Swap, Written};
 pub use session::{Aim, Change, Due, Listener, ListenerId, SecretAsk};
@@ -30,11 +31,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use find::Sought;
 use hidden::Hidden;
 use kernel::{StoreError, TaskId};
 use serde::Serialize;
 use serde_json::{Value, json};
 use session::{Job, Recorded, Session};
+
+/// 会話の中を探すときに、1 回に読むやり取りの数。
+const PAGE: u32 = 500;
 
 /// できなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -383,6 +388,22 @@ impl Chats {
     /// サブエージェント（やり取りの `number` 番）だけを止める。
     pub fn stop_subagent(&self, chat: ChatId, number: u32) -> Result<(), ChatError> {
         self.get(chat)?.with(|session| session.stop_subagent(number))
+    }
+
+    /// `text` が入っているかもしれないやり取りの、最後の `most` 個。番号の順。どこに入っているかは、描く側が決める。
+    pub fn search(&self, chat: ChatId, text: &str, most: usize) -> Result<Vec<Numbered>, ChatError> {
+        let (live, sought) = (self.get(chat)?, Sought::new(text));
+        let (mut found, mut before) = (vec![], u32::MAX);
+        while found.len() < most {
+            // 読むたびにロックを手放す。長い会話を探している間も、返事が届くように
+            let page = live.with(|session| session.items(None, before, PAGE))?;
+            let Some(first) = page.first().map(|one| one.number) else { break };
+            before = first;
+            found.extend(page.into_iter().rev().filter(|one| sought.may_be_in(&one.item)));
+        }
+        found.truncate(most);
+        found.reverse();
+        Ok(found)
     }
 
     /// 道具の呼び出しの中身。

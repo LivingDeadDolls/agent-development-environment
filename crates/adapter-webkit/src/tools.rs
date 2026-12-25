@@ -181,7 +181,7 @@ pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
         (Shot::Pdf, _) => stage.print(page, None, done),
         (_, Some(Rect { x, y, width, height })) => {
             let part = Rect { x, y, width: width.min(TALLEST), height: height.min(TALLEST) };
-            stage.shoot_far(page, part, whole.width.max(whole.height) <= TALLEST, done);
+            stage.shoot_far(page, part, whole, done);
         }
         (Shot::Part(part), None) => stage.shoot(page, Some(part), false, done),
         _ => stage.shoot(page, None, shot == Shot::Frame, done),
@@ -232,14 +232,15 @@ impl Stage {
         }
     }
 
-    /// 見えていない所も含む `part`（ページの左上から数えた px）を、画像で。全体を撮ってから、切り取る。
-    /// 全体が大きすぎる（`fits` でない）か、全体を撮る口の無い macOS 14 では、PDF を描く。透けるグラデーションが、透けない色になる。
-    fn shoot_far(&mut self, page: PageId, part: Rect, fits: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+    /// 見えていない所も含む `part`（ページの左上から数えた px）を、画像で。全体（`whole`）を撮ってから、切り取る。
+    /// 全体が大きすぎるか、全体を撮る口の無い macOS 14 では、PDF を描く。透けるグラデーションが、透けない色になる。
+    fn shoot_far(&mut self, page: PageId, part: Rect, whole: Rect, done: Sender<Result<Vec<u8>, Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
         // SAFETY: 画面のスレッドにいる
         let (settings, zoom) = unsafe { (WKSnapshotConfiguration::new(self.main), view.pageZoom()) };
-        if fits && private::shoot_whole(&settings) {
-            take(&view, &settings, Some((fine(&view), Some(on_view(part, zoom)))), false, done);
+        if whole.width.max(whole.height) <= TALLEST && private::shoot_whole(&settings) {
+            let canvas = Canvas { fine: fine(&view), whole: on_view(whole, zoom).size, part: on_view(part, zoom) };
+            take(&view, &settings, Some(canvas), false, done);
         } else {
             self.print(page, Some(part), done);
         }
@@ -255,7 +256,11 @@ impl Stage {
             let failed = || Miss::Script(error.map(reason).unwrap_or_default());
             let image = data.filter(|_| part.is_some()).and_then(|data| NSImage::initWithData(NSImage::alloc(), data));
             match (image, data) {
-                (Some(image), _) => encode(Taken(image), Some((fine, None)), false, done.clone()),
+                (Some(image), _) => {
+                    let whole = image.size();
+                    let canvas = Canvas { fine, whole, part: NSRect::new(NSPoint::ZERO, whole) };
+                    encode(Taken(image), Some(canvas), false, done.clone());
+                }
                 (None, Some(data)) if part.is_none() => drop(done.send(Ok(data.to_vec()))),
                 _ => drop(done.send(Err(failed()))),
             }
@@ -288,7 +293,7 @@ impl Stage {
 fn take(
     view: &WKWebView,
     settings: &WKSnapshotConfiguration,
-    cut: Cut,
+    canvas: Option<Canvas>,
     small: bool,
     done: Sender<Result<Vec<u8>, Miss>>,
 ) {
@@ -296,7 +301,7 @@ fn take(
         // SAFETY: WebKit が渡す、呼ばれている間は生きているもの。どちらかは null
         let (image, error) = unsafe { (Retained::retain(image), error.as_ref()) };
         match image {
-            Some(image) => encode(Taken(image), cut, small, done.clone()),
+            Some(image) => encode(Taken(image), canvas, small, done.clone()),
             None => drop(done.send(Err(Miss::Script(error.map(reason).unwrap_or_default())))),
         }
     });
@@ -327,21 +332,28 @@ struct Taken(Retained<NSImage>);
 // SAFETY: 渡した側は、もう使わない。NSImage は、1 度に 1 つのスレッドからなら、どこで使ってもよい
 unsafe impl Send for Taken {}
 
-/// 描き直すときの細かさと、切り取る所（`drawn`）。None なら、撮ったまま。
-type Cut = Option<(f64, Option<NSRect>)>;
+/// 描き直すときの、大きさと切り取る所。どれも `WKWebView` の長さで、左上から数える。
+#[derive(Clone, Copy)]
+struct Canvas {
+    /// 1 つの長さを、いくつの点で描くか
+    fine: f64,
+    /// 画像の全体。画像の `size` には頼らない（細かい画面で全体を撮ったものは、点の数になっている）
+    whole: NSSize,
+    part: NSRect,
+}
 
-/// 画像のファイルにする。長いページでは何秒もかかるので、画面のスレッドを使わない。
-fn encode(image: Taken, cut: Cut, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+/// 画像のファイルにする。`canvas` があれば、描き直してから。長いページでは何秒もかかるので、画面のスレッドを使わない。
+fn encode(image: Taken, canvas: Option<Canvas>, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
     std::thread::spawn(move || {
         let Taken(image) = { image };
-        let made = autoreleasepool(|_| encoded(&image, cut, small));
+        let made = autoreleasepool(|_| encoded(&image, canvas, small));
         let _ = done.send(made.ok_or_else(|| Miss::Script(String::new())));
     });
 }
 
-fn encoded(image: &NSImage, cut: Cut, small: bool) -> Option<Vec<u8>> {
-    let bitmap = match cut {
-        Some((fine, part)) => drawn(image, fine, part)?,
+fn encoded(image: &NSImage, canvas: Option<Canvas>, small: bool) -> Option<Vec<u8>> {
+    let bitmap = match canvas {
+        Some(canvas) => drawn(image, canvas)?,
         None => NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?,
     };
     let kind = if small { NSBitmapImageFileType::JPEG } else { NSBitmapImageFileType::PNG };
@@ -350,22 +362,30 @@ fn encoded(image: &NSImage, cut: Cut, small: bool) -> Option<Vec<u8>> {
     Some(encoded.to_vec())
 }
 
-/// `image`（撮ったものか PDF）の `part`（左上から数える。無ければ全体）を、`fine` 倍の細かさで描く。
-/// PDF の大きさを変えて `TIFFRepresentation` に頼むと、何も描かれないので、じかに描く。
-fn drawn(image: &NSImage, fine: f64, part: Option<NSRect>) -> Option<Retained<NSBitmapImageRep>> {
-    let whole = image.size();
-    let NSRect { origin, size } = part.unwrap_or(NSRect::new(NSPoint::ZERO, whole));
+/// 撮ったものか PDF を描く。PDF の大きさを変えて `TIFFRepresentation` に頼むと、何も描かれないので、じかに描く。
+fn drawn(image: &NSImage, Canvas { fine, whole, part }: Canvas) -> Option<Retained<NSBitmapImageRep>> {
+    let NSRect { origin, size } = part;
+    let bitmap = blank((size.width * fine).round(), (size.height * fine).round())?;
     // 描く先は、左下から数える
     let below = whole.height - origin.y - size.height;
     let corner = NSPoint::new(-origin.x * fine, -below * fine);
-    let size = NSSize::new((size.width * fine).round(), (size.height * fine).round());
+    let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
+    NSGraphicsContext::saveGraphicsState_class();
+    NSGraphicsContext::setCurrentContext(Some(&context));
+    image.drawInRect(NSRect::new(corner, NSSize::new(whole.width * fine, whole.height * fine)));
+    NSGraphicsContext::restoreGraphicsState_class();
+    Some(bitmap)
+}
+
+/// 何も描いていない画像。
+fn blank(width: f64, height: f64) -> Option<Retained<NSBitmapImageRep>> {
     // SAFETY: 点の置き場所は渡さない（向こうで用意する）
-    let bitmap = unsafe {
+    unsafe {
         NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
             NSBitmapImageRep::alloc(),
             null_mut(),
-            size.width as isize,
-            size.height as isize,
+            width as isize,
+            height as isize,
             8,
             4,
             true,
@@ -374,11 +394,52 @@ fn drawn(image: &NSImage, fine: f64, part: Option<NSRect>) -> Option<Retained<NS
             0,
             0,
         )
-    }?;
-    let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
-    NSGraphicsContext::saveGraphicsState_class();
-    NSGraphicsContext::setCurrentContext(Some(&context));
-    image.drawInRect(NSRect::new(corner, NSSize::new(whole.width * fine, whole.height * fine)));
-    NSGraphicsContext::restoreGraphicsState_class();
-    Some(bitmap)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ptr::NonNull;
+
+    use super::*;
+
+    /// 試験の窓は、細かくない画面で動くことがあるので、細かい画面で撮ったものを、ここで作って確かめる。
+    #[test]
+    fn a_picture_taken_on_a_fine_screen_is_drawn_and_cut_in_its_real_size() {
+        const RED: [usize; 5] = [255, 0, 0, 255, 0];
+        const LIME: [usize; 5] = [0, 255, 0, 255, 0];
+        const BLUE: [usize; 5] = [0, 0, 255, 255, 0];
+        // 20×10 の長さのページ。左上が赤、右上が緑、下が青。画像の大きさは、点の数（2 倍）になっている
+        let dots = blank(40.0, 20.0).unwrap();
+        for (x, y) in (0..40).flat_map(|x| (0..20).map(move |y| (x, y))) {
+            let mut color = if y >= 10 {
+                BLUE
+            } else if x < 20 {
+                RED
+            } else {
+                LIME
+            };
+            // SAFETY: 1 つの点の色は、5 つまで
+            unsafe { dots.setPixel_atX_y(NonNull::from(&mut color).cast(), x, y) };
+        }
+        let image = NSImage::initWithSize(NSImage::alloc(), NSSize::new(40.0, 20.0));
+        image.addRepresentation(&dots);
+        let whole = NSSize::new(20.0, 10.0);
+        let draw = |x: f64, y: f64, width: f64, height: f64| {
+            let part = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
+            drawn(&image, Canvas { fine: 2.0, whole, part }).unwrap()
+        };
+        let color = |bitmap: &NSBitmapImageRep, x: isize, y: isize| {
+            let mut color = [0_usize; 5];
+            // SAFETY: 同じ
+            unsafe { bitmap.getPixel_atX_y(NonNull::from(&mut color).cast(), x, y) };
+            color
+        };
+        let all = draw(0.0, 0.0, 20.0, 10.0);
+        assert_eq!((all.pixelsWide(), all.pixelsHigh()), (40, 20));
+        assert_eq!([color(&all, 5, 5), color(&all, 35, 5), color(&all, 35, 15)], [RED, LIME, BLUE]);
+        let part = draw(12.0, 1.0, 6.0, 3.0);
+        assert_eq!((part.pixelsWide(), part.pixelsHigh()), (12, 6));
+        assert_eq!([color(&part, 2, 2), color(&part, 9, 4)], [LIME, LIME], "右上だけを切り取る");
+    }
 }

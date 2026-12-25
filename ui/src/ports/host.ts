@@ -11,6 +11,9 @@ export type MenuCommand =
   | 'find'
   | 'panel-search'
   | 'screen-clear'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-reset'
   | 'terminal-reset'
   | 'sidebar'
   | 'projects-fold'
@@ -26,6 +29,7 @@ export type MenuCommand =
   | 'panel-files'
   | 'panel-outline'
   | 'panel-changes'
+  | 'panel-ports'
   | 'history'
   | 'file-changes'
   | 'task-rename'
@@ -55,9 +59,6 @@ export type MenuCommand =
   | 'page-back'
   | 'page-forward'
   | 'page-pick'
-  | 'page-zoom-in'
-  | 'page-zoom-out'
-  | 'page-zoom-reset'
   | 'page-devtools'
   | 'page-history'
   | 'browser-split'
@@ -130,6 +131,8 @@ export interface HostPort {
   showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
+  /** どのフォルダも読めるようにする（フルディスクアクセス）、システム設定の画面を開く */
+  openAccessSettings(): void;
   /** 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返る。無ければ null */
   wantedProject(): Promise<number | null>;
   /** 外のターミナルのためのリンクの、今の様子 */
@@ -140,6 +143,8 @@ export interface HostPort {
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
   paste(): void;
+  /** 文字を、利用者が選んだファイルに保存する。name は、初めに入れておく名前。選ばずに閉じたら、何もしない。失敗したら Message で reject する */
+  saveText(name: string, text: string): Promise<void>;
   /** クリップボードに、ファイルそのもの（絶対パス）を入れる */
   copyFiles(files: string[]): void;
   /** クリップボードに入っているファイルの、絶対パス。無ければ空 */

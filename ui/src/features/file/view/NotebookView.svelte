@@ -1,10 +1,10 @@
 <script lang="ts">
   import { getHost, getTranslate } from '../../../app/context.ts';
+  import CodeText from '../../../components/CodeText.svelte';
   import Markdown from '../../../components/Markdown.svelte';
   import { html } from '../../../domain/markdown-html.ts';
   import { parseFile } from '../../../domain/markdown.ts';
   import { parseNotebook } from '../../../domain/notebook.ts';
-  import CodeText from './CodeText.svelte';
   import DiagramText from './DiagramText.svelte';
   import { liveText } from './live-text.svelte.ts';
   import MathText from './MathText.svelte';

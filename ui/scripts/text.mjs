@@ -14,7 +14,7 @@ export const japanese = (strings) => strings.filter((s) => JAPANESE.test(s.text)
 /** 標準のコードの文字列にある、エージェントのコマンドの名前（names）。大文字と小文字は区別しない。 */
 export const agentNames = (strings, names) =>
   strings
-    .filter((s) => !s.path.startsWith('plugins/') && new RegExp(`\\b(${names.join('|')})\\b`, 'i').test(s.text))
+    .filter((s) => !s.path.startsWith('plugins/') && new RegExp(`(?<!&)\\b(${names.join('|')})\\b`, 'i').test(s.text))
     .map((s) => `${s.path}:${s.line}: 「${s.text.trim()}」にエージェントの名前がある。標準は、どのエージェントかで動きを変えない。plugins/ に置くか、どのプログラムでも使える口にする（ARCHITECTURE.md「標準かプラグインか」）`);
 
 /**

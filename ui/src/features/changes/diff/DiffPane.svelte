@@ -10,13 +10,13 @@
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
+  import { holdPlace, nearbyIn, type Nearby } from '../../../components/nearby.ts';
   import { amounts, samePath, sortOf, type Commit } from '../../../domain/changes.ts';
   import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
   import { hitsIn, placeOf, type Note } from '../../../domain/review.ts';
   import DiffFind from './DiffFind.svelte';
   import DiffTree from './DiffTree.svelte';
   import FileSection from './FileSection.svelte';
-  import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
   import NotesMenu from './NotesMenu.svelte';
 
   /** 差分のペイン。変わったファイルを、1 つの画面に続けて見せる。 */
@@ -73,7 +73,7 @@
     if (!box || !content) return;
     const { nearby: watch, stop } = nearbyIn(box);
     nearby = watch;
-    const release = holdPlace(box, content, HEADER);
+    const { stop: release } = holdPlace(box, content, HEADER);
     return () => {
       stop();
       release();

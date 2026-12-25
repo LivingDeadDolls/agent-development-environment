@@ -43,7 +43,9 @@ export class Chat {
   error = $state.raw<Message | null>(null);
   /** もっと古いものがある */
   more = $state(false);
-  #reading = false;
+  /** 探して見つけたもの。閉じてあるまとまりの中でも、開いて見せる */
+  shown = $state.raw<{ number: number } | null>(null);
+  #reading: Promise<void> | null = null;
   #left = false;
   #leave = () => {};
 
@@ -114,19 +116,38 @@ export class Chat {
   /** サブエージェントの中のものは、答えを待っているものだけが分かる */
   item = (number: number): Item | undefined => this.#find(number)?.item ?? this.view?.asked.find((one) => one.number === number)?.item;
 
-  /** 古いやり取りを、上に足す。読んでいる途中なら、何もしない。 */
-  async older(): Promise<void> {
-    if (this.#reading || !this.more) return;
-    this.#reading = true;
+  /** 古いやり取りを、上に足す。読んでいる途中なら、それが終わるのを待つ。 */
+  older(): Promise<void> {
+    if (!this.more) return Promise.resolve();
+    return (this.#reading ??= this.#read(Infinity).finally(() => (this.#reading = null)));
+  }
+
+  /** until 番が入るまで、さかのぼって読む。 */
+  async reach(until: number): Promise<void> {
+    // 待っている間に、ほかの所が読み始めることがある。同じものを 2 回足さない
+    while (this.#reading) await this.#reading;
+    if (this.more && this.entries[0]!.number > until) await (this.#reading = this.#read(until).finally(() => (this.#reading = null)));
+  }
+
+  /** 1 画面分か、until 番が入るまで読んで、まとめて足す。 */
+  async #read(until: number): Promise<void> {
+    const first = this.entries[0]!;
+    const pages: Numbered[][] = [];
+    let more = true;
     try {
-      const items = await this.port.items(this.id, this.within, this.entries[0]!.number);
-      this.entries = [...items.map((one) => new Entry(one)), ...this.entries];
-      this.more = items.length > 0 && items[0]!.number > 1;
+      do {
+        const page = await this.port.items(this.id, this.within, pages.at(-1)?.[0]!.number ?? first.number);
+        if (page.length) pages.push(page);
+        more = page.length > 0 && page[0]!.number > 1;
+      } while (more && pages.at(-1)![0]!.number > until);
     } catch (e) {
-      this.more = false;
+      more = false;
       this.error = toMessage(e);
     }
-    this.#reading = false;
+    // 読んでいる間に、会話を戻して、全部が入れ替わった
+    if (this.entries[0] !== first) return;
+    this.more = more;
+    this.entries = [...pages.toReversed().flat().map((one) => new Entry(one)), ...this.entries];
   }
 
   /** 失敗したら画面に出し、false を返す。 */

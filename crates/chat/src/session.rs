@@ -17,8 +17,8 @@ use crate::{
     draft::{Command, Draft},
     hidden::Hidden,
     model::{
-        Can, Chat, Choice, Compaction, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
-        Progress, Question, Status, Subagent, Tool, View,
+        Can, Chat, Choice, Compaction, Content, Detail, End, Front, Item, Note, Permission, Phase, Problem,
+        ProblemKind, Progress, Question, Status, Subagent, Tool, View,
     },
     ports::{Agent, ChatRepository, Exit, Numbered, Written},
 };
@@ -336,6 +336,7 @@ impl Session {
             problem: self.problem.clone(),
             can: self.chat.notes.can,
             origin: self.chat.notes.origin,
+            usage: self.chat.notes.usage.clone(),
             born: self.chat.notes.born,
             next: self.chat.notes.next.as_ref().map(|next| next.agent.clone()),
             briefing: self.chat.notes.brief.as_ref().is_some_and(|brief| brief.given.is_none()),
@@ -581,7 +582,11 @@ impl Session {
     }
 
     fn say(&mut self, thought: bool, chunk: &Value) {
-        // shortcut: 文字で表せないもの（画像など）は出ない。会話の中で画像を見せるときに、`Item` に種類を足す
+        if let Some(Content::Image { mime, data }) = acp::image(&chunk["content"]) {
+            let detail = Detail { content: vec![Content::Image { mime: mime.clone(), data }], ..Detail::default() };
+            self.push(Item::Image { mime }, Some(detail));
+            return;
+        }
         let Some(text) = acp::markdown(&chunk["content"]).filter(|text| !text.is_empty()) else { return };
         let message = chunk["messageId"].as_str();
         if let Some(open) = &self.thread.open
@@ -673,7 +678,7 @@ impl Session {
                 self.tell(None, &Change::Commands(&self.commands));
             }
             "cursor_update" => self.mark(update),
-            "usage_update" => self.measured(update["used"].as_u64()),
+            "usage_update" => self.measured(update),
             _ if replaying => {}
             "prompt_suggestions_update" => {
                 self.suggestion = acp::suggestion(update);
@@ -1011,7 +1016,7 @@ impl Session {
     /// 前のやり取りを引き継げないので、エージェントの側では、新しい会話にする。
     fn start_over(&mut self) {
         let notes = &mut self.chat.notes;
-        (notes.session, notes.from, notes.end) = (None, None, None);
+        (notes.session, notes.from, notes.end, notes.usage) = (None, None, None, None);
         // 要点を渡してあったなら、また渡す
         if let Some(brief) = &mut notes.brief {
             brief.given = None;

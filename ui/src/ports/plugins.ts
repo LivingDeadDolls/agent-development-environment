@@ -7,6 +7,8 @@ export interface PluginPort {
   /** 設定の選択肢。プラグインが調べ終わるまで待つ */
   choices(plugin: string, key: string, project: number | null): Promise<PluginChoice[]>;
   enable(plugin: string, on: boolean): Promise<void>;
+  /** この Mac に入っているエージェントを、探し直す。変わったら、外からの変更として届く */
+  look(): Promise<void>;
   /** project が null なら、全体の設定 */
   set(plugin: string, key: string, value: SettingValue, project: number | null): Promise<void>;
   reset(plugin: string, key: string, project: number | null): Promise<void>;

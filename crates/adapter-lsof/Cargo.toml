@@ -1,0 +1,11 @@
+[package]
+name = "adapter-lsof"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+libc = "0.2"

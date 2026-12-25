@@ -38,6 +38,7 @@
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import PortsPanel from './features/ports/PortsPanel.svelte';
   import AllowDialog from './features/quick/AllowDialog.svelte';
   import { quickItems } from './features/quick/quick-items.ts';
   import { fileItems } from './features/quick-open/file-items.ts';
@@ -87,6 +88,7 @@
     { id: 'search', title: t('panel-search'), icon: 'search', view: SearchPanel },
     { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
     { id: 'outline', title: t('panel-outline'), icon: 'list', view: OutlinePanel },
+    { id: 'ports', title: t('panel-ports'), icon: 'server', view: PortsPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
@@ -139,6 +141,7 @@
       else if (command === 'panel-search') panel.enter('search');
       else if (command === 'panel-outline') panel.enter('outline');
       else if (command === 'panel-changes') panel.enter('changes');
+      else if (command === 'panel-ports') panel.enter('ports');
       else if (command === 'history' && workspace.task !== null) void app.changes.of(workspace.task).port.showHistory(workspace.task).catch((e) => (workspace.error = toMessage(e)));
       else if (command === 'file-open' && workspace.task !== null) shown = command;
     }),

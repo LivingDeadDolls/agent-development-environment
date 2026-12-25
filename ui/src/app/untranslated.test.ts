@@ -49,7 +49,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: App } = await vite.ssrLoadModule('/src/App.svelte');
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
-  const terminal = { font: '', font_size: 1 };
+  const terminal = { shell_args: [], font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const file = { path: '1', document: { text: null, format: { encoding: '1', bom: true, crlf: true }, locked: 'binary' }, conflict: null, against: null, error: { key: 'error-file-failed' } };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
@@ -72,14 +72,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     error: { key: 'error-settings' },
   };
   /** 標準の値。言語と、ブランチ名の先頭だけが違うので、その 2 つに戻すボタンが出る。並び（状態の名前）は、同じ中身なら出ない */
-  const usual = { ...settings.config, general: { language: 'en' }, worktree: { ...settings.config.worktree, prefix: '1' }, tasks: { states: [], archive_after: 0 } };
+  const usual = { ...settings.config, general: { language: 'en' }, terminal: { ...terminal, shell_args: [] }, worktree: { ...settings.config.worktree, prefix: '1' }, tasks: { states: [], archive_after: 0 } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     projects: { clones: [{ id: 1, name: '1', percent: 1, error: null }], asking: null, choosing: false, port: {} },
-    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], carding: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], writers: [{ id: '1', name: '1' }], writer: () => ({ id: '1', name: '1' }), changers: [{ plugin: '1', command: '2', title: '3', icon: null }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }], launchers: [{ command: '1.2', plugin: '1', title: '3', chat: false, optional: true }, { command: 'chat.1', plugin: '1', title: '3', chat: true, optional: false }] },
+    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], carding: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], writers: [{ id: '1', name: '1' }], writer: () => ({ id: '1', name: '1' }), changers: [{ plugin: '1', command: '2', title: '3', icon: null }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }], launchers: [{ command: '1.2', plugin: '1', title: '3', chat: false, prompt: true, optional: true }, { command: 'chat.1', plugin: '1', title: '3', chat: true, prompt: true, optional: false }] },
     settings: { ...settings, usual },
     panel: { open: true, width: 1, view: 'files', order: [], hidden: [], data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
@@ -192,6 +192,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-section-themes⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-theme-back⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
+  assert.doesNotMatch(await settingsPage('terminal'), /⟦settings-reset⟧/, '並びの値も、変えていなければ、戻すボタンは出ない');
   assert.match(await settingsPage('editor'), new RegExp(`${pages}⟦settings-autosave⟧.*⟦settings-autosave-delay⟧.*⟦settings-final-newline⟧.*⟦settings-editor-font-detail⟧.*⟦settings-wrap⟧.*⟦settings-vim⟧.*⟦settings-whitespace⟧.*⟦file-show-ignored⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
   assert.match(await settingsPage('browser'), new RegExp(`${pages}⟦settings-browser-search⟧.*⟦settings-browser-search-url⟧.*⟦settings-browser-links⟧.*⟦settings-browser-profile⟧.*⟦settings-browser-profile-remove⟧.*⟦settings-browser-automation⟧`, 's'));
@@ -454,11 +455,18 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('CompactionRow', { compaction }, 'chat-compacted-size');
   for (const [progress, key] of [['in_progress', 'chat-compacting'], ['failed', 'chat-compact-failed'], ['cancelled', 'chat-compact-cancelled'], ['completed', 'chat-compacted']]) await draws('CompactionRow', { compaction: { ...compaction, progress, before: null } }, key!);
   await draws('Notice', { item: { type: 'note', note: 'cleared', name: '', value: '' } }, 'chat-note-cleared');
+  await draws('ToEnd', { fresh: false }, 'chat-to-end');
+  await draws('ToEnd', { fresh: true }, 'chat-to-end-new');
+  await draws('Find', { chat }, 'chat-find', 'find-older', 'find-newer', 'dialog-close');
+  await draws('Picture', { src: '1', name: '' }, 'picture-label');
+  await draws('ContextButton', { chat, usage: { used: 1000, size: 2000, cost: { amount: 1, currency: 'USD' } }, compactable: true }, 'chat-context', 'chat-context-used', 'chat-context-cost', 'chat-compact');
+  await draws('TimelineMenu', { chat, children: () => {} }, 'chat-said-menu');
+  assert.match(await drawPart('/src/components/PictureDialog.svelte', { t: mark, all: [{ src: '1', name: '', path: '' }, { src: '2', name: '', path: '' }] }), /⟦picture-label⟧.*⟦picture-place⟧.*⟦find-previous⟧.*⟦find-next⟧.*⟦dialog-close⟧.*⟦image-copy⟧/s);
   await draws('Composer', { chat, view: { ...talk, asks: [], can: { ...talk.can, steer: false } }, agent: '1', agents: [] }, 'chat-send-later');
   for (const note of ['no_images', 'lost']) await draws('Notice', { item: { type: 'note', note, name: '', value: '' } }, `chat-note-${note.replace('_', '-')}`);
   await draws('Welcome', { task: 2, name: '1', current: 1 }, 'chat-welcome');
   for (const [kind, ...keys] of [['setup', 'chat-setup-title', 'chat-setup-submit'], ['auth', 'chat-auth-title', 'chat-auth-detail', 'chat-retry'], ['version', 'chat-version-title', 'chat-retry'], ['failed', 'chat-problem-title', 'chat-retry']]) await draws('ProblemCard', { chat, name: '1', problem: { kind, detail: '1' } }, ...keys);
-  assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/components/FindBar.svelte', { t: mark, label: mark('find-label'), found: { count: 0, index: 0 }, options: true }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
   assert.match(
     await drawPart('/src/features/terminal/Terminal.svelte', { task: 2, pane: 3, divided: true }),
     /⟦terminal-menu⟧.*⟦menu-paste⟧.*⟦menu-select-all⟧.*⟦menu-find⟧.*⟦menu-split-right⟧.*⟦menu-pane-zoom⟧.*⟦menu-pane-equalize⟧.*⟦menu-screen-clear⟧.*⟦menu-terminal-reset⟧.*⟦terminal-reset-detail⟧.*⟦terminal-copy-name⟧/s,

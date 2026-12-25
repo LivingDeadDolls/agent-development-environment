@@ -9,6 +9,7 @@ export const tauriPlugins: PluginPort = {
   list: (project) => run<Plugin[]>('plugin.list', { project, icons: true }),
   choices: (plugin, key, project) => run<PluginChoice[]>('plugin.choices', { plugin, key, project }),
   enable: (plugin, on) => run(on ? 'plugin.enable' : 'plugin.disable', { plugin }),
+  look: () => run('plugin.look', {}),
   set: (plugin, key, value, project) => run('config.set', { key: `plugins.${plugin}.${key}`, value, project }),
   reset: (plugin, key, project) => run('config.reset', { key: `plugins.${plugin}.${key}`, project }),
   run: (plugin, command, task, args) => run(`${plugin}.${command}`, { task, args }),

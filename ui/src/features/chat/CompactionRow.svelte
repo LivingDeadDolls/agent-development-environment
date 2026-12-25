@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { getHost, getTranslate } from '../../app/context.ts';
+  import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
-  import Markdown from '../../components/Markdown.svelte';
   import { isOver, type Compaction } from '../../domain/chat.ts';
+  import Reply from './Reply.svelte';
   import Spinner from './Spinner.svelte';
 
   /** 会話の圧縮。押すと、要約した中身が開く。alive は、エージェントが動いているか。 */
   let { compaction, alive, openLink }: { compaction: Compaction; alive: boolean; openLink: (href: string) => void } = $props();
   const t = getTranslate();
-  const host = getHost();
   let open = $state(false);
   const { progress, summary, error, before, after } = $derived(compaction);
   /** トークンの数。千の単位で、1 より小さくはしない */
@@ -29,7 +28,7 @@
   </button>
 </div>
 {#if error}<p>{error}</p>{/if}
-{#if open}<div class="summary"><Markdown text={summary} copy={t('chat-copy')} onLink={openLink} onCopy={host.copy} /></div>{/if}
+{#if open}<div class="summary"><Reply text={summary} {openLink} /></div>{/if}
 
 <style>
   /* 前後を分ける線の真ん中に置く。ここより前は、エージェントは要約だけを覚えている */

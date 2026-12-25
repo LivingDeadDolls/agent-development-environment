@@ -2,6 +2,7 @@ import type { Terminal } from '@xterm/xterm';
 import { pushedCells } from '../../domain/pushed-cells.ts';
 
 const segmenter = new Intl.Segmenter();
+const LRM = '\u200e';
 
 /** 見た目の 1 文字ずつに分ける。 */
 const letters = (text: string) =>
@@ -41,11 +42,12 @@ export function installComposition(term: Terminal, signal: AbortSignal): void {
 
   /** 変換中の文字を、今の文節に印を付けて出し直す。 */
   function mark(from = 0, to = 0) {
-    const text = view!.textContent;
+    // xterm.js は、長い文の終わりを見せるために、右から左の並びにして、両端に見えない印（LRM）を付ける
+    const text = view!.textContent.replaceAll(LRM, '');
     const clause = document.createElement('span');
     clause.className = 'clause';
     clause.append(...letters(text.slice(from, to)));
-    view!.replaceChildren(...letters(text.slice(0, from)), clause, ...letters(text.slice(to)));
+    view!.replaceChildren(LRM, ...letters(text.slice(0, from)), clause, ...letters(text.slice(to)), LRM);
     align();
   }
 
@@ -76,7 +78,7 @@ export function installComposition(term: Terminal, signal: AbortSignal): void {
   /** 描いた直後にだけ写せる（WebGL は、画面に出した後の絵を残さない）。 */
   function copy() {
     if (!composing) return;
-    const source = screen!.querySelector<HTMLCanvasElement>(':scope > canvas:not(.xterm-link-layer)');
+    const source = screen!.querySelector<HTMLCanvasElement>(':scope > canvas:not(.xterm-link-layer, [class*="image-layer"])');
     const { cursorX, cursorY, baseY, viewportY } = term.buffer.active;
     const line = term.buffer.active.getLine(baseY + cursorY);
     const { width, height } = cell();

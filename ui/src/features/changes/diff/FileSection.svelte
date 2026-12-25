@@ -9,13 +9,13 @@
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
+  import type { Nearby } from '../../../components/nearby.ts';
   import { samePath, split as splitPath, type Conflict } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
   import { diffRows, isPicture, type Gap, type Patch } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withConflicts, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
   import ConflictBar from './ConflictBar.svelte';
   import ImageDiff from './ImageDiff.svelte';
-  import type { Nearby } from './nearby.ts';
   import NoteCard from './NoteCard.svelte';
   import NoteEditor from './NoteEditor.svelte';
   import Rows from './Rows.svelte';

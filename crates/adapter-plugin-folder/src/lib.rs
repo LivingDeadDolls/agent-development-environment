@@ -47,10 +47,10 @@ pub fn find(places: &[PathBuf]) -> BTreeMap<String, Found> {
     all
 }
 
-/// 画面に出すアイコン（`icon.svg` など）。`<img>` に渡す URL にする（SVG の中のスクリプトは動かない）。大きすぎるものは使わない。
-pub fn icon(folder: &Path) -> Option<String> {
+/// 画面に出すアイコン（`<name>.svg` など）。`<img>` に渡す URL にする（SVG の中のスクリプトは動かない）。大きすぎるものは使わない。
+pub fn icon(folder: &Path, name: &str) -> Option<String> {
     [("svg", "svg+xml"), ("png", "png"), ("webp", "webp")].iter().find_map(|(extension, kind)| {
-        let path = folder.join("icon").with_extension(extension);
+        let path = folder.join(name).with_extension(extension);
         path.metadata().ok().filter(|info| info.is_file() && info.len() <= ICON)?;
         Some(format!("data:image/{kind};base64,{}", STANDARD.encode(std::fs::read(path).ok()?)))
     })
@@ -236,11 +236,11 @@ mod tests {
     #[test]
     fn an_icon_beside_the_manifest_is_found_unless_it_is_too_large() {
         let root = tempfile::tempdir().unwrap();
-        assert_eq!(icon(root.path()), None);
+        assert_eq!(icon(root.path(), "icon"), None);
         std::fs::write(root.path().join("icon.png"), "a").unwrap();
-        assert_eq!(icon(root.path()).as_deref(), Some("data:image/png;base64,YQ=="));
+        assert_eq!(icon(root.path(), "icon").as_deref(), Some("data:image/png;base64,YQ=="));
         std::fs::write(root.path().join("icon.png"), vec![0; ICON as usize + 1]).unwrap();
-        assert_eq!(icon(root.path()), None);
+        assert_eq!(icon(root.path(), "icon"), None);
     }
 
     #[test]

@@ -168,8 +168,8 @@ impl Session {
         };
         // 上限が戻ったら続けるのも、戻す前の続き
         let (undo, going) = (Some(undo), vec![]);
-        let mut notes =
-            Notes { groups: group, undo, going, turn: None, ended: None, seen: true, next: None, quota: None, ..old };
+        let (turn, ended, next, quota, usage) = (None, None, None, None, None);
+        let mut notes = Notes { groups: group, undo, going, turn, ended, seen: true, next, quota, usage, ..old };
         let swap = Swap { from, to: u32::MAX, group, back: back.as_ref().map(|back| back.group) };
         match back {
             None => {

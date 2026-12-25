@@ -29,6 +29,7 @@ pub struct Config {
     /// 書き方が違うものがあっても、ほかの設定は読めるように、どの値でも受け取る
     pub shortcuts: BTreeMap<String, Value>,
     pub plugins: Plugins,
+    pub agents: Agents,
     /// プロジェクトごとの設定（フォルダの絶対パス → 値）
     pub projects: BTreeMap<String, Project>,
 }
@@ -43,6 +44,14 @@ pub struct Plugins {
     pub enabled: Vec<String>,
     #[serde(flatten)]
     pub settings: PluginSettings,
+}
+
+/// 書かなくても有効なプラグイン（見つけたエージェントなど）。`Plugins` に項目を足すと、前の版が、設定の全体を読めなくなる。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    /// オフにしたもの
+    pub disabled: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -408,23 +417,47 @@ impl Default for Chat {
 pub struct Terminal {
     /// 新しく開くターミナルのシェルの、絶対パス。空なら、ログインシェル
     pub shell: String,
+    /// シェルに渡す引数。空なら、ログインシェルとして起動する
+    pub shell_args: Vec<String>,
+    /// Mac を再起動した後などに、前の出力を、新しいシェルの上に出す
+    pub restore_screen: bool,
     /// フォントの名前。空なら、アプリの既定のもの
     pub font: String,
     /// 文字の大きさ（px）
     pub font_size: i64,
+    /// 文字の太さ（100〜900）
+    pub font_weight: i64,
+    /// 太字の太さ
+    pub bold_weight: i64,
+    /// `=>` などを、1 つの記号のようにつなげて描く。そう作られた書体のときだけ効く
+    pub ligatures: bool,
     /// 行の高さ（文字の高さの何倍か）
     pub line_height: f64,
     /// 文字と枠の間（px）
     pub padding: i64,
     pub cursor: Cursor,
     pub cursor_blink: bool,
+    /// 文字と背景の、色の差の下限（コントラスト比。1〜21）。0 なら自動、1 なら変えない
+    pub contrast: f64,
+    /// 太字を、明るいほうの色で描く
+    pub bright_bold: bool,
     /// さかのぼれる行数
     pub scrollback: i64,
+    /// スクロールの速さ（倍）。Option を押している間は `scroll_fast` 倍、全画面のプログラムの中では `scroll_programs` 倍
+    pub scroll_speed: f64,
+    pub scroll_fast: f64,
+    pub scroll_programs: f64,
+    /// 打つと、一番下に戻る
+    pub scroll_on_input: bool,
     /// Shift+Enter で、送信せずに改行を送る
     pub shift_enter_newline: bool,
     pub option_as_alt: bool,
     /// ¥ のキーで `\` を送る
     pub yen_as_backslash: bool,
+    /// ダブルクリックで選ぶ範囲を区切る文字。空白は、書かなくても区切る
+    pub word_separators: String,
+    /// 打っている間、マウスのポインタを隠す
+    pub hide_pointer: bool,
     pub copy_on_select: bool,
     pub paste_on_right_click: bool,
     pub paste_on_middle_click: bool,
@@ -432,6 +465,8 @@ pub struct Terminal {
     pub trim_indent_on_copy: bool,
     /// 中のプログラムが、クリップボードに書くのを許す（OSC 52）
     pub program_can_copy: bool,
+    /// 中のプログラムが送った画像（kitty・Sixel・iTerm2 の形）を表示する
+    pub images: bool,
 }
 
 impl Default for General {
@@ -557,21 +592,35 @@ impl Default for Terminal {
     fn default() -> Self {
         Self {
             shell: String::new(),
+            shell_args: vec![],
+            restore_screen: true,
             font: String::new(),
             font_size: 12,
+            font_weight: 400,
+            bold_weight: 700,
+            ligatures: true,
             line_height: 1.0,
             padding: 8,
             cursor: Cursor::Block,
             cursor_blink: false,
+            contrast: 0.0,
+            bright_bold: true,
             scrollback: 5000,
+            scroll_speed: 1.0,
+            scroll_fast: 5.0,
+            scroll_programs: 1.0,
+            scroll_on_input: true,
             shift_enter_newline: true,
             option_as_alt: false,
             yen_as_backslash: true,
+            word_separators: "()[]{}',\"`".into(),
+            hide_pointer: false,
             copy_on_select: false,
             paste_on_right_click: false,
             paste_on_middle_click: false,
             trim_indent_on_copy: false,
             program_can_copy: false,
+            images: true,
         }
     }
 }
@@ -648,7 +697,17 @@ impl Config {
         terminal.shell = terminal.shell.trim().into();
         terminal.font_size = terminal.font_size.clamp(8, 32);
         // TOML には nan も書ける
-        terminal.line_height = if terminal.line_height.is_nan() { 1.0 } else { terminal.line_height.clamp(1.0, 2.0) };
+        let within =
+            |value: f64, usual: f64, min: f64, max: f64| if value.is_nan() { usual } else { value.clamp(min, max) };
+        terminal.line_height = within(terminal.line_height, 1.0, 1.0, 2.0);
+        // 0 より大きくて 1 に足りないものは、変えないのと同じ
+        terminal.contrast = if terminal.contrast > 0.0 { within(terminal.contrast, 0.0, 1.0, 21.0) } else { 0.0 };
+        terminal.scroll_speed = within(terminal.scroll_speed, 1.0, 0.1, 10.0);
+        terminal.scroll_fast = within(terminal.scroll_fast, 5.0, 1.0, 20.0);
+        terminal.scroll_programs = within(terminal.scroll_programs, 1.0, 0.1, 10.0);
+        for weight in [&mut terminal.font_weight, &mut terminal.bold_weight] {
+            *weight = (*weight / 100 * 100).clamp(100, 900);
+        }
         terminal.padding = terminal.padding.clamp(0, 40);
         terminal.scrollback = terminal.scrollback.clamp(0, 100_000);
         let editor = &mut self.editor;

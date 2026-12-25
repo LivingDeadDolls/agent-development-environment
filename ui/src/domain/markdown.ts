@@ -6,8 +6,9 @@ export type Inline =
   | { type: 'code'; text: string }
   | { type: 'strong' | 'em' | 'del'; of: Inline[] }
   | { type: 'link'; href: string; of: Inline[] }
-  /** 自分のファイルを読むとき（parseFile）だけ */
+  /** 見せてよいものかは、描く側が決める */
   | { type: 'image'; href: string; text: string; width: number | null }
+  /** 自分のファイルを読むとき（parseFile）だけ */
   | { type: 'math'; text: string }
   | { type: 'break' };
 
@@ -63,13 +64,7 @@ function inline(tokens: Token[] = [], html: Html = null): Inline[] {
     if (type === 'br') return [{ type: 'break' }];
     if (type === 'math') return [{ type, text: (token as Tokens.Generic).text }];
     if (type === 'link') return [{ type: 'link', href: decoded((token as Tokens.Link).href), of: inline(of, html) }];
-    // 外の画像は読みに行かない（読むだけで、書かれた URL に中身が伝わることがある）。リンクにする
-    if (type === 'image') {
-      const { text, ...image } = token as Tokens.Image;
-      const href = decoded(image.href);
-      if (html) return [{ type: 'image', href, text: decoded(text), width: null }];
-      return [{ type: 'link', href, of: [{ type: 'text', text: decoded(text) || href }] }];
-    }
+    if (type === 'image') return [{ type, href: decoded((token as Tokens.Image).href), text: decoded((token as Tokens.Image).text), width: null }];
     // HTML は、書いたままの文字にする
     if (type === 'html') return html ? html.inline(token.raw) : [{ type: 'text', text: token.raw }];
     if (of?.length) return inline(of, html);
@@ -120,6 +115,31 @@ function blocks(tokens: Token[], html: Html = null): Block[] {
  * 1 つの改行も、改行として扱う。日本語の文では、空白に変わると、間が空いて見える。
  */
 export const parseMarkdown = (text: string): Block[] => blocks(marked.lexer(text, { gfm: true, breaks: true }));
+
+/** 印を除いた文字。 */
+export const textOf = (all: Inline[]): string => all.map((one) => ('of' in one ? textOf(one.of) : 'text' in one ? one.text : '')).join('');
+
+/** アドレスに見える文字の、ホスト。文の途中にあってもよい。http も www も無いものは、ファイルの名前と間違えない終わり方だけ */
+const ADDRESS = /(?:https?:\/\/(?:[^/\s@]*@)?|(?<![\w@./-])(?=www\.|[\w.-]+\.(?:com|net|org|io|dev|jp|ai|gov|edu)\b))([\w.-]+)/gi;
+/** リンクの文字がアドレスに見えるのに、行き先が違えば、本当の行き先（ホストか、ファイルのパス）。同じか、アドレスに見えなければ null。 */
+export function disguised(href: string, text: string): string | null {
+  // 字をつなぐだけの見えない文字も、アドレスの中に混ぜられる
+  const shown = [...text.replace(/\p{Cf}/gu, '').matchAll(ADDRESS)].map(([, host]) => host!.toLowerCase().replace(/^www\./, ''));
+  if (!shown.length) return null;
+  const host = /^https?:/i.test(href) && URL.canParse(href) ? new URL(href).host.replace(/^www\./, '') : null;
+  return shown.every((one) => one === host || one === host?.split(':')[0]) ? null : (host ?? href);
+}
+
+/** 画面に出る文字を、まとまり（段落・表の 1 マス・コードブロックなど）ごとに並べる。並びは、Markdown.svelte が描く順と同じ。会話の中を探すのに使う。 */
+export const textsOf = (all: Block[]): string[] =>
+  all.flatMap((block): string[] => {
+    if (block.type === 'code' || block.type === 'math') return [block.text];
+    if (block.type === 'quote') return textsOf(block.of);
+    if (block.type === 'fold') return [textOf(block.title), ...textsOf(block.of)];
+    if (block.type === 'list') return block.items.flatMap(({ of }) => textsOf(of));
+    if (block.type === 'table') return [block.head, ...block.rows].flat().map(textOf);
+    return block.type === 'rule' ? [] : [textOf(block.of)];
+  });
 
 /** 数式の無い文書を読むもの。数式を探すと、長い文書では時間がかかる */
 const plain = new Marked({ gfm: true });

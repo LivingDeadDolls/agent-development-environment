@@ -82,6 +82,25 @@ pub struct Notes {
     pub chosen: BTreeMap<String, Vec<Choice>>,
     /// 最後の往復が終わったときに、まだ続いていたもの（裏で動かしたコマンドなど）の番号。開き直したら、もう止まっている
     pub going: Vec<u32>,
+    /// 最後に知らされた、会話の長さ
+    pub usage: Option<Usage>,
+}
+
+/// 会話が使っている長さ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Usage {
+    /// 使っている長さと、使える長さ（トークン）
+    pub used: u64,
+    pub size: u64,
+    /// ここまでの費用。知らせない相手なら None
+    pub cost: Option<Cost>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cost {
+    pub amount: f64,
+    /// 通貨（USD など）
+    pub currency: String,
 }
 
 impl Notes {
@@ -283,6 +302,10 @@ pub enum Item {
     },
     /// 会話を要約して、短くした
     Compaction(Compaction),
+    /// エージェントが返事として出した画像。中身は `Detail` にある
+    Image {
+        mime: String,
+    },
     /// サブエージェント。中でのやり取りは、これの番号を `Numbered::within` に持つ
     Subagent(Subagent),
     /// 会話を戻した。turns は、戻した往復の数
@@ -393,7 +416,9 @@ pub enum Content {
     Text { text: String },
     /// ファイルの変更。old が None なら、新しいファイル。path は `Place` と同じ
     Diff { path: String, old: Option<String>, new: String },
-    /// まだ画面に出せないもの（画像など）と、大きすぎる差分。kind は ACP での種類
+    /// 画像。data は base64
+    Image { mime: String, data: String },
+    /// まだ画面に出せないものと、大きすぎるもの。kind は ACP での種類
     Other { kind: String },
 }
 
@@ -539,6 +564,7 @@ pub struct View {
     pub can: Can,
     /// 分岐する前か、引き継ぐ前の会話
     pub origin: Option<ChatId>,
+    pub usage: Option<Usage>,
     pub born: Born,
     /// 最後に戻したのを、元に戻せる
     pub undo: bool,

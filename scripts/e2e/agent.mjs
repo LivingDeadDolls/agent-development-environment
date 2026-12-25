@@ -1,9 +1,13 @@
 // 決まった返事をする、偽の ACP エージェント。会話を試すときに、本物の代わりに使う（本物は、利用者のアカウントで動いてしまう）。
+// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・team・rich・/compact。
 // 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・team・/compact・
 // suggest（次の指示の候補を出す）。
 // ほかは、付けたものの形も含めて、そのまま言い返す。
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+
+/** 1 画素の PNG */
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBgIApD5fRAAAAABJRU5ErkJggg==';
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -141,6 +145,15 @@ const acts = {
       else say(`${i} 番目。\`コード\` と **強調** の入った文です。\n\n`);
     }
   },
+  /** 画像・色の付くコード・会話の長さ */
+  async rich() {
+    writeFileSync('shot.png', Buffer.from(PIXEL, 'base64'));
+    const image = { type: 'image', mimeType: 'image/png', data: PIXEL };
+    call('画面を撮る', 'other', { status: 'completed', content: [{ type: 'content', content: image }] });
+    update('usage_update', { used: 142_000, size: 200_000, cost: { amount: 1.234, currency: 'USD' } });
+    await stream(`撮った画面です。\n\n![撮った画面](${process.cwd()}/shot.png) ![外の画像](https://example.com/x.png)\n\n[https://example.com](https://example.org/)\n\n\`\`\`ts\nconst answer: number = 42;\n\`\`\`\n`);
+    update('agent_message_chunk', { content: image });
+  },
 };
 
 async function compact() {
@@ -158,7 +171,7 @@ const given = ({ type, mimeType, data, uri, resource }) => ({ image: () => [`- �
 async function prompt(id, params) {
   const words = params.prompt.flatMap(({ text }) => text ?? []).join('');
   const added = params.prompt.flatMap(given).join('\n');
-  const [, act, more] = /\b(permit|question|plan|wait|fail|crash|long|edit|team)\b ?(\S*)/.exec(words) ?? [];
+  const [, act, more] = /\b(permit|question|plan|wait|fail|crash|long|edit|team|rich)\b ?(\S*)/.exec(words) ?? [];
   if (turns) mark('before');
   turns++;
   if (act === 'fail') return send({ id, error: { code: -32603, message: 'Internal error', data: { details: '使える回数の上限に達しました' } } });

@@ -35,7 +35,21 @@
       onClose();
     }
   }
-  const load = () => attempt(async () => void (all = await layouts.running()));
+  /** 使っている CPU（%。1 つのコアを使い切ると 100）。2 回目に読んだときから分かる */
+  let cpu = $state.raw<Record<string, number>>({});
+  let read = 0;
+  const load = () =>
+    attempt(async () => {
+      const now = await layouts.running();
+      const [before, since] = [all, performance.now() - read];
+      read += since;
+      const used = ({ task, pane, cpu }: Running) => {
+        const last = before?.find((one) => one.task === task && one.pane === pane);
+        // 途中で終わったプロセスの分だけ、減ることがある
+        return last ? [[`${task}.${pane}`, Math.max(0, Math.round(((cpu - last.cpu) / since) * 100))]] : [];
+      };
+      [all, cpu] = [now, Object.fromEntries(now.flatMap(used))];
+    });
   const stop = ({ task, pane }: Running) =>
     attempt(async () => {
       await layouts.closePane(task, pane);
@@ -54,7 +68,19 @@
     if (asking) await stop(asking);
   };
 
-  onMount(load);
+  onMount(() => {
+    let timer = 0;
+    let closed = false;
+    const follow = async () => {
+      await load();
+      if (!closed) timer = window.setTimeout(follow, 2000);
+    };
+    void follow();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+    };
+  });
 </script>
 
 <Dialog title={t('running-title')} cancel={t('dialog-close')} {onClose}>
@@ -63,6 +89,10 @@
       {#each all as terminal (`${terminal.task}.${terminal.pane}`)}
         <li>
           <span class="name"><b>{title(terminal)}</b>{place(terminal)}</span>
+          <span class="used">
+            {#if cpu[`${terminal.task}.${terminal.pane}`] !== undefined}{t('running-cpu', { percent: cpu[`${terminal.task}.${terminal.pane}`] })}{/if}
+            {t('running-memory', { size: Math.round(terminal.memory / 1e6) })}
+          </span>
           <span class={{ busy: terminal.busy }}>{terminal.busy ? t('running-busy') : t('running-idle')}</span>
           <Button label={t('running-stop')} size="small" onclick={(event) => end(event, terminal)} />
         </li>
@@ -113,6 +143,11 @@
 
   span {
     color: var(--muted);
+  }
+
+  .used {
+    font-size: var(--text-s);
+    font-variant-numeric: tabular-nums;
   }
 
   .busy {

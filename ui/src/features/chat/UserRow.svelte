@@ -14,7 +14,7 @@
   {#if onRewind}<span><IconButton icon="rotate-left" size={13} label={t('chat-rewind')} onclick={onRewind} /></span>{/if}
   <div class="said">
     {#if attachments.length}<Attachments {chat} items={attachments} />{/if}
-    {#if text}<p>{text}</p>{/if}
+    {#if text}<p data-words>{text}</p>{/if}
   </div>
 </div>
 

@@ -379,7 +379,7 @@ impl Core {
                 Content::Diff { path, old, new } => {
                     Some(format!("{path}\n{}{}", marked(&old.unwrap_or_default(), '-'), marked(&new, '+')))
                 }
-                Content::Other { .. } => None,
+                Content::Image { .. } | Content::Other { .. } => None,
             }));
         }
         lines.extend(asked.options.iter().map(|option| format!("- {}: {}", option.id, option.name)));

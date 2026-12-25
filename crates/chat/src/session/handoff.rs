@@ -39,7 +39,7 @@ impl Session {
         let last = self.chat.last;
         let before = self.become_agent(agent.clone());
         let notes = &mut self.chat.notes;
-        (notes.session, notes.from, notes.end, notes.quota) = (None, None, None, None);
+        (notes.session, notes.from, notes.end, notes.quota, notes.usage) = (None, None, None, None, None);
         if !notes.title.is_empty() {
             notes.brief = Some(Brief { chat: self.chat.id, last, intro, given: None });
             self.push(Item::Note { note: Note::Switched, name: agent, value: before }, None);

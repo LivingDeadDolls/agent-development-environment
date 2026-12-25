@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { parseMarkdown, type Block, type Inline } from '../domain/markdown.ts';
-  import IconButton from './IconButton.svelte';
+  import { disguised, parseMarkdown, textOf, type Block, type Inline } from '../domain/markdown.ts';
+  import CopyButton from './CopyButton.svelte';
 
   /**
    * 外（エージェントなど）から来た Markdown。中に書かれた HTML は動かない（domain/markdown.ts）。
@@ -12,8 +12,8 @@
     text?: string;
     /** line は、始まる行。要素の data-line に付ける */
     blocks?: { block: Block; line: number }[];
-    /** 画像の出し方。無ければ、リンクにする */
-    image?: Snippet<[href: string, text: string, width: number | null]>;
+    /** 画像の出し方。無ければ、リンクにする。link は、そのリンク（見せられないものに使う） */
+    image?: Snippet<[href: string, text: string, width: number | null, link: Snippet]>;
     /** コードの中身の出し方（色分けや図）。無ければ、文字のまま */
     code?: Snippet<[lang: string, text: string]>;
     /** Mermaid の図の出し方。無ければ、コードとして出す */
@@ -33,14 +33,12 @@
   }
 </script>
 
+{#snippet link(href: string, of: Inline[])}
+  {const place = $derived(disguised(href, textOf(of)))}<a {href} draggable="false" data-tooltip={href} onclick={(event) => follow(event, href)} onauxclick={(event) => follow(event, href)}>{@render inlines(of)}</a>{#if place}<span class="place">({place})</span>{/if}
+{/snippet}
+
 {#snippet inlines(all: Inline[])}
-  {#each all as one, i (i)}{#if one.type === 'text'}{one.text}{:else if one.type === 'code'}<code>{one.text}</code>{:else if one.type === 'break'}<br />{:else if one.type === 'link'}<a
-        href={one.href}
-        draggable="false"
-        data-tooltip={one.href}
-        onclick={(event) => follow(event, one.href)}
-        onauxclick={(event) => follow(event, one.href)}>{@render inlines(one.of)}</a
-      >{:else if one.type === 'image'}{#if image}{@render image(one.href, one.text, one.width)}{:else}{one.text}{/if}{:else if one.type === 'math'}{#if math}{@render math(one.text, false)}{:else}<code>{one.text}</code>{/if}{:else if one.type === 'strong'}<strong>{@render inlines(one.of)}</strong>{:else if one.type === 'em'}<em>{@render inlines(one.of)}</em>{:else}<del>{@render inlines(one.of)}</del>{/if}{/each}
+  {#each all as one, i (i)}{#if one.type === 'text'}{one.text}{:else if one.type === 'code'}<code>{one.text}</code>{:else if one.type === 'break'}<br />{:else if one.type === 'link'}{@render link(one.href, one.of)}{:else if one.type === 'image'}{#snippet plain()}{@render link(one.href, [{ type: 'text', text: one.text || one.href }])}{/snippet}{#if image}{@render image(one.href, one.text, one.width, plain)}{:else}{@render plain()}{/if}{:else if one.type === 'math'}{#if math}{@render math(one.text, false)}{:else}<code>{one.text}</code>{/if}{:else if one.type === 'strong'}<strong>{@render inlines(one.of)}</strong>{:else if one.type === 'em'}<em>{@render inlines(one.of)}</em>{:else}<del>{@render inlines(one.of)}</del>{/if}{/each}
 {/snippet}
 
 {#snippet blocks(all: Block[])}
@@ -54,7 +52,7 @@
       {@render diagram(block.text)}
     {:else if block.type === 'code'}
       <div class="code">
-        <div class="bar"><span>{block.lang}</span><IconButton icon="copy" size={13} label={copy} onclick={() => onCopy(block.text)} /></div>
+        <div class="bar"><span>{block.lang}</span><CopyButton label={copy} onclick={() => onCopy(block.text)} /></div>
         <pre><code>{#if drawn}{@render drawn(block.lang, block.text)}{:else}{block.text}{/if}</code></pre>
       </div>
     {:else if block.type === 'quote'}
@@ -175,6 +173,11 @@
     color: var(--done);
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+
+  .place {
+    margin-inline-start: var(--space-1);
+    color: var(--muted);
   }
 
   code {

@@ -20,6 +20,8 @@ use crate::{
 
 /// 画面が 1 回に読む、古いやり取りの数。
 const PAGE: u32 = 100;
+/// 会話の中を探したときに返す、やり取りの数の上限。
+const FOUND: usize = 1000;
 
 /// 会話のペインの `data`。`chat` が無ければ、`agent`（無ければ、最後に使ったもの）との新しい会話。
 #[derive(Default, Deserialize)]
@@ -163,10 +165,10 @@ impl Core {
     ) -> Result<Start, Message> {
         let agent = || Arg::Text(chat.agent.clone());
         let config = self.config_now()?;
-        let Some(Installed { folder: plugin, manifest, .. }) = self.plugin(&chat.agent) else {
+        let Some(Installed { folder: plugin, manifest, on, .. }) = self.plugin(&chat.agent) else {
             return Err(phrases::error_chat_agent(agent()));
         };
-        if !config.plugins.enabled.contains(&chat.agent) {
+        if !on {
             return Err(phrases::error_plugin_off(agent()));
         }
         let manifest = manifest.map_err(|problem| broken(&chat.agent, problem))?;
@@ -175,15 +177,8 @@ impl Core {
             return Err(phrases::error_project_folder_missing(Arg::Text(folder)));
         }
         // ターミナルの中と同じように、プラグインのスキルなどを使えるようにする
-        let mut env = self.plugin_env(&config);
-        env.extend(self.script_env(
-            &config,
-            &manifest.id,
-            &manifest.settings,
-            Some(chat.task),
-            self.chat_tab(chat),
-            None,
-        )?);
+        let mut env = self.plugin_env();
+        env.extend(self.script_env(&config, &manifest, Some(chat.task), self.chat_tab(chat), None)?);
         let project = self.tasks()?.project_folder(chat.task).map_err(task_error)?;
         env.extend(self.project_env(&config, &project, true)?);
         let program = script(manifest).ok_or_else(|| phrases::error_chat_agent(agent()))?;
@@ -238,6 +233,11 @@ impl Core {
     /// `before` より前のやり取りを、新しいほうから 1 画面分。番号の順。`within` は、見るサブエージェントの番号。
     pub fn chat_items(&self, chat: ChatId, within: Option<u32>, before: u32) -> Result<Vec<Numbered>, Message> {
         self.chats()?.items(chat, within, before, PAGE).map_err(|e| chat_error(e, chat))
+    }
+
+    /// `text` が入っているかもしれないやり取り。番号の順で、多すぎれば、新しいほうだけ。
+    pub fn search_chat(&self, chat: ChatId, text: &str) -> Result<Vec<Numbered>, Message> {
+        self.chats()?.search(chat, text, FOUND).map_err(|e| chat_error(e, chat))
     }
 
     /// 道具の呼び出しの中身。

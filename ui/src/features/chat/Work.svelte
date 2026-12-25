@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
@@ -16,6 +17,11 @@
   const label = (work: Work): string => ({ execute: t('chat-work-execute'), edit: t('chat-work-edit'), read: t('chat-work-read'), search: t('chat-work-search'), agent: t('chat-work-agent'), other: t('chat-work-other') })[work];
 
   let open = $state(false);
+  // 探して見つけたものが中にあれば、開いて見せる
+  $effect(() => {
+    const { shown } = chat;
+    if (shown && untrack(() => entries).some(({ number }) => number === shown.number)) open = true;
+  });
   const counts = $derived(countWorks(entries.map(({ item }) => item)));
   const count = $derived(counts.reduce((sum, [, count]) => sum + count, 0));
   /** 会話そのものでは、動いているサブエージェントは、入力欄の上に並んでいる */

@@ -14,6 +14,7 @@
   import { nextLine, piecesOf } from '../../domain/writing.ts';
   import Attachments from './Attachments.svelte';
   import ChatMenu from './ChatMenu.svelte';
+  import ContextButton from './ContextButton.svelte';
   import ManyDialog from './ManyDialog.svelte';
   import { Recall } from './recall.ts';
   import SecretDialog from './SecretDialog.svelte';
@@ -183,7 +184,8 @@
     else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send(event.metaKey);
     else if (key === 'Enter' && !event.shiftKey && event.metaKey) void send(false, true);
     else if (key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && area.caret() !== null) breakLine(area.caret()!);
-    else if (key === 'Escape' && working && !draft.text) void stop();
+    // 押し続けたものは、検索欄などを閉じた続き
+    else if (key === 'Escape' && working && !draft.text && !event.repeat) void stop();
     else if (step && leaves(step < 0)) void older(step < 0);
     else if (key.toLowerCase() === 'v' && event.metaKey && event.shiftKey) {
       asIs = true;
@@ -286,6 +288,7 @@
     {#if suggestion}<span class="hint">{t('chat-suggestion')}</span>{/if}
     <!-- 失敗した後などに残った指示も、取り消せるように -->
     {#if working || view.queue.length}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : working ? t('chat-stop') : t('chat-queue-back')} onclick={stop} />{/if}
+    {#if view.usage}<ContextButton {chat} usage={view.usage} compactable={view.can.compact && !working && !view.queue.length} />{/if}
     {#if view.title}<ChatMenu {chat} {view} {working} />{/if}
     <IconButton icon="arrow-up" size={16} {label} disabled={!ready} onclick={() => send()} />
   </div>

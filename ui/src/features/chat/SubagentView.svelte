@@ -7,6 +7,7 @@
   import Elapsed from './Elapsed.svelte';
   import Spinner from './Spinner.svelte';
   import Timeline from './Timeline.svelte';
+  import TimelineMenu from './TimelineMenu.svelte';
 
   /** サブエージェントの中のやり取り。見るだけで、上の帯から戻る。chat は、元の会話。 */
   interface Props {
@@ -50,7 +51,7 @@
       {#if running && item.stoppable}<Button label={t('chat-stop')} size="small" onclick={() => chat.stopSubagent(one.number)} />{/if}
     </header>
   {/if}
-  <Timeline chat={inside} {openLink} {onOpen} />
+  <TimelineMenu chat={inside} {openLink}><Timeline chat={inside} {openLink} {onOpen} /></TimelineMenu>
   {#if inside.error}<p role="alert">{t('chat-missing')}</p>{/if}
 </div>
 
