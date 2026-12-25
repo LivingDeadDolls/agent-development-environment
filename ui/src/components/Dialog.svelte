@@ -17,6 +17,8 @@
     danger?: boolean;
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
+    /** 打ちかけの長い文がある。Escape と外側では閉じず、「やめる」でだけ捨てる */
+    hold?: boolean;
     run?: () => Promise<string | null>;
     /** もう 1 つの選び方（保存せずに閉じるなど）。押すと、run と同じように動く */
     other?: { label: string; run: () => Promise<string | null> };
@@ -26,7 +28,7 @@
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, other, stop, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, hold = false, run, other, stop, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -76,9 +78,9 @@
   onkeydowncapture={(event) => {
     // 改行を打てる欄からも、キーで送れるように
     if (event.key === 'Enter' && event.metaKey && dialog.contains(document.activeElement)) return form.requestSubmit();
-    if (!busy || event.key !== 'Escape') return;
+    if (!(busy || hold) || event.key !== 'Escape') return;
     event.preventDefault();
-    stop?.();
+    if (busy) stop?.();
   }}
 />
 <dialog
@@ -86,7 +88,7 @@
   class={{ danger }}
   onclose={onClose}
   onmousedown={(event) => event.target === dialog && event.preventDefault()}
-  onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && dialog.close()}
+  onpointerdown={(event) => event.target === dialog && !busy && !hold && !dialog.querySelector(':popover-open') && dialog.close()}
   aria-labelledby={id}
 >
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->

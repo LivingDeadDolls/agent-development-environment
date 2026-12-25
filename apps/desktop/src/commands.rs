@@ -4,14 +4,17 @@
 
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
-use app_core::{Active, Core, LoadedConfig, Opened, Place, Running, Shortcut};
+use app_core::{
+    Active, Archive, Converted, Core, DataRows, DataTable, LoadedConfig, Opened, Place, Portion, Running, Shortcut,
+    phrases,
+};
 use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Quick, Theme};
-use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
+use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
@@ -22,7 +25,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeResponseBody, Response},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -579,6 +582,12 @@ pub async fn create_file(handle: AppHandle, task: TaskId, path: String, folder: 
     spawn_blocking(create).await.expect("create_file panicked")
 }
 
+/// 中身のある新しいファイルを作る（貼り付けた画像など）。
+#[command]
+pub async fn add_file(handle: AppHandle, task: TaskId, path: String, bytes: Vec<u8>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().add_file(task, &path, &bytes)).await.expect("add_file panicked")
+}
+
 #[command]
 pub async fn rename_file(handle: AppHandle, task: TaskId, from: String, to: String) -> Result<(), Message> {
     let rename = move || handle.state::<Core>().rename_file(task, &from, &to);
@@ -619,6 +628,125 @@ pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) ->
 #[command]
 pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
     spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 中に書かれた、関数や型などの名前。
+#[command(async)]
+pub fn file_symbols(path: &str, text: &str) -> Vec<Symbol> {
+    files::symbols(path, text)
+}
+
+/// ファイルの中身の全部（フォントなど、画面が自分で読むもの）。
+#[command]
+pub async fn view_bytes(handle: AppHandle, task: TaskId, path: String) -> Result<Response, Message> {
+    let read = move || handle.state::<Core>().view_bytes(task, &path).map(Response::new);
+    spawn_blocking(read).await.expect("view_bytes panicked")
+}
+
+/// Word や Excel などの文書を、画面で見せられる形に作り直す。
+#[command]
+pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Result<Converted, Message> {
+    spawn_blocking(move || handle.state::<Core>().convert_file(task, &path)).await.expect("convert_file panicked")
+}
+
+/// 保存したファイルを、プロジェクトで決めた道具で整える。決めていなければ null。
+#[command]
+pub async fn tidy_file(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    version: String,
+) -> Result<Option<Document>, Message> {
+    spawn_blocking(move || handle.state::<Core>().tidy_file(task, &path, &version)).await.expect("tidy_file panicked")
+}
+
+/// `line` 行目を、最後に変えたコミット。
+#[command]
+pub async fn blame(handle: AppHandle, task: TaskId, path: String, line: u32) -> Result<Option<Blame>, Message> {
+    spawn_blocking(move || handle.state::<Core>().blame(task, &path, line)).await.expect("blame panicked")
+}
+
+/// HTML のページに、外の読み込みを許す。`allow` でなければ、聞くだけ。許しているかを返す。
+#[command]
+pub fn page_online(core: State<Core>, task: TaskId, path: &str, allow: bool) -> bool {
+    core.page_online(task, path, allow)
+}
+
+/// ZIP の中のものの一覧。
+#[command]
+pub async fn archive_entries(handle: AppHandle, task: TaskId, path: String) -> Result<Archive, Message> {
+    spawn_blocking(move || handle.state::<Core>().archive(task, &path)).await.expect("archive_entries panicked")
+}
+
+/// パスワードの付いた ZIP の中を、見られるようにする。`name` は、合っているかを確かめるもの。
+#[command]
+pub async fn unlock_archive(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    name: String,
+    password: String,
+) -> Result<(), Message> {
+    let unlock = move || handle.state::<Core>().unlock_archive(task, &path, &name, &password);
+    spawn_blocking(unlock).await.expect("unlock_archive panicked")
+}
+
+/// EPUB の章（読む順。中のパス）。
+#[command]
+pub async fn book_chapters(handle: AppHandle, task: TaskId, path: String) -> Result<Vec<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().book(task, &path)).await.expect("book_chapters panicked")
+}
+
+/// SQLite の表とビュー。
+#[command]
+pub async fn database_tables(handle: AppHandle, task: TaskId, path: String) -> Result<Vec<DataTable>, Message> {
+    spawn_blocking(move || handle.state::<Core>().database(task, &path)).await.expect("database_tables panicked")
+}
+
+/// SQLite の表の、`from`（0 から）からの行。
+#[command]
+pub async fn database_rows(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    table: String,
+    from: usize,
+    count: usize,
+) -> Result<DataRows, Message> {
+    let read = move || handle.state::<Core>().database_rows(task, &path, &table, from, count);
+    spawn_blocking(read).await.expect("database_rows panicked")
+}
+
+/// 大きい文字のファイルの、`from`（0 から）からの行。
+#[command]
+pub async fn long_lines(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    from: usize,
+    count: usize,
+) -> Result<Portion, Message> {
+    let read = move || handle.state::<Core>().long_lines(task, &path, from, count);
+    spawn_blocking(read).await.expect("long_lines panicked")
+}
+
+/// 画像を、クリップボードに入れる。
+#[command]
+pub fn copy_image(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    let file = core.image_file(task, path)?;
+    if clipboard::copy_image(&file) { Ok(()) } else { Err(phrases::error_view_image()) }
+}
+
+/// 画面で描いた画像（PNG）を、クリップボードに入れる。
+#[command]
+pub fn copy_picture(png: Vec<u8>) {
+    clipboard::copy_png(&png);
+}
+
+/// 外のページを、既定のブラウザーで開く。
+#[command(async)]
+pub fn open_url(core: State<Core>, url: &str) -> Result<(), Message> {
+    core.open_url(url)
 }
 
 /// 名前でファイルを探す。空なら、最近開いたもの。`fresh` は、探す画面を開いた最初の 1 回だけ。
