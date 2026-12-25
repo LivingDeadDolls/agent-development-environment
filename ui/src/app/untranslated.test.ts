@@ -52,14 +52,13 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const file = { path: '1', document: { text: null, format: { encoding: '1', bom: true, crlf: true }, locked: 'binary' }, conflict: null, against: null, error: { key: 'error-file-failed' } };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true, tests: true, files: false, colors: 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '1' }, plugins: { enabled: [] }, projects: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   const settings = {
     config: {
       general: {},
       appearance: { theme: 'system', background_image: '/1' },
       notifications: {},
       chat: { follow_up: 'steer' },
-      changes: { tree: false, split: false, wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '1' },
+      changes: { tree: false, split: false, wrap: true, spaces: true, tests: true, files: false, colors: 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '1' },
       plugins: { enabled: [] },
       projects: {},
       terminal,
