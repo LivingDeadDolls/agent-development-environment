@@ -18,6 +18,7 @@
     all.map(({ id, name, icon }) => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === selected, onclick: () => act(id) }));
   const others = $derived(plugins.agents.filter(({ id }) => id !== view.agent));
   const items = $derived<MenuItem[]>([
+    { label: t('chat-again'), detail: t('chat-again-detail'), onclick: () => void chat.again() },
     { label: t('chat-side'), onclick: () => void chat.side() },
     ...(view.can.compact && !working && !view.queue.length ? [{ label: t('chat-compact'), onclick: () => void chat.compact() }] : []),
     ...(working

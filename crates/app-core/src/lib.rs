@@ -10,6 +10,7 @@ mod documents;
 mod drafts;
 mod errors;
 mod events;
+mod fan_out;
 mod files;
 mod finding;
 mod language;

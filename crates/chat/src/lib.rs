@@ -64,6 +64,8 @@ pub enum ChatError {
     TooLarge,
     /// 抜き出した文が長すぎる
     TooLong,
+    /// 取っておいた書きかけが、もう無い
+    NotShelved,
     Store(StoreError),
 }
 
@@ -307,7 +309,7 @@ impl Chats {
                 }),
             );
             match started {
-                Ok(agent) => session.begin(agent, start.folder),
+                Ok(agent) => session.begin(agent, start.folder, start.suggests),
                 Err(detail) => session.fail(ProblemKind::Failed, detail),
             }
         });
@@ -441,6 +443,28 @@ impl Chats {
         Ok(self.repository.small(chat, id)?)
     }
 
+    /// 書きかけの指示を、付けたものごと取っておく。`text` は、画面が持っている今の文。
+    pub fn shelve(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.shelve(text))
+    }
+
+    /// 取っておいた `at` 番目を、書きかけに戻す。今の書きかけがあれば、代わりに取っておく。返すのは、戻した文。
+    pub fn unshelve(&self, chat: ChatId, at: usize, text: &str) -> Result<String, ChatError> {
+        self.get(chat)?.with(|session| session.unshelve(at, text))
+    }
+
+    /// 書きかけの指示を、まだ何も書いていない、ほかの会話に写す。
+    pub fn copy_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
+        let (old, new) = (self.get(from)?, self.get(to)?);
+        let Notes { draft, attached, .. } = old.lock().chat.notes.clone();
+        for one in &draft.attachments {
+            if let Some(body) = self.repository.body(from, one.id)? {
+                self.repository.put_body(to, one.id, &body)?;
+            }
+        }
+        Ok(new.with(|session| session.take_over(draft, attached))?)
+    }
+
     /// 書きかけの指示を、まだ何も書いていない、ほかの会話に移す。
     pub fn move_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
         let (old, new) = (self.get(from)?, self.get(to)?);
@@ -521,6 +545,13 @@ impl Chats {
         };
         let (task, agent, notes) = self.get(chat)?.with(read)?;
         self.start_from(task, &agent, notes)
+    }
+
+    /// `task` に、新しい会話を足す。相手が `chat` と同じなら、選んであるもの（モデルなど）も同じにする。
+    pub fn add_like(&self, chat: ChatId, task: TaskId, agent: &str) -> Result<ChatId, ChatError> {
+        let Chat { agent: own, notes: Notes { options, can, takes, .. }, .. } = self.find(chat)?;
+        let notes = Notes { options, can, takes, ..Notes::default() };
+        self.start_from(task, agent, if own == agent { notes } else { Notes::default() })
     }
 
     fn start_from(&self, task: TaskId, agent: &str, notes: Notes) -> Result<ChatId, ChatError> {

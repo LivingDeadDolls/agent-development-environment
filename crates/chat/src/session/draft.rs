@@ -113,6 +113,35 @@ impl Session {
         self.save()
     }
 
+    /// 書きかけの指示を、付けたものごと取っておき、入力欄を空にする。`text` は、画面が持っている今の文。
+    pub fn shelve(&mut self, text: &str) -> Result<(), ChatError> {
+        let draft = Draft { text: text.into(), attachments: std::mem::take(&mut self.chat.notes.draft.attachments) };
+        self.chat.notes.draft.text.clear();
+        if draft.is_empty() {
+            return Err(ChatError::Blank);
+        }
+        self.chat.notes.shelf.push(draft);
+        self.show();
+        Ok(self.save()?)
+    }
+
+    /// 取っておいた `at` 番目を、入力欄に戻す。今の書きかけがあれば、代わりに取っておく。返すのは、戻した文。
+    pub fn unshelve(&mut self, at: usize, text: &str) -> Result<String, ChatError> {
+        let notes = &mut self.chat.notes;
+        if at >= notes.shelf.len() {
+            return Err(ChatError::NotShelved);
+        }
+        let back = notes.shelf.remove(at);
+        let text = text.into();
+        let now = Draft { text, ..std::mem::replace(&mut notes.draft, back) };
+        if !now.is_empty() {
+            notes.shelf.push(now);
+        }
+        self.show();
+        self.save()?;
+        Ok(self.chat.notes.draft.text.clone())
+    }
+
     /// 利用者の指示だけを、`before` より前から、最後の `count` 個。
     pub fn sent(&mut self, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
         self.save()?;

@@ -9,6 +9,7 @@
   import TextAreaField from '../../components/TextAreaField.svelte';
   import TextField from '../../components/TextField.svelte';
   import { projectLabel, type Branch, type Place, type Project } from '../../domain/workspace.ts';
+  import { startersOf } from './starters.ts';
 
   /** project は、最初に選んでおくもの。 */
   let { project, onClose }: { project: Project; onClose: () => void } = $props();
@@ -23,7 +24,7 @@
   let opening: number | null = null;
   /** 選んだプロジェクトで worktree を作れるか */
   const possible = $derived(workspace.canHaveWorktrees(chosen));
-  const starters = $derived(plugins.starters);
+  const starters = $derived(startersOf(t, plugins));
   /** 一緒に始めるもの。無効にしたプラグインのものを、前に選んでいることがある */
   const starter = $derived(starters.find(({ command }) => command === workspace.view.now.starter)?.command ?? '');
   const { draft } = $derived(workspace);

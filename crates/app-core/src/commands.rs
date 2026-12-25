@@ -118,6 +118,7 @@ pub const COMMANDS: &[Command] = &[
     act("chat.fork", &["chat"]),
     act("chat.switch", &["chat", "agent"]),
     act("chat.hand", &["chat"]),
+    act("chat.again", &["chat"]),
     act("chat.side", &["chat"]),
     act("chat.bring", &["chat"]),
     act("chat.compact", &["chat"]),

@@ -5,6 +5,7 @@
   import Icon from '../../components/Icon.svelte';
   import StatusMark from '../../components/StatusMark.svelte';
   import type { Making } from '../../domain/workspace.ts';
+  import { startersOf } from './starters.ts';
 
   /** まだ使えないタスクの、タブの代わり。進み具合か、止まった理由を出す。 */
   let { task, making }: { task: number; making: Making } = $props();
@@ -16,7 +17,7 @@
   const { plan, step, error } = $derived(making);
   /** worktree は、まだ無い */
   const homeless = $derived(plan.place.kind !== 'project');
-  const agent = $derived(plugins.starters.find(({ command }) => command === plan.launch?.command)?.title ?? plan.launch?.command ?? '');
+  const agent = $derived(startersOf(t, plugins).find(({ command }) => command === plan.launch?.command)?.title ?? plan.launch?.command ?? '');
   // 作り終えた worktree は、残っていることには無い
   const steps = $derived([
     ...(homeless || folder !== null ? ([['fetch', t('task-step-fetch')], ['create', t('task-step-create')]] as const) : []),

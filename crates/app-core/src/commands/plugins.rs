@@ -24,6 +24,7 @@ use crate::{
     Core,
     errors::task_error,
     events::By,
+    making::TALK,
     phrases,
     plugins::{Installed, misused, own, shared},
 };
@@ -208,7 +209,11 @@ impl Core {
     }
 
     /// `<プラグイン>` か `<プラグイン>.<コマンド>` の指す、新しいタスクで一緒に始められるコマンド。
+    /// `chat.<プラグイン>` なら、ターミナルではなく、会話で始める。
     pub(crate) fn starter(&self, name: &str) -> Result<String, Message> {
+        if let Some(agent) = name.strip_prefix(TALK) {
+            return Ok(format!("{TALK}{}", self.pick_agent(Some(agent.into()))?));
+        }
         let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
         let Installed { manifest, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
         if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {

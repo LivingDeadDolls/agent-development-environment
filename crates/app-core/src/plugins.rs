@@ -42,6 +42,12 @@ impl Core {
         self.installed().into_iter().find(|plugin| plugin.id == id)
     }
 
+    /// 画面に出す名前。
+    pub(crate) fn plugin_name(&self, id: &str) -> String {
+        let manifest = self.plugin(id).and_then(|plugin| plugin.manifest.ok());
+        manifest.map_or_else(|| id.into(), |manifest| manifest.name.of(self.language()).into())
+    }
+
     /// 有効なプラグインの、フォルダと宣言。
     pub(crate) fn enabled(&self, id: &str) -> Option<(PathBuf, Manifest)> {
         let on = self.load_config().config.plugins.enabled.iter().any(|enabled| enabled == id);

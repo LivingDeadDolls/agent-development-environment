@@ -101,7 +101,7 @@ impl Core {
         }
         let Ok(chats) = self.chats() else { return };
         let released = match chats.find(chat) {
-            Ok(Chat { task: of, notes, .. }) if of == task && notes.updated == 0 && notes.draft.is_empty() => {
+            Ok(Chat { task: of, notes, .. }) if of == task && notes.updated == 0 && !notes.has_unsent() => {
                 chats.remove(chat)
             }
             Ok(_) => chats.close(chat),
@@ -175,7 +175,7 @@ impl Core {
         let mut env = self.plugin_env(&config);
         env.extend(self.script_env(&config, &manifest.id, &manifest.settings, Some(chat.task), self.chat_tab(chat))?);
         let program = script(manifest).ok_or_else(|| phrases::error_chat_agent(agent()))?;
-        Ok(Start { program: plugin.join(program), folder, env })
+        Ok(Start { program: plugin.join(program), folder, env, suggests: config.chat.suggest })
     }
 
     /// エージェントが動いていなければ、動かす。
@@ -193,7 +193,7 @@ impl Core {
     /// エージェントに足りないものを入れてから、動かす。入れ終わるまで待つ。
     pub(crate) fn set_up_chat(&self, chat: ChatId) -> Result<(), Message> {
         let found = self.find_chat(chat)?;
-        let Start { program, folder, env } = self.agent_script(&found, |manifest| manifest.agent_setup)?;
+        let Start { program, folder, env, .. } = self.agent_script(&found, |manifest| manifest.agent_setup)?;
         adapter_plugin_folder::run(&program, &[], Path::new(&folder), &env).map_err(|problem| {
             log::error!("the setup of the agent {} failed", found.agent);
             phrases::error_plugin_failed(Arg::Text(found.agent), Arg::Text(problem))
@@ -290,7 +290,7 @@ impl Core {
     /// タスクの、話したことがあるか、書きかけの指示がある会話の数。
     pub(crate) fn chats_of(&self, task: TaskId) -> Result<usize, Message> {
         let chats = self.chats()?.list().map_err(store_error)?;
-        let kept = |chat: &&Chat| chat.task == task && (chat.notes.updated > 0 || !chat.notes.draft.is_empty());
+        let kept = |chat: &&Chat| chat.task == task && (chat.notes.updated > 0 || chat.notes.has_unsent());
         Ok(chats.iter().filter(kept).count())
     }
 

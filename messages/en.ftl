@@ -44,6 +44,7 @@ settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
 settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-chat-continue-words = continue resume automatic limit quota restart
+settings-chat-suggest-words = suggestion predict next prompt
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -301,6 +302,7 @@ task-open = Open
 task-title-from-prompt = Leave blank to use the first line of the prompt
 task-agent = Agent
 task-agent-none = None
+task-agent-chat = { $agent } (chat)
 task-prompt = First prompt
 task-prompt-example = e.g. Find out why this fails and fix it
 task-details = Details
@@ -506,6 +508,17 @@ chat-pasted = { $count ->
     [one] Pasted text ({ $count } line)
    *[other] Pasted text ({ $count } lines)
 }
+chat-again = New Chat with These Settings
+chat-again-detail = ⌥⌘ + Enter sends first
+chat-shelve = Set the draft aside
+chat-shelf = Drafts set aside
+chat-suggestion = Tab to use
+chat-many = Send to several…
+chat-many-title = Send to Several Agents
+chat-many-detail = Creates a task with its own worktree for each
+chat-many-submit = Send
+chat-many-task = { $title } ({ $agent })
+chat-branch = Show changes ({ $branch })
 chat-secret-title = Hand Over a Secret Value
 chat-secret-detail = The value isn’t kept in the chat and is gone in 24 hours
 chat-secret-name = Name
@@ -576,6 +589,8 @@ settings-chat-follow-up-queue = Deliver after the work
 settings-chat-follow-up-steer = Deliver at once
 settings-chat-after-limit = Continue automatically when a plan limit resets
 settings-chat-after-restart = Continue work cut off by quitting when the app opens again
+settings-chat-suggest = Suggest the next message
+settings-chat-suggest-detail = Uses a little of your plan each time the work ends
 chat-queue-merge = Combine into One
 chat-side = Ask on the Side
 chat-origin-side = A question on the side. It knows what was said in the original chat.
@@ -1169,6 +1184,7 @@ cli-usage =
                                         Also create a worktree for the task and work there. --branch names the branch
                                         (automatic if omitted). --base is the branch or commit to start from (the
                                         default branch of origin if omitted). --checkout uses a branch that already exists
+    task add … --agent plugin --chat    Start it as a chat instead of in a terminal
     task add … --wait                   Wait until plugins finish preparing the task (such as the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
@@ -1285,6 +1301,7 @@ cli-usage =
                                         is the last to be carried over (a number from chat turns; the last one if omitted)
     chat switch <chat> <agent>          Switch to another agent, after the work if it is working. The next prompt includes
                                         a digest of the chat so far
+    chat again <chat>                   Open a new chat with the same agent and settings, and print its number
     chat side <chat>                    Open a chat for a question on the side, to the right, and print its number. It knows
                                         what was said, and the work goes on. It goes away if closed unused
     chat bring <chat>                   Add its last reply to the message box of the chat it came from
@@ -1379,6 +1396,7 @@ error-chat-file = File not found: { $path }
 error-chat-image = Couldn’t read the image
 error-chat-no-images = This agent doesn’t support images
 error-chat-too-many = You can attach up to { $count } items at a time
+error-chat-not-shelved = This draft is no longer there.
 error-chat-too-long = Too long to attach (up to { $size } MB). Attach it as a file instead.
 error-chat-too-large = The attached images are too large. Keep the total under { $size } MB.
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task

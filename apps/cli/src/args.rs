@@ -11,6 +11,8 @@ const NUMBERS: &[&str] = &[
     "project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "number",
     "subagent",
 ];
+/// 上のものと同じ名前でも、文字のまま渡すもの（場所と、コメント）。
+const TEXTS: &[(&str, &str)] = &[("chat.attach", "at"), ("chat.attach", "note")];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
@@ -110,6 +112,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             None => (*names.next()?, word),
         };
         let value = match name {
+            _ if TEXTS.contains(&(&id, name)) => json!(text),
             _ if NUMBERS.contains(&name) => json!(text.parse::<i64>().ok()?),
             _ if JSON.contains(&name) => serde_json::from_str(text).ok()?,
             _ => json!(text),
@@ -226,7 +229,9 @@ mod tests {
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         let files = json!({ "chat": "2", "text": "見て", "files": ["/w/web/a.png", "/b c"] });
         ok("chat send 2 見て --file a.png --file /b_c", "chat.send", files);
-        ok("chat attach x --at a.rs:3", "chat.attach", json!({ "task": 3, "text": "x", "at": "a.rs:3" }));
+        let attached = json!({ "task": 3, "text": "x", "at": "a.rs:3", "note": "4" });
+        ok("chat attach x --at a.rs:3 --note 4", "chat.attach", attached);
+        ok("chat fork 12 --at 3", "chat.fork", json!({ "chat": "12", "at": 3 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
         let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
         ok("tab resize 3.7 60 --side left", "tab.resize", resized);

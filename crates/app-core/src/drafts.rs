@@ -156,6 +156,16 @@ impl Core {
         self.used_chat(chat)
     }
 
+    /// 書きかけの指示を、付けたものごと取っておく。`text` は、画面が持っている今の文。
+    pub fn shelve_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
+        self.chats()?.shelve(chat, text).map_err(|e| chat_error(e, chat))
+    }
+
+    /// 取っておいた `at` 番目を、書きかけに戻す。今の書きかけがあれば、代わりに取っておく。返すのは、戻した文。
+    pub fn unshelve_draft(&self, chat: ChatId, at: usize, text: &str) -> Result<String, Message> {
+        self.chats()?.unshelve(chat, at, text).map_err(|e| chat_error(e, chat))
+    }
+
     /// 前に送った指示を、`before` より前から、新しいほうを 1 回分。番号の順。
     pub fn sent_prompts(&self, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
         self.chats()?.sent(chat, before, SENT).map_err(|e| chat_error(e, chat))

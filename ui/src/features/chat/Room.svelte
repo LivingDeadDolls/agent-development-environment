@@ -20,6 +20,7 @@
   import NextAgent from './NextAgent.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
+  import Place from './Place.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Queue from './Queue.svelte';
   import QuotaCard from './QuotaCard.svelte';
@@ -78,6 +79,8 @@
     ];
     return () => stops.forEach((stop) => stop());
   });
+  /** ⌘S は、書きかけを取っておく */
+  onMount(() => host.onMenu((command) => focused && command === 'file-save' && !document.querySelector('dialog[open]') && composer?.shelve()));
   /** 失敗は、渡した先が画面に出す */
   const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
@@ -174,7 +177,7 @@
         </div>
       {/if}
       <!-- サブエージェントには、親だけが頼める -->
-      {#if !inside}<Composer bind:this={composer} {chat} {task} {view} agent={talking} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
+      {#if !inside}<Composer bind:this={composer} {chat} {task} {view} agent={talking} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} /><Place {task} phase={view.phase} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

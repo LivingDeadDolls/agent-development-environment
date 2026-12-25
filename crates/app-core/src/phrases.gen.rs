@@ -181,6 +181,10 @@ pub fn settings_chat_continue_words() -> Message {
     Message { key: "settings-chat-continue-words".into(), args: [].into() }
 }
 
+pub fn settings_chat_suggest_words() -> Message {
+    Message { key: "settings-chat-suggest-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_sound_words() -> Message {
     Message { key: "settings-notice-sound-words".into(), args: [].into() }
 }
@@ -1205,6 +1209,10 @@ pub fn task_agent_none() -> Message {
     Message { key: "task-agent-none".into(), args: [].into() }
 }
 
+pub fn task_agent_chat(arg_agent: Arg) -> Message {
+    Message { key: "task-agent-chat".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
 pub fn task_prompt() -> Message {
     Message { key: "task-prompt".into(), args: [].into() }
 }
@@ -1765,6 +1773,50 @@ pub fn chat_pasted(arg_count: Arg) -> Message {
     Message { key: "chat-pasted".into(), args: [("count".into(), arg_count)].into() }
 }
 
+pub fn chat_again() -> Message {
+    Message { key: "chat-again".into(), args: [].into() }
+}
+
+pub fn chat_again_detail() -> Message {
+    Message { key: "chat-again-detail".into(), args: [].into() }
+}
+
+pub fn chat_shelve() -> Message {
+    Message { key: "chat-shelve".into(), args: [].into() }
+}
+
+pub fn chat_shelf() -> Message {
+    Message { key: "chat-shelf".into(), args: [].into() }
+}
+
+pub fn chat_suggestion() -> Message {
+    Message { key: "chat-suggestion".into(), args: [].into() }
+}
+
+pub fn chat_many() -> Message {
+    Message { key: "chat-many".into(), args: [].into() }
+}
+
+pub fn chat_many_title() -> Message {
+    Message { key: "chat-many-title".into(), args: [].into() }
+}
+
+pub fn chat_many_detail() -> Message {
+    Message { key: "chat-many-detail".into(), args: [].into() }
+}
+
+pub fn chat_many_submit() -> Message {
+    Message { key: "chat-many-submit".into(), args: [].into() }
+}
+
+pub fn chat_many_task(arg_agent: Arg, arg_title: Arg) -> Message {
+    Message { key: "chat-many-task".into(), args: [("agent".into(), arg_agent), ("title".into(), arg_title)].into() }
+}
+
+pub fn chat_branch(arg_branch: Arg) -> Message {
+    Message { key: "chat-branch".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
 pub fn chat_secret_title() -> Message {
     Message { key: "chat-secret-title".into(), args: [].into() }
 }
@@ -2015,6 +2067,14 @@ pub fn settings_chat_after_limit() -> Message {
 
 pub fn settings_chat_after_restart() -> Message {
     Message { key: "settings-chat-after-restart".into(), args: [].into() }
+}
+
+pub fn settings_chat_suggest() -> Message {
+    Message { key: "settings-chat-suggest".into(), args: [].into() }
+}
+
+pub fn settings_chat_suggest_detail() -> Message {
+    Message { key: "settings-chat-suggest-detail".into(), args: [].into() }
 }
 
 pub fn chat_queue_merge() -> Message {
@@ -4271,6 +4331,10 @@ pub fn error_chat_no_images() -> Message {
 
 pub fn error_chat_too_many(arg_count: Arg) -> Message {
     Message { key: "error-chat-too-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_chat_not_shelved() -> Message {
+    Message { key: "error-chat-not-shelved".into(), args: [].into() }
 }
 
 pub fn error_chat_too_long(arg_size: Arg) -> Message {

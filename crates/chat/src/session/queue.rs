@@ -248,6 +248,7 @@ impl Session {
             }
         };
         self.chat.notes.end = None;
+        self.suggestion.clear();
         self.quiet = Some(number);
         (self.chat.notes.turn, self.chat.notes.updated) = (Some(now()), now());
         self.phase = Phase::Working;

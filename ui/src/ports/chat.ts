@@ -17,6 +17,12 @@ export interface ChatPort {
   sendDraft(chat: number, text: string, way: Way): Promise<void>;
   /** 書きかけの文を覚える */
   keep(chat: number, text: string): Promise<void>;
+  /** 書きかけの指示を、付けたものごと取っておく */
+  shelve(chat: number, text: string): Promise<void>;
+  /** 取っておいた at 番目を書きかけに戻し、その文を返す。今の書きかけ（text）があれば、代わりに取っておく */
+  unshelve(chat: number, at: number, text: string): Promise<string>;
+  /** 書きかけの指示を、付けたものと一緒に、いくつかのエージェントに送る。相手ごとに、worktree のあるタスクを作って、その番号を返す */
+  sendToMany(chat: number, text: string, agents: string[]): Promise<number[]>;
   /** 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける */
   attachFiles(chat: number, paths: string[]): Promise<void>;
   /** 書きかけの指示に、ファイルになっていない画像（base64）を付ける */
@@ -52,6 +58,8 @@ export interface ChatPort {
   fork(chat: number, number: number): Promise<number>;
   /** 相手（プラグイン）を替える。作業の途中なら、終わってから。今の相手を選ぶと、替えるのをやめる */
   switchAgent(chat: number, agent: string): Promise<void>;
+  /** 同じ相手・同じ選択（モデルなど）の、新しい会話を作って、その番号を返す */
+  again(chat: number): Promise<number>;
   /** 会話の要点を引き継ぐ、新しい会話を作って、その番号を返す */
   hand(chat: number, agent: string): Promise<number>;
   /** 横で質問する会話を、右に並べて開いて、その番号を返す。元の作業は止まらない */
@@ -82,6 +90,8 @@ export interface ChatPort {
   answer(chat: number, number: number, answer: unknown): Promise<void>;
   /** エージェントが選ばせるもの（モデルなど）の値を変える */
   choose(chat: number, option: string, value: string | boolean): Promise<void>;
+  /** タスクが今いるブランチ。git で管理していないか、どのブランチにもいなければ null */
+  branch(task: number): Promise<string | null>;
   /** タスクの会話の全部 */
   list(task: number): Promise<Listed[]>;
 }

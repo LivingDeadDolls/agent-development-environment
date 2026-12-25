@@ -23,9 +23,10 @@ pub const STEER: &str = "_session/steering";
 /// 覚えておく、道具の 1 つの文字の長さの上限（バイト）。超えたら、初めと終わりだけを残す。
 const LARGE: usize = 200_000;
 
-/// `initialize` に渡すもの。`client` は、アプリの名前と版。
-pub fn introduction(client: &Value) -> Value {
-    json!({
+/// `initialize` に渡すもの。`client` は、アプリの名前と版。`suggests` なら、次の指示の候補を受け取ると名乗る
+/// （名乗ると、往復ごとに考えてもらうことになるので、使うときだけ）。
+pub fn introduction(client: &Value, suggests: bool) -> Value {
+    let mut hello = json!({
         "protocolVersion": VERSION,
         "clientInfo": client,
         "clientCapabilities": {
@@ -33,7 +34,18 @@ pub fn introduction(client: &Value) -> Value {
             "session": { "configOptions": { "boolean": {} }, "notices": {}, "cursors": {}, "compaction": {} },
             "subagents": {},
         },
-    })
+    });
+    if suggests {
+        hello["clientCapabilities"]["session"]["promptSuggestions"] = json!({});
+    }
+    hello
+}
+
+/// 次の指示の候補（`prompt_suggestions_update`）の、初めの 1 つ。文字だけでないものは、入力欄に出せないので使わない。無ければ空。
+pub fn suggestion(update: &Value) -> String {
+    let words = |one: &Value| list(&one["prompt"]).map(|block| text(&block["text"])).collect::<Option<Vec<_>>>();
+    let found = list(&update["suggestions"]).filter_map(words).map(|parts| parts.join("\n").trim().to_owned());
+    found.into_iter().find(|text| !text.is_empty()).unwrap_or_default()
 }
 
 /// `initialize` の返事から読む、できること。要約できるかは、後から届くコマンドの一覧（`commands`）で分かる。

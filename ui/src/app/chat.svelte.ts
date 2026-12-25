@@ -159,6 +159,8 @@ export class Chat {
   show = (chat: number) => this.#attempt(() => this.port.show(chat));
   switchAgent = (agent: string) => this.#attempt(() => this.port.switchAgent(this.id, agent));
   waitForQuota = (on: boolean) => this.#attempt(() => this.port.waitForQuota(this.id, on));
+  /** 同じ相手・同じ選択の新しい会話を、前に出す。 */
+  again = () => this.#attempt(async () => this.port.show(await this.port.again(this.id)));
   side = () => this.#attempt(async () => this.port.show(await this.port.side(this.id)));
   /** 最後の返事を、元の会話の入力欄に足して、そちらを前に出す。 */
   bring = (origin: number) => this.#attempt(async () => (await this.port.bring(this.id), this.port.show(origin)));

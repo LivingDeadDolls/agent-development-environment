@@ -44,6 +44,7 @@ settings-vim-words = vi neovim キーバインド モード
 settings-notice-words = 通知 アラート お知らせ
 settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
 settings-chat-continue-words = 続ける 再開 自動 上限 制限 limit resume
+settings-chat-suggest-words = 予測 提案 候補 suggestion predict
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -301,6 +302,7 @@ task-open = 開く
 task-title-from-prompt = 空欄なら、指示の 1 行目を使います
 task-agent = エージェント
 task-agent-none = 使わない
+task-agent-chat = { $agent }（会話）
 task-prompt = 最初の指示
 task-prompt-example = 例: 原因を調べて、直してください
 task-details = 詳細
@@ -479,6 +481,17 @@ chat-mention-text =
 chat-pasted = { $count ->
    *[other] 貼り付けた文（{ $count } 行）
 }
+chat-again = 同じ設定で新しい会話
+chat-again-detail = ⌥⌘ + Enter なら、送信してから開きます
+chat-shelve = 書きかけを取っておく
+chat-shelf = 取っておいた書きかけ
+chat-suggestion = Tab で入力
+chat-many = 複数に送る…
+chat-many-title = 複数のエージェントに送る
+chat-many-detail = それぞれに、worktree 付きのタスクを作ります
+chat-many-submit = 送信
+chat-many-task = { $title }（{ $agent }）
+chat-branch = 変更を見る（{ $branch }）
 chat-secret-title = 秘密の値を渡す
 chat-secret-detail = 値は会話に残らず、24 時間で消えます
 chat-secret-name = 名前
@@ -549,6 +562,8 @@ settings-chat-follow-up-queue = 作業が終わってから渡す
 settings-chat-follow-up-steer = 作業中でもすぐに渡す
 settings-chat-after-limit = プランの上限に達したら、戻ってから自動で続ける
 settings-chat-after-restart = 終了して止まった作業を、次に開いたときに自動で続ける
+settings-chat-suggest = 次のメッセージの候補を出す
+settings-chat-suggest-detail = 作業が終わるたびに、プランの枠を少し使います
 chat-queue-merge = 1 つにまとめる
 chat-side = 横で質問
 chat-origin-side = 横での質問。元の会話の内容を引き継いでいます
@@ -1118,6 +1133,8 @@ cli-usage =
                                         専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
                                         自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
                                         ブランチ）。--checkout を付けると、今あるブランチの worktree を作る
+    task add … --agent プラグイン --chat
+                                        ターミナルではなく、会話で始める
     task add … --wait                   プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
@@ -1223,6 +1240,7 @@ cli-usage =
     chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
                                         引き継ぐか（chat turns の番号。省略すると、最後まで）
     chat switch <会話> <エージェント>   相手のエージェントを切り替える。作業中なら、終わってから。次の指示に、これまでの要点が付く
+    chat again <会話>                   同じ相手・同じ設定の新しい会話を開き、その番号を出す
     chat side <会話>                    横で質問する会話を、右に並べて開き、その番号を出す。元の会話の内容を引き継ぎ、
                                         作業は止まらない。何も話さずに閉じると消える
     chat bring <会話>                   最後の返事を、分岐などをする前の、元の会話の入力欄に足す
@@ -1326,6 +1344,7 @@ error-chat-file = ファイルが見つかりません: { $path }
 error-chat-image = 画像を読み込めませんでした
 error-chat-no-images = このエージェントは画像に対応していません
 error-chat-too-many = 一度に添付できるのは { $count } 個までです
+error-chat-not-shelved = この書きかけは、もうありません
 error-chat-too-long = 長すぎて添付できません（{ $size } MB まで）。ファイルにして添付してください
 error-chat-too-large = 添付した画像が大きすぎます。合計 { $size } MB までにしてください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください

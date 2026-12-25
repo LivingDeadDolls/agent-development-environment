@@ -8,7 +8,13 @@ use serde_json::{Value, json};
 use task::{Board, Launch, Place, Plan, Project, ProjectId, Task, TaskChange};
 
 use super::{Ask, Change, DONE, Nothing, OfTask};
-use crate::{Core, errors::task_error, making::Asked, phrases, tidy::now};
+use crate::{
+    Core,
+    errors::task_error,
+    making::{Asked, TALK},
+    phrases,
+    tidy::now,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +116,9 @@ struct AddTask {
     checkout: Option<String>,
     /// 一緒に始めるプラグイン
     agent: Option<String>,
+    /// `agent` を、ターミナルではなく、会話で始める
+    #[serde(default)]
+    chat: bool,
     /// その最初の指示
     prompt: Option<String>,
     /// 呼んだタブ。始めるものに伝える
@@ -127,7 +136,9 @@ impl AddTask {
             Self { checkout: Some(branch), branch: None, base: None, .. } => {
                 Some(Place::Existing { branch: branch.clone() })
             }
-            Self { checkout: Some(_), .. } | Self { prompt: Some(_), agent: None, .. } => None,
+            Self { checkout: Some(_), .. }
+            | Self { prompt: Some(_), agent: None, .. }
+            | Self { chat: true, agent: None, .. } => None,
             Self { worktree: false, branch: None, base: None, .. } => Some(Place::Project),
             Self { branch, base, .. } => {
                 Some(Place::New { branch: branch.clone().unwrap_or_default(), base: base.clone().unwrap_or_default() })
@@ -256,6 +267,7 @@ impl Core {
                     None => self.project_at(&new.folder)?,
                 };
                 let start = |agent: String| {
+                    let agent = if new.chat { format!("{TALK}{agent}") } else { agent };
                     Ok(Launch { command: self.starter(&agent)?, prompt: new.prompt.unwrap_or_default() })
                 };
                 let launch = new.agent.map(start).transpose()?;

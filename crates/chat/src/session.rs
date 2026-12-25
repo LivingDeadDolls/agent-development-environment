@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::{
     ChatError, acp,
     checkpoint::Snapshot,
-    draft::Command,
+    draft::{Command, Draft},
     hidden::Hidden,
     model::{
         Can, Chat, Choice, Compaction, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
@@ -227,6 +227,8 @@ pub(crate) struct Session {
     before: Option<Snapshot>,
     /// 会話とファイルを戻している途中
     pub moving: bool,
+    /// エージェントの考えた、次の指示の候補。無ければ空
+    suggestion: String,
 }
 
 pub(crate) fn now() -> i64 {
@@ -296,6 +298,7 @@ impl Session {
             preparing: None,
             before: None,
             moving: false,
+            suggestion: String::new(),
         }
     }
 
@@ -324,6 +327,8 @@ impl Session {
             briefing: self.chat.notes.brief.as_ref().is_some_and(|brief| brief.given.is_none()),
             quota: self.chat.notes.quota.clone(),
             undo: self.chat.notes.undo.is_some(),
+            suggestion: self.suggestion.clone(),
+            shelf: self.chat.notes.shelf.iter().map(Draft::title).collect(),
         }
     }
 
@@ -647,6 +652,10 @@ impl Session {
             "cursor_update" => self.mark(update),
             "usage_update" => self.measured(update["used"].as_u64()),
             _ if replaying => {}
+            "prompt_suggestions_update" => {
+                self.suggestion = acp::suggestion(update);
+                self.show();
+            }
             "subagent_update" => self.subagent(update),
             "compaction_update" | "compaction_summary_chunk" => self.compaction(update),
             "agent_message_chunk" => self.say(false, update),
@@ -703,13 +712,13 @@ impl Session {
         self.agent.is_some()
     }
 
-    /// 起動した。`folder` は、エージェントが作業するフォルダ。
-    pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String) {
+    /// 起動した。`folder` は、エージェントが作業するフォルダ。`suggests` なら、次の指示の候補を出してもらう。
+    pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String, suggests: bool) {
         (self.agent, self.folder) = (Some(agent), folder);
         (self.phase, self.problem, self.due) = (Phase::Starting, None, None);
         // 前に選んだ値のまま、続ける
         self.wanted = self.chat.notes.options.iter().map(|one| (one.id.clone(), one.value.clone())).collect();
-        self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client));
+        self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client, suggests));
         self.show();
     }
 
@@ -729,6 +738,7 @@ impl Session {
         self.phase = Phase::Idle;
         self.preparing = None;
         self.asks.clear();
+        self.suggestion.clear();
         self.refuse_secrets();
         self.asked.clear();
         // 渡している途中のものは、返事が来ないので、順番に戻す

@@ -12,6 +12,9 @@ use terminal::TerminalId;
 
 use crate::{Change, Core, errors::task_error, events::By, panes::TERMINAL};
 
+/// 一緒に始めるものの名前の初めに付けると、会話で始める（`chat.<プラグイン>`）。
+pub(crate) const TALK: &str = "chat.";
+
 /// worktree の起点に選べるブランチ。
 #[derive(Debug, Serialize)]
 pub struct Branch {
@@ -136,10 +139,14 @@ impl Core {
             self.close_pane(task, pane.id)?;
         }
         // 「- 」で始まる箇条書きなどが、オプションとして読まれないように
-        let prompt = format!("{}{}", if prompt.trim().starts_with('-') { " " } else { "" }, prompt.trim());
+        let dashed = prompt.trim().starts_with('-') && !command.starts_with(TALK);
+        let prompt = format!("{}{}", if dashed { " " } else { "" }, prompt.trim());
         let args: Vec<_> = Some(prompt).filter(|prompt| !prompt.is_empty()).into_iter().collect();
         let by = asked.by.env().map(|(_, by)| by);
-        let started = self.run(command, json!({ "task": task, "tab": asked.tab, "args": args, "by": by })).map(drop);
+        let started = match command.strip_prefix(TALK) {
+            Some(agent) => self.start_chat(task, agent, args.first().map_or("", |prompt| prompt), &asked.by),
+            None => self.run(command, json!({ "task": task, "tab": asked.tab, "args": args, "by": by })).map(drop),
+        };
         // 何も開かれなければ、いつものターミナルを出す
         let layout = self.arrange(task, |layout| {
             if layout.groups.is_empty() {
