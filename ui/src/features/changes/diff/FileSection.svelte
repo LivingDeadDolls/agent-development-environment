@@ -239,7 +239,7 @@
     <button type="button" aria-expanded={!diff.folded} aria-label={diff.folded ? t('diff-unfold', { file: name }) : t('diff-fold', { file: name })} onclick={fold}>
       <span class={['chevron', { open: !diff.folded }]}><Icon name="chevron-right" size={12} /></span>
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
-      <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
+      <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}<span>{shownName(name)}</span></span>
     </button>
     {#if file.area === 'conflicted' && diff.conflicts}
       {#if diff.conflicts.length}<span class="conflicts">{t('conflict-left', { count: diff.conflicts.length })}</span>
@@ -329,17 +329,30 @@
     rotate: 90deg;
   }
 
-  /* 長いパスは、終わりのファイルの名前が見えるように */
   .path {
-    overflow: hidden;
-    direction: rtl;
-    text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    white-space: pre;
   }
 
-  .folder {
+  .path > span {
+    overflow: hidden;
+    flex: none;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+
+  /* 長いパスは、終わりのほうが見えるように（書き方の理由は、../ChangeRow.svelte）。縮めるのは、フォルダだけ */
+  .path > .folder {
+    flex: 0 1 auto;
     color: var(--muted);
+    direction: rtl;
+  }
+
+  .folder::before,
+  .folder::after {
+    content: '\200e';
   }
 
   .notes {
