@@ -132,7 +132,8 @@
         onClick(target, x, y) {
           if (!isWeb(target) || !settings.config.browser.link_menu) return;
           clicked = target;
-          linkMenu.openAt(x, y);
+          // 離した時に開くと、外を押したとみなされて、すぐに閉じる
+          setTimeout(() => linkMenu.openAt(x, y));
         },
         // 並びを逆にする文字と、行を分ける文字（本物の行き先を、画面の外へ押し出せる）は、行き先を偽れるので除く
         onHover: (target) => (link = target?.replace(/[\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, '') ?? null),
