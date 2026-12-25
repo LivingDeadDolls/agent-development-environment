@@ -1009,12 +1009,15 @@ test('アプリを開き直しても、動いているものと並びが残る',
   await has(tab, 'working');
   cli(['tab', 'label', tab, 'mine']);
   const tabs = rows('tab', 'list').map(([name]) => name);
+  const file = join(home, 'work/web-app/panel.txt');
+  writeFileSync(file, '');
   cli(['panel', 'open', 'files']);
   restart();
   await sees('web-app');
-  await sees('ファイルの一覧');
+  await sees('panel.txt');
+  rmSync(file);
   cli(['panel', 'close']);
-  await gone('ファイルの一覧');
+  await gone('サイドパネルを閉じる');
   await until(() => assert.deepEqual(rows('tab', 'list').map(([name]) => name), tabs));
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
