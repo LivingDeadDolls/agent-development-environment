@@ -28,6 +28,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    setup::Setups,
 };
 
 /// 動いているターミナル。
@@ -78,6 +79,7 @@ pub struct Core {
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
     pub(crate) events: Events,
+    pub(crate) setups: Setups,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -131,6 +133,7 @@ impl Core {
             typing: Mutex::default(),
             notices: Notices::default(),
             events: Events::default(),
+            setups: Setups::new(data),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
@@ -231,14 +234,14 @@ impl Core {
         self.add_task_by(project, title, worktree, &By::default()).map(|(added, _)| added)
     }
 
-    /// 2 つ目に返すものは、プラグインの準備が 1 つ失敗するたびに届き、全部が終わると切れる。
+    /// 2 つ目に返すものは、準備（作ったときのコマンドと、プラグインのもの）が 1 つ失敗するたびに届き、全部が終わると切れる。
     pub(crate) fn add_task_by(
         &self,
         project: ProjectId,
         title: &str,
         worktree: Option<&str>,
         by: &By,
-    ) -> Result<(Added, Receiver<()>), Message> {
+    ) -> Result<(Added, [Receiver<()>; 2]), Message> {
         // origin に最新のものを聞いている間に、付けてもらう
         let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
         let naming = unnamed.then(|| self.name_branch(project, title));
@@ -263,15 +266,19 @@ impl Core {
     }
 
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
-    /// worktree も消す。失うものがあれば、何もせずに断る。`keep` なら、worktree は残す。
-    pub fn remove_task(&self, task: TaskId, keep: bool) -> Result<(), Message> {
-        self.remove_task_by(task, keep, &By::default())
+    /// worktree も消す。失うものがあるか、消す前のコマンドがうまくいかなければ、消さずに断る。`keep` なら、worktree は残す。
+    /// `skip_cleanup` なら、消す前のコマンドを動かさない。
+    pub fn remove_task(&self, task: TaskId, keep: bool, skip_cleanup: bool) -> Result<(), Message> {
+        self.remove_task_by(task, keep, skip_cleanup, &By::default())
     }
 
-    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, by: &By) -> Result<(), Message> {
+    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, skip_cleanup: bool, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
+        if with_worktree && !skip_cleanup {
+            self.clean_up(task)?;
+        }
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
@@ -435,7 +442,7 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        Ok(Start { folder, shell, env })
+        self.setups.start(terminal, Start { folder, shell, env })
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
@@ -611,7 +618,7 @@ mod tests {
         let size = Size { cols: 80, rows: 24 };
         let refused = second.open_terminal(TerminalId { task: TaskId(1), number: 1 }, size, false, Box::new(|_| {}));
         assert_eq!(refused.unwrap_err().key, "error-store-in-use");
-        assert_eq!(second.remove_task(TaskId(1), false).unwrap_err().key, "error-store-in-use");
+        assert_eq!(second.remove_task(TaskId(1), false, false).unwrap_err().key, "error-store-in-use");
         assert!(!first.close_orphans(), "確かめられなければ、後でやり直す");
     }
 }

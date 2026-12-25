@@ -157,7 +157,7 @@ impl Core {
     }
 
     /// 変わったことを、画面に知らせる。
-    fn tell(&self, change: Change) {
+    pub(crate) fn tell(&self, change: Change) {
         if let Some(changed) = self.changed.get() {
             changed(change);
         }
@@ -668,10 +668,8 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        assert_eq!(
-            run("config.list", json!({ "project": project })),
-            Ok(json!([{ "key": "plugins.hi.word", "value": "yo" }]))
-        );
+        let listed = run("config.list", json!({ "project": project })).unwrap();
+        assert_eq!(listed.as_array().unwrap().last(), Some(&json!({ "key": "plugins.hi.word", "value": "yo" })));
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));

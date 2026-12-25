@@ -18,8 +18,9 @@
   import Section from './Section.svelte';
   import SkillRow from './SkillRow.svelte';
   import UpdateSection from './UpdateSection.svelte';
+  import WorktreePage from './WorktreePage.svelte';
 
-  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | PlannedPage;
+  type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | 'worktree' | PlannedPage;
   /** 設定の画面。変えたものは、すぐに保存して反映する。project は、設定の対象（null なら、すべてのプロジェクト）。 */
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
@@ -43,7 +44,7 @@
     { id: 'shortcuts', label: t('settings-page-shortcuts'), icon: 'keyboard', group: t('settings-group-app') },
     plugins,
   ] as const);
-  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, plugins] as const);
+  const inProject = $derived([{ id: 'project', label: t('settings-page-project'), icon: 'folder', group: t('settings-group-project') }, { id: 'worktree', label: t('settings-page-worktree'), icon: 'branch', group: t('settings-group-project') }, plugins] as const);
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
   const pages = $derived(scoped ? [...inProject] : [...everywhere]);
@@ -184,6 +185,8 @@
     {:else if page === 'shortcuts'}
       <p class="note">{t('settings-shortcuts-note')}</p>
       <PlannedPageView rows={planned(t)} />
+    {:else if chosen && page === 'worktree'}
+      {#key chosen.id}<WorktreePage project={chosen} />{/key}
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}

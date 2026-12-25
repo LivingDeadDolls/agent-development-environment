@@ -12,6 +12,7 @@ settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
 settings-page-plugins = Plugins
 settings-page-project = Project
+settings-page-worktree = Worktree
 settings-group-app = App
 settings-group-more = Extensions
 settings-group-project = Project
@@ -78,6 +79,14 @@ settings-project-icon-detail = If none is chosen, an image from the folder or th
 settings-project-icon-none = None chosen
 settings-project-icon-choose = Choose an image
 settings-project-icon-remove = Remove the image
+settings-worktree-setup = Command on creation
+settings-worktree-setup-detail = If blank, uses .worktreesetup and .worktreecleanup
+settings-worktree-run = Run on creation
+settings-worktree-run-auto = Automatic
+settings-worktree-run-ask = Ask first
+settings-worktree-run-never = Never
+settings-worktree-cleanup = Command before deletion
+settings-worktree-cleanup-detail = e.g. docker compose down
 settings-plugin-add = Add a plugin
 settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
 settings-plugin-folder = Open Folder
@@ -236,6 +245,21 @@ task-remove-worktree = Delete the worktree too
 task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
 task-remove-submit = Delete
 task-removing = Deleting…
+task-stopped-title = “{ $task }” was not deleted
+task-stopped-failed = The command before deletion failed. The task and its worktree are still there.
+task-stopped-late = The command before deletion didn’t finish within 1 minute. The task and its worktree are still there.
+task-stopped-refused = { $file } wasn’t run because it isn’t allowed or has changed since you allowed it. The task and its worktree are still there.
+task-stopped-submit = Delete Anyway
+
+setup-ask =
+    Run this?
+    Enter to run   Ctrl+C to cancel
+setup-ask-files =
+    Run these files from the repository? (Allowed until they change)
+    Enter to allow and run   Ctrl+C to cancel
+setup-ask-cleanup =
+    Run this file before the worktree is deleted? (Allowed until it changes)
+    Enter to allow   Ctrl+C to cancel
 project-fold = Collapse { $project }
 project-unfold = Expand { $project }
 project-menu = { $project } menu
@@ -333,13 +357,15 @@ cli-usage =
     task add <name> [--project number] [--worktree] [--branch name] [--wait]
                                         Add a task and print its number. With --worktree, a worktree is created for the
                                         task and it works there. --branch names the branch (automatic if omitted).
-                                        With --wait, wait until plugins finish preparing it (such as the setup command)
+                                        With --wait, wait until it is prepared (such as by the command on creation)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
-    task remove <number> [--force] [--keep]
+    task remove <number> [--force] [--keep] [--skip-cleanup]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
-                                        deleted without asking. With --keep, the worktree is kept
+                                        deleted without asking. With --keep, the worktree is kept.
+                                        Not deleted if the command before deletion fails or takes over 1 minute.
+                                        With --skip-cleanup, delete without running that command
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
@@ -419,6 +445,7 @@ error-plugin-off = The plugin “{ $plugin }” is disabled. To use it, enable i
 error-plugin-broken = There’s a mistake in plugin.toml of the plugin “{ $plugin }”: { $detail }
 error-plugin-failed = { $command } failed: { $detail }
 error-config-shared = This setting can’t be changed per project: { $key }
+error-config-project = This setting is per project. Give the project number with --project: { $key }
 error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
@@ -445,7 +472,16 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
-error-task-unprepared = Created task { $task }, but a plugin failed to prepare it. See its tabs or log.txt for the reason
+error-task-unprepared = Created task { $task }, but preparing it failed. See its tabs or log.txt for the reason
+error-cleanup-failed =
+    Not deleted because the command before deletion failed: { $command }
+    { $detail }
+    To delete without running it, add --skip-cleanup
+error-cleanup-late =
+    Not deleted because the command before deletion didn’t finish within 1 minute: { $command }
+    { $detail }
+    To delete without running it, add --skip-cleanup
+error-cleanup-refused = Not deleted because { $file } isn’t allowed or has changed since you allowed it. To delete without running it, add --skip-cleanup
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }

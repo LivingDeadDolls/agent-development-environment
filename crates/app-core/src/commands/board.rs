@@ -1,6 +1,10 @@
 //! プロジェクトとタスク。
 
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::mpsc::{Receiver, RecvTimeoutError},
+    time::Instant,
+};
 
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
@@ -8,7 +12,7 @@ use serde_json::{Value, json};
 use task::{Board, Project, ProjectId, Task};
 
 use super::{Ask, Change, DONE, Nothing, OfTask};
-use crate::{Core, errors::task_error, phrases};
+use crate::{Core, errors::task_error, events::LIMIT, phrases};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,7 +66,7 @@ struct AddTask {
     worktree: bool,
     /// そのブランチの名前。書けば、`worktree` が無くても作る
     branch: Option<String>,
-    /// プラグインの準備（依存のインストールなど）が終わるまで待つ。失敗したものがあれば、タスクは残して、失敗を返す
+    /// 準備（依存のインストールなど）が終わるまで待つ。失敗したものがあれば、タスクは残して、失敗を返す
     #[serde(default)]
     wait: bool,
 }
@@ -83,6 +87,26 @@ struct RemoveTask {
     /// worktree は残す
     #[serde(default)]
     keep: bool,
+    /// 消す前のコマンドを動かさない
+    #[serde(default, rename = "skip-cleanup")]
+    skip_cleanup: bool,
+}
+
+/// 全部が終わるまで待つ。失敗したものか、時間内に終わらないものがあれば false。
+fn ended_well(preparing: &[Receiver<()>]) -> bool {
+    let start = Instant::now();
+    let mut well = true;
+    for one in preparing {
+        loop {
+            match one.recv_timeout(LIMIT.saturating_sub(start.elapsed())) {
+                // 失敗したものがあっても、ほかのものを待つ
+                Ok(()) => well = false,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => return false,
+            }
+        }
+    }
+    well
 }
 
 impl Core {
@@ -157,8 +181,7 @@ impl Core {
                 let branch = branch.or(worktree.then(String::new));
                 let (added, preparing) = self.add_task_by(project, &title, branch.as_deref(), by)?;
                 self.tell(Change::Board);
-                // どのスクリプトにも、時間の上限がある
-                if wait && preparing.iter().count() > 0 {
+                if wait && !ended_well(&preparing) {
                     return Err(phrases::error_task_unprepared(Arg::Text(added.task.id.0.to_string())));
                 }
                 Ok(json!(added.task.id))
@@ -183,13 +206,13 @@ impl Core {
             }
             "remove" => {
                 let by = ask.by;
-                let RemoveTask { task, force, keep } = ask.read()?;
+                let RemoveTask { task, force, keep, skip_cleanup } = ask.read()?;
                 self.tasks()?.folder(task).map_err(task_error)?;
                 // force なら、並びを読めないタスクも消せる
                 if !force {
                     self.check_idle(task, &self.panes_of(task)?, force)?;
                 }
-                self.remove_task_by(task, keep, by)?;
+                self.remove_task_by(task, keep, skip_cleanup, by)?;
                 self.tell(Change::Board);
                 DONE
             }

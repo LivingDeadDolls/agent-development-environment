@@ -54,7 +54,9 @@
     if (error === null) return dialog.close();
     await tick();
     // 待つ間に入力欄へ移っていたら、そのまま打てるように
-    if (!dialog.querySelector(':focus')) at?.focus();
+    if (dialog.querySelector(':focus')) return;
+    // 元に戻せないものは、続けて Enter を押しても実行しないように、「やめる」に戻す
+    (danger ? dialog.querySelector<HTMLElement>('form > div:last-child button') : at)?.focus();
   }
 </script>
 

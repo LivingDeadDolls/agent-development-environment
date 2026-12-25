@@ -4,7 +4,7 @@ mod model;
 
 pub use model::{
     Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
-    Plugins, Project, Terminal, Theme,
+    Plugins, Project, Run, Terminal, Theme, Worktree,
 };
 pub use toml::Value;
 
@@ -230,7 +230,8 @@ mod tests {
         let mut config = settings.get().unwrap();
         assert_eq!((config.plugins.enabled.as_slice(), config.plugins.settings.len()), (&["x".to_owned()][..], 1));
         config.plugins.settings.get_mut("x").unwrap().insert("b".into(), true.into());
-        let own = Project { plugins: [("x".into(), [("a".into(), 2.into())].into())].into() };
+        let plugins = [("x".into(), [("a".into(), 2.into())].into())].into();
+        let own = Project { plugins, ..Project::default() };
         config.projects.insert("/w/web".into(), own);
         settings.save(config.clone()).unwrap();
         let added = "\n[projects.\"/w/web\".plugins.x]\na = 2\n";
@@ -241,6 +242,17 @@ mod tests {
         config.plugins.enabled.clear();
         settings.save(config.clone()).unwrap();
         assert_eq!(settings.get().unwrap(), Config::default());
+    }
+
+    #[test]
+    fn only_the_decided_commands_of_a_project_are_written() {
+        let (settings, file) = settings("");
+        let mut config = settings.get().unwrap();
+        let worktree = Worktree { setup: " make deps ".into(), run: Run::Ask, cleanup: " ".into() };
+        config.projects.insert("/w/web".into(), Project { worktree, ..Project::default() });
+        let saved = settings.save(config).unwrap();
+        assert_eq!(file.read().unwrap(), "[projects.\"/w/web\".worktree]\nsetup = \"make deps\"\nrun = \"ask\"\n");
+        assert_eq!(settings.get().unwrap(), saved);
     }
 
     #[test]

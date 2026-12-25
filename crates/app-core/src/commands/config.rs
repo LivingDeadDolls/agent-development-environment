@@ -2,7 +2,7 @@
 
 use std::sync::PoisonError;
 
-use config::{Config, CustomTheme};
+use config::{Config, CustomTheme, Worktree};
 use kernel::{Arg, Base, Message};
 use plugin::Setting;
 use serde::Deserialize;
@@ -79,6 +79,12 @@ impl Core {
                         all.extend(items.map(|(item, v)| json!({ "key": format!("{section}.{item}"), "value": v })));
                     }
                 }
+                if let Some(path) = &project {
+                    let own = config.projects.get(path).map(|own| own.worktree.clone()).unwrap_or_default();
+                    let items = worktree_items(&own);
+                    let items = items.as_object().into_iter().flatten();
+                    all.extend(items.map(|(item, v)| json!({ "key": format!("worktree.{item}"), "value": v })));
+                }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
                     for setting in settings.iter().filter(|setting| project.is_none() || setting.project) {
@@ -92,6 +98,9 @@ impl Core {
             "set" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Set { key, value, project } = ask.read()?;
+                if let Some(item) = key.strip_prefix("worktree.") {
+                    return self.set_worktree(&key, item, Some(value), project);
+                }
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
@@ -101,6 +110,9 @@ impl Core {
             "reset" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
+                if let Some(item) = key.strip_prefix("worktree.") {
+                    return self.set_worktree(&key, item, None, project).and(DONE);
+                }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
@@ -187,6 +199,30 @@ impl Core {
         Ok(json!(read))
     }
 
+    /// プロジェクトの、worktree を作ったときと消す前のコマンド。`value` が None なら、既定に戻す。
+    fn set_worktree(
+        &self,
+        key: &str,
+        item: &str,
+        value: Option<Value>,
+        project: Option<ProjectId>,
+    ) -> Result<Value, Message> {
+        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.into())))?;
+        let path = self.project_path(project)?;
+        let mut config = self.config_now()?;
+        let own = &mut config.projects.entry(path.clone()).or_default().worktree;
+        let mut items = worktree_items(own);
+        let usual = worktree_items(&Worktree::default()).get(item).cloned().ok_or_else(|| unknown(key))?;
+        let value = value.unwrap_or(usual);
+        items[item] = value.clone();
+        *own = serde_json::from_value(items).map_err(|e| wrong(key, &value, false, &choices(&e.to_string())))?;
+        config.projects.retain(|_, project| *project != config::Project::default());
+        let saved = self.save_config(config)?;
+        self.tell(Change::Config);
+        let own = saved.projects.get(&path).map(|own| own.worktree.clone()).unwrap_or_default();
+        Ok(worktree_items(&own)[item].take())
+    }
+
     /// `<プラグイン>.<項目>` の指す項目。
     fn plugin_setting(&self, key: &str, name: &str) -> Result<(String, Setting), Message> {
         let (plugin, item) = name.split_once('.').ok_or_else(|| unknown(key))?;
@@ -205,10 +241,15 @@ impl Core {
     }
 
     /// 今の設定。ファイルを読めなければ失敗（既定の値を土台に保存すると、手で書いたものを失う）。
-    pub(super) fn config_now(&self) -> Result<Config, Message> {
+    pub(crate) fn config_now(&self) -> Result<Config, Message> {
         let loaded = self.load_config();
         loaded.error.map_or(Ok(loaded.config), Err)
     }
+}
+
+/// 決めていない項目も入れたもの（保存する形には、決めたものしか無い）。
+fn worktree_items(Worktree { setup, run, cleanup }: &Worktree) -> Value {
+    json!({ "setup": setup, "run": run, "cleanup": cleanup })
 }
 
 fn pointer(key: &str) -> String {

@@ -3,6 +3,7 @@
 mod git;
 mod include;
 mod safe;
+mod scripts;
 
 use std::{
     path::{Path, PathBuf},
@@ -12,6 +13,7 @@ use std::{
 };
 
 use git::{Tree, default_branch, exists, fetch, git, git_offline, real, remote, trees};
+pub use scripts::{CLEANUP, SETUP, Script, Scripts, Setup};
 use task::{Base, Branch, Made, WorktreeError, Worktrees};
 
 /// 置き場所の名前の終わり。`<リポジトリ>.worktrees`

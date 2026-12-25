@@ -148,8 +148,8 @@ export class Workspace {
     this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
   }
 
-  async removeTask(task: number, keep: boolean): Promise<void> {
-    await this.#port.removeTask(task, keep);
+  async removeTask(task: number, keep: boolean, skipCleanup: boolean): Promise<void> {
+    await this.#port.removeTask(task, keep, skipCleanup);
     this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
   }
 

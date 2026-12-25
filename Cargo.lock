@@ -27,6 +27,7 @@ name = "adapter-git-worktree"
 version = "0.0.0"
 dependencies = [
  "log",
+ "sha2",
  "task",
  "tempfile",
 ]

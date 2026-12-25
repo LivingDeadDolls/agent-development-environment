@@ -53,6 +53,10 @@ pub fn settings_page_project() -> Message {
     Message { key: "settings-page-project".into(), args: [].into() }
 }
 
+pub fn settings_page_worktree() -> Message {
+    Message { key: "settings-page-worktree".into(), args: [].into() }
+}
+
 pub fn settings_group_app() -> Message {
     Message { key: "settings-group-app".into(), args: [].into() }
 }
@@ -315,6 +319,38 @@ pub fn settings_project_icon_choose() -> Message {
 
 pub fn settings_project_icon_remove() -> Message {
     Message { key: "settings-project-icon-remove".into(), args: [].into() }
+}
+
+pub fn settings_worktree_setup() -> Message {
+    Message { key: "settings-worktree-setup".into(), args: [].into() }
+}
+
+pub fn settings_worktree_setup_detail() -> Message {
+    Message { key: "settings-worktree-setup-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_run() -> Message {
+    Message { key: "settings-worktree-run".into(), args: [].into() }
+}
+
+pub fn settings_worktree_run_auto() -> Message {
+    Message { key: "settings-worktree-run-auto".into(), args: [].into() }
+}
+
+pub fn settings_worktree_run_ask() -> Message {
+    Message { key: "settings-worktree-run-ask".into(), args: [].into() }
+}
+
+pub fn settings_worktree_run_never() -> Message {
+    Message { key: "settings-worktree-run-never".into(), args: [].into() }
+}
+
+pub fn settings_worktree_cleanup() -> Message {
+    Message { key: "settings-worktree-cleanup".into(), args: [].into() }
+}
+
+pub fn settings_worktree_cleanup_detail() -> Message {
+    Message { key: "settings-worktree-cleanup-detail".into(), args: [].into() }
 }
 
 pub fn settings_plugin_add() -> Message {
@@ -945,6 +981,38 @@ pub fn task_removing() -> Message {
     Message { key: "task-removing".into(), args: [].into() }
 }
 
+pub fn task_stopped_title(arg_task: Arg) -> Message {
+    Message { key: "task-stopped-title".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_stopped_failed() -> Message {
+    Message { key: "task-stopped-failed".into(), args: [].into() }
+}
+
+pub fn task_stopped_late() -> Message {
+    Message { key: "task-stopped-late".into(), args: [].into() }
+}
+
+pub fn task_stopped_refused(arg_file: Arg) -> Message {
+    Message { key: "task-stopped-refused".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn task_stopped_submit() -> Message {
+    Message { key: "task-stopped-submit".into(), args: [].into() }
+}
+
+pub fn setup_ask() -> Message {
+    Message { key: "setup-ask".into(), args: [].into() }
+}
+
+pub fn setup_ask_files() -> Message {
+    Message { key: "setup-ask-files".into(), args: [].into() }
+}
+
+pub fn setup_ask_cleanup() -> Message {
+    Message { key: "setup-ask-cleanup".into(), args: [].into() }
+}
+
 pub fn project_fold(arg_project: Arg) -> Message {
     Message { key: "project-fold".into(), args: [("project".into(), arg_project)].into() }
 }
@@ -1265,6 +1333,10 @@ pub fn error_config_shared(arg_key: Arg) -> Message {
     Message { key: "error-config-shared".into(), args: [("key".into(), arg_key)].into() }
 }
 
+pub fn error_config_project(arg_key: Arg) -> Message {
+    Message { key: "error-config-project".into(), args: [("key".into(), arg_key)].into() }
+}
+
 pub fn error_command_unknown(arg_command: Arg) -> Message {
     Message { key: "error-command-unknown".into(), args: [("command".into(), arg_command)].into() }
 }
@@ -1359,6 +1431,18 @@ pub fn error_task_unknown() -> Message {
 
 pub fn error_task_unprepared(arg_task: Arg) -> Message {
     Message { key: "error-task-unprepared".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn error_cleanup_failed(arg_command: Arg, arg_detail: Arg) -> Message {
+    Message { key: "error-cleanup-failed".into(), args: [("command".into(), arg_command), ("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_cleanup_late(arg_command: Arg, arg_detail: Arg) -> Message {
+    Message { key: "error-cleanup-late".into(), args: [("command".into(), arg_command), ("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_cleanup_refused(arg_file: Arg) -> Message {
+    Message { key: "error-cleanup-refused".into(), args: [("file".into(), arg_file)].into() }
 }
 
 pub fn error_worktree_unavailable() -> Message {

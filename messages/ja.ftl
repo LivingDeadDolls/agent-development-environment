@@ -12,6 +12,7 @@ settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
+settings-page-worktree = worktree
 settings-group-app = アプリ
 settings-group-more = 拡張
 settings-group-project = プロジェクト
@@ -78,6 +79,14 @@ settings-project-icon-detail = 選択しない場合は、フォルダ内の画�
 settings-project-icon-none = 未選択
 settings-project-icon-choose = 画像を選択
 settings-project-icon-remove = 画像を外す
+settings-worktree-setup = 作ったときのコマンド
+settings-worktree-setup-detail = 空欄なら .worktreesetup と .worktreecleanup を使用
+settings-worktree-run = 作ったときの実行
+settings-worktree-run-auto = 自動で実行
+settings-worktree-run-ask = 確認してから実行
+settings-worktree-run-never = 実行しない
+settings-worktree-cleanup = 消す前のコマンド
+settings-worktree-cleanup-detail = 例: docker compose down
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -236,6 +245,21 @@ task-remove-worktree = worktree も削除
 task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。worktree のフォルダは、.env など Git で管理していないファイルも含めて削除します。
 task-remove-submit = 削除
 task-removing = 削除中…
+task-stopped-title = 「{ $task }」の削除を止めました
+task-stopped-failed = 消す前のコマンドが失敗しました。タスクと worktree は残っています。
+task-stopped-late = 消す前のコマンドが 1 分以内に終わりませんでした。タスクと worktree は残っています。
+task-stopped-refused = { $file } は、許可していないか、許可した後に変わったため、実行していません。タスクと worktree は残っています。
+task-stopped-submit = それでも削除
+
+setup-ask =
+    実行しますか？
+    Enter 実行   Ctrl+C 中止
+setup-ask-files =
+    このリポジトリのファイルを実行しますか？（中身が変わるまで有効）
+    Enter 許可して実行   Ctrl+C 中止
+setup-ask-cleanup =
+    worktree を消す前に、このファイルを実行しますか？（中身が変わるまで有効）
+    Enter 許可   Ctrl+C 中止
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
 project-menu = { $project } のメニュー
@@ -332,13 +356,15 @@ cli-usage =
     task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用の worktree を作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
-                                        --wait を付けると、プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
+                                        --wait を付けると、準備（worktree を作ったときのコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
-    task remove <番号> [--force] [--keep]
+    task remove <番号> [--force] [--keep] [--skip-cleanup]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
-                                        断らずに消える。--keep を付けると、worktree は残す
+                                        断らずに消える。--keep を付けると、worktree は残す。
+                                        消す前のコマンドが失敗するか、1 分で終わらないと、消さない。
+                                        --skip-cleanup を付けると、そのコマンドを動かさずに消す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
@@ -391,7 +417,8 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open と tab equalize の --task は今いるタスク
     （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、worktree.setup・
+    worktree.run・worktree.cleanup で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
@@ -415,6 +442,7 @@ error-plugin-off = プラグイン「{ $plugin }」は無効です。設定の�
 error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }
 error-plugin-failed = { $command } でエラーが発生しました: { $detail }
 error-config-shared = この設定は、プロジェクトごとには変えられません: { $key }
+error-config-project = この設定は、プロジェクトごとに決めます。--project で番号を指定してください: { $key }
 error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
@@ -438,7 +466,16 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
-error-task-unprepared = タスク { $task } は作成しましたが、プラグインの準備が失敗しました。理由は、タスクのタブか log.txt にあります
+error-task-unprepared = タスク { $task } は作成しましたが、準備が失敗しました。理由は、タスクのタブか log.txt にあります
+error-cleanup-failed =
+    消す前のコマンドが失敗したため、削除を止めました: { $command }
+    { $detail }
+    このコマンドを動かさずに削除するには、--skip-cleanup を付けます
+error-cleanup-late =
+    消す前のコマンドが 1 分以内に終わらなかったため、削除を止めました: { $command }
+    { $detail }
+    このコマンドを動かさずに削除するには、--skip-cleanup を付けます
+error-cleanup-refused = { $file } は、許可していないか、許可した後に変わったため、削除を止めました。実行せずに削除するには、--skip-cleanup を付けます
 error-worktree-unavailable = worktree を作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }

@@ -189,8 +189,8 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
 
 /// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
-pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
-    let remove = move || handle.state::<Core>().remove_task(task, keep);
+pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool, skip_cleanup: bool) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_task(task, keep, skip_cleanup);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 

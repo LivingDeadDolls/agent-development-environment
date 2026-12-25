@@ -30,7 +30,7 @@ const EVENT: &str = "TASK_EVENT";
 const WORKTREE: &str = "TASK_WORKTREE";
 
 /// 1 つのスクリプトを動かしておく時間。超えたら止める。
-const LIMIT: Duration = Duration::from_secs(10 * 60);
+pub(crate) const LIMIT: Duration = Duration::from_secs(10 * 60);
 /// 1 つのプラグインで、同時に動かす数。終わらないスクリプトが、たまり続けないように。
 const MOST: usize = if cfg!(test) { 2 } else { 32 };
 
@@ -93,6 +93,7 @@ impl Events {
 impl Core {
     /// 中のプログラムの状態のうち、変わって落ち着いたものを配る。1 秒ごとに呼ぶ。知らせと違い、利用者が見ているタブのことも配る。
     pub(crate) fn settle(&self, fronts: &[(TerminalId, Front)]) {
+        self.watch_setups(fronts);
         let one = |(id, front): &(TerminalId, Front)| {
             // `status` だけを見ると、見ているタブの結果は、気づく前に消えている
             let status = front.result.or(front.status).filter(|status| *status != Status::Working)?;
@@ -151,7 +152,7 @@ impl Core {
                 let (script, folder, event, id) = (home.join(hook.run), folder.clone(), event.clone(), id.clone());
                 let running = running.clone();
                 thread::spawn(move || {
-                    if let Err(why) = adapter_plugin_folder::run_within(LIMIT, &script, Path::new(&folder), &env) {
+                    if let Err(why) = adapter_plugin_folder::run_within(LIMIT, &script, &[], Path::new(&folder), &env) {
                         log::error!("the event {event} failed in the plugin {id}: {why}");
                         let _ = running.send(());
                     }

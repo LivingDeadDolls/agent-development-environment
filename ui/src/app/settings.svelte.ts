@@ -1,4 +1,4 @@
-import type { Config, ConfigChange } from '../domain/config.ts';
+import type { Config, ConfigChange, WorktreeConfig } from '../domain/config.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ConfigPort } from '../ports/config.ts';
 import { toMessage } from './to-message.ts';
@@ -42,6 +42,14 @@ export class Settings {
   set<S extends keyof ConfigChange>(section: S, change: ConfigChange[S]): Promise<void> {
     return this.#queue(async () => {
       this.#use(await this.#port.change({ [section]: change }));
+      this.error = null;
+    });
+  }
+
+  setWorktree(project: number, item: keyof WorktreeConfig, value: string): Promise<void> {
+    return this.#queue(async () => {
+      await this.#port.setWorktree(project, item, value);
+      this.#use((await this.#port.load()).config);
       this.error = null;
     });
   }

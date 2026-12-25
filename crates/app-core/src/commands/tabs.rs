@@ -315,6 +315,23 @@ impl Core {
     ) -> Result<Value, Message> {
         let content = self.content(content)?;
         let shell = content.kind == TERMINAL;
+        let terminal = self.add_behind(task, from, content, by, open)?;
+        if shell {
+            self.start_behind(terminal)?;
+        }
+        self.tell(Change::Layout { task });
+        Ok(name(terminal).into())
+    }
+
+    /// タブを足す。シェルは、まだ起動しない。
+    pub(crate) fn add_behind(
+        &self,
+        task: TaskId,
+        from: &str,
+        content: Content,
+        by: &By,
+        open: impl FnOnce(&mut Layout, Content),
+    ) -> Result<TerminalId, Message> {
         let newest = |layout: &Layout| layout.panes().iter().map(|pane| pane.id).max();
         let mut added = None;
         self.arrange(task, |layout| {
@@ -326,16 +343,17 @@ impl Core {
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         let terminal = TerminalId { task, number: new };
         self.events.made(terminal, by);
-        let opened = if shell {
-            self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0))
-        } else {
-            Ok(())
-        };
+        Ok(terminal)
+    }
+
+    /// 足したタブのシェルを起動する。できなければ、タブを消す。
+    pub(crate) fn start_behind(&self, terminal: TerminalId) -> Result<(), Message> {
+        let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
         if opened.is_err() {
-            self.arrange(task, |layout| layout.close(new))?;
+            self.arrange(terminal.task, |layout| layout.close(terminal.number))?;
+            self.tell(Change::Layout { task: terminal.task });
         }
-        self.tell(Change::Layout { task });
-        opened.map(|()| name(terminal).into())
+        opened
     }
 
     fn arrange_behind(&self, task: TaskId, act: impl FnOnce(&mut Layout)) -> Result<Value, Message> {

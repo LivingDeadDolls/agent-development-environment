@@ -169,13 +169,12 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   const add = (...words) => cli(['task', 'add', 'deps', '--project', 2, '--worktree', ...words]);
   const tab = (task) => rows('tab', 'list', '--task', task)[1]?.[0];
   const made = (task) => join(rows('task', 'list').find(([id]) => id === task)[3], 'made');
-  cli(['plugin', 'enable', 'setup']);
   cli(['config', 'set', 'notifications.done', 'false']);
-  cli(['config', 'set', 'plugins.setup.command', 'touch made', '--project', 2]);
+  cli(['config', 'set', 'worktree.setup', 'touch made', '--project', 2]);
   const own = add('--wait');
   assert.ok(existsSync(made(own)), '終わるまで待つ');
   // リポジトリのファイルは、中身を見て許可するまで動かない
-  cli(['config', 'reset', 'plugins.setup.command', '--project', 2]);
+  cli(['config', 'reset', 'worktree.setup', '--project', 2]);
   writeFileSync(join(project, '.worktreesetup'), 'touch made\n');
   writeFileSync(join(project, '.worktreecleanup'), 'basename "$PWD" >> ../removed\n');
   git('add', '-f', '.worktreesetup', '.worktreecleanup');
@@ -186,6 +185,7 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['tab', 'focus', tab(asked)]);
   await sees('確認待ち sh');
   await reads(tab(asked), '1 touch made');
+  assert.ok(!cli(['tab', 'read', tab(asked)]).includes('SETUP'), '内部の呼び方は見せない');
   assert.ok(!existsSync(made(asked)));
   shot('セットアップの許可');
   // CLI でタブを出しても、キーボードは、使っていた検索欄などに残る。利用者と同じように、ターミナルを押してから答える
@@ -201,8 +201,22 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
     cli(['task', 'remove', task]);
   }
   assert.equal(readFileSync(removed, 'utf8'), 'deps-2\ndeps-3\n');
+  // 消す前のコマンドが失敗したら、消さずに止まり、それでも消すかを選べる
+  cli(['config', 'set', 'worktree.cleanup', 'echo why; exit 1', '--project', 2]);
+  const kept = add('--wait');
+  rmSync(made(kept));
+  menu('AXButton', 'deps');
+  click('menuitem', '削除…');
+  await sees('worktree も削除');
+  act({ click: { role: 'button', name: '削除' } });
+  await sees('の削除を止めました');
+  await sees('why');
+  shot('削除を止めた');
+  assert.ok(rows('task', 'list').some(([id]) => id === kept));
+  click('button', 'それでも削除');
+  await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === kept)));
+  cli(['config', 'reset', 'worktree.cleanup', '--project', 2]);
   cli(['config', 'reset', 'notifications.done']);
-  cli(['plugin', 'disable', 'setup']);
 });
 
 test('プロジェクトを折りたたみ、広げる', async () => {

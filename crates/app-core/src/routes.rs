@@ -28,8 +28,8 @@ impl Core {
     }
 
     /// タスクを作った。worktree を作るなら、できた後。待たない。返すものは、`run_hooks` と同じ。
-    pub(crate) fn route_added(&self, task: TaskId, by: &By) -> Receiver<()> {
-        self.run_hooks(On::TaskAdded, task, None, by, true)
+    pub(crate) fn route_added(&self, task: TaskId, by: &By) -> [Receiver<()>; 2] {
+        [self.set_up(task, by), self.run_hooks(On::TaskAdded, task, None, by, true)]
     }
 
     /// これからタスクを消す。片付けが間に合わなければ、スクリプトは動かしたままで戻る。`worktree` は、一緒に消すか。

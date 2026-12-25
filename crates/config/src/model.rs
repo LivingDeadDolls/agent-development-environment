@@ -35,6 +35,38 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+    #[serde(skip_serializing_if = "usual")]
+    pub worktree: Worktree,
+}
+
+/// タスクの worktree を作ったときと消す前に動かすもの。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Worktree {
+    /// 作ったときのコマンド。空なら、リポジトリの `.worktreesetup` と `.worktreecleanup` を使う
+    #[serde(skip_serializing_if = "usual")]
+    pub setup: String,
+    #[serde(skip_serializing_if = "usual")]
+    pub run: Run,
+    /// 消す前のコマンド
+    #[serde(skip_serializing_if = "usual")]
+    pub cleanup: String,
+}
+
+/// 作ったときのコマンドを、どう動かすか。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Run {
+    #[default]
+    Auto,
+    /// 動かす前に、毎回聞く
+    Ask,
+    Never,
+}
+
+/// 決めていない項目。プロジェクトごとの設定には、比べる既定の値の表が無いので、ここで除く。
+fn usual<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -268,6 +300,10 @@ impl Config {
         // 画面では、引用符で囲んで CSS に入れる
         terminal.font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
         terminal.font = terminal.font.trim().into();
+        for Project { worktree, .. } in self.projects.values_mut() {
+            worktree.setup = worktree.setup.trim().into();
+            worktree.cleanup = worktree.cleanup.trim().into();
+        }
         self
     }
 }

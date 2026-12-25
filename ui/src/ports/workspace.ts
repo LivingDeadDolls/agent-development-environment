@@ -23,8 +23,8 @@ export interface WorkspacePort {
   renameTask(task: number, title: string): Promise<string>;
   /** 次に起動したときに開くタスクとして覚える */
   openTask(task: number): Promise<void>;
-  /** ターミナルも止め、worktree も消す。keep なら、worktree は残す */
-  removeTask(task: number, keep: boolean): Promise<void>;
+  /** ターミナルも止め、worktree も消す。keep なら、worktree は残す。skipCleanup なら、消す前のコマンドを動かさない */
+  removeTask(task: number, keep: boolean, skipCleanup: boolean): Promise<void>;
   /** 中のタスクも消し、ターミナルも止める。フォルダには触らない */
   removeProject(project: number): Promise<void>;
 }

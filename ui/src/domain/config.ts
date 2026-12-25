@@ -10,7 +10,15 @@ export interface Config {
   themes: Record<string, CustomTheme>;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  projects: object;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 決めたものだけ） */
+  projects: Record<string, { worktree?: Partial<WorktreeConfig> }>;
+}
+
+/** タスクの worktree を作ったときと消す前に動かすもの。 */
+export interface WorktreeConfig {
+  setup: string;
+  run: 'auto' | 'ask' | 'never';
+  cleanup: string;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
