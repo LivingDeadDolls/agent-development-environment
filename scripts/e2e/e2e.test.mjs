@@ -2129,7 +2129,8 @@ test('前の指示まで戻すと、エージェントだけが変えたファ�
     shot('戻した会話');
     // 続きを話した後でも、戻す前に戻せる
     click('button', '元に戻す');
-    await sees('戻す前の状態に戻しますか？');
+    // 変わるファイルを調べ終わるまで、押せない
+    await sees('a.txt 変更前に戻す');
     click('button', '元に戻す');
     await until(() => assert.equal(read('a.txt'), '1\nオウムが足した行（2 往復目）\n'));
     await gone('again');
@@ -2187,6 +2188,7 @@ test('途中で別のエージェントに切り替えると、これまでの�
     assert.equal(agent(), 'finch');
     shot('切り替えた会話');
     click('button', 'ここからやり直す', { nth: 0 });
+    await sees('変わるファイルはありません');
     click('button', '戻す');
     await until(() => assert.equal(agent(), 'parrot'));
   } finally {

@@ -397,3 +397,21 @@ fn a_folder_that_cannot_be_recorded_does_not_hold_up_the_work() {
     drop(gate);
     assert_eq!((desk.table.view().title.as_str(), desk.table.items()), ("", vec![]));
 }
+
+#[test]
+fn waiting_for_the_end_takes_the_record_of_the_folder_too() {
+    let desk = Desk::new();
+    let (chats, chat) = (&desk.table.chats, desk.table.chat);
+    desk.start("s1");
+    chats.send(chat, "a").unwrap();
+    let asked = desk.prompt();
+    let gate = lock(&desk.folder.gate);
+    desk.table.say(json!({ "id": asked["id"], "result": { "stopReason": "end_turn" } }));
+    let wait = |millis| chats.wait(chat, Duration::from_millis(millis)).unwrap();
+    assert_eq!((desk.table.view().phase, wait(5)), (Phase::Ready, Some(Status::Working)));
+    drop(gate);
+    assert_eq!(wait(10_000), Some(Status::Done));
+    // 待った後で触ったものは、エージェントのものではない
+    desk.folder.write("mine", "1");
+    assert_eq!(desk.planned(Aim::Before(1)), ["*mine"]);
+}
