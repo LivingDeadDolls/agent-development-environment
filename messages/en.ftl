@@ -1250,8 +1250,6 @@ cli-usage =
                                         Attach an excerpt to the message box without sending. The place is a path with
                                         lines (src/a.rs:3-10) or a URL. Without --to, uses the chat you are using in the
                                         task. Prints the tab of the chat
-    chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
-                                        print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
                                         (up to 600 seconds if omitted)
     chat answer <chat> <answer> [--ask number]
@@ -1260,7 +1258,6 @@ cli-usage =
     chat secret <name> [--detail reason] [--to chat] [--seconds seconds]
                                         Ask the user to enter a key or a password. Prints the path of a file with the value
                                         (it isn’t kept in the chat). Without --to, asks in the chat of the current tab
-    chat stop <chat>                    Stop the work and print the prompts that were not sent. Run it again to force it to stop
     chat stop <chat> [--subagent number]
                                         Stop the work and print the prompts that were not sent. Run it again to force it to stop.
                                         With --subagent, stop only that subagent
@@ -1298,7 +1295,6 @@ cli-usage =
     chat clear <chat>                   Clear only the memory of the agent. What is shown stays
     chat restart <chat>                 Restart the agent. The chat goes on
     chat remove <chat> [--force]        Delete the chat
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
