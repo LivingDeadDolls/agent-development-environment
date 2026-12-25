@@ -133,7 +133,7 @@
       {#if project}<dt>{t('task-project')}</dt><dd>{project.name}</dd>{/if}
       {#if task.state}<dt>{t('task-state')}</dt><dd>{stateLabel(t, task.state)}</dd>{/if}
       {#if parent}<dt>{t('task-parent')}</dt><dd>{parent.title}</dd>{/if}
-      <dt>{t('task-folder')}</dt><dd class="path"><bdi>{folder}</bdi></dd>{@render copy(t('task-copy-path'), folder)}
+      <dt>{t('task-folder')}</dt><dd class="path">&lrm;{folder}&lrm;</dd>{@render copy(t('task-copy-path'), folder)}
       {#if branch}<dt>{t('view-item-branch')}</dt><dd>{branch}</dd>{@render copy(t('task-copy-branch'), branch)}{/if}
       <dt>{t('view-item-time')}</dt><dd>{clock(task.active)}</dd>
       {#each ports as port (`${port.pid} ${port.port}`)}
@@ -212,7 +212,7 @@
     white-space: nowrap;
   }
 
-  /* 見分けたいのは後ろのほうなので、入りきらないときは、前を切る */
+  /* 見分けたいのは後ろのほうなので、入りきらないときは、前を切る。文字の前後の &lrm; は、記号の向きのため（bdi などの要素で包むと、WebKit では「…」が文字に重なる） */
   .path {
     direction: rtl;
     text-align: end;

@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, commandClick, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
@@ -319,7 +319,8 @@ test('タスクに状態とメモを付け、スヌーズし、まとめて片�
   cli(['task', 'open', b]);
   await reads(front(b), '%');
   // 2 つを選んで、まとめて片付ける
-  act({ click: { role: 'button', name: 'alpha', modifiers: ['cmd'] } }, { click: { role: 'button', name: 'beta', modifiers: ['cmd'] } });
+  commandClick('AXButton', 'alpha');
+  commandClick('AXButton', 'beta');
   menu('AXButton', 'beta');
   shot('まとめて選ぶ');
   click('menuitem', '片付ける');
@@ -343,11 +344,12 @@ test('中から分けたタスクは下に入り、カードの行から中の�
   cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ${process.execPath} -e "${serve}"`]);
   await until(() => assert.equal(statusOf(tab), 'working'));
   const port = await until(() => rows('port', 'list').find(([, at]) => at === tab)[0]);
-  await sees('作業中 serving');
-  click('button', '作業中 serving 今');
+  // 後ろに、始まってからの時間が付く。乗せて出る詳細にも、同じ行がある
+  const row = await until(() => screen('serving').match(/"(作業中 serving[^"]*)"/)[1]);
+  click('button', row, { nth: 0 });
   await until(() => assert.equal(front(child), tab));
   shot('中のエージェントの行');
-  menu('AXButton', 'child');
+  menu('AXButton', '作業中child');
   click('menuitem', '詳細を表示');
   await sees(`${port} を開く`);
   shot('カードの詳細');

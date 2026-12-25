@@ -42,6 +42,8 @@ struct Seen {
     changes: BTreeMap<TerminalId, u32>,
     /// 今の状態になった時刻（UNIX 秒）。アプリを開く前からのものは無い
     since: BTreeMap<TerminalId, i64>,
+    /// 全部を、一度は見た。その後に初めて見るものは、アプリを開いてから始まったもの
+    whole: bool,
 }
 
 impl Watched {
@@ -63,13 +65,16 @@ impl Watched {
         let mut seen = self.lock();
         let mut changes = if known { BTreeMap::new() } else { seen.changes.clone() };
         changes.extend(fronts.iter().map(|(id, front)| (*id, front.changes)));
-        // 初めて見るもの（アプリを開いたときなど）は、変わったとは言えない
-        let moved =
-            |(id, now): (&TerminalId, &u32)| seen.changes.get(id).is_some_and(|before| before != now).then_some(*id);
+        // アプリを開いたときに、もう動いていたものは、いつ変わったか分からない
+        let moved = |(id, now): (&TerminalId, &u32)| {
+            let before = seen.changes.get(id).or(seen.whole.then_some(&0));
+            before.is_some_and(|before| before != now).then_some(*id)
+        };
         let moved: Vec<_> = changes.iter().filter_map(moved).collect();
         seen.since.retain(|id, _| changes.contains_key(id));
         seen.since.extend(moved.iter().map(|id| (*id, now)));
         seen.changes = changes;
+        seen.whole |= known;
         let returned = std::mem::take(&mut seen.returned);
         (std::mem::take(&mut seen.typed), moved.into_iter().map(|id| id.task).chain(returned).collect())
     }
@@ -302,6 +307,9 @@ mod tests {
         assert_eq!(core.watched.since(), [].into(), "開く前からの状態は、いつからか分からない");
         core.look(&[front(a, Status::Working, 2)], &[], NOW + 5);
         assert_eq!(core.watched.since(), [(id(a), NOW + 5)].into());
+        let late = TerminalId { task: a, number: 2 };
+        core.look(&[front(a, Status::Working, 2), (late, front(a, Status::Working, 1).1)], &[], NOW + 6);
+        assert_eq!(core.watched.since(), [(id(a), NOW + 5), (late, NOW + 6)].into(), "後から始まったものは、分かる");
         core.watched.typed(b);
         core.look(&[], &[], NOW);
         assert_eq!((s.places(), s.told()), (vec![Listed; 3], 2));
