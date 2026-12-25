@@ -49,6 +49,8 @@ export interface Line {
 }
 
 /** 行の中の、色を付ける所。文字の範囲と、CSS の class */
+/** これより長い行（文字の数）は、色分けも、探した文字の印付けもしない。細かく分けすぎて、画面が止まる */
+export const LONG_LINE = 2000;
 export type Colored = [from: number, to: number, name: string];
 
 /** まとまりの間の、変わっていない行 */

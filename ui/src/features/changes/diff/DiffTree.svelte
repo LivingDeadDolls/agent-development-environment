@@ -16,7 +16,8 @@
 </script>
 
 <nav aria-label={t('change-list')}>
-  {#each rows as row (row.id)}
+  <!-- 消してから作り直したものは、同じ名前で 2 つ並ぶ -->
+  {#each rows as row, i (i)}
     {#if row.type === 'folder'}
       <button type="button" style:--depth={row.depth} aria-expanded={row.open} onclick={() => toggle(row.id)}>
         <span class={['chevron', { open: row.open }]}><Icon name="chevron-right" size={11} /></span><span class="name">{shownName(row.name)}</span>

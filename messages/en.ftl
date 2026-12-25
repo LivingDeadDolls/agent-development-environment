@@ -1404,6 +1404,7 @@ error-task-making = The task is still being prepared. Try again when it’s read
 error-task-stopped = Creating the task was canceled
 error-change-unmanaged = This folder isn’t managed by Git
 error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
+error-change-busy = Another operation is in progress. Try again when it finishes
 error-change-doing = A merge or rebase is in progress. Continue or abort it, then try again
 error-change-moved = Something has changed since this was shown. Check it and try again
 error-change-stopped = Stopped

@@ -33,7 +33,8 @@
   const at = $derived(rows.findIndex((row) => row?.commit.id === history.chosen));
   const chosen = $derived(rows[at]?.commit ?? null);
   const times = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: 'short', timeStyle: 'short' });
-  const timeOf = ({ time }: Logged) => times.format(time * 1000);
+  /** 日付で表せる範囲（ミリ秒で 8.64e15 まで）の外の時刻が、書いてあることがある */
+  const timeOf = ({ time }: Logged) => (Math.abs(time) <= 8.64e12 ? times.format(time * 1000) : '');
   let list = $state<ReturnType<typeof VirtualRows>>();
   let asking = $state.raw<{ commit: Logged; act: CommitAct } | null>(null);
   let agents = $state.raw<Agent[]>([]);

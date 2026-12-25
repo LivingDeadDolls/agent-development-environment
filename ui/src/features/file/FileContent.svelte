@@ -82,7 +82,9 @@
   // 差分から開いた。開くたびに、変わった所を見せる
   $effect(() => {
     const { changes, turn } = at;
-    if (changes && turn !== undefined) untrack(() => void file.mark(true));
+    if (!changes || !turn || turn <= file.marked) return;
+    file.marked = turn;
+    untrack(() => void file.mark(true));
   });
   // 直し始めたら、次に開いたファイルと入れ替えない
   $effect(() => {

@@ -4433,6 +4433,10 @@ pub fn error_change_locked(arg_path: Arg) -> Message {
     Message { key: "error-change-locked".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_change_busy() -> Message {
+    Message { key: "error-change-busy".into(), args: [].into() }
+}
+
 pub fn error_change_doing() -> Message {
     Message { key: "error-change-doing".into(), args: [].into() }
 }

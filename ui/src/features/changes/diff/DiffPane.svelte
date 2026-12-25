@@ -39,7 +39,7 @@
   let view = $state.raw<DiffView>(untrack(() => store.of(task, at.scope)));
   const { split, wrap, spaces, tests, files: beside } = $derived(settings.config.changes);
   /** 見せるファイル。一覧から選んで開いたものは、隠している種類でも見せる */
-  const files = $derived(tests ? view.files : view.files.filter(({ file }) => sortOf(file.path) !== 'test' || file.path === at.path));
+  const files = $derived(tests ? view.files : view.files.filter(({ file, forced }) => sortOf(file.path) !== 'test' || file.path === at.path || forced));
   const font = $derived(settings.config.terminal.font);
   const size = $derived(settings.config.terminal.font_size);
   const height = $derived(Math.round(size * 1.5));
@@ -233,6 +233,8 @@
     if (!one) return openFile(note.path, placeOf(note, view.places)?.[0] ?? note.from);
     one.folded = false;
     one.forced = true;
+    // 隠していたテストなら、ここで出る
+    await tick();
     await rowsOf(one);
     await sections[one.key]?.showNote(note);
   }

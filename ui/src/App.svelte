@@ -197,11 +197,14 @@
     if (composing !== on) app.host.composing((composing = on));
   }
   const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
+  let worn: CSSStyleSheet | null = null;
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(themed);
-    document.adoptedStyleSheets = [sheet];
+    // エディターと差分の色分けも、ここに足される
+    document.adoptedStyleSheets = [sheet, ...document.adoptedStyleSheets.filter((one) => one !== worn)];
+    worn = sheet;
   });
   onMount(() => pages.start());
   /** 穴の所を塗らない形 */

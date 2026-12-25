@@ -37,6 +37,8 @@ export class OpenFile {
   against = $state.raw<string | null>(null);
   /** 前のコミットの中身。変わった所を見せていなければ null */
   committed = $state.raw<string | null>(null);
+  /** 差分から開いて、変わった所を最後に見せたとき（FileData の turn） */
+  marked = 0;
   /** 中身が変わった回数。text は、読むたびに今のものを返すだけなので、変わったことは、これで知る */
   changes = $state(0);
   /** 画面が置いておくもの（直しの履歴・カーソル・見ていた所） */

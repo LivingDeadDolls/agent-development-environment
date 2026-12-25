@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { diff, unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type Line, type StateCommand } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, Text, type ChangeSet, type Extension, type Line, type StateCommand } from '@codemirror/state';
 import {
   drawSelection,
   dropCursor,
@@ -157,7 +157,8 @@ function since(original: string, locked: boolean, t: Translate): Extension {
     button.onmousedown = act;
     return button;
   };
-  return unifiedMergeView({ original, mergeControls: !locked && mergeControls, highlightChanges: true });
+  // 文字のまま渡すと、エディターと違って CRLF でも分けられ、混ざっている行が、変えたことになる
+  return unifiedMergeView({ original: Text.of(original.split('\n')), mergeControls: !locked && mergeControls, highlightChanges: true });
 }
 
 /** 見せる違い。外で書き換えられたものと見比べている間は、そちら */

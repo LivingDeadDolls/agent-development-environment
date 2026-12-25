@@ -1,5 +1,5 @@
 import { highlightTree } from '@lezer/highlight';
-import { linesOf, type Colored, type Hunk } from '../domain/patch.ts';
+import { linesOf, LONG_LINE, type Colored, type Hunk } from '../domain/patch.ts';
 import { loadLanguage } from './languages.ts';
 import { syntax } from './syntax.ts';
 
@@ -19,7 +19,7 @@ function mount() {
 /** コードを、行ごとに色分けする。言語が分からないか、長すぎれば null。 */
 export async function highlight(path: string, lines: string[]): Promise<Colored[][] | null> {
   const text = lines.join('\n');
-  if (text.length > LONG) return null;
+  if (text.length > LONG || lines.some((line) => line.length > LONG_LINE)) return null;
   const language = (await loadLanguage(path, lines[0] ?? ''))?.language;
   if (!language) return null;
   mount();

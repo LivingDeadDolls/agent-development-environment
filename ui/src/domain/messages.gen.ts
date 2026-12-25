@@ -1108,6 +1108,7 @@ export type MessageCall =
   | [key: 'error-task-stopped']
   | [key: 'error-change-unmanaged']
   | [key: 'error-change-locked', args: { path: string | number }]
+  | [key: 'error-change-busy']
   | [key: 'error-change-doing']
   | [key: 'error-change-moved']
   | [key: 'error-change-stopped']

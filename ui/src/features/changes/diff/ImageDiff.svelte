@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { getTranslate } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
   import type { Picture } from '../../../domain/patch.ts';
@@ -12,7 +13,7 @@
   $effect(() => {
     void diff.patch;
     let current = true;
-    void view.pictures(diff).then((found) => current && (sides = found));
+    void untrack(() => view.pictures(diff)).then((found) => current && (sides = found));
     return () => (current = false);
   });
 </script>

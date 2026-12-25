@@ -13,6 +13,8 @@ const SHARE = 10;
 
 /** 裏で取ってくる間（ミリ秒） */
 const FETCH = 3 * 60 * 1000;
+/** 裏で取ってこられなかったとき（つながらない、認証が要るなど）に、次に試すまで（ミリ秒） */
+const RETRY = 15 * 60 * 1000;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -68,8 +70,8 @@ export class TaskChanges {
   /** 今の様子が古い */
   #stale = false;
   #resting = false;
-  /** 裏で取ってこられなかった（つながらない、認証が要るなど）。何度も失敗させない */
-  #unreachable = false;
+  /** 裏で、次に取ってきてよい時刻 */
+  #rest = 0;
   /** 頼んだ順に読むための列。追い越されると、古い様子に戻ってしまう */
   #turn: Promise<void> = Promise.resolve();
 
@@ -115,8 +117,13 @@ export class TaskChanges {
 
   /** 裏で取ってくる。新しいものがあれば、git の状態が変わったとして届く。 */
   async #fetch(): Promise<void> {
-    if (document.hidden || this.busy || this.#unreachable) return;
-    await this.port.fetchBehind(this.task).catch(() => (this.#unreachable = true));
+    if (document.hidden || this.busy || Date.now() < this.#rest) return;
+    try {
+      await this.port.fetchBehind(this.task);
+    } catch (e) {
+      // 頼まれた操作のために、途中でやめただけのことがある
+      if (toMessage(e).key !== 'error-change-stopped') this.#rest = Date.now() + RETRY;
+    }
   }
 
   async #settle(): Promise<void> {
@@ -161,6 +168,8 @@ export class TaskChanges {
 
   /** 頼まれたことをする。返すのは、core の返したもの（ChangesPort の act）。できなければ、理由の Message で reject する。 */
   async must(act: ChangeAct): Promise<string | null> {
+    // コミットの途中（フックが長いなど）に切り替えると、コミットが別のブランチに入る
+    if (this.busy) throw { key: 'error-change-busy' };
     this.busy = this.tried = act.do;
     this.failure = this.discarded = null;
     try {

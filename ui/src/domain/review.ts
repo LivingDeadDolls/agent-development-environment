@@ -1,6 +1,6 @@
 /** レビューの記録。項目の詳しい意味は crates/changes/src/review.rs */
 import type { Conflict } from './changes.ts';
-import type { Colored, DiffRow, Line } from './patch.ts';
+import { LONG_LINE, type Colored, type DiffRow, type Line } from './patch.ts';
 
 /** 行に付けたメモ */
 export interface Note {
@@ -128,16 +128,26 @@ export function withConflicts(rows: ShownRow[], conflicts: Conflict[]): ShownRow
   return at.size ? rows.flatMap((row): ShownRow[] => (at.has(lineOn(row, false)?.new ?? 0) ? [{ type: 'conflict', conflict: at.get(lineOn(row, false)!.new!)! }, row] : [row])) : rows;
 }
 
-/** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）、colored は、コードの色分け。 */
+/** 並んだ範囲のうち、at を含むものを返すもの。at は、増やしながら聞く */
+function walk<T extends readonly [number, number, ...unknown[]]>(ranges: readonly T[]): (at: number) => T | null {
+  let i = 0;
+  return (at) => {
+    while (i < ranges.length && ranges[i]![1] <= at) i++;
+    return i < ranges.length && ranges[i]![0] <= at ? ranges[i]! : null;
+  };
+}
+
+/** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）、colored は、コードの色分け（前から）。 */
 export function piecesOf(text: string, part: [number, number] | null, word: string, colored: Colored[] = []): { text: string; changed: boolean; hit: boolean; name: string | null }[] {
+  if (text.length > LONG_LINE) [word, colored] = ['', []];
   const hits: [number, number][] = [];
   const low = text.toLowerCase();
   // 小文字にすると長さの変わる文字があると、場所がずれる
   if (word && low.length === text.length) for (let at = low.indexOf(word); at >= 0; at = low.indexOf(word, at + word.length)) hits.push([at, at + word.length]);
-  const inside = (ranges: [number, number][], at: number) => ranges.some(([from, to]) => from <= at && at < to);
+  const [changed, hit, color] = [walk(part ? [part] : []), walk(hits), walk(colored)];
   const colors = colored.flatMap(([from, to]) => [from, to]).filter((at) => at < text.length);
   const edges = [...new Set([0, ...(part ?? []), ...hits.flat(), ...colors, text.length])].sort((a, b) => a - b);
-  return edges.slice(0, -1).map((from, i) => ({ text: text.slice(from, edges[i + 1]), changed: !!part && inside([part], from), hit: inside(hits, from), name: colored.find(([start, end]) => start <= from && from < end)?.[2] ?? null }));
+  return edges.slice(0, -1).map((from, i) => ({ text: text.slice(from, edges[i + 1]), changed: !!changed(from), hit: !!hit(from), name: color(from)?.[2] ?? null }));
 }
 
 /** 探している文字（小文字）のある行の番号。左右に並べて、どちらも同じ行なら、1 つに数える */

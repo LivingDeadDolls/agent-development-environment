@@ -1338,6 +1338,7 @@ error-task-making = タスクを準備しています。終わってから、も
 error-task-stopped = タスクの作成を中止しました
 error-change-unmanaged = Git で管理していないフォルダです
 error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
+error-change-busy = ほかの操作の途中です。終わってから、もう一度お試しください
 error-change-doing = マージやリベースの途中です。続行するか中止してから、もう一度お試しください
 error-change-moved = 表示していた内容から変わっています。確認して、もう一度お試しください
 error-change-stopped = 中止しました
