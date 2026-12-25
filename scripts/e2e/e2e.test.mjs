@@ -1874,6 +1874,7 @@ test('前の指示まで戻すと、エージェントだけが変えたファ�
     cli(['task', 'open', task]);
     const chat = cli(['chat', 'open', '--task', task, '--agent', 'parrot', '--text', 'hi']);
     cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
     const ask = (text) => {
       cli(['chat', 'send', chat, text]);
       cli(['chat', 'wait', chat]);

@@ -29,8 +29,9 @@ pub struct Written<'a> {
 /// やり取りの入れ替え。戻した分を取っておき、元に戻すときに、また見えるようにする。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Swap {
-    /// この番号からの、見えているものを取っておく
+    /// この番号から `to` までの、見えているものを取っておく
     pub from: u32,
+    pub to: u32,
     /// 取っておくまとまりの番号
     pub group: u32,
     /// また見えるようにするまとまり

@@ -265,7 +265,10 @@ fn old_checkpoints_are_let_go_and_a_removed_chat_leaves_nothing() {
     let other = GitCheckpoints::new(Path::new("/other"));
     other.take(&place.folder(), CHAT).unwrap();
     assert_eq!(refs().lines().count(), 2);
-    place.keeper().forget(&place.folder(), CHAT);
+    place.keeper().sweep(&place.folder(), &|chat| chat == CHAT);
+    assert_eq!(refs().lines().count(), 2);
+    // 会話を消した後に残ったものは、後で片付ける
+    place.keeper().sweep(&place.folder(), &|_| false);
     assert_eq!(refs().lines().count(), 1);
     other.forget(&place.folder(), CHAT);
     other.forget(&place.folder(), CHAT);
@@ -275,19 +278,27 @@ fn old_checkpoints_are_let_go_and_a_removed_chat_leaves_nothing() {
 #[test]
 fn files_that_git_rewrites_on_the_way_come_back_as_they_were() {
     let place = Place::new();
-    // リポジトリの設定で入れた、中身を書き換える filter（git-crypt など）
-    place.git(&["config", "filter.shift.clean", "tr a-y b-z"]);
-    place.git(&["config", "filter.shift.smudge", "tr b-z a-y"]);
-    place.git(&["config", "filter.shift.required", "true"]);
-    place.write(".gitattributes", "*.key filter=shift\n");
+    // リポジトリの設定で入れた、元に戻せる filter
+    place.git(&["config", "filter.lfs.clean", "tr a-y b-z"]);
+    place.git(&["config", "filter.lfs.smudge", "tr b-z a-y"]);
+    place.git(&["config", "filter.lfs.required", "true"]);
+    // 中身を削る filter（ノートブックの出力など）と、名前だけが書いてあって、入れていない filter
+    place.git(&["config", "filter.strip.clean", "grep -v 出力"]);
+    place.write(".gitattributes", "*.key filter=lfs\n*.book filter=strip\n*.none filter=none\n");
     place.write("a.key", "abc\n");
+    place.write("a.book", "式 1\n出力 1\n");
+    place.write("a.none", "1\n");
     place.commit("first");
     let before = place.take();
     place.write("a.key", "xyx\n");
+    place.write("a.book", "式 2\n出力 2\n");
+    place.write("a.none", "2\n");
     let changed = place.take();
     assert_eq!(place.git(&["cat-file", "-p", &format!("{}:a.key", changed.tree)]), "yzy", "平文のまま残さない");
-    place.back(&before, &["a.key"]);
-    assert_eq!(place.read("a.key"), "abc\n");
+    assert_eq!(place.between(&before.tree, &changed.tree), ["? a.book", "M a.key", "M a.none"]);
+    assert_eq!(place.back(&before, &["a.key", "a.book", "a.none"]), ["a.book"]);
+    assert_eq!((place.read("a.key").as_str(), place.read("a.none").as_str()), ("abc\n", "1\n"));
+    assert_eq!(place.read("a.book"), "式 2\n出力 2\n", "削った後のものを書かない");
     // フックは動かさない
     let hook = place.at(".git/hooks/post-index-change");
     fs::create_dir_all(hook.parent().unwrap()).unwrap();

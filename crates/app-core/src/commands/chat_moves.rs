@@ -1,6 +1,6 @@
 //! 会話を前の指示まで戻す・元に戻す。1 往復ごとの変更を見る。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chat::{Aim, Chat, ChatId, How, Moved, Plan, Planned};
 use kernel::{Message, TaskId};
@@ -8,7 +8,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Ask;
-use crate::{Core, errors::chat_error, phrases};
+use crate::{
+    Core,
+    errors::{chat_error, store_error},
+    phrases,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,36 +93,52 @@ impl Core {
 
     /// 戻すと変わるファイル。作業フォルダの記録が無ければ None。`number` は、どの指示の前まで戻すか。None なら、前に戻したのを、元に戻す。
     pub fn plan_chat(&self, chat: ChatId, number: Option<u32>) -> Result<Option<Plan>, Message> {
-        let folder = self.chat_folder(&self.find_chat(chat)?)?.display().to_string();
-        self.chats()?.plan(chat, &folder, aim(number)).map_err(|e| chat_error(e, chat))
+        let found = self.find_chat(chat)?;
+        let folder = self.chat_folder(&found)?;
+        let beside = self.beside(&found, &folder)?;
+        let folder = folder.display().to_string();
+        self.chats()?.plan(chat, &folder, aim(number), &beside).map_err(|e| chat_error(e, chat))
     }
 
     /// 戻す。`files` は、一緒に戻すファイル、`seen` は、それを決めたときの様子（`Plan::seen`）。
     pub fn move_chat(&self, chat: ChatId, number: Option<u32>, files: &[String], seen: &str) -> Result<Moved, Message> {
         let found = self.find_chat(chat)?;
         let folder = self.chat_folder(&found)?;
-        if !files.is_empty() && self.is_shared_now(&found, &folder)? {
+        let chats = self.chats()?;
+        // 作業の途中のファイルまで、書き換えてしまう
+        if !files.is_empty() && self.beside(&found, &folder)?.iter().any(|other| chats.is_busy(*other)) {
             return Err(phrases::error_chat_folder_busy());
         }
-        let (chats, folder) = (self.chats()?, folder.display().to_string());
+        let folder = folder.display().to_string();
         let moved = chats.move_to(chat, &folder, aim(number), Some((files, seen))).map_err(|e| chat_error(e, chat))?;
-        // 打ち始める前に、相手の側でも戻しておく。起動できなくても、会話は戻っていて、送ったときにもう一度試す
-        if self.chat_tab(&found).is_some()
-            && let Err(e) = self.wake_chat(chat)
-        {
-            log::warn!("could not start the agent after a rewind: {}", e.key);
+        if let Some(tab) = self.chat_tab(&found) {
+            // 相手を替える前まで戻った
+            if self.find_chat(chat)?.agent != found.agent {
+                self.mark_agent(tab, chat)?;
+            }
+            // 打ち始める前に、相手の側でも戻しておく。起動できなくても、会話は戻っていて、送ったときにもう一度試す
+            if let Err(e) = self.wake_chat(chat) {
+                log::warn!("could not start the agent after a rewind: {}", e.key);
+            }
         }
         Ok(moved)
     }
 
-    /// 同じフォルダで、ほかの会話が作業しているか。その途中のファイルまで、書き換えてしまう。
-    fn is_shared_now(&self, chat: &Chat, folder: &std::path::Path) -> Result<bool, Message> {
-        let chats = self.chats()?;
-        let others = chats.list().map_err(crate::errors::store_error)?;
-        let same = |task: TaskId| {
-            self.work_folder(task).is_ok_and(|other| other.starts_with(folder) || folder.starts_with(&other))
+    /// 同じ作業ツリーで話している、ほかの会話。
+    fn beside(&self, chat: &Chat, folder: &Path) -> Result<Vec<ChatId>, Message> {
+        let own = top_of(folder);
+        let same = |other: &Chat| {
+            other.id != chat.id && self.work_folder(other.task).is_ok_and(|folder| top_of(&folder) == own)
         };
-        Ok(others.iter().any(|other| other.id != chat.id && chats.is_busy(other.id) && same(other.task)))
+        let all = self.chats()?.list().map_err(store_error)?;
+        Ok(all.iter().filter(|other| same(other)).map(|other| other.id).collect())
+    }
+
+    /// もう無い会話などの、作業フォルダの記録を片付ける。起動したときに呼ぶ。
+    pub fn sweep_chat_records(&self) {
+        if let (Ok(chats), Ok(board)) = (self.chats(), self.board()) {
+            board.projects.iter().for_each(|project| chats.sweep_records(&project.path));
+        }
     }
 
     /// タスクの会話の、作業フォルダの記録を片付ける。`folder` は、同じリポジトリの中のフォルダ。
@@ -134,6 +154,13 @@ impl Core {
         let all = self.chats().ok()?.list().ok()?;
         Some((all.iter().filter(|chat| chat.task == task).map(|chat| chat.id).collect(), folder))
     }
+}
+
+/// 作業ツリーの一番上。git で管理していなければ、そのフォルダ。
+fn top_of(folder: &Path) -> PathBuf {
+    let real = folder.canonicalize().unwrap_or_else(|_| folder.into());
+    let top = real.ancestors().find(|at| at.join(".git").exists()).map(Path::to_owned);
+    top.unwrap_or(real)
 }
 
 fn aim(number: Option<u32>) -> Aim {

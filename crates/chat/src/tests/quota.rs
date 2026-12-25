@@ -74,3 +74,22 @@ fn a_chat_cut_off_by_quitting_can_go_on_by_itself() {
         "待っていたものは、その後"
     );
 }
+
+#[test]
+fn going_on_by_itself_is_called_off_when_the_chat_takes_another_way() {
+    let ways: [fn(&Chats, ChatId) -> Result<(), ChatError>; 3] = [
+        |chats, chat| chats.move_to(chat, "/w", Aim::Before(1), None).map(drop),
+        |chats, chat| chats.clear(chat),
+        |chats, chat| chats.switch(chat, "other", String::new()),
+    ];
+    for way in ways {
+        let table = Table::new();
+        table.ready(json!([]));
+        table.chats.send(table.chat, "a").unwrap();
+        table.runs_out(None);
+        table.chats.wait_for_quota(table.chat, true).unwrap();
+        assert!(table.quota().retry.is_some());
+        way(&table.chats, table.chat).unwrap();
+        assert_eq!(table.view().quota, None);
+    }
+}

@@ -17,7 +17,7 @@ use crate::{
     draft::Command,
     model::{
         Can, Chat, Choice, Compaction, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
-        Progress, Question, Status, Subagent, Tool, View, Waiting,
+        Progress, Question, Status, Subagent, Tool, View,
     },
     ports::{Agent, ChatRepository, Exit, Numbered, Written},
 };
@@ -131,6 +131,18 @@ struct Kept {
     /// None なら、中身が無いか、まだ読んでいない（保存してあるものは変えない）
     detail: Option<Detail>,
     unsaved: bool,
+}
+
+impl Kept {
+    /// 終わっていない道具・要約・サブエージェントか。
+    fn is_going(&self) -> bool {
+        match &self.item {
+            Item::Tool(Tool { progress, .. })
+            | Item::Compaction(Compaction { progress, .. })
+            | Item::Subagent(Subagent { progress, .. }) => !progress.is_over(),
+            _ => false,
+        }
+    }
 }
 
 /// 続きが届いている所。会話そのものと、サブエージェントごとに 1 つ。
@@ -489,24 +501,29 @@ impl Session {
 
     /// もう変わらないものを、手元から手放す。保存できていないものは残る。
     fn tidy(&mut self) {
-        let asks: Vec<_> = self.asks.iter().map(|(number, _)| *number).collect();
-        self.kept.retain(|number, kept| {
-            let going = matches!(&kept.item, Item::Tool(Tool { progress, .. }) | Item::Compaction(Compaction { progress, .. }) | Item::Subagent(Subagent { progress, .. }) if !progress.is_over());
-            kept.unsaved || going || asks.contains(number)
-        });
+        let asks = self.asks.iter().map(|(number, _)| *number);
+        // 続きが届いているもの。手放すと、続きが別の発言になる
+        let open = self.threads.values().chain([&self.thread]);
+        let open = open.flat_map(|one| [one.open.as_ref().map(|open| open.number), one.plan]).flatten();
+        let needed: Vec<_> = asks.chain(open).collect();
+        self.kept.retain(|number, kept| kept.unsaved || kept.is_going() || needed.contains(number));
     }
 
-    /// 前に起動したときの往復の途中で、アプリが終わっていたら、そこで終わったことにする。
+    /// 前に起動したときの続き。裏で動いていたものは、アプリと一緒に止まっている。往復の途中だったら、そこで終わったことにする。
     pub fn recover(&mut self) -> Result<(), StoreError> {
-        if self.chat.notes.turn.is_none() {
-            return Ok(());
+        for number in mem::take(&mut self.chat.notes.going) {
+            self.keep(number);
         }
-        for Numbered { number, within, item } in self.repository.items(self.chat.id, None, u32::MAX, PAGE)? {
-            self.kept.insert(number, Kept { item, within, detail: None, unsaved: false });
+        let interrupted = self.chat.notes.turn.is_some();
+        if interrupted {
+            for Numbered { number, within, item } in self.repository.items(self.chat.id, None, u32::MAX, PAGE)? {
+                self.kept.insert(number, Kept { item, within, detail: None, unsaved: false });
+            }
+            self.finish(End::Closed, String::new());
         }
-        self.finish(End::Closed, String::new());
+        self.cancel_tools();
         self.change_over();
-        self.due = Some(Due::Interrupted);
+        self.due = interrupted.then_some(Due::Interrupted);
         self.save()?;
         self.tidy();
         Ok(())
@@ -683,7 +700,9 @@ impl Session {
     /// 起動した。`folder` は、エージェントが作業するフォルダ。
     pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String) {
         (self.agent, self.folder) = (Some(agent), folder);
-        (self.phase, self.problem, self.due) = (Phase::Starting, None, None);
+        (self.phase, self.problem) = (Phase::Starting, None);
+        // 替えた相手を動かした。タブの印は、まだ替わっていない
+        self.due = self.due.filter(|due| *due == Due::Start);
         // 前に選んだ値のまま、続ける
         self.wanted = self.chat.notes.options.iter().map(|one| (one.id.clone(), one.value.clone())).collect();
         self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client));
@@ -1049,24 +1068,24 @@ impl Session {
         let spot = self.chat.notes.end.clone();
         let number = self.push(Item::End { result, seconds, detail, spot, work: None }, None);
         self.record_end(number);
+        let going = self.kept.iter().filter(|(_, kept)| kept.is_going()).map(|(number, _)| *number).collect();
         let notes = &mut self.chat.notes;
+        notes.going = going;
         (notes.ended, notes.seen, notes.updated) = (Some(result), false, now());
         self.changes += 1;
         self.unsaved = true;
     }
 
-    /// 止める。待っていた指示は、送らずに返す（添付は、書きかけの指示に戻す）。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
+    /// 止める。まだ渡していない指示は、送らずに返す（添付は、書きかけの指示に戻す）。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         self.stop_waiting();
+        let queue = mem::take(&mut self.chat.notes.queue).into_iter();
         let mut waiting = vec![];
-        for Waiting { text, attachments, .. } in mem::take(&mut self.chat.notes.queue) {
+        for (text, attachments) in self.take_back().into_iter().chain(queue.map(|one| (one.text, one.attachments))) {
             waiting.push(text);
             self.chat.notes.draft.attachments.extend(attachments);
         }
         waiting.retain(|text| !text.is_empty());
-        if self.drop_prepared() {
-            self.finish(End::Stopped, String::new());
-        }
         self.held = None;
         match self.phase {
             // 往復が終わった後に、エージェントが自分で続けている作業も止まる
@@ -1084,6 +1103,8 @@ impl Session {
             Phase::Starting | Phase::Stopping => self.close(),
             Phase::Idle => {}
         }
+        // 裏で続いていたものが止まって、替えられるようになった
+        self.change_over();
         self.show();
         self.try_save();
         waiting

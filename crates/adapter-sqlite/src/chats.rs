@@ -101,11 +101,12 @@ impl ChatRepository for Database {
         })
     }
 
-    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
+    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, to, group, back }: Swap) -> Result<(), StoreError> {
         let notes = serde_json::to_string(notes).map_err(failed)?;
         self.run(|tx| {
-            let aside = "UPDATE chat_items SET aside = ?3 WHERE chat = ?1 AND number >= ?2 AND aside IS NULL";
-            tx.execute(aside, (chat.0, from, group))?;
+            let aside =
+                "UPDATE chat_items SET aside = ?4 WHERE chat = ?1 AND number BETWEEN ?2 AND ?3 AND aside IS NULL";
+            tx.execute(aside, (chat.0, from, to, group))?;
             tx.execute("UPDATE chat_items SET aside = NULL WHERE chat = ?1 AND aside = ?2", (chat.0, back))?;
             tx.execute("UPDATE chats SET notes = ?2 WHERE id = ?1", (chat.0, notes)).map(drop)
         })

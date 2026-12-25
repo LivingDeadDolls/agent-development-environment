@@ -1,11 +1,13 @@
 //! 前の指示まで戻して、やり直す。戻した分は消さずに取っておき、元に戻すときに入れ替える。
 
+use std::mem;
+
 use super::{PAGE, Session, handoff::agent_before};
 use crate::{
     ChatError,
     checkpoint::{Snapshot, Span, Work},
     draft::Attachment,
-    model::{Brief, Held, Item, Note, Notes, Undo},
+    model::{Brief, Held, Item, Note, Notes, Undo, Waiting},
     ports::{Numbered, Swap},
 };
 
@@ -81,6 +83,29 @@ impl Session {
         Ok(Course { target, spans })
     }
 
+    /// `since`（UNIX 秒）の後に終わった往復で、エージェントが変えた間。戻したことによる変更も含む。
+    pub fn worked_since(&mut self, since: i64) -> Result<Vec<Span>, ChatError> {
+        self.save()?;
+        let held = self.chat.notes.undo.as_ref().and_then(|undo| undo.files.as_ref());
+        let moved = held.and_then(|Held { before, after }| {
+            let after = after.as_ref().filter(|after| after.time >= since)?;
+            Some(Span { from: before.tree.clone(), to: after.tree.clone() })
+        });
+        let (mut all, mut before) = (Vec::from_iter(moved), u32::MAX);
+        loop {
+            let page = self.repository.items(self.chat.id, None, before, PAGE)?;
+            let Some(first) = page.first().map(|one| one.number) else { return Ok(all) };
+            for one in page.into_iter().rev() {
+                let Item::End { work: Some(Work { from, to, .. }), .. } = one.item else { continue };
+                if to.time < since {
+                    return Ok(all);
+                }
+                all.push(Span { from, to: to.tree });
+            }
+            before = first;
+        }
+    }
+
     /// `number` 番のやり取りが入っている往復で、変わったもの。まだ終わっていないか、残していなければ None。
     pub fn work_of(&self, number: u32) -> Result<Option<Work>, ChatError> {
         let end = self.since(number)?.into_iter().find_map(|one| match one.item {
@@ -141,9 +166,11 @@ impl Session {
             None => agent_before(&leaving),
             Some(undo) => Some(undo.agent.clone()).filter(|agent| !agent.is_empty()),
         };
+        // 上限が戻ったら続けるのも、戻す前の続き
+        let (undo, going) = (Some(undo), vec![]);
         let mut notes =
-            Notes { groups: group, undo: Some(undo), turn: None, ended: None, seen: true, next: None, ..old };
-        let swap = Swap { from, group, back: back.as_ref().map(|back| back.group) };
+            Notes { groups: group, undo, going, turn: None, ended: None, seen: true, next: None, quota: None, ..old };
+        let swap = Swap { from, to: u32::MAX, group, back: back.as_ref().map(|back| back.group) };
         match back {
             None => {
                 let spot = match leaving.into_iter().next().map(|one| one.item) {
@@ -168,6 +195,8 @@ impl Session {
             }
         }
         self.part();
+        // 裏で動いていたものが、止まったことを書き留める。元に戻すと、また見える
+        self.save()?;
         self.repository.swap(self.chat.id, &notes, swap)?;
         self.chat.notes = notes;
         if let Some(agent) = agent.filter(|agent| *agent != self.chat.agent) {
@@ -176,18 +205,27 @@ impl Session {
         self.kept.clear();
         (self.quiet, self.compacting, self.problem) = (None, None, None);
         (self.result, self.summary) = (None, String::new());
-        // 待たせた指示は、戻す前の続きとして書いたもの。勝手には送らない
-        self.paused = !self.chat.notes.queue.is_empty();
+        (self.paused, self.held) = (false, None);
         if self.chat.notes.undo.is_some() {
             self.push(Item::Rewound { turns }, None);
         }
-        // 戻した指示は、直して送れるように、書きかけに足す
-        self.chat.notes.draft.attachments.extend(attachments);
+        // 戻した指示は、直して送れるように、書きかけに足す。待たせた指示も、戻す前の続きとして書いたものなので、勝手には送らない
+        let queue = mem::take(&mut self.chat.notes.queue).into_iter();
+        let (mut texts, mut added) = (vec![text.clone()], attachments);
+        for Waiting { text, attachments, .. } in queue {
+            texts.push(text);
+            added.extend(attachments);
+        }
+        // 前にも戻していれば、もう入っているものがある
+        let draft = &mut self.chat.notes.draft.attachments;
+        added.retain(|one| draft.iter().all(|own| own.id != one.id));
+        draft.extend(added);
         self.show();
         self.save()?;
         self.retell()?;
-        if !text.is_empty() {
-            self.insert(&text);
+        texts.retain(|text| !text.is_empty());
+        if !texts.is_empty() {
+            self.insert(&texts.join("\n\n"));
         }
         Ok(text)
     }

@@ -180,3 +180,36 @@ fn subagents_are_stopped_one_by_one_or_with_the_chat() {
     table.chats.stop(table.chat).unwrap();
     assert_eq!((table.cancelled(), table.team()[1].2), (vec![json!("c2"), json!("s1")], Progress::Cancelled));
 }
+
+#[test]
+fn what_runs_behind_a_finished_turn_ends_with_the_app_and_holds_up_nothing() {
+    let behind = || {
+        let table = Table::at_work();
+        table.runs("s1", "c1");
+        table.update(
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "npm run dev", "status": "in_progress" }),
+        );
+        table.hears("c1", message("調べて"));
+        table.done();
+        // 往復が終わっても、書いている途中の発言は続く
+        table.hears("c1", message("います"));
+        assert_eq!(table.inside(table.team()[0].0), [agent("調べています")]);
+        table.chats.switch(table.chat, "other", String::new()).unwrap();
+        assert_eq!((table.view().agent.as_str(), table.view().next.as_deref()), ("x", Some("other")));
+        table
+    };
+    let tools = |table: &Table| {
+        let tool = |item| if let Item::Tool(tool) = item { Some(tool.progress) } else { None };
+        table.items().into_iter().filter_map(tool).collect::<Vec<_>>()
+    };
+    // 止めると、待っていた切り替えが進む
+    let table = behind();
+    assert_eq!(tools(&table), [Progress::InProgress]);
+    table.chats.stop(table.chat).unwrap();
+    assert_eq!((table.view().agent.as_str(), table.view().next), ("other", None));
+    // アプリを終えても同じ。開き直したときには、もう止まっている
+    let table = behind().reopened();
+    assert_eq!((table.view().agent.as_str(), table.view().next), ("other", None));
+    assert_eq!((table.team()[0].2, tools(&table)), (Progress::Cancelled, vec![Progress::Cancelled]));
+    assert_eq!(table.chats.due(), [], "開いただけでは、動かさない");
+}

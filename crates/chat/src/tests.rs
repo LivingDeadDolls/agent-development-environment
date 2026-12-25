@@ -102,9 +102,9 @@ impl ChatRepository for Memory {
         lock(&self.chats).get_mut(&chat).unwrap().agent = agent.into();
         Ok(())
     }
-    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
+    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, to, group, back }: Swap) -> Result<(), StoreError> {
         let mut aside = lock(&self.aside);
-        let leaving: Vec<_> = lock(&self.items).range((chat, from)..=(chat, u32::MAX)).map(|(key, _)| *key).collect();
+        let leaving: Vec<_> = lock(&self.items).range((chat, from)..=(chat, to)).map(|(key, _)| *key).collect();
         for key in leaving {
             aside.entry(key).or_insert(group);
         }
@@ -212,8 +212,14 @@ impl Table {
 
     /// 最後に起動したエージェントに、しゃべらせる。
     fn say(&self, message: Value) {
+        let last = lock(&self.fakes.0).len() - 1;
+        self.say_to(last, message);
+    }
+
+    /// `nth` 番目（0 から）に起動したエージェントに、しゃべらせる。
+    fn say_to(&self, nth: usize, message: Value) {
         // 届いたものの処理の中で、書き込みが起きる。一覧のロックは、その間は持たない
-        let say: *const OnLine = &lock(&self.fakes.0).last().unwrap().say;
+        let say: *const OnLine = &lock(&self.fakes.0)[nth].say;
         // SAFETY: 起動したものは、この試験の間は消えない
         unsafe { (*say)(&message.to_string()) };
     }

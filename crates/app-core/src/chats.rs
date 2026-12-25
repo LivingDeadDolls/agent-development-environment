@@ -265,9 +265,7 @@ impl Core {
         let failed = |e| chat_error(e, chat);
         match due {
             Due::Start => {
-                // タブに出ている、相手の印も替える
-                self.set_pane_data(tab.task, tab.number, json!({ "chat": chat }))?;
-                self.tell(Change::Layout { task: tab.task });
+                self.mark_agent(tab, chat)?;
                 self.wake_chat(chat)
             }
             Due::RanOut if settings.continue_after_limit => self.chats()?.wait_for_quota(chat, true).map_err(failed),
@@ -278,6 +276,13 @@ impl Core {
             }
             Due::RanOut => Ok(()),
         }
+    }
+
+    /// タブに出ている印を、今の相手のものにする。
+    pub(crate) fn mark_agent(&self, tab: TerminalId, chat: ChatId) -> Result<(), Message> {
+        self.set_pane_data(tab.task, tab.number, json!({ "chat": chat }))?;
+        self.tell(Change::Layout { task: tab.task });
+        Ok(())
     }
 
     /// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
@@ -646,6 +651,12 @@ done
         let draft = room.core.find_chat(ChatId(list[0]["chat"].as_i64().unwrap())).unwrap().notes.draft;
         assert_eq!(json!(draft.text), reply);
         assert_eq!(room.key("chat.bring", json!({ "chat": name })), "error-chat-unable");
+        // 替える前まで戻すと、タブの印も、前の相手に戻る
+        let first = room.run("chat.turns", json!({ "chat": name })).unwrap()[0]["number"].clone();
+        room.run("chat.rewind", json!({ "chat": name, "number": first })).unwrap();
+        let tabs = room.run("tab.list", Value::Null).unwrap();
+        let own = tabs.as_array().unwrap().iter().find(|tab| tab["data"]["chat"] == list[0]["chat"]).unwrap();
+        assert_eq!(own["data"]["agent"], "x");
     }
 
     #[test]

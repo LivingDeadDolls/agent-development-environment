@@ -269,8 +269,9 @@ impl Core {
             Ok(()) | Err(chat::ChatError::Unknown) => {}
             Err(e) => return Err(chat_error(e, chat.id)),
         }
-        if let Ok(folder) = self.work_folder(chat.task) {
-            self.forget_chat_records(&[chat.id], &folder.display().to_string());
+        // 記録は、元のプロジェクトのリポジトリにある（worktree が先に消えていても、片付けられる）
+        if let Ok(folder) = self.tasks()?.project_folder(chat.task) {
+            self.forget_chat_records(&[chat.id], &folder);
         }
         self.tell(Change::Layout { task: chat.task });
         Ok(())

@@ -55,11 +55,13 @@ impl Session {
         let whole = last == newest && notes.turn.is_none() && notes.can.fork;
         let whole = notes.session.clone().filter(|_| whole).map(|session| Spot { session, cursor: None });
         let from = spot.or(whole).ok_or(ChatError::Unable)?;
-        // 後で相手を替えていたら、選ばせるものも、前の相手のものではない
-        let agent = agent_before(&self.since(last + 1)?).filter(|agent| *agent != self.chat.agent);
+        // 後で相手を替えていたら、そのときの相手と続ける
+        let agent = agent_before(&self.since(last + 1)?).unwrap_or_else(|| self.chat.agent.clone());
+        let going = self.kept.iter().filter(|(number, kept)| **number <= last && kept.is_going());
         let notes = Notes {
             title: notes.title.clone(),
-            options: if agent.is_none() { notes.options.clone() } else { vec![] },
+            options: self.options_of(&agent),
+            going: going.map(|(number, _)| *number).collect(),
             can: notes.can,
             updated: now(),
             seen: true,
@@ -71,7 +73,7 @@ impl Session {
             attached: notes.attached,
             ..Notes::default()
         };
-        Ok((last, notes, agent.unwrap_or_else(|| self.chat.agent.clone())))
+        Ok((last, notes, agent))
     }
 
     /// `at` 番か、その後で、初めに往復が終わった所。無ければ、最後に終わった所。
@@ -103,7 +105,7 @@ impl Session {
         }
         self.part();
         let notes = &mut self.chat.notes;
-        (notes.session, notes.from, notes.end) = (None, None, None);
+        (notes.session, notes.from, notes.end, notes.quota) = (None, None, None, None);
         self.push(Item::Note { note: Note::Cleared, name: String::new(), value: String::new() }, None);
         self.show();
         self.save().map_err(ChatError::Store)

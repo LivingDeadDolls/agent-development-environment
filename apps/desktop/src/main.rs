@@ -120,6 +120,7 @@ fn main() {
                 handle.state::<Core>().renew_terminals();
                 // 前の版のホストを入れ替えた後に、つなぐ
                 watch(handle.clone());
+                handle.state::<Core>().sweep_chat_records();
                 // 前の版のホストが動いている間などは、確かめられない
                 while !handle.state::<Core>().close_orphans() {
                     std::thread::sleep(Duration::from_secs(60));

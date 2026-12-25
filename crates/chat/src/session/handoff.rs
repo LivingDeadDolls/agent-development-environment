@@ -8,7 +8,7 @@ use super::{Due, PAGE, Session, branch::Copied};
 use crate::{
     ChatError, acp,
     draft::{Attached, Attachment},
-    model::{Born, Brief, Can, Compaction, Item, Next, Note, Notes, Progress, Question, Spot, Tool},
+    model::{Born, Brief, Can, Choice, Compaction, Item, Next, Note, Notes, Progress, Question, Spot, Tool},
     ports::Numbered,
 };
 
@@ -39,7 +39,7 @@ impl Session {
         let last = self.chat.last;
         let before = self.become_agent(agent.clone());
         let notes = &mut self.chat.notes;
-        (notes.session, notes.from, notes.end) = (None, None, None);
+        (notes.session, notes.from, notes.end, notes.quota) = (None, None, None, None);
         if !notes.title.is_empty() {
             notes.brief = Some(Brief { chat: self.chat.id, last, intro, given: None });
             self.push(Item::Note { note: Note::Switched, name: agent, value: before }, None);
@@ -77,11 +77,23 @@ impl Session {
 
     /// 相手だけを替えて、前の相手を返す。選ばせるものの値は、相手ごとに違う。
     pub(super) fn become_agent(&mut self, agent: String) -> String {
+        let options = self.options_of(&agent);
+        let before = mem::replace(&mut self.chat.agent, agent);
         let notes = &mut self.chat.notes;
-        (notes.options, notes.can, notes.takes) = (vec![], Can::default(), None);
+        notes.chosen.insert(before.clone(), mem::replace(&mut notes.options, options));
+        (notes.can, notes.takes) = (Can::default(), None);
         self.commands.clear();
         self.agent_unsaved = true;
-        mem::replace(&mut self.chat.agent, agent)
+        before
+    }
+
+    /// この会話で、`agent` に選んであったもの。まだ話していなければ空。
+    pub fn options_of(&self, agent: &str) -> Vec<Choice> {
+        let notes = &self.chat.notes;
+        if agent == self.chat.agent {
+            return notes.options.clone();
+        }
+        notes.chosen.get(agent).cloned().unwrap_or_default()
     }
 
     /// `number` 番として渡す指示に付ける要点。「/」で始まるものはエージェントのコマンドなので、次の指示に付ける。
