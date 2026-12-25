@@ -1561,6 +1561,7 @@ error-page-download = 終わっているダウンロードではありません:
 error-page-profile = プロファイルがありません: { $profile }
 error-page-automation = 設定で、CLI からのページの操作がオフになっています（browser.automation）
 error-page-size = 画面の大きさの書き方が違います（例: 390x844）: { $size }
+error-page-fit = 画面の大きさを決めているページには使えません。browser size <タブ> full で、タブの大きさに戻してください
 error-page-late = 時間内に、待っていた状態になりませんでした
 error-page-file = ファイルに保存できませんでした: { $path }
 error-page-no-notes = 渡すメモがありません

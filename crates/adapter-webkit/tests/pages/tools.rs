@@ -92,6 +92,12 @@ pub fn looking_like_another_screen(bench: &Bench) {
     assert_eq!(bench.run(page, "document.querySelector('button').textContent"), "1");
     bench.engine.look(page, Look { scheme: Scheme::Light, zoom: 200, ..usual });
     assert_eq!(now(), json!([640, 400, false]), "大きさを決めなければ、元の大きさに戻して拡大する");
+    // 横にはみ出したページが収まる割合
+    bench.engine.look(page, usual);
+    assert_eq!(bench.ask(page, "size", json!([]))["fits"], 1.0);
+    let wide = "document.body.innerHTML = '<div style=\"width:3000px\">x</div>', document.scrollingElement.clientWidth";
+    let shown = bench.run(page, wide).as_f64().unwrap();
+    assert_eq!(bench.ask(page, "size", json!([]))["fits"], shown / 3000.0);
     bench.engine.close(page);
 }
 

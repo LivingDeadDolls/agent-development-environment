@@ -4989,6 +4989,10 @@ pub fn error_page_size(arg_size: Arg) -> Message {
     Message { key: "error-page-size".into(), args: [("size".into(), arg_size)].into() }
 }
 
+pub fn error_page_fit() -> Message {
+    Message { key: "error-page-fit".into(), args: [].into() }
+}
+
 pub fn error_page_late() -> Message {
     Message { key: "error-page-late".into(), args: [].into() }
 }

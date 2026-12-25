@@ -180,6 +180,9 @@ pub fn using_a_page_spread_by_two_fingers(bench: &Bench) {
     assert_eq!(spot["box"]["width"], 200.0, "見えている大きさで数える");
     assert_eq!(bench.ask(page, "at", json!([spot["x"], spot["y"]]))["ref"], spot["ref"]);
     assert_eq!(bench.ask(page, "boxes", json!([[spot["ref"]]]))[0], spot["box"]);
+    let size = bench.ask(page, "size", json!([]));
+    assert_eq!(size["wholeHeight"], 6000.0, "全体は、広げた大きさ");
+    assert!(size["height"].as_f64().unwrap() <= 800.0, "見えている範囲は、広げても変わらない: {size}");
     let picture = shoot(bench, page, "#go");
     assert_eq!([color(&picture, 0.1, 0.1), color(&picture, 0.9, 0.9)], ['緑', '緑'], "そこだけが写る");
     bench.engine.close(page);

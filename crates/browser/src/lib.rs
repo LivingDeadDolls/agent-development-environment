@@ -71,19 +71,30 @@ impl Browser {
 
     /// 動いているページに、戻る・読み直すなどをさせる。
     pub fn act(&self, page: PageId, act: Act) {
-        match self.pages().get_mut(&page) {
-            // `load` と同じ。移らなかったことも、後から届く
-            Some(state) => state.loading |= matches!(act, Act::Back | Act::Forward | Act::Reload | Act::Refresh),
-            None => return,
+        let Some(state) = self.state(page) else { return };
+        let moves = match act {
+            Act::Back => state.back,
+            Act::Forward => state.forward,
+            Act::Reload | Act::Refresh => true,
+            _ => false,
+        };
+        if moves {
+            self.expect(page);
         }
         self.engine.act(page, act);
     }
 
-    /// 証明書を確かめられなかったサイトを、そのまま開く。
-    pub fn trust(&self, page: PageId) {
-        if let Some(state) = self.pages().get_mut(&page) {
+    /// `load` と同じく、読み込み始めたことが届くまでの間に聞かれても、読み終えたと答えないようにする。
+    fn expect(&self, page: PageId) {
+        // 開かない種類の URL のものは、動いていないので、何も届かない
+        if let Some(state) = self.pages().get_mut(&page).filter(|state| state.problem != Some(Problem::Address)) {
             state.loading = true;
         }
+    }
+
+    /// 証明書を確かめられなかったサイトを、そのまま開く。
+    pub fn trust(&self, page: PageId) {
+        self.expect(page);
         self.engine.trust(page);
     }
 
@@ -264,12 +275,12 @@ mod tests {
         browser.place(&[], &[], false, usual);
         browser.place(&[hole(1, "http://a.example/")], &[], false, usual);
         assert_eq!(engine.take(), ["place []", "place [1]"]);
-        browser.heard(page(1), &State::default());
-        for (act, loading) in [(Act::Mute, false), (Act::Back, true)] {
+        for (act, back, loading) in [(Act::Mute, true, false), (Act::Back, false, false), (Act::Back, true, true)] {
+            browser.heard(page(1), &State { back, ..State::default() });
             browser.act(page(1), act);
-            assert_eq!(browser.state(page(1)).unwrap().loading, loading, "{act:?} の後に、前のページを読ませない");
+            assert_eq!(browser.state(page(1)).unwrap().loading, loading, "移り始める前に、前のページを読ませない");
         }
-        assert_eq!(engine.take(), ["Mute 1", "Back 1"]);
+        assert_eq!(engine.take(), ["Mute 1", "Back 1", "Back 1"]);
         browser.close(page(1));
         browser.close(page(1));
         assert_eq!(engine.take(), ["close 1"]);
@@ -305,6 +316,8 @@ mod tests {
         browser.place(&[hole(1, "file:///etc/passwd"), hole(2, "")], &[], false, usual);
         assert_eq!(engine.take(), ["place [1, 2]"]);
         assert_eq!(browser.state(page(1)).unwrap().problem, Some(Problem::Address));
+        browser.act(page(1), Act::Reload);
+        assert!(!browser.state(page(1)).unwrap().loading, "動いていないので、読み終えない");
     }
 
     #[test]

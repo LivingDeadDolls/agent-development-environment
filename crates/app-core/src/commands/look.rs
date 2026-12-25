@@ -52,12 +52,6 @@ fn sides(text: &str) -> Option<(u32, u32)> {
     side(width).zip(side(height))
 }
 
-/// 横にはみ出しているページが、幅に収まる拡大率。`size` は、100 % のときの大きさ（`kit.js` の size）。
-fn fitting(size: &Value) -> u32 {
-    let [width, whole] = ["width", "wholeWidth"].map(|side| size[side].as_f64().unwrap_or(1.0).max(1.0));
-    (100.0 * width / whole).min(100.0) as u32
-}
-
 /// ペインの data にある見え方。CLI からは何でも渡せるので、使えない大きさなら、タブの大きさにする。
 fn look_in(data: &Value) -> Look {
     let look: Look = serde_json::from_value(data["look"].clone()).unwrap_or_default();
@@ -85,9 +79,14 @@ impl Core {
             }
             "fit" => {
                 let page = self.ready_page(&ask.read::<OfPage>()?.tab)?;
+                let look = self.look_of(page, &self.page_now(page)?.url);
+                if look.size.is_some() {
+                    return Err(phrases::error_page_fit());
+                }
                 // 縮めたままだと、中身の幅が分からない。戻してから測る
-                self.zoom_to(page, 100)?;
-                self.zoom_to(page, fitting(&self.in_page(page, "size", json!([]))?))
+                self.browser.engine().look(page, Look { zoom: 100, ..look });
+                let size = self.in_page(page, "size", json!([])).inspect_err(|_| self.wear(page))?;
+                self.zoom_to(page, (size["fits"].as_f64().unwrap_or(1.0) * 100.0) as u32)
             }
             "mute" => self.turn_page(ask, Act::Mute),
             "unmute" => self.turn_page(ask, Act::Unmute),
@@ -175,13 +174,6 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_page_wider_than_the_tab_is_made_smaller_to_fit() {
-        for (width, whole, percent) in [(800, 1600, 50), (783, 1200, 65), (800, 800, 100), (800, 0, 100)] {
-            assert_eq!(fitting(&json!({ "width": width, "wholeWidth": whole })), percent, "{whole}");
-        }
-    }
 
     #[test]
     fn a_size_is_two_sides_and_unusable_ones_are_ignored() {

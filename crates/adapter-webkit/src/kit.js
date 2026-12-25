@@ -475,11 +475,12 @@ globalThis.kit ??= (() => {
       }
     },
     html: (target) => (target ? find(target) : document.documentElement).outerHTML,
-    /** 見えている範囲と、ページの全体。x と y は、送った量 */
+    /** 見えている範囲と、ページの全体。x と y は、送った量。fits は、横の全体が収まる割合 */
     size() {
       const page = document.scrollingElement ?? document.documentElement;
-      const all = { x: scrollX, y: scrollY, width: page.clientWidth, height: page.clientHeight, wholeWidth: page.scrollWidth, wholeHeight: page.scrollHeight };
-      return Object.fromEntries(Object.entries(all).map(([name, side]) => [name, side * visualViewport.scale]));
+      const { scale } = visualViewport;
+      // clientWidth は、広げても変わらない（広げる前に見えていた幅のまま）
+      return { x: scrollX * scale, y: scrollY * scale, width: page.clientWidth, height: page.clientHeight, wholeWidth: page.scrollWidth * scale, wholeHeight: page.scrollHeight * scale, fits: page.clientWidth / page.scrollWidth };
     },
     pressed: () => released,
     logs: () => logged,

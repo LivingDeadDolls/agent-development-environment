@@ -1247,6 +1247,7 @@ export type MessageCall =
   | [key: 'error-page-profile', args: { profile: string | number }]
   | [key: 'error-page-automation']
   | [key: 'error-page-size', args: { size: string | number }]
+  | [key: 'error-page-fit']
   | [key: 'error-page-late']
   | [key: 'error-page-file', args: { path: string | number }]
   | [key: 'error-page-no-notes']

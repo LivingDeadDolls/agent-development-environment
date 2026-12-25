@@ -1641,6 +1641,7 @@ error-page-download = Not a finished download: { $download }
 error-page-profile = No such profile: { $profile }
 error-page-automation = Controlling pages from the CLI is turned off in the settings (browser.automation)
 error-page-size = Not a valid size (try 390x844): { $size }
+error-page-fit = Not available while the page has a fixed screen size. Use browser size <tab> full first
 error-page-late = Timed out while waiting
 error-page-file = Couldn’t save the file: { $path }
 error-page-no-notes = There are no notes to send

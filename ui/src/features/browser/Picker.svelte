@@ -57,9 +57,10 @@
     })());
   }
 
+  /** 押したまま、板の外へ出ることがある。見えていない所は撮らない */
   const place = ({ clientX, clientY }: PointerEvent | WheelEvent) => {
-    const { left, top } = board.getBoundingClientRect();
-    return { x: clientX - left, y: clientY - top };
+    const { left, top, width, height } = board.getBoundingClientRect();
+    return { x: Math.min(Math.max(clientX - left, 0), width), y: Math.min(Math.max(clientY - top, 0), height) };
   };
 
   function onpointermove(event: PointerEvent) {

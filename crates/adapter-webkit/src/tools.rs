@@ -166,7 +166,9 @@ pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
     let over = match shot {
         Shot::Whole => Some(Rect { x: 0.0, y: 0.0, width: side("wholeWidth"), height: side("wholeHeight") }),
         Shot::Part(Rect { x, y, width, height }) => {
-            let inside = x >= 0.0 && y >= 0.0 && x + width <= side("width") && y + height <= side("height");
+            // 端の 1px は、数え方の丸めで、はみ出すことがある
+            let within = |from: f64, long: f64, most: f64| from >= -1.0 && from + long <= most + 1.0;
+            let inside = within(x, width, side("width")) && within(y, height, side("height"));
             (!inside).then(|| Rect { x: x + side("x"), y: y + side("y"), width, height })
         }
         _ => None,
