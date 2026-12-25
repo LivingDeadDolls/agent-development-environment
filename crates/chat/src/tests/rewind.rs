@@ -357,6 +357,8 @@ fn what_another_chat_changed_meanwhile_is_not_the_work_of_this_one() {
     let desk = Desk { table: Table { chat: other, ..table }, folder };
     desk.start("s2");
     desk.turn("b", "s2", |folder| folder.write("theirs", "1"));
+    // 向こうの記録を残し終えてから書く
+    desk.table.chats.wait(other, Duration::from_secs(10)).unwrap();
     desk.folder.write("mine", "1");
     desk.table.say_to(0, json!({ "id": asked["id"], "result": { "stopReason": "end_turn" } }));
     let plan = |beside: &[ChatId]| {

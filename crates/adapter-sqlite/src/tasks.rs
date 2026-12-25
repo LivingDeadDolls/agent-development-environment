@@ -15,28 +15,48 @@ fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
     plan.map(serde_json::to_string).transpose().map_err(failed)
 }
 
+/// 下に入れ子になっていたものを、1 つ上のものの下に入れる。
+const UP: &str = "UPDATE tasks SET parent = (SELECT parent FROM tasks WHERE id = ?1) WHERE parent = ?1";
+
 /// 一覧の見せ方の、screen の表での名前。
 const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
-    tx.prepare(
-        "SELECT id, project, title, folder, pinned, archived, plan FROM tasks ORDER BY position IS NULL, position, id",
-    )?
-    .query_map([], |r| {
-        let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
-        let making = r.get::<_, Option<String>>(6)?.map(plan);
-        let task = Task::new(TaskId(r.get(0)?), ProjectId(r.get(1)?), r.get(2)?, r.get(3)?);
-        Ok(Task { pinned: r.get(4)?, archived: r.get(5)?, making, ..task })
-    })?
-    .collect()
+    let columns = "id, project, title, folder, plan, pinned, archived, snoozed, unread, muted, state, note, active, parent, by_cli, auto";
+    tx.prepare(&format!("SELECT {columns} FROM tasks ORDER BY position IS NULL, position, id"))?
+        .query_map([], |r| {
+            let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
+            Ok(Task {
+                id: TaskId(r.get(0)?),
+                project: ProjectId(r.get(1)?),
+                title: r.get(2)?,
+                folder: r.get(3)?,
+                making: r.get::<_, Option<String>>(4)?.map(plan),
+                pinned: r.get(5)?,
+                archived: r.get(6)?,
+                snoozed: r.get(7)?,
+                unread: r.get(8)?,
+                muted: r.get(9)?,
+                state: r.get(10)?,
+                note: r.get(11)?,
+                active: r.get(12)?,
+                parent: r.get::<_, Option<i64>>(13)?.map(TaskId),
+                by_cli: r.get(14)?,
+                auto: r.get(15)?,
+            })
+        })?
+        .collect()
 }
 
 impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
             let projects = tx
-                .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
-                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .prepare("SELECT id, path, name, icon, grouped FROM projects ORDER BY position IS NULL, position, id")?
+                .query_map([], |r| {
+                    let project = Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?);
+                    Ok(Project { group: r.get(4)?, ..project })
+                })?
                 .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
             Ok(Board { projects, tasks: tasks(tx)?, opened })
@@ -58,19 +78,27 @@ impl TaskRepository for Database {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
     }
 
+    fn group_project(&self, project: ProjectId, group: &str) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE projects SET grouped = ?2 WHERE id = ?1", (project.0, group))? > 0))
+    }
+
     fn set_project_path(&self, project: ProjectId, path: &str) -> Result<bool, StoreError> {
         self.run(|tx| Ok(tx.execute("UPDATE OR IGNORE projects SET path = ?2 WHERE id = ?1", (project.0, path))? > 0))
     }
 
     fn rehome_task(&self, task: TaskId, project: ProjectId) -> Result<bool, StoreError> {
-        let sql = "UPDATE tasks SET project = ?2, folder = NULL WHERE id = ?1";
-        self.run(|tx| Ok(tx.execute(sql, (task.0, project.0))? > 0))
+        let sql = "UPDATE tasks SET project = ?2, folder = NULL, parent = NULL WHERE id = ?1";
+        self.run(|tx| {
+            tx.execute(UP, [task.0])?;
+            Ok(tx.execute(sql, (task.0, project.0))? > 0)
+        })
     }
 
     fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
         let plan = written(plan)?;
         self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title, plan) VALUES (?1, ?2, ?3)", (project.0, title, &plan))?;
+            let add = "INSERT INTO tasks (project, title, plan, active) VALUES (?1, ?2, ?3, unixepoch())";
+            tx.execute(add, (project.0, title, &plan))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
     }
@@ -85,7 +113,8 @@ impl TaskRepository for Database {
     }
 
     fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
-        self.run(|tx| tx.execute("UPDATE tasks SET opened = (id = ?1) WHERE opened OR id = ?1", [task.0]).map(drop))
+        let open = "UPDATE tasks SET opened = (id = ?1), unread = (unread AND id != ?1) WHERE opened OR id = ?1";
+        self.run(|tx| tx.execute(open, [task.0]).map(drop))
     }
 
     fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError> {
@@ -94,11 +123,19 @@ impl TaskRepository for Database {
             let mut after = before.clone();
             act(&mut after);
             let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
-            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3 WHERE id = ?1")?;
+            let mut save = tx.prepare(
+                "UPDATE tasks SET pinned = ?2, archived = ?3, snoozed = ?4, unread = ?5, muted = ?6, state = ?7,
+                note = ?8, active = ?9, parent = ?10, by_cli = ?11, auto = ?12, title = ?13 WHERE id = ?1",
+            )?;
             let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
             for (task, i) in after.iter().zip(0i64..) {
                 if !before.contains(task) {
-                    save.execute((task.id.0, task.pinned, task.archived))?;
+                    let Task { title, pinned, archived, snoozed, unread, muted, state, note, active, .. } = task;
+                    let rest = (task.parent.map(|parent| parent.0), task.by_cli, task.auto, title);
+                    save.execute(rusqlite::params![
+                        task.id.0, pinned, archived, snoozed, unread, muted, state, note, active, rest.0, rest.1,
+                        rest.2, rest.3
+                    ])?;
                 }
                 if moved {
                     place.execute((task.id.0, i))?;
@@ -109,7 +146,10 @@ impl TaskRepository for Database {
     }
 
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
-        self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
+        self.run(|tx| {
+            tx.execute(UP, [task.0])?;
+            tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop)
+        })
     }
 
     fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError> {

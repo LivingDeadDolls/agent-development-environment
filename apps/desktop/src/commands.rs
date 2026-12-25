@@ -5,8 +5,8 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Portion,
-    Running, Shortcut, Worktree, phrases,
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Port,
+    Portion, Recipient, Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
@@ -386,9 +386,9 @@ fn make_task(handle: &AppHandle, task: TaskId, skip: bool) {
     std::thread::spawn(move || handle.state::<Core>().resume_task(task, skip));
 }
 
-/// 付けた名前を返す。
+/// 名前を変え、変えた後の一覧を返す。空なら、中の会話の題に合わせる。
 #[command(async)]
-pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
+pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<Board, Message> {
     core.rename_task(task, title)
 }
 
@@ -402,6 +402,36 @@ pub fn change_tasks(core: State<Core>, tasks: Vec<TaskId>, change: TaskChange) -
 #[command(async)]
 pub fn move_tasks(core: State<Core>, tasks: Vec<TaskId>, before: Option<TaskId>) -> Result<Board, Message> {
     core.move_tasks(&tasks, before)
+}
+
+/// 中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる。
+#[command(async)]
+pub fn stop_tasks(core: State<Core>, tasks: Vec<TaskId>) -> Result<(), Message> {
+    core.stop_tasks(&tasks)
+}
+
+/// 空なら、グループから外す。変えた後の一覧を返す。
+#[command(async)]
+pub fn group_project(core: State<Core>, project: ProjectId, group: &str) -> Result<Board, Message> {
+    core.group_project(project, group)
+}
+
+/// それぞれのタスクの作業フォルダで、今選んでいるブランチ。つながらないフォルダがあると、長く待つ。
+#[command]
+pub async fn task_branches(handle: AppHandle) -> Result<Vec<(TaskId, String)>, Message> {
+    spawn_blocking(move || handle.state::<Core>().task_branches()).await.expect("task_branches panicked")
+}
+
+/// 中で動いているものが待ち受けているポート。調べるのに 0.3 秒ほどかかる。
+#[command]
+pub async fn ports(handle: AppHandle) -> Vec<Port> {
+    spawn_blocking(move || handle.state::<Core>().ports()).await.expect("ports panicked")
+}
+
+/// そのポートを開いているプロセスを終わらせる。
+#[command]
+pub async fn stop_port(handle: AppHandle, pid: u32, port: u16) {
+    spawn_blocking(move || handle.state::<Core>().stop_port(pid, port)).await.expect("stop_port panicked");
 }
 
 /// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
@@ -955,7 +985,36 @@ pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<
     spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
 }
 
-/// 動いている `change` を、途中でやめる。
+/// コミットメッセージを、プラグインに書いてもらう。
+#[command]
+pub async fn write_message(handle: AppHandle, task: TaskId) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().write_message(task)).await.expect("write_message panicked")
+}
+
+/// `title` から付けた、まだ無いブランチの名前。
+#[command]
+pub async fn free_branch(handle: AppHandle, task: TaskId, title: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().free_branch(task, &title)).await.expect("free_branch panicked")
+}
+
+/// エージェントに指示を渡す。`tab` は動いているもの、`agent` は新しく始めるもののプラグイン（`chat` なら、会話で始める）。
+#[command]
+pub async fn ask_agent(
+    handle: AppHandle,
+    task: TaskId,
+    tab: Option<String>,
+    agent: Option<String>,
+    chat: Option<bool>,
+    text: String,
+) -> Result<(), Message> {
+    let ask = move || {
+        let to = Recipient::of(tab.as_deref(), agent.as_deref(), chat.unwrap_or_default())?;
+        handle.state::<Core>().ask_agent(task, to, &text)
+    };
+    spawn_blocking(ask).await.expect("ask_agent panicked")
+}
+
+/// 動いている `change` と `write_message` を、途中でやめる。
 #[command]
 pub fn stop_change(core: State<Core>, task: TaskId) {
     core.stop_change(task);
@@ -1089,7 +1148,8 @@ pub async fn open_link(handle: AppHandle, task: TaskId, pane: u32, link: String,
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
-/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit"、シェルを持つプロセスごと無くなったことは "lost" で届く。
+/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit"、頼まれて止めたことは "stopped"、
+/// シェルを持つプロセスごと無くなったことは "lost" で届く。
 /// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。
 #[command]
 pub async fn open_terminal(
@@ -1107,6 +1167,7 @@ pub async fn open_terminal(
             Output::Redraw { seen, unseen } => vec![mark("\"redraw\""), bytes(seen), bytes(unseen)],
             Output::Data(data) => vec![bytes(data)],
             Output::Exit => vec![mark("\"exit\"")],
+            Output::Stopped => vec![mark("\"stopped\"")],
             Output::Lost => vec![mark("\"lost\"")],
         };
         for message in messages {

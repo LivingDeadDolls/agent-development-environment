@@ -7,7 +7,7 @@ use kernel::{Message, TaskId};
 use layout::Layout;
 use serde::Serialize;
 use serde_json::json;
-use task::{Finished, Known, Launch, Maker, Place, Plan, ProjectId, Rules, Task};
+use task::{Finished, Known, Launch, Maker, Place, Plan, ProjectId, Rules, Task, TaskError};
 use terminal::TerminalId;
 
 use crate::{Change, Core, errors::task_error, events::By, panes::TERMINAL};
@@ -79,14 +79,31 @@ impl Core {
         self.fill_base(&mut plan.place, &self.project_path(project)?)?;
         let settled = vacant.is_some() || plan.place == Place::Project;
         let tasks = self.tasks()?;
-        let added = match vacant {
-            Some(folder) => tasks.add_task_in(project, title, &folder, plan.launch),
-            None => tasks.add_task(project, title, plan),
-        };
-        let task = added.map_err(task_error)?;
+        let task = self.add_titled(title, plan.launch.clone(), |title, launch| match vacant {
+            Some(folder) => tasks.add_task_in(project, title, &folder, launch),
+            None => tasks.add_task(project, title, Plan { launch, ..plan }),
+        })?;
         self.made_by(task.id, &self.layout(task.id).unwrap_or_default(), by);
         let preparing = settled.then(|| self.route_added(task.id, by));
         Ok((task, preparing))
+    }
+
+    /// `add` で、一覧に足す。名前を決めていなければ、中の会話の題に合わせる（付くまでは、最初の指示の 1 行目か、決まった名前）。
+    pub(crate) fn add_titled(
+        &self,
+        title: &str,
+        launch: Option<Launch>,
+        add: impl FnOnce(&str, Option<Launch>) -> Result<Task, TaskError>,
+    ) -> Result<Task, Message> {
+        let blank = title.trim().is_empty();
+        let prompted = launch.as_ref().is_some_and(|launch| !launch.prompt.trim().is_empty());
+        let own = self.untitled();
+        let mut task = add(if blank && !prompted { &own } else { title }, launch).map_err(task_error)?;
+        if blank {
+            self.name_by_itself(task.id)?;
+            task.auto = true;
+        }
+        Ok(task)
     }
 
     /// 起点を選んでいなければ、`project`（フォルダ）の設定で決めてあるものにする。
@@ -375,9 +392,9 @@ pub(crate) mod tests {
         assert_eq!(room.core.make_task(task).unwrap_err().key, "error-worktree-base");
         room.core.resume_task(task, true).unwrap();
         assert_eq!((room.task(task).making, room.task(task).folder), (None, None), "プロジェクトのフォルダで作業する");
-        // 止まったままでも、外から開けて、消せる
+        // 止まったままでも、外から開けて、片付けられて、消せる
         let task = room.new_task("c", new("", ""), None);
-        for id in ["task.open", "task.remove"] {
+        for id in ["task.open", "task.archive", "task.remove"] {
             assert_eq!(room.core.run(id, json!({ "task": task })), Ok(Value::Null), "{id}");
         }
     }

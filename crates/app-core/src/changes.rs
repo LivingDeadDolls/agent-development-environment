@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -22,11 +22,14 @@ const FRESH: Duration = Duration::from_secs(10 * 60);
 
 type Environment = Arc<BTreeMap<String, String>>;
 
+/// 動いている操作の番号と、どのタスクのものかと、やめさせる口。
+type Stoppable = (u32, TaskId, Box<dyn Fn() + Send>);
+
 /// 利用者が頼んだ、変更への操作。
 #[derive(Default)]
 pub(crate) struct Acting {
     /// 動いているもの
-    running: Mutex<Vec<(TaskId, Stop)>>,
+    running: Mutex<Vec<Stoppable>>,
     /// フォルダ → シェルの環境変数と、聞いた時刻
     shells: Mutex<HashMap<PathBuf, (Instant, Environment)>>,
     /// 中にいくつものリポジトリがある作業フォルダで、見ているもの
@@ -39,6 +42,25 @@ pub struct Inside {
     pub all: Vec<String>,
     /// 見ているもの
     pub chosen: String,
+}
+
+impl Acting {
+    fn running(&self) -> MutexGuard<'_, Vec<Stoppable>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `act` を、`stop_change` でやめられるようにして行う。
+    pub(crate) fn during<T>(&self, task: TaskId, stop: impl Fn() + Send + 'static, act: impl FnOnce() -> T) -> T {
+        let id = {
+            let mut running = self.running();
+            let id = running.last().map_or(0, |(id, ..)| id + 1);
+            running.push((id, task, Box::new(stop)));
+            id
+        };
+        let done = act();
+        self.running().retain(|(one, ..)| *one != id);
+        done
+    }
 }
 
 /// 差分のペインの `data`。画面の側の形は ui/src/domain/patch.ts の DiffData。
@@ -203,19 +225,31 @@ impl Core {
     /// 頼まれたことをする。フックや通信で、長くかかることがある。返すものは `Act` の説明にある。
     pub fn change(&self, task: TaskId, act: &Act) -> Result<Option<String>, Message> {
         let folder = self.managed_folder(task)?;
-        let repository = Repository::find(&folder).map_err(change_error)?;
         let stop = Stop::default();
-        let running = || self.acting.running.lock().unwrap_or_else(PoisonError::into_inner);
-        running().push((task, stop.clone()));
-        let done = repository.by(self.base(task).as_deref(), &self.shell_environment(&folder), &stop).run(act);
-        running().retain(|(_, one)| !one.same(&stop));
-        done.map_err(change_error)
+        let stopping = stop.clone();
+        let run = || {
+            let env = self.shell_environment(&folder);
+            Repository::find(&folder)?.by(self.base(task).as_deref(), &env, &stop).run(act)
+        };
+        self.acting.during(task, move || stopping.stop(), run).map_err(change_error)
     }
 
     /// タスクで動いている操作を、途中でやめる。
     pub fn stop_change(&self, task: TaskId) {
-        let running = self.acting.running.lock().unwrap_or_else(PoisonError::into_inner);
-        running.iter().filter(|(one, _)| *one == task).for_each(|(_, stop)| stop.stop());
+        self.acting.running().iter().filter(|(_, one, _)| *one == task).for_each(|(.., stop)| stop());
+    }
+
+    /// `title`（コミットメッセージの 1 行目など）から付けた、まだ無いブランチの名前。メッセージを書くプラグインに付けてもらい、できなければ、
+    /// `title` の英数字から付ける。`stop_change` で、途中でやめられる。
+    pub fn free_branch(&self, task: TaskId, title: &str) -> Result<String, Message> {
+        let stop = adapter_plugin_folder::Stop::default();
+        let stopping = stop.clone();
+        let named = self.acting.during(task, move || stopping.stop(), || self.name_from(task, title, &stop));
+        if stop.stopped() {
+            return Err(phrases::error_change_stopped());
+        }
+        let name = adapter_git_worktree::slug(named.as_deref().unwrap_or(title));
+        self.repository(task)?.free_branch(&name).map_err(change_error)
     }
 
     /// 作業フォルダを、git で管理し始める。
@@ -333,7 +367,7 @@ mod tests {
         fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         fs::write(web.join("a"), "").unwrap();
         thread::scope(|scope| {
-            let act = Act::Commit { message: "x".into(), staged: None, amend: None };
+            let act = Act::Commit { message: "x".into(), staged: None, amend: None, on: None };
             let core = &core;
             let done = scope.spawn(move || core.change(task, &act));
             while !web.join("started").exists() {
@@ -344,6 +378,6 @@ mod tests {
             core.stop_change(task);
             assert_eq!(done.join().unwrap().unwrap_err().key, "error-change-stopped");
         });
-        assert!(core.acting.running.lock().unwrap().is_empty());
+        assert!(core.acting.running().is_empty());
     }
 }

@@ -180,7 +180,8 @@ impl Core {
         let folder = names.map(|name| place.join(name)).find(|folder| !folder.exists()).unwrap_or_default();
         let shown = folder.display().to_string();
         std::fs::create_dir(&folder).map_err(|_| phrases::error_folder_make(Arg::Text(shown.clone())))?;
-        let added = self.tasks()?.add_task_at(project, title, shown, launch).map_err(task_error);
+        let tasks = self.tasks()?;
+        let added = self.add_titled(title, launch, |title, launch| tasks.add_task_at(project, title, shown, launch));
         let task = added.inspect_err(|_| drop(std::fs::remove_dir(&folder)))?;
         drop(self.route_added(task.id, &By::default()));
         Ok(task)

@@ -33,6 +33,24 @@ impl Repository {
         Ok(found.map_err(ChangeError::Failed)?.lines().filter_map(one).collect())
     }
 
+    /// `name`、`name-2`、`name-3`… のうち、最初の、まだ無いブランチ。リモートにだけあるものも数える（同じ名前で作ると、そこに push してしまう）。
+    pub fn free_branch(&self, name: &str) -> Result<String, ChangeError> {
+        let own = |branch: Branch| match branch.name.split_once('/') {
+            Some((_, name)) if branch.remote => name.to_lowercase(),
+            _ => branch.name.to_lowercase(),
+        };
+        let all: Vec<_> = self.branches()?.into_iter().map(own).collect();
+        let inside = |name: &str, above: &str| name.strip_prefix(above).is_some_and(|rest| rest.starts_with('/'));
+        // `fix` があると、`fix/a` は作れない。番号を付けても同じなので、つないだ名前にする
+        let blocked = all.iter().any(|one| inside(&name.to_lowercase(), one));
+        let name = if blocked { name.replace('/', "-") } else { name.to_owned() };
+        // `fix/a` があると、`fix` も作れない
+        let taken =
+            |name: &String| all.iter().any(|one| *one == name.to_lowercase() || inside(one, &name.to_lowercase()));
+        let mut names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
+        names.find(|name| !taken(name)).ok_or(ChangeError::BranchTaken(name))
+    }
+
     /// ブランチに使える名前か。
     fn check_name(&self, name: &str) -> Result<(), ChangeError> {
         let full = format!("refs/heads/{name}");
@@ -105,6 +123,11 @@ impl Hand<'_> {
     /// 新しいブランチを `from`（無ければ、今いる所）から作り、`switch` なら切り替える。
     pub(crate) fn branch(&self, name: &str, from: Option<&str>, switch: bool) -> Result<(), ChangeError> {
         self.at.check_name(name)?;
+        // リモートにだけあると、push したときに、その（ほかの人の）ブランチに入ってしまう
+        let theirs = |remote: &String| self.at.commit(&format!("refs/remotes/{remote}/{name}")).is_ok();
+        if self.at.remotes().iter().any(theirs) {
+            return Err(ChangeError::BranchTaken(name.into()));
+        }
         let from = from.map(|from| self.at.commit(from)).transpose()?;
         let from: Vec<_> = from.iter().map(String::as_str).collect();
         if !switch {

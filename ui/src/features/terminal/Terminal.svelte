@@ -132,6 +132,9 @@
         if (!used && performance.now() - opened < SOON) stopped = message('terminal-ended');
         else onExit();
       },
+      stopped() {
+        if (!closed) stopped = message('terminal-ended');
+      },
       lost() {
         if (!closed) stopped = message('terminal-lost');
       },

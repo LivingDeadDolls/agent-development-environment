@@ -28,6 +28,8 @@ pub trait Worktrees: Send + Sync {
     ) -> Result<Made, WorktreeError>;
     /// `folder` を消してよいか。失うものがあれば断る。もう無いのは、失敗ではない。`save` なら、`save` で移せるものは数えない。
     fn check(&self, project: &Path, folder: &Path, save: bool) -> Result<(), WorktreeError>;
+    /// `folder` で、今選んでいるブランチ。git で管理していないか、ブランチを選んでいなければ None。すぐに返す。
+    fn branch(&self, folder: &Path) -> Option<String>;
     /// 確かめてから消す。`create` が付けたブランチは、取り込み済みのときだけ一緒に消す。
     fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
     /// 消すと失うものを、後で取り出せる所に移す。コミットしていない変更は `git stash`、どのブランチにも無いコミットは、新しいブランチ。

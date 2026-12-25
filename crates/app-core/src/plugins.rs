@@ -8,6 +8,57 @@ use plugin::{Manifest, Setting};
 
 use crate::{COMMANDS, Core, OPERATIONS, errors::open_error, phrases};
 
+/// 鍵やパスワードをキーチェーンに置いたときに、設定ファイルに書く値。`secret_for` のものは、置いた値の組を、空白で区切って続ける（`keychain openai`）。
+const KEPT: &str = "keychain";
+
+/// 鍵 1 つ。
+pub(crate) struct Secret {
+    /// `<プラグイン>.<項目>`
+    name: String,
+    /// `secret_for` の項目の、今の値の組。無ければ空
+    of: String,
+    /// 設定ファイルに書いてある値
+    kept: String,
+}
+
+impl Secret {
+    pub fn new(config: &Config, plugin: &str, settings: &[Setting], setting: &Setting) -> Self {
+        let text = |setting: &Setting| match shared(config, plugin, setting) {
+            Value::String(text) if text.is_empty() => "-".into(),
+            Value::String(text) => text.replace(char::is_whitespace, "_"),
+            other => other.to_string(),
+        };
+        // 使っていない項目（接続先が決まっているときの URL など）は、変わっても同じ組とみなす
+        let text = |one: &Setting| if in_use(config, plugin, settings, one) { text(one) } else { "-".into() };
+        let values = setting.secret_for.iter().filter_map(|key| settings.iter().find(|one| one.key == *key)).map(text);
+        let kept = shared(config, plugin, setting).as_str().unwrap_or_default().to_owned();
+        Self { name: format!("{plugin}.{}", setting.key), of: values.collect::<Vec<_>>().join(","), kept }
+    }
+
+    /// 今の値の組のものを、置いてあるか。
+    pub fn is_kept(&self) -> bool {
+        let mut words = self.kept.split(' ');
+        words.next() == Some(KEPT) && (self.of.is_empty() || words.any(|one| one == self.of))
+    }
+
+    /// キーチェーンの中の名前。
+    pub fn place(&self) -> String {
+        if self.of.is_empty() { self.name.clone() } else { format!("{}.{}", self.name, self.of) }
+    }
+
+    /// 置いた後か、消した後の、設定ファイルに書く値。1 つも無ければ空。
+    pub fn after(&self, kept: bool) -> String {
+        let others = self.kept.split(' ').skip(1).filter(|one| *one != self.of);
+        let own = Some(self.of.as_str()).filter(|of| kept && !of.is_empty());
+        let all: Vec<_> = others.chain(own).collect();
+        match all.is_empty() {
+            true if kept => KEPT.into(),
+            true => String::new(),
+            false => format!("{KEPT} {}", all.join(" ")),
+        }
+    }
+}
+
 /// 置いてあるプラグイン。
 pub(crate) struct Installed {
     pub id: String,
@@ -122,6 +173,15 @@ pub(crate) fn shared(config: &Config, plugin: &str, setting: &Setting) -> Value 
     stored(&config.plugins.settings, plugin, setting).unwrap_or(&setting.default).clone()
 }
 
+/// 今の設定で、使う項目か（宣言の `when`）。
+pub(crate) fn in_use(config: &Config, plugin: &str, settings: &[Setting], setting: &Setting) -> bool {
+    let is = |(key, value): (&String, &String)| {
+        let other = settings.iter().find(|one| one.key == *key).map(|other| shared(config, plugin, other));
+        other.is_some_and(|other| other.as_str().map_or_else(|| other.to_string(), str::to_owned) == *value)
+    };
+    setting.when.iter().all(is)
+}
+
 /// プロジェクト（フォルダのパス）だけの値。決めていなければ None。
 pub(crate) fn own(config: &Config, project: &str, plugin: &str, setting: &Setting) -> Option<Value> {
     let settings = &config.projects.get(project).filter(|_| setting.project)?.plugins;
@@ -150,6 +210,55 @@ pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, key:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_belongs_to_the_values_it_was_kept_for() {
+        let toml = "id = 'x'\n[[settings]]\nkey = 'to'\ntitle = ''\ndefault = 'a'\n[[settings]]\nkey = 'url'\ntitle = ''\ndefault = ''\nwhen = { to = 'b' }\n\
+            [[settings]]\nkey = 'key'\ntitle = ''\ndefault = ''\nsecret = true\nsecret_for = ['to', 'url']\n\
+            [[settings]]\nkey = 'plain'\ntitle = ''\ndefault = ''\nsecret = true";
+        let settings = plugin::read(toml, "x", &[]).unwrap().settings;
+        let mut config = Config::default();
+        let secret = |config: &Config, at: usize| Secret::new(config, "x", &settings, &settings[at]);
+        let set = |config: &mut Config, key: &str, value: &str| put(config, None, "x", key, Some(value.into()));
+        let first = secret(&config, 2);
+        assert_eq!((first.is_kept(), first.place().as_str()), (false, "x.key.a,-"));
+        set(&mut config, "key", &first.after(true));
+        assert!(secret(&config, 2).is_kept());
+        set(&mut config, "to", "b");
+        let second = secret(&config, 2);
+        assert!(!second.is_kept(), "接続先を変えたら、前の鍵は渡さない");
+        assert_eq!((second.place().as_str(), second.after(true).as_str()), ("x.key.b,-", "keychain a,- b,-"));
+        set(&mut config, "key", &second.after(true));
+        assert!(secret(&config, 2).is_kept());
+        assert_eq!(secret(&config, 2).after(false), "keychain a,-");
+        set(&mut config, "to", "a");
+        assert!(secret(&config, 2).is_kept(), "戻せば、前のものを使う");
+        set(&mut config, "url", "http://x y");
+        assert!(secret(&config, 2).is_kept(), "使っていない項目は、変わっても同じ");
+        set(&mut config, "to", "b");
+        assert_eq!((secret(&config, 2).is_kept(), secret(&config, 2).place().as_str()), (false, "x.key.b,http://x_y"));
+        assert_eq!([0, 1, 2].map(|at| in_use(&config, "x", &settings, &settings[at])), [true; 3]);
+        set(&mut config, "to", "a");
+        assert!(!in_use(&config, "x", &settings, &settings[1]));
+
+        let plain = secret(&config, 3);
+        assert_eq!(
+            (plain.is_kept(), plain.place().as_str(), plain.after(true).as_str()),
+            (false, "x.plain", "keychain")
+        );
+        set(&mut config, "plain", "keychain");
+        assert!(secret(&config, 3).is_kept());
+        assert_eq!(secret(&config, 3).after(false), "");
+        for wrong in [
+            "secret_for = ['to']",
+            "secret = true\nsecret_for = ['none']",
+            "when = { none = 'a' }",
+            "when = { w = 'a' }",
+        ] {
+            let toml = format!("{toml}\n[[settings]]\nkey = 'w'\ntitle = ''\ndefault = ''\n{wrong}");
+            assert!(plugin::read(&toml, "x", &[]).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn the_place_of_a_wrong_setting_can_be_written_back_as_it_is_shown() {

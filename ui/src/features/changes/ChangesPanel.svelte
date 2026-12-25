@@ -20,7 +20,7 @@
   const store = getChanges();
   const changes = untrack(() => store.of(task));
   const { now } = $derived(changes);
-  const conflicts = $derived(now?.files.filter(({ area }) => area === 'conflicted').length ?? 0);
+  const conflicts = $derived(now?.files.filter(({ area }) => area === 'conflicted') ?? []);
   /** 絞り込む欄。出していなければ null */
   let typed = $state<string | null>(null);
   let discarding = $state.raw<ChangedFile[] | null>(null);

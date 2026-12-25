@@ -17,6 +17,8 @@ export interface Plugin {
   programs: string[];
   /** 会話の相手になる */
   agent: boolean;
+  /** 短い文（コミットメッセージなど）を書ける */
+  writes: boolean;
   commands: PluginCommand[];
   /** 自動で動かす出来事の名前 */
   events: string[];
@@ -25,6 +27,22 @@ export interface Plugin {
   pages: PluginPage[];
   /** サイドバーに行を出すもの。every は、聞き直す間隔（秒） */
   sidebar: { every: number } | null;
+  /** タスクのカードに短い文字を足すもの */
+  cards: { every: number } | null;
+}
+
+/** 目立たせ方 */
+export type Tone = 'done' | 'warning' | 'error';
+
+/** タスクのカードに足す短い文字 1 つ */
+export interface PluginCard {
+  task: number;
+  text: string;
+  /** 乗せたときに出す説明 */
+  detail: string;
+  tone: Tone | null;
+  /** 押すと開くページ */
+  url: string | null;
 }
 
 /** サイドバーの行 1 つ */
@@ -35,7 +53,7 @@ export interface PluginRow {
   ratio: number | null;
   /** 乗せたときに出す説明 */
   detail: string;
-  tone: 'warning' | 'error' | null;
+  tone: Tone | null;
   /** 棒に付ける目印の場所（0〜100） */
   mark: number | null;
   /** 押したときにすること。1 つなら、それが動く。いくつもあれば、メニューで選ぶ */
@@ -80,7 +98,7 @@ export interface PluginCommand {
   id: string;
   title: string;
   /** 画面で並べる所（crates/plugin/src/lib.rs の Menu） */
-  menu: 'tab-new' | 'tab' | 'task' | null;
+  menu: 'tab-new' | 'tab' | 'task' | 'changes' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
   /** エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる */
@@ -107,6 +125,9 @@ export interface PluginSetting {
   asks: boolean;
   /** プロジェクトごとに変えられる */
   project: boolean;
+  /** 鍵やパスワード。値は届かず、保存してあるかだけが分かる（空でなければ、してある） */
+  /** 鍵やパスワード。value は、置いてあるか */
+  secret: boolean;
   /** 全体の設定の値 */
   value: SettingValue;
   /** 聞いたプロジェクトだけの値。決めていなければ null */
