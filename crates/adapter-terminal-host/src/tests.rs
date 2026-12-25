@@ -451,15 +451,15 @@ fn a_host_left_by_an_earlier_app_is_renewed_only_when_nothing_would_be_lost() {
     let another = place.folder.with_file_name("another");
     std::fs::write(&another, "another build").unwrap();
     let (same, updated) = (place.client(), client(&place.folder, another));
-    same.renew().unwrap();
+    same.renew(None).unwrap();
     // このテストのシェルはプロセスではないので、何かが動いているかを確かめられない
-    updated.renew().unwrap();
+    updated.renew(None).unwrap();
     assert_eq!(running(&app), 1);
     app.close::<()>(FIRST).unwrap();
-    same.renew().unwrap();
+    same.renew(None).unwrap();
     assert!(app.find().unwrap().is_some(), "同じ版");
-    app.renew().unwrap();
-    updated.renew().unwrap();
+    app.renew(None).unwrap();
+    updated.renew(None).unwrap();
     assert!(app.find().unwrap().is_none());
 }
 
