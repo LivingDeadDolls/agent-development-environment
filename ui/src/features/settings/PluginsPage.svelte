@@ -3,6 +3,7 @@
   import Breadcrumbs from '../../components/Breadcrumbs.svelte';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
+  import { iconNamed } from '../../components/icons.ts';
   import Switch from '../../components/Switch.svelte';
   import type { Plugin } from '../../domain/plugin.ts';
   import PluginSettingPage from './PluginSettingPage.svelte';
@@ -83,10 +84,11 @@
   </div>
 {/snippet}
 
-{#snippet entry(id: string, title: string, now?: string)}
+{#snippet entry(id: string, title: string, now?: string, count?: { icon: string | null; of: number })}
   <div class="item">
     <button type="button" tabindex="0" onclick={() => void turn(id)}><b>{title}</b></button>
     <span>{now}</span>
+    {#if count?.icon && count.of}<span class="count" role="img" aria-label={t('settings-plugin-page-count', { count: count.of })}><Icon name={iconNamed(count.icon, 'plug')} size={14} />{count.of}</span>{/if}
     <Icon name="chevron-right" size={14} />
   </div>
 {/snippet}
@@ -107,7 +109,10 @@
   {:else}
     <Section>
       {#each detailed.commands as { id, title } (id)}
-        <Row label={title}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
+        <div class="command">
+          <b>{title}</b>
+          <pre><code>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</code></pre>
+        </div>
       {/each}
     </Section>
   {/if}
@@ -116,7 +121,10 @@
   <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
   {#if subpages.length || detailed.commands.length}
     <Section>
-      {#each subpages as { id, title } (id)}{@render entry(id, title, plugins.rowsOf(detailed.id, id)?.find(({ current }) => current)?.title)}{/each}
+      {#each subpages as { id, title, icon } (id)}
+        {const rows = $derived(plugins.rowsOf(detailed.id, id) ?? [])}
+        {@render entry(id, title, rows.find(({ current }) => current)?.title, { icon, of: rows.length })}
+      {/each}
       {#if detailed.commands.length}{@render entry(COMMANDS, t('settings-section-plugin-commands'))}{/if}
     </Section>
   {/if}
@@ -207,6 +215,33 @@
     font-size: var(--text-m);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .count {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .command {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  pre {
+    overflow-x: auto;
+    margin: var(--space-2) 0 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--bg);
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: var(--text-m);
+    user-select: text;
+  }
+
+  code {
+    font: inherit;
   }
 
   .item > button:focus-visible {

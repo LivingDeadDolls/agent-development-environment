@@ -471,6 +471,11 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('見本の会社 · Ultra');
   await sees('26% 使用済み');
   await sees('"Fable"');
+  // 使用量は、オフにすると聞かない
+  cli(['config', 'set', 'plugins.claude.usage', 'false']);
+  await gone('使用済み');
+  cli(['config', 'reset', 'plugins.claude.usage']);
+  await sees('41% 使用済み');
   await sees('41% 使用済み');
   // 追加は、途中でやめれば、何も残さない
   const added = () => (existsSync(join(data(), 'plugin-data/claude/accounts')) ? readdirSync(join(data(), 'plugin-data/claude/accounts')) : []);
@@ -512,10 +517,10 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('"claude 仕事"');
   shot('タブのアカウント');
   // このプロジェクトのものと違うアカウントを、メニューで選ぶ
-  const usual = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', 'me@example.com');
+  const usual = await openFrom(3, 'Claude Code のほかの項目', 'アカウント選択', 'me@example.com');
   await accounts(usual, 'なし');
   await badge(usual, null);
-  const home2 = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', '個人');
+  const home2 = await openFrom(3, 'Claude Code のほかの項目', 'アカウント選択', '個人');
   await accounts(home2, '.claude-home');
   await badge(home2, '個人');
   cli(['tab', 'close', home2, '--force']);
@@ -557,7 +562,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   click('popupbutton', 'プラグインで開く');
   click('menuitem', 'Claude Code のほかの項目');
   await sees('会話を再開');
-  await gone('アカウントを選ぶ');
+  await gone('アカウント選択');
   key('escape');
   key('escape');
 });

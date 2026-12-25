@@ -4,11 +4,12 @@
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import { icons, type IconName } from '../../components/icons.ts';
+  import { iconNamed } from '../../components/icons.ts';
   import Menu from '../../components/Menu.svelte';
   import Meter from '../../components/Meter.svelte';
   import TextField from '../../components/TextField.svelte';
   import type { PageAction, PageRow, Plugin, SettingPage } from '../../domain/plugin.ts';
+  import { meterColumns } from '../../domain/plugin-page.ts';
   import Section from './Section.svelte';
 
   /** プラグインの設定の子ページ。中身（行と、できること）はプラグインが決め、描くのはここ。 */
@@ -17,13 +18,13 @@
   const attempt = getAttempt();
   const plugins = getPlugins();
   const rows = $derived(plugins.rowsOf(plugin.id, page.id));
+  const columns = $derived(meterColumns(rows ?? []));
   const waiting = $derived(plugins.waitingFor(plugin.id, page.id));
   /** 文字を打ってもらっている操作 */
   let asking = $state.raw<{ action: PageAction; row: PageRow } | null>(null);
   let text = $state('');
 
   const placed = (place: PageAction['place'], row?: PageRow) => page.actions.filter((action) => action.place === place && (!row || row.actions.includes(action.id)));
-  const iconOf = (name: string | null): IconName => (name && Object.hasOwn(icons, name) ? (name as IconName) : 'plus');
   function start(action: PageAction, row?: PageRow) {
     if (!action.input || !row) return void act(() => plugins.actOnPage(plugin.id, page.id, action, row?.value));
     text = row.label;
@@ -34,7 +35,7 @@
 <Section title={page.heading || undefined}>
   {#snippet tools()}
     {#each placed('heading') as action (action.id)}
-      <IconButton icon={iconOf(action.icon)} size={16} label={action.title} disabled={!!waiting} onclick={() => start(action)} />
+      <IconButton icon={iconNamed(action.icon, 'plus')} size={16} label={action.title} disabled={!!waiting} onclick={() => start(action)} />
     {/each}
   {/snippet}
   {#each rows ?? [] as row (row.value)}
@@ -59,9 +60,9 @@
         <Menu label={t('settings-plugin-page-more', { name: row.title })} items={more.map((action) => ({ label: action.title, onclick: () => start(action, row) }))} />
       {/if}
       {#if row.meters.length}
-        <div class="meters">
-          {#each row.meters as { title, ratio, text, tone } (title)}
-            <div class="meter">
+        <div class="meters" style:--count={columns.length}>
+          {#each row.meters as { title, ratio, text, tone }, i (i)}
+            <div class="meter" style:grid-column={columns.indexOf(title) + 1}>
               <span>{title}</span>
               <Meter {ratio} {tone} />
               <span class="amount">{text}</span>
@@ -116,23 +117,19 @@
     margin-block-start: 2px;
   }
 
-  /* 行ごとに棒の位置がずれないように、行の幅いっぱいに、決まった割り付けで並べる */
+  /* 行ごとに棒の位置がずれないように、行の幅いっぱいに、同じ枠を同じ列に並べる */
   .meters {
     display: grid;
     flex: 0 0 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-1) var(--space-5);
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    gap: var(--space-4);
   }
 
   .meter {
     display: grid;
-    grid-template-columns: 40px 1fr 84px;
-    gap: var(--space-2);
+    grid-template-columns: auto 1fr 80px;
+    gap: 6px;
     align-items: center;
-  }
-
-  .meter span {
-    font-size: var(--text-s);
   }
 
   .meter .amount {
@@ -154,6 +151,6 @@
 
   span {
     color: var(--muted);
-    font-size: var(--text-m);
+    font-size: var(--text-s);
   }
 </style>

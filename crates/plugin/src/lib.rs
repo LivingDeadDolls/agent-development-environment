@@ -130,6 +130,8 @@ pub struct SettingPage {
     /// 行の並びの見出し
     #[serde(default)]
     pub heading: Text,
+    /// 絵の名前（画面の表にあるもの）。書くと、ページを開く行に、この絵と行の数を出す
+    pub icon: Option<String>,
     /// 行を出すファイル（プラグインのフォルダから見たパス）。引数があれば、`actions` の操作をする
     pub run: String,
     #[serde(default)]
@@ -201,7 +203,7 @@ pub enum Tone {
 }
 
 /// 「見出し=割合=文=色」。割合が読めないものは出さない。
-fn meter(text: &str) -> Option<Meter> {
+pub fn meter(text: &str) -> Option<Meter> {
     let mut parts = text.split('=');
     let [title, ratio, text, tone] = std::array::from_fn(|_| parts.next().unwrap_or_default());
     let ratio = ratio.trim().parse().ok().filter(|ratio: &f64| ratio.is_finite())?.clamp(0.0, 100.0);

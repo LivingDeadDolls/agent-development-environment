@@ -83,7 +83,8 @@ settings-plugin-add-detail = 信頼できるプラグインだけを、フォル
 settings-plugin-folder = フォルダを開く
 settings-plugin-problem = plugin.toml に間違いがあります: { $problem }
 settings-plugins-none = プロジェクトごとの設定がある、有効なプラグインはありません。「すべてのプロジェクト」で有効にできます。
-settings-plugin-page-current = アクティブ
+settings-plugin-page-current = デフォルト
+settings-plugin-page-count = { $count } 件
 settings-plugin-page-more = { $name } のほかの操作
 settings-plugin-version = バージョン { $version }
 settings-plugin-author = 作者: { $author }
@@ -246,6 +247,7 @@ dialog-close = 閉じる
 tab-new = 新しいタブ
 tab-new-other = プラグインで開く
 tab-new-more = { $name } のほかの項目
+meter-label = { $title }: { $text }
 tab-terminal = { $number ->
     [1] Terminal
    *[other] Terminal { $number }

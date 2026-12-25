@@ -39,7 +39,7 @@
         label: title,
         icon: icon ? { image: icon } : 'plug',
         onclick: () => run(plugin, command, ...args),
-        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), badge: pick.label, selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
+        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), badge: pick.label, meter: pick.meter && { ...pick.meter, label: t('meter-label', { title: pick.meter.title, text: pick.meter.text }) }, selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
       }));
   const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
   $effect(() => {
@@ -257,7 +257,7 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
-  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />{/if}
+  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={openers} onopen={() => void plugins.askPicks(project)} />{/if}
   {#if crowded}<TabList {kinds} {tabs} />{/if}
 </div>
 

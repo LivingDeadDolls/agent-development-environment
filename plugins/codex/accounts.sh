@@ -52,7 +52,37 @@ who() { cached who "$1" 2 "${2-}"; }
 
 # 設定ディレクトリ（引数）の使用量を、枠ごとに「長さ（分）:使った割合:色:名前」で、タブで区切って出す。取れない枠は出さない。色は warning か error。名前は、
 # 特定のモデルだけの枠のもの（ほかの枠は空）
-used() { cached used "$1" 4 now; }
+# 設定でオフにしていれば、聞かない
+used() { [ "$PLUGIN_USAGE" = false ] || cached used "$1" 4 now; }
+
+# 使用量（used の出力を標準入力に）を、棒の形「見出し=割合=文=色」にして、タブで区切る
+meters() {
+  case $TASK_LANGUAGE in
+    ja) spent="使用済み" ;;
+    *) spent="used" ;;
+  esac
+  awk -F '\t' -v spent="$spent" '{
+    for (i = 1; i <= NF; i++) {
+      split($i, one, ":")
+      span = one[4] != "" ? one[4] : one[1] % 1440 == 0 ? one[1] / 1440 "d" : one[1] / 60 "h"
+      printf "%s%s=%s=%s%% %s=%s", (i > 1 ? "\t" : ""), span, one[2], one[2], spent, one[3]
+    }
+  }'
+}
+
+# 使用量のうち、特定のモデルだけのものを除いて、いちばん上限に近い枠
+fullest() { tr '\t' '\n' | awk -F : '$2 != "" && $4 == "" && (best == "" || $2 + 0 > most) { best = $0; most = $2 + 0 } END { print best }'; }
+
+# どのアカウントも、一度に調べ始めて、終わるまで待つ。ログインしていなければ、使用量は聞かない
+look_up() {
+  accounts | cut -f 1 | {
+    while IFS= read -r folder; do
+      dir=$(home "$folder")
+      { [ "$(who "$dir" now | cut -f 4)" = out ] || used "$dir" > /dev/null; } &
+    done
+    wait
+  }
+}
 
 # 設定ディレクトリ（引数）の、タブに出す短い名前。付けていなければ、メールアドレスの @ より前。それも分からなければ、フォルダの名前。
 # 普段のログインは、名前を付けたときだけ

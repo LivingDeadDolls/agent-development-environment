@@ -83,7 +83,8 @@ settings-plugin-add-detail = Put plugins in the folder. Only add plugins you tru
 settings-plugin-folder = Open Folder
 settings-plugin-problem = There’s a mistake in plugin.toml: { $problem }
 settings-plugins-none = None of the enabled plugins have per-project settings. You can enable plugins under “All projects”.
-settings-plugin-page-current = Active
+settings-plugin-page-current = Default
+settings-plugin-page-count = { $count } items
 settings-plugin-page-more = More actions for { $name }
 settings-plugin-version = Version { $version }
 settings-plugin-author = By { $author }
@@ -247,6 +248,7 @@ dialog-close = Close
 tab-new = New Tab
 tab-new-other = Open with a Plugin
 tab-new-more = More for { $name }
+meter-label = { $title }: { $text }
 tab-terminal = { $number ->
     [1] Terminal
    *[other] Terminal { $number }

@@ -38,7 +38,7 @@ export class Plugins {
   async askPicks(project: number | null): Promise<void> {
     const turn = ++this.#asked;
     const wanted = this.#usable.flatMap(({ id, commands }) => commands.flatMap(({ choices }) => (choices === null ? [] : [[id, choices] as const])));
-    const found = await Promise.all(wanted.map(async ([id, key]) => [`${id}.${key}`, await this.port.choices(id, key, project).catch(() => [])] as const));
+    const found = await Promise.all(wanted.map(async ([id, key]) => [`${id}.${key}`, await this.port.choices(id, key, project).catch(() => this.#picks[`${id}.${key}`] ?? [])] as const));
     // 先に聞いたものが、後から届くことがある
     if (turn === this.#asked) this.#picks = Object.fromEntries(found);
   }

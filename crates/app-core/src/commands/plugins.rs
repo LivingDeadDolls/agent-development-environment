@@ -121,7 +121,7 @@ impl Core {
                     };
                     let text = |text: Option<Text>| text.map(|text| text.of(language).to_owned());
                     let action = |a: plugin::PageAction| json!({ "id": a.id, "title": a.title.of(language), "place": a.place, "icon": a.icon, "input": text(a.input), "waiting": text(a.waiting) });
-                    let page = |p: plugin::SettingPage| json!({ "id": p.id, "title": p.title.of(language), "heading": p.heading.of(language), "actions": p.actions.into_iter().map(action).collect::<Vec<_>>() });
+                    let page = |p: plugin::SettingPage| json!({ "id": p.id, "title": p.title.of(language), "heading": p.heading.of(language), "icon": p.icon, "actions": p.actions.into_iter().map(action).collect::<Vec<_>>() });
                     let setting_pages: Vec<_> = setting_pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
@@ -175,7 +175,7 @@ impl Core {
         if action.is_some() { DONE } else { Ok(json!(plugin::page_rows(&said))) }
     }
 
-    /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名<タブ>短い文字`）。聞けなければ、宣言に書いてあるもの。
+    /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名<タブ>短い文字<タブ>棒`。棒は、子ページの行と同じ形）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
         let Choices { plugin: id, key, project } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
@@ -200,7 +200,8 @@ impl Core {
             let value = parts.next().unwrap_or_default();
             let title = parts.next().unwrap_or(value);
             let label = parts.next().filter(|label| !label.is_empty());
-            json!({ "value": value, "title": title, "label": label, "selected": now.as_str() == Some(value) })
+            let meter = parts.next().and_then(plugin::meter);
+            json!({ "value": value, "title": title, "label": label, "meter": meter, "selected": now.as_str() == Some(value) })
         };
         // 「指定なし」にも、スクリプトが表示名を付けられる
         let named = said.iter().flat_map(|said| said.lines()).any(|line| line.starts_with('\t'));

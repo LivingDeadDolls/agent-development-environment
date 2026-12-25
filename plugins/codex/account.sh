@@ -20,18 +20,11 @@ stop=$TASK_PLUGIN_DATA/stop-login
 
 case ${1-} in
   "")
-    accounts | cut -f 1 | {
-      while IFS= read -r folder; do
-        dir=$(home "$folder")
-        # ログインしていなければ、使用量は聞かない
-        { [ "$(who "$dir" now | cut -f 4)" = out ] || used "$dir" > /dev/null; } &
-      done
-      wait
-    }
+    look_up
     now=$(home "$PLUGIN_CONFIG_DIR")
     case $TASK_LANGUAGE in
-      ja) out="ログインしていません" week="週間" day="日" spent="使用済み" ;;
-      *) out="Not signed in" week="Week" day="d" spent="used" ;;
+      ja) out="ログインしていません" ;;
+      *) out="Not signed in" ;;
     esac
     accounts | while IFS= read -r line; do
       dir=$(home "${line%%	*}")
@@ -44,19 +37,12 @@ case ${1-} in
       [ -n "$dir" ] || actions=${actions% remove}
       who=$(who "$dir")
       used=
-      [ "$(printf %s "$who" | cut -f 4)" = out ] || used=$(used "$dir")
-      shown "$line" | WHO=$who USED=$used OUT=$out CURRENT=$current ACTIONS=$actions awk -F '\t' -v week="$week" -v day="$day" -v spent="$spent" '{
+      [ "$(printf %s "$who" | cut -f 4)" = out ] || used=$(used "$dir" | meters)
+      shown "$line" | WHO=$who USED=$used OUT=$out CURRENT=$current ACTIONS=$actions awk -F '\t' '{
         split(ENVIRON["WHO"], who, "\t")
         detail = who[2] (who[2] != "" && who[3] != "" ? " · " : "") who[3]
         if (who[4] == "out") detail = ENVIRON["OUT"]
-        meters = ""
-        count = split(ENVIRON["USED"], all, "\t")
-        for (i = 1; i <= count; i++) {
-          split(all[i], one, ":")
-          span = one[4] != "" ? one[4] : one[1] == 10080 ? week : one[1] % 1440 == 0 ? one[1] / 1440 day : one[1] / 60 "h"
-          meters = meters "\t" span "=" one[2] "=" one[2] "% " spent "=" one[3]
-        }
-        print $0 "\t" detail "\t" ENVIRON["CURRENT"] "\t" ENVIRON["ACTIONS"] meters
+        print $0 "\t" detail "\t" ENVIRON["CURRENT"] "\t" ENVIRON["ACTIONS"] "\t" ENVIRON["USED"]
       }'
     done
     ;;

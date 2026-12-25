@@ -19,7 +19,7 @@ menu = "tab-new"
 
 [[commands]]
 id = "pick"
-title = { ja = "アカウントを選ぶ", en = "Choose an Account" }
+title = { ja = "アカウント選択", en = "Choose an Account" }
 run = "./pick.sh"
 menu = "tab-new"
 choices = "config_dir"
@@ -89,6 +89,13 @@ choices_run = "./choices.sh"
 page = "accounts"
 project = true
 
+# オフにすると、使用量を聞かない（accounts.sh の used）
+[[settings]]
+key = "usage"
+title = { ja = "使用量を確認", en = "Check usage" }
+detail = { ja = "アカウントのページとメニューに、利用枠の使用率を出します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
+default = true
+
 # 追加したアカウント。子ページで書き換える。形は accounts.sh の accounts
 [[settings]]
 key = "accounts"
@@ -114,6 +121,7 @@ default = ""
 id = "accounts"
 title = { ja = "アカウント", en = "Accounts" }
 heading = { ja = "ログイン中のアカウント", en = "Signed-in accounts" }
+icon = "person"
 run = "./account.sh"
 
 [[setting_pages.actions]]

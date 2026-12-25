@@ -341,6 +341,10 @@ pub fn settings_plugin_page_current() -> Message {
     Message { key: "settings-plugin-page-current".into(), args: [].into() }
 }
 
+pub fn settings_plugin_page_count(arg_count: Arg) -> Message {
+    Message { key: "settings-plugin-page-count".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn settings_plugin_page_more(arg_name: Arg) -> Message {
     Message { key: "settings-plugin-page-more".into(), args: [("name".into(), arg_name)].into() }
 }
@@ -967,6 +971,10 @@ pub fn tab_new_other() -> Message {
 
 pub fn tab_new_more(arg_name: Arg) -> Message {
     Message { key: "tab-new-more".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn meter_label(arg_text: Arg, arg_title: Arg) -> Message {
+    Message { key: "meter-label".into(), args: [("text".into(), arg_text), ("title".into(), arg_title)].into() }
 }
 
 pub fn tab_terminal(arg_number: Arg) -> Message {

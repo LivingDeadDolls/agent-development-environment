@@ -3,7 +3,7 @@
 ObjC.import('Foundation');
 
 /** 出す順。weekly_scoped は、特定のモデル（Fable など）だけの週の枠で、モデルの名前を見出しにする */
-const MINUTES = { weekly_all: 10080, session: 300, weekly_scoped: 10080 };
+const MINUTES = { session: 300, weekly_all: 10080, weekly_scoped: 10080 };
 const TONES = { warning: 'warning', critical: 'error' };
 
 const nameOf = (scope) => (scope?.model?.display_name ?? scope?.surface?.display_name ?? '').replace(/[\s:=]+/g, ' ');
@@ -12,6 +12,6 @@ function run() {
   const text = $.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, $.NSUTF8StringEncoding).js;
   const { limits } = JSON.parse(text).response.response.rate_limits ?? {};
   return Object.entries(MINUTES)
-    .flatMap(([kind, minutes]) => (limits ?? []).filter((one) => one.kind === kind).map(({ percent, severity, scope }) => [minutes, Math.round(percent), TONES[severity] ?? '', nameOf(scope)].join(':')))
+    .flatMap(([kind, minutes]) => (limits ?? []).filter((one) => one.kind === kind && (kind !== 'weekly_scoped' || nameOf(one.scope))).map(({ percent, severity, scope }) => [minutes, Math.round(percent), TONES[severity] ?? '', nameOf(scope)].join(':')))
     .join('\t');
 }

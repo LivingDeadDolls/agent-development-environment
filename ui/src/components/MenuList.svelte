@@ -6,6 +6,8 @@
     label: string;
     /** 名前の後ろに出す、短い文字 */
     badge?: string | null;
+    /** 名前の左に出す、割合の円。どれかにあれば、無い行も左を空けて、名前の頭をそろえる */
+    meter?: { ratio: number; tone: 'warning' | 'error' | null; label: string } | null;
     /** 表のアイコンか、画像の URL か、プログラムの状態 */
     icon?: IconName | { image: string } | { status: Status; label: string };
     onclick?: () => void;
@@ -25,6 +27,7 @@
 <script lang="ts">
   import { findTyped } from '../domain/find-typed.ts';
   import Badge from './Badge.svelte';
+  import Donut from './Donut.svelte';
   import Icon from './Icon.svelte';
   import MenuList from './MenuList.svelte';
   import StatusMark from './StatusMark.svelte';
@@ -41,9 +44,11 @@
     choice?: boolean;
     beside?: boolean;
     done?: () => void;
+    onopen?: () => void;
   }
-  let { id, label, items, choice = false, beside = false, done = () => list.hidePopover() }: Props = $props();
+  let { id, label, items, choice = false, beside = false, done = () => list.hidePopover(), onopen }: Props = $props();
 
+  const metered = $derived(items.some(({ meter }) => meter));
   let list: HTMLDivElement;
   let at = $state({ x: 0, y: 0, width: 0, height: 0 });
   /** 親が左に開いている。その先も左に開く（右に折り返すと、元の一覧を覆う） */
@@ -106,6 +111,7 @@
 
   function onbeforetoggle({ newState }: ToggleEvent) {
     if (newState === 'open') {
+      onopen?.();
       before = document.activeElement;
       return place();
     }
@@ -172,7 +178,7 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
-  {#each items as { label, badge, icon, onclick, selected, submenu, more, close, lined }, i}
+  {#each items as { label, badge, meter, icon, onclick, selected, submenu, more, close, lined }, i}
     <button
       type="button"
       class={{ closable: close, split: more, lined }}
@@ -189,6 +195,7 @@
       }}
     >
       {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
+      {#if metered}<span class="meter">{#if meter}<Donut {...meter} />{/if}</span>{/if}
       <span class="label">{label}</span>
       {#if badge}<Badge text={badge} />{/if}
       {#if selected}<Icon name="check" size={12} />{/if}
@@ -276,6 +283,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .meter {
+    flex: none;
+    width: 14px;
   }
 
   .lined {

@@ -680,15 +680,15 @@ mod tests {
 
         // 選択肢は、スクリプトに聞く。聞けなければ、宣言に書いてあるもの
         let tones = || run("plugin.choices", json!({ "plugin": "hi", "key": "tone" }));
-        let [unset, low] =
-            ["", "low"].map(|v| json!({ "value": v, "title": v, "label": null, "selected": v.is_empty() }));
+        let [unset, low] = ["", "low"]
+            .map(|v| json!({ "value": v, "title": v, "label": null, "meter": null, "selected": v.is_empty() }));
         assert_eq!(tones(), Ok(json!([unset, low])));
         let script =
             "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\" | tee \"$TASK_PLUGIN_DATA/last\"\n";
         std::fs::write(folder.join("tones.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let [tone, mid] = [("tone", "High true"), ("mid", "mid")]
-            .map(|(v, t)| json!({ "value": v, "title": t, "label": null, "selected": false }));
+            .map(|(v, t)| json!({ "value": v, "title": t, "label": null, "meter": null, "selected": false }));
         assert_eq!(tones(), Ok(json!([unset, tone, mid])));
         assert!(data.path().join("plugin-data/hi/last").exists());
         assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
@@ -699,8 +699,9 @@ mod tests {
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
-        std::fs::write(folder.join("tones.sh"), "#!/bin/sh\nprintf '\\tUsual\\tme\\nmid\\n'\n").unwrap();
-        let usual = json!({ "value": "", "title": "Usual", "label": "me", "selected": true });
+        std::fs::write(folder.join("tones.sh"), "#!/bin/sh\nprintf '\\tUsual\\tme\\t7d=85=85%%=warning\\nmid\\n'\n")
+            .unwrap();
+        let usual = json!({ "value": "", "title": "Usual", "label": "me", "meter": { "title": "7d", "ratio": 85.0, "text": "85%", "tone": "warning" }, "selected": true });
         assert_eq!(tones().unwrap()[0], usual, "指定なしにも、名前を付けられる");
         assert_eq!(tones().unwrap().as_array().unwrap().len(), 2);
 

@@ -46,6 +46,8 @@ export interface SettingPage {
   title: string;
   /** 行の並びの見出し。無ければ空 */
   heading: string;
+  /** ページを開く行に、行の数と一緒に出す絵の名前（components/icons.ts） */
+  icon: string | null;
   actions: PageAction[];
 }
 
@@ -75,7 +77,16 @@ export interface PageRow {
   /** この行でできること（PageAction の id） */
   actions: string[];
   /** 下の段に並べる、割合の棒 */
-  meters: { title: string; ratio: number; text: string; tone: 'warning' | 'error' | null }[];
+  meters: Meter[];
+}
+
+/** 割合 1 つ */
+export interface Meter {
+  title: string;
+  /** 0〜100 */
+  ratio: number;
+  text: string;
+  tone: 'warning' | 'error' | null;
 }
 
 export type SettingValue = string | number | boolean;
@@ -86,6 +97,8 @@ export interface PluginChoice {
   title: string;
   /** 表示名の後ろに出す、短い文字 */
   label: string | null;
+  /** 表示名の隣に円で出す割合 */
+  meter: Meter | null;
   /** 今の値 */
   selected: boolean;
 }
