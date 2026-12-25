@@ -27,7 +27,7 @@ use objc2_web_kit::{
 
 use crate::{
     stage,
-    view::app_for,
+    view::{PageView, app_for},
     watcher::{address, is_open},
 };
 
@@ -127,10 +127,11 @@ define_class!(
         ) {
             // SAFETY: 画面のスレッドにいる
             let unseen = unsafe { view.superview() }.is_none_or(|frame| frame.alphaValue() == 0.0);
+            let led = view.downcast_ref::<PageView>().is_some_and(PageView::is_led);
             match self.ivars().offer.take() {
                 Some(files) if files.is_empty() => answer.call((null_mut(),)),
-                // 見せていないページのために、使っている窓に画面を出さない
-                None if unseen => answer.call((null_mut(),)),
+                // 見せていないページと、CLI が動かしたページのために、使っている窓に画面を出さない
+                None if unseen || led => answer.call((null_mut(),)),
                 Some(files) => {
                     let url = |file: PathBuf| NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
                     let urls = NSArray::from_retained_slice(&files.into_iter().map(url).collect::<Vec<_>>());

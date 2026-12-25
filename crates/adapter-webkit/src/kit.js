@@ -23,6 +23,8 @@ globalThis.kit ??= (() => {
   /** 利用者が、何か打った。送ったかは分からないので、ページを読み直すまで、打ちかけがあるとみなす */
   let typed = false;
   addEventListener('input', ({ isTrusted }) => void (typed ||= isTrusted), true);
+  // 枠の中で打ったことは、ここには届かない。入ったら、打ったとみなす
+  addEventListener('blur', () => void (typed ||= document.activeElement?.localName === 'iframe'));
   /** ページで起きたエラーと、console に出たもの（console.js を入れた後だけ）。新しい 200 件 */
   const logged = [];
   const log = (text) => {
@@ -256,6 +258,13 @@ globalThis.kit ??= (() => {
   const PICKERS = new Set(['date', 'time', 'datetime-local', 'month', 'week', 'color']);
   const native = (el) => (el.closest('select') ? !el.closest('select').multiple && el.closest('select').size < 2 : el.localName === 'input' && PICKERS.has(el.type));
 
+  /** キーを受け取る要素。shadow DOM と、同じサイトの枠の中も見る。 */
+  function active() {
+    let el = document.activeElement;
+    for (let next; (next = el?.shadowRoot?.activeElement ?? el?.contentDocument?.activeElement); ) el = next;
+    return el ?? document.body;
+  }
+
   /** 押す所を見える所に出し、その真ん中を返す。ほかのものに隠れていれば、隠しているもの。 */
   async function aim(target) {
     const point = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(target);
@@ -311,6 +320,7 @@ globalThis.kit ??= (() => {
 
   /** React などが見張っている値も、打ったときと同じに変える。 */
   function set(el, value) {
+    typed = true;
     const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
     own.set.call(el, value);
     for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
@@ -328,6 +338,7 @@ globalThis.kit ??= (() => {
     }
     const now = el.checked ?? el.getAttribute('aria-checked') === 'true';
     if (!['on', 'off'].includes(value) || !['checkbox', 'radio', 'switch'].includes(role(el))) throw 'option';
+    typed = true;
     if (now !== (value === 'on')) el.click();
   }
 
@@ -464,7 +475,8 @@ globalThis.kit ??= (() => {
     logs: () => logged,
     /** ページが読み込んだもの。status は、WebKit が教えるときだけ */
     requests: () => ['navigation', 'resource'].flatMap((type) => performance.getEntriesByType(type)).slice(-200).map(({ name, initiatorType, duration, responseStatus }) => `${responseStatus || '-'} ${initiatorType} ${Math.round(duration)}ms ${name}`),
-    // 枠の中で打ったことは、ここには届かない
-    unsaved: () => typed || document.activeElement?.localName === 'iframe',
+    unsaved: () => typed,
+    /** 空白や矢印を打つと、一覧や、日付や色を選ぶ macOS の画面が出るか */
+    native: () => native(active()),
   };
 })();

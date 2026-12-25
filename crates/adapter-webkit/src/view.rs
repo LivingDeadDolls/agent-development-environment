@@ -76,7 +76,14 @@ pub struct Inside {
     link: RefCell<Option<Retained<NSURL>>>,
     /// このときまで、右クリックのメニューを出さない
     hushed: Cell<Option<Instant>>,
+    /// CLI が最後に動かしたとき。その後に利用者が触ったら None
+    led: Cell<Option<Instant>>,
+    /// CLI の出来事を渡している途中
+    leading: Cell<bool>,
 }
+
+/// CLI が動かしてから、ページの頼みを、CLI のせいとみなす間。WebKit は、押してから 5 秒は、後から頼んだものも許す。
+const LED: Duration = Duration::from_secs(6);
 
 /// リンクを右クリックしたときだけ、WebKit がメニューに入れる行（「リンクを開く」）。
 const OPEN_LINK: &str = "WKMenuItemIdentifierOpenLink";
@@ -107,6 +114,20 @@ define_class!(
             }
             // SAFETY: 受け取ったものを、そのまま親に渡す
             unsafe { msg_send![super(self), performKeyEquivalent: event] }
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            self.touched();
+            // SAFETY: 受け取ったものを、そのまま親に渡す
+            unsafe { msg_send![super(self), mouseDown: event] }
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            self.touched();
+            // SAFETY: 受け取ったものを、そのまま親に渡す
+            unsafe { msg_send![super(self), keyDown: event] }
         }
 
         /// 横の 2 つのボタンは、戻ると進む。
@@ -176,8 +197,8 @@ impl PageView {
         asker: Retained<Asker>,
         main: MainThreadMarker,
     ) -> Retained<Self> {
-        let (link, hushed) = Default::default();
-        let inside = Inside { asker, undo: NSUndoManager::new(main), link, hushed };
+        let (link, hushed, led, leading) = Default::default();
+        let inside = Inside { asker, undo: NSUndoManager::new(main), link, hushed, led, leading };
         let view = Self::alloc(main).set_ivars(inside);
         // SAFETY: WKWebView の決まった初期化
         unsafe { msg_send![super(view), initWithFrame: frame, configuration: settings] }
@@ -191,6 +212,29 @@ impl PageView {
         if let Some(page) = self.ivars().asker.page() {
             self.ivars().asker.tell(News::Hover { page, link });
         }
+    }
+
+    /// CLI が動かす。しばらくの間、ページが頼んでも、利用者の画面に何も出さない。`on` の間に届くものは、CLI が渡したもの。
+    pub fn lead(&self, on: bool) {
+        self.ivars().leading.set(on);
+        self.ivars().led.set(Some(Instant::now()));
+        self.allow_fullscreen(false);
+    }
+
+    /// 利用者ではなく、CLI が動かしているか。
+    pub fn is_led(&self) -> bool {
+        self.ivars().led.get().is_some_and(|since| since.elapsed() < LED)
+    }
+
+    fn touched(&self) {
+        if !self.ivars().leading.get() && self.ivars().led.take().is_some() {
+            self.allow_fullscreen(true);
+        }
+    }
+
+    fn allow_fullscreen(&self, on: bool) {
+        // SAFETY: 画面のスレッドにいる。設定は写しでも、preferences は、使っているもの
+        unsafe { self.configuration().preferences().setElementFullscreenEnabled(on) };
     }
 
     /// 次の右クリック（CLI が頼んだもの）では、メニューを出さない。メニューは、少し後に、利用者の画面に出る。

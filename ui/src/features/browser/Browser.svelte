@@ -102,9 +102,11 @@
   onMount(() => () => void recording?.stop().then(pages.port.keepRecording));
   /** メモの書きかけ。ページが確認を出したり、ほかへ移ったりしても残る */
   let draft = $state('');
-  // 隠れたタブのダイアログは、見えないまま、ほかの操作を止めてしまう
+  // 隠れたタブのダイアログやメニューは、見えないまま、ほかの操作を止めてしまう
   $effect(() => {
-    if (!shown) asksSize = looksBack = false;
+    if (shown) return;
+    asksSize = looksBack = false;
+    root.querySelectorAll<HTMLElement>(':popover-open').forEach((one) => one.hidePopover());
   });
 
   const resize = (size: Look['size'], mobile = look.mobile) => attempt(pages.port.size(tab, size?.join('x') ?? 'full', mobile));
@@ -115,7 +117,8 @@
   }
   /** 同じページを、もう 1 つのタブで開く */
   const duplicate = () =>
-    attempt(
+    // どこにも残さないタブの URL は、並びに書かない
+    page.private ? openIn('private') : attempt(
       layouts.addGroup(task, { kind: 'browser', data: { url: page.url, title: page.title, look: saved, profile } }).then(({ groups, active }) => host.showTab(`${task}.${groups.find(({ id }) => id === active)!.focused}`)),
     );
   const shoot = (area: Box | null = null) =>
@@ -250,7 +253,7 @@
       {#if pages.hovered?.tab === tab && !doing}<p class="link">{shownAddress(pages.hovered.link)}</p>{/if}
       {#if page.asking}
         <!-- 同じものの間は、作り直さない（打っている途中のものが消える） -->
-        {#key page.asking.turn}<Asking asking={page.asking} {focused} onAnswer={answer} />{/key}
+        {#key page.asking.turn}<Asking asking={page.asking} focused={focused && doing !== 'sketch'} onAnswer={answer} />{/key}
       {/if}
     </div>
     {#if asksSize}<SizeDialog look={saved} onSize={(width, height, mobile) => pages.port.size(tab, `${width}x${height}`, mobile)} onClose={() => (asksSize = false)} />{/if}

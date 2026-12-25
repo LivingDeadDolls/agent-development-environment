@@ -32,7 +32,7 @@ pub struct Preview {
     pub image: Option<(String, Vec<u8>)>,
 }
 
-/// 題が無ければ（ページでないものなど）、None。外のサイトだけ。手元のサーバーには、乗せただけでアクセスを届けない。
+/// 題が無ければ（ページでないものなど）、None。外のサイトの https だけ。手元のサーバーには、乗せただけでアクセスを届けない。
 pub fn preview(url: &str) -> Option<Preview> {
     if !is_outside(url) {
         return None;
@@ -75,9 +75,9 @@ fn is_public(at: IpAddr) -> bool {
     }
 }
 
-/// 外のサイトらしい、ホストの名前。
+/// 外のサイトらしい、ホストの名前。https だけにする（確かめた後に、名前の指す先を手元に替えられても、証明書が合わない）。
 fn named(url: &str) -> Option<&str> {
-    let (_, rest) = url.split_once("://").filter(|(scheme, _)| ["http", "https"].contains(scheme))?;
+    let (_, rest) = url.split_once("://").filter(|(scheme, _)| *scheme == "https")?;
     let place = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host = place.rsplit('@').next().unwrap_or_default().split(':').next().unwrap_or_default();
     let (_, last) = host.trim_end_matches('.').rsplit_once('.').unwrap_or_default();
@@ -218,19 +218,20 @@ mod tests {
     fn servers_at_hand_are_not_touched() {
         for (url, host) in [
             ("https://a.example/x", "a.example"),
-            ("http://a.example.jp:8080?x", "a.example.jp"),
+            ("https://a.example.jp:8080?x", "a.example.jp"),
             ("https://u:p@a.example/", "a.example"),
         ] {
             assert_eq!(named(url), Some(host), "{url}");
         }
         for url in [
-            "http://localhost:3000/",
-            "http://a.localhost/",
-            "http://127.0.0.1/",
-            "http://192.168.0.1:80/x",
-            "http://[::1]/",
-            "http://nas.local/",
-            "http://intra/",
+            "http://a.example/",
+            "https://localhost:3000/",
+            "https://a.localhost/",
+            "https://127.0.0.1/",
+            "https://192.168.0.1:80/x",
+            "https://[::1]/",
+            "https://nas.local/",
+            "https://intra/",
             "file:///etc/passwd",
             "ftp://a.example/",
         ] {

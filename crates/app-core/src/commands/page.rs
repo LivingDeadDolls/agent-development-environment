@@ -19,6 +19,8 @@ use crate::{Core, errors::page_miss, phrases};
 const LOADING: Duration = Duration::from_secs(15);
 /// `wait` が待つ時間（秒）の、書かなかったときの値。
 const PATIENCE: u64 = 30;
+/// 一覧から選ぶ欄などで、一覧を開くキー。
+const OPENERS: [&str; 8] = ["space", " ", "enter", "return", "up", "down", "arrowup", "arrowdown"];
 /// 1 回で返す文字の数。長いページで、エージェントの文脈をあふれさせない。
 const MOST: usize = 20_000;
 
@@ -224,7 +226,13 @@ impl Core {
             }
             "press" => {
                 let Press { tab, key } = ask.read()?;
-                self.gesture(self.ready_page(&tab)?, Gesture::Key(key))
+                let page = self.ready_page(&tab)?;
+                let name = key.rsplit('+').next().unwrap_or_default().to_lowercase();
+                // 利用者の画面に、一覧が開いたままになる
+                if OPENERS.contains(&name.as_str()) && self.in_page(page, "native", json!([]))? == true {
+                    return Err(page_miss(Miss::Native));
+                }
+                self.gesture(page, Gesture::Key(key))
             }
             "choose" => {
                 let Choose { tab, target, value } = ask.read()?;

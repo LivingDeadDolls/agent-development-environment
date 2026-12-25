@@ -182,6 +182,10 @@ impl Stage {
         done: Sender<Result<String, Miss>>,
     ) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
+        // ページの側で動かしたものは、利用者が押したのと同じことができる
+        if !in_hidden {
+            view.lead(false);
+        }
         let names: Vec<_> = args.iter().map(|(name, _)| NSString::from_str(name)).collect();
         let keys: Vec<&ProtocolObject<dyn NSCopying>> =
             names.iter().map(|name| ProtocolObject::from_ref(&**name)).collect();

@@ -14,7 +14,7 @@ use crate::{
     events::By,
     panes::BROWSER,
     phrases,
-    web::{Page, lasts},
+    web::{PRIVATE, Page, lasts},
 };
 
 #[derive(Deserialize)]
@@ -93,9 +93,9 @@ enum YesNo {
     No,
 }
 
-/// 新しいタブの、ペインの data。`url` は、開き直せるものだけを残す。
+/// 新しいタブの、ペインの data。`url` は、開き直せるものだけを残す。どこにも残さないタブのものは、書かない。
 fn page_data(url: &str, profile: &str) -> Value {
-    json!({ "url": if lasts(url) { url } else { "" }, "profile": profile })
+    json!({ "url": if lasts(url) && profile != PRIVATE { url } else { "" }, "profile": profile })
 }
 
 impl Core {

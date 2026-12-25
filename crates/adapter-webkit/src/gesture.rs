@@ -10,7 +10,7 @@ use browser::{Gesture, Miss, News, PageId};
 use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags as Flags, NSEventType as Kind};
 use objc2_foundation::{NSNotFound, NSObjectProtocol, NSPoint, NSProcessInfo, NSRange, NSString};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     stage::Stage,
@@ -42,27 +42,26 @@ const LETTERS: &str = "asdfhgzxcv\u{0}bqweryt123465=97-80]ou[ip\u{0}lj'k;\\,/nm.
 
 pub fn gesture(page: PageId, gesture: Gesture) -> Result<(), Miss> {
     let (is_key, uploads) = (matches!(gesture, Gesture::Key(_)), matches!(gesture, Gesture::Upload { .. }));
-    let presses = uploads || matches!(gesture, Gesture::Click { .. });
-    let pressed = || ask(page, "pressed", &json!([]));
-    let before = if is_key { pressed().ok() } else { None };
-    let done = wait(page, move |stage, done| stage.gesture(page, gesture, done));
-    if presses {
-        // できなかったときも取り下げる。残しておくと、次に利用者がファイルを選ぶときに、これが渡る
-        let took = wait(page, move |stage, done| drop(done.send(Ok(stage.took(page)))));
-        done?;
-        return match took? {
-            false if uploads => Err(Miss::Fileless),
-            true if !uploads => Err(Miss::Filing),
-            _ => Ok(()),
-        };
-    }
+    let before = if is_key { ask(page, "pressed", &json!([])).ok() } else { None };
+    let done = wait(page, move |stage, done| stage.gesture(page, gesture, done)).and_then(|()| arrived(page, before));
+    // できなかったときも取り下げる。残しておくと、次に利用者がファイルを選ぶときに、これが渡る
+    let took = wait(page, move |stage, done| drop(done.send(Ok(stage.took(page)))));
     done?;
-    // キーは、日本語入力を通ってから届く。続けて頼まれたことが先にならないように、離したことがページに届くまで待つ
+    match took? {
+        false if uploads => Err(Miss::Fileless),
+        true if !uploads => Err(Miss::Filing),
+        _ => Ok(()),
+    }
+}
+
+/// キーは、日本語入力を通ってから届く。続けて頼まれたことが先にならないように、離したことがページに届くまで待つ。
+/// `before` は、押す前に離されていたキーの数。キーでなければ None。
+fn arrived(page: PageId, before: Option<Value>) -> Result<(), Miss> {
     let end = Instant::now() + LATE;
     while let Some(before) = &before
         && Instant::now() < end
     {
-        match pressed() {
+        match ask(page, "pressed", &json!([])) {
             Ok(now) if now == *before => std::thread::sleep(Duration::from_millis(10)),
             Err(Miss::Asking(asking)) => return Err(Miss::Asking(asking)),
             _ => break,
@@ -125,11 +124,12 @@ impl Stage {
             Gesture::Text(_) | Gesture::Key(_) => None,
         };
         self.tell(page, News::Acted { page, at });
+        // ファイルを選ぶ画面は、利用者の画面に出さない
+        self.offer(page, vec![]);
+        view.lead(true);
         match gesture {
             Gesture::Move { x, y } => hover(&view, (x, y)),
             Gesture::Click { x, y, count, right } => {
-                // ファイルを選ぶ画面と、右クリックのメニューは、利用者の画面に出さない
-                self.offer(page, vec![]);
                 if right {
                     view.hush();
                 }
@@ -163,9 +163,13 @@ impl Stage {
             Gesture::Text(text) => insert(&view, &text),
             Gesture::Key(text) => match key(&text) {
                 Some(key) => press(&view, &key),
-                None => return drop(done.send(Err(Miss::Key))),
+                None => {
+                    view.lead(false);
+                    return drop(done.send(Err(Miss::Key)));
+                }
             },
         }
+        view.lead(false);
         settle(&view, done);
     }
 }

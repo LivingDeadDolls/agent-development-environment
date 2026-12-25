@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use browser::{Asking, Hole, News, PageId, Progress, Question, Rect, Refused, Saving, Shot, State, Store};
+use browser::{Act, Asking, Hole, News, PageId, Progress, Question, Rect, Refused, Saving, Shot, State, Store};
 use kernel::{Arg, Message, TaskId};
 use layout::Content;
 use serde::Serialize;
@@ -160,6 +160,10 @@ impl Core {
                     {
                         self.browser.answer(page, asking.turn, yes, None);
                         continue;
+                    }
+                    // 答える札は、アプリの画面に出る
+                    if state.apart && state.asking.is_some() {
+                        self.browser.act(page, Act::Together);
                     }
                     tell(PageNews::State(self.page(page, state)));
                 }
@@ -366,8 +370,11 @@ impl Core {
 
     /// ページが頼んだタブを、隣に開く。
     fn open_from(&self, from: PageId, url: &str, behind: bool, made: Option<u32>) {
-        // 開いた元と同じ、Cookie などを使う
-        let profile = kept(&self.kept_data(from), "profile");
+        // 開いた元と同じ、Cookie などを使う。元のプロファイルを消してあれば、元と同じに、残さないものにする
+        let profile = match self.store_of(from) {
+            Store::Private => PRIVATE.into(),
+            _ => kept(&self.kept_data(from), "profile"),
+        };
         let opened = self.open_page(from.task, url, &profile, &By::default(), |page| match made {
             Some(made) => {
                 self.browser.adopt(made, page, url);
@@ -439,7 +446,14 @@ impl Core {
     pub fn place_pages(&self, holes: &[Hole], over: &[Rect], covered: bool) {
         // 閉じたばかりのタブの穴が、遅れて届くことがある。動かし直さない
         let here = |hole: &&Hole| self.browser.state(hole.page()).is_some() || self.is_page(hole.page());
-        let holes: Vec<_> = holes.iter().filter(here).cloned().collect();
+        let mut holes: Vec<_> = holes.iter().filter(here).cloned().collect();
+        // 休ませた後に見せたとき、画面は、並びを読み直すまで、前の URL を持っている
+        for hole in holes.iter_mut().filter(|hole| self.browser.state(hole.page()).is_none()) {
+            let url = kept(&self.kept_data(hole.page()), "url");
+            if !url.is_empty() {
+                hole.url = url;
+            }
+        }
         self.browser.place(&holes, over, covered, |page, url| (self.store_of(page), self.look_of(page, url)));
     }
 
@@ -538,6 +552,12 @@ mod tests {
         assert_eq!(kept, json!({ "url": "http://localhost:3000/a", "title": "A", "more": 1 }));
         core.browser.close(id(&tab));
         assert_eq!(shown(&tab), (json!("http://localhost:3000/a"), json!("A"), json!(false)));
+        // 休ませた後。画面が、まだ前の URL を持っていても、最後に見ていた所を開く
+        let at = Rect { x: 0.0, y: 0.0, width: 9.0, height: 9.0 };
+        let old = Hole { task, pane: id(&tab).pane, url: "http://localhost:3000/".into(), at };
+        core.place_pages(&[old], &[], false);
+        assert_eq!(core.browser.state(id(&tab)).unwrap().url, "http://localhost:3000/a");
+        core.browser.close(id(&tab));
         run("browser.reload", json!({ "tab": tab })).unwrap();
         assert_eq!(shown(&tab).2, true, "まだ動いていなければ、残してあるものを読み込む");
         let blob = State { url: "blob:http://localhost:3000/1".into(), title: "B".into(), ..State::default() };
@@ -574,6 +594,7 @@ mod tests {
         };
         let seen = State { url: "https://a.example/x".into(), title: "A".into(), ..State::default() };
         let private = open(PRIVATE);
+        assert_eq!(kept(&core.kept_data(private), "url"), "", "並びにも書かない");
         core.keep_page(private, &seen);
         core.browser.heard(private, &seen);
         core.run("browser.zoom", json!({ "tab": name(private), "percent": 200 })).unwrap();
@@ -668,6 +689,9 @@ mod tests {
         assert_eq!(run("browser.profiles", Value::Null), json!([]));
         assert_eq!(new(), Store::Usual, "プロジェクトで決めていたことも、消える");
         assert_eq!(core.store_of(page), Store::Private, "消した置き場所を、また作らない");
+        let before = core.layout(task).unwrap().panes().len();
+        core.open_from(page, "http://c.example/", true, None);
+        assert_eq!(core.layout(task).unwrap().panes().len(), before + 1, "消したプロファイルのタブからも、開ける");
     }
 
     #[test]

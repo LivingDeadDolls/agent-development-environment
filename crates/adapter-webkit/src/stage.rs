@@ -245,10 +245,6 @@ impl Stage {
     fn report(&mut self, id: PageId) {
         let Some(page) = self.pages.get_mut(&id) else { return };
         let state = State { muted: page.muted, apart: page.window.is_some(), ..page.watcher.state(&page.view) };
-        // 答える札は、アプリの画面に出る
-        if state.asking.is_some() && page.window.is_some() {
-            return self.together(id);
-        }
         if let Some(window) = &page.window {
             window.setTitle(&NSString::from_str(if state.title.is_empty() { &state.url } else { &state.title }));
         }

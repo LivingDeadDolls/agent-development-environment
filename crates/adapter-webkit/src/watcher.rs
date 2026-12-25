@@ -128,7 +128,6 @@ define_class!(
             self.ivars().leaving.set(false);
             // 前のページのもの
             self.ivars().asker.answer(false, None);
-            self.ivars().asker.offer(None);
             if let Some(view) = view.downcast_ref::<PageView>() {
                 view.hover(None);
             }

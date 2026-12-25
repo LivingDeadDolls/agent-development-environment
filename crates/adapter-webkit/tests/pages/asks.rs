@@ -55,6 +55,11 @@ pub fn nothing_opens_on_the_screen_of_the_user(bench: &Bench) {
     assert_eq!(bench.engine.gesture(page, bench.spot(page, "#a")), Err(Miss::Filing));
     let native = |target: &str| bench.ask(page, "aim", json!([target]))["native"].clone();
     assert_eq!([native("#s"), native("#d"), native("#a"), native("#b")], [true, true, false, false]);
+    let keyed = |target: &str| {
+        bench.run(page, &format!("document.querySelector('{target}').focus()"));
+        bench.ask(page, "native", json!([]))
+    };
+    assert_eq!([keyed("#s"), keyed("#b")], [true, false], "キーで開くもの");
     let Gesture::Click { x, y, .. } = bench.spot(page, "#b") else { panic!() };
     bench.engine.gesture(page, Gesture::Click { x, y, count: 1, right: true }).unwrap();
 
@@ -71,7 +76,10 @@ pub fn nothing_opens_on_the_screen_of_the_user(bench: &Bench) {
 }
 
 pub fn a_page_starts_with_its_look_and_what_was_typed_is_noticed(bench: &Bench) {
-    let site = Site::start(&[("/", "<meta name=viewport content='width=device-width'><p contenteditable id=a>x</p>")]);
+    let site = Site::start(&[
+        ("/", "<meta name=viewport content='width=device-width'><p contenteditable id=a>x</p>"),
+        ("/form", "<select><option>1<option>2</select>"),
+    ]);
     let page = bench.page();
     let look = Look { size: Some((390, 844)), mobile: true, ..Look::default() };
     bench.engine.load(page, &site.url("/"), Store::Usual, look);
@@ -87,5 +95,11 @@ pub fn a_page_starts_with_its_look_and_what_was_typed_is_noticed(bench: &Bench) 
     bench.ask(page, "ready", json!(["#a", "", true]));
     bench.engine.gesture(page, Gesture::Text("打った".into())).unwrap();
     assert_eq!(bench.ask(page, "unsaved", json!([])), true);
+    bench.engine.close(page);
+
+    let page = bench.open(&site.url("/form"));
+    assert_eq!(bench.ask(page, "unsaved", json!([])), false);
+    bench.ask(page, "choose", json!(["select", "2"]));
+    assert_eq!(bench.ask(page, "unsaved", json!([])), true, "CLI で選んだもの");
     bench.engine.close(page);
 }
