@@ -8,6 +8,8 @@
   import { getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
+  import ContextMenu from '../../components/ContextMenu.svelte';
+  import type { MenuItem } from '../../components/MenuList.svelte';
   import { droppedText } from '../../domain/shell-path.ts';
   import { isSeeThrough } from '../../domain/backdrop.ts';
   import { themeCss } from '../../domain/theme.ts';
@@ -17,8 +19,8 @@
   import { createScreen, type Screen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
-  /** ペインの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。onExit は、シェルが自分で終わったとき。 */
-  let { task, pane, focused, onExit }: { task: number; pane: number; focused: boolean; onExit: () => void } = $props();
+  /** ペインの中のターミナル。シェルの持ち主は端末ホストで、ここは付いて写すだけ（消えても止まらない）。focused は、キーボードの相手か。divided は、分割して並んでいるか。onExit は、シェルが自分で終わったとき。 */
+  let { task, pane, focused, divided, onExit }: { task: number; pane: number; focused: boolean; divided: boolean; onExit: () => void } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
   const workspace = getWorkspace();
@@ -31,6 +33,7 @@
 
   const { padding } = $derived(settings.config.terminal);
 
+  let panel: HTMLDivElement;
   let host: HTMLDivElement;
   /** シェルが動いていない理由 */
   let stopped = $state.raw<Message | null>(null);
@@ -43,6 +46,30 @@
   let finding = $state(false);
   let findBar = $state<FindBar>();
   let found = $state.raw({ count: 0, index: 0 });
+  let menu: ContextMenu;
+  /** 文字を選んである */
+  let selected = $state(false);
+  /** タブの番号。CLI やエージェントに、どのタブかを伝えるときに使う */
+  const name = $derived(`${task}.${pane}`);
+  const items = $derived<MenuItem[]>([
+    ...(selected ? [{ label: t('menu-copy'), icon: 'copy', onclick: () => shown && appHost.copy(shown.selected()) } satisfies MenuItem] : []),
+    { label: t('menu-paste'), icon: 'clipboard', onclick: appHost.paste },
+    { label: t('menu-select-all'), icon: 'select', onclick: () => shown?.selectAll() },
+    { label: t('menu-find'), icon: 'search', onclick: find },
+    { label: t('menu-split-right'), icon: 'split-right', lined: true, onclick: () => appHost.act('split-right') },
+    { label: t('menu-split-down'), icon: 'split-down', onclick: () => appHost.act('split-down') },
+    ...(divided
+      ? ([
+          { label: t('menu-pane-zoom'), icon: 'expand', onclick: () => appHost.act('pane-zoom') },
+          { label: t('menu-pane-equalize'), icon: 'equalize', onclick: () => appHost.act('pane-equalize') },
+        ] satisfies MenuItem[])
+      : []),
+    { label: t('menu-screen-clear'), icon: 'eraser', lined: true, onclick: () => tidy('clear') },
+    { label: t('menu-terminal-reset'), detail: t('terminal-reset-detail'), icon: 'rotate-left', onclick: () => tidy('reset') },
+    { label: t('terminal-copy-name', { tab: name }), icon: 'hash', lined: true, onclick: () => appHost.copy(name) },
+  ]);
+  /** 画面を消すか、入力の形などを元に戻す */
+  const tidy = (how: 'clear' | 'reset') => void terminals.tidy(name, how).catch((e) => (workspace.error = toMessage(e)));
 
   /** 画面を作ってシェルに付ける。開き直すときも作り直す（前のシェルの、まだ描いていない出力が混ざらないように）。 */
   function open(restart: boolean) {
@@ -57,9 +84,8 @@
     const opened = performance.now();
     /** 利用者が打った */
     let used = false;
-    const place = `${task}.${pane}`;
     const screen = createScreen(host, {
-      reading: restart ? 0 : (readings.get(place) ?? 0),
+      reading: restart ? 0 : (readings.get(name) ?? 0),
       label: t('terminal-input'),
       config: settings.config.terminal,
       seeThrough: isSeeThrough(settings.config.appearance),
@@ -70,6 +96,10 @@
         else typed.push([data, reply]);
       },
       onResize: (size) => session?.resize(size),
+      onMenu(event) {
+        selected = !!shown?.selected();
+        menu.open(event);
+      },
       links: {
         findFiles: (texts) => terminals.findFiles(task, pane, texts),
         open: (target, at) => void terminals.openLink(task, pane, target, at).catch((e) => (workspace.error = toMessage(e))),
@@ -82,7 +112,7 @@
     shown = screen;
     close = () => {
       closed = true;
-      readings.set(place, screen.reading());
+      readings.set(name, screen.reading());
       screen.dispose();
       session?.detach();
     };
@@ -136,7 +166,7 @@
 
   // ほかのペインを閉じた・選んだときも、使うペインに付いていく。もうこの中にあるなら奪わない（検索欄を押して選んだとき）
   $effect(() => {
-    if (focused && !host.parentElement?.contains(document.activeElement)) shown?.focus();
+    if (focused && !panel.contains(document.activeElement)) shown?.focus();
   });
 
   $effect(() => {
@@ -159,9 +189,15 @@
     shown?.recolor(seeThrough);
   });
 
+  /** 検索の欄を開く。もう開いていれば、打ち直せるようにする */
+  function find() {
+    if (finding) findBar?.focus();
+    else finding = true;
+  }
+
   function endFind() {
     finding = false;
-    shown?.find('', 'older');
+    shown?.find('', 'older', { caseSensitive: false, regex: false });
     found = { count: 0, index: 0 };
     shown?.focus();
   }
@@ -171,16 +207,20 @@
     // 落ちた所がこの画面の上のときだけ（ダイアログを出している間は、ダイアログの上）
     const stopDrops = appHost.onDrop((paths, x, y) => {
       if (!host.contains(elementAt(settings, x, y))) return;
-      // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く。空の貼り付けは送らない
-      const text = droppedText(paths);
-      if (!text) return;
-      shown?.focus();
-      shown?.paste(text);
+      const target = shown;
+      void appHost.keepFiles(paths).then((kept) => {
+        // ファイルでないもの（文字やリンク）を落としたときも、パスが空で届く。空の貼り付けは送らない
+        const text = droppedText(kept);
+        if (!text || target !== shown) return;
+        shown?.focus();
+        shown?.paste(text);
+      });
     });
     const stopMenu = appHost.onMenu((command) => {
-      if (command !== 'find' || !focused || document.querySelector('dialog[open]')) return;
-      if (finding) findBar?.focus();
-      else finding = true;
+      if (!focused || document.querySelector('dialog[open]')) return;
+      if (command === 'find') find();
+      else if (command === 'screen-clear') tidy('clear');
+      else if (command === 'terminal-reset') tidy('reset');
     });
     return () => {
       stopMenu();
@@ -195,10 +235,10 @@
 <svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && shown?.focus()} />
 
 <!-- 下は、1 行に足りない高さの余りが余白になる -->
-<div class="panel" style:padding="{padding}px {padding}px 0">
+<div class="panel" bind:this={panel} style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
-  <div class="screen" bind:this={host}></div>
-  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction) => shown?.find(text, direction)} onClose={endFind} />{/if}
+  <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class="screen" bind:this={host}></div></ContextMenu>
+  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
 </div>
 

@@ -896,6 +896,9 @@ find-replace = 置換
 find-replace-all = すべて置換
 find-replace-toggle = 置換の欄を開く・閉じる
 find-newer = 下へ
+terminal-menu = ターミナルのメニュー
+terminal-copy-name = タブの番号「{ $tab }」をコピー
+terminal-reset-detail = キーやマウスの入力、表示がおかしくなったときに使います。
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
 terminal-ended = シェルが終了しました
@@ -922,7 +925,8 @@ cli-usage =
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: ピン留めなら pinned、片付けたものは archived）
+                                        場所: ピン留めなら pinned、片付けたものは archived、
+                                        準備: まだ使えなければ fetch・create・start、止まっていれば stopped）
     task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
                                         タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
                                         タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
@@ -956,6 +960,8 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
+    tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
+    tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -1095,6 +1101,7 @@ error-tab-not-terminal = ターミナルのタブではありません: { $tab }
 error-tab-not-browser = ブラウザーのタブではありません: { $tab }
 error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-full-screen = 全画面のプログラムが動いているため、画面をクリアできません: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
 error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
@@ -1212,6 +1219,7 @@ error-panel-unknown = この名前の画面はありません: { $view }（使�
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
+error-terminal-old = このターミナルは、前のバージョンで開いたものです。新しいタブで開き直すと使えます
 error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください
@@ -1246,6 +1254,8 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-screen-clear = 画面をクリア
+menu-terminal-reset = ターミナルをリセット
 menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-sidebar = サイドバーを表示・隠す
