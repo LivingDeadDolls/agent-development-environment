@@ -189,7 +189,11 @@ pub fn working_trees(folder: &Path) -> Vec<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::RefCell, sync::atomic::Ordering};
+    use std::{
+        cell::RefCell,
+        io::{Read, Write},
+        sync::atomic::Ordering,
+    };
 
     use super::*;
 
@@ -226,6 +230,23 @@ mod tests {
         // 名前の無い相手
         let nowhere = clone("https://no-such-host.invalid/a/b", &gone, &GO, |_| {});
         assert_eq!(nowhere, Err(CloneError::Unreachable));
+    }
+
+    #[test]
+    fn a_repository_that_asks_for_a_password_is_refused_without_waiting() {
+        let root = tempfile::tempdir().unwrap();
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a/b.git", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut one in server.incoming().flatten() {
+                let _ = one.read(&mut [0; 4096]);
+                let asks = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let _ = one.write_all(asks.as_bytes());
+            }
+        });
+        let into = root.path().join("b");
+        assert_eq!(clone(&url, &into, &GO, |_| {}), Err(CloneError::Refused));
+        assert!(!into.exists());
     }
 
     #[test]
