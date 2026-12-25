@@ -106,7 +106,13 @@ impl Bench {
     pub fn until<T>(&self, what: &str, found: impl Fn(&News) -> Option<T>) -> T {
         let end = Instant::now() + Duration::from_secs(20);
         let mut seen = vec![];
-        while let Ok(news) = self.news.recv_timeout(end.saturating_duration_since(Instant::now())) {
+        while Instant::now() < end {
+            let Ok(news) = self.news.recv_timeout(Duration::from_secs(1)) else {
+                // 窓を画面に出していないので、機械が混んでいると、ページのプロセスが後回しにされて止まる。頼みごとをすると動く
+                let last = PageId { task: TaskId(1), pane: self.last.get() };
+                let _ = self.engine.ask(last, "pressed", json!([]));
+                continue;
+            };
             if let Some(found) = found(&news) {
                 return found;
             }
