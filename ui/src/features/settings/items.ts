@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'chat' | 'notifications' | 'worktree' | 'shortcuts' | 'quick' | 'plugins' | 'project' | 'environment';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'chat' | 'notifications' | 'worktree' | 'shortcuts' | 'quick' | 'plugins' | 'project' | 'environment';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -29,6 +29,7 @@ export const PAGES = {
   appearance: { label: 'settings-page-appearance', icon: 'eye' },
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
   editor: { label: 'settings-page-editor', icon: 'file' },
+  changes: { label: 'settings-page-changes', icon: 'branch' },
   chat: { label: 'settings-page-chat', icon: 'chat' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   worktree: { label: 'settings-page-worktree', icon: 'files' },
@@ -92,6 +93,9 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['editor', 'settings-markdown', 'editor.markdown', 'settings-markdown-words'],
   ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],
   ['editor', 'file-show-ignored', 'files.ignored', 'file-show-words'],
+  ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
+  ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
+  ['changes', 'settings-message-note', 'changes.message_note', 'settings-writer-words'],
   ['chat', 'settings-chat-follow-up', 'chat.follow_up', 'settings-chat-follow-up-words'],
   ['chat', 'settings-chat-after-limit', 'chat.continue_after_limit', 'settings-chat-continue-words'],
   ['chat', 'settings-chat-after-restart', 'chat.continue_after_restart', 'settings-chat-continue-words'],
@@ -114,6 +118,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-folder', 'project folder path', 'settings-project-folder-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
+  ['project', 'settings-project-message', 'changes.message_note', 'settings-writer-words'],
   ['project', 'settings-format', 'editor.format', 'settings-format-words'],
   ['environment', 'settings-env-add', 'environment variables dotenv', 'settings-env-words'],
 ];

@@ -5,6 +5,7 @@ mod checkpoints;
 mod flow;
 mod look;
 mod remote;
+mod shelf;
 
 use std::{
     fs,

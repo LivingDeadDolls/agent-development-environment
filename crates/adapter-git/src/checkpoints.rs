@@ -7,6 +7,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
+    io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     process,
@@ -264,6 +265,23 @@ impl Place {
         Ok(named.into_iter().filter(|(_, name)| set.contains(name)).map(|(path, _)| path.to_owned()).collect())
     }
 
+    /// ファイルと、それで空になったフォルダを消す。中身は、今の様子の記録に残っている。
+    fn remove(&self, path: &str) -> io::Result<()> {
+        // 間のフォルダが無ければ、ファイルも無い。リンクに替わっていれば、その先にあるのは、別のファイル
+        let Some(at) = self.at.inside(path).ok().filter(|_| self.at.blocked(path).is_none()) else { return Ok(()) };
+        // 先に戻したもののフォルダに、替わっている
+        if at.symlink_metadata().is_ok_and(|info| info.is_dir()) {
+            return Ok(());
+        }
+        match fs::remove_file(&at) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => {
+                self.at.prune(path);
+                Ok(())
+            }
+        }
+    }
+
     /// 往復の間に、pull や checkout で入ってきた分を、`before` にも入れた tree。入ってきたものが無ければ、`before` のまま。
     fn without_incoming(&self, before: &Snapshot, after: &Snapshot) -> Result<String, String> {
         let same = || Ok(before.tree.clone());
@@ -390,7 +408,7 @@ impl Checkpoints for GitCheckpoints {
             match how {
                 How::Unsaved => left.push(path.clone()),
                 // 先に消す。ファイルとフォルダが入れ替わっていることがある
-                How::Deleted => place.at.remove(path).map_err(|e| format!("{path}: {e}"))?,
+                How::Deleted => place.remove(path).map_err(|e| format!("{path}: {e}"))?,
                 How::Added | How::Changed => writing.push((path, *how)),
             }
         }

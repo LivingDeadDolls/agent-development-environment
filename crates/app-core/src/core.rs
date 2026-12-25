@@ -14,7 +14,7 @@ use adapter_files::{Finder, Lines, LocalDisk, Watch};
 use adapter_git::GitCheckpoints;
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
-use adapter_macos::MacOs;
+use adapter_macos::{Keychain, MacOs};
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
@@ -152,6 +152,8 @@ pub struct Core {
     pub(crate) control: Control,
     /// プラグインの置き場所（付属のものと、利用者のもの）
     pub(crate) plugin_folders: [PathBuf; 2],
+    /// プラグインの鍵やパスワードの置き場所
+    pub(crate) keychain: Keychain,
     /// 外からの頼みで変わったものを、画面に知らせるもの
     pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
@@ -200,6 +202,7 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let keychain = Keychain::new(&app);
         let (pages, page_news) = channel();
         let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
@@ -247,6 +250,7 @@ impl Core {
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
+            keychain,
             changed: OnceLock::new(),
         }
     }

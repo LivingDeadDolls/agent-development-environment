@@ -81,11 +81,11 @@ export function screen(query) {
   }
   throw new Error('画面を最後まで読めない');
 }
-export const sees = (text) =>
+export const sees = (text, ms) =>
   until(() => {
     // 見つからなかったときだけ、全部を読む
     if (!screen(text).includes(text)) assert.fail(`画面に「${text}」が無い\n${screen()}`);
-  });
+  }, ms);
 export const gone = (text) => until(() => assert.ok(!screen(text).includes(text), `画面に「${text}」が残っている`));
 
 /** 画面を順に操作する。{ click: { role, name } }・{ press_key: { key, modifiers } } など（cua-driver の run_steps）。 */

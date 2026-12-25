@@ -4,6 +4,7 @@ version = "1.0.0"
 detail = { ja = "Claude Code をタブで開きます。", en = "Opens Claude Code in a tab." }
 programs = ["claude"]
 branch_run = "./branch.sh"
+text_run = "./text.sh"
 agent_run = "./agent.sh"
 agent_setup = "./setup.sh"
 
@@ -96,6 +97,14 @@ key = "accounts"
 title = { ja = "アカウントの登録", en = "Registered accounts" }
 detail = { ja = "例: 仕事=~/.claude-work, 個人=~/.claude-home", en = "e.g. work=~/.claude-work, home=~/.claude-home" }
 default = ""
+
+[[settings]]
+key = "text_model"
+title = { ja = "短い文を書くモデル", en = "Model for short texts" }
+detail = { ja = "コミットメッセージとブランチ名に使います。", en = "Used for commit messages and branch names." }
+default = "haiku"
+choices = ["haiku", "sonnet", "opus", "fable"]
+project = true
 
 [[settings]]
 key = "name_branches"

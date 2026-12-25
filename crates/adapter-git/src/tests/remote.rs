@@ -1,8 +1,23 @@
 //! リモートとブランチ。
 
-use changes::{ChangeError, Next};
+use changes::{Act, ChangeError, Next};
 
 use super::*;
+
+#[test]
+fn a_tag_with_the_same_name_is_not_taken_for_the_branch() {
+    let place = Place::new();
+    place.commit("first");
+    let remote = place.publish();
+    place.git(&["tag", "main"]);
+    assert_eq!(place.repository().branch().as_deref(), Ok("main"));
+    assert!(place.changes().direct);
+    place.write("a", "1\n");
+    let act = |act: Act| place.does(|hand| hand.run(&act));
+    act(Act::Commit { message: "second".into(), staged: None, amend: None, on: Some("main".into()) }).unwrap();
+    act(Act::Push { on: Some("main".into()) }).unwrap();
+    assert_eq!(git(&remote, &["log", "-1", "--format=%s", "refs/heads/main"]), "second");
+}
 
 #[test]
 fn a_branch_is_published_pushed_and_pulled() {
@@ -37,6 +52,55 @@ fn a_branch_is_published_pushed_and_pulled() {
 
     place.git(&["switch", "-q", "--detach"]);
     assert_eq!(place.does(|hand| hand.push()), Err(ChangeError::Detached));
+}
+
+#[test]
+fn a_push_that_goes_straight_into_the_base_is_told() {
+    let place = Place::new();
+    place.commit("first");
+    let direct = |base: Option<&str>| place.repository().changes(base).unwrap().direct;
+    assert!(!direct(None), "push する先が無い");
+    place.publish();
+    assert!(direct(None) && direct(Some("main")), "手元のものを起点に選んでも、同じブランチ");
+    place.git(&["branch", "--unset-upstream"]);
+    assert!(direct(None), "追いかけていなくても、同じ名前の所に入る");
+    place.git(&["switch", "-q", "-c", "fix"]);
+    assert!(!direct(None) && !direct(Some("main")));
+    place.git(&["switch", "-q", "-c", "develop"]);
+    assert!(!direct(None) && direct(Some("develop")));
+    // フォークの元を追いかけている
+    place.git(&["switch", "-q", "main"]);
+    let remote = place.root.path().canonicalize().unwrap().join("remote.git");
+    place.git(&["remote", "add", "upstream", remote.to_str().unwrap()]);
+    place.git(&["fetch", "-q", "upstream"]);
+    place.git(&["branch", "-q", "--set-upstream-to", "upstream/main"]);
+    assert!(direct(None));
+    // リモートの名前も、既定のブランチの名前も、よくあるものではない
+    place.git(&["remote", "remove", "origin"]);
+    place.git(&["switch", "-q", "-c", "trunk"]);
+    assert!(!direct(Some("main")));
+    place.git(&["push", "-q", "upstream", "trunk"]);
+    place.git(&["symbolic-ref", "refs/remotes/upstream/HEAD", "refs/remotes/upstream/trunk"]);
+    assert!(direct(Some("main")));
+}
+
+#[test]
+fn nothing_goes_into_a_branch_that_was_switched_to_meanwhile() {
+    let place = Place::new();
+    place.commit("first");
+    let remote = place.publish();
+    place.git(&["switch", "-q", "-c", "fix"]);
+    place.write("a", "1");
+    let does = |act: Act| place.does(|hand| hand.run(&act));
+    let on = |name: &str| Some(name.to_owned());
+    let commit = |on| does(Act::Commit { message: "x".into(), staged: None, amend: None, on });
+    place.git(&["switch", "-q", "main"]);
+    assert_eq!(commit(on("fix")), Err(ChangeError::Moved));
+    assert!(commit(on("main")).is_ok());
+    assert_eq!(does(Act::Push { on: on("fix") }), Err(ChangeError::Moved));
+    assert_eq!(git(&remote, &["log", "-1", "--format=%s", "main"]), "first");
+    does(Act::Push { on: on("main") }).unwrap();
+    assert_eq!(git(&remote, &["log", "-1", "--format=%s", "main"]), "x");
 }
 
 #[test]
@@ -88,6 +152,7 @@ fn branches_are_listed_made_and_switched_to_with_the_changes_carried_along() {
     }
     make("other", false).unwrap();
     place.git(&["push", "-q", "origin", "main:far"]);
+    assert_eq!(make("far", true), Err(ChangeError::BranchTaken("far".into())), "リモートにだけあるもの");
     let tree = place.root.path().canonicalize().unwrap().join("tree");
     place.git(&["worktree", "add", "-q", tree.to_str().unwrap(), "other"]);
     let shown = |branch: &changes::Branch| {
