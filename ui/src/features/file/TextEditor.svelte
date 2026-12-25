@@ -15,8 +15,8 @@
 
   /** 文字のファイルを直す画面。中身（CodeMirror）は、初めて使うときに読み込む。 */
   type Notes = { all: LineNote[]; onEdit: (id: number) => void };
-  /** rich は、見た目のまま書く（Markdown だけ）。notes は、行の下に出すメモ。onNote は、選んだ所にメモを付けるとき */
-  let { file, at, focused, rich = false, notes, onNote, onCursor }: { file: OpenFile; at: FileData; focused: boolean; rich?: boolean; notes?: Notes; onNote: () => void; onCursor: (cursor: Cursor) => void } = $props();
+  /** rich は、見た目のまま書く（Markdown だけ）。notes は、行の下に出すメモ。onNote は、選んだ所にメモを付けるとき、onQuote は、会話に追加するとき（会話の相手がいなければ無い） */
+  let { file, at, focused, rich = false, notes, onNote, onQuote, onCursor }: { file: OpenFile; at: FileData; focused: boolean; rich?: boolean; notes?: Notes; onNote: () => void; onQuote?: () => void; onCursor: (cursor: Cursor) => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
   const { copy, paste } = getHost();
@@ -39,6 +39,7 @@
     { label: t('editor-copy-place'), onclick: act('copy-place') },
     { label: t('editor-copy-line'), onclick: act('copy-line') },
     ...(isInside(file.path) ? [{ label: t('editor-note'), lined: true, onclick: onNote }] : []),
+    ...(onQuote ? [{ label: t('chat-quote'), onclick: onQuote }] : []),
     ...(file.document?.locked ? [] : [{ label: t('editor-paste'), onclick: () => (editor?.focus(), paste()) }]),
   ]);
   /** 貼り付けた画像を、ファイルの隣の images に置く */

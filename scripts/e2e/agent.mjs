@@ -1,5 +1,6 @@
 // 決まった返事をする、偽の ACP エージェント。会話を試すときに、本物の代わりに使う（本物は、利用者のアカウントで動いてしまう）。
-// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・team・/compact。
+// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・edit <ファイル>・team・/compact・
+// suggest（次の指示の候補を出す）。
 // ほかは、付けたものの形も含めて、そのまま言い返す。
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -21,6 +22,8 @@ let sessionId = 's1';
 let before = '';
 /** 話した往復の数 */
 let turns = 0;
+/** アプリが、次の指示の候補を受け取る */
+let suggests = false;
 /** 今の往復を止める口。往復の途中でなければ null */
 let cancel = null;
 /** サブエージェントを止める口 */
@@ -150,7 +153,7 @@ async function compact() {
 }
 
 /** 指示に付いてきたもの */
-const given = ({ type, mimeType, data, uri }) => ({ image: () => [`- 画像 ${mimeType} ${Buffer.from(data, 'base64').length > 0 ? '中身あり' : '空'}`], resource_link: () => [`- 場所 ${uri}`] })[type]?.() ?? [];
+const given = ({ type, mimeType, data, uri, resource }) => ({ image: () => [`- 画像 ${mimeType} ${Buffer.from(data, 'base64').length > 0 ? '中身あり' : '空'}`], resource_link: () => [`- 場所 ${uri}`], resource: () => [`- 引用 ${resource.uri} ${resource.text}`] })[type]?.() ?? [];
 
 async function prompt(id, params) {
   const words = params.prompt.flatMap(({ text }) => text ?? []).join('');
@@ -171,6 +174,7 @@ async function prompt(id, params) {
   cancel = null;
   mark('after');
   send({ id, result: { stopReason: isStopped ? 'cancelled' : 'end_turn' } });
+  if (suggests && words.includes('suggest')) update('prompt_suggestions_update', { suggestions: [{ prompt: [text('続けて、試験も書いて')] }] });
 }
 
 /** `/` で呼べるもの。会話が始まった後に届く */
@@ -192,7 +196,7 @@ function steer(params) {
 }
 
 const methods = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, promptCapabilities: { image: true, embeddedContext: true }, sessionCapabilities: { resume: {}, fork: {} } }, authMethods: [], _meta: { steering: { supported: true } } }),
+  initialize: ({ clientCapabilities }) => (suggests = !!clientCapabilities?.session?.promptSuggestions, { protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, promptCapabilities: { image: true, embeddedContext: true }, sessionCapabilities: { resume: {}, fork: {} } }, authMethods: [], _meta: { steering: { supported: true } } }),
   'session/new': () => {
     commands();
     return { sessionId, configOptions: options() };

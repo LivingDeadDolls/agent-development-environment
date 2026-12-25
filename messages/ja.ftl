@@ -52,6 +52,7 @@ settings-vim-words = vi neovim キーバインド モード
 settings-notice-words = 通知 アラート お知らせ
 settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
 settings-chat-continue-words = 続ける 再開 自動 上限 制限 limit resume
+settings-chat-suggest-words = 予測 提案 候補 suggestion predict
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -744,12 +745,51 @@ chat-timeline = やり取り
 chat-copy = コピー
 chat-input = メッセージ
 chat-input-example = メッセージを入力（@ でファイル、/ でコマンド）
-chat-attach = 画像やファイルを添付
+chat-attach = 添付
+chat-attach-files = 画像やファイル
+chat-attach-secret = 秘密の値（API キーなど）
 chat-attaching = 添付中
+chat-excerpt-note = コメント
+chat-excerpt-note-example = 直してほしいことなど
+chat-excerpt-save = 保存
 chat-attachments = 添付
 chat-detach = { $name } を外す
 chat-draft = 下書き
 chat-drop = ドロップして添付
+chat-mention-text =
+    会話「{ $title }」の内容は、必要なときに次のコマンドで読めます。
+    "$TASK_CLI" chat read { $chat } --turns 20
+chat-pasted = { $count ->
+   *[other] 貼り付けた文（{ $count } 行）
+}
+chat-again = 同じ設定で新しい会話
+chat-again-detail = ⌥⌘ + Enter なら、送信してから開きます
+chat-quote = 会話に追加
+chat-quote-terminal = ターミナル { $tab }
+chat-shelve = 書きかけを取っておく
+chat-shelf = 取っておいた書きかけ
+chat-suggestion = Tab で入力
+chat-many = 複数に送る…
+chat-many-title = 複数のエージェントに送る
+chat-many-detail = それぞれに、worktree 付きのタスクを作ります
+chat-many-submit = 送信
+chat-many-task = { $title }（{ $agent }）
+chat-branch = 変更を見る（{ $branch }）
+chat-secret-title = 秘密の値を渡す
+chat-secret-detail = 値は会話に残らず、24 時間で消えます
+chat-secret-name = 名前
+chat-secret-value = 値
+chat-secret-submit = 添付
+chat-secret-guarded = { $names } を、会話に残らない形で添付しました（そのまま貼り付けるには ⌘⇧V）
+chat-secret-plain = この値は短く単純なので、会話に出ると伏せられません
+chat-secret-ask = エージェントが { $name } を必要としています
+chat-secret-give = 渡す
+chat-secret-refuse = 渡さない
+chat-secret-text =
+    { $name } の値は、次のファイルに入っています（24 時間で消えます）。
+    { $path }
+    値を表示したり、書き写したり、コマンドの引数に入れたりせずに、環境変数か標準入力で渡してください。
+    例: { $name }="$(cat '{ $path }')" npm run deploy
 chat-suggest-commands = コマンド
 chat-suggest-files = ファイル
 chat-agent = エージェント
@@ -807,6 +847,8 @@ settings-chat-follow-up-queue = 作業が終わってから渡す
 settings-chat-follow-up-steer = 作業中でもすぐに渡す
 settings-chat-after-limit = プランの上限に達したら、戻ってから自動で続ける
 settings-chat-after-restart = 終了して止まった作業を、次に開いたときに自動で続ける
+settings-chat-suggest = 次のメッセージの候補を出す
+settings-chat-suggest-detail = 作業が終わるたびに、プランの枠を少し使います
 chat-queue-merge = 1 つにまとめる
 chat-side = 横で質問
 chat-origin-side = 横での質問。元の会話の内容を引き継いでいます
@@ -1756,10 +1798,16 @@ cli-usage =
                                         --file で、画像やファイルを付ける（いくつでも書ける。chat open と chat draft でも使える）
     chat draft <会話> <文字> [--file パス]…
                                         送らずに、入力欄に足す
+    chat attach <文字> [--to 会話 | --task 番号] [--name 名前] [--at 場所] [--note コメント]
+                                        送らずに、抜き出した文として、入力欄に付ける。場所は、パスと行（src/a.rs:3-10）か
+                                        URL。会話を省略すると、そのタスクで使っているもの。付けた会話のタブを出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
     chat answer <会話> <答え> [--ask 番号]
                                         許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
                                         空の文字を渡すと、質問に答えずに進める
+    chat secret <名前> [--detail 理由] [--to 会話] [--seconds 秒]
+                                        鍵やパスワードなどを、利用者に入力してもらう。値の入ったファイルの場所を出す
+                                        （値は会話に残らない。会話を省略すると、今いるタブの会話）
     chat stop <会話> [--subagent 番号]  作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める。
                                         --subagent を付けると、そのサブエージェントだけを止める
     chat subagents <会話>               サブエージェントの一覧（番号、状態、名前、役割、モデル）
@@ -1785,6 +1833,7 @@ cli-usage =
     chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
                                         引き継ぐか（chat turns の番号。省略すると、最後まで）
     chat switch <会話> <エージェント>   相手のエージェントを切り替える。作業中なら、終わってから。次の指示に、これまでの要点が付く
+    chat again <会話>                   同じ相手・同じ設定の新しい会話を開き、その番号を出す
     chat side <会話>                    横で質問する会話を、右に並べて開き、その番号を出す。元の会話の内容を引き継ぎ、
                                         作業は止まらない。何も話さずに閉じると消える
     chat bring <会話>                   最後の返事を、分岐などをする前の、元の会話の入力欄に足す
@@ -1915,6 +1964,8 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-secret = 値を保存できませんでした: { $detail }
+error-chat-secret-refused = 利用者が値を渡しませんでした
 error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
 error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
 error-chat-unable = このエージェントでは使えない操作です
@@ -1925,6 +1976,8 @@ error-chat-file = ファイルが見つかりません: { $path }
 error-chat-image = 画像を読み込めませんでした
 error-chat-no-images = このエージェントは画像に対応していません
 error-chat-too-many = 一度に添付できるのは { $count } 個までです
+error-chat-not-shelved = この書きかけは、もうありません
+error-chat-too-long = 長すぎて添付できません（{ $size } MB まで）。ファイルにして添付してください
 error-chat-too-large = 添付した画像が大きすぎます。合計 { $size } MB までにしてください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください

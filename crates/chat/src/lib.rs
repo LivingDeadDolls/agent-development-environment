@@ -4,19 +4,20 @@
 mod acp;
 mod checkpoint;
 mod draft;
+mod hidden;
 mod model;
 mod ports;
 mod session;
 
 pub use checkpoint::{Changed, Checkpoints, How, KEPT_FOR, Plan, Planned, Snapshot, Span, Work};
-pub use draft::{Added, Attached, Attachment, Body, Command, Draft, MOST, TOTAL, Takes};
+pub use draft::{Added, Attached, Attachment, Body, Command, Draft, LONG, MOST, Source, TOTAL, Takes, place};
 pub use model::{
     Allow, Born, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held,
     Item, Next, Note, Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Quota, Spot,
     Status, Step, Subagent, Tool, Undo, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Swap, Written};
-pub use session::{Aim, Change, Due, Listener, ListenerId};
+pub use session::{Aim, Change, Due, Listener, ListenerId, SecretAsk};
 
 use std::{
     collections::BTreeMap,
@@ -29,6 +30,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use hidden::Hidden;
 use kernel::{StoreError, TaskId};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -60,6 +62,10 @@ pub enum ChatError {
     TooMany,
     /// 添付が大きすぎる
     TooLarge,
+    /// 抜き出した文が長すぎる
+    TooLong,
+    /// 取っておいた書きかけが、もう無い
+    NotShelved,
     Store(StoreError),
 }
 
@@ -180,6 +186,7 @@ pub struct Chats {
     /// 無ければ、作業フォルダの様子は残さない
     checkpoints: Option<Arc<dyn Checkpoints>>,
     client: Arc<Value>,
+    hidden: Arc<Hidden>,
     /// 初めて使うときに読む
     all: Mutex<Option<All>>,
     last_listener: AtomicU64,
@@ -195,7 +202,30 @@ impl Chats {
         version: &str,
     ) -> Self {
         let client = Arc::new(json!({ "name": name, "title": name, "version": version }));
-        Self { repository, agents, checkpoints, client, all: Mutex::default(), last_listener: AtomicU64::default() }
+        let hidden = Arc::default();
+        Self {
+            repository,
+            agents,
+            checkpoints,
+            client,
+            hidden,
+            all: Mutex::default(),
+            last_listener: AtomicU64::default(),
+        }
+    }
+
+    fn session(&self, chat: Chat) -> Session {
+        Session::new(chat, self.repository.clone(), self.client.clone(), self.hidden.clone())
+    }
+
+    /// 会話に残さない値を足す。エージェントが出しても、伏せたものを記録し、見せる。
+    pub fn hide(&self, values: &[String]) {
+        self.hidden.add(values);
+    }
+
+    /// 会話に残さない値があれば、伏せたもの。無ければ None。
+    pub fn masked(&self, text: &str) -> Option<String> {
+        self.hidden.masked(text)
     }
 
     fn with_all<T>(&self, act: impl FnOnce(&mut All) -> T) -> Result<T, StoreError> {
@@ -203,7 +233,7 @@ impl Chats {
         if all.is_none() {
             let mut read = BTreeMap::new();
             for chat in self.repository.load()? {
-                let mut session = Session::new(chat, self.repository.clone(), self.client.clone());
+                let mut session = self.session(chat);
                 session.recover()?;
                 read.insert(session.chat.id, seat(session));
             }
@@ -230,7 +260,7 @@ impl Chats {
         self.with_all(|all| {
             let id = self.repository.add(task, agent)?;
             let chat = Chat { id, task, agent: agent.into(), notes: Notes::default(), last: 0 };
-            all.insert(id, seat(Session::new(chat, self.repository.clone(), self.client.clone())));
+            all.insert(id, seat(self.session(chat)));
             Ok(id)
         })?
     }
@@ -275,9 +305,12 @@ impl Chats {
             let run = session.run;
             // 弱い参照で持つ。強いと、エージェントと会話が互いを持ち合い、会話を手放してもエージェントが残る
             let (line, exit) = (Arc::downgrade(&live), Arc::downgrade(&live));
+            let (hidden, hidden_too) = (self.hidden.clone(), self.hidden.clone());
             let started = self.agents.start(
                 &start,
                 Box::new(move |text| {
+                    let masked = hidden.masked(text);
+                    let text = masked.as_deref().unwrap_or(text);
                     if let Some(live) = line.upgrade() {
                         live.with(|session| {
                             if session.run == run {
@@ -286,7 +319,8 @@ impl Chats {
                         });
                     }
                 }),
-                Box::new(move |said| {
+                Box::new(move |mut said| {
+                    said.said = hidden_too.masked(&said.said).unwrap_or(said.said);
                     if let Some(live) = exit.upgrade() {
                         live.with(|session| {
                             if session.run == run {
@@ -297,7 +331,7 @@ impl Chats {
                 }),
             );
             match started {
-                Ok(agent) => session.begin(agent, start.folder),
+                Ok(agent) => session.begin(agent, start.folder, start.suggests),
                 Err(detail) => session.fail(ProblemKind::Failed, detail),
             }
         });
@@ -411,6 +445,11 @@ impl Chats {
         self.get(chat)?.with(|session| session.attach(added))
     }
 
+    /// 付けた、抜き出した文のコメントを変える。
+    pub fn annotate(&self, chat: ChatId, id: u32, note: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.annotate(id, note))
+    }
+
     /// 付けたものを外す。
     pub fn detach(&self, chat: ChatId, id: u32) -> Result<(), ChatError> {
         self.get(chat)?.with(|session| session.detach(id))
@@ -426,14 +465,38 @@ impl Chats {
         Ok(self.repository.small(chat, id)?)
     }
 
-    /// 書きかけの指示を、まだ何も書いていない、ほかの会話に移す。
-    pub fn move_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
+    /// 書きかけの指示を、付けたものごと取っておく。`text` は、画面が持っている今の文。
+    pub fn shelve(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.shelve(text))
+    }
+
+    /// 取っておいた `at` 番目を、書きかけに戻す。今の書きかけがあれば、代わりに取っておく。返すのは、戻した文。
+    pub fn unshelve(&self, chat: ChatId, at: usize, text: &str) -> Result<String, ChatError> {
+        self.get(chat)?.with(|session| session.unshelve(at, text))
+    }
+
+    /// 書きかけの指示を、まだ何も書いていない、ほかの会話に写す。
+    pub fn copy_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
         let (old, new) = (self.get(from)?, self.get(to)?);
         let Notes { draft, attached, .. } = old.lock().chat.notes.clone();
-        if !draft.is_empty() {
+        for one in &draft.attachments {
+            if let Some(body) = self.repository.body(from, one.id)? {
+                self.repository.put_body(to, one.id, &body)?;
+            }
+        }
+        Ok(new.with(|session| session.take_over(draft, vec![], attached))?)
+    }
+
+    /// 書きかけの指示と、取っておいたものを、まだ何も書いていない、ほかの会話に移す。
+    pub fn move_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
+        let (old, new) = (self.get(from)?, self.get(to)?);
+        let notes = old.lock().chat.notes.clone();
+        if notes.has_unsent() {
+            let Notes { draft, shelf, attached, .. } = notes;
+            // 付けたものの中身は、会話ごとに全部が移る
             self.repository.move_bodies(from, to)?;
-            new.with(|session| session.take_over(draft, attached))?;
-            old.with(|session| session.take_over(Draft::default(), attached))?;
+            new.with(|session| session.take_over(draft, shelf, attached))?;
+            old.with(|session| session.take_over(Draft::default(), vec![], attached))?;
         }
         Ok(())
     }
@@ -480,7 +543,7 @@ impl Chats {
             let id = self.repository.fork(chat, last, &notes)?;
             self.repository.set_agent(id, &agent)?;
             let chat = Chat { id, task, agent, notes, last };
-            let mut session = Session::new(chat, self.repository.clone(), self.client.clone());
+            let mut session = self.session(chat);
             // 写したものの中で、まだ続いている作業は、元の会話のもの
             session.recover()?;
             all.insert(id, seat(session));
@@ -514,12 +577,19 @@ impl Chats {
         self.start_from(task, &agent, notes)
     }
 
+    /// `task` に、新しい会話を足す。相手が `chat` と同じなら、選んであるもの（モデルなど）も同じにする。
+    pub fn add_like(&self, chat: ChatId, task: TaskId, agent: &str) -> Result<ChatId, ChatError> {
+        let Chat { agent: own, notes: Notes { options, can, takes, .. }, .. } = self.find(chat)?;
+        let notes = Notes { options, can, takes, ..Notes::default() };
+        self.start_from(task, agent, if own == agent { notes } else { Notes::default() })
+    }
+
     fn start_from(&self, task: TaskId, agent: &str, notes: Notes) -> Result<ChatId, ChatError> {
         self.with_all(|all| {
             let id = self.repository.add(task, agent)?;
             self.repository.save(id, &notes, &[])?;
             let chat = Chat { id, task, agent: agent.into(), notes, last: 0 };
-            all.insert(id, seat(Session::new(chat, self.repository.clone(), self.client.clone())));
+            all.insert(id, seat(self.session(chat)));
             Ok(id)
         })?
     }
@@ -652,6 +722,35 @@ impl Chats {
     /// 許可の確認か、質問（やり取りの `number` 番）に答える。許可なら選択肢の番号、質問なら欄ごとの値。質問に答えないなら null。
     pub fn answer(&self, chat: ChatId, number: u32, answer: &Value) -> Result<(), ChatError> {
         self.get(chat)?.with(|session| session.answer(number, answer))
+    }
+
+    /// 秘密の値を利用者に頼み、値の入ったファイルの場所が届くまで待つ。断られたか、時間が過ぎたら None。
+    pub fn ask_secret(
+        &self,
+        chat: ChatId,
+        name: &str,
+        detail: &str,
+        limit: Duration,
+    ) -> Result<Option<String>, ChatError> {
+        let (live, start) = (self.get(chat)?, Instant::now());
+        let id = live.with(|session| session.ask_secret(name, detail));
+        let mut session = live.lock();
+        loop {
+            if let Some(answer) = session.take_secret(id) {
+                return Ok(answer);
+            }
+            let left = limit.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                session.forget_secret(id);
+                return Ok(None);
+            }
+            session = live.moved.wait_timeout(session, left).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// 頼まれた秘密の値に答える。`path` は値の入ったファイルの場所で、断るなら None。
+    pub fn answer_secret(&self, chat: ChatId, id: u64, path: Option<String>) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.answer_secret(id, path))
     }
 
     /// 選ばせるもの（モデルなど）の値を変える。

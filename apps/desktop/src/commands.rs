@@ -1365,6 +1365,41 @@ pub fn send_chat_draft(
     core.send_chat_draft(chat, text, instead.map_or(if now { Way::Now } else { Way::Queue }, Way::Instead))
 }
 
+/// 書きかけの指示を、付けたものごと取っておく。
+#[command(async)]
+pub fn shelve_draft(core: State<Core>, chat: ChatId, text: &str) -> Result<(), Message> {
+    core.shelve_draft(chat, text)
+}
+
+/// 取っておいた `at` 番目を戻し、その文を返す。
+#[command(async)]
+pub fn unshelve_draft(core: State<Core>, chat: ChatId, at: usize, text: &str) -> Result<String, Message> {
+    core.unshelve_draft(chat, at, text)
+}
+
+/// 書きかけの指示を、いくつかのエージェントに送る。相手ごとのタスクは、返事をした後も、裏で用意が続く。
+#[command]
+pub async fn send_to_many(
+    handle: AppHandle,
+    chat: ChatId,
+    text: String,
+    agents: Vec<String>,
+) -> Result<Vec<TaskId>, Message> {
+    let send = move || {
+        let tasks: Vec<_> =
+            handle.state::<Core>().send_to_many(chat, &text, &agents)?.into_iter().map(|task| task.id).collect();
+        tasks.iter().for_each(|task| make_task(&handle, *task, false));
+        Ok(tasks)
+    };
+    spawn_blocking(send).await.expect("send_to_many panicked")
+}
+
+/// タスクが今いるブランチ。
+#[command(async)]
+pub fn current_branch(core: State<Core>, task: TaskId) -> Option<String> {
+    core.current_branch(task)
+}
+
 /// 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける。画像の変換に時間がかかるので、別のスレッドで動かす。
 #[command]
 pub async fn attach_files(handle: AppHandle, chat: ChatId, paths: Vec<String>) -> Result<(), Message> {
@@ -1388,6 +1423,30 @@ pub fn choose_attachments(handle: AppHandle) -> Vec<String> {
 #[command(async)]
 pub fn detach(core: State<Core>, chat: ChatId, id: u32) -> Result<(), Message> {
     core.detach(chat, id)
+}
+
+/// 付けた、抜き出した文。
+#[command(async)]
+pub fn attached_text(core: State<Core>, chat: ChatId, id: u32) -> Result<Option<String>, Message> {
+    core.attached_text(chat, id)
+}
+
+/// 付けた、抜き出した文のコメントを変える。
+#[command(async)]
+pub fn annotate(core: State<Core>, chat: ChatId, id: u32, note: &str) -> Result<(), Message> {
+    core.annotate(chat, id, note)
+}
+
+/// 秘密の値を、場所だけを渡すファイルにして、書きかけの指示に付ける。
+#[command(async)]
+pub fn attach_secret(core: State<Core>, chat: ChatId, name: &str, value: &str) -> Result<(), Message> {
+    core.attach_secret(chat, name, value)
+}
+
+/// エージェントに頼まれた秘密の値を渡す。断るなら `value` は無し。
+#[command(async)]
+pub fn answer_secret(core: State<Core>, chat: ChatId, id: u64, value: Option<String>) -> Result<(), Message> {
+    core.answer_secret(chat, id, value.as_deref())
 }
 
 /// 付けた画像の URL。

@@ -192,6 +192,11 @@ impl Core {
         Ok(if chosen.is_empty() { folder } else { folder.join(chosen) })
     }
 
+    /// 今いるブランチ。git で管理していないか、どのブランチにもいなければ None。
+    pub fn current_branch(&self, task: TaskId) -> Option<String> {
+        self.repository(task).ok()?.branch().ok()
+    }
+
     /// 作業フォルダの、git から見た今の様子。git で管理していなければ None。
     pub fn changes(&self, task: TaskId) -> Result<Option<Changes>, Message> {
         match Repository::find(&self.managed_folder(task)?) {

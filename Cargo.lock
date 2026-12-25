@@ -135,6 +135,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-secret-files"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-sqlite"
 version = "0.0.0"
 dependencies = [
@@ -253,6 +260,7 @@ dependencies = [
  "adapter-macos",
  "adapter-plugin-folder",
  "adapter-pty",
+ "adapter-secret-files",
  "adapter-sqlite",
  "adapter-terminal-host",
  "adapter-webkit",

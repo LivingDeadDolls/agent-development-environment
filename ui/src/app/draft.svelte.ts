@@ -1,5 +1,5 @@
 import type { Way } from '../domain/chat.ts';
-import type { Command } from '../domain/draft.ts';
+import type { Command, Context } from '../domain/draft.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
 import { toMessage } from './to-message.ts';
@@ -79,6 +79,10 @@ export class Draft {
   }
   /** ファイルかフォルダ（絶対パス）を付ける。 */
   addFiles = (paths: string[]): Promise<void> => this.#add(() => this.#port.attachFiles(this.#chat, paths));
+  /** 抜き出した文を付ける。 */
+  quote = (context: Context): Promise<void> => this.#add(async () => void (await this.#port.attach({ to: String(this.#chat) }, context)));
+  /** 秘密の値を、会話に残さずに付ける。 */
+  addSecret = (name: string, value: string): Promise<void> => this.#add(() => this.#port.attachSecret(this.#chat, name, value));
   /** ファイルになっていない画像を付ける。 */
   addImage = (image: File): Promise<void> => this.#add(async () => this.#port.attachImage(this.#chat, image.name, await base64(image)));
   /** 付けている途中のものと、書き留めている途中のものが、済むまで待つ。 */
@@ -92,6 +96,34 @@ export class Draft {
     const paths = await this.#port.chooseAttachments();
     if (paths.length) await this.addFiles(paths);
   };
+
+  /** 書きかけを、付けたものごと取っておく。 */
+  shelve = (): Promise<void> => this.#swap(async (text) => (await this.#port.shelve(this.#chat, text), ''));
+  /** 取っておいた at 番目を戻す。今の書きかけは、代わりに取っておく。 */
+  unshelve = (at: number): Promise<void> => this.#swap((text) => this.#port.unshelve(this.#chat, at, text));
+  /** いくつかのエージェントに送って、空にする。作ったタスクの番号を返す。送れなければ reject する。 */
+  async sendToMany(agents: string[]): Promise<number[]> {
+    await this.settle();
+    const tasks = await this.#inTurn(() => this.#port.sendToMany(this.#chat, this.text, agents));
+    this.text = this.#kept = '';
+    return tasks;
+  }
+
+  /** 書きかけの文を渡して、代わりに返ってきたものを入れる。待つ間に打った続きは、後ろに残す。 */
+  async #swap(act: (text: string) => Promise<string>): Promise<void> {
+    this.flush();
+    const { text } = this;
+    const added = this.#added;
+    this.text = this.#kept = '';
+    let next = text;
+    try {
+      next = this.#kept = await this.#inTurn(async () => (await added, act(text)));
+    } catch (e) {
+      this.#fail(toMessage(e));
+    }
+    this.text = [next, this.text].filter(Boolean).join('\n');
+    this.touch();
+  }
 
   /** 送る。付けている途中のものがあれば、終わるのを待つ。送れなければ、打ったものを戻して false を返す。 */
   async send(way: Way = {}): Promise<boolean> {

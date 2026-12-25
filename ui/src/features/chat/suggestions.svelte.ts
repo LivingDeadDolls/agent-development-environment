@@ -1,5 +1,7 @@
 import type { SuggestRow } from '../../components/SuggestList.svelte';
+import type { Listed } from '../../domain/chat.ts';
 import { shownName } from '../../domain/files.ts';
+import { search } from '../../domain/search.ts';
 import { foldersOf, mentionOf, triggerAt, type Command, type Trigger } from '../../domain/draft.ts';
 
 /** 候補 1 つ。text は、選ぶと入る文字 */
@@ -7,6 +9,8 @@ export interface Suggestion extends SuggestRow {
   text: string;
   /** フォルダ。選んだ後も、続けて中のものを出す */
   deeper: boolean;
+  /** ほかの会話なら、その番号。文字を入れる代わりに、読み方を書いたものを付ける */
+  chat?: number;
 }
 
 /** ファイルを名前で探す口。 */
@@ -22,6 +26,7 @@ const AGAIN = 300;
 /** 並べる数。フォルダは、そのうちの初めのほうだけ */
 const MOST = 100;
 const FOLDERS = 3;
+const CHATS = 3;
 
 /** 入力欄の、`@` と `/` の候補。 */
 export class Suggestions {
@@ -35,10 +40,14 @@ export class Suggestions {
   #turn = 0;
   readonly #commands: () => Command[];
   readonly #files: FileFinder;
+  readonly #others: () => Promise<Listed[]>;
+  /** 出し始めたときに読んだ、ほかの会話 */
+  #chats: Promise<Listed[]> = Promise.resolve([]);
 
-  constructor(commands: () => Command[], files: FileFinder) {
+  constructor(commands: () => Command[], files: FileFinder, others: () => Promise<Listed[]> = async () => []) {
     this.#commands = commands;
     this.#files = files;
+    this.#others = others;
   }
 
   /** 今打っている所で、出し直す。 */
@@ -63,11 +72,16 @@ export class Suggestions {
   async #ask(trigger: Trigger, fresh: boolean, mine: number): Promise<void> {
     // 探せなくても、打つのは続けられる
     this.#finding = true;
+    if (fresh) this.#chats = this.#others().catch(() => []);
     const { paths, more } = await this.#files.find(trigger.query, fresh).catch(() => ({ paths: [], more: false }));
     // 待つ間に、続きを打った
     if (mine !== this.#turn) return;
+    const chats = chatRows(await this.#chats, trigger.query).slice(0, CHATS);
+    if (mine !== this.#turn) return;
     const folders = foldersOf(paths, trigger.query).slice(0, FOLDERS);
-    this.#show(trigger, [...folders.map((path) => fileRow(path, true)), ...paths.map((path) => fileRow(path, false))]);
+    const own = [...folders.map((path) => fileRow(path, true)), ...paths.map((path) => fileRow(path, false))];
+    // 会話は後ろ。前に出すと、ファイルの名前を打って Enter を押したときに、代わりに会話が付く
+    this.#show(trigger, [...own.slice(0, MOST - chats.length), ...chats]);
     if (more) setTimeout(() => mine === this.#turn && void this.#ask(trigger, false, mine), AGAIN);
   }
 
@@ -120,6 +134,13 @@ function commandRows(commands: Command[], query: string): Suggestion[] {
   const at = ({ name }: Command) => name.toLowerCase().indexOf(query.toLowerCase());
   const found = commands.filter((one) => at(one) >= 0).toSorted((a, b) => Number(at(a) > 0) - Number(at(b) > 0));
   return found.map(({ name, detail, hint }) => ({ id: name, label: `/${name}`, detail: [hint, detail].filter(Boolean).join(' — '), icon: 'command', text: `/${name}`, deeper: false }));
+}
+
+/** 題に query の入った会話。新しいものが先 */
+function chatRows(chats: Listed[], query: string): Suggestion[] {
+  const sorted = chats.toSorted((a, b) => b.updated - a.updated).map((one) => ({ ...one, label: one.title }));
+  const found = query ? search(sorted, query).map(({ item }) => item) : sorted;
+  return found.map(({ chat, title }) => ({ id: `chat:${chat}`, label: title, detail: '', icon: 'chat', text: '', deeper: false, chat }));
 }
 
 function fileRow(path: string, folder: boolean): Suggestion {

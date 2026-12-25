@@ -5,11 +5,32 @@ export type Attachment = { id: number; name: string } & (
   | { type: 'image'; width: number; height: number; bytes: number; path: string | null }
   /** 場所だけを渡し、エージェントが読む */
   | { type: 'file'; path: string; folder: boolean }
+  /** 抜き出した文。uri は元の場所で、無ければ空。brief は初めの部分、note は利用者のコメント */
+  | { type: 'excerpt'; source: Source; uri: string; brief: string; lines: number; bytes: number; note: string }
 );
+
+/** 抜き出した元。page は Web ページ、reply はエージェントの返事、secret は秘密の値の置き場所（値は入っていない） */
+export type Source = 'file' | 'diff' | 'terminal' | 'page' | 'reply' | 'text' | 'secret';
+
+/** 会話の入力欄に付ける文脈。ほかの画面は、app/context.ts の getAttach で渡す。形は crates/app-core/src/drafts.rs の Context */
+export interface Context {
+  source: Source;
+  /** 出す名前。無ければ、at の終わりの部分（`a.rs:3-10`） */
+  name?: string;
+  /** 元の場所。作業フォルダから見たパスと行（`src/a.rs:3-10`）か、URL */
+  at?: string;
+  text: string;
+  /** 利用者のコメント */
+  note?: string;
+  /** 一緒に付ける画像（base64） */
+  image?: string;
+}
 
 /** エージェントが、指示として受け取れるもの */
 export interface Takes {
   images: boolean;
+  /** 指示とは分けた文。受け取れなければ、指示の後ろにつなげて渡る */
+  texts: boolean;
 }
 
 /** `/` で呼べるもの。エージェント自身のコマンドと、スキル */
