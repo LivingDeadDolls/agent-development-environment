@@ -3,9 +3,23 @@
 
 use crate::model::Item;
 
-/// 記号と、大文字・小文字の違いを除いた文字。強調の ** やコードの ` が間に入っていても、合うように。
+/// Markdown の印になりうる文字。
+const MARKS: &str = "*_`~\\[]()!#>|-";
+
+/// 印と空白と、大文字・小文字の違いを除いた文字。強調の ** やコードの ` が間に入っていても、合うように。
 fn bare(text: &str) -> String {
-    text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    let text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&");
+    text.chars().filter(|c| !c.is_whitespace() && !MARKS.contains(*c)).flat_map(char::to_lowercase).collect()
+}
+
+/// リンクの行き先（`](…)`）を除いた文字。画面には、リンクの文字だけが出る。
+fn without_places(text: &str) -> String {
+    let mut parts = text.split("](");
+    let mut shown = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        shown.push_str(part.split_once(')').map_or(part, |(_, rest)| rest));
+    }
+    shown
 }
 
 /// 画面に出る文字。画面の側（`wordsOf`）と、入るものをそろえる。
@@ -35,8 +49,11 @@ impl<'a> Sought<'a> {
     /// 合うかもしれないか。合うものを、合わないとは言わない。
     pub fn may_be_in(&self, item: &Item) -> bool {
         words(item).into_iter().any(|text| {
-            // 記号だけを探すときは、書かれたとおりに見る
-            if self.bare.is_empty() { text.contains(self.text) } else { bare(text).contains(&self.bare) }
+            // 印だけを探すときは、書かれたとおりに見る
+            if self.bare.is_empty() {
+                return text.contains(self.text);
+            }
+            bare(text).contains(&self.bare) || (text.contains("](") && bare(&without_places(text)).contains(&self.bare))
         })
     }
 }
@@ -52,6 +69,10 @@ mod tests {
         assert!(found("戻り先を", "**戻り先**を読む"));
         assert!(found("LOGIN.ts", "`src/login.ts` を直した"));
         assert!(found("->", "a -> b"));
+        assert!(found("login.ts を直し", "[src/**login.ts**](src/login.ts:3) を直しました"));
+        assert!(found("f(x) は", "`a[0](b)` と `f(x)` は"));
+        assert!(found("C++", "**c**++ で書く") && !found("C++", "c で書く"));
+        assert!(found("a & b", "a &amp; b"));
         assert!(!found("戻り値", "**戻り先**を読む"));
         assert!(!found("=>", "a -> b"));
         let plan = Item::Plan { steps: vec![] };

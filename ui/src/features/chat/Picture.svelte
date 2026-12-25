@@ -10,7 +10,11 @@
   let failed = $state(false);
 
   /** 前後に移れるように、同じ会話に出ている画像も一緒に渡す */
-  function open({ currentTarget }: MouseEvent) {
+  function open(event: MouseEvent) {
+    // リンクの付いた画像でも、大きく見せるだけにする
+    event.preventDefault();
+    event.stopPropagation();
+    const { currentTarget } = event;
     const own = (currentTarget as Element).querySelector('img')!;
     const images = [...(own.closest('[data-pictures]') ?? own.parentElement!).querySelectorAll<HTMLImageElement>('img[data-path]')];
     if (room) room.pictures = { all: images.map(({ src, alt, dataset }) => ({ src, name: alt, path: dataset.path! })), at: images.indexOf(own) };

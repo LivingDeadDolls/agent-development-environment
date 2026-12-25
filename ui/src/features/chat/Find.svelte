@@ -14,12 +14,23 @@
   let bar: FindBar;
   export const focus = () => bar.focus();
 
+  /** 閉じた。待っている間に閉じたら、もう送らない */
+  let gone = false;
+  /** 続けて押したときに、前のものが、後から送らないように */
+  let turn = 0;
+
   async function seek(text: string, direction: 'older' | 'newer') {
-    const any = await find.find(text, direction);
-    if (!any || !find.now) return void mark(timeline.body(), find);
+    const mine = ++turn;
+    await find.find(text, direction);
+    if (gone || mine !== turn) return;
+    if (!find.now) return void mark(timeline.body(), find);
     await timeline.show(find.now.number);
-    const place = mark(timeline.body(), find);
-    if (place) timeline.bring(place);
+    // 描かれると、色が付いて文字が作り直され、行の高さも変わる。場所が決まるまで、印から引き直す
+    for (let i = 0; i < 4 && !gone && mine === turn; i++) {
+      const place = mark(timeline.body(), find);
+      if (!place || !timeline.bring(place)) break;
+      await timeline.drawn();
+    }
   }
 
   onMount(() => {
@@ -30,10 +41,12 @@
       asked = requestAnimationFrame(() => mark(timeline.body(), find));
     });
     changed.observe(timeline.body(), { childList: true, characterData: true, subtree: true });
+    const body = timeline.body();
     return () => {
+      gone = true;
       changed.disconnect();
       cancelAnimationFrame(asked);
-      unmark();
+      unmark(body);
     };
   });
 </script>

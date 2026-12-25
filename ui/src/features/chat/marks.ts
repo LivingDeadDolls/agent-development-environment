@@ -33,16 +33,23 @@ function rangesIn(row: Element, pattern: RegExp): Range[] {
   });
 }
 
-export function unmark(): void {
+/** 会話ごとの印。名前は画面に 1 つずつなので、並べた会話で一緒に探しても消し合わないように、まとめて渡す */
+const marked = new Map<Element, { all: Range[]; now: Range | undefined }>();
+function draw(): void {
+  const all = [...marked.values()];
   // macOS 14.0 と 14.1 の WebKit には、まだ無い
-  CSS.highlights?.delete(ALL);
-  CSS.highlights?.delete(NOW);
+  CSS.highlights?.set(ALL, new Highlight(...all.flatMap(({ all }) => all)));
+  CSS.highlights?.set(NOW, new Highlight(...all.flatMap(({ now }) => now ?? [])));
+}
+
+export function unmark(content: Element): void {
+  marked.delete(content);
+  draw();
 }
 
 /** 描いてあるものの、合った所に印を付ける。返すのは、今いる所。 */
 export function mark(content: Element, { pattern, found, at, now }: ChatFind): Range | undefined {
-  unmark();
-  if (!pattern || !now) return undefined;
+  if (!pattern || !now) return void unmark(content);
   const near = new Set(found.slice(Math.max(0, at - AROUND), at + AROUND).map(({ number }) => number));
   const all: Range[] = [];
   let current: Range | undefined;
@@ -53,7 +60,7 @@ export function mark(content: Element, { pattern, found, at, now }: ChatFind): R
     all.push(...ranges);
     if (number === now.number) current = ranges[Math.min(now.place, ranges.length - 1)];
   }
-  CSS.highlights?.set(ALL, new Highlight(...all));
-  if (current) CSS.highlights?.set(NOW, new Highlight(current));
+  marked.set(content, { all, now: current });
+  draw();
   return current;
 }

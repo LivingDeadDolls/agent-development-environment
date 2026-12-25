@@ -2,12 +2,14 @@
   import { onMount, tick } from 'svelte';
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
+  import { holdPlace, nearbyIn } from '../../components/nearby.ts';
   import { rowsOf, type Row } from '../../domain/chat.ts';
   import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
   import Notice from './Notice.svelte';
   import PictureRow from './PictureRow.svelte';
   import Reply from './Reply.svelte';
+  import { Nearness, provideNearness } from './room.svelte.ts';
   import ToEnd from './ToEnd.svelte';
   import Work from './Work.svelte';
 
@@ -18,6 +20,15 @@
   const rows = $derived.by(() => (shown = rowsOf(chat.entries, shown)));
   const last = $derived(rows.at(-1));
   const working = $derived(chat.view?.phase === 'working' || chat.view?.phase === 'stopping');
+
+  /** i 番目の行で終わる往復の、最後の返事 */
+  function replyBefore(i: number): Entry | undefined {
+    for (const row of rows.slice(Math.max(0, i - 20), i).toReversed()) {
+      if ('work' in row) continue;
+      if (row.entry.item.type === 'agent') return row.entry;
+      if (row.entry.item.type === 'user' || row.entry.item.type === 'end') return undefined;
+    }
+  }
 
   /** 上の端からこれより近づいたら、続きを読む（px） */
   const EARLY = 800;
@@ -33,9 +44,11 @@
     if (following) left = newest;
     following = false;
   };
+  const near = provideNearness(new Nearness());
   /** 最後に見た、送った量と、見える高さ */
   let seen = { top: 0, view: 0 };
   const look = () => (seen = { top: box.scrollTop, view: box.clientHeight });
+  const atEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight < 2;
 
   /** 一番下へ送り、そこから付いていく。 */
   export function toEnd() {
@@ -53,19 +66,29 @@
     await chat.reach(number);
     chat.shown = { number };
     await tick();
-    const row = content.querySelector(`[data-number="${number}"]`);
-    if (!row) return;
-    bring(row);
-    // 見えていなかった行は、描かれて初めて高さが決まる
-    await new Promise(requestAnimationFrame);
-    bring(row);
+    const own = content.querySelector(`[data-number="${number}"]`);
+    // 見えていなかった行は、描かれて初めて高さが決まる。まとまりの行を出してから、その中のものを出す
+    for (const place of own ? [own.closest('[data-hold]')!, own] : []) {
+      const [{ top, bottom }, view] = [place.getBoundingClientRect(), box.getBoundingClientRect()];
+      if (bottom > view.top && top < view.bottom) continue;
+      bring(place);
+      await drawn();
+    }
+    if (atEnd()) following = true;
   }
+  /** 次に描き終わるまで */
+  export const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
-  /** 見えていなければ、真ん中（収まらなければ、上の端から）に出す。 */
-  export function bring(place: Element | Range) {
-    const [{ top, bottom, height }, view] = [place.getBoundingClientRect(), box.getBoundingClientRect()];
+  /** 見えていなければ、真ん中（収まらなければ、上の端から）に出す。送ったら true。 */
+  export function bring(place: Element | Range): boolean {
+    const [{ top, bottom, height, left, right }, view, before] = [place.getBoundingClientRect(), box.getBoundingClientRect(), box.scrollTop];
     if (top < view.top || bottom > view.bottom) box.scrollTop += height > view.height ? top - view.top : (top + bottom - view.top - view.bottom) / 2;
+    // 横に長いコードと表は、中だけが横に動く
+    const wide = (place instanceof Range ? place.startContainer.parentElement : place)?.closest('pre, .table');
+    const inner = wide?.getBoundingClientRect();
+    if (wide && inner && (left < inner.left || right > inner.right)) wide.scrollLeft += left - inner.left - inner.width / 3;
     look();
+    return Math.abs(box.scrollTop - before) > 1;
   }
 
   /** 続きを読む。上に足した分だけ、見ている所がずれないようにする（WebKit は、自分では直さない）。 */
@@ -78,8 +101,8 @@
   }
 
   function onscroll() {
-    const { scrollTop, scrollHeight, clientHeight } = box;
-    if (scrollHeight - scrollTop - clientHeight < 2) following = true;
+    const { scrollTop, clientHeight } = box;
+    if (atEnd()) following = true;
     // 上に動かしたら、付いていくのをやめる。見える高さも変わっていれば、許可の札などが出入りして、動いただけ
     else if (scrollTop < seen.top && clientHeight === seen.view) leave();
     look();
@@ -95,7 +118,15 @@
     });
     resized.observe(content);
     resized.observe(box);
-    return () => resized.disconnect();
+    // 見えていなかった行は、近くまで送ると、仮の高さから伸びる
+    const release = holdPlace(box, content, 0, () => following);
+    const { nearby, stop } = nearbyIn(box);
+    near.nearby = nearby;
+    return () => {
+      resized.disconnect();
+      release();
+      stop();
+    };
   });
 </script>
 
@@ -103,8 +134,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="box" bind:this={box} {onscroll} role="region" aria-label={t('chat-timeline')} tabindex="0">
   <div class="content" bind:this={content} data-pictures>
-    {#each rows as row (row.key)}
-      <div class="row" data-number={'entry' in row ? row.key : undefined}>
+    {#each rows as row, i (row.key)}
+      <div class="row" data-hold data-number={'entry' in row ? row.key : undefined}>
         {#if 'work' in row}
           <Work {chat} entries={row.work} live={working && row === last} {openLink} />
         {:else if row.entry.item.type === 'user'}
@@ -114,7 +145,7 @@
         {:else if row.entry.item.type === 'image'}
           <PictureRow {chat} number={row.key} />
         {:else if row.entry.item.type === 'end'}
-          <End {chat} number={row.key} item={row.entry.item} last={row === last} />
+          <End {chat} number={row.key} item={row.entry.item} last={row === last} reply={replyBefore(i)} />
         {:else if row.entry.item.type === 'compaction'}
           <CompactionRow compaction={row.entry.item} alive={chat.view?.phase !== 'idle'} {openLink} />
         {:else if row.entry.item.type === 'notice' || row.entry.item.type === 'note'}

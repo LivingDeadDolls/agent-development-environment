@@ -23,16 +23,19 @@ export function nearbyIn(box: HTMLElement): { nearby: Nearby; stop: () => void }
 /**
  * 上のほうの高さが変わっても、見ている所を動かさない（WebKit には、この仕組みが無い）。
  * 見ている所の目印は、data-hold の付いた要素のうち、一番上に見えているもの。below は、枠の上に重なって止まっている見出しの高さ（px）。
+ * free は、ほかの所が送る場所を決めているので、手を出さない間（一番下に付いていくなど）。
  */
-export function holdPlace(box: HTMLElement, content: HTMLElement, below: number): () => void {
+export function holdPlace(box: HTMLElement, content: HTMLElement, below: number, free: () => boolean = () => false): () => void {
   let mark: { el: Element; top: number } | null = null;
   const remember = () => {
     const { left, top, width } = box.getBoundingClientRect();
-    const el = document.elementFromPoint(left + width / 2, top + below + 2)?.closest('[data-hold]');
-    mark = el && box.contains(el) ? { el, top: el.getBoundingClientRect().top } : null;
+    // 上に重なっているもの（検索欄など）の下を見る
+    const el = document.elementsFromPoint(left + width / 2, top + below + 2).find((one) => one !== box && box.contains(one))?.closest('[data-hold]');
+    mark = el ? { el, top: el.getBoundingClientRect().top } : null;
   };
   const observer = new ResizeObserver(() => {
     if (!mark?.el.isConnected) return remember();
+    if (free()) return;
     const moved = mark.el.getBoundingClientRect().top - mark.top;
     if (moved) box.scrollTop += moved;
   });

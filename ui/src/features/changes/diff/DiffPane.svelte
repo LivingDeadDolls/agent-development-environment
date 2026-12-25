@@ -13,7 +13,7 @@
   import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
   import { placeOf, type Note } from '../../../domain/review.ts';
   import FileSection from './FileSection.svelte';
-  import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
+  import { holdPlace, nearbyIn, type Nearby } from '../../../components/nearby.ts';
   import NotesMenu from './NotesMenu.svelte';
 
   /** 差分のペイン。変わったファイルを、1 つの画面に続けて見せる。 */

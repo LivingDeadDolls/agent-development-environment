@@ -87,12 +87,13 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    // 日本語の変換を確定する Enter や、やめる Escape では動かさない（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
+    // 日本語の変換を確定する Enter や、やめる Escape では動かさない（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）。
+    // 押し続けた Escape も同じ（検索欄を閉じた続きが、ここに届く）
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       void send(event.metaKey);
-    } else if (event.key === 'Escape' && working && !text) {
+    } else if (event.key === 'Escape' && working && !text && !event.repeat) {
       event.preventDefault();
       void stop();
     }

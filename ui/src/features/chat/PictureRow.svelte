@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Picture from './Picture.svelte';
+  import { nearness } from './room.svelte.ts';
 
   /** エージェントが返事として出した画像。中身は大きいので、近くまで送ったときに読む。 */
   let { chat, number }: { chat: Chat; number: number } = $props();
-  let box: HTMLDivElement;
+  let box = $state<HTMLDivElement>();
   let src = $state('');
+  const near = nearness(() => box);
 
   async function read() {
     try {
@@ -17,18 +19,8 @@
       chat.error = toMessage(e);
     }
   }
-
-  onMount(() => {
-    const near = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        near.disconnect();
-        void read();
-      },
-      { rootMargin: '800px' },
-    );
-    near.observe(box);
-    return () => near.disconnect();
+  $effect(() => {
+    if (near() && !untrack(() => src)) void read();
   });
 </script>
 

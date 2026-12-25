@@ -34,7 +34,7 @@
 </script>
 
 {#snippet link(href: string, of: Inline[])}
-  {@const place = disguised(href, textOf(of))}<a {href} draggable="false" data-tooltip={href} onclick={(event) => follow(event, href)} onauxclick={(event) => follow(event, href)}>{@render inlines(of)}</a>{#if place}<span class="place"> ({place})</span>{/if}
+  {const place = $derived(disguised(href, textOf(of)))}<a {href} draggable="false" data-tooltip={href} onclick={(event) => follow(event, href)} onauxclick={(event) => follow(event, href)}>{@render inlines(of)}</a>{#if place}<span class="place"> ({place})</span>{/if}
 {/snippet}
 
 {#snippet inlines(all: Inline[])}

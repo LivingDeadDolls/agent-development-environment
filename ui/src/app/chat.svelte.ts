@@ -97,7 +97,8 @@ export class Chat {
 
   /** until 番が入るまで、さかのぼって読む。 */
   async reach(until: number): Promise<void> {
-    await this.#reading;
+    // 待っている間に、ほかの所が読み始めることがある。同じものを 2 回足さない
+    while (this.#reading) await this.#reading;
     if (this.more && this.entries[0]!.number > until) await (this.#reading = this.#read(until).finally(() => (this.#reading = null)));
   }
 

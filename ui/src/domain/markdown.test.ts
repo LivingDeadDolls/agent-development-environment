@@ -36,6 +36,11 @@ test('アドレスに見える文字のリンクが、別の所へ行くなら�
     ['https://a.example', '詳しくはこちら', null],
     ['src/login.ts:3', 'src/login.ts', null],
     ['https://a.example', 'README.md', null],
+    ['https://evil.example/', '\u200dhttps://git\u200chub.com', 'evil.example'],
+    ['https://evil.example/', '公式: https://github.com/login', 'evil.example'],
+    ['https://github.com/a', 'https://github.com/a と github.com', null],
+    ['bin/deploy.sh', 'deploy.sh', null],
+    ['mailto:a@example.com', 'a@example.com', null],
   ];
   for (const [href, text, place] of cases) assert.equal(disguised(href, text), place, `${text} → ${href}`);
 });

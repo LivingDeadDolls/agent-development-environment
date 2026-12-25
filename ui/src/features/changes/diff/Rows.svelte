@@ -4,7 +4,7 @@
   import type { Gap, Line } from '../../../domain/patch.ts';
   import type { ShownRow } from '../../../domain/review.ts';
   import GapRow from './GapRow.svelte';
-  import type { Nearby } from './nearby.ts';
+  import type { Nearby } from '../../../components/nearby.ts';
 
   /** 差分の行のひとかたまり。見える所の近くに来るまでは、同じ高さの空きだけを置く。 */
   interface Props {

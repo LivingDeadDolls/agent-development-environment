@@ -119,14 +119,15 @@ export const parseMarkdown = (text: string): Block[] => blocks(marked.lexer(text
 /** 印を除いた文字。 */
 export const textOf = (all: Inline[]): string => all.map((one) => ('of' in one ? textOf(one.of) : 'text' in one ? one.text : '')).join('');
 
-/** アドレスに見える文字の、ホスト */
-const ADDRESS = /^\s*(?:https?:\/\/|(?=www\.)|(?=[\w.-]+\.(?:com|net|org|io|dev|app|jp|co|ai|sh|me|gov|edu)\b))(?:[^/\s@]*@)?([\w.-]+)/i;
+/** アドレスに見える文字の、ホスト。文の途中にあってもよい。http も www も無いものは、ファイルの名前と間違えない終わり方だけ */
+const ADDRESS = /(?:https?:\/\/(?:[^/\s@]*@)?|(?<![\w@./-])(?=www\.|[\w.-]+\.(?:com|net|org|io|dev|jp|ai|gov|edu)\b))([\w.-]+)/gi;
 /** リンクの文字がアドレスに見えるのに、行き先が違えば、本当の行き先（ホストか、ファイルのパス）。同じか、アドレスに見えなければ null。 */
 export function disguised(href: string, text: string): string | null {
-  const shown = ADDRESS.exec(text)?.[1]?.toLowerCase().replace(/^www\./, '');
-  if (!shown) return null;
+  // 字をつなぐだけの見えない文字も、アドレスの中に混ぜられる
+  const shown = [...text.replace(/\p{Cf}/gu, '').matchAll(ADDRESS)].map(([, host]) => host!.toLowerCase().replace(/^www\./, ''));
+  if (!shown.length) return null;
   const host = /^https?:/i.test(href) && URL.canParse(href) ? new URL(href).host.replace(/^www\./, '') : null;
-  return host === shown || host?.split(':')[0] === shown ? null : (host ?? href);
+  return shown.every((one) => one === host || one === host?.split(':')[0]) ? null : (host ?? href);
 }
 
 /** 画面に出る文字を、まとまり（段落・表の 1 マス・コードブロックなど）ごとに並べる。並びは、Markdown.svelte が描く順と同じ。会話の中を探すのに使う。 */

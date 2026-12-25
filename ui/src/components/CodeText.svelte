@@ -5,14 +5,16 @@
   /**
    * 色分けしたコード。lang は、コードブロックに書いた名前か、拡張子。色の部品は、使うときに読み込み、それまでは文字だけを出す。
    * 書かれている途中のコードは、付けた色を残したまま、続きを足す（届くたびに、色が消えて見えないように）。
+   * near が false の間は、色を外す。色の数だけ要素が要るので、見えていない所の分まで持つと、長い会話で重くなる。
    */
-  let { lang, text }: { lang: string; text: string } = $props();
+  let { lang, text, near = true }: { lang: string; text: string; near?: boolean } = $props();
   /** 続きが届いている間に、色を付け直す間隔（ミリ秒） */
   const PACE = 120;
   // 親が読み直しただけで、中身が同じなら、付け直さない
   const name = $derived(lang);
   const source = $derived(text);
-  let painted = $state.raw<{ name: string; text: string; parts: Part[] }>({ name: '', text: '', parts: [] });
+  const PLAIN = { name: '', text: '', parts: [] as Part[] };
+  let painted = $state.raw(PLAIN);
   const parts = $derived(painted.name === name && source.startsWith(painted.text) ? [...painted.parts, { text: source.slice(painted.text.length), kind: '' }] : [{ text: source, kind: '' }]);
 
   let [busy, gone] = [false, false];
@@ -21,17 +23,19 @@
   async function paint() {
     if (busy) return;
     busy = true;
-    while (name && !gone && (painted.name !== name || painted.text !== source)) {
+    while (name && near && !gone && (painted.name !== name || painted.text !== source)) {
       const [lang, text] = [name, source];
       const parts = await import('./code.ts').then(({ paint }) => paint(lang, text)).catch(() => [{ text, kind: '' }]);
-      painted = { name: lang, text, parts };
+      if (near) painted = { name: lang, text, parts };
       await new Promise((done) => setTimeout(done, PACE));
     }
     busy = false;
   }
   $effect(() => {
     void [name, source];
-    untrack(() => void paint());
+    if (near) untrack(() => void paint());
+    // 文字を作り直すと、選んでいる所が消える
+    else if (getSelection()?.isCollapsed !== false) painted = PLAIN;
   });
 </script>
 

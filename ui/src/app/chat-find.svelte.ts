@@ -4,6 +4,8 @@ import { toMessage } from './to-message.ts';
 
 /** 打つ手が止まってから、探すまで（ミリ秒） */
 const PAUSE = 150;
+/** 続けて数える、やり取りの数 */
+const CHUNK = 50;
 /** core が 1 回に返す、やり取りの数の上限（crates/app-core/src/chats.rs の FOUND） */
 const MOST = 1000;
 
@@ -20,6 +22,7 @@ export class ChatFind {
   /** 探したときの、最後のやり取り */
   #last = 0;
   #turn = 0;
+  #searching: Promise<void> | null = null;
   readonly #chat: Chat;
 
   constructor(chat: Chat) {
@@ -30,40 +33,49 @@ export class ChatFind {
     return this.found[this.at];
   }
 
-  /** 探して、一番新しいものを今いる所にする。同じ文字なら、前後に移る。見つかれば true。 */
-  async find(text: string, direction: 'older' | 'newer'): Promise<boolean> {
+  /** 探して、一番新しいものを今いる所にする。同じ文字なら、前後に移る。 */
+  async find(text: string, direction: 'older' | 'newer'): Promise<void> {
     const again = text === this.#text;
-    if ((!again || this.#last !== this.#newest) && !(await this.#search(text))) return false;
+    // まだ探している途中に Enter を押した
+    if (again && this.#searching) return this.#searching;
+    if (!again || this.#last !== this.#newest) {
+      const own = this.#search(text).finally(() => this.#searching === own && (this.#searching = null));
+      await (this.#searching = own);
+    }
     if (again && this.found.length) this.at = (this.at + (direction === 'older' ? -1 : 1) + this.found.length) % this.found.length;
-    return !!this.now;
   }
 
   get #newest(): number {
     return this.#chat.entries.at(-1)?.number ?? 0;
   }
 
-  /** 待つ間に打ち直されていれば、false。 */
-  async #search(text: string): Promise<boolean> {
+  /** 待つ間に打ち直されていれば、途中でやめる。 */
+  async #search(text: string): Promise<void> {
     const turn = ++this.#turn;
     const [before, typed] = [this.now, text !== this.#text];
     this.#text = text;
     const pattern = patternOf(text);
     if (typed && pattern) await new Promise((done) => setTimeout(done, PAUSE));
-    if (turn !== this.#turn) return false;
+    if (turn !== this.#turn) return;
     this.#last = this.#newest;
     try {
       const items = pattern ? await this.#chat.port.find(this.#chat.id, text) : [];
-      if (turn !== this.#turn) return false;
-      this.found = pattern ? foundIn(items, pattern) : [];
+      const found: Found[] = [];
+      // 何百もあると時間がかかるので、間で手を空ける（打つのを待たせない）
+      for (let i = 0; pattern && i < items.length; i += CHUNK) {
+        if (i) await new Promise((done) => setTimeout(done));
+        if (turn !== this.#turn) return;
+        found.push(...foundIn(items.slice(i, i + CHUNK), pattern));
+      }
+      if (turn !== this.#turn) return;
+      this.found = found;
       this.more = items.length === MOST;
       this.pattern = pattern;
       // やり取りが増えて探し直したときは、今いる所のまま
       const same = typed || !before ? -1 : this.found.findIndex(({ number, place }) => number === before.number && place === before.place);
       this.at = same < 0 ? Math.max(0, this.found.length - 1) : same;
-      return true;
     } catch (e) {
       this.#chat.error = toMessage(e);
-      return false;
     }
   }
 }
