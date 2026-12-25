@@ -95,6 +95,8 @@ pub struct Session {
     exited: bool,
     history: History,
     status: Reader,
+    /// 最後に状態を知らせてきたコマンド（プロセスグループ）
+    reporter: Option<i32>,
     /// 前面のコマンドと、それが付けた題。シェル自身が付けたもの（`user@host` など）は、何をしているかではないので持たない
     title: Option<(String, String)>,
     /// 動いているコマンド（プロセスグループ）に、外から付けた短い文字。名前で持つと、同じ名前の別のもの（止めてある claude と、
@@ -118,7 +120,8 @@ impl Session {
     }
 
     pub fn front(&mut self, seen: bool) -> Front {
-        let Some(process) = &self.process else { return Front::default() };
+        let output = self.history.received();
+        let Some(process) = &self.process else { return Front { output, ..Front::default() } };
         let (busy, stopped) = (process.busy(), process.stopped());
         // 何も言わずに終わったプログラムの「作業中」を残さない
         if !busy {
@@ -128,13 +131,15 @@ impl Session {
         if !busy && !stopped {
             self.title = None;
             self.labels.clear();
+            self.reporter = None;
         }
         if seen {
             self.status.see();
         }
         let command = process.command();
         let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
-        let label = process.group().and_then(|group| self.labels.get(&group)).cloned();
+        let group = process.group();
+        let label = group.and_then(|group| self.labels.get(&group)).cloned();
         let (status, message) = self.status.now().unzip();
         let front = Front {
             busy: busy || stopped,
@@ -144,6 +149,9 @@ impl Session {
             foreground: process.foreground(),
             changes: self.status.changes(),
             result: self.status.result(),
+            reports: group.is_some() && group == self.reporter,
+            output,
+            prompt: self.history.now().editing(),
             status,
             message: message.flatten(),
         };
@@ -197,8 +205,9 @@ impl Session {
     }
 
     /// 画面として数えずに付く。数えると、端末への問い合わせが、答えない相手に渡ったことになる。
-    pub fn glance(&mut self, id: ListenerId, listener: Listener) {
-        let (seen, unseen) = self.history.replay();
+    /// `since` があれば、出た量がそれになった後の分だけを渡す。
+    pub fn glance(&mut self, id: ListenerId, since: Option<usize>, listener: Listener) {
+        let (seen, unseen) = since.map_or_else(|| self.history.replay(), |since| (self.history.after(since), vec![]));
         listener(Output::Redraw { seen: &seen, unseen: &unseen });
         if self.exited {
             return listener(Output::Exit);
@@ -266,6 +275,9 @@ impl Session {
             && let Some(process) = &self.process
         {
             process.write(ANSWER);
+        }
+        if self.status.reported() {
+            self.reporter = self.process.as_ref().and_then(|process| process.group());
         }
         if let Some(title) = self.status.retitled() {
             self.title = self.command().zip(title);
@@ -343,6 +355,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+    use crate::Status;
 
     /// 画面を付けて `drawn` バイト描いたところで外し、描き直しで届いた分を返す。
     fn attach_and_leave(session: &mut Session, id: ListenerId, drawn: usize) -> (String, String) {
@@ -388,7 +401,7 @@ mod tests {
         let last = || log.lock().unwrap().pop().unwrap();
         let mut session = Session::default();
         session.output(b"\x1b[c");
-        session.glance(1, screen());
+        session.glance(1, None, screen());
         assert_eq!(last(), b"\x1b[c");
         assert!(session.has(1) && !session.answers(1));
         session.output(b"\x1b[6n");
@@ -400,7 +413,7 @@ mod tests {
         let flood = vec![b'x'; AHEAD + 1];
         session.output(&flood);
         session.output(b"\x1b[5n");
-        session.glance(3, Box::new(|_| {}));
+        session.glance(3, None, Box::new(|_| {}));
         session.detach(3, 0);
         session.drawn(2, flood.len() + 7);
         assert_eq!(last(), b"\x1b[5n");
@@ -464,6 +477,62 @@ mod tests {
         fn group(&self) -> Option<i32> {
             self.0.lock().unwrap().0
         }
+    }
+
+    #[test]
+    fn a_command_that_told_its_status_once_is_known_to_tell_it() {
+        let front = Arc::new(Mutex::new((Some(1), false)));
+        let mut session = Session::default();
+        session.started(Box::new(Agents(front.clone())));
+        let reports = |session: &mut Session| (session.front(false).reports, session.front(false).status);
+        assert_eq!(reports(&mut session), (false, None));
+        session.output(b"\x1b]7501;?\x07");
+        assert_eq!(reports(&mut session), (false, None), "対応しているかを聞いただけ");
+        session.output(b"\x1b]7501;state=done\x07");
+        assert_eq!(reports(&mut session), (true, Some(Status::Done)));
+        session.output(b"\x1b]7501;state=idle\x07");
+        assert_eq!(reports(&mut session), (true, None));
+        // 続けて動いた、何も知らせない別のもの。前の結果は、見るまで残る
+        session.output(b"\x1b]7501;state=done\x07");
+        front.lock().unwrap().0 = Some(2);
+        assert_eq!(reports(&mut session), (false, Some(Status::Done)));
+        front.lock().unwrap().0 = None;
+        session.front(false);
+        front.lock().unwrap().0 = Some(1);
+        assert!(!reports(&mut session).0, "終わった後に、同じ番号が使い回された");
+    }
+
+    #[test]
+    fn what_came_after_a_place_in_the_output_can_be_read_alone() {
+        let got = Arc::new(Mutex::new(vec![]));
+        let after = |session: &mut Session, since| {
+            let log = got.clone();
+            let listener: Listener = Box::new(move |o| {
+                if let Output::Redraw { seen, .. } = o {
+                    *log.lock().unwrap() = seen.to_vec();
+                }
+            });
+            session.glance(9, Some(since), listener);
+            session.detach(9, 0);
+            std::mem::take(&mut *got.lock().unwrap())
+        };
+        let mut session = Session::default();
+        session.started(Box::new(Agents(Arc::new(Mutex::new((None, false))))));
+        session.output(b"before");
+        let place = session.front(false).output;
+        session.resize(Size { cols: 9, rows: 3 });
+        session.output(b"one\r\n");
+        session.resize(Size { cols: 20, rows: 3 });
+        session.output(b"two");
+        assert_eq!(after(&mut session, place), b"one\r\ntwo", "大きさが変わった印は混ざらない");
+        assert_eq!([after(&mut session, place + 8), after(&mut session, place + 99)], [b"".to_vec(), b"".to_vec()]);
+        // もう捨てた所からなら、残っている分
+        session.output(&vec![b'x'; TAIL]);
+        assert_eq!(after(&mut session, place).len(), TAIL);
+        let end = session.front(false).output;
+        assert_eq!(after(&mut session, end - 3), b"xxx");
+        session.exit();
+        assert_eq!((session.front(false).output, after(&mut session, end - 3)), (end, b"xxx".to_vec()), "終わった後");
     }
 
     #[test]

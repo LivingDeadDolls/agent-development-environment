@@ -122,20 +122,22 @@ impl Client {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, HostError<E>> {
-        let (screen, _) = self.attach(terminal, start, size, false, restart, listener)?;
+        let (screen, _) = self.attach(terminal, start, size, None, restart, listener)?;
         lock(&self.shown).insert(screen, (terminal, size));
         Ok(screen)
     }
 
     /// 画面に出さずに付く。大きさを変えない。シェルが無ければ起動する。返すのは、番号と、シェルの大きさ。
+    /// `since` があれば、出た量（`Front::output`）がそれになった後の出力だけを受け取る。
     pub fn join<E>(
         &self,
         terminal: TerminalId,
         start: impl FnOnce() -> Result<Start, E>,
+        since: Option<usize>,
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
         let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
-        self.attach(terminal, start, shown.unwrap_or(Size::new(80, 24)), true, false, listener)
+        self.attach(terminal, start, shown.unwrap_or(Size::new(80, 24)), Some(since), false, listener)
     }
 
     fn attach<E>(
@@ -143,7 +145,7 @@ impl Client {
         terminal: TerminalId,
         start: impl FnOnce() -> Result<Start, E>,
         size: Size,
-        keep: bool,
+        glance: Option<Option<usize>>,
         restart: bool,
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
@@ -155,7 +157,8 @@ impl Client {
         let open = |screen, start: Option<Start>| {
             let folder = start.as_ref().map(|start| start.folder.clone());
             let Start { shell, args, env, before, .. } = start.unwrap_or_default();
-            Request::Open { screen, terminal, folder, shell, args, env, before, keep, size, restart }
+            let (keep, since) = (glance.is_some(), glance.flatten());
+            Request::Open { screen, terminal, folder, shell, args, env, before, keep, since, size, restart }
         };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();

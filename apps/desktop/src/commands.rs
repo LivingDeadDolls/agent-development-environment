@@ -5,8 +5,8 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Portion, Running,
-    Shortcut, Worktree, phrases,
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Portion,
+    Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
@@ -1070,6 +1070,24 @@ pub fn open_notice_settings(core: State<Core>) {
 #[command]
 pub fn open_access_settings(core: State<Core>) {
     core.open_access_settings();
+}
+
+/// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。
+#[command]
+pub fn wanted_project(core: State<Core>) -> Option<ProjectId> {
+    core.take_wanted()
+}
+
+/// 外のターミナルのための、CLI のリンク。
+#[command]
+pub fn command_link(core: State<Core>) -> CommandLink {
+    core.command_link()
+}
+
+/// 置くか、外す。macOS がパスワードを聞くことがあるので、別のスレッドで待つ。
+#[command]
+pub async fn set_command_link(handle: AppHandle, on: bool) -> Result<CommandLink, Message> {
+    spawn_blocking(move || handle.state::<Core>().set_command_link(on)).await.expect("set_command_link panicked")
 }
 
 /// 出力に書かれたもののうち、本当にあるファイルかフォルダ。`project_image` と同じ理由で、別のスレッドで動かす。

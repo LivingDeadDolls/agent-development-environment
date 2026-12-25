@@ -245,7 +245,7 @@ impl Host {
         match request {
             // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
             Request::Open { .. } if lock(&self.connections).is_none() => {}
-            Request::Open { screen, terminal, folder, shell, args, env, before, keep, size, restart } => {
+            Request::Open { screen, terminal, folder, shell, args, env, before, keep, since, size, restart } => {
                 let seat = {
                     let mut screens = lock(screens);
                     let Some(screens) = &mut *screens else { return };
@@ -257,7 +257,8 @@ impl Host {
                 let (host, out, screens) = (self.clone(), out.clone(), screens.clone());
                 // 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）
                 let start = folder.map(|folder| Start { folder, shell, args, env, before });
-                thread::spawn(move || host.open(seat, terminal, screen, start, size, keep, restart, &out, &screens));
+                let glance = keep.then_some(since);
+                thread::spawn(move || host.open(seat, terminal, screen, start, size, glance, restart, &out, &screens));
             }
             Request::Detach { screen, drawn } => {
                 // 開いている途中なら、開き終わったところで外れる
@@ -312,7 +313,7 @@ impl Host {
         screen: ScreenId,
         start: Option<Start>,
         size: Size,
-        keep: bool,
+        glance: Option<Option<usize>>,
         restart: bool,
         out: &Sender<Vec<u8>>,
         screens: &Screens,
@@ -331,10 +332,9 @@ impl Host {
             });
         };
         let start = || start.ok_or(());
-        let result = if keep {
-            self.terminals.glance(&seat, start, size, Box::new(listener))
-        } else {
-            self.terminals.open(&seat, start, size, restart, Box::new(listener))
+        let result = match glance {
+            Some(since) => self.terminals.glance(&seat, start, size, since, Box::new(listener)),
+            None => self.terminals.open(&seat, start, size, restart, Box::new(listener)),
         };
         let mut screens = lock(screens);
         let entry = screens.as_mut().and_then(|s| s.get_mut(&screen));
