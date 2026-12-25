@@ -107,7 +107,7 @@ while IFS= read -r line; do
     *'"session/new"'*) echo '{"id":'$id',"result":{"sessionId":"s"}}' ;;
     *'"session/prompt"'*)
       printf %s "$line" >> "$TASK_PLUGIN_DATA/heard"
-      path=$(printf %s "$line" | grep -oE 'file://[^"]*API_KEY' | head -1 | sed 's,file://,,')
+      path=$(printf %s "$line" | grep -oE 'file://[^"\\]*API_KEY' | head -1 | sed 's,file://,,')
       value=$(cat "$path")
       say "全部: $value 半分: "
       say "$(printf %s "$value" | cut -c 1-10)"
@@ -214,7 +214,7 @@ done
         assert_eq!(core.run("chat.secret", late).unwrap_err().key, "error-chat-secret-refused");
         assert!(core.chats().unwrap().view(chat).unwrap().secrets.is_empty());
         assert_eq!(core.answer_secret(chat, 9, None).unwrap_err().key, "error-chat-not-asking");
-        assert_eq!(core.run("chat.secret", json!({ "name": "a" })).unwrap_err().key, "error-chat-unknown");
+        assert_eq!(core.run("chat.secret", json!({ "name": "a" })).unwrap_err().key, "error-tab-unknown");
         fs::remove_dir_all(&core.secrets.0).unwrap();
     }
 }

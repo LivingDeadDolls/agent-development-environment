@@ -142,7 +142,10 @@ done
         };
         assert_eq!(add("chat.typo").unwrap_err().key, "error-chat-agent");
         let task = add("chat.x").unwrap();
-        let rows = core.run("chat.list", json!({ "task": task })).unwrap();
+        let list = || core.run("chat.list", json!({ "task": task })).unwrap();
+        // 名前は、エージェントが指示を受け取ったときに付く
+        core.run("chat.wait", json!({ "chat": list()[0]["chat"].to_string(), "seconds": 30 })).unwrap();
+        let rows = list();
         assert_eq!((&rows[0]["title"], &rows[1]), (&json!("直して"), &Value::Null));
         let tabs = core.run("tab.list", Value::Null).unwrap();
         let kinds: Vec<_> = tabs.as_array().unwrap().iter().map(|tab| tab["kind"].clone()).collect();
