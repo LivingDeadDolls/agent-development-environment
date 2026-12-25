@@ -72,6 +72,7 @@ export const SHAPES = [
   ['crates/app-core/src/documents.rs', 'FileData', 'ui/src/domain/document.ts', 'FileData'],
   ['crates/config/src/model.rs', 'Notifications', 'ui/src/domain/config.ts', 'NotificationsConfig'],
   ['crates/config/src/model.rs', 'Browser', 'ui/src/domain/config.ts', 'BrowserConfig'],
+  ['crates/config/src/model.rs', 'Chat', 'ui/src/domain/config.ts', 'ChatConfig'],
   ['crates/config/src/model.rs', 'CustomTheme', 'ui/src/domain/config.ts', 'CustomTheme'],
   ['crates/config/src/model.rs', 'Changes', 'ui/src/domain/config.ts', 'ChangesConfig'],
   ['crates/changes/src/state.rs', 'File', 'ui/src/domain/changes.ts', 'ChangedFile'],
@@ -103,7 +104,7 @@ export const SHAPES = [
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'foreground', 'changes', 'result'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
   ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
-  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
+  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Can', 'Compaction', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
 ];
 
 const fields = (source, start, field, rename = (name) => name) => {

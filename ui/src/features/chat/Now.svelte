@@ -17,7 +17,7 @@
   /** 作業リスト。終わったら、やり取りの中で見る。答えを待っている間は、頼まれた中身に場所を譲る */
   const steps = $derived.by(() => {
     if (!working || view.asks.length) return [];
-    const start = chat.entries.findLastIndex(({ item }) => item.type === 'user');
+    const start = chat.entries.findLastIndex(({ item }) => item.type === 'user' && !item.steered);
     const plan = chat.entries.findLast(({ item }, i) => i > start && item.type === 'plan')?.item;
     return plan?.type === 'plan' ? plan.steps : [];
   });

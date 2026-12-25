@@ -4,12 +4,18 @@
 
 use serde_json::{Value, json};
 
-use crate::model::{Allow, Choice, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool};
+use crate::model::{
+    Allow, Can, Choice, Compaction, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool,
+};
 
 /// 話せる版。
 pub const VERSION: u64 = 1;
 /// `session/set_mode` で変えるもの（`configOptions` を出さない、前からあるエージェント用）の番号。
 pub const MODE: &str = "mode";
+/// 会話を要約させるコマンドの名前。ACP には専用の頼み方が無く、どのアダプターも、この名前のコマンドで受ける。
+pub const COMPACT: &str = "compact";
+/// 作業の途中で指示を渡す。ACP の外の形で、`initialize` の `_meta.steering` で名乗ったものだけが受ける。
+pub const STEER: &str = "_session/steering";
 /// 覚えておく、道具の 1 つの文字の長さの上限（バイト）。超えたら、初めと終わりだけを残す。
 const LARGE: usize = 200_000;
 
@@ -20,9 +26,45 @@ pub fn introduction(client: &Value) -> Value {
         "clientInfo": client,
         "clientCapabilities": {
             "elicitation": { "form": {} },
-            "session": { "configOptions": { "boolean": {} }, "notices": {} },
+            "session": { "configOptions": { "boolean": {} }, "notices": {}, "cursors": {}, "compaction": {} },
         },
     })
+}
+
+/// `initialize` の返事から読む、できること。要約できるかは、後から届くコマンドの一覧で分かる（`compacts`）。
+pub fn can(hello: &Value) -> Can {
+    Can {
+        // ACP の外の形。両方のアダプター（Claude と Codex）で同じ
+        steer: hello["_meta"]["steering"]["supported"] == true,
+        fork: hello["agentCapabilities"]["sessionCapabilities"]["fork"].is_object(),
+        compact: false,
+    }
+}
+
+/// 使えるコマンド（`available_commands_update`）に、会話の要約があるか。
+pub fn compacts(commands: &Value) -> bool {
+    list(commands).any(|command| command["name"] == COMPACT)
+}
+
+/// 会話の中の位置（`cursor_update`）のうち、手元にあるもののすぐ後で、そこから会話を写せるもの。
+/// すぐ前を指すものは、もう一度届いた前のやり取りの中のものなので、使わない。
+pub fn cursor(update: &Value) -> Option<String> {
+    let usable = update["capabilities"]["fork"].is_object() && update["anchor"]["position"] == "after";
+    update["cursorId"].as_str().filter(|_| usable).map(str::to_owned)
+}
+
+/// 会話の要約の知らせ（`compaction_update`）で、書かれている項目だけを変える。
+pub fn update_compaction(update: &Value, compaction: &mut Compaction) {
+    if let Some(now) = progress(&update["status"]) {
+        compaction.progress = now;
+    }
+    if update.get("summary").is_some() {
+        let parts: Vec<_> = list(&update["summary"]).filter_map(markdown).collect();
+        compaction.summary = clipped(parts.join("\n\n"));
+    }
+    if let Some(error) = text(&update["error"]) {
+        compaction.error = error;
+    }
 }
 
 /// 利用者に見せる文字。並びを逆にする・見えないなど、中身を偽れる文字と、改行とタブのほかの制御文字は除く。

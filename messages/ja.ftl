@@ -37,6 +37,7 @@ settings-wrap-words = 改行 ワードラップ
 settings-whitespace-words = スペース タブ文字
 file-show-words = 隠しファイル ドットファイル gitignore エクスプローラー
 settings-notice-words = 通知 アラート お知らせ
+settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -47,6 +48,7 @@ settings-page-editor = エディター
 settings-page-shortcuts = ショートカット
 settings-page-browser = ブラウザー
 settings-page-notifications = 通知
+settings-page-chat = 会話
 settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
@@ -508,6 +510,39 @@ chat-stop = 停止
 chat-stop-force = 強制的に停止
 chat-queue = 送信待ち
 chat-queue-back = 送信をやめて入力欄に戻す
+chat-queue-resume = 送信
+chat-queue-now = 今すぐ渡す
+chat-queue-edit = 編集
+chat-queue-save = 保存
+chat-queue-cancel = キャンセル
+chat-queue-remove = 取り消す
+chat-queue-move = 並べ替え（矢印キーでも動かせます）
+chat-queue-text = 編集するメッセージ
+chat-send-now = 今すぐ渡す
+chat-send-instead = 拒否して、この内容を伝える
+chat-instead-example = 許可する代わりに、どうしてほしいかを入力できます
+chat-continue = 続ける
+chat-fork = ここから分岐
+chat-origin = 分岐した会話
+chat-origin-open = 元の会話を開く
+chat-more = その他の操作
+chat-compact = 会話を圧縮
+chat-restart = エージェントを再起動
+chat-clear = エージェントの記憶を消去
+chat-remove = 会話を削除…
+chat-remove-title = 「{ $title }」を削除しますか？
+chat-remove-detail = やり取りがすべて消え、元に戻せません。
+chat-remove-submit = 削除
+chat-compacting = 会話を圧縮しています
+chat-compacted = 会話を圧縮しました
+chat-compacted-size = 会話を圧縮しました（{ $before }K → { $after }K トークン）
+chat-compact-failed = 会話を圧縮できませんでした
+chat-compact-cancelled = 圧縮を中止しました
+settings-chat-follow-up = 作業中に送ったメッセージ
+settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
+settings-chat-follow-up-queue = 作業が終わってから渡す
+settings-chat-follow-up-steer = 作業中でもすぐに渡す
+chat-note-cleared = エージェントの記憶を消去しました。ここより前のことは覚えていません
 chat-starting = 起動中
 chat-stopping = 停止中
 chat-took = { $minutes ->
@@ -544,7 +579,8 @@ chat-end-stopped = 停止しました
 chat-end-limit = エージェントの上限に達したため、途中で終わりました
 chat-end-refused = エージェントが、この依頼には応じられないと返しました
 chat-end-failed = エラーで終わりました
-chat-end-closed = 途中で終わりました。メッセージを送ると、続きから再開します
+chat-end-closed = 途中で終わりました
+chat-continue-prompt = 続けてください。
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
 chat-setup-title = { $agent } と会話するための部品をインストールします
@@ -1160,7 +1196,7 @@ cli-usage =
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
-    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat send <会話> <文字> [--now]     指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す
     chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
@@ -1171,6 +1207,20 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
+    chat show <会話>                    会話を前に出す。閉じてあれば、タブで開く
+    chat instead <会話> <文字>          許可の確認を断り、代わりの指示を渡す
+    chat queue <会話>                   送信待ちの指示の一覧（番号、中身）
+    chat requeue <会話> <番号> [--text 文字] [--place 何番目] [--now]
+                                        送信待ちの指示を書き換える・並べ替える。--now は、作業の途中でもすぐに渡す
+    chat unqueue <会話> <番号>          送信待ちの指示を取り消す
+    chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
+    chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
+    chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
+                                        引き継ぐか（chat turns の番号。省略すると、最後まで）
+    chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
+    chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
+    chat restart <会話>                 エージェントを起動し直す。会話は続きから
+    chat remove <会話> [--force]        会話を削除する
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
@@ -1278,6 +1328,9 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
+error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
+error-chat-unable = このエージェントでは使えない操作です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください

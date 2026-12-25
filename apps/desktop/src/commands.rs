@@ -1022,6 +1022,12 @@ pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
     core.wake_chat(chat)
 }
 
+/// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。
+#[command(async)]
+pub fn hold_waiting(core: State<Core>, chat: ChatId, id: Option<u64>) -> Result<(), Message> {
+    core.hold_waiting(chat, id)
+}
+
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。
 #[command(async)]
 pub fn replace_terminals(core: State<Core>) -> Result<(), Message> {

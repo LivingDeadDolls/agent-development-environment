@@ -8,13 +8,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
-  import { getTranslate } from '../../app/context.ts';
+  import { getSettings, getTranslate } from '../../app/context.ts';
   import ChoiceButton from '../../components/ChoiceButton.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import { isOver, type Choice, type View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
+  import ChatMenu from './ChatMenu.svelte';
 
   /** 入力欄。下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
   interface Props {
@@ -27,6 +28,7 @@
   }
   let { chat, view, agent, agents, onAgent, onSend }: Props = $props();
   const t = getTranslate();
+  const settings = getSettings();
   let text = $state(untrack(() => drafts.get(chat.id) ?? (view.title ? '' : carried)));
   carried = '';
   let area: TextArea;
@@ -36,6 +38,23 @@
   const going = $derived(view.phase === 'ready' && chat.entries.slice(-20).some(({ item }) => item.type === 'tool' && !isOver(item.progress)));
   const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0) || going);
 
+  /** 打っている途中に確認が届いたか。そのまま送ったら、断ることにはせずに、順番を待たせる */
+  let ahead = $state(false);
+  const ask = $derived(view.asks.length && chat.item(view.asks[0]!)?.type === 'permission' ? view.asks[0]! : null);
+  $effect(() => {
+    void ask;
+    ahead = untrack(() => !!text.trim());
+  });
+  $effect(() => {
+    if (!text.trim()) ahead = false;
+  });
+  /** 許可の確認を待っている間に書き始めた文は、断る代わりの指示になる */
+  const asked = $derived(ahead ? null : ask);
+  /** 作業の途中で、すぐに渡せる */
+  const steers = $derived(view.phase === 'working' && view.can.steer && ask === null);
+  const steersFirst = $derived(steers && settings.config.chat.follow_up === 'steer');
+  const label = $derived(asked !== null ? t('chat-send-instead') : steersFirst ? t('chat-send-now') : working ? t('chat-send-later') : t('chat-send'));
+
   function keep(now: string) {
     text = now;
     if (now) drafts.set(chat.id, now);
@@ -44,13 +63,15 @@
   // 打つたびに覚える（欄は、値を直に変える）
   $effect(() => keep(text));
 
-  async function send() {
+  /** other は、作業の途中での渡し方を、設定とは逆にする */
+  async function send(other = false) {
     const sent = text;
     if (!sent.trim()) return;
     keep('');
     onSend();
     // 送れなかったら、打ったものを戻す。待つ間に打った続きは、後ろに残す
-    if (!(await chat.send(sent))) keep([sent, text].filter(Boolean).join('\n'));
+    const done = asked !== null ? chat.sendInstead(asked, sent) : steers && steersFirst !== other ? chat.sendNow(sent) : chat.send(sent);
+    if (!(await done)) keep([sent, text].filter(Boolean).join('\n'));
   }
 
   /** 止める。送っていなかった指示は、入力欄に戻す */
@@ -69,7 +90,7 @@
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      void send();
+      void send(event.metaKey);
     } else if (event.key === 'Escape' && working && !text) {
       event.preventDefault();
       void stop();
@@ -85,7 +106,7 @@
 
 <div class="composer">
   <div class="text">
-    <TextArea bind:this={area} label={t('chat-input')} placeholder={t('chat-input-example')} bind:value={text} {onkeydown} />
+    <TextArea bind:this={area} label={t('chat-input')} placeholder={asked !== null ? t('chat-instead-example') : t('chat-input-example')} bind:value={text} {onkeydown} />
   </div>
   <div class="tools">
     <div class="options">
@@ -100,7 +121,8 @@
     </div>
     <!-- 失敗した後などに残った指示も、取り消せるように -->
     {#if working || view.queue.length}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : working ? t('chat-stop') : t('chat-queue-back')} onclick={stop} />{/if}
-    <IconButton icon="arrow-up" size={16} label={working ? t('chat-send-later') : t('chat-send')} disabled={!text.trim()} onclick={send} />
+    {#if view.title}<ChatMenu {chat} {view} {working} />{/if}
+    <IconButton icon="arrow-up" size={16} {label} disabled={!text.trim()} onclick={() => send()} />
   </div>
 </div>
 

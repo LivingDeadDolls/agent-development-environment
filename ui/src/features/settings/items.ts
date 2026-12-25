@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'browser' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'browser' | 'chat' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -30,6 +30,7 @@ export const PAGES = {
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
   editor: { label: 'settings-page-editor', icon: 'file' },
   browser: { label: 'settings-page-browser', icon: 'globe' },
+  chat: { label: 'settings-page-chat', icon: 'chat' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
   quick: { label: 'settings-page-quick', icon: 'play' },
@@ -95,6 +96,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['browser', 'settings-browser-profile-add', 'browser.profiles', 'settings-browser-profile-words'],
   ['browser', 'settings-browser-clear', 'cookie cache', 'settings-browser-clear-words'],
   ['browser', 'settings-browser-automation', 'browser.automation', 'settings-browser-automation-words'],
+  ['chat', 'settings-chat-follow-up', 'chat.follow_up', 'settings-chat-follow-up-words'],
   ['notifications', 'tab-blocked', 'notifications.blocked', 'settings-notice-words'],
   ['notifications', 'tab-done', 'notifications.done', 'settings-notice-words'],
   ['notifications', 'tab-error', 'notifications.error', 'settings-notice-words'],

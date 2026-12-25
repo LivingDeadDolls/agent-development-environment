@@ -162,7 +162,9 @@ mod tests {
                 "scheme" => "dark",
                 _ => "1",
             };
-            let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
+            // 変えるものを 1 つは渡さないと、断るもの
+            let more = (command.id == "chat.requeue").then_some("--now");
+            let words = command.id.split('.').chain(command.words.iter().map(sample)).chain(more).map(str::to_owned);
             let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
             let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
             let done = core.run(&request.id, Value::Object(request.args));
@@ -179,10 +181,18 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            // エージェントやページが動いていないと空のもの。列は app-core の試験（commands/chats.rs、web.rs）が見る
-            let empty = ["chat.options", "browser.history", "browser.profiles", "browser.sites", "browser.downloads"];
-            let empty = empty.contains(&command.id) || command.id == "browser.servers";
-            for column in command.columns.iter().filter(|_| !empty) {
+            // 話していない会話や、動いていないページでは、空か、断られる。列は app-core の試験（commands/chats.rs、web.rs）が見る
+            let empty = [
+                "chat.options",
+                "chat.queue",
+                "chat.turns",
+                "browser.history",
+                "browser.profiles",
+                "browser.sites",
+                "browser.downloads",
+                "browser.servers",
+            ];
+            for column in command.columns.iter().filter(|_| !empty.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }
