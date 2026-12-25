@@ -80,10 +80,14 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
   ['editor', 'settings-autosave', 'editor.autosave', 'settings-autosave-words'],
   ['editor', 'settings-autosave-delay', 'editor.autosave_delay', 'settings-autosave-words'],
+  ['editor', 'settings-final-newline', 'editor.final_newline', 'settings-final-newline-words'],
   ['editor', 'settings-font', 'editor.font', 'settings-font-words'],
   ['editor', 'settings-font-size', 'editor.font_size', 'settings-font-size-words'],
   ['editor', 'settings-wrap', 'editor.wrap', 'settings-wrap-words'],
+  ['editor', 'settings-minimap', 'editor.minimap', 'settings-minimap-words'],
+  ['editor', 'settings-vim', 'editor.vim', 'settings-vim-words'],
   ['editor', 'settings-whitespace', 'editor.whitespace', 'settings-whitespace-words'],
+  ['editor', 'settings-markdown', 'editor.markdown', 'settings-markdown-words'],
   ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],
   ['editor', 'file-show-ignored', 'files.ignored', 'file-show-words'],
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
@@ -104,6 +108,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
   ['project', 'settings-project-message', 'changes.message_note', 'settings-writer-words'],
+  ['project', 'settings-format', 'editor.format', 'settings-format-words'],
 ];
 
 export interface Item extends Sought {

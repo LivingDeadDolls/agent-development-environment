@@ -103,6 +103,7 @@ impl Hand<'_> {
         let end = Instant::now() + PATIENCE;
         loop {
             match act() {
+                Err(ChangeError::Locked(_)) if self.at.let_go() => {}
                 Err(ChangeError::Locked(_)) if Instant::now() < end => thread::sleep(Duration::from_millis(200)),
                 done => return done,
             }

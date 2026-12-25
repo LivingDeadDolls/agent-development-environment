@@ -40,6 +40,14 @@ impl Files {
         Ok(())
     }
 
+    /// 中身のある新しいファイルを作る（貼り付けた画像など）。途中のフォルダも作る。
+    pub fn add(&self, root: &Path, path: &str, bytes: &[u8]) -> Result<(), FileError> {
+        let at = self.room(root, path)?;
+        self.disk.create(&at, bytes).map_err(|e| FileError::new(path, &e))?;
+        self.remember(root, Undo::Remove(vec![at]));
+        Ok(())
+    }
+
     /// 名前か場所を変える。
     pub fn rename(&self, root: &Path, from: &str, to: &str) -> Result<(), FileError> {
         let (now, new) = (self.entry(root, from)?, self.room(root, to)?);
