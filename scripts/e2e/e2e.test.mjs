@@ -826,8 +826,12 @@ test('ショートカットは、設定でキーを打つと変わり、ほか�
 test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
   const choose = async (name, theme, chosen) => {
     await settings('表示');
-    click('popupbutton', 'テーマ');
-    click('statictext', name);
+    click('popupbutton', 'テーマ: ');
+    await sees('Catppuccin Mocha');
+    put('combobox', 'テーマ', name);
+    await gone('Catppuccin Mocha');
+    shot('テーマの見本');
+    key('return');
     await until(() => assert.match(config(), theme));
     await until(() => chosen(config()));
     // 明るいときと暗いときで分けて選ぶのは、システムに合わせるときだけ
@@ -842,6 +846,8 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
   await choose('ブルーグレー', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.blue-gray"/));
   await near([0x3b, 0x42, 0x52]);
   shot('テーマ');
+  await choose('dracu', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.dracula"/));
+  await near([0x28, 0x2a, 0x36]);
   assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
   await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
   await near([0x15, 0x1a, 0x20]);
@@ -863,7 +869,7 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
   await until(() => assert.match(config(), /title = "night"/));
   shot('テーマの編集');
   click('button', '表示の設定に戻る');
-  await sees('テーマ night');
+  await sees('テーマ: night');
   shot('テーマの一覧');
   close();
   await gone('設定の分類');
@@ -2030,7 +2036,8 @@ test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文
   };
   const usual = await cols(() => true);
   click('textfield', 'ターミナルの入力');
-  for (let i = 0; i < 3; i++) key('=', 'cmd');
+  // 「+」のキーの場所は、キーボードの配列で違うので、メニューから。等倍の画面では、1 つ変えても桁が同じことがある
+  for (let i = 0; i < 3; i++) choose('表示', 'ターミナルの文字を大きく');
   const fewer = await cols((count) => count < usual);
   // 開き直しても、そのまま
   restart();
@@ -2098,21 +2105,6 @@ test('ほかのターミナルの設定を、確かめてから取り込む', as
   for (const key of ['terminal.font_size', 'appearance.dark_theme', 'appearance.theme']) cli(['config', 'reset', key]);
   cli(['config', 'set', 'themes.ghostty-dark', 'null']);
   rmSync(folder, { recursive: true });
-});
-
-test('テーマを、見本を見ながら、名前で探して選ぶ', async () => {
-  cli(['config', 'set', 'appearance.theme', 'dark']);
-  await settings('表示');
-  click('button', 'ダークのとき: ダーク');
-  await sees('Catppuccin Mocha');
-  shot('テーマ');
-  type('dracu');
-  await gone('Catppuccin Mocha');
-  key('return');
-  await until(() => assert.match(config(), /dark_theme = "colors.dracula"/));
-  close();
-  await near([0x28, 0x2a, 0x36]);
-  for (const key of ['appearance.dark_theme', 'appearance.theme']) cli(['config', 'reset', key]);
 });
 
 test('端末ホストごと終わっても、前の画面が、新しいシェルの上に残る', async () => {

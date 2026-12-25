@@ -215,13 +215,14 @@
   }
 
   .tools {
-    display: none;
+    display: flex;
     flex: none;
   }
 
-  li:hover .tools,
-  li:focus-within .tools {
-    display: flex;
+  /* 見えなくても、読み上げからは押せるように、消さずに畳む */
+  li:not(:hover, :focus-within) .tools {
+    overflow: hidden;
+    width: 0;
   }
 
   p {

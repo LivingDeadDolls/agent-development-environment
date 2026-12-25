@@ -418,7 +418,7 @@ if (scene.startsWith('settings')) {
   // ほかのターミナルの設定を取り込む確認
   if (scene === 'settings-import') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === 'Ghostty')?.click();
   // 見本から選ぶ一覧
-  if (scene === 'settings-pick') document.querySelectorAll('dialog [aria-haspopup="dialog"]')[1]?.click();
+  if (scene === 'settings-pick') document.querySelector('dialog [aria-haspopup="dialog"]')?.click();
   // 言語を選ぶ一覧
   if (scene === 'settings-language') document.querySelector('dialog .row [aria-haspopup="listbox"]')?.click();
   // よく使うコマンドの編集

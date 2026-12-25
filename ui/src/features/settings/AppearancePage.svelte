@@ -3,14 +3,13 @@
   import { getPlugins, getSettings, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
-  import SelectField from '../../components/SelectField.svelte';
   import type { AppearanceConfig, CustomTheme } from '../../domain/config.ts';
   import { themesFor } from '../../domain/theme.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
   import ThemeEditor from './ThemeEditor.svelte';
   import ThemePick from './ThemePick.svelte';
-  import { CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
+  import { choicesFor, CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
   import { turnPage } from './turn-page.ts';
 
   /** 「表示」の分類。children は、テーマのほかの項目。作ったテーマを編集する間は、全体がその画面に替わる。 */
@@ -57,7 +56,9 @@
 </script>
 
 {#snippet when(label: string, base: Base)}
-  <Row {label}><ThemePick {label} {base} /></Row>
+  <Row {label}>
+    <ThemePick {label} options={choicesFor(t, base, themes, installed.all)} now={appearance[CHOSEN[base]]} onPick={(id) => void setAppearance({ [CHOSEN[base]]: id })} />
+  </Row>
 {/snippet}
 
 <div bind:this={top}></div>
@@ -66,12 +67,7 @@
 {:else}
   <Section>
     <Row label={t('settings-theme')}>
-      <SelectField
-        inline
-        label={t('settings-theme')}
-        bind:value={() => theme.now, (value) => void setAppearance(themeChange(value))}
-        options={theme.options}
-      />
+      <ThemePick label={t('settings-theme')} options={theme.options} now={theme.now} onPick={(value) => void setAppearance(themeChange(value))} />
     </Row>
     {#if appearance.theme === 'system'}
       {@render when(t('settings-theme-for-light'), 'light')}
