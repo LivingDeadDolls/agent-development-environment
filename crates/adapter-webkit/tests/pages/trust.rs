@@ -74,9 +74,9 @@ pub fn the_address_is_of_the_page_on_the_screen(bench: &Bench) {
     let state = bench.state(page, "移った", |state| !state.loading && state.title == "後");
     assert_eq!(state.url, site.url("/slow"));
     // 利用者が開いたときは、すぐに行き先を見せる
-    bench.engine.load(page, &site.url("/"));
+    bench.go(page, &site.url("/"));
     bench.state(page, "戻った", |state| !state.loading && state.title == "今");
-    bench.engine.load(page, &site.url("/slow"));
+    bench.go(page, &site.url("/slow"));
     assert_eq!(bench.state(page, "開く途中", |state| state.loading).url, site.url("/slow"));
     bench.engine.close(page);
 }

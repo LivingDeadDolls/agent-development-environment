@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'chat' | 'notifications' | 'worktree' | 'shortcuts' | 'quick' | 'plugins' | 'project' | 'environment';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'browser' | 'chat' | 'notifications' | 'worktree' | 'shortcuts' | 'quick' | 'plugins' | 'project' | 'environment';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -30,6 +30,7 @@ export const PAGES = {
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
   editor: { label: 'settings-page-editor', icon: 'file' },
   changes: { label: 'settings-page-changes', icon: 'branch' },
+  browser: { label: 'settings-page-browser', icon: 'globe' },
   chat: { label: 'settings-page-chat', icon: 'chat' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   worktree: { label: 'settings-page-worktree', icon: 'files' },
@@ -98,6 +99,16 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
   ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
   ['changes', 'settings-message-note', 'changes.message_note', 'settings-writer-words'],
+  ['browser', 'settings-browser-search', 'browser.search', 'settings-browser-search-words'],
+  ['browser', 'settings-browser-home', 'browser.home', 'settings-browser-home-words'],
+  ['browser', 'settings-browser-zoom', 'browser.zoom', 'settings-zoom-words'],
+  ['browser', 'settings-browser-links', 'browser.links', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-link-menu', 'browser.link_menu', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-link-preview', 'browser.link_preview', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-profile', 'browser.profile', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-profile-add', 'browser profile add', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-clear', 'cookie cache', 'settings-browser-clear-words'],
+  ['browser', 'settings-browser-automation', 'browser.automation', 'settings-browser-automation-words'],
   ['chat', 'settings-chat-follow-up', 'chat.follow_up', 'settings-chat-follow-up-words'],
   ['chat', 'settings-chat-suggest', 'chat.suggest', 'settings-chat-suggest-words'],
   ['chat', 'settings-chat-after-limit', 'chat.continue_after_limit', 'settings-chat-continue-words'],
@@ -121,6 +132,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-folder', 'project folder path', 'settings-project-folder-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
+  ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
+  ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
   ['project', 'settings-project-message', 'changes.message_note', 'settings-writer-words'],
   ['project', 'settings-format', 'editor.format', 'settings-format-words'],
   ['environment', 'settings-env-add', 'environment variables dotenv', 'settings-env-words'],

@@ -128,7 +128,8 @@ fn run(mut sips: Command, patience: Duration) -> Option<()> {
     Some(())
 }
 
-fn url(mime: &str, bytes: &[u8]) -> String {
+/// 画面に出せる URL。
+pub fn url(mime: &str, bytes: &[u8]) -> String {
     format!("data:{mime};base64,{}", STANDARD.encode(bytes))
 }
 

@@ -7,9 +7,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChanges, getChats, getFormat, getHost, getPlugins, getSearches, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChanges, getChats, getFormat, getHost, getOpenLink, getPlugins, getSearches, getSettings, getTranslate } from '../../app/context.ts';
   import { elementAt } from '../../app/element-at.ts';
-  import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import type { Worked } from '../../domain/chat.ts';
   import { targetOf } from '../../domain/links.ts';
@@ -48,8 +47,7 @@
   const t = getTranslate();
   const format = getFormat();
   const plugins = getPlugins();
-  const workspace = getWorkspace();
-  const terminals = getTerminals();
+  const open = getOpenLink();
   const settings = getSettings();
   const host = getHost();
   const chat = untrack(() => new Chat(id, getChats()));
@@ -142,7 +140,7 @@
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   function openLink(href: string) {
     const { target, at } = targetOf(href);
-    void terminals.openLink(task, pane, target, at).catch((e) => (workspace.error = toMessage(e)));
+    void open(task, pane, target, at);
   }
 </script>
 
