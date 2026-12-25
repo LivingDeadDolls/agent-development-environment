@@ -14,6 +14,7 @@
   import AppearancePage from './AppearancePage.svelte';
   import BrowserPage from './BrowserPage.svelte';
   import ChatPage from './ChatPage.svelte';
+  import CommandLinkRow from './CommandLinkRow.svelte';
   import EditorPage from './EditorPage.svelte';
   import EnvironmentPage from './EnvironmentPage.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
@@ -162,6 +163,7 @@
     </Section>
     <Section title={t('settings-section-cli')}>
       <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
+      <CommandLinkRow />
     </Section>
     <UpdateSection />
   {:else if page === 'appearance'}
