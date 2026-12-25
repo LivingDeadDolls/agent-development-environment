@@ -3041,6 +3041,18 @@ pub fn zoom_size(arg_height: Arg, arg_width: Arg) -> Message {
     Message { key: "zoom-size".into(), args: [("height".into(), arg_height), ("width".into(), arg_width)].into() }
 }
 
+pub fn pdf_page(arg_count: Arg, arg_page: Arg) -> Message {
+    Message { key: "pdf-page".into(), args: [("count".into(), arg_count), ("page".into(), arg_page)].into() }
+}
+
+pub fn pdf_fit() -> Message {
+    Message { key: "pdf-fit".into(), args: [].into() }
+}
+
+pub fn pdf_failed() -> Message {
+    Message { key: "pdf-failed".into(), args: [].into() }
+}
+
 pub fn image_copy() -> Message {
     Message { key: "image-copy".into(), args: [].into() }
 }

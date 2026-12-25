@@ -517,6 +517,16 @@ const closeNew = (before) => tabsNow().filter((tab) => !before.includes(tab)).fo
 test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
   const web = join(home, 'work/web-app');
   const names = { 'page.html': '<!doctype html><h1>本物のページ</h1><p id="a">止まったまま</p><script src="page.js"></script>', 'page.js': "document.getElementById('a').textContent = `動いた ${typeof window.__TAURI_INTERNALS__}`;", 'list.csv': '名前,数\nりんご,3\nみかん,5\n', 'guide.md': '# 初めの見出し\n\n本文\n\n## 次の見出し\n' };
+  const words = 'BT /F1 24 Tf 40 700 Td (needle) Tj 0 -40 Td (needle) Tj ET';
+  names['two.pdf'] = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Count 2 /Kids [3 0 R 5 0 R] /MediaBox [0 0 595 842] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj
+5 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj
+4 0 obj << /Length ${words.length} >> stream
+${words}
+endstream endobj
+trailer << /Root 1 0 R >>`;
   for (const [name, content] of Object.entries(names)) writeFileSync(join(web, name), content);
   execFileSync('zip', ['-q', 'pack.zip', 'guide.md'], { cwd: web });
   cli(['task', 'open', 1]);
@@ -538,6 +548,12 @@ test('いろいろな種類のファイルを中で見られ、表は見たま�
     cli(['panel', 'open', 'outline']);
     await until(() => click('button', '次の見出し'));
     await sees('5 行 1 列');
+    open('two.pdf');
+    await sees('1 / 2 ページ');
+    key('f', 'cmd');
+    type('needle');
+    await sees('1 / 4');
+    shot('PDF の中を探す');
     // ZIP の中は、取り出さずに、別のタブで見る
     open('pack.zip');
     await sees('1 件');
@@ -1506,7 +1522,8 @@ test('アプリを開き直しても、動いているものと並びが残る',
 });
 
 test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
-  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  // 開き直したときに前に出ていたので、まだ読み込んでいることがある
+  await until(() => assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]), 20000);
   cli(['tab', 'focus', web]);
   await sees('最初のページ');
   cli(['tab', 'close', web]);
