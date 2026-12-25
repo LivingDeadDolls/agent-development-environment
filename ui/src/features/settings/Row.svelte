@@ -15,7 +15,8 @@
     const [section, name] = placeOf(t, item) ?? [];
     if (!section) return null;
     const [now, usual] = [settings.config, settings.usual].map((config) => (config as unknown as Record<string, Record<string, unknown>>)[section]?.[name]);
-    return now === usual ? null : { section: section as keyof ConfigChange, change: { [name]: usual } };
+    // 並び（シェルの引数）は、読むたびに別のものになるので、中身で比べる
+    return JSON.stringify(now) === JSON.stringify(usual) ? null : { section: section as keyof ConfigChange, change: { [name]: usual } };
   });
 </script>
 
