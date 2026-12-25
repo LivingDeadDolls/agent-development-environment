@@ -61,6 +61,11 @@ export class Plugins {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
   }
 
+  /** エージェントを動かすもの。まだ有効にしていないものも。 */
+  get forAgents(): Plugin[] {
+    return this.all.filter(({ agent, commands, problem }) => !problem && (agent || commands.some(({ prompt }) => prompt)));
+  }
+
   /** 会話の相手にできるもの。 */
   get agents(): Pick<Plugin, 'id' | 'name' | 'icon'>[] {
     return this.#usable.filter(({ agent }) => agent);

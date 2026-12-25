@@ -41,5 +41,6 @@ export const tauriTerminals: TerminalPort = {
   },
   findFiles: (task, pane, texts) => invoke('find_files', { task, pane, texts }),
   openLink: (task, pane, link, at) => invoke('open_link', { task, pane, link, at }),
+  tidy: (tab, how) => invoke('run_command', { id: `tab.${how}`, args: { tab } }),
   replaceHost: () => invoke('replace_terminals'),
 };

@@ -6,10 +6,18 @@
     label: string;
     value: string;
   }
-  let { label, value = $bindable(), ...rest }: Props = $props();
+  let { label, value = $bindable(), onkeydown, ...rest }: Props = $props();
+
+  /** WebKit は、検索欄の Escape を、空のときも自分で使い、ダイアログに渡さない。空なら、ここで閉じる */
+  function onkey(event: KeyboardEvent & { currentTarget: EventTarget & HTMLInputElement }) {
+    const empty = !value;
+    onkeydown?.(event);
+    if (event.key !== 'Escape' || !empty || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    event.currentTarget.closest('dialog')?.close();
+  }
 </script>
 
-<input type="search" bind:value placeholder={label} aria-label={label} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
+<input type="search" bind:value placeholder={label} aria-label={label} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} onkeydown={onkey} />
 
 <style>
   input {

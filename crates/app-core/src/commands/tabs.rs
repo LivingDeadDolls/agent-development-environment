@@ -15,6 +15,7 @@ use terminal::{Front, ListenerId, Status, TerminalId};
 use super::{Ask, Change, DONE, OfTask, wait::text_after};
 use crate::{
     Core,
+    core::Joined,
     errors::{host_error, task_error},
     events::By,
     panes::{CHAT, TERMINAL},
@@ -218,9 +219,8 @@ impl Core {
                     let (output, size, next) = self.output_since(terminal, since)?;
                     return Ok(json!({ "text": text_after(&output, size, lines), "next": next }));
                 }
-                let joined = self.join_terminal(terminal, None)?;
-                self.terminals.detach(joined.listener, 0);
-                Ok(terminal::text(&joined.output, joined.size, lines).into())
+                let Joined { output, size, .. } = self.glance_terminal(terminal)?;
+                Ok(terminal::text(&output, size, lines).into())
             }
             "mark" => {
                 let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
@@ -233,6 +233,24 @@ impl Core {
                 // 動き始める前に頼まれたものは、付かない。付くまで頼み直せるように、失敗にする
                 if front.label.is_none() && !text.is_empty() {
                     return Err(phrases::error_tab_label(Arg::Text(tab)));
+                }
+                DONE
+            }
+            "clear" => {
+                let OfTab { tab } = ask.read()?;
+                let terminal = self.terminal_tab(&tab)?;
+                let output = terminal::cleared(&self.glance_terminal(terminal)?.output);
+                let output = output.ok_or_else(|| phrases::error_tab_full_screen(Arg::Text(tab)))?;
+                let shown = self.terminals.show(terminal, output.into()).map_err(host_error)?;
+                if shown { DONE } else { Err(phrases::error_terminal_old()) }
+            }
+            "reset" => {
+                let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
+                let idle = !self.terminals.front(terminal).map_err(host_error)?.busy;
+                let output = terminal::reset(&self.glance_terminal(terminal)?.output, idle);
+                // 前の版の端末ホストは、出力を足せない。キーが効かないままにならないように、今の画面だけでも戻す
+                if !self.terminals.show(terminal, output.clone()).map_err(host_error)? {
+                    self.terminals.show_here(terminal, &output);
                 }
                 DONE
             }

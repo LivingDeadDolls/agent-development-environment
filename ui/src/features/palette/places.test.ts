@@ -26,11 +26,15 @@ const app = {
   layouts: {
     active: async () => [{ task: 1, status: 'done' }, { task: 1, status: 'blocked' }, { task: 2, status: null }],
     tabs: async () => [tab(1, 1), tab(1, 2, { command: 'vim' }), tab(2, 1, {}, 'terminal', true), tab(2, 2, { command: 'agent', title: '調査', label: '仕事', status: 'done' }), tab(3, 1, { command: 'agent', status: 'blocked' }), tab(3, 2, {}, 'x.page')],
-    addGroup: async () => ({ groups: [{ id: 1, focused: 1 }, { id: 9, focused: 5 }], active: 9 }),
+    async addGroup(_: number, { kind }: { kind: string }) {
+      done.push(kind);
+      return { groups: [{ id: 1, focused: 1 }, { id: 9, focused: 5 }], active: 9 };
+    },
   },
   settings: { shortcuts: async () => [shortcut('settings', { key: 'menu-settings' }, '⌘,'), shortcut('palette', ''), shortcut('tab-1', ''), shortcut('tab-last', { key: 'menu-tab-last' }), shortcut('x.start', 'はじめる', '⌃S')] },
   plugins: {
     all: [{ id: 'x', name: 'X' }],
+    agents: [{ id: 'x' }],
     openers: [{ plugin: 'x', command: 'start', title: 'X をはじめる', icon: 'i', picks: null }, { plugin: 'x', command: 'pick', title: '選ぶ', icon: null, picks: [{ value: '', title: '', selected: false }, { value: 'v', title: 'V', selected: true }] }],
     pages: [{ kind: 'x.page', title: 'ページ', icon: null, menu: 'tab-new' }, { kind: 'x.other', title: '', icon: null, menu: null }],
     actionsOf: (command: string | null) => (command === 'agent' ? [fork] : []),
@@ -70,15 +74,16 @@ test('操作は、メニューの表と、今のタブで使えるプラグイ�
   const source = operations(context);
   const all = await load(source);
   assert.deepEqual(all.map(({ id, detail, keys }) => [id, detail, keys]), [
-    ['tab-last', undefined, null],
+    ['tab-last', 'menu-file', null],
     ['settings', undefined, '⌘,'],
+    ['chat', undefined, undefined],
     ['x.start', undefined, '⌃S'],
     ['x.pick', 'X', undefined],
     ['x.page', undefined, undefined],
   ]);
-  for (const one of [all[0], all[2], all[4]]) await one.run!();
-  assert.deepEqual(done.splice(0), ['tab-last', 'terminal', 'x start 2 ', 'terminal', '2.5']);
-  const picks = await all[3].next!();
+  for (const one of [all[0], all[3], all[5], all[2]]) await one.run!();
+  assert.deepEqual(done.splice(0), ['tab-last', 'terminal', 'x start 2 ', 'terminal', 'x.page', '2.5', 'terminal', 'chat', '2.5']);
+  const picks = await all[4].next!();
   assert.deepEqual(picks.map(({ label, icon }) => [label, icon]), [['settings-none', 'plug'], ['V', 'check']]);
   await picks[1].run!();
   assert.deepEqual(done.splice(0), ['terminal', 'x pick 2 v']);
@@ -90,5 +95,5 @@ test('操作は、メニューの表と、今のタブで使えるプラグイ�
   assert.deepEqual(done.splice(0), ['terminal', 'x fork 2 2.2']);
   app.layouts.tabs = before;
   app.workspace.task = null;
-  assert.deepEqual((await load(source)).map(({ id }) => id), ['tab-last', 'settings'], 'タスクを開いていない');
+  assert.deepEqual((await load(source)).map(({ id }) => id), ['settings'], 'タスクを開いていない');
 });

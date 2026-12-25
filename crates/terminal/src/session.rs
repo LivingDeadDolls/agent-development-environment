@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::{
     Front, PtyProcess, Size,
     history::{FLOWED, History, TAIL},
+    settings::INPUTS_OFF,
     status::{self, ANSWER, Reader},
 };
 
@@ -22,6 +23,8 @@ const IDENTITY: &[u8] = b"\x1b[?1;2c";
 /// 描き終わりまで画面に出さない描き方（同期描画）に対応しているかの問い合わせと、xterm.js と同じ答え。
 const SYNCS: &[u8] = b"\x1b[?2026$p";
 const SYNC: &[u8] = b"\x1b[?2026;2$y";
+/// 今のキーの送り方（kitty の形）の問い合わせ。答えると、対応しているとみなされる。
+const KEYS: &[u8] = b"\x1b[?u";
 
 /// 画面に届くもの。
 #[derive(Debug, PartialEq, Eq)]
@@ -106,6 +109,9 @@ pub struct Session {
     asker: Option<String>,
     /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わっていれば空
     scheme_asker: Option<String>,
+    /// 入力の形（キーの送り方、マウスやフォーカスの知らせ）を最後に頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わって
+    /// いれば空
+    input_asker: Option<String>,
 }
 
 impl Session {
@@ -135,7 +141,7 @@ impl Session {
         let group = process.group();
         let label = group.and_then(|group| self.labels.get(&group)).cloned();
         let (status, message) = self.status.now().unzip();
-        Front {
+        let front = Front {
             busy: busy || stopped,
             command,
             title,
@@ -145,10 +151,15 @@ impl Session {
             result: self.status.result(),
             reports: group.is_some() && group == self.reporter,
             output,
-            prompt: self.status.prompt(),
+            prompt: self.history.now().editing(),
             status,
             message: message.flatten(),
+        };
+        // 入力の形を戻さずに終わった（落ちた、ssh が切れた）。そのままだと、打ったキーやマウスの動きが、記号としてプロンプトに入る
+        if !front.busy && self.input_asker.take().is_some() && self.history.now().asks_inputs() {
+            self.show(INPUTS_OFF.as_bytes());
         }
+        front
     }
 
     /// 起動したシェルを持つ。もう終わっていれば、すぐ手放す。
@@ -270,11 +281,14 @@ impl Session {
             let shell = has(data, SHELL_SCHEMES);
             self.scheme_asker = self.command().or_else(|| (!shell).then(String::new));
         }
-        let mut seen = false;
-        for screen in &mut self.screens {
-            seen |= screen.send(data);
+        let (before, _) = self.history.now().asked();
+        self.show(data);
+        let (asked, editing) = self.history.now().asked();
+        if asked != before {
+            // すぐ終わるプログラム（出力の記録を表示した cat など）が頼んだものは、もうシェルが前面にいる。シェル自身（fish など）が
+            // 頼むのは、行を編集している間だけ
+            self.input_asker = self.command().or_else(|| (!editing).then(String::new));
         }
-        self.history.push(data, seen);
         // 画面が無い間は、代わりに答える。答えが無いと 10 秒待つシェル（fish）がある。ほかの問い合わせの後に送り、これが返れば
         // 終わりとみなすものなので、それより前の分にも、もう答えない
         // shortcut: 2 回に分かれて届いたら気づかない。そのときは、次に開いた画面が答える
@@ -285,9 +299,21 @@ impl Session {
             if has(data, SYNCS) {
                 process.write(SYNC);
             }
+            if has(data, KEYS) {
+                process.write(format!("\x1b[?{}u", self.history.now().flags()).as_bytes());
+            }
             process.write(IDENTITY);
             self.history.seen();
         }
+    }
+
+    /// 中のプログラムの出力として、画面と記録に足す。
+    pub fn show(&mut self, data: &[u8]) {
+        let mut seen = false;
+        for screen in &mut self.screens {
+            seen |= screen.send(data);
+        }
+        self.history.push(data, seen);
     }
 
     /// 画面が、付いてから `drawn` バイトまで描き終えた。
@@ -560,6 +586,49 @@ mod tests {
         session.output(b"\x1b]11;?\x07\x1b[0c");
         assert_eq!(*typed.lock().unwrap(), IDENTITY);
         assert_eq!(attach_and_leave(&mut session, 4, 0).1, "");
+        // キーの送り方の問い合わせは、対応していると分かるように、先に答える
+        typed.lock().unwrap().clear();
+        session.output(b"\x1b[>1u\x1b[?u\x1b[c");
+        assert_eq!(*typed.lock().unwrap(), [b"\x1b[?1u", IDENTITY].concat());
+    }
+
+    #[test]
+    fn what_a_program_that_vanished_asked_of_the_input_is_taken_back() {
+        let (front, typed) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(vec![])));
+        let set = |name: Option<&str>| *front.lock().unwrap() = name.map(Into::into);
+        let mut session = Session::default();
+        session.started(Box::new(Named(front.clone(), typed)));
+        let seen = Arc::new(Mutex::new(vec![]));
+        let log = seen.clone();
+        let listener = move |o: Output| {
+            if let Output::Data(data) = o {
+                log.lock().unwrap().extend(data);
+            }
+        };
+        session.attach(1, Box::new(listener));
+        let shown = |session: &mut Session| {
+            session.front(false);
+            String::from_utf8(std::mem::take(&mut *seen.lock().unwrap())).unwrap()
+        };
+        // 動いている間と、頼んだものを戻してから終わったときは、何もしない
+        set(Some("agent"));
+        session.output(b"\x1b[>7u\x1b[?1000h");
+        assert_eq!(shown(&mut session), "\x1b[>7u\x1b[?1000h");
+        session.output(b"\x1b[<u\x1b[?1000l");
+        set(None);
+        assert_eq!(shown(&mut session), "\x1b[<u\x1b[?1000l");
+        // 戻さずに終わった
+        set(Some("ssh"));
+        session.output(b"\x1b[?1003h");
+        set(None);
+        assert_eq!([shown(&mut session), shown(&mut session)], [format!("\x1b[?1003h{INPUTS_OFF}"), String::new()]);
+        assert!(!session.history.now().asks_inputs());
+        // 頼んだことが届いたときには、もう終わっていた
+        session.output(b"\x1b[?2004l\x1b[>1u");
+        assert_eq!(shown(&mut session), format!("\x1b[?2004l\x1b[>1u{INPUTS_OFF}"));
+        // プロンプトで頼むシェル（fish）のものは、残す
+        session.output(b"\x1b[?2004h\x1b[=5u");
+        assert_eq!(shown(&mut session), "\x1b[?2004h\x1b[=5u");
     }
 
     #[test]

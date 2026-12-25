@@ -202,12 +202,15 @@ impl Host {
             }
             Request::Close { terminal } => self.terminals.close(terminal),
             Request::CloseTask { task } => self.terminals.close_task(task),
-            Request::Busy { terminal, seen, label } => {
+            Request::Busy { terminal, seen, label, show } => {
                 if let Some(label) = label {
                     self.terminals.label(terminal, &label);
                 }
+                if let Some(output) = show {
+                    self.terminals.show(terminal, output.as_bytes());
+                }
                 let front = self.terminals.front(terminal, seen);
-                let _ = out.send(wire::frame(&Reply::Busy { terminal, front }, &[]));
+                let _ = out.send(wire::frame(&Reply::Busy { terminal, shows: true, front }, &[]));
             }
         }
     }
