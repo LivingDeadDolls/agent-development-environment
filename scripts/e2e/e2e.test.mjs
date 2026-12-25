@@ -1426,16 +1426,17 @@ test('プロジェクトの表示名とアイコンは、CLI からも設定か�
   for (const name of ['tall', 'favicon']) for (const type of ['gif', 'png']) rmSync(join(folder, `${name}.${type}`));
 });
 
-/** 後ろに開いた、エージェントのふりをするもののタブ。 */
-async function agentIn(task) {
+/** 後ろに開いた、エージェントのふりをするもののタブ。題で、ほかの試験が残したタブと見分ける */
+async function agentIn(task, title) {
   const tab = cli(['tab', 'open', '--task', task]);
   cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
   await reads(tab, '引数:');
+  say(tab, 'title', title);
   return tab;
 }
 
 test('通知の種類と内容は、設定で変わる', async () => {
-  const tab = await agentIn(2);
+  const tab = await agentIn(2, 'fix login');
   const notice = async (state, message) => {
     say(tab, 'idle');
     cli(['task', 'open', 1]);
@@ -1448,7 +1449,6 @@ test('通知の種類と内容は、設定で変わる', async () => {
   };
   try {
     // 説明が無ければ、タブの名前と同じ題を出す
-    say(tab, 'title', 'fix login');
     assert.match(await notice('blocked'), /fix login/);
     click('button', '閉じる');
     cli(['config', 'set', 'notifications.content', 'false']);
@@ -1477,11 +1477,11 @@ test('通知の種類と内容は、設定で変わる', async () => {
 
 test('スクリプトから出した通知は、押すと、そのタブかタスクに移る', async () => {
   const [[other]] = rows('tab', 'list', '--task', 2);
-  const tab = await agentIn(2);
+  const tab = await agentIn(2, 'build bot');
   try {
     cli(['tab', 'focus', other]);
     cli(['task', 'open', 1]);
-    await gone('claude を閉じる');
+    await gone('build bot を閉じる');
     cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
     // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む。前の試験の通知が残っていても、新しいものがいちばん上
     await until(() => {
@@ -1489,16 +1489,16 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
       for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
     });
     click('button', '開く', { nth: 0 });
-    await sees('claude を閉じる');
+    await sees('build bot を閉じる');
     await until(() => assert.equal(front(2), tab));
     await gone('ビルドが終わりました');
     cli(['task', 'open', 1]);
-    await gone('claude を閉じる');
+    await gone('build bot を閉じる');
     // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
     cli(['notice', 'show', 'タスクの通知'], { from: 2 });
     await sees('タスクの通知');
     click('button', '開く', { nth: 0 });
-    await sees('claude を閉じる');
+    await sees('build bot を閉じる');
     cli(['config', 'set', 'notifications.content', 'false']);
     cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
     await sees('タイトル');
