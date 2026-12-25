@@ -291,7 +291,9 @@
 
   /* 変換中の文字（xterm.js の既定は黒地に白）と、その右へずらした文字（composition.ts） */
   .screen :global(.composition-view) {
-    background: var(--panel);
+    /* xterm.js が、1 行の高さで切る。文節の太い下線がはみ出す分だけ、広げる */
+    padding-bottom: 2px;
+    background: var(--panel) content-box;
     color: var(--fg);
     text-decoration: underline;
     text-underline-offset: 2px;
