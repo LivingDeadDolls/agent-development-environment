@@ -1,15 +1,14 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
   import { on } from 'svelte/events';
-  import { getTranslate } from '../../../app/context.ts';
-  import IconButton from '../../../components/IconButton.svelte';
+  import type { Translate } from '../domain/translate.ts';
+  import IconButton from './IconButton.svelte';
 
   /**
    * 絵を、拡大・縮小して見る枠。⌘ を押しながらのスクロールか、ピンチで大きさを変え、ドラッグで動かす。ダブルクリックで、枠に合わせるか実際の大きさ。
    * plain は、透明な所の市松模様を出さない。tools は、右下に足すボタン。
    */
-  let { src, alt, plain = false, tools }: { src: string; alt: string; plain?: boolean; tools?: Snippet } = $props();
-  const t = getTranslate();
+  let { t, src, alt, plain = false, tools }: { t: Translate; src: string; alt: string; plain?: boolean; tools?: Snippet } = $props();
   const [LEAST, MOST] = [0.05, 32];
   let box: HTMLDivElement;
   let size = $state({ width: 0, height: 0 });

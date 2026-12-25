@@ -1977,6 +1977,62 @@ pub fn chat_copy() -> Message {
     Message { key: "chat-copy".into(), args: [].into() }
 }
 
+pub fn chat_copy_reply() -> Message {
+    Message { key: "chat-copy-reply".into(), args: [].into() }
+}
+
+pub fn chat_copy_said() -> Message {
+    Message { key: "chat-copy-said".into(), args: [].into() }
+}
+
+pub fn chat_copy_chosen() -> Message {
+    Message { key: "chat-copy-chosen".into(), args: [].into() }
+}
+
+pub fn chat_said_menu() -> Message {
+    Message { key: "chat-said-menu".into(), args: [].into() }
+}
+
+pub fn chat_link_open() -> Message {
+    Message { key: "chat-link-open".into(), args: [].into() }
+}
+
+pub fn chat_link_copy() -> Message {
+    Message { key: "chat-link-copy".into(), args: [].into() }
+}
+
+pub fn chat_find() -> Message {
+    Message { key: "chat-find".into(), args: [].into() }
+}
+
+pub fn chat_to_end() -> Message {
+    Message { key: "chat-to-end".into(), args: [].into() }
+}
+
+pub fn chat_to_end_new() -> Message {
+    Message { key: "chat-to-end-new".into(), args: [].into() }
+}
+
+pub fn chat_context() -> Message {
+    Message { key: "chat-context".into(), args: [].into() }
+}
+
+pub fn chat_context_used(arg_percent: Arg, arg_size: Arg, arg_used: Arg) -> Message {
+    Message { key: "chat-context-used".into(), args: [("percent".into(), arg_percent), ("size".into(), arg_size), ("used".into(), arg_used)].into() }
+}
+
+pub fn chat_context_cost(arg_cost: Arg) -> Message {
+    Message { key: "chat-context-cost".into(), args: [("cost".into(), arg_cost)].into() }
+}
+
+pub fn picture_label() -> Message {
+    Message { key: "picture-label".into(), args: [].into() }
+}
+
+pub fn picture_place(arg_count: Arg, arg_index: Arg) -> Message {
+    Message { key: "picture-place".into(), args: [("count".into(), arg_count), ("index".into(), arg_index)].into() }
+}
+
 pub fn chat_input() -> Message {
     Message { key: "chat-input".into(), args: [].into() }
 }

@@ -19,6 +19,34 @@ export interface View {
   can: Can;
   /** 分岐する前の会話 */
   origin: number | null;
+  /** 会話が使っている長さ。知らされていなければ null */
+  usage: Usage | null;
+}
+
+/** 会話が使っている長さと、使える長さ（トークン） */
+export interface Usage {
+  used: number;
+  size: number;
+  /** ここまでの費用。知らせない相手なら null */
+  cost: Cost | null;
+}
+
+export interface Cost {
+  amount: number;
+  /** 通貨（USD など） */
+  currency: string;
+}
+
+/** トークンの数。千の単位で、1 より小さくはしない */
+export const tokensText = (tokens: number): string => (tokens < 1e6 ? `${Math.max(1, Math.round(tokens / 1000))}K` : `${Number((tokens / 1e6).toFixed(1))}M`);
+
+/** 通貨の書き方で。通貨の名前でないものは、そのまま後ろに付ける */
+export function costText({ amount, currency }: Cost, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale || undefined, { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${Number(amount.toFixed(2))} ${currency}`;
+  }
 }
 
 /** エージェントにできること */
@@ -75,6 +103,8 @@ export type Item =
   /** アプリからの知らせ。fresh は、前のやり取りを引き継げなかった。unset は、選んであった値（name と value）にできなかった。cleared は、利用者がエージェントの記憶を消した */
   | { type: 'note'; note: 'fresh' | 'unset' | 'cleared'; name: string; value: string }
   | ({ type: 'compaction' } & Compaction)
+  /** エージェントが返事として出した画像。中身は detail で読む */
+  | { type: 'image'; mime: string }
   /** spot があれば、ここまでを写して分岐できる */
   | { type: 'end'; result: 'done' | 'stopped' | 'limit' | 'refused' | 'failed' | 'closed'; seconds: number; detail: string; spot?: object };
 
@@ -107,7 +137,8 @@ export interface Detail {
   output: unknown;
 }
 
-export type Content = { type: 'text'; text: string } | { type: 'diff'; path: string; old: string | null; new: string } | { type: 'other'; kind: string };
+/** image の data は base64 */
+export type Content = { type: 'text'; text: string } | { type: 'diff'; path: string; old: string | null; new: string } | { type: 'image'; mime: string; data: string } | { type: 'other'; kind: string };
 
 /** 会話の要約（圧縮）。before と after は、会話の長さ（トークン） */
 export interface Compaction {

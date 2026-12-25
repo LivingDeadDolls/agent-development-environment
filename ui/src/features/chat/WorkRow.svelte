@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
-  import { getHost, getTranslate } from '../../app/context.ts';
+  import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
   import type { IconName } from '../../components/icons.ts';
-  import Markdown from '../../components/Markdown.svelte';
   import { isOver, titleOf, workOf, type Item, type Progress, type Work } from '../../domain/chat.ts';
+  import Reply from './Reply.svelte';
   import Spinner from './Spinner.svelte';
   import Steps from './Steps.svelte';
   import ToolDetail from './ToolDetail.svelte';
@@ -12,7 +12,6 @@
   /** 作業の 1 行。押すと、中身が開く。 */
   let { chat, entry, openLink }: { chat: Chat; entry: Entry; openLink: (href: string) => void } = $props();
   const t = getTranslate();
-  const host = getHost();
   let open = $state(false);
   const item = $derived(entry.item);
 
@@ -35,13 +34,18 @@
     if (item.type === 'question') return { icon: 'chat', text: item.message, more: !!item.answer };
     return { icon: 'bulb', text: lineOf(entry.text) || t('chat-thought'), more: true };
   });
+  /** 行に、中身の文字がそのまま出ている（探した文字に印を付ける所） */
+  const whole = $derived(item.type === 'tool' || item.type === 'question');
+  $effect(() => {
+    if (chat.shown?.number === entry.number && row.more && !whole) open = true;
+  });
   const answers = $derived(item.type === 'question' && item.answer ? Object.values(item.answer).flat().map(String).filter(Boolean) : []);
 </script>
 
-<li>
+<li data-number={entry.number}>
   <button type="button" tabindex="0" aria-expanded={row.more ? open : undefined} disabled={!row.more} onclick={() => (open = !open)}>
     <Icon name={row.icon} size={13} />
-    <span class={['text', { mono: row.mono }]}>{row.text}</span>
+    <span class={['text', { mono: row.mono }]} data-words={whole ? '' : undefined}>{row.text}</span>
     {#if row.progress === 'failed'}<span class="failed">{t('chat-tool-failed')}</span>
     {:else if row.progress === 'cancelled'}<span>{t('chat-tool-cancelled')}</span>
     {:else if row.progress && !isOver(row.progress) && alive}<Spinner />{/if}
@@ -53,7 +57,7 @@
       {:else if item.type === 'plan'}
         <Steps steps={item.steps} />
       {:else if item.type === 'thought'}
-        <Markdown text={entry.text} copy={t('chat-copy')} onLink={openLink} onCopy={host.copy} />
+        <Reply text={entry.text} {openLink} />
       {:else if item.type === 'question'}
         <p>{answers.length ? answers.join('\n') : t('chat-question-skipped')}</p>
       {/if}

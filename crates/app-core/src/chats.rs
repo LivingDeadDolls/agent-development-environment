@@ -20,6 +20,8 @@ use crate::{
 
 /// 画面が 1 回に読む、古いやり取りの数。
 const PAGE: u32 = 100;
+/// 会話の中を探したときに返す、やり取りの数の上限。
+const FOUND: usize = 1000;
 
 /// 会話のペインの `data`。`chat` が無ければ、`agent`（無ければ、最後に使ったもの）との新しい会話。
 #[derive(Default, Deserialize)]
@@ -217,6 +219,11 @@ impl Core {
     /// `before` より前のやり取りを、新しいほうから 1 画面分。番号の順。
     pub fn chat_items(&self, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
         self.chats()?.items(chat, before, PAGE).map_err(|e| chat_error(e, chat))
+    }
+
+    /// `text` が入っているかもしれないやり取り。番号の順で、多すぎれば、新しいほうだけ。
+    pub fn search_chat(&self, chat: ChatId, text: &str) -> Result<Vec<Numbered>, Message> {
+        self.chats()?.search(chat, text, FOUND).map_err(|e| chat_error(e, chat))
     }
 
     /// 道具の呼び出しの中身。

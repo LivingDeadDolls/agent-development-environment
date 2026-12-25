@@ -48,6 +48,25 @@ pub struct Notes {
     pub from: Option<Spot>,
     /// 分岐する前の会話
     pub origin: Option<ChatId>,
+    /// 最後に知らされた、会話の長さ
+    pub usage: Option<Usage>,
+}
+
+/// 会話が使っている長さ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Usage {
+    /// 使っている長さと、使える長さ（トークン）
+    pub used: u64,
+    pub size: u64,
+    /// ここまでの費用。知らせない相手なら None
+    pub cost: Option<Cost>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cost {
+    pub amount: f64,
+    /// 通貨（USD など）
+    pub currency: String,
 }
 
 /// エージェントにできること（ACP で名乗ったもの）。
@@ -157,6 +176,10 @@ pub enum Item {
     },
     /// 会話を要約して、短くした
     Compaction(Compaction),
+    /// エージェントが返事として出した画像。中身は `Detail` にある
+    Image {
+        mime: String,
+    },
     /// 往復の終わり。detail は、エージェントが返した失敗の説明。spot は、エージェントの側での、この往復のすぐ後
     End {
         result: End,
@@ -248,7 +271,9 @@ pub enum Content {
     Text { text: String },
     /// ファイルの変更。old が None なら、新しいファイル。path は `Place` と同じ
     Diff { path: String, old: Option<String>, new: String },
-    /// まだ画面に出せないもの（画像など）と、大きすぎる差分。kind は ACP での種類
+    /// 画像。data は base64
+    Image { mime: String, data: String },
+    /// まだ画面に出せないものと、大きすぎるもの。kind は ACP での種類
     Other { kind: String },
 }
 
@@ -368,6 +393,7 @@ pub struct View {
     pub can: Can,
     /// 分岐する前の会話
     pub origin: Option<ChatId>,
+    pub usage: Option<Usage>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

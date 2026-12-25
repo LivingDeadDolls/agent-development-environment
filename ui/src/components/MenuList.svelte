@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { findTyped } from '../domain/find-typed.ts';
   import Badge from './Badge.svelte';
   import Icon from './Icon.svelte';
@@ -33,6 +34,7 @@
    * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置くか、openAt で開く。外を押すか Escape で閉じる。
    * choice は、1 つを選ぶ欄の一覧。ボタンの真下に同じ幅で開き、打った文字で始まる行へ移れる。
    * beside は、行の横に開く一覧（submenu）。選んだら、done で親ごと閉じる。
+   * head は、行の上に出す、押せないもの（今の量など）。
    */
   interface Props {
     id: string;
@@ -41,8 +43,9 @@
     choice?: boolean;
     beside?: boolean;
     done?: () => void;
+    head?: Snippet;
   }
-  let { id, label, items, choice = false, beside = false, done = () => list.hidePopover() }: Props = $props();
+  let { id, label, items, choice = false, beside = false, done = () => list.hidePopover(), head }: Props = $props();
 
   let list: HTMLDivElement;
   let at = $state({ x: 0, y: 0, width: 0, height: 0 });
@@ -86,7 +89,7 @@
   function ontoggle({ newState }: ToggleEvent) {
     // マウスで開いた横の一覧は、まだどの行も選んでいない
     if (newState !== 'open' || (beside && list.previousElementSibling?.matches(':hover'))) return;
-    (list.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]') ?? rows(list)[0])?.focus();
+    (list.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]') ?? rows(list)[0] ?? list).focus();
   }
 
   function onbeforetoggle({ newState }: ToggleEvent) {
@@ -156,6 +159,7 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
+  {@render head?.()}
   {#each items as { label, detail, badge, icon, onclick, selected, submenu, close, lined }, i}
     <button
       type="button"

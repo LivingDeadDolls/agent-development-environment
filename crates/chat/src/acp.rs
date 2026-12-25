@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::model::{
-    Allow, Can, Choice, Compaction, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool,
+    Allow, Can, Choice, Compaction, Content, Cost, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool, Usage,
 };
 
 /// 話せる版。
@@ -18,6 +18,8 @@ pub const COMPACT: &str = "compact";
 pub const STEER: &str = "_session/steering";
 /// 覚えておく、道具の 1 つの文字の長さの上限（バイト）。超えたら、初めと終わりだけを残す。
 const LARGE: usize = 200_000;
+/// 覚えておく、画像 1 つの大きさの上限（base64 のバイト数）。
+const HEAVY: usize = 20 << 20;
 
 /// `initialize` に渡すもの。`client` は、アプリの名前と版。
 pub fn introduction(client: &Value) -> Value {
@@ -85,13 +87,43 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
+/// 会話の長さと、ここまでの費用（`usage_update`）。
+pub fn usage(update: &Value) -> Option<Usage> {
+    let cost = &update["cost"];
+    let cost = || Some(Cost { amount: cost["amount"].as_f64()?, currency: text(&cost["currency"])? });
+    let size = update["size"].as_u64().filter(|size| *size > 0)?;
+    Some(Usage { used: update["used"].as_u64()?, size, cost: cost() })
+}
+
+/// 画像の中身（ContentBlock）。中身が無いか、大きすぎれば None。
+pub fn image(block: &Value) -> Option<Content> {
+    let (from, data) = match block["type"].as_str()? {
+        "image" => (block, &block["data"]),
+        "resource" => (&block["resource"], &block["resource"]["blob"]),
+        _ => return None,
+    };
+    let (mime, data) = (from["mimeType"].as_str()?, data.as_str()?);
+    // そのまま URL の一部になるので、書き方の違うものは受け取らない
+    let plain = |text: &str, more: &str| text.bytes().all(|b| b.is_ascii_alphanumeric() || more.as_bytes().contains(&b));
+    let shown = mime.starts_with("image/") && plain(mime, "/+.-");
+    let fits = !data.is_empty() && data.len() <= HEAVY && plain(data, "+/=");
+    (shown && fits).then(|| Content::Image { mime: mime.into(), data: data.into() })
+}
+
+/// 画像のファイルか。
+fn is_picture(uri: &str) -> bool {
+    let kind = uri.rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
+    kind.is_some_and(|kind| ["png", "jpg", "jpeg", "gif", "webp"].contains(&kind.as_str()))
+}
+
 /// 発言の中身（ContentBlock）を、Markdown にする。文字で表せないもの（画像と音声）なら None。
 pub fn markdown(block: &Value) -> Option<String> {
     match block["type"].as_str()? {
         "text" => text(&block["text"]),
         "resource_link" => {
             let (uri, name) = (text(&block["uri"])?, text(&block["title"]).or_else(|| text(&block["name"])));
-            Some(format!("[{}](<{uri}>)", name.unwrap_or_else(|| uri.clone())))
+            let mark = if is_picture(&uri) { "!" } else { "" };
+            Some(format!("{mark}[{}](<{uri}>)", name.unwrap_or_else(|| uri.clone())))
         }
         "resource" => text(&block["resource"]["text"]).map(|text| fenced(&text)),
         _ => None,
@@ -150,7 +182,7 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
     Some(match kind {
         "content" => match markdown(&value["content"]) {
             Some(text) => Content::Text { text: clipped(text) },
-            None => other(value["content"]["type"].as_str()?),
+            None => image(&value["content"]).or_else(|| Some(other(value["content"]["type"].as_str()?)))?,
         },
         "diff" => {
             let (path, old, new) = (path(&value["path"], folder)?, text(&value["oldText"]), text(&value["newText"])?);
@@ -311,6 +343,31 @@ mod tests {
         let embedded = json!({ "type": "resource", "resource": { "uri": "x", "text": "```\ncode\n```" } });
         assert_eq!(markdown(&embedded).unwrap(), "````\n```\ncode\n```\n````");
         assert_eq!(markdown(&json!({ "type": "image", "data": "" })), None);
+        let seen = json!({ "type": "resource_link", "uri": "/w/shot.PNG", "name": "撮った画面" });
+        assert_eq!(markdown(&seen).unwrap(), "![撮った画面](</w/shot.PNG>)");
+    }
+
+    #[test]
+    fn only_pictures_that_can_be_shown_as_they_are_are_kept() {
+        let block = |mime: &str, data: &str| json!({ "type": "image", "mimeType": mime, "data": data });
+        let kept = |mime: &str, data: &str| Some(Content::Image { mime: mime.into(), data: data.into() });
+        assert_eq!(image(&block("image/png", "aGk=")), kept("image/png", "aGk="));
+        let inside = json!({ "type": "resource", "resource": { "uri": "x", "mimeType": "image/webp", "blob": "aGk=" } });
+        assert_eq!(image(&inside), kept("image/webp", "aGk="));
+        let long = "a".repeat(HEAVY + 1);
+        for (mime, data) in [("text/html", "aGk="), ("image/png\"x", "aGk="), ("image/png", ""), ("image/png", "a\"b"), ("image/png", &long)] {
+            assert_eq!(image(&block(mime, data)), None, "{mime}");
+        }
+        assert_eq!(image(&json!({ "type": "text", "text": "a" })), None);
+    }
+
+    #[test]
+    fn the_length_of_a_chat_is_read_only_if_it_is_known() {
+        let cost = json!({ "amount": 1.25, "currency": "USD" });
+        let read = usage(&json!({ "used": 5, "size": 10, "cost": cost })).unwrap();
+        assert_eq!((read.used, read.size, read.cost.unwrap().amount), (5, 10, 1.25));
+        assert_eq!(usage(&json!({ "used": 5, "size": 10 })).unwrap().cost, None);
+        assert_eq!((usage(&json!({ "used": 5, "size": 0 })), usage(&json!({ "used": 5 }))), (None, None));
     }
 
     #[test]
@@ -325,6 +382,7 @@ mod tests {
             "status": "completed", "title": null, "content": [
                 { "type": "content", "content": { "type": "text", "text": "ok" } },
                 { "type": "diff", "path": "/w/a.ts", "newText": "a" },
+                { "type": "content", "content": { "type": "image", "mimeType": "image/png", "data": "eA==" } },
                 { "type": "content", "content": { "type": "image", "data": "x" } },
                 { "type": "terminal", "terminalId": "1" },
                 { "type": "new" },
@@ -341,7 +399,8 @@ mod tests {
         assert_eq!(detail.input, json!({ "command": "npm test" }));
         let other = |kind: &str| Content::Other { kind: kind.into() };
         let diff = Content::Diff { path: "a.ts".into(), old: None, new: "a".into() };
-        assert_eq!(detail.content, [Content::Text { text: "ok".into() }, diff, other("image"), other("new")]);
+        let picture = Content::Image { mime: "image/png".into(), data: "eA==".into() };
+        assert_eq!(detail.content, [Content::Text { text: "ok".into() }, diff, picture, other("image"), other("new")]);
     }
 
     #[test]

@@ -108,6 +108,14 @@ const asked = [
   tool('search', '`redirect` を検索'),
   { type: 'agent', text: '原因が分かりました。`redirect()` に、いつも `/` を渡しています。' },
 ];
+/** 1 色の画像の URL（base64 の PNG） */
+const picture = (color, width, height) => {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const context = canvas.getContext('2d');
+  context.fillStyle = color;
+  context.fillRect(0, 0, width, height);
+  return canvas.toDataURL('image/png');
+};
 const talks = {
   chat: {
     items: [
@@ -133,6 +141,17 @@ const talks = {
     view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], held: 1, origin: 7 },
   },
   'chat-stopped': { items: [...asked, tool('execute', 'npm test -- login', 'failed'), { type: 'end', result: 'failed', seconds: 72, detail: '使える回数の上限に達しました', spot: {} }] },
+  'chat-rich': {
+    items: [
+      { type: 'user', text: '直した画面を見せて' },
+      tool('other', '画面を撮る'),
+      { type: 'agent', text: `直した画面です。\n\n![直した画面](${picture('#2b5876', 480, 200)}) ![外の画像](https://example.com/shot.png)\n\n詳しくは [https://github.com/example/app](https://example.net/app) に書きました。\n\n\`\`\`ts\n// 戻り先を、同じサイトの中だけに限る\nexport const safe = (next?: string): string => (next?.startsWith('/') ? next : '/');\n\`\`\`` },
+      { type: 'image', mime: 'image/png' },
+      { type: 'end', result: 'done', seconds: 12, detail: '', spot: {} },
+    ],
+    view: { usage: { used: 158_000, size: 200_000, cost: { amount: 1.84, currency: 'USD' } } },
+  },
+  'chat-find': { items: Array.from({ length: 6 }, () => asked).flat() },
   'chat-new': { items: [], view: { title: '' } },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
@@ -140,11 +159,12 @@ const choice = (id, category, name, value, ...names) => ({ id, name, detail: '',
 const chats = {
   async listen(_, hear) {
     const { items, view } = talks[scene];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, usage: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
     return () => {};
   },
   items: async () => [],
-  detail: async (_, number) => ({ content: talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
+  find: async () => talks[scene].items.map((item, i) => ({ number: i + 1, item })),
+  detail: async (_, number) => ({ content: talks[scene].items[number - 1].type === 'image' ? [{ type: 'image', mime: 'image/png', data: picture('#f5a25d', 240, 120).split(',')[1] }] : talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
   list: async () => [
     { chat: 7, task: 1, tab: null, agent: 'claude', title: '開発サーバーが起動しない原因を調べて', updated: 1700000000 },
@@ -159,6 +179,8 @@ const layout = {
   chat: alone,
   'chat-work': alone,
   'chat-new': alone,
+  'chat-rich': alone,
+  'chat-find': alone,
   'chat-queue': alone,
   'chat-stopped': alone,
   'chat-setup': alone,
@@ -413,6 +435,22 @@ if (scene.startsWith('changes')) {
     await wait(100);
     button?.click();
   }
+}
+// 会話の長さを開く・会話の中を探す（さかのぼった所で、一番下へ戻るボタンも出る）
+if (scene === 'chat-rich') {
+  await wait(300);
+  document.querySelector(`[aria-label^="${t('chat-context')}"]`)?.click();
+}
+if (scene === 'chat-find') {
+  await wait(200);
+  [...chosen].forEach((act) => act('find'));
+  await wait(50);
+  const input = document.querySelector('[role="search"] input');
+  const enter = () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  if (input) input.value = own('ログイン', 'ログイン');
+  input?.dispatchEvent(new Event('input', { bubbles: true }));
+  await wait(400);
+  if (input) for (let i = 0; i < 6; i++) (enter(), await wait(60));
 }
 // 押すと、選べるものが出る
 if (scene === 'rows') {

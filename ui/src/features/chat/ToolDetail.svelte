@@ -1,12 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
-  import { getFormat, getHost, getTranslate } from '../../app/context.ts';
+  import { getFormat, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
-  import Markdown from '../../components/Markdown.svelte';
   import { unseen, type Detail } from '../../domain/chat.ts';
   import type { Message } from '../../domain/translate.ts';
   import DiffView from './DiffView.svelte';
+  import Picture from './Picture.svelte';
+  import Reply from './Reply.svelte';
 
   /** 道具の呼び出しの中身。大きいことがあるので、開いてから読む。 */
   interface Props {
@@ -23,7 +24,6 @@
   let { chat, number, changes, title, asking = false, openLink }: Props = $props();
   const t = getTranslate();
   const format = getFormat();
-  const host = getHost();
   let detail = $state.raw<Detail | null>(null);
   let error = $state.raw<Message | null>(null);
   let reading = false;
@@ -63,9 +63,11 @@
   {#if error}<p>{format(error.key, error.args)}</p>{/if}
   {#each detail?.content ?? [] as content, i (i)}
     {#if content.type === 'text'}
-      <Markdown text={content.text} copy={t('chat-copy')} onLink={openLink} onCopy={host.copy} />
+      <Reply text={content.text} {openLink} />
     {:else if content.type === 'diff'}
       <DiffView {...content} onOpen={() => openLink(content.path)} />
+    {:else if content.type === 'image'}
+      <Picture src="data:{content.mime};base64,{content.data}" />
     {:else}
       <p>{t('chat-content-other', { kind: content.kind })}</p>
     {/if}

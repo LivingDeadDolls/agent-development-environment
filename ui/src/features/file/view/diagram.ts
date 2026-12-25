@@ -1,4 +1,5 @@
 import mermaid from 'mermaid';
+import { pngOf } from '../../../components/png.ts';
 
 let count = 0;
 
@@ -22,13 +23,4 @@ export async function draw(text: string, dark: boolean): Promise<Drawn> {
 }
 
 /** 図を PNG にする。文字がぼやけないように、2 倍の大きさで描く。 */
-export async function toPng({ url, width, height }: Drawn): Promise<Uint8Array> {
-  const image = new Image(width, height);
-  image.src = url;
-  await image.decode();
-  const canvas = new OffscreenCanvas(Math.ceil(width * 2), Math.ceil(height * 2));
-  const context = canvas.getContext('2d')!;
-  context.scale(2, 2);
-  context.drawImage(image, 0, 0, width, height);
-  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
-}
+export const toPng = ({ url, width, height }: Drawn): Promise<Uint8Array> => pngOf(url, { width, height }, 2);

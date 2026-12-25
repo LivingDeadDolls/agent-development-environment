@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::{Asked, Kept, PAGE, Session, now};
 use crate::{
     ChatError, acp,
-    model::{Compaction, Item, Note, Notes, Progress, Spot},
+    model::{Compaction, Item, Note, Notes, Progress, Spot, Usage},
 };
 
 /// 今の要約の、エージェントが付けた番号と、やり取りの中の番号。
@@ -92,7 +92,7 @@ impl Session {
         }
         self.part();
         let notes = &mut self.chat.notes;
-        (notes.session, notes.from, notes.end) = (None, None, None);
+        (notes.session, notes.from, notes.end, notes.usage) = (None, None, None, None);
         self.push(Item::Note { note: Note::Cleared, name: String::new(), value: String::new() }, None);
         self.show();
         self.save().map_err(ChatError::Store)
@@ -146,9 +146,15 @@ impl Session {
     }
 
     /// 会話の長さが届いた。要約の後に初めて届いたものは、要約した後の長さ。
-    pub(super) fn measured(&mut self, used: Option<u64>) {
-        let Some(used) = used else { return };
+    pub(super) fn measured(&mut self, update: &Value) {
+        let Some(used) = update["used"].as_u64() else { return };
         self.used = Some(used);
+        if let Some(now) = acp::usage(update) {
+            let before = self.chat.notes.usage.take();
+            // 費用は、往復の終わりにだけ届く相手がいる
+            self.chat.notes.usage = Some(Usage { cost: now.cost.or(before.and_then(|before| before.cost)), ..now });
+            self.show();
+        }
         let Some((_, number)) = self.compacting else { return };
         let mut settled = false;
         self.change_compaction(number, |compaction| {

@@ -1,3 +1,5 @@
+import { below } from './files.ts';
+
 /** 文字を直す画面のほかの、ファイルの見せ方 */
 export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'notebook' | 'font' | 'office' | 'rtf' | 'archive' | 'book' | 'database' | 'long';
 /** 見た目のまま書く（Markdown だけ）・元の文字を直す・横に並べる・見た目 */
@@ -52,6 +54,24 @@ export const modesOf = (viewer: Viewer | null, text: boolean): Mode[] => (!viewe
 
 /** ファイルをそのまま見せるときの URL（配るのは apps/desktop/src/work.rs）。外のファイル（絶対パス）は `//` から始まる。version が替わると、読み直す */
 export const viewUrl = (task: number, path: string, version: string): string => `work://${task}/${path.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(version)}`;
+
+/**
+ * 会話に書かれた場所（href）が、そのまま見せられる画像なら、その URL とパス。外のもの（https など）は、読むだけで相手に伝わるので、見せない。
+ * 作業フォルダの外のファイルは、URL を作っても、配る側が断る。
+ */
+export function shownAt(task: number, href: string): { url: string; path: string } | null {
+  if (/^data:image\/(?:png|jpeg|gif|webp);base64,[\w+/=]+$/.test(href)) return { url: href, path: '' };
+  let path: string;
+  try {
+    path = decodeURIComponent(href.replace(/^file:\/\/(?:localhost)?(?=\/)/, '').replace(/[?#].*$/, ''));
+  } catch {
+    return null;
+  }
+  if (/^[a-z][a-z\d+.-]*:|^\/\/|^~/i.test(path)) return null;
+  const own = path.startsWith('/') ? path : below('', path);
+  // shortcut: 後から書き換えられたファイルは、今の中身が出る。前の中身が要るようになったら、届いたときに写しておく
+  return own && viewerOf(path) === 'image' ? { url: viewUrl(task, own, ''), path: own } : null;
+}
 
 /** ZIP の中のものを指すパス（core の contents.rs が読む） */
 export const inside = (archive: string, name: string): string => `${archive}!/${name}`;

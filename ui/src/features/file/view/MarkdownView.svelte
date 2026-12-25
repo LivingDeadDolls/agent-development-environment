@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getHost, getTranslate, getWorkspace, getFiles } from '../../../app/context.ts';
   import { toMessage } from '../../../app/to-message.ts';
+  import CodeText from '../../../components/CodeText.svelte';
   import Dialog from '../../../components/Dialog.svelte';
   import Markdown from '../../../components/Markdown.svelte';
   import { folderOf } from '../../../domain/document.ts';
@@ -8,7 +9,6 @@
   import { html } from '../../../domain/markdown-html.ts';
   import { parseFile } from '../../../domain/markdown.ts';
   import { viewUrl } from '../../../domain/view.ts';
-  import CodeText from './CodeText.svelte';
   import DiagramText from './DiagramText.svelte';
   import { liveText } from './live-text.svelte.ts';
   import MathText from './MathText.svelte';

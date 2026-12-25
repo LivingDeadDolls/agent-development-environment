@@ -1991,6 +1991,45 @@ test('待たせた指示を直して途中で渡し、止めた作業を続け�
   }
 });
 
+test('会話で、画像と会話の長さを見て、古いやり取りを探し、一番下へ戻れる', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'rich']);
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    await sees('撮った画面です。');
+    // 見た目と行き先が違うリンクは、本当の行き先が分かる。外の画像は、読みに行かずにリンクにする
+    await sees('(example.org)');
+    await sees('AXLink "外の画像"');
+    shot('画像のある会話');
+    click('button', '撮った画面');
+    await sees('1 / 2');
+    act({ press_key: { key: 'right' } });
+    await sees('2 / 2');
+    act({ press_key: { key: 'escape' } });
+    await gone('2 / 2');
+    click('popupbutton', 'コンテキスト 71%');
+    await sees('142K / 200K トークン（71%）');
+    await sees('費用の目安: $1.23');
+    act({ press_key: { key: 'escape' } });
+    // まだ読んでいない古いものも見つかる
+    cli(['chat', 'send', chat, 'long 300']);
+    cli(['chat', 'wait', chat]);
+    await sees('299 番目。');
+    key('f', 'cmd');
+    await sees('会話を検索');
+    type('100');
+    await sees('1 / 1');
+    await sees('100 番目。');
+    shot('会話の中の検索');
+    act({ press_key: { key: 'escape' } });
+    await gone('会話を検索');
+    click('button', '一番下へ');
+    await gone('一番下へ');
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
+});
+
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);

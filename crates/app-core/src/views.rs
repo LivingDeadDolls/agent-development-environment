@@ -92,6 +92,8 @@ impl Core {
     /// 見せてよいファイルの、絶対パス。
     pub(crate) fn viewable(&self, task: TaskId, path: &str) -> Result<PathBuf, Message> {
         let root = self.work_folder(task)?;
+        // エージェントは、中のものも絶対パスで書く
+        let path = Path::new(path).strip_prefix(&root).ok().and_then(Path::to_str).unwrap_or(path);
         let within = self.files.target(&root, path);
         // 外のファイルと、外を指すリンクは、利用者が開いたものだけ
         let open = |_| {
@@ -194,6 +196,8 @@ pub(crate) mod tests {
         assert_eq!(view("/src/a.png", Some("bytes=2-4")), Some(("234".into(), Some(2), 10, "image/png")));
         assert_eq!(view("/src/a.png", Some("bytes=99-")), Some((String::new(), Some(10), 10, "image/png")));
         let absolute = format!("/{}", outside.display());
+        let own = format!("/{}", work.join("src/a.png").display());
+        assert_eq!(view(&own, None).unwrap().0, "0123456789", "中のものは、絶対パスでも見せる");
         for path in
             ["/none", "/../secret.png", "/src/../../secret.png", "/link.png", &absolute, "src/a.png", "/src", "/"]
         {

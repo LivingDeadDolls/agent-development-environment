@@ -13,7 +13,7 @@
   {#each steps as { text, progress }, i (i)}
     <li class={progress}>
       <span class="mark">{#if progress === 'completed'}<Icon name="check" size={12} />{:else if progress === 'in_progress'}<Spinner />{:else}<i></i>{/if}</span>
-      <span>{text}</span>
+      <span data-words>{text}</span>
       {#if progress === 'completed'}<span class="hidden">{t('tab-done')}</span>{/if}
     </li>
   {/each}

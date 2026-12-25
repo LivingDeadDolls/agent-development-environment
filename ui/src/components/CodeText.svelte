@@ -1,0 +1,81 @@
+<script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
+  import type { Part } from './code.ts';
+
+  /**
+   * 色分けしたコード。lang は、コードブロックに書いた名前か、拡張子。色の部品は、使うときに読み込み、それまでは文字だけを出す。
+   * 書かれている途中のコードは、付けた色を残したまま、続きを足す（届くたびに、色が消えて見えないように）。
+   */
+  let { lang, text }: { lang: string; text: string } = $props();
+  /** 続きが届いている間に、色を付け直す間隔（ミリ秒） */
+  const PACE = 120;
+  // 親が読み直しただけで、中身が同じなら、付け直さない
+  const name = $derived(lang);
+  const source = $derived(text);
+  let painted = $state.raw<{ name: string; text: string; parts: Part[] }>({ name: '', text: '', parts: [] });
+  const parts = $derived(painted.name === name && source.startsWith(painted.text) ? [...painted.parts, { text: source.slice(painted.text.length), kind: '' }] : [{ text: source, kind: '' }]);
+
+  let [busy, gone] = [false, false];
+  onDestroy(() => (gone = true));
+  /** 今の中身に、色を付ける。付けている間に変わったら、間を空けて、もう一度。 */
+  async function paint() {
+    if (busy) return;
+    busy = true;
+    while (name && !gone && (painted.name !== name || painted.text !== source)) {
+      const [lang, text] = [name, source];
+      const parts = await import('./code.ts').then(({ paint }) => paint(lang, text)).catch(() => [{ text, kind: '' }]);
+      painted = { name: lang, text, parts };
+      await new Promise((done) => setTimeout(done, PACE));
+    }
+    busy = false;
+  }
+  $effect(() => {
+    void [name, source];
+    untrack(() => void paint());
+  });
+</script>
+
+{#each parts as part, i (i)}{#if part.kind}<span class={part.kind}>{part.text}</span>{:else}{part.text}{/if}{/each}
+
+<style>
+  span:global(.tok-keyword),
+  span:global(.tok-operator) {
+    color: var(--syntax-keyword);
+  }
+
+  span:global(.tok-string),
+  span:global(.tok-string2) {
+    color: var(--syntax-string);
+  }
+
+  span:global(.tok-number),
+  span:global(.tok-bool),
+  span:global(.tok-atom),
+  span:global(.tok-literal) {
+    color: var(--syntax-constant);
+  }
+
+  span:global(.tok-typeName),
+  span:global(.tok-className),
+  span:global(.tok-namespace) {
+    color: var(--syntax-type);
+  }
+
+  span:global(.tok-propertyName),
+  span:global(.tok-labelName) {
+    color: var(--syntax-property);
+  }
+
+  span:global(.tok-comment),
+  span:global(.tok-meta) {
+    color: var(--muted);
+  }
+
+  span:global(.tok-inserted) {
+    color: var(--done);
+  }
+
+  span:global(.tok-deleted) {
+    color: var(--err);
+  }
+</style>

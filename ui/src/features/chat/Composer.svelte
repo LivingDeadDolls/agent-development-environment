@@ -16,6 +16,7 @@
   import { isOver, type Choice, type View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
   import ChatMenu from './ChatMenu.svelte';
+  import ContextButton from './ContextButton.svelte';
 
   /** 入力欄。下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
   interface Props {
@@ -121,6 +122,7 @@
     </div>
     <!-- 失敗した後などに残った指示も、取り消せるように -->
     {#if working || view.queue.length}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : working ? t('chat-stop') : t('chat-queue-back')} onclick={stop} />{/if}
+    {#if view.usage}<ContextButton {chat} usage={view.usage} compactable={view.can.compact && !working && !view.queue.length} />{/if}
     {#if view.title}<ChatMenu {chat} {view} {working} />{/if}
     <IconButton icon="arrow-up" size={16} {label} disabled={!text.trim()} onclick={() => send()} />
   </div>

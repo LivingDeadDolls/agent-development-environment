@@ -1,29 +1,37 @@
 <script module lang="ts">
+  export interface FindOptions {
+    caseSensitive: boolean;
+    regex: boolean;
+  }
   /** 最後に選んだ探し方。閉じても、ほかのタブでも同じ */
   const chosen = $state<FindOptions>({ caseSensitive: false, regex: false });
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { getTranslate } from '../../app/context.ts';
-  import IconButton from '../../components/IconButton.svelte';
-  import SearchField from '../../components/SearchField.svelte';
-  import type { FindOptions } from './screen.ts';
+  import { onMount, untrack } from 'svelte';
+  import type { Translate } from '../domain/translate.ts';
+  import IconButton from './IconButton.svelte';
+  import SearchField from './SearchField.svelte';
 
-  /** ターミナルの出力の検索。新しい出力（下）から、古いほう（上）へ探していく。 */
+  /** ターミナルの出力と会話の、右上に重ねる検索欄。新しいもの（下）から、古いほう（上）へ探していく。 */
   interface Props {
+    t: Translate;
+    label: string;
     /** 見つかった数と、今いる所（1 から。多すぎて数えないときは 0） */
     found: { count: number; index: number };
+    /** 探し方（大文字と小文字の区別、正規表現）を選べる */
+    options?: boolean;
+    /** 初めから入れておく文字 */
+    first?: string;
     onFind: (text: string, direction: 'older' | 'newer', options: FindOptions) => void;
     onClose: () => void;
   }
-  let { found, onFind, onClose }: Props = $props();
-  const t = getTranslate();
-  let text = $state('');
+  let { t, label, found, options = false, first = '', onFind, onClose }: Props = $props();
+  let text = $state(untrack(() => first));
   /** 書きかけの正規表現（閉じていないかっこなど） */
   const invalid = $derived.by(() => {
     try {
-      return chosen.regex && !new RegExp(text);
+      return options && chosen.regex && !new RegExp(text);
     } catch {
       return true;
     }
@@ -64,12 +72,14 @@
 </script>
 
 <div bind:this={bar} role="search">
-  <SearchField label={t('find-label')} bind:value={text} oninput={() => find('older')} {onkeydown} />
+  <SearchField {label} bind:value={text} oninput={() => find('older')} {onkeydown} />
   <span role="status">
     {#if !text}{:else if invalid}{t('find-invalid')}{:else if !found.count}{t('find-none')}{:else if found.index}{t('find-count', found)}{:else}{t('find-many', { count: found.count })}{/if}
   </span>
-  <IconButton icon="letter-case" label={t('find-case')} aria-pressed={chosen.caseSensitive} onclick={() => toggle('caseSensitive')} />
-  <IconButton icon="regex" label={t('find-regex')} aria-pressed={chosen.regex} onclick={() => toggle('regex')} />
+  {#if options}
+    <IconButton icon="letter-case" label={t('find-case')} aria-pressed={chosen.caseSensitive} onclick={() => toggle('caseSensitive')} />
+    <IconButton icon="regex" label={t('find-regex')} aria-pressed={chosen.regex} onclick={() => toggle('regex')} />
+  {/if}
   <IconButton icon="arrow-up" label={t('find-older')} disabled={!any} onclick={() => step('older')} />
   <IconButton icon="arrow-down" label={t('find-newer')} disabled={!any} onclick={() => step('newer')} />
   <IconButton icon="close" label={t('dialog-close')} onclick={onClose} />

@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChats, getFormat, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChats, getFormat, getHost, getPlugins, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import { targetOf } from '../../domain/links.ts';
   import Ask from './Ask.svelte';
   import Composer from './Composer.svelte';
+  import Find from './Find.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Queue from './Queue.svelte';
+  import { provideRoom, RoomState } from './room.svelte.ts';
+  import RoomOverlay from './RoomOverlay.svelte';
   import Timeline from './Timeline.svelte';
+  import TimelineMenu from './TimelineMenu.svelte';
   import Welcome from './Welcome.svelte';
 
   /** 1 つの会話。上から、やり取り・答えを待っているもの・入力欄。 */
@@ -34,12 +38,27 @@
   const terminals = getTerminals();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
+  const room = provideRoom(new RoomState(untrack(() => task)));
   /** 相手の表示名 */
   const name = $derived(plugins.all.find((plugin) => plugin.id === agent)?.name ?? agent);
   /** まだ何も話していない */
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
   onMount(() => chat.open());
+  const host = getHost();
+  let finding = $state(false);
+  let find = $state<Find>();
+  onMount(() =>
+    host.onMenu((command) => {
+      if (command !== 'find' || !focused || !timeline || document.querySelector('dialog[open]')) return;
+      if (finding) find?.focus();
+      else finding = true;
+    }),
+  );
+  function endFind() {
+    finding = false;
+    composer?.focus();
+  }
   /** 失敗は、渡した先が画面に出す */
   const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
@@ -88,7 +107,8 @@
     {#if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
-      <Timeline bind:this={timeline} {chat} {openLink} />
+      {#if finding && timeline}<Find bind:this={find} {chat} {timeline} onClose={endFind} />{/if}
+      <TimelineMenu {chat} {openLink}><Timeline bind:this={timeline} {chat} {openLink} /></TimelineMenu>
     {/if}
     <div class="dock">
       <Now {chat} {view} />
@@ -107,6 +127,7 @@
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>
   {/if}
 </div>
+<RoomOverlay {room} />
 
 <style>
   .room {

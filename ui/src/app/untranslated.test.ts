@@ -343,9 +343,16 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('CompactionRow', { compaction }, 'chat-compacted-size');
   for (const [progress, key] of [['in_progress', 'chat-compacting'], ['failed', 'chat-compact-failed'], ['cancelled', 'chat-compact-cancelled'], ['completed', 'chat-compacted']]) await draws('CompactionRow', { compaction: { ...compaction, progress, before: null } }, key!);
   await draws('Notice', { item: { type: 'note', note: 'cleared', name: '', value: '' } }, 'chat-note-cleared');
+  await draws('ToEnd', { fresh: false }, 'chat-to-end');
+  await draws('ToEnd', { fresh: true }, 'chat-to-end-new');
+  await draws('Find', { chat }, 'chat-find', 'find-older', 'find-newer', 'dialog-close');
+  await draws('Picture', { src: '1', name: '' }, 'picture-label');
+  await draws('ContextButton', { chat, usage: { used: 1000, size: 2000, cost: { amount: 1, currency: 'USD' } }, compactable: true }, 'chat-context', 'chat-context-used', 'chat-context-cost', 'chat-compact');
+  await draws('TimelineMenu', { chat, children: () => {} }, 'chat-said-menu');
+  assert.match(await drawPart('/src/components/PictureDialog.svelte', { t: mark, all: [{ src: '1', name: '', path: '' }, { src: '2', name: '', path: '' }] }), /⟦picture-label⟧.*⟦picture-place⟧.*⟦find-previous⟧.*⟦find-next⟧.*⟦dialog-close⟧.*⟦image-copy⟧/s);
   await draws('Welcome', { task: 2, name: '1', current: 1 }, 'chat-welcome');
   for (const [kind, ...keys] of [['setup', 'chat-setup-title', 'chat-setup-submit'], ['auth', 'chat-auth-title', 'chat-auth-detail', 'chat-retry'], ['version', 'chat-version-title', 'chat-retry'], ['failed', 'chat-problem-title', 'chat-retry']]) await draws('ProblemCard', { chat, name: '1', problem: { kind, detail: '1' } }, ...keys);
-  assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/components/FindBar.svelte', { t: mark, label: mark('find-label'), found: { count: 0, index: 0 }, options: true }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
   assert.match(
     await drawPart('/src/features/terminal/Terminal.svelte', { task: 2, pane: 3, divided: true }),
     /⟦terminal-menu⟧.*⟦menu-paste⟧.*⟦menu-select-all⟧.*⟦menu-find⟧.*⟦menu-split-right⟧.*⟦menu-pane-zoom⟧.*⟦menu-pane-equalize⟧.*⟦menu-screen-clear⟧.*⟦menu-terminal-reset⟧.*⟦terminal-reset-detail⟧.*⟦terminal-copy-name⟧/s,

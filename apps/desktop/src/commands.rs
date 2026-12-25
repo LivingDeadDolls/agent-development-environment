@@ -1158,6 +1158,12 @@ pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Nu
     core.chat_items(chat, before)
 }
 
+/// `text` が入っているかもしれないやり取り。
+#[command(async)]
+pub fn search_chat(core: State<Core>, chat: ChatId, text: &str) -> Result<Vec<Numbered>, Message> {
+    core.search_chat(chat, text)
+}
+
 /// 道具の呼び出しの中身（渡したものと、返ってきたもの）。
 #[command(async)]
 pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Option<Detail>, Message> {

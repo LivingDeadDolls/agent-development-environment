@@ -40,7 +40,9 @@ export class Chat {
   error = $state.raw<Message | null>(null);
   /** もっと古いものがある */
   more = $state(false);
-  #reading = false;
+  /** 探して見つけたもの。閉じてあるまとまりの中でも、開いて見せる */
+  shown = $state.raw<{ number: number } | null>(null);
+  #reading: Promise<void> | null = null;
   #left = false;
   #leave = () => {};
 
@@ -87,19 +89,33 @@ export class Chat {
 
   item = (number: number): Item | undefined => this.#find(number)?.item;
 
-  /** 古いやり取りを、上に足す。読んでいる途中なら、何もしない。 */
-  async older(): Promise<void> {
-    if (this.#reading || !this.more) return;
-    this.#reading = true;
+  /** 古いやり取りを、上に足す。読んでいる途中なら、それが終わるのを待つ。 */
+  older(): Promise<void> {
+    if (!this.more) return Promise.resolve();
+    return (this.#reading ??= this.#read(Infinity).finally(() => (this.#reading = null)));
+  }
+
+  /** until 番が入るまで、さかのぼって読む。 */
+  async reach(until: number): Promise<void> {
+    await this.#reading;
+    if (this.more && this.entries[0]!.number > until) await (this.#reading = this.#read(until).finally(() => (this.#reading = null)));
+  }
+
+  /** 1 画面分か、until 番が入るまで読んで、まとめて足す。 */
+  async #read(until: number): Promise<void> {
+    const pages: Numbered[][] = [];
     try {
-      const items = await this.port.items(this.id, this.entries[0]!.number);
-      this.entries = [...items.map((one) => new Entry(one)), ...this.entries];
-      this.more = items.length > 0 && items[0]!.number > 1;
+      for (let before = this.entries[0]!.number; ; before = pages.at(-1)![0]!.number) {
+        const page = await this.port.items(this.id, before);
+        if (page.length) pages.push(page);
+        this.more = page.length > 0 && page[0]!.number > 1;
+        if (!this.more || page[0]!.number <= until) break;
+      }
     } catch (e) {
       this.more = false;
       this.error = toMessage(e);
     }
-    this.#reading = false;
+    this.entries = [...pages.toReversed().flat().map((one) => new Entry(one)), ...this.entries];
   }
 
   /** 失敗したら画面に出し、false を返す。 */

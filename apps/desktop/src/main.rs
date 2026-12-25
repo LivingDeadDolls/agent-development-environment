@@ -323,6 +323,7 @@ fn main() {
             commands::listen_chat,
             commands::leave_chat,
             commands::chat_items,
+            commands::search_chat,
             commands::chat_detail,
             commands::wake_chat,
             commands::hold_waiting,

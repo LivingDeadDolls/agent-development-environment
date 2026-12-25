@@ -9,6 +9,7 @@ import { droppedText } from '../../domain/shell-path.ts';
 import { pastedText, replacedKey } from '../../domain/terminal-input.ts';
 import { ANSI } from '../../domain/theme.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
+import type { FindOptions } from '../../components/FindBar.svelte';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installClear } from './clear.ts';
@@ -18,12 +19,6 @@ import { installLinks, type LinkActions } from './links.ts';
 import { speedUpSearch } from './search.ts';
 import { tame } from './tame.ts';
 import { installTyping } from './typing.ts';
-
-export interface FindOptions {
-  /** 大文字と小文字を区別する */
-  caseSensitive: boolean;
-  regex: boolean;
-}
 
 /** 端末の画面。xterm.js を知っているのは、このファイルと、ここから使う隣のファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {

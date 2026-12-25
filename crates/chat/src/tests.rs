@@ -4,6 +4,7 @@ use super::*;
 
 mod branch;
 mod queue;
+mod shown;
 
 type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 

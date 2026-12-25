@@ -6,6 +6,8 @@ export interface ChatPort {
   listen(chat: number, hear: (change: Change) => void): Promise<() => void>;
   /** before 番より前のやり取りを、新しいほうから 1 画面分。番号の順。もう無ければ空 */
   items(chat: number, before: number): Promise<Numbered[]>;
+  /** text が入っているかもしれないやり取り。番号の順で、多すぎれば、新しいほうの 1,000 個だけ。どこに入っているかは、domain/chat-find.ts で決める */
+  find(chat: number, text: string): Promise<Numbered[]>;
   /** 道具の呼び出しの中身 */
   detail(chat: number, number: number): Promise<Detail | null>;
   /** エージェントが動いていなければ、動かす */

@@ -2,13 +2,15 @@
 //! 画面が付いていなくても進む。どのエージェントかは知らない。
 
 mod acp;
+mod find;
 mod model;
 mod ports;
 mod session;
 
 pub use model::{
-    Allow, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Item, Note, Notes,
-    Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Tool, View, Waiting,
+    Allow, Can, Chat, ChatId, Choice, Compaction, Content, Cost, Detail, End, Field, FieldKind, Front, Item, Note,
+    Notes, Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Tool, Usage,
+    View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Written};
 pub use session::{Change, Listener, ListenerId};
@@ -22,9 +24,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use find::Sought;
 use kernel::{StoreError, TaskId};
 use serde_json::{Value, json};
 use session::Session;
+
+/// 会話の中を探すときに、1 回に読むやり取りの数。
+const PAGE: u32 = 500;
 
 /// できなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,6 +253,22 @@ impl Chats {
     /// `before` より前の、最後の `count` 個のやり取り。番号の順。
     pub fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, ChatError> {
         Ok(self.get(chat)?.with(|session| session.items(before, count))?)
+    }
+
+    /// `text` が入っているかもしれないやり取りの、最後の `most` 個。番号の順。どこに入っているかは、描く側が決める。
+    pub fn search(&self, chat: ChatId, text: &str, most: usize) -> Result<Vec<Numbered>, ChatError> {
+        let (live, sought) = (self.get(chat)?, Sought::new(text));
+        let (mut found, mut before) = (vec![], u32::MAX);
+        while found.len() < most {
+            // 読むたびにロックを手放す。長い会話を探している間も、返事が届くように
+            let page = live.with(|session| session.items(before, PAGE))?;
+            let Some(first) = page.first().map(|one| one.number) else { break };
+            before = first;
+            found.extend(page.into_iter().rev().filter(|one| sought.may_be_in(&one.item)));
+        }
+        found.truncate(most);
+        found.reverse();
+        Ok(found)
     }
 
     /// 道具の呼び出しの中身。

@@ -9,13 +9,13 @@
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
+  import FindBar from '../../components/FindBar.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { droppedText } from '../../domain/shell-path.ts';
   import { isSeeThrough } from '../../domain/backdrop.ts';
   import { themeCss } from '../../domain/theme.ts';
   import { message, type Message } from '../../domain/translate.ts';
   import type { TerminalSession, TerminalSink } from '../../ports/terminal.ts';
-  import FindBar from './FindBar.svelte';
   import { createScreen, type Screen } from './screen.ts';
   import Stopped from './Stopped.svelte';
 
@@ -238,7 +238,7 @@
 <div class="panel" bind:this={panel} style:padding="{padding}px {padding}px 0">
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class="screen" bind:this={host}></div></ContextMenu>
-  {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
+  {#if finding}<FindBar bind:this={findBar} {t} label={t('find-label')} {found} options onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
 </div>
 

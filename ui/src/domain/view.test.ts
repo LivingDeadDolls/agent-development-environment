@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byteSize, extensionOf, longPlace, modesOf, viewerOf, viewUrl } from './view.ts';
+import { byteSize, extensionOf, longPlace, modesOf, shownAt, viewerOf, viewUrl } from './view.ts';
 
 test('見せ方は、拡張子で決まる', () => {
   assert.deepEqual(['a/b.PNG', 'x.test.md', 'dir.png/raw', '.svg', 'Makefile', 'a.rs'].map((path) => viewerOf(path)), ['image', 'markdown', null, null, null, null]);
@@ -43,4 +43,13 @@ test('大きすぎる文字のファイルは、見える分だけ読む画面�
 
 test('大きさを、読める形で書く', () => {
   assert.deepEqual([0, 999, 1024, 1536, 10 * 1024, 5.25 * 1024 ** 2, 3 * 1024 ** 3].map(byteSize), ['0 B', '999 B', '1.0 KB', '1.5 KB', '10 KB', '5.3 MB', '3.0 GB']);
+});
+
+test('会話の中の画像は、手元のファイルだけを見せ、外のものは読みに行かない', () => {
+  const url = (href: string) => shownAt(1, href)?.url ?? null;
+  assert.equal(url('./shots/a%20b.png'), 'work://1/shots/a%20b.png?v=');
+  assert.equal(url('/w/web/a.png'), 'work://1//w/web/a.png?v=');
+  assert.equal(url('file:///w/web/a.png?x#y'), 'work://1//w/web/a.png?v=');
+  assert.equal(url('data:image/png;base64,aGk='), 'data:image/png;base64,aGk=');
+  for (const href of ['https://a.example/x.png', '//a.example/x.png', '../secret.png', 'file://host/x.png', 'data:image/svg+xml;base64,aGk=', 'data:text/html,x.png', 'a.txt', 'a.mp4', '%E0%A4%A.png', '~/x.png']) assert.equal(url(href), null, href);
 });

@@ -1,18 +1,19 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
-  import { getHost, getTranslate } from '../../app/context.ts';
-  import Markdown from '../../components/Markdown.svelte';
+  import { getTranslate } from '../../app/context.ts';
   import { rowsOf, type Row } from '../../domain/chat.ts';
   import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
   import Notice from './Notice.svelte';
+  import PictureRow from './PictureRow.svelte';
+  import Reply from './Reply.svelte';
+  import ToEnd from './ToEnd.svelte';
   import Work from './Work.svelte';
 
   /** やり取り。最後のほうだけを読んでおき、上にさかのぼると、続きを読む。一番下にいる間は、書かれるのに付いていく。 */
   let { chat, openLink }: { chat: Chat; openLink: (href: string) => void } = $props();
   const t = getTranslate();
-  const host = getHost();
   let shown: Row<Entry>[] = [];
   const rows = $derived.by(() => (shown = rowsOf(chat.entries, shown)));
   const last = $derived(rows.at(-1));
@@ -23,7 +24,15 @@
 
   let box: HTMLDivElement;
   let content: HTMLDivElement;
-  let following = true;
+  /** 一番下にいて、書かれるのに付いていくか */
+  let following = $state(true);
+  /** 一番下を離れたときの、最後のやり取り */
+  let left = $state(0);
+  const newest = $derived(chat.entries.at(-1)?.number ?? 0);
+  const leave = () => {
+    if (following) left = newest;
+    following = false;
+  };
   /** 最後に見た、送った量と、見える高さ */
   let seen = { top: 0, view: 0 };
   const look = () => (seen = { top: box.scrollTop, view: box.clientHeight });
@@ -32,6 +41,30 @@
   export function toEnd() {
     following = true;
     box.scrollTop = box.scrollHeight;
+    look();
+  }
+
+  /** やり取りを並べている要素。探した文字に印を付けるのに使う */
+  export const body = () => content;
+
+  /** number 番のやり取りを、見える所に出す。古くてまだ読んでいなければ、読んでから。 */
+  export async function show(number: number) {
+    leave();
+    await chat.reach(number);
+    chat.shown = { number };
+    await tick();
+    const row = content.querySelector(`[data-number="${number}"]`);
+    if (!row) return;
+    bring(row);
+    // 見えていなかった行は、描かれて初めて高さが決まる
+    await new Promise(requestAnimationFrame);
+    bring(row);
+  }
+
+  /** 見えていなければ、真ん中（収まらなければ、上の端から）に出す。 */
+  export function bring(place: Element | Range) {
+    const [{ top, bottom, height }, view] = [place.getBoundingClientRect(), box.getBoundingClientRect()];
+    if (top < view.top || bottom > view.bottom) box.scrollTop += height > view.height ? top - view.top : (top + bottom - view.top - view.bottom) / 2;
     look();
   }
 
@@ -48,7 +81,7 @@
     const { scrollTop, scrollHeight, clientHeight } = box;
     if (scrollHeight - scrollTop - clientHeight < 2) following = true;
     // 上に動かしたら、付いていくのをやめる。見える高さも変わっていれば、許可の札などが出入りして、動いただけ
-    else if (scrollTop < seen.top && clientHeight === seen.view) following = false;
+    else if (scrollTop < seen.top && clientHeight === seen.view) leave();
     look();
     if (scrollTop < EARLY) void older();
   }
@@ -66,24 +99,20 @@
   });
 </script>
 
-{#snippet said(entry: Entry)}
-  {#if entry.text.trim()}
-    <Markdown text={entry.text} copy={t('chat-copy')} onLink={openLink} onCopy={host.copy} />
-  {/if}
-{/snippet}
-
 <!-- tabindex: キーボードだけでも送れるように -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="box" bind:this={box} {onscroll} role="region" aria-label={t('chat-timeline')} tabindex="0">
-  <div class="content" bind:this={content}>
+  <div class="content" bind:this={content} data-pictures>
     {#each rows as row (row.key)}
-      <div class="row">
+      <div class="row" data-number={'entry' in row ? row.key : undefined}>
         {#if 'work' in row}
           <Work {chat} entries={row.work} live={working && row === last} {openLink} />
         {:else if row.entry.item.type === 'user'}
-          <p class="user">{row.entry.text}</p>
+          <p class="user" data-words>{row.entry.text}</p>
         {:else if row.entry.item.type === 'agent'}
-          {@render said(row.entry)}
+          {#if row.entry.text.trim()}<Reply text={row.entry.text} writing={working && row === last} {openLink} />{/if}
+        {:else if row.entry.item.type === 'image'}
+          <PictureRow {chat} number={row.key} />
         {:else if row.entry.item.type === 'end'}
           <End {chat} number={row.key} item={row.entry.item} last={row === last} />
         {:else if row.entry.item.type === 'compaction'}
@@ -95,6 +124,7 @@
     {/each}
   </div>
 </div>
+{#if !following}<ToEnd fresh={newest > left} onclick={toEnd} />{/if}
 
 <style>
   .box {
