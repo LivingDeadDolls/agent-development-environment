@@ -137,6 +137,9 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &item("find")?,
                     &item("panel-search")?,
+                    &line()?,
+                    &item("screen-clear")?,
+                    &item("terminal-reset")?,
                 ],
             )?,
             &Submenu::with_items(

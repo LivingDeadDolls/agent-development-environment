@@ -153,6 +153,8 @@ const layout = {
   status: { groups: [split, single(2), pair], active: 100 },
   background: { groups: [split, single(2), pair], active: 100 },
   zoom: { groups: [split, single(2)], active: 100 },
+  'terminal-find': { groups: [split, single(2)], active: 100 },
+  'terminal-menu': { groups: [split, single(2)], active: 100 },
   'tab-menu': { groups: [split, single(2)], active: 100 },
   'plugin-menu': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
@@ -468,6 +470,23 @@ if (scene.startsWith('quick-allow')) void quicks.start(1, shared.name);
 if (scene === 'zoom') {
   await wait(100);
   document.querySelector(`[aria-label="${t('pane-zoom')}"]`)?.click();
+}
+
+// ターミナルの検索の欄で、正規表現を選んだところ。前の版に無ければ、検索の欄だけ
+if (scene === 'terminal-find') {
+  await wait(300);
+  [...chosen].forEach((act) => act('find'));
+  await wait(100);
+  document.querySelector(`[role="search"] [aria-label="${t('find-regex')}"]`)?.click();
+  const input = document.querySelector('[role="search"] input');
+  if (input) input.value = 'w[a-z]+';
+  input?.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// ターミナルの中の右クリック。前の版に無ければ、何もしない
+if (scene === 'terminal-menu') {
+  await wait(300);
+  document.querySelector('.xterm')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 420, clientY: 120 }));
 }
 
 // 入りきらないタブの一覧。前の版に無ければ、何もしない
