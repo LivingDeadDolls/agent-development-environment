@@ -2039,12 +2039,12 @@ test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文
   // 「+」のキーの場所は、キーボードの配列で違うので、メニューから。等倍の画面では、1 つ変えても桁が同じことがある
   for (let i = 0; i < 3; i++) choose('表示', 'ターミナルの文字を大きく');
   const fewer = await cols((count) => count < usual);
-  // 開き直しても、そのまま
-  restart();
-  await sees('web-app');
-  assert.equal(await cols(() => true), fewer);
+  // ほかのタスクへ移って戻っても、そのまま
+  cli(['task', 'open', 2]);
+  cli(['task', 'open', 1]);
+  await cols((count) => count === fewer);
   click('textfield', 'ターミナルの入力');
-  for (let i = 0; i < 4; i++) key('-', 'cmd');
+  act(...Array(5).fill({ press_key: { key: '-', modifiers: ['cmd'] } }));
   await cols((count) => count > usual);
   key('0', 'cmd');
   await cols((count) => count === usual);
@@ -2055,11 +2055,11 @@ test('ターミナルの中に、画像を表示する', async () => {
   const program = join(home, 'image.sh');
   // 16 × 16 の四角（RGB のままのデータ）を、20 桁 10 行に広げる。カーソルは動かさない
   const data = Buffer.from('405060'.repeat(256), 'hex').toString('base64');
-  writeFileSync(program, `clear; printf '\\033_Ga=T,f=24,s=16,v=16,c=20,r=10,C=1;${data}\\033\\\\'; sleep 6; clear\n`);
+  writeFileSync(program, `clear; printf '\\033_Ga=T,f=24,s=16,v=16,c=20,r=10,C=1;${data}\\033\\\\'; read -r _; clear\n`);
   cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
   await until(() => similar(colorOf('AXTextArea', 'ターミナルの入力', 60), [0x40, 0x50, 0x60]));
   shot('画像');
-  await wait(6000);
+  cli(['tab', 'send', tab, '--enter', '']);
 });
 
 test('ポートの一覧に、タブで動かしたサーバーが出て、終了できる', async () => {
