@@ -537,7 +537,7 @@ if (scene === 'menu' || scene === 'remove') {
   const { left, top } = row.getBoundingClientRect();
   row.querySelector('.task').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 100, clientY: top + 20 }));
   await wait(50);
-  if (scene === 'remove') document.querySelector('[role="menu"]:popover-open button:last-child').click();
+  if (scene === 'remove') [...document.querySelectorAll('[role="menu"] button')].find((button) => button.textContent.trim() === t('task-remove'))?.click();
 }
 
 // 1 つ目のタスクを、worktree に移す画面
