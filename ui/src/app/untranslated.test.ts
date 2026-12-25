@@ -309,7 +309,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('CompactionRow', { compaction }, 'chat-compacted-size');
   for (const [progress, key] of [['in_progress', 'chat-compacting'], ['failed', 'chat-compact-failed'], ['cancelled', 'chat-compact-cancelled'], ['completed', 'chat-compacted']]) await draws('CompactionRow', { compaction: { ...compaction, progress, before: null } }, key!);
   await draws('Notice', { item: { type: 'note', note: 'cleared', name: '', value: '' } }, 'chat-note-cleared');
-  await draws('Composer', { chat, view: talk, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop', 'chat-send-later');
+  await draws('Composer', { chat, view: { ...talk, asks: [], can: { ...talk.can, steer: false } }, agent: '1', agents: [] }, 'chat-send-later');
   const attached = [...items[0].attachments!, { id: 2, name: '1', type: 'file', path: '1', folder: false }];
   await draws('Composer', { chat: { ...chat, draft: { ...chat.draft, adding: 1 } }, view: { ...talk, takes: { images: false }, attachments: attached }, agent: '1', agents: [] }, 'chat-attachments', 'chat-detach', 'chat-detach', 'chat-attaching', 'error-chat-no-images', 'chat-attach');
   for (const note of ['no_images', 'lost']) await draws('Notice', { item: { type: 'note', note, name: '', value: '' } }, `chat-note-${note.replace('_', '-')}`);

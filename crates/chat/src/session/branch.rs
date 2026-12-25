@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Asked, Kept, PAGE, Session, handoff::agent_before, now};
 use crate::{
-    ChatError, acp,
+    ChatError, Way, acp,
     model::{Compaction, Item, Note, Notes, Progress, Spot},
 };
 
@@ -120,7 +120,7 @@ impl Session {
         if self.busy() || !self.chat.notes.queue.is_empty() {
             return Err(ChatError::Busy);
         }
-        self.send(&format!("/{}", acp::COMPACT))
+        self.send(&format!("/{}", acp::COMPACT), vec![], Way::Queue)
     }
 
     /// 要約の知らせ。初めて聞く番号なら、やり取りに足す。
