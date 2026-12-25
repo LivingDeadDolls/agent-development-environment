@@ -343,6 +343,16 @@ globalThis.kit ??= (() => {
   const BLOCKS = 'address, article, aside, blockquote, button, dd, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, label, li, main, nav, ol, option, p, pre, section, table, td, th, tr, ul, body';
   const SHOWN = { 'kit-found': 'background: #ffe08a; color: #000', 'kit-now': 'background: #ff9632; color: #000' };
   let found = { text: '', all: [], now: 0 };
+  /** 囲んでいるボタン。WebKit は、ボタンの中の文字には色を付けない。属性を変えると、ページに気づかれるので、動きとして付ける */
+  let rings = [];
+  function ring(all, now) {
+    rings.forEach((one) => one.cancel());
+    rings = all.flatMap((range, i) => {
+      const line = `3px solid ${i === now ? '#ff9632' : '#ffe08a'}`;
+      const button = range.startContainer.parentElement?.closest('button');
+      return button ? [button.animate({ outline: [line, line] }, { duration: 1, fill: 'forwards' })] : [];
+    });
+  }
   /** 見えている文字から、text の場所を全部探す（Range の並び）。大文字と小文字は、分けない。 */
   function search(text) {
     const nodes = [];
@@ -389,6 +399,7 @@ globalThis.kit ??= (() => {
       }
       colors.set('kit-found', new Highlight(...all));
       colors.set('kit-now', Object.assign(new Highlight(...all.slice(now, now + 1)), { priority: 1 }));
+      ring(all, now);
     }
     const range = all[now];
     if (range) {

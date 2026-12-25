@@ -330,7 +330,7 @@ impl Core {
     }
 
     /// 囲んだものに、断り書きを付ける。URL と題も、ページが決めるので、囲みの中に入れる。
-    pub(super) fn from_page(&self, page: PageId, text: &str) -> Result<String, Message> {
+    pub(super) fn quote_page(&self, page: PageId, text: &str) -> Result<String, Message> {
         let now = self.page_now(page)?;
         let whole = quote(&format!("url: {}\ntitle: {}\n{text}", now.url, now.title));
         Ok(format!("{}\n{whole}", self.text(&phrases::page_quoted())))
@@ -353,7 +353,7 @@ impl Core {
             let seen = self.in_page(page, "outline", json!([within, MOST]))?;
             (seen["text"].as_str().unwrap_or_default().to_owned(), seen["cut"] == true)
         };
-        let mut all = self.from_page(page, &text)?;
+        let mut all = self.quote_page(page, &text)?;
         if cut {
             all += &format!("\n{}", self.text(&phrases::page_cut()));
         }

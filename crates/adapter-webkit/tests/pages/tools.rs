@@ -9,7 +9,7 @@ pub fn finding_words(bench: &Bench) {
     let site = Site::start(&[(
         "/",
         "<p>みかん と りんご</p><p>Apple apple <b>ap</b>ple</p><p hidden>apple</p><p>ap</p><p>ple</p>
-<div style='height:3000px'></div><p>最後の apple</p>",
+<div style='height:3000px'></div><p>最後の apple</p><button>押す</button>",
     )]);
     let page = bench.open(&site.url("/"));
     let before = bench.run(page, "document.body.innerHTML");
@@ -22,6 +22,9 @@ pub fn finding_words(bench: &Bench) {
     assert!(bench.run(page, "scrollY").as_f64().unwrap() > 1000.0, "見える所に出す");
     assert_eq!(seek("りん", 0)["count"], 1);
     assert_eq!([seek("zzz", 0), seek("", 0)], [json!({ "count": 0, "index": 0 }), json!({ "count": 0, "index": 0 })]);
+    let line = || bench.run(page, "getComputedStyle(document.querySelector('button')).outlineStyle");
+    assert_eq!((seek("押す", 0)["count"].as_i64(), line()), (Some(1), json!("solid")), "ボタンの中には、色が付かない");
+    assert_eq!((seek("", 0)["count"].as_i64(), line()), (Some(0), json!("none")));
     assert_eq!(bench.run(page, "document.body.innerHTML"), before, "ページの中身は変えない");
     bench.engine.close(page);
 }

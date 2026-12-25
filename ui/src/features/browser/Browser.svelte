@@ -239,16 +239,15 @@
             }}
           />
         {/if}
+        <!-- ページの中の場所に出すものは、穴の中に置く（大きさを決めた画面は、真ん中にある） -->
+        {#if pages.acted?.tab === tab && pages.acted.at}<span class="hand" style:left="{pages.acted.at[0] * scale}px" style:top="{pages.acted.at[1] * scale}px"></span>{/if}
+        {#if doing === 'pick'}
+          <Picker {tab} {notes} {scale} {shown} bind:draft onAdd={(target, text, kind) => attempt(pages.port.note(tab, target, text, kind))} onArea={(area) => void shoot(area)} onClose={() => (doing = null)} />
+        {/if}
       </div>
       {#if finding}<Find bind:this={find} {tab} onClose={() => (finding = false)} />{/if}
-      {#if pages.acted?.tab === tab}
-        {#if pages.acted.at}<span class="hand" style:left="{pages.acted.at[0] * scale}px" style:top="{pages.acted.at[1] * scale}px"></span>{/if}
-        <p class="acting" role="status">{t('page-acting')}</p>
-      {/if}
+      {#if pages.acted?.tab === tab}<p class="acting" role="status">{t('page-acting')}</p>{/if}
       {#if pages.hovered?.tab === tab && !doing}<p class="link">{shownAddress(pages.hovered.link)}</p>{/if}
-      {#if doing === 'pick'}
-        <Picker {tab} {notes} {scale} {shown} bind:draft onAdd={(target, text, kind) => attempt(pages.port.note(tab, target, text, kind))} onArea={(area) => void shoot(area)} onClose={() => (doing = null)} />
-      {/if}
       {#if page.asking}
         <!-- 同じものの間は、作り直さない（打っている途中のものが消える） -->
         {#key page.asking.turn}<Asking asking={page.asking} {focused} onAnswer={answer} />{/key}
@@ -307,6 +306,7 @@
 
   /* 何も塗らない。下に敷いたページが見える */
   .hole {
+    position: relative;
     flex: 1;
     min-height: 0;
   }
@@ -371,7 +371,8 @@
 
   .acting {
     position: absolute;
-    inset-block-end: var(--space-2);
+    /* リンクの行き先（.link）の上 */
+    inset-block-end: 28px;
     inset-inline-start: var(--space-2);
     padding: 2px var(--space-2);
     border-radius: var(--radius-s);
@@ -383,7 +384,6 @@
 
   /* 決めた大きさの画面。入りきらなければ、形を保って縮める。まわりは塗る（穴の中は塗れないので、影で） */
   .sized {
-    position: relative;
     flex: none;
     width: min(calc(100cqw - 2 * var(--space-4)), calc(var(--w) * 1px), calc((100cqh - 2 * var(--space-4)) * var(--w) / var(--h)));
     aspect-ratio: var(--w) / var(--h);

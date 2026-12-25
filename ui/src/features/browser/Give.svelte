@@ -53,7 +53,8 @@
     <ol>
       {#each notes as note (note.id)}
         <!-- CLI（browser notes）と同じ番号 -->
-        <li value={note.id}>
+        <li>
+          <b>{note.id}</b>
           <code data-tooltip={note.selector}>{note.label}</code>
           <span>{note.kind === 'ask' ? `${t('page-note-ask')}: ` : ''}{note.text}</span>
           <IconButton icon="close" size={12} label={t('page-note-remove')} onclick={() => onRemove(note.id)} />
@@ -96,14 +97,24 @@
     min-height: 0;
     margin: 0;
     padding: 0;
-    list-style-position: inside;
+    list-style: none;
   }
 
   li {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     gap: var(--space-2);
     align-items: center;
+  }
+
+  /* ページの上の印（Picker）と同じ */
+  b {
+    padding: 0 6px;
+    border-radius: var(--radius-l);
+    background: var(--focus);
+    color: var(--on-accent);
+    font-size: var(--text-s);
+    line-height: 16px;
   }
 
   code {

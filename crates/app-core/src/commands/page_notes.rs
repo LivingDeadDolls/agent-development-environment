@@ -102,7 +102,7 @@ impl Core {
                 let Inspect { tab, target } = ask.read()?;
                 let page = self.ready_page(&tab)?;
                 let seen = self.element(page, &target)?;
-                Ok(self.from_page(page, &seen)?.into())
+                Ok(self.quote_page(page, &seen)?.into())
             }
             "note" => {
                 let Add { tab, target, text, kind } = ask.read()?;
@@ -205,7 +205,7 @@ impl Core {
         let picture = |path: &str| self.text(&phrases::page_picture(Arg::Text(path.into())));
         let mut all: Vec<String> = text.filter(|text| !text.trim().is_empty()).into_iter().collect();
         all.extend(file.map(|file| picture(&file.display().to_string())));
-        all.push(self.from_page(page, "")?);
+        all.push(self.quote_page(page, "")?);
         for Note { id, text, kind, selector, label } in notes {
             let kind = match kind {
                 Kind::Change => phrases::page_note_change(),

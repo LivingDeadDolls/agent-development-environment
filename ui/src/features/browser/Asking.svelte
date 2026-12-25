@@ -93,6 +93,8 @@
     background: var(--raised);
     box-shadow: var(--shadow-float);
     font-size: var(--text-m);
+    /* 許してよいかを聞くときに、札そのものがキーボードを受け取る */
+    outline: none;
   }
 
   form {
