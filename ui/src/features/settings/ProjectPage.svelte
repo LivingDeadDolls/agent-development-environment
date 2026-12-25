@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getAttempt, getTranslate, getWorkspace } from '../../app/context.ts';
-  import Button from '../../components/Button.svelte';
+  import FileField from '../../components/FileField.svelte';
   import ProjectImage from '../../components/ProjectImage.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { Project } from '../../domain/workspace.ts';
@@ -32,26 +32,26 @@
 
 {#if error}<p role="alert">{error}</p>{/if}
 <Section>
-  <Row label={t('settings-project-name')}>
+  <Row label={t('settings-project-name')} detail={t('settings-project-name-detail')}>
     <ValueField label={t('settings-project-name')} value={name === folder_name ? '' : name} placeholder={folder_name} commit={(typed) => act(() => workspace.renameProject(id, typed))} />
   </Row>
-  <Row label={t('settings-project-icon')} detail={icon?.split('/').at(-1) ?? t('settings-project-icon-none')}>
-    <div>
+  <Row label={t('settings-project-icon')} detail={t('settings-project-icon-detail')}>
+    <FileField
+      label={t('settings-project-icon')}
+      value={icon?.split('/').at(-1) ?? ''}
+      placeholder={t('settings-project-icon-none')}
+      chooseLabel={t('settings-project-icon-choose')}
+      clearLabel={t('settings-project-icon-remove')}
+      onchoose={() => void choose()}
+      onclear={() => void act(() => workspace.resetProjectIcon(id))}
+    >
       <!-- 設定を開いている間、サイドバーはぼけて見えない -->
       <ProjectImage src={workspace.images[id]} {name} />
-      {#if icon}<Button label={t('settings-project-icon-remove')} size="small" onclick={() => void act(() => workspace.resetProjectIcon(id))} />{/if}
-      <Button label={t('settings-project-icon-choose')} size="small" onclick={() => void choose()} />
-    </div>
+    </FileField>
   </Row>
 </Section>
 
 <style>
-  div {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-  }
-
   p {
     margin: 0 0 var(--space-4);
     color: var(--err);

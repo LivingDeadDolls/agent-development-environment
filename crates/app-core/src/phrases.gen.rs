@@ -233,8 +233,16 @@ pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
 }
 
+pub fn settings_project_name_detail() -> Message {
+    Message { key: "settings-project-name-detail".into(), args: [].into() }
+}
+
 pub fn settings_project_icon() -> Message {
     Message { key: "settings-project-icon".into(), args: [].into() }
+}
+
+pub fn settings_project_icon_detail() -> Message {
+    Message { key: "settings-project-icon-detail".into(), args: [].into() }
 }
 
 pub fn settings_project_icon_none() -> Message {

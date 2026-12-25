@@ -34,7 +34,7 @@ const projectSettings = async (label) => {
   await sees('設定の分類');
   click('popupbutton', '設定の対象');
   click('statictext', label);
-  await sees(`「${label}」だけに使う設定です`);
+  await sees('アプリ内の表示だけが変わり');
 };
 const close = () => key('escape');
 /** 入力欄を、打った文字に置き換える。空なら、消すだけ */
@@ -512,13 +512,13 @@ test('プロジェクトの表示名とアイコンは、CLI からも設定か�
   assert.throws(() => similar(colorOf('AXButton', 'site', 3), [0x90, 0x60, 0x70]), '縦長の画像が、枠からはみ出している');
   shot('プロジェクトの表示名とアイコン');
   await projectSettings('site');
-  await sees('tall.png');
+  await sees('"アイコン" = "tall.png"');
   shot('プロジェクトの設定');
   fill('表示名', 'page');
   await until(() => assert.equal(first()[1], 'page'));
   fill('表示名', '');
   await until(() => assert.equal(first()[1], 'web-app'));
-  click('button', '外す');
+  click('button', '画像を外す');
   await gone('tall.png');
   assert.equal(first()[3], '');
   close();

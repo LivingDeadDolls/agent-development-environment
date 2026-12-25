@@ -183,8 +183,8 @@
       {@render toggle(t('settings-program-copy'), terminal.program_can_copy, (on) => setTerminal({ program_can_copy: on }), t('settings-program-copy-detail'))}
     </Section>
   {:else}
-    {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
     {#if page === 'plugins'}
+      {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
       <PluginsPage project={chosen?.id ?? null} />
     {:else if page === 'shortcuts'}
       <p class="note">{t('settings-shortcuts-note')}</p>

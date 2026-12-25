@@ -82,8 +82,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
   const projectPage = (icon: string | null) => drawPart('/src/features/settings/SettingsDialog.svelte', { page: 'project', project: 1 }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
-  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-note⟧.*⟦settings-project-name⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
-  assert.match(await projectPage('/3'), /⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
+  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-name⟧.*⟦settings-project-name-detail⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-detail⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
+  assert.doesNotMatch(await projectPage(null), /⟦settings-project-icon-remove⟧/);
+  assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
