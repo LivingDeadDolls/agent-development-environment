@@ -31,6 +31,7 @@
   import QuitHint from './features/notices/QuitHint.svelte';
   import OutlinePanel from './features/outline/OutlinePanel.svelte';
   import { operations } from './features/palette/operations.ts';
+  import { otherwise } from './features/palette/otherwise.ts';
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
   import SidePanel from './features/panel/SidePanel.svelte';
@@ -39,6 +40,7 @@
   import PortsPanel from './features/ports/PortsPanel.svelte';
   import AllowDialog from './features/quick/AllowDialog.svelte';
   import { quickItems } from './features/quick/quick-items.ts';
+  import { fileItems } from './features/quick-open/file-items.ts';
   import QuickOpen from './features/quick-open/QuickOpen.svelte';
   import SearchPanel from './features/search/SearchPanel.svelte';
   import { settingItems, type Place } from './features/settings/items.ts';
@@ -96,7 +98,7 @@
   }
   const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
-  const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting)];
+  const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting), fileItems(app)];
   let sidebar = $state<Sidebar>();
   /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、worktree の整理か、初めての案内か、設定） */
   let shown = $state<'palette' | 'file-open' | 'terminals' | 'worktrees' | 'welcome' | 'settings' | null>(null);
@@ -279,7 +281,7 @@
 {#if shown === 'palette'}
   <Palette
     {sources}
-    otherwise={(title) => (workspace.board.projects.length ? { id: 'task', label: t('palette-task-new', { title }), icon: 'compose', run: () => sidebar?.newTask(title) } : null)}
+    otherwise={(text) => otherwise(app, text, (title) => sidebar?.newTask(title))}
     onClose={(run) => void closeShown().then(run).catch((e) => (workspace.error = toMessage(e)))}
   />
 {/if}

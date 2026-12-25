@@ -521,6 +521,7 @@ palette-operations = 操作
 palette-settings = 設定
 palette-theme = テーマを変更
 palette-more = ほか { $count } 件
+palette-page-open = 「{ $text }」をブラウザーで開く
 palette-task-new = 新しいタスク「{ $title }」を作成…
 
 tab-new = 新しいタブ

@@ -25,4 +25,6 @@ export interface Source {
   first?: (all: Found[]) => Found[];
   /** 全部を先に読めないもの（会話の中身など）を、打つたびに探す。返したものは、そのまま一番下に出す。signal は、続きを打って、もう要らなくなったとき */
   find?: (query: string, signal: AbortSignal) => Promise<Found[]>;
+  /** 探す画面を閉じた */
+  close?: () => void;
 }
