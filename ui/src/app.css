@@ -112,12 +112,12 @@ body {
 }
 
 /*
- * 縦に送る所。スクロールバーの分をいつも空けておき、出ても消えても、中身の左右の端を動かさない。
+ * 縦に送る所。スクロールバーの場所をいつも置いておき、送れても送れなくても、中身の左右の端を動かさない。
+ * scrollbar-gutter は使わない（WebKit は、下の幅ではなく、標準のスクロールバーの幅を空ける）。
  * 幅は --space-2。置く側は、右の余白をその分だけ減らすと、ほかの項目と端がそろう
  */
 .steady {
-  scrollbar-gutter: stable;
-  overflow-y: auto;
+  overflow-y: scroll;
 }
 
 .steady::-webkit-scrollbar {
