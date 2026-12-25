@@ -58,8 +58,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
       general: {},
       appearance: { theme: 'system', background_image: '/1' },
       notifications: {},
+      chat: { follow_up: 'steer', suggest: true },
       browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' },
-      chat: { follow_up: 'steer' },
       changes: { tree: false, split: false, wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '1' },
       plugins: { enabled: [] },
       worktree: { create: true, base: '', place: '', prefix: '', tidy_days: 0 },
@@ -367,41 +367,73 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const draws = async (part: string, props: object, ...keys: string[]) => assert.match(await drawPart(`/src/features/chat/${part}.svelte`, props), new RegExp(keys.map((key) => `⟦${key}⟧`).join('.*'), 's'));
   const pick = { value: '1', name: '1', detail: '2' };
   const items = [
-    { type: 'user', text: '1' },
+    { type: 'user', text: '1', attachments: [{ id: 1, name: '1', type: 'image', width: 1, height: 1, bytes: 1, path: null }] },
     { type: 'tool', title: '1', kind: 'execute', progress: 'failed', places: [] },
     { type: 'permission', tool: 2, options: ['allow_once', 'allow_always', 'reject_once', 'reject_always'].map((kind) => ({ id: kind, name: '1', kind })), answer: null },
     { type: 'question', message: '1', fields: [{ key: '1', title: '1', detail: '2', required: true, kind: 'many', picks: [pick], default: null }], answer: null },
     { type: 'plan', steps: [{ text: '1', progress: 'completed' }] },
     { type: 'agent', text: '```\n1\n```' },
     { type: 'note', note: 'unset', name: '1', value: '1' },
-    { type: 'end', result: 'failed', seconds: 1, detail: '1', spot: {} },
+    { type: 'end', result: 'failed', seconds: 1, detail: '1', spot: {}, work: { from: '1', to: { tree: '2' }, files: 1, added: 2, deleted: 3 } },
     { type: 'thought', text: '' },
+    { type: 'subagent', title: '', detail: '', model: '', progress: 'in_progress', stoppable: true, since: 1 },
   ];
-  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], held: null, asks: [3, 4], problem: null, can: { steer: true, fork: true, compact: true }, origin: null };
-  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text };
+  const written = { port: { image: async () => null, text: async () => null }, draft: { text: '', commands: [], adding: 0, touch: () => {} } };
+  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], takes: null, attachments: [], queue: [], held: null, asks: [3, 4], asked: [], subagents: [], secrets: [], suggestion: '', shelf: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, born: 'fork', undo: true, next: null, briefing: false, quota: null };
+  const chat = { id: 1, view: talk, ...written, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text, writing: true, alive: true, resting: false, isRunning: () => true, background: [] };
   await draws('Chat', { data: null }, 'chat-missing');
   await draws('Timeline', { chat }, 'chat-timeline', 'chat-work', 'chat-work-execute', 'chat-copy', 'chat-note-unset', 'chat-end-failed', 'chat-thought');
   await draws('Work', { chat, entries: chat.entries.slice(1, 5), live: true }, 'chat-tool-failed', 'chat-permission-waiting', 'chat-plan');
   await draws('Ask', { chat, number: 3 }, 'tab-blocked', 'chat-permission-title', 'chat-allow-once', 'chat-allow-always', 'chat-reject-once', 'chat-reject-always', 'chat-ask-more');
   await draws('Ask', { chat, number: 4 }, 'tab-blocked', 'chat-question-skip', 'chat-question-submit');
+  const helper = { number: 10, item: items[9] };
+  const helped = { ...talk, asks: [3], asked: [{ number: 3, within: 10, item: items[2] }], subagents: [helper] };
+  await draws('SubagentList', { chat, view: helped }, 'chat-subagents', 'chat-subagent', 'chat-took', 'chat-subagent-stop');
+  await draws('SubagentView', { chat: { ...chat, view: helped }, one: helper }, 'chat-subagent-back', 'chat-subagent', 'chat-took', 'chat-stop');
+  await draws('SubagentView', { chat, one: { ...helper, item: { ...items[9], progress: 'completed' } } }, 'chat-subagent-back', 'chat-subagent-done');
+  await draws('Ask', { chat: { ...chat, view: helped }, number: 3 }, 'tab-blocked', 'chat-subagent', 'chat-permission-title');
   await draws('Now', { chat, view: { ...talk, asks: [] } }, 'tab-working', 'chat-took', 'tab-done');
   await draws('Now', { chat, view: { ...talk, phase: 'starting', asks: [] } }, 'chat-starting');
+  const attached = [...items[0].attachments!, { id: 2, name: '1', type: 'file', path: '1', folder: false }, { id: 3, name: '1', type: 'excerpt', source: 'diff', uri: '', brief: '1', lines: 1, bytes: 1, note: '1' }];
+  await draws('ExcerptDialog', { chat, item: attached[2], editable: true }, 'chat-excerpt-note', 'chat-excerpt-note-example', 'dialog-close', 'chat-excerpt-save');
+  await draws('Composer', { chat: { ...chat, draft: { ...chat.draft, adding: 1 } }, view: { ...talk, takes: { images: false }, attachments: attached }, agent: '1', agents: [] }, 'chat-attachments', 'chat-detach', 'chat-detach', 'chat-attaching', 'error-chat-no-images', 'chat-attach', 'chat-attach-files', 'chat-attach-secret');
+  await draws('Composer', { chat, view: { ...talk, phase: 'ready', asks: [], suggestion: '⟦1⟧', shelf: ['1'] }, agent: '1', agents: [] }, '1', 'chat-attach', 'chat-shelf', 'chat-suggestion', 'chat-more');
+  await draws('ManyDialog', { chat, agents: [{ id: '1', name: '1' }] }, 'chat-many-title', 'chat-many-detail', 'dialog-cancel', 'chat-many-submit');
+  await draws('SecretDialog', { chat }, 'chat-secret-title', 'chat-secret-detail', 'chat-secret-name', 'chat-secret-value', 'chat-secret-submit');
+  await draws('SecretCard', { chat, ask: { id: 1, name: '1', detail: '2' } }, 'chat-secret-ask', 'chat-secret-detail', 'chat-secret-refuse', 'chat-secret-give');
   await draws('Composer', { chat, view: { ...talk, asks: [4] }, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop');
   // 許可の確認を待っている間は、断る代わりの指示になる
   await draws('Composer', { chat, view: talk, agent: '1', agents: [] }, 'chat-instead-example', 'chat-more', 'chat-remove', 'chat-send-instead');
   await draws('Composer', { chat, view: { ...talk, asks: [] }, agent: '1', agents: [] }, 'chat-send-now');
-  await draws('ChatMenu', { chat, view: talk, working: false }, 'chat-more', 'chat-compact', 'chat-restart', 'chat-clear', 'chat-remove');
-  const waiting = { ...talk, asks: [], queue: [{ id: 1, text: '1' }] };
+  await draws('ChatMenu', { chat, view: talk, working: false }, 'chat-more', 'chat-again', 'chat-again-detail', 'chat-side', 'chat-compact', 'chat-restart', 'chat-clear', 'chat-remove');
+  const waiting = { ...talk, asks: [], queue: [{ id: 1, text: '1', attachments: [] }] };
   await draws('Queue', { chat, view: waiting }, 'chat-queue', 'chat-queue-move', 'chat-queue-now', 'chat-queue-edit', 'chat-queue-remove');
   await draws('Queue', { chat, view: { ...waiting, phase: 'ready' } }, 'chat-queue-resume');
-  await draws('QueueRow', { text: '1', editing: true, now: true }, 'chat-queue-text', 'chat-queue-cancel', 'chat-queue-save');
-  await draws('OriginBar', { chat, origin: 1 }, 'chat-origin', 'chat-origin-open');
-  const ended = { ...chat, view: { ...talk, phase: 'ready' } };
-  await draws('End', { chat: ended, number: 8, item: items[7], last: true }, 'chat-end-failed', 'chat-continue', 'chat-fork');
+  await draws('Queue', { chat, view: { ...waiting, queue: [{ id: 1, text: '1', attachments: [] }, { id: 2, text: '2', attachments: [] }] } }, 'chat-queue-merge');
+  await draws('QueueRow', { text: '1', attached: '', editing: true, now: true }, 'chat-queue-text', 'chat-queue-cancel', 'chat-queue-save');
+  await draws('OriginBar', { chat, view: talk, origin: 1 }, 'chat-origin', 'chat-origin-bring', 'chat-origin-open');
+  await draws('OriginBar', { chat, view: { ...talk, born: 'handed' }, origin: 1 }, 'chat-origin-handed', 'chat-origin-open');
+  await draws('OriginBar', { chat, view: { ...talk, born: 'handed', briefing: true }, origin: 1 }, 'chat-origin-briefing');
+  await draws('OriginBar', { chat, view: { ...talk, born: 'side' }, origin: 1 }, 'chat-origin-side');
+  await draws('NextAgent', { chat, view: talk, agent: '1' }, 'chat-next', 'chat-next-cancel');
+  await draws('QuotaCard', { chat, quota: { resets: null, retry: null } }, 'chat-quota', 'chat-quota-wait');
+  await draws('End', { chat, number: 1, item: { type: 'end', result: 'quota', seconds: 1, detail: '' }, last: true }, 'chat-end-quota');
+  await draws('BackgroundList', { entries: chat.entries.slice(1, 2) }, 'chat-background');
+  await draws('Notice', { item: { type: 'note', note: 'switched', name: '1', value: '' } }, 'chat-note-switched');
+  await draws('ChatMenu', { chat, view: { ...talk, agent: '2' }, working: false }, 'chat-switch', 'chat-hand', 'chat-remove');
+  const ended = { ...chat, resting: true, view: { ...talk, phase: 'ready' } };
+  await draws('End', { chat: ended, number: 8, item: items[7], last: true }, 'chat-end-failed', 'chat-changed', 'chat-continue', 'chat-fork');
+  await draws('UserRow', { chat, text: '1', attachments: [], onRewind: () => {} }, 'chat-rewind');
+  await draws('Rewound', { turns: 2, onUndo: () => {} }, 'chat-rewound', 'chat-undo');
+  await draws('RewindDialog', { chat, number: 1 }, 'chat-rewind-title', 'chat-rewind-detail', 'dialog-cancel', 'chat-rewind-submit');
+  await draws('RewindDialog', { chat, number: null }, 'chat-undo-title', 'chat-undo');
+  await draws('Notice', { item: { type: 'note', note: 'unrecorded', name: '', value: '' } }, 'chat-note-unrecorded');
   const compaction = { progress: 'completed', summary: '1', error: '', before: 120_000, after: 20_000 };
   await draws('CompactionRow', { compaction }, 'chat-compacted-size');
   for (const [progress, key] of [['in_progress', 'chat-compacting'], ['failed', 'chat-compact-failed'], ['cancelled', 'chat-compact-cancelled'], ['completed', 'chat-compacted']]) await draws('CompactionRow', { compaction: { ...compaction, progress, before: null } }, key!);
   await draws('Notice', { item: { type: 'note', note: 'cleared', name: '', value: '' } }, 'chat-note-cleared');
+  await draws('Composer', { chat, view: { ...talk, asks: [], can: { ...talk.can, steer: false } }, agent: '1', agents: [] }, 'chat-send-later');
+  for (const note of ['no_images', 'lost']) await draws('Notice', { item: { type: 'note', note, name: '', value: '' } }, `chat-note-${note.replace('_', '-')}`);
   await draws('Welcome', { task: 2, name: '1', current: 1 }, 'chat-welcome');
   for (const [kind, ...keys] of [['setup', 'chat-setup-title', 'chat-setup-submit'], ['auth', 'chat-auth-title', 'chat-auth-detail', 'chat-retry'], ['version', 'chat-version-title', 'chat-retry'], ['failed', 'chat-problem-title', 'chat-retry']]) await draws('ProblemCard', { chat, name: '1', problem: { kind, detail: '1' } }, ...keys);
   assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);

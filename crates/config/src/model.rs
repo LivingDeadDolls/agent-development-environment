@@ -359,6 +359,12 @@ pub struct Notifications {
 pub struct Chat {
     /// 作業の途中で送った指示の扱い。⌘ を押しながら送ると、もう一方になる
     pub follow_up: FollowUp,
+    /// 契約の枠を使い切ったら、戻ってから自動で続ける
+    pub continue_after_limit: bool,
+    /// アプリを終えて途中で止まった作業を、開き直したときに自動で続ける
+    pub continue_after_restart: bool,
+    /// 作業が終わると、次の指示の候補を出す（エージェントに考えてもらうので、契約の枠を少し使う）
+    pub suggest: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -372,7 +378,7 @@ pub enum FollowUp {
 
 impl Default for Chat {
     fn default() -> Self {
-        Self { follow_up: FollowUp::Queue }
+        Self { follow_up: FollowUp::Queue, continue_after_limit: false, continue_after_restart: false, suggest: true }
     }
 }
 

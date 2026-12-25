@@ -2,26 +2,59 @@
 
 use serde_json::{Value, json};
 
-use super::{Asked, Session, now};
+use super::{Asked, Session, draft::check, now};
 use crate::{
-    ChatError, acp,
-    model::{Item, Permission, Phase, Waiting},
+    ChatError, Way, acp,
+    draft::{Attached, Attachment},
+    model::{Item, Note, Permission, Phase, Waiting},
 };
 
 impl Session {
-    /// 指示を送る。作業している途中か、まだ動いていなければ、順番を待つ。
-    pub fn send(&mut self, text: &str) -> Result<(), ChatError> {
-        self.line_up(text)?;
+    /// 指示を送る。まだ動いていなければ、順番を待つ。
+    pub fn send(&mut self, text: &str, attachments: Vec<Attachment>, way: Way) -> Result<(), ChatError> {
+        match way {
+            Way::Queue => {
+                self.line_up(text, attachments)?;
+                self.paused = false;
+                self.stop_waiting();
+                self.advance()
+            }
+            Way::Now => self.send_now(text, attachments),
+            Way::Instead(number) => self.send_instead(number, text, attachments),
+        }
+    }
+
+    /// 途中で終わった作業を続ける。待っている指示より先に、`text` を送る。
+    pub fn go_on(&mut self, text: &str) -> Result<(), ChatError> {
+        if self.busy() {
+            return Err(ChatError::Busy);
+        }
+        let id = self.line_up(text, vec![])?;
         self.paused = false;
+        self.move_waiting(id, 0)
+    }
+
+    /// 待っている指示を、1 つにまとめる。直している途中か、渡している途中のものがあれば断る。
+    pub fn merge(&mut self) -> Result<(), ChatError> {
+        let queue = &mut self.chat.notes.queue;
+        if self.held.is_some() || queue.len() < 2 || queue.iter().any(|one| one.handed) {
+            return Err(ChatError::NotWaiting);
+        }
+        check(queue.iter().flat_map(|one| &one.attachments).map(|one| &one.kind))?;
+        let rest = queue.split_off(1);
+        for Waiting { text, attachments, .. } in rest {
+            queue[0].text = [&queue[0].text, &text].map(String::as_str).join("\n\n").trim().into();
+            queue[0].attachments.extend(attachments);
+        }
         self.advance()
     }
 
     /// 指示を、作業の途中でも、すぐに渡す。作業していなければ、順番を待たせずに送るだけ。
-    pub fn send_now(&mut self, text: &str) -> Result<(), ChatError> {
+    fn send_now(&mut self, text: &str, attachments: Vec<Attachment>) -> Result<(), ChatError> {
         if self.phase == Phase::Working && !self.chat.notes.can.steer {
             return Err(ChatError::Unable);
         }
-        let id = self.line_up(text)?;
+        let id = self.line_up(text, attachments)?;
         self.deliver(id)
     }
 
@@ -31,18 +64,18 @@ impl Session {
             return Err(ChatError::Busy);
         }
         self.paused = false;
-        if self.chat.notes.queue.is_empty() { self.send(text) } else { self.advance() }
+        if self.chat.notes.queue.is_empty() { self.send(text, vec![], Way::Queue) } else { self.advance() }
     }
 
     /// 許可の確認に、断る代わりの指示で答える。断ったうえで、指示を次に渡す。
-    pub fn send_instead(&mut self, number: u32, text: &str) -> Result<(), ChatError> {
+    fn send_instead(&mut self, number: u32, text: &str, attachments: Vec<Attachment>) -> Result<(), ChatError> {
         let at = self.asks.iter().position(|(one, _)| *one == number).ok_or(ChatError::NotAsking)?;
         let Some(Item::Permission(Permission { options, .. })) = self.kept.get(&number).map(|kept| &kept.item) else {
             return Err(ChatError::NotAsking);
         };
         let refusing = |kind: &str| options.iter().find(|option| option.kind == kind);
         let refusal = refusing("reject_once").or(refusing("reject_always")).map(|option| option.id.clone());
-        let id = self.line_up(text)?;
+        let id = self.line_up(text, attachments)?;
         if let Some(option) = refusal {
             self.answer(number, &option.into())?;
         } else {
@@ -56,8 +89,8 @@ impl Session {
     }
 
     /// 列の最後に並べて、書き留める。番号を返す。
-    fn line_up(&mut self, text: &str) -> Result<u64, ChatError> {
-        if text.trim().is_empty() {
+    fn line_up(&mut self, text: &str, attachments: Vec<Attachment>) -> Result<u64, ChatError> {
+        if text.trim().is_empty() && attachments.is_empty() {
             return Err(ChatError::Blank);
         }
         // 前の指示の番号は、使い回さない（直している間に送られたものと、取り違えないように）
@@ -65,7 +98,8 @@ impl Session {
         self.last_waiting = self.last_waiting.max(newest) + 1;
         let id = self.last_waiting;
         let notes = &mut self.chat.notes;
-        notes.queue.push(Waiting { id, text: text.trim_end().into(), handed: false, returned: false });
+        let text = text.trim_end().into();
+        notes.queue.push(Waiting { id, text, attachments, handed: false, returned: false });
         (notes.seen, notes.updated) = (true, now());
         self.unsaved = true;
         // 書き留めてから送る
@@ -92,10 +126,10 @@ impl Session {
 
     /// 待っている指示を書き換える。
     pub fn rewrite(&mut self, id: u64, text: &str) -> Result<(), ChatError> {
-        if text.trim().is_empty() {
+        let at = self.place(id)?;
+        if text.trim().is_empty() && self.chat.notes.queue[at].attachments.is_empty() {
             return Err(ChatError::Blank);
         }
-        let at = self.place(id)?;
         self.chat.notes.queue[at].text = text.trim_end().into();
         self.release(id);
         self.advance()
@@ -144,10 +178,13 @@ impl Session {
         if !self.chat.notes.can.steer {
             return Err(ChatError::Unable);
         }
+        let Waiting { text, attachments, .. } = &self.chat.notes.queue[at];
+        // 渡せないものが付いていることは、順番が来たときに知らせる
+        let Ok(prompt) = self.prompt(text, attachments) else { return self.move_waiting(id, 0) };
         self.chat.notes.queue[at].handed = true;
         let params = json!({
             "sessionId": self.chat.notes.session,
-            "prompt": prompt(&self.chat.notes.queue[at]),
+            "prompt": prompt,
             // ちょうど作業が終わったところなら、受け取らずに返してもらう。こちらから、ふつうの指示として送り直す
             "_meta": { "steering": { "idleBehavior": "promptRequired" } },
         });
@@ -161,11 +198,11 @@ impl Session {
         let Some(at) = self.chat.notes.queue.iter().position(|one| one.id == id) else { return };
         match answer.ok().and_then(|answer| answer["outcome"].as_str()) {
             Some("injected" | "startedNewTurn") => {
-                let Waiting { text, .. } = self.chat.notes.queue.remove(at);
+                let Waiting { text, attachments, .. } = self.chat.notes.queue.remove(at);
                 // この往復の初めの指示の、位置を待っているかは変わらない。書いている途中の返事も、そのまま続く
-                let (quiet, open) = (self.quiet, self.open.take().filter(|open| open.message.is_some()));
-                self.push(Item::User { text, spot: None, steered: true }, None);
-                (self.quiet, self.open) = (quiet, open);
+                let (quiet, open) = (self.quiet, self.thread.open.take().filter(|open| open.message.is_some()));
+                self.push(Item::User { text, attachments, spot: None, steered: true, files: None }, None);
+                (self.quiet, self.thread.open) = (quiet, open);
                 self.chat.notes.updated = now();
             }
             outcome => {
@@ -186,28 +223,58 @@ impl Session {
 
     /// 待っている指示があり、受けられるなら、1 つ送る。直している途中のものと、受け取ったか分からないものは、追い越さない。
     pub(super) fn pump(&mut self) {
+        // 替えるのを待っていたら、先に替える。前の相手には送らない
+        self.change_over();
         let queue = &self.chat.notes.queue;
         let next = queue.first().filter(|one| self.held != Some(one.id) && !queue.iter().any(|one| one.handed));
-        if self.phase != Phase::Ready || self.paused || next.is_none() {
+        // 戻している途中に送ると、戻した分と一緒に隠れる
+        let changing = self.moving || self.chat.notes.next.is_some();
+        if self.phase != Phase::Ready || self.paused || next.is_none() || changing {
             return;
         }
-        let waiting = self.chat.notes.queue.remove(0);
-        if self.chat.notes.title.is_empty() {
-            self.chat.notes.title = super::brief(&acp::plain(&waiting.text));
+        let Waiting { text, attachments, .. } = self.chat.notes.queue.remove(0);
+        let named = self.chat.notes.title.is_empty();
+        if named {
+            let name = attachments.first().map(|one| one.name.as_str());
+            let named: &str = if text.is_empty() { name.unwrap_or_default() } else { &text };
+            self.chat.notes.title = super::brief(&acp::plain(named));
         }
-        let spot = self.chat.notes.end.take();
-        let number = self.push(Item::User { text: waiting.text.clone(), spot, steered: false }, None);
+        let prompt = self.prompt(&text, &attachments);
+        let spot = self.chat.notes.end.clone().filter(|_| prompt.is_ok());
+        let item = Item::User { text: text.clone(), attachments, spot, steered: false, files: None };
+        let number = self.push(item, None);
+        let mut blocks = match prompt {
+            Ok(prompt) => prompt,
+            Err(note) => {
+                self.push(Item::Note { note, name: String::new(), value: String::new() }, None);
+                return self.pump();
+            }
+        };
+        self.chat.notes.end = None;
+        self.suggestion.clear();
         self.quiet = Some(number);
         (self.chat.notes.turn, self.chat.notes.updated) = (Some(now()), now());
         self.phase = Phase::Working;
         self.changes += 1;
-        self.plan = None;
-        let params = json!({ "sessionId": self.chat.notes.session, "prompt": prompt(&waiting) });
-        self.ask(Asked::Prompt, "session/prompt", params);
+        self.thread.plan = None;
+        if let (Some(brief), Some(blocks)) = (self.briefing(&text, number), blocks.as_array_mut()) {
+            blocks.insert(0, json!({ "type": "text", "text": brief }));
+        }
+        let params = json!({ "sessionId": self.chat.notes.session, "prompt": blocks });
+        self.prepare(number, params, named);
     }
-}
 
-/// エージェントに渡す形。
-fn prompt(waiting: &Waiting) -> Value {
-    json!([{ "type": "text", "text": waiting.text }])
+    /// エージェントに渡す形。送れなければ、その理由。
+    fn prompt(&self, text: &str, attachments: &[Attachment]) -> Result<Value, Note> {
+        let images = attachments.iter().any(|one| matches!(one.kind, Attached::Image { .. }));
+        let takes = self.chat.notes.takes.unwrap_or_default();
+        if images && !takes.images {
+            return Err(Note::NoImages);
+        }
+        let body = |id| {
+            let read = self.repository.body(self.chat.id, id);
+            read.inspect_err(|e| log::error!("could not read an attachment: {e:?}")).ok().flatten()
+        };
+        acp::prompt(text, attachments, takes, body).ok_or(Note::Lost)
+    }
 }

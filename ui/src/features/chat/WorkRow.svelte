@@ -4,22 +4,21 @@
   import Icon from '../../components/Icon.svelte';
   import type { IconName } from '../../components/icons.ts';
   import Markdown from '../../components/Markdown.svelte';
-  import { isOver, titleOf, workOf, type Item, type Progress, type Work } from '../../domain/chat.ts';
+  import { isOver, titleOf, workOf, type Item, type Numbered, type Progress, type Work } from '../../domain/chat.ts';
   import Spinner from './Spinner.svelte';
   import Steps from './Steps.svelte';
   import ToolDetail from './ToolDetail.svelte';
 
-  /** 作業の 1 行。押すと、中身が開く。 */
-  let { chat, entry, openLink }: { chat: Chat; entry: Entry; openLink: (href: string) => void } = $props();
+  /** 作業の 1 行。押すと、中身が開く。サブエージェントなら、その中を見る。 */
+  let { chat, entry, openLink, onOpen }: { chat: Chat; entry: Entry; openLink: (href: string) => void; onOpen: (one: Numbered) => void } = $props();
   const t = getTranslate();
   const host = getHost();
   let open = $state(false);
   const item = $derived(entry.item);
 
-  const WORKS: Record<Work, IconName> = { execute: 'terminal', edit: 'compose', read: 'eye', search: 'search', other: 'more' };
+  const WORKS: Record<Work, IconName> = { execute: 'terminal', edit: 'compose', read: 'eye', search: 'search', agent: 'agents', other: 'more' };
   const lineOf = (text: string) => text.trim().split('\n')[0]!.replace(/[*`#]/g, '');
-  /** 動いているものは、会話が止まっていれば、もう動いていない（アプリを終えたなど） */
-  const alive = $derived(chat.view?.phase !== 'idle');
+  const alive = $derived(item.type === 'subagent' ? chat.isRunning(entry.number) : chat.alive);
 
   /** 確認の答え。待っている間は、入力欄の上に出ている */
   function answered({ options, answer }: Extract<Item, { type: 'permission' }>): string {
@@ -29,6 +28,7 @@
   }
 
   const row = $derived.by((): { icon: IconName; text: string; mono?: boolean; progress?: Progress; more: boolean } => {
+    if (item.type === 'subagent') return { icon: 'agents', text: [item.title || t('chat-subagent'), item.detail].filter(Boolean).join(' — '), progress: item.progress, more: true };
     if (item.type === 'tool') return { icon: WORKS[workOf(item.kind)], text: titleOf(item.title) || item.kind, mono: item.kind === 'execute', progress: item.progress, more: true };
     if (item.type === 'plan') return { icon: 'list', text: t('chat-plan', { done: item.steps.filter(({ progress }) => progress === 'completed').length, count: item.steps.length }), more: true };
     if (item.type === 'permission') return { icon: 'circle-check', text: answered(item), more: false };
@@ -39,7 +39,7 @@
 </script>
 
 <li>
-  <button type="button" tabindex="0" aria-expanded={row.more ? open : undefined} disabled={!row.more} onclick={() => (open = !open)}>
+  <button type="button" tabindex="0" aria-expanded={row.more && item.type !== 'subagent' ? open : undefined} disabled={!row.more} onclick={() => (item.type === 'subagent' ? onOpen({ number: entry.number, item }) : (open = !open))}>
     <Icon name={row.icon} size={13} />
     <span class={['text', { mono: row.mono }]}>{row.text}</span>
     {#if row.progress === 'failed'}<span class="failed">{t('chat-tool-failed')}</span>

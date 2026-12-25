@@ -18,6 +18,8 @@ pub enum Scope {
     Branch { base: Option<String> },
     /// 1 つのコミット。1 つ前（いくつもあれば、1 つ目の親）と比べる
     Commit { id: String },
+    /// 2 つの記録（git の tree）。会話の 1 往復で変わったものなど
+    Trees { from: String, to: String },
 }
 
 /// 比べる片方の側。

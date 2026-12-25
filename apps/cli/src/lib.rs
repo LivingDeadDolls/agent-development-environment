@@ -292,6 +292,8 @@ mod tests {
                 "browser.sites",
                 "browser.downloads",
                 "browser.servers",
+                "chat.changes",
+                "chat.subagents",
             ];
             for column in command.columns.iter().filter(|_| !empty.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);

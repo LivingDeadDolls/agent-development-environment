@@ -125,6 +125,7 @@ fn main() {
                 handle.state::<Core>().renew_terminals();
                 // 前の版のホストを入れ替えた後に、つなぐ
                 watch(handle.clone());
+                handle.state::<Core>().sweep_chat_records();
                 // 前の版のホストが動いている間などは、確かめられない
                 while !handle.state::<Core>().close_orphans() {
                     std::thread::sleep(Duration::from_secs(60));
@@ -343,8 +344,27 @@ fn main() {
             commands::leave_chat,
             commands::chat_items,
             commands::chat_detail,
+            commands::sent_prompts,
+            commands::keep_chat_draft,
+            commands::send_chat_draft,
+            commands::shelve_draft,
+            commands::unshelve_draft,
+            commands::send_to_many,
+            commands::current_branch,
+            commands::attach_files,
+            commands::attach_image,
+            commands::choose_attachments,
+            commands::detach,
+            commands::attached_image,
+            commands::attached_text,
+            commands::annotate,
+            commands::attach_secret,
+            commands::answer_secret,
             commands::wake_chat,
             commands::hold_waiting,
+            commands::wait_for_quota,
+            commands::plan_chat,
+            commands::move_chat,
             commands::can_update,
             commands::check_update,
             commands::install_update,

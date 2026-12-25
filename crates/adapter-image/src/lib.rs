@@ -1,5 +1,6 @@
 //! 画像のファイルを、画面に出せる形にする。ここは、一覧に出すプロジェクトの画像（フォルダの中から探すものと、利用者が選んだもの）。
 
+mod attached;
 mod background;
 
 use std::{
@@ -11,6 +12,7 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use task::ProjectImages;
 
+pub use attached::{Attached, attached, attached_data};
 pub use background::background;
 
 /// 探す所。先にあるものを使う。
@@ -107,6 +109,12 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
     let made = folder.path().join("image");
     let mut sips = Command::new("/usr/bin/sips");
     sips.args(["-Z", &side.to_string(), "-s", "format", format]).arg(image).arg("--out").arg(&made);
+    run(sips, patience)?;
+    std::fs::read(&made).ok()
+}
+
+/// 終わるまで待つ。時間がかかりすぎれば、止めて None。
+fn run(mut sips: Command, patience: Duration) -> Option<()> {
     let mut sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
     let start = Instant::now();
     while sips.try_wait().ok()?.is_none() {
@@ -117,7 +125,7 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    std::fs::read(&made).ok()
+    Some(())
 }
 
 /// 画面に出せる URL。

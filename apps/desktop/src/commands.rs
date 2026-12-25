@@ -12,7 +12,7 @@ use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
-use chat::{Change, ChatId, Detail, Numbered};
+use chat::{Change, ChatId, Detail, Moved, Numbered, Way};
 use config::{Config, Quick, Theme};
 use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
 use kernel::{Arg, Message, TaskId};
@@ -1281,14 +1281,20 @@ pub fn keep_picture(core: State<Core>, request: Request) -> Result<Picture, Mess
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
+/// `within` は、見るサブエージェントの番号。会話そのものなら None。
 #[command(async)]
-pub fn listen_chat(core: State<Core>, chat: ChatId, screen: Channel) -> Result<chat::ListenerId, Message> {
+pub fn listen_chat(
+    core: State<Core>,
+    chat: ChatId,
+    within: Option<u32>,
+    screen: Channel,
+) -> Result<chat::ListenerId, Message> {
     let listener = move |change: &Change| {
         let change = serde_json::to_string(change).expect("plain data");
         // 送れないのは、画面がもう無いとき
         let _ = screen.send(InvokeResponseBody::Json(change));
     };
-    core.listen_chat(chat, Box::new(listener))
+    core.listen_chat(chat, within, Box::new(listener))
 }
 
 #[command(async)]
@@ -1296,10 +1302,10 @@ pub fn leave_chat(core: State<Core>, chat: ChatId, listener: chat::ListenerId) {
     core.leave_chat(chat, listener);
 }
 
-/// `before` 番より前のやり取りを、新しいほうから 1 画面分。
+/// `before` 番より前のやり取りを、新しいほうから 1 画面分。`within` は、見るサブエージェントの番号。
 #[command(async)]
-pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
-    core.chat_items(chat, before)
+pub fn chat_items(core: State<Core>, chat: ChatId, within: Option<u32>, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.chat_items(chat, within, before)
 }
 
 /// 道具の呼び出しの中身（渡したものと、返ってきたもの）。
@@ -1308,10 +1314,149 @@ pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Optio
     core.chat_detail(chat, number)
 }
 
+/// 前に送った指示を、`before` 番より前から、新しいほうを 1 回分。
+#[command(async)]
+pub fn sent_prompts(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.sent_prompts(chat, before)
+}
+
+/// 書きかけの文を覚える。
+#[command(async)]
+pub fn keep_chat_draft(core: State<Core>, chat: ChatId, text: &str) -> Result<(), Message> {
+    core.keep_chat_draft(chat, text)
+}
+
+/// 書きかけの指示を送る。`now` は、作業の途中でも、すぐに渡す。`instead` は、断る許可の確認（やり取りの番号）。
+#[command(async)]
+pub fn send_chat_draft(
+    core: State<Core>,
+    chat: ChatId,
+    text: &str,
+    now: bool,
+    instead: Option<u32>,
+) -> Result<(), Message> {
+    core.send_chat_draft(chat, text, instead.map_or(if now { Way::Now } else { Way::Queue }, Way::Instead))
+}
+
+/// 書きかけの指示を、付けたものごと取っておく。
+#[command(async)]
+pub fn shelve_draft(core: State<Core>, chat: ChatId, text: &str) -> Result<(), Message> {
+    core.shelve_draft(chat, text)
+}
+
+/// 取っておいた `at` 番目を戻し、その文を返す。
+#[command(async)]
+pub fn unshelve_draft(core: State<Core>, chat: ChatId, at: usize, text: &str) -> Result<String, Message> {
+    core.unshelve_draft(chat, at, text)
+}
+
+/// 書きかけの指示を、いくつかのエージェントに送る。相手ごとのタスクは、返事をした後も、裏で用意が続く。
+#[command]
+pub async fn send_to_many(
+    handle: AppHandle,
+    chat: ChatId,
+    text: String,
+    agents: Vec<String>,
+) -> Result<Vec<TaskId>, Message> {
+    let send = move || {
+        let tasks: Vec<_> =
+            handle.state::<Core>().send_to_many(chat, &text, &agents)?.into_iter().map(|task| task.id).collect();
+        tasks.iter().for_each(|task| make_task(&handle, *task, false));
+        Ok(tasks)
+    };
+    spawn_blocking(send).await.expect("send_to_many panicked")
+}
+
+/// タスクが今いるブランチ。
+#[command(async)]
+pub fn current_branch(core: State<Core>, task: TaskId) -> Option<String> {
+    core.current_branch(task)
+}
+
+/// 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける。画像の変換に時間がかかるので、別のスレッドで動かす。
+#[command]
+pub async fn attach_files(handle: AppHandle, chat: ChatId, paths: Vec<String>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().attach_files(chat, &paths)).await.expect("attach_files panicked")
+}
+
+/// 書きかけの指示に、ファイルになっていない画像（base64）を付ける。
+#[command]
+pub async fn attach_image(handle: AppHandle, chat: ChatId, name: String, data: String) -> Result<(), Message> {
+    let attach = move || handle.state::<Core>().attach_image(chat, name, &data);
+    spawn_blocking(attach).await.expect("attach_image panicked")
+}
+
+/// 付けるファイルを選んでもらう。選ばずに閉じたら空。
+#[command(async)]
+pub fn choose_attachments(handle: AppHandle) -> Vec<String> {
+    let files = handle.dialog().file().blocking_pick_files().unwrap_or_default();
+    files.iter().map(ToString::to_string).collect()
+}
+
+#[command(async)]
+pub fn detach(core: State<Core>, chat: ChatId, id: u32) -> Result<(), Message> {
+    core.detach(chat, id)
+}
+
+/// 付けた、抜き出した文。
+#[command(async)]
+pub fn attached_text(core: State<Core>, chat: ChatId, id: u32) -> Result<Option<String>, Message> {
+    core.attached_text(chat, id)
+}
+
+/// 付けた、抜き出した文のコメントを変える。
+#[command(async)]
+pub fn annotate(core: State<Core>, chat: ChatId, id: u32, note: &str) -> Result<(), Message> {
+    core.annotate(chat, id, note)
+}
+
+/// 秘密の値を、場所だけを渡すファイルにして、書きかけの指示に付ける。
+#[command(async)]
+pub fn attach_secret(core: State<Core>, chat: ChatId, name: &str, value: &str) -> Result<(), Message> {
+    core.attach_secret(chat, name, value)
+}
+
+/// エージェントに頼まれた秘密の値を渡す。断るなら `value` は無し。
+#[command(async)]
+pub fn answer_secret(core: State<Core>, chat: ChatId, id: u64, value: Option<String>) -> Result<(), Message> {
+    core.answer_secret(chat, id, value.as_deref())
+}
+
+/// 付けた画像の URL。
+#[command(async)]
+pub fn attached_image(core: State<Core>, chat: ChatId, id: u32, small: bool) -> Result<Option<String>, Message> {
+    core.attached_image(chat, id, small)
+}
+
 /// エージェントが動いていなければ、動かす。
 #[command(async)]
 pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
     core.wake_chat(chat)
+}
+
+/// 会話を戻すと変わるファイル。作業フォルダの記録が無ければ None。`number` は、どの指示の前まで戻すか。None なら、前に戻したのを、元に戻す。
+#[command]
+pub async fn plan_chat(handle: AppHandle, chat: ChatId, number: Option<u32>) -> Result<Option<chat::Plan>, Message> {
+    spawn_blocking(move || handle.state::<Core>().plan_chat(chat, number)).await.expect("plan_chat panicked")
+}
+
+/// 会話を戻す。`files` は、一緒に戻すファイル、`seen` は、それを決めたときの様子（`chat::Plan::seen`）。
+#[command]
+pub async fn move_chat(
+    handle: AppHandle,
+    chat: ChatId,
+    number: Option<u32>,
+    files: Vec<String>,
+    seen: String,
+) -> Result<Moved, Message> {
+    let go = move || handle.state::<Core>().move_chat(chat, number, &files, &seen);
+    spawn_blocking(go).await.expect("move_chat panicked")
+}
+
+/// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
+#[command(async)]
+pub fn wait_for_quota(core: State<Core>, chat: ChatId, on: bool) -> Result<(), Message> {
+    core.wait_for_quota(chat, on)
 }
 
 /// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。

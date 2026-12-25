@@ -1,5 +1,7 @@
 import { createContext } from 'svelte';
+import type { Context } from '../domain/draft.ts';
 import { isWeb } from '../domain/links.ts';
+import { guard } from '../domain/secret.ts';
 import type { Format, Translate } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
 import type { HostPort } from '../ports/host.ts';
@@ -77,6 +79,24 @@ export const getServers = () => getApp().servers;
 export const getChats = () => getApp().chats;
 export const getLayouts = () => getApp().layouts;
 export const getHost = () => getApp().host;
+
+/**
+ * 会話の入力欄に、文脈（ファイルや差分の行、ターミナルの出力、Web ページの要素など）を付ける口。送りはしない。
+ * タスクで使っている会話に付け、そのタブへ移る（会話が無ければ開く）。失敗は、ほかの失敗と同じ所に出し、false を返す。
+ */
+export function getAttach(): (task: number, context: Context) => Promise<boolean> {
+  const { chats, host, workspace } = getApp();
+  return async (task, context) => {
+    try {
+      // 選んだ所に鍵があれば、名前に置き換える（付けた文は、会話の記録に残る）
+      await host.showTab(await chats.attach({ task }, { ...context, text: guard(context.text, 1).text }));
+      return true;
+    } catch (e) {
+      workspace.error = toMessage(e);
+      return false;
+    }
+  };
+}
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {

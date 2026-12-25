@@ -5,7 +5,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getAttach, getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
@@ -40,6 +40,7 @@
   const appHost = getHost();
   const settings = getSettings();
   const plugins = getPlugins();
+  const attach = getAttach();
   const openLink = getOpenLink();
   const pages = getPages();
 
@@ -98,6 +99,7 @@
   const name = $derived(`${task}.${pane}`);
   const items = $derived<MenuItem[]>([
     ...(selected ? [{ label: t('menu-copy'), icon: 'copy', onclick: () => shown && appHost.copy(shown.selected()) } satisfies MenuItem] : []),
+    ...(selected && plugins.agents.length ? [{ label: t('chat-quote'), icon: 'chat', onclick: () => shown && void attach(task, { source: 'terminal', name: t('chat-quote-terminal', { tab: name }), text: shown.selected() }) } satisfies MenuItem] : []),
     { label: t('menu-paste'), icon: 'clipboard', onclick: appHost.paste },
     { label: t('menu-select-all'), icon: 'select', onclick: () => shown?.selectAll() },
     { label: t('menu-find'), icon: 'search', onclick: find },

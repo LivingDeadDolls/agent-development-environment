@@ -3,22 +3,24 @@
   import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
   import type { IconName } from '../../components/icons.ts';
-  import { countWorks, type Work } from '../../domain/chat.ts';
+  import { countWorks, type Numbered, type Work } from '../../domain/chat.ts';
   import WorkRow from './WorkRow.svelte';
 
   /** 続けて行った作業のまとまり。閉じている間は、種類ごとの数だけを見せる。live は、今進んでいるもので、最後のほうを見せる。考えた内容だけなら、まとめない。 */
-  let { chat, entries, live, openLink }: { chat: Chat; entries: Entry[]; live: boolean; openLink: (href: string) => void } = $props();
+  let { chat, entries, live, openLink, onOpen }: { chat: Chat; entries: Entry[]; live: boolean; openLink: (href: string) => void; onOpen: (one: Numbered) => void } = $props();
   const t = getTranslate();
 
   /** 進んでいる間、閉じていても見せる数 */
   const RECENT = 4;
-  const ICONS: Record<Work, IconName> = { execute: 'terminal', edit: 'compose', read: 'eye', search: 'search', other: 'more' };
-  const label = (work: Work): string => ({ execute: t('chat-work-execute'), edit: t('chat-work-edit'), read: t('chat-work-read'), search: t('chat-work-search'), other: t('chat-work-other') })[work];
+  const ICONS: Record<Work, IconName> = { execute: 'terminal', edit: 'compose', read: 'eye', search: 'search', agent: 'agents', other: 'more' };
+  const label = (work: Work): string => ({ execute: t('chat-work-execute'), edit: t('chat-work-edit'), read: t('chat-work-read'), search: t('chat-work-search'), agent: t('chat-work-agent'), other: t('chat-work-other') })[work];
 
   let open = $state(false);
   const counts = $derived(countWorks(entries.map(({ item }) => item)));
   const count = $derived(counts.reduce((sum, [, count]) => sum + count, 0));
-  const shown = $derived(open || !count ? entries : live ? entries.slice(-RECENT) : []);
+  /** 会話そのものでは、動いているサブエージェントは、入力欄の上に並んでいる */
+  const listed = ({ item, number }: Entry) => chat.within === null && item.type === 'subagent' && chat.isRunning(number);
+  const shown = $derived(open || !count ? entries : live ? entries.filter((entry) => !listed(entry)).slice(-RECENT) : []);
 </script>
 
 {#if count}
@@ -32,7 +34,7 @@
 {/if}
 {#if shown.length}
   <ul class={{ inside: count }}>
-    {#each shown as entry (entry.number)}<WorkRow {chat} {entry} {openLink} />{/each}
+    {#each shown as entry (entry.number)}<WorkRow {chat} {entry} {openLink} {onOpen} />{/each}
   </ul>
 {/if}
 

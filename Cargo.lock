@@ -60,6 +60,7 @@ name = "adapter-git"
 version = "0.0.0"
 dependencies = [
  "changes",
+ "chat",
  "git-command",
  "libc",
  "log",
@@ -136,6 +137,13 @@ dependencies = [
  "portable-pty",
  "tempfile",
  "terminal",
+]
+
+[[package]]
+name = "adapter-secret-files"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]
@@ -259,6 +267,7 @@ dependencies = [
  "adapter-macos",
  "adapter-plugin-folder",
  "adapter-pty",
+ "adapter-secret-files",
  "adapter-sqlite",
  "adapter-terminal-host",
  "adapter-webkit",
@@ -608,6 +617,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]

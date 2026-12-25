@@ -9,6 +9,8 @@
   /** 送信を待っている指示の 1 行。now は、今すぐ渡せるか。 */
   interface Props {
     text: string;
+    /** 付けたものの名前。無ければ空 */
+    attached: string;
     editing: boolean;
     now: boolean;
     onGrab: (event: PointerEvent) => void;
@@ -22,7 +24,7 @@
     onCancel: () => void;
     onRemove: () => void;
   }
-  let { text, editing, now, onGrab, onMove, onNow, onEdit, onType, onSave, onCancel, onRemove }: Props = $props();
+  let { text, attached, editing, now, onGrab, onMove, onNow, onEdit, onType, onSave, onCancel, onRemove }: Props = $props();
   const t = getTranslate();
   let typed = $state('');
   let area = $state<TextArea>();
@@ -36,7 +38,7 @@
   function onkeydown(event: KeyboardEvent) {
     // 日本語の変換を確定する Enter や、やめる Escape では動かさない（Composer.svelte と同じ）
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) typed.trim() && onSave(typed);
+    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) (typed.trim() || attached) && onSave(typed);
     else if (event.key === 'Escape') onCancel();
     else return;
     event.preventDefault();
@@ -56,13 +58,13 @@
     <div class="text"><TextArea bind:this={area} label={t('chat-queue-text')} bind:value={typed} oninput={(event) => onType(event.currentTarget.value)} {onkeydown} /></div>
     <div class="buttons">
       <Button label={t('chat-queue-cancel')} size="small" onclick={onCancel} />
-      <Button label={t('chat-queue-save')} size="small" primary disabled={!typed.trim()} onclick={() => onSave(typed)} />
+      <Button label={t('chat-queue-save')} size="small" primary disabled={!typed.trim() && !attached} onclick={() => onSave(typed)} />
     </div>
   </div>
 {:else}
   <div class="row">
     <button type="button" tabindex="0" class="grip" aria-label={t('chat-queue-move')} data-tooltip={t('chat-queue-move')} onpointerdown={onGrab} onkeydown={onarrow}><Icon name="grip" size={12} /></button>
-    <span>{text}</span>
+    <span>{[text, attached && `[${attached}]`].filter(Boolean).join(' ')}</span>
     {#if now}<IconButton icon="corner-up-right" label={t('chat-queue-now')} onclick={onNow} />{/if}
     <IconButton icon="compose" label={t('chat-queue-edit')} onclick={onEdit} />
     <IconButton icon="close" size={12} label={t('chat-queue-remove')} onclick={onRemove} />
