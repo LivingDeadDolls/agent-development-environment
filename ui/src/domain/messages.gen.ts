@@ -375,6 +375,7 @@ export type MessageCall =
   | [key: 'palette-settings']
   | [key: 'palette-theme']
   | [key: 'palette-more', args: { count: string | number }]
+  | [key: 'palette-page-open', args: { text: string | number }]
   | [key: 'palette-task-new', args: { title: string | number }]
   | [key: 'tab-new']
   | [key: 'tab-new-other']
