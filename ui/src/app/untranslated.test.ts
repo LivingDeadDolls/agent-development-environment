@@ -75,7 +75,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     projects: { clones: [{ id: 1, name: '1', percent: 1, error: null }], asking: null, choosing: false, port: {} },
-    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }], launchers: [{ command: '1.2', plugin: '1', title: '3', chat: false, optional: true }, { command: 'chat.1', plugin: '1', title: '3', chat: true, optional: false }] },
+    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }], launchers: [{ command: '1.2', plugin: '1', title: '3', chat: false, prompt: true, optional: true }, { command: 'chat.1', plugin: '1', title: '3', chat: true, prompt: true, optional: false }] },
     settings: { ...settings, usual },
     panel: { open: true, width: 1, view: 'files', order: [], hidden: [], data: () => null },
     files: { tree: () => tree, follow: () => () => {} },

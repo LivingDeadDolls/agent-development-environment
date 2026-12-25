@@ -341,6 +341,22 @@ pub fn settings_section_plugin_themes() -> Message {
     Message { key: "settings-section-plugin-themes".into(), args: [].into() }
 }
 
+pub fn settings_section_plugin_agents() -> Message {
+    Message { key: "settings-section-plugin-agents".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look() -> Message {
+    Message { key: "settings-plugin-look".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look_detail() -> Message {
+    Message { key: "settings-plugin-look-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look_again() -> Message {
+    Message { key: "settings-plugin-look-again".into(), args: [].into() }
+}
+
 pub fn settings_section_start() -> Message {
     Message { key: "settings-section-start".into(), args: [].into() }
 }

@@ -1061,6 +1061,63 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+test('入っているエージェントを見つけて、メニューと新しいタスクに出し、最初の指示を付けて始める', async () => {
+  const known = () => rows('plugin', 'list').map(([id]) => id);
+  assert.ok(known().includes('agents') && !known().includes('gemini'));
+  // どちらも、引数を出すだけの偽物。kimi は、指示を引数で渡せない
+  for (const name of ['gemini', 'kimi']) writeFileSync(join(home, 'bin', name), `#!/bin/sh\nIFS='|'; echo "引数: $*"\ncat\n`, { mode: 0o755 });
+  const tabs = (task) => rows('tab', 'list', '--task', task);
+  let made;
+  try {
+    await settings('プラグイン');
+    click('button', 'そのほかのエージェント バージョン');
+    click('button', '探し直す');
+    await sees('Kimi Code');
+    assert.ok(known().includes('gemini') && known().includes('kimi'));
+    click('checkbox', 'Kimi Code');
+    await until(() => assert.match(config(), /disabled = \["kimi"\]/));
+    click('checkbox', 'Kimi Code');
+    await until(() => assert.doesNotMatch(config(), /disabled = \["kimi"\]/));
+    close();
+    await gone('設定の分類');
+    cli(['config', 'set', 'plugins.gemini.args', '--debug']);
+    cli(['task', 'open', 2]);
+    const before = tabs(2).length;
+    click('popupbutton', 'プラグインで開く');
+    click('menuitem', 'Gemini CLI');
+    await until(() => assert.equal(tabs(2).length, before + 1));
+    await reads(front(2), '引数: --debug');
+    await until(() => assert.equal(tabs(2).find(([tab]) => tab === front(2))[2], 'gemini'));
+    await palette('gemini');
+    await sees('Gemini CLI');
+    close();
+    await gone('移動先・操作を検索');
+    cli(['tab', 'close', front(2), '--force']);
+
+    // 新しいタスク。指示を渡せないものを選ぶと、指示の欄は出ない
+    click('button', '新しいタスク');
+    await sees('作成');
+    click('popupbutton', 'エージェント');
+    click('statictext', 'Kimi Code');
+    await gone('最初の指示');
+    click('popupbutton', 'エージェント');
+    click('statictext', 'Gemini CLI');
+    await sees('最初の指示');
+    put('textfield', 'タスク', 'gemini に頼む');
+    put('textarea', '最初の指示', "it's 直して");
+    click('button', '作成');
+    made = await until(() => rows('task', 'list').find(([, , title]) => title === 'gemini に頼む')?.[0] ?? assert.fail('タスクが無い'));
+    const tab = await until(() => tabs(made).find(([, , command]) => command === 'gemini')?.[0] ?? assert.fail('gemini が動いていない'), 15000);
+    await reads(tab, "引数: --debug|--prompt-interactive|it's 直して");
+    assert.throws(() => cli(['task', 'add', 'x', '--agent', 'kimi', '--prompt', 'a b'], { from: 1 }), /Kimi Code/);
+    shot('エージェント');
+  } finally {
+    if (made) cli(['task', 'remove', made, '--force']);
+    cli(['config', 'reset', 'plugins.gemini.args']);
+    for (const name of ['gemini', 'kimi']) rmSync(join(home, 'bin', name), { force: true });
+  }
+});
+
 test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
   for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);

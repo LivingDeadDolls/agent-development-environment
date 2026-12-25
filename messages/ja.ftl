@@ -84,6 +84,10 @@ settings-section-plugins-builtin = 組み込み
 settings-section-plugin-settings = 設定
 settings-section-plugin-commands = コマンド
 settings-section-plugin-themes = テーマ
+settings-section-plugin-agents = この Mac にあるエージェント
+settings-plugin-look = 使いたいものが無いとき
+settings-plugin-look-detail = ターミナルで使えるものだけが出ます
+settings-plugin-look-again = 探し直す
 settings-section-start = 起動
 settings-section-save = 保存
 settings-section-text = 文字と表示
@@ -1253,6 +1257,7 @@ cli-usage =
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
     plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
+    plugin look                         入っているエージェントを探し直す
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす

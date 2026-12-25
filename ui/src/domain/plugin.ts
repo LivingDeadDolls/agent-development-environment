@@ -1,6 +1,8 @@
 /** 置いてあるプラグイン。形は、CLI の plugin.list と同じ（crates/app-core/src/commands/plugins.rs）。 */
 export interface Plugin {
   id: string;
+  /** 1 つのプラグインが扱う、いくつものエージェントの 1 つなら、そのプラグイン */
+  parent: string | null;
   /** 画像の URL */
   icon: string | null;
   /** アプリに組み込みのもの */
@@ -17,6 +19,8 @@ export interface Plugin {
   programs: string[];
   /** 会話の相手になる */
   agent: boolean;
+  /** いくつものエージェントを扱う。入っているものが、1 つずつ別のプラグインとして並ぶ（parent） */
+  agents: boolean;
   commands: PluginCommand[];
   /** 自動で動かす出来事の名前 */
   events: string[];
@@ -83,6 +87,8 @@ export interface PluginCommand {
   menu: 'tab-new' | 'tab' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
+  /** エージェントを始めるもの */
+  starts: boolean;
   /** エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる */
   prompt: boolean;
 }

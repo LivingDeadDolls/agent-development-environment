@@ -43,6 +43,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
+    programs::Programs,
     projects::Cloning,
     tidy::Typed,
 };
@@ -148,6 +149,7 @@ pub struct Core {
     pub(crate) control: Control,
     /// プラグインの置き場所（付属のものと、利用者のもの）
     pub(crate) plugin_folders: [PathBuf; 2],
+    pub(crate) programs: Programs,
     /// 外からの頼みで変わったものを、画面に知らせるもの
     pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
@@ -236,6 +238,7 @@ impl Core {
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
+            programs: Programs::new(&std::env::var("PATH").unwrap_or_default()),
             changed: OnceLock::new(),
         }
     }
@@ -599,7 +602,7 @@ impl Core {
         let config = self.load_config().config;
         let project = self.tasks()?.project_folder(terminal.task).map_err(task_error)?;
         // アプリのもの（PATH や TASK_ID など）は、プラグインでも、プロジェクトの設定でも変えられない
-        let mut env = self.plugin_env(&config);
+        let mut env = self.plugin_env();
         env.extend(self.project_env(&config, &project, true)?);
         env.extend(self.control.terminal_env(terminal));
         let shell = config.terminal.shell;

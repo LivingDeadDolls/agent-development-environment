@@ -151,10 +151,10 @@ impl Core {
     ) -> Result<Start, Message> {
         let agent = || Arg::Text(chat.agent.clone());
         let config = self.config_now()?;
-        let Some(Installed { folder: plugin, manifest, .. }) = self.plugin(&chat.agent) else {
+        let Some(Installed { folder: plugin, manifest, on, .. }) = self.plugin(&chat.agent) else {
             return Err(phrases::error_chat_agent(agent()));
         };
-        if !config.plugins.enabled.contains(&chat.agent) {
+        if !on {
             return Err(phrases::error_plugin_off(agent()));
         }
         let manifest = manifest.map_err(|problem| broken(&chat.agent, problem))?;
@@ -163,8 +163,8 @@ impl Core {
             return Err(phrases::error_project_folder_missing(Arg::Text(folder)));
         }
         // ターミナルの中と同じように、プラグインのスキルなどを使えるようにする
-        let mut env = self.plugin_env(&config);
-        env.extend(self.script_env(&config, &manifest.id, &manifest.settings, Some(chat.task), self.chat_tab(chat))?);
+        let mut env = self.plugin_env();
+        env.extend(self.script_env(&config, &manifest, Some(chat.task), self.chat_tab(chat))?);
         let project = self.tasks()?.project_folder(chat.task).map_err(task_error)?;
         env.extend(self.project_env(&config, &project, true)?);
         let program = script(manifest).ok_or_else(|| phrases::error_chat_agent(agent()))?;

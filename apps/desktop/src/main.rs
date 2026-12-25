@@ -130,6 +130,8 @@ fn main() {
                     std::thread::sleep(Duration::from_secs(60));
                 }
             });
+            let looking = app.handle().clone();
+            std::thread::spawn(move || looking.state::<Core>().look_for_programs(false));
             let tidying = app.handle().clone();
             std::thread::spawn(move || {
                 loop {
@@ -147,6 +149,11 @@ fn main() {
             // 画面が受け取ってから写すと、間に合わないことがある
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 app.state::<Dropped>().keep(&app.config().identifier, paths);
+            }
+            // 別のアプリで、エージェントを入れてきたかもしれない
+            if let WindowEvent::Focused(true) = event {
+                let app = app.clone();
+                std::thread::spawn(move || app.state::<Core>().look_for_programs(false));
             }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && app.state::<Core>().working_chats() > 0

@@ -84,6 +84,10 @@ settings-section-plugins-builtin = Built-in
 settings-section-plugin-settings = Settings
 settings-section-plugin-commands = Commands
 settings-section-plugin-themes = Themes
+settings-section-plugin-agents = Agents on this Mac
+settings-plugin-look = If one is missing
+settings-plugin-look-detail = Only the ones you can run in the terminal appear
+settings-plugin-look-again = Look Again
 settings-section-save = Saving
 settings-section-start = Startup
 settings-section-files = File list
@@ -1314,6 +1318,7 @@ cli-usage =
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
     plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
+    plugin look                         Look again for the agents installed on this Mac
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     <plugin> <action> [arguments]       Run a plugin's command

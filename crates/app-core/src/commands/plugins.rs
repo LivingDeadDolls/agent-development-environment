@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use config::Config;
+use config::{Config, Plugins};
 use kernel::{Arg, Message, TaskId};
 use plugin::{Manifest, Setting, Text};
 use serde::Deserialize;
@@ -122,17 +122,18 @@ impl Core {
                 // 読めない間を「全部が無効」と返すと、開いているページが、書きかけのまま消える
                 let config = self.config_now()?;
                 let language = self.language();
-                let one = |Installed { id, folder, builtin, manifest }: Installed| {
-                    let enabled = config.plugins.enabled.contains(&id);
+                let one = |Installed { id, folder, builtin, on: enabled, parent, manifest, .. }: Installed| {
+                    let picture = parent.as_ref().map_or_else(|| "icon".to_owned(), |_| format!("icons/{id}"));
                     // 細工した絵を描くと、画面が固まる。有効にするまでは、信頼しない
-                    let icon = (icons && (enabled || builtin)).then(|| adapter_plugin_folder::icon(&folder)).flatten();
+                    let icon = || adapter_plugin_folder::icon(&folder, &picture);
+                    let icon = (icons && (enabled || builtin)).then(icon).flatten();
                     let (manifest, problem) = match manifest {
                         Ok(manifest) => (manifest, None),
                         Err(problem) => {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
-                    let agent = manifest.agent_run.is_some();
+                    let (agent, agents) = (manifest.agent_run.is_some(), !manifest.agents.is_empty());
                     let Manifest {
                         name,
                         version,
@@ -147,7 +148,7 @@ impl Core {
                         sidebar,
                         ..
                     } = manifest;
-                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
+                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "starts": c.starts, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
                     let setting = |s: plugin::Setting| {
@@ -162,17 +163,21 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
+                    json!({ "id": id, "parent": parent, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "agents": agents, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
             "rows" => {
                 let Rows { plugin, task } = ask.read()?;
-                let Installed { id, folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
-                let Manifest { sidebar, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
-                let (cwd, env) = self.prepare(&id, &folder, &settings, Call { task, ..Call::default() })?;
-                let Some(sidebar) = sidebar else { return Ok(json!([])) };
+                let Installed { id, folder, manifest, on, .. } =
+                    self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
+                let mut manifest = manifest.map_err(|problem| broken(&id, problem))?;
+                if !on {
+                    return Err(phrases::error_plugin_off(Arg::Text(id)));
+                }
+                let (cwd, env) = self.prepare(&folder, &manifest, Call { task, ..Call::default() })?;
+                let Some(sidebar) = manifest.sidebar.take() else { return Ok(json!([])) };
                 let said = adapter_plugin_folder::read_within(ROWS, &folder.join(sidebar.run), &cwd, &env);
                 let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
                 Ok(json!(plugin::rows(&said)))
@@ -185,6 +190,11 @@ impl Core {
             }
             // もう置いていないものも、オフにできる
             "disable" => self.switch(&ask.read::<OfPlugin>()?.plugin, false),
+            "look" => {
+                let Nothing {} = ask.read()?;
+                self.look_for_programs(true);
+                DONE
+            }
             _ => ask.unknown(),
         }
     }
@@ -192,17 +202,17 @@ impl Core {
     /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名`）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
         let Choices { plugin: id, key, project } = ask.read()?;
-        let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
-        let settings = manifest.map_err(|problem| broken(&id, problem))?.settings;
+        let Installed { folder, manifest, on, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
+        let manifest = manifest.map_err(|problem| broken(&id, problem))?;
         let unknown_key = || phrases::error_config_unknown(Arg::Text(format!("plugins.{id}.{key}")));
-        let setting = settings.iter().find(|setting| setting.key == key).ok_or_else(unknown_key)?;
+        let setting = manifest.settings.iter().find(|setting| setting.key == key).ok_or_else(unknown_key)?;
         let config = self.config_now()?;
         let project = project.map(|project| self.project_path(project)).transpose()?;
         // 有効にしていないプラグインのスクリプトは、動かさない
-        let script = setting.choices_run.as_ref().filter(|_| config.plugins.enabled.contains(&id));
+        let script = setting.choices_run.as_ref().filter(|_| on);
         let said = script.and_then(|script| {
             let mut env = self.control.env(None, None);
-            env.extend(self.given(&config, project.as_deref(), &id, &settings));
+            env.extend(self.given(&config, project.as_deref(), &manifest));
             let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);
             // 理由には、設定の値などが入ることがある
             said.inspect_err(|_| log::warn!("cannot ask for the choices of plugins.{id}.{key}")).ok()
@@ -223,9 +233,8 @@ impl Core {
             return ask.unknown();
         }
         let Nothing {} = ask.read()?;
-        let enabled = self.load_config().config.plugins.enabled;
         let language = self.language();
-        let on = self.installed().into_iter().filter(|plugin| enabled.contains(&plugin.id));
+        let on = self.installed().into_iter().filter(|plugin| plugin.on);
         let commands = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, commands, .. }| {
             let one =
                 move |c: plugin::Command| json!({ "command": format!("{id} {}", c.id), "title": c.title.of(language) });
@@ -236,8 +245,9 @@ impl Core {
 
     /// 使えるプラグインの宣言。無効か、読めなければ、その理由。
     fn usable(&self, id: &str) -> Result<Manifest, Message> {
-        let Installed { manifest, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
-        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
+        self.config_now()?;
+        let Installed { manifest, on, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
+        if !on {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
         manifest.map_err(|problem| broken(id, problem))
@@ -251,16 +261,23 @@ impl Core {
         }
         let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
         let commands = self.usable(id)?.commands;
-        let found = commands.into_iter().find(|one| one.prompt && command.is_none_or(|command| command == one.id));
+        let found = commands.into_iter().find(|one| one.starts && command.is_none_or(|command| command == one.id));
         found.map(|one| format!("{id}.{}", one.id)).ok_or_else(unknown)
     }
 
     /// 始められるものか。始める前に分かる間違いを、先に知らせる。
-    pub(crate) fn check_launch(&self, Launch { command, with, .. }: &Launch) -> Result<(), Message> {
+    pub(crate) fn check_launch(&self, Launch { command, prompt, with }: &Launch) -> Result<(), Message> {
         let command = self.starter(command)?;
-        let (id, _) = command.split_once('.').unwrap_or((&command, ""));
-        // 会話の設定は、始めてから、相手に聞いて選ぶ
-        let settings = if command.starts_with(CHAT_WITH) { vec![] } else { self.usable(id)?.settings };
+        let (id, action) = command.split_once('.').unwrap_or((&command, ""));
+        if command.starts_with(CHAT_WITH) {
+            // 会話の設定は、始めてから、相手に聞いて選ぶ
+            return once(id, &[], with).map(drop);
+        }
+        let Manifest { commands, settings, name, .. } = self.usable(id)?;
+        // 黙って、指示の無いまま始めない
+        if !prompt.trim().is_empty() && !commands.iter().any(|one| one.id == action && one.prompt) {
+            return Err(phrases::error_agent_prompt(Arg::Text(name.of(self.language()).into())));
+        }
         once(id, &settings, with).map(drop)
     }
 
@@ -308,7 +325,7 @@ impl Core {
             let manifest = manifest.ok()?;
             let script = folder.join(which(&manifest)?);
             let mut env = self.control.env(task, None);
-            env.extend(self.given(&config, Some(project), id, &manifest.settings));
+            env.extend(self.given(&config, Some(project), &manifest));
             Some((script, folder, env))
         };
         config.plugins.enabled.iter().filter_map(one).collect()
@@ -330,10 +347,15 @@ impl Core {
     fn switch(&self, plugin: &str, on: bool) -> Result<Value, Message> {
         let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut config = self.config_now()?;
-        let enabled = &mut config.plugins.enabled;
-        enabled.retain(|id| id != plugin);
-        if on {
-            enabled.push(plugin.into());
+        let auto = self.plugin(plugin).is_some_and(|plugin| plugin.auto);
+        let Plugins { enabled, disabled, .. } = &mut config.plugins;
+        for list in [&mut *enabled, &mut *disabled] {
+            list.retain(|id| id != plugin);
+        }
+        match (on, auto) {
+            (true, false) => enabled.push(plugin.into()),
+            (false, true) => disabled.push(plugin.into()),
+            _ => {}
         }
         self.save_config(config)?;
         self.tell(Change::Config);
@@ -356,8 +378,9 @@ impl Core {
 
     /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。`page` は、そのプラグインのページが頼んだか。
     pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask, page: bool) -> Result<Value, Message> {
-        let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
-        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
+        self.config_now()?;
+        let Some(Installed { folder, manifest, on, .. }) = self.plugin(id) else { return ask.unknown() };
+        if !on {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
@@ -370,7 +393,7 @@ impl Core {
         let args = std::mem::take(&mut call.args);
         let once = once(id, &manifest.settings, &call.with)?;
         let task = call.task.or_else(|| Some(self.tab(call.tab.as_deref()?).ok()?.task));
-        let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        let (cwd, mut env) = self.prepare(&folder, &manifest, call)?;
         if let Some(task) = task {
             let project = self.tasks()?.project_folder(task).map_err(task_error)?;
             env.extend(self.project_env(&self.config_now()?, &project, true)?);
@@ -388,21 +411,17 @@ impl Core {
     /// 有効なプラグインのスクリプトを、`call` の所で動かすための、フォルダと環境変数。
     fn prepare(
         &self,
-        id: &str,
         folder: &Path,
-        settings: &[Setting],
+        manifest: &Manifest,
         call: Call,
     ) -> Result<(PathBuf, BTreeMap<String, String>), Message> {
         let config = self.config_now()?;
-        if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
-            return Err(phrases::error_plugin_off(Arg::Text(id.into())));
-        }
         let Call { tab, task, folder: from, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
-        let env = self.script_env(&config, id, settings, task, tab)?;
+        let env = self.script_env(&config, manifest, task, tab)?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -414,32 +433,26 @@ impl Core {
     pub(crate) fn script_env(
         &self,
         config: &Config,
-        id: &str,
-        settings: &[Setting],
+        manifest: &Manifest,
         task: Option<TaskId>,
         tab: Option<TerminalId>,
     ) -> Result<BTreeMap<String, String>, Message> {
         // worktree の中でも、設定は元のプロジェクトのもの
         let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
-        for setting in settings {
-            if let Some((key, value)) = misused(config, project.as_deref(), id, setting) {
+        for setting in &manifest.settings {
+            if let Some((key, value)) = misused(config, project.as_deref(), &manifest.id, setting) {
                 return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
             }
         }
         let mut env = self.control.env(task, tab);
-        env.extend(self.given(config, project.as_deref(), id, settings));
+        env.extend(self.given(config, project.as_deref(), manifest));
         Ok(env)
     }
 
-    /// プラグインのスクリプトに渡す、設定の値と、データを置くフォルダと、画面の言語。
-    pub(crate) fn given(
-        &self,
-        config: &Config,
-        project: Option<&str>,
-        plugin: &str,
-        settings: &[Setting],
-    ) -> BTreeMap<String, String> {
+    /// プラグインのスクリプトに渡す、設定の値と、エージェントの `with` と、データを置くフォルダと、画面の言語。
+    pub(crate) fn given(&self, config: &Config, project: Option<&str>, manifest: &Manifest) -> BTreeMap<String, String> {
+        let Manifest { id: plugin, settings, with, .. } = manifest;
         let one = |setting: &Setting| {
             let own = project.and_then(|path| own(config, path, plugin, setting));
             let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
@@ -458,6 +471,7 @@ impl Core {
         settings
             .iter()
             .map(one)
+            .chain(with.iter().map(|(key, value)| (format!("AGENT_{}", key.to_uppercase()), value.clone())))
             .chain(more.into_iter().chain(shell).map(|(name, value)| (name.into(), value)))
             .collect()
     }

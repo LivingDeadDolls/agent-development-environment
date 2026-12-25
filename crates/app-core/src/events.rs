@@ -149,12 +149,12 @@ impl Core {
             worktree && made.is_some_and(|made| made || on != On::TaskAdded)
         };
         let one = |plugin: &str| format!("{plugin}/{event}");
-        let able = |plugin: &Installed| config.plugins.enabled.contains(&plugin.id) && !by.0.contains(&one(&plugin.id));
+        let able = |plugin: &Installed| plugin.on && !by.0.contains(&one(&plugin.id));
         for Installed { id, folder: home, manifest, .. } in self.installed().into_iter().filter(able) {
-            let Ok(Manifest { events, settings, .. }) = manifest else { continue };
-            for hook in events.into_iter().filter(|hook| hook.on == on) {
+            let Ok(manifest) = manifest else { continue };
+            for hook in manifest.events.iter().filter(|hook| hook.on == on) {
                 // 黙って既定の値で動かさない
-                if let Some((key, _)) = settings.iter().find_map(|s| misused(&config, Some(&project), &id, s)) {
+                if let Some((key, _)) = manifest.settings.iter().find_map(|s| misused(&config, Some(&project), &id, s)) {
                     failed(&id, &format!("the value of {key} cannot be used"));
                     continue;
                 }
@@ -174,11 +174,11 @@ impl Core {
                 }
                 let mut env = self.control.env(Some(task), tab);
                 env.extend(own.clone());
-                env.extend(self.given(&config, Some(&project), &id, &settings));
+                env.extend(self.given(&config, Some(&project), &manifest));
                 env.extend(by.and(one(&id)).env());
                 env.insert(EVENT.into(), event.clone());
                 env.extend((folder != project && housed()).then(|| (WORKTREE.into(), folder.clone())));
-                let (script, folder, event, id) = (home.join(hook.run), folder.clone(), event.clone(), id.clone());
+                let (script, folder, event, id) = (home.join(&hook.run), folder.clone(), event.clone(), id.clone());
                 let running = running.clone();
                 thread::spawn(move || {
                     if let Err(why) = adapter_plugin_folder::run_within(LIMIT, &script, Path::new(&folder), &env) {

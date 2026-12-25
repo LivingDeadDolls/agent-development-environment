@@ -19,6 +19,8 @@ interface Launcher {
   title: string;
   /** 画面のある会話 */
   chat: boolean;
+  /** 初めの指示を渡せる */
+  prompt: boolean;
   /** 始めるときに、選んで変えられる設定がある */
   optional: boolean;
 }
@@ -75,7 +77,7 @@ export class Plugins {
 
   /** エージェントを動かすもの。まだ有効にしていないものも。 */
   get forAgents(): Plugin[] {
-    return this.all.filter(({ agent, commands, problem }) => !problem && (agent || commands.some(({ prompt }) => prompt)));
+    return this.all.filter(({ agent, commands, problem }) => !problem && (agent || commands.some(({ starts }) => starts)));
   }
 
   /** 会話の相手にできるもの。 */
@@ -107,12 +109,13 @@ export class Plugins {
   /** 新しいタスクで、一緒に始めるものとして選べるもの。プラグインのコマンドと、画面のある会話。 */
   get launchers(): Launcher[] {
     const optional = (plugin: string) => this.#usable.some(({ id, settings }) => id === plugin && settings.some(({ choices, asks }) => choices.length > 0 || asks));
-    const chats = this.agents.map(({ id, name }) => ({ command: `chat.${id}`, plugin: id, title: name, chat: true, optional: false }));
-    return [...this.starters.map(({ plugin, command, title }) => ({ command, plugin, title, chat: false, optional: optional(plugin) })), ...chats];
+    const chats = this.agents.map(({ id, name }) => ({ command: `chat.${id}`, plugin: id, title: name, chat: true, prompt: true, optional: false }));
+    const starts = this.#usable.flatMap(({ id: plugin, commands }) => commands.filter(({ starts }) => starts).map(({ id, title, prompt }) => ({ command: `${plugin}.${id}`, plugin, title, chat: false, prompt, optional: optional(plugin) })));
+    return [...starts, ...chats];
   }
 
   /** 指示を打ち込める、エージェントのコマンドか。 */
-  isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ prompt }) => prompt));
+  isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ starts }) => starts));
 
   /** 「+」の隣に並べるコマンド。 */
   get openers(): Opener[] {

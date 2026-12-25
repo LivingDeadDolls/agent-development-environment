@@ -144,6 +144,7 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
+    act("plugin.look", &[]),
     list("command.list", &["command", "title"]),
 ];
 
@@ -881,7 +882,7 @@ mod tests {
         };
         assert_eq!(say(json!({})).unwrap_err().key, "error-plugin-off");
         assert_eq!(run("command.list", Value::Null), Ok(json!([])));
-        let env = || core.plugin_env(&core.load_config().config);
+        let env = || core.plugin_env();
         assert_eq!(env(), [].into());
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         let more = folder.join("more").display().to_string();

@@ -17,6 +17,7 @@ mod making;
 mod notices;
 mod panes;
 mod plugins;
+mod programs;
 mod projects;
 mod reviews;
 mod routes;

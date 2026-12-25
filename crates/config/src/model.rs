@@ -39,6 +39,8 @@ pub type PluginSettings = BTreeMap<String, BTreeMap<String, Value>>;
 pub struct Plugins {
     /// オンにしたもの
     pub enabled: Vec<String>,
+    /// 書かなくてもオンのもの（見つけたエージェントなど）のうち、オフにしたもの
+    pub disabled: Vec<String>,
     #[serde(flatten)]
     pub settings: PluginSettings,
 }
