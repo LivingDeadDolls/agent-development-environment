@@ -52,12 +52,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const file = { path: '1', document: { text: null, format: { encoding: '1', bom: true, crlf: true }, locked: 'binary' }, conflict: null, against: null, error: { key: 'error-file-failed' } };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, chat: { follow_up: 'steer' }, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
   const settings = {
     config: {
       general: {},
       appearance: { theme: 'system', background_image: '/1' },
       notifications: {},
+      chat: { follow_up: 'steer' },
       changes: { tree: false, split: false, wrap: true, spaces: true },
       terminal,
       themes: { 1: { title: '1', base: 'dark', colors: {} } },
@@ -170,8 +170,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'chat', 'notifications', 'plugins', 'project']) {
-  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'quick', 'plugins', 'project']) {
+  for (const page of ['general', 'appearance', 'terminal', 'chat', 'notifications', 'quick', 'plugins', 'project']) {
     const html = await (page === 'project' ? projectPage(null) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
