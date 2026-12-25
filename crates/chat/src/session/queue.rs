@@ -232,7 +232,7 @@ impl Session {
         let Waiting { text, attachments, .. } = self.chat.notes.queue.remove(0);
         if self.chat.notes.title.is_empty() {
             let name = attachments.first().map(|one| one.name.as_str());
-            let named = if text.is_empty() { name.unwrap_or_default() } else { &text };
+            let named: &str = if text.is_empty() { name.unwrap_or_default() } else { &text };
             self.chat.notes.title = super::brief(&acp::plain(named));
         }
         let prompt = self.prompt(&text, &attachments);
