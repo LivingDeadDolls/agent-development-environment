@@ -11,6 +11,8 @@
     onclick?: () => void;
     /** 横に開く一覧 */
     submenu?: MenuItem[];
+    /** 行の右端の「›」で、横に開く一覧。行そのものを押すと、onclick */
+    more?: { label: string; items: MenuItem[] };
     /** 今選んでいるもの */
     selected?: boolean;
     /** 行の右端の「×」。押しても、一覧は開いたまま */
@@ -44,6 +46,8 @@
 
   let list: HTMLDivElement;
   let at = $state({ x: 0, y: 0, width: 0, height: 0 });
+  /** 親が左に開いている。その先も左に開く（右に折り返すと、元の一覧を覆う） */
+  let back = $state(false);
   /** 続けて打った文字。間が空いたら、打ち直しとみなす */
   let typed = '';
   let timer = 0;
@@ -61,12 +65,17 @@
     list.showPopover();
   }
 
-  const rows = (of: Element) => [...of.querySelectorAll<HTMLButtonElement>(':scope > button:not(.close)')];
+  const rows = (of: Element) => [...of.querySelectorAll<HTMLButtonElement>(':scope > button:not(.close, .more)')];
+  /** その行の横の一覧を開くボタン。行そのものか、右端の「›」 */
+  const opener = (row: HTMLButtonElement) => (row.nextElementSibling?.matches('.more') ? (row.nextElementSibling as HTMLButtonElement) : row);
+  /** この一覧を横に開いた、親の行 */
+  const parentRow = () => list.parentElement && rows(list.parentElement).find((row) => opener(row).popoverTargetElement === list);
 
   function place() {
     const from = point ?? list.previousElementSibling?.getBoundingClientRect();
     if (!from) return;
     const parent = beside && list.parentElement?.getBoundingClientRect();
+    back = !!parent && list.parentElement!.matches('.beside') && parent.left < list.parentElement!.parentElement!.getBoundingClientRect().left;
     at = parent ? { x: parent.right, y: from.top, width: parent.width, height: 0 } : { x: from.left, y: from.bottom, width: from.width, height: from.height };
   }
 
@@ -75,10 +84,16 @@
     // キーで一覧が送られたときも、WebKit は止まっているマウスの下に来た行を知らせる。動いていなければ、キーで選んだ行を奪わない
     if (spot === `${clientX},${clientY}`) return;
     clearTimeout(hover);
-    const row = (target as Element).closest('button');
-    if (!row || !rows(list).includes(row)) return;
+    const button = (target as Element).closest('button');
+    const row = button && rows(list).find((row) => row === button || opener(row) === button);
+    if (!row) return;
     row.focus();
-    hover = window.setTimeout(() => (row.popoverTargetElement ? row.click() : list.querySelector<HTMLElement>(':scope > :popover-open')?.hidePopover()), 200);
+    hover = window.setTimeout(() => {
+      if (button.popoverTargetElement) return button.click();
+      const open = list.querySelector<HTMLElement>(':scope > :popover-open');
+      // 「›」で開いた一覧へは、同じ行の名前の上を通って移ることがある
+      if (open !== opener(row).popoverTargetElement) open?.hidePopover();
+    }, 200);
   }
 
   function ontoggle({ newState }: ToggleEvent) {
@@ -94,7 +109,7 @@
     }
     clearTimeout(hover);
     // 外を押して閉じたときと、横の一覧だけを閉じるときは、ブラウザがフォーカスを戻さない。開く前の所（横の一覧は、親の行）に戻す
-    if (list.contains(document.activeElement)) ((beside ? list.previousElementSibling : before) as HTMLElement | null)?.focus();
+    if (list.contains(document.activeElement)) ((beside ? parentRow() : before) as HTMLElement | null)?.focus();
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -112,9 +127,10 @@
     let next = -1;
     if (step) next = (now + step + buttons.length) % buttons.length;
     else if (event.key === 'Escape' || (beside && event.key === 'ArrowLeft')) list.hidePopover();
-    else if (event.key === 'ArrowRight' && buttons[now]?.popoverTargetElement) {
-      buttons[now].click();
-      rows(buttons[now].popoverTargetElement)[0]?.focus();
+    else if (event.key === 'ArrowRight' && buttons[now] && opener(buttons[now]).popoverTargetElement) {
+      const button = opener(buttons[now]);
+      button.click();
+      rows(button.popoverTargetElement!)[0]?.focus();
     }
     // 空白は、名前の途中で打ったときだけ文字とみなす（最初なら、その行を選ぶ）
     else if (choice && event.key.length === 1 && !event.metaKey && !event.ctrlKey && (event.key !== ' ' || typed)) {
@@ -139,7 +155,7 @@
 <div
   bind:this={list}
   {id}
-  class={{ choice, beside }}
+  class={{ choice, beside, back }}
   popover="auto"
   role={choice ? 'listbox' : 'menu'}
   tabindex="-1"
@@ -154,10 +170,10 @@
   onfocusin={({ relatedTarget }) => relatedTarget && !list.contains(relatedTarget as Node) && (before = relatedTarget as Element)}
   {onpointerover}
 >
-  {#each items as { label, badge, icon, onclick, selected, submenu, close, lined }, i}
+  {#each items as { label, badge, icon, onclick, selected, submenu, more, close, lined }, i}
     <button
       type="button"
-      class={{ closable: close, lined }}
+      class={{ closable: close, split: more, lined }}
       popovertarget={submenu && `${id}-${i}`}
       popovertargetaction="show"
       aria-haspopup={submenu && 'menu'}
@@ -192,7 +208,11 @@
         <Icon name="close" size={12} />
       </button>
     {/if}
-    {#if submenu}<MenuList id={`${id}-${i}`} {label} items={submenu} beside {done} />{/if}
+    {#if more}
+      <!-- キーボードでは、行の上で → を押す -->
+      <button type="button" class="more" role="menuitem" tabindex="-1" aria-label={more.label} aria-haspopup="menu" popovertarget={`${id}-${i}`} popovertargetaction="show"><Icon name="chevron-right" size={12} /></button>
+    {/if}
+    {#if submenu || more}<MenuList id={`${id}-${i}`} label={more?.label ?? label} items={submenu ?? more!.items} beside {done} />{/if}
   {/each}
 </div>
 
@@ -231,6 +251,11 @@
     min-width: 128px;
     /* 右に収まらないときだけ、親の左に出す（.choice と同じ計算） */
     translate: max(-100% - var(--width), min(0px, (100vw - 100% - var(--x) - var(--gap)) * 9999)) min(0px, 100vh - 100% - var(--y) - var(--gap));
+  }
+
+  /* 左に収まらないときだけ、右に出す */
+  .back {
+    translate: min(0px, max(-100% - var(--width), (100% + var(--width) + var(--gap) - var(--x)) * 9999)) min(0px, 100vh - 100% - var(--y) - var(--gap));
   }
 
   button {
@@ -273,21 +298,39 @@
     color: var(--muted);
   }
 
-  .close:hover {
+  .split {
+    padding-inline-end: 48px;
+  }
+
+  /* すぐ上の行の右端に、行と同じ高さで重ねる */
+  .more {
+    position: absolute;
+    inset-inline-end: 0;
+    justify-content: center;
+    width: 36px;
+    height: calc(1lh + 12px);
+    padding: 0;
+    border-inline-start: 1px solid var(--line);
+    translate: 0 -100%;
+  }
+
+  .close:hover,
+  .more:hover {
     background: var(--line);
     color: var(--fg);
   }
 
   /* 行の頭のアイコン */
-  button:not(.close) > :global(svg:first-child) {
+  button:not(.close, .more) > :global(svg:first-child) {
     color: var(--muted);
   }
 
   /* 横の一覧を開いている行 */
   button:has(+ :global(:popover-open)),
-  button:not(.close):hover,
+  button:has(+ .more + :global(:popover-open)),
+  button:not(.close, .more):hover,
   button:focus-visible,
-  button:has(+ .close:hover) {
+  button:has(+ .close:hover, + .more:hover) {
     background: var(--raised);
   }
 </style>

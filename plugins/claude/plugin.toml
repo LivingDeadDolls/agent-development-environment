@@ -18,20 +18,20 @@ menu = "tab-new"
 
 [[commands]]
 id = "pick"
-title = { ja = "Claude Code（アカウントを選ぶ）", en = "Claude Code (Choose an Account)" }
+title = { ja = "アカウントを選ぶ", en = "Choose an Account" }
 run = "./pick.sh"
 menu = "tab-new"
 choices = "config_dir"
 
 [[commands]]
 id = "resume"
-title = { ja = "Claude Code（会話を再開）", en = "Claude Code (Resume a Conversation)" }
+title = { ja = "会話を再開", en = "Resume a Conversation" }
 run = "./resume.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "reopen"
-title = { ja = "Claude Code（中断した会話をすべて再開）", en = "Claude Code (Resume All Interrupted Conversations)" }
+title = { ja = "中断した会話をすべて再開", en = "Resume All Interrupted Conversations" }
 run = "./reopen.sh"
 menu = "tab-new"
 
