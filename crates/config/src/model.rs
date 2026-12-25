@@ -408,7 +408,7 @@ pub enum FollowUp {
 
 impl Default for Chat {
     fn default() -> Self {
-        Self { follow_up: FollowUp::Queue, continue_after_limit: false, continue_after_restart: false, suggest: true }
+        Self { follow_up: FollowUp::Queue, continue_after_limit: false, continue_after_restart: false, suggest: false }
     }
 }
 

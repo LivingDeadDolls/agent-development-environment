@@ -2520,6 +2520,8 @@ test('次の指示の候補を Tab で入れ、書きかけを取っておき、
   const tasks = () => rows('task', 'list').filter(([, , title]) => title.startsWith('both'));
   addParrot('finch', 'フィンチ');
   try {
+    // 契約の枠を使うので、初めはオフ
+    cli(['config', 'set', 'chat.suggest', 'true']);
     const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'suggest']);
     cli(['chat', 'show', chat]);
     await sees('Tab で入力');
@@ -2575,6 +2577,7 @@ test('次の指示の候補を Tab で入れ、書きかけを取っておき、
     for (const [task] of tasks()) cli(['task', 'remove', task, '--force']);
     for (const { chat } of added()) cli(['chat', 'remove', chat, '--force']);
     cli(['plugin', 'disable', 'finch']);
+    cli(['config', 'set', 'chat.suggest', 'false']);
   }
 });
 
