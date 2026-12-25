@@ -412,10 +412,12 @@ test('いろいろな種類のファイルを中で見られ、表は見たま�
     shot('表を直す');
     open('guide.md');
     cli(['panel', 'open', 'outline']);
-    await sees('次の見出し を');
+    await until(() => click('button', '次の見出し'));
+    await sees('5 行 1 列');
     // ZIP の中は、取り出さずに、別のタブで見る
     open('pack.zip');
-    click('statictext', 'guide.md');
+    await sees('1 件');
+    key('return');
     await sees('閲覧のみ（圧縮ファイルの中）');
   } finally {
     cli(['panel', 'close']);
