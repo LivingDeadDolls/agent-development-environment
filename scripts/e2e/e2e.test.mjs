@@ -188,6 +188,8 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   await reads(tab(asked), '1 touch made');
   assert.ok(!existsSync(made(asked)));
   shot('セットアップの許可');
+  // CLI でタブを出しても、キーボードは、使っていた検索欄などに残る。利用者と同じように、ターミナルを押してから答える
+  click('textarea', 'ターミナルの入力');
   key('return');
   await until(() => assert.ok(existsSync(made(asked))));
   // 許可したものは、中身が変わるまで聞かない
