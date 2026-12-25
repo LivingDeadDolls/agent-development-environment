@@ -439,7 +439,8 @@ impl Session {
     pub fn settled(&self) -> Option<Option<Status>> {
         if !self.asks.is_empty() {
             Some(Some(Status::Blocked))
-        } else if self.busy() {
+        } else if self.busy() || (self.recording > 0 && !self.slow) {
+            // 往復の後の様子を残し終えるまで待つ。その前に変えたファイルは、エージェントが変えたように見える
             None
         } else if self.problem.is_some() {
             Some(Some(Status::Error))
