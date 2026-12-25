@@ -385,14 +385,16 @@ mod tests {
         let s = scene();
         let (core, [a, b, c]) = (&s.core, s.tasks);
         let later = NOW + 7 * DAY;
-        core.look(&[], &[], later);
+        // 開いたときから、b は作業中で、a には、まだ見ていない結果がある
+        let fronts = [front(b, Status::Working, 1), front(a, Status::Done, 1)];
+        core.look(&fronts, &[], later);
         assert_eq!(s.places(), [Shelf::Listed; 3], "初めは、自動で片付けない");
         core.change_config(json!({ "tasks": { "archive_after": 7 } })).unwrap();
         core.open_task(c).unwrap();
-        core.look(&[front(b, Status::Working, 1)], &[], later - 1);
+        core.look(&fronts, &[], later - 1);
         core.tidy(&[], false, &[], later).unwrap();
         assert_eq!(s.places(), [Shelf::Listed; 3], "日数が足りない間と、動いているものが分からない間は、片付けない");
-        core.look(&[front(b, Status::Working, 1), front(a, Status::Done, 1)], &[], later);
+        core.look(&fronts, &[], later);
         assert_eq!(s.places(), [Shelf::Listed; 3], "まだ見ていない結果があるものも残す");
         core.look(&[front(b, Status::Working, 1)], &[], later);
         assert_eq!(s.places(), [Shelf::Archived, Shelf::Listed, Shelf::Listed], "作業中と、開いているものは残す");
