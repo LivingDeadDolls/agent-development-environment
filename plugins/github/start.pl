@@ -13,7 +13,7 @@ use utf8;
 use Encode qw(decode_utf8 encode_utf8);
 use FindBin '$Bin';
 require "$Bin/common.pl";
-our ($DATA, $JSON);
+our $JSON;
 
 sub known { return defined git('rev-parse', '-q', '--verify', $_[0]) }
 sub inside { my ($old, $new) = @_; return defined git('merge-base', '--is-ancestor', $old, $new) }
@@ -45,7 +45,7 @@ sub forward {
   return undef;
 }
 
-# PR のブランチを取る。返すのは、「task add --checkout」に渡す名前と、知らせること
+# PR のブランチを取る。返すのは、手元での名前と、「task add --checkout」に渡す名前と、知らせること
 sub fetch_pull {
   my ($pull) = @_;
   my $here = here();
@@ -60,10 +60,10 @@ sub fetch_pull {
     my $sent = "refs/remotes/$remote/$name";
     fetch($remote, "+$local:$sent");
     # 手元に無ければ、アプリが作る（送り先も付く）
-    return "$remote/$name" unless known($local);
+    return ($name, "$remote/$name") unless known($local);
     # 同じ名前の、別のブランチではないか
     my $same = !$$pull{fork} || (git('config', '--get', "branch.$name.remote") // '') eq $remote || inside($sent, $local) || inside($local, $sent);
-    return ($name, forward($name, $sent)) if $same;
+    return ($name, $name, forward($name, $sent)) if $same;
   }
   # ほかの人のフォークからのものは、GitHub が用意している名前で取る
   my $head = "refs/pull/$number/head";
@@ -79,7 +79,7 @@ sub fetch_pull {
     run(['git', 'config', "branch.$name.merge", $head]);
   }
   run(['git', 'update-ref', '-d', $kept]);
-  return ($name, $note);
+  return ($name, $name, $note);
 }
 
 run_main(sub {
@@ -90,7 +90,7 @@ run_main(sub {
     problem('gone') unless $project && chdir $$project{path};
     my @words = ('--project', $$project{id});
     if ($$ask{pull}) {
-      ($branch, $note) = fetch_pull($$ask{pull});
+      ($$ask{link}{branch}, $branch, $note) = fetch_pull($$ask{pull});
       push @words, '--checkout', $branch;
     } elsif (($$ask{branch} // '') ne '') {
       push @words, '--branch', $$ask{branch};
@@ -99,12 +99,7 @@ run_main(sub {
     # 大きなリポジトリの worktree は、作るのに何分もかかる
     our $PATIENCE;
     $task = do { local $PATIENCE = 3600; app('task', 'add', @words, '--', $$ask{title}) };
-    my $links = links();
-    # もう無いタスクのものは、残さない
-    my %there = map { $$_{id} => 1 } @{ app_json('task', 'list') };
-    delete $$links{$_} for grep { !$there{$_} } keys %$links;
-    $$links{$task} = [$$ask{link}] if $$ask{link};
-    put("$DATA/links.json", $JSON->encode($links));
+    change_links(sub { $_[0]{$task} = [$$ask{link}] }) if $$ask{link};
   }
   app('task', 'open', $task);
   print encode_utf8(join "\n", $task, $note // ()), "\n";

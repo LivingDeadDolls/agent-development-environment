@@ -1,0 +1,11 @@
+# タスクのカードに出すもの。マージできるかは、答えに時間がかかるので聞かない
+fragment Card on PullRequest {
+  number
+  title
+  url
+  state
+  isDraft
+  reviewDecision
+  headRepositoryOwner { login }
+  statusCheckRollup { state }
+}

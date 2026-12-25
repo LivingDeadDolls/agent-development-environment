@@ -119,6 +119,11 @@ button:disabled {
   color: var(--fg);
 }
 
+/* 入れてあるもの（見張りの目） */
+.icon[aria-pressed='true'] {
+  color: var(--accent);
+}
+
 .plain {
   display: inline-flex;
   gap: 6px;
@@ -545,6 +550,7 @@ fieldset {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -552,6 +558,47 @@ fieldset {
 
 fieldset .check {
   align-items: flex-start;
+}
+
+/* エージェントに渡すもの */
+.given legend {
+  margin-block-end: 4px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.given > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  max-height: 188px;
+}
+
+.given .check > span {
+  min-width: 0;
+}
+
+.given small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.whole summary {
+  color: var(--muted);
+  font-size: var(--middle);
+}
+
+.whole pre {
+  overflow: auto;
+  max-height: 240px;
+  margin-block-start: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 fieldset small {

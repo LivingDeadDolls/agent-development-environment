@@ -17,7 +17,8 @@ run_main(sub {
   binmode STDOUT;
   return print slurp($own) // slurp($handed) // '' unless @ARGV;
   mkdir "$DATA/kept";
-  my %draft = (base => '', draft => JSON::PP::false, at => time);
+  # 指定の無いものは入れない（使ったときに、利用者が選んだマージ先などを、元に戻さないように）
+  my %draft = (at => time);
   my @words;
   while (@ARGV) {
     my $word = shift @ARGV;

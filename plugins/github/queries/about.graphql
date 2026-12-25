@@ -1,0 +1,10 @@
+# 番号が、PR か Issue か
+query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $number) {
+      __typename
+      ... on Issue { title url state }
+      ... on PullRequest { title url state headRefName isCrossRepository }
+    }
+  }
+}

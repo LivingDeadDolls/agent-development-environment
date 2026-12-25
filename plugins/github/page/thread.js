@@ -3,6 +3,7 @@ import { createContext } from './vendor/preact.js';
 import { useContext, useRef, useState } from './vendor/hooks.js';
 import { lightly, React, Reactions, useRows, Writer } from './act.js';
 import { ago, browse, html, load, run, t, when } from './base.js';
+import { Giving } from './give.js';
 import { Markup } from './markup.js';
 import { Button, Dialog, Icon, Menu } from './parts.js';
 
@@ -51,9 +52,10 @@ export const Now = ({ text }) => text !== undefined && html`<details class="now"
 
 /**
  * コメント 1 つ。kind は書き込むときの種類（comment・review・line・pull・issue）。note は、名前の後ろに付ける文。
- * place は { host, repo }。write が無ければ、読むだけ。pick は、エージェントに渡すものを選ぶ印
+ * place は { host, repo }。write が無ければ、読むだけ
  */
-export function Comment({ comment, kind = 'comment', author, place, write, onLink, note, minor, pick }) {
+export function Comment({ comment, kind = 'comment', author, place, write, onLink, note, minor }) {
+  const giving = useContext(Giving);
   const [open, setOpen] = useState(!comment.isMinimized);
   const edit = useEdit({ place, write, id: comment.id, kind });
   const editing = edit.text !== undefined;
@@ -62,13 +64,14 @@ export function Comment({ comment, kind = 'comment', author, place, write, onLin
   const items = [
     comment.url && { label: t('copy-link'), icon: 'copy', onClick: () => void run('copy', comment.url) },
     comment.url && { label: t('open-in-browser'), icon: 'link', onClick: () => void browse(comment.url) },
+    // 行への会話は、会話ごと送る
+    giving && kind !== 'line' && comment.bodyHTML && { label: t('give'), icon: 'play', lined: true, onClick: () => giving.talks(comment) },
     write && comment.viewerCanUpdate && edit.begin && { label: t('edit'), icon: 'edit', lined: true, onClick: () => void edit.begin() },
     write && comment.viewerCanDelete && ['comment', 'line'].includes(kind) && { label: t('delete'), icon: 'close', danger: true, onClick: () => setRemoving(true) },
   ];
   return html`
     <article class=${`comment ${minor ? 'minor' : ''}`}>
       <header>
-        ${pick}
         <b>${nameOf(author)}</b>${isBot(author) && html`<span class="tag">${t('bot')}</span>`}
         <span class="muted">${note} <span title=${when(at)}>${ago(at)}</span>${comment.lastEditedAt && html`・<span title=${when(comment.lastEditedAt)}>${t('edited')}</span>`}</span>
         <span class="grow"></span>
@@ -95,7 +98,8 @@ export function Hunk({ hunk, rows = 6 }) {
 }
 
 /** 行への会話。inside は、差分の中に置いたとき（どの行かは見れば分かるので、切れ端を出さない） */
-export function Thread({ thread, place, write, onLink, inside, pick }) {
+export function Thread({ thread, place, write, onLink, inside }) {
+  const giving = useContext(Giving);
   const [open, setOpen] = useState(!thread.isResolved);
   const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -111,7 +115,6 @@ export function Thread({ thread, place, write, onLink, inside, pick }) {
   return html`
     <div class=${`thread ${thread.isResolved ? 'resolved' : ''}`}>
       <div class="where">
-        ${pick}
         <button type="button" tabindex="0" class="plain grow" aria-expanded=${open} onClick=${() => setOpen(!open)}>
           <span class=${`fold ${open ? 'open' : ''}`}><${Icon} name="down" size=${12} /></span>
           <code>${inside ? '' : thread.path}${line ? `${inside ? '' : ':'}${start}${line}` : inside ? t('whole-file') : ''}</code>
@@ -131,6 +134,7 @@ export function Thread({ thread, place, write, onLink, inside, pick }) {
             : html`<div class="actions">
                 ${thread.viewerCanReply && html`<${Button} small label=${t('reply')} onClick=${() => setWriting(true)} />`}
                 ${(thread.isResolved ? thread.viewerCanUnresolve : thread.viewerCanResolve) && html`<${Button} small label=${thread.isResolved ? t('unresolve') : t('resolve')} disabled=${busy} onClick=${settle} />`}
+                ${giving && html`<${Button} small label=${t('give')} onClick=${() => giving.talks(thread)} />`}
               </div>`}
         </div>`}
       `}

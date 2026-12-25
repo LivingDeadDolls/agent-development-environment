@@ -38,7 +38,10 @@ my %LOADING = (
   side => sub {
     my $here = here();
     my ($owner, $name) = split /\//, $$here{repo};
-    my $known = $$here{pull};
+    $$here{links} = links()->{ env('TASK_ID') } // [];
+    # このブランチでつないだ PR。ブランチの名前から見つからないとき（別の名前で送った、終わった、など）に出す
+    my ($pull) = grep { $$_{view} eq 'pull' && !$$_{off} && ($$_{branch} // '') eq $$here{branch} && $$_{host} eq $$here{host} && lc $$_{repo} eq lc $$here{repo} } @{ $$here{links} };
+    my $known = $$here{pull} // ($pull && $$pull{number});
     return {
       host => $$here{host},
       key => [@$here{qw(repo branch head)}, $known // ''],
@@ -48,6 +51,12 @@ my %LOADING = (
       more => sub {
         my ($said) = @_;
         $$here{place} = draft_name($here);
+        if (-s "$DATA/watch.json") {
+          require "$Bin/watching.pl";
+          my $all = watches();
+          $$here{watching} = [map { $$_{number} } grep { $$_{task} == (env('TASK_ID') || 0) && $$_{host} eq $$here{host} && lc $$_{repo} eq lc $$here{repo} } values %$all];
+          keep_watching();
+        }
         my ($default) = $said =~ /"defaultBranchRef":\{"name":("(?:[^"\\]|\\.)*")\}/;
         $$here{work} = work($here, $default && $JSON->decode("[$default]")->[0]);
         # 新しい PR を、初めから下書きにするか（設定）
@@ -65,6 +74,14 @@ my %LOADING = (
     my ($owner, $name) = split /\//, $repo;
     return { host => $host, key => [$repo], ask => sub { graphql($host, 'compose', { owner => $owner, name => $name }, partial => ['repository']) } };
   },
+
+  # 文を書いてもらえるプラグインの名前。設定の「ソース管理」で選んであれば、それだけ。無ければ、空
+  writers => sub { return { host => '', key => [], ask => sub {
+    my @able = grep { $$_{enabled} && $$_{writes} } @{ app_json('plugin', 'list') };
+    my ($set) = map { $$_{value} } grep { $$_{key} eq 'changes.writer' } @{ app_json('config', 'list') };
+    my @chosen = grep { $$_{id} eq ($set // '') } @able;
+    return $JSON->encode([map { $$_{name} } @chosen ? @chosen : @able]);
+  } } },
 
   # GitHub Projects の一覧。引数は、「ホスト/持ち主」…。[{ host, owner, id, number, title, url }]
   projects => sub {
@@ -104,6 +121,25 @@ my %LOADING = (
     } };
   },
 
+  # つながっている PR と Issue の、今の様子。引数は、ホストと「持ち主/名前#番号」…。{ 引数 → { __typename, title, state, … } }
+  linked => sub {
+    my ($host, @some) = @_;
+    @some = @some[0 .. 19] if @some > 20;
+    return { host => $host, key => [@some], ask => sub {
+      return '{}' unless @some;
+      my (%values, @parts, @types);
+      for my $i (0 .. $#some) {
+        my ($owner, $name, $number) = $some[$i] =~ m{^([\w.-]+)/([\w.-]+)#(\d+)$} or problem('gone');
+        @values{ "o$i", "n$i", "i$i" } = ($owner, $name, $number + 0);
+        push @types, "\$o$i: String!, \$n$i: String!, \$i$i: Int!";
+        push @parts, "a$i: repository(owner: \$o$i, name: \$n$i) { issueOrPullRequest(number: \$i$i) { __typename ... on Issue { title state stateReason } ... on PullRequest { title state isDraft } } }";
+      }
+      my ($said) = graphql($host, [\"query (@{[join ', ', @types]}) { @{[join ' ', @parts]} }"], \%values, partial => []);
+      my $data = $JSON->decode($said)->{data};
+      return $JSON->encode({ map { $some[$_] => ($$data{"a$_"} // {})->{issueOrPullRequest} } 0 .. $#some });
+    } };
+  },
+
   # 選ぶ一覧。引数は、ホスト・リポジトリ・種類（labels・assignees・reviewers）・探す言葉
   choices => sub {
     my ($host, $repo, $kind, $words) = @_;
@@ -113,10 +149,11 @@ my %LOADING = (
     return { host => $host, key => [$repo, $kind, $words], ask => sub { graphql($host, 'choices', { owner => $owner, name => $name, words => $words, labels => $flag->($kind eq 'labels'), people => $flag->($kind ne 'labels'), teams => $flag->($kind eq 'reviewers') }, partial => ['repository']) } };
   },
 
-  # そのリポジトリで仕事をしているタスクと、一緒に始められるエージェント。引数は、ホスト・リポジトリ
+  # そのリポジトリで仕事をしているタスクと、始められるエージェント。引数は、ホスト・リポジトリ。here は、このページのあるタスク
   tasks => sub {
     my ($host, $repo) = @_;
-    return { host => '', key => [$host, $repo], ask => sub { $JSON->encode(tasks_of($host, $repo)) } };
+    my $here = { task => env('TASK_ID') + 0, branch => git('symbolic-ref', '--short', '-q', 'HEAD'), links => links()->{ env('TASK_ID') } // [] };
+    return { host => '', key => [$host, $repo], here => $here, ask => sub { $JSON->encode(tasks_of($host, $repo)) } };
   },
 
   # プロジェクトのリポジトリ。[{ project, name, host, repo }]
@@ -229,6 +266,19 @@ my %LOADING = (
   # コメント 1 つ。引数は、ホストと ID
   comment => sub { my ($host, $id) = @_; return { host => $host, key => [$id], ask => sub { graphql($host, [qw(comment part-talk)], { id => $id }) } } },
 
+  # いくつものコメントと本文の、元の文。引数は、ホストと ID…。[{ id, body, author: { login } }]
+  bodies => sub {
+    my ($host, @ids) = @_;
+    return { host => $host, key => [@ids], ask => sub {
+      my @found;
+      while (my @some = splice @ids, 0, 100) {
+        my ($said) = graphql($host, [\'query ($ids: [ID!]!) { nodes(ids: $ids) { id ... on Comment { body author { login } } } }'], { ids => \@some }, partial => ['nodes']);
+        push @found, grep { $_ } @{ $JSON->decode($said)->{data}{nodes} };
+      }
+      return $JSON->encode(\@found);
+    } };
+  },
+
   # コメントや本文の、元の文。引数は、ホストと ID
   source => sub { my ($host, $id) = @_; return { host => $host, key => [$id], ask => sub { graphql($host, 'source', { id => $id }) } } },
 
@@ -266,7 +316,7 @@ my %LOADING = (
   },
 );
 
-# そのリポジトリのプロジェクト・タスク（ブランチと、つながっている PR・Issue）・始められるエージェント
+# そのリポジトリのプロジェクト・タスク（ブランチと、つながっている PR・Issue と、動いているエージェント）・始められるエージェント
 sub tasks_of {
   my ($host, $repo) = @_;
   my (@projects, %own);
@@ -277,15 +327,15 @@ sub tasks_of {
     push @projects, { id => $$project{id}, name => $$project{name} };
     $own{ $$project{id} } = $$project{path};
   }
+  my ($running, $agents) = running_agents();
   my $links = links();
   my @tasks;
   for my $task (grep { defined $own{ $$_{project} } } @{ app_json('task', 'list') }) {
     # 自分の worktree で作業しているものだけ、ブランチで見分けられる
     my $branch = defined $$task{folder} && $$task{folder} ne '' && chdir($$task{folder}) ? git('symbolic-ref', '--short', '-q', 'HEAD') : undef;
-    push @tasks, { id => $$task{id}, title => $$task{title}, project => $$task{project}, branch => $branch, away => ($$task{place} // '') eq 'archived' ? JSON::PP::true : JSON::PP::false, links => $$links{ $$task{id} } // [] };
+    push @tasks, { id => $$task{id}, title => $$task{title}, project => $$task{project}, branch => $branch, away => ($$task{place} // '') eq 'archived' ? JSON::PP::true : JSON::PP::false, links => $$links{ $$task{id} } // [], tabs => $$running{ $$task{id} } // [] };
   }
-  my @agents = map { { id => $$_{id}, name => $$_{name} } } grep { my $plugin = $_; $$plugin{enabled} && grep { $$_{prompt} } @{ $$plugin{commands} // [] } } @{ app_json('plugin', 'list') };
-  return { projects => \@projects, tasks => \@tasks, agents => \@agents };
+  return { projects => \@projects, tasks => \@tasks, agents => $agents };
 }
 
 # 記録の長さの上限（行）

@@ -1,0 +1,10 @@
+# コマンドパレットで、題から探す PR と Issue
+query ($words: String!) {
+  search(type: ISSUE_ADVANCED, query: $words, first: 8) {
+    nodes {
+      __typename
+      ... on PullRequest { number title state repository { nameWithOwner } }
+      ... on Issue { number title state repository { nameWithOwner } }
+    }
+  }
+}

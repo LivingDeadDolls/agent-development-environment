@@ -1,7 +1,8 @@
 // CI のチェック。落ちたもの・動いているものを先に出し、通ったものはたたむ
-import { useEffect, useState } from './vendor/hooks.js';
+import { useContext, useEffect, useState } from './vendor/hooks.js';
 import { browse, html, load, number, t, took } from './base.js';
-import { Icon, IconButton, Mark, Problem } from './parts.js';
+import { Giving } from './give.js';
+import { Button, Icon, IconButton, Mark, Problem } from './parts.js';
 import { checksOf, countsOf } from './pull.js';
 
 /** 落ちたジョブの記録。落ちたステップの、最後のエラーまで */
@@ -73,6 +74,7 @@ export function CheckCounts({ pull }) {
 /** files なら、成果物も出す */
 export function Checks({ host, pull, actions, files }) {
   const checks = checksOf(pull);
+  const giving = useContext(Giving);
   const [all, setAll] = useState(false);
   if (!checks.length) return null;
   const repo = pull.repository.nameWithOwner;
@@ -85,6 +87,7 @@ export function Checks({ host, pull, actions, files }) {
     <section>
       <header><h2>${t('checks')}</h2><${CheckCounts} pull=${pull} /><span class="grow"></span>${actions}</header>
       ${rows(front)}
+      ${giving && pull.state === 'OPEN' && front.some(({ state }) => state === 'failed') && html`<p class="actions"><${Button} small label=${t('give-checks')} onClick=${giving.checks} /></p>`}
       ${rest.length > 0 && html`<button type="button" tabindex="0" class="plain muted" aria-expanded=${all} onClick=${() => setAll(!all)}><span class=${`fold ${all ? 'open' : ''}`}><${Icon} name="down" size=${12} /></span>${t('checks-rest', { count: rest.length })}</button>`}
       ${all && rows(rest)}
       ${total > 100 && html`<p class="note">${t('checks-cut', { count: total })}</p>`}

@@ -69,9 +69,10 @@ sub fresh {
 my $all = $JSON->decode(slurp("$HERE/texts.json"));
 my $texts = $all->{ env('TASK_LANGUAGE') } // $all->{en};
 
+# 文。{名前} に値を入れる。{count|file|files} は、count が 1 かどうかで選ぶ（page/base.js の t と同じ）
 sub t {
   my ($key, %values) = @_;
-  return $texts->{$key} =~ s/\{(\w+)\}/$values{$1}/gr;
+  return $texts->{$key} =~ s/\{(\w+)(?:\|([^|}]*)\|([^|}]*))?\}/defined $2 ? ($values{$1} == 1 ? $2 : $3) : $values{$1}/ger;
 }
 
 # できなかった理由。kind は texts.json の「problem-<kind>」。ページは、kind を見て次にすることを出す
@@ -144,6 +145,30 @@ sub app {
   return decode_utf8($out) =~ s/\n\z//r;
 }
 sub app_json { return $JSON->decode(encode_utf8(app(@_, '--json') || '[]')) }
+
+# 動いているエージェントのタブ { タスクの番号 → [{ tab, name, status }] } と、始められるエージェント [{ id, name, prompt, chat }]。
+# prompt はターミナルで、chat は会話で始められるもの
+sub running_agents {
+  my @plugins = grep { $$_{enabled} } @{ app_json('plugin', 'list') };
+  my (@agents, %name);
+  for my $plugin (@plugins) {
+    my $prompt = grep { $$_{prompt} } @{ $$plugin{commands} // [] };
+    next unless $prompt || $$plugin{agent};
+    push @agents, { id => $$plugin{id}, name => $$plugin{name}, prompt => $prompt ? JSON::PP::true : JSON::PP::false, chat => $$plugin{agent} ? JSON::PP::true : JSON::PP::false };
+    # 指示を受け取れるのは、指示を付けて始められるものだけ
+    $name{$_} = $$plugin{name} for $prompt ? @{ $$plugin{programs} // [] } : ();
+  }
+  my %talks = map { ($$_{tab} // '') => $_ } @{ app_json('chat', 'list') };
+  my %tabs;
+  for my $tab (@{ app_json('tab', 'list') }) {
+    my $talk = $talks{ $$tab{tab} };
+    my ($agent) = $talk ? grep { $$_{id} eq ($$talk{agent} // '') } @agents : ();
+    my $name = $talk ? $$talk{title} || ($agent ? $$agent{name} : t('chat')) : $name{ $$tab{command} // '' } // next;
+    my ($task) = split /\./, $$tab{tab};
+    push @{ $tabs{$task} }, { tab => $$tab{tab}, name => ($$tab{label} // '') eq '' ? $name : "$name $$tab{label}", status => $$tab{status} };
+  }
+  return (\%tabs, \@agents);
+}
 
 sub expand { return $_[0] =~ s/^~(?=\/|\z)/env('HOME')/er }
 
@@ -238,8 +263,55 @@ sub here {
   return { host => $host, repo => $repo, remote => $base, branch => $branch, to => $to, head => $head, from => $from // $repo, pull => $pull && $pull + 0, base => $config{"branch.$branch.gh-merge-base"} };
 }
 
-# タスクにつながっている PR と Issue。{ タスクの番号 → [{ view, host, repo, number, title }] }
-sub links { return eval { $JSON->decode(slurp("$DATA/links.json") // '{}') } // {} }
+# 覚えてある JSON（{ 名前 → 中身 }）。変えるときは change_json で、$act に渡して書き換える。ほかの呼び出しと同時でも、失われない
+sub read_json { my ($name) = @_; return eval { $JSON->decode(slurp("$DATA/$name.json") // '{}') } // {} }
+sub change_json {
+  my ($name, $act) = @_;
+  open my $turn, '>', "$DATA/.$name" or die "$DATA: $!\n";
+  flock $turn, LOCK_EX;
+  my $all = read_json($name);
+  $act->($all);
+  put("$DATA/$name.json", $JSON->encode($all));
+}
+
+# タスクにつながっている PR と Issue。{ タスクの番号 → [{ view, host, repo, number, title, branch, off }] }。
+# branch は、PR をつないだときのブランチ（そこにいる間は、サイドパネルに出す PR になる）。off は、外した PR（ブランチから見つかっても、出さない）
+sub links { return read_json('links') }
+sub change_links {
+  my ($act) = @_;
+  change_json(links => sub {
+    my ($links) = @_;
+    # もう無いタスクのものは、残さない
+    my %there = map { $$_{id} => 1 } @{ app_json('task', 'list') };
+    delete $$links{$_} for grep { !$there{$_} } keys %$links;
+    $act->($links);
+  });
+}
+
+# 端末やエージェントに見せる 1 行の、1 つの欄。ほかの人が書いた題などから、制御文字と見えない文字を除く
+sub plain { return ($_[0] // '') =~ s/[\x{ad}\x{61c}\x{200b}\x{200c}\x{200e}\x{200f}\x{202a}-\x{202e}\x{2060}-\x{206f}\x{feff}\x{e0000}-\x{e007f}]//gr =~ s/[\x00-\x1f\x7f-\x9f\x{2028}\x{2029}]+/ /gr }
+
+# 同じ PR か Issue か
+sub same_link { my ($one, $other) = @_; return $$one{host} eq $$other{host} && lc $$one{repo} eq lc $$other{repo} && $$one{number} == $$other{number} }
+
+# 番号（今いるリポジトリのもの）か URL が指す所。{ host, repo, number }。形が違えば undef
+sub named {
+  my ($word) = @_;
+  return { host => lc $1, repo => $2, number => $3 + 0 } if $word =~ m{^https://([^/]+)/([\w.-]+/[\w.-]+)/(?:pull|issues)/(\d+)(?:[/?\#].*)?$};
+  my ($number) = $word =~ /^#?(\d+)$/ or return undef;
+  my $here = here();
+  return { host => $$here{host}, repo => $$here{repo}, number => $number + 0 };
+}
+
+# それが、PR か Issue か。named に { view, title, url, state, branch } を足す。branch は PR のブランチで、フォークからのものには無い
+sub about {
+  my $named = named(@_) or return undef;
+  my ($owner, $name) = split /\//, $$named{repo};
+  my ($said) = graphql($$named{host}, 'about', { owner => $owner, name => $name, number => $$named{number} });
+  my $one = $JSON->decode($said)->{data}{repository}{issueOrPullRequest};
+  my $pull = $$one{__typename} eq 'PullRequest';
+  return { %$named, view => $pull ? 'pull' : 'issue', title => $$one{title}, url => $$one{url}, state => $$one{state}, branch => $pull && !$$one{isCrossRepository} ? $$one{headRefName} : undef };
+}
 
 # 今いるブランチの、PR の下書きの名前。kept の中の draft-<これ>（利用者が書いているもの）と handed-<これ>（エージェントが渡したもの）
 sub draft_name { my ($here) = @_; return md5_hex(encode_utf8("$$here{host}/$$here{from} $$here{head}")) }
@@ -265,6 +337,8 @@ sub pause_of { my ($host, $kind) = @_; return "$DATA/pause-$kind-$host" }
 # partial は、欠かせない項目（data の中の道）。それがあれば、一部だけ取れなかった返事（見る権限の無い所からの言及など）も受け取る
 sub api {
   my ($host, $args, %how) = @_;
+  # URL で渡されたものなど。知らないホストに、環境変数のトークンを送らないように
+  problem('host', host => $host) unless known_host($host);
   my $pause = pause_of($host, $$args[0] eq 'graphql' ? 'graphql' : 'rest');
   my $until = slurp($pause) // 0;
   problem('limited', until => $until + 0) if $until > time;

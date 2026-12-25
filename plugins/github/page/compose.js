@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from './vendor/hooks.js';
 import { html, keep, kept, load, run, t } from './base.js';
 import { Area, Button } from './parts.js';
-import { firstWords } from './pull.js';
+import { closing, firstWords } from './pull.js';
 
 const read = (name) => kept(name).catch(() => null);
 
@@ -26,17 +26,21 @@ export function Compose({ here, place, reload, onMade }) {
   const [swapped, setSwapped] = useState(false);
   const typed = useRef(false);
   const seen = useRef(0);
+  /** 文を書いてもらえるプラグイン */
+  const [writers, setWriters] = useState([]);
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => {
     let live = true;
     void (async () => {
       const asked = load(3600, 'compose', here.host, here.repo).then(({ said }) => said?.data?.repository ?? {});
       void asked.then((found) => live && setOptions(found));
+      void load(600, 'writers').then(({ said }) => live && setWriters(said ?? []));
       const [mine, given] = await Promise.all([read(own), read(handed)]);
       typed.current = !!mine;
       seen.current = given?.at ?? 0;
       // 書いたものも、渡されたものも無ければ、コミットとひな形から
-      const first = mine ?? given ?? { ...firstWords(here, (await asked).pullRequestTemplates?.[0]?.body), base: '', draft: here.draft };
+      const first = mine ?? { base: '', draft: here.draft, ...(given ?? firstWords(here, (await asked).pullRequestTemplates?.[0]?.body)) };
       if (!live) return;
       show(first);
       if (mine && given?.at > mine.at) setOther(given);
@@ -48,7 +52,8 @@ export function Compose({ here, place, reload, onMade }) {
       if (!live || !(given?.at > seen.current)) return;
       seen.current = given.at;
       if (typed.current) return setOther(given);
-      show(given);
+      // マージ先などは、書いてあるときだけ替わる
+      show({ ...now.current, ...given });
       setSwapped(true);
       setTimeout(() => live && setSwapped(false), 1500);
     }, 3000);
@@ -88,6 +93,13 @@ export function Compose({ here, place, reload, onMade }) {
     await reload();
     setBusy(false);
   };
+  /** 書いてもらう。書いたものは、エージェントの下書きとして届く（上の、待っている所で出る）。書いているものがあれば、どちらを使うかを選べる */
+  const ask = async () => {
+    setWriting(true);
+    setError('');
+    await run('words', base, options?.pullRequestTemplates?.[0]?.body ?? '').catch((e) => setError(e.message));
+    setWriting(false);
+  };
   const branches = (options?.refs?.nodes ?? []).map(({ name }) => name).filter((name) => !inside || name !== here.head);
   const under = options?.refs?.nodes?.find(({ name }) => name === base)?.associatedPullRequests?.nodes?.[0];
   // 1 度も送っていなければ null。送り先のほうが先に進んでいれば 0
@@ -97,8 +109,10 @@ export function Compose({ here, place, reload, onMade }) {
   return html`
     <div class="compose">
       ${other && html`<div class="band"><p>${t('draft-other')}</p><${Button} small label=${t('draft-use')} disabled=${busy} onClick=${() => (setOther(null), change(other))} /><${Button} small label=${t('draft-ignore')} disabled=${busy} onClick=${() => setOther(null)} /></div>`}
+      ${writers.length > 0 && html`<div class="row"><span class="grow"></span><${Button} small label=${writing ? t('words-writing') : t('words-ask')} title=${t('words-detail', { name: writers.join('・') })} disabled=${busy || writing} onClick=${ask} /></div>`}
       <label>${t('pull-title')}<input value=${draft.title} onInput=${(event) => change({ title: event.currentTarget.value })} disabled=${busy} autocomplete="off" spellcheck=${false} /></label>
       <label>${t('pull-body')}<${Area} value=${draft.body} onInput=${(body) => change({ body })} disabled=${busy} rows="6" /></label>
+      ${closing(here, draft.body) !== draft.body.trimEnd() && html`<div class="row"><p class="note grow">${t('closing-left')}</p><${Button} small label=${t('closing-add')} disabled=${busy} onClick=${() => change({ body: closing(here, now.current.body) })} /></div>`}
       <label>${t('pull-base')}<input value=${base} list="branches" onChange=${(event) => change({ base: event.currentTarget.value.trim() })} disabled=${busy} autocomplete="off" spellcheck=${false} /></label>
       <datalist id="branches">${branches.map((name) => html`<option value=${name} />`)}</datalist>
       ${under && html`<p class="note">${t('stacks-on', { number: under.number, title: under.title })}</p>`}

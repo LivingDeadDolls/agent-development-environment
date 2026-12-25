@@ -3,7 +3,11 @@ query ($owner: String!, $name: String!, $branch: String!, $pull: Int!, $known: B
   viewer { login }
   repository(owner: $owner, name: $name) {
     ...Place
-    pullRequests(headRefName: $branch, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Pull ...Merging ...Checks ...Doing viewerCanUpdate } }
-    pullRequest(number: $pull) @include(if: $known) { ...Pull ...Merging ...Checks ...Doing viewerCanUpdate }
+    pullRequests(headRefName: $branch, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Pull ...Merging ...Checks ...Doing ...Left viewerCanUpdate } }
+    pullRequest(number: $pull) @include(if: $known) { ...Pull ...Merging ...Checks ...Doing ...Left viewerCanUpdate }
   }
+}
+# 解決していない会話の数を出す
+fragment Left on PullRequest {
+  reviewThreads(last: 100) { nodes { isResolved } }
 }

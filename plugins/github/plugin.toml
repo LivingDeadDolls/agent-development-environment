@@ -2,6 +2,11 @@ id = "github"
 name = "GitHub"
 version = "1.0.0"
 detail = { ja = "PR・Issue・CI を見て、操作します。", en = "View and manage pull requests, issues and CI." }
+search_run = "./search.pl"
+
+[cards]
+run = "./cards.pl"
+every = 60
 
 [[pages]]
 id = "side"
@@ -76,11 +81,38 @@ title = { ja = "PR か Issue のタスクを始める", en = "Start a task for a
 run = "./start.pl"
 page_only = true
 
+[[commands]]
+id = "words"
+title = { ja = "PR の題と説明を書いてもらう", en = "Have the pull request title and description written" }
+run = "./words.pl"
+page_only = true
+
+[[commands]]
+id = "give"
+title = { ja = "エージェントに送る", en = "Send to an agent" }
+run = "./give.pl"
+page_only = true
+
 # CLI からも使う
 [[commands]]
 id = "open"
 title = { ja = "PR か Issue を開く（番号か URL）", en = "Open a pull request or an issue (number or URL)" }
 run = "./open.pl"
+
+[[commands]]
+id = "link"
+title = { ja = "PR か Issue をタスクにつなぐ（番号か URL）。--remove で外し、--tasks で、仕事をしているタスクを探す", en = "Link a pull request or an issue to the task (number or URL). --remove unlinks it; --tasks finds the tasks working on it" }
+run = "./link.pl"
+
+[[commands]]
+id = "wait"
+title = { ja = "PR に何かが起きるまで待つ（番号か URL。--until checks・review・merged、--seconds 秒）", en = "Wait until something happens on a pull request (number or URL; --until checks, review or merged; --seconds N)" }
+run = "./wait.pl"
+
+[[commands]]
+id = "watch"
+title = { ja = "PR を見張り、失敗・コメント・競合を、このタスクのエージェントに伝える（番号か URL。--off でやめる）", en = "Watch a pull request and tell this task's agent about failures, comments and conflicts (number or URL; --off to stop)" }
+run = "./watch.pl"
 
 [[commands]]
 id = "draft"

@@ -6,11 +6,12 @@ import { CheckCounts, Checks } from './checks.js';
 import { Code } from './code.js';
 import { keepView, Labels, List, readView } from './list.js';
 import { useChoices } from './choose.js';
+import { Giving, useGive } from './give.js';
 import { NewIssue, useIssue } from './issue.js';
 import { canWrite, Rerun, Standing, useActions } from './merge.js';
-import { Icon, IconButton, Menu, Problem, State } from './parts.js';
+import { Button, Icon, IconButton, Menu, Problem, State } from './parts.js';
 import { isView, paceOf, reviewersOf, stateOf, viewOf } from './pull.js';
-import { useStart } from './start.js';
+import { StartNow, useStart } from './start.js';
 import { lookItems, Talk } from './talk.js';
 import { Editing, Now, useEdit } from './thread.js';
 
@@ -55,19 +56,21 @@ const useName = (one, state, onChange) =>
 
 const by = (one) => html`${t('opened-by', { who: one.author?.login ?? t('nobody') })} <span title=${when(one.createdAt)}>${ago(one.createdAt)}</span>`;
 
-function Pull({ state, onChange, onLink, look, onLook }) {
+function Pull({ state, onChange, onLink, look, onLook, starting }) {
   const { host, repo, number: id, tab = 'talk' } = state;
   const { said, problem, busy, reload } = useLoad(({ said }) => paceOf(said?.data?.repository?.pullRequest), 'pull', host, repo, id);
   const pull = said?.data?.repository?.pullRequest;
   useName(pull, state, onChange);
+  const place = { host, repo, number: id };
+  const write = writer(place, reload);
+  const { giving, dialog } = useGive({ one: pull, place, write });
   if (!pull) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
   const people = reviewersOf(pull);
   const repository = said.data.repository;
-  const place = { host, repo, number: id };
-  const write = writer(place, reload);
+  const talked = pull.totalCommentsCount > 0 || pull.reviewThreads.nodes.some(({ isResolved }) => !isResolved);
   const tabs = { talk: t('tab-talk'), code: html`${t('tab-code')} <span class="count">${pull.changedFiles}</span>`, checks: html`${t('checks')} <${CheckCounts} pull=${pull} />` };
   return html`
-    <${Editing} key=${pull.id} id=${pull.id}>
+    <${Giving.Provider} value=${giving}><${Editing} key=${pull.id} id=${pull.id}>
     ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
     <${PullHead} one=${pull} kind="pull" place=${place} busy=${busy} reload=${reload} write=${write} acting=${{ host, pull, place: repository, write, look, onLook }}>
       <p class="muted branches">${by(pull)}・<code>${pull.baseRefName}</code> ← <code>${pull.isCrossRepository ? `${pull.headRepositoryOwner?.login ?? '?'}:` : ''}${pull.headRefName}</code></p>
@@ -77,26 +80,29 @@ function Pull({ state, onChange, onLink, look, onLook }) {
     <//>
     <div class="views">
       <div class="grow" role="tablist">${Object.entries(tabs).map(([name, label]) => html`<button type="button" role="tab" tabindex="0" aria-selected=${tab === name} onClick=${() => onChange({ ...state, tab: name })}>${label}</button>`)}</div>
+      ${tab === 'talk' && talked && html`<${Button} small label=${t('give')} onClick=${() => giving.talks()} />`}
       ${tab === 'talk' && html`<${Menu} label=${t('talk-look')} items=${lookItems({ look, onLook, threads: true })} />`}
     </div>
     ${tab === 'talk' && html`<${Talk} key=${pull.id} one=${pull} name="pull" place=${place} write=${write} onLink=${onLink} look=${look} />`}
     ${tab === 'code' && html`<${Code} key=${pull.id} host=${host} pull=${pull} viewer=${said.data.viewer.login} write=${write} reload=${reload} onLink=${onLink} look=${look} onLook=${onLook} />`}
     ${tab === 'checks' && (pull.statusCheckRollup ? html`<${Checks} host=${host} pull=${pull} actions=${html`<${Rerun} pull=${pull} place=${repository} write=${write} />`} files />` : html`<p class="empty">${t('no-checks')}</p>`)}
-    <//>
+    ${dialog}${starting && html`<${StartNow} one=${pull} place=${place} onClose=${starting} />`}
+    <//><//>
   `;
 }
 
-function Issue({ state, onChange, onLink, look, onLook }) {
+function Issue({ state, onChange, onLink, look, onLook, starting }) {
   const { host, repo, number: id } = state;
   const { said, problem, busy, reload } = useLoad(() => 120, 'issue', host, repo, id);
   const issue = said?.data?.repository?.issue;
   useName(issue, state, onChange);
-  if (!issue) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
-  const pulls = issue.closedByPullRequestsReferences?.nodes ?? [];
   const place = { host, repo, number: id };
   const write = writer(place, reload);
+  const { giving, dialog } = useGive({ one: issue, place, write });
+  if (!issue) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
+  const pulls = issue.closedByPullRequestsReferences?.nodes ?? [];
   return html`
-    <${Editing} key=${issue.id} id=${issue.id}>
+    <${Giving.Provider} value=${giving}><${Editing} key=${issue.id} id=${issue.id}>
     ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
     <${IssueHead} one=${issue} kind="issue" place=${place} busy=${busy} reload=${reload} write=${write} look=${lookItems({ look, onLook })}>
       <p class="muted">${by(issue)}${issue.milestone && html`・${issue.milestone.title}`} <${Labels} labels=${issue.labels} /></p>
@@ -104,12 +110,15 @@ function Issue({ state, onChange, onLink, look, onLook }) {
       ${pulls.map((pull) => html`<p class="muted" key=${pull.url}><button type="button" tabindex="0" class="plain link" onClick=${() => onLink(pull.url)}>#${pull.number} ${pull.title}</button> ${t(`state-${stateOf(pull)}`)}</p>`)}
     <//>
     <${Talk} key=${issue.id} one=${issue} name="issue" place=${place} write=${write} onLink=${onLink} look=${look} />
-    <//>
+    ${dialog}${starting && html`<${StartNow} one=${issue} place=${place} onClose=${starting} />`}
+    <//><//>
   `;
 }
 
-function Main({ first, list: before, look: liked }) {
+/** start は、開いてすぐ、タスクを始める画面を出すか（新しいタスクの画面で、Issue などを選んだとき） */
+function Main({ first, start, list: before, look: liked }) {
   const [state, setState] = useState(first);
+  const [starting, setStarting] = useState(start);
   /** 戻る先。タブには覚えない */
   const [past, setPast] = useState([]);
   const [list, setList] = useState(before);
@@ -144,7 +153,7 @@ function Main({ first, list: before, look: liked }) {
       <div class="inner">
         <button type="button" tabindex="0" class="plain muted back" onClick=${back}><${Icon} name="back" size=${12} />${past.length && past.at(-1).view !== 'list' ? past.at(-1).title : t('back-to-list')}</button>
         <${Notices} />
-        ${state.view === 'new' ? html`<${NewIssue} key=${`${state.host} ${state.repo}`} host=${state.host} repo=${state.repo} onMade=${made} />` : html`<${state.view === 'pull' ? Pull : Issue} key=${`${state.view} ${state.host} ${state.repo} ${state.number}`} state=${state} onChange=${show} onLink=${link} look=${look} onLook=${like} />`}
+        ${state.view === 'new' ? html`<${NewIssue} key=${`${state.host} ${state.repo}`} host=${state.host} repo=${state.repo} onMade=${made} />` : html`<${state.view === 'pull' ? Pull : Issue} key=${`${state.view} ${state.host} ${state.repo} ${state.number}`} state=${state} onChange=${show} onLink=${link} look=${look} onLook=${like} starting=${starting && (() => setStarting(false))} />`}
       </div>
     </main>
   `;
@@ -152,6 +161,9 @@ function Main({ first, list: before, look: liked }) {
 
 await begin(async () => {
   const [kept, list, look] = await Promise.all([plugin.load(), readView(), run('keep', 'look').then((said) => JSON.parse(said || '{}'), () => ({}))]);
-  const first = isView(kept) ? { ...kept, title: typeof kept.title === 'string' ? kept.title : kept.view === 'new' ? t('new-issue') : `#${kept.number}` } : { view: 'list' };
-  return html`<${Main} first=${first} list=${{ kind: 'pulls', name: 'mine', ...list }} look=${look} />`;
+  const { start, ...view } = kept ?? {};
+  const first = isView(view) ? { ...view, title: typeof view.title === 'string' ? view.title : view.view === 'new' ? t('new-issue') : `#${view.number}` } : { view: 'list' };
+  // 開き直したときに、もう一度始めないように
+  if (start) await plugin.save(first);
+  return html`<${Main} first=${first} start=${start === true && isView(view)} list=${{ kind: 'pulls', name: 'mine', ...list }} look=${look} />`;
 });

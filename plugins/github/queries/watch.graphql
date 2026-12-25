@@ -1,0 +1,34 @@
+# PR の様子。何かが起きるのを待つ・見張るとき
+query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      title
+      url
+      state
+      headRefOid
+      mergeable
+      viewerDidAuthor
+      authorAssociation
+      statusCheckRollup {
+        contexts(first: 100) {
+          nodes {
+            __typename
+            ... on CheckRun { name status conclusion startedAt detailsUrl checkSuite { app { name } workflowRun { event workflow { name } } } }
+            ... on StatusContext { context state createdAt targetUrl }
+          }
+        }
+      }
+      comments(last: 20) { nodes { ...Said } }
+      reviews(last: 20) { nodes { ...Said state submittedAt comments(first: 50) { nodes { path line originalLine body } } } }
+    }
+  }
+}
+
+fragment Said on Comment {
+  id
+  body
+  createdAt
+  viewerDidAuthor
+  authorAssociation
+  author { __typename login }
+}

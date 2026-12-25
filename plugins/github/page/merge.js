@@ -1,8 +1,9 @@
 // PR を動かす操作。マージ・自動マージ・順番待ち・下書き・閉じる・戻す・ブランチの更新と削除・CI のやり直し。
 // どれも、何がどこに起きるかを出してから、押したときに書き込む
-import { useEffect, useState } from './vendor/hooks.js';
+import { useContext, useEffect, useState } from './vendor/hooks.js';
 import { tell } from './act.js';
 import { html, load, run, t, useLoad } from './base.js';
+import { Giving } from './give.js';
 import { Area, Button, Dialog, Menu } from './parts.js';
 import { checksOf, mergeOf } from './pull.js';
 
@@ -180,13 +181,17 @@ export function Rerun({ pull, place, write }) {
 
 /** 競合したファイル。手元の git で、取り込む前に確かめる（何も書き換えない） */
 function Conflicts({ pull }) {
+  const giving = useContext(Giving);
   const [files, setFiles] = useState([]);
   useEffect(() => {
     let live = true;
     void run('conflicts', pull.baseRefName, pull.headRefOid).then((said) => live && setFiles(said.split('\n').filter(Boolean)), () => {});
     return () => (live = false);
   }, [pull.headRefOid, pull.baseRefName]);
-  return files.length > 0 && html`<ul class="conflicts">${files.map((file) => html`<li key=${file}><code>${file}</code></li>`)}</ul>`;
+  return html`
+    ${files.length > 0 && html`<ul class="conflicts">${files.map((file) => html`<li key=${file}><code>${file}</code></li>`)}</ul>`}
+    ${giving && html`<p class="actions"><${Button} small label=${t('give-conflict')} onClick=${() => giving.conflict(files)} /></p>`}
+  `;
 }
 
 /** マージ先から遅れているコミットの数 */

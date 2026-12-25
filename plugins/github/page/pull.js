@@ -75,19 +75,23 @@ export function stateOf({ __typename, state, isDraft, stateReason }) {
 const same = (a, b) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
 
 /**
- * 今いるブランチの PR。ブランチの名前は使い回されるので、同じ持ち主のもののうち、開いているもの、無ければ新しいもの。
- * 既定のブランチは、開いているものだけ（昔、main から出した PR を、いつまでも出さない）。
+ * 今いるブランチの PR。git の設定で番号が分かっていれば（here.pull）、それ。ブランチの名前は使い回されるので、同じ持ち主のもののうち、開いているもの、
+ * 無ければ、このブランチでつないだもの、それも無ければ新しいもの。既定のブランチは、昔、main から出した PR を、いつまでも出さない。つながりから外したものは、出さない。
  */
 export function pullOf(repository, here) {
   if (!repository || !here) return null;
-  if (repository.pullRequest) return repository.pullRequest;
-  const own = (repository.pullRequests?.nodes ?? []).filter((pull) => same(pull.headRepositoryOwner?.login, here.from.split('/')[0]));
+  const off = ({ number }) => (here.links ?? []).some((one) => one.off && one.number === number && same(one.repo, here.repo));
+  // 番号で聞いたもの。git の設定にあったものか、つないだもの
+  const known = repository.pullRequest && !off(repository.pullRequest) ? repository.pullRequest : null;
+  if (known && here.pull) return known;
+  const own = (repository.pullRequests?.nodes ?? []).filter((pull) => same(pull.headRepositoryOwner?.login, here.from.split('/')[0]) && !off(pull));
   const open = own.find(({ state }) => state === 'OPEN');
-  return open ?? (here.head === repository.defaultBranchRef?.name ? null : (own[0] ?? null));
+  return open ?? known ?? (here.head === repository.defaultBranchRef?.name ? null : (own[0] ?? null));
 }
 
-/** 終わった PR の後に、同じブランチで続きをしている。次の PR を作れる */
-export const goesOn = (pull, here) => pull.state !== 'OPEN' && !!here.work?.oid && here.work.oid !== pull.headRefOid && here.work.count > 0;
+/** 出している PR のほかに、今のブランチから次の PR を作れるか。終わった PR の続きをしているときと、ほかのブランチの PR をつないであるとき */
+export const goesOn = (pull, here) =>
+  (pull.state !== 'OPEN' || (!here.pull && ![pull.headRefName, here.work?.base].includes(here.head))) && !!here.work?.oid && here.work.oid !== pull.headRefOid && here.work.count > 0;
 
 /** レビューをする人と、その答え。[{ name, word }]。word は texts.json の「review-<これ>」 */
 export function reviewersOf({ latestOpinionatedReviews, reviewRequests }) {
@@ -134,15 +138,26 @@ export function paceOf(pull) {
   return countsOf(pull).running || pull.mergeStateStatus === 'UNKNOWN' ? 15 : 60;
 }
 
+/** つないだ Issue を、マージのときに閉じる書き方（GitHub が読む言葉なので、訳さない）。もう書いてあれば、足さない。番号があるだけでは、閉じない */
+export function closing({ links = [], repo }, body = '') {
+  const named = (one) => (same(one.repo, repo) ? `#${one.number}` : `${one.repo}#${one.number}`);
+  const closes = (one) => {
+    const names = [named(one), `${one.repo}#${one.number}`, `https://${one.host}/${one.repo}/issues/${one.number}`].join('|').replaceAll('.', '\\.');
+    return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${names})(?!\\d)`, 'i').test(body);
+  };
+  const left = links.filter((one) => one.view === 'issue' && !one.off && !closes(one));
+  return [body.trimEnd(), left.map((one) => `Closes ${named(one)}`).join('\n')].filter(Boolean).join('\n\n');
+}
+
 /** 新しい PR の、初めの題と本文。コミットが 1 つなら、その文。ひな形があれば、本文はそれ */
-export function firstWords({ work, branch }, template) {
+export function firstWords({ work, branch, ...here }, template) {
   const commits = work?.commits ?? [];
   const [only] = commits;
   // feat/fix-login → Fix login
   const words = branch.replace(/^.*\//, '').replace(/[-_]+/g, ' ').trim();
   const title = commits.length === 1 ? only.title : words.charAt(0).toUpperCase() + words.slice(1);
   const body = commits.length === 1 ? only.body : commits.map((commit) => `- ${commit.title}`).join('\n');
-  return { title, body: template ?? body };
+  return { title, body: closing(here, template ?? body) };
 }
 
 /** GitHub のリンクのうち、タブの中で開けるもの（PR と Issue）なら、その画面 */
