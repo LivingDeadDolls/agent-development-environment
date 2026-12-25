@@ -45,10 +45,18 @@ settings-language = Display language
 settings-language-soon = Coming later: only Japanese is available for now.
 settings-language-ja = 日本語
 settings-version = Version
-settings-update-soon = Coming soon: you’ll be able to check for updates once the app is released.
+settings-update-unavailable = Updates aren’t available in apps you build yourself.
 settings-update-check = Check Now
 settings-update-auto = Check automatically
 settings-update-auto-detail = Checks for a new version when the app opens.
+update-checking = Checking…
+update-latest = You’re up to date.
+update-found = Version { $version } is available.
+update-open = Update…
+update-title = Update to version { $version }?
+update-detail = The app will reopen. Running commands keep going, but if nothing is running, the terminals may be cleared.
+update-submit = Update
+update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
@@ -324,6 +332,8 @@ cli-usage =
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000)
+    tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
+                                        An empty text removes it. Refused when no command is running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
                                         --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
@@ -376,6 +386,7 @@ error-command-unknown = Command not found: { $command }
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
+error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-border = There is no split border to move: { $tab }
 error-busy = A command is running. To stop it, add --force.
 error-project-tasks = { $count ->
@@ -426,6 +437,11 @@ error-terminal-version = { $count ->
    *[other] { $count } terminals from the previous version of { -app } are still running. To open or delete anything in this version, you need to end them all. The work running in them will stop too.
   }
 error-terminal-stop = Couldn’t end the terminals
+error-update-network = Couldn’t get the update. Check your internet connection and try again.
+error-update-signature = Stopped updating because the downloaded file couldn’t be verified
+error-update-place = Can’t write to the app’s location. Move the app to the Applications folder and try again.
+error-update-denied = Stopped updating because the app can’t be changed without permission
+error-update-failed = Couldn’t update. See log.txt for details.
 
 menu-about = About { -app }
 menu-settings = Settings…

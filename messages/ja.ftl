@@ -45,10 +45,18 @@ settings-language = 表示する言語
 settings-language-soon = 準備中: 今選べるのは日本語だけです。
 settings-language-ja = 日本語
 settings-version = バージョン
-settings-update-soon = 準備中: アップデートの確認は、アプリの配布を始めてから使えます。
+settings-update-unavailable = 自分でビルドしたアプリでは、アップデートを確認できません。
 settings-update-check = 確認
 settings-update-auto = 自動で確認
 settings-update-auto-detail = アプリを開いたときに、新しいバージョンがあるか確認します。
+update-checking = 確認中…
+update-latest = 最新のバージョンです。
+update-found = バージョン { $version } を使えます。
+update-open = アップデート…
+update-title = バージョン { $version } にアップデートしますか？
+update-detail = アプリを開き直します。動いているコマンドは続きますが、何も動いていないときは、ターミナルの表示が消えることがあります。
+update-submit = アップデート
+update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
@@ -323,6 +331,8 @@ cli-usage =
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
+    tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
+                                        空の文字なら外す。何も動いていないと断る
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -373,6 +383,7 @@ error-command-unknown = コマンドが見つかりません: { $command }
 error-command-arguments = コマンドの引数が正しくありません: { $command }
 error-tab-unknown = タブが見つかりません: { $tab }
 error-tab-elsewhere = 別のタスクのタブとは並べられません
+error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
@@ -419,6 +430,11 @@ error-terminal-version = { $count ->
    *[other] 前のバージョンの { -app } で開いたターミナルが { $count } 件動いています。このバージョンで開いたり削除したりするには、すべて終了する必要があります。中で動いている作業も止まります
   }
 error-terminal-stop = ターミナルを終了できませんでした
+error-update-network = アップデートを取得できませんでした。インターネットの接続を確認して、もう一度お試しください
+error-update-signature = ダウンロードしたファイルが配布元のものか確認できないため、アップデートを中止しました
+error-update-place = アプリのある場所に書き込めません。「アプリケーション」フォルダに移してから、もう一度お試しください
+error-update-denied = アプリを書き換える許可がないため、アップデートを中止しました
+error-update-failed = アップデートできませんでした。詳細は log.txt にあります
 
 menu-about = { -app } について
 menu-settings = 設定…
