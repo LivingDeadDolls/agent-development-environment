@@ -199,13 +199,16 @@ mod tests {
             let manual = manual(usage);
             let named = |name: &str| manual.iter().find(|one| one["command"] == name).expect(name).clone();
             COMMANDS.iter().filter(|c| c.id != "command.list").for_each(|c| drop(named(&c.id.replace('.', " "))));
-            assert!(manual.iter().all(|one| one["detail"].as_str().unwrap().len() > 5), "{manual:?}");
+            let how = "cli-usage の書き方と説明の間は、空白を 2 つ以上空ける（長ければ、説明を次の行に置く）";
+            manual.iter().for_each(|one| assert!(one["detail"].as_str().unwrap().len() > 5, "{how}: {one}"));
             assert!(named("task add")["usage"].as_str().unwrap().ends_with(']'), "説明が次の行から始まるもの");
             assert!(named("tab send")["usage"].as_str().unwrap().ends_with("[--enter]"));
         }
         let web = tempfile::tempdir().unwrap();
         let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
-        for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "first"]] {
+        // worktree.list に出るものも作っておく
+        let tree = &["worktree", "add", "-q", "--detach", "tree"][..];
+        for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "first"], tree] {
             let git = std::process::Command::new("git").arg("-C").arg(web.path()).args(who).args(args).status();
             assert!(git.unwrap().success());
         }
@@ -230,6 +233,7 @@ mod tests {
             std::fs::write(web.path().join("1"), "1").unwrap();
             core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
+            core.run("env.set", json!({ "project": 1, "name": "A", "value": "1" })).unwrap();
             core.run("quick.set", json!({ "name": "1", "run": "1" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
@@ -245,7 +249,8 @@ mod tests {
             // 変えるものを 1 つは渡さないと、断るもの
             let more = (command.id == "chat.requeue").then_some("--now");
             let words = command.id.split('.').chain(command.words.iter().map(sample)).chain(more).map(str::to_owned);
-            let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
+            let folder = if command.id.starts_with("env.") { web.path() } else { data.path() };
+            let here = Here { folder, tab: Some("1.1"), task: Some("1") };
             let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
             let done = core.run(&request.id, Value::Object(request.args));
             let refused = done.as_ref().err().map(|e| e.key.as_str());

@@ -8,18 +8,19 @@ import { gitHub, prepareGh, setGitHub } from './gh.mjs';
 import { REPO } from './github.mjs';
 
 export const plugin = fileURLToPath(new URL('../../../plugins/github', import.meta.url));
-const URL_OF = `https://github.com/${REPO}.git`;
 
-/** PR の試験に使うリポジトリ。送ると（git push）、隣のフォルダに入る。fix/login には、main に無いコミットが 2 つある */
+/** PR の試験に使うリポジトリ。取ってくる先も送る先も、隣のフォルダで、外には出ない。fix/login には、main に無いコミットが 2 つある */
 export function repository(folder) {
   const bare = `${folder}.git`;
   const git = (...words) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...words], { encoding: 'utf8', stdio: 'pipe', env: { PATH: process.env.PATH, HOME: folder } }).trim();
   mkdirSync(folder, { recursive: true });
   execFileSync('git', ['init', '-q', '--bare', bare], { stdio: 'pipe' });
   git('init', '-q', '-b', 'main');
-  git('remote', 'add', 'origin', URL_OF);
-  // 読む先は GitHub のまま、送る先だけを隣のフォルダにする
-  git('config', `url.${bare}.pushInsteadOf`, URL_OF);
+  git('remote', 'add', 'origin', `git@github.com:${REPO}.git`);
+  // ssh の代わり。どのリポジトリを頼まれても、隣のフォルダで答える
+  const ssh = join(bare, 'ssh');
+  writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncase $last in\n  git-upload-pack*) exec git upload-pack '${bare}' ;;\n  git-receive-pack*) exec git receive-pack '${bare}' ;;\nesac\nexit 1\n`, { mode: 0o755 });
+  git('config', 'core.sshCommand', ssh);
   const commit = (title, body = '') => {
     writeFileSync(join(folder, 'a.txt'), `${title}\n`);
     git('add', '.');
@@ -58,7 +59,7 @@ export function world({ folder = mkdtempSync(join(tmpdir(), 'github-')), answers
   mkdirSync(at('data'), { recursive: true });
   const gh = prepareGh(at('gh'));
   const work = repository(at('web-app'));
-  const cli = prepareApp(folder, { 'project list': [{ id: 1, name: 'web-app', path: work.folder }], 'tab list': [], 'tab open': '1.9', ...answers });
+  const cli = prepareApp(folder, { 'project list': [{ id: 1, name: 'web-app', path: work.folder }], 'task list': [{ id: 1, project: 1, title: 'login', folder: null, place: '' }], 'task add': '5', 'plugin list': [{ id: 'claude', name: 'Claude Code', enabled: true, commands: [{ id: 'start', prompt: true }] }], 'tab list': [], 'tab open': '1.9', ...answers });
   // ログインシェルの代わり。本物だと、PATH を足して、本物の gh を見つけてしまう
   const shell = at('shell');
   writeFileSync(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o755 });

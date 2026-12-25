@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { getHost, getLayouts, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getLayouts, getPlugins, getProjects, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import { pluginItems } from '../../app/plugin-items.ts';
   import { toMessage } from '../../app/to-message.ts';
-  import Button from '../../components/Button.svelte';
   import { single } from '../../components/clicks.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -14,8 +13,12 @@
   import { mostUrgent, type Active } from '../../domain/layout.ts';
   import { ARCHIVED, foldedAtFirst, landing, nextAt, PINNED, sectionsOf, spotOf } from '../../domain/sections.ts';
   import type { Task } from '../../domain/workspace.ts';
+  import AddProjectMenu from './AddProjectMenu.svelte';
+  import CloneRow from './CloneRow.svelte';
   import type { SidebarDialog } from './dialog.ts';
+  import DropZone from './DropZone.svelte';
   import Edge from './Edge.svelte';
+  import MoveOutDialog from './MoveOutDialog.svelte';
   import PluginRows from './PluginRows.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
@@ -27,6 +30,7 @@
   const workspace = getWorkspace();
   const { tidy, view } = workspace;
   const plugins = getPlugins();
+  const adding = getProjects();
   let query = $state('');
   const searching = $derived(query.trim() !== '');
   /** 新しいタスクを足す先の、最初の選択 */
@@ -176,25 +180,21 @@
   const menu = $derived.by((): MenuItem[] => {
     const task = workspace.board.tasks.find(({ id }) => id === aimed);
     if (!task) return [];
-    const { pinned, archived } = task;
+    const { pinned, archived, folder, making } = task;
+    // プロジェクトを選ばずに始めたもの。そのプロジェクトのすぐ下に、フォルダがある
+    const loose = folder !== null && folder.slice(0, folder.lastIndexOf('/')) === workspace.board.projects.find(({ id }) => id === task.project)?.path;
     return [
       ...(archived === null ? [{ label: pinned ? t('task-unpin') : t('task-pin'), onclick: () => void tidy.pin([task.id], !pinned) }] : []),
       archived === null ? { label: t('task-archive'), onclick: () => archive(task) } : { label: t('task-restore'), onclick: () => restore(task) },
       { label: t('task-rename'), onclick: () => void rename(task) },
+      ...(folder === null && making === null ? [{ label: t('task-move-out'), onclick: () => (dialog = { kind: 'move-out', task }) }] : []),
+      ...(loose ? [{ label: t('task-promote'), onclick: () => void workspace.promoteTask(task.id).catch((e) => (workspace.error = toMessage(e))) }] : []),
       ...(archived === null ? pluginItems(t, plugins.taskActions, (...called) => run(task.id, ...called)) : []).map((item, i) => ({ ...item, lined: i === 0 })),
       { label: t('task-remove'), lined: true, onclick: () => (dialog = { kind: 'remove-task', task }) },
     ];
   });
 
   // 足したものが、検索や折りたたみで隠れないように
-  async function addProject() {
-    // メニューからは、選んでいる途中でも頼める
-    if (workspace.adding) return;
-    query = '';
-    const project = await workspace.addProject();
-    // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
-    if (project) workspace.creating = project;
-  }
   $effect(() => {
     const { added } = workspace;
     if (!added) return;
@@ -211,7 +211,7 @@
   const onClose = () => (dialog = null);
   /** 新しいタスクを作る画面を出す。プロジェクトが無ければ、先に追加してもらう */
   export function newTask(title = '') {
-    if (!current) return void addProject();
+    if (!current) return void adding.choose();
     if (title) workspace.draft.title = title;
     workspace.creating = current;
   }
@@ -232,7 +232,9 @@
       const task = workspace.board.tasks.find(({ id }) => id === workspace.task);
       // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
       if (command === 'task-new' || (command === 'tab-new' && workspace.task === null && current)) newTask();
-      else if (command === 'project-add') void addProject();
+      else if (command === 'project-add') void adding.choose();
+      else if (command === 'project-clone') adding.asking = { kind: 'clone' };
+      else if (command === 'project-new') adding.asking = { kind: 'new' };
       else if (command === 'sidebar') view.change({ hidden: !view.now.hidden });
       else if (command === 'task-next') void step(1);
       else if (command === 'task-previous') void step(-1);
@@ -255,7 +257,7 @@
     {#if workspace.board.projects.length}
       <div class="tools">
         <SearchField label={t('sidebar-search')} bind:value={query} onkeydown={toList} />
-        <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+        <AddProjectMenu first={false} />
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => newTask()} />
       </div>
     {/if}
@@ -269,17 +271,20 @@
             <p>{t('sidebar-search-none')}</p>
           {:else}
             <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
-            <Button icon="folder-plus" size="wide" label={t('project-add')} data-tooltip={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+            <AddProjectMenu first />
           {/if}
         {/each}
       </div>
     </ContextMenu>
     <UndoBar programsOf={acts.programsOf} />
+    {#each adding.clones as clone (clone.id)}<CloneRow {clone} />{/each}
     {#if !view.now.hidden}{#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}{/if}
+    <DropZone />
   </nav>
   <Edge {view} />
 </div>
 {#if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
+{:else if dialog?.kind === 'move-out'}<MoveOutDialog task={dialog.task} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog task={dialog.task} {onClose} />{/if}
 
 <style>

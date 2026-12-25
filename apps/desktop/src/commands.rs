@@ -4,25 +4,28 @@
 
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
-use app_core::{Active, CommandLink, Core, LoadedConfig, Opened, Place, Running, Shortcut};
+use app_core::{
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Portion,
+    Running, Shortcut, Worktree, phrases,
+};
 use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Quick, Theme};
-use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
+use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
 use serde_json::Value;
-use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
+use task::{Board, Launch, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeResponseBody, Response},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -218,19 +221,12 @@ pub fn board(core: State<Core>) -> Result<Board, Message> {
     core.board()
 }
 
-/// フォルダを選んでもらい、一覧に足す。選ばずに閉じたら None。
-#[command(async)]
-pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Project>, Message> {
-    // 一覧を開けないなら、選んでもらう前に知らせる
-    core.board()?;
-    let folder = handle.dialog().file().blocking_pick_folder();
-    folder.map(|f| core.add_project(&f.to_string())).transpose()
-}
-
 /// フォルダを選んでもらう。選ばずに閉じたら None。
 #[command(async)]
-pub fn choose_folder(handle: AppHandle) -> Option<String> {
-    handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string())
+pub fn choose_folder(handle: AppHandle, core: State<Core>) -> Result<Option<String>, Message> {
+    // 一覧を開けないなら、選んでもらう前に知らせる
+    core.board()?;
+    Ok(handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string()))
 }
 
 /// `folder` を一覧に足す。もうあれば、その項目を返す。
@@ -297,6 +293,13 @@ pub fn rename_project(core: State<Core>, project: ProjectId, name: &str) -> Resu
     core.rename_project(project, name)
 }
 
+/// プロジェクトのフォルダを選び直してもらい、変えた後の一覧を返す。選ばずに閉じたら None。
+#[command(async)]
+pub fn relocate_project(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
+    let folder = handle.dialog().file().blocking_pick_folder();
+    folder.map(|folder| core.relocate_project(project, &folder.to_string())).transpose()
+}
+
 /// 一覧に出す画像を選んでもらい、変えた後の一覧を返す。選ばずに閉じたら None。
 #[command(async)]
 pub fn choose_project_icon(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
@@ -339,6 +342,36 @@ pub async fn add_task(handle: AppHandle, project: ProjectId, title: String, plan
         Ok(task)
     };
     spawn_blocking(add).await.expect("add_task panicked")
+}
+
+/// プロジェクトを選ばずに、空のフォルダで始めるタスクを足す。
+#[command]
+pub async fn add_scratch_task(handle: AppHandle, title: String, launch: Option<Launch>) -> Result<Task, Message> {
+    let add = move || {
+        let task = handle.state::<Core>().new_scratch_task(&title, launch)?;
+        make_task(&handle, task.id, false);
+        Ok(task)
+    };
+    spawn_blocking(add).await.expect("add_scratch_task panicked")
+}
+
+/// プロジェクトを選ばずに始めたタスクのフォルダを、プロジェクトにし、変えた後の一覧を返す。
+#[command(async)]
+pub fn promote_task(core: State<Core>, task: TaskId) -> Result<Board, Message> {
+    core.promote_task(task)?;
+    core.board()
+}
+
+/// プロジェクトのフォルダで作業しているタスクを、worktree に移す。できるまで待つ。
+#[command]
+pub async fn move_out(handle: AppHandle, task: TaskId, place: task::Place) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().move_out(task, place)).await.expect("move_out panicked")
+}
+
+/// `move_out` を、途中でやめさせる。片付くまで、少し待つことがある。
+#[command]
+pub async fn stop_moving(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().stop_moving(task)).await.expect("stop_moving panicked")
 }
 
 /// 止まったタスクの続きを、裏で始める。`skip` なら、止まった所を飛ばす。
@@ -390,9 +423,37 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
 
 /// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
-pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
-    let remove = move || handle.state::<Core>().remove_task(task, keep);
+pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool, save: bool) -> Result<(), Message> {
+    let remove = move || {
+        let core = handle.state::<Core>();
+        if save { core.remove_task_saving(task) } else { core.remove_task(task, keep) }
+    };
     spawn_blocking(remove).await.expect("remove_task panicked")
+}
+
+/// タスクの worktree は、このアプリが作ったものか。worktree が無ければ None。
+#[command(async)]
+pub fn made_worktree(core: State<Core>, task: TaskId) -> Result<Option<bool>, Message> {
+    core.made_worktree(task)
+}
+
+/// 今ある worktree の全部。多いと時間がかかるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn worktrees(handle: AppHandle) -> Result<Vec<Worktree>, Message> {
+    spawn_blocking(move || handle.state::<Core>().worktrees(None)).await.expect("worktrees panicked")
+}
+
+/// フォルダの大きさ（バイト）。中を全部たどるので、時間がかかる。
+#[command]
+pub async fn folder_size(folder: String) -> Option<u64> {
+    spawn_blocking(move || app_core::folder_size(folder.as_ref())).await.expect("folder_size panicked")
+}
+
+/// どのタスクのものでもない worktree を消す。
+#[command]
+pub async fn remove_worktree(handle: AppHandle, project: ProjectId, folder: String, save: bool) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_worktree(project, &folder, save);
+    spawn_blocking(remove).await.expect("remove_worktree panicked")
 }
 
 #[command]
@@ -579,6 +640,12 @@ pub async fn create_file(handle: AppHandle, task: TaskId, path: String, folder: 
     spawn_blocking(create).await.expect("create_file panicked")
 }
 
+/// 中身のある新しいファイルを作る（貼り付けた画像など）。
+#[command]
+pub async fn add_file(handle: AppHandle, task: TaskId, path: String, bytes: Vec<u8>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().add_file(task, &path, &bytes)).await.expect("add_file panicked")
+}
+
 #[command]
 pub async fn rename_file(handle: AppHandle, task: TaskId, from: String, to: String) -> Result<(), Message> {
     let rename = move || handle.state::<Core>().rename_file(task, &from, &to);
@@ -619,6 +686,125 @@ pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) ->
 #[command]
 pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
     spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 中に書かれた、関数や型などの名前。
+#[command(async)]
+pub fn file_symbols(path: &str, text: &str) -> Vec<Symbol> {
+    files::symbols(path, text)
+}
+
+/// ファイルの中身の全部（フォントなど、画面が自分で読むもの）。
+#[command]
+pub async fn view_bytes(handle: AppHandle, task: TaskId, path: String) -> Result<Response, Message> {
+    let read = move || handle.state::<Core>().view_bytes(task, &path).map(Response::new);
+    spawn_blocking(read).await.expect("view_bytes panicked")
+}
+
+/// Word や Excel などの文書を、画面で見せられる形に作り直す。
+#[command]
+pub async fn convert_file(handle: AppHandle, task: TaskId, path: String) -> Result<Converted, Message> {
+    spawn_blocking(move || handle.state::<Core>().convert_file(task, &path)).await.expect("convert_file panicked")
+}
+
+/// 保存したファイルを、プロジェクトで決めた道具で整える。決めていなければ null。
+#[command]
+pub async fn tidy_file(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    version: String,
+) -> Result<Option<Document>, Message> {
+    spawn_blocking(move || handle.state::<Core>().tidy_file(task, &path, &version)).await.expect("tidy_file panicked")
+}
+
+/// `line` 行目を、最後に変えたコミット。
+#[command]
+pub async fn blame(handle: AppHandle, task: TaskId, path: String, line: u32) -> Result<Option<Blame>, Message> {
+    spawn_blocking(move || handle.state::<Core>().blame(task, &path, line)).await.expect("blame panicked")
+}
+
+/// HTML のページに、外の読み込みを許す。`allow` でなければ、聞くだけ。許しているかを返す。
+#[command]
+pub fn page_online(core: State<Core>, task: TaskId, path: &str, allow: bool) -> bool {
+    core.page_online(task, path, allow)
+}
+
+/// ZIP の中のものの一覧。
+#[command]
+pub async fn archive_entries(handle: AppHandle, task: TaskId, path: String) -> Result<Archive, Message> {
+    spawn_blocking(move || handle.state::<Core>().archive(task, &path)).await.expect("archive_entries panicked")
+}
+
+/// パスワードの付いた ZIP の中を、見られるようにする。`name` は、合っているかを確かめるもの。
+#[command]
+pub async fn unlock_archive(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    name: String,
+    password: String,
+) -> Result<(), Message> {
+    let unlock = move || handle.state::<Core>().unlock_archive(task, &path, &name, &password);
+    spawn_blocking(unlock).await.expect("unlock_archive panicked")
+}
+
+/// EPUB の章（読む順。中のパス）。
+#[command]
+pub async fn book_chapters(handle: AppHandle, task: TaskId, path: String) -> Result<Vec<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().book(task, &path)).await.expect("book_chapters panicked")
+}
+
+/// SQLite の表とビュー。
+#[command]
+pub async fn database_tables(handle: AppHandle, task: TaskId, path: String) -> Result<Vec<DataTable>, Message> {
+    spawn_blocking(move || handle.state::<Core>().database(task, &path)).await.expect("database_tables panicked")
+}
+
+/// SQLite の表の、`from`（0 から）からの行。
+#[command]
+pub async fn database_rows(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    table: String,
+    from: usize,
+    count: usize,
+) -> Result<DataRows, Message> {
+    let read = move || handle.state::<Core>().database_rows(task, &path, &table, from, count);
+    spawn_blocking(read).await.expect("database_rows panicked")
+}
+
+/// 大きい文字のファイルの、`from`（0 から）からの行。
+#[command]
+pub async fn long_lines(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    from: usize,
+    count: usize,
+) -> Result<Portion, Message> {
+    let read = move || handle.state::<Core>().long_lines(task, &path, from, count);
+    spawn_blocking(read).await.expect("long_lines panicked")
+}
+
+/// 画像を、クリップボードに入れる。
+#[command]
+pub fn copy_image(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    let file = core.image_file(task, path)?;
+    if clipboard::copy_image(&file) { Ok(()) } else { Err(phrases::error_view_image()) }
+}
+
+/// 画面で描いた画像（PNG）を、クリップボードに入れる。
+#[command]
+pub fn copy_picture(png: Vec<u8>) {
+    clipboard::copy_png(&png);
+}
+
+/// 外のページを、既定のブラウザーで開く。
+#[command(async)]
+pub fn open_url(core: State<Core>, url: &str) -> Result<(), Message> {
+    core.open_url(url)
 }
 
 /// 名前でファイルを探す。空なら、最近開いたもの。`fresh` は、探す画面を開いた最初の 1 回だけ。
@@ -802,6 +988,17 @@ pub async fn note_places(
 ) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
     let find = move || handle.state::<Core>().note_places(task, &from, &to);
     spawn_blocking(find).await.expect("note_places panicked")
+}
+
+/// 中にいくつものリポジトリがある作業フォルダの、リポジトリと、見ているもの。
+#[command]
+pub async fn repositories_in(handle: AppHandle, task: TaskId) -> Result<Inside, Message> {
+    spawn_blocking(move || handle.state::<Core>().repositories_in(task)).await.expect("repositories_in panicked")
+}
+
+#[command]
+pub fn choose_repository(core: State<Core>, task: TaskId, path: String) {
+    core.choose_repository(task, path);
 }
 
 /// 作業フォルダを、git で管理し始める。

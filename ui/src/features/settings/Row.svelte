@@ -6,14 +6,14 @@
   import type { ConfigChange } from '../../domain/config.ts';
   import { placeOf } from './items.ts';
 
-  /** 設定の項目 1 つ。左に名前と説明、右端に操作する部品。soon は、まだ使えない項目に付ける印の説明（乗せると出る）。item は、探して見せるときの名前（items.ts の Place）。標準から変えてある項目には、戻すボタンが付く。利用者やプラグインが付けた名前の行と、色の行には、必ず item を渡す（標準の項目と同じ名前だと、取り違える）。 */
-  let { label, item = label, detail, soon, children }: { label: string; item?: string; detail?: string; soon?: string; children: Snippet } = $props();
+  /** 設定の項目 1 つ。左に名前と説明、右端に操作する部品。soon は、まだ使えない項目に付ける印の説明（乗せると出る）。item は、探して見せるときの名前（items.ts の Place）。標準から変えてある項目には、戻すボタンが付く。利用者やプラグインが付けた名前の行と、色の行には、必ず item を渡す（標準の項目と同じ名前だと、取り違える）。own は、そのプロジェクトだけの値の行（全体の値を戻すボタンは付けない）。 */
+  let { label, item = label, detail, soon, own = false, children }: { label: string; item?: string; detail?: string; soon?: string; own?: boolean; children: Snippet } = $props();
   const t = getTranslate();
   const settings = getSettings();
   /** 変えてあれば、標準に戻す変更 */
   const reset = $derived.by(() => {
     const [section, name] = placeOf(t, item) ?? [];
-    if (!section) return null;
+    if (!section || own) return null;
     const [now, usual] = [settings.config, settings.usual].map((config) => (config as unknown as Record<string, Record<string, unknown>>)[section]?.[name]);
     return now === usual ? null : { section: section as keyof ConfigChange, change: { [name]: usual } };
   });

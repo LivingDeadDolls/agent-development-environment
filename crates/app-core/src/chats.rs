@@ -172,6 +172,8 @@ impl Core {
             self.chat_tab(chat),
             None,
         )?);
+        let project = self.tasks()?.project_folder(chat.task).map_err(task_error)?;
+        env.extend(self.project_env(&config, &project, true)?);
         let program = script(manifest).ok_or_else(|| phrases::error_chat_agent(agent()))?;
         Ok(Start { program: plugin.join(program), folder, env })
     }

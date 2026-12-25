@@ -7,7 +7,10 @@ query ($owner: String!, $name: String!, $number: Int!, $before: String) {
       ...Pull
       ...Merging
       ...Checks
+      ...Talk
+      ...Doing
       bodyHTML
+      reviews(states: [PENDING], first: 1) { totalCount }
       timelineItems(
         last: 60
         before: $before
@@ -23,8 +26,8 @@ query ($owner: String!, $name: String!, $number: Int!, $before: String) {
         nodes {
           __typename
           ... on Node { id }
-          ... on IssueComment { id url author { __typename login } createdAt lastEditedAt bodyHTML isMinimized }
-          ... on PullRequestReview { id url author { __typename login } state submittedAt createdAt lastEditedAt bodyHTML }
+          ... on IssueComment { id url author { __typename login } createdAt lastEditedAt bodyHTML isMinimized ...Talk }
+          ... on PullRequestReview { id url author { __typename login } state submittedAt createdAt lastEditedAt bodyHTML ...Talk }
           ... on PullRequestCommit { commit { oid abbreviatedOid messageHeadline committedDate url author { name user { login } } } }
           ... on MergedEvent { actor { login } createdAt mergeRefName commit { abbreviatedOid } }
           ... on ClosedEvent { actor { login } createdAt }
@@ -54,9 +57,12 @@ query ($owner: String!, $name: String!, $number: Int!, $before: String) {
           originalLine
           diffSide
           subjectType
+          viewerCanReply
+          viewerCanResolve
+          viewerCanUnresolve
           comments(first: 40) {
             totalCount
-            nodes { id url author { __typename login } createdAt lastEditedAt bodyHTML diffHunk isMinimized state pullRequestReview { id } }
+            nodes { id url author { __typename login } createdAt lastEditedAt bodyHTML diffHunk isMinimized state pullRequestReview { id } ...Talk }
           }
         }
       }

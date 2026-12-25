@@ -226,7 +226,7 @@
   <MenuList id="{id}-scope" label={t('diff-scope')} items={scopes} />
   {#if view.files.length}<small>{t('diff-files', { count: view.files.length })}</small><FileCounts {added} {deleted} />{/if}
   <span class="space"></span>
-  <NotesMenu {task} {review} places={view.places} onShow={(note) => void showNote(note)} />
+  <NotesMenu {review} places={view.places} onShow={(note) => void showNote(note)} />
   <IconButton icon="arrow-up" label={t('diff-previous')} disabled={!view.files.length} onclick={() => void step(-1)} />
   <IconButton icon="arrow-down" label={t('diff-next')} disabled={!view.files.length} onclick={() => void step(1)} />
   <IconButton icon="split-right" label={split ? t('diff-inline') : t('diff-split')} aria-pressed={split} onclick={() => set({ split: !split })} />

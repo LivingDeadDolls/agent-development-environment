@@ -1,19 +1,28 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getAttempt, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getAttempt, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import ProjectImage from '../../components/ProjectImage.svelte';
+  import TextArea from '../../components/TextArea.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { Project } from '../../domain/workspace.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  /** プロジェクトの表示名とアイコン。 */
+  /** プロジェクトの表示名とアイコンと、保存したときに整える道具。 */
   let { project }: { project: Project } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
   const { id, name, folder_name, icon } = $derived(project);
+  const settings = getSettings();
+  const format = $derived(settings.config.projects[project.path]?.format ?? '');
+  /** 打っている途中のもの */
+  let typed = $state<string | null>(null);
+  async function keepFormat() {
+    if (typed !== null && typed.trim() !== format.trim()) await settings.setOwn(id, 'editor.format', typed.trim());
+    typed = null;
+  }
   let error = $state<string | null>(null);
   /** 頼んだ順に行うための列（大きな写真は、選んだ後の変換に時間がかかる） */
   let turn = Promise.resolve();
@@ -35,6 +44,9 @@
   <Row label={t('settings-project-name')}>
     <ValueField label={t('settings-project-name')} value={name === folder_name ? '' : name} placeholder={folder_name} commit={(typed) => act(() => workspace.renameProject(id, typed))} />
   </Row>
+  <Row label={t('settings-project-folder')} detail={project.path}>
+    <Button label={t('settings-project-folder-choose')} size="small" onclick={() => void act(() => workspace.relocateProject(id))} />
+  </Row>
   <Row label={t('settings-project-icon')} detail={icon?.split('/').at(-1) ?? t('settings-project-icon-none')}>
     <div>
       <!-- 設定を開いている間、サイドバーはぼけて見えない -->
@@ -44,6 +56,12 @@
     </div>
   </Row>
 </Section>
+<Section title={t('settings-format')}>
+  <div class="rules" data-item={t('settings-format')}>
+    <TextArea label={t('settings-format')} placeholder={t('settings-format-hint')} bind:value={() => typed ?? format, (text) => (typed = text)} onblur={() => void keepFormat()} />
+  </div>
+  <p class="note">{t('settings-format-note')}</p>
+</Section>
 
 <style>
   div {
@@ -52,9 +70,30 @@
     align-items: center;
   }
 
+  .rules {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--bg);
+    font-family: Menlo, 'Terminal CJK', monospace;
+  }
+
+  .rules:focus-within {
+    border-color: var(--focus);
+  }
+
+  .note {
+    margin-block: var(--space-2) 0;
+    color: var(--muted);
+  }
+
+  [role='alert'] {
+    color: var(--err);
+  }
+
   p {
     margin: 0 0 var(--space-4);
-    color: var(--err);
     font-size: var(--text-m);
     overflow-wrap: anywhere;
     user-select: text;

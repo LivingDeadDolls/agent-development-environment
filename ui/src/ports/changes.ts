@@ -1,8 +1,12 @@
-import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Discarded } from '../domain/changes.ts';
+import type { Branch, ChangeAct, ChangedFile, Changes, Commit, Discarded, Inside } from '../domain/changes.ts';
 import type { Listing, Patch, Point, Scope } from '../domain/patch.ts';
 
 /** タスクの作業フォルダの変更（ソース管理）。失敗したら Message で reject する。 */
 export interface ChangesPort {
+  /** 作業フォルダの中のリポジトリ（作業フォルダからのパス）と、見ているもの。作業フォルダがリポジトリの中なら、空 */
+  inside(task: number): Promise<Inside>;
+  /** 見るリポジトリを選ぶ。ほかの口は、選んだものについて答える */
+  choose(task: number, path: string): Promise<void>;
   /** 今の様子。git で管理していなければ null */
   read(task: number): Promise<Changes | null>;
   /** scope で違うファイル */

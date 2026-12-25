@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getSettings, getTranslate } from '../../app/context.ts';
+  import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { EditorConfig } from '../../domain/config.ts';
@@ -32,6 +33,9 @@
       />
     </Row>
   {/if}
+  <Row label={t('settings-final-newline')}>
+    <Switch label={t('settings-final-newline')} checked={editor.final_newline} onchange={(final_newline) => void set({ final_newline })} />
+  </Row>
 </Section>
 <Section title={t('settings-section-text')}>
   <Row label={t('settings-font')} detail={t('settings-editor-font-detail')}>
@@ -51,6 +55,25 @@
   </Row>
   <Row label={t('settings-wrap')}>
     <Switch label={t('settings-wrap')} checked={editor.wrap} onchange={(wrap) => void set({ wrap })} />
+  </Row>
+  <Row label={t('settings-markdown')}>
+    <SelectField
+      inline
+      label={t('settings-markdown')}
+      bind:value={() => editor.markdown, (markdown) => void set({ markdown })}
+      options={[
+        { value: 'rich', label: t('view-rich') },
+        { value: 'source', label: t('view-source') },
+        { value: 'both', label: t('view-both') },
+        { value: 'view', label: t('view-view') },
+      ]}
+    />
+  </Row>
+  <Row label={t('settings-minimap')}>
+    <Switch label={t('settings-minimap')} checked={editor.minimap} onchange={(minimap) => void set({ minimap })} />
+  </Row>
+  <Row label={t('settings-vim')}>
+    <Switch label={t('settings-vim')} checked={editor.vim} onchange={(vim) => void set({ vim })} />
   </Row>
   <Row label={t('settings-whitespace')}>
     <Switch label={t('settings-whitespace')} checked={editor.whitespace} onchange={(whitespace) => void set({ whitespace })} />
