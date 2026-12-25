@@ -2297,7 +2297,8 @@ test('前の指示まで戻すと、エージェントだけが変えたファ�
     // 利用者のブランチや履歴に、記録は出ない。会話を消すと、記録も消える
     const records = () => git('for-each-ref', '--format=%(refname)');
     assert.match(records(), /^refs\/chat-checkpoints\//);
-    cli(['chat', 'remove', chat]);
+    // 戻した後の様子を書き留め終わるまでは、作業中の扱いで消せない
+    await until(() => cli(['chat', 'remove', chat]));
     await until(() => assert.equal(records(), ''));
   } finally {
     cli(['task', 'remove', task, '--force']);
