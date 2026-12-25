@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHost, getPlugins, getQuicks, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { pluginItems } from '../../app/plugin-items.ts';
   import { quickIcon } from '../../app/quicks.svelte.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
@@ -34,13 +35,7 @@
     void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
   }
   const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
-  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
-    commands.map(({ plugin, command, title, icon, picks }) => ({
-      label: title,
-      icon: face(icon),
-      onclick: () => run(plugin, command, ...args),
-      submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
-    }));
+  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] => pluginItems(t, commands, (plugin, command, ...picked) => run(plugin, command, ...args, ...picked));
   const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
   $effect(() => {
     // 設定が変わると読み直されるので、選べるものと今の値も聞き直す

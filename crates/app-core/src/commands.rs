@@ -14,8 +14,10 @@ mod notices;
 mod panel;
 mod plugins;
 mod quick;
+mod select;
 mod tabs;
 mod tidy;
+mod wait;
 mod worktrees;
 
 use kernel::{Arg, Message, TaskId};
@@ -48,6 +50,7 @@ const fn act(id: &'static str, words: &'static [&'static str]) -> Command {
 pub const COMMANDS: &[Command] = &[
     list("project.list", &["id", "name", "path", "icon"]),
     act("project.add", &["folder"]),
+    act("project.open", &["folder"]),
     act("project.clone", &["url"]),
     act("project.new", &["name"]),
     list("project.find", &["folder"]),
@@ -89,6 +92,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.send", &["tab", "text"]),
     act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
+    act("tab.mark", &["tab"]),
+    act("tab.wait", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.clear", &["tab"]),
     act("tab.reset", &["tab"]),
@@ -179,6 +184,8 @@ pub enum Change {
     Show {
         task: TaskId,
     },
+    /// タスクの無いプロジェクトを選ぶ。どれかは、`Core::take_wanted` で取る
+    Project,
     /// worktree ができたが、起点が最新でないか、写せなかったものがある
     Made {
         stale: bool,
@@ -231,6 +238,7 @@ impl Core {
     /// 名前で頼まれたことをする。返す形は外との約束なので、内の型をそのまま出さない。
     pub fn run(&self, id: &str, mut args: Value) -> Result<Value, Message> {
         let by = &By::take(&mut args);
+        self.select(&mut args)?;
         let ask = Ask { id, args, by };
         match id.split_once('.') {
             Some(("project", action)) => self.project_command(action, ask),
@@ -283,6 +291,8 @@ impl Core {
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use task::{Place, Plan};
+
     use super::*;
 
     const LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9'/></svg>";
@@ -308,6 +318,53 @@ mod tests {
             assert_eq!(core.run(id, Value::Null).unwrap_err().key, "error-command-unknown");
         }
         assert_eq!(*told.lock().unwrap(), []);
+    }
+
+    #[test]
+    fn opening_a_folder_shows_the_task_that_works_there() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let web = data.path().canonicalize().unwrap().join("web");
+        std::fs::create_dir_all(web.join("src")).unwrap();
+        let open = |folder: &std::path::Path| {
+            told.lock().unwrap().clear();
+            core.run("project.open", json!({ "folder": folder })).map_err(|e| e.key)?;
+            Ok::<_, String>(told.lock().unwrap().clone())
+        };
+        // まだ無ければ足す。タスクが無いので、選ぶだけ
+        let added = open(&web).unwrap();
+        let project = core.board().unwrap().projects[0].id;
+        assert_eq!(
+            (added, core.take_wanted(), core.take_wanted()),
+            (vec![Change::Board, Change::Project], Some(project), None)
+        );
+        let git = |args: &[&str]| {
+            let user = ["-c", "user.name=a", "-c", "user.email=a@example.com"];
+            let done = std::process::Command::new("git").arg("-C").arg(&web).args(user).args(args).status();
+            assert!(done.unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "a"]);
+        core.run("task.add", json!({ "title": "apart", "project": project, "worktree": true })).unwrap();
+        let apart = core.board().unwrap().tasks.remove(0);
+        // worktree を、まだ作っていない
+        let place = Place::New { branch: String::new(), base: String::new(), only: vec![] };
+        core.new_task(project, "making", Plan { place, launch: None }).unwrap();
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Project], "ここで作業しているものは無い");
+        let [first, second] = ["a", "b"].map(|title| core.new_task(project, title, Plan::default()).unwrap().id);
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: first }]);
+        core.open_task(second).unwrap();
+        assert_eq!(open(&web).unwrap(), [Change::Board, Change::Show { task: second }], "最後に使っていたもの");
+        assert_eq!(core.take_wanted(), None, "後から頼まれたものを出す");
+        assert_eq!(open(&web.join("src")).unwrap(), [Change::Board, Change::Show { task: second }], "中のフォルダ");
+        let inside = std::path::Path::new(apart.folder.as_ref().unwrap()).join("new");
+        std::fs::create_dir(&inside).unwrap();
+        assert_eq!(open(&inside).unwrap(), [Change::Show { task: apart.id }]);
+        assert_eq!(core.board().unwrap().projects.len(), 1);
+        std::fs::create_dir_all(web.join("vendor/lib/.git")).unwrap();
+        assert_eq!(open(&web.join("vendor/lib")).unwrap(), [Change::Board, Change::Project], "別のリポジトリ");
+        assert_eq!(core.board().unwrap().projects.len(), 2);
+        assert_eq!(open(&web.join("typo")), Err("error-folder-missing".into()));
     }
 
     #[test]

@@ -88,7 +88,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     layouts: {},
     terminals: {},
     chats: {},
-    host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} },
+    host: {
+      version: async () => '1',
+      commandLink: async () => ({ path: '1', ready: false, taken: false }),
+      onNoticeOpened: () => () => {},
+      onNotice: () => () => {},
+    },
   });
   // ファイルを直す・探す画面
   const hit = { line: 1, column: 1, text: '1', marks: [[0, 1]] };
@@ -121,7 +126,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/NoteDialog.svelte', { task: board.tasks[0] }), /⟦task-note-title⟧.*⟦task-note-label⟧.*⟦task-note-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/SnoozeDialog.svelte', {}), /⟦task-snooze-title⟧.*⟦task-snooze-time⟧.*⟦task-snooze⟧/s);
   const { taskMenu } = await vite.ssrLoadModule('/src/features/sidebar/task-menu.ts');
-  const menuOf = (more: object, times = 1) => taskMenu(mark, Array.from({ length: times }, () => ({ ...board.tasks[0], ...more })), { all: [{ ...board.tasks[0], id: 8, title: '8' }], isNew: () => false, states: [], folderOf: () => '', isLoose: () => true }, {});
+  const menuOf = (more: object, times = 1) => taskMenu(mark, Array.from({ length: times }, () => ({ ...board.tasks[0], ...more })), { all: [{ ...board.tasks[0], id: 8, title: '8' }], isNew: () => false, states: [], folderOf: () => '', isLoose: () => true, own: () => [] }, {});
   const taskItems = (more: object, times?: number) => drawPart('/src/components/MenuList.svelte', { id: '1', label: '1', items: menuOf(more, times) });
   assert.match(await taskItems({}), /⟦task-pin⟧.*⟦task-archive⟧.*⟦task-snooze⟧.*⟦task-snooze-pick⟧.*⟦task-state⟧.*⟦task-state-none⟧.*⟦task-parent⟧.*⟦task-parent-none⟧.*⟦task-unread⟧.*⟦task-unmute⟧.*⟦task-look⟧.*⟦task-rename⟧.*⟦task-note⟧.*⟦task-move-out⟧.*⟦task-promote⟧.*⟦task-copy-number⟧.*⟦task-stop⟧.*⟦task-remove⟧/s);
   assert.match(await taskItems({ archived: 1, muted: false }), /^(?!.*⟦task-snooze⟧).*⟦task-restore⟧.*⟦task-mute⟧/s);

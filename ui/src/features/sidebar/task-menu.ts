@@ -28,8 +28,8 @@ export interface TaskOps {
   ask: (dialog: SidebarDialog) => void;
 }
 
-/** タスクの右クリックのメニュー。tasks は、選んだ全部。isNew は、未読か、まだ見ていない結果があるか。states は、設定で決めた状態の名前。isLoose は、プロジェクトを選ばずに始めたものか。 */
-export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, states, folderOf, isLoose }: { all: Task[]; isNew: (task: Task) => boolean; states: string[]; folderOf: (task: Task) => string; isLoose: (task: Task) => boolean }, ops: TaskOps): MenuItem[] {
+/** タスクの右クリックのメニュー。tasks は、選んだ全部。isNew は、未読か、まだ見ていない結果があるか。states は、設定で決めた状態の名前。isLoose は、プロジェクトを選ばずに始めたものか。own は、プラグインが足すもの。 */
+export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, states, folderOf, isLoose, own }: { all: Task[]; isNew: (task: Task) => boolean; states: string[]; folderOf: (task: Task) => string; isLoose: (task: Task) => boolean; own: (task: Task) => MenuItem[] }, ops: TaskOps): MenuItem[] {
   if (!tasks.length) return [];
   const all = (test: (task: Task) => boolean) => tasks.every(test);
   const badge = tasks.length > 1 ? String(tasks.length) : null;
@@ -90,6 +90,7 @@ export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, state
               { label: t('task-copy-number'), onclick: () => ops.copy(String(task.id)) },
             ],
           },
+          ...(archived ? [] : own(task)).map((item, i) => ({ ...item, lined: i === 0 })),
         ] satisfies MenuItem[])),
     { label: t('task-stop'), icon: 'power', badge, lined: true, onclick: () => ops.ask({ kind: 'stop', tasks }) },
     { label: t('task-remove'), icon: 'trash', badge, onclick: () => ops.ask({ kind: 'remove-task', tasks }) },

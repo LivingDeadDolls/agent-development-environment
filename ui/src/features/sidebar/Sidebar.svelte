@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { getHost, getLayouts, getPlugins, getProjects, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { pluginItems } from '../../app/plugin-items.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import { single } from '../../components/clicks.ts';
@@ -206,7 +207,10 @@
   const folderOf = (task: Task) => task.folder ?? pathOf(task);
   /** プロジェクトを選ばずに始めたもの。そのプロジェクトのすぐ下に、フォルダがある */
   const isLoose = (task: Task) => task.folder !== null && task.folder.slice(0, task.folder.lastIndexOf('/')) === pathOf(task);
-  const menu = $derived(taskMenu(t, aimed, { all: workspace.board.tasks, isNew: live.isNew, states: settings.config.tasks.states, folderOf, isLoose }, ops));
+  /** プラグインのコマンドを、そのタスクのフォルダで動かす */
+  const run = (task: number, plugin: string, command: string, ...picked: string[]) => void plugins.port.run(plugin, command, task, picked).catch(failed);
+  const own = ({ id }: Task) => pluginItems(t, plugins.taskActions, (...called) => run(id, ...called));
+  const menu = $derived(taskMenu(t, aimed, { all: workspace.board.tasks, isNew: live.isNew, states: settings.config.tasks.states, folderOf, isLoose, own }, ops));
 
   /** 最後に見せた、足したもの */
   let shown = untrack(() => workspace.added);

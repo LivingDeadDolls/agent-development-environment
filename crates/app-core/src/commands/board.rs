@@ -3,6 +3,7 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::PoisonError,
 };
 
 use kernel::{Arg, Message, TaskId};
@@ -10,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use task::{Board, Launch, Place, Plan, Project, ProjectId, Task};
 
-use super::{Ask, Change, DONE, Nothing, OfTask};
+use super::{Ask, Change, DONE, Nothing, OfTask, select::nearest};
 use crate::{Core, errors::task_error, making::Asked, phrases};
 
 #[derive(Deserialize)]
@@ -198,6 +199,12 @@ struct RemoveTask {
     stash: bool,
 }
 
+/// 本当にあるフォルダなら、そのパス。
+fn existing(Add { folder }: Add) -> Result<String, Message> {
+    let found = Path::new(&folder).is_absolute() && Path::new(&folder).is_dir();
+    if found { Ok(folder) } else { Err(phrases::error_folder_missing(Arg::Text(folder))) }
+}
+
 impl Core {
     pub(super) fn project_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
@@ -207,13 +214,42 @@ impl Core {
                 Ok(self.board()?.projects.into_iter().map(one).collect())
             }
             "add" => {
-                let Add { folder } = ask.read()?;
-                if !(Path::new(&folder).is_absolute() && Path::new(&folder).is_dir()) {
-                    return Err(phrases::error_folder_missing(Arg::Text(folder)));
-                }
-                let added = self.add_project(&folder)?;
+                let added = self.add_project(&existing(ask.read()?)?)?;
                 self.tell(Change::Board);
                 Ok(json!(added.id))
+            }
+            "open" => {
+                let by = ask.by;
+                let folder = existing(ask.read()?)?;
+                let Board { tasks, opened, .. } = self.board()?;
+                // worktree の中なら、そこで作業しているタスク
+                let own = nearest(&folder, tasks.iter().filter_map(|t| Some((t.id, t.folder.clone()?))));
+                let task = own.first().copied().map_or_else(
+                    || {
+                        // 登録したプロジェクトの中なら、それ。中にある別のリポジトリは、別のプロジェクト
+                        let outer = self.project_at(&folder).ok().filter(|_| !Path::new(&folder).join(".git").exists());
+                        let project = outer.map_or_else(|| self.add_project(&folder).map(|p| p.id), Ok)?;
+                        self.tell(Change::Board);
+                        // worktree を作っている途中のものは、ここでは作業しない
+                        let works =
+                            |t: &Task| t.folder.is_none() && self.tasks().is_ok_and(|all| all.folder(t.id).is_ok());
+                        let here = |t: &&Task| t.project == project && t.archived.is_none() && works(t);
+                        let last = tasks.iter().filter(here).find(|t| Some(t.id) == opened);
+                        Ok(last.or_else(|| tasks.iter().find(here)).map(|t| t.id).ok_or(project))
+                    },
+                    |task| Ok(Ok(task)),
+                )?;
+                if !by.is_empty() {
+                    return DONE;
+                }
+                match task {
+                    Ok(task) => self.show_task(task),
+                    Err(project) => {
+                        *self.wanted.lock().unwrap_or_else(PoisonError::into_inner) = Some(project);
+                        self.tell(Change::Project);
+                        DONE
+                    }
+                }
             }
             "clone" => {
                 let Clone { url, folder, name } = ask.read()?;
@@ -381,10 +417,7 @@ impl Core {
                 if !by.is_empty() {
                     return DONE;
                 }
-                // 画面がまだ読み込まれていなければ、これで開く
-                self.open_task(task)?;
-                self.tell(Change::Show { task });
-                DONE
+                self.show_task(task)
             }
             "remove" => {
                 let by = ask.by;
@@ -407,6 +440,15 @@ impl Core {
         }
     }
 
+    fn show_task(&self, task: TaskId) -> Result<Value, Message> {
+        // 前に頼まれたものより、こちらを出す
+        self.take_wanted();
+        // 画面がまだ読み込まれていなければ、これで開く
+        self.open_task(task)?;
+        self.tell(Change::Show { task });
+        DONE
+    }
+
     /// 一覧にあれば、そのまま返す。
     fn known(&self, project: ProjectId) -> Result<ProjectId, Message> {
         self.project_path(project).map(|_| project)
@@ -419,14 +461,9 @@ impl Core {
 
     /// `folder` の入っているプロジェクト。入れ子なら、一番内側。タスクの worktree の中からも分かる。
     pub(super) fn project_at(&self, folder: &str) -> Result<ProjectId, Message> {
-        // リンクを通した別の書き方でも、同じ所と分かるように
-        let real = |path: &str| Path::new(path).canonicalize().unwrap_or_else(|_| path.into());
-        let at = real(folder);
         let Board { projects, tasks, .. } = self.board()?;
-        let worktrees = tasks.into_iter().filter_map(|t| Some((t.project, real(&t.folder?))));
-        let places = projects.into_iter().map(|p| (p.id, real(&p.path))).chain(worktrees);
-        let nearest =
-            places.filter(|(_, place)| at.starts_with(place)).max_by_key(|(_, place)| place.components().count());
-        nearest.map(|(project, _)| project).ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
+        let worktrees = tasks.into_iter().filter_map(|t| Some((t.project, t.folder?)));
+        let found = nearest(folder, projects.into_iter().map(|p| (p.id, p.path)).chain(worktrees));
+        found.first().copied().ok_or_else(|| phrases::error_project_outside(Arg::Text(folder.into())))
     }
 }
