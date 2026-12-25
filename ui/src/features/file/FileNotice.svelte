@@ -8,6 +8,7 @@
   let { file }: { file: OpenFile } = $props();
   const t = getTranslate();
   const format = getFormat();
+  const error = $derived(file.error ?? file.untidy);
 </script>
 
 {#if file.conflict === 'changed'}
@@ -30,10 +31,10 @@
     <IconButton icon="close" size={12} label={t('file-compare-close')} onclick={() => file.uncompare()} />
   </div>
 {/if}
-{#if file.error}
+{#if error}
   <div class="error" role="alert">
-    <span>{format(file.error.key, file.error.args)}</span>
-    <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (file.error = null)} />
+    <span>{format(error.key, error.args)}</span>
+    <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (file.error = file.untidy = null)} />
   </div>
 {/if}
 

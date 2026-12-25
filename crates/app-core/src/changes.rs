@@ -221,7 +221,7 @@ impl Core {
     }
 
     /// `folder` で開いたシェルと同じ環境変数。git のフックが、利用者の入れた道具を見つけられるように。
-    fn shell_environment(&self, folder: &Path) -> Environment {
+    pub(crate) fn shell_environment(&self, folder: &Path) -> Environment {
         let known = || self.acting.shells.lock().unwrap_or_else(PoisonError::into_inner);
         let fresh = known().get(folder).filter(|(asked, _)| asked.elapsed() < FRESH).map(|(_, env)| env.clone());
         fresh.unwrap_or_else(|| {

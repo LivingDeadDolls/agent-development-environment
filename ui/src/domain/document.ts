@@ -8,8 +8,8 @@ export interface Format {
   crlf: boolean;
 }
 
-/** 直せない理由。binary は文字のファイルではない、outside は作業フォルダの外、denied は許可が無い、encoding は保存すると直していない所まで変わる */
-export type Locked = 'binary' | 'large' | 'outside' | 'denied' | 'encoding';
+/** 直せない理由。binary は文字のファイルではない、outside は作業フォルダの外、packed は ZIP の中、denied は許可が無い、encoding は保存すると直していない所まで変わる */
+export type Locked = 'binary' | 'large' | 'outside' | 'packed' | 'denied' | 'encoding';
 
 /** 開いたファイル */
 export interface Document {
@@ -42,6 +42,8 @@ export interface FileData {
   turn?: number;
   /** 仮のタブ。次に開いたファイルと入れ替わる */
   preview?: boolean;
+  /** 選んだ見せ方。無ければ、種類ごとの初めの見せ方（view.ts の modesOf） */
+  mode?: string;
 }
 
 /** CLI からは何でも渡せるので、形を確かめる。 */
@@ -52,6 +54,9 @@ export const baseName = (path: string): string => path.slice(path.lastIndexOf('/
 /** 入っているフォルダ。一番上なら空 */
 export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
+/** 作業フォルダの中の、ふつうのファイルか。外のもの（絶対パス）と、ZIP の中のものは違う */
+export const isInside = (path: string): boolean => !path.startsWith('/') && !path.includes('!/');
+
 /** エージェントに渡す文の中で、出力などの、指示ではない文字を囲む。中に ``` があれば、それより長い囲みにする */
 export function fenced(text: string): string {
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map(([marks]) => marks.length + 1)));
@@ -60,6 +65,16 @@ export function fenced(text: string): string {
 
 /** 文字を、場所つきにする。エージェントに貼ると、どこのことかが伝わる */
 export const withPlace = (path: string, from: number, to: number, text: string): string => `${path}:${from}${to > from ? `-${to}` : ''}\n${fenced(text)}\n`;
+
+/** 行を、最後に変えたコミット */
+export interface Blame {
+  commit: string;
+  author: string;
+  /** 書かれた時刻（1970 年からの秒） */
+  time: number;
+  /** コミットメッセージの 1 行目 */
+  summary: string;
+}
 
 /** 失敗が、その種類か（core のエラーは Message で届く）。 */
 export const isError = (e: unknown, key: string): e is Message => typeof e === 'object' && e !== null && 'key' in e && e.key === key;
@@ -86,4 +101,15 @@ export function indentOf(text: string): string {
     last = space.length;
   }
   return [...steps].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '  ';
+}
+
+/** 直した後（after）の line 行目（1 から）は、直す前（before）の何行目か。直した所なら null。いくつもの所を直していれば、その間も、直した所とみなす。 */
+export function lineBefore(before: string, after: string, line: number): number | null {
+  const change = smallestChange(before, after);
+  if (!change) return line;
+  const ends = (text: string) => text.split('\n').length - 1;
+  const first = ends(after.slice(0, change.from)) + 1;
+  const [removed, added] = [ends(before.slice(change.from, change.to)), ends(change.insert)];
+  if (line < first) return line;
+  return line > first + added ? line - added + removed : null;
 }

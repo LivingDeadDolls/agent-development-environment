@@ -22,9 +22,24 @@ use crate::{
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
 const SECTIONS: &[&str] =
     &["general", "appearance", "terminal", "editor", "files", "notifications", "changes", "themes"];
-/// プロジェクトごとに決められる、標準の項目。起点のブランチは、プロジェクトごとにだけ決める
-const BASE: &str = "changes.base";
+
+/// プロジェクトごとに決める、標準の項目。無ければ None
+fn own_item<'a>(project: &'a mut config::Project, key: &str) -> Option<&'a mut String> {
+    match key {
+        "changes.base" => Some(&mut project.base),
+        NOTE => Some(&mut project.message_note),
+        "editor.format" => Some(&mut project.format),
+        _ => None,
+    }
+}
+const OWN: &[&str] = &["changes.base", NOTE, "editor.format"];
+/// 全体の値もあるもの。プロジェクトで決めていなければ、そちらを使う
 const NOTE: &str = "changes.message_note";
+
+/// プロジェクトの値を変えるのか。
+fn is_own(key: &str, project: Option<ProjectId>) -> bool {
+    OWN.contains(&key) && (key != NOTE || project.is_some())
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,10 +105,11 @@ impl Core {
                     }));
                 }
                 if let Some(path) = &project {
-                    let own = config.projects.get(path).cloned().unwrap_or_default();
-                    let note = Some(own.message_note).filter(|note| !note.is_empty());
-                    all.push(json!({ "key": BASE, "value": own.base }));
-                    all.push(json!({ "key": NOTE, "value": note.unwrap_or(config.changes.message_note.clone()) }));
+                    let mut own = config.projects.get(path).cloned().unwrap_or_default();
+                    all.extend(OWN.iter().map(|key| {
+                        let value = own_item(&mut own, key).cloned().filter(|value| *key != NOTE || !value.is_empty());
+                        json!({ "key": key, "value": value.unwrap_or_else(|| config.changes.message_note.clone()) })
+                    }));
                 }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
@@ -110,7 +126,7 @@ impl Core {
                 let Set { key, value, project } = ask.read()?;
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
-                    None if key == BASE || (key == NOTE && project.is_some()) => self.set_own(&key, &value, project),
+                    None if is_own(&key, project) => self.set_own(&key, &value, project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
@@ -118,7 +134,7 @@ impl Core {
             "reset" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
-                if key == BASE || (key == NOTE && project.is_some()) {
+                if is_own(&key, project) {
                     return self.set_own(&key, &json!(""), project).and(DONE);
                 }
                 let mut config = self.config_now()?;
@@ -141,14 +157,14 @@ impl Core {
         }
     }
 
-    /// プロジェクトごとの、標準の項目を変える。空なら、決めていないことにする。
+    /// プロジェクトごとに決める項目を変え、保存した値を返す。空なら、決めていないことにする。
     fn set_own(&self, key: &str, value: &Value, project: Option<ProjectId>) -> Result<Value, Message> {
         let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.into())))?;
         let text = value.as_str().ok_or_else(|| wrong(key, value, false, &[]))?;
         let path = self.project_path(project)?;
         let mut config = self.config_now()?;
         let own = config.projects.entry(path).or_default();
-        *if key == BASE { &mut own.base } else { &mut own.message_note } = text.into();
+        *own_item(own, key).ok_or_else(|| unknown(key))? = text.into();
         config.projects.retain(|_, project| *project != config::Project::default());
         self.save_config(config)?;
         self.tell(Change::Config);

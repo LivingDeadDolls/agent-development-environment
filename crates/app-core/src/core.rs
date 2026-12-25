@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeSet, HashMap},
     fs::File,
     path::{Path, PathBuf},
     sync::{
@@ -9,7 +10,7 @@ use std::{
 
 use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
-use adapter_files::{Finder, LocalDisk, Watch};
+use adapter_files::{Finder, Lines, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::{Keychain, MacOs};
@@ -111,6 +112,15 @@ pub struct Core {
     pub(crate) links: Links,
     pub(crate) files: Files,
     pub(crate) finder: Finder,
+    /// 画面で見せるために作り直した文書の置き場所と、今ある番号
+    pub(crate) previews: PathBuf,
+    pub(crate) converted: Mutex<Vec<u32>>,
+    /// 外の読み込みを許した、HTML のページ
+    pub(crate) online: Mutex<BTreeSet<(TaskId, String)>>,
+    /// 開けた ZIP の、パスワード
+    pub(crate) passwords: Mutex<HashMap<PathBuf, String>>,
+    /// 見せている大きいファイルの、行の場所
+    pub(crate) long: Mutex<Vec<Arc<Lines>>>,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
     pub(crate) browser: Browser,
@@ -204,6 +214,11 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             finder: Finder::default(),
+            previews: data.join("previews"),
+            converted: Mutex::default(),
+            online: Mutex::default(),
+            passwords: Mutex::default(),
+            long: Mutex::default(),
             watching: Mutex::default(),
             browser: Browser::new(Box::new(webkit.clone())),
             webkit,

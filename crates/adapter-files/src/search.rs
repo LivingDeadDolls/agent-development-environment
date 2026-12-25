@@ -82,7 +82,7 @@ pub fn search(
     Ok(done)
 }
 
-fn set(globs: &[String]) -> Result<GlobSet, SearchError> {
+pub(crate) fn set(globs: &[String]) -> Result<GlobSet, SearchError> {
     let failed = |e: globset::Error| SearchError::Glob(e.to_string());
     let mut all = GlobSetBuilder::new();
     for glob in globs {

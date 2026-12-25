@@ -3,7 +3,7 @@ import type { LayoutPort } from '../ports/layout.ts';
 
 /** 右のサイドパネル。どのタスクでも同じ。開いているか・幅・中身は、次に起動したときのために覚える。 */
 export class SidePanel {
-  #now = $state.raw<Panel>({ open: false, width: 300, view: '', data: {} });
+  #now = $state.raw<Panel>({ open: false, width: 300, view: '', order: [], hidden: [], data: {} });
   /** キーボードの相手か。中身は、なったら自分で受け取りに行く。受け取らなければ、枠（features/panel/SidePanel.svelte）が受け取る */
   focused = $state(false);
   readonly #port: LayoutPort;
@@ -20,6 +20,18 @@ export class SidePanel {
   }
   get view(): string {
     return this.#now.view;
+  }
+
+  get order(): string[] {
+    return this.#now.order;
+  }
+  get hidden(): string[] {
+    return this.#now.hidden;
+  }
+
+  /** 上のタブの順と、出さないものを変える。 */
+  arrange(change: Partial<Pick<Panel, 'order' | 'hidden'>>): void {
+    void this.#change(change);
   }
 
   /** その中身が覚えておいたもの。無ければ null */

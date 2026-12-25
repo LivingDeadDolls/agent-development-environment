@@ -904,7 +904,7 @@ mod tests {
         let set = |key: &str, value: &str, project: Option<&Value>| {
             run("config.set", json!({ "key": key, "value": value, "project": project })).map_err(|e| e.key)
         };
-        assert_eq!(own(), [[base, ""], [note, ""], ["plugins.hi.word", "yo"]]);
+        assert_eq!(own(), [[base, ""], [note, ""], ["editor.format", ""], ["plugins.hi.word", "yo"]]);
         set(note, "short", None).unwrap();
         // 起点のブランチは、プロジェクトごとにだけ決める
         assert_eq!(set(base, "develop", None), Err("error-config-project".into()));

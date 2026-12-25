@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { parseMarkdown, type Block, type Inline } from '../domain/markdown.ts';
   import IconButton from './IconButton.svelte';
 
@@ -7,13 +8,24 @@
    * リンクは、押すと onLink に渡すだけで、ここでは開かない。copy は、コードを写すボタンの名前。
    */
   interface Props {
-    text: string;
+    /** 読んだものを直に渡すときは、blocks */
+    text?: string;
+    /** line は、始まる行。要素の data-line に付ける */
+    blocks?: { block: Block; line: number }[];
+    /** 画像の出し方。無ければ、リンクにする */
+    image?: Snippet<[href: string, text: string, width: number | null]>;
+    /** コードの中身の出し方（色分けや図）。無ければ、文字のまま */
+    code?: Snippet<[lang: string, text: string]>;
+    /** Mermaid の図の出し方。無ければ、コードとして出す */
+    diagram?: Snippet<[text: string]>;
+    /** 数式（TeX）の出し方。display は、1 行を使う大きなもの。無ければ、コードとして出す */
+    math?: Snippet<[text: string, display: boolean]>;
     copy: string;
     onLink: (href: string) => void;
     onCopy: (text: string) => void;
   }
-  let { text, copy, onLink, onCopy }: Props = $props();
-  const parsed = $derived(parseMarkdown(text));
+  let { text = '', blocks: given, image, code: drawn, diagram, math, copy, onLink, onCopy }: Props = $props();
+  const parsed = $derived(given ? [] : parseMarkdown(text));
 
   function follow(event: MouseEvent, href: string) {
     event.preventDefault();
@@ -28,7 +40,7 @@
         data-tooltip={one.href}
         onclick={(event) => follow(event, one.href)}
         onauxclick={(event) => follow(event, one.href)}>{@render inlines(one.of)}</a
-      >{:else if one.type === 'strong'}<strong>{@render inlines(one.of)}</strong>{:else if one.type === 'em'}<em>{@render inlines(one.of)}</em>{:else}<del>{@render inlines(one.of)}</del>{/if}{/each}
+      >{:else if one.type === 'image'}{#if image}{@render image(one.href, one.text, one.width)}{:else}{one.text}{/if}{:else if one.type === 'math'}{#if math}{@render math(one.text, false)}{:else}<code>{one.text}</code>{/if}{:else if one.type === 'strong'}<strong>{@render inlines(one.of)}</strong>{:else if one.type === 'em'}<em>{@render inlines(one.of)}</em>{:else}<del>{@render inlines(one.of)}</del>{/if}{/each}
 {/snippet}
 
 {#snippet blocks(all: Block[])}
@@ -38,10 +50,12 @@
     {:else if block.type === 'heading'}
       <!-- 画面の見出しの間に、深さの決まらない見出しを挟まない -->
       <p class={['heading', { large: block.depth <= 2 }]} role="heading" aria-level={block.depth + 2}>{@render inlines(block.of)}</p>
+    {:else if block.type === 'code' && block.lang === 'mermaid' && diagram}
+      {@render diagram(block.text)}
     {:else if block.type === 'code'}
       <div class="code">
         <div class="bar"><span>{block.lang}</span><IconButton icon="copy" size={13} label={copy} onclick={() => onCopy(block.text)} /></div>
-        <pre><code>{block.text}</code></pre>
+        <pre><code>{#if drawn}{@render drawn(block.lang, block.text)}{:else}{block.text}{/if}</code></pre>
       </div>
     {:else if block.type === 'quote'}
       <blockquote>{@render blocks(block.of)}</blockquote>
@@ -67,13 +81,21 @@
           </tbody>
         </table>
       </div>
+    {:else if block.type === 'math'}
+      {#if math}{@render math(block.text, true)}{:else}<pre>{block.text}</pre>{/if}
+    {:else if block.type === 'fold'}
+      <details><summary>{@render inlines(block.title)}</summary>{@render blocks(block.of)}</details>
     {:else}
       <hr />
     {/if}
   {/each}
 {/snippet}
 
-<div class="markdown">{@render blocks(parsed)}</div>
+<div class="markdown">
+  {#if given}
+    {#each given as { block, line }, i (i)}<div data-line={line}>{@render blocks([block])}</div>{/each}
+  {:else}{@render blocks(parsed)}{/if}
+</div>
 
 <style>
   .markdown {
@@ -211,6 +233,10 @@
   th {
     background: var(--raised);
     font-weight: 600;
+  }
+
+  summary {
+    cursor: default;
   }
 
   hr {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { getDocuments, getFiles, getFormat, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getDocuments, getFormat, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Icon from '../../components/Icon.svelte';
   import Marked from '../../components/Marked.svelte';
@@ -14,7 +14,6 @@
   const t = getTranslate();
   const format = getFormat();
   const { port: finder } = getSearches();
-  const { port: files } = getFiles();
   const documents = getDocuments();
   const workspace = getWorkspace();
   /** 名前を集めている間、聞き直すまで（ミリ秒） */
@@ -77,7 +76,7 @@
   function open({ path, line, column }: Row) {
     // PickDialog は、選んだときには、閉じたことを知らせない
     onClose();
-    void files.show(task, path, { line, column }, false).then(
+    void documents.go(task, path, { line, column }, false).then(
       // 閉じると、キーボードは開く前の所に戻る。その後で、開いたファイルに向ける
       () => tick().then(() => workspace.toTerminal()),
       (e) => (workspace.error = toMessage(e)),
