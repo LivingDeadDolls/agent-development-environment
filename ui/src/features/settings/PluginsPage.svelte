@@ -22,6 +22,8 @@
   /** 詳細を開いているもの */
   let opened = $state<string | null>(null);
   const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
+  /** 「コマンド」のページ。プラグインが足すページの id には使えない文字にする */
+  const COMMANDS = ':commands';
   /** 詳細の中で開いている子ページ */
   let turned = $state<string | null>(null);
   // 無効なもののスクリプトは動かせないので、子ページも出さない
@@ -48,11 +50,13 @@
   /** 詳細か、一覧（null）を、先頭から見せる */
   const show = (id: string | null) => turnPage(top, () => ([opened, turned] = [id, null]));
   const turn = (page: string | null) => turnPage(top, () => (turned = page));
+  /** 開いている子ページの名前 */
+  const here = $derived(subpage?.title ?? (turned === COMMANDS && detailed?.commands.length ? t('settings-section-plugin-commands') : null));
   /** 今いる所までの道順 */
   const steps = $derived([
     { label: t('settings-page-plugins'), onclick: () => void show(null) },
-    ...(detailed ? [{ label: detailed.name, onclick: subpage && (() => void turn(null)) }] : []),
-    ...(subpage ? [{ label: subpage.title }] : []),
+    ...(detailed ? [{ label: detailed.name, onclick: here ? () => void turn(null) : undefined }] : []),
+    ...(here ? [{ label: here }] : []),
   ]);
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
   const installed = $derived(shown.filter(({ builtin }) => !builtin));
@@ -79,6 +83,14 @@
   </div>
 {/snippet}
 
+{#snippet entry(id: string, title: string, now?: string)}
+  <div class="item">
+    <button type="button" tabindex="0" onclick={() => void turn(id)}><b>{title}</b></button>
+    <span>{now}</span>
+    <Icon name="chevron-right" size={14} />
+  </div>
+{/snippet}
+
 <div bind:this={top}></div>
 {#if error}<p role="alert">{error}</p>{/if}
 
@@ -88,32 +100,28 @@
   {:else}
     <p class="none">{t('settings-plugins-none')}</p>
   {/each}
-{:else if detailed && subpage}
+{:else if detailed && here}
   <Breadcrumbs label={t('settings-path')} {steps} />
-  <PluginSettingPage plugin={detailed} page={subpage} {act} />
-{:else if detailed}
-  <Breadcrumbs label={t('settings-path')} {steps} />
-  <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
-  {#if subpages.length}
+  {#if subpage}
+    <PluginSettingPage plugin={detailed} page={subpage} {act} />
+  {:else}
     <Section>
-      {#each subpages as { id, title } (id)}
-        <div class="item">
-          <button type="button" tabindex="0" onclick={() => void turn(id)}><b>{title}</b></button>
-          <span>{plugins.rowsOf(detailed.id, id)?.find(({ current }) => current)?.title}</span>
-          <Icon name="chevron-right" size={14} />
-        </div>
-      {/each}
-    </Section>
-  {/if}
-  {#if settings.length}
-    <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} {settings} {project} {act} />
-  {/if}
-  {#if detailed.commands.length}
-    <Section title={t('settings-section-plugin-commands')}>
       {#each detailed.commands as { id, title } (id)}
         <Row label={title}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
       {/each}
     </Section>
+  {/if}
+{:else if detailed}
+  <Breadcrumbs label={t('settings-path')} {steps} />
+  <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
+  {#if subpages.length || detailed.commands.length}
+    <Section>
+      {#each subpages as { id, title } (id)}{@render entry(id, title, plugins.rowsOf(detailed.id, id)?.find(({ current }) => current)?.title)}{/each}
+      {#if detailed.commands.length}{@render entry(COMMANDS, t('settings-section-plugin-commands'))}{/if}
+    </Section>
+  {/if}
+  {#if settings.length}
+    <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} {settings} {project} {act} />
   {/if}
   {#if detailed.themes.length}
     <Section title={t('settings-section-plugin-themes')}>

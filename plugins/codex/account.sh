@@ -50,10 +50,10 @@ case ${1-} in
         detail = who[2] (who[2] != "" && who[3] != "" ? " · " : "") who[3]
         if (who[4] == "out") detail = ENVIRON["OUT"]
         meters = ""
-        count = split(ENVIRON["USED"], all, " ")
+        count = split(ENVIRON["USED"], all, "\t")
         for (i = 1; i <= count; i++) {
           split(all[i], one, ":")
-          span = one[1] == 10080 ? week : one[1] % 1440 == 0 ? one[1] / 1440 day : one[1] / 60 "h"
+          span = one[4] != "" ? one[4] : one[1] == 10080 ? week : one[1] % 1440 == 0 ? one[1] / 1440 day : one[1] / 60 "h"
           meters = meters "\t" span "=" one[2] "=" one[2] "% " spent "=" one[3]
         }
         print $0 "\t" detail "\t" ENVIRON["CURRENT"] "\t" ENVIRON["ACTIONS"] meters

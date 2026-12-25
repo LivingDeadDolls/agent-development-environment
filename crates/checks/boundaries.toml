@@ -101,13 +101,16 @@ uses = ["task"]
 [crates.adapter-log-file]
 role = "adapter"
 
+[crates.adapter-skill-folder]
+role = "adapter"
+
 [crates.adapter-config-fs]
 role = "adapter"
 uses = ["kernel", "config"]
 
 [crates.app-core]
 role = "core"
-uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "plugin", "adapter-plugin-folder", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-log-file", "adapter-config-fs", "adapter-control-socket"]
+uses = ["kernel", "message", "task", "layout", "terminal", "open", "config", "plugin", "adapter-plugin-folder", "adapter-macos", "adapter-sqlite", "adapter-pty", "adapter-terminal-host", "adapter-image", "adapter-git-worktree", "adapter-log-file", "adapter-config-fs", "adapter-control-socket", "adapter-skill-folder"]
 
 [crates.cli]
 role = "app"

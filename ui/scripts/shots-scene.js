@@ -79,7 +79,7 @@ const model = { key: 'model', title: own('モデル', 'Model'), detail: own('opu
 const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: own('Claude Code を新しいタブで開きます。', 'Opens Claude Code in a new tab.'), enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new', choices: null }], settings: [model, { ...model, key: 'mode', title: own('権限モード', 'Permission mode'), detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: own('計画から始める', 'Start with a plan'), detail: '', value: false }], setting_pages: [{ id: 'accounts', title: own('アカウント', 'Accounts'), heading: own('ログイン中のアカウント', 'Signed-in accounts'), actions: [{ id: 'add', title: own('アカウントを追加', 'Add an account'), place: 'heading', icon: 'person-plus', input: null, waiting: null }, { id: 'use', title: own('切り替え', 'Switch'), place: 'row', icon: null, input: null, waiting: null }, { id: 'rename', title: own('名前を変更', 'Rename'), place: 'more', icon: null, input: own('名前', 'Name'), waiting: null }] }], themes: [] };
 /** アカウントのページの行。長いメールアドレスと、名前を付けたもの */
 const signedIn = [
-  { value: '', title: 'hanako@example.com', label: '', detail: own('株式会社サンプル · Max', 'Sample Inc. · Max'), current: true, actions: ['rename'], meters: [{ title: own('週間', 'Week'), ratio: 26, text: own('26% 使用済み', '26% used'), tone: null }, { title: '5h', ratio: 4, text: own('4% 使用済み', '4% used'), tone: null }] },
+  { value: '', title: 'hanako@example.com', label: '', detail: own('株式会社サンプル · Max', 'Sample Inc. · Max'), current: true, actions: ['rename'], meters: [{ title: own('週間', 'Week'), ratio: 26, text: own('26% 使用済み', '26% used'), tone: null }, { title: '5h', ratio: 4, text: own('4% 使用済み', '4% used'), tone: null }, { title: 'Fable', ratio: 16, text: own('16% 使用済み', '16% used'), tone: null }] },
   { value: 'a', title: 'hanako.design-team.and-more@a-very-long-name.studio.example.com', label: own('仕事', 'Work'), detail: own('サンプル制作室 · Team', 'Sample Studio · Team'), current: false, actions: ['use', 'rename'], meters: [{ title: own('週間', 'Week'), ratio: 100, text: own('100% 使用済み', '100% used'), tone: 'error' }, { title: '5h', ratio: 83, text: own('83% 使用済み', '83% used'), tone: 'warning' }] },
   { value: 'b', title: own('個人', 'Personal'), label: '', detail: own('ログインしていません', 'Not signed in'), current: false, actions: ['use', 'rename'], meters: [] },
 ];
@@ -92,7 +92,7 @@ const agent = (plugin, name, color) => [{ command: 'start', title: name, picks: 
 const openers = [...agent('claude', 'Claude Code', 'orange'), ...agent('codex', 'Codex', 'cornflowerblue'), { plugin: 'memo', command: 'open', title: own('項目が 1 つのもの', 'With a single item'), icon: null, picks: null }];
 const plugins = { all: [colors], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: scene.startsWith('plugin-menu') ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { list: async () => [claude, colors, memo, broken] } };
 const notices = [{ tab: '2.1', status: 'done', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { tab: '3.1', status: 'blocked', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
-const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
+const host = { onNoticeOpened: () => () => {}, onNotice: (act) => (['status', 'symbols', 'theme'].includes(scene) && notices.forEach(act), () => {}), version: async () => '0.0.0', skillState: async () => null, installSkill: async () => {}, onMenu: (act) => (scene === 'running' && setTimeout(act, 100, 'terminals'), () => {}), onDrop: () => () => {}, onChange: () => () => {} };
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
@@ -108,7 +108,7 @@ if (scene.startsWith('settings')) {
   document.querySelector(`[aria-label="${t('settings-open')}"]`).click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', plugin: 'plugins', 'plugin-accounts': 'plugins', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
+  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', plugin: 'plugins', 'plugin-accounts': 'plugins', 'plugin-commands': 'plugins', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -121,9 +121,9 @@ if (scene.startsWith('settings')) {
   // 一覧から詳細を開く。前の版に無ければ、何もしない
   if (scene.startsWith('settings-plugin') && scene !== 'settings-plugins') [...document.querySelectorAll('.item > button')].find((button) => button.textContent.includes('Claude'))?.click();
   // そこから子ページへ。ダブルクリックの続きとみなされないように、少し待つ
-  if (scene === 'settings-plugin-accounts') {
+  if (['settings-plugin-accounts', 'settings-plugin-commands'].includes(scene)) {
     await wait(300);
-    document.querySelector('.item > button')?.click();
+    [...document.querySelectorAll('.item > button')].at(scene === 'settings-plugin-commands' ? -1 : 0)?.click();
   }
   // 作ったテーマの編集と、削除の確認
   if (scene.startsWith('settings-theme')) {

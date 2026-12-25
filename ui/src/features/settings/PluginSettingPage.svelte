@@ -126,7 +126,7 @@
 
   .meter {
     display: grid;
-    grid-template-columns: 28px 1fr 76px;
+    grid-template-columns: 40px 1fr 84px;
     gap: var(--space-2);
     align-items: center;
   }

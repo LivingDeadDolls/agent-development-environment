@@ -36,6 +36,11 @@ impl Control {
         Self { socket: data.join("control"), bin: data.join("bin") }
     }
 
+    /// CLI の場所。
+    pub fn command(&self) -> PathBuf {
+        self.bin.join(command_name())
+    }
+
     /// 中のターミナルに足す環境変数。
     pub fn terminal_env(&self, terminal: TerminalId) -> BTreeMap<String, String> {
         let text = |path: &Path| path.display().to_string();
@@ -47,7 +52,7 @@ impl Control {
             (TAB, commands::name(terminal)),
             (TASK, terminal.task.0.to_string()),
             (SOCKET, text(&self.socket)),
-            (COMMAND, text(&self.bin.join(command_name()))),
+            (COMMAND, text(&self.command())),
             ("PATH", path),
         ];
         values.map(|(name, value)| (name.into(), value)).into()
@@ -77,7 +82,7 @@ impl Control {
         let new = self.bin.join(".new");
         std::fs::write(&new, format!("#!/bin/sh\n{SOCKET}=${{{SOCKET}:-{socket}}} exec {program} {CLI} \"$@\"\n"))?;
         std::fs::set_permissions(&new, PermissionsExt::from_mode(0o755))?;
-        std::fs::rename(&new, self.bin.join(command_name()))
+        std::fs::rename(&new, self.command())
     }
 }
 

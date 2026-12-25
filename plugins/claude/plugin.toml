@@ -4,6 +4,7 @@ version = "1.0.0"
 detail = { ja = "Claude Code をタブで開きます。", en = "Opens Claude Code in a tab." }
 programs = ["claude"]
 branch_run = "./branch.sh"
+skill_folder = "~/.claude/skills"
 
 # タブの claude に、このアプリの操作のしかた（スキル）と、会話を覚える hook を読ませる。利用者の ~/.claude は変えない。
 # mod（hooks.json の modules）は入れない。claude は、読み込んだ mod のフォルダに型の宣言を書くので、.app の署名が壊れる

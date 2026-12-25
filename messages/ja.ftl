@@ -65,6 +65,12 @@ settings-file-open = 開く
 settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
+settings-skill = CLI 操作用のスキル
+settings-skill-detail = エージェントに、このアプリの CLI の使い方を教えます。
+settings-skill-install = インストール
+settings-skill-update = 更新
+settings-skill-current = インストール済み
+settings-skill-edited = 手動で変更済み
 settings-project-name = 表示名
 settings-project-name-detail = アプリ内の表示だけが変わり、フォルダ名は変わりません。
 settings-project-icon = アイコン
@@ -357,6 +363,11 @@ cli-usage =
                                         できる操作）。--action を付けると、その行の操作をする
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
+    skills install [--force]            CLI の使い方のスキルを、エージェントが読む所に置く。書き換えてあると断る。
+                                        --force を付けると上書きする
+    skills update [--force]             インストールしたスキルを、このアプリに同梱の版にする
+    skills installed                    インストールしたスキルの一覧（名前、状態: current・old・edited、ファイル）
+    skills get <名前>                   スキルの内容を出す
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
@@ -379,6 +390,11 @@ cli-no-task = どのタスクか分かりません。--task か環境変数 TASK
 cli-no-tab = どのタブか分かりません。番号を指定してください
 cli-plugins = プラグインのコマンド:
 
+error-skill-edited = 手動で変更されているので、上書きしませんでした。上書きするには --force を付けます: { $path }
+error-skill-taken = 同じ名前の別のスキルがあります。移動か削除をしてから、もう一度お試しください: { $path }
+error-skill-missing = インストールされていません: { $name }
+error-skill-unknown = スキルが見つかりません: { $asked }。使える名前は { $name } です
+error-skill-failed = スキルを置けませんでした。ホームフォルダの空き容量と権限を確認してください
 error-plugin-unknown = プラグインが見つかりません: { $plugin }
 error-plugin-off = プラグイン「{ $plugin }」は無効です。設定の「プラグイン」で有効にすると使えます
 error-plugin-broken = プラグイン「{ $plugin }」の plugin.toml に間違いがあります: { $detail }

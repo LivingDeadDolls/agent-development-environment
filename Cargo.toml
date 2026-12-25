@@ -26,6 +26,7 @@ adapter-plugin-folder = { path = "crates/adapter-plugin-folder" }
 adapter-control-socket = { path = "crates/adapter-control-socket" }
 adapter-config-fs = { path = "crates/adapter-config-fs" }
 adapter-log-file = { path = "crates/adapter-log-file" }
+adapter-skill-folder = { path = "crates/adapter-skill-folder" }
 unix-socket = { path = "crates/unix-socket" }
 app-core = { path = "crates/app-core" }
 cli = { path = "apps/cli" }

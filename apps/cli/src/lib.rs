@@ -154,7 +154,9 @@ mod tests {
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
             let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
             let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
-            let done = core.run(&request.id, Value::Object(request.args));
+            // 利用者のフォルダに書くものと、そこにあるかで結果の変わるものは、書き方だけを見る
+            let outside = command.id.starts_with("skills.");
+            let done = if outside { Ok(Value::Null) } else { core.run(&request.id, Value::Object(request.args)) };
             let refused = done.as_ref().err().map(|e| e.key.as_str());
             assert_ne!(
                 refused,
@@ -168,7 +170,7 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            for column in command.columns {
+            for column in command.columns.iter().filter(|_| !outside) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }

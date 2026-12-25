@@ -1,7 +1,7 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { Change, HostPort, MenuCommand, Notice } from '../../ports/host.ts';
+import type { Change, HostPort, MenuCommand, Notice, SkillState } from '../../ports/host.ts';
 
 export const tauriHost: HostPort = {
   messages: () => invoke('messages'),
@@ -27,6 +27,8 @@ export const tauriHost: HostPort = {
     return () => void listening.then((stop) => stop());
   },
   showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
+  skillState: async () => (await invoke<{ state: SkillState }[]>('run_command', { id: 'skills.installed', args: {} }))[0]?.state ?? null,
+  installSkill: () => invoke('run_command', { id: 'skills.install', args: {} }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
   onDrop(act) {
     // 位置は、macOS では CSS の px と同じ単位で届く（型の名前は物理の画素だが、wry は変換していない）

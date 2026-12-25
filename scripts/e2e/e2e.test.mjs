@@ -265,6 +265,28 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   await gone('設定の分類');
 });
 
+test('CLI の使い方のスキルは、設定からも CLI からも入り、書き換えたものは上書きしない', async () => {
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  assert.throws(() => cli(['skills', 'update']), /インストールされていません/);
+  await settings('一般');
+  click('button', 'インストール');
+  await sees('インストール済み');
+  shot('スキル');
+  close();
+  await gone('設定の分類');
+  const [[name, state, file]] = rows('skills', 'installed');
+  assert.deepEqual([state, file], ['current', join(home, `.agents/skills/${name}/SKILL.md`)]);
+  const text = readFileSync(join(home, `.claude/skills/${name}/SKILL.md`), 'utf8');
+  assert.equal(cli(['skills', 'get', name]), text.trimEnd());
+  // 書いてある場所のもので、アプリの外からでも操作できる
+  const line = text.split('\n').find((one) => one.startsWith('cli='));
+  assert.match(execFileSync('/bin/sh', ['-c', `${line}; "$cli" project list`], { env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' }), /web-app/);
+  writeFileSync(file, `${text}自分用のメモ\n`);
+  assert.throws(() => cli(['skills', 'update']), /手動で変更されている/);
+  cli(['skills', 'update', '--force']);
+  assert.equal(readFileSync(file, 'utf8'), text);
+});
+
 test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶと戻る', async () => {
   const choose = async (name, theme, chosen) => {
     await settings('表示');
@@ -356,6 +378,12 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   click('checkbox', 'Claude Code');
   await until(() => assert.match(config(), /enabled = \["claude"\]/));
   click('button', 'Claude Code バージョン');
+  // コマンドの一覧は、下の階層のページ。パンくずリストで戻る
+  await gone('claude resume');
+  click('button', 'コマンド');
+  await sees('claude resume');
+  click('button', 'Claude Code');
+  await gone('claude resume');
   click('popupbutton', 'モデル');
   await sees('Opus 9.1');
   click('statictext', 'Haiku 9');
@@ -442,6 +470,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('ログイン中のアカウント');
   await sees('見本の会社 · Ultra');
   await sees('26% 使用済み');
+  await sees('"Fable"');
   await sees('41% 使用済み');
   // 追加は、途中でやめれば、何も残さない
   const added = () => (existsSync(join(data(), 'plugin-data/claude/accounts')) ? readdirSync(join(data(), 'plugin-data/claude/accounts')) : []);

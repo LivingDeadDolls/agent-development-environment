@@ -5,6 +5,7 @@
 mod board;
 mod config;
 mod plugins;
+mod skills;
 mod tabs;
 
 use kernel::{Arg, Message, TaskId};
@@ -72,6 +73,10 @@ pub const COMMANDS: &[Command] = &[
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
+    act("skills.install", &[]),
+    act("skills.update", &[]),
+    list("skills.installed", &["name", "state", "path"]),
+    act("skills.get", &["name"]),
 ];
 
 /// 外からの頼みで変わったもの。画面が読み直す。
@@ -139,6 +144,7 @@ impl Core {
             Some(("config", action)) => self.config_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
+            Some(("skills", action)) => self.skills_command(action, ask),
             Some((plugin, action)) => self.call_plugin(plugin, action, ask),
             _ => ask.unknown(),
         }

@@ -65,6 +65,12 @@ settings-file-open = Open
 settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
+settings-skill = Skill for using the command line
+settings-skill-detail = Teaches agents how to use this app’s command.
+settings-skill-install = Install
+settings-skill-update = Update
+settings-skill-current = Installed
+settings-skill-edited = Edited by hand
 settings-project-name = Display name
 settings-project-name-detail = Changes only what this app shows. The folder and its files keep their names.
 settings-project-icon = Icon
@@ -359,6 +365,11 @@ cli-usage =
                                         whether it's the current one, actions). --action does that action on the row
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
+    skills install [--force]            Put the skill that explains this command where agents read it. Refused if you
+                                        edited it. --force overwrites it
+    skills update [--force]             Update the installed skill to the one bundled with this app
+    skills installed                    List installed skills (name, state: current, old, or edited, file)
+    skills get <name>                   Print a skill
     <plugin> <action> [arguments]       Run a plugin's command
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
@@ -382,6 +393,11 @@ cli-no-task = Can't tell which task you mean. Give its number with --task or the
 cli-no-tab = Can't tell which tab you mean. Give its number
 cli-plugins = Plugin commands:
 
+error-skill-edited = Not overwritten, because it was edited by hand. Add --force to overwrite it: { $path }
+error-skill-taken = There’s another skill with the same name. Move or delete it, then try again: { $path }
+error-skill-missing = Not installed: { $name }
+error-skill-unknown = Skill not found: { $asked }. The available one is { $name }
+error-skill-failed = Couldn’t install the skill. Check the free space and permissions of your home folder
 error-plugin-unknown = Plugin not found: { $plugin }
 error-plugin-off = The plugin “{ $plugin }” is disabled. To use it, enable it under “Plugins” in Settings.
 error-plugin-broken = There’s a mistake in plugin.toml of the plugin “{ $plugin }”: { $detail }

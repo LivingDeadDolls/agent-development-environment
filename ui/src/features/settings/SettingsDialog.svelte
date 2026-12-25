@@ -16,6 +16,7 @@
   import ProjectPage from './ProjectPage.svelte';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
+  import SkillRow from './SkillRow.svelte';
   import UpdateSection from './UpdateSection.svelte';
 
   type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'plugins' | 'project' | PlannedPage;
@@ -99,6 +100,7 @@
     </Section>
     <Section title={t('settings-section-cli')}>
       <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
+      <SkillRow />
     </Section>
     <UpdateSection />
   {:else if page === 'appearance'}

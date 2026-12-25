@@ -1,4 +1,4 @@
-// `codex app-server` の account/rateLimits/read の返事（標準入力）を「長さ（分）:使った割合:色」にして、空白で区切る。長い枠を先に出す
+// `codex app-server` の account/rateLimits/read の返事（標準入力）を「長さ（分）:使った割合:色:」にして、タブで区切る。長い枠を先に出す
 ObjC.import('Foundation');
 
 function run() {
@@ -9,6 +9,6 @@ function run() {
     .filter((one) => one?.windowDurationMins)
     .sort((a, b) => b.windowDurationMins - a.windowDurationMins)
     // 色を決める値は返らないので、こちらで決める
-    .map(({ usedPercent, windowDurationMins }) => `${windowDurationMins}:${Math.round(usedPercent)}:${usedPercent >= 100 ? 'error' : usedPercent >= 80 ? 'warning' : ''}`)
-    .join(' ');
+    .map(({ usedPercent, windowDurationMins }) => `${windowDurationMins}:${Math.round(usedPercent)}:${usedPercent >= 100 ? 'error' : usedPercent >= 80 ? 'warning' : ''}:`)
+    .join('\t');
 }

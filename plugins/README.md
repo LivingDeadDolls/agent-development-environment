@@ -13,6 +13,7 @@ author = "example"
 detail = "新しいタブであいさつします。"
 programs = ["hello"]              # このコマンドが動いているタブに、アイコンを出す
 branch_run = "./branch.sh"        # worktree を作るとき、ブランチの名前を付ける。引数はタスクの名前。名前を 1 行で出す
+# skill_folder = "~/.hello/skills"  # エージェントのプラグインで、スキルを ~/.agents/skills から読まないものだけ。`skills install` がリンクを置く
 
 [env]                             # 新しいタブの環境変数に足す。「./」で始まる値は、このフォルダからのパス
 HELLO_HOME = "./data"             # PATH と、アプリが渡すもの（TASK_ で始まる）は変えられない

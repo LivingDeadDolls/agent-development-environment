@@ -82,6 +82,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-skill-folder"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "adapter-sqlite"
 version = "0.0.0"
 dependencies = [
@@ -163,6 +170,7 @@ dependencies = [
  "adapter-macos",
  "adapter-plugin-folder",
  "adapter-pty",
+ "adapter-skill-folder",
  "adapter-sqlite",
  "adapter-terminal-host",
  "config",

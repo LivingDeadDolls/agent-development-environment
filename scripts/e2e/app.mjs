@@ -189,7 +189,7 @@ export function prepare() {
   "auth login") while [ -e ${bin}/hold ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
   *--system-prompt*) echo fix/named; exit ;;
   # 使用量は、行で聞かれる
-  *stream-json*--verbose) read -r line; case $line in *get_usage*) echo '{"type":"control_response","response":{"response":{"rate_limits":{"limits":[{"kind":"session","percent":41,"severity":"normal"},{"kind":"weekly_all","percent":26,"severity":"normal"}]}}}}'; exit ;; esac; echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
+  *stream-json*--verbose) read -r line; case $line in *get_usage*) echo '{"type":"control_response","response":{"response":{"rate_limits":{"limits":[{"kind":"session","percent":41,"severity":"normal"},{"kind":"weekly_all","percent":26,"severity":"normal"},{"kind":"weekly_scoped","percent":16,"severity":"normal","scope":{"model":{"display_name":"Fable"}}}]}}}}'; exit ;; esac; echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
 esac
 say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }
 # 会話の番号。分岐しない再開なら、元のまま

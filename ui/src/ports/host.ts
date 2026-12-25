@@ -18,6 +18,9 @@ export interface Notice {
   detail: string;
 }
 
+/** CLI の使い方のスキルの様子: 同梱と同じ・前の版のもの・利用者が書き換えた */
+export type SkillState = 'current' | 'old' | 'edited';
+
 /** アプリそのものとやりとりする口。 */
 export interface HostPort {
   /** 今の設定の言語の、文言の表 */
@@ -38,6 +41,10 @@ export interface HostPort {
   showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
+  /** CLI の使い方のスキルを、エージェントに入れてあるか。無ければ null */
+  skillState(): Promise<SkillState | null>;
+  /** それを入れる。前の版のものなら、新しくする */
+  installSkill(): Promise<void>;
   /** クリップボードに文字を入れる */
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */

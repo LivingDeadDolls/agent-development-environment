@@ -265,6 +265,30 @@ pub fn settings_cli_help() -> Message {
     Message { key: "settings-cli-help".into(), args: [].into() }
 }
 
+pub fn settings_skill() -> Message {
+    Message { key: "settings-skill".into(), args: [].into() }
+}
+
+pub fn settings_skill_detail() -> Message {
+    Message { key: "settings-skill-detail".into(), args: [].into() }
+}
+
+pub fn settings_skill_install() -> Message {
+    Message { key: "settings-skill-install".into(), args: [].into() }
+}
+
+pub fn settings_skill_update() -> Message {
+    Message { key: "settings-skill-update".into(), args: [].into() }
+}
+
+pub fn settings_skill_current() -> Message {
+    Message { key: "settings-skill-current".into(), args: [].into() }
+}
+
+pub fn settings_skill_edited() -> Message {
+    Message { key: "settings-skill-edited".into(), args: [].into() }
+}
+
 pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
 }
@@ -1167,6 +1191,26 @@ pub fn cli_no_tab() -> Message {
 
 pub fn cli_plugins() -> Message {
     Message { key: "cli-plugins".into(), args: [].into() }
+}
+
+pub fn error_skill_edited(arg_path: Arg) -> Message {
+    Message { key: "error-skill-edited".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_skill_taken(arg_path: Arg) -> Message {
+    Message { key: "error-skill-taken".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_skill_missing(arg_name: Arg) -> Message {
+    Message { key: "error-skill-missing".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_skill_unknown(arg_asked: Arg, arg_name: Arg) -> Message {
+    Message { key: "error-skill-unknown".into(), args: [("asked".into(), arg_asked), ("name".into(), arg_name)].into() }
+}
+
+pub fn error_skill_failed() -> Message {
+    Message { key: "error-skill-failed".into(), args: [].into() }
 }
 
 pub fn error_plugin_unknown(arg_plugin: Arg) -> Message {
