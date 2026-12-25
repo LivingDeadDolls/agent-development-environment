@@ -14,6 +14,7 @@ function placeOf(tab: string): { task?: number; pane?: number } {
 
 export const tauriPages: PagePort = {
   list: () => run<Page[]>('browser.list', {}),
+  open: (task, url) => run<string>('browser.open', { task, url }),
   go: (tab, url) => run('browser.go', { tab, url }),
   act: (tab, act, fresh) => run(`browser.${act}`, { tab, ...(fresh && { fresh }) }),
   answer: (tab, turn, yes, text, always) => run('browser.answer', { tab, turn, answer: yes ? 'yes' : 'no', text, always }),

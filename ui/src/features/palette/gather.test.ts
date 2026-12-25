@@ -35,6 +35,15 @@ test('後から届いたものは、下に足す', () => {
   assert.deepEqual(shown('', { task: items('talk') }).length, 2);
 });
 
+test('後から届いても、もう出ている行は動かない', () => {
+  const rows = (asked = {}) =>
+    gather(sources, { file: items(...Array.from({ length: 20 }, (_, i) => `login${i}`)) }, asked, 'login', new Map(), String, items('作る', '開く')).flatMap(({ rows }) => rows.map(({ id }) => id));
+  const before = rows();
+  assert.deepEqual([before.length, before.at(-2), before.at(-1)], [22, 'other.0.作る', 'other.1.開く']);
+  const after = rows({ task: items(...Array.from({ length: 9 }, (_, i) => `talk${i}`)) });
+  assert.deepEqual([after.slice(0, 22), after.length, after.at(-1)], [before, 29, 'task.6.more']);
+});
+
 test('出しきれない分は、続きが出る行にまとめる', async () => {
   const many = { ...loaded, file: items(...Array.from({ length: 5000 }, (_, i) => `login${i}`)) };
   const rows = (query: string) => gather(sources, many, {}, query, new Map(), (count) => `+${count}`).map(({ rows }) => rows);

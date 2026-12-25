@@ -9,8 +9,10 @@ export type PageAct = 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'unmute'
 
 /** アプリの中のブラウザー。ページは画面の下に敷いてあり、画面の、何も塗っていない所から見える。 */
 export interface PagePort {
-  /** 全部のタスクの、ブラウザーのタブ。失敗したら Message で reject する。下の 3 つも同じ */
+  /** 全部のタスクの、ブラウザーのタブ。失敗したら Message で reject する。下の 4 つも同じ */
   list(): Promise<Page[]>;
+  /** 打たれた URL か言葉のページを、新しいタブで、使っているタブの後ろに開く。返すのは、そのタブ */
+  open(task: number, typed: string): Promise<string>;
   /** そのタブで、打たれた URL か言葉のページを開く */
   go(tab: string, typed: string): Promise<void>;
   /** fresh は、キャッシュを使わない（reload だけ） */
