@@ -56,7 +56,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const errors = (type, message) => reply(200, { data: null, errors: [{ type, message }] });
 
   const { answer } = await import('./github.mjs');
-  if (state.offline) fail(1, 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com');
+  if (state.offline || args.includes(state.away)) fail(1, 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com');
   else if (args[0] === 'auth') process.stdout.write(JSON.stringify({ hosts: { 'github.com': [], ...state.hosts } }));
   else if (args[0] !== 'api') fail(1, `unknown command "${args[0]}" for "gh"`);
   else if (state.signedOut) fail(4, 'To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.');

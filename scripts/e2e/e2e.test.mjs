@@ -9,6 +9,7 @@ import { act, addParrot, asked, choose, cli, cliLater, click, colorOf, coveredBy
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
+import { REPO } from '../plugins/github/github.mjs';
 import { repository } from '../plugins/github/world.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -2067,14 +2068,27 @@ async function withGitHub(use) {
   }
 }
 
-test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', () =>
+test('GitHub の PR と CI をサイドパネルで見て、落ちたチェックをエージェントに送り、PR を作ると、押した 1 回だけ書き込まれる', () =>
   withGitHub(async ({ gh, app, inside }) => {
     cli(['panel', 'open', 'github.side']);
     await sees('ログインの後に、開いていたページへ戻す');
     await sees('変更を依頼されています');
+    // タスクのカードの札。画面には 1 分ごとに出るので、ここでは中身だけ
+    cli(['github', 'link', 12], inside);
+    assert.deepEqual(rows('plugin', 'cards', 'github').map(([task, text]) => [task, text]), [[inside.from, '#12 ✕']]);
     click('button', '失敗 CI / test (ubuntu) 2 分 10 秒');
     await sees('Process completed with exit code 1.');
     shot('GitHub のサイドパネル');
+    cli(['plugin', 'enable', 'claude']);
+    const agent = cli(['claude', 'start'], inside);
+    await until(() => assert.equal(rows('tab', 'list', '--task', inside.from).find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    say(agent, 'paste');
+    click('button', 'エージェントに直してもらう…');
+    await sees('一緒に送るもの');
+    await sees('送り先');
+    shot('GitHub からエージェントに送る');
+    click('button', '送る');
+    await reads(agent, '> 失敗したステップ: npm test');
     // 本文に細工があっても、動かず、画面にも重ならない
     const tab = cli(['github', 'open', 12], inside);
     cli(['tab', 'focus', tab]);
@@ -2098,9 +2112,15 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
   }));
 
-test('GitHub の PR の行に提案を書いてレビューを送り、マージし、PR と Issue からタスクを始めると、押したものだけが書き込まれる', () =>
+test('GitHub の PR を探して開き、行に提案を書いてレビューを送り、マージし、PR と Issue からタスクを始めると、押したものだけが書き込まれる', () =>
   withGitHub(async ({ gh, app, inside }) => {
-    cli(['tab', 'focus', cli(['github', 'open', 12], inside)]);
+    // コマンドパレットに番号を打つと、プラグインが探す。上の 2 つは、その名前のタスクを作る行と、ブラウザーで開く行
+    await palette('#12');
+    await sees('#12 ログインの後に、開いていたページへ戻す');
+    shot('GitHub をコマンドパレットで探す');
+    key('down');
+    key('down');
+    key('return');
     await sees('安全な文');
     click('radiobutton', 'コード 4');
     await sees('確認済み 0 / 4');
@@ -2126,11 +2146,8 @@ test('GitHub の PR の行に提案を書いてレビューを送り、マージ
     shot('GitHub のマージ');
     click('button', 'マージ');
     await sees('マージ済み');
-    /** 画面から、専用の worktree のタスクを始める。GitHub には何も書かない。返すのは、使っているブランチと、その送り先 */
+    /** 始める画面を開いた後に、専用の worktree のタスクを始める。GitHub には何も書かない。返すのは、使っているブランチと、その送り先 */
     const start = async (number, words, title) => {
-      cli(['tab', 'focus', cli(['github', 'open', number], inside)]);
-      await sees(title);
-      click('button', 'タスクを始める…');
       await sees(words);
       shot('GitHub からタスクを始める');
       click('button', '始める');
@@ -2147,8 +2164,24 @@ test('GitHub の PR の行に提案を書いてレビューを送り、マージ
     };
     // まだ手元に無いブランチの PR
     app.git('push', '-q', app.bare, 'main:refs/heads/fix/11');
+    cli(['tab', 'focus', cli(['github', 'open', 11], inside)]);
+    await sees('一覧の読み込みを速くする');
+    click('button', 'タスクを始める…');
     assert.deepEqual(await start(11, 'に、ブランチ fix/11 の worktree で作業するタスクを作成します。', '一覧の読み込みを速くする'), ['fix/11', 'origin/fix/11']);
+    // 新しいタスクの画面で番号を打つと、Issue が見つかり、選ぶと、始める画面になる。ほかのプロジェクトにいても、選んだプロジェクトのタスクに出る
+    cli(['task', 'open', 1]);
+    const tabs = rows('tab', 'list', '--task', 1).length;
+    click('button', '新しいタスク');
+    await sees('作成');
+    click('popupbutton', 'プロジェクト');
+    click('statictext', 'github');
+    await sees('詳細');
+    put('textfield', 'タスク', '#7');
+    await sees('#7 ログインすると、いつもトップページに戻る');
+    shot('新しいタスクの画面で Issue を探す');
+    click('button', `#7 ログインすると、いつもトップページに戻る ${REPO}・Issue・オープン`);
     assert.deepEqual(await start(7, 'に、新しいブランチ issue-7 の worktree で作業するタスクを作成します。', 'ログインすると、いつもトップページに戻る'), ['issue-7', '']);
+    assert.equal(rows('tab', 'list', '--task', 1).length, tabs);
     assert.deepEqual(writtenTo(gh).slice(1).map(([name, { mergeMethod, expectedHeadOid }]) => [name, mergeMethod, expectedHeadOid]), [['mergePullRequest', 'SQUASH', state.pulls[0].headRefOid]]);
   }));
 

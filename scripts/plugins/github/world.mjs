@@ -36,15 +36,23 @@ export function repository(folder) {
   return { folder, bare, git, commit };
 }
 
-/** 偽のアプリの CLI。頼まれたことを 1 行ずつ記録し、決めた返事をする */
+/** 偽のアプリの CLI。頼まれたことを 1 行ずつ記録し、決めた返事をする。返事が { refused: 理由 } なら断る */
 function prepareApp(folder, answers) {
   const [program, log, script] = ['app', 'app.txt', 'app.cjs'].map((name) => join(folder, name));
   writeFileSync(log, '');
+  writeFileSync(join(folder, 'answers.json'), JSON.stringify(answers));
   writeFileSync(
     script,
     `const words = process.argv.slice(2);
+const answers = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(join(folder, 'answers.json'))}, 'utf8'));
+// 材料は、標準入力で届く
+if (words[0] === 'text') words.push(require('node:fs').readFileSync(0, 'utf8'));
 require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(words) + '\\n');
-const said = words[0] === 'quote' ? words.slice(1).map((word) => "'" + word + "'").join(' ') : ${JSON.stringify(answers)}[words.slice(0, 2).join(' ')];
+const said = words[0] === 'quote' ? words.slice(1).map((word) => "'" + word + "'").join(' ') : answers[words.slice(0, 2).join(' ')];
+if (said?.refused) {
+  console.error(said.refused);
+  process.exit(1);
+}
 if (said !== undefined) console.log(typeof said === 'string' ? said : JSON.stringify(said));
 `,
   );
@@ -59,7 +67,7 @@ export function world({ folder = mkdtempSync(join(tmpdir(), 'github-')), answers
   mkdirSync(at('data'), { recursive: true });
   const gh = prepareGh(at('gh'));
   const work = repository(at('web-app'));
-  const cli = prepareApp(folder, { 'project list': [{ id: 1, name: 'web-app', path: work.folder }], 'task list': [{ id: 1, project: 1, title: 'login', folder: null, place: '' }], 'task add': '5', 'plugin list': [{ id: 'claude', name: 'Claude Code', enabled: true, commands: [{ id: 'start', prompt: true }] }], 'tab list': [], 'tab open': '1.9', ...answers });
+  const cli = prepareApp(folder, { 'project list': [{ id: 1, name: 'web-app', path: work.folder }], 'task list': [{ id: 1, project: 1, title: 'login', folder: null, place: '' }], 'task add': '5', 'plugin list': [{ id: 'claude', name: 'Claude Code', enabled: true, commands: [{ id: 'start', prompt: true }] }], 'tab list': [], 'chat list': [], 'tab open': '1.9', ...answers });
   // ログインシェルの代わり。本物だと、PATH を足して、本物の gh を見つけてしまう
   const shell = at('shell');
   writeFileSync(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o755 });
@@ -85,6 +93,8 @@ export function world({ folder = mkdtempSync(join(tmpdir(), 'github-')), answers
       act(state);
       setGitHub(at('gh'), state);
     },
+    /** アプリの CLI の返事を変える */
+    answer: (more) => writeFileSync(at('answers.json'), JSON.stringify({ ...JSON.parse(readFileSync(at('answers.json'), 'utf8')), ...more })),
     /** アプリの CLI に頼まれたこと */
     told: () => (existsSync(at('app.txt')) ? readFileSync(at('app.txt'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []),
     dispose: () => rmSync(folder, { recursive: true, force: true }),

@@ -279,7 +279,7 @@ const gone = (what) => ({ error: ['NOT_FOUND', `Could not resolve to ${what}.`] 
 
 /** 検索。使う言葉だけを見る */
 function search(state, words) {
-  const all = words.includes('is:issue') ? state.issues : state.pulls;
+  const all = words.includes('is:issue') ? state.issues : words.includes('is:pr') ? state.pulls : [...state.pulls, ...state.issues];
   const me = words.includes('author:@me') ? ({ author }) => author.login === state.viewer : words.includes('assignee:@me') ? ({ assignees }) => assignees.nodes.some(({ login }) => login === state.viewer) : () => true;
   const open = words.includes('is:open') ? ({ state }) => state === 'OPEN' : words.includes('is:closed') ? ({ state }) => state !== 'OPEN' : () => true;
   const typed = words.replace(/\([^)]*\)/, '').split(/\s+/).filter((word) => word && !word.includes(':'));
@@ -480,6 +480,10 @@ export function answer(state, { args, query = '', variables = {} }) {
     const nodes = Object.keys(state.cards).map((number) => cardOf(state, number)).filter(({ content }) => content && (content.title ?? '').includes(variables.words));
     return { content: { data: { node: { items: { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } };
   }
+  if (query.includes('nodes(ids')) {
+    const nodes = variables.ids.map((id) => byId(state, id) ?? null).map((one) => one && { id: one.id, author: { login: one.author.login }, body: state.sources[one.id] ?? one.bodyHTML.replace(/<[^>]+>/g, '') });
+    return { content: { data: { nodes } } };
+  }
   if (query.includes('node(id')) {
     const found = byId(state, variables.id);
     if (found && query.includes('bodyHTML')) return { content: { data: { node: found } } };
@@ -489,6 +493,20 @@ export function answer(state, { args, query = '', variables = {} }) {
   if (query.includes('search(')) {
     const nodes = search(state, variables.words).map(counted);
     return { content: { data: { viewer, search: { issueCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
+  }
+  if (query.includes('fragment Card')) {
+    const one = (i) => {
+      if (`${variables[`o${i}`]}/${variables[`n${i}`]}` !== REPO) return null;
+      if (`p${i}` in variables) return { pullRequest: state.pulls.find(({ number }) => number === variables[`p${i}`]) ?? null };
+      return { defaultBranchRef: { name: 'main' }, pullRequests: { nodes: state.pulls.filter(({ headRefName }) => headRefName === variables[`b${i}`]) } };
+    };
+    const all = Object.keys(variables).filter((name) => name.startsWith('o')).map((name) => [`a${name.slice(1)}`, one(name.slice(1))]);
+    return { content: { data: Object.fromEntries(all) } };
+  }
+  if (query.includes('a0: repository(')) {
+    const one = (i) => (`${variables[`o${i}`]}/${variables[`n${i}`]}` === REPO && [...state.pulls, ...state.issues].find(({ number }) => number === variables[`i${i}`])) || null;
+    const all = Object.keys(variables).filter((name) => name.startsWith('i')).map((name) => [`a${name.slice(1)}`, { issueOrPullRequest: one(name.slice(1)) }]);
+    return { content: { data: Object.fromEntries(all) } };
   }
   if (`${variables.owner}/${variables.name}` !== REPO) return gone(`a Repository with the name '${variables.owner}/${variables.name}'`);
   const known = { ...place(state) };
@@ -510,7 +528,15 @@ export function answer(state, { args, query = '', variables = {} }) {
   if (query.includes('mentionableUsers')) return { content: { data: { repository: { mentionableUsers: { nodes: ['example-aoi', 'example-haru', 'example-mio'].filter((login) => login.includes(variables.words)).map((login) => ({ login, name: login.replace('example-', '') })) } } } } };
   if (query.includes('issueOrPullRequest(')) {
     const found = [...state.pulls, ...state.issues].find(({ number }) => number === variables.number);
-    return found ? { content: { data: { repository: { issueOrPullRequest: { __typename: found.__typename } } } } } : gone(`an issue or pull request with the number of ${variables.number}`);
+    return found ? { content: { data: { repository: { issueOrPullRequest: found } } } } : gone(`an issue or pull request with the number of ${variables.number}`);
+  }
+  if (query.includes('reviews(last')) {
+    const found = state.pulls.find(({ number }) => number === variables.number);
+    if (!found) return gone(`a PullRequest with the number of ${variables.number}`);
+    const said = (one) => ({ ...one, body: state.sources[one.id] ?? one.bodyHTML.replace(/<[^>]+>/g, ''), viewerDidAuthor: one.author.login === state.viewer, authorAssociation: one.author.__typename === 'Bot' || one.author.login === 'example-stranger' ? 'NONE' : 'MEMBER' });
+    const some = (type) => found.timelineItems.nodes.filter(({ __typename }) => __typename === type).map(said);
+    const lines = ({ id }) => ({ nodes: found.reviewThreads.nodes.flatMap(({ path, line, comments }) => comments.nodes.filter(({ pullRequestReview }) => pullRequestReview.id === id).map((one) => ({ path, line, originalLine: line, body: said(one).body }))) });
+    return { content: { data: { repository: { pullRequest: { ...found, authorAssociation: 'MEMBER', comments: { nodes: some('IssueComment') }, reviews: { nodes: some('PullRequestReview').map((one) => ({ ...one, comments: lines(one) })) } } } } } };
   }
   if (query.includes('pullRequest(number')) {
     const found = state.pulls.find(({ number }) => number === variables.number);
