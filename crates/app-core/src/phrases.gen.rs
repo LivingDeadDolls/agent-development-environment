@@ -1829,6 +1829,10 @@ pub fn palette_more(arg_count: Arg) -> Message {
     Message { key: "palette-more".into(), args: [("count".into(), arg_count)].into() }
 }
 
+pub fn palette_page_open(arg_text: Arg) -> Message {
+    Message { key: "palette-page-open".into(), args: [("text".into(), arg_text)].into() }
+}
+
 pub fn palette_task_new(arg_title: Arg) -> Message {
     Message { key: "palette-task-new".into(), args: [("title".into(), arg_title)].into() }
 }

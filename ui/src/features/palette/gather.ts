@@ -31,22 +31,27 @@ function find(sources: Source[], loaded: Loaded, word: string, readings: Reading
 }
 
 /**
- * 探す画面に並べるもの。いちばん合うものの入っている元から並べ、同じなら、元の順。asked は、打つたびに聞いたもの。
+ * 探す画面に並べるもの。いちばん合うものの入っている元から並べ、同じなら、元の順。other は、打ったものでできること。
+ * asked は、打つたびに聞いたもの。後から届くので、一番下に足す（選ぼうとしている行を、動かさないように）。
  * 出しきれない分は、選ぶと続きが出る行（名前は more）にまとめる。
  */
-export function gather(sources: Source[], loaded: Loaded, asked: Loaded, query: string, readings: Readings, more: (count: number) => string): PickGroup<Row>[] {
+export function gather(sources: Source[], loaded: Loaded, asked: Loaded, query: string, readings: Readings, more: (count: number) => string, other: Found[] = []): PickGroup<Row>[] {
   const { only, word } = parse(sources, query);
   const from = only ? [only] : sources;
   const all = (source: Source) => loaded[source.id] ?? [];
-  const parts = word
-    ? // 後から届くものは、下に足す（選ぼうとしている行を、動かさないように）
-      [...find(from, loaded, word, readings).toSorted((a, b) => b.score - a.score), ...from.map((source) => ({ source, found: asked[source.id] ?? [] }))]
-    : from.map((source) => ({ source, found: only ? all(source) : (source.first?.(all(source)) ?? []) }));
-  const shown = parts.filter(({ found }) => found.length);
-  const most = shown.length < 2 ? ALONE : word ? BESIDE : FIRST;
-  return shown.map(({ source, found }) => {
+  const some = ({ found }: { found: Found[] }) => found.length > 0;
+  const ready = (word ? find(from, loaded, word, readings).toSorted((a, b) => b.score - a.score) : from.map((source) => ({ source, found: only ? all(source) : (source.first?.(all(source)) ?? []) }))).filter(some);
+  const late = word ? from.map((source) => ({ source, found: asked[source.id] ?? [] })).filter(some) : [];
+  const group = (most: number) => (part: { source: Source; found: Found[] }) => {
+    const { source, found } = part;
     const title = source.title();
     const rest: Found[] = found.length > most ? [{ id: 'more', label: more(found.length - most), icon: 'more', asking: title, next: () => found }] : [];
     return { title, rows: rowsOf(source.id, [...found.slice(0, most), ...rest]) };
-  });
+  };
+  return [
+    // 後から届いても、もう出ているものの数は変えない
+    ...ready.map(group(ready.length < 2 ? ALONE : word ? BESIDE : FIRST)),
+    ...(other.length ? [{ title: '', rows: rowsOf('other', other) }] : []),
+    ...late.map(group(ready.length + late.length < 2 ? ALONE : BESIDE)),
+  ];
 }
