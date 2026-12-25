@@ -112,12 +112,11 @@ impl Core {
         let folder = folder.display().to_string();
         let moved = chats.move_to(chat, &folder, aim(number), Some((files, seen))).map_err(|e| chat_error(e, chat))?;
         if let Some(tab) = self.chat_tab(&found) {
-            // 相手を替える前まで戻った
-            if self.find_chat(chat)?.agent != found.agent {
-                self.mark_agent(tab, chat)?;
-            }
+            // 相手を替える前まで戻ることがある
+            let same = self.find_chat(chat).is_ok_and(|now| now.agent == found.agent);
+            let marked = if same { Ok(()) } else { self.mark_agent(tab, chat) };
             // 打ち始める前に、相手の側でも戻しておく。起動できなくても、会話は戻っていて、送ったときにもう一度試す
-            if let Err(e) = self.wake_chat(chat) {
+            if let Err(e) = marked.and_then(|()| self.wake_chat(chat)) {
                 log::warn!("could not start the agent after a rewind: {}", e.key);
             }
         }
