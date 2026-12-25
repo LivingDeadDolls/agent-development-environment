@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use crate::{
     ChatError, acp,
     model::{
-        Can, Chat, Choice, Compaction, Content, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
-        Progress, Question, Status, Tool, View,
+        Can, Chat, Choice, Compaction, Content, Detail, End, Front, Item, Note, Permission, Phase, Problem,
+        ProblemKind, Progress, Question, Status, Tool, View,
     },
     ports::{Agent, ChatRepository, Exit, Numbered, Written},
 };

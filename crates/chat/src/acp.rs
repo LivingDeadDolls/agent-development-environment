@@ -104,7 +104,8 @@ pub fn image(block: &Value) -> Option<Content> {
     };
     let (mime, data) = (from["mimeType"].as_str()?, data.as_str()?);
     // そのまま URL の一部になるので、書き方の違うものは受け取らない
-    let plain = |text: &str, more: &str| text.bytes().all(|b| b.is_ascii_alphanumeric() || more.as_bytes().contains(&b));
+    let plain =
+        |text: &str, more: &str| text.bytes().all(|b| b.is_ascii_alphanumeric() || more.as_bytes().contains(&b));
     let shown = mime.starts_with("image/") && plain(mime, "/+.-");
     let fits = !data.is_empty() && data.len() <= HEAVY && plain(data, "+/=");
     (shown && fits).then(|| Content::Image { mime: mime.into(), data: data.into() })
@@ -352,10 +353,17 @@ mod tests {
         let block = |mime: &str, data: &str| json!({ "type": "image", "mimeType": mime, "data": data });
         let kept = |mime: &str, data: &str| Some(Content::Image { mime: mime.into(), data: data.into() });
         assert_eq!(image(&block("image/png", "aGk=")), kept("image/png", "aGk="));
-        let inside = json!({ "type": "resource", "resource": { "uri": "x", "mimeType": "image/webp", "blob": "aGk=" } });
+        let inside =
+            json!({ "type": "resource", "resource": { "uri": "x", "mimeType": "image/webp", "blob": "aGk=" } });
         assert_eq!(image(&inside), kept("image/webp", "aGk="));
         let long = "a".repeat(HEAVY + 1);
-        for (mime, data) in [("text/html", "aGk="), ("image/png\"x", "aGk="), ("image/png", ""), ("image/png", "a\"b"), ("image/png", &long)] {
+        for (mime, data) in [
+            ("text/html", "aGk="),
+            ("image/png\"x", "aGk="),
+            ("image/png", ""),
+            ("image/png", "a\"b"),
+            ("image/png", &long),
+        ] {
             assert_eq!(image(&block(mime, data)), None, "{mime}");
         }
         assert_eq!(image(&json!({ "type": "text", "text": "a" })), None);
