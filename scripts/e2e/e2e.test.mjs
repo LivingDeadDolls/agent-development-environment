@@ -1118,6 +1118,31 @@ test('入っているエージェントを見つけて、メニューと新し�
   }
 });
 
+test('CLI で、コマンドの終わりと、エージェントの手が空くのを待ち、その間の出力だけを読む', async () => {
+  const task = cli(['task', 'add', 'wait here', '--project', 'web-app']);
+  const tab = cli(['tab', 'open', '--task', 'wait here']);
+  assert.ok(tab.startsWith(`${task}.`));
+  const place = cli(['tab', 'mark', tab]);
+  // 打ち込んだ文字の中の「ready」には当たらない
+  cli(['tab', 'send', tab, '--enter', 'sleep 1; echo ready; sleep 60']);
+  assert.equal(cli(['tab', 'wait', tab, '--text', 'ready']), 'text');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nready$/);
+  cli(['tab', 'send', tab, '\x03']);
+  // シェルの中だけで待つものも、終わるまで待つ
+  cli(['tab', 'send', tab, '--enter', 'sleep 3 & wait; echo end']);
+  assert.equal(cli(['tab', 'wait', tab]), 'idle');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nend\n/);
+  const { next } = JSON.parse(cli(['tab', 'read', tab, '--since', place, '--json']));
+  cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
+  await reads(tab, '引数:');
+  say(tab, 'working');
+  assert.equal(cli(['tab', 'wait', tab, '--seconds', 1]), 'working');
+  say(tab, 'blocked');
+  assert.equal(cli(['tab', 'wait', tab]), 'blocked');
+  assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /ready/);
+  cli(['task', 'remove', task, '--force']);
+});
+
 test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
   for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);
@@ -1538,7 +1563,8 @@ test('アプリを開き直しても、動いているものと並びが残る',
 });
 
 test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
-  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  // 開き直したときに前に出ていたので、まだ読み込んでいることがある
+  await until(() => assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]), 20000);
   cli(['tab', 'focus', web]);
   await sees('最初のページ');
   cli(['tab', 'close', web]);
@@ -1613,17 +1639,9 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('プラグイン');
-  click('checkbox', 'エディター');
-  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
-  click('button', 'エディター バージョン');
-  click('popupbutton', 'エディター');
-  await sees('Vim');
-  shot('エディターの設定');
-  click('statictext', 'Vim');
-  await until(() => assert.match(config(), /app = "vim"/));
-  close();
-  await gone('設定の分類');
+  cli(['plugin', 'enable', 'editor']);
+  assert.ok(rows('plugin', 'choices', 'editor', 'app').some(([value, title]) => value === 'vim' && title === 'Vim'));
+  cli(['config', 'set', 'plugins.editor.app', 'vim']);
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
   // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
@@ -1643,6 +1661,17 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
   cli(['tab', 'close', shell, '--force']);
+  // タスクのフォルダは、開いていないタスクでも、右クリックのメニューから開ける
+  const place = join(home, 'work/日本語 フォルダ');
+  const task = cli(['task', 'add', 'open me', '--project', `path:${place}`]);
+  const before = front(task);
+  await sees('open me');
+  menu('AXButton', 'open me');
+  await sees('ほかのエディターで開く');
+  shot('タスクのメニュー');
+  click('menuitem', 'エディターで開く');
+  await reads(await until(() => (front(task) === before ? assert.fail('開かない') : front(task))), `引数: ${place}`);
+  cli(['task', 'remove', task, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 

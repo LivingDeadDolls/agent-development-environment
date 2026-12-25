@@ -419,9 +419,11 @@ impl Core {
         let Call { tab, task, folder: from, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
-        let task = task.or(tab.map(|tab| tab.task));
+        // 外のターミナルから呼ばれると、どのタスクかは届かない
+        let around = || self.only_task_in(from.as_deref()?);
+        let task = task.or(tab.map(|tab| tab.task)).or_else(around);
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
-        let env = self.script_env(&config, manifest, task, tab)?;
+        let env = self.script_env(&config, manifest, task, tab, from.as_deref())?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -430,15 +432,18 @@ impl Core {
     }
 
     /// `task` のために動かすスクリプトの環境変数。`tab` は、呼んだ所。使えない設定の値があれば断る。
+    /// `task` が分からなければ、`folder` のプロジェクトの設定にする。
     pub(crate) fn script_env(
         &self,
         config: &Config,
         manifest: &Manifest,
         task: Option<TaskId>,
         tab: Option<TerminalId>,
+        folder: Option<&str>,
     ) -> Result<BTreeMap<String, String>, Message> {
         // worktree の中でも、設定は元のプロジェクトのもの
         let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
+        let project = project.or_else(|| self.project_path(self.project_at(folder?).ok()?).ok());
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in &manifest.settings {
             if let Some((key, value)) = misused(config, project.as_deref(), &manifest.id, setting) {

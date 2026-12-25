@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs::File,
     path::{Path, PathBuf},
     sync::{
@@ -138,7 +138,10 @@ pub struct Core {
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
-    pub(crate) typing: Mutex<()>,
+    /// 値は、最後に打ち込んだ文字と、その前の、出力の位置（`Front::output`）
+    pub(crate) typing: Mutex<BTreeMap<TerminalId, (usize, String)>>,
+    /// 外から頼まれた、画面で選ぶプロジェクト。画面がまだ読み込まれていないことがあるので、取りに来るまで持つ
+    pub(crate) wanted: Mutex<Option<ProjectId>>,
     pub(crate) notices: Notices,
     pub(crate) cloning: Cloning,
     pub(crate) fetched: Fetched,
@@ -230,6 +233,7 @@ impl Core {
             language: Mutex::default(),
             changing: Mutex::default(),
             typing: Mutex::default(),
+            wanted: Mutex::default(),
             notices: Notices::default(),
             cloning: Cloning::default(),
             fetched: Fetched::default(),
@@ -327,6 +331,11 @@ impl Core {
         };
         let known = projects.iter().find(|p| p.path == path.trim_end_matches('/')).or_else(same);
         known.map_or_else(|| self.tasks()?.add_project(path).map_err(task_error), |known| Ok(known.clone()))
+    }
+
+    /// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。
+    pub fn take_wanted(&self) -> Option<ProjectId> {
+        self.wanted.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
     pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {
@@ -614,7 +623,8 @@ impl Core {
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
-    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+    /// `since` があれば、出た量（`Front::output`）がそれになった後の出力だけを受け取る。
+    pub(crate) fn join_terminal(&self, terminal: TerminalId, since: Option<usize>) -> Result<Joined, Message> {
         let heard = Arc::new(Mutex::new((vec![], false)));
         let hear = heard.clone();
         let listener = move |output: Output| {
@@ -625,7 +635,7 @@ impl Core {
                 Output::Exit | Output::Lost => *ended = true,
             }
         };
-        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
+        let joined = self.terminals.join(terminal, || self.start(terminal), since, Box::new(listener));
         let (listener, size) = joined.map_err(host_error)?;
         // 直前までの出力は、開けたという返事より先に届いている
         let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
@@ -634,7 +644,7 @@ impl Core {
 
     /// 直前までの出力を読む。シェルが無ければ起動する。
     pub(crate) fn glance_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
-        let joined = self.join_terminal(terminal)?;
+        let joined = self.join_terminal(terminal, None)?;
         self.terminals.detach(joined.listener, 0);
         Ok(joined)
     }

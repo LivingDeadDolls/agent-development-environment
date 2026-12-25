@@ -127,6 +127,13 @@ settings-file-open = Open
 settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
+settings-cli-outside = Use in other terminals
+settings-cli-outside-detail = Adds the command to { $path }.
+settings-cli-outside-ready = Added to { $path }.
+settings-cli-outside-taken = Can’t be added because something else is at { $path }.
+settings-cli-add = Add
+settings-cli-remove = Remove
+error-command-link = Couldn’t change { $path }.
 settings-project-name = Display name
 settings-project-folder = Folder
 settings-project-folder-choose = Choose Again…
@@ -1150,6 +1157,8 @@ cli-usage =
 
     project list                        List projects (number, display name, folder, chosen icon)
     project add [folder]                Add a project and print its number
+    project open [folder]               Open a folder in the app, adding it as a project if it is new.
+                                        If it has no tasks, asks for the first one. Starts the app if it isn't running
     project clone <URL> [--folder place] [--name name]
                                         Clone a repository into the current folder (or that place), add it, and print its
                                         number
@@ -1213,8 +1222,18 @@ cli-usage =
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
     tab prompt <tab> <text>             Paste into the input of the running agent and send. Refused if no agent is running, or it is
                                         waiting for an answer
-    tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
-                                        including those scrolled away (up to 10000)
+    tab read [tab] [--lines count] [--since place]
+                                        Print the text on the screen. With --lines, print that many of the last lines,
+                                        including those scrolled away (up to 10000). With --since, print only what
+                                        came after that place
+    tab mark <tab>                      Print the current place in the output. Pass it to --since later to see only
+                                        what came after it
+    tab wait <tab> [--text text] [--since place] [--quiet count] [--seconds count]
+                                        Wait until the running command ends or the agent is free, and print the status
+                                        (idle, done, blocked, or error; working if time runs out, after 600 seconds
+                                        if omitted). With --text, also stop once that text is in the output (text),
+                                        looking from the last tab send or the --since place.
+                                        With --quiet, also stop once the output pauses for that many seconds (quiet)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
     tab clear <tab>                     Clear the screen and what scrolled away, except the line with the cursor.
@@ -1245,6 +1264,7 @@ cli-usage =
                                         one and sends them (with --chat, as a chat instead of in a terminal)
 
     file open <file> [--task number]    Open a file in a tab and print its number. Write it as a.rs:12 to show that line
+
     browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
     browser open <url> [--task number]  Open a browser tab and print its number
     browser go <tab> <url>              Open another page in the tab
@@ -1254,6 +1274,7 @@ cli-usage =
     browser stop <tab>                  Stop loading
     browser answer <tab> <yes|no> [--text text]
                                         Answer a dialog shown by the page. --text goes into its text field
+
     chat list [--task number]           List chats with agents (number, task, tab, agent, status, name)
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
@@ -1271,6 +1292,7 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
+
     chat show <chat>                    Bring a chat to the front, opening a tab if it is closed
     chat instead <chat> <text>          Reject what is being asked for and say what to do instead
     chat queue <chat>                   List the prompts waiting to be sent (number, text)
@@ -1305,7 +1327,8 @@ cli-usage =
                                         Remove a variable
     env import <file> [--project number]
                                         Add the contents of a .env file and print how many
-    env check <name> [--project number] Check that the value can be read
+    env check <name> [--project number]
+                                        Check that the value can be read
     quick list [--task number]          List quick commands (name, where it is written, command)
     quick run <name> [--task number]    Run one in a new tab and print the tab’s number. Commands written in the repository
                                         are refused until you check and allow them in the app
@@ -1324,13 +1347,11 @@ cli-usage =
     <plugin> <action> [arguments]       Run a plugin's command
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
-
-    <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] means the current tab, --task of tab open, tab equalize, and browser open means the current task
-    (tab list and browser list show the tabs of every task), [folder] means the current folder,
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
-    means the current task (tab list and chat list show those of every task), [folder] means the current folder,
+    Tasks and projects can be given by number, by name, or as path:<folder>. Tasks can also be given as branch:<branch>.
+    For any of them, current means the one you are in.
+    When omitted, [tab] and --tab of notice show mean the current tab, --task means the current task (tab list,
+    browser list, and chat list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings, worktree.*, changes.base (the base branch), and editor.format (format on save)).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
@@ -1339,11 +1360,10 @@ cli-usage =
     Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
-    Add --json to print the result as JSON.
+    Add --json to print the result as JSON. help --json prints this help split by command.
     Exit codes: 0 for success, 1 for failure (such as a wrong value), 2 for wrong usage, 3 when the app isn't running.
-    The running command in tab list is also empty before it starts and between commands. To wait for the end,
-    write to a file at the end of the text you send
-    (e.g. tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter).
+    To read only the output of a command, remember the place before you send it
+    (e.g. at=$(… tab mark 3.7); … tab send 3.7 'npm test' --enter; … tab wait 3.7; … tab read 3.7 --since $at).
 
 cli-no-task = Can't tell which task you mean. Give its number with --task or the TASK_ID environment variable
 cli-no-tab = Can't tell which tab you mean. Give its number
@@ -1412,6 +1432,8 @@ error-shortcut-input = { $keys } is used for terminal input. Use a combination t
 error-shortcut-system = { $keys } is a standard macOS shortcut and can’t be used
 error-shortcut-taken = { $keys } is already used by shortcuts.{ $by }
 error-tab-ended = The shell in this tab has already exited: { $tab }
+error-select-none = Nothing matches: { $text }
+error-select-many = More than one matches ({ $ids }). Give a number instead: { $text }
 error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
