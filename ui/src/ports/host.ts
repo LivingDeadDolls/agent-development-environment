@@ -46,7 +46,7 @@ export interface HostPort {
   /** それを入れる。前の版のものなら、新しくする */
   installSkill(): Promise<void>;
   /** クリップボードに文字を入れる */
-  copy(text: string): void;
+  copy(text: string): Promise<void>;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */
   paste(): void;
   /** Finder などから落とされたファイルの絶対パスと、落ちた所を受け取る。返した口で外す */

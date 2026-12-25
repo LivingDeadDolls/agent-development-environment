@@ -90,6 +90,8 @@ export type MessageCall =
   | [key: 'settings-plugin-version', args: { version: string | number }]
   | [key: 'settings-plugin-author', args: { author: string | number }]
   | [key: 'settings-plugin-command', args: { command: string | number; plugin: string | number }]
+  | [key: 'settings-plugin-command-copy', args: { command: string | number }]
+  | [key: 'settings-plugin-command-copied']
   | [key: 'settings-plugin-files']
   | [key: 'settings-plugin-files-detail']
   | [key: 'settings-section-notice-what']

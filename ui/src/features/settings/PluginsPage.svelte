@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
+  import { getAttempt, getHost, getPlugins, getTranslate } from '../../app/context.ts';
   import Breadcrumbs from '../../components/Breadcrumbs.svelte';
   import Button from '../../components/Button.svelte';
+  import CopyButton from '../../components/CopyButton.svelte';
   import Icon from '../../components/Icon.svelte';
   import { iconNamed } from '../../components/icons.ts';
   import Switch from '../../components/Switch.svelte';
@@ -18,6 +19,7 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const plugins = getPlugins();
+  const host = getHost();
   let shown = $state.raw<Plugin[]>([]);
   let error = $state<string | null>(null);
   /** 詳細を開いているもの */
@@ -110,9 +112,13 @@
   {:else}
     <Section>
       {#each detailed.commands as { id, title } (id)}
+        {const command = $derived(t('settings-plugin-command', { plugin: detailed.id, command: id }))}
         <div class="command">
           <b>{title}</b>
-          <pre><code>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</code></pre>
+          <div class="code">
+            <pre><code>{command}</code></pre>
+            <CopyButton label={t('settings-plugin-command-copy', { command })} copied={t('settings-plugin-command-copied')} onclick={() => host.copy(command)} />
+          </div>
         </div>
       {/each}
     </Section>
@@ -231,13 +237,21 @@
     padding: var(--space-3) var(--space-4);
   }
 
-  pre {
-    overflow-x: auto;
-    margin: var(--space-2) 0 0;
-    padding: var(--space-2) var(--space-3);
+  .code {
+    display: flex;
+    align-items: center;
+    margin-block-start: var(--space-2);
+    padding-inline-end: var(--space-1);
     border: 1px solid var(--line);
     border-radius: var(--radius-m);
     background: var(--bg);
+  }
+
+  pre {
+    flex: 1;
+    overflow-x: auto;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
     font-family: ui-monospace, Menlo, monospace;
     font-size: var(--text-m);
     user-select: text;
