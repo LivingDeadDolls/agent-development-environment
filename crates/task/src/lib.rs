@@ -896,7 +896,7 @@ mod tests {
             assert_eq!(under(&[task], Some(parent)), Err(TaskError::WrongParent), "{task:?} {parent:?}");
         }
         assert_eq!(under(&[b, c], None).unwrap(), [None; 4]);
-        let place = Place::New { branch: String::new(), base: String::new() };
+        let place = Place::new("", "");
         t.add_task(web, "d", Plan { place, launch: None }).unwrap();
         let on = |id| (id, "on /w/web".to_owned());
         assert_eq!(
