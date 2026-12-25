@@ -194,7 +194,15 @@ impl Chats {
     ) -> Self {
         let client = Arc::new(json!({ "name": name, "title": name, "version": version }));
         let hidden = Arc::default();
-        Self { repository, agents, checkpoints, client, hidden, all: Mutex::default(), last_listener: AtomicU64::default() }
+        Self {
+            repository,
+            agents,
+            checkpoints,
+            client,
+            hidden,
+            all: Mutex::default(),
+            last_listener: AtomicU64::default(),
+        }
     }
 
     fn session(&self, chat: Chat) -> Session {

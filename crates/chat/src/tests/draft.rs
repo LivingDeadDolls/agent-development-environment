@@ -288,7 +288,10 @@ fn a_draft_set_aside_comes_back_with_what_is_attached_and_changes_places_with_th
     let Table { chats, chat, .. } = &table;
     assert_eq!(table.view().shelf, ["長い相談", "b.pdf"]);
     assert_eq!(chats.unshelve(*chat, 0, "今の質問").as_deref(), Ok("長い相談"));
-    assert_eq!((table.drafted().1, table.view().shelf), (vec!["a.png".to_owned()], vec!["b.pdf".into(), "今の質問".into()]));
+    assert_eq!(
+        (table.drafted().1, table.view().shelf),
+        (vec!["a.png".to_owned()], vec!["b.pdf".into(), "今の質問".into()])
+    );
     assert_eq!(chats.body(*chat, 1), Ok(Some(body("a.png"))));
     assert_eq!(chats.unshelve(*chat, 2, ""), Err(ChatError::NotShelved));
     // 空にしてから戻すと、増えない
@@ -309,7 +312,8 @@ fn the_next_prompt_is_suggested_only_if_asked_for_and_until_something_is_sent() 
     table.chats.start(table.chat, start).unwrap();
     assert!(asked(&table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": {} }))));
     table.answer("session/new", json!({ "sessionId": "s1" }));
-    let suggest = |all: Value| table.update(json!({ "sessionUpdate": "prompt_suggestions_update", "suggestions": all }));
+    let suggest =
+        |all: Value| table.update(json!({ "sessionUpdate": "prompt_suggestions_update", "suggestions": all }));
     let words = |text: &str| json!({ "prompt": [{ "type": "text", "text": text }] });
     let picture = json!({ "prompt": [{ "type": "image", "mimeType": "image/png", "data": "" }] });
     suggest(json!([picture, words(" "), words(" 試験も\u{202e}足して\n"), words("2")]));

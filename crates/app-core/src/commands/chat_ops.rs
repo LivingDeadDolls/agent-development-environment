@@ -193,7 +193,8 @@ impl Core {
             }
             "again" => {
                 let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
-                let new = self.chats()?.add_like(chat.id, chat.task, &chat.agent).map_err(|e| chat_error(e, chat.id))?;
+                let new =
+                    self.chats()?.add_like(chat.id, chat.task, &chat.agent).map_err(|e| chat_error(e, chat.id))?;
                 let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
                 self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
                 Ok(json!(new))

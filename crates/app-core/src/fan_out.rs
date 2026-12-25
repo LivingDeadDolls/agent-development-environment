@@ -73,7 +73,8 @@ done
     fn plugin(core: &Core, data: &Path, id: &str) {
         let folder = data.join("plugins").join(id);
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("plugin.toml"), format!("id = '{id}'\nname = 'Agent {id}'\nagent_run = './a.sh'\n")).unwrap();
+        fs::write(folder.join("plugin.toml"), format!("id = '{id}'\nname = 'Agent {id}'\nagent_run = './a.sh'\n"))
+            .unwrap();
         fs::write(folder.join("a.sh"), AGENT).unwrap();
         fs::set_permissions(folder.join("a.sh"), PermissionsExt::from_mode(0o755)).unwrap();
         core.run("plugin.enable", json!({ "plugin": id })).unwrap();
@@ -90,7 +91,9 @@ done
         let web = data.path().canonicalize().unwrap().join("web");
         fs::create_dir(&web).unwrap();
         let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        ["x", "y"].map(|id| plugin(&core, data.path(), id));
+        for id in ["x", "y"] {
+            plugin(&core, data.path(), id);
+        }
         let project = core.add_project(web.to_str().unwrap()).unwrap().id;
         git(&web, &["init", "-q", "-b", "main"]);
         git(&web, &["commit", "-q", "--allow-empty", "-m", "first"]);
@@ -114,7 +117,8 @@ done
             let new = ChatId(row["chat"].as_i64().unwrap());
             core.run("chat.wait", json!({ "chat": new.0.to_string(), "seconds": 30 })).unwrap();
             let sent = core.chats().unwrap().sent(new, u32::MAX, 9).unwrap();
-            let [Item::User { text, attachments, .. }] = &sent.iter().map(|one| one.item.clone()).collect::<Vec<_>>()[..]
+            let [Item::User { text, attachments, .. }] =
+                &sent.iter().map(|one| one.item.clone()).collect::<Vec<_>>()[..]
             else {
                 panic!("{sent:?}")
             };
