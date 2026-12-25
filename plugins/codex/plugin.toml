@@ -145,3 +145,8 @@ input = { ja = "名前", en = "Name" }
 id = "remove"
 title = { ja = "登録を外す", en = "Remove from this list" }
 place = "more"
+
+[[setting_pages.actions]]
+id = "move"
+title = { ja = "並べ替え", en = "Reorder" }
+place = "drag"

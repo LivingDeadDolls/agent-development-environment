@@ -6,8 +6,9 @@ home() {
   esac
 }
 
-# アカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。1 行目は、普段のログイン（フォルダは空）。名前は、付けていなければ空。
-# 設定には「仕事=~/.codex-work, ~/.codex-home, 自宅=」のように書いてある（最後のものは、普段のログインの名前）。
+# アカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。普段のログインは、フォルダが空。名前は、付けていなければ空。
+# 設定には「仕事=~/.codex-work, ~/.codex-home, 自宅=」のように、並べる順に書いてある。最後のものは普段のログインで、名前が無ければ
+# 「=」だけ。書いてなければ、普段のログインを先頭にする。
 # 相対パスのものは出さない（動かしたフォルダごとに、別の設定ディレクトリになる）
 accounts() {
   printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | awk '
@@ -16,10 +17,10 @@ accounts() {
     folder !~ /^~?\// && (at = index(folder, "=")) {
       name = trim(substr(folder, 1, at - 1))
       folder = trim(substr(folder, at + 1))
-      if (folder == "") usual = name
+      if (folder == "" && !usual++) all = all "\t" name "\n"
     }
     folder ~ /^~?\/./ { all = all folder "\t" name "\n" }
-    END { printf "\t%s\n%s", usual, all }'
+    END { printf "%s%s", (usual ? "" : "\t\n"), all }'
 }
 
 # 調べた結果を、保存しておいて出す。引数は、調べるもの（ask_ の後ろの名前）・設定ディレクトリ・何分前までを新しいとみなすか・待つか。

@@ -55,8 +55,8 @@ export interface SettingPage {
 export interface PageAction {
   id: string;
   title: string;
-  /** 見出しの右の、絵だけのボタン・行の右のボタン・行の右の「⋯」のメニュー */
-  place: 'heading' | 'row' | 'more';
+  /** 見出しの右の、絵だけのボタン・行の右のボタン・行の右の「⋯」のメニュー・行をドラッグで並べ替えたとき */
+  place: 'heading' | 'row' | 'more' | 'drag';
   /** 絵の名前（components/icons.ts） */
   icon: string | null;
   /** 動かす前に打ってもらう文字の、見出し */

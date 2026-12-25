@@ -52,7 +52,8 @@ run = "./people.sh"               # 引数が無ければ、行を出す。あ�
 [[setting_pages.actions]]
 id = "add"                        # cancel は使えない
 title = "追加"
-place = "heading"                 # 見出しの右の、絵だけのボタン。"row" なら行の右のボタン、"more" なら行の「⋯」のメニュー
+place = "heading"                 # 見出しの右の、絵だけのボタン。"row" なら行の右のボタン、"more" なら行の「⋯」のメニュー、
+                                  # "drag" なら行をドラッグで並べ替えたとき（文字の代わりに、動かした後の順番が 1 から渡る）
 icon = "plus"                     # heading のときだけ要る。名前は ui/src/components/icons.ts の表のもの
 # waiting = "待っています…"       # 終わるまで長く待つものに。待つ間この文と「キャンセル」を出し、押すと people.sh cancel がもう 1 つ動く
 # input = "名前"                  # 行の操作で、動かす前に文字を打ってもらう（欄には、行の短い文字を入れておく）

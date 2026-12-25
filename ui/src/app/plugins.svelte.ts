@@ -66,6 +66,22 @@ export class Plugins {
     }
   }
 
+  /** 子ページの行を、index 番目（自分を除いた並びでの番号）に動かす。保存を待たずに、先に並びを見せる */
+  async moveRow(plugin: string, page: string, action: PageAction, row: PageRow, index: number): Promise<void> {
+    const name = `${plugin}.${page}`;
+    const rows = this.#rows[name] ?? [];
+    if (rows.indexOf(row) === index) return;
+    // 聞いている途中の、動かす前の並びを、後から出さない
+    this.#turns[name] = (this.#turns[name] ?? 0) + 1;
+    this.#rows = { ...this.#rows, [name]: rows.filter((one) => one !== row).toSpliced(index, 0, row) };
+    try {
+      await this.port.act(plugin, page, action.id, row.value, String(index + 1));
+    } catch (e) {
+      this.#rows = { ...this.#rows, [name]: rows };
+      throw e;
+    }
+  }
+
   #listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
     plugins.flatMap(({ id, icon, commands }) =>
       commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),

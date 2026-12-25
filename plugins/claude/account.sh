@@ -1,7 +1,7 @@
 #!/bin/sh
 # 設定の子ページ「アカウント」。引数が無ければ、1 アカウント 1 行で出す。あれば、その操作をする:
-# add（ログインして追加）・cancel（追加を待つのをやめる）・use（切り替え）・rename（名前を変更）・remove（登録を外す）。
-# 2 つ目の引数は、行の値（設定ディレクトリ。空なら、普段のログイン）、3 つ目は、打った名前
+# add（ログインして追加）・cancel（追加を待つのをやめる）・use（切り替え）・rename（名前を変更）・remove（登録を外す）・move（並べ替え）。
+# 2 つ目の引数は、行の値（設定ディレクトリ。空なら、普段のログイン）、3 つ目は、打った名前か、動かした後の順番
 set -eu
 . "$(dirname "$0")/accounts.sh"
 
@@ -11,7 +11,8 @@ reload() { PLUGIN_ACCOUNTS=$("$TASK_CLI" config list | awk -F '\t' '$1 == "plugi
 # 標準入力の「フォルダ<タブ>名前」を、設定に書く形にして保存する
 save() {
   set_to accounts "$(awk -F '\t' '
-    { item = $2 == "" ? $1 : $2 "=" $1 }
+    # 名前の無い普段のログインは、先頭なら書かなくてよい
+    { item = $2 != "" || ($1 == "" && NR > 1) ? $2 "=" $1 : $1 }
     item != "" { printf "%s%s", (some ? ", " : ""), item; some = 1 }')"
 }
 
@@ -100,5 +101,19 @@ case ${1-} in
     [ "$(home "$PLUGIN_CONFIG_DIR")" != "$(home "$2")" ] || set_to config_dir ""
     reload
     accounts | FOLDER=$2 awk -F '\t' '$1 "" != ENVIRON["FOLDER"] ""' | save
+    ;;
+  move)
+    case $3 in "" | 0* | *[!0-9]*) exit 1 ;; esac
+    reload
+    accounts | FOLDER=$2 PLACE=$3 awk -F '\t' '
+      $1 "" == ENVIRON["FOLDER"] "" { moved = $0; found = 1; next }
+      { rest[++count] = $0 }
+      END {
+        for (i = 1; i <= count; i++) {
+          if (found && i == ENVIRON["PLACE"] + 0) { print moved; found = 0 }
+          print rest[i]
+        }
+        if (found) print moved
+      }' | save
     ;;
 esac

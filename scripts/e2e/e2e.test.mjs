@@ -471,6 +471,19 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('見本の会社 · Ultra');
   await sees('26% 使用済み');
   await sees('"Fable"');
+  // 並べ替えると、普段のログインも動き、「⌄」のメニューも同じ順になる
+  const order = () => rows('plugin', 'page', 'claude', 'accounts').map(([value]) => value);
+  const move = (row, place) => cli(['plugin', 'page', 'claude', 'accounts', '--action', 'move', '--row', row, '--text', place]);
+  move('', 3);
+  assert.deepEqual(order(), ['~/.claude-work', '~/.claude-home', '']);
+  assert.match(config(), /accounts = "仕事=~\/\.claude-work, 個人=~\/\.claude-home, ="/);
+  assert.deepEqual(rows('plugin', 'choices', 'claude', 'config_dir').map(([value]) => value), order());
+  move('~/.claude-home', 1);
+  assert.deepEqual(order(), ['~/.claude-home', '~/.claude-work', '']);
+  move('', 1);
+  move('~/.claude-work', 2);
+  assert.deepEqual(order(), ['', '~/.claude-work', '~/.claude-home']);
+  assert.match(config(), /accounts = "仕事=~\/\.claude-work, 個人=~\/\.claude-home"/);
   // 使用量は、オフにすると聞かない
   cli(['config', 'set', 'plugins.claude.usage', 'false']);
   await gone('使用済み');

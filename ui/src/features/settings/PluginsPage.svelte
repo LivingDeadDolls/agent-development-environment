@@ -84,13 +84,14 @@
   </div>
 {/snippet}
 
-{#snippet entry(id: string, title: string, now?: string, count?: { icon: string | null; of: number })}
-  <div class="item">
-    <button type="button" tabindex="0" onclick={() => void turn(id)}><b>{title}</b></button>
-    <span>{now}</span>
-    {#if count?.icon && count.of}<span class="count" role="img" aria-label={t('settings-plugin-page-count', { count: count.of })}><Icon name={iconNamed(count.icon, 'plug')} size={14} />{count.of}</span>{/if}
-    <Icon name="chevron-right" size={14} />
-  </div>
+{#snippet entry(id: string, title: string, icon: string | null = null, count = 0)}
+  <Section>
+    <div class="item">
+      <button type="button" tabindex="0" onclick={() => void turn(id)}><b>{title}</b></button>
+      {#if icon && count}<span role="img" aria-label={t('settings-plugin-page-count', { count })}><Icon name={iconNamed(icon, 'plug')} size={14} />{count}</span>{/if}
+      <Icon name="chevron-right" size={14} />
+    </div>
+  </Section>
 {/snippet}
 
 <div bind:this={top}></div>
@@ -120,13 +121,10 @@
   <Breadcrumbs label={t('settings-path')} {steps} />
   <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
   {#if subpages.length || detailed.commands.length}
-    <Section>
-      {#each subpages as { id, title, icon } (id)}
-        {const rows = $derived(plugins.rowsOf(detailed.id, id) ?? [])}
-        {@render entry(id, title, rows.find(({ current }) => current)?.title, { icon, of: rows.length })}
-      {/each}
+    <div class="pages">
+      {#each subpages as { id, title, icon } (id)}{@render entry(id, title, icon, plugins.rowsOf(detailed.id, id)?.length)}{/each}
       {#if detailed.commands.length}{@render entry(COMMANDS, t('settings-section-plugin-commands'))}{/if}
-    </Section>
+    </div>
   {/if}
   {#if settings.length}
     <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} {settings} {project} {act} />
@@ -210,18 +208,23 @@
     font-weight: 600;
   }
 
-  .item > span {
-    overflow: hidden;
-    font-size: var(--text-m);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* 下の階層のページを開くもの。半分ずつの幅で並べ、1 つだけなら幅いっぱい */
+  .pages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
   }
 
-  .count {
+  .pages > :global(:only-child) {
+    grid-column: 1 / -1;
+  }
+
+  .item > span {
     display: flex;
     flex: none;
     gap: var(--space-1);
     align-items: center;
+    font-size: var(--text-m);
   }
 
   .command {
