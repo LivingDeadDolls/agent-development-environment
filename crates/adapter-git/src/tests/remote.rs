@@ -20,11 +20,20 @@ fn fetching_behind_runs_nothing_the_repository_brought() {
     fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     fetch().unwrap();
     assert_eq!((behind(), ran.exists()), (1, false));
-    // 通信のときに動くものがあれば、取ってこない
+    assert!(!place.at(".git/FETCH_HEAD").exists(), "エージェントの `git pull` が使うものは、書き換えない");
+    // 通信のときに動くものか、よそを読み書きするものがあれば、取ってこない
     place.someone_pushes("main", "b");
-    for key in
-        ["core.sshCommand", "credential.helper", "credential.https://example.com.helper", "remote.origin.uploadpack"]
-    {
+    for key in [
+        "core.sshCommand",
+        "credential.helper",
+        "credential.https://example.com.helper",
+        "remote.origin.uploadpack",
+        "remote.origin.proxy",
+        "hook.x.command",
+        "http.cookieFile",
+        "http.https://example.com.proxy",
+        "unknown.x",
+    ] {
         place.git(&["config", key, &program]);
         assert!(matches!(fetch(), Err(ChangeError::Failed(_))), "{key}");
         place.git(&["config", "--unset", key]);
@@ -33,8 +42,22 @@ fn fetching_behind_runs_nothing_the_repository_brought() {
     let url = place.git(&["config", "remote.origin.url"]);
     place.git(&["config", "remote.origin.url", &format!("ext::sh -c {}", program.replace(' ', "% "))]);
     assert!(fetch().is_err());
-    assert_eq!((behind(), ran.exists()), (1, false));
     place.git(&["config", "remote.origin.url", &url]);
+    // git の指定として読まれる名前のリモートと、手元のブランチに直に取り込むもの
+    let odd = format!("--upload-pack={program}");
+    place.git(&["config", &format!("remote.{odd}.url"), "."]);
+    place.git(&["config", "branch.main.remote", &odd]);
+    assert_eq!(fetch(), Err(ChangeError::Failed(odd)));
+    place.git(&["config", "branch.main.remote", "origin"]);
+    place.git(&["config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/heads/*"]);
+    assert_eq!(fetch(), Err(ChangeError::Failed("origin".into())));
+    assert_eq!((behind(), ran.exists()), (1, false));
+    place.git(&["config", "--unset", "remote.origin.fetch", "heads/\\*:refs/heads"]);
+    // ふだん使われる設定は、そのままでよい
+    for key in ["user.signingkey", "branch.main.description", "remote.origin.gh-resolved", "http.postBuffer", "lfs.url"]
+    {
+        place.git(&["config", key, "1"]);
+    }
     fetch().unwrap();
     assert_eq!(behind(), 2);
 }
@@ -218,6 +241,10 @@ fn branches_are_listed_made_and_switched_to_with_the_changes_carried_along() {
     assert_eq!(place.changes().upstream.unwrap().name, "origin/far");
     switch("origin/main", true).unwrap();
     assert_eq!(place.changes().branch.as_deref(), Some("main"));
+    // 手元の同じ名前のものは、古いまま。選んだものとは違う所に、黙って移らない
+    place.someone_pushes("main", "new");
+    place.does(|hand| hand.fetch()).unwrap();
+    assert_eq!(switch("origin/main", true), Err(ChangeError::BranchTaken("main".into())));
     let first = place.git(&["rev-parse", "HEAD"]);
     place.does(|hand| hand.detach(&first)).unwrap();
     assert_eq!((place.changes().branch, place.changes().head), (None, Some(first.clone())));
@@ -278,6 +305,18 @@ fn a_file_that_is_ignored_here_is_not_overwritten() {
     place.someone_pushes("main", "b");
     place.does(|hand| hand.pull()).unwrap();
     assert_eq!((own().as_str(), place.at("b").exists()), ("mine\n", true));
+
+    // 管理をやめたコミットを打ち消すと、昔の中身に戻る。足したコミットと、書き換えたコミットを足しても、置き換わる
+    let named = |subject: &str| place.git(&["log", "--all", "-1", "--format=%H", "--grep", subject]);
+    place.git(&["switch", "-q", "theirs"]);
+    place.write(".env", "newer\n");
+    place.git(&["commit", "-qam", "edited"]);
+    place.git(&["switch", "-q", "main"]);
+    place.write(".env", "mine\n");
+    for (subject, undo) in [("untrack", true), ("^env", false), ("edited", false)] {
+        assert_eq!(place.does(|hand| hand.pick_commit(&named(subject), undo)), refused, "{subject}");
+        assert_eq!((own().as_str(), place.changes().doing), ("mine\n", None));
+    }
 }
 
 #[test]

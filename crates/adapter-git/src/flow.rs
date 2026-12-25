@@ -67,6 +67,11 @@ impl Hand<'_> {
         let commit = self.at.commit(commit)?;
         // マージしたコミットは、1 つ目の親との差を使う
         let merged = self.at.commit(&format!("{commit}^2")).is_ok();
+        // `.env` などを、管理から外したコミットを打ち消すと、昔の中身に戻る。書き換えただけのコミットでも、相手の中身になる
+        match self.at.commit(&format!("{commit}^1")) {
+            Ok(parent) => self.spares(&[&parent, &commit])?,
+            Err(_) => self.spares(&["--root", &commit])?,
+        }
         let how: &[&str] = if undo { &["revert", "--no-edit"] } else { &["cherry-pick"] };
         let parent: &[&str] = if merged { &["--mainline=1"] } else { &[] };
         let done = self.git(&[how, parent, &[&commit]].concat());

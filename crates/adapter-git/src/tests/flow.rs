@@ -139,6 +139,28 @@ fn a_clash_is_settled_one_place_at_a_time() {
 }
 
 #[test]
+fn what_looks_like_a_mark_is_not_settled_one_place_at_a_time() {
+    let place = Place::new();
+    let both = |name: &str, text: &str| place.write(name, format!("{text}\n"));
+    for name in ["README.rst", "lock", "wide"] {
+        both(name, "1");
+    }
+    place.write(".gitattributes", "lock -merge\nwide conflict-marker-size=12\n");
+    place.commit("first");
+    clashed(
+        &place,
+        || ["README.rst", "lock", "wide"].iter().for_each(|name| both(name, "License\n=======\nMIT")),
+        || ["README.rst", "lock", "wide"].iter().for_each(|name| both(name, "Authors\n=======\nme")),
+    );
+    for name in ["README.rst", "lock", "wide"] {
+        assert_eq!(place.repository().conflicts(name), Ok(None), "{name}");
+    }
+    // ファイルごとなら、git にある中身を使うので、読み違えない
+    place.does(|hand| hand.resolve("README.rst", Take::Ours)).unwrap();
+    assert_eq!(read(&place, "README.rst"), "License\n=======\nMIT\n");
+}
+
+#[test]
 fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     let place = clashing();
     let pick = |name: &str, undo| place.does(|hand| hand.pick_commit(name, undo));

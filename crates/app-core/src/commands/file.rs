@@ -40,8 +40,8 @@ fn placed(text: &str) -> (&str, Place) {
     let number = |text: &str| text.rsplit_once(':').and_then(|(rest, n)| Some((rest.len(), n.parse().ok()?)));
     let Some((end, last)) = number(text) else { return (text, Place::default()) };
     match number(&text[..end]) {
-        Some((end, line)) => (&text[..end], Place { line, column: last }),
-        None => (&text[..end], Place { line: last, column: 0 }),
+        Some((end, line)) => (&text[..end], Place { line, column: last, ..Place::default() }),
+        None => (&text[..end], Place { line: last, ..Place::default() }),
     }
 }
 
@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn a_line_can_be_written_after_the_name() {
-        let place = |line, column| Place { line, column };
+        let place = |line, column| Place { line, column, ..Place::default() };
         assert_eq!(placed("a.rs:12"), ("a.rs", place(12, 0)));
         assert_eq!(placed("/w/a.rs:12:3"), ("/w/a.rs", place(12, 3)));
         assert_eq!(placed("a:b"), ("a:b", place(0, 0)));

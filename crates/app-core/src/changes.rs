@@ -52,7 +52,7 @@ pub(crate) struct Acting {
     /// フォルダ → シェルの環境変数と、聞いた時刻
     shells: Mutex<HashMap<PathBuf, (Instant, Environment)>>,
     /// プロジェクトのフォルダ → 裏で取ってきた時刻と、やめさせる口
-    fetched: Mutex<HashMap<PathBuf, (Instant, Stop)>>,
+    fetched: Mutex<HashMap<String, (Instant, Stop)>>,
 }
 
 impl Acting {
@@ -60,7 +60,7 @@ impl Acting {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn fetched(&self) -> MutexGuard<'_, HashMap<PathBuf, (Instant, Stop)>> {
+    fn fetched(&self) -> MutexGuard<'_, HashMap<String, (Instant, Stop)>> {
         self.fetched.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -229,7 +229,12 @@ impl Core {
 
     /// コミットの履歴。`all` なら、どのブランチとタグまでも。新しいものから `most` 件。
     pub fn history(&self, task: TaskId, all: bool, most: usize) -> Result<History, Message> {
-        self.repository(task)?.history(self.base(task).as_deref(), all, most.min(LOGGED)).map_err(change_error)
+        let most = most.min(LOGGED);
+        let mut history =
+            self.repository(task)?.history(self.base(task).as_deref(), all, most).map_err(change_error)?;
+        // これより多くは出さないので、続きがあっても、読めるようには見せない
+        history.more &= most < LOGGED;
+        Ok(history)
     }
 
     /// コミットのメッセージの全部。
@@ -246,7 +251,8 @@ impl Core {
     pub fn change(&self, task: TaskId, act: &Act) -> Result<Option<String>, Message> {
         let folder = self.managed_folder(task)?;
         // 裏で取ってきている途中だと、同じものを書き換えようとして、頼まれたほうが失敗することがある
-        self.acting.fetched().values().for_each(|(_, stop)| stop.stop());
+        let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+        self.acting.fetched().get(&project).iter().for_each(|(_, stop)| stop.stop());
         let stop = Stop::default();
         let stopping = stop.clone();
         let run = || {

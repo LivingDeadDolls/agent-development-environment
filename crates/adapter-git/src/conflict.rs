@@ -40,7 +40,8 @@ fn lines(text: &[u8]) -> Vec<Line<'_>> {
     text.split_inclusive(|byte| *byte == b'\n').collect()
 }
 
-fn blocks<'a>(lines: &[Line<'a>]) -> Vec<Block<'a>> {
+/// 中身にも印と同じ形の行があって（見出しの下線の `=======` など）、どこで分かれるか決められなければ None。
+fn blocks<'a>(lines: &[Line<'a>]) -> Option<Vec<Block<'a>>> {
     let mut found = vec![];
     // 今いる所。2 つ目は、`=======` を過ぎた
     let mut now: Option<(Block, bool)> = None;
@@ -49,11 +50,16 @@ fn blocks<'a>(lines: &[Line<'a>]) -> Vec<Block<'a>> {
             line.strip_prefix(mark).is_some_and(|rest| matches!(rest.first(), None | Some(b' ' | b'\r' | b'\n')))
         };
         if is(b"<<<<<<<") {
+            if now.is_some() {
+                return None;
+            }
             now = Some((Block { from: i, ..Block::default() }, false));
             continue;
         }
         let Some((block, past)) = &mut now else { continue };
-        if !*past && block.base.is_none() && is(b"|||||||") {
+        if *past && is(b"=======") {
+            return None;
+        } else if !*past && block.base.is_none() && is(b"|||||||") {
             block.base = Some(vec![]);
         } else if !*past && is(b"=======") {
             *past = true;
@@ -66,7 +72,7 @@ fn blocks<'a>(lines: &[Line<'a>]) -> Vec<Block<'a>> {
             block.base.as_mut().unwrap_or(&mut block.ours).push(line);
         }
     }
-    found
+    now.is_none().then_some(found)
 }
 
 /// 1 か所の、中身の印。
@@ -81,9 +87,10 @@ impl Repository {
         // 分かれる前の行は、ふつうは書いていない。git に合わせ直してもらうと分かる（区切り方が少し違うので、含むものを、前から順に探す）
         let whole = self.merged(path, &["--diff3"]).unwrap_or_default();
         let whole = lines(&whole);
-        let known = blocks(&whole);
+        let known = blocks(&whole).unwrap_or_default();
         let mut next = 0;
         let lines = lines(&text);
+        let Some(left) = blocks(&lines) else { return Ok(None) };
         let mut one = |block: Block| {
             let base = block.base.clone().or_else(|| {
                 let holds = |outer: &[Line], inner: &[Line]| {
@@ -100,7 +107,20 @@ impl Repository {
                 mark: mark_of(&lines, &block),
             }
         };
-        Ok(Some(blocks(&lines).into_iter().map(&mut one).collect()))
+        Ok(Some(left.into_iter().map(&mut one).collect()))
+    }
+
+    /// 属性で、印を書かない（`-merge`・`merge=binary`）か、印の長さを変えているか。
+    fn is_unmarked(&self, path: &str) -> bool {
+        let said = self.look.text(&["check-attr", "merge", "conflict-marker-size", "--", path]).unwrap_or_default();
+        let is = |line: &str, end: &str| line.ends_with(end);
+        let merges = |line: &str| !is(line, ": merge: unset") && !is(line, ": merge: binary");
+        let usual = |line: &str| {
+            !line.contains(": conflict-marker-size: ")
+                || is(line, ": unspecified")
+                || is(line, ": conflict-marker-size: 7")
+        };
+        !said.lines().all(|line| merges(line) && usual(line))
     }
 
     /// ぶつかったファイルの、今の中身。1 か所ずつは決められないものなら None。
@@ -108,7 +128,7 @@ impl Repository {
         let sides = self.sides(path)?;
         let plain = |number| sides.iter().any(|side| side.number == number && side.kind.starts_with("100"));
         let file = self.inside(path)?.symlink_metadata().is_ok_and(|info| info.is_file());
-        if !file || !plain(OURS) || !plain(THEIRS) {
+        if !file || !plain(OURS) || !plain(THEIRS) || self.is_unmarked(path) {
             return Ok(None);
         }
         let (text, cut) = self.content(&Point::Work, path, LARGE)?;
@@ -147,7 +167,7 @@ impl Hand<'_> {
         self.pick(Some(&[path.to_owned()]), &[Area::Conflicted])?;
         let text = self.at.clashing(path)?.ok_or(ChangeError::Moved)?;
         let lines = lines(&text);
-        let same = blocks(&lines).into_iter().filter(|block| mark_of(&lines, block) == seen);
+        let same = blocks(&lines).unwrap_or_default().into_iter().filter(|block| mark_of(&lines, block) == seen);
         let block = same.min_by_key(|block| line.abs_diff(block.from as u32 + 1)).ok_or(ChangeError::Moved)?;
         let chosen = match take {
             Take::Ours => block.ours.concat(),
@@ -159,7 +179,8 @@ impl Hand<'_> {
         let kept = self.rewrite(path, &settled, Some(&text))?;
         // 手で直しかけていたなら、控えを残す。git が書いたままなら、両側とも git にある
         let fresh = self.at.merged(path, &[]).unwrap_or_default();
-        if blocks(&self::lines(&fresh)).iter().any(|one| one.same(&block)) && self.at.shelved(&kept)? == text {
+        let fresh = self::lines(&fresh);
+        if blocks(&fresh).unwrap_or_default().iter().any(|one| one.same(&block)) && self.at.shelved(&kept)? == text {
             self.at.forget(&kept);
         }
         Ok(())
@@ -190,9 +211,9 @@ mod tests {
 
     #[test]
     fn what_is_left_to_settle_is_found_between_the_marks() {
-        let text = "a\n<<<<<<< HEAD\n1\n=======\n2\r\n3\n>>>>>>> fix\nb\n<<<<<<<\n||||||| x\nold\n=======\n>>>>>>> fix\r\n======= \n<<<<<<< 途中\n1\n";
+        let text = "a\n<<<<<<< HEAD\n1\n=======\n2\r\n3\n>>>>>>> fix\nb\n<<<<<<<\n||||||| x\nold\n=======\n>>>>>>> fix\r\n======= \n";
         let lines = lines(text.as_bytes());
-        let found = blocks(&lines);
+        let found = blocks(&lines).unwrap();
         let shown = |lines: &[Line]| String::from_utf8(lines.concat()).unwrap();
         assert_eq!(found.len(), 2);
         assert_eq!((found[0].from, found[0].to, &found[0].base), (1, 6, &None));
@@ -200,6 +221,14 @@ mod tests {
         assert_eq!((found[1].from, shown(found[1].base.as_ref().unwrap())), (8, "old\n".into()));
         assert!(found[1].ours.is_empty() && found[1].theirs.is_empty());
         assert_ne!(mark_of(&lines, &found[0]), mark_of(&lines, &found[1]));
-        assert_eq!(blocks(&self::lines(b"<<<<<<<<\n=======\n>>>>>>>x\n")), vec![]);
+        assert_eq!(blocks(&self::lines(b"<<<<<<<<\n=======\n>>>>>>>x\n")), Some(vec![]));
+        // 見出しの下線が、印と同じ形。どこまでがどちらの側か、決められない
+        for doubtful in [
+            "<<<<<<< HEAD\nLicense\n=======\nMIT\n=======\nAuthors\n=======\nme\n>>>>>>> fix\n",
+            "<<<<<<< HEAD\n<<<<<<< 例\n=======\n1\n>>>>>>> fix\n",
+            "<<<<<<< HEAD\n1\n",
+        ] {
+            assert_eq!(blocks(&self::lines(doubtful.as_bytes())), None, "{doubtful}");
+        }
     }
 }
