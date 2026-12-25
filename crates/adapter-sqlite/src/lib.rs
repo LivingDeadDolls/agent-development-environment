@@ -93,6 +93,10 @@ const STEPS: &[&str] = &[
         PRIMARY KEY (chat, id)
     );
 ",
+    // 会話を戻したときに取っておいたやり取りの、まとまりの番号。見えているものは NULL
+    "ALTER TABLE chat_items ADD COLUMN aside INTEGER",
+    // サブエージェントの中のやり取りなら、そのサブエージェントの番号
+    "ALTER TABLE chat_items ADD COLUMN within INTEGER",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

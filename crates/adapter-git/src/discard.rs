@@ -36,6 +36,11 @@ impl Hand<'_> {
     }
 
     fn discard_once(&self, paths: Option<&[String]>) -> Result<String, ChangeError> {
+        // ロックがある間に控えを取ると、取った後で書き換わり、そのすぐ後にロックが外れたとき、書き換わった分が消える
+        let lock = self.at.git.join("index.lock");
+        if lock.exists() {
+            return Err(ChangeError::Locked(lock.display().to_string()));
+        }
         let mut files = self.pick(paths, &[Area::Unstaged, Area::Untracked])?;
         // 中のリポジトリの、どのコミットを使うかの違い。こちらの控えでは戻せない
         files.retain(|file| !file.submodule);
@@ -172,7 +177,7 @@ impl Repository {
     }
 
     /// ファイルと、それで空になったフォルダを消す。
-    fn remove(&self, path: &str) -> io::Result<()> {
+    pub(crate) fn remove(&self, path: &str) -> io::Result<()> {
         // 間のフォルダが無ければ、ファイルも無い。リンクに替わっていれば、その先にあるのは、別のファイル
         let Some(at) = self.inside(path).ok().filter(|_| self.blocked(path).is_none()) else { return Ok(()) };
         // 先に戻したもののフォルダに、替わっている

@@ -2,15 +2,15 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Place, Running, Shortcut};
 use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
-use chat::{Change, ChatId, Detail, Numbered};
-use config::{Config, Theme};
+use chat::{Change, ChatId, Detail, Moved, Numbered, Way};
+use config::{Config, Quick, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
@@ -28,7 +28,8 @@ use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
-    clipboard, drag, glass,
+    clipboard::{self, Dropped},
+    drag, glass,
     keys::{self, Keyboard},
     menu, update,
 };
@@ -142,6 +143,12 @@ pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<V
     spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
 }
 
+/// リポジトリに書いてある、よく使うコマンドを、動かしてよいとする。`run` と `to` は、利用者に見せた中身。
+#[command(async)]
+pub fn allow_quick(core: State<Core>, task: TaskId, name: &str, run: String, to: String) -> Result<(), Message> {
+    core.allow_quick(task, name, Quick { run, to })
+}
+
 /// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。
 #[command]
 pub async fn run_page_command(
@@ -165,6 +172,22 @@ pub fn copy_text(text: &str) {
 #[command]
 pub fn paste_clipboard() {
     clipboard::paste();
+}
+
+/// クリップボードにあるファイルの絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。
+#[command]
+pub async fn clipboard_files(handle: AppHandle) -> Vec<String> {
+    let (to, from) = channel();
+    // 読むのは、メインスレッドで。画像の変換と書き込みは、画面を止めないように、別のスレッドで
+    let _ = handle.run_on_main_thread(move || drop(to.send(clipboard::read())));
+    let make = move || from.recv().ok().flatten().map(|held| clipboard::paths(&handle.config().identifier, held));
+    spawn_blocking(make).await.expect("clipboard_files panicked").unwrap_or_default()
+}
+
+/// 画面に落とされたファイルの、使うパス。すぐ消えるものは、写しておいたほう。
+#[command]
+pub fn keep_files(dropped: State<Dropped>, paths: Vec<String>) -> Vec<String> {
+    dropped.paths(paths)
 }
 
 /// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。
@@ -917,14 +940,20 @@ pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。
+/// `within` は、見るサブエージェントの番号。会話そのものなら None。
 #[command(async)]
-pub fn listen_chat(core: State<Core>, chat: ChatId, screen: Channel) -> Result<chat::ListenerId, Message> {
+pub fn listen_chat(
+    core: State<Core>,
+    chat: ChatId,
+    within: Option<u32>,
+    screen: Channel,
+) -> Result<chat::ListenerId, Message> {
     let listener = move |change: &Change| {
         let change = serde_json::to_string(change).expect("plain data");
         // 送れないのは、画面がもう無いとき
         let _ = screen.send(InvokeResponseBody::Json(change));
     };
-    core.listen_chat(chat, Box::new(listener))
+    core.listen_chat(chat, within, Box::new(listener))
 }
 
 #[command(async)]
@@ -932,10 +961,10 @@ pub fn leave_chat(core: State<Core>, chat: ChatId, listener: chat::ListenerId) {
     core.leave_chat(chat, listener);
 }
 
-/// `before` 番より前のやり取りを、新しいほうから 1 画面分。
+/// `before` 番より前のやり取りを、新しいほうから 1 画面分。`within` は、見るサブエージェントの番号。
 #[command(async)]
-pub fn chat_items(core: State<Core>, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
-    core.chat_items(chat, before)
+pub fn chat_items(core: State<Core>, chat: ChatId, within: Option<u32>, before: u32) -> Result<Vec<Numbered>, Message> {
+    core.chat_items(chat, within, before)
 }
 
 /// 道具の呼び出しの中身（渡したものと、返ってきたもの）。
@@ -956,9 +985,16 @@ pub fn keep_chat_draft(core: State<Core>, chat: ChatId, text: &str) -> Result<()
     core.keep_chat_draft(chat, text)
 }
 
+/// 書きかけの指示を送る。`now` は、作業の途中でも、すぐに渡す。`instead` は、断る許可の確認（やり取りの番号）。
 #[command(async)]
-pub fn send_chat_draft(core: State<Core>, chat: ChatId, text: &str) -> Result<(), Message> {
-    core.send_chat_draft(chat, text)
+pub fn send_chat_draft(
+    core: State<Core>,
+    chat: ChatId,
+    text: &str,
+    now: bool,
+    instead: Option<u32>,
+) -> Result<(), Message> {
+    core.send_chat_draft(chat, text, instead.map_or(if now { Way::Now } else { Way::Queue }, Way::Instead))
 }
 
 /// 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける。画像の変換に時間がかかるので、別のスレッドで動かす。
@@ -1020,6 +1056,37 @@ pub fn attached_image(core: State<Core>, chat: ChatId, id: u32, small: bool) -> 
 #[command(async)]
 pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
     core.wake_chat(chat)
+}
+
+/// 会話を戻すと変わるファイル。作業フォルダの記録が無ければ None。`number` は、どの指示の前まで戻すか。None なら、前に戻したのを、元に戻す。
+#[command]
+pub async fn plan_chat(handle: AppHandle, chat: ChatId, number: Option<u32>) -> Result<Option<chat::Plan>, Message> {
+    spawn_blocking(move || handle.state::<Core>().plan_chat(chat, number)).await.expect("plan_chat panicked")
+}
+
+/// 会話を戻す。`files` は、一緒に戻すファイル、`seen` は、それを決めたときの様子（`chat::Plan::seen`）。
+#[command]
+pub async fn move_chat(
+    handle: AppHandle,
+    chat: ChatId,
+    number: Option<u32>,
+    files: Vec<String>,
+    seen: String,
+) -> Result<Moved, Message> {
+    let go = move || handle.state::<Core>().move_chat(chat, number, &files, &seen);
+    spawn_blocking(go).await.expect("move_chat panicked")
+}
+
+/// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
+#[command(async)]
+pub fn wait_for_quota(core: State<Core>, chat: ChatId, on: bool) -> Result<(), Message> {
+    core.wait_for_quota(chat, on)
+}
+
+/// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。
+#[command(async)]
+pub fn hold_waiting(core: State<Core>, chat: ChatId, id: Option<u64>) -> Result<(), Message> {
+    core.hold_waiting(chat, id)
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

@@ -56,6 +56,7 @@ name = "adapter-git"
 version = "0.0.0"
 dependencies = [
  "changes",
+ "chat",
  "git-command",
  "log",
  "serde",
@@ -585,6 +586,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]
@@ -901,6 +903,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
+ "tempfile",
  "terminal",
 ]
 

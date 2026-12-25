@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use chat::{Added, Attached, Body, Chat, ChatId, Numbered, Source, place};
+use chat::{Added, Attached, Body, Chat, ChatId, Numbered, Source, Way, place};
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
 
@@ -147,14 +147,13 @@ impl Core {
 
     /// 書きかけの指示を、付けたものと一緒に送る。`text` は、画面が持っている今の文。
     /// 画像の変換を待つ間に、タブを閉じていたら、送らずに書きかけのまま残す（見えない所で動くと、確認待ちに気づけない）。
-    pub fn send_chat_draft(&self, chat: ChatId, text: &str) -> Result<(), Message> {
+    pub fn send_chat_draft(&self, chat: ChatId, text: &str, way: Way) -> Result<(), Message> {
         if self.chat_tab(&self.find_chat(chat)?).is_none() {
             return self.keep_chat_draft(chat, text);
         }
         self.wake_chat(chat)?;
-        self.chats()?.send_draft(chat, text).map_err(|e| chat_error(e, chat))?;
-        self.typed.add(self.find_chat(chat)?.task);
-        Ok(())
+        self.chats()?.send_draft(chat, text, way).map_err(|e| chat_error(e, chat))?;
+        self.used_chat(chat)
     }
 
     /// 前に送った指示を、`before` より前から、新しいほうを 1 回分。番号の順。
@@ -255,7 +254,7 @@ mod tests {
         assert_eq!(core.chats_of(task), Ok(1), "タスクを消す前に、確かめる");
         let id = ChatId(moved["chat"].as_i64().unwrap());
         // 閉じた後に届いた頼みでは、動き出さない
-        core.send_chat_draft(id, "書き足した").unwrap();
+        core.send_chat_draft(id, "書き足した", Way::Queue).unwrap();
         assert_eq!((&list()[0]["title"], list()[0]["updated"].as_i64()), (&json!("書き足した"), Some(0)));
         let draft = core.find_chat(id).unwrap().notes.draft;
         let Attached::File { path, folder: false } = &draft.attachments[0].kind else { panic!() };

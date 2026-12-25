@@ -4,13 +4,13 @@ use kernel::StoreError;
 
 use super::{Change, Session};
 use crate::{
-    ChatError,
+    ChatError, Way,
     draft::{Added, Attached, Attachment, Draft, LONG, MOST, TOTAL},
     ports::Numbered,
 };
 
 /// 1 回の指示に付けられるか。
-fn check<'a>(all: impl Iterator<Item = &'a Attached> + Clone) -> Result<(), ChatError> {
+pub(super) fn check<'a>(all: impl Iterator<Item = &'a Attached> + Clone) -> Result<(), ChatError> {
     if all.clone().count() > MOST {
         return Err(ChatError::TooMany);
     }
@@ -33,13 +33,13 @@ impl Session {
 
     /// 文を足す。画面が付いていれば、画面に渡す（打っている途中の文は、画面だけが持っている）。
     pub fn insert(&mut self, text: &str) {
-        if self.listeners.is_empty() {
+        if self.listeners.iter().all(|(_, within, _)| within.is_some()) {
             let before = self.chat.notes.draft.text.trim_end();
             let all: Vec<_> = [before, text].into_iter().filter(|part| !part.is_empty()).collect();
             self.chat.notes.draft.text = all.join("\n");
             self.unsaved = true;
         } else {
-            self.tell(&Change::Insert(text));
+            self.tell(None, &Change::Insert(text));
         }
     }
 
@@ -89,9 +89,10 @@ impl Session {
     }
 
     /// 書きかけの指示を送る。`text` は、画面が持っている今の文。送れなければ、書きかけのまま残る。
-    pub fn send_draft(&mut self, text: &str) -> Result<(), ChatError> {
+    pub fn send_draft(&mut self, text: &str, way: Way) -> Result<(), ChatError> {
         let Draft { attachments, .. } = std::mem::take(&mut self.chat.notes.draft);
-        let sent = check(attachments.iter().map(|one| &one.kind)).and_then(|()| self.send(text, attachments.clone()));
+        let checked = check(attachments.iter().map(|one| &one.kind));
+        let sent = checked.and_then(|()| self.send(text, attachments.clone(), way));
         if sent.is_err() {
             self.chat.notes.draft = Draft { text: text.into(), attachments };
         }
@@ -99,10 +100,10 @@ impl Session {
     }
 
     /// 書きかけの指示とは別のものを、添付と一緒に送る。
-    pub fn send_with(&mut self, text: &str, added: Vec<Added>) -> Result<(), ChatError> {
+    pub fn send_with(&mut self, text: &str, added: Vec<Added>, way: Way) -> Result<(), ChatError> {
         check(added.iter().map(|one| &one.kind))?;
         let attachments = self.put(added)?;
-        self.send(text, attachments)
+        self.send(text, attachments, way)
     }
 
     /// ほかの会話の書きかけを、引き継ぐ。`attached` は、そこで添付に付けた最後の番号。

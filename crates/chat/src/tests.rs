@@ -5,6 +5,13 @@ use std::{sync::Weak, thread};
 
 use super::*;
 
+mod branch;
+mod handoff;
+mod queue;
+mod quota;
+mod rewind;
+mod team;
+
 type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 
 /// 手元だけの保存先。`full` の間は、書けない。
@@ -12,6 +19,10 @@ type Kept = BTreeMap<(ChatId, u32), (Item, Option<Detail>)>;
 struct Memory {
     chats: Mutex<BTreeMap<ChatId, Chat>>,
     items: Mutex<Kept>,
+    /// 戻して取っておいたもの（まとまりの番号）
+    aside: Mutex<BTreeMap<(ChatId, u32), u32>>,
+    /// サブエージェントの中のもの（そのサブエージェントの番号）
+    within: Mutex<BTreeMap<(ChatId, u32), u32>>,
     bodies: Mutex<BTreeMap<(ChatId, u32), Body>>,
     full: Mutex<bool>,
 }
@@ -39,24 +50,68 @@ impl ChatRepository for Memory {
         let mut chats = lock(&self.chats);
         let Some(kept) = chats.get_mut(&chat) else { return Ok(()) };
         kept.notes = notes;
-        for Written { number, item, detail } in items {
+        for Written { number, within, item, detail } in items {
             let item: Item = serde_json::from_str(&serde_json::to_string(item).unwrap()).unwrap();
             kept.last = kept.last.max(*number);
             let mut all = lock(&self.items);
             let before = all.get(&(chat, *number)).and_then(|(_, detail)| detail.clone());
             all.insert((chat, *number), (item, detail.cloned().or(before)));
+            if let Some(within) = within {
+                lock(&self.within).insert((chat, *number), *within);
+            }
         }
         Ok(())
     }
-    fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let all = lock(&self.items);
-        let own = all.iter().filter(|((of, number), _)| *of == chat && *number < before);
-        let mut last: Vec<_> = own.rev().take(count as usize).collect();
-        last.reverse();
-        Ok(last.into_iter().map(|((_, number), (item, _))| Numbered { number: *number, item: item.clone() }).collect())
+    fn items(&self, chat: ChatId, within: Option<u32>, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let numbers: Vec<_> =
+            lock(&self.items).range((chat, 0)..(chat, before)).map(|((_, number), _)| *number).collect();
+        let all = numbers.into_iter().filter_map(|number| self.item(chat, number).unwrap());
+        let own: Vec<_> = all.filter(|one| one.within == within).collect();
+        Ok(own[own.len().saturating_sub(count as usize)..].to_vec())
+    }
+    fn item(&self, chat: ChatId, number: u32) -> Result<Option<Numbered>, StoreError> {
+        let key = (chat, number);
+        if lock(&self.aside).contains_key(&key) {
+            return Ok(None);
+        }
+        let within = lock(&self.within).get(&key).copied();
+        Ok(lock(&self.items).get(&key).map(|(item, _)| Numbered { number, within, item: item.clone() }))
     }
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError> {
         Ok(lock(&self.items).get(&(chat, number)).and_then(|(_, detail)| detail.clone()))
+    }
+    fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError> {
+        let Chat { task, agent, .. } = lock(&self.chats)[&chat].clone();
+        let id = self.add(task, &agent)?;
+        let new = Chat { id, task, agent, notes: notes.clone(), last };
+        lock(&self.chats).insert(id, new);
+        let copied: Vec<_> = {
+            let all = lock(&self.items);
+            let own = all.range((chat, 0)..=(chat, last));
+            own.map(|((_, number), one)| ((id, *number), one.clone())).collect()
+        };
+        lock(&self.items).extend(copied);
+        let within: Vec<_> =
+            lock(&self.within).range((chat, 0)..=(chat, last)).map(|(key, own)| (key.1, *own)).collect();
+        lock(&self.within).extend(within.into_iter().map(|(number, own)| ((id, number), own)));
+        let bodies: Vec<_> =
+            lock(&self.bodies).range((chat, 0)..=(chat, u32::MAX)).map(|(key, body)| (key.1, body.clone())).collect();
+        lock(&self.bodies).extend(bodies.into_iter().map(|(number, body)| ((id, number), body)));
+        Ok(id)
+    }
+    fn set_agent(&self, chat: ChatId, agent: &str) -> Result<(), StoreError> {
+        lock(&self.chats).get_mut(&chat).unwrap().agent = agent.into();
+        Ok(())
+    }
+    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
+        let mut aside = lock(&self.aside);
+        let leaving: Vec<_> = lock(&self.items).range((chat, from)..=(chat, u32::MAX)).map(|(key, _)| *key).collect();
+        for key in leaving {
+            aside.entry(key).or_insert(group);
+        }
+        aside.retain(|(of, _), own| *of != chat || Some(*own) != back);
+        lock(&self.chats).get_mut(&chat).unwrap().notes = notes.clone();
+        Ok(())
     }
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         lock(&self.chats).remove(&chat);
@@ -65,7 +120,7 @@ impl ChatRepository for Memory {
         Ok(())
     }
     fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let mut all = self.items(chat, before, u32::MAX)?;
+        let mut all = self.items(chat, None, before, u32::MAX)?;
         all.retain(|one| matches!(one.item, Item::User { .. }));
         Ok(all.split_off(all.len().saturating_sub(count as usize)))
     }
@@ -138,7 +193,7 @@ struct Table {
 impl Table {
     fn new() -> Self {
         let (memory, fakes) = (Arc::new(Memory::default()), Fakes::default());
-        let chats = Chats::new(memory.clone(), Box::new(fakes.clone()), "app", "1");
+        let chats = Chats::new(memory.clone(), Box::new(fakes.clone()), None, "app", "1");
         let chat = chats.add(TaskId(1), "x").unwrap();
         Self { chats, memory, fakes, chat }
     }
@@ -148,7 +203,7 @@ impl Table {
         let Self { memory, fakes, chat, chats } = self;
         chats.save().unwrap();
         drop(chats);
-        Self { chats: Chats::new(memory.clone(), Box::new(fakes.clone()), "app", "1"), memory, fakes, chat }
+        Self { chats: Chats::new(memory.clone(), Box::new(fakes.clone()), None, "app", "1"), memory, fakes, chat }
     }
 
     fn start(&self) {
@@ -194,12 +249,20 @@ impl Table {
         self.answer("session/new", json!({ "sessionId": "s1", "configOptions": options }));
     }
 
+    fn send_now(&self, text: &str) -> Result<(), ChatError> {
+        self.chats.send_with(self.chat, text, vec![], Way::Now)
+    }
+
+    fn send_instead(&self, number: u32, text: &str) -> Result<(), ChatError> {
+        self.chats.send_with(self.chat, text, vec![], Way::Instead(number))
+    }
+
     fn view(&self) -> View {
         self.chats.view(self.chat).unwrap()
     }
 
     fn items(&self) -> Vec<Item> {
-        self.chats.items(self.chat, u32::MAX, 100).unwrap().into_iter().map(|one| one.item).collect()
+        self.chats.items(self.chat, None, u32::MAX, 100).unwrap().into_iter().map(|one| one.item).collect()
     }
 
     fn status(&self, seen: bool) -> (Option<Status>, Option<String>) {
@@ -218,7 +281,7 @@ fn message(text: &str) -> Value {
 }
 
 fn user(text: &str) -> Item {
-    Item::User { text: text.into(), attachments: vec![] }
+    Item::User { text: text.into(), attachments: vec![], spot: None, steered: false, files: None }
 }
 
 fn agent(text: &str) -> Item {
@@ -246,7 +309,7 @@ fn a_prompt_waits_for_the_agent_and_the_reply_is_kept_as_it_is_written() {
     let seen = Arc::new(Mutex::new(vec![]));
     let log = seen.clone();
     let listener = move |change: &Change| lock(&log).push(serde_json::to_value(change).unwrap());
-    let id = table.chats.listen(table.chat, Box::new(listener)).unwrap();
+    let id = table.chats.listen(table.chat, None, Box::new(listener)).unwrap();
     let think = json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "うーん" } });
     for update in [think, message("は"), message("い。"), json!({ "sessionUpdate": "new_kind" })] {
         table.update(update);
@@ -414,6 +477,7 @@ fn a_conversation_goes_on_after_the_app_is_reopened() {
     assert_eq!((tool.progress, table.status(false).0), (Progress::Cancelled, Some(Status::Error)));
     assert_eq!((table.view().phase, table.view().queue.len()), (Phase::Idle, 1));
     // 選んだ値のまま、待っていたものから続ける。前のやり取りが届いても、二重に並べない
+    table.chats.resume(table.chat, "").unwrap();
     table.start();
     table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": true } }));
     table.update(message("前の返事"));

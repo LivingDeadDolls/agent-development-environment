@@ -71,6 +71,7 @@ export const SHAPES = [
   ['crates/files/src/draft.rs', 'Draft', 'ui/src/domain/document.ts', 'Draft'],
   ['crates/app-core/src/documents.rs', 'FileData', 'ui/src/domain/document.ts', 'FileData'],
   ['crates/config/src/model.rs', 'Notifications', 'ui/src/domain/config.ts', 'NotificationsConfig'],
+  ['crates/config/src/model.rs', 'Chat', 'ui/src/domain/config.ts', 'ChatConfig'],
   ['crates/config/src/model.rs', 'CustomTheme', 'ui/src/domain/config.ts', 'CustomTheme'],
   ['crates/config/src/model.rs', 'Changes', 'ui/src/domain/config.ts', 'ChangesConfig'],
   ['crates/changes/src/state.rs', 'File', 'ui/src/domain/changes.ts', 'ChangedFile'],
@@ -96,9 +97,13 @@ export const SHAPES = [
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'foreground', 'changes', 'result'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
+  ['crates/chat/src/checkpoint.rs', 'Plan', 'ui/src/domain/chat.ts', 'Plan'],
+  ['crates/chat/src/checkpoint.rs', 'Planned', 'ui/src/domain/chat.ts', 'Planned'],
+  ['crates/chat/src/checkpoint.rs', 'Work', 'ui/src/domain/chat.ts', 'Worked'],
   ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
   ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
   ['crates/chat/src/session/secret.rs', 'SecretAsk', 'ui/src/domain/chat.ts', 'SecretAsk'],
+  ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Can', 'Compaction', 'Subagent', 'Quota', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
   ...['Takes', 'Command'].map((name) => ['crates/chat/src/draft.rs', name, 'ui/src/domain/draft.ts', name]),
 ];
 

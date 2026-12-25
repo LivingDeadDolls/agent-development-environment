@@ -15,5 +15,6 @@
   - `git add -A`: ぶつかったものを直したことにし、中にある別のリポジトリの番号を入れる。1 つずつ渡す。
   - `git push --force-if-includes`: 先端を指定した `--force-with-lease` と一緒だと、何も見ない。自分で見る（`had`）。
 - 破棄と、途中の操作の中止は、先に控えを残す（`discard.rs`）。ほかの git を待ったら、控えから取り直す（待つ間に書き換わる）。
+- 会話の記録（`checkpoints.rs`）は、写しの index で tree を作り、`refs/chat-checkpoints/<データの印>/<会話>` から指す。コミットにはしない（`git log --all` に出る）。中身を残していないファイルを、戻したり消したりしない。
 
 試し方: `cargo test -p adapter-git`（本物の git を使う。通信はしない）

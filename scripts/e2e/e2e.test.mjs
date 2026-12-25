@@ -48,6 +48,14 @@ const projectSettings = async (label) => {
   await sees(`「${label}」だけに使う設定です`);
 };
 const close = () => key('escape');
+/** 画面の欄に、1 回で文字を入れる。打つと、1 文字に 1 秒ほどかかることがある */
+const put = (role, name, value) => act({ set_value: { role, name, value } });
+/** コマンドパレットを開き、text があれば入れる */
+const palette = async (text) => {
+  key('k', 'cmd');
+  await sees('移動先・操作を検索');
+  if (text) put('combobox', '移動先・操作を検索', text);
+};
 /** 入力欄を、打った文字に置き換える。空なら、消すだけ */
 const fill = (name, text) => {
   click('textfield', name);
@@ -527,11 +535,6 @@ test('タスクを、付けたキーで切り替え、続けて打てる', async
 });
 
 test('コマンドパレットで、前のタスクに戻り、ローマ字でも探して操作し、打った名前のタスクを作る', async () => {
-  const palette = async (text) => {
-    key('k', 'cmd');
-    await sees('移動先・操作を検索');
-    if (text) type(text);
-  };
   // 打った文字が届くターミナルで、どのタスクが前に出ているかが分かる
   const typed = async (task, letter) => {
     await gone('移動先・操作を検索');
@@ -542,7 +545,6 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   cli(['task', 'open', 1]);
   cli(['task', 'open', 3]);
   await palette();
-  shot('コマンドパレット');
   key('return');
   await typed(1, 'x');
   const count = () => rows('tab', 'list', '--task', 1).length;
@@ -561,6 +563,22 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   assert.equal(count(), before);
   cli(['task', 'remove', rows('task', 'list').at(-1)[0], '--force']);
   cli(['task', 'open', 1]);
+});
+
+test('初めての案内は、後からも開け、エージェントを選んで、タスクを作る画面へ進める', async () => {
+  const on = () => rows('plugin', 'list').find(([id]) => id === 'codex')[1];
+  assert.equal(on(), 'false');
+  await palette('hajimeni');
+  await sees('はじめに…');
+  key('return');
+  await sees('使うものをオンにしてください');
+  click('checkbox', 'Codex');
+  await until(() => assert.equal(on(), 'true'));
+  click('button', 'タスクを作成…');
+  await sees('キャンセル');
+  close();
+  await gone('キャンセル');
+  cli(['plugin', 'disable', 'codex']);
 });
 
 test('分割の割合とグループの中の順番を CLI から変えると、見えているターミナルも変わる', async () => {
@@ -589,15 +607,73 @@ test('分割の割合とグループの中の順番を CLI から変えると、
 
 test('ターミナルの中を検索する', async () => {
   const tab = front(1);
-  cli(['tab', 'send', tab, '--enter', 'echo find-me']);
-  await reads(tab, '\nfind-me');
+  cli(['tab', 'send', tab, '--enter', 'clear; echo find-me FIND-me']);
+  await until(() => assert.match(read(tab), /^find-me/));
   click('textfield', 'ターミナルの入力');
   key('f', 'cmd');
   await sees('ターミナルを検索');
   type('find');
   await sees('/ 2');
+  // もう一度 ⌘F で打ち直し、正規表現で探して、大文字と小文字を区別する
+  key('f', 'cmd');
+  type('f.nd');
+  await sees('見つかりません');
+  click('checkbox', '正規表現を使う');
+  await sees('/ 2');
+  click('checkbox', '大文字と小文字を区別');
+  await sees('/ 1');
+  shot('検索');
+  click('checkbox', '大文字と小文字を区別');
+  click('checkbox', '正規表現を使う');
   key('escape');
   await gone('ターミナルを検索');
+});
+
+test('ターミナルの右クリックで、分割し、画面を消せる', async () => {
+  const tab = front(1);
+  const count = () => rows('tab', 'list', '--task', 1).length;
+  const before = count();
+  const pick = (item) => {
+    menu('AXTextArea', 'ターミナルの入力');
+    click('menuitem', item);
+  };
+  cli(['tab', 'send', tab, '--enter', 'seq 100; echo end-$((40+2))']);
+  await reads(tab, 'end-42');
+  assert.match(cli(['tab', 'read', tab, '--lines', 200]), /^1\n2\n/m);
+  pick('画面をクリア');
+  // プロンプトの行だけが残る
+  await until(() => assert.match(cli(['tab', 'read', tab, '--lines', 200]), /^[^\n]*% ?$/));
+  menu('AXTextArea', 'ターミナルの入力');
+  await sees('ターミナルをリセット');
+  shot('ターミナルのメニュー');
+  click('menuitem', '右に分割');
+  await until(() => assert.equal(count(), before + 1));
+  cli(['tab', 'close', front(1), '--force']);
+  cli(['tab', 'send', tab, '--enter', 'less +G /etc/services']);
+  await reads(tab, 'END');
+  assert.throws(() => cli(['tab', 'clear', tab]), /全画面のプログラム/);
+  cli(['tab', 'send', tab, 'q']);
+});
+
+test('⇧↩ などを、中のプログラムが頼んだ形で送り、落ちた後は元に戻る', async () => {
+  const tab = front(1);
+  const program = join(home, 'keys.sh');
+  // 頼んで、届いたものを見せる。頼みを戻さずに落ちる
+  writeFileSync(program, `printf '\\033[>1u\\033[?1003h'; stty -icanon -echo; echo waiting; dd bs=1 count=7 2> /dev/null | cat -v; echo; kill -9 $$\n`);
+  // マウスを使うと言った後にクリックすると、その知らせも届く
+  click('textfield', 'ターミナルの入力');
+  cli(['tab', 'send', tab, '--enter', `sh ${program}`]);
+  await reads(tab, 'waiting');
+  key('return', 'shift');
+  await reads(tab, '^[[13;2u');
+  // 頼みが残っていると、⌃C は、記号としてプロンプトに入る
+  await wait(1500);
+  cli(['tab', 'send', tab, '--enter', 'stty sane; echo back-$((40+2))']);
+  await reads(tab, 'back-42');
+  key('c', 'ctrl');
+  cli(['tab', 'send', tab, '--enter', 'echo typed-$((40+2))']);
+  await reads(tab, '% echo typed');
+  assert.ok(!read(tab).includes(';5u'), read(tab));
 });
 
 test('設定の画面は、どの分類も開き、変えたものが保存されて反映される', async () => {
@@ -622,39 +698,93 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
 });
 
 test('コマンドパレットから設定の項目へ飛び、設定の中でも探し、テーマはその場で変える', async () => {
-  // 見つけた項目の欄に移るので、そのまま打てる
-  const change = async (value, expected) => {
-    await wait(500);
-    key('a', 'cmd');
-    type(value);
-    key('return');
-    await until(() => assert.match(config(), expected));
-  };
-  key('k', 'cmd');
-  await sees('移動先・操作を検索');
-  type('gyou');
+  await palette('gyou');
   await sees('行の高さ');
   key('return');
-  await sees('設定の分類');
-  await change('2', /line_height = 2/);
+  await sees('文字と表示');
+  // もう変えてある項目には、戻すボタンも付いている。移るのは、欄のほう
+  cli(['config', 'set', 'terminal.padding', 6]);
   key('f', 'cmd');
-  type('yohaku');
-  await sees('"余白"');
-  shot('設定の検索');
+  put('textfield', '設定を検索', 'yohaku');
+  await sees('余白 ターミナル');
   key('return');
-  await change('4', /padding = 4/);
-  for (const item of ['line_height', 'padding']) cli(['config', 'reset', `terminal.${item}`]);
+  // 見つけた項目の欄に移るので、そのまま打てる
+  await wait(500);
+  key('a', 'cmd');
+  type('4');
+  key('return');
+  await until(() => assert.match(config(), /padding = 4/));
+  click('button', '「余白」を標準に戻す');
+  await until(() => assert.doesNotMatch(config(), /padding/));
+  // 検索欄の Esc は、打ってあるものを消し、空なら閉じる
+  key('f', 'cmd');
+  close();
   close();
   await gone('設定の分類');
-  key('k', 'cmd');
-  await sees('移動先・操作を検索');
-  type('theme');
+  await palette('theme');
   key('return');
   type('da');
   await gone('システムに合わせる');
   key('return');
   await until(() => assert.match(config(), /^theme = "dark"/m));
   cli(['config', 'reset', 'appearance.theme']);
+});
+
+test('よく使うコマンドを登録して動かし、リポジトリのものは、中身を見て許すまで動かさない', async () => {
+  const file = join(home, 'work/web-app/.commands.toml');
+  const quick = (name) => cli(['quick', 'run', name, '--task', 1]);
+  cli(['task', 'open', 1]);
+  const first = front(1);
+  await settings('よく使うコマンド');
+  click('button', '追加…');
+  await sees('よく使うコマンドを追加');
+  // 名前 → 動かし方（初めのまま、新しいタブ） → コマンド。put は、何行でも書ける欄には使えない（前の欄にも入る）
+  put('textfield', '名前', 'where');
+  key('tab');
+  key('tab');
+  type('pwd');
+  key('return');
+  await until(() => assert.deepEqual(rows('quick', 'list'), [['where', 'everywhere', 'pwd']]));
+  close();
+  await gone('設定の分類');
+  click('popupbutton', 'よく使うコマンド');
+  click('menuitem', 'where');
+  await until(() => assert.notEqual(front(1), first));
+  await reads(front(1), '/work/web-app');
+  cli(['tab', 'close', front(1)]);
+
+  // 対話の zsh に打つと、# の後ろも動いてしまう。見せたとおり、注釈にする
+  writeFileSync(file, `[kyouyuu]\nrun = '''\n# note; echo wrong $((40+2))\necho shared $((40+2)) # wrong'''\n`);
+  assert.throws(() => quick('kyouyuu'), /まだ許可していません/);
+  await palette('kyou');
+  await sees('kyouyuu');
+  key('return');
+  await sees('echo shared $((40+2))');
+  shot('リポジトリのコマンドの許可');
+  const before = front(1);
+  click('button', '許可して実行');
+  await until(() => assert.notEqual(front(1), before));
+  const tab = front(1);
+  await reads(tab, '\nshared 42\n');
+  assert.ok(!read(tab).includes('wrong 42'));
+  // 許したものは、CLI からも動く。使っているタブは、前に出たまま
+  await reads(quick('kyouyuu'), 'shared 42');
+  assert.equal(front(1), tab);
+  writeFileSync(file, '[kyouyuu]\nrun = "echo changed"\n');
+  assert.throws(() => quick('kyouyuu'), /まだ許可していません/);
+
+  // 使っているタブに入力するだけのもの。許可の画面を閉じた後、キーボードは開いたタブにある
+  cli(['quick', 'set', 'part', 'echo part', '--to', 'insert']);
+  cli(['config', 'set', 'shortcuts.quick.part', 'cmd+j']);
+  key('j', 'cmd');
+  await reads(tab, '% echo part');
+  type('s');
+  await reads(tab, '% echo parts');
+  assert.ok(!read(tab).includes('\npart'), '実行はしない');
+  cli(['config', 'reset', 'shortcuts.quick.part']);
+  for (const name of ['where', 'part']) cli(['quick', 'remove', name]);
+  rmSync(file);
+  for (const [other] of rows('tab', 'list', '--task', 1).filter(([name]) => name !== first)) cli(['tab', 'close', other, '--force']);
 });
 
 test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
@@ -855,7 +985,7 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   const count = rows('task', 'list').length;
   cli(['tab', 'send', shell, '--enter', `id=$("$TASK_CLI" task add 'other' --worktree) && TASK_ID=$id "$TASK_CLI" claude start '直して'`]);
   await until(() => assert.equal(rows('task', 'list').length, count + 1), 20000);
-  const [other, , , folder] = rows('task', 'list').at(-1);
+  const [other, folder] = await made();
   const [third] = await until(() => rows('tab', 'list', '--task', other).find(([, , command]) => command === 'claude') ?? assert.fail('claude が無い'), 20000);
   await reads(third, `場所: ${basename(folder)}`);
   await reads(third, '|--|直して');
@@ -1153,6 +1283,15 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   await gone('開いているタブ（');
   cli(['config', 'reset', 'appearance.status_marks']);
   say(tab, 'idle');
+});
+
+test('⌘Q を 2 回押す設定にすると、1 回目では終わらない', async () => {
+  cli(['config', 'set', 'general.quit_twice', 'true']);
+  await wait(500);
+  key('q', 'cmd');
+  await sees('もう一度 ⌘Q を押すと終了します');
+  await gone('もう一度 ⌘Q を押すと終了します');
+  cli(['config', 'reset', 'general.quit_twice']);
 });
 
 /** ブラウザーの試験のサイトと、開いたタブ */
@@ -1691,6 +1830,154 @@ test('会話は、別のタスクにいても進んで知らせ、CLI だけで�
   cli(['chat', 'send', chat, 'fail']);
   assert.equal(cli(['chat', 'wait', chat]), 'error');
   assert.match(cli(['chat', 'read', chat]), /使える回数の上限に達しました/);
+});
+
+test('待たせた指示を直して途中で渡し、止めた作業を続け、返事から分岐して、圧縮できる', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'hi']);
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    await sees('hi を b が受け取りました');
+    cli(['chat', 'send', chat, 'wait']);
+    cli(['chat', 'send', chat, 'typo']);
+    // 直している間に、元のものが送られない
+    click('button', '編集');
+    await sees('編集するメッセージ');
+    act({ press_key: { key: 'a', modifiers: ['cmd'] } }, ...[...'fixed', 'return'].map((key) => ({ press_key: { key } })));
+    await until(() => assert.match(cli(['chat', 'queue', chat]), /\tfixed$/));
+    click('button', '今すぐ渡す');
+    await sees('途中で受け取りました: fixed');
+    assert.equal(cli(['chat', 'queue', chat]), '');
+    click('button', '停止');
+    await sees('停止しました');
+    shot('止めた会話');
+    click('button', '続ける');
+    await sees('続けてください。 を b が受け取りました');
+    cli(['chat', 'wait', chat]);
+    // 1 つ目の返事から分岐すると、そこまでのやり取りを持つ、別のタブが前に出る
+    const [[first]] = rows('chat', 'turns', chat);
+    const forked = cli(['chat', 'fork', chat, '--at', first]);
+    cli(['chat', 'show', forked]);
+    await sees('分岐した会話');
+    await gone('停止しました');
+    cli(['chat', 'send', forked, 'again']);
+    await sees('分岐（1 往復目の後）: again を b が受け取りました');
+    act({ click: { role: 'popupbutton', name: 'その他の操作' } }, { click: { role: 'menuitem', name: '会話を圧縮' } });
+    await sees('会話を圧縮しました（120K → 18K トークン）');
+    shot('分岐した会話');
+    act({ click: { role: 'popupbutton', name: 'その他の操作' } }, { click: { role: 'menuitem', name: '会話を削除…' } });
+    await sees('「hi」を削除しますか？');
+    click('button', '削除');
+    await until(() => assert.ok(!chats().some((one) => one.chat === forked)));
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
+});
+
+test('前の指示まで戻すと、エージェントだけが変えたファイルが戻り、元にも戻せる', async () => {
+  const folder = join(home, 'work/やり直し');
+  const read = (name) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : null);
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' });
+  mkdirSync(folder);
+  git('init', '-q');
+  writeFileSync(join(folder, 'a.txt'), '1\n');
+  const project = cli(['project', 'add', folder]);
+  const task = cli(['task', 'add', 'back', '--project', project]);
+  try {
+    cli(['task', 'open', task]);
+    const chat = cli(['chat', 'open', '--task', task, '--agent', 'parrot', '--text', 'hi']);
+    cli(['chat', 'wait', chat]);
+    const ask = (text) => {
+      cli(['chat', 'send', chat, text]);
+      cli(['chat', 'wait', chat]);
+    };
+    // 1 往復で変わったものは、差分で見られる
+    ask('edit a.txt');
+    click('button', '1 個のファイルを変更（+1 −0）');
+    await sees('会話での変更');
+    await sees('オウムが足した行（2 往復目）');
+    cli(['chat', 'show', chat]);
+    ask('edit b.txt');
+    writeFileSync(join(folder, 'b.txt'), '自分で直した\n');
+    writeFileSync(join(folder, 'own.txt'), '自分のもの\n');
+    // 2 つ目の指示の前まで戻す。自分で触ったものは、選ばなければ残る
+    click('button', 'ここからやり直す', { nth: 1 });
+    await sees('この指示の前まで戻しますか？');
+    await sees('会話の外でも変わったファイル');
+    shot('戻す前の確認');
+    click('button', '戻す');
+    await until(() => assert.equal(read('a.txt'), '1\n'));
+    await sees('AXTextArea "メッセージ" = "edit a.txt"');
+    assert.deepEqual([read('b.txt'), read('own.txt')], ['自分で直した\n', '自分のもの\n']);
+    ask('again');
+    await sees('分岐（1 往復目の後）: again');
+    shot('戻した会話');
+    // 続きを話した後でも、戻す前に戻せる
+    click('button', '元に戻す');
+    await sees('戻す前の状態に戻しますか？');
+    click('button', '元に戻す');
+    await until(() => assert.equal(read('a.txt'), '1\nオウムが足した行（2 往復目）\n'));
+    await gone('again');
+    assert.deepEqual(rows('chat', 'turns', chat).map((row) => row.at(-1)), ['hi', 'edit a.txt', 'edit b.txt']);
+    // 利用者のブランチや履歴に、記録は出ない。会話を消すと、記録も消える
+    const records = () => git('for-each-ref', '--format=%(refname)');
+    assert.match(records(), /^refs\/chat-checkpoints\//);
+    cli(['chat', 'remove', chat]);
+    await until(() => assert.equal(records(), ''));
+  } finally {
+    cli(['task', 'remove', task, '--force']);
+    cli(['project', 'remove', project]);
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('サブエージェントの中を見て、親の会話で確認に答え、1 つだけ止める', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'team']);
+  try {
+    cli(['chat', 'show', chat]);
+    // 誰の確認かが、名前で分かる
+    await sees('この操作を許可しますか？');
+    assert.equal(cli(['chat', 'wait', chat]), 'blocked');
+    shot('サブエージェント');
+    click('button', '許可 Yes');
+    await until(() => assert.deepEqual(rows('chat', 'subagents', chat).map(([, state, title]) => [state, title]), [['completed', '掃除'], ['in_progress', '見張り']]));
+    click('button', '見張り 変わるのを待つ');
+    await sees('見張りを始めます。');
+    await sees('変わったら教えてください');
+    shot('サブエージェントの中');
+    click('button', '戻る');
+    click('button', '「見張り」を停止');
+    await sees('2 つとも終わりました。');
+    const [[first]] = rows('chat', 'subagents', chat);
+    assert.match(cli(['chat', 'read', chat, '--subagent', first]), /答え: yes$/);
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
+});
+
+test('途中で別のエージェントに切り替えると、これまでの要点を渡して続き、切り替える前まで戻すと、元の相手に戻る', async () => {
+  addParrot('finch', 'フィンチ');
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'hi']);
+  const agent = () => rows('chat', 'list').find(([one]) => one === chat)[3];
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    act(...[['popupbutton', 'その他の操作'], ['menuitem', 'エージェントを切り替え'], ['menuitem', 'フィンチ']].map(([role, name]) => ({ click: { role, name } })));
+    await sees('フィンチ に切り替えました');
+    click('button', 'インストール');
+    cli(['chat', 'send', chat, 'next']);
+    cli(['chat', 'wait', chat]);
+    // 前の相手と話したことが、指示の前に付いている
+    assert.match(cli(['chat', 'read', chat]), /> hi\n[^]*next\*\* を b が受け取りました/);
+    assert.equal(agent(), 'finch');
+    shot('切り替えた会話');
+    click('button', 'ここからやり直す', { nth: 0 });
+    click('button', '戻す');
+    await until(() => assert.equal(agent(), 'parrot'));
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+    cli(['plugin', 'disable', 'finch']);
+  }
 });
 
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {

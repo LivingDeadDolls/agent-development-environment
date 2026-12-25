@@ -3,16 +3,23 @@
 //! 知らないものは読み飛ばす（新しい版のエージェントとも話せるように）。エージェントの書いた文字は、信用しない。
 
 use serde_json::{Value, json};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     draft::{Attached, Attachment, Body, Command, Takes},
-    model::{Allow, Choice, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Tool},
+    model::{
+        Allow, Can, Choice, Compaction, Content, Detail, Field, FieldKind, Pick, Place, Progress, Step, Subagent, Tool,
+    },
 };
 
 /// 話せる版。
 pub const VERSION: u64 = 1;
 /// `session/set_mode` で変えるもの（`configOptions` を出さない、前からあるエージェント用）の番号。
 pub const MODE: &str = "mode";
+/// 会話を要約させるコマンドの名前。ACP には専用の頼み方が無く、どのアダプターも、この名前のコマンドで受ける。
+pub const COMPACT: &str = "compact";
+/// 作業の途中で指示を渡す。ACP の外の形で、`initialize` の `_meta.steering` で名乗ったものだけが受ける。
+pub const STEER: &str = "_session/steering";
 /// 覚えておく、道具の 1 つの文字の長さの上限（バイト）。超えたら、初めと終わりだけを残す。
 const LARGE: usize = 200_000;
 
@@ -23,9 +30,46 @@ pub fn introduction(client: &Value) -> Value {
         "clientInfo": client,
         "clientCapabilities": {
             "elicitation": { "form": {} },
-            "session": { "configOptions": { "boolean": {} }, "notices": {} },
+            "session": { "configOptions": { "boolean": {} }, "notices": {}, "cursors": {}, "compaction": {} },
+            "subagents": {},
         },
     })
+}
+
+/// `initialize` の返事から読む、できること。要約できるかは、後から届くコマンドの一覧（`commands`）で分かる。
+pub fn can(hello: &Value) -> Can {
+    Can {
+        // ACP の外の形。両方のアダプター（Claude と Codex）で同じ
+        steer: hello["_meta"]["steering"]["supported"] == true,
+        fork: hello["agentCapabilities"]["sessionCapabilities"]["fork"].is_object(),
+        compact: false,
+    }
+}
+
+/// 時刻（RFC 3339）を、UNIX 秒にする。
+pub fn time(value: &Value) -> Option<i64> {
+    Some(OffsetDateTime::parse(value.as_str()?, &Rfc3339).ok()?.unix_timestamp())
+}
+
+/// 会話の中の位置（`cursor_update`）のうち、手元にあるもののすぐ後で、そこから会話を写せるもの。
+/// すぐ前を指すものは、もう一度届いた前のやり取りの中のものなので、使わない。
+pub fn cursor(update: &Value) -> Option<String> {
+    let usable = update["capabilities"]["fork"].is_object() && update["anchor"]["position"] == "after";
+    update["cursorId"].as_str().filter(|_| usable).map(str::to_owned)
+}
+
+/// 会話の要約の知らせ（`compaction_update`）で、書かれている項目だけを変える。
+pub fn update_compaction(update: &Value, compaction: &mut Compaction) {
+    if let Some(now) = progress(&update["status"]) {
+        compaction.progress = now;
+    }
+    if update.get("summary").is_some() {
+        let parts: Vec<_> = list(&update["summary"]).filter_map(markdown).collect();
+        compaction.summary = clipped(parts.join("\n\n"), LARGE);
+    }
+    if let Some(error) = text(&update["error"]) {
+        compaction.error = error;
+    }
 }
 
 /// 指示として受け取れるもの。`can` は、`initialize` の返事の agentCapabilities。
@@ -149,12 +193,12 @@ fn fenced(text: &str) -> String {
     format!("{fence}\n{text}\n{fence}")
 }
 
-/// 長すぎる文字の、真ん中を除く。
-fn clipped(text: String) -> String {
-    if text.len() <= LARGE {
+/// `most` バイトより長い文字の、真ん中を除く。
+pub fn clipped(text: String, most: usize) -> String {
+    if text.len() <= most {
         return text;
     }
-    let (head, tail) = (text.floor_char_boundary(LARGE / 2), text.ceil_char_boundary(text.len() - LARGE / 2));
+    let (head, tail) = (text.floor_char_boundary(most / 2), text.ceil_char_boundary(text.len() - most / 2));
     format!("{}\n\n…\n\n{}", &text[..head], &text[tail..])
 }
 
@@ -167,7 +211,7 @@ fn raw(value: &Value) -> Value {
         other => other.clone(),
     };
     let text = shown.to_string();
-    if text.len() <= LARGE { shown } else { clipped(text).into() }
+    if text.len() <= LARGE { shown } else { clipped(text, LARGE).into() }
 }
 
 fn progress(value: &Value) -> Option<Progress> {
@@ -193,7 +237,7 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
     let other = |kind: &str| Content::Other { kind: plain(kind) };
     Some(match kind {
         "content" => match markdown(&value["content"]) {
-            Some(text) => Content::Text { text: clipped(text) },
+            Some(text) => Content::Text { text: clipped(text, LARGE) },
             None => other(value["content"]["type"].as_str()?),
         },
         "diff" => {
@@ -214,6 +258,42 @@ fn content(value: &Value, folder: &str) -> Option<Content> {
 /// 始まったばかりの道具の呼び出し。`tool_call` に書かれていない項目の値。
 pub fn blank_tool() -> Tool {
     Tool { title: String::new(), kind: "other".into(), progress: Progress::Pending, places: vec![] }
+}
+
+/// 聞いたばかりのサブエージェント。
+pub fn blank_subagent() -> Subagent {
+    let text = String::new;
+    Subagent { title: text(), detail: text(), model: text(), progress: Progress::Pending, stoppable: false, since: 0 }
+}
+
+/// サブエージェントの知らせ（`subagent_update`）で、書かれている項目だけを変える。null は、分からなくなった。
+pub fn update_subagent(update: &Value, one: &mut Subagent) {
+    let plainly = |name: &str| update.get(name).map(|value| text(value).unwrap_or_default());
+    if let Some(title) = plainly("title") {
+        one.title = title;
+    }
+    if let Some(detail) = plainly("description") {
+        one.detail = detail;
+    }
+    if let Some(can) = update.get("capabilities") {
+        one.stoppable = can["cancel"].is_object();
+    }
+    if let Some(state) = update.get("state") {
+        one.progress = match (state["state"].as_str(), state["stopReason"].as_str()) {
+            (Some("running" | "requires_action"), _) => Progress::InProgress,
+            (Some("idle"), None | Some("end_turn")) => Progress::Completed,
+            (Some("idle"), Some("cancelled")) => Progress::Cancelled,
+            (Some("idle"), Some(_)) => Progress::Failed,
+            _ => Progress::Pending,
+        };
+    }
+}
+
+/// 選ばせるもの（`configOptions`）から、使っているモデルの名前。
+pub fn model(options: &Value) -> Option<String> {
+    let choice = choices(options).into_iter().find(|choice| choice.category == "model")?;
+    let name = choice.picks.iter().find(|pick| choice.value == pick.value).map(|pick| pick.name.clone());
+    name.or_else(|| choice.value.as_str().map(str::to_owned))
 }
 
 /// 道具の呼び出しの知らせ（`tool_call` か `tool_call_update`）で、書かれている項目だけを変える。`folder` は、作業するフォルダ。
@@ -241,7 +321,7 @@ pub fn update_tool(update: &Value, folder: &str, tool: &mut Tool, detail: &mut D
     }
     // コマンドの出力を、書かれるそばから送る、ACP の外の形（Codex のアダプターなど）
     if let Some(more) = text(&update["_meta"]["terminal_output_delta"]["data"]) {
-        detail.log = clipped(format!("{}{more}", detail.log));
+        detail.log = clipped(format!("{}{more}", detail.log), LARGE);
     }
 }
 

@@ -10,6 +10,7 @@ use std::{
 use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
 use adapter_files::{Finder, LocalDisk, Watch};
+use adapter_git::GitCheckpoints;
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -86,6 +87,8 @@ pub struct Opened {
 #[derive(Debug, Serialize)]
 pub struct LoadedConfig {
     pub config: Config,
+    /// 標準の値
+    pub usual: Config,
     pub error: Option<Message>,
 }
 
@@ -196,7 +199,13 @@ impl Core {
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
                 drafts: Box::new(r.clone()),
                 recents: Box::new(r.clone()),
-                chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
+                chats: Chats::new(
+                    Arc::new(r.clone()),
+                    Box::new(Programs),
+                    Some(Arc::new(GitCheckpoints::new(data))),
+                    &command_name(),
+                    env!("CARGO_PKG_VERSION"),
+                ),
                 reviews: Reviews::new(Box::new(r)),
             }),
             turn,
@@ -236,9 +245,12 @@ impl Core {
     }
 
     pub fn load_config(&self) -> LoadedConfig {
+        let usual = Config::default();
         match self.settings.get() {
-            Ok(config) => LoadedConfig { config, error: None },
-            Err(e) => LoadedConfig { config: Config::default(), error: Some(settings_error(e, &self.settings_path)) },
+            Ok(config) => LoadedConfig { config, usual, error: None },
+            Err(e) => {
+                LoadedConfig { config: usual.clone(), usual, error: Some(settings_error(e, &self.settings_path)) }
+            }
         }
     }
 
@@ -353,6 +365,7 @@ impl Core {
         // まだ作っている途中なら、先にやめさせる。できてしまうと、一覧に無い worktree が残る
         tasks.stop_making(Some(task));
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
+        let records = self.chat_records(task);
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
@@ -363,7 +376,10 @@ impl Core {
             self.chats()?.close_task(task).map_err(store_error)?;
             tasks.remove_worktree(task).map_err(task_error)?;
         }
-        tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
+        tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)?;
+        // 消し終えてから片付ける。途中で断られたら、まだ戻せるように
+        records.into_iter().for_each(|(chats, folder)| self.forget_chat_records(&chats, &folder));
+        Ok(())
     }
 
     pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
@@ -374,8 +390,12 @@ impl Core {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         let inside = self.board()?.tasks.into_iter().filter(|task| task.project == project).map(|task| task.id);
-        self.route_removing(&inside.collect::<Vec<_>>(), false, by);
-        tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
+        let inside = inside.collect::<Vec<_>>();
+        self.route_removing(&inside, false, by);
+        let records: Vec<_> = inside.iter().filter_map(|task| self.chat_records(*task)).collect();
+        tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)?;
+        records.into_iter().for_each(|(chats, folder)| self.forget_chat_records(&chats, &folder));
+        Ok(())
     }
 
     pub fn layout(&self, task: TaskId) -> Result<Layout, Message> {
@@ -600,6 +620,13 @@ impl Core {
         // 直前までの出力は、開けたという返事より先に届いている
         let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
         Ok(Joined { listener, size, output, ended })
+    }
+
+    /// 直前までの出力を読む。シェルが無ければ起動する。
+    pub(crate) fn glance_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let joined = self.join_terminal(terminal)?;
+        self.terminals.detach(joined.listener, 0);
+        Ok(joined)
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {

@@ -8,19 +8,28 @@ export interface Config {
   editor: EditorConfig;
   files: FilesConfig;
   notifications: NotificationsConfig;
+  chat: ChatConfig;
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
+  /** よく使うコマンド（名前 → 中身）。全体のもの。変えるのは QuickPort */
+  commands: Record<string, QuickConfig>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ */
-  projects: Record<string, { base?: string }>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ。commands は、そのプロジェクトだけの、よく使うコマンド */
+  projects: Record<string, { base?: string; commands: Record<string, QuickConfig> }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'chat' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+
+/** 設定に書いてある、よく使うコマンド。to は、空なら無い */
+interface QuickConfig {
+  run: string;
+  to?: string;
+}
 
 export interface CustomTheme {
   title: string;
@@ -35,6 +44,10 @@ export interface GeneralConfig {
   language: 'system' | 'ja' | 'en';
   confirm_close: boolean;
   check_updates: boolean;
+  /** ⌘Q は、続けて 2 回で終わる */
+  quit_twice: boolean;
+  /** 初めての案内を、まだ出していない */
+  welcome: boolean;
 }
 
 export interface AppearanceConfig {
@@ -60,6 +73,15 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+export interface ChatConfig {
+  /** 作業の途中で送った指示の扱い。queue は、終わるまで待つ。steer は、途中でもすぐに渡す */
+  follow_up: 'queue' | 'steer';
+  /** 契約の枠を使い切ったら、戻ってから自動で続ける */
+  continue_after_limit: boolean;
+  /** アプリを終えて途中で止まった作業を、開き直したときに自動で続ける */
+  continue_after_restart: boolean;
 }
 
 export interface EditorConfig {
@@ -107,5 +129,7 @@ export interface TerminalConfig {
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */
 export interface LoadedConfig {
   config: Config;
+  /** 標準の値 */
+  usual: Config;
   error: Message | null;
 }

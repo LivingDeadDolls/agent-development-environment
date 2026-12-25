@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Chat } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
+  import Icon from '../../components/Icon.svelte';
   import PermissionCard from './PermissionCard.svelte';
   import QuestionCard from './QuestionCard.svelte';
 
@@ -8,6 +9,13 @@
   let { chat, number, openLink }: { chat: Chat; number: number; openLink: (href: string) => void } = $props();
   const t = getTranslate();
   const item = $derived(chat.item(number));
+  /** サブエージェントの確認なら、その名前。親の会話で答えるので、誰のことか分かるように */
+  const from = $derived.by(() => {
+    const within = chat.view?.asked.find((one) => one.number === number)?.within;
+    if (within === undefined) return null;
+    const own = chat.view?.subagents.find((one) => one.number === within)?.item;
+    return (own?.type === 'subagent' && own.title) || t('chat-subagent');
+  });
   /** 送っている途中。二重に答えない */
   let busy = $state(false);
 
@@ -20,6 +28,7 @@
 
 {#if item?.type === 'permission' || item?.type === 'question'}
   <section aria-label={t('tab-blocked')}>
+    {#if from}<p class="from"><Icon name="agents" size={13} />{from}</p>{/if}
     {#if item.type === 'permission'}
       <PermissionCard {chat} permission={item} {busy} {openLink} onAnswer={answer} />
     {:else}
@@ -47,5 +56,11 @@
     margin: 0;
     color: var(--muted);
     font-size: var(--text-s);
+  }
+
+  .from {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
   }
 </style>

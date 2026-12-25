@@ -35,7 +35,7 @@ impl Table {
         let seen = Arc::new(Mutex::new(vec![]));
         let log = seen.clone();
         let listener = move |change: &Change| lock(&log).push(serde_json::to_value(change).unwrap());
-        self.chats.listen(self.chat, Box::new(listener)).unwrap();
+        self.chats.listen(self.chat, None, Box::new(listener)).unwrap();
         seen
     }
 }
@@ -67,7 +67,7 @@ fn a_draft_is_sent_with_its_attachments_and_is_empty_afterwards() {
     table.ready_for(true);
     chats.attach(*chat, vec![image("a.png", 3), file("/w/b.pdf")]).unwrap();
     chats.keep_draft(*chat, "見").unwrap();
-    chats.send_draft(*chat, "見て").unwrap();
+    chats.send_draft(*chat, "見て", Way::Queue).unwrap();
     assert_eq!(table.drafted(), (String::new(), vec![]));
     let prompt = table.answer("session/prompt", json!({ "stopReason": "end_turn" }));
     let expected = json!([
@@ -80,9 +80,9 @@ fn a_draft_is_sent_with_its_attachments_and_is_empty_afterwards() {
     assert_eq!(attachments.len(), 2);
 
     // 文が無くても、付けたものだけで送れる。何も無ければ、送れない
-    assert_eq!(chats.send_draft(*chat, " "), Err(ChatError::Blank));
+    assert_eq!(chats.send_draft(*chat, " ", Way::Queue), Err(ChatError::Blank));
     chats.attach(*chat, vec![image("only.png", 3)]).unwrap();
-    chats.send_draft(*chat, "").unwrap();
+    chats.send_draft(*chat, "", Way::Queue).unwrap();
     assert_eq!(table.answer("session/prompt", json!({ "stopReason": "end_turn" }))["prompt"][0]["data"], "only.png");
 }
 
@@ -92,7 +92,7 @@ fn a_draft_that_cannot_be_written_down_stays_in_the_input() {
     let Table { chats, chat, .. } = &table;
     chats.attach(*chat, vec![file("/w/a")]).unwrap();
     *lock(&table.memory.full) = true;
-    assert_eq!(chats.send_draft(*chat, "x"), Err(ChatError::Store(StoreError::Full)));
+    assert_eq!(chats.send_draft(*chat, "x", Way::Queue), Err(ChatError::Store(StoreError::Full)));
     assert_eq!((table.drafted(), table.view().queue.len()), (("x".into(), vec!["a".into()]), 0));
 }
 
@@ -141,18 +141,18 @@ fn too_many_or_too_large_attachments_are_refused_and_nothing_is_lost() {
     chats.attach(*chat, files(MOST - 1)).unwrap();
     assert_eq!(chats.attach(*chat, files(2)), Err(ChatError::TooMany));
     assert_eq!(table.view().attachments.len(), MOST - 1);
-    assert_eq!(chats.send_with(*chat, "x", files(MOST + 1)), Err(ChatError::TooMany));
+    assert_eq!(chats.send_with(*chat, "x", files(MOST + 1), Way::Queue), Err(ChatError::TooMany));
     assert_eq!(chats.attach(*chat, vec![image("a.png", TOTAL + 1)]), Err(ChatError::TooLarge));
 
     // 止めて戻ってきたもので増えすぎたら、減らすまで送れない
     table.ready_for(true);
     chats.send(*chat, "1").unwrap();
-    chats.send_with(*chat, "2", files(2)).unwrap();
+    chats.send_with(*chat, "2", files(2), Way::Queue).unwrap();
     assert_eq!(chats.stop(*chat).unwrap(), ["2"]);
     assert_eq!(table.view().attachments.len(), MOST + 1);
-    assert_eq!(chats.send_draft(*chat, "x"), Err(ChatError::TooMany));
+    assert_eq!(chats.send_draft(*chat, "x", Way::Queue), Err(ChatError::TooMany));
     chats.detach(*chat, table.view().attachments[0].id).unwrap();
-    chats.send_draft(*chat, "x").unwrap();
+    chats.send_draft(*chat, "x", Way::Queue).unwrap();
     assert_eq!(table.drafted().1, Vec::<String>::new());
 }
 
@@ -162,7 +162,7 @@ fn a_prompt_the_agent_cannot_take_is_not_sent_and_the_next_one_is() {
     let Table { chats, chat, .. } = &table;
     // 受け取れるかは、起動するまで分からない
     assert_eq!(table.view().takes, None);
-    chats.send_with(*chat, "見て", vec![image("a.png", 3)]).unwrap();
+    chats.send_with(*chat, "見て", vec![image("a.png", 3)], Way::Queue).unwrap();
     chats.send(*chat, "次").unwrap();
     table.ready_for(false);
     assert_eq!(table.view().takes, Some(Takes { images: false, texts: true }));
@@ -175,7 +175,7 @@ fn a_prompt_the_agent_cannot_take_is_not_sent_and_the_next_one_is() {
     let table = Table::new();
     table.ready_for(true);
     let broken = Added { body: None, ..image("a.png", 3) };
-    table.chats.send_with(table.chat, "見て", vec![broken]).unwrap();
+    table.chats.send_with(table.chat, "見て", vec![broken], Way::Queue).unwrap();
     let Some(Item::Note { note: Note::Lost, .. }) = table.items().pop() else { panic!() };
     assert_eq!(table.view().phase, Phase::Ready);
 }
@@ -234,4 +234,41 @@ fn what_was_asked_before_is_found_without_the_rest() {
     let [second, third] = &sent(u32::MAX, 2)[..] else { panic!() };
     assert_eq!((&second.item, &third.item), (&user("2"), &user("3")));
     assert_eq!(sent(second.number, 9).into_iter().map(|one| one.item).collect::<Vec<_>>(), [user("1")]);
+}
+
+#[test]
+fn what_is_attached_goes_along_with_every_way_of_sending() {
+    let table = Table::new();
+    let Table { chats, chat, .. } = &table;
+    table.start();
+    let can = json!({ "promptCapabilities": { "image": true }, "sessionCapabilities": { "fork": {} } });
+    let hello =
+        json!({ "protocolVersion": 1, "agentCapabilities": can, "_meta": { "steering": { "supported": true } } });
+    table.answer("initialize", hello);
+    table.answer("session/new", json!({ "sessionId": "s1" }));
+    chats.attach(*chat, vec![image("a.png", 3)]).unwrap();
+    chats.send_draft(*chat, "見て", Way::Queue).unwrap();
+    // 作業の途中で渡す
+    chats.attach(*chat, vec![file("/w/b.pdf")]).unwrap();
+    chats.send_draft(*chat, "これも", Way::Now).unwrap();
+    let steer = table.heard().into_iter().rfind(|one| one["method"] == "_session/steering").unwrap();
+    assert_eq!(steer["params"]["prompt"][1]["name"], "b.pdf");
+    table.say(json!({ "id": steer["id"], "result": { "outcome": "injected" } }));
+    let Some(Item::User { attachments, steered: true, .. }) = table.items().pop() else { panic!() };
+    assert_eq!(attachments[0].name, "b.pdf");
+    // 1 つにまとめる
+    chats.send_with(*chat, "1", vec![file("/w/c")], Way::Queue).unwrap();
+    chats.send_with(*chat, "", vec![file("/w/d")], Way::Queue).unwrap();
+    chats.change_queue(*chat, QueueChange::Merge).unwrap();
+    let [Waiting { text, attachments, .. }] = &table.view().queue[..] else { panic!() };
+    assert_eq!((text.as_str(), attachments.len()), ("1", 2));
+    chats.stop(*chat).unwrap();
+    table.say(json!({ "id": 3, "result": { "stopReason": "cancelled" } }));
+    assert_eq!(table.drafted(), (String::new(), vec!["c".into(), "d".into()]));
+
+    // 前の指示まで戻すと、文も、付けたものも、書きかけに戻る。写した会話でも、画像を開ける
+    let fork = chats.fork(*chat, None).unwrap();
+    assert_eq!(chats.body(fork, 1), Ok(Some(body("a.png"))));
+    chats.move_to(*chat, "/w", Aim::Before(1), None).unwrap();
+    assert_eq!(table.drafted(), ("見て".into(), vec!["c".into(), "d".into(), "a.png".into()]));
 }

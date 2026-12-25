@@ -10,6 +10,7 @@ settings-place = { $page } / { $part }
 settings-search-none = No results
 settings-language-words = locale japanese english
 settings-confirm-close-words = warn dialog quit
+settings-quit-twice-words = exit close confirm accident
 settings-file-words = edit export backup
 settings-cli-words = command line script automation
 settings-version-words = upgrade latest release
@@ -36,6 +37,8 @@ settings-wrap-words = word wrap line break
 settings-whitespace-words = spaces tabs invisibles
 file-show-words = hidden dotfiles gitignore explorer
 settings-notice-words = notify alert
+settings-chat-follow-up-words = steer queue interrupt follow-up
+settings-chat-continue-words = continue resume automatic limit quota restart
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -45,6 +48,8 @@ settings-page-terminal = Terminal
 settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
+settings-page-chat = Chat
+settings-page-quick = Quick commands
 settings-page-plugins = Plugins
 settings-page-project = Project
 settings-group-app = App
@@ -103,6 +108,9 @@ update-detail = The app will reopen. Running commands keep going, but the work o
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
+settings-quit-twice = Press ⌘Q twice to quit
+settings-quit-twice-detail = Keeps you from quitting by accident.
+settings-reset = Reset “{ $name }” to default
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
 settings-file-open = Open
@@ -114,6 +122,17 @@ settings-project-icon = Icon
 settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
 settings-project-icon-choose = Choose…
 settings-project-icon-remove = Remove
+settings-quick-words = script task action register
+settings-quick-add = Add a command
+settings-quick-add-detail = Commands in the repository’s .commands.toml work too.
+settings-quick-add-open = Add…
+settings-quick-menu = Menu for “{ $name }”
+settings-quick-edit = Edit…
+settings-quick-copy = Copy Command
+settings-quick-remove = Delete…
+settings-quick-remove-title = Delete “{ $name }”?
+settings-quick-remove-detail = This only removes it from your quick commands.
+settings-quick-remove-submit = Delete
 settings-plugin-add = Add a plugin
 settings-plugin-add-detail = Put plugins in the folder. Only add plugins you trust.
 settings-plugin-folder = Open Folder
@@ -344,6 +363,36 @@ project-remove-submit = Remove from List
 dialog-cancel = Cancel
 dialog-close = Close
 
+welcome-title = Getting Started
+welcome-done = Done
+welcome-project = Project
+welcome-project-detail = Choose the folder you want to work in.
+welcome-project-choose = Choose Folder…
+welcome-agent = Agents
+welcome-agent-detail = Turn on the ones you use. You can change this later in Settings.
+welcome-task = Create a Task…
+welcome-skip = Skip
+
+quick-title = Quick commands
+quick-add-title = Add a quick command
+quick-edit-title = Edit quick command
+quick-name = Name
+quick-name-example = e.g. Dev server
+quick-taken = This name is already in use
+quick-run = Command
+quick-run-example = e.g. npm run dev
+quick-prompt = Prompt
+quick-prompt-example = e.g. Review my changes
+quick-to = Action
+quick-to-tab = Run in a new tab
+quick-to-insert = Type into the current tab
+quick-to-prompt = Prompt { $title }
+quick-save = Save
+quick-allow-title = Run “{ $name }”?
+quick-allow-detail = This comes from .commands.toml in the repository. Check what it does before you allow it.
+quick-allow-more = Scroll to the end to allow this
+quick-allow-submit = Allow and Run
+
 palette-search = Search places and actions
 palette-none = No results
 palette-back = Back
@@ -468,6 +517,91 @@ chat-stop = Stop
 chat-stop-force = Force Stop
 chat-queue = Waiting to be sent
 chat-queue-back = Move Back to the Message Box
+chat-queue-resume = Send
+chat-queue-now = Deliver Now
+chat-queue-edit = Edit
+chat-queue-save = Save
+chat-queue-cancel = Cancel
+chat-queue-remove = Remove
+chat-queue-move = Move (arrow keys work too)
+chat-queue-text = Message to edit
+chat-send-now = Deliver Now
+chat-send-instead = Reject and Send This Instead
+chat-instead-example = Tell the agent what to do instead of allowing this
+chat-continue = Continue
+chat-fork = Fork from Here
+chat-origin = Forked from another chat
+chat-origin-open = Open the Original Chat
+chat-origin-handed = Handed over from another chat
+chat-origin-bring = Take the Reply Back
+chat-origin-briefing = Handed over from another chat. Your first message will include a summary of it.
+chat-switch = Switch Agent
+chat-hand = Hand Over to a New Chat
+chat-next = Switching to { $agent } when the current work is done
+chat-next-cancel = Cancel
+chat-note-switched = Switched to { $agent }. Your next message will include a summary of the conversation so far.
+chat-brief =
+    This is a digest of the conversation so far. You are taking it over from here.
+    Lines starting with “>” were written by the user, lines starting with “- ” are work that was done, and the rest are the agent’s replies. “…” marks what didn’t fit.
+    Use the digest to understand the situation. The user’s current message comes right after it.
+    If you need more, `"$TASK_CLI" chat read { $chat } --turns 100` prints the earlier conversation.
+chat-more = More Actions
+chat-compact = Compact Conversation
+chat-restart = Restart Agent
+chat-clear = Clear the Agent’s Memory
+chat-remove = Delete Chat…
+chat-remove-title = Delete “{ $title }”?
+chat-remove-detail = What was said is deleted and can’t be restored.
+chat-remove-submit = Delete
+chat-compacting = Compacting the conversation
+chat-compacted = Compacted the conversation
+chat-compacted-size = Compacted the conversation ({ $before }K → { $after }K tokens)
+chat-compact-failed = Couldn’t compact the conversation
+chat-compact-cancelled = Compacting was canceled
+settings-chat-follow-up = Messages sent while the agent works
+settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
+settings-chat-follow-up-queue = Deliver after the work
+settings-chat-follow-up-steer = Deliver at once
+settings-chat-after-limit = Continue automatically when a plan limit resets
+settings-chat-after-restart = Continue work cut off by quitting when the app opens again
+chat-queue-merge = Combine into One
+chat-side = Ask on the Side
+chat-origin-side = A question on the side. It knows what was said in the original chat.
+chat-background = Work Still Running
+chat-end-quota = Stopped partway because a plan limit was reached
+chat-quota = You’ve reached a plan limit
+chat-quota-resets = You’ve reached a plan limit. It resets at { $time }.
+chat-quota-wait = Continue When It Resets
+chat-quota-waiting = Continuing automatically at { $time }
+chat-quota-cancel = Cancel
+chat-note-unrecorded = Checking the folder takes too long, so file changes aren’t recorded in this chat
+chat-changed = { $count ->
+        [one] Changed { $count } file (+{ $added } −{ $deleted })
+       *[other] Changed { $count } files (+{ $added } −{ $deleted })
+    }
+chat-rewind = Rewind to Here
+chat-rewound = { $count ->
+        [0] Restored the files
+        [one] Went back { $count } turn
+       *[other] Went back { $count } turns
+    }
+chat-undo = Undo
+chat-rewind-title = Go back to before this message?
+chat-undo-title = Undo the rewind?
+chat-rewind-detail = What came after is hidden, and you can undo this later.
+chat-rewind-submit = Go Back
+chat-rewind-files = Restore files too
+chat-rewind-none = No files change
+chat-rewind-unrecorded = There’s no record of the files, so only the conversation goes back
+chat-rewind-committed = Commits and branches don’t go back
+chat-rewind-outside = Also changed outside this chat (kept as they are unless selected)
+chat-rewind-left = These files couldn’t be restored: { $files }
+chat-rewind-how-added = Delete
+chat-rewind-how-changed = Revert
+chat-rewind-how-deleted = Bring back
+chat-rewind-unsaved = Can’t be restored because their contents weren’t recorded: { $files }
+diff-scope-trees = Changes in a Chat
+chat-note-cleared = The agent’s memory was cleared. It doesn’t remember anything above.
 chat-starting = Starting
 chat-stopping = Stopping
 chat-took = { $minutes ->
@@ -483,7 +617,14 @@ chat-work-execute = Commands run
 chat-work-edit = Files changed
 chat-work-read = Files read
 chat-work-search = Searches
+chat-work-agent = Subagents
 chat-work-other = Other
+chat-subagent = Subagent
+chat-subagent-line = - Subagent { $number }: { $title }
+chat-subagents = Running Subagents
+chat-subagent-stop = Stop “{ $title }”
+chat-subagent-back = Back
+chat-subagent-done = Done
 chat-plan = To-do list ({ $done } of { $count } done)
 chat-tool-failed = Failed
 chat-tool-cancelled = Cancelled
@@ -510,7 +651,8 @@ chat-end-stopped = Stopped
 chat-end-limit = Stopped partway because the agent reached a limit
 chat-end-refused = The agent declined this request
 chat-end-failed = Ended with an error
-chat-end-closed = Ended partway. Send a message to continue where it left off.
+chat-end-closed = Ended partway
+chat-continue-prompt = Please continue.
 chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
 chat-note-unset = Couldn’t set “{ $name }” to { $value }
 chat-note-no-images = The agent doesn’t support images, so the message above wasn’t sent
@@ -868,6 +1010,9 @@ find-replace = Replace
 find-replace-all = Replace All
 find-replace-toggle = Show or Hide Replace
 find-newer = Down
+terminal-menu = Terminal menu
+terminal-copy-name = Copy Tab Number "{ $tab }"
+terminal-reset-detail = Use this when the keyboard, mouse, or display stops working properly.
 terminal-link = ⌘-click to open: { $link }
 terminal-lost = The background process ended, and the work in every tab has stopped.
 terminal-ended = The shell exited.
@@ -894,8 +1039,9 @@ cli-usage =
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
     project branches <number>           List branches a worktree can start from (name, working folder using it)
 
-    task list                           List tasks (number, project, name, worktree folder, and place:
-                                        pinned or archived)
+    task list                           List tasks (number, project, name, worktree folder, place: pinned
+                                        or archived, and preparation: fetch, create or start while not
+                                        ready yet, stopped if it failed)
     task add <name> [--project number] [--agent plugin] [--prompt text]
                                         Add a task and print its number. --agent starts that plugin in the first tab and
                                         passes it the text of --prompt (if the name is '', its first line is used)
@@ -930,6 +1076,10 @@ cli-usage =
                                         including those scrolled away (up to 10000)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
+    tab clear <tab>                     Clear the screen and what scrolled away, except the line with the cursor.
+                                        Refused in a full-screen program
+    tab reset <tab>                     Bring the keyboard, mouse, and display back to normal, such as after a crash.
+                                        What is running keeps running
     tab move <tab> <position> [--inside]  Move a tab to that position, counting from the left of the tab bar.
                                         --inside moves it to that position within its group instead
     tab join <tab> <other> [--side side]  Put a tab beside the other one, in the same group
@@ -967,9 +1117,13 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text> [--file path]…
-                                        Send a prompt. If the agent is working, it is delivered after that. --file attaches
-                                        an image or a file (repeatable; also works with chat open and chat draft)
+    chat read <chat> [--turns count] [--subagent number]
+                                        Print the last reply, and the question if an answer is needed. With --turns,
+                                        print that many of the last turns, including prompts and work. With --subagent,
+                                        print what was said inside that subagent
+    chat send <chat> <text> [--now] [--file path]…
+                                        Send a prompt. If the agent is working, it is delivered after that (--now: at once).
+                                        --file attaches an image or a file (repeatable; also works with chat open and chat draft)
     chat draft <chat> <text> [--file path]…
                                         Add to the message box without sending
     chat attach <text> [--to chat | --task number] [--name name] [--at place] [--note comment]
@@ -987,10 +1141,43 @@ cli-usage =
                                         Ask the user to enter a key or a password. Prints the path of a file with the value
                                         (it isn’t kept in the chat). Without --to, asks in the chat of the current tab
     chat stop <chat>                    Stop the work and print the prompts that were not sent. Run it again to force it to stop
+    chat stop <chat> [--subagent number]
+                                        Stop the work and print the prompts that were not sent. Run it again to force it to stop.
+                                        With --subagent, stop only that subagent
+    chat subagents <chat>               List subagents (number, state, name, role, model)
     chat options <chat>                 List what you can choose, such as the model and permission mode
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
+    chat show <chat>                    Bring a chat to the front, opening a tab if it is closed
+    chat instead <chat> <text>          Reject what is being asked for and say what to do instead
+    chat queue <chat>                   List the prompts waiting to be sent (number, text)
+    chat requeue <chat> <number> [--text text] [--place position] [--now]
+                                        Rewrite or move a waiting prompt. --now delivers it in the middle of the work
+    chat unqueue <chat> <number>        Cancel a waiting prompt
+    chat merge <chat>                   Combine the waiting prompts into one
+    chat continue <chat> [--later]      Go on with work that stopped halfway. Sends the waiting prompts if there are any
+                                        --later waits until a plan limit resets (chat stop cancels it)
+    chat turns <chat>                   List the prompts sent so far (number, result, text)
+    chat changes <chat> <number>        List the files the agent changed for that prompt (a number from chat turns)
+    chat rewind <chat> <number> [--files]
+                                        Go back to before that prompt, and print its text and the files left as they are.
+                                        --files also restores the files only the agent changed (not commits or branches)
+    chat undo <chat> [--files]          Undo the last rewind
+    chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
+                                        is the last to be carried over (a number from chat turns; the last one if omitted)
+    chat switch <chat> <agent>          Switch to another agent, after the work if it is working. The next prompt includes
+                                        a digest of the chat so far
+    chat side <chat>                    Open a chat for a question on the side, to the right, and print its number. It knows
+                                        what was said, and the work goes on. It goes away if closed unused
+    chat bring <chat>                   Add its last reply to the message box of the chat it came from
+    chat hand <chat> [--agent name] [--text prompt]
+                                        Open a new chat that takes over a digest of this one, and print its number.
+                                        Without --agent, it is with the same agent
+    chat compact <chat>                 Compact the chat so that the agent has less to remember
+    chat clear <chat>                   Clear only the memory of the agent. What is shown stays
+    chat restart <chat>                 Restart the agent. The chat goes on
+    chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
@@ -1002,6 +1189,15 @@ cli-usage =
                                         Change a setting and print the saved value (e.g. config set terminal.font_size 14)
     config reset <key> [--project number]
                                         Reset a setting
+
+    quick list [--task number]          List quick commands (name, where it is written, command)
+    quick run <name> [--task number]    Run one in a new tab and print the tab’s number. Commands written in the repository
+                                        are refused until you check and allow them in the app
+    quick set <name> <command> [--project number] [--to action]
+                                        Add or change one. With --to insert, it is only typed into the current tab.
+                                        With --to <plugin>.<action>, it is a prompt for that agent (e.g. --to claude.start)
+    quick remove <name> [--project number]
+                                        Delete one
 
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
@@ -1056,6 +1252,12 @@ error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
 error-chat-secret = Couldn’t save the value: { $detail }
 error-chat-secret-refused = The user didn’t hand over the value
+error-chat-not-waiting = This prompt was already sent or canceled
+error-chat-busy = The agent is working. Try again after it finishes or you stop it.
+error-chat-unable = This agent can’t do that
+error-chat-unrecorded = The file changes were not recorded or are no longer kept
+error-chat-stale = Files changed while you were looking. Check again.
+error-chat-folder-busy = Another chat is working in the same folder. Try again after it finishes.
 error-chat-file = File not found: { $path }
 error-chat-image = Couldn’t read the image
 error-chat-no-images = This agent doesn’t support images
@@ -1069,6 +1271,7 @@ error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
 error-tab-not-browser = Not a browser tab: { $tab }
 error-browser-address = Can’t open this URL: { $url }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
+error-tab-full-screen = Can't clear the screen while a full-screen program is running: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
@@ -1090,6 +1293,13 @@ error-background = This can’t be used as a background image: { $path }. PNG, J
 error-config-unknown = Setting not found: { $key }
 error-config-value = Invalid value for “{ $key }”: { $value }
 error-config-choice = Invalid value for “{ $key }”: { $value } (valid values: { $choices })
+error-quick-unknown = Quick command not found: { $name }
+error-quick-unseen = “{ $name }” comes from the repository and hasn’t been allowed yet. Check it and run it in the app
+error-quick-changed = “{ $name }” has changed. Please check it again
+error-quick-blank = Enter a name and a command
+error-quick-file =
+    There’s a mistake in the quick commands file: { $path }
+    { $detail }
 error-shortcut-unreadable = Invalid shortcut: { $keys } (example: cmd+shift+t)
 error-shortcut-input = { $keys } is used for terminal input. Use a combination that includes ⌘
 error-shortcut-system = { $keys } is a standard macOS shortcut and can’t be used
@@ -1176,6 +1386,7 @@ error-panel-unknown = There’s no view with this name: { $view } (valid names: 
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
+error-terminal-old = This terminal was opened by an earlier version. Open a new tab to use this
 error-terminal-lost = Couldn’t connect to the background process that runs terminals
 error-terminal-version = { $count ->
     [0] The previous version of { -app } is still open. Quit it, then open this one again.
@@ -1190,6 +1401,7 @@ error-update-denied = Stopped updating because the app can’t be changed withou
 error-update-failed = Couldn’t update. See log.txt for details.
 
 menu-about = About { -app }
+menu-welcome = Getting Started…
 menu-settings = Settings…
 menu-hide = Hide { -app }
 menu-hide-others = Hide Others
@@ -1200,6 +1412,7 @@ menu-file = File
 menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
+menu-quick-edit = Edit Quick Commands…
 menu-pane-close = Close Tab
 menu-file-open = Go to File…
 menu-file-save = Save
@@ -1212,6 +1425,8 @@ menu-paste = Paste
 menu-select-all = Select All
 menu-panel-search = Find in Files…
 menu-find = Find…
+menu-screen-clear = Clear Screen
+menu-terminal-reset = Reset Terminal
 menu-pane = View
 menu-sidebar = Show or Hide Sidebar
 menu-task = Task
@@ -1219,6 +1434,7 @@ menu-task-rename = Rename
 menu-task-pin = Pin or Unpin
 menu-task-archive = Archive or Unarchive
 menu-task-up = Move Up
+menu-task-remove = Delete…
 menu-task-down = Move Down
 menu-palette = Command Palette…
 menu-split-right = Split Right
@@ -1249,6 +1465,7 @@ quit-chats-title = { $count ->
    *[other] { $count } agents are still working. Quit anyway?
   }
 quit-chats-detail = Their work stops partway. You can continue the chats the next time you open the app.
+quit-again = Press ⌘Q again to quit
 quit-submit = Quit
 quit-all-title = { $count ->
     [one] End { $count } open terminal?

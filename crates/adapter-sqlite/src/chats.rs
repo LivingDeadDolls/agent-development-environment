@@ -1,16 +1,18 @@
 //! 会話と、そのやり取り。やり取りは 1 つずつ別の行に持つ（長い会話で、最後のほうだけを読み、変わったものだけを書くため）。
 
-use chat::{Body, Chat, ChatId, ChatRepository, Detail, Item, Notes, Numbered, Written};
+use chat::{Body, Chat, ChatId, ChatRepository, Detail, Item, Notes, Numbered, Swap, Written};
 use kernel::{StoreError, TaskId};
 use rusqlite::OptionalExtension;
 
 use crate::{Database, failed};
 
-fn numbered(rows: &[(u32, String)]) -> Result<Vec<Numbered>, StoreError> {
-    let item = |(number, item): &(u32, String)| {
-        Ok(Numbered { number: *number, item: serde_json::from_str::<Item>(item).map_err(failed)? })
-    };
-    rows.iter().rev().map(item).collect()
+/// `number, within, item` の順に読む。
+fn numbered(row: &rusqlite::Row) -> rusqlite::Result<(u32, Option<u32>, String)> {
+    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+}
+
+fn read((number, within, item): (u32, Option<u32>, String)) -> Result<Numbered, StoreError> {
+    Ok(Numbered { number, within, item: serde_json::from_str::<Item>(&item).map_err(failed)? })
 }
 
 impl ChatRepository for Database {
@@ -39,9 +41,9 @@ impl ChatRepository for Database {
 
     fn save(&self, chat: ChatId, notes: &Notes, items: &[Written]) -> Result<(), StoreError> {
         let notes = serde_json::to_string(notes).map_err(failed)?;
-        let row = |Written { number, item, detail }: &Written| {
+        let row = |Written { number, within, item, detail }: &Written| {
             let detail = detail.map(serde_json::to_string).transpose()?;
-            Ok((*number, serde_json::to_string(item)?, detail))
+            Ok((*number, *within, serde_json::to_string(item)?, detail))
         };
         let rows = items.iter().map(row).collect::<serde_json::Result<Vec<_>>>().map_err(failed)?;
         self.run(|tx| {
@@ -49,20 +51,26 @@ impl ChatRepository for Database {
                 return Ok(());
             }
             let mut write = tx.prepare(
-                "INSERT INTO chat_items (chat, number, item, detail) VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO chat_items (chat, number, within, item, detail) VALUES (?1, ?2, ?3, ?4, ?5)
                 ON CONFLICT (chat, number) DO UPDATE SET item = excluded.item, detail = ifnull(excluded.detail, detail)",
             )?;
-            rows.iter()
-                .try_for_each(|(number, item, detail)| write.execute((chat.0, number, item, detail)).map(drop))
+            rows.iter().try_for_each(|(number, within, item, detail)| {
+                write.execute((chat.0, number, within, item, detail)).map(drop)
+            })
         })
     }
 
-    fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let last = "SELECT number, item FROM chat_items WHERE chat = ?1 AND number < ?2 ORDER BY number DESC LIMIT ?3";
-        let rows: Vec<(u32, String)> = self.run(|tx| {
-            tx.prepare(last)?.query_map((chat.0, before, count), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
-        })?;
-        numbered(&rows)
+    fn items(&self, chat: ChatId, within: Option<u32>, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
+        let last = "SELECT number, within, item FROM chat_items
+            WHERE chat = ?1 AND within IS ?2 AND number < ?3 AND aside IS NULL ORDER BY number DESC LIMIT ?4";
+        let rows: Vec<_> =
+            self.run(|tx| tx.prepare(last)?.query_map((chat.0, within, before, count), numbered)?.collect())?;
+        rows.into_iter().rev().map(read).collect()
+    }
+
+    fn item(&self, chat: ChatId, number: u32) -> Result<Option<Numbered>, StoreError> {
+        let one = "SELECT number, within, item FROM chat_items WHERE chat = ?1 AND number = ?2 AND aside IS NULL";
+        self.run(|tx| tx.query_row(one, (chat.0, number), numbered).optional())?.map(read).transpose()
     }
 
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError> {
@@ -72,17 +80,47 @@ impl ChatRepository for Database {
         detail.flatten().map(|detail| serde_json::from_str(&detail).map_err(failed)).transpose()
     }
 
+    fn set_agent(&self, chat: ChatId, agent: &str) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("UPDATE chats SET agent = ?2 WHERE id = ?1", (chat.0, agent)).map(drop))
+    }
+
+    fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError> {
+        let notes = serde_json::to_string(notes).map_err(failed)?;
+        self.run(|tx| {
+            let own = "INSERT INTO chats (task, agent, notes) SELECT task, agent, ?2 FROM chats WHERE id = ?1";
+            tx.execute(own, (chat.0, notes))?;
+            let id = tx.last_insert_rowid();
+            let items = "INSERT INTO chat_items (chat, number, within, item, detail)
+                SELECT ?2, number, within, item, detail FROM chat_items
+                WHERE chat = ?1 AND number <= ?3 AND aside IS NULL";
+            tx.execute(items, (chat.0, id, last))?;
+            let bodies = "INSERT INTO chat_bodies (chat, id, mime, small, data)
+                SELECT ?2, id, mime, small, data FROM chat_bodies WHERE chat = ?1";
+            tx.execute(bodies, (chat.0, id))?;
+            Ok(ChatId(id))
+        })
+    }
+
+    fn swap(&self, chat: ChatId, notes: &Notes, Swap { from, group, back }: Swap) -> Result<(), StoreError> {
+        let notes = serde_json::to_string(notes).map_err(failed)?;
+        self.run(|tx| {
+            let aside = "UPDATE chat_items SET aside = ?3 WHERE chat = ?1 AND number >= ?2 AND aside IS NULL";
+            tx.execute(aside, (chat.0, from, group))?;
+            tx.execute("UPDATE chat_items SET aside = NULL WHERE chat = ?1 AND aside = ?2", (chat.0, back))?;
+            tx.execute("UPDATE chats SET notes = ?2 WHERE id = ?1", (chat.0, notes)).map(drop)
+        })
+    }
+
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM chats WHERE id = ?1", [chat.0]).map(drop))
     }
 
     fn sent(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError> {
-        let last = "SELECT number, item FROM chat_items
-            WHERE chat = ?1 AND number < ?2 AND item ->> 'type' = 'user' ORDER BY number DESC LIMIT ?3";
-        let rows: Vec<(u32, String)> = self.run(|tx| {
-            tx.prepare(last)?.query_map((chat.0, before, count), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
-        })?;
-        numbered(&rows)
+        let last = "SELECT number, within, item FROM chat_items
+            WHERE chat = ?1 AND within IS NULL AND number < ?2 AND aside IS NULL AND item ->> 'type' = 'user'
+            ORDER BY number DESC LIMIT ?3";
+        let rows: Vec<_> = self.run(|tx| tx.prepare(last)?.query_map((chat.0, before, count), numbered)?.collect())?;
+        rows.into_iter().rev().map(read).collect()
     }
 
     fn put_body(&self, chat: ChatId, id: u32, Body { mime, data, small }: &Body) -> Result<(), StoreError> {
@@ -133,13 +171,19 @@ mod tests {
         let detail = Detail { input: "in".into(), ..Detail::default() };
         let all: Vec<_> = (1..)
             .zip(&items)
-            .map(|(number, item)| Written { number, item, detail: (number == 4999).then_some(&detail) })
+            .map(|(number, item)| Written { number, within: None, item, detail: (number == 4999).then_some(&detail) })
             .collect();
         let notes = Notes { title: "題".into(), session: Some("s".into()), ..Notes::default() };
         ChatRepository::save(&db, chat, &notes, &all).unwrap();
         // 中身を渡さずに書いても、前の中身は残る
         let changed = said("変えた");
-        ChatRepository::save(&db, chat, &notes, &[Written { number: 4999, item: &changed, detail: None }]).unwrap();
+        ChatRepository::save(
+            &db,
+            chat,
+            &notes,
+            &[Written { number: 4999, within: None, item: &changed, detail: None }],
+        )
+        .unwrap();
         drop(db);
 
         let db = Database::open(&path).unwrap();
@@ -147,20 +191,52 @@ mod tests {
         assert_eq!(loaded[0], Chat { id: chat, task, agent: "x".into(), notes, last: 5000 });
         assert_eq!((loaded[1].id, loaded[1].last), (kept, 0));
         let numbers = |before, count| -> Vec<_> {
-            db.items(chat, before, count).unwrap().into_iter().map(|one| one.number).collect()
+            db.items(chat, None, before, count).unwrap().into_iter().map(|one| one.number).collect()
         };
         assert_eq!((numbers(u32::MAX, 2), numbers(3, 10)), (vec![4999, 5000], vec![1, 2]));
-        assert_eq!(db.items(chat, 5000, 1).unwrap()[0].item, changed);
+        assert_eq!(db.items(chat, None, 5000, 1).unwrap()[0].item, changed);
+        assert_eq!(db.item(chat, 4999).unwrap().map(|one| one.item), Some(changed));
         assert_eq!((db.detail(chat, 4999), db.detail(chat, 1)), (Ok(Some(detail)), Ok(None)));
         db.remove_task(task).unwrap();
         assert_eq!(ChatRepository::load(&db).unwrap().len(), 1);
-        assert_eq!(db.items(chat, u32::MAX, 10), Ok(vec![]));
+        assert_eq!(db.items(chat, None, u32::MAX, 10), Ok(vec![]));
         // 消した後に届いた保存は、残さない
-        ChatRepository::save(&db, chat, &Notes::default(), &[Written { number: 1, item: &said("x"), detail: None }])
-            .unwrap();
-        assert_eq!(db.items(chat, u32::MAX, 10), Ok(vec![]));
+        let late = Written { number: 1, within: None, item: &said("x"), detail: None };
+        ChatRepository::save(&db, chat, &Notes::default(), &[late]).unwrap();
+        assert_eq!(db.items(chat, None, u32::MAX, 10), Ok(vec![]));
+        db.set_agent(kept, "y").unwrap();
+        assert_eq!(ChatRepository::load(&db).unwrap()[0].agent, "y");
         ChatRepository::remove(&db, kept).unwrap();
         assert!(ChatRepository::load(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_fork_has_its_own_copy_of_what_was_said_until_then() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let task = db.add_task(project, "a", None).unwrap();
+        let chat = ChatRepository::add(&db, task, "x").unwrap();
+        let items: Vec<_> = (1..=4).map(|n| said(&n.to_string())).collect();
+        let detail = Detail { log: "out".into(), ..Detail::default() };
+        let all: Vec<_> = (1..)
+            .zip(&items)
+            .map(|(number, item)| Written { number, within: (number == 2).then_some(1), item, detail: Some(&detail) })
+            .collect();
+        ChatRepository::save(&db, chat, &Notes::default(), &all).unwrap();
+        let body = Body { mime: "image/png".into(), data: "d".into(), small: "s".into() };
+        db.put_body(chat, 1, &body).unwrap();
+        let notes = Notes { origin: Some(chat), ..Notes::default() };
+        let fork = db.fork(chat, 2, &notes).unwrap();
+        ChatRepository::remove(&db, chat).unwrap();
+        let left = ChatRepository::load(&db).unwrap();
+        assert_eq!(left, [Chat { id: fork, task, agent: "x".into(), notes, last: 2 }]);
+        // サブエージェントの中のものは、分かれたまま写る
+        let copied = |within| -> Vec<_> {
+            db.items(fork, within, u32::MAX, 10).unwrap().into_iter().map(|one| one.item).collect()
+        };
+        assert_eq!((copied(None), copied(Some(1))), (items[..1].to_vec(), items[1..2].to_vec()));
+        assert_eq!((db.detail(fork, 2), db.body(fork, 1)), (Ok(Some(detail)), Ok(Some(body))));
     }
 
     #[test]
@@ -190,9 +266,14 @@ mod tests {
         let project = db.add_project("/w/web").unwrap();
         let task = db.add_task(project, "a", None).unwrap();
         let chat = ChatRepository::add(&db, task, "x").unwrap();
-        let asked = |text: &str| Item::User { text: text.into(), attachments: vec![] };
-        let items = [asked("1"), said("user"), asked("2"), said("x"), asked("3")];
-        let all: Vec<_> = (1..).zip(&items).map(|(number, item)| Written { number, item, detail: None }).collect();
+        let asked =
+            |text: &str| Item::User { text: text.into(), attachments: vec![], spot: None, steered: false, files: None };
+        // 4 番は、サブエージェントに親が頼んだもの
+        let items = [asked("1"), said("user"), asked("2"), asked("x"), asked("3")];
+        let all: Vec<_> = (1..)
+            .zip(&items)
+            .map(|(number, item)| Written { number, within: (number == 4).then_some(2), item, detail: None })
+            .collect();
         ChatRepository::save(&db, chat, &Notes::default(), &all).unwrap();
         let numbers = |before, count| -> Vec<_> {
             db.sent(chat, before, count).unwrap().into_iter().map(|one| one.number).collect()

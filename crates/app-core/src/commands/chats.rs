@@ -1,8 +1,8 @@
 //! エージェントとの会話。
 
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
-use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Question};
+use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Progress, Question, Way};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content as Shown, Layout};
 use serde::Deserialize;
@@ -52,6 +52,9 @@ struct OfChat {
 struct Send {
     chat: String,
     text: String,
+    /// 作業の途中でも、すぐに渡す
+    #[serde(default)]
+    now: bool,
     /// 付けるもの（絶対パス）
     #[serde(default)]
     files: Vec<String>,
@@ -63,6 +66,16 @@ struct Read {
     chat: String,
     /// 指示と作業も含めて出す、最後の往復の数。無ければ、最後の返事だけ
     turns: Option<usize>,
+    /// 読むサブエージェント（`chat.subagents` の番号）。無ければ、会話そのもの
+    subagent: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stop {
+    chat: String,
+    /// これだけを止める。無ければ、全部
+    subagent: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -91,12 +104,16 @@ struct Set {
 }
 
 impl Core {
-    /// 指示を送る。片付けたタスクのものなら、一覧に戻る。
-    /// `files` は、付けるもの（絶対パス）。
-    fn tell_chat(&self, chat: ChatId, text: &str, files: &[String]) -> Result<(), Message> {
+    /// 指示を送る。`files` は、付けるもの（絶対パス）。
+    pub(super) fn tell_chat(&self, chat: ChatId, text: &str, files: &[String], way: Way) -> Result<(), Message> {
         let added = self.added_files(chat, files)?;
         self.wake_chat(chat)?;
-        self.chats()?.send_with(chat, text, added).map_err(|e| chat_error(e, chat))?;
+        self.chats()?.send_with(chat, text, added, way).map_err(|e| chat_error(e, chat))?;
+        self.used_chat(chat)
+    }
+
+    /// 会話に頼んだ。片付けたタスクのものなら、一覧に戻る。
+    pub(crate) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
         self.typed.add(self.find_chat(chat)?.task);
         Ok(())
     }
@@ -117,17 +134,18 @@ impl Core {
                 let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
                 if text.is_some() || !files.is_empty() {
-                    self.tell_chat(chat, &text.unwrap_or_default(), &files)?;
+                    self.tell_chat(chat, &text.unwrap_or_default(), &files, Way::Queue)?;
                 }
                 Ok(json!(chat))
             }
             "send" => {
-                let Send { chat, text, files } = ask.read()?;
-                self.tell_chat(self.shown_chat(&chat, by)?, &text, &files)?;
+                let Send { chat, text, now, files } = ask.read()?;
+                let way = if now { Way::Now } else { Way::Queue };
+                self.tell_chat(self.shown_chat(&chat, by)?, &text, &files, way)?;
                 DONE
             }
             "draft" => {
-                let Send { chat, text, files } = ask.read()?;
+                let Send { chat, text, files, .. } = ask.read()?;
                 let chat = self.chat_named(&chat)?.id;
                 self.attach_files(chat, &files)?;
                 self.chats()?.insert(chat, &text).map_err(|e| chat_error(e, chat))?;
@@ -151,8 +169,8 @@ impl Core {
             }
             "secret" => self.ask_secret(ask.read()?),
             "read" => {
-                let Read { chat, turns } = ask.read()?;
-                Ok(self.transcript(&self.chat_named(&chat)?, turns)?.into())
+                let Read { chat, turns, subagent } = ask.read()?;
+                Ok(self.transcript(&self.chat_named(&chat)?, subagent, turns)?.into())
             }
             "wait" => {
                 let Wait { chat, seconds } = ask.read()?;
@@ -162,9 +180,16 @@ impl Core {
             }
             "answer" => self.answer_chat(ask),
             "stop" => {
-                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?.id;
-                Ok(json!(self.chats()?.stop(chat).map_err(|e| chat_error(e, chat))?))
+                let Stop { chat, subagent } = ask.read()?;
+                let (chats, chat) = (self.chats()?, self.chat_named(&chat)?.id);
+                let failed = |e| chat_error(e, chat);
+                if let Some(number) = subagent {
+                    chats.stop_subagent(chat, number).map_err(failed)?;
+                    return DONE;
+                }
+                Ok(json!(chats.stop(chat).map_err(failed)?))
             }
+            "subagents" => self.subagents(self.chat_named(&ask.read::<OfChat>()?.chat)?.id),
             "options" => {
                 let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
                 let option = |Choice { id, name, value, picks, .. }: Choice| {
@@ -197,12 +222,12 @@ impl Core {
                 self.set_up_chat(chat)?;
                 DONE
             }
-            _ => ask.unknown(),
+            _ => self.chat_operation(action, ask),
         }
     }
 
     /// `name` の指す会話。閉じてあれば、後ろのタブに出す（出ていない所でエージェントを動かすと、確認待ちにも気づけず、止めることもできない）。
-    fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
+    pub(super) fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
         let chat = self.chat_named(name)?;
         if self.chat_tab(&chat).is_none() {
             let content = Shown { kind: CHAT.into(), data: json!({ "chat": chat.id }) };
@@ -240,21 +265,40 @@ impl Core {
     }
 
     fn chat_item(&self, chat: ChatId, number: u32) -> Result<Option<Item>, Message> {
-        let found = self.chats()?.items(chat, number.saturating_add(1), 1).map_err(|e| chat_error(e, chat))?;
-        Ok(found.into_iter().find(|one| one.number == number).map(|one| one.item))
+        Ok(self.chats()?.item(chat, number).map_err(|e| chat_error(e, chat))?.map(|one| one.item))
     }
 
-    /// やり取りを、文字にする。`turns` が無ければ、最後の返事だけ。答えを待っていれば、終わりに、その中身を足す。
-    fn transcript(&self, chat: &Chat, turns: Option<usize>) -> Result<String, Message> {
+    /// サブエージェントの一覧。その中で動いているものも、作られた順に並べる。
+    fn subagents(&self, chat: ChatId) -> Result<Value, Message> {
+        let chats = self.chats()?;
+        let failed = |e| chat_error(e, chat);
+        let running = chats.view(chat).map_err(failed)?.subagents;
+        let numbers: BTreeSet<_> = chats.find(chat).map_err(failed)?.notes.subagents.into_values().collect();
+        let mut rows = vec![];
+        for number in numbers {
+            let Some(Item::Subagent(one)) = self.chat_item(chat, number)? else { continue };
+            // 途中でアプリが終わったものは、動いていたときのまま残っている
+            let gone = !one.progress.is_over() && running.iter().all(|other| other.number != number);
+            let state = if gone { json!(Progress::Cancelled) } else { json!(one.progress) };
+            rows.push(json!({
+                "subagent": number, "state": state, "title": one.title, "detail": one.detail, "model": one.model,
+            }));
+        }
+        Ok(rows.into())
+    }
+
+    /// 会話そのものか、`within` 番のサブエージェントのやり取りを、文字にする。`turns` が無ければ、最後の返事だけ。
+    /// 答えを待っていれば、終わりに、その中身を足す。
+    pub(super) fn transcript(&self, chat: &Chat, within: Option<u32>, turns: Option<usize>) -> Result<String, Message> {
         let chats = self.chats()?;
         let failed = |e| chat_error(e, chat.id);
         let (mut all, mut left) = (vec![], turns.unwrap_or(1));
         let mut before = u32::MAX;
         'pages: loop {
-            let page = chats.items(chat.id, before, 100).map_err(failed)?;
+            let page = chats.items(chat.id, within, before, 100).map_err(failed)?;
             let Some(first) = page.first().map(|one| one.number) else { break };
             for one in page.into_iter().rev() {
-                let started = matches!(one.item, Item::User { .. });
+                let started = matches!(one.item, Item::User { steered: false, .. });
                 all.push(one);
                 left -= usize::from(started);
                 if left == 0 {
@@ -263,25 +307,44 @@ impl Core {
             }
             before = first;
         }
-        let asks = chats.view(chat.id).map_err(failed)?.asks;
         let mut parts = vec![];
-        for Numbered { number, item } in all.into_iter().rev() {
+        for Numbered { number, item, .. } in all.into_iter().rev() {
             let part = match item {
                 Item::Agent { text } => Some(text),
-                Item::User { text, attachments } if turns.is_some() => {
+                Item::User { text, attachments, .. } if turns.is_some() => {
                     let names = attachments.into_iter().map(|one| format!("[{}]", one.name));
                     let all: Vec<_> = [text].into_iter().filter(|text| !text.is_empty()).chain(names).collect();
                     Some(quoted(&all.join("\n")))
                 }
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
-                Item::Permission(asked) if asks.contains(&number) => Some(self.permission_text(chat, number, &asked)?),
-                Item::Question(asked) if asks.contains(&number) => Some(self.question_text(number, &asked)),
+                Item::Subagent(one) if turns.is_some() => {
+                    Some(self.text(&phrases::chat_subagent_line(Arg::Number(number.into()), Arg::Text(one.title))))
+                }
                 Item::End { detail, .. } if !detail.is_empty() => {
                     Some(self.text(&phrases::chat_failed(Arg::Text(detail))))
                 }
                 _ => None,
             };
             parts.extend(part.filter(|part| !part.trim().is_empty()));
+        }
+        // サブエージェントの確認にも、会話のほうから答えられる
+        for number in chats.view(chat.id).map_err(failed)?.asks {
+            let Some(Numbered { within: from, item, .. }) = chats.item(chat.id, number).map_err(failed)? else {
+                continue;
+            };
+            if within.is_some() && within != from {
+                continue;
+            }
+            if let Some(from) = from.filter(|_| within.is_none())
+                && let Some(Item::Subagent(one)) = self.chat_item(chat.id, from)?
+            {
+                parts.push(self.text(&phrases::chat_subagent_line(Arg::Number(from.into()), Arg::Text(one.title))));
+            }
+            match item {
+                Item::Permission(asked) => parts.push(self.permission_text(chat, number, &asked)?),
+                Item::Question(asked) => parts.push(self.question_text(number, &asked)),
+                _ => {}
+            }
         }
         Ok(parts.join("\n\n"))
     }

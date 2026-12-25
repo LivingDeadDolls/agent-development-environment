@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use chat::{Chat, ChatId, Chats, Detail, Listener, ListenerId, Numbered, Start};
+use chat::{Chat, ChatId, Chats, Detail, Due, Listener, ListenerId, Numbered, QueueChange, Start};
 use kernel::{Arg, Message, TaskId};
 use layout::{Layout, Pane};
 use serde::Deserialize;
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use terminal::{Front, Status, TerminalId};
 
 use crate::{
-    Core,
+    Change, Core,
     commands::{self, broken},
     errors::{chat_error, store_error, task_error},
     panes::CHAT,
@@ -53,7 +53,7 @@ impl Core {
         self.load_config().config.plugins.enabled.into_iter().filter(talks).collect()
     }
 
-    fn pick_agent(&self, name: Option<String>) -> Result<String, Message> {
+    pub(crate) fn pick_agent(&self, name: Option<String>) -> Result<String, Message> {
         let agents = self.agents();
         if let Some(name) = name {
             let unknown = || phrases::error_chat_agent(Arg::Text(name.clone()));
@@ -201,9 +201,14 @@ impl Core {
         self.wake_chat(chat)
     }
 
-    /// 画面を付ける。`listener` の中で待ったり、`Core` を呼んだりしない。
-    pub fn listen_chat(&self, chat: ChatId, listener: Listener) -> Result<ListenerId, Message> {
-        self.chats()?.listen(chat, listener).map_err(|e| chat_error(e, chat))
+    /// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。
+    pub fn hold_waiting(&self, chat: ChatId, id: Option<u64>) -> Result<(), Message> {
+        self.chats()?.change_queue(chat, QueueChange::Hold { id }).map_err(|e| chat_error(e, chat))
+    }
+
+    /// 画面を付ける。`listener` の中で待ったり、`Core` を呼んだりしない。`within` は、見るサブエージェントの番号。
+    pub fn listen_chat(&self, chat: ChatId, within: Option<u32>, listener: Listener) -> Result<ListenerId, Message> {
+        self.chats()?.listen(chat, within, listener).map_err(|e| chat_error(e, chat))
     }
 
     pub fn leave_chat(&self, chat: ChatId, listener: ListenerId) {
@@ -218,9 +223,9 @@ impl Core {
         }
     }
 
-    /// `before` より前のやり取りを、新しいほうから 1 画面分。番号の順。
-    pub fn chat_items(&self, chat: ChatId, before: u32) -> Result<Vec<Numbered>, Message> {
-        self.chats()?.items(chat, before, PAGE).map_err(|e| chat_error(e, chat))
+    /// `before` より前のやり取りを、新しいほうから 1 画面分。番号の順。`within` は、見るサブエージェントの番号。
+    pub fn chat_items(&self, chat: ChatId, within: Option<u32>, before: u32) -> Result<Vec<Numbered>, Message> {
+        self.chats()?.items(chat, within, before, PAGE).map_err(|e| chat_error(e, chat))
     }
 
     /// 道具の呼び出しの中身。
@@ -237,8 +242,49 @@ impl Core {
 
     /// 届いたものを保存する。1 秒ごとに呼ぶ。
     pub fn save_chats(&self) -> Result<(), Message> {
+        self.run_due_chats();
         // 保存先を開けていないことは、一覧が知らせている
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))
+    }
+
+    /// 要点に付ける説明。
+    pub(crate) fn brief_intro(&self, chat: ChatId) -> String {
+        self.text(&phrases::chat_brief(Arg::Number(chat.0)))
+    }
+
+    /// 利用者が触らなくても進めるもの（相手を替えた後、枠が戻った後など）を進める。タブに出ていない会話は、動かさない。
+    pub(crate) fn run_due_chats(&self) {
+        for (chat, due) in self.chats().map(Chats::due).unwrap_or_default() {
+            let Some(tab) = self.find_chat(chat).ok().and_then(|chat| self.chat_tab(&chat)) else { continue };
+            if let Err(e) = self.run_due_chat(chat, tab, due) {
+                log::warn!("could not go on with chat {}: {}", chat.0, e.key);
+            }
+        }
+    }
+
+    fn run_due_chat(&self, chat: ChatId, tab: TerminalId, due: Due) -> Result<(), Message> {
+        let settings = self.load_config().config.chat;
+        let failed = |e| chat_error(e, chat);
+        match due {
+            Due::Start => {
+                // タブに出ている、相手の印も替える
+                self.set_pane_data(tab.task, tab.number, json!({ "chat": chat }))?;
+                self.tell(Change::Layout { task: tab.task });
+                self.wake_chat(chat)
+            }
+            Due::RanOut if settings.continue_after_limit => self.chats()?.wait_for_quota(chat, true).map_err(failed),
+            Due::Interrupted if !settings.continue_after_restart => Ok(()),
+            Due::GoOn | Due::Interrupted => {
+                self.wake_chat(chat)?;
+                self.chats()?.go_on(chat, &self.text(&phrases::chat_continue_prompt())).map_err(failed)
+            }
+            Due::RanOut => Ok(()),
+        }
+    }
+
+    /// 契約の枠を使い切った会話を、枠が戻ったら続けるか、続けないか。
+    pub fn wait_for_quota(&self, chat: ChatId, on: bool) -> Result<(), Message> {
+        self.chats()?.wait_for_quota(chat, on).map_err(|e| chat_error(e, chat))
     }
 
     /// タスクの、話したことがあるか、書きかけの指示がある会話の数。
@@ -286,12 +332,16 @@ say() { echo '{"method":"session/update","params":{"sessionId":"s","update":{"se
 while IFS= read -r line; do
   id=$(printf %s "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case $line in
-    *'"initialize"'*) echo '{"id":'$id',"result":{"protocolVersion":1}}' ;;
-    *'"session/new"'*) echo '{"id":'$id',"result":{"sessionId":"s","configOptions":['"$(option ask)"']}}' ;;
+    *'"initialize"'*) echo '{"id":'$id',"result":{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"fork":{},"resume":{}}},"_meta":{"steering":{"supported":true}}}}' ;;
+    *'"session/new"'* | *'"session/fork"'* | *'"session/resume"'*)
+      echo '{"id":'$id',"result":{"sessionId":"s","configOptions":['"$(option ask)"']}}'
+      echo '{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"compact"}]}}}' ;;
+    *'"_session/steering"'*) echo '{"id":'$id',"result":{"outcome":"injected"}}' ;;
     *'"session/set_config_option"'*) echo '{"id":'$id',"result":{"configOptions":['"$(option plan)"']}}' ;;
     *'"text":"ask"'*)
       prompt=$id
       echo '{"id":"q","method":"session/request_permission","params":{"sessionId":"s","toolCall":{"toolCallId":"t","title":"rm x","rawInput":{"command":"rm x"}},"options":[{"optionId":"y","name":"Allow once","kind":"allow_once"}]}}' ;;
+    *'"text":"write"'*) echo agent >> a.txt; echo agent > b.txt; say '書きました'; echo '{"id":'$id',"result":{"stopReason":"end_turn"}}' ;;
     *'"optionId":"y"'*) say '消しました'; echo '{"id":'$prompt',"result":{"stopReason":"end_turn"}}' ;;
     *'"session/prompt"'*)
       say "$PLUGIN_MODE $TASK_ID $TASK_TAB $EXTRA $(basename "$(pwd -P)")"
@@ -416,6 +466,188 @@ done
         assert_eq!(room.key("task.remove", json!({ "task": task })), "error-task-chats");
         room.run("task.remove", json!({ "task": task, "force": true })).unwrap();
         assert_eq!(room.key("chat.read", json!({ "chat": name })), "error-chat-unknown");
+    }
+
+    #[test]
+    fn a_chat_is_steered_forked_cleared_and_removed_from_outside() {
+        let room = Room::new();
+        let task = room.task;
+        room.plugin("x", AGENTS);
+        room.run("chat.open", json!({ "task": task, "text": "one" })).unwrap();
+        let chat = room.run("chat.list", Value::Null).unwrap()[0]["chat"].clone();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        let wait = |name: &str| room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap();
+        assert_eq!(wait(&name), "done");
+
+        // 許可を待っている間に、待たせた指示を変える
+        room.run("chat.send", json!({ "chat": name, "text": "ask" })).unwrap();
+        assert_eq!(wait(&name), "blocked");
+        for text in ["a", "b"] {
+            room.run("chat.send", json!({ "chat": name, "text": text })).unwrap();
+        }
+        let queue = || room.run("chat.queue", json!({ "chat": name })).unwrap();
+        let [a, b] = [0, 1].map(|i| queue()[i]["waiting"].clone());
+        assert_eq!(room.key("chat.requeue", json!({ "chat": name, "waiting": a })), "error-command-arguments");
+        room.run("chat.requeue", json!({ "chat": name, "waiting": b, "text": "B", "place": 1 })).unwrap();
+        assert_eq!(queue(), json!([{ "waiting": b, "text": "B" }, { "waiting": a, "text": "a" }]));
+        room.run("chat.unqueue", json!({ "chat": name, "waiting": a })).unwrap();
+        assert_eq!(room.key("chat.unqueue", json!({ "chat": name, "waiting": a })), "error-chat-not-waiting");
+        for (id, more) in [("chat.clear", json!({})), ("chat.restart", json!({})), ("chat.continue", json!({}))] {
+            let mut args = json!({ "chat": name });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            assert_eq!(room.key(id, args), "error-chat-busy", "{id}");
+        }
+        assert_eq!(room.key("chat.remove", json!({ "chat": name })), "error-busy");
+        // 途中で渡したものは、待たずに、やり取りに並ぶ
+        room.run("chat.send", json!({ "chat": name, "text": "now", "now": true })).unwrap();
+        room.run("chat.answer", json!({ "chat": name, "answer": "y" })).unwrap();
+        assert_eq!(wait(&name), "done");
+        assert_eq!(queue(), json!([]));
+        let read = room.run("chat.read", json!({ "chat": name, "turns": 2 })).unwrap();
+        let read = read.as_str().unwrap();
+        assert!(read.starts_with("> ask") && read.contains("> now") && read.contains("> B"), "{read}");
+        let turns = room.run("chat.turns", json!({ "chat": name })).unwrap();
+        let brief = |one: &Value| (one["text"].clone(), one["result"].clone());
+        let turned: Vec<_> = turns.as_array().unwrap().iter().map(brief).collect();
+        assert_eq!(turned, ["one", "ask", "B"].map(|text| (json!(text), json!("done"))));
+
+        // 分岐は、別のタブになる。元の会話は変わらない
+        assert_eq!(room.key("chat.fork", json!({ "chat": name, "at": turns[0]["number"] })), "error-chat-unable");
+        let fork = room.run("chat.fork", json!({ "chat": name })).unwrap();
+        let list = room.run("chat.list", Value::Null).unwrap();
+        assert_eq!((list[1]["chat"].clone(), list[1]["title"].clone()), (fork.clone(), json!("one")));
+        assert!(list[0]["tab"].is_string() && list[1]["tab"].is_string() && list[0]["tab"] != list[1]["tab"]);
+        let forked = fork.to_string();
+        room.run("chat.continue", json!({ "chat": forked })).unwrap();
+        assert_eq!(wait(&forked), "done");
+        let turns = |name: &str| room.run("chat.turns", json!({ "chat": name })).unwrap().as_array().unwrap().len();
+        assert_eq!((turns(&forked), turns(&name)), (4, 3));
+
+        // 記憶だけを消しても、やり取りは残る。消した会話は、タブごと無くなる
+        room.run("chat.clear", json!({ "chat": name })).unwrap();
+        assert_eq!(turns(&name), 3);
+        room.run("chat.compact", json!({ "chat": name })).unwrap();
+        assert_eq!(wait(&name), "done");
+        room.run("chat.restart", json!({ "chat": name })).unwrap();
+        room.run("chat.remove", json!({ "chat": name })).unwrap();
+        let left = room.run("chat.list", Value::Null).unwrap();
+        assert_eq!((left.as_array().unwrap().len(), &left[0]["chat"]), (1, &fork));
+        let tabs = room.run("tab.list", Value::Null).unwrap();
+        assert_eq!(tabs.as_array().unwrap().iter().filter(|tab| tab["kind"] == "chat").count(), 1);
+        // 閉じた会話は、前に出すと、タブで開き直す
+        room.run("tab.close", json!({ "tab": left[0]["tab"] })).unwrap();
+        room.run("chat.show", json!({ "chat": forked })).unwrap();
+        let shown = room.run("chat.list", Value::Null).unwrap()[0]["tab"].clone();
+        let tabs = room.run("tab.list", Value::Null).unwrap();
+        assert!(tabs.as_array().unwrap().iter().any(|tab| tab["tab"] == shown && tab["front"] == true));
+    }
+
+    #[test]
+    fn a_chat_and_the_files_it_changed_go_back_and_forth_from_outside() {
+        let room = Room::new();
+        let work = room.data.path().join("work");
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&work).args(args).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let read = |name: &str| std::fs::read_to_string(work.join(name)).unwrap_or_default();
+        git(&["init", "-q"]);
+        std::fs::write(work.join("a.txt"), "1\n").unwrap();
+        room.plugin("x", AGENTS);
+        let chat = room.run("chat.open", json!({ "task": room.task, "text": "write" })).unwrap();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        let wait = |name: &str| room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap();
+        assert_eq!(wait(&name), "done");
+        let turns = || room.run("chat.turns", json!({ "chat": name })).unwrap();
+        let first = turns()[0]["number"].clone();
+        let changed = room.run("chat.changes", json!({ "chat": name, "number": first })).unwrap();
+        assert_eq!(changed, json!([{ "how": "changed", "path": "a.txt" }, { "how": "added", "path": "b.txt" }]));
+
+        // 同じフォルダで、ほかの会話が作業していたら、ファイルには触らない
+        let other = room.run("chat.open", json!({ "task": room.task, "text": "ask" })).unwrap().to_string();
+        assert_eq!(wait(&other), "blocked");
+        let back = json!({ "chat": name, "number": first, "files": true });
+        assert_eq!(room.key("chat.rewind", back.clone()), "error-chat-folder-busy");
+        room.run("chat.stop", json!({ "chat": other })).unwrap();
+        room.run("chat.stop", json!({ "chat": other })).unwrap();
+
+        // 利用者も触ったファイルは残して、教える
+        std::fs::write(work.join("b.txt"), "mine\n").unwrap();
+        let moved = room.run("chat.rewind", back.clone()).unwrap();
+        assert_eq!(moved, json!({ "text": "write", "kept": ["b.txt"] }));
+        assert_eq!((read("a.txt"), read("b.txt")), ("1\n".into(), "mine\n".into()));
+        assert_eq!(turns(), json!([]));
+        assert_eq!(room.key("chat.rewind", back), "error-chat-unable");
+        let moved = room.run("chat.undo", json!({ "chat": name, "files": true })).unwrap();
+        assert_eq!(moved, json!({ "text": "", "kept": [] }));
+        assert_eq!((read("a.txt"), read("b.txt")), ("1\nagent\n".into(), "mine\n".into()));
+        assert_eq!(turns()[0]["number"], first);
+        // 会話を消すと、記録も消える
+        let records = || git(&["for-each-ref"]).lines().count();
+        let before = records();
+        room.run("chat.remove", json!({ "chat": name })).unwrap();
+        assert_eq!(records(), before - 1);
+        room.run("task.remove", json!({ "task": room.task, "force": true })).unwrap();
+        assert_eq!(records(), 0);
+    }
+
+    #[test]
+    fn without_a_repository_only_the_chat_goes_back() {
+        let room = Room::new();
+        room.plugin("x", AGENTS);
+        let chat = room.run("chat.open", json!({ "task": room.task, "text": "write" })).unwrap();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "done");
+        let first = room.run("chat.turns", json!({ "chat": name })).unwrap()[0]["number"].clone();
+        let back = |files: bool| json!({ "chat": name, "number": first, "files": files });
+        assert_eq!(room.key("chat.rewind", back(true)), "error-chat-unrecorded");
+        let moved = room.run("chat.rewind", back(false)).unwrap();
+        assert_eq!(moved, json!({ "text": "write", "kept": [] }));
+        assert_eq!(std::fs::read_to_string(room.data.path().join("work/a.txt")).unwrap(), "agent\n");
+    }
+
+    #[test]
+    fn a_chat_goes_on_with_another_agent_that_is_told_what_was_said() {
+        let room = Room::new();
+        ["x", "y"].iter().for_each(|id| room.plugin(id, AGENTS));
+        let chat = room.run("chat.open", json!({ "task": room.task, "agent": "x", "text": "one" })).unwrap();
+        let name = chat.to_string();
+        room.problem(&chat);
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        let wait = |name: &str| room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap();
+        assert_eq!(wait(&name), "done");
+        assert_eq!(room.key("chat.switch", json!({ "chat": name, "agent": "z" })), "error-chat-agent");
+        room.run("chat.switch", json!({ "chat": name, "agent": "y" })).unwrap();
+        // タブの印も替わる
+        let shown = room.run("tab.list", Value::Null).unwrap().as_array().unwrap().last().unwrap()["data"].clone();
+        assert_eq!(shown, json!({ "chat": chat, "agent": "y" }));
+        room.run("chat.send", json!({ "chat": name, "text": "two" })).unwrap();
+        assert!(room.problem(&chat).is_some(), "新しい相手の部品は、まだ無い");
+        room.run("chat.setup", json!({ "chat": name })).unwrap();
+        assert_eq!(wait(&name), "done");
+        assert_eq!(room.run("chat.turns", json!({ "chat": name })).unwrap().as_array().unwrap().len(), 2);
+
+        // 引き継ぐと、元の会話はそのままで、別のタブに出る
+        let new = room.run("chat.hand", json!({ "chat": name, "text": "three" })).unwrap();
+        assert_eq!(wait(&new.to_string()), "done");
+        let list = room.run("chat.list", Value::Null).unwrap();
+        let brief = |one: &Value| (one["chat"].clone(), one["agent"].clone(), one["title"].clone());
+        assert_eq!(brief(&list[0]), (chat, json!("y"), json!("one")));
+        assert_eq!(brief(&list[1]), (new, json!("y"), json!("three")));
+        assert_ne!(list[0]["tab"], list[1]["tab"]);
+        // 返事を、元の会話の入力欄に持って帰る
+        let reply = room.run("chat.read", json!({ "chat": list[1]["chat"].to_string() })).unwrap();
+        room.run("chat.bring", json!({ "chat": list[1]["chat"].to_string() })).unwrap();
+        let draft = room.core.find_chat(ChatId(list[0]["chat"].as_i64().unwrap())).unwrap().notes.draft;
+        assert_eq!(json!(draft.text), reply);
+        assert_eq!(room.key("chat.bring", json!({ "chat": name })), "error-chat-unable");
     }
 
     #[test]

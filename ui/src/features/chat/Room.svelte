@@ -1,16 +1,32 @@
+<script module lang="ts">
+  import type { Numbered } from '../../domain/chat.ts';
+  /** 中を見ているサブエージェント（会話ごと）。ほかのタブへ移って戻っても、同じ所を見られるように */
+  const opened = new Map<number, Numbered[]>();
+</script>
+
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { Chat } from '../../app/chat.svelte.ts';
-  import { getChats, getFormat, getHost, getPlugins, getSearches, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getChanges, getChats, getFormat, getHost, getPlugins, getSearches, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
+  import type { Worked } from '../../domain/chat.ts';
   import { targetOf } from '../../domain/links.ts';
+  import { message } from '../../domain/translate.ts';
   import Ask from './Ask.svelte';
+  import BackgroundList from './BackgroundList.svelte';
   import Composer from './Composer.svelte';
+  import NextAgent from './NextAgent.svelte';
   import Now from './Now.svelte';
+  import OriginBar from './OriginBar.svelte';
   import ProblemCard from './ProblemCard.svelte';
+  import Queue from './Queue.svelte';
+  import QuotaCard from './QuotaCard.svelte';
+  import RewindDialog from './RewindDialog.svelte';
   import SecretCard from './SecretCard.svelte';
+  import SubagentList from './SubagentList.svelte';
+  import SubagentView from './SubagentView.svelte';
   import Timeline from './Timeline.svelte';
   import type { FileFinder } from './suggestions.svelte.ts';
   import Welcome from './Welcome.svelte';
@@ -37,8 +53,10 @@
   const host = getHost();
   const chat = untrack(() => new Chat(id, getChats()));
   const view = $derived(chat.view);
+  /** 途中で替わることがある */
+  const talking = $derived(view?.agent ?? agent);
   /** 相手の表示名 */
-  const name = $derived(plugins.all.find((plugin) => plugin.id === agent)?.name ?? agent);
+  const name = $derived(plugins.all.find((plugin) => plugin.id === talking)?.name ?? talking);
   /** まだ何も話していない */
   const fresh = $derived(!!view && !view.title && !view.queue.length && !chat.entries.some(({ item }) => item.type === 'user'));
 
@@ -73,6 +91,7 @@
   let root: HTMLDivElement;
   let composer = $state<Composer>();
   let timeline = $state<Timeline>();
+  let queue = $state<Queue>();
   // もうこの中にあるなら奪わない（質問の欄を押して、このペインを選んだとき）
   $effect(() => {
     if (focused && composer && !root.contains(document.activeElement)) composer.focus();
@@ -82,6 +101,31 @@
     void view;
     if (focused && composer && document.activeElement === document.body) composer.focus();
   });
+
+  const changes = getChanges();
+  /** 1 往復で変わったものを、差分のタブで見せる */
+  const showWork = ({ from, to }: Worked) => void changes.of(task).show({ kind: 'trees', from, to: to.tree }, null);
+  /** 戻してよいか確かめている所。undefined なら、出していない */
+  let rewinding = $state<number | null>();
+  /** 戻した指示は、直して送れるように、core が入力欄に足す */
+  function moved(left: string[]) {
+    if (left.length) chat.error = message('chat-rewind-left', { files: left.join(', ') });
+  }
+
+  /** 中を見ているサブエージェント。その中のものを開くと、後ろに足す。空なら、会話そのもの */
+  let path = $state.raw(untrack(() => opened.get(id) ?? []));
+  function look(next: Numbered[]) {
+    path = next;
+    opened.set(id, next);
+  }
+  const inside = $derived(path.at(-1));
+
+  /** 空の入力欄で ⌥↑ を押すと、最後に待たせた指示を直す */
+  function onkeydown(event: KeyboardEvent) {
+    if (!queue || !event.altKey || event.key !== 'ArrowUp' || !(event.target instanceof HTMLTextAreaElement) || event.target.value) return;
+    event.preventDefault();
+    queue.editLast();
+  }
 
   const { port: files } = getSearches();
   const finder: FileFinder = {
@@ -103,35 +147,40 @@
 <svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && composer?.focus()} />
 
 <!-- 中のボタンやリンクを押しても、入力欄からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す） -->
-<div class="room" bind:this={root} role="presentation" onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
+<div class="room" bind:this={root} role="presentation" {onkeydown} onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
   {#if view}
-    {#if fresh}
+    {#if view.origin !== null && !inside}<OriginBar {chat} {view} origin={view.origin} />{/if}
+    {#if inside}
+      {#key inside.number}<SubagentView {chat} one={inside} {focused} {openLink} onOpen={(one) => look([...path, one])} onBack={() => look(path.slice(0, -1))} />{/key}
+    {:else if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
-      <Timeline bind:this={timeline} {chat} {openLink} />
+      <Timeline bind:this={timeline} {chat} {openLink} onOpen={(one) => look([one])} onWork={showWork} onRewind={(number) => (rewinding = number)} />
     {/if}
     <div class="dock">
-      <Now {chat} {view} />
-      {#if view.problem}<ProblemCard {chat} problem={view.problem} {name} />{/if}
+      {#if !inside}<Now {chat} {view} />{/if}
+      {#if !inside && view.subagents.length}<SubagentList {chat} {view} onOpen={(one) => look([one])} />{/if}
+      {#if chat.background.length && !inside}<BackgroundList entries={chat.background} />{/if}
+      {#if view.quota && !inside && chat.resting}<QuotaCard {chat} quota={view.quota} />{/if}
+      {#if view.next && !inside}<NextAgent {chat} {view} agent={view.next} />{/if}
+      {#if view.problem && !inside}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
       {#if view.secrets.length}{#key view.secrets[0]!.id}<SecretCard {chat} ask={view.secrets[0]!} />{/key}{/if}
-      {#if view.queue.length}
-        <ul>
-          {#each view.queue as { id, text, attachments } (id)}<li><span>{text || attachments.map(({ name }) => name).join(', ')}</span><small>{t('chat-queue')}</small></li>{/each}
-        </ul>
-      {/if}
+      {#if view.queue.length && !inside}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
       {#if chat.error}
         <div class="error" role="alert">
           <span>{format(chat.error.key, chat.error.args)}</span>
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {task} {view} {agent} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
+      <!-- サブエージェントには、親だけが頼める -->
+      {#if !inside}<Composer bind:this={composer} {chat} {task} {view} agent={talking} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>
   {/if}
 </div>
+{#if rewinding !== undefined}<RewindDialog {chat} number={rewinding} onMoved={moved} onClose={() => (rewinding = undefined)} />{/if}
 
 <style>
   .room {
@@ -154,39 +203,6 @@
     max-height: 100%;
     margin-inline: auto;
     padding: 0 var(--space-4) var(--space-3);
-  }
-
-  ul {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    overflow-y: auto;
-    max-height: 20vh;
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-l);
-    color: var(--muted);
-    font-size: var(--text-m);
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    gap: var(--space-3);
-    align-items: baseline;
-    justify-content: space-between;
-  }
-
-  li span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  small {
-    flex: none;
-    font-size: var(--text-s);
   }
 
   .error {

@@ -1,14 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
-  import { getHost, getTranslate } from '../../app/context.ts';
+  import { getHost, getSettings, getTranslate } from '../../app/context.ts';
   import ChoiceButton from '../../components/ChoiceButton.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import SuggestList from '../../components/SuggestList.svelte';
   import TextArea from '../../components/TextArea.svelte';
-  import { isOver, type Choice, type View } from '../../domain/chat.ts';
+  import type { Choice, View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
   import { guard } from '../../domain/secret.ts';
   import { nextLine, piecesOf } from '../../domain/writing.ts';
@@ -16,6 +16,7 @@
   import { Recall } from './recall.ts';
   import SecretDialog from './SecretDialog.svelte';
   import { Suggestions, type FileFinder, type Suggestion } from './suggestions.svelte.ts';
+  import ChatMenu from './ChatMenu.svelte';
 
   /** 入力欄。上に付けたもの、下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
   interface Props {
@@ -33,6 +34,7 @@
   let { chat, task, view, agent, agents, finder, dragging, onAgent, onSend }: Props = $props();
   const t = getTranslate();
   const host = getHost();
+  const settings = getSettings();
   const id = $props.id();
   // 会話が替わると、この部品ごと作り直す（Chat.svelte）
   // svelte-ignore state_referenced_locally
@@ -59,20 +61,40 @@
     untrack(() => suggestions.refresh());
   });
 
-  /** 往復が終わった後に、エージェントが自分で続けている作業。見るのは、最後のほうだけ */
-  const going = $derived(view.phase === 'ready' && chat.entries.slice(-20).some(({ item }) => item.type === 'tool' && !isOver(item.progress)));
+  /** 往復が終わった後に、エージェントが自分で続けている作業 */
+  const going = $derived(chat.background.length > 0 || (view.phase === 'ready' && view.subagents.length > 0));
   const working = $derived(view.phase === 'working' || view.phase === 'stopping' || (view.phase === 'starting' && view.queue.length > 0) || going);
+
   /** 画像を受け取れない相手に、画像を付けている */
   const refused = $derived(view.takes?.images === false && view.attachments.some(({ type }) => type === 'image'));
   const ready = $derived(!refused && (!!draft.text.trim() || (!draft.sending && (view.attachments.length > 0 || draft.adding > 0))));
 
-  async function send() {
+  /** 打っている途中に確認が届いたか。そのまま送ったら、断ることにはせずに、順番を待たせる */
+  let ahead = $state(false);
+  const ask = $derived(view.asks.length && chat.item(view.asks[0]!)?.type === 'permission' ? view.asks[0]! : null);
+  $effect(() => {
+    void ask;
+    ahead = untrack(() => !!draft.text.trim());
+  });
+  $effect(() => {
+    if (!draft.text.trim()) ahead = false;
+  });
+  /** 許可の確認を待っている間に書き始めた文は、断る代わりの指示になる */
+  const asked = $derived(ahead ? null : ask);
+  /** 作業の途中で、すぐに渡せる */
+  const steers = $derived(view.phase === 'working' && view.can.steer && ask === null);
+  const steersFirst = $derived(steers && settings.config.chat.follow_up === 'steer');
+  const label = $derived(asked !== null ? t('chat-send-instead') : steersFirst ? t('chat-send-now') : working && !going ? t('chat-send-later') : t('chat-send'));
+
+  /** other は、作業の途中での渡し方を、設定とは逆にする */
+  async function send(other = false) {
     if (!ready) return;
+    const way = asked !== null ? { instead: asked } : { now: steers && steersFirst !== other };
     suggestions.close();
     recall.reset();
     guarded = false;
     onSend();
-    await chat.send();
+    await chat.send(way);
   }
 
   /** 止める。送っていなかった指示は、入力欄に戻す */
@@ -133,7 +155,7 @@
     else if (suggested && key === 'Escape') suggestions.dismiss();
     // もう全部打ってあれば、Enter は送る
     else if (suggested && (key === 'Tab' || (key === 'Enter' && !suggestions.isTyped(draft.text)))) pick(suggestions.rows[suggestions.at]!);
-    else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send();
+    else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send(event.metaKey);
     else if (key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && area.caret() !== null) breakLine(area.caret()!);
     else if (key === 'Escape' && working && !draft.text) void stop();
     else if (step && leaves(step < 0)) void older(step < 0);
@@ -198,7 +220,7 @@
     <TextArea
       bind:this={area}
       label={t('chat-input')}
-      placeholder={dragging ? t('chat-drop') : t('chat-input-example')}
+      placeholder={dragging ? t('chat-drop') : asked !== null ? t('chat-instead-example') : t('chat-input-example')}
       bind:value={draft.text}
       pieces={piecesOf(draft.text)}
       aria-autocomplete="list"
@@ -231,7 +253,8 @@
     </div>
     <!-- 失敗した後などに残った指示も、取り消せるように -->
     {#if working || view.queue.length}<IconButton icon="square" size={16} label={view.phase === 'stopping' ? t('chat-stop-force') : working ? t('chat-stop') : t('chat-queue-back')} onclick={stop} />{/if}
-    <IconButton icon="arrow-up" size={16} label={working ? t('chat-send-later') : t('chat-send')} disabled={!ready} onclick={send} />
+    {#if view.title}<ChatMenu {chat} {view} {working} />{/if}
+    <IconButton icon="arrow-up" size={16} {label} disabled={!ready} onclick={() => send()} />
   </div>
 </div>
 {#if secret}<SecretDialog {chat} onClose={() => (secret = false)} />{/if}

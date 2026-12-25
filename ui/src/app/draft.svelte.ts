@@ -1,3 +1,4 @@
+import type { Way } from '../domain/chat.ts';
 import type { Command, Context } from '../domain/draft.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
@@ -97,7 +98,7 @@ export class Draft {
   };
 
   /** 送る。付けている途中のものがあれば、終わるのを待つ。送れなければ、打ったものを戻して false を返す。 */
-  async send(): Promise<boolean> {
+  async send(way: Way = {}): Promise<boolean> {
     // 待つ間にアプリが終わっても、文が残るように
     this.flush();
     const { text } = this;
@@ -105,7 +106,7 @@ export class Draft {
     this.text = this.#kept = '';
     this.sending = true;
     // 列に並んだまま待つ。待つ間に打った続きは、送った後に書き留められる
-    const sent = await this.#inTurn(async () => (await added) && (await this.#port.sendDraft(this.#chat, text), true)).catch((e) => (this.#fail(toMessage(e)), false));
+    const sent = await this.#inTurn(async () => (await added) && (await this.#port.sendDraft(this.#chat, text, way), true)).catch((e) => (this.#fail(toMessage(e)), false));
     this.sending = false;
     if (sent) return true;
     // 待つ間に打った続きは、後ろに残す

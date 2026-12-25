@@ -3,6 +3,7 @@
   import { getChats, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Listed } from '../../domain/chat.ts';
+  import { when } from './when.ts';
 
   /** まだ何も話していない会話。このタスクで前に話した会話を、開き直せる。name は相手の表示名、current は、この会話。 */
   let { task, name, current, onOpen }: { task: number; name: string; current: number; onOpen: (chat: number) => void } = $props();
@@ -27,7 +28,6 @@
       .toSorted((a, b) => Number(b.draft) - Number(a.draft) || b.updated - a.updated)
       .slice(0, MOST),
   );
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(document.documentElement.lang || undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 </script>
 
 <div class="welcome">
