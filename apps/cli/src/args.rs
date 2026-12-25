@@ -7,7 +7,8 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] = &["place", "lines", "percent", "turns", "seconds", "ask", "since", "quiet", "note"];
+const NUMBERS: &[&str] =
+    &["place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet"];
 /// 番号か、それを指す文字（名前、`branch:…`、`path:…`）で渡す引数。文字のものは、アプリが番号にする。
 const NAMED: &[&str] = &["project", "task"];
 /// JSON で渡す引数。
@@ -15,12 +16,14 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "to", "base", "checkout", "prompt", "name", "path", "commit", "note", "since", "quiet",
+    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "path", "commit", "note", "since",
+    "quiet",
 ];
 /// 今いるタブ・タスク・プロジェクトを指す語。
 const CURRENT: &str = "current";
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "plain", "staged", "chat", "fresh"];
+const FLAGS: &[&str] =
+    &["enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "staged", "chat", "fresh"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるフォルダになるもの。

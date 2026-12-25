@@ -4,6 +4,7 @@
 
 mod board;
 mod browser;
+mod chat_ops;
 mod chats;
 mod config;
 mod file;
@@ -103,6 +104,18 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    act("chat.show", &["chat"]),
+    act("chat.instead", &["chat", "text"]),
+    Command { id: "chat.queue", words: &["chat"], columns: &["waiting", "text"] },
+    act("chat.requeue", &["chat", "waiting"]),
+    act("chat.unqueue", &["chat", "waiting"]),
+    act("chat.continue", &["chat"]),
+    Command { id: "chat.turns", words: &["chat"], columns: &["number", "result", "text"] },
+    act("chat.fork", &["chat"]),
+    act("chat.compact", &["chat"]),
+    act("chat.clear", &["chat"]),
+    act("chat.restart", &["chat"]),
+    act("chat.remove", &["chat"]),
     act("diff.open", &[]),
     list("note.list", &["note", "path", "range", "sent", "text"]),
     act("note.add", &["path", "range", "text"]),

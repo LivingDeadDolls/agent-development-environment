@@ -14,6 +14,30 @@ export interface ChatPort {
   setUp(chat: number): Promise<void>;
   /** 指示を送る。作業の途中なら、順番を待つ */
   send(chat: number, text: string): Promise<void>;
+  /** 指示を、作業の途中でも、すぐに渡す（できるのは can.steer の相手だけ） */
+  sendNow(chat: number, text: string): Promise<void>;
+  /** 許可の確認（やり取りの number 番）を断り、代わりの指示を渡す */
+  sendInstead(chat: number, number: number, text: string): Promise<void>;
+  /** 待っている指示を変える。place は 0 から。now は、今すぐ渡す */
+  requeue(chat: number, waiting: number, change: { text?: string; place?: number; now?: boolean }): Promise<void>;
+  /** 待っている指示を取り消す */
+  unqueue(chat: number, waiting: number): Promise<void>;
+  /** 待っている指示を直している間、送らずに待ってもらう。null なら、直すのをやめた */
+  hold(chat: number, waiting: number | null): Promise<void>;
+  /** 止まった作業を続ける。待っている指示があれば、それを送る */
+  resume(chat: number): Promise<void>;
+  /** やり取りの number 番が入っている往復までを写した、新しい会話を作って、その番号を返す */
+  fork(chat: number, number: number): Promise<number>;
+  /** 会話を前に出す。閉じてあれば、タブで開く */
+  show(chat: number): Promise<void>;
+  /** 会話を要約させて、短くする */
+  compact(chat: number): Promise<void>;
+  /** エージェントの記憶だけを消す。やり取りは残る */
+  clear(chat: number): Promise<void>;
+  /** エージェントを起動し直す */
+  restart(chat: number): Promise<void>;
+  /** 会話を消す。出ているタブは閉じる */
+  remove(chat: number): Promise<void>;
   /** 止める。送っていなかった指示を返す。止めている途中なら、強制的に止める */
   stop(chat: number): Promise<string[]>;
   /** やり取りの number 番の確認か質問に答える。許可なら選択肢の番号、質問なら欄ごとの値。質問に答えないなら null */

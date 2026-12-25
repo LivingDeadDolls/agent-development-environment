@@ -68,6 +68,19 @@ impl ChatRepository for Database {
         detail.flatten().map(|detail| serde_json::from_str(&detail).map_err(failed)).transpose()
     }
 
+    fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError> {
+        let notes = serde_json::to_string(notes).map_err(failed)?;
+        self.run(|tx| {
+            let own = "INSERT INTO chats (task, agent, notes) SELECT task, agent, ?2 FROM chats WHERE id = ?1";
+            tx.execute(own, (chat.0, notes))?;
+            let id = tx.last_insert_rowid();
+            let items = "INSERT INTO chat_items (chat, number, item, detail)
+                SELECT ?2, number, item, detail FROM chat_items WHERE chat = ?1 AND number <= ?3";
+            tx.execute(items, (chat.0, id, last))?;
+            Ok(ChatId(id))
+        })
+    }
+
     fn remove(&self, chat: ChatId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM chats WHERE id = ?1", [chat.0]).map(drop))
     }
@@ -123,6 +136,27 @@ mod tests {
         assert_eq!(db.items(chat, u32::MAX, 10), Ok(vec![]));
         ChatRepository::remove(&db, kept).unwrap();
         assert!(ChatRepository::load(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_fork_has_its_own_copy_of_what_was_said_until_then() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let task = db.add_task(project, "a", None).unwrap();
+        let chat = ChatRepository::add(&db, task, "x").unwrap();
+        let items: Vec<_> = (1..=4).map(|n| said(&n.to_string())).collect();
+        let detail = Detail { log: "out".into(), ..Detail::default() };
+        let all: Vec<_> =
+            (1..).zip(&items).map(|(number, item)| Written { number, item, detail: Some(&detail) }).collect();
+        ChatRepository::save(&db, chat, &Notes::default(), &all).unwrap();
+        let notes = Notes { origin: Some(chat), ..Notes::default() };
+        let fork = db.fork(chat, 2, &notes).unwrap();
+        ChatRepository::remove(&db, chat).unwrap();
+        let left = ChatRepository::load(&db).unwrap();
+        assert_eq!(left, [Chat { id: fork, task, agent: "x".into(), notes, last: 2 }]);
+        let copied: Vec<_> = db.items(fork, u32::MAX, 10).unwrap().into_iter().map(|one| one.item).collect();
+        assert_eq!((copied, db.detail(fork, 2)), (items[..2].to_vec(), Ok(Some(detail))));
     }
 
     #[test]

@@ -37,6 +37,7 @@ settings-wrap-words = word wrap line break
 settings-whitespace-words = spaces tabs invisibles
 file-show-words = hidden dotfiles gitignore explorer
 settings-notice-words = notify alert
+settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -46,6 +47,7 @@ settings-page-terminal = Terminal
 settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
+settings-page-chat = Chat
 settings-page-quick = Quick commands
 settings-page-plugins = Plugins
 settings-page-project = Project
@@ -488,6 +490,39 @@ chat-stop = Stop
 chat-stop-force = Force Stop
 chat-queue = Waiting to be sent
 chat-queue-back = Move Back to the Message Box
+chat-queue-resume = Send
+chat-queue-now = Deliver Now
+chat-queue-edit = Edit
+chat-queue-save = Save
+chat-queue-cancel = Cancel
+chat-queue-remove = Remove
+chat-queue-move = Move (arrow keys work too)
+chat-queue-text = Message to edit
+chat-send-now = Deliver Now
+chat-send-instead = Reject and Send This Instead
+chat-instead-example = Tell the agent what to do instead of allowing this
+chat-continue = Continue
+chat-fork = Fork from Here
+chat-origin = Forked from another chat
+chat-origin-open = Open the Original Chat
+chat-more = More Actions
+chat-compact = Compact Conversation
+chat-restart = Restart Agent
+chat-clear = Clear the Agent’s Memory
+chat-remove = Delete Chat…
+chat-remove-title = Delete “{ $title }”?
+chat-remove-detail = What was said is deleted and can’t be restored.
+chat-remove-submit = Delete
+chat-compacting = Compacting the conversation
+chat-compacted = Compacted the conversation
+chat-compacted-size = Compacted the conversation ({ $before }K → { $after }K tokens)
+chat-compact-failed = Couldn’t compact the conversation
+chat-compact-cancelled = Compacting was canceled
+settings-chat-follow-up = Messages sent while the agent works
+settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
+settings-chat-follow-up-queue = Deliver after the work
+settings-chat-follow-up-steer = Deliver at once
+chat-note-cleared = The agent’s memory was cleared. It doesn’t remember anything above.
 chat-starting = Starting
 chat-stopping = Stopping
 chat-took = { $minutes ->
@@ -530,7 +565,8 @@ chat-end-stopped = Stopped
 chat-end-limit = Stopped partway because the agent reached a limit
 chat-end-refused = The agent declined this request
 chat-end-failed = Ended with an error
-chat-end-closed = Ended partway. Send a message to continue where it left off.
+chat-end-closed = Ended partway
+chat-continue-prompt = Please continue.
 chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
 chat-note-unset = Couldn’t set “{ $name }” to { $value }
 chat-setup-title = Install what’s needed to chat with { $agent }
@@ -1007,7 +1043,7 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text>             Send a prompt. If the agent is working, it is delivered after that
+    chat send <chat> <text> [--now]     Send a prompt. If the agent is working, it is delivered after that (--now: at once)
     chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
                                         print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
@@ -1021,6 +1057,20 @@ cli-usage =
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
 
+    chat show <chat>                    Bring a chat to the front, opening a tab if it is closed
+    chat instead <chat> <text>          Reject what is being asked for and say what to do instead
+    chat queue <chat>                   List the prompts waiting to be sent (number, text)
+    chat requeue <chat> <number> [--text text] [--place position] [--now]
+                                        Rewrite or move a waiting prompt. --now delivers it in the middle of the work
+    chat unqueue <chat> <number>        Cancel a waiting prompt
+    chat continue <chat>                Go on with work that stopped halfway. Sends the waiting prompts if there are any
+    chat turns <chat>                   List the prompts sent so far (number, result, text)
+    chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
+                                        is the last to be carried over (a number from chat turns; the last one if omitted)
+    chat compact <chat>                 Compact the chat so that the agent has less to remember
+    chat clear <chat>                   Clear only the memory of the agent. What is shown stays
+    chat restart <chat>                 Restart the agent. The chat goes on
+    chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
@@ -1090,6 +1140,9 @@ error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
+error-chat-not-waiting = This prompt was already sent or canceled
+error-chat-busy = The agent is working. Try again after it finishes or you stop it.
+error-chat-unable = This agent can’t do that
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
