@@ -7,6 +7,17 @@ use serde::{Deserialize, Serialize};
 pub struct Size {
     pub cols: u16,
     pub rows: u16,
+    /// 全体の大きさ（画面の px）。画像を出すプログラムが、1 ますの大きさを知るために使う。分からなければ 0
+    #[serde(default)]
+    pub width: u16,
+    #[serde(default)]
+    pub height: u16,
+}
+
+impl Size {
+    pub const fn new(cols: u16, rows: u16) -> Self {
+        Self { cols, rows, width: 0, height: 0 }
+    }
 }
 
 /// シェルの起動に要るもの。

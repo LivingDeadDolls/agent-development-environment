@@ -64,9 +64,6 @@ pub enum Request {
         env: BTreeMap<String, String>,
         #[serde(default)]
         before: String,
-        /// 画面の控えを残す（`kept.rs`）。前の版のホストは残さない
-        #[serde(default)]
-        save: bool,
         /// 画面ではなく、CLI が付く。動いているシェルの大きさを変えず、続きの出力も届かない。前の版のホストは読み飛ばして、画面として扱う
         #[serde(default)]
         keep: bool,
@@ -201,7 +198,7 @@ mod tests {
     /// 上げなくてよいのは、`PROTOCOL` の説明にある足し方だけ。そのときは、下の「前の版の形」のテストにも足す。
     #[test]
     fn the_shape_changes_only_together_with_the_protocol_number() {
-        let (screen, task, size) = (1, TaskId(2), Size { cols: 3, rows: 4 });
+        let (screen, task, size) = (1, TaskId(2), Size::new(3, 4));
         let terminal = TerminalId { task, number: 7 };
         let env = [("A".into(), "b".into())].into();
         let requests = [
@@ -213,7 +210,6 @@ mod tests {
                 args: vec!["-x".into()],
                 env,
                 before: "o".into(),
-                save: true,
                 keep: true,
                 size,
                 restart: true,
@@ -263,11 +259,11 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&shape).unwrap(),
             concat!(
-                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","args":["-x"],"env":{"A":"b"},"before":"o","save":true,"keep":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
+                r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","args":["-x"],"env":{"A":"b"},"before":"o","keep":true,"size":{"cols":3,"rows":4,"width":0,"height":0},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
-                r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
+                r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4,"width":0,"height":0}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
                 r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l","show":"s"}}],"#,
-                r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
+                r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4,"width":0,"height":0}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
                 r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"shows":true,"busy":true,"command":"c","title":"t","label":"l","status":"done","message":"m","foreground":8,"changes":2,"result":"error"}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
@@ -294,10 +290,10 @@ mod tests {
             Request::Busy { seen: false, label: None, show: None, .. }
         ));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
-        let Request::Open { shell, args, env, before, save, keep, .. } = serde_json::from_str(open).unwrap() else {
+        let Request::Open { shell, args, env, before, keep, .. } = serde_json::from_str(open).unwrap() else {
             panic!()
         };
-        assert_eq!((&*shell, args.len(), env.len(), &*before, save, keep), ("", 0, 0, "", false, false));
+        assert_eq!((&*shell, args.len(), env.len(), &*before, keep), ("", 0, 0, "", false));
         let opened = r#"{"Opened":{"screen":1,"result":{"Ok":null}}}"#;
         let Reply::Opened { size, .. } = serde_json::from_str(opened).unwrap() else { panic!() };
         assert_eq!(size, None);

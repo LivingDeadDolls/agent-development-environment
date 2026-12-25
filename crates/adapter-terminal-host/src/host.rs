@@ -42,7 +42,7 @@ struct Progress {
 
 struct Host {
     folder: PathBuf,
-    /// 画面の控えを残すターミナル
+    /// 動いているターミナルの、画面の控え
     saving: Mutex<BTreeMap<TerminalId, Progress>>,
     terminals: Terminals,
     /// つながっているアプリの数。None は、終わると決めた後
@@ -81,6 +81,12 @@ fn run(folder: &Path, pty: Box<dyn Pty>) -> io::Result<()> {
         let told = stopped.recv_timeout(IDLE);
         host.save(false);
         match told {
+            // OS に終わるように言われた。シェルは、このプロセスと一緒に終わる。先に止めると、画面は、シェルが自分で終わったと
+            // みなして、タブを閉じてしまう
+            Ok(None) => {
+                host.save(true);
+                return Ok(());
+            }
             Ok(stream) => {
                 retire(true);
                 break stream;
@@ -172,8 +178,16 @@ enum Screen {
 impl Host {
     /// 画面の控えを残す。`all` でなければ、出力が止まったものと、長く残していないものだけ。
     fn save(&self, all: bool) {
+        if !kept::is_on(&self.folder) {
+            return;
+        }
+        let running = self.terminals.running();
         let mut due = vec![];
-        for (&terminal, one) in &mut *lock(&self.saving) {
+        let mut saving = lock(&self.saving);
+        saving.retain(|terminal, _| running.contains(terminal));
+        for terminal in running {
+            let now = Instant::now();
+            let one = saving.entry(terminal).or_insert(Progress { saved: 0, saved_at: now, seen: 0, seen_at: now });
             let received = self.terminals.received(terminal).unwrap_or_default();
             if received != one.seen {
                 (one.seen, one.seen_at) = (received, Instant::now());
@@ -182,6 +196,7 @@ impl Host {
                 due.push((terminal, received));
             }
         }
+        drop(saving);
         for (terminal, received) in due {
             let Some(lines) = self.terminals.lines(terminal) else { continue };
             let mut saving = lock(&self.saving);
@@ -192,18 +207,6 @@ impl Host {
             if let Err(e) = kept::write(&self.folder, terminal, &lines) {
                 log::error!("could not keep a screen: {e}");
             }
-        }
-    }
-
-    /// 画面の控えを残し始めるか、残っているものも捨てる。
-    fn keep(&self, terminal: TerminalId, on: bool) {
-        let mut saving = lock(&self.saving);
-        if on {
-            let now = Instant::now();
-            saving.entry(terminal).or_insert(Progress { saved: 0, saved_at: now, seen: 0, seen_at: now });
-        } else {
-            saving.remove(&terminal);
-            kept::remove(&self.folder, terminal);
         }
     }
 
@@ -242,8 +245,7 @@ impl Host {
         match request {
             // 終わると決めた後は、答えない。アプリは、切れたらつなぎ直す
             Request::Open { .. } if lock(&self.connections).is_none() => {}
-            Request::Open { screen, terminal, folder, shell, args, env, before, save, keep, size, restart } => {
-                self.keep(terminal, save);
+            Request::Open { screen, terminal, folder, shell, args, env, before, keep, size, restart } => {
                 let seat = {
                     let mut screens = lock(screens);
                     let Some(screens) = &mut *screens else { return };
@@ -281,7 +283,8 @@ impl Host {
             }
             Request::Close { terminal } => {
                 self.terminals.close(terminal);
-                self.keep(terminal, false);
+                lock(&self.saving).remove(&terminal);
+                kept::remove(&self.folder, terminal);
             }
             Request::CloseTask { task } => {
                 self.terminals.close_task(task);

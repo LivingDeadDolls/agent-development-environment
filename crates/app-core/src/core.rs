@@ -242,7 +242,9 @@ impl Core {
 
     /// 使える値に直したものを返す。
     pub(crate) fn save_config(&self, config: Config) -> Result<Config, Message> {
-        self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
+        let saved = self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))?;
+        self.terminals.save_screens(saved.terminal.restore_screen);
+        Ok(saved)
     }
 
     /// 窓の背景にする画像の URL。選んでいなければ None。
@@ -589,7 +591,7 @@ impl Core {
         Ok(Start { folder, shell, args: config.terminal.shell_args, env, before })
     }
 
-    /// 画面の控えを残すかは、設定を変えた後に開いたものから変わる。
+    /// 設定ファイルは、直接書き換えられることもある。
     fn follow_settings(&self) {
         self.terminals.save_screens(self.load_config().config.terminal.restore_screen);
     }
@@ -643,8 +645,9 @@ impl Core {
 
     /// 前の版の端末ホストを、中で何も動いていなければ、今の版に入れ替える。
     pub fn renew_terminals(&self) {
+        let config::Terminal { shell, shell_args, .. } = self.load_config().config.terminal;
         if self.turn.is_ok()
-            && let Err(e) = self.terminals.renew()
+            && let Err(e) = self.terminals.renew(adapter_pty::line_of(&shell, &shell_args).as_deref())
         {
             log::error!("could not renew the terminal host: {e}");
         }
@@ -797,7 +800,7 @@ mod tests {
         assert!(first.find_terminals().is_err());
         assert!(second.find_terminals().unwrap().is_none());
         assert!(second.close_orphans());
-        let size = Size { cols: 80, rows: 24 };
+        let size = Size::new(80, 24);
         let refused = second.open_terminal(TerminalId { task: TaskId(1), number: 1 }, size, false, Box::new(|_| {}));
         assert_eq!(refused.unwrap_err().key, "error-store-in-use");
         assert_eq!(second.remove_task(TaskId(1), false).unwrap_err().key, "error-store-in-use");

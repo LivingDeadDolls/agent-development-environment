@@ -352,7 +352,11 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   /** 描き直しの間、端末は、その出力をしたときの大きさにしておく。違う幅で描くと、幅いっぱいに書いて消すものが消し残る */
   const redrawing = () => redraws > 0 && !first;
   /** 要素に合わせた大きさ */
-  let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
+  const measured = ({ cols, rows }: { cols: number; rows: number }): TerminalSize => {
+    const { width, height } = term.dimensions?.css.cell ?? { width: 0, height: 0 };
+    return { cols, rows, width: Math.round(cols * width), height: Math.round(rows * height) };
+  };
+  let fitted = measured(term);
   /** 前に合わせたときの、一番上の行の番号と、折り返しの先頭から何文字目か。窓の端のドラッグでは何度も合わせるので、切り捨てをためない */
   let kept: { at: number; inside: number } | undefined;
   /** さかのぼって読んでいる途中で大きさを変えても、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）。 */
@@ -387,7 +391,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (redrawing()) return;
     if (devicePixelRatio !== ratio) rebuild(fonts(config));
     keepReading(() => fit.fit());
-    fitted = { cols: term.cols, rows: term.rows };
+    fitted = measured(term);
   };
   term.parser.registerOscHandler(RESIZED, (data) => {
     const [cols, rows] = data.split(';').map(Number);
@@ -427,7 +431,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     }
     return true;
   });
-  term.onResize((size) => void (redrawing() || onResize(size)));
+  term.onResize((size) => void (redrawing() || onResize(measured(size))));
 
   /** 文字の途中で切れて届いても、つなげて読む（xterm.js に任せると、「。」などが消えることがある） */
   let decoder = new TextDecoder();

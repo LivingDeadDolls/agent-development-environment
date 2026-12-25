@@ -76,6 +76,11 @@ impl Settings {
         !self.sequence.is_empty()
     }
 
+    /// 中に文字列を持つ制御シーケンス（題や画像など）の途中か。
+    pub fn in_text(&self) -> bool {
+        matches!(self.sequence.get(1), Some(b']' | b'P' | b'_' | b'^' | b'X'))
+    }
+
     /// 英字を罫線として描いているか。
     pub fn lines(&self) -> bool {
         self.lines
@@ -135,7 +140,7 @@ impl Settings {
 
     pub fn read(&mut self, byte: u8) {
         // タイトルやリンク（ESC ]）など、中に文字列を持つもの。BEL か ESC \ か、取り消し（CAN・SUB）まで続く
-        let text = matches!(self.sequence.get(1), Some(b']' | b'P' | b'_' | b'^' | b'X'));
+        let text = self.in_text();
         match (self.sequence.len(), byte) {
             (_, 0x1b) => {
                 self.color();

@@ -167,5 +167,7 @@ mod tests {
         assert_eq!(found("alacritty", &[(".config/alacritty/alacritty.toml", "= broken")]), None);
         assert_eq!(found("ghostty", &[(".config/ghostty/config", "font-size = big\nbackground = nothing\n")]), None);
         assert_eq!(found("other", &[]), None);
+        // 分け方の分からないシェルの指定
+        assert_eq!(found("ghostty", &[(".config/ghostty/config", "command = /bin/zsh -c 'tmux || zsh'\n")]), None);
     }
 }

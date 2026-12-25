@@ -88,7 +88,8 @@ impl Core {
             }
         }
         for server in found {
-            if !adapter_lsof::stop(port, &server.pids).unwrap_or_default() {
+            // ほかのアプリのもの（データベースなど）は、強制的には止めない
+            if !adapter_lsof::stop(port, &server.pids, server.terminal.is_some()).unwrap_or_default() {
                 return Err(phrases::error_server_stuck(number()));
             }
         }

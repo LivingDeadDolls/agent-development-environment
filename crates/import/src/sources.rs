@@ -84,7 +84,11 @@ fn shell(found: &mut Imported, program: &str, args: Vec<String>) {
     }
 }
 
+/// 空白だけで区切ってあるもの。引用符やシェルの記号があると、分け方が変わり、シェルがすぐ終わるものになる。
 fn command(found: &mut Imported, line: &str) {
+    if line.contains(|c: char| "\"'\\$`|&;<>()*?~".contains(c)) {
+        return;
+    }
     let mut words = line.split_whitespace().map(String::from);
     if let Some(program) = words.next() {
         shell(found, &program, words.collect());

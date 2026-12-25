@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, RwLock, RwLockWriteGuard, TryLockError,
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
     thread,
@@ -93,19 +93,19 @@ pub struct Client {
     last_screen: AtomicU64,
     /// 画面に出しているターミナルと、その大きさ。`Request::Open` の `keep` を知らない、前の版のホストのため
     shown: Mutex<HashMap<ScreenId, (TerminalId, Size)>>,
-    /// 画面の控えを残す
-    saves: AtomicBool,
 }
 
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
-        let (link, connecting, opening, starting, refused, vanished, last_screen, shown, saves) = Default::default();
-        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen, shown, saves }
+        let (link, connecting, opening, starting, refused, vanished, last_screen, shown) = Default::default();
+        Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen, shown }
     }
 
-    /// これから開く画面の控えを残すか。残さなければ、前に残したものも捨てる。初めは残さない。
+    /// 画面の控えを残すか。残さなければ、前に残したものも捨てる。動いているホストにも、すぐに効く。
     pub fn save_screens(&self, on: bool) {
-        self.saves.store(on, Ordering::Relaxed);
+        if let Err(e) = kept::switch(&self.folder, on) {
+            log::error!("could not turn the kept screens on or off: {e}");
+        }
     }
 
     /// ホストごと終わる前の、画面の控え（流れて消えた分も含めた、色付きの行）。
@@ -135,7 +135,7 @@ impl Client {
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
         let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
-        self.attach(terminal, start, shown.unwrap_or(Size { cols: 80, rows: 24 }), true, false, listener)
+        self.attach(terminal, start, shown.unwrap_or(Size::new(80, 24)), true, false, listener)
     }
 
     fn attach<E>(
@@ -155,8 +155,7 @@ impl Client {
         let open = |screen, start: Option<Start>| {
             let folder = start.as_ref().map(|start| start.folder.clone());
             let Start { shell, args, env, before, .. } = start.unwrap_or_default();
-            let save = self.saves.load(Ordering::Relaxed);
-            Request::Open { screen, terminal, folder, shell, args, env, before, save, keep, size, restart }
+            Request::Open { screen, terminal, folder, shell, args, env, before, keep, size, restart }
         };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
@@ -401,13 +400,16 @@ impl Client {
 
     /// 前の版のホストが残っていて、どのシェルも何も動かしていなければ、止める。次に開くと、今の版で起動する。
     /// 前の版のままだと、アプリを更新しても、ホストの側の直しが効かない。アプリを開いた直後の、まだ何もつないでいない間に呼ぶ。
-    pub fn renew(&self) -> io::Result<()> {
+    /// `shell` は、引数を付けて起動する設定なら、`ps` での見え方。
+    pub fn renew(&self, shell: Option<&str>) -> io::Result<()> {
         let _paused = self.pause()?;
         if self.current().is_some() {
             return Ok(());
         }
         match self.find()? {
-            Some(found) if !self.launcher.current(&self.folder)? && launch::idle(&self.folder, found.running)? => {
+            Some(found)
+                if !self.launcher.current(&self.folder)? && launch::idle(&self.folder, found.running, shell)? =>
+            {
                 found.stop()
             }
             _ => Ok(()),

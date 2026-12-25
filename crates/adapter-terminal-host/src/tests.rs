@@ -18,7 +18,7 @@ use crate::{
 
 const FIRST: TerminalId = TerminalId { task: TaskId(1), number: 1 };
 const SECOND: TerminalId = TerminalId { task: TaskId(2), number: 1 };
-const SIZE: Size = Size { cols: 80, rows: 24 };
+const SIZE: Size = Size::new(80, 24);
 
 /// 打たれたものをそのまま出すシェル。"later" は少し後に出し、"exit" で終わる。
 struct Echo;
@@ -181,7 +181,7 @@ fn the_work_goes_on_while_no_app_is_connected() {
 fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
     let place = Place::new();
     let app = place.client();
-    let size = Size { cols: 91, rows: 7 };
+    let size = Size::new(91, 7);
     // 起動していなければ、起動する
     let (screen, started) = app.join(SECOND, home, new_screen().0).unwrap();
     assert_eq!(started, SIZE);
@@ -231,6 +231,7 @@ fn what_is_shown_as_output_reaches_every_screen_and_stays() {
 /// Mac を再起動したときも、同じ。
 #[test]
 fn the_last_screens_come_back_after_the_host_has_gone() {
+    const THIRD: TerminalId = TerminalId { number: 2, ..SECOND };
     let place = Place::new();
     let app = place.client();
     let show = |terminal, text: &str| {
@@ -239,27 +240,27 @@ fn the_last_screens_come_back_after_the_host_has_gone() {
         app.write(screen, text.as_bytes(), false);
         shows(&seen, &format!("<|>{text}"));
     };
-    // 初めは残さない
-    show(TerminalId { number: 9, ..SECOND }, "secret");
-    app.save_screens(true);
     show(FIRST, "one\r\n\x1b[31mtwo");
     show(SECOND, "closed");
+    show(THIRD, "kept");
+    // 動いているホストにも、すぐに効く
+    app.save_screens(true);
     app.find().unwrap().unwrap().stop().unwrap();
 
     let app = place.client();
-    app.save_screens(true);
-    assert_eq!(app.kept(TerminalId { number: 9, ..SECOND }), None);
     let kept = app.kept(FIRST).unwrap();
     assert!(kept.starts_with("one") && kept.contains("\x1b[31mtwo"), "{kept:?}");
-    assert!(app.kept(SECOND).is_some());
-    app.close_tasks(&[SECOND.task]);
+    assert!(app.kept(SECOND).is_some() && app.kept(THIRD).is_some());
+    app.close::<()>(SECOND).unwrap();
     assert_eq!(app.kept(SECOND), None, "ホストがいなくても、閉じたら消す");
     let (listener, seen) = new_screen();
     let start = || Ok::<_, ()>(Start { before: kept.clone(), ..at("/w") });
     app.open(FIRST, start, SIZE, false, listener).unwrap();
     shows(&seen, &format!("<|{kept}>"));
-    app.close::<()>(FIRST).unwrap();
-    assert_eq!(app.kept(FIRST), None);
+    app.close_tasks(&[FIRST.task]);
+    until(|| app.kept(FIRST).is_none());
+    app.save_screens(false);
+    assert_eq!(app.kept(THIRD), None, "残さないことにしたら、残っているものも消す");
 }
 
 #[test]
@@ -273,7 +274,7 @@ fn joining_does_not_undo_a_resize_made_meanwhile() {
         now
     };
     for n in 0..500 {
-        let size = Size { cols: 40 + n % 100, rows: 10 + n % 30 };
+        let size = Size::new(40 + n % 100, 10 + n % 30);
         thread::scope(|scope| {
             scope.spawn(join);
             thread::sleep(Duration::from_micros((n * 7 % 300).into()));

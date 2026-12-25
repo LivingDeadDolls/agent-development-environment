@@ -162,6 +162,10 @@ impl History {
         if self.settings.lines() {
             out.extend(b"\x1b(0");
         }
+        // 捨てた分が、長い文字列（大きい画像など）の途中で終わっている。続きが、文字として画面に出ないように、読み飛ばさせる
+        if self.settings.in_text() {
+            out.extend(b"\x1b]7997;");
+        }
         let start = self.received - self.tail.len();
         let seen = self.received - self.unseen();
         let mut split = None;
@@ -458,7 +462,7 @@ fn draw(output: &[u8], size: Size, scrollback: usize) -> Screen {
         let end = b"\x1b]7999;".len() + length;
         let numbers = std::str::from_utf8(&bytes[end - length..end]).ok()?;
         let [cols, rows, key] = numbers.split(';').collect::<Vec<_>>()[..] else { return None };
-        Some((Size { cols: cols.parse().ok()?, rows: rows.parse().ok()? }, key.to_owned(), end + 1))
+        Some((Size::new(cols.parse().ok()?, rows.parse().ok()?), key.to_owned(), end + 1))
     };
     let key = mark(output).map(|(_, key, _)| key);
     let new = |size| {
@@ -542,7 +546,7 @@ pub fn lines(output: &[u8], size: Size) -> Option<String> {
 
 /// ここから端末の大きさが変わる、という印。番号は、このアプリの中だけのもの（ui/src/features/terminal/screen.ts と同じ）。
 /// 知らない端末は、何もせずに読み飛ばす。
-fn resized(Size { cols, rows }: Size, key: u64) -> Vec<u8> {
+fn resized(Size { cols, rows, .. }: Size, key: u64) -> Vec<u8> {
     format!("\x1b]7999;{cols};{rows};{key}\x07").into_bytes()
 }
 
@@ -556,7 +560,7 @@ mod tests {
     use super::*;
     use crate::settings::cleared;
 
-    const SIZE: Size = Size { cols: 20, rows: 5 };
+    const SIZE: Size = Size::new(20, 5);
 
     fn history(chunks: &[&[u8]]) -> History {
         let mut history = History::default();
@@ -795,7 +799,7 @@ mod tests {
 
     #[test]
     fn a_huge_count_does_not_keep_everything_waiting() {
-        let (rows, cols) = cells(Size { cols: 80, rows: 24 });
+        let (rows, cols) = cells(Size::new(80, 24));
         let shown = |parts: &[&[u8]]| {
             let mut screen = Screen::new(rows, cols, 0);
             parts.iter().for_each(|part| screen.process(part));
@@ -861,7 +865,7 @@ mod tests {
             let piece = pieces[next() as usize % pieces.len()];
             history.push(&[piece, &[next() as u8]].concat(), true);
             if next() % 50 == 0 {
-                history.resize(Size { cols: (next() % 30) as u16, rows: (next() % 8) as u16 });
+                history.resize(Size::new((next() % 30) as u16, (next() % 8) as u16));
                 history.push(&[b'\n'; 4000], true);
             }
         }
@@ -879,7 +883,7 @@ mod tests {
                 && let [cols, rows, _] = size.split(';').collect::<Vec<_>>()[..]
                 && let (Ok(cols), Ok(rows)) = (cols.parse(), rows.parse())
             {
-                let (rows, cols) = cells(Size { cols, rows });
+                let (rows, cols) = cells(Size::new(cols, rows));
                 terminal.screen_mut().set_size(rows, cols);
                 rest = after;
             }
@@ -901,7 +905,7 @@ mod tests {
         assert_eq!(read(&mut history, Some(99)).lines().count(), 10);
         assert!(read(&mut history, Some(99)).starts_with("one\n2\n"));
         // 大きさの印は、本物だけに従う
-        history.resize(Size { cols: 40, rows: 3 });
+        history.resize(Size::new(40, 3));
         history.push(b"\r\n\x1b]7999;1;1;0\x07\x1b(0lqk\x1b(B", true);
         assert!(read(&mut history, None).ends_with("┌─┐"), "{}", read(&mut history, None));
         assert_eq!(text(b"", SIZE, None), "");
@@ -911,12 +915,12 @@ mod tests {
     #[test]
     fn what_was_drawn_for_another_width_is_replayed_at_that_width() {
         let prompt = |cols: usize| format!("%{}\r \r$ ", " ".repeat(cols - 1)).into_bytes();
-        let narrow = Size { cols: 8, rows: 5 };
+        let narrow = Size::new(8, 5);
         let mut history = history(&[&prompt(20)]);
         history.resize(narrow);
         assert_eq!(shown_with_sizes(&history.replay().0), "$");
         history.push(&[b"ls\r\n", &*prompt(8)].concat(), true);
-        history.resize(Size { cols: 12, rows: 5 });
+        history.resize(Size::new(12, 5));
         assert_eq!(shown_with_sizes(&history.replay().0), "$ ls\n$");
         // 大きさの変わる前の出力を捨てても、捨てた分は、その時の幅で描く
         let lines = b"x\r\n".repeat(TAIL / 3 - 8);
@@ -927,14 +931,14 @@ mod tests {
 
     #[test]
     fn a_change_of_size_is_marked_once_and_never_inside_a_sequence_or_a_character() {
-        let sized = |cols, rows| resized(Size { cols, rows }, 0);
+        let sized = |cols, rows| resized(Size::new(cols, rows), 0);
         let mut history = history(&[b"a\x1b[3"]);
         // 合言葉は毎回違うので、0 に置き換えて比べる
         let without_key = |out: Vec<u8>, key: &str| String::from_utf8(out).unwrap().replace(key, ";0\x07").into_bytes();
         let key =
             |out: &[u8]| format!(";{}\x07", std::str::from_utf8(out).unwrap().split(['\x07', ';']).nth(3).unwrap());
-        history.resize(Size { cols: 9, rows: 5 });
-        history.resize(Size { cols: 8, rows: 5 });
+        history.resize(Size::new(9, 5));
+        history.resize(Size::new(8, 5));
         // 途中のまま終わっているなら、続きが届くので入れない
         let first = history.replay().0;
         let old = key(&first);
@@ -1007,6 +1011,22 @@ mod tests {
         // 全画面の中で、中のプログラムが同じ印を出しても、裏の行は残る
         let mut log = history(&[numbered(1..=20).as_bytes(), b"\x1b[?1049h", CLEAR.as_bytes(), b"\x1b[?1049l"]);
         assert_eq!(flowed(&mut log)[..20], (1..=20).map(|n| n.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_rest_of_an_image_too_big_to_keep_does_not_appear_as_letters() {
+        for (start, end) in [("\x1b]1337;File=inline=1:", "\x07"), ("\x1b_Ga=T,f=100;", "\x1b\\"), ("\x1bPq", "\x1b\\")]
+        {
+            let half = "QUJD".repeat(TAIL / 3);
+            let mut log = history(&[b"before\r\n", start.as_bytes(), half.as_bytes()]);
+            // 途中で開き直した画面に、続きが届く
+            let mut output = log.replay().0;
+            log.push(format!("QUJD{end}after").as_bytes(), true);
+            output.extend(format!("QUJD{end}after").as_bytes());
+            for output in [output, log.replay().0] {
+                assert_eq!(text(&output, SIZE, Some(FARTHEST)), "before\nafter", "{start:?}");
+            }
+        }
     }
 
     #[test]

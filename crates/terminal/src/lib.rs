@@ -323,7 +323,7 @@ mod tests {
 
     const FIRST: TerminalId = TerminalId { task: TaskId(1), number: 1 };
     const OTHER: TerminalId = TerminalId { task: TaskId(2), number: 1 };
-    const SIZE: Size = Size { cols: 80, rows: 24 };
+    const SIZE: Size = Size::new(80, 24);
 
     fn folder(path: &str) -> impl FnOnce() -> Result<Start, &'static str> {
         move || Ok(Start { folder: path.into(), ..Start::default() })

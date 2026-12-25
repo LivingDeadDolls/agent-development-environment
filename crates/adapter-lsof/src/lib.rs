@@ -48,9 +48,10 @@ fn read(output: &str) -> Vec<Listening> {
     found.into_iter().map(|((port, pid), addresses)| Listening { port, pid, addresses }).collect()
 }
 
-/// `pids` のうち、このポートで待ち受けているものを止める。ポートが空いたら true。
-pub fn stop(port: u16, pids: &[i32]) -> io::Result<bool> {
-    for signal in [libc::SIGTERM, libc::SIGKILL] {
+/// `pids` のうち、このポートで待ち受けているものを止める。ポートが空いたら true。`force` なら、終わらないものを強制的に止める
+/// （データを書いている途中かもしれないので、中身の分からないものには使わない）。
+pub fn stop(port: u16, pids: &[i32], force: bool) -> io::Result<bool> {
+    for signal in if force { &[libc::SIGTERM, libc::SIGKILL][..] } else { &[libc::SIGTERM] } {
         let start = Instant::now();
         let mut told = false;
         while start.elapsed() < GRACE {
@@ -62,7 +63,7 @@ pub fn stop(port: u16, pids: &[i32]) -> io::Result<bool> {
             if !told {
                 for one in &left {
                     // SAFETY: 合図を送るだけ
-                    unsafe { libc::kill(one.pid, signal) };
+                    unsafe { libc::kill(one.pid, *signal) };
                 }
                 told = true;
             }
@@ -101,7 +102,7 @@ mod tests {
         let found = listening().unwrap().into_iter().find(|l| l.port == port).unwrap();
         assert_eq!((found.pid, found.addresses), (std::process::id() as i32, vec!["127.0.0.1".into()]));
         // 指していないプロセスは、止めない
-        assert!(stop(port, &[1]).unwrap());
+        assert!(stop(port, &[1], true).unwrap());
         assert!(listening().unwrap().iter().any(|l| l.port == port));
     }
 
@@ -114,7 +115,8 @@ mod tests {
         let mut server = Command::new("/usr/bin/perl").args(["-e", script]).stdout(Stdio::piped()).spawn().unwrap();
         let mut port = String::new();
         BufReader::new(server.stdout.take().unwrap()).read_line(&mut port).unwrap();
-        assert!(stop(port.trim().parse().unwrap(), &[server.id() as i32]).unwrap());
+        let stop = |force| stop(port.trim().parse().unwrap(), &[server.id() as i32], force).unwrap();
+        assert_eq!([stop(false), stop(true)], [false, true]);
         assert!(!server.wait().unwrap().success());
     }
 }

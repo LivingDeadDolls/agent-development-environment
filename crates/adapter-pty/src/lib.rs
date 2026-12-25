@@ -73,14 +73,8 @@ impl Pty for LoginShell {
         if !Path::new(folder).is_dir() {
             return Err(PtyError::FolderMissing(folder.clone()));
         }
-        let mut command = CommandBuilder::new_default_prog();
+        let mut command = command_for(shell);
         command.cwd(folder);
-        command.env_clear();
-        inherited().iter().for_each(|(name, value)| command.env(name, value));
-        // portable-pty は、この変数のシェルを、ログインシェルとして起動する
-        if !shell.is_empty() {
-            command.env("SHELL", shell);
-        }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         env.iter().for_each(|(name, value)| command.env(name, value));
@@ -97,6 +91,23 @@ impl Pty for LoginShell {
     }
 }
 
+/// 環境変数を引き継いで、シェルを起動するもの。
+fn command_for(shell: &str) -> CommandBuilder {
+    let mut command = CommandBuilder::new_default_prog();
+    command.env_clear();
+    inherited().iter().for_each(|(name, value)| command.env(name, value));
+    // portable-pty は、この変数のシェルを、ログインシェルとして起動する
+    if !shell.is_empty() {
+        command.env("SHELL", shell);
+    }
+    command
+}
+
+/// 引数を付けて起動したシェルの、`ps` での見え方。付けていなければ None（ログインシェルは、名前が - で始まる）。
+pub fn line_of(shell: &str, args: &[String]) -> Option<String> {
+    (!args.is_empty()).then(|| [&[command_for(shell).get_shell()], args].concat().join(" "))
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -106,7 +117,7 @@ fn failed(e: impl std::fmt::Display) -> PtyError {
 }
 
 fn pty_size(size: Size) -> PtySize {
-    PtySize { cols: size.cols.max(1), rows: size.rows.max(1), pixel_width: 0, pixel_height: 0 }
+    PtySize { cols: size.cols.max(1), rows: size.rows.max(1), pixel_width: size.width, pixel_height: size.height }
 }
 
 fn start(
@@ -447,7 +458,7 @@ fn folder_of(pid: i32) -> Option<String> {
 mod tests {
     use super::*;
 
-    const SIZE: Size = Size { cols: 80, rows: 24 };
+    const SIZE: Size = Size::new(80, 24);
 
     /// 出力をためる受け口と、ためたものに文字が出るまで待つ口。
     #[derive(Clone, Default)]
@@ -495,7 +506,7 @@ mod tests {
             Closing::default(),
         );
         let shell = shell.unwrap();
-        shell.resize(Size { cols: 100, rows: 40 });
+        shell.resize(Size::new(100, 40));
         shell.write("日本語\r".as_bytes());
         seen.wait_for("got-日本語");
         seen.wait_for("40 100");
@@ -572,6 +583,18 @@ mod tests {
     }
 
     #[test]
+    fn programs_that_draw_images_can_know_the_size_in_pixels() {
+        let folder = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        // TIOCGWINSZ
+        let ask = "ioctl(STDIN, 0x40087468, my $size = ''); print join('x', unpack('S4', $size)), '.'; sleep 9";
+        let start = Start { shell: "/usr/bin/perl".into(), args: vec!["-e".into(), ask.into()], ..at(folder.path()) };
+        let size = Size { width: 640, height: 400, ..SIZE };
+        let _shell = LoginShell::default().spawn(&start, size, seen.on_output(), Box::new(|| {})).unwrap();
+        seen.wait_for("24x80x640x400.");
+    }
+
+    #[test]
     fn the_shell_can_be_given_arguments() {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
@@ -579,6 +602,8 @@ mod tests {
         let start = Start { shell: "/bin/sh".into(), args, ..at(folder.path()) };
         let _shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         seen.wait_for("[me][a b]");
+        assert_eq!(line_of("/bin/sh", &["-l".into(), "x".into()]).as_deref(), Some("/bin/sh -l x"));
+        assert_eq!(line_of("/bin/sh", &[]), None);
     }
 
     #[test]
