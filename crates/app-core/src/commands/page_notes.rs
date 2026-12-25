@@ -146,7 +146,7 @@ impl Core {
                     return Err(phrases::error_page_no_notes());
                 }
                 let letter = self.letter(page, &notes, text, file)?;
-                self.hand_to(page.task, to, &letter, Caller { tab: from.as_deref(), by })?;
+                self.ask(page.task, to, &letter, Caller { tab: from.as_deref(), by })?;
                 // 渡している間に足したものは、残す
                 self.change_notes(page, |left| left.retain(|one| !notes.contains(one)))?;
                 DONE

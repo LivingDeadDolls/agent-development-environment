@@ -30,6 +30,7 @@
   let noting = $state<ReturnType<typeof FileNotes>>();
   let notes = $state.raw<ComponentProps<typeof TextEditor>['notes']>();
   let content = $state<HTMLElement>();
+  let view = $state<{ find?: () => void }>();
   /** 選んだ所に、メモを付ける。見た目の側で選んでいれば、その段落に */
   function note() {
     const lines = (viewer === 'markdown' && linesIn(content, file.text)) || editor?.lines();
@@ -64,7 +65,7 @@
     host.onMenu((command) => {
       if (!focused || document.querySelector('dialog[open]')) return;
       if (command === 'file-save') void file.save();
-      else if (command === 'find') editor?.find();
+      else if (command === 'find') (editor ?? view)?.find?.();
     }),
   );
   // ⌘P を出している間は、focused でなくなる。その間も「今のファイル」のままにする
@@ -107,7 +108,7 @@
       {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} {notes} onNote={note} onCursor={(now) => (cursor = now)} />{/if}
       {#if viewer && (mode === 'view' || mode === 'both')}
         {#await views[viewer]() then { default: View }}
-          <View {task} {file} {at} url={viewUrl(task, path, file.document.version)} {focused} line={mode === 'both' ? cursor?.line : undefined} />
+          <View bind:this={view} {task} {file} {at} url={viewUrl(task, path, file.document.version)} {focused} line={mode === 'both' ? cursor?.line : undefined} onPlace={(place) => void onData({ ...at, place }).catch(() => {})} />
         {/await}
       {/if}
     </div>

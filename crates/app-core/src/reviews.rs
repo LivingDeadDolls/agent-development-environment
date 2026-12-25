@@ -19,7 +19,7 @@ use crate::{
 /// 渡す文に写す、付けた行の数。残りは、エージェントがファイルで読める
 const QUOTED: usize = 10;
 
-/// メモを渡す相手。
+/// 指示を渡す相手。
 pub enum Recipient<'a> {
     /// 動いているエージェントか、会話の、タブの名前
     Tab(&'a str),
@@ -27,6 +27,18 @@ pub enum Recipient<'a> {
     New(&'a str),
     /// 新しく会話を始める相手の、プラグイン
     Chat(&'a str),
+}
+
+impl<'a> Recipient<'a> {
+    /// `tab` か `agent` の、どちらか 1 つ。`chat` は、`agent` をターミナルではなく会話で始める。
+    pub fn of(tab: Option<&'a str>, agent: Option<&'a str>, chat: bool) -> Result<Self, Message> {
+        match (tab, agent) {
+            (Some(tab), None) if !chat => Ok(Self::Tab(tab)),
+            (None, Some(agent)) if chat => Ok(Self::Chat(agent)),
+            (None, Some(agent)) => Ok(Self::New(agent)),
+            _ => Err(phrases::error_note_recipient()),
+        }
+    }
 }
 
 /// 頼んだ所。画面なら、どちらも空。
@@ -89,7 +101,7 @@ impl Core {
         if chosen.is_empty() {
             return Err(phrases::error_note_none());
         }
-        self.hand_to(task, to, &self.told(task, &chosen), caller)?;
+        self.ask(task, to, &self.told(task, &chosen), caller)?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let sent = |note: &Note| chosen.iter().any(|one| one.id == note.id && one.text == note.text);
         let mark = |review: &mut Review| {
@@ -98,8 +110,12 @@ impl Core {
         self.reviews()?.change(task, mark).map_err(store_error)
     }
 
-    /// 相手に、文を渡す。
-    pub(crate) fn hand_to(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
+    /// エージェントに指示を渡す。
+    pub fn ask_agent(&self, task: TaskId, to: Recipient, text: &str) -> Result<(), Message> {
+        self.ask(task, to, text, Caller { tab: None, by: &By::default() })
+    }
+
+    pub(crate) fn ask(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
         match to {
             Recipient::Tab(tab) => self.prompt(tab, text),
             Recipient::New(plugin) => self.start_agent(plugin, task, text, caller),

@@ -3,7 +3,7 @@ import { baseName } from '../domain/document.ts';
 import { placeOf, type Note, type Places, type Recipient } from '../domain/review.ts';
 import type { Translate } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
-import { agentsIn, sendItems, type Agent } from './agents.ts';
+import { agentsIn, recipients, type Agent } from './agents.ts';
 import type { Plugins } from './plugins.svelte.ts';
 import type { TaskReview } from './reviews.svelte.ts';
 
@@ -47,7 +47,7 @@ export class NoteMenu {
   items(places: Places, onShow: (note: Note) => void): MenuItem[] {
     const t = this.#t;
     const { notes } = this.#review.now;
-    const items = this.left ? sendItems(this.#agents, this.#plugins, t, (to) => void this.#send(to)) : [];
+    const items = this.left ? recipients(this.#agents, this.#plugins, t, (to) => void this.#send(to)) : [];
     const line = (note: Note) => `${baseName(note.path)}:${placeOf(note, places)?.[0] ?? note.from} ${note.text.split('\n', 1)[0]!.slice(0, SHOWN)}`;
     items.push({ label: t('note-list'), lined: !!items.length, submenu: notes.map((note) => ({ label: line(note), badge: note.sent ? t('note-sent') : null, onclick: () => onShow(note) })) });
     const sent = notes.filter(({ sent }) => sent).map((note) => note.id);

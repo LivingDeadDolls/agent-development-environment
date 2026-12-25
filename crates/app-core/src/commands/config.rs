@@ -15,7 +15,7 @@ use crate::{
     core::background,
     errors::shortcut_error,
     phrases,
-    plugins::{own, put, shared},
+    plugins::{Secret, own, put, shared},
     shortcuts::usual,
 };
 
@@ -24,6 +24,7 @@ const SECTIONS: &[&str] = &[
     "general",
     "appearance",
     "terminal",
+    "tasks",
     "editor",
     "files",
     "browser",
@@ -36,19 +37,29 @@ const SECTIONS: &[&str] = &[
 /// そのうち、プロジェクトごとにも決められるもの。
 const WORKTREE: &str = "worktree.";
 
-/// プロジェクトごとにだけ決める、標準の項目。無ければ None
+/// プロジェクトごとに決める、標準の項目。無ければ None
 fn own_item<'a>(project: &'a mut config::Project, key: &str) -> Option<&'a mut String> {
     match key {
         "changes.base" => Some(&mut project.base),
+        NOTE => Some(&mut project.message_note),
         "editor.format" => Some(&mut project.format),
         _ => None,
     }
 }
-const OWN: &[&str] = &["changes.base", "editor.format"];
+const OWN: &[&str] = &["changes.base", NOTE, "editor.format"];
+/// 全体の値もあるもの。プロジェクトで決めていなければ、そちらを使う
+const NOTE: &str = "changes.message_note";
+/// 同じく、全体の値もある、ブラウザーのもの
 const PROFILE: &str = "browser.profile";
 const AUTOMATION: &str = "browser.automation";
-/// 全体の値があって、プロジェクトだけの値にもできる、標準の項目
-const EITHER: &[&str] = &[PROFILE, AUTOMATION];
+
+/// プロジェクトの値を変えるのか。
+fn is_own(key: &str, project: Option<ProjectId>) -> bool {
+    match key {
+        NOTE | PROFILE | AUTOMATION => project.is_some(),
+        key => OWN.contains(&key),
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -107,11 +118,14 @@ impl Core {
                     let items = values.as_object().into_iter().flatten();
                     all.extend(items.map(|(item, v)| json!({ "key": format!("{WORKTREE}{item}"), "value": v })));
                     let mut own = config.projects.get(path).cloned().unwrap_or_default();
-                    all.extend(OWN.iter().map(|key| json!({ "key": key, "value": own_item(&mut own, key) })));
+                    all.extend(OWN.iter().map(|key| {
+                        let value = own_item(&mut own, key).cloned().filter(|value| *key != NOTE || !value.is_empty());
+                        json!({ "key": key, "value": value.unwrap_or_else(|| config.changes.message_note.clone()) })
+                    }));
                     let profile = own.browser.profile.as_ref().unwrap_or(&config.browser.profile);
                     let automation = own.browser.automation.unwrap_or(config.browser.automation);
-                    let values = [json!(profile), json!(automation)];
-                    all.extend(EITHER.iter().zip(values).map(|(key, value)| json!({ "key": key, "value": value })));
+                    all.push(json!({ "key": PROFILE, "value": profile }));
+                    all.push(json!({ "key": AUTOMATION, "value": automation }));
                 } else {
                     let values = json!(config);
                     for section in SECTIONS {
@@ -153,7 +167,8 @@ impl Core {
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
-                    put(&mut config, project.as_deref(), &plugin, &setting.key, None);
+                    let kept = if setting.secret { self.keep_secret(&config, &plugin, &setting, "")? } else { None };
+                    put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
                 } else if let Some(project) = project {
                     return self.set_worktree(&key, project, None).and(DONE);
                 } else {
@@ -291,12 +306,38 @@ impl Core {
         let read: config::Value = read
             .filter(|v| setting.accepts(v))
             .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
+        if setting.secret {
+            let kept = self.keep_secret(&config, &plugin, &setting, read.as_str().unwrap_or_default())?;
+            put(&mut config, None, &plugin, &setting.key, kept);
+            self.save_config(config)?;
+            self.tell(Change::Config);
+            return DONE;
+        }
         // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
         let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
         put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
         self.save_config(config)?;
         self.tell(Change::Config);
         Ok(json!(read))
+    }
+
+    /// 鍵やパスワードを、キーチェーンに置く。空なら消す。返すのは、設定ファイルに書く値。
+    fn keep_secret(
+        &self,
+        config: &Config,
+        plugin: &str,
+        setting: &Setting,
+        secret: &str,
+    ) -> Result<Option<config::Value>, Message> {
+        let settings = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok()).map(|manifest| manifest.settings);
+        let one = Secret::new(config, plugin, &settings.unwrap_or_default(), setting);
+        if secret.is_empty() {
+            self.keychain.forget(&one.place());
+        } else {
+            let failed = |problem| phrases::error_secret(Arg::Text(problem));
+            self.keychain.keep(&one.place(), secret).map_err(failed)?;
+        }
+        Ok(Some(one.after(!secret.is_empty())).filter(|kept| !kept.is_empty()).map(Into::into))
     }
 
     /// `<プラグイン>.<項目>` の指す項目。
@@ -321,11 +362,6 @@ impl Core {
         let loaded = self.load_config();
         loaded.error.map_or(Ok(loaded.config), Err)
     }
-}
-
-/// プロジェクトだけの値にするもの。
-fn is_own(key: &str, project: Option<ProjectId>) -> bool {
-    OWN.contains(&key) || (project.is_some() && EITHER.contains(&key))
 }
 
 fn pointer(key: &str) -> String {

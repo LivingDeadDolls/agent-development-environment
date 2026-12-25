@@ -1,7 +1,9 @@
 //! macOS に頼むこと。
 
+mod keychain;
 mod link;
 pub mod notice;
+pub mod ports;
 mod preview;
 mod reading;
 
@@ -10,6 +12,7 @@ pub use preview::preview;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
+pub use keychain::Keychain;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSArray, NSBundle, NSLocale, NSString, NSURL};
 use open::{Kind, System};

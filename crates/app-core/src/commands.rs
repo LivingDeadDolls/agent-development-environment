@@ -21,6 +21,8 @@ mod profiles;
 mod quick;
 mod select;
 mod tabs;
+mod text;
+mod tidy;
 mod wait;
 mod worktrees;
 
@@ -62,9 +64,10 @@ pub const COMMANDS: &[Command] = &[
     act("project.icon", &["project", "image"]),
     act("project.relocate", &["project", "folder"]),
     act("project.move", &["project", "place"]),
+    act("project.group", &["project", "group"]),
     act("project.remove", &["project"]),
     Command { id: "project.branches", words: &["project"], columns: &["name", "folder"] },
-    list("task.list", &["id", "project", "title", "folder", "place", "making"]),
+    list("task.list", &["id", "project", "title", "folder", "place", "making", "state", "note"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
@@ -72,10 +75,20 @@ pub const COMMANDS: &[Command] = &[
     act("task.pin", &["task"]),
     act("task.unpin", &["task"]),
     act("task.archive", &["task"]),
+    act("task.snooze", &["task"]),
     act("task.restore", &["task"]),
+    act("task.unread", &["task"]),
+    act("task.read", &["task"]),
+    act("task.mute", &["task"]),
+    act("task.unmute", &["task"]),
+    act("task.state", &["state"]),
+    act("task.note", &["text"]),
+    act("task.parent", &["task", "parent"]),
+    act("task.stop", &["task"]),
     act("task.worktree", &["task"]),
     act("task.promote", &["task"]),
     act("task.remove", &["task"]),
+    list("port.list", &["port", "tab", "command"]),
     list("worktree.list", &["folder", "branch", "task", "state"]),
     act("worktree.remove", &["folder"]),
     list("tab.list", &["tab", "front", "command", "status"]),
@@ -181,6 +194,7 @@ pub const COMMANDS: &[Command] = &[
     act("note.edit", &["note", "text"]),
     act("note.remove", &["note"]),
     act("note.send", &[]),
+    act("text.write", &["how"]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     act("notice.show", &["title"]),
@@ -199,6 +213,7 @@ pub const COMMANDS: &[Command] = &[
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
     Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
+    Command { id: "plugin.cards", words: &["plugin"], columns: &["task", "text", "detail", "tone", "url"] },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
@@ -287,11 +302,13 @@ impl Core {
             Some(("task", action)) => self.task_command(action, ask),
             Some(("worktree", action)) => self.worktree_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("port", action)) => self.port_command(action, ask),
             Some(("file", action)) => self.file_command(action, ask),
             Some(("browser", action)) => self.browser_command(action, ask),
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
             Some(("note", action)) => self.note_command(action, ask),
+            Some(("text", action)) => self.text_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
@@ -335,7 +352,7 @@ impl Core {
         if self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
     }
 
-    fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
+    pub(crate) fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
         Ok(self.layout(task)?.panes().iter().map(|pane| pane.id).collect())
     }
 }
@@ -445,11 +462,10 @@ mod tests {
         run("task.add", json!({ "title": "y", "project": b })).unwrap();
         assert_eq!(key("task.add", json!({ "title": "x", "folder": data.path() })), "error-project-outside");
         assert_eq!(key("task.add", json!({ "title": "x", "project": 99 })), "error-project-unknown");
-        assert_eq!(key("task.add", json!({ "title": " ", "project": a })), "error-task-title-blank");
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "", "making": null })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "listed", "making": null, "state": "", "note": "", "unread": false, "muted": false, "parent": null })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
@@ -475,7 +491,7 @@ mod tests {
             let one = |t: &Value| (t["id"].as_i64().unwrap(), t["place"].as_str().unwrap().to_owned());
             run("task.list", Value::Null).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
         };
-        let usual = |id| (id, String::new());
+        let usual = |id| (id, "listed".to_owned());
         told.lock().unwrap().clear();
         run("task.move", json!({ "task": c, "place": 1 })).unwrap();
         assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
@@ -485,11 +501,90 @@ mod tests {
         assert_eq!(shown(), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
         run("task.unpin", json!({ "task": b })).unwrap();
         run("task.restore", json!({ "task": a })).unwrap();
+        run("task.snooze", json!({ "task": c, "for": "2h" })).unwrap();
+        assert_eq!(shown(), [(c, "snoozed".into()), usual(a), usual(b)]);
+        let until = core.board().unwrap().tasks[0].snoozed.unwrap() - crate::tidy::now();
+        assert!((7100..=7200).contains(&until), "{until}");
+        run("task.snooze", json!({ "task": c })).unwrap();
+        assert_eq!(core.board().unwrap().tasks[0].snoozed, Some(0));
+        assert_eq!(run("task.snooze", json!({ "task": c, "for": "soon" })).unwrap_err().key, "error-length");
+        run("task.restore", json!({ "task": c })).unwrap();
         assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
-        for id in ["task.move", "task.pin", "task.unpin", "task.archive", "task.restore"] {
-            let args = if id == "task.move" { json!({ "task": 99, "place": 1 }) } else { json!({ "task": 99 }) };
+        for (id, more) in [
+            ("task.move", json!({ "place": 1 })),
+            ("task.state", json!({ "state": "todo" })),
+            ("task.note", json!({ "text": "x" })),
+            ("task.pin", json!({})),
+            ("task.archive", json!({})),
+            ("task.snooze", json!({})),
+            ("task.stop", json!({})),
+        ] {
+            let mut args = json!({ "task": 99 });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");
         }
+    }
+
+    #[test]
+    fn a_task_added_from_another_goes_under_it_and_projects_are_grouped() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let other = data.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        let [a, b] = [data.path(), &other].map(|folder| run("project.add", json!({ "folder": folder })).unwrap());
+        let add = |args: Value| run("task.add", args).map_err(|e| e.key);
+        let parent = |task: &Value| {
+            let all = run("task.list", Value::Null).unwrap();
+            all.as_array().unwrap().iter().find(|one| one["id"] == *task).unwrap()["parent"].clone()
+        };
+        let top = add(json!({ "title": "top", "project": a })).unwrap();
+        let inner = add(json!({ "title": "x", "project": a, "from": top })).unwrap();
+        let far = add(json!({ "title": "x", "project": b, "from": top })).unwrap();
+        let own = add(json!({ "title": "x", "project": a, "from": inner, "parent": top })).unwrap();
+        assert_eq!(
+            [&inner, &far, &own].map(parent),
+            [top.clone(), Value::Null, top.clone()],
+            "別のプロジェクトのものは、入れ子にしない"
+        );
+        assert!(core.board().unwrap().tasks.iter().all(|task| task.by_cli));
+        assert_eq!(add(json!({ "title": "x", "project": b, "parent": top })), Err("error-task-parent".into()));
+        assert_eq!(core.board().unwrap().tasks.len(), 4, "入れられなければ、足さない");
+        run("task.parent", json!({ "task": own, "parent": inner })).unwrap();
+        assert_eq!(parent(&own), inner);
+        run("task.parent", json!({ "task": own, "parent": 0 })).unwrap();
+        assert_eq!(parent(&own), Value::Null);
+        run("project.group", json!({ "project": b, "group": " 仕事 " })).unwrap();
+        assert_eq!(run("project.list", Value::Null).unwrap()[1]["group"], "仕事");
+        assert_eq!(run("port.list", Value::Null).unwrap(), json!([]));
+    }
+
+    #[test]
+    fn a_task_carries_a_state_and_a_note_for_others_to_read() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = run("task.add", json!({ "title": "a", "project": project })).unwrap();
+        let set = |state: &str| run("task.state", json!({ "task": task, "state": state })).map_err(|e| e.key);
+        let shown = || run("task.list", Value::Null).unwrap()[0].clone();
+        run("task.note", json!({ "task": task, "text": "再現した\n直している\n" })).unwrap();
+        assert_eq!((set("in-review"), set("typo")), (Ok(Value::Null), Err("error-task-state".into())));
+        assert_eq!([&shown()["state"], &shown()["note"]], ["in-review", "再現した\n直している"]);
+        run("task.unread", json!({ "task": task })).unwrap();
+        run("task.mute", json!({ "task": task })).unwrap();
+        assert_eq!([&shown()["unread"], &shown()["muted"]], [true, true]);
+        run("task.read", json!({ "task": task })).unwrap();
+        run("task.unmute", json!({ "task": task })).unwrap();
+        assert_eq!([&shown()["unread"], &shown()["muted"]], [false, false]);
+        // 状態の名前は、設定で変えられる。前の名前が付いたものは、そのまま残る
+        let states = json!(r#"[" 調査 ", "", "確認", "調査"]"#);
+        assert_eq!(run("config.set", json!({ "key": "tasks.states", "value": states })), Ok(json!(["調査", "確認"])));
+        assert_eq!((set("調査"), set("in-review")), (Ok(Value::Null), Err("error-task-state".into())));
+        assert_eq!(set(""), Ok(Value::Null));
+        assert_eq!(shown()["state"], "");
+        let long = "あ".repeat(4001);
+        assert_eq!(run("task.note", json!({ "task": task, "text": long })).unwrap_err().key, "error-task-note");
     }
 
     #[test]
@@ -993,6 +1088,9 @@ mod tests {
             [sidebar]
             run = "say.sh"
             every = 60
+            [cards]
+            run = "say.sh"
+            every = 30
         "##;
         std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
         let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
@@ -1030,30 +1128,30 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        let own = |base: &str| {
-            let one = |key: &str, value: Value| json!({ "key": key, "value": value });
-            json!([
-                one("changes.base", json!(base)),
-                one("editor.format", json!("")),
-                one("browser.profile", json!("")),
-                one("browser.automation", json!(true)),
-                one("plugins.hi.word", json!("yo")),
-            ])
+        let own = || {
+            let all = run("config.list", json!({ "project": project })).unwrap();
+            let one = |item: &Value| [&item["key"], &item["value"]].map(|text| text.as_str().unwrap().to_owned());
+            // worktree の決まりは making.rs で、ブラウザーのものは web.rs で試す
+            let other = |key: &str| key.starts_with("worktree.") || key.starts_with("browser.");
+            let listed = all.as_array().unwrap().iter();
+            listed.filter(|item| !other(item["key"].as_str().unwrap())).map(one).collect::<Vec<_>>()
         };
-        let mine = || {
-            let mut listed = run("config.list", json!({ "project": project })).unwrap();
-            // worktree の決まりは、making.rs で試す
-            listed.as_array_mut().unwrap().retain(|one| !one["key"].as_str().unwrap().starts_with("worktree."));
-            listed
+        let [base, note] = ["changes.base", "changes.message_note"];
+        let set = |key: &str, value: &str, project: Option<&Value>| {
+            run("config.set", json!({ "key": key, "value": value, "project": project })).map_err(|e| e.key)
         };
-        assert_eq!(mine(), own(""));
+        assert_eq!(own(), [[base, ""], [note, ""], ["editor.format", ""], ["plugins.hi.word", "yo"]]);
+        set(note, "short", None).unwrap();
         // 起点のブランチは、プロジェクトごとにだけ決める
-        run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();
-        assert_eq!(mine(), own("develop"));
-        run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
-        assert_eq!(mine(), own(""));
-        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
-        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
+        assert_eq!(set(base, "develop", None), Err("error-config-project".into()));
+        set(base, "develop", Some(&project)).unwrap();
+        assert_eq!(own()[..2], [[base, "develop"], [note, "short"]], "決めていなければ、全体の値");
+        set(note, "long", Some(&project)).unwrap();
+        assert_eq!(own()[1], [note, "long"]);
+        for key in [base, note] {
+            run("config.reset", json!({ "key": key, "project": project })).unwrap();
+        }
+        assert_eq!(own()[..2], [[base, ""], [note, "short"]]);
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));
@@ -1117,7 +1215,12 @@ mod tests {
         run("config.set", json!({ "key": "plugins.hi.word", "value": "bad", "project": project })).unwrap();
         assert_eq!(rows(json!({ "plugin": "hi", "task": task })).unwrap_err().args["detail"], Arg::Text("why".into()));
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
-        assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["sidebar"], json!({ "every": 60 }));
+        let listed = &run("plugin.list", Value::Null).unwrap()[0];
+        assert_eq!((&listed["sidebar"], &listed["cards"]), (&json!({ "every": 60 }), &json!({ "every": 30 })));
+        // カードに足すもの。1 つのスクリプトが、全部のタスクの分を出す
+        std::fs::write(folder.join("say.sh"), "#!/bin/sh\nprintf '1\\t#12\\t\\tdone\\n'\n").unwrap();
+        let card = json!([{ "task": 1, "text": "#12", "detail": "", "tone": "done", "url": null }]);
+        assert_eq!(run("plugin.cards", json!({ "plugin": "hi" })), Ok(card));
         run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(rows(json!({ "plugin": "hi" })).unwrap_err().key, "error-plugin-off");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();

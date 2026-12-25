@@ -15,10 +15,11 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
-  const { id, name, folder_name, icon } = $derived(project);
+  const { id, name, folder_name, icon, path } = $derived(project);
   const settings = getSettings();
   const { browser, projects } = $derived(settings.config);
-  const own = $derived(projects[project.path]);
+  const own = $derived(projects[path]);
+  const shared = $derived(settings.config.changes.message_note);
   const format = $derived(own?.format ?? '');
   /** 打っている途中のもの */
   let typed = $state<string | null>(null);
@@ -81,6 +82,11 @@
         { value: false, label: t('settings-off') },
       ]}
     />
+  </Row>
+</Section>
+<Section title={t('settings-page-changes')}>
+  <Row label={t('settings-project-message')} detail={t('settings-message-note-detail')}>
+    <ValueField label={t('settings-project-message')} value={own?.message_note ?? ''} placeholder={t('settings-inherit-value', { value: shared || t('settings-none') })} commit={(typed) => act(() => settings.setOwn(id, 'changes.message_note', typed))} />
   </Row>
 </Section>
 <Section title={t('settings-format')}>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agentsIn, sendItems, type Agent } from '../../app/agents.ts';
+  import { agentsIn, recipients, type Agent } from '../../app/agents.ts';
   import { getHost, getLayouts, getPages, getPlugins, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -73,7 +73,7 @@
   <div class="tools">
     <Button label={copied ? t('page-copied') : notes.length ? t('page-give-copy') : t('file-copy-path')} size="small" onclick={copy} />
     <Button label={t('page-give')} size="small" primary disabled={busy} popovertarget={id} aria-haspopup="menu" onpointerdown={look} onkeydown={look} />
-    <MenuList {id} label={t('page-give')} items={sendItems(agents, plugins, t, give)} />
+    <MenuList {id} label={t('page-give')} items={recipients(agents, plugins, t, give)} />
   </div>
 </section>
 

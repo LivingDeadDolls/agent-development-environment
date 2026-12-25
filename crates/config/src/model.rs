@@ -13,6 +13,7 @@ pub struct Config {
     pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
+    pub tasks: Tasks,
     pub editor: Editor,
     pub files: Files,
     pub notifications: Notifications,
@@ -56,6 +57,9 @@ pub struct Project {
     /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
     #[serde(skip_serializing_if = "String::is_empty")]
     pub base: String,
+    /// 書いてもらうコミットメッセージへの指示。空なら、全体の `changes.message_note`
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub message_note: String,
     /// 保存したときに整える道具。1 行に 1 つの「対象: コマンド」（`*.ts, *.tsx: prettier --write`）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub format: String,
@@ -170,7 +174,7 @@ impl Default for Browser {
     }
 }
 
-/// 変更の一覧と、差分の見せ方。画面のメニューで変える。
+/// 変更の一覧と、差分の見せ方（画面のメニューで変える）と、文を書いてもらうこと。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Changes {
@@ -182,11 +186,37 @@ pub struct Changes {
     pub wrap: bool,
     /// 空白だけの違いも見せる
     pub spaces: bool,
+    /// コミットメッセージやブランチの名前を書くプラグイン。空か、有効でなければ、先に有効にしたもの
+    pub writer: String,
+    /// 書いてもらうコミットメッセージの形
+    pub message_style: MessageStyle,
+    /// 書いてもらうコミットメッセージへの、利用者の指示
+    pub message_note: String,
+}
+
+/// コミットメッセージの形。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MessageStyle {
+    /// 最近のコミットに合わせる
+    Recent,
+    /// Conventional Commits
+    Conventional,
+    /// 短い 1 文
+    Plain,
 }
 
 impl Default for Changes {
     fn default() -> Self {
-        Self { tree: false, split: false, wrap: true, spaces: true }
+        Self {
+            tree: false,
+            split: false,
+            wrap: true,
+            spaces: true,
+            writer: String::new(),
+            message_style: MessageStyle::Recent,
+            message_note: String::new(),
+        }
     }
 }
 
@@ -202,6 +232,15 @@ pub struct General {
     pub quit_twice: bool,
     /// 初めての案内を、まだ出していない（プロジェクトが 1 つも無いときに、1 回だけ出す）
     pub welcome: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tasks {
+    /// タスクに付ける状態の名前。空なら、標準のもの
+    pub states: Vec<String>,
+    /// この日数だけ動きが無ければ、片付ける。0 なら、しない
+    pub archive_after: i64,
 }
 
 /// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -569,6 +608,14 @@ impl Config {
             || !browser.search.contains("%s")
         {
             browser.search = Browser::default().search;
+        }
+        let tasks = &mut self.tasks;
+        tasks.archive_after = tasks.archive_after.clamp(0, 365);
+        let names = std::mem::take(&mut tasks.states);
+        for name in names.iter().map(|name| name.trim()).filter(|name| !name.is_empty()) {
+            if !tasks.states.iter().any(|state| state == name) {
+                tasks.states.push(name.into());
+            }
         }
         let terminal = &mut self.terminal;
         terminal.shell = terminal.shell.trim().into();

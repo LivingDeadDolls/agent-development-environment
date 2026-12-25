@@ -128,15 +128,18 @@ impl Core {
         }
     }
 
-    /// 状態を知らせているか、結果の出た会話の、出ているペインと、その状態。
+    /// 状態を知らせているか、結果の出た会話の、相手と、出ているペインと、その状態。
+    pub(crate) fn shown_chats(&self) -> Result<Vec<(String, TerminalId, Front)>, Message> {
+        let all = self.chats()?.fronts().map_err(store_error)?.into_iter();
+        Ok(all
+            .filter_map(|(chat, now)| Some((self.chat_tab(&chat)?, chat.agent, front(now))))
+            .map(|(tab, agent, now)| (agent, tab, now))
+            .collect())
+    }
+
+    /// `shown_chats` の、相手を除いたもの。
     pub(crate) fn chat_fronts(&self) -> Result<Vec<(TerminalId, Front)>, Message> {
-        let mut all = vec![];
-        for (chat, now) in self.chats()?.fronts().map_err(store_error)? {
-            if let Some(tab) = self.chat_tab(&chat) {
-                all.push((tab, front(now)));
-            }
-        }
-        Ok(all)
+        Ok(self.shown_chats()?.into_iter().map(|(_, tab, now)| (tab, now)).collect())
     }
 
     pub(crate) fn find_chat(&self, chat: ChatId) -> Result<Chat, Message> {
@@ -371,8 +374,9 @@ done
         let tabs = room.run("tab.list", Value::Null).unwrap();
         let tab = tabs.as_array().unwrap().iter().find(|tab| tab["kind"] == "chat").unwrap();
         assert_eq!((&tab["data"], &tab["status"]), (&json!({ "chat": chat, "agent": "x" }), &json!("done")));
-        let active: Vec<_> = room.core.active().unwrap().into_iter().map(|one| (one.task, one.status)).collect();
-        assert_eq!(active, [(TaskId(task), Some(Status::Done))]);
+        let active: Vec<_> =
+            room.core.active().unwrap().into_iter().map(|one| (one.task, one.agent, one.title, one.status)).collect();
+        assert_eq!(active, [(TaskId(task), Some("x".into()), Some("hi".into()), Some(Status::Done))]);
         let said = format!("plan {task} {} extra work", tab["tab"].as_str().unwrap());
         assert_eq!(room.run("chat.read", json!({ "chat": tab["tab"] })).unwrap(), said);
         assert_eq!(room.run("chat.read", json!({ "chat": name, "turns": 5 })).unwrap(), format!("> hi\n\n{said}"));
@@ -393,7 +397,7 @@ done
         room.run("task.archive", json!({ "task": task })).unwrap();
         assert!(archived());
         room.run("chat.send", json!({ "chat": name, "text": "ask" })).unwrap();
-        room.core.bring_back(&[], &[]).unwrap();
+        room.core.tidy(&[], false, &[], 0).unwrap();
         assert!(!archived());
         assert_eq!(room.run("chat.wait", json!({ "chat": name, "seconds": 30 })).unwrap(), "blocked");
         let read = room.run("chat.read", json!({ "chat": name })).unwrap();

@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, commandClick, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
@@ -241,7 +241,7 @@ test('選んだブランチから、エージェントへの最初の指示を�
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
   const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
-  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place === 'listed' ? id : `${id} ${place}`));
   const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
   await shows('1', '2', a, b);
   menu('AXButton', 'beta');
@@ -280,6 +280,92 @@ test('タスクをピン留めし、並べ替え、片付け、元に戻す。�
   key('b', 'cmd');
   await sees('プロジェクト・タスクを検索');
   for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('タスクに状態とメモを付け、スヌーズし、まとめて片付け、中のターミナルだけを止める', async () => {
+  const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
+  const own = (task) => rows('task', 'list').find(([id]) => id === task);
+  // エージェントは、中のターミナルから、番号を書かずに付けられる
+  cli(['task', 'note', 'reproduced it'], { from: a });
+  cli(['task', 'state', 'in-review'], { from: a });
+  await sees('レビュー中');
+  await sees('reproduced it');
+  menu('AXButton', 'alpha');
+  click('menuitem', 'メモ…');
+  await sees('「alpha」のメモ');
+  key('a', 'cmd');
+  type('fixed');
+  key('return', 'cmd');
+  await until(() => assert.deepEqual(own(a).slice(4), ['listed', '', 'in-review', 'fixed']));
+  menu('AXButton', 'beta');
+  click('menuitem', 'スヌーズ');
+  click('menuitem', '1 時間後');
+  await until(() => assert.equal(own(b)[4], 'snoozed'));
+  shot('スヌーズしたすぐ後');
+  cli(['task', 'restore', b]);
+  cli(['task', 'unread', b]);
+  await sees('未読beta');
+  cli(['task', 'open', b]);
+  await gone('未読beta');
+  // 中のものだけを止める。タブは残り、開くと新しいシェルで始まる
+  cli(['tab', 'send', front(b), '--enter', 'sleep 300']);
+  await sees('sleep を閉じる');
+  assert.throws(() => cli(['task', 'stop', b]), /コマンドが動いています/);
+  choose('タスク', 'ターミナルを終了…');
+  await sees('実行中: sleep');
+  act({ click: { role: 'button', name: '終了' } });
+  await gone('sleep を閉じる');
+  assert.equal(rows('tab', 'list', '--task', b).length, 1);
+  cli(['task', 'open', b]);
+  await reads(front(b), '%');
+  // 2 つを選んで、まとめて片付ける
+  commandClick('AXButton', 'alpha');
+  commandClick('AXButton', 'beta');
+  menu('AXButton', 'beta');
+  shot('まとめて選ぶ');
+  click('menuitem', '片付ける');
+  await sees('2 件を片付けました');
+  await until(() => assert.deepEqual([own(a)[4], own(b)[4]], ['archived', 'archived']));
+  for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('中から分けたタスクは下に入り、カードの行から中のタブへ移り、開いたポートを止められる', async () => {
+  const parent = cli(['task', 'add', 'parent', '--project', 1]);
+  const child = cli(['task', 'add', 'child', '--project', 1], { from: parent });
+  await sees('子のタスク 1');
+  click('button', '子のタスク 1');
+  await gone('「child」を片付ける');
+  click('button', '子のタスク 1');
+  await sees('「child」を片付ける');
+  // 状態を知らせるものが、カードに 1 行出る。押すと、そのタブが出る
+  const tab = cli(['tab', 'open', '--task', child]);
+  cli(['task', 'open', 1]);
+  const serve = `require('http').createServer().listen(0)`;
+  // 撮る画像に、この Mac の利用者の名前（node のある所）を写さない
+  if (!existsSync(join(home, 'bin/node'))) symlinkSync(process.execPath, join(home, 'bin/node'));
+  cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ~/bin/node -e "${serve}"`]);
+  await until(() => assert.equal(statusOf(tab), 'working'));
+  const port = await until(() => rows('port', 'list').find(([, at]) => at === tab)[0]);
+  // 後ろに、始まってからの時間が付く。乗せて出る詳細にも、同じ行がある
+  const row = await until(() => screen('serving').match(/"(作業中 serving[^"]*)"/)[1]);
+  click('button', row, { nth: 0 });
+  await until(() => assert.equal(front(child), tab));
+  shot('中のエージェントの行');
+  menu('AXButton', '作業中child');
+  click('menuitem', '詳細を表示');
+  await sees(`${port} を開く`);
+  shot('カードの詳細');
+  click('button', 'node を終了…');
+  await sees(`ポート ${port}`);
+  act({ click: { role: 'button', name: '終了' } });
+  await until(() => assert.deepEqual(rows('port', 'list'), []));
+  key('escape');
+  // 前に開いていたタスクへ戻り、続けて打てる
+  key('[', 'cmd', 'option');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  for (const task of [child, parent]) cli(['task', 'remove', task, '--force']);
 });
 
 test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
@@ -517,6 +603,16 @@ const closeNew = (before) => tabsNow().filter((tab) => !before.includes(tab)).fo
 test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
   const web = join(home, 'work/web-app');
   const names = { 'page.html': '<!doctype html><h1>本物のページ</h1><p id="a">止まったまま</p><script src="page.js"></script>', 'page.js': "document.getElementById('a').textContent = `動いた ${typeof window.__TAURI_INTERNALS__}`;", 'list.csv': '名前,数\nりんご,3\nみかん,5\n', 'guide.md': '# 初めの見出し\n\n本文\n\n## 次の見出し\n' };
+  const words = 'BT /F1 24 Tf 40 700 Td (needle) Tj 0 -40 Td (needle) Tj ET';
+  names['two.pdf'] = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Count 2 /Kids [3 0 R 5 0 R] /MediaBox [0 0 595 842] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj
+5 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj
+4 0 obj << /Length ${words.length} >> stream
+${words}
+endstream endobj
+trailer << /Root 1 0 R >>`;
   for (const [name, content] of Object.entries(names)) writeFileSync(join(web, name), content);
   execFileSync('zip', ['-q', 'pack.zip', 'guide.md'], { cwd: web });
   cli(['task', 'open', 1]);
@@ -538,6 +634,12 @@ test('いろいろな種類のファイルを中で見られ、表は見たま�
     cli(['panel', 'open', 'outline']);
     await until(() => click('button', '次の見出し'));
     await sees('5 行 1 列');
+    open('two.pdf');
+    await sees('1 / 2 ページ');
+    key('f', 'cmd');
+    type('needle');
+    await sees('1 / 4');
+    shot('PDF の中を探す');
     // ZIP の中は、取り出さずに、別のタブで見る
     open('pack.zip');
     await sees('1 件');
@@ -2192,7 +2294,10 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
   }
 });
 
-test('ソース管理で、変更をステージしてコミットし、差分を見て、プッシュし、破棄したものを元に戻す', async () => {
+/** ソース管理は、git に聞くのにかかった時間の 10 倍を空けて読み直す。機械が混んでいると、外の変更が出るまで、数秒かかる */
+const REREAD = 30000;
+
+test('ソース管理で、変更をステージしてコミットし、差分を見て、破棄したものを元に戻す', async () => {
   const folder = join(home, 'work/リポジトリ');
   const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
   const write = (name, text) => writeFileSync(join(folder, name), text);
@@ -2214,14 +2319,12 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     // 外で変わると、すぐに出る
     write('a.txt', 'one\nTWO\nthree\n');
     write('新しい.txt', 'new\n');
-    await sees('新しい.txt をステージ');
+    await sees('新しい.txt をステージ', REREAD);
     click('button', 'a.txt をステージ');
     await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
     await sees('a.txt のステージングを解除');
-    click('textarea', 'コミットメッセージ');
-    type('second');
-    key('return', 'cmd');
-    await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+    act({ click: { role: 'textarea', name: 'コミットメッセージ' } }, { press_key: { key: '2' } }, { press_key: { key: 'return', modifiers: ['cmd'] } });
+    await until(() => assert.equal(git('log', '-1', '--format=%s'), '2'));
     assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
 
     // 差分は、タブで開く
@@ -2237,11 +2340,53 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     await sees('1 件の変更を破棄しました');
     click('button', '元に戻す');
     await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
-    rmSync(join(folder, '新しい.txt'));
-    await sees('プッシュ（1 件）');
-    click('button', 'プッシュ（1 件）');
-    await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
   } finally {
+    cli(['panel', 'close']);
+  }
+});
+
+test('コミットメッセージを書いてもらい、新しいブランチに移して、続けてプッシュする', async () => {
+  const folder = join(home, 'work/リポジトリ');
+  const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  // 文を書く API のふり
+  const told = [];
+  const server = createServer((request, response) => {
+    let body = '';
+    request.setEncoding('utf8').on('data', (part) => (body += part));
+    request.on('end', () => {
+      const [{ content: how }, { content: material }] = JSON.parse(body).messages;
+      told.push({ key: request.headers.authorization, material });
+      response.end(JSON.stringify({ choices: [{ message: { content: how.includes('git branch') ? 'fix/written' : 'kaita' } }] }));
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  // 試験用のホームのキーチェーン。普段のものには触らない。鍵がかかると窓が出るので、かからないようにする
+  for (const words of [['create-keychain', '-p', 'x', 'login.keychain-db'], ['default-keychain', '-s', 'login.keychain-db'], ['set-keychain-settings', 'login.keychain-db']]) execFileSync('security', words, { env: { ...process.env, HOME: home }, stdio: 'pipe' });
+  const settings = { service: 'other', url: `http://127.0.0.1:${server.address().port}/v1`, model: 'm', api_key: 'sk-himitsu' };
+  try {
+    cli(['plugin', 'enable', 'text-api']);
+    for (const [name, value] of Object.entries(settings)) cli(['config', 'set', `plugins.text-api.${name}`, value]);
+    cli(['config', 'set', 'changes.writer', 'text-api']);
+    assert.ok(!config().includes('himitsu'), '鍵は、設定ファイルには書かない');
+
+    writeFileSync(join(folder, 'b.txt'), 'atarashii\n');
+    cli(['panel', 'open', 'changes']);
+    await sees('b.txt をステージ', REREAD);
+    click('button', '文を書く API にメッセージを書いてもらう');
+    await sees('kaita');
+    assert.deepEqual([told[0].key, told[0].material.includes('+atarashii')], ['Bearer sk-himitsu', true]);
+    click('popupbutton', 'ほかのコミットの方法');
+    click('menuitem', 'コミットしてプッシュ');
+    await sees('main に直接プッシュしますか？');
+    click('button', 'コミットしてプッシュ');
+    await until(() => assert.equal(git('rev-parse', 'origin/fix/written'), git('rev-parse', 'HEAD')));
+    assert.deepEqual([git('branch', '--show-current'), git('log', '-1', '--format=%s')], ['fix/written', 'kaita']);
+  } finally {
+    server.close();
+    // 鍵は、接続先ごとに置いてあるので、先に消す
+    for (const name of Object.keys(settings).reverse()) cli(['config', 'reset', `plugins.text-api.${name}`]);
+    cli(['config', 'reset', 'changes.writer']);
+    cli(['plugin', 'disable', 'text-api']);
     cli(['panel', 'close']);
   }
 });
@@ -2261,20 +2406,18 @@ test('差分の行にメモを付け、動いているエージェントにま�
     cli(['tab', 'focus', cli(['diff', 'open', '--path', 'a.txt'], at)]);
     await sees('a.txt を折りたたむ');
     // 変更箇所へ移って、メモを書く
-    key('f7');
-    key('return');
+    act({ press_key: { key: 'f7' } }, { press_key: { key: 'return' } });
     await sees('行目のメモ');
-    type('naosu');
-    key('return', 'cmd');
-    await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'naosu']]));
+    act({ press_key: { key: 'z' } }, { press_key: { key: 'q' } }, { press_key: { key: 'return', modifiers: ['cmd'] } });
+    await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'zq']]));
     // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
     cli(['note', 'add', 'a.txt', '3', '残す'], at);
     writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
-    await sees('4 行目のメモ');
+    await sees('4 行目のメモ', REREAD);
     click('popupbutton', '送信していないメモ 2 件');
     click('menuitem', 'claude に送る');
     await reads(agent, '残す');
-    assert.ok(read(agent).includes('naosu'));
+    assert.ok(read(agent).includes('zq'));
     await until(() => assert.ok(rows('note', 'list', '--task', from).every(([, , , sent]) => sent === 'true')));
     assert.throws(() => cli(['note', 'send', '--tab', agent], at), /送るメモがありません/);
     // 確認待ちの間と、エージェントでないタブには、送らない

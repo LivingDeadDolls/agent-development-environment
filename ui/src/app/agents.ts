@@ -32,12 +32,12 @@ export async function agentsIn(task: number, layouts: LayoutPort, isAgent: (comm
   });
 }
 
-/** 渡す相手を選ぶ行。動いているものが先で、新しく始めるものが後。 */
-export function sendItems(agents: Agent[], plugins: Plugins, t: Translate, send: (to: Recipient) => void): MenuItem[] {
+/** 指示を渡す相手を選ぶメニュー。動いているもの（agentsIn の返したもの）、新しく始めるもの、新しい会話の順。 */
+export function recipients(agents: Agent[], plugins: Plugins, t: Translate, send: (to: Recipient) => void): MenuItem[] {
   const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
   return [
     ...agents.map(({ tab, name, command }): MenuItem => ({ label: t('note-send', { name }), icon: command ? face(plugins.iconOf(command)) : 'chat', onclick: () => send({ tab }) })),
-    ...plugins.starters.map(({ plugin, title, icon }) => ({ label: t('note-send-new', { name: title }), icon: face(icon), onclick: () => send({ agent: plugin, chat: false }) })),
-    ...plugins.agents.map(({ id, name, icon }) => ({ label: t('note-send-chat', { name }), icon: face(icon), onclick: () => send({ agent: id, chat: true }) })),
+    ...plugins.starters.map(({ plugin, title, icon }): MenuItem => ({ label: t('note-send-new', { name: title }), icon: face(icon), onclick: () => send({ agent: plugin, chat: false }) })),
+    ...plugins.agents.map(({ id, name, icon }): MenuItem => ({ label: t('note-send-chat', { name }), icon: face(icon), onclick: () => send({ agent: id, chat: true }) })),
   ];
 }
