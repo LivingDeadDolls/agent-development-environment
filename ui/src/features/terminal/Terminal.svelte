@@ -278,9 +278,9 @@
       if (command === 'find') find();
       else if (command === 'screen-clear') tidy('clear');
       else if (command === 'terminal-reset') tidy('reset');
-      else if (command === 'text-bigger') resize(1);
-      else if (command === 'text-smaller') resize(-1);
-      else if (command === 'text-reset') resize(0);
+      else if (command === 'zoom-in') resize(1);
+      else if (command === 'zoom-out') resize(-1);
+      else if (command === 'zoom-reset') resize(0);
     });
     return () => {
       stopMenu();

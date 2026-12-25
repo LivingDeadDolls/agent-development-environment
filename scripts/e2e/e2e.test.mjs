@@ -2447,7 +2447,7 @@ test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文
   const usual = await lines(() => true);
   click('textfield', 'ターミナルの入力');
   // 「+」のキーの場所は、キーボードの配列で違うので、メニューから
-  choose('表示', 'ターミナルの文字を大きく');
+  choose('表示', '拡大');
   const fewer = await lines((count) => count < usual);
   // ほかのタスクへ移って戻っても、そのまま
   cli(['task', 'open', 2]);

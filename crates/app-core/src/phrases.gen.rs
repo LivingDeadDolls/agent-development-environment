@@ -6593,16 +6593,16 @@ pub fn menu_palette() -> Message {
     Message { key: "menu-palette".into(), args: [].into() }
 }
 
-pub fn menu_text_bigger() -> Message {
-    Message { key: "menu-text-bigger".into(), args: [].into() }
+pub fn menu_zoom_in() -> Message {
+    Message { key: "menu-zoom-in".into(), args: [].into() }
 }
 
-pub fn menu_text_smaller() -> Message {
-    Message { key: "menu-text-smaller".into(), args: [].into() }
+pub fn menu_zoom_out() -> Message {
+    Message { key: "menu-zoom-out".into(), args: [].into() }
 }
 
-pub fn menu_text_reset() -> Message {
-    Message { key: "menu-text-reset".into(), args: [].into() }
+pub fn menu_zoom_reset() -> Message {
+    Message { key: "menu-zoom-reset".into(), args: [].into() }
 }
 
 pub fn menu_split_right() -> Message {
