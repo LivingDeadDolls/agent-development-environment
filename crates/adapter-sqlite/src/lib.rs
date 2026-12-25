@@ -3,6 +3,7 @@
 mod chats;
 mod drafts;
 mod layouts;
+mod pages;
 mod recents;
 mod reviews;
 mod tasks;
@@ -96,6 +97,12 @@ const STEPS: &[&str] = &[
     ALTER TABLE tasks ADD COLUMN by_cli INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE tasks ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE projects ADD COLUMN grouped TEXT NOT NULL DEFAULT ''",
+    // アプリの中のブラウザーで見たページと、サイトごとに覚えること。data は JSON
+    "
+    CREATE TABLE visits (url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL);
+    CREATE INDEX visits_last ON visits (last);
+    CREATE TABLE sites (origin TEXT PRIMARY KEY, data TEXT NOT NULL);
+",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

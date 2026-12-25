@@ -101,7 +101,7 @@ fn main() {
             keys::set(app.handle(), &app.state::<Core>().load_config().config);
             let (outside, screen) = (app.handle().clone(), app.handle().clone());
             app.state::<Core>().serve(
-                move |id, args| outside.state::<Core>().run(id, args),
+                move |id, args| outside.state::<Core>().run_outside(id, args),
                 // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
                 move |change| drop(screen.emit("changed", change)),
             );
@@ -330,6 +330,12 @@ fn main() {
             commands::resize_terminal,
             commands::place_pages,
             commands::focus_page,
+            commands::page_tool,
+            commands::shoot_page,
+            commands::keep_picture,
+            commands::page_frame,
+            commands::link_preview,
+            commands::keep_recording,
             commands::replace_terminals,
             commands::listen_chat,
             commands::leave_chat,

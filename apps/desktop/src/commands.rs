@@ -5,8 +5,8 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Port,
-    Portion, Recipient, Running, Shortcut, Worktree, phrases,
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LinkPreview, LoadedConfig, Opened,
+    Picture, Place, Port, Portion, Recipient, Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
@@ -15,7 +15,7 @@ use changes::{
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Quick, Theme};
 use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
@@ -25,7 +25,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody, Response},
+    ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -1213,6 +1213,55 @@ pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered
 #[command]
 pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
     core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
+}
+
+/// ページの中の道具を呼ぶ。返事を待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn page_tool(
+    handle: AppHandle,
+    task: TaskId,
+    pane: u32,
+    name: String,
+    args: Value,
+) -> Result<Value, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_tool(page, &name, args)).await.expect("page_tool panicked")
+}
+
+/// ページの見えている所か、その中の `area` を撮る。
+#[command]
+pub async fn shoot_page(handle: AppHandle, task: TaskId, pane: u32, area: Option<Rect>) -> Result<Picture, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().shoot_page(page, area)).await.expect("shoot_page panicked")
+}
+
+/// リンクの先のページの、題と説明と画像。分からなければ None。
+#[command]
+pub async fn link_preview(handle: AppHandle, url: String) -> Option<LinkPreview> {
+    spawn_blocking(move || handle.state::<Core>().link_preview(&url)).await.expect("link_preview panicked")
+}
+
+/// 動画の 1 コマ（画面に出せる URL）。
+#[command]
+pub async fn page_frame(handle: AppHandle, task: TaskId, pane: u32) -> Result<String, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_frame(page)).await.expect("page_frame panicked")
+}
+
+/// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
+#[command(async)]
+pub fn keep_recording(core: State<Core>, request: Request) -> Result<String, Message> {
+    let InvokeBody::Raw(movie) = request.body() else {
+        return Err(phrases::error_page_file(Arg::Text(String::new())));
+    };
+    core.keep_recording(movie)
+}
+
+/// 書き込んだ画像（PNG）を、ファイルにする。
+#[command(async)]
+pub fn keep_picture(core: State<Core>, request: Request) -> Result<Picture, Message> {
+    let InvokeBody::Raw(png) = request.body() else { return Err(phrases::error_page_file(Arg::Text(String::new()))) };
+    core.keep_picture(png)
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。

@@ -398,6 +398,35 @@ pub fn folder(group: i32) -> Option<String> {
     first_known(group, folder_of)
 }
 
+/// `folder` の中で動いているプログラムが、待ち受けているポート（開発サーバーなど）と、その名前。ポートの順。
+pub fn servers(folder: &str) -> Vec<(u16, String)> {
+    let look = std::process::Command::new("/usr/sbin/lsof").args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"]).output();
+    let text = look.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
+    let inside = |pid: i32| folder_of(pid).is_some_and(|here| Path::new(&here).starts_with(folder));
+    let mut found: Vec<_> = listening(&text).into_iter().filter(|(pid, ..)| inside(*pid)).collect();
+    found.sort_by_key(|(_, port, _)| *port);
+    found.dedup_by_key(|(_, port, _)| *port);
+    found.into_iter().map(|(_, port, command)| (port, command)).collect()
+}
+
+/// `lsof -F` の出力（1 行に 1 項目。p: プロセス、c: 名前、n: 待ち受けている所）。
+fn listening(text: &str) -> Vec<(i32, u16, String)> {
+    let (mut pid, mut command, mut all) = (0, "", vec![]);
+    for line in text.lines() {
+        match line.split_at_checked(1) {
+            Some(("p", id)) => pid = id.parse().unwrap_or_default(),
+            Some(("c", name)) => command = name,
+            Some(("n", place)) => {
+                all.extend(
+                    place.rsplit_once(':').and_then(|(_, port)| Some((pid, port.parse().ok()?, command.into()))),
+                );
+            }
+            _ => {}
+        }
+    }
+    all
+}
+
 /// プロセスグループの先頭から順に聞いて、初めに分かったもの。パイプの先頭は、先に終わっていることがある。
 fn first_known<T>(group: i32, ask: impl FnMut(i32) -> Option<T>) -> Option<T> {
     let members = members(group).into_iter().map(|(pid, _)| pid);
@@ -445,6 +474,18 @@ mod tests {
 
     fn at(folder: &Path) -> Start {
         Start { folder: folder.to_str().unwrap().into(), ..Start::default() }
+    }
+
+    #[test]
+    fn a_server_running_in_the_folder_is_found_by_its_port() {
+        let text = "p12\ncnode\nf20\nn127.0.0.1:3000\nf21\nn[::1]:3000\np40\ncpython3\nf3\nn*:8000\nn*:*\n";
+        let node = || "node".to_owned();
+        assert_eq!(listening(text), [(12, 3000, node()), (12, 3000, node()), (40, 8000, "python3".into())]);
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let here = std::env::current_dir().unwrap();
+        assert!(servers(here.to_str().unwrap()).iter().any(|(found, _)| *found == port));
+        assert!(!servers("/no/such/folder").iter().any(|(found, _)| *found == port));
     }
 
     /// 利用者のシェルの設定を読まない、素の sh。
