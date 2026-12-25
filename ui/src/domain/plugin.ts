@@ -143,6 +143,8 @@ export interface PluginSetting {
   page: string | null;
   /** プロジェクトごとに変えられる */
   project: boolean;
+  /** シェルで動かす文字（コマンドや引数）を打つもの */
+  code: boolean;
   /** 全体の設定の値 */
   value: SettingValue;
   /** 聞いたプロジェクトだけの値。決めていなければ null */

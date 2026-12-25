@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { getAttempt, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getAttempt, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
+  import CodeBlock from '../../components/CodeBlock.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import SwitchField from '../../components/SwitchField.svelte';
   import type { Cleanup, Task } from '../../domain/workspace.ts';
@@ -9,6 +10,7 @@
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
+  const host = getHost();
   /** worktree も消す */
   let both = $state(true);
   /** 消す前のコマンドがうまくいかず、止まった理由。content は、まだ許可していないファイルの中身 */
@@ -52,26 +54,10 @@
 >
   {#if stopped}
     <span role="alert">{stopped.why}</span>
-    <pre>{stopped.shown}</pre>
+    {const text = $derived(stopped.shown)}
+    <CodeBlock {text} label={t('code-copy')} copied={t('code-copied')} oncopy={() => host.copy(text)} />
   {:else}
     {t(task.folder !== null && both ? 'task-remove-worktree-detail' : 'task-remove-detail')}
     {#if task.folder !== null}<SwitchField label={t('task-remove-worktree')} bind:checked={both} />{/if}
   {/if}
 </Dialog>
-
-<style>
-  pre {
-    overflow: auto;
-    max-height: 200px;
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--bg);
-    font-family: ui-monospace, Menlo, monospace;
-    font-size: var(--text-m);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    user-select: text;
-  }
-</style>

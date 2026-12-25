@@ -119,7 +119,7 @@ impl Core {
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
                     let setting = |s: plugin::Setting| {
                         json!({
-                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project, "page": s.page,
+                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project, "code": s.code, "page": s.page,
                             "value": shared(&config, &id, &s),
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })

@@ -2,8 +2,8 @@
   import type { Snippet } from 'svelte';
   import Icon from '../../components/Icon.svelte';
 
-  /** 設定の項目 1 つ。左に名前と説明、右端に操作する部品。soon は、まだ使えない項目に付ける印の説明（乗せると出る）。below は、名前と説明の下に置くもの。 */
-  let { label, detail, soon, below, children }: { label: string; detail?: string; soon?: string; below?: Snippet; children: Snippet } = $props();
+  /** 設定の項目 1 つ。左に名前と説明、右端に操作する部品。soon は、まだ使えない項目に付ける印の説明（乗せると出る）。below は、名前と説明の下に置くもの。wide は、その下に幅いっぱいに置くもの（コマンドなど）。 */
+  let { label, detail, soon, below, wide, children }: { label: string; detail?: string; soon?: string; below?: Snippet; wide?: Snippet; children?: Snippet } = $props();
 </script>
 
 <div class="row">
@@ -13,7 +13,8 @@
     {#if detail}<p>{detail}</p>{/if}
     {@render below?.()}
   </div>
-  <div class="control">{@render children()}</div>
+  {#if children}<div class="control">{@render children()}</div>{/if}
+  {#if wide}<div class="wide">{@render wide()}</div>{/if}
 </div>
 
 <style>
@@ -38,7 +39,12 @@
     max-width: 100%;
   }
 
-  /* キーの名前と、打ち込むコマンド */
+  .wide {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  /* キーの名前 */
   .control :global(kbd) {
     padding: 2px var(--space-2);
     border: 1px solid var(--line);

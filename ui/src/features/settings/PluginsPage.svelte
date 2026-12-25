@@ -2,7 +2,7 @@
   import { getAttempt, getHost, getPlugins, getTranslate } from '../../app/context.ts';
   import Breadcrumbs from '../../components/Breadcrumbs.svelte';
   import Button from '../../components/Button.svelte';
-  import CopyButton from '../../components/CopyButton.svelte';
+  import CodeBlock from '../../components/CodeBlock.svelte';
   import Icon from '../../components/Icon.svelte';
   import { iconNamed } from '../../components/icons.ts';
   import Switch from '../../components/Switch.svelte';
@@ -116,13 +116,9 @@
     <Section>
       {#each detailed.commands as { id, title } (id)}
         {const command = $derived(t('settings-plugin-command', { plugin: detailed.id, command: id }))}
-        <div class="command">
-          <b>{title}</b>
-          <div class="code">
-            <pre><code>{command}</code></pre>
-            <CopyButton label={t('settings-plugin-command-copy', { command })} copied={t('settings-plugin-command-copied')} onclick={() => host.copy(command)} />
-          </div>
-        </div>
+        <Row label={title}>
+          {#snippet wide()}<CodeBlock text={command} label={t('code-copy-text', { text: command })} copied={t('code-copied')} oncopy={() => host.copy(command)} />{/snippet}
+        </Row>
       {/each}
     </Section>
   {/if}
@@ -234,34 +230,6 @@
     gap: var(--space-1);
     align-items: center;
     font-size: var(--text-m);
-  }
-
-  .command {
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .code {
-    display: flex;
-    align-items: center;
-    margin-block-start: var(--space-2);
-    padding-inline-end: var(--space-1);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--bg);
-  }
-
-  pre {
-    flex: 1;
-    overflow-x: auto;
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    font-family: ui-monospace, Menlo, monospace;
-    font-size: var(--text-m);
-    user-select: text;
-  }
-
-  code {
-    font: inherit;
   }
 
   .item > button:focus-visible {

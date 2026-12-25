@@ -78,6 +78,7 @@ title = { ja = "追加の引数", en = "Additional arguments" }
 detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
 default = ""
 project = true
+code = true
 
 # アカウントは、設定ディレクトリ（CLAUDE_CONFIG_DIR）で分ける。値はフォルダのパスで、空なら普段のログイン。全体のものは、子ページで切り替える
 [[settings]]

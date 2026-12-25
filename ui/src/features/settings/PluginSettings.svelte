@@ -89,7 +89,11 @@
   {#each settings as setting (setting.key)}
     {const group = $derived(groupOf(setting.key))}
     {#if !group}
-      <Row label={setting.title} detail={setting.detail}>{@render control(setting)}</Row>
+      {#if setting.code}
+        <Row label={setting.title} detail={setting.detail}>{#snippet wide()}{@render control(setting)}{/snippet}</Row>
+      {:else}
+        <Row label={setting.title} detail={setting.detail}>{@render control(setting)}</Row>
+      {/if}
     {:else if group.keys[0] === setting.key}
       {const open = $derived(unfolded[group.id] ?? chosen(group) === 'custom')}
       <Row label={group.title} detail={group.detail}>
@@ -110,13 +114,14 @@
   {/each}
 </Section>
 
-{#snippet control({ key, title: label, choices, value, own }: PluginSetting)}
+{#snippet control({ key, title: label, choices, value, own, code }: PluginSetting)}
   {#if choices.length || (project !== null && typeof value === 'boolean')}
     <SelectField inline {label} bind:value={() => (project === null ? value : own), (chosen) => void set(key, chosen)} options={options({ key, choices, value, own })} />
   {:else if typeof value === 'boolean'}
     <Switch {label} checked={value} onchange={(on) => void set(key, on)} />
   {:else}
     <ValueField
+      {code}
       {label}
       type={typeof value === 'number' ? 'number' : 'text'}
       value={String((project === null ? value : own) ?? '')}

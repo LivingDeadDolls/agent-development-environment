@@ -405,12 +405,16 @@ pub fn settings_plugin_command(arg_command: Arg, arg_plugin: Arg) -> Message {
     Message { key: "settings-plugin-command".into(), args: [("command".into(), arg_command), ("plugin".into(), arg_plugin)].into() }
 }
 
-pub fn settings_plugin_command_copy(arg_command: Arg) -> Message {
-    Message { key: "settings-plugin-command-copy".into(), args: [("command".into(), arg_command)].into() }
+pub fn code_copy_text(arg_text: Arg) -> Message {
+    Message { key: "code-copy-text".into(), args: [("text".into(), arg_text)].into() }
 }
 
-pub fn settings_plugin_command_copied() -> Message {
-    Message { key: "settings-plugin-command-copied".into(), args: [].into() }
+pub fn code_copy() -> Message {
+    Message { key: "code-copy".into(), args: [].into() }
+}
+
+pub fn code_copied() -> Message {
+    Message { key: "code-copied".into(), args: [].into() }
 }
 
 pub fn settings_plugin_files() -> Message {

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getFormat, getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
+  import CodeBlock from '../../components/CodeBlock.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
@@ -25,6 +26,7 @@
   let { page = 'general', project = null, onClose }: { page?: Page; project?: number | null; onClose: () => void } = $props();
   const t = getTranslate();
   const format = getFormat();
+  const host = getHost();
   const settings = getSettings();
   const installed = getPlugins();
   // 中のターミナルで設定ファイルやプラグインを直したときは、窓に戻ってこないので、読み直されていない
@@ -100,7 +102,9 @@
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
     </Section>
     <Section title={t('settings-section-cli')}>
-      <Row label={t('settings-cli')} detail={t('settings-cli-detail')}><kbd>{t('settings-cli-help')}</kbd></Row>
+      <Row label={t('settings-cli')} detail={t('settings-cli-detail')}>
+        {#snippet wide()}<CodeBlock text={t('settings-cli-help')} label={t('code-copy')} copied={t('code-copied')} oncopy={() => host.copy(t('settings-cli-help'))} />{/snippet}
+      </Row>
       <SkillRow />
     </Section>
     <UpdateSection />
