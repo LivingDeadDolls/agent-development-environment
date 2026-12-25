@@ -11,6 +11,8 @@ test('文字のファイルなら、元の文字にも切り替えられる', ()
   assert.deepEqual(modesOf('image', true), ['view', 'both', 'source']);
   assert.deepEqual(modesOf('image', false), ['view']);
   assert.deepEqual(modesOf('pdf', false), ['view']);
+  // 中が文字だけでできた PDF もある
+  assert.deepEqual(modesOf('pdf', true)[0], 'view');
   assert.deepEqual(modesOf(null, true), ['source']);
   // 中身が文字だった動画の名前のファイルは、文字として直せるほうがよい
   assert.deepEqual(modesOf('media', true), ['source']);

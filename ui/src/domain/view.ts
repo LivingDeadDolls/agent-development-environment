@@ -1,5 +1,5 @@
 /** 文字を直す画面のほかの、ファイルの見せ方 */
-export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'notebook' | 'font' | 'office' | 'archive' | 'book' | 'database' | 'long';
+export type Viewer = 'image' | 'media' | 'pdf' | 'page' | 'markdown' | 'table' | 'diagram' | 'notebook' | 'font' | 'office' | 'rtf' | 'archive' | 'book' | 'database' | 'long';
 /** 見た目のまま書く（Markdown だけ）・元の文字を直す・横に並べる・見た目 */
 export type Mode = 'rich' | 'source' | 'both' | 'view';
 
@@ -14,7 +14,8 @@ const EXTENSIONS: Record<Exclude<Viewer, 'long'>, string> = {
   diagram: 'mmd mermaid',
   notebook: 'ipynb',
   font: 'ttf otf woff woff2',
-  office: 'docx doc docm rtf rtfd odt xlsx xls xlsm pptx ppt pptm pages numbers key',
+  office: 'docx doc docm rtfd odt xlsx xls xlsm pptx ppt pptm pages numbers key',
+  rtf: 'rtf',
   archive: 'zip jar war apk aar ipa whl vsix xpi crx nupkg cbz',
   book: 'epub',
   database: 'db db3 sqlite sqlite3',
@@ -37,6 +38,9 @@ export const isSound = (path: string): boolean => 'mp3 m4a aac wav aif aiff flac
 /** 文字のファイルで選べる見せ方。1 つ目が、初めの見せ方 */
 const MODES: Partial<Record<Viewer, Mode[]>> = {
   image: ['view', 'both', 'source'],
+  // 中が文字だけのもの
+  pdf: ['view', 'source'],
+  rtf: ['view', 'source'],
   page: ['source', 'both', 'view'],
   markdown: ['rich', 'source', 'both', 'view'],
   table: ['view', 'source'],
