@@ -498,7 +498,9 @@ pub(crate) mod tests {
         let listed = room.core.run("config.list", json!({ "project": room.project })).unwrap();
         let listed = listed.as_array().unwrap().iter().map(|one| (one["key"].as_str().unwrap(), &one["value"]));
         let listed = listed.filter_map(|(key, value)| Some(format!("{}={value}", key.strip_prefix("worktree.")?)));
-        let listed: Vec<_> = listed.collect();
+        let mut listed: Vec<_> = listed.collect();
+        // 並びは、いっしょに組み立てる crate で変わる（serde_json の preserve_order）
+        listed.sort();
         assert_eq!(listed, ["base=\"dev\"", "create=true", "place=\".trees\"", "prefix=\"x/\"", "tidy_days=0"]);
         room.core.run("config.reset", json!({ "key": "worktree.base", "project": room.project })).unwrap();
         assert_eq!(

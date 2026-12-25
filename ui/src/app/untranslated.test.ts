@@ -69,8 +69,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     },
     error: { key: 'error-settings' },
   };
-  /** 標準の値。1 つだけ違うので、戻すボタンが 1 つ出る */
-  const usual = { ...settings.config, general: { language: 'en' }, tasks: { states: [], archive_after: 0 } };
+  /** 標準の値。言語と、ブランチ名の先頭だけが違うので、その 2 つに戻すボタンが出る。並び（状態の名前）は、同じ中身なら出ない */
+  const usual = { ...settings.config, general: { language: 'en' }, worktree: { ...settings.config.worktree, prefix: '1' }, tasks: { states: [], archive_after: 0 } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
@@ -207,6 +207,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
   const worktrees = await drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page: 'worktree', project: 1 } }, { board });
   assert.match(worktrees, /⟦settings-worktree-create⟧.*⟦settings-inherit-value⟧.*⟦settings-worktree-base⟧.*⟦settings-inherit-value⟧.*⟦settings-worktree-place⟧.*⟦project-place-choose⟧.*⟦settings-worktree-prefix⟧/s);
+  // 戻すボタンが戻すのは全体の値なので、プロジェクトだけの値の行には出さない
+  assert.doesNotMatch(worktrees, /⟦settings-reset⟧/);
+  assert.match(await settingsPage('worktree'), /⟦settings-worktree-prefix⟧.*⟦settings-reset⟧/s);
   assert.match(await drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page: 'environment', project: 1 } }, { board }), /⟦settings-env-add⟧.*⟦settings-env-detail⟧.*⟦settings-env-name⟧.*⟦settings-env-paste⟧.*⟦settings-env-take⟧/s);
   for (const page of ['general', 'appearance', 'terminal', 'chat', 'notifications', 'worktree', 'quick', 'plugins', 'project']) {
     const html = await (page === 'project' ? projectPage(null) : settingsPage(page));

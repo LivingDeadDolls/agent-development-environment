@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHost, getProjects, getSettings, getTranslate } from '../../app/context.ts';
+  import { elementAt } from '../../app/element-at.ts';
 
   /** サイドバーの上に Finder からフォルダを持って来ている間だけ見える、落とす所。 */
   const t = getTranslate();
@@ -11,11 +12,7 @@
   let over = $state(false);
 
   /** その所が、サイドバーの上か（ダイアログを出している間は、ダイアログの上） */
-  function inside(x: number, y: number): boolean {
-    // 所は、拡大する前の px で届く
-    const zoom = settings.config.appearance.zoom / 100;
-    return !!zone.parentElement?.contains(document.elementFromPoint(x / zoom, y / zoom));
-  }
+  const inside = (x: number, y: number) => !!zone.parentElement?.contains(elementAt(settings, x, y));
   onMount(() => host.onDrag((at) => (over = at !== null && inside(at.x, at.y))));
   // ファイルでないもの（文字やリンク）を落としたときは、空で届く
   onMount(() =>
