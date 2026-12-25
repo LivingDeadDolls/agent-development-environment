@@ -100,7 +100,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['browser', 'settings-browser-link-menu', 'browser.link_menu', 'settings-browser-links-words'],
   ['browser', 'settings-browser-link-preview', 'browser.link_preview', 'settings-browser-links-words'],
   ['browser', 'settings-browser-profile', 'browser.profile', 'settings-browser-profile-words'],
-  ['browser', 'settings-browser-profile-add', 'browser.profiles', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-profile-add', 'browser profile add', 'settings-browser-profile-words'],
   ['browser', 'settings-browser-clear', 'cookie cache', 'settings-browser-clear-words'],
   ['browser', 'settings-browser-automation', 'browser.automation', 'settings-browser-automation-words'],
   ['chat', 'settings-chat-follow-up', 'chat.follow_up', 'settings-chat-follow-up-words'],
