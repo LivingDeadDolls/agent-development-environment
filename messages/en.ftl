@@ -56,7 +56,7 @@ update-latest = You’re up to date.
 update-found = Version { $version } is available.
 update-open = Update…
 update-title = Update to version { $version }?
-update-detail = The app will reopen. Running commands keep going, but if nothing is running, the terminals may be cleared.
+update-detail = The app will restart. Running commands keep going, but idle terminals may be cleared.
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
@@ -137,7 +137,7 @@ settings-theme-name = Name
 settings-theme-remove = Delete theme
 settings-theme-remove-submit = Delete
 settings-theme-remove-title = Delete “{ $theme }”?
-settings-theme-remove-detail = If you’re using it, the app goes back to the standard theme.
+settings-theme-remove-detail = If it’s in use, the standard theme will be used instead.
 settings-section-colors-app = App colors
 settings-section-colors-terminal = Terminal colors
 settings-color-background = Background
@@ -241,16 +241,16 @@ task-rename-title = Rename Task
 task-rename-submit = Rename
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
-task-remove-detail = This removes it from the list and ends its running terminals. The folder and files are kept.
+task-remove-detail = Running terminals will end. Your files won’t be deleted.
 task-remove-worktree = Delete the worktree too
-task-remove-worktree-detail = This removes it from the list and ends its running terminals. The worktree folder is deleted along with files Git doesn’t track, such as .env.
+task-remove-worktree-detail = Running terminals will end. Files not tracked by Git, such as .env, will be deleted too.
 task-remove-submit = Delete
 task-removing = Deleting…
-task-stopped-title = “{ $task }” was not deleted
-task-stopped-failed = The cleanup command failed. The task and its worktree are still there.
-task-stopped-late = The cleanup command didn’t finish within 1 minute. The task and its worktree are still there.
-task-stopped-refused = { $file } wasn’t run because it isn’t allowed or has changed since you allowed it. The task and its worktree are still there.
-task-stopped-submit = Delete Anyway
+task-stopped-title = Couldn’t delete “{ $task }”
+task-stopped-failed = The cleanup command failed.
+task-stopped-late = The cleanup command timed out after 1 minute.
+task-stopped-refused = { $file } needs your permission to run.
+task-stopped-submit = Force Delete
 task-stopped-allow = Allow and Run
 
 setup-title = Setup
@@ -269,9 +269,9 @@ project-menu = { $project } menu
 project-remove = Remove from List…
 project-remove-title = Remove “{ $project }” from the list?
 project-remove-detail = { $count ->
-    [0] The folder and files are kept.
-    [one] This also removes its { $count } task from the list and ends any running terminals. The folder and files are kept.
-   *[other] This also removes its { $count } tasks from the list and ends any running terminals. The folder and files are kept.
+    [0] Your files won’t be deleted.
+    [one] Its { $count } task will be removed too, and running terminals will end. Your files won’t be deleted.
+   *[other] Its { $count } tasks will be removed too, and running terminals will end. Your files won’t be deleted.
   }
 project-remove-submit = Remove from List
 dialog-cancel = Cancel
@@ -303,8 +303,8 @@ group-close = Close Tab Group
 group-close-title = Close the tab group?
 tab-close-title = Close “{ $tab }”?
 tab-close-detail = { $count ->
-    [1] The command running in it will end too.
-   *[other] All { $count } tabs will close, and any commands running in them will end.
+    [1] The running command will end too.
+   *[other] { $count } tabs will close, and their running commands will end.
   }
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
@@ -484,7 +484,7 @@ error-cleanup-late =
     Not deleted because the cleanup command didn’t finish within 1 minute: { $command }
     { $detail }
     To delete without running it, add --skip-cleanup
-error-cleanup-refused = Not deleted because { $file } isn’t allowed or has changed since you allowed it. To delete without running it, add --skip-cleanup
+error-cleanup-refused = { $file } must be allowed in the app before it can run. To delete without running it, add --skip-cleanup
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }
@@ -557,5 +557,5 @@ quit-all-title = { $count ->
     [one] End { $count } open terminal?
    *[other] End { $count } open terminals?
   }
-quit-all-detail = Any running work will stop too. If you choose “Quit { -app }” instead, it keeps going after the app closes.
+quit-all-detail = Running commands will end too. To keep them going after the app closes, choose “Quit { -app }”.
 quit-all-submit = Quit and End Terminals

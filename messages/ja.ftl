@@ -56,7 +56,7 @@ update-latest = 最新のバージョンです。
 update-found = バージョン { $version } を使えます。
 update-open = アップデート…
 update-title = バージョン { $version } にアップデートしますか？
-update-detail = アプリを開き直します。動いているコマンドは続きますが、何も動いていないときは、ターミナルの表示が消えることがあります。
+update-detail = アプリを再起動します。実行中のコマンドは継続しますが、待機中のターミナルの表示は消えることがあります。
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
@@ -137,7 +137,7 @@ settings-theme-name = 名前
 settings-theme-remove = テーマを削除
 settings-theme-remove-submit = 削除
 settings-theme-remove-title = 「{ $theme }」を削除しますか？
-settings-theme-remove-detail = 使っている場合は、標準のテーマに戻ります。
+settings-theme-remove-detail = 使用中の場合は、標準のテーマに戻ります。
 settings-section-colors-app = 画面の色
 settings-section-colors-terminal = ターミナルの色
 settings-color-background = 背景
@@ -230,7 +230,7 @@ task-title = タスク
 task-title-example = 例: ログイン後のリダイレクトを直す
 task-worktree = ワークツリーを作成
 task-branch = ブランチ名
-task-branch-example = 空欄なら自動で付けます
+task-branch-example = 空欄の場合は自動生成
 task-create = 作成
 task-creating = 作成中…
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、ワークツリーにコピーできませんでした。詳細は log.txt にあります
@@ -241,16 +241,16 @@ task-rename-title = タスクの名前を変更
 task-rename-submit = 変更
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
-task-remove-detail = 一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+task-remove-detail = 実行中のターミナルは終了します。ファイルは削除されません。
 task-remove-worktree = ワークツリーも削除
-task-remove-worktree-detail = 一覧から削除し、実行中のターミナルを終了します。ワークツリーのフォルダは、.env など Git で管理していないファイルも含めて削除します。
+task-remove-worktree-detail = 実行中のターミナルは終了します。.env など Git 管理外のファイルも削除されます。
 task-remove-submit = 削除
 task-removing = 削除中…
-task-stopped-title = 「{ $task }」の削除を止めました
-task-stopped-failed = クリーンアップコマンドが失敗しました。タスクとワークツリーは残っています。
-task-stopped-late = クリーンアップコマンドが 1 分以内に終わりませんでした。タスクとワークツリーは残っています。
-task-stopped-refused = { $file } は、許可していないか、許可した後に変わったため、実行していません。タスクとワークツリーは残っています。
-task-stopped-submit = それでも削除
+task-stopped-title = 「{ $task }」を削除できませんでした
+task-stopped-failed = クリーンアップコマンドが失敗しました。
+task-stopped-late = クリーンアップコマンドが 1 分でタイムアウトしました。
+task-stopped-refused = { $file } の実行には許可が必要です。
+task-stopped-submit = 強制削除
 task-stopped-allow = 許可して実行
 
 setup-title = セットアップ
@@ -269,8 +269,8 @@ project-menu = { $project } のメニュー
 project-remove = 一覧から削除…
 project-remove-title = 「{ $project }」を一覧から削除しますか？
 project-remove-detail = { $count ->
-    [0] フォルダとファイルは残ります。
-   *[other] このプロジェクトのタスク { $count } 件も一覧から削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
+    [0] ファイルは削除されません。
+   *[other] タスク { $count } 件も一覧から削除し、実行中のターミナルは終了します。ファイルは削除されません。
   }
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
@@ -302,8 +302,8 @@ group-close = タブグループを閉じる
 group-close-title = タブグループを閉じますか？
 tab-close-title = 「{ $tab }」を閉じますか？
 tab-close-detail = { $count ->
-    [1] 中で動いているコマンドも終了します。
-   *[other] タブ { $count } 件をすべて閉じます。中で動いているコマンドも終了します。
+    [1] 実行中のコマンドも終了します。
+   *[other] タブ { $count } 件を閉じ、実行中のコマンドも終了します。
   }
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」で開けます
@@ -471,14 +471,14 @@ error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-task-unprepared = タスク { $task } は作成しましたが、準備が失敗しました。理由は、タスクのタブか log.txt にあります
 error-cleanup-failed =
-    クリーンアップコマンドが失敗したため、削除を止めました: { $command }
+    クリーンアップコマンドが失敗したため、削除できませんでした: { $command }
     { $detail }
     このコマンドを動かさずに削除するには、--skip-cleanup を付けます
 error-cleanup-late =
-    クリーンアップコマンドが 1 分以内に終わらなかったため、削除を止めました: { $command }
+    クリーンアップコマンドが 1 分でタイムアウトしたため、削除できませんでした: { $command }
     { $detail }
     このコマンドを動かさずに削除するには、--skip-cleanup を付けます
-error-cleanup-refused = { $file } は、許可していないか、許可した後に変わったため、削除を止めました。実行せずに削除するには、--skip-cleanup を付けます
+error-cleanup-refused = { $file } の実行には、アプリでの許可が必要です。実行せずに削除するには、--skip-cleanup を付けます
 error-worktree-unavailable = ワークツリーを作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
@@ -547,5 +547,5 @@ menu-tab-previous = 前のタブ
 menu-terminals = 開いているターミナル…
 
 quit-all-title = 開いているターミナル { $count } 件を終了しますか？
-quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。
+quit-all-detail = 実行中のコマンドも終了します。「{ -app } を終了」を選ぶと、アプリを閉じても継続します。
 quit-all-submit = 完全に終了

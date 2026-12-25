@@ -201,7 +201,7 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
     cli(['task', 'remove', task]);
   }
   assert.equal(readFileSync(removed, 'utf8'), 'deps-2\ndeps-3\n');
-  // 消す前のコマンドが失敗したら、消さずに止まり、それでも消すかを選べる
+  // 消す前のコマンドが失敗したら、消さずに止まり、強制削除を選べる
   cli(['config', 'set', 'worktree.cleanup', 'echo why; exit 1', '--project', 2]);
   const kept = add('--wait');
   rmSync(made(kept));
@@ -210,11 +210,11 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   click('menuitem', '削除…');
   await sees('ワークツリーも削除');
   act({ click: { role: 'button', name: '削除' } });
-  await sees('の削除を止めました');
+  await sees('を削除できませんでした');
   await sees('why');
   shot('削除を止めた');
   assert.ok(rows('task', 'list').some(([id]) => id === kept));
-  click('button', 'それでも削除');
+  click('button', '強制削除');
   await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === kept)));
   cli(['config', 'reset', 'worktree.cleanup', '--project', 2]);
   // リポジトリのファイルが変わっていたら、中身を見せ、その場で許可して動かせる
