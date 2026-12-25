@@ -1,6 +1,7 @@
 //! ページの中を調べる・撮る。どれも、終わるまで待つ。見せていないページも、使う間は動かしておく（`Stage::wake`）。
 
 use std::{
+    ptr::null_mut,
     sync::mpsc::{RecvTimeoutError, Sender, channel},
     time::{Duration, Instant},
 };
@@ -12,7 +13,7 @@ use objc2::{
     rc::{Retained, autoreleasepool},
     runtime::{AnyObject, ProtocolObject},
 };
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage};
 use objc2_foundation::{NSCopying, NSData, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, ns_string};
 use objc2_web_kit::{
     WKContentWorld, WKPDFConfiguration, WKSnapshotConfiguration, WKUserContentController, WKUserScript,
@@ -236,12 +237,7 @@ impl Stage {
             let failed = || Miss::Script(error.map(reason).unwrap_or_default());
             let image = data.filter(|_| part.is_some()).and_then(|data| NSImage::initWithData(NSImage::alloc(), data));
             match (image, data) {
-                (Some(image), _) => {
-                    let NSSize { width, height } = image.size();
-                    let size = NSSize::new(width * fine, height * fine);
-                    image.representations().iter().for_each(|one| one.setSize(size));
-                    encode(Taken(image), false, done.clone());
-                }
+                (Some(image), _) => encode(Taken(image), Some(fine), false, done.clone()),
                 (None, Some(data)) if part.is_none() => drop(done.send(Ok(data.to_vec()))),
                 _ => drop(done.send(Err(failed()))),
             }
@@ -268,7 +264,7 @@ impl Stage {
             let taken = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
                 let failed = || Miss::Script(error.as_ref().map(reason).unwrap_or_default());
                 match Retained::retain(image) {
-                    Some(image) => encode(Taken(image), small, done.clone()),
+                    Some(image) => encode(Taken(image), None, small, done.clone()),
                     None => drop(done.send(Err(failed()))),
                 }
             });
@@ -295,19 +291,50 @@ struct Taken(Retained<NSImage>);
 // SAFETY: 渡した側は、もう使わない。NSImage は、1 度に 1 つのスレッドからなら、どこで使ってもよい
 unsafe impl Send for Taken {}
 
-/// 長いページでは何秒もかかるので、画面のスレッドを使わない。
-fn encode(image: Taken, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
+/// 画像のファイルにする。`fine` は、PDF を描く細かさ。長いページでは何秒もかかるので、画面のスレッドを使わない。
+fn encode(image: Taken, fine: Option<f64>, small: bool, done: Sender<Result<Vec<u8>, Miss>>) {
     std::thread::spawn(move || {
         let Taken(image) = { image };
-        let made = autoreleasepool(|_| encoded(&image, small));
+        let made = autoreleasepool(|_| encoded(&image, fine, small));
         let _ = done.send(made.ok_or_else(|| Miss::Script(String::new())));
     });
 }
 
-fn encoded(image: &NSImage, small: bool) -> Option<Vec<u8>> {
-    let bitmap = NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?;
+fn encoded(image: &NSImage, fine: Option<f64>, small: bool) -> Option<Vec<u8>> {
+    let bitmap = match fine {
+        Some(fine) => drawn(image, fine)?,
+        None => NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?,
+    };
     let kind = if small { NSBitmapImageFileType::JPEG } else { NSBitmapImageFileType::PNG };
     // SAFETY: 渡す項目は無い
     let encoded = unsafe { bitmap.representationUsingType_properties(kind, &NSDictionary::new()) }?;
     Some(encoded.to_vec())
+}
+
+/// PDF を、`fine` 倍の細かさで描く。大きさを変えて `TIFFRepresentation` に頼むと、何も描かれない。
+fn drawn(pdf: &NSImage, fine: f64) -> Option<Retained<NSBitmapImageRep>> {
+    let NSSize { width, height } = pdf.size();
+    let size = NSSize::new((width * fine).round(), (height * fine).round());
+    // SAFETY: 点の置き場所は渡さない（向こうで用意する）
+    let bitmap = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            null_mut(),
+            size.width as isize,
+            size.height as isize,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            0,
+            0,
+        )
+    }?;
+    let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
+    NSGraphicsContext::saveGraphicsState_class();
+    NSGraphicsContext::setCurrentContext(Some(&context));
+    pdf.drawInRect(NSRect::new(NSPoint::ZERO, size));
+    NSGraphicsContext::restoreGraphicsState_class();
+    Some(bitmap)
 }
