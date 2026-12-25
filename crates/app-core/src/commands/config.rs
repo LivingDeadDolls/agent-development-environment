@@ -21,7 +21,9 @@ use crate::{
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
 const SECTIONS: &[&str] =
-    &["general", "appearance", "terminal", "editor", "files", "notifications", "changes", "themes"];
+    &["general", "appearance", "terminal", "editor", "files", "chat", "notifications", "worktree", "changes", "themes"];
+/// そのうち、プロジェクトごとにも決められるもの。
+const WORKTREE: &str = "worktree.";
 
 /// プロジェクトごとにだけ決める、標準の項目。無ければ None
 fn own_item<'a>(project: &'a mut config::Project, key: &str) -> Option<&'a mut String> {
@@ -85,7 +87,13 @@ impl Core {
                 let config = self.config_now()?;
                 let project = project.map(|project| self.project_path(project)).transpose()?;
                 let mut all = vec![];
-                if project.is_none() {
+                if let Some(path) = &project {
+                    let values = json!(config.worktree_in(path));
+                    let items = values.as_object().into_iter().flatten();
+                    all.extend(items.map(|(item, v)| json!({ "key": format!("{WORKTREE}{item}"), "value": v })));
+                    let mut own = config.projects.get(path).cloned().unwrap_or_default();
+                    all.extend(OWN.iter().map(|key| json!({ "key": key, "value": own_item(&mut own, key) })));
+                } else {
                     let values = json!(config);
                     for section in SECTIONS {
                         let items = values[section].as_object().into_iter().flatten();
@@ -95,10 +103,6 @@ impl Core {
                         let keys = keys.map(|keys| keys.to_string()).unwrap_or_default();
                         json!({ "key": format!("shortcuts.{id}"), "value": keys })
                     }));
-                }
-                if let Some(path) = &project {
-                    let mut own = config.projects.get(path).cloned().unwrap_or_default();
-                    all.extend(OWN.iter().map(|key| json!({ "key": key, "value": own_item(&mut own, key) })));
                 }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
@@ -113,13 +117,13 @@ impl Core {
             "set" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Set { key, value, project } = ask.read()?;
-                match key.strip_prefix("plugins.") {
-                    Some(name) => self.set_plugin(&key, name, value, project),
-                    None if OWN.contains(&key.as_str()) => {
+                match (key.strip_prefix("plugins."), project) {
+                    (Some(name), _) => self.set_plugin(&key, name, value, project),
+                    (None, _) if OWN.contains(&key.as_str()) => {
                         self.set_own(&key, value.as_str().unwrap_or_default(), project)
                     }
-                    None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
-                    None => self.set_standard(&key, value),
+                    (None, Some(project)) => self.set_worktree(&key, project, Some(&value)),
+                    (None, None) => self.set_standard(&key, value),
                 }
             }
             "reset" => {
@@ -133,8 +137,8 @@ impl Core {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
                     put(&mut config, project.as_deref(), &plugin, &setting.key, None);
-                } else if project.is_some() {
-                    return Err(phrases::error_config_shared(Arg::Text(key)));
+                } else if let Some(project) = project {
+                    return self.set_worktree(&key, project, None).and(DONE);
                 } else {
                     let usual = json!(Config::default()).pointer(&pointer(&key)).cloned();
                     return self.set_standard(&key, usual.unwrap_or_default()).map(drop).and(DONE);
@@ -191,6 +195,24 @@ impl Core {
         self.tell(Change::Config);
         // 範囲の外の値は、直されている
         Ok(saved.pointer(&pointer(key)).cloned().unwrap_or_default())
+    }
+
+    /// 標準の項目を、このプロジェクトだけの値にする。None なら、全体の設定に戻す。使う値を返す。
+    fn set_worktree(&self, key: &str, project: ProjectId, value: Option<&Value>) -> Result<Value, Message> {
+        let item = key.strip_prefix(WORKTREE).ok_or_else(|| phrases::error_config_shared(Arg::Text(key.into())))?;
+        let path = self.project_path(project)?;
+        let mut config = self.config_now()?;
+        let usual = json!(config.worktree).get(item).cloned().ok_or_else(|| unknown(key))?;
+        let given = value.unwrap_or(&Value::Null);
+        let wrong = || wrong(key, given, usual.is_boolean(), &[]);
+        let own = config.projects.entry(path.clone()).or_default();
+        let mut all = json!(own.worktree);
+        all[item] = typed(given, usual.is_string()).ok_or_else(wrong)?;
+        own.worktree = serde_json::from_value(all).map_err(|_| wrong())?;
+        config.projects.retain(|_, project| *project != config::Project::default());
+        let saved = json!(self.save_config(config)?.worktree_in(&path));
+        self.tell(Change::Config);
+        Ok(saved[item].clone())
     }
 
     /// 利用者が作った配色を、まるごと置き換える。無ければ足し、null なら消す。
@@ -278,7 +300,7 @@ fn pointer(key: &str) -> String {
 }
 
 /// 文字で渡された値を、項目の種類に合わせる。
-fn typed(value: &Value, text: bool) -> Option<Value> {
+pub(super) fn typed(value: &Value, text: bool) -> Option<Value> {
     match value.as_str() {
         Some(value) if !text => serde_json::from_str(value).ok(),
         _ => Some(value.clone()),

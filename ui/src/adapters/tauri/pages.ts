@@ -8,6 +8,7 @@ const run = <T = void>(id: string, args: object) => invoke<T>('run_command', { i
 
 export const tauriPages: PagePort = {
   list: () => run<Page[]>('browser.list', {}),
+  open: (task, url) => run<string>('browser.open', { task, url }),
   go: (tab, url) => run('browser.go', { tab, url }),
   act: (tab, act, fresh) => run(`browser.${act}`, { tab, ...(fresh && { fresh }) }),
   answer: (tab, yes, text) => run('browser.answer', { tab, answer: yes ? 'yes' : 'no', text }),

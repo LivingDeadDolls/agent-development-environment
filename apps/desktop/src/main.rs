@@ -131,6 +131,15 @@ fn main() {
                     std::thread::sleep(Duration::from_secs(60));
                 }
             });
+            let tidying = app.handle().clone();
+            std::thread::spawn(move || {
+                loop {
+                    // 開いたすぐ後は、ほかのことで忙しい
+                    std::thread::sleep(Duration::from_secs(10 * 60));
+                    tidying.state::<Core>().tidy_worktrees();
+                    std::thread::sleep(Duration::from_secs(6 * 60 * 60));
+                }
+            });
             Ok(())
         })
         // 窓は 1 つなので、閉じるとアプリも終わる
@@ -185,7 +194,6 @@ fn main() {
             commands::pasted_files,
             commands::drag_files,
             commands::board,
-            commands::add_project,
             commands::choose_folder,
             commands::add_folder,
             commands::find_repositories,
@@ -196,6 +204,7 @@ fn main() {
             commands::cancel_clone,
             commands::move_project,
             commands::rename_project,
+            commands::relocate_project,
             commands::choose_project_icon,
             commands::reset_project_icon,
             commands::project_image,
@@ -203,6 +212,10 @@ fn main() {
             commands::project_branches,
             commands::add_task,
             commands::resume_task,
+            commands::add_scratch_task,
+            commands::promote_task,
+            commands::move_out,
+            commands::stop_moving,
             commands::rename_task,
             commands::change_tasks,
             commands::move_tasks,
@@ -210,6 +223,10 @@ fn main() {
             commands::save_view,
             commands::open_task,
             commands::remove_task,
+            commands::made_worktree,
+            commands::worktrees,
+            commands::folder_size,
+            commands::remove_worktree,
             commands::remove_project,
             commands::layout,
             commands::add_group,
@@ -283,6 +300,8 @@ fn main() {
             commands::review,
             commands::change_review,
             commands::note_places,
+            commands::repositories_in,
+            commands::choose_repository,
             commands::start_managing,
             commands::running,
             commands::panes_busy,

@@ -9,6 +9,7 @@ export interface Config {
   files: FilesConfig;
   notifications: NotificationsConfig;
   chat: ChatConfig;
+  worktree: WorktreeConfig;
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -18,12 +19,31 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド */
-  projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig> }>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、変更を比べる起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド。プラグインの設定もあるが、ここでは使わない */
+  projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig>; worktree: Partial<WorktreeConfig> }>;
 }
 
+export interface WorktreeConfig {
+  create: boolean;
+  base: string;
+  place: string;
+  prefix: string;
+  /** 0 なら、自動では消さない */
+  tidy_days: number;
+}
+
+/** プロジェクトの環境変数 1 つ。run なら、value は、値を出すコマンド。 */
+export interface Variable {
+  name: string;
+  value: string;
+  run: boolean;
+}
+
+/** path のプロジェクトでの、worktree の作り方。 */
+export const worktreeIn = ({ worktree, projects }: Config, path: string): WorktreeConfig => ({ ...worktree, ...projects[path]?.worktree });
+
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'chat' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'chat' | 'notifications' | 'worktree' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 /** 設定に書いてある、よく使うコマンド。to は、空なら無い */
 interface QuickConfig {
