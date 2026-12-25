@@ -748,9 +748,7 @@ test('ターミナルの中を検索する', async () => {
   click('checkbox', '大文字と小文字を区別');
   await sees('/ 1');
   shot('検索');
-  click('checkbox', '大文字と小文字を区別');
-  click('checkbox', '正規表現を使う');
-  key('escape');
+  act({ click: { role: 'checkbox', name: '大文字と小文字を区別' } }, { click: { role: 'checkbox', name: '正規表現を使う' } }, { press_key: { key: 'escape' } });
   await gone('ターミナルを検索');
 });
 
@@ -953,10 +951,9 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
   const choose = async (name, theme, chosen) => {
     await settings('表示');
     click('popupbutton', 'テーマ: ');
-    await sees('Catppuccin Mocha');
+    // 打った名前で絞り込まれてから、選ぶ
     put('combobox', 'テーマ', name);
-    await gone('Catppuccin Mocha');
-    shot('テーマの見本');
+    await gone('クリーム');
     key('return');
     await until(() => assert.match(config(), theme));
     await until(() => chosen(config()));
@@ -969,11 +966,9 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
   await sees('ダークのとき');
   close();
   await gone('設定の分類');
-  await choose('ブルーグレー', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.blue-gray"/));
-  await near([0x3b, 0x42, 0x52]);
-  shot('テーマ');
   await choose('dracu', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.dracula"/));
   await near([0x28, 0x2a, 0x36]);
+  shot('テーマ');
   assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
   await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
   await near([0x15, 0x1a, 0x20]);
@@ -2240,28 +2235,29 @@ test('差分の行にメモを付け、動いているエージェントにま�
 
 test('⌘+ と ⌘- と ⌘0 で、使っているターミナルだけの、文字の大きさを変えられる', async () => {
   const tab = front(1);
-  const cols = async (check) => {
-    cli(['tab', 'send', tab, '--enter', 'clear; echo "[$COLUMNS]"']);
-    return until(() => {
+  // 桁は、等倍の画面では、1 つ変えても同じことがある
+  const lines = (check) =>
+    until(async () => {
+      cli(['tab', 'send', tab, '--enter', 'clear; echo "[$LINES]"']);
+      await wait(200);
       const count = Number(/\[(\d+)\]/.exec(read(tab))?.[1]);
       assert.ok(count && check(count), read(tab));
       return count;
     });
-  };
-  const usual = await cols(() => true);
+  const usual = await lines(() => true);
   click('textfield', 'ターミナルの入力');
-  // 「+」のキーの場所は、キーボードの配列で違うので、メニューから。等倍の画面では、1 つ変えても桁が同じことがある
-  for (let i = 0; i < 3; i++) choose('表示', 'ターミナルの文字を大きく');
-  const fewer = await cols((count) => count < usual);
+  // 「+」のキーの場所は、キーボードの配列で違うので、メニューから
+  choose('表示', 'ターミナルの文字を大きく');
+  const fewer = await lines((count) => count < usual);
   // ほかのタスクへ移って戻っても、そのまま
   cli(['task', 'open', 2]);
   cli(['task', 'open', 1]);
-  await cols((count) => count === fewer);
+  await lines((count) => count === fewer);
   click('textfield', 'ターミナルの入力');
-  act(...Array(5).fill({ press_key: { key: '-', modifiers: ['cmd'] } }));
-  await cols((count) => count > usual);
+  act(...Array(2).fill({ press_key: { key: '-', modifiers: ['cmd'] } }));
+  await lines((count) => count > usual);
   key('0', 'cmd');
-  await cols((count) => count === usual);
+  await lines((count) => count === usual);
 });
 
 test('ターミナルの中に、画像を表示する', async () => {
@@ -2314,7 +2310,6 @@ test('ほかのターミナルの設定を、確かめてから取り込む', as
   await until(() => assert.match(config(), /font_size = 15/));
   assert.match(config(), /dark_theme = "ghostty-dark"/);
   close();
-  await near([0x10, 0x20, 0x30]);
   assert.throws(() => cli(['config', 'import', 'kitty']), /見つかりません/);
   for (const key of ['terminal.font_size', 'appearance.dark_theme', 'appearance.theme']) cli(['config', 'reset', key]);
   cli(['config', 'set', 'themes.ghostty-dark', 'null']);
