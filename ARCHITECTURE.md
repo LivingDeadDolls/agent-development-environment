@@ -221,6 +221,20 @@ components/  見た目だけの部品
 - 操作の名前とキーは、ショートカットの表から作る。表に無い操作を、ここにだけ足さない（メニューにもキーにも出るように、表に足す）。
 - 探し方は `ui/src/domain/search.ts`。大文字・全角・カタカナの違いと、ローマ字の書き方の違いをそろえ、漢字の読みは macOS の辞書に聞く。似た名前まで広げるのは、1 つも見つからないときだけ。
 
+### よく使うコマンド
+
+名前を付けて登録したコマンドを、タブ列の ▶（1 つも無ければ出ない）・探す画面・ショートカット・CLI（`quick run`）から動かす。
+
+- 書く所は 3 つ。設定の全体（`[commands."名前"]`）、設定のプロジェクトごと（`[projects."…".commands."名前"]`）、リポジトリの `.commands.toml`（`[名前]`。設定の `[commands]` の中と同じ形）。同じ名前なら、プロジェクト → 全体 → リポジトリの順に、先にあるもの。
+- 新しいタブで動かす。何が動いているかが見えて、止めることも、続けて打つこともできる。ほかに、使っているタブに入力するだけのもの（`to = "insert"`）と、エージェントへの指示（`to = "<プラグイン>.<コマンド>"`。`plugin.toml` に `prompt = true` と書いてあるコマンドだけ）がある。
+- **リポジトリのものは、利用者が中身を見て許すまで動かさない**（ほかの人が書いたものかもしれない）。許したことは、名前と中身で覚える（`[projects."…"] allowed`）ので、書き換わると、また確かめる。許すのは画面だけの口で、CLI とソケットには無い。
+- **見せたとおりに動かす。** 見えない文字があれば、ファイルごと断る。対話のシェルに打つと意味の変わる文字（zsh は `#` の後ろも動かし、`!` と `^` は前に打ったコマンドに置き換わる）があれば、`eval '…'` でまとめて渡す。
+- 一覧の作り方と、許したかの判断は `crates/config/src/quick.rs`。
+
+### 初めての案内
+
+プロジェクトが 1 つも無い状態で初めて開くと、フォルダと使うエージェント（`agent_run` か `prompt = true` のコマンドを持つプラグイン）を選んで、最初のタスクを作る画面へ進む案内を 1 回だけ出す（`features/welcome/`）。いつでも飛ばせて、アプリのメニューの「はじめに…」から開き直せる。出したことは、設定の `general.welcome` で覚える。
+
 ### 外からの操作（CLI）
 
 ```
@@ -300,6 +314,7 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | ショートカットの変更 | 標準（済み） | 4。メニューのキーは標準が持つ。プラグインのコマンドにも、同じ表でキーを付ける |
 | ターミナルの中の検索・右クリックのメニュー・クリアとリセット・画像の貼り付け | 標準（済み） | 4。ターミナルの動きそのもの。貼り付けた画像と、落とした一時ファイルは、macOS の一時フォルダに写して、パスを渡す（しばらく使わないと、macOS が消す） |
 | 探す画面（コマンドパレット） | 標準（済み） | 4。タスクとタブの移動そのもの。プラグインのコマンドも、同じ所から実行できる |
+| よく使うコマンドの登録と実行 | 標準（済み） | 4。登録したものを、全体とプロジェクトごとに持ち、リポジトリのものは許すまで動かさない。プラグインにすると、画面・キー・許可の口が、標準に同じだけ要る |
 | プロジェクトの表示名とアイコン | 標準（済み） | 4。一覧そのもののデータ。設定ファイルではなく、一覧（SQLite）に置く: 一覧を読むどこにも同じ名前が届き、設定ファイルを書き間違えている間も戻らない |
 | 表示する言語 | 標準（済み） | 4。画面もメニューも CLI も、同じ設定で決まる |
 | 自動更新 | 標準（済み。配布先は GitHub Releases） | 4。間違えると、アプリごと使えなくなる |
@@ -398,12 +413,11 @@ task-delete-confirm = { $title } を削除しますか？
 | プラグインの口を足す | `plugin` の宣言の型 → 呼ぶ所（画面のメニューなど） → `plugins/README.md` |
 | 出来事を足す | `plugin` の `On` → `app-core/src/routes.rs`（いつ起きたことにするか） → `plugins/README.md` |
 | コマンドを足す | その責務の crate ＋ 文言の表 |
-| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側 |
+| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/`（探せるように、`items.ts` の表にも 1 行） ＋ 文言の表 ＋ 使う側 |
 | メニューの操作を足す | `app-core/src/shortcuts.rs`（表） → `apps/desktop/src/menu.rs`（並べる所） → `ui/src/ports/host.ts` と、受ける画面 ＋ 文言の表 |
 | サイドパネルの中身を足す（標準） | `ui/src/features/<名前>/` に部品（受け取るのは `features/panel/view.ts` の `PanelProps`） → `App.svelte` の `views` → `app-core/src/commands/panel.rs` の `VIEWS`（CLI の `panel open`） ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
 | タスクに整理の項目を足す | `task` の `Task` と `TaskChange` → `adapter-sqlite` の `STEPS` と `tasks.rs` → `ui/src/domain/workspace.ts` → CLI（`app-core/src/commands/board.rs`） |
-| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | 探す画面で見つかるものを足す | 元を作る関数（`features/<機能>/`） → `ui/src/App.svelte` の `sources` ＋ 文言の表 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |

@@ -3,10 +3,10 @@
 use std::{
     fs::{self, File},
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
-use config::ConfigFile;
+use config::{ConfigFile, QUICK_FILE};
 use kernel::StoreError;
 
 /// 設定ファイルの場所。
@@ -58,6 +58,20 @@ impl ConfigFile for TomlFile {
         let _ = fs::remove_file(&new);
         File::create(&new).and_then(write).and_then(|()| fs::rename(&new, &path)).map_err(failed)
     }
+}
+
+/// よく使うコマンドのファイルの、大きさの上限。
+const MOST: u64 = 64 * 1024;
+
+/// プロジェクトのフォルダに置いた、よく使うコマンドのファイル。無ければ、空の文字列。
+/// ほかの人が用意したリポジトリのものなので、ふつうのファイルだけを読む（リンクの先や、読み終わらないものを読まない）。
+pub fn read_quicks(folder: &Path) -> Result<String, String> {
+    let path = folder.join(QUICK_FILE);
+    let Ok(info) = path.symlink_metadata() else { return Ok(String::new()) };
+    if !info.is_file() || info.len() > MOST {
+        return Err("must be a regular file of up to 64 KB".into());
+    }
+    fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

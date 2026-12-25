@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getPlugins, getQuicks, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { quickIcon } from '../../app/quicks.svelte.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Badge from '../../components/Badge.svelte';
@@ -50,11 +51,23 @@
   const chat = $derived<MenuItem[]>(plugins.agents.length ? [{ label: t('chat-new'), icon: 'chat', onclick: () => void tabs.add({ kind: 'chat' }) }] : []);
   const browser = $derived<MenuItem>({ label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) });
   const openers = $derived([...chat, browser, ...items(plugins.openers), ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }) => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) }))]);
-  /** ショートカットで選ばれた、プラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
+  /** よく使うコマンド。リポジトリに書いてあるものは、線で分ける。最後に、登録と編集 */
+  const quicks = getQuicks();
+  function start(name: string) {
+    workspace.toTerminal();
+    void quicks.start(task, name).catch((e) => (workspace.error = toMessage(e)));
+  }
+  const commands = $derived<MenuItem[]>([
+    ...quicks.all.map((one, i, all) => ({ label: one.name, icon: quickIcon(one, plugins), lined: i > 0 && one.place === 'repository' && all[i - 1].place !== 'repository', onclick: () => start(one.name) })),
+    { label: t('menu-quick-edit'), lined: true, onclick: () => host.act('quick-edit') },
+  ]);
+  /** ショートカットで選ばれた、よく使うコマンドとプラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
   const host = getHost();
   onMount(() =>
     host.onMenu((called) => {
       if (!called.includes('.') || document.querySelector('dialog[open]')) return;
+      const quick = quicks.all.find(({ name }) => `quick.${name}` === called);
+      if (quick) return start(quick.name);
       const is = ({ plugin, command }: (typeof plugins.openers)[number]) => `${plugin}.${command}` === called;
       const opener = plugins.openers.find(is);
       if (opener) return run(opener.plugin, opener.command);
@@ -266,6 +279,7 @@
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
   <Menu icon="chevron-down" label={t('tab-new-other')} items={openers} />
+  {#if quicks.all.length}<Menu icon="play" label={t('quick-title')} items={commands} />{/if}
   {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 

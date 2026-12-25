@@ -29,6 +29,7 @@ export type MenuCommand =
   | 'task-archive'
   | 'task-up'
   | 'task-down'
+  | 'task-remove'
   | 'tab-next'
   | 'tab-previous'
   | `tab-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
@@ -44,6 +45,10 @@ export type MenuCommand =
   | 'palette'
   | 'task-new'
   | 'project-add'
+  | 'quick-edit'
+  | 'welcome'
+  /** 操作ではなく、⌘Q の 1 回目が打たれた（2 回で終わる設定のとき） */
+  | 'quit-again'
   | `${string}.${string}`;
 
 /** 画面の外（CLI など）からの頼みや、裏で進めていることで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。made は、worktree ができたが、起点が古いか、写せなかったものがある。形は crates/app-core/src/commands.rs の Change */
