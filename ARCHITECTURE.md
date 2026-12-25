@@ -427,7 +427,6 @@ task-delete-confirm = { $title } を削除しますか？
 | サイドパネルの中身を足す（標準） | `ui/src/features/<名前>/` に部品（受け取るのは `features/panel/view.ts` の `PanelProps`） → `App.svelte` の `views` → `app-core/src/commands/panel.rs` の `VIEWS`（CLI の `panel open`） ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
 | タスクに整理の項目を足す | `task` の `Task` と `TaskChange` → `adapter-sqlite` の `STEPS` と `tasks.rs` → `ui/src/domain/workspace.ts` → CLI（`app-core/src/commands/board.rs`） |
-| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | ファイルの見せ方を足す | `ui/src/domain/view.ts`（拡張子の表） → `features/file/view/` に部品（受け取るのは `props.ts`） → `views.ts` ＋ 文言の表。そのまま配るなら `files` の `serve.rs`（種類の表） |
 | 探す画面で見つかるものを足す | 元を作る関数（`features/<機能>/`） → `ui/src/App.svelte` の `sources` ＋ 文言の表 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
