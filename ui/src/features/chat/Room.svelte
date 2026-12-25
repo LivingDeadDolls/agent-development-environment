@@ -8,7 +8,9 @@
   import Ask from './Ask.svelte';
   import Composer from './Composer.svelte';
   import Now from './Now.svelte';
+  import OriginBar from './OriginBar.svelte';
   import ProblemCard from './ProblemCard.svelte';
+  import Queue from './Queue.svelte';
   import Timeline from './Timeline.svelte';
   import Welcome from './Welcome.svelte';
 
@@ -51,6 +53,7 @@
   let root: HTMLDivElement;
   let composer = $state<Composer>();
   let timeline = $state<Timeline>();
+  let queue = $state<Queue>();
   // もうこの中にあるなら奪わない（質問の欄を押して、このペインを選んだとき）
   $effect(() => {
     if (focused && composer && !root.contains(document.activeElement)) composer.focus();
@@ -60,6 +63,13 @@
     void view;
     if (focused && composer && document.activeElement === document.body) composer.focus();
   });
+
+  /** 空の入力欄で ⌥↑ を押すと、最後に待たせた指示を直す */
+  function onkeydown(event: KeyboardEvent) {
+    if (!queue || !event.altKey || event.key !== 'ArrowUp' || !(event.target instanceof HTMLTextAreaElement) || event.target.value) return;
+    event.preventDefault();
+    queue.editLast();
+  }
 
   /** ターミナルのリンクと同じ決まりで開く（http・https と、本当にあるファイルだけ。実行されうるものは開かない） */
   function openLink(href: string) {
@@ -72,8 +82,9 @@
 <svelte:document onclosecapture={({ target }) => focused && ((target as Node).contains(document.activeElement) || document.activeElement === document.body) && composer?.focus()} />
 
 <!-- 中のボタンやリンクを押しても、入力欄からキーボードを奪わない（WebKit は、ボタンを押すとフォーカスを外す） -->
-<div class="room" bind:this={root} role="presentation" onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
+<div class="room" bind:this={root} role="presentation" {onkeydown} onpointerdowncapture={(event) => (event.target as Element).closest('button, a') && event.preventDefault()}>
   {#if view}
+    {#if view.origin !== null}<OriginBar {chat} origin={view.origin} />{/if}
     {#if fresh}
       <Welcome {task} {name} current={id} onOpen={(old) => show({ chat: old })} />
     {:else}
@@ -83,11 +94,7 @@
       <Now {chat} {view} />
       {#if view.problem}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
-      {#if view.queue.length}
-        <ul>
-          {#each view.queue as { id, text } (id)}<li><span>{text}</span><small>{t('chat-queue')}</small></li>{/each}
-        </ul>
-      {/if}
+      {#if view.queue.length}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
       {#if chat.error}
         <div class="error" role="alert">
           <span>{format(chat.error.key, chat.error.args)}</span>
@@ -122,39 +129,6 @@
     max-height: 100%;
     margin-inline: auto;
     padding: 0 var(--space-4) var(--space-3);
-  }
-
-  ul {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    overflow-y: auto;
-    max-height: 20vh;
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-l);
-    color: var(--muted);
-    font-size: var(--text-m);
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    gap: var(--space-3);
-    align-items: baseline;
-    justify-content: space-between;
-  }
-
-  li span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  small {
-    flex: none;
-    font-size: var(--text-s);
   }
 
   .error {

@@ -287,6 +287,7 @@ fn main() {
             commands::chat_items,
             commands::chat_detail,
             commands::wake_chat,
+            commands::hold_waiting,
             commands::can_update,
             commands::check_update,
             commands::install_update,

@@ -16,6 +16,7 @@ pub struct Config {
     pub editor: Editor,
     pub files: Files,
     pub notifications: Notifications,
+    pub chat: Chat,
     pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
@@ -197,6 +198,29 @@ pub struct Notifications {
     pub content: bool,
     /// 利用者を待っているものと、結果の出たものの数を、Dock のアイコンに出す
     pub badge: bool,
+}
+
+/// エージェントとの会話。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chat {
+    /// 作業の途中で送った指示の扱い。⌘ を押しながら送ると、もう一方になる
+    pub follow_up: FollowUp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FollowUp {
+    /// 終わるまで、順番を待つ
+    Queue,
+    /// 作業の途中でも、すぐに渡す（受け取れる相手だけ）
+    Steer,
+}
+
+impl Default for Chat {
+    fn default() -> Self {
+        Self { follow_up: FollowUp::Queue }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

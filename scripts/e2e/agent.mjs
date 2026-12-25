@@ -1,5 +1,5 @@
 // 決まった返事をする、偽の ACP エージェント。会話を試すときに、本物の代わりに使う（本物は、利用者のアカウントで動いてしまう）。
-// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>。ほかは、そのまま言い返す。
+// 指示に入っている言葉で、することが変わる: permit・question・plan・wait・fail・crash・long <数>・/compact。ほかは、そのまま言い返す。
 import { createInterface } from 'node:readline';
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -15,7 +15,10 @@ const ask = (method, params) =>
   });
 
 let sessionId = 's1';
-let resumed = false;
+/** 前の会話の続きなら、返事の前に付ける言葉 */
+let before = '';
+/** 話した往復の数 */
+let turns = 0;
 /** 今の往復を止める口。往復の途中でなければ null */
 let cancel = null;
 const values = { model: 'a', mode: 'ask', fast: false };
@@ -43,6 +46,10 @@ async function stream(words) {
     await wait(15);
   }
 }
+/** 今の会話の終わり。ここまでを写して、分岐できる。番号は、起動し直しても重ならない */
+const mark = (name) => update('cursor_update', { cursorId: `${name}:${turns}:${process.pid}`, anchor: { type: 'agent_message', messageId: 'm', position: 'after' }, capabilities: { fork: {} } });
+/** 使えるコマンドは、会話を始めた返事の後に届く */
+const announce = () => setTimeout(() => update('available_commands_update', { availableCommands: [{ name: 'compact', description: '会話を要約する' }] }));
 let calls = 0;
 const call = (title, kind, more) => {
   const toolCallId = `t${++calls}`;
@@ -106,9 +113,19 @@ const acts = {
   },
 };
 
+async function compact() {
+  const step = (status, more) => update('compaction_update', { compactionId: `c${turns}`, status, ...more });
+  update('usage_update', { used: 120_000, size: 200_000 });
+  step('in_progress');
+  await wait(300);
+  step('completed', { summary: [text('オウムと話した内容の**要約**です。')] });
+  update('usage_update', { used: 18_000, size: 200_000 });
+}
+
 async function prompt(id, params) {
   const words = params.prompt.map(({ text }) => text).join('');
   const [, act, count] = /\b(permit|question|plan|wait|fail|crash|long)\b ?(\d*)/.exec(words) ?? [];
+  if (turns++) mark('before');
   if (act === 'fail') return send({ id, error: { code: -32603, message: 'Internal error', data: { details: '使える回数の上限に達しました' } } });
   if (act === 'crash') {
     console.error('メモリが足りません');
@@ -116,17 +133,36 @@ async function prompt(id, params) {
   }
   let isStopped = false;
   const stopped = new Promise((resolve) => (cancel = () => resolve((isStopped = true))));
-  if (act) await acts[act](stopped, Number(count));
-  else await stream(`${resumed ? '続き: ' : ''}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n`);
+  if (words === '/compact') await compact();
+  else if (act) await acts[act](stopped, Number(count));
+  else await stream(`${before}**${words}** を ${values.model} が受け取りました。\n\n\`\`\`sh\necho ${words.split('\n')[0]}\n\`\`\`\n`);
   cancel = null;
+  mark('after');
   send({ id, result: { stopReason: isStopped ? 'cancelled' : 'end_turn' } });
 }
 
+/** 作業の途中で渡されたもの。作業していなければ、受け取らずに返す */
+function steer(params) {
+  if (!cancel) return { outcome: 'promptRequired', reason: 'noRunningTurn' };
+  setTimeout(() => say(`途中で受け取りました: ${params.prompt.map(({ text }) => text).join('')}\n\n`));
+  return { outcome: 'injected' };
+}
+
 const methods = {
-  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {} } }, authMethods: [] }),
-  'session/new': () => ({ sessionId, configOptions: options() }),
+  initialize: () => ({ protocolVersion: 1, agentInfo: { name: 'parrot', version: '1.0.0' }, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {}, fork: {} } }, authMethods: [], _meta: { steering: { supported: true } } }),
+  'session/new': () => {
+    announce();
+    return { sessionId, configOptions: options() };
+  },
+  'session/fork': ({ cursorId }) => {
+    [sessionId, before] = [`s${process.pid}`, `分岐（${cursorId.split(':')[1]} 往復目の後）: `];
+    announce();
+    return { sessionId, configOptions: options() };
+  },
+  '_session/steering': steer,
   'session/resume': (params) => {
-    [sessionId, resumed] = [params.sessionId, true];
+    [sessionId, before] = [params.sessionId, '続き: '];
+    announce();
     return { configOptions: options() };
   },
   'session/set_config_option': ({ configId, value }) => {
