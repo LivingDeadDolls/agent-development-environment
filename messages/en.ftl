@@ -526,14 +526,16 @@ chat-secret-detail = The value isn’t kept in the chat and is gone in 24 hours
 chat-secret-name = Name
 chat-secret-value = Value
 chat-secret-submit = Attach
-chat-secret-guarded = Found a key and attached it without keeping it in the chat (⌘⇧V pastes it as is)
+chat-secret-guarded = Attached { $names } without keeping it in the chat (⌘⇧V pastes it as is)
+chat-secret-plain = This value is too short or simple to be hidden if it appears in the chat
 chat-secret-ask = The agent needs { $name }
 chat-secret-give = Hand over
 chat-secret-refuse = Don’t hand over
 chat-secret-text =
     The value of { $name } is in this file (gone in 24 hours):
     { $path }
-    Don’t print or copy the value. Read it directly inside the command that uses it, e.g. "$(cat '{ $path }')"
+    Don’t print or copy the value, and keep it out of command arguments. Pass it in an environment variable or
+    through standard input, e.g. { $name }="$(cat '{ $path }')" npm run deploy
 chat-suggest-commands = Commands
 chat-suggest-files = Files
 chat-agent = Agent

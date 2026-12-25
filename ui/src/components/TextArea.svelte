@@ -55,6 +55,8 @@
   /* 欄の中で送ると、後ろの色とずれる。欄は全部の高さにして、置く側が送る */
   .layered {
     display: grid;
+    /* 切れ目の無い長い文字（パスや URL）があっても、広がらないように */
+    grid-template-columns: minmax(0, 1fr);
     max-height: none;
   }
 

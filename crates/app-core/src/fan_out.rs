@@ -27,11 +27,13 @@ impl Core {
         }
         let own = self.board()?.tasks.into_iter().find(|task| task.id == from.task);
         let own = own.ok_or_else(|| task_error(task::TaskError::UnknownTask))?;
-        // 自分のブランチで作業しているタスクからは、そこから始める
-        let base = own.folder.and_then(|_| self.current_branch(from.task)).unwrap_or_default();
+        // 今いるブランチの続きとして始める。既定のブランチなら、origin の最新から（手元のものは、古いことがある）
+        let usual = self.repository(from.task).ok().and_then(|at| at.base_name(None)).unwrap_or_default();
+        let base = self.current_branch(from.task).filter(|now| usual.trim_start_matches("origin/") != now);
+        let base = base.unwrap_or_default();
         let mut all = vec![];
         for agent in agents {
-            let title = phrases::chat_many_task(Arg::Text(draft.title()), Arg::Text(self.plugin_name(agent)));
+            let title = phrases::chat_many_task(Arg::Text(self.plugin_name(agent)), Arg::Text(draft.title()));
             let launch = Launch { command: format!("{TALK}{agent}"), prompt: text.into() };
             let place = Place::New { branch: String::new(), base: base.clone() };
             let task = self.new_task(own.project, &self.text(&title), Plan { place, launch: Some(launch) })?;
@@ -39,11 +41,8 @@ impl Core {
             chats.copy_draft(chat, new).map_err(failed)?;
             all.push(task);
         }
-        // 秘密の値のファイルは、送った先で使う
-        for one in &draft.attachments {
-            chats.detach(chat, one.id).map_err(failed)?;
-        }
-        chats.keep_draft(chat, "").map_err(failed)?;
+        // 作るのを途中でやめても、書いたものと付けたものを使い直せるように、元の会話に取っておく
+        chats.shelve(chat, text).map_err(failed)?;
         self.tell(Change::Board);
         Ok(all)
     }
@@ -108,9 +107,12 @@ done
         assert_eq!(many("- 直して", &["x", "typo"]).unwrap_err().key, "error-chat-agent");
         assert_eq!(core.board().unwrap().tasks.len(), 1, "使えない相手があれば、何も作らない");
         let tasks = many("- 直して\nお願い", &["x", "y"]).unwrap();
-        assert!(core.find_chat(chat).unwrap().notes.draft.is_empty());
+        let notes = core.find_chat(chat).unwrap().notes;
+        assert!(notes.draft.is_empty());
+        assert_eq!((notes.shelf[0].text.as_str(), notes.shelf[0].attachments.len()), ("- 直して\nお願い", 1));
         for (task, agent) in tasks.iter().zip(["x", "y"]) {
-            assert!(task.title.contains("直して") && task.title.contains(&format!("Agent {agent}")), "{}", task.title);
+            let (words, name) = (task.title.find("直して"), task.title.find(&format!("Agent {agent}")));
+            assert!(words.is_some() && words < name, "{}", task.title);
             core.make_task(task.id).unwrap();
             let row = core.run("chat.list", json!({ "task": task.id })).unwrap()[0].clone();
             assert_eq!((&row["agent"], row["tab"].is_string()), (&json!(agent), true));

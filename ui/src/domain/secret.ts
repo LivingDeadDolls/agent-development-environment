@@ -14,6 +14,9 @@ const SHAPES = [
 ];
 const ANY = new RegExp(SHAPES.map(({ source }) => `(?:${source})`).join('|'), 'gi');
 
+/** 短いか、ふつうの言葉と見分けられず、会話に出ても伏せられない値（決まりは crates/chat/src/hidden.rs と同じ） */
+export const isPlain = (value: string): boolean => /^(?:.{1,5}|[a-z]{6,11})$/s.test(value.trim());
+
 export interface Found {
   name: string;
   value: string;

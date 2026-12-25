@@ -4,6 +4,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import Dialog from '../../components/Dialog.svelte';
   import TextField from '../../components/TextField.svelte';
+  import { isPlain } from '../../domain/secret.ts';
 
   /** 鍵やパスワードなどの値を、会話に残さずに渡す。 */
   let { chat, onClose }: { chat: Chat; onClose: () => void } = $props();
@@ -27,6 +28,7 @@
   <p>{t('chat-secret-detail')}</p>
   <TextField label={t('chat-secret-name')} bind:value={name} />
   <TextField label={t('chat-secret-value')} type="password" bind:value />
+  {#if isPlain(value)}<p role="status">{t('chat-secret-plain')}</p>{/if}
 </Dialog>
 
 <style>

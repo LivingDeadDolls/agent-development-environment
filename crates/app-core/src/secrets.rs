@@ -70,8 +70,12 @@ impl Core {
             self.chats()?.view(chat).map_err(|e| chat_error(e, chat))?.secrets.into_iter().find(|one| one.id == id);
         let name = ask.map(|one| one.name).unwrap_or_default();
         let path = value.map(|value| self.put_secret(&name, value)).transpose()?;
-        let path = path.map(|path| path.to_string_lossy().into_owned());
-        self.chats()?.answer_secret(chat, id, path).map_err(|e| chat_error(e, chat))
+        let place = path.as_ref().map(|path| path.to_string_lossy().into_owned());
+        self.chats()?.answer_secret(chat, id, place).map_err(|e| {
+            // 頼んだ側は、もう待っていない
+            path.iter().for_each(|path| self.secrets.remove(path));
+            chat_error(e, chat)
+        })
     }
 
     /// 利用者に値を入力してもらい、値の入ったファイルの場所を返す。
@@ -154,7 +158,7 @@ done
         let chat = ChatId(core.run("chat.open", json!({ "task": task })).unwrap().as_i64().unwrap());
 
         core.attach_secret(chat, "API_KEY", VALUE).unwrap();
-        let place = core.secrets.0.clone();
+        let place = core.secrets.folder.clone();
         assert!(!place.starts_with(data.path()));
         core.send_chat_draft(chat, "使って", chat::Way::Queue).unwrap();
         let wait = json!({ "chat": chat.0.to_string(), "seconds": 60 });
@@ -215,6 +219,6 @@ done
         assert!(core.chats().unwrap().view(chat).unwrap().secrets.is_empty());
         assert_eq!(core.answer_secret(chat, 9, None).unwrap_err().key, "error-chat-not-asking");
         assert_eq!(core.run("chat.secret", json!({ "name": "a" })).unwrap_err().key, "error-tab-unknown");
-        fs::remove_dir_all(&core.secrets.0).unwrap();
+        fs::remove_dir_all(&core.secrets.folder).unwrap();
     }
 }

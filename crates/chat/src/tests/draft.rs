@@ -298,6 +298,23 @@ fn a_draft_set_aside_comes_back_with_what_is_attached_and_changes_places_with_th
     chats.detach(*chat, 1).unwrap();
     chats.unshelve(*chat, 1, "").unwrap();
     assert_eq!((table.drafted().0.as_str(), table.view().shelf), ("今の質問", vec!["b.pdf".into()]));
+
+    // 書けなければ、どちらも元のまま
+    *lock(&table.memory.full) = true;
+    let full = ChatError::Store(StoreError::Full);
+    assert_eq!((chats.unshelve(*chat, 0, "今の質問"), chats.shelve(*chat, "今の質問")), (Err(full.clone()), Err(full)));
+    assert_eq!((table.drafted().0.as_str(), table.view().shelf), ("今の質問", vec!["b.pdf".into()]));
+    *lock(&table.memory.full) = false;
+    // 相手を替えて別の会話になるときも、中身ごと付いていく
+    chats.keep_draft(*chat, "").unwrap();
+    chats.attach(*chat, vec![image("c.png", 3)]).unwrap();
+    chats.shelve(*chat, "").unwrap();
+    let to = chats.add(TaskId(1), "y").unwrap();
+    chats.move_draft(*chat, to).unwrap();
+    let Notes { shelf, .. } = chats.find(to).unwrap().notes;
+    assert_eq!(shelf.iter().map(Draft::title).collect::<Vec<_>>(), ["b.pdf", "c.png"]);
+    assert_eq!(chats.body(to, shelf[1].attachments[0].id), Ok(Some(body("c.png"))));
+    assert_eq!(table.view().shelf, Vec::<String>::new());
 }
 
 #[test]

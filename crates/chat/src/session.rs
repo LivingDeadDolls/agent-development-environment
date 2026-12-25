@@ -135,6 +135,8 @@ struct Kept {
     /// None なら、中身が無いか、まだ読んでいない（保存してあるものは変えない）
     detail: Option<Detail>,
     unsaved: bool,
+    /// 残さない値の書き出しかもしれず、続きが届くまで除けている文字（`Hidden::join`）
+    held: String,
 }
 
 /// 続きが届いている所。会話そのものと、サブエージェントごとに 1 つ。
@@ -511,7 +513,7 @@ impl Session {
         let asks: Vec<_> = self.asks.iter().map(|(number, _)| *number).collect();
         self.kept.retain(|number, kept| {
             let going = matches!(&kept.item, Item::Tool(Tool { progress, .. }) | Item::Compaction(Compaction { progress, .. }) | Item::Subagent(Subagent { progress, .. }) if !progress.is_over());
-            kept.unsaved || going || asks.contains(number)
+            kept.unsaved || going || !kept.held.is_empty() || asks.contains(number)
         });
     }
 
@@ -521,7 +523,7 @@ impl Session {
             return Ok(());
         }
         for Numbered { number, within, item } in self.repository.items(self.chat.id, None, u32::MAX, PAGE)? {
-            self.kept.insert(number, Kept { item, within, detail: None, unsaved: false });
+            self.kept.insert(number, Kept { item, within, detail: None, unsaved: false, held: String::new() });
         }
         self.finish(End::Closed, String::new());
         self.change_over();
@@ -542,7 +544,7 @@ impl Session {
         }
         self.chat.last += 1;
         let number = self.chat.last;
-        self.kept.insert(number, Kept { item, within, detail, unsaved: true });
+        self.kept.insert(number, Kept { item, within, detail, unsaved: true, held: String::new() });
         self.show_item(number);
         number
     }
@@ -553,7 +555,7 @@ impl Session {
             // 戻して見えなくなったものは、無いものとして扱う
             let Numbered { within, item, .. } = self.repository.item(self.chat.id, number).ok()??;
             let detail = self.repository.detail(self.chat.id, number).ok()?;
-            let kept = Kept { item, within, detail, unsaved: false };
+            let kept = Kept { item, within, detail, unsaved: false, held: String::new() };
             self.kept.insert(number, kept);
         }
         self.kept.get_mut(&number)
@@ -566,20 +568,21 @@ impl Session {
         if let Some(open) = &self.thread.open
             && open.thought == thought
             && (message.is_none() || open.message.is_none() || open.message.as_deref() == message)
-            && let Some(Kept { item: Item::Agent { text: all } | Item::Thought { text: all }, unsaved, .. }) =
+            && let Some(Kept { item: Item::Agent { text: all } | Item::Thought { text: all }, unsaved, held, .. }) =
                 self.kept.get_mut(&open.number)
         {
-            all.push_str(&text);
+            let (number, before) = (open.number, all.len());
             *unsaved = true;
-            let number = open.number;
-            // 値が、いくつかに分かれて届いた
-            if let Some(masked) = self.hidden.masked(all) {
-                *all = masked;
+            if self.hidden.join(all, held, &text) {
                 return self.show_item(number);
             }
-            return self.tell(self.thread.within, &Change::Text { number, text: &text });
+            let more = all[before..].to_owned();
+            return self.tell(self.thread.within, &Change::Text { number, text: &more });
         }
-        let number = self.push(if thought { Item::Thought { text } } else { Item::Agent { text } }, None);
+        let (mut all, mut held) = (String::new(), String::new());
+        self.hidden.join(&mut all, &mut held, &text);
+        let number = self.push(if thought { Item::Thought { text: all } } else { Item::Agent { text: all } }, None);
+        self.hold(number, held);
         self.thread.open = Some(Open { number, thought, message: message.map(str::to_owned) });
     }
 
@@ -588,12 +591,11 @@ impl Session {
     fn tool(&mut self, update: &Value, needed: bool) -> Option<u32> {
         let (call, folder, hidden) = (update["toolCallId"].as_str()?, self.folder.clone(), self.hidden.clone());
         if let Some(&number) = self.thread.tools.get(call) {
-            let Kept { item: Item::Tool(tool), detail, unsaved, .. } = self.keep(number)? else { return None };
+            let Kept { item: Item::Tool(tool), detail, unsaved, held, .. } = self.keep(number)? else { return None };
             let detail = detail.get_or_insert_default();
+            detail.log.push_str(&mem::take(held));
             acp::update_tool(update, &folder, tool, detail);
-            if let Some(masked) = hidden.masked(&detail.log) {
-                detail.log = masked;
-            }
+            hidden.join(&mut detail.log, held, "");
             *unsaved = true;
             self.show_item(number);
             return Some(number);
@@ -601,9 +603,11 @@ impl Session {
         if !needed && update["title"].is_null() {
             return None;
         }
-        let (mut tool, mut detail) = (acp::blank_tool(), Detail::default());
+        let (mut tool, mut detail, mut held) = (acp::blank_tool(), Detail::default(), String::new());
         acp::update_tool(update, &folder, &mut tool, &mut detail);
+        hidden.join(&mut detail.log, &mut held, "");
         let number = self.push(Item::Tool(tool), Some(detail));
+        self.hold(number, held);
         self.thread.tools.insert(call.into(), number);
         Some(number)
     }
@@ -1055,6 +1059,7 @@ impl Session {
 
     /// 往復を終える。始まっていなければ、何もしない。
     fn finish(&mut self, result: End, detail: String) {
+        self.let_go();
         let Some(start) = self.chat.notes.turn.take() else { return };
         self.instead = None;
         // 終わった後も、裏で続いているものがある。サブエージェントの確認は、まだ答えを待っている
@@ -1092,6 +1097,7 @@ impl Session {
     /// 止める。待っていた指示は、送らずに返す（添付は、書きかけの指示に戻す）。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         self.stop_waiting();
+        self.refuse_secrets();
         let mut waiting = vec![];
         for Waiting { text, attachments, .. } in mem::take(&mut self.chat.notes.queue) {
             waiting.push(text);

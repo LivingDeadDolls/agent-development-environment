@@ -177,6 +177,6 @@ test('候補は、名前の一部で絞る。閉じた後も、次の指示で�
     await later(1);
     return both.rows.map(({ label, chat }: { label: string; chat?: number }) => (chat ? `${label} ${chat}` : label));
   };
-  assert.deepEqual(await seen('@ログイン'), ['ログインを直す 1', 'login.ts', 'a.md']);
+  assert.deepEqual(await seen('@ログイン'), ['login.ts', 'a.md', 'ログインを直す 1']);
   assert.deepEqual(await seen('@'), ['ログの見方 2', 'ログインを直す 1']);
 });

@@ -242,7 +242,7 @@ impl Core {
             cloning: Cloning::default(),
             typed: Typed::default(),
             events: Events::default(),
-            secrets: SecretFiles(secrets),
+            secrets: SecretFiles::new(secrets),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],

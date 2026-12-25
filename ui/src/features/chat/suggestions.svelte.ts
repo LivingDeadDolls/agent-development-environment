@@ -79,8 +79,9 @@ export class Suggestions {
     const chats = chatRows(await this.#chats, trigger.query).slice(0, CHATS);
     if (mine !== this.#turn) return;
     const folders = foldersOf(paths, trigger.query).slice(0, FOLDERS);
-    // 打つ前は、ファイルのほうを先に見せる
-    this.#show(trigger, [...(trigger.query ? chats : []), ...folders.map((path) => fileRow(path, true)), ...paths.map((path) => fileRow(path, false)), ...(trigger.query ? [] : chats)]);
+    const own = [...folders.map((path) => fileRow(path, true)), ...paths.map((path) => fileRow(path, false))];
+    // 会話は後ろ。前に出すと、ファイルの名前を打って Enter を押したときに、代わりに会話が付く
+    this.#show(trigger, [...own.slice(0, MOST - chats.length), ...chats]);
     if (more) setTimeout(() => mine === this.#turn && void this.#ask(trigger, false, mine), AGAIN);
   }
 

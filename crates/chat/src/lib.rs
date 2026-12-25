@@ -209,9 +209,14 @@ impl Chats {
         Session::new(chat, self.repository.clone(), self.client.clone(), self.hidden.clone())
     }
 
-    /// 会話に残さない値を、全部入れ替える。エージェントが出しても、伏せたものを記録し、見せる。
+    /// 会話に残さない値を足す。エージェントが出しても、伏せたものを記録し、見せる。
     pub fn hide(&self, values: &[String]) {
-        self.hidden.set(values);
+        self.hidden.add(values);
+    }
+
+    /// 会話に残さない値があれば、伏せたもの。無ければ None。
+    pub fn masked(&self, text: &str) -> Option<String> {
+        self.hidden.masked(text)
     }
 
     fn with_all<T>(&self, act: impl FnOnce(&mut All) -> T) -> Result<T, StoreError> {
@@ -470,17 +475,19 @@ impl Chats {
                 self.repository.put_body(to, one.id, &body)?;
             }
         }
-        Ok(new.with(|session| session.take_over(draft, attached))?)
+        Ok(new.with(|session| session.take_over(draft, vec![], attached))?)
     }
 
-    /// 書きかけの指示を、まだ何も書いていない、ほかの会話に移す。
+    /// 書きかけの指示と、取っておいたものを、まだ何も書いていない、ほかの会話に移す。
     pub fn move_draft(&self, from: ChatId, to: ChatId) -> Result<(), ChatError> {
         let (old, new) = (self.get(from)?, self.get(to)?);
-        let Notes { draft, attached, .. } = old.lock().chat.notes.clone();
-        if !draft.is_empty() {
+        let notes = old.lock().chat.notes.clone();
+        if notes.has_unsent() {
+            let Notes { draft, shelf, attached, .. } = notes;
+            // 付けたものの中身は、会話ごとに全部が移る
             self.repository.move_bodies(from, to)?;
-            new.with(|session| session.take_over(draft, attached))?;
-            old.with(|session| session.take_over(Draft::default(), attached))?;
+            new.with(|session| session.take_over(draft, shelf, attached))?;
+            old.with(|session| session.take_over(Draft::default(), vec![], attached))?;
         }
         Ok(())
     }

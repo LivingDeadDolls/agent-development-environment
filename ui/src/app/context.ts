@@ -1,5 +1,6 @@
 import { createContext } from 'svelte';
 import type { Context } from '../domain/draft.ts';
+import { guard } from '../domain/secret.ts';
 import type { Format, Translate } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
 import type { HostPort } from '../ports/host.ts';
@@ -80,7 +81,8 @@ export function getAttach(): (task: number, context: Context) => Promise<boolean
   const { chats, host, workspace } = getApp();
   return async (task, context) => {
     try {
-      await host.showTab(await chats.attach({ task }, context));
+      // 選んだ所に鍵があれば、名前に置き換える（付けた文は、会話の記録に残る）
+      await host.showTab(await chats.attach({ task }, { ...context, text: guard(context.text, 1).text }));
       return true;
     } catch (e) {
       workspace.error = toMessage(e);

@@ -114,7 +114,7 @@
     const way = asked !== null ? { instead: asked } : { now: steers && steersFirst !== other };
     suggestions.close();
     recall.reset();
-    guarded = false;
+    guarded = [];
     onSend();
     if ((await chat.send(way)) && next) await chat.again();
   }
@@ -197,8 +197,8 @@
   const LONG = { letters: 10_000, lines: 200 };
   /** ⌘⇧V で貼り付けている。鍵も長い文も、そのまま入れる */
   let asIs = false;
-  /** 貼り付けた文の中に鍵があり、秘密の値として付けた */
-  let guarded = $state(false);
+  /** 貼り付けた文の中にあり、秘密の値として付けた鍵の名前 */
+  let guarded = $state.raw<string[]>([]);
   let secret = $state(false);
 
   function pasteText(text: string, raw: boolean) {
@@ -208,7 +208,7 @@
     const lines = safe.split('\n').length;
     const long = safe.length > LONG.letters || lines > LONG.lines;
     for (const { name, value } of found) void draft.addSecret(name, value);
-    if (found.length) guarded = true;
+    if (found.length) guarded = found.map(({ name }) => name);
     if (long) void draft.quote({ source: 'text', name: t('chat-pasted', { count: lines }), text: safe });
     else area.insert(safe);
   }
@@ -234,7 +234,7 @@
   const now = ({ value, picks }: Choice) => picks.find((pick) => pick.value === value)?.name ?? String(value);
   const agentItems = $derived<MenuItem[]>([
     ...agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && void change(id) })),
-    ...(splits ? [{ label: t('chat-many'), lined: true, onclick: () => (many = true) }] : []),
+    ...(splits && ready ? [{ label: t('chat-many'), lined: true, onclick: () => (many = true) }] : []),
   ]);
   const shelf = $derived(view.shelf.map((label, at): MenuItem => ({ label, onclick: () => void draft.unshelve(at) })).reverse());
   const own = $derived(agents.find(({ id }) => id === agent));
@@ -244,7 +244,7 @@
   {#if view.attachments.length || draft.adding}
     <div class="attached"><Attachments {chat} items={view.attachments} busy={draft.adding > 0} onRemove={(id) => void chat.detach(id)} /></div>
   {/if}
-  {#if guarded}<p class="note" role="status">{t('chat-secret-guarded')}</p>{/if}
+  {#if guarded.length}<p class="note" role="status">{t('chat-secret-guarded', { names: guarded.join(', ') })}</p>{/if}
   {#if refused}<p role="alert">{t('error-chat-no-images')}</p>{/if}
   <div class="text">
     <TextArea
@@ -291,7 +291,7 @@
   </div>
 </div>
 {#if secret}<SecretDialog {chat} onClose={() => (secret = false)} />{/if}
-{#if many}<ManyDialog {chat} {view} {agents} onClose={() => (many = false)} />{/if}
+{#if many}<ManyDialog {chat} {agents} onClose={() => (many = false)} />{/if}
 {#if suggested && root}
   <SuggestList id="{id}-suggest" label={suggestions.kind === 'command' ? t('chat-suggest-commands') : t('chat-suggest-files')} rows={suggestions.rows} at={suggestions.at} anchor={root} onPick={pick} onPoint={(at) => (suggestions.at = at)} />
 {/if}

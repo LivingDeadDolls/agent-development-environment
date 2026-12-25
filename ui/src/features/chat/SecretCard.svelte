@@ -4,6 +4,7 @@
   import Button from '../../components/Button.svelte';
   import TextField from '../../components/TextField.svelte';
   import type { SecretAsk } from '../../domain/chat.ts';
+  import { isPlain } from '../../domain/secret.ts';
 
   /** エージェントに頼まれた、鍵やパスワードなどの値を渡す欄。何に使うか（detail）は、エージェントが書いたもの。 */
   let { chat, ask }: { chat: Chat; ask: SecretAsk } = $props();
@@ -29,6 +30,7 @@
   {#if ask.detail}<span class="detail">{ask.detail}</span>{/if}
   <span class="note">{t('chat-secret-detail')}</span>
   <TextField label={ask.name} type="password" bind:value />
+  {#if isPlain(value)}<span class="note" role="status">{t('chat-secret-plain')}</span>{/if}
   <div>
     <Button label={t('chat-secret-refuse')} size="small" disabled={busy} onclick={() => answer(null)} />
     <Button label={t('chat-secret-give')} type="submit" primary size="small" disabled={busy || !value.trim()} />

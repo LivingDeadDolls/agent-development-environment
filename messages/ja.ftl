@@ -499,14 +499,16 @@ chat-secret-detail = 値は会話に残らず、24 時間で消えます
 chat-secret-name = 名前
 chat-secret-value = 値
 chat-secret-submit = 添付
-chat-secret-guarded = 鍵を見つけたので、会話に残らない形で添付しました（そのまま貼り付けるには ⌘⇧V）
+chat-secret-guarded = { $names } を、会話に残らない形で添付しました（そのまま貼り付けるには ⌘⇧V）
+chat-secret-plain = この値は短く単純なので、会話に出ると伏せられません
 chat-secret-ask = エージェントが { $name } を必要としています
 chat-secret-give = 渡す
 chat-secret-refuse = 渡さない
 chat-secret-text =
     { $name } の値は、次のファイルに入っています（24 時間で消えます）。
     { $path }
-    値を表示したり書き写したりせずに、使うコマンドの中で直接読んでください。例: "$(cat '{ $path }')"
+    値を表示したり、書き写したり、コマンドの引数に入れたりせずに、環境変数か標準入力で渡してください。
+    例: { $name }="$(cat '{ $path }')" npm run deploy
 chat-suggest-commands = コマンド
 chat-suggest-files = ファイル
 chat-agent = エージェント

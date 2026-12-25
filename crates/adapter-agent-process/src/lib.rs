@@ -140,7 +140,7 @@ mod tests {
         std::fs::write(&program, format!("#!/bin/sh\n{body}")).unwrap();
         std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
         let env = [("PATH".to_owned(), "/usr/bin:/bin".to_owned()), ("X".into(), "y".into())].into();
-        let start = Start { program, folder: folder.display().to_string(), env };
+        let start = Start { program, folder: folder.display().to_string(), env, ..Start::default() };
         let (tell, heard) = channel();
         let ended = tell.clone();
         let on_line = move |line: &str| drop(tell.send(Heard::Line(line.into())));
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_started_says_why() {
-        let start = Start { program: "/no/such".into(), folder: "/".into(), env: [].into() };
+        let start = Start { program: "/no/such".into(), folder: "/".into(), ..Start::default() };
         let refused = Programs.start(&start, Box::new(|_| {}), Box::new(|_| {}));
         assert!(refused.err().unwrap().contains("/no/such"));
     }

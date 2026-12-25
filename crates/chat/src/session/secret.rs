@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use super::Session;
-use crate::ChatError;
+use crate::{ChatError, acp, hidden::MARK, model::Item};
 
 /// 頼まれていること 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -28,8 +28,14 @@ impl Session {
     }
 
     pub fn ask_secret(&mut self, name: &str, detail: &str) -> u64 {
+        // エージェントの書いた文字なので、見た目を偽れるものを除く
+        let (name, detail) = (acp::plain(name).replace('\n', " "), acp::plain(detail));
+        // 同じ名前で頼み直したら、前に頼んだ側は、もう待っていない（コマンドの時間切れなどで、伝えずに終わる）
+        for one in self.wanted_secrets.iter_mut().filter(|one| one.ask.name == name) {
+            one.answer.get_or_insert(None);
+        }
         self.last_asked += 1;
-        let ask = SecretAsk { id: self.last_asked, name: name.into(), detail: detail.into() };
+        let ask = SecretAsk { id: self.last_asked, name, detail };
         let id = ask.id;
         self.wanted_secrets.push(Wanted { ask, answer: None });
         self.changes += 1;
@@ -57,8 +63,31 @@ impl Session {
         self.show();
     }
 
-    /// エージェントが止まった。待っている側に、断ったと伝える。
+    /// エージェントか、その作業が止まった。待っている側に、断ったと伝える。
     pub(super) fn refuse_secrets(&mut self) {
         self.wanted_secrets.iter_mut().for_each(|one| one.answer = one.answer.take().or(Some(None)));
+    }
+
+    /// 足したばかりのやり取りから除けた、残さない値の書き出しかもしれない文字を、覚えておく。
+    pub(super) fn hold(&mut self, number: u32, held: String) {
+        if let Some(kept) = self.kept.get_mut(&number) {
+            kept.held = held;
+        }
+    }
+
+    /// 続きを待って除けていた文字は、もう値かどうか分からないので、伏せて足す。
+    pub(super) fn let_go(&mut self) {
+        let mut changed = vec![];
+        for (number, kept) in self.kept.iter_mut().filter(|(_, kept)| !kept.held.is_empty()) {
+            kept.held.clear();
+            kept.unsaved = true;
+            match &mut kept.item {
+                Item::Agent { text } | Item::Thought { text } => text.push_str(MARK),
+                Item::Compaction(compaction) => compaction.summary.push_str(MARK),
+                _ => kept.detail.get_or_insert_default().log.push_str(MARK),
+            }
+            changed.push(*number);
+        }
+        changed.into_iter().for_each(|number| self.show_item(number));
     }
 }

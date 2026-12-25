@@ -5,16 +5,23 @@ use std::{
     io::{self, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
-    time::Duration,
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 
 /// 置いておく時間。
 const LIFE: Duration = Duration::from_secs(24 * 60 * 60);
+/// 時間の過ぎたものを、調べ直すまでの間。
+const SWEEP: Duration = Duration::from_secs(10 * 60);
 /// 名前の長さの上限（文字）。
 const NAME: usize = 64;
 
 /// 値を置くフォルダ。利用者だけが読める。
-pub struct SecretFiles(pub PathBuf);
+pub struct SecretFiles {
+    pub folder: PathBuf,
+    /// 最後に片付けた時刻
+    swept: Mutex<Option<Instant>>,
+}
 
 /// ファイルの名前にする。コマンドの中に書いても、別の意味にならない文字だけを残す。
 fn file_name(name: &str) -> String {
@@ -24,10 +31,24 @@ fn file_name(name: &str) -> String {
 }
 
 impl SecretFiles {
+    pub fn new(folder: PathBuf) -> Self {
+        Self { folder, swept: Mutex::default() }
+    }
+
+    /// 時間の過ぎたものを消す。何度呼んでも、調べるのは 10 分に 1 回。
+    pub fn sweep(&self) {
+        let mut swept = self.swept.lock().unwrap_or_else(PoisonError::into_inner);
+        if swept.is_none_or(|at| at.elapsed() > SWEEP) {
+            *swept = Some(Instant::now());
+            self.values();
+        }
+    }
+
     /// 値を書き、その場所を返す。1 つずつ別のフォルダに置くので、同じ名前でも重ならない。
     pub fn put(&self, name: &str, value: &str) -> io::Result<PathBuf> {
-        fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.0)?;
-        let own = tempfile::Builder::new().permissions(Permissions::from_mode(0o700)).prefix("").tempdir_in(&self.0)?;
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.folder)?;
+        let own =
+            tempfile::Builder::new().permissions(Permissions::from_mode(0o700)).prefix("").tempdir_in(&self.folder)?;
         let path = own.path().join(file_name(name));
         OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?.write_all(value.as_bytes())?;
         let _ = own.keep();
@@ -37,7 +58,7 @@ impl SecretFiles {
     /// 今ある値の全部。時間の過ぎたものは消す。
     pub fn values(&self) -> Vec<String> {
         let mut values = vec![];
-        for own in fs::read_dir(&self.0).into_iter().flatten().flatten() {
+        for own in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let old = own
                 .metadata()
                 .and_then(|info| info.modified())
@@ -54,7 +75,7 @@ impl SecretFiles {
 
     /// ここに置いたものなら、消す。
     pub fn remove(&self, path: &Path) {
-        if let Some(own) = path.parent().filter(|own| own.parent() == Some(&self.0)) {
+        if let Some(own) = path.parent().filter(|own| own.parent() == Some(&self.folder)) {
             let _ = fs::remove_dir_all(own);
         }
     }
@@ -69,12 +90,12 @@ mod tests {
     #[test]
     fn a_value_is_only_readable_by_the_user_and_goes_away_after_a_day() {
         let folder = tempfile::tempdir().unwrap();
-        let secrets = SecretFiles(folder.path().join("secrets"));
+        let secrets = SecretFiles::new(folder.path().join("secrets"));
         assert!(secrets.values().is_empty());
         let paths = ["a", "b", "c"].map(|value| secrets.put("API_KEY", value).unwrap());
         for path in &paths {
             assert_eq!(path.file_name().unwrap(), "API_KEY");
-            for (at, mode) in [(path.as_path(), 0o600), (path.parent().unwrap(), 0o700), (&secrets.0, 0o700)] {
+            for (at, mode) in [(path.as_path(), 0o600), (path.parent().unwrap(), 0o700), (&secrets.folder, 0o700)] {
                 assert_eq!(fs::metadata(at).unwrap().permissions().mode() & 0o777, mode, "{at:?}");
             }
         }
@@ -87,8 +108,9 @@ mod tests {
         secrets.remove(&paths[0]);
         let old = FileTimes::new().set_modified(SystemTime::now() - LIFE - Duration::from_secs(1));
         fs::File::open(paths[1].parent().unwrap()).unwrap().set_times(old).unwrap();
-        assert_eq!(sorted(), ["c"]);
+        secrets.sweep();
         assert!(!paths[1].exists());
+        assert_eq!(sorted(), ["c"]);
         // ほかの場所のものは消さない
         let other = folder.path().join("keep/x");
         fs::create_dir_all(&other).unwrap();

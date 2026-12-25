@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { guard } from './secret.ts';
+import { guard, isPlain } from './secret.ts';
 
 // 本物の鍵を探す道具に見つからないように、つないで作る
 const fake = (head: string, length: number) => head + 'Ab3x'.repeat(20).slice(0, length);
@@ -23,4 +23,9 @@ test('鍵でないものは、そのまま', () => {
   for (const text of ['', 'sk-short', 'task-0123456789012345678901234', '3f2a9c0d1b4e5f60718293a4b5c6d7e8f9012345', 'const token: string = value;', 'https://example.com/ghp_abc', 'desk-lamp-with-a-very-long-name-indeed']) {
     assert.deepEqual(guard(text, 1), { text, found: [] });
   }
+});
+
+test('短い値と、英小文字だけの言葉は、伏せられないと分かる', () => {
+  for (const value of ['abc12', 'postgres', ' password\n']) assert.ok(isPlain(value), value);
+  for (const value of ['', 'hunter2', 'correcthorsebattery', 'Passw0rd']) assert.ok(!isPlain(value), value);
 });

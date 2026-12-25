@@ -2203,16 +2203,16 @@ test('次の指示の候補を Tab で入れ、書きかけを取っておき、
     git('commit', '-q', '--allow-empty', '-m', 'both');
     const fresh = cli(['chat', 'open', '--task', 3, '--agent', 'parrot']);
     cli(['chat', 'attach', 'let a;', '--to', fresh, '--name', 'a.rs']);
+    cli(['chat', 'draft', fresh, 'both']);
     cli(['chat', 'show', fresh]);
     await sees('a.rs');
     click('popupbutton', 'エージェント オウム');
     click('menuitem', '複数に送る…');
     await sees('複数のエージェントに送る');
-    put('textfield', 'メッセージ', 'both');
     for (const name of ['Claude Code', 'Codex']) if (screen(name).includes(`AXCheckBox "${name}"`)) click('checkbox', name);
     shot('複数のエージェントに送る');
     click('button', '送信');
-    await until(() => assert.deepEqual(tasks().map(([, , title]) => title), ['both（オウム）', 'both（フィンチ）']));
+    await until(() => assert.deepEqual(tasks().map(([, , title]) => title).toSorted(), ['both（オウム）', 'both（フィンチ）']));
     for (const [task] of tasks()) {
       await until(() => assert.equal(rows('chat', 'list', '--task', task).length, 1));
       const [[chat]] = rows('chat', 'list', '--task', task);

@@ -49,8 +49,9 @@ worktree は、origin の既定のブランチの最新から作る。ほかの�
 会話の画面で動いているときは、文字で聞かずに、利用者に入力欄を出す。値は会話に残らない。
 
 ```sh
-file=$("$TASK_CLI" chat secret NPM_TOKEN --detail '何に使うか')   # 入力されるまで待つ（10 分まで）
-npm publish --//registry.npmjs.org/:_authToken="$(cat "$file")"
+# 入力されるまで待つ（10 分まで。コマンドの時間の上限も、それより長くする）
+file=$("$TASK_CLI" chat secret NPM_TOKEN --detail '何に使うか')
+NPM_TOKEN="$(cat "$file")" npm publish   # 引数には入れない（ほかのプロセスから見える）
 ```
 
 値を表示しない・ほかのファイルに書かない。断られたら（終了コードが 0 でない）、別の方法を相談する。

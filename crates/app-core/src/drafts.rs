@@ -100,6 +100,9 @@ impl Core {
     pub(crate) fn attach_context(&self, chat: &Chat, context: Context) -> Result<(), Message> {
         let Context { source, name, at, text, note, image, .. } = context;
         let name = if name.is_empty() { at.rsplit('/').next().unwrap_or_default().into() } else { name };
+        // 渡してある秘密の値が、ターミナルの出力などに入っていることがある
+        let chats = self.chats()?;
+        let [text, note] = [text, note].map(|text| chats.masked(&text).unwrap_or(text));
         let mut added = vec![];
         if !text.trim().is_empty() {
             let folder = self.work_folder(chat.task)?;

@@ -52,3 +52,59 @@ fn asking_for_a_secret_ends_when_the_agent_stops() {
     });
     assert!(table.view().secrets.is_empty());
 }
+
+#[test]
+fn a_value_cut_off_halfway_is_not_kept_either() {
+    let table = Table::new();
+    table.ready(json!([]));
+    table.chats.hide(&[VALUE.into()]);
+    table.chats.send(table.chat, "使って").unwrap();
+    let half = &VALUE[..12];
+    let call = json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "cat", "_meta": { "terminal_output_delta": { "data": format!("PW={half}") } } });
+    table.update(call);
+    table.update(message("鍵は "));
+    table.update(message(half));
+    let compaction = |more: Value| {
+        let mut update = json!({ "sessionUpdate": "compaction_update", "compactionId": "c" });
+        update.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        table.update(update);
+    };
+    compaction(json!({ "status": "in_progress" }));
+    for piece in ["要点: ", half] {
+        let content = json!({ "type": "text", "text": piece });
+        compaction(json!({ "sessionUpdate": "compaction_summary_chunk", "content": content }));
+    }
+    let kept = || format!("{:?}", lock(&table.memory.items));
+    // 1 秒ごとの保存が、届いている途中に当たっても
+    table.chats.save().unwrap();
+    assert!(!kept().contains(half), "{}", kept());
+    table.answer("session/prompt", json!({ "stopReason": "cancelled" }));
+    assert!(!kept().contains(half), "{}", kept());
+    let items = table.items();
+    let [_, Item::Tool(_), said, Item::Compaction(compaction), ..] = &items[..] else { panic!("{items:?}") };
+    assert_eq!((said, compaction.summary.as_str()), (&agent("鍵は ••••••"), "要点: ••••••"));
+    assert_eq!(table.chats.detail(table.chat, 2).unwrap().unwrap().log, "PW=••••••");
+}
+
+#[test]
+fn a_secret_asked_for_again_or_after_a_stop_does_not_wait_in_vain() {
+    let table = Table::new();
+    table.ready(json!([]));
+    let waiting = |count: usize| {
+        while table.view().secrets.len() != count {
+            thread::sleep(Duration::from_millis(2));
+        }
+        table.view().secrets
+    };
+    let ask = |name: &str| table.chats.ask_secret(table.chat, name, "何\u{202e}に", Duration::from_secs(60));
+    thread::scope(|scope| {
+        let first = scope.spawn(|| ask("K\u{200b}EY\n1"));
+        assert_eq!((waiting(1)[0].name.as_str(), waiting(1)[0].detail.as_str()), ("KEY 1", "何に"));
+        // 時間切れなどで、伝えずに終わった後の、頼み直し
+        let again = scope.spawn(|| ask("KEY 1"));
+        assert_eq!(first.join().unwrap(), Ok(None));
+        assert_eq!(waiting(1).len(), 1);
+        table.chats.stop(table.chat).unwrap();
+        assert_eq!(again.join().unwrap(), Ok(None));
+    });
+}

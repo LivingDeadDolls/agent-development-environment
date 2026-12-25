@@ -106,23 +106,35 @@ impl Session {
         self.send(text, attachments, way)
     }
 
-    /// ほかの会話の書きかけを、引き継ぐ。`attached` は、そこで添付に付けた最後の番号。
-    pub fn take_over(&mut self, draft: Draft, attached: u32) -> Result<(), StoreError> {
-        (self.chat.notes.draft, self.chat.notes.attached) = (draft, attached);
+    /// ほかの会話の書きかけと、取っておいたものを、引き継ぐ。`attached` は、そこで添付に付けた最後の番号。
+    pub fn take_over(&mut self, draft: Draft, shelf: Vec<Draft>, attached: u32) -> Result<(), StoreError> {
+        let notes = &mut self.chat.notes;
+        (notes.draft, notes.shelf, notes.attached) = (draft, shelf, attached);
         self.show();
         self.save()
     }
 
     /// 書きかけの指示を、付けたものごと取っておき、入力欄を空にする。`text` は、画面が持っている今の文。
     pub fn shelve(&mut self, text: &str) -> Result<(), ChatError> {
-        let draft = Draft { text: text.into(), attachments: std::mem::take(&mut self.chat.notes.draft.attachments) };
-        self.chat.notes.draft.text.clear();
+        let notes = &mut self.chat.notes;
+        let draft = Draft { text: text.into(), ..notes.draft.clone() };
         if draft.is_empty() {
             return Err(ChatError::Blank);
         }
-        self.chat.notes.shelf.push(draft);
+        let before = (std::mem::take(&mut notes.draft), notes.shelf.clone());
+        notes.shelf.push(draft);
+        self.rearranged(before)
+    }
+
+    /// 書きかけと棚を、入れ替えた。書けなければ、元に戻す（画面も、打った文を戻す）。
+    fn rearranged(&mut self, before: (Draft, Vec<Draft>)) -> Result<(), ChatError> {
+        self.unsaved = true;
+        if let Err(e) = self.save() {
+            (self.chat.notes.draft, self.chat.notes.shelf) = before;
+            return Err(e.into());
+        }
         self.show();
-        Ok(self.save()?)
+        Ok(())
     }
 
     /// 取っておいた `at` 番目を、入力欄に戻す。今の書きかけがあれば、代わりに取っておく。返すのは、戻した文。
@@ -131,14 +143,14 @@ impl Session {
         if at >= notes.shelf.len() {
             return Err(ChatError::NotShelved);
         }
+        let before = (notes.draft.clone(), notes.shelf.clone());
         let back = notes.shelf.remove(at);
         let text = text.into();
         let now = Draft { text, ..std::mem::replace(&mut notes.draft, back) };
         if !now.is_empty() {
             notes.shelf.push(now);
         }
-        self.show();
-        self.save()?;
+        self.rearranged(before)?;
         Ok(self.chat.notes.draft.text.clone())
     }
 

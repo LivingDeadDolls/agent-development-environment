@@ -242,6 +242,7 @@ impl Core {
 
     /// 届いたものを保存する。1 秒ごとに呼ぶ。
     pub fn save_chats(&self) -> Result<(), Message> {
+        self.secrets.sweep();
         self.run_due_chats();
         // 保存先を開けていないことは、一覧が知らせている
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))

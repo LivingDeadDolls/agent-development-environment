@@ -1845,8 +1845,12 @@ pub fn chat_secret_submit() -> Message {
     Message { key: "chat-secret-submit".into(), args: [].into() }
 }
 
-pub fn chat_secret_guarded() -> Message {
-    Message { key: "chat-secret-guarded".into(), args: [].into() }
+pub fn chat_secret_guarded(arg_names: Arg) -> Message {
+    Message { key: "chat-secret-guarded".into(), args: [("names".into(), arg_names)].into() }
+}
+
+pub fn chat_secret_plain() -> Message {
+    Message { key: "chat-secret-plain".into(), args: [].into() }
 }
 
 pub fn chat_secret_ask(arg_name: Arg) -> Message {

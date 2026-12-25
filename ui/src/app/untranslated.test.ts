@@ -323,7 +323,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('ExcerptDialog', { chat, item: attached[2], editable: true }, 'chat-excerpt-note', 'chat-excerpt-note-example', 'dialog-close', 'chat-excerpt-save');
   await draws('Composer', { chat: { ...chat, draft: { ...chat.draft, adding: 1 } }, view: { ...talk, takes: { images: false }, attachments: attached }, agent: '1', agents: [] }, 'chat-attachments', 'chat-detach', 'chat-detach', 'chat-attaching', 'error-chat-no-images', 'chat-attach', 'chat-attach-files', 'chat-attach-secret');
   await draws('Composer', { chat, view: { ...talk, phase: 'ready', asks: [], suggestion: '⟦1⟧', shelf: ['1'] }, agent: '1', agents: [] }, '1', 'chat-attach', 'chat-shelf', 'chat-suggestion', 'chat-more');
-  await draws('ManyDialog', { chat, view: talk, agents: [{ id: '1', name: '1' }] }, 'chat-many-title', 'chat-input', 'chat-many-detail', 'dialog-cancel', 'chat-many-submit');
+  await draws('ManyDialog', { chat, agents: [{ id: '1', name: '1' }] }, 'chat-many-title', 'chat-many-detail', 'dialog-cancel', 'chat-many-submit');
   await draws('SecretDialog', { chat }, 'chat-secret-title', 'chat-secret-detail', 'chat-secret-name', 'chat-secret-value', 'chat-secret-submit');
   await draws('SecretCard', { chat, ask: { id: 1, name: '1', detail: '2' } }, 'chat-secret-ask', 'chat-secret-detail', 'chat-secret-refuse', 'chat-secret-give');
   await draws('Composer', { chat, view: { ...talk, asks: [4] }, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop');
