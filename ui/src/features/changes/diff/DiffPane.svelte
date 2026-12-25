@@ -9,11 +9,11 @@
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
+  import { holdPlace, nearbyIn, type Nearby } from '../../../components/nearby.ts';
   import { samePath, type Commit } from '../../../domain/changes.ts';
   import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
   import { placeOf, type Note } from '../../../domain/review.ts';
   import FileSection from './FileSection.svelte';
-  import { holdPlace, nearbyIn, type Nearby } from '../../../components/nearby.ts';
   import NotesMenu from './NotesMenu.svelte';
 
   /** 差分のペイン。変わったファイルを、1 つの画面に続けて見せる。 */

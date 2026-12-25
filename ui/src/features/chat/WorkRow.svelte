@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
@@ -37,7 +38,7 @@
   /** 行に、中身の文字がそのまま出ている（探した文字に印を付ける所） */
   const whole = $derived(item.type === 'tool' || item.type === 'question');
   $effect(() => {
-    if (chat.shown?.number === entry.number && row.more && !whole) open = true;
+    if (chat.shown?.number === entry.number && untrack(() => row.more && !whole)) open = true;
   });
   const answers = $derived(item.type === 'question' && item.answer ? Object.values(item.answer).flat().map(String).filter(Boolean) : []);
 </script>

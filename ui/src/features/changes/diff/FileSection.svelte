@@ -9,11 +9,11 @@
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
+  import type { Nearby } from '../../../components/nearby.ts';
   import { samePath, split as splitPath } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
   import { diffRows, type Gap } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
-  import type { Nearby } from '../../../components/nearby.ts';
   import NoteCard from './NoteCard.svelte';
   import NoteEditor from './NoteEditor.svelte';
   import Rows from './Rows.svelte';

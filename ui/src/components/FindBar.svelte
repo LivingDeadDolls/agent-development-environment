@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import type { Translate } from '../domain/translate.ts';
   import IconButton from './IconButton.svelte';
   import SearchField from './SearchField.svelte';
@@ -21,13 +21,11 @@
     found: { count: number; index: number };
     /** 探し方（大文字と小文字の区別、正規表現）を選べる */
     options?: boolean;
-    /** 初めから入れておく文字 */
-    first?: string;
     onFind: (text: string, direction: 'older' | 'newer', options: FindOptions) => void;
     onClose: () => void;
   }
-  let { t, label, found, options = false, first = '', onFind, onClose }: Props = $props();
-  let text = $state(untrack(() => first));
+  let { t, label, found, options = false, onFind, onClose }: Props = $props();
+  let text = $state('');
   /** 書きかけの正規表現（閉じていないかっこなど） */
   const invalid = $derived.by(() => {
     try {
