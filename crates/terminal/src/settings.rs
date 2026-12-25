@@ -81,6 +81,11 @@ impl Settings {
         self.lines
     }
 
+    /// 行を編集しているか（貼り付けの印を頼んでから、やめるまで）。1 度も頼んでいなければ None。
+    pub fn editing(&self) -> Option<bool> {
+        self.changed.iter().any(|(target, _)| target == b"\x1b[?2004").then_some(self.editing)
+    }
+
     /// 今頼まれている、キーの送り方。頼まれていなければ 0。
     pub fn flags(&self) -> u16 {
         self.keys[usize::from(self.full)].last().copied().unwrap_or(0)
@@ -249,6 +254,18 @@ mod tests {
         // どこで分かれて届いてもよい
         output.as_bytes().chunks(3).for_each(|part| settings.scan(part));
         settings
+    }
+
+    #[test]
+    fn a_shell_that_stopped_editing_is_told_apart_from_one_that_never_says_so() {
+        for (output, editing) in [
+            ("% ", None),
+            ("\x1b[?1h\x1b[?2004h% ", Some(true)),
+            ("\x1b[?2004h% ls\r\n\x1b[?2004l\r", Some(false)),
+            ("\x1b[?2004h% reset\r\n\x1b[?2004l\r\x1bc", None),
+        ] {
+            assert_eq!(after(output).editing(), editing, "{}", output.escape_debug());
+        }
     }
 
     #[test]

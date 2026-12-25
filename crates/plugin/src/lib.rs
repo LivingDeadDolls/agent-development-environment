@@ -219,6 +219,8 @@ pub enum Menu {
     TabNew,
     /// `programs` のコマンドが動いているタブの、右クリックのメニュー。1 つ目の引数に、そのタブの名前が渡る
     Tab,
+    /// サイドバーのタスクの、右クリックのメニュー。開いているタスクのために、`TabNew` と同じ所にも並べる
+    Task,
     /// 右のサイドパネル。HTML のページだけ
     Panel,
 }
@@ -311,7 +313,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             return Err(format!("command id {:?} cannot be used", command.id));
         }
         if command.menu == Some(Menu::Panel) {
-            return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
+            return Err(format!("menu of command {:?} must be \"tab-new\", \"tab\" or \"task\"", command.id));
         }
         if command.page_only && (command.menu.is_some() || pages.is_empty()) {
             return Err(format!("command {:?} is page_only, so it needs a page and cannot have a menu", command.id));
@@ -348,8 +350,8 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         if !word(&page.id) || pages[..i].iter().any(|other| other.id == page.id) {
             return Err(format!("page id {:?} cannot be used", page.id));
         }
-        // タブの右クリックのメニューは、そのタブの番号を渡して、コマンドを動かすもの
-        if page.menu == Some(Menu::Tab) {
+        // 右クリックのメニューは、そのタブかタスクのために、コマンドを動かすもの
+        if matches!(page.menu, Some(Menu::Tab | Menu::Task)) {
             return Err(format!("menu of page {:?} must be \"tab-new\" or \"panel\"", page.id));
         }
     }
@@ -489,7 +491,9 @@ mod tests {
         assert!(refused("choices = [\"a\", \"b\"]", "choices_run = \"./c.sh\"").contains("also needs choices"));
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
-        assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
+        for place in ["'tab'", "'task'"] {
+            assert!(refused("'tab-new'", place).contains("tab-new"));
+        }
         assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
         assert!(refused("menu = \"tab-new\"", "menu = \"tab-new\"\npage_only = true").contains("page_only"));
         let alone = "id = 'x'\n[[commands]]\nid = 'a'\ntitle = 'A'\nrun = 'a'\npage_only = true";

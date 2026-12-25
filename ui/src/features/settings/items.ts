@@ -49,6 +49,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['general', 'settings-quit-twice', 'general.quit_twice', 'settings-quit-twice-words'],
   ['general', 'settings-file', 'config.toml', 'settings-file-words'],
   ['general', 'settings-cli', 'cli', 'settings-cli-words'],
+  ['general', 'settings-cli-outside', 'cli path install', 'settings-cli-words'],
   ['general', 'settings-version', 'version update', 'settings-version-words'],
   ['general', 'settings-update-auto', 'general.check_updates', 'settings-version-words'],
   ['appearance', 'settings-theme', 'appearance.theme', 'settings-theme-words'],
