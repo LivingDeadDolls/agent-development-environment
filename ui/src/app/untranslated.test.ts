@@ -168,7 +168,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { tasks: [{ ...board.tasks[0], folder: '/3' }] }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add⟧.*⟦project-add-folder⟧.*⟦menu-project-clone⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
-  assert.match(await drawPart('/src/features/palette/Palette.svelte', { sources: [], otherwise: () => null }), /⟦palette-search⟧.*⟦palette-none⟧/s);
+  assert.match(await drawPart('/src/features/palette/Palette.svelte', { sources: [], otherwise: () => [] }), /⟦palette-search⟧.*⟦palette-none⟧/s);
   const picking = { label: mark('palette-search'), value: '', none: '', inside: { title: '1', back: mark('palette-back') }, groups: [{ title: mark('palette-tasks'), rows: [{ id: '1', label: '1', detail: '2', icon: { project: '3', image: null }, keys: '⌘T', deeper: true }] }] };
   assert.match(await drawPart('/src/components/PickDialog.svelte', picking), /⟦palette-back⟧.*⟦palette-tasks⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;

@@ -610,6 +610,7 @@ palette-operations = Actions
 palette-settings = Settings
 palette-theme = Change theme
 palette-more = { $count } more
+palette-page-open = Open “{ $text }” in the browser
 palette-task-new = New task “{ $title }”…
 
 tab-new = New Tab
