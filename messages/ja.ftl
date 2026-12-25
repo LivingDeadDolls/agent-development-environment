@@ -949,7 +949,8 @@ cli-usage =
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: listed・pinned・snoozed・archived、状態、メモ）
+                                        場所: listed・pinned・snoozed・archived、
+                                        準備: まだ使えなければ fetch・create・start、止まっていれば stopped、状態、メモ）
     task add <名前> [--project 番号] [--parent 番号] [--agent プラグイン] [--prompt 指示]
                                         タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
                                         タブで始め、--prompt の指示を渡す。名前を '' にすると、中の会話の題に合わせる。
