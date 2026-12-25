@@ -1548,10 +1548,8 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, chat open, and
     browser open means the current task (tab list, chat list, and browser list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings, changes.base (the base
-    branch), browser.profile, and browser.automation).
-    --project of the config commands sets a value for that project only (for plugin settings, changes.base (the base branch), and editor.format (format on save)).
-    --project of the config commands sets a value for that project only (for plugin settings, worktree.*, changes.base (the base branch), and editor.format (format on save)).
+    --project of the config commands sets a value for that project only (for plugin settings, worktree.*, changes.base
+    (the base branch), editor.format (format on save), browser.profile, and browser.automation).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
