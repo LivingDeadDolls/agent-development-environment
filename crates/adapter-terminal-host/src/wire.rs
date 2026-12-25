@@ -98,6 +98,9 @@ pub enum Request {
         /// 聞く前に、動いているコマンドに付ける短い文字。空なら外す。前の版のホストは読み飛ばす（別の頼みにすると、読めずに切れる）
         #[serde(default)]
         label: Option<String>,
+        /// 聞く前に、中のプログラムの出力として足すもの。前の版のホストは読み飛ばす（足せるかは、返事の `shows` で分かる）
+        #[serde(default)]
+        show: Option<String>,
     },
 }
 
@@ -124,6 +127,9 @@ pub enum Reply {
     },
     Busy {
         terminal: TerminalId,
+        /// `Request::Busy` の `show` を足せる版のホストか。前の版のホストからは false
+        #[serde(default)]
+        shows: bool,
         #[serde(flatten)]
         front: Front,
     },
@@ -208,7 +214,7 @@ mod tests {
             Request::Resize { screen, size },
             Request::Close { terminal },
             Request::CloseTask { task },
-            Request::Busy { terminal, seen: true, label: Some("l".into()) },
+            Request::Busy { terminal, seen: true, label: Some("l".into()), show: Some("s".into()) },
         ];
         let refused = |why| Reply::Opened { screen, result: Err(why), size: None };
         let errors = [PtyError::FolderMissing("/w".into()), PtyError::Failed("e".into())];
@@ -229,7 +235,7 @@ mod tests {
             Reply::Redraw { screen, seen: 6 },
             Reply::Data { screen },
             Reply::Exit { screen },
-            Reply::Busy { terminal, front },
+            Reply::Busy { terminal, shows: true, front },
         ];
         replies.extend(errors.map(|e| refused(Refusal::Pty(e))));
         // 種類を足すと、ここがコンパイルできなくなる。上の例にも足して、`PROTOCOL` を上げる
@@ -250,9 +256,9 @@ mod tests {
                 r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","env":{"A":"b"},"keep":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
-                r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l"}}],"#,
+                r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l","show":"s"}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4}}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"command":"c","title":"t","label":"l","status":"done","message":"m","foreground":8,"changes":2,"result":"error"}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"shows":true,"busy":true,"command":"c","title":"t","label":"l","status":"done","message":"m","foreground":8,"changes":2,"result":"error"}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
             )
@@ -267,13 +273,16 @@ mod tests {
     #[test]
     fn what_was_sent_from_before_an_addition_can_still_be_read() {
         let busy = r#"{"Busy":{"terminal":{"task":2,"number":7},"busy":true}}"#;
-        let Reply::Busy { front, .. } = serde_json::from_str(busy).unwrap() else { panic!() };
-        assert_eq!(front, Front { busy: true, ..Front::default() });
+        let Reply::Busy { front, shows, .. } = serde_json::from_str(busy).unwrap() else { panic!() };
+        assert_eq!((front, shows), (Front { busy: true, ..Front::default() }, false));
         let newer = r#"{"Busy":{"terminal":{"task":2,"number":7},"busy":true,"status":"not-yet-known"}}"#;
         let Reply::Busy { front, .. } = serde_json::from_str(newer).unwrap() else { panic!() };
         assert_eq!(front, Front { busy: true, ..Front::default() }, "後の版で足した状態");
         let ask = r#"{"Busy":{"terminal":{"task":2,"number":7}}}"#;
-        assert!(matches!(serde_json::from_str(ask).unwrap(), Request::Busy { seen: false, label: None, .. }));
+        assert!(matches!(
+            serde_json::from_str(ask).unwrap(),
+            Request::Busy { seen: false, label: None, show: None, .. }
+        ));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
         let Request::Open { shell, env, keep, .. } = serde_json::from_str(open).unwrap() else { panic!() };
         assert_eq!((shell.as_str(), env.len(), keep), ("", 0, false));

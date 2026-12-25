@@ -11,6 +11,9 @@ export const tauriHost: HostPort = {
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => void invoke('copy_text', { text }),
   paste: () => void invoke('paste_clipboard'),
+  // 読めなければ、何も無いのと同じ
+  clipboardFiles: () => invoke<string[]>('clipboard_files').catch(() => []),
+  keepFiles: (paths) => invoke<string[]>('keep_files', { paths }).catch(() => paths),
   onMenu(act) {
     const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
