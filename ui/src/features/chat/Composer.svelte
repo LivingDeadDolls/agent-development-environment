@@ -146,31 +146,31 @@
   let guarded = $state(false);
   let secret = $state(false);
 
-  /** 文字の貼り付け。そのまま入れてよければ false。 */
-  function pasteText(text: string): boolean {
-    if (asIs) return (asIs = false);
+  function pasteText(text: string) {
+    const raw = asIs;
+    asIs = false;
+    if (raw) return area.insert(text);
     const secrets = view.attachments.filter((one) => one.type === 'excerpt' && one.source === 'secret').length;
     const { text: safe, found } = guard(text, secrets + 1);
     const lines = safe.split('\n').length;
     const long = safe.length > LONG.letters || lines > LONG.lines;
-    if (!found.length && !long) return false;
     for (const { name, value } of found) void draft.addSecret(name, value);
-    guarded = found.length > 0;
+    if (found.length) guarded = true;
     if (long) void draft.quote({ source: 'text', name: t('chat-pasted', { count: lines }), text: safe });
     else area.insert(safe);
-    return true;
   }
 
   async function onpaste(event: ClipboardEvent) {
     const { clipboardData: data } = event;
-    // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
-    const text = data?.getData('text/plain');
-    if (text) return void (pasteText(text) && event.preventDefault());
-    event.preventDefault();
+    // 読めるのは、この出来事の間だけ
+    const text = data?.getData('text/plain').replace(/\r\n?/g, '\n');
     const images = [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
-    // Finder でコピーしたファイルは、WebKit からは見えない
+    event.preventDefault();
+    // Finder でコピーしたファイルは、WebKit からは場所が分からず、空のファイルなら名前の文字として届く
     const paths = await host.pastedFiles().catch(() => []);
     if (paths.length) void draft.addFiles(paths);
+    // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
+    else if (text) pasteText(text);
     else images.forEach(draft.addImage);
   }
 
