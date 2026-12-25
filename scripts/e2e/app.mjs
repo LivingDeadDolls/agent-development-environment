@@ -1,10 +1,11 @@
 // 通しのテストの道具。scripts/verify.sh で起動した試験用のアプリを、画面（cua-driver）と CLI の両方から操作する。
 // 前に出さずに裏で操作するので、本物のマウスとキーボードは動かない。
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const work = join(root, 'target/verify');
@@ -41,6 +42,8 @@ export function cli(words, { cwd = home, from, tab } = {}) {
     throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
   }
 }
+/** 利用者の答えを待つもの。待っている間に、画面を操作する。 */
+export const cliLater = async (...words) => (await promisify(execFile)(globSync(join(data(), 'bin/*'))[0], words.map(String), { cwd: home, env })).stdout.trimEnd();
 /** 一覧を、列の配列で。 */
 export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t'));
 /** タブの状態（working など。無ければ空）。 */

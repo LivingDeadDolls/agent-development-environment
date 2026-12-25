@@ -271,8 +271,14 @@ mod tests {
         assert_eq!(path, file.to_str().unwrap());
         core.detach(id, draft.attachments[0].id).unwrap();
         core.keep_chat_draft(id, "").unwrap();
-        let tab = run("tab.open", json!({ "task": task, "kind": "chat", "data": { "chat": id } })).unwrap();
-        run("tab.close", json!({ "tab": tab })).unwrap();
+        let open = || run("tab.open", json!({ "task": task, "kind": "chat", "data": { "chat": id } })).unwrap();
+        // 取っておいたものだけでも、残る
+        core.shelve_draft(id, "後で").unwrap();
+        run("tab.close", json!({ "tab": open() })).unwrap();
+        assert_eq!((&list()[0]["title"], &list()[0]["draft"]), (&json!("後で"), &json!(true)));
+        assert_eq!(core.unshelve_draft(id, 0, "").as_deref(), Ok("後で"));
+        core.keep_chat_draft(id, "").unwrap();
+        run("tab.close", json!({ "tab": open() })).unwrap();
         assert_eq!(list(), json!([]));
     }
 }

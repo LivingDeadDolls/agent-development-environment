@@ -156,7 +156,7 @@ done
         core.attach_secret(chat, "API_KEY", VALUE).unwrap();
         let place = core.secrets.0.clone();
         assert!(!place.starts_with(data.path()));
-        core.send_chat_draft(chat, "使って").unwrap();
+        core.send_chat_draft(chat, "使って", chat::Way::Queue).unwrap();
         let wait = json!({ "chat": chat.0.to_string(), "seconds": 60 });
         assert_eq!(core.run("chat.wait", wait).unwrap(), "done");
         let read = core.run("chat.read", json!({ "chat": chat.0.to_string(), "turns": 5 })).unwrap();

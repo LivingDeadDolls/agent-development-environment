@@ -81,6 +81,38 @@ test('付けられなかったものがあれば、送らずに戻す。送れ�
   assert.deepEqual(core.sent, ['見て\n次は']);
 });
 
+test('取っておくと空になり、戻すと今のものと入れ替わる。できなければ、文は戻る', async () => {
+  const { Draft } = await vite.ssrLoadModule('/src/app/draft.svelte.ts');
+  const shelf: string[] = [];
+  const calls: string[] = [];
+  let refuse = false;
+  async function answer<T>(value: T): Promise<T> {
+    await later(5);
+    if (refuse) throw { key: 'no' };
+    return value;
+  }
+  const port = {
+    keep: async (_: number, text: string) => void calls.push(`keep ${text}`),
+    shelve: (_: number, text: string) => (shelf.push(text), answer(undefined)),
+    unshelve: (_: number, at: number, text: string) => answer(shelf.splice(at, 1, text)[0]),
+  };
+  const errors: string[] = [];
+  const draft = new Draft(9, port, ({ key }: { key: string }) => errors.push(key));
+  draft.start('');
+  draft.text = '長い相談';
+  const shelving = draft.shelve();
+  // 待つ間に打ったものは、残る
+  draft.text = '今の';
+  await shelving;
+  assert.deepEqual([draft.text, shelf, calls], ['今の', ['長い相談'], ['keep 長い相談']]);
+  await draft.unshelve(0);
+  assert.deepEqual([draft.text, shelf], ['長い相談', ['今の']]);
+  refuse = true;
+  await draft.shelve();
+  assert.deepEqual([draft.text, errors], ['長い相談', ['no']]);
+  draft.flush();
+});
+
 test('呼び出した指示は、新しいほうから順にたどり、続きは、たどるときに読む', async () => {
   const { Recall } = await vite.ssrLoadModule('/src/features/chat/recall.ts');
   const all = ['1', '2', '2', '', '3'].map((text, i) => ({ number: i + 1, item: { type: 'user', text } }));

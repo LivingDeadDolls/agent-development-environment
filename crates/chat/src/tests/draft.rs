@@ -122,7 +122,7 @@ fn what_was_quoted_is_sent_with_its_comment_and_nothing_is_hidden_in_it() {
     let Attached::Excerpt { brief, lines, note, .. } = kind else { panic!() };
     assert_eq!((name.as_str(), brief.as_str(), lines, note.as_str()), ("例 2", "見える\n2 行目", 3, ""));
     chats.annotate(*chat, id, " 直して ").unwrap();
-    chats.send_draft(*chat, "").unwrap();
+    chats.send_draft(*chat, "", Way::Queue).unwrap();
     let prompt = &table.answer("session/prompt", json!({ "stopReason": "end_turn" }))["prompt"];
     assert_eq!(
         (&prompt[0]["resource"]["text"], &prompt[1]["text"]),
@@ -271,4 +271,68 @@ fn what_is_attached_goes_along_with_every_way_of_sending() {
     assert_eq!(chats.body(fork, 1), Ok(Some(body("a.png"))));
     chats.move_to(*chat, "/w", Aim::Before(1), None).unwrap();
     assert_eq!(table.drafted(), ("見て".into(), vec!["c".into(), "d".into(), "a.png".into()]));
+}
+
+#[test]
+fn a_draft_set_aside_comes_back_with_what_is_attached_and_changes_places_with_the_one_being_written() {
+    let table = Table::new();
+    let Table { chats, chat, .. } = &table;
+    chats.attach(*chat, vec![image("a.png", 3)]).unwrap();
+    chats.shelve(*chat, "長い相談").unwrap();
+    assert_eq!((table.drafted(), chats.shelve(*chat, " ")), ((String::new(), vec![]), Err(ChatError::Blank)));
+    chats.attach(*chat, vec![file("/w/b.pdf")]).unwrap();
+    chats.shelve(*chat, "").unwrap();
+    chats.keep_draft(*chat, "今の").unwrap();
+
+    let table = table.reopened();
+    let Table { chats, chat, .. } = &table;
+    assert_eq!(table.view().shelf, ["長い相談", "b.pdf"]);
+    assert_eq!(chats.unshelve(*chat, 0, "今の質問").as_deref(), Ok("長い相談"));
+    assert_eq!((table.drafted().1, table.view().shelf), (vec!["a.png".to_owned()], vec!["b.pdf".into(), "今の質問".into()]));
+    assert_eq!(chats.body(*chat, 1), Ok(Some(body("a.png"))));
+    assert_eq!(chats.unshelve(*chat, 2, ""), Err(ChatError::NotShelved));
+    // 空にしてから戻すと、増えない
+    chats.detach(*chat, 1).unwrap();
+    chats.unshelve(*chat, 1, "").unwrap();
+    assert_eq!((table.drafted().0.as_str(), table.view().shelf), ("今の質問", vec!["b.pdf".into()]));
+}
+
+#[test]
+fn the_next_prompt_is_suggested_only_if_asked_for_and_until_something_is_sent() {
+    let table = Table::new();
+    table.start();
+    let hello = table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": {} }));
+    let asked = |hello: &Value| hello["clientCapabilities"]["session"]["promptSuggestions"].is_object();
+    assert!(!asked(&hello));
+    table.chats.close(table.chat).unwrap();
+    let start = Start { folder: "/w".into(), suggests: true, ..Start::default() };
+    table.chats.start(table.chat, start).unwrap();
+    assert!(asked(&table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": {} }))));
+    table.answer("session/new", json!({ "sessionId": "s1" }));
+    let suggest = |all: Value| table.update(json!({ "sessionUpdate": "prompt_suggestions_update", "suggestions": all }));
+    let words = |text: &str| json!({ "prompt": [{ "type": "text", "text": text }] });
+    let picture = json!({ "prompt": [{ "type": "image", "mimeType": "image/png", "data": "" }] });
+    suggest(json!([picture, words(" "), words(" 試験も\u{202e}足して\n"), words("2")]));
+    assert_eq!(table.view().suggestion, "試験も足して");
+    table.chats.send(table.chat, "ほかのこと").unwrap();
+    assert_eq!(table.view().suggestion, "");
+    suggest(json!([words("a")]));
+    suggest(json!([]));
+    assert_eq!(table.view().suggestion, "");
+}
+
+#[test]
+fn a_chat_like_another_starts_with_the_same_choices_but_nothing_said() {
+    let table = Table::new();
+    let Table { chats, chat, .. } = &table;
+    table.ready(json!([select("model", "a", &["a", "b"])]));
+    chats.choose(*chat, "model", "b".into()).unwrap();
+    table.answer("session/set_config_option", json!({ "configOptions": [select("model", "b", &["a", "b"])] }));
+    chats.send(*chat, "直して").unwrap();
+    let like = |agent: &str| chats.find(chats.add_like(*chat, TaskId(2), agent).unwrap()).unwrap();
+    let Chat { task, notes, last, .. } = like("x");
+    assert_eq!((task, notes.title.as_str(), last), (TaskId(2), "", 0));
+    assert_eq!(notes.options[0].value, "b");
+    // 選べるものは、相手ごとに違う
+    assert_eq!(like("y").notes, Notes::default());
 }
