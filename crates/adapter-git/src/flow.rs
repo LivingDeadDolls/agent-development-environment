@@ -1,6 +1,6 @@
 //! マージやリベースのように、途中で止まることのある操作。
 
-use std::{env::temp_dir, fs};
+use std::{env::temp_dir, fs, path::Path};
 
 use changes::{Area, ChangeError, Operation, Point, Step, Take};
 
@@ -130,22 +130,37 @@ impl Hand<'_> {
         if take == Take::Both && (link || !plain(OURS) || !plain(THEIRS)) {
             return Err(ChangeError::Binary);
         }
+        let number = if take == Take::Theirs { THEIRS } else { OURS };
         // 手で直しかけた分も置き換わるので、控えを残す
-        self.at.keep(&[path])?;
-        let (number, how) = if take == Take::Theirs { (THEIRS, "--theirs") } else { (OURS, "--ours") };
         match side(number) {
             _ if take == Take::Both => {
                 let both = self.both(path)?;
-                fs::write(self.at.inside(path)?, both).map_err(|e| ChangeError::Failed(e.to_string()))?;
+                let held = self.patiently(|| self.at.hold())?;
+                let mode = self.at.inside(path)?.metadata().map(|info| info.permissions()).ok();
+                let kept = self.at.take(&[path])?;
+                let write = |made: &Path| {
+                    fs::write(made, both)?;
+                    mode.map_or(Ok(()), |mode| fs::set_permissions(made, mode))
+                };
+                self.at.put(path, write).inspect_err(|_| self.at.put_back(&kept))?;
+                drop(held);
             }
             // そちらの側では、消している
-            None => return self.with(&["rm", "-qf"], &[path]),
+            None => {
+                self.with(&["rm", "--cached", "-qf"], &[path])?;
+                return self.at.take(&[path]).map(drop);
+            }
             // サブモジュールは、使うコミットだけを決める。`git checkout` では変わらない
             Some(Blob { kind, id, .. }) if kind == "160000" => {
                 let chosen = format!("{kind},{id},{path}");
                 return self.git(&["update-index", "--add", "--cacheinfo", &chosen]).map(drop);
             }
-            _ => drop(self.git(&["--literal-pathspecs", "checkout", "--quiet", how, "--", path])?),
+            _ => {
+                let held = self.patiently(|| self.at.hold())?;
+                let kept = self.at.take(&[path])?;
+                self.lay(&[path], Some(number), &kept)?;
+                drop(held);
+            }
         }
         self.with(&["add", "-A"], &[path])
     }

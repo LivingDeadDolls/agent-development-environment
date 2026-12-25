@@ -38,6 +38,11 @@ impl Control {
         Self { socket: data.join("control"), bin: data.join("bin") }
     }
 
+    /// `folder` に置く CLI のリンクと、その先。
+    pub fn link(&self, folder: &Path) -> (PathBuf, PathBuf) {
+        (folder.join(command_name()), self.bin.join(command_name()))
+    }
+
     /// 中のターミナルに足す環境変数。
     pub fn terminal_env(&self, terminal: TerminalId) -> BTreeMap<String, String> {
         let text = |path: &Path| path.display().to_string();
@@ -55,6 +60,11 @@ impl Control {
             ("PATH", path),
         ];
         values.map(|(name, value)| (name.into(), value)).into()
+    }
+
+    /// このアプリの中で動いているものだけが持つ、環境変数（`名前=値`）。
+    pub fn mark(&self) -> String {
+        format!("{SOCKET}={}", self.socket.display())
     }
 
     /// プラグインのスクリプトに渡す環境変数の全部。`task` と `tab` は、呼んだ所。

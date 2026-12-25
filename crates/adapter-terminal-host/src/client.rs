@@ -110,20 +110,22 @@ impl Client {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, HostError<E>> {
-        let (screen, _) = self.attach(terminal, start, size, false, restart, listener)?;
+        let (screen, _) = self.attach(terminal, start, size, None, restart, listener)?;
         lock(&self.shown).insert(screen, (terminal, size));
         Ok(screen)
     }
 
     /// 画面に出さずに付く。大きさを変えない。シェルが無ければ起動する。返すのは、番号と、シェルの大きさ。
+    /// `since` があれば、出た量（`Front::output`）がそれになった後の出力だけを受け取る。
     pub fn join<E>(
         &self,
         terminal: TerminalId,
         start: impl FnOnce() -> Result<Start, E>,
+        since: Option<usize>,
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
         let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
-        self.attach(terminal, start, shown.unwrap_or(Size { cols: 80, rows: 24 }), true, false, listener)
+        self.attach(terminal, start, shown.unwrap_or(Size { cols: 80, rows: 24 }), Some(since), false, listener)
     }
 
     fn attach<E>(
@@ -131,7 +133,7 @@ impl Client {
         terminal: TerminalId,
         start: impl FnOnce() -> Result<Start, E>,
         size: Size,
-        keep: bool,
+        glance: Option<Option<usize>>,
         restart: bool,
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
@@ -142,7 +144,8 @@ impl Client {
         // 途中でホストが切れたら None
         let open = |screen, start: Option<Start>| {
             let (folder, start) = (start.as_ref().map(|start| start.folder.clone()), start.unwrap_or_default());
-            Request::Open { screen, terminal, folder, shell: start.shell, env: start.env, keep, size, restart }
+            let (keep, since) = (glance.is_some(), glance.flatten());
+            Request::Open { screen, terminal, folder, shell: start.shell, env: start.env, keep, since, size, restart }
         };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
@@ -272,6 +275,16 @@ impl Client {
             // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop a shell: {e:?}"),
         }
+    }
+
+    /// 頼まれて、タスクのシェルを全部止める。付いている画面には、先に知らせる（続けて届くシェルの終わりで、ペインを閉じないように）。
+    pub fn stop_tasks(&self, tasks: &[TaskId]) {
+        if let Some(link) = self.current() {
+            let shown = lock(&self.shown);
+            let screens = shown.iter().filter(|(_, (terminal, _))| tasks.contains(&terminal.task));
+            screens.for_each(|(screen, _)| link.stopped(*screen));
+        }
+        self.close_tasks(tasks);
     }
 
     /// シェルの中で、何が動いているか。ホストがいなければ、何も動いていない。
@@ -568,6 +581,15 @@ impl Link {
         }
         self.send(request, &[]);
         answer
+    }
+
+    /// 画面を外し、止めたことを知らせる。開いている途中のものは、そのまま。
+    fn stopped(&self, screen: ScreenId) {
+        let mut screens = lock(&self.screens);
+        let Some(screens) = &mut *screens else { return };
+        if screens.get(&screen).is_some_and(|screen| screen.waiting.is_none()) {
+            screens.remove(&screen).iter().for_each(|screen| lock(&screen.listener)(Output::Stopped));
+        }
     }
 
     fn forget(&self, screen: ScreenId) {

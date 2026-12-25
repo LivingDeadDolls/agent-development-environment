@@ -29,7 +29,7 @@ use crate::{
     events::By,
     making::CHAT_WITH,
     phrases,
-    plugins::{Installed, misused, own, shared},
+    plugins::{Installed, Secret, in_use, misused, own, shared},
 };
 
 /// プラグインが、覚えておきたいものを置くフォルダ。
@@ -132,7 +132,7 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
-                    let agent = manifest.agent_run.is_some();
+                    let [agent, writes] = [&manifest.agent_run, &manifest.text_run].map(Option::is_some);
                     let Manifest {
                         name,
                         version,
@@ -145,37 +145,46 @@ impl Core {
                         themes,
                         pages,
                         sidebar,
+                        cards,
                         ..
                     } = manifest;
+                    let turn = |one: plugin::Sidebar| json!({ "every": one.every });
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
-                    let setting = |s: plugin::Setting| {
+                    let setting = |s: &plugin::Setting| {
+                        // 鍵は、置いてあるかだけ
+                        let value = match s.secret {
+                            true => json!(Secret::new(&config, &id, &settings, s).is_kept()),
+                            false => json!(shared(&config, &id, s)),
+                        };
                         json!({
-                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
-                            "value": shared(&config, &id, &s),
-                            "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
+                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project, "secret": s.secret,
+                            "value": value,
+                            "own": project.as_ref().and_then(|path| own(&config, path, &id, s)),
                         })
                     };
                     let page = |p: plugin::Page| json!({ "id": p.id, "title": p.title.of(language), "file": p.file, "menu": p.menu });
                     let pages: Vec<_> = pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
-                    let settings: Vec<_> = settings.into_iter().map(setting).collect();
+                    let shown = settings.iter().filter(|s| in_use(&config, &id, &settings, s));
+                    let settings: Vec<_> = shown.map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(turn), "cards": cards.map(turn) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
-            "rows" => {
+            // サイドバーの下の行と、タスクのカードに足すもの
+            "rows" | "cards" => {
                 let Rows { plugin, task } = ask.read()?;
                 let Installed { id, folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
-                let Manifest { sidebar, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
+                let Manifest { sidebar, cards, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
                 let (cwd, env) = self.prepare(&id, &folder, &settings, Call { task, ..Call::default() })?;
-                let Some(sidebar) = sidebar else { return Ok(json!([])) };
-                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(sidebar.run), &cwd, &env);
+                let Some(shown) = (if action == "rows" { sidebar } else { cards }) else { return Ok(json!([])) };
+                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(shown.run), &cwd, &env);
                 let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
-                Ok(json!(plugin::rows(&said)))
+                Ok(if action == "rows" { json!(plugin::rows(&said)) } else { json!(plugin::cards(&said)) })
             }
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;
@@ -289,18 +298,29 @@ impl Core {
         }
     }
 
-    /// ブランチの名前を付けるもの。いくつもあれば、先に有効にしたプラグインのもの。
+    /// ブランチの名前を付けるもの。
     fn branch_namer(&self, project: ProjectId) -> Option<Script> {
         let project = self.project_path(project).ok()?;
-        self.scripts(&project, None, |manifest| manifest.branch_run.as_ref()).into_iter().next()
+        self.writer(Some(&project), |manifest| manifest.branch_run.as_ref())
+    }
+
+    /// 文を書くもの。設定で選んだプラグインのもの。無ければ、先に有効にしたもの。
+    pub(crate) fn writer(&self, project: Option<&str>, which: impl Fn(&Manifest) -> Option<&String>) -> Option<Script> {
+        let chosen = self.load_config().config.changes.writer;
+        let of = |id: Option<&str>| {
+            let which =
+                |manifest: &Manifest| which(manifest).filter(|_| id.is_none_or(|id| manifest.id == id)).cloned();
+            self.scripts(project, None, which).into_iter().next()
+        };
+        of(Some(&chosen)).or_else(|| of(None))
     }
 
     /// 有効なプラグインの、`which` が選ぶファイル。先に有効にしたものから。`project` は、設定を引くプロジェクトのフォルダ。
     fn scripts(
         &self,
-        project: &str,
+        project: Option<&str>,
         task: Option<TaskId>,
-        which: impl Fn(&Manifest) -> Option<&String>,
+        which: impl Fn(&Manifest) -> Option<String>,
     ) -> Vec<Script> {
         let config = self.load_config().config;
         let one = |id: &String| {
@@ -308,7 +328,7 @@ impl Core {
             let manifest = manifest.ok()?;
             let script = folder.join(which(&manifest)?);
             let mut env = self.control.env(task, None);
-            env.extend(self.given(&config, Some(project), id, &manifest.settings));
+            env.extend(self.given(&config, project, id, &manifest.settings));
             Some((script, folder, env))
         };
         config.plugins.enabled.iter().filter_map(one).collect()
@@ -319,7 +339,8 @@ impl Core {
         let project = self.tasks().and_then(|tasks| tasks.project_folder(task).map_err(task_error));
         let place = at.iter().map(u32::to_string);
         let args: Vec<_> = std::iter::once(path.to_string_lossy().into_owned()).chain(place).collect();
-        let scripts = project.map(|project| self.scripts(&project, Some(task), |manifest| manifest.open_run.as_ref()));
+        let scripts =
+            project.map(|project| self.scripts(Some(&project), Some(task), |manifest| manifest.open_run.clone()));
         scripts.unwrap_or_default().iter().any(|(script, folder, env)| {
             let opened = adapter_plugin_folder::run(script, &args, folder, env);
             // 理由には、ターミナルに出たパスが入ることがある
@@ -400,9 +421,11 @@ impl Core {
         let Call { tab, task, folder: from, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
-        let task = task.or(tab.map(|tab| tab.task));
+        // 外のターミナルから呼ばれると、どのタスクかは届かない
+        let around = || self.only_task_in(from.as_deref()?);
+        let task = task.or(tab.map(|tab| tab.task)).or_else(around);
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
-        let env = self.script_env(&config, id, settings, task, tab)?;
+        let env = self.script_env(&config, id, settings, task, tab, from.as_deref())?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -411,6 +434,7 @@ impl Core {
     }
 
     /// `task` のために動かすスクリプトの環境変数。`tab` は、呼んだ所。使えない設定の値があれば断る。
+    /// `task` が分からなければ、`folder` のプロジェクトの設定にする。
     pub(crate) fn script_env(
         &self,
         config: &Config,
@@ -418,9 +442,11 @@ impl Core {
         settings: &[Setting],
         task: Option<TaskId>,
         tab: Option<TerminalId>,
+        folder: Option<&str>,
     ) -> Result<BTreeMap<String, String>, Message> {
         // worktree の中でも、設定は元のプロジェクトのもの
         let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
+        let project = project.or_else(|| self.project_path(self.project_at(folder?).ok()?).ok());
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in settings {
             if let Some((key, value)) = misused(config, project.as_deref(), id, setting) {
@@ -443,6 +469,11 @@ impl Core {
         let one = |setting: &Setting| {
             let own = project.and_then(|path| own(config, path, plugin, setting));
             let value = match own.unwrap_or_else(|| shared(config, plugin, setting)) {
+                _ if setting.secret => {
+                    let secret = Secret::new(config, plugin, settings, setting);
+                    let found = secret.is_kept().then(|| self.keychain.find(&secret.place())).flatten();
+                    found.unwrap_or_default()
+                }
                 config::Value::String(text) => text,
                 other => other.to_string(),
             };

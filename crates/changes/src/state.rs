@@ -141,6 +141,8 @@ pub struct Changes {
     pub staged: String,
     /// push する先（リモート）がある
     pub remote: bool,
+    /// push すると、起点のブランチか、リモートの既定のブランチに、そのまま入る
+    pub direct: bool,
     pub next: Option<Next>,
 }
 
@@ -242,6 +244,7 @@ mod tests {
             more: 0,
             staged: String::new(),
             remote: true,
+            direct: false,
             next: None,
         }
     }

@@ -7,6 +7,7 @@ export interface Config {
   terminal: TerminalConfig;
   editor: EditorConfig;
   files: FilesConfig;
+  tasks: TasksConfig;
   notifications: NotificationsConfig;
   chat: ChatConfig;
   worktree: WorktreeConfig;
@@ -17,10 +18,10 @@ export interface Config {
   commands: Record<string, QuickConfig>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
   shortcuts: object;
-  /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
-  plugins: object;
+  /** 有効にしたプラグイン（有効にした順）。項目の値は、読むのも変えるのも PluginPort */
+  plugins: { enabled: string[] };
   /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、変更を比べる起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド。プラグインの設定もあるが、ここでは使わない */
-  projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig>; worktree: Partial<WorktreeConfig> }>;
+  projects: Record<string, { base?: string; message_note?: string; format?: string; commands: Record<string, QuickConfig>; worktree: Partial<WorktreeConfig> }>;
 }
 
 export interface WorktreeConfig {
@@ -43,7 +44,7 @@ export interface Variable {
 export const worktreeIn = ({ worktree, projects }: Config, path: string): WorktreeConfig => ({ ...worktree, ...projects[path]?.worktree });
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'chat' | 'notifications' | 'worktree' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'tasks' | 'chat' | 'notifications' | 'worktree' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 /** 設定に書いてある、よく使うコマンド。to は、空なら無い */
 interface QuickConfig {
@@ -68,6 +69,11 @@ export interface GeneralConfig {
   quit_twice: boolean;
   /** 初めての案内を、まだ出していない */
   welcome: boolean;
+}
+
+export interface TasksConfig {
+  states: string[];
+  archive_after: number;
 }
 
 export interface AppearanceConfig {
@@ -121,12 +127,16 @@ export interface FilesConfig {
   ignored: boolean;
 }
 
-/** 変更の一覧と、差分の見せ方 */
+/** 変更の一覧と、差分の見せ方と、文を書いてもらうこと */
 export interface ChangesConfig {
   tree: boolean;
   split: boolean;
   wrap: boolean;
   spaces: boolean;
+  /** 文を書くプラグイン。空なら、先に有効にしたもの */
+  writer: string;
+  message_style: 'recent' | 'conventional' | 'plain';
+  message_note: string;
 }
 
 export interface TerminalConfig {

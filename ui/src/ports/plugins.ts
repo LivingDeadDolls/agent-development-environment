@@ -1,4 +1,4 @@
-import type { Plugin, PluginChoice, PluginRow, SettingValue } from '../domain/plugin.ts';
+import type { Plugin, PluginCard, PluginChoice, PluginRow, SettingValue } from '../domain/plugin.ts';
 
 /** プラグイン。失敗したら Message で reject する。 */
 export interface PluginPort {
@@ -14,8 +14,12 @@ export interface PluginPort {
   run(plugin: string, command: string, task: number | null, args: string[]): Promise<string | null>;
   /** `run` と同じことを、そのプラグインのページから頼まれたものとしてする。ページからだけ動かせるコマンド（page_only）も動く */
   runFromPage(plugin: string, command: string, task: number, args: string[]): Promise<string | null>;
+  /** how の書き方で、短い文を書いてもらう（設定で選んだもの） */
+  write(how: string): Promise<string>;
   /** サイドバーに出す行。task は、見ているタスク。スクリプトが終わるまで待つ */
   rows(plugin: string, task: number | null): Promise<PluginRow[]>;
+  /** 全部のタスクのカードに足すもの。スクリプトが終わるまで待つ */
+  cards(plugin: string): Promise<PluginCard[]>;
   /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */
   openFolder(plugin: string | null): Promise<void>;
 }

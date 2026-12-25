@@ -24,6 +24,8 @@ pub fn task_error(e: TaskError) -> Message {
         TaskError::BlankTitle => phrases::error_task_title_blank(),
         TaskError::UnknownTask => phrases::error_task_unknown(),
         TaskError::UnknownProject(project) => phrases::error_project_unknown(Arg::Number(project.0)),
+        TaskError::LongNote => phrases::error_task_note(),
+        TaskError::WrongParent => phrases::error_task_parent(),
         TaskError::UnusableImage(path) => phrases::error_project_icon(Arg::Text(path)),
         TaskError::Making => phrases::error_task_making(),
         TaskError::Housed(folder) => phrases::error_task_housed(Arg::Text(folder)),

@@ -67,6 +67,16 @@ pub struct Front {
     /// 最後の結果。`status` と違い、利用者が見ても、プログラムが終わっても残る。前の版のホストからは None
     #[serde(default, deserialize_with = "status::known")]
     pub result: Option<Status>,
+    /// そのコマンドが、自分の状態を知らせてくるか。知らせてくるのに状態が無ければ、手が空いている
+    #[serde(default)]
+    pub reports: bool,
+    /// 今までに出た量（バイト）。シェルを起動し直すと 0 から。前の版のホストからは 0
+    #[serde(default)]
+    pub output: usize,
+    /// シェルが、行を打つのを待っているか。シェルの中だけで動いているもの（`wait` など）は、`busy` では分からない。
+    /// 言わないシェル（macOS の bash など）と、前の版のホストからは None
+    #[serde(default)]
+    pub prompt: Option<bool>,
 }
 
 /// 明るい・暗いが切り替わった知らせ（mode 2031）の始まり。画面が送る（ui/src/features/terminal/screen.ts）。
@@ -137,18 +147,20 @@ impl Terminals {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, OpenError<E>> {
-        self.join(slot, start, size, listener, restart, false)
+        self.join(slot, start, size, listener, restart, None)
     }
 
-    /// 画面を付けずに、直前までの出力だけを受け取る。`size` は、シェルを起動するときだけ使う。使い終えたら `detach` する。
+    /// 画面を付けずに、直前までの出力だけを受け取る。`since` があれば、出た量（`Front::output`）がそれになった後の分だけ。
+    /// `size` は、シェルを起動するときだけ使う。使い終えたら `detach` する。
     pub fn glance<E>(
         &self,
         Reservation(slot): &Reservation,
         start: impl FnOnce() -> Result<Start, E>,
         size: Size,
+        since: Option<usize>,
         listener: Listener,
     ) -> Result<ListenerId, OpenError<E>> {
-        self.join(slot, start, size, listener, false, true)
+        self.join(slot, start, size, listener, false, Some(since))
     }
 
     fn join<E>(
@@ -158,15 +170,18 @@ impl Terminals {
         size: Size,
         listener: Listener,
         restart: bool,
-        glance: bool,
+        glance: Option<Option<usize>>,
     ) -> Result<ListenerId, OpenError<E>> {
-        let attach = if glance { Session::glance } else { Session::attach };
+        let attach = |session: &mut Session, id, listener| match glance {
+            Some(since) => session.glance(id, since, listener),
+            None => session.attach(id, listener),
+        };
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
         let _starting = lock(&slot.starting);
         {
             let mut session = slot.session();
             if session.process().is_some() || (session.exited() && !restart) {
-                if !glance {
+                if glance.is_none() {
                     session.resize(size);
                 }
                 attach(&mut session, id, listener);
@@ -374,7 +389,7 @@ mod tests {
             log.lock().unwrap().push(match o {
                 Output::Redraw { seen, unseen } => format!("<redraw>{}|{}", text(seen), text(unseen)),
                 Output::Data(d) => text(d),
-                Output::Exit | Output::Lost => "<exit>".into(),
+                Output::Exit | Output::Stopped | Output::Lost => "<exit>".into(),
             });
         };
         (Box::new(listener), seen)

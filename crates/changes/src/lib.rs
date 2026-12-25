@@ -2,11 +2,13 @@
 
 mod act;
 mod diff;
+mod material;
 mod review;
 mod state;
 
 pub use act::{Act, Step, Take};
 pub use diff::{Hunk, Listing, Patch, Point, Scope, Wanted};
+pub use material::material;
 pub use review::{NewNote, Note, Review, ReviewAct, ReviewRepository, Reviews};
 pub use state::{
     Area, Base, Branch, Changes, Commit, Discarded, Doing, File, Kind, Next, Operation, Side, Sides, Upstream,

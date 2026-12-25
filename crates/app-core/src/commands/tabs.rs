@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use terminal::{Front, ListenerId, Status, TerminalId};
 
-use super::{Ask, Change, DONE, OfTask};
+use super::{Ask, Change, DONE, OfTask, wait::text_after};
 use crate::{
     Core,
     core::Joined,
@@ -85,6 +85,8 @@ struct Prompt {
 struct Read {
     tab: String,
     lines: Option<usize>,
+    /// ここより後に出た分だけ（`mark` が返した値）
+    since: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -191,13 +193,13 @@ impl Core {
             "send" => {
                 let Send { tab, text, enter } = ask.read()?;
                 let terminal = self.terminal_tab(&tab)?;
-                let mut joined = self.join_terminal(terminal)?;
+                let mut joined = self.join_terminal(terminal, None)?;
                 // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
                 let start = Instant::now();
                 while joined.output.is_empty() && !joined.ended && start.elapsed() < Duration::from_secs(3) {
                     self.terminals.detach(joined.listener, 0);
                     std::thread::sleep(Duration::from_millis(50));
-                    joined = self.join_terminal(terminal)?;
+                    joined = self.join_terminal(terminal, None)?;
                 }
                 if joined.ended {
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
@@ -211,10 +213,20 @@ impl Core {
                 DONE
             }
             "read" => {
-                let Read { tab, lines } = ask.read()?;
-                let Joined { output, size, .. } = self.glance_terminal(self.terminal_tab(&tab)?)?;
+                let Read { tab, lines, since } = ask.read()?;
+                let terminal = self.terminal_tab(&tab)?;
+                if let Some(since) = since {
+                    let (output, size, next) = self.output_since(terminal, since)?;
+                    return Ok(json!({ "text": text_after(&output, size, lines), "next": next }));
+                }
+                let Joined { output, size, .. } = self.glance_terminal(terminal)?;
                 Ok(terminal::text(&output, size, lines).into())
             }
+            "mark" => {
+                let terminal = self.terminal_tab(&ask.read::<OfTab>()?.tab)?;
+                Ok(self.terminals.front(terminal).map_err(host_error)?.output.into())
+            }
+            "wait" => self.wait(ask),
             "label" => {
                 let Label { tab, text } = ask.read()?;
                 let front = self.terminals.label(self.tab(&tab)?, &text).map_err(host_error)?;
@@ -316,7 +328,7 @@ impl Core {
         if front.status == Some(Status::Blocked) {
             return Err(phrases::error_tab_blocked(Arg::Text(tab.into())));
         }
-        let joined = self.join_terminal(terminal)?;
+        let joined = self.join_terminal(terminal, None)?;
         // 貼り付けを受け取らないものは、端末を読んでいない（`-p` を付けて動かしたものなど）。終わった後に、シェルがコマンドとして読む
         if !terminal::pastes(&joined.output) {
             self.terminals.detach(joined.listener, 0);
@@ -338,7 +350,9 @@ impl Core {
     /// 画面に出さずに付いたターミナルに打ち込んで、離れる。
     fn type_in(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: Enter) -> Result<(), Message> {
         let front = || self.terminals.front(terminal).map_err(host_error);
-        let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = front()?.output;
+        let mut turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+        turn.insert(terminal, (before, text.into()));
         self.terminals.write(listener, text.as_bytes(), false);
         // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
         if enter != Enter::No && !text.is_empty() {
@@ -347,7 +361,7 @@ impl Core {
         let held = enter == Enter::Free && front().is_ok_and(|front| front.status == Some(Status::Blocked));
         if enter != Enter::No && !held {
             self.terminals.write(listener, b"\r", false);
-            self.typed.add(terminal.task);
+            self.watched.typed(terminal.task);
         }
         drop(turn);
         // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
@@ -370,7 +384,7 @@ impl Core {
     }
 
     /// 名前の指す、ターミナルのタブ。
-    fn terminal_tab(&self, name: &str) -> Result<TerminalId, Message> {
+    pub(super) fn terminal_tab(&self, name: &str) -> Result<TerminalId, Message> {
         let terminal = self.tab(name)?;
         let layout = self.layout(terminal.task)?;
         match layout.panes().iter().find(|pane| pane.id == terminal.number && pane.kind != TERMINAL) {
@@ -414,7 +428,7 @@ impl Core {
         let terminal = TerminalId { task, number: new };
         self.events.made(terminal, by);
         let opened = if shell {
-            self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0))
+            self.join_terminal(terminal, None).map(|joined| self.terminals.detach(joined.listener, 0))
         } else {
             Ok(())
         };

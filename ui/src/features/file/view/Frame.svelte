@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { getFiles, getTranslate, getWorkspace } from '../../../app/context.ts';
-  import { toMessage } from '../../../app/to-message.ts';
-  import Dialog from '../../../components/Dialog.svelte';
+  import LinkDialog from './LinkDialog.svelte';
   import { takeFocus } from './take-focus.svelte.ts';
 
   /**
@@ -9,9 +7,6 @@
    * plain は、sandbox を付けない（WebKit は、付けると PDF を出さない）。中に動くものの無い種類だけに使う。
    */
   let { src, label, focused, scripts = false, plain = false }: { src: string; label: string; focused: boolean; scripts?: boolean; plain?: boolean } = $props();
-  const t = getTranslate();
-  const { port } = getFiles();
-  const workspace = getWorkspace();
   let frame = $state<HTMLIFrameElement>();
   takeFocus(
     () => focused,
@@ -32,18 +27,12 @@
     // このペインを使い始めた（PaneView）
     if (data?.focus === true && !focused) frame.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   }
-  const open = async (url: string) => {
-    await port.openLink(url).catch((e) => (workspace.error = toMessage(e)));
-    return null;
-  };
 </script>
 
 <svelte:window {onmessage} {onblur} />
 <!-- svelte-ignore a11y_missing_attribute -->
 <iframe bind:this={frame} {src} aria-label={label} sandbox={plain ? undefined : scripts ? 'allow-scripts' : ''}></iframe>
-{#if link}
-  <Dialog title={t('link-open-title')} submit={t('link-open')} cancel={t('dialog-cancel')} run={() => open(link!)} onClose={() => (link = null)}><p>{link}</p></Dialog>
-{/if}
+{#if link}<LinkDialog url={link} onClose={() => (link = null)} />{/if}
 
 <style>
   iframe {
@@ -54,12 +43,5 @@
     /* 背景を書いていないページは、白い紙に黒い文字のつもりで作られている */
     background: var(--paper);
     color-scheme: light;
-  }
-
-  p {
-    margin: 0;
-    font-size: var(--text-m);
-    overflow-wrap: anywhere;
-    user-select: text;
   }
 </style>

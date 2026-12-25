@@ -9,46 +9,78 @@
   import ProjectImage from '../../components/ProjectImage.svelte';
   import type { Reorder } from '../../components/reorder.svelte.ts';
   import StatusMark from '../../components/StatusMark.svelte';
-  import { ARCHIVED, type Section } from '../../domain/sections.ts';
+  import { stateLabel } from '../../app/state-label.ts';
+  import type { MenuItem } from '../../components/MenuList.svelte';
+  import { ALL, ARCHIVED, groupOf, PINNED, SNOOZED, stateOf, type Section } from '../../domain/sections.ts';
+  import type { Project } from '../../domain/workspace.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import type { SidebarDialog } from './dialog.ts';
+  import type { Live } from './live.svelte.ts';
   import type { RowActs } from './row-acts.ts';
   import TaskRow from './TaskRow.svelte';
 
   /** 段の見出しと、その下のタスク。 */
   interface Props {
     section: Section;
-    open: boolean;
     /** 見出しの、ドラッグの行き先としての番号 */
     spot: number;
     /** 絞り込んでいる間は、折りたたみも並べ替えもできない */
     searching: boolean;
     /** プロジェクトの並べ替え */
     projects: Reorder;
+    live: Live;
     acts: RowActs;
     onToggle: () => void;
     onDialog: (dialog: SidebarDialog) => void;
   }
-  let { section, open, spot, searching, projects, acts, onToggle, onDialog }: Props = $props();
+  let { section, spot, searching, projects, live, acts, onToggle, onDialog }: Props = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
+  const { view } = workspace;
   const project = $derived(section.project);
-  const name = $derived(project?.name ?? (section.key === ARCHIVED ? t('sidebar-archived') : t('sidebar-pinned')));
+  const open = $derived(section.open);
+  const own = $derived(({ [PINNED]: { name: t('sidebar-pinned'), icon: 'pin' }, [SNOOZED]: { name: t('sidebar-snoozed'), icon: 'clock' }, [ARCHIVED]: { name: t('sidebar-archived'), icon: 'archive' }, [ALL]: { name: t('sidebar-all'), icon: 'terminal' } } as const)[section.key]);
+  const group = $derived(groupOf(section.key));
+  const name = $derived(project?.name ?? own?.name ?? group ?? (stateOf(section.key) ? stateLabel(t, stateOf(section.key)!) : t('sidebar-no-state')));
   const chosen = $derived(!!project && workspace.project === project.id);
   /** 折りたたむとタスクの印が見えないので、まとめて出す */
-  const hidden = $derived(open ? null : acts.statusOf(section.tasks.map(({ id }) => id)));
+  const hidden = $derived(open ? null : live.statusOf(section.tasks.map(({ id }) => id)));
 
   /** 片付けたものは増え続けるので、一度に出す数を限る */
   const STEP = 20;
   let limit = $state(STEP);
-  const shown = $derived(section.key === ARCHIVED ? section.tasks.slice(0, limit) : section.tasks);
-  const left = $derived(section.tasks.length - shown.length);
+  const shown = $derived(section.key === ARCHIVED ? section.rows.slice(0, limit) : section.rows);
+  const left = $derived(section.rows.length - shown.length);
+
+  const groups = $derived([...new Set(workspace.board.projects.map(({ group }) => group).filter(Boolean))]);
+  const join = (projects: Project[], group: string) => void workspace.groupProjects(projects, group).catch((e) => (workspace.error = toMessage(e)));
+  const inside = $derived(workspace.board.projects.filter((one) => one.group === group));
+  const items = $derived<MenuItem[]>(
+    project
+      ? [
+          {
+            label: t('project-group'),
+            submenu: [
+              ...groups.map((group) => ({ label: group, selected: group === project.group, onclick: () => join([project], group) })),
+              { label: t('project-group-new'), lined: groups.length > 0, onclick: () => onDialog({ kind: 'group', projects: [{ ...project, group: '' }] }) },
+              ...(project.group ? [{ label: t('project-group-leave'), onclick: () => join([project], '') }] : []),
+            ],
+          },
+          { label: t('project-hide'), onclick: () => view.change({ hiddenProjects: [...view.now.hiddenProjects, project.id] }) },
+          { label: t('project-remove'), lined: true, onclick: () => onDialog({ kind: 'remove-project', project }) },
+        ]
+      : [
+          { label: t('project-group-rename'), onclick: () => onDialog({ kind: 'group', projects: inside }) },
+          { label: t('project-group-dissolve'), onclick: () => join(inside, '') },
+        ],
+  );
   onMount(() => void (project && workspace.loadImage(project.id)));
 </script>
 
-<section class={[{ current: chosen }, project && projects.classes(project.id)]} data-project={project?.id}>
+<section class={[{ current: chosen, grouped: section.grouped, heading: section.heading }, project && projects.classes(project.id)]} data-project={project?.id}>
   <div class={['head', { into: acts.marksOf(spot).after }]} data-spot={spot}>
     {#if project}
-      <h2 onpointerdown={(event) => !searching && projects.press(event, project.id)} onclickcapture={projects.swallow}>
+      <h2 onpointerdown={(event) => !searching && view.now.projectSort === 'manual' && projects.press(event, project.id)} onclickcapture={projects.swallow}>
         <button aria-current={chosen && workspace.task === null} data-tooltip={project.path} onclick={() => (workspace.project = project.id)}>
           <ProjectImage src={workspace.images[project.id]} name={project.name} /><span class="name">{project.name}</span>{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
         </button>
@@ -56,20 +88,21 @@
       <span class={['fold', { open }]}>
         <IconButton icon="chevron-down" label={open ? t('project-fold', { project: name }) : t('project-unfold', { project: name })} aria-expanded={open} disabled={searching} onclick={onToggle} />
       </span>
-      <Menu label={t('project-menu', { project: name })} items={[{ label: t('project-remove'), onclick: () => onDialog({ kind: 'remove-project', project }) }]} />
+      <Menu label={t('project-menu', { project: name })} {items} />
     {:else}
       <h2>
         <button aria-expanded={open} disabled={searching} onclick={onToggle}>
-          <span class="icon"><Icon name={section.key === ARCHIVED ? 'archive' : 'pin'} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
-          <span class={['fold', { open }]}><Icon name="chevron-down" size={14} /></span>
+          <span class="icon"><Icon name={own?.icon ?? (group === null ? 'circle-check' : 'folder')} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
+          <span class={['fold', { open, beside: group !== null }]}><Icon name="chevron-down" size={14} /></span>
         </button>
       </h2>
+      {#if group !== null}<Menu label={t('project-menu', { project: name })} {items} />{/if}
     {/if}
   </div>
-  {#if open}
+  {#if open && !section.heading}
     <ul>
-      {#each shown as task (task.id)}
-        <TaskRow {task} placed={!project} {acts} />
+      {#each shown as row (row.task.id)}
+        <TaskRow {row} placed={!project} {live} {acts} />
       {/each}
     </ul>
     {#if left > 0}<Button size="wide" label={t('sidebar-more', { count: Math.min(left, STEP) })} onclick={() => (limit += STEP)} />{/if}
@@ -82,6 +115,15 @@
     position: relative;
     margin-block-end: var(--space-2);
     border-radius: var(--radius-l);
+  }
+
+  .heading {
+    margin-block-end: 0;
+  }
+
+  /* グループの中のプロジェクトは、見出しより右に下げる */
+  .grouped {
+    margin-inline-start: var(--space-3);
   }
 
   .current {
@@ -186,6 +228,10 @@
   h2 .fold {
     display: grid;
     margin-inline: auto 29px;
+  }
+
+  h2 .beside {
+    margin-inline-end: 5px;
   }
 
   .fold:not(.open) {

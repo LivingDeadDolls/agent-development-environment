@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use files::{Document, Draft, FileError, Format};
+use files::{Document, Draft, FileError, Format, Locked, viewable};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Pane};
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,9 @@ pub struct FileData {
     /// 選んだ見せ方（画面の側の名前。ui/src/domain/view.ts の Mode）。空なら、種類ごとの初めの見せ方
     #[serde(skip_serializing_if = "String::is_empty")]
     pub mode: String,
+    /// 見ていた所（書き方は、見せる画面が決める）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
 }
 
 /// 見せる行と桁（1 から。0 なら、決めない）。
@@ -71,8 +74,8 @@ impl Core {
             let turn = kept.map_or(0, |(_, file)| file.turn) + 1;
             // 仮でないタブを、仮に戻さない
             let preview = preview && same.is_none_or(|(_, file)| file.preview);
-            let mode = same.map(|(_, file)| file.mode.clone()).unwrap_or_default();
-            let data = json!(FileData { path: path.clone(), line, column, turn, preview, mode });
+            let old = same.map(|(_, file)| file.clone()).unwrap_or_default();
+            let data = json!(FileData { path: path.clone(), line, column, turn, preview, ..old });
             if let Some((pane, _)) = kept {
                 used = *pane;
                 l.set_data(used, data);
@@ -92,10 +95,14 @@ impl Core {
     }
 
     /// 出力に出てきたファイルを、中で見られるなら、タブに開く。`at` は、パスに付いていた行と桁。
-    /// 見られないもの（文字でないもの、大きすぎるもの）は false で、既定のアプリに任せる。
+    /// 見られないもの（実行ファイルなど）は false で、既定のアプリに任せる。
     pub(crate) fn open_inside(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
         let path = path.to_string_lossy();
-        if !self.read_file(task, &path).is_ok_and(|document| document.text.is_some()) {
+        let long = || self.long_lines(task, &path, 0, 1).is_ok();
+        let known = |document: Document| {
+            document.text.is_some() || viewable(&path) || (document.locked == Some(Locked::Large) && long())
+        };
+        if !self.read_file(task, &path).is_ok_and(known) {
             return false;
         }
         let [line, column] = [0, 1].map(|i| at.get(i).copied().unwrap_or(0));
@@ -284,26 +291,33 @@ mod tests {
         let turn =
             |pane| shown(core.layout(task).unwrap().panes().iter().find(|p| p.id == pane).unwrap()).unwrap().turn;
         let before = turn(a);
+        let seen = json!({ "path": "b.rs", "turn": before, "mode": "view", "place": "page=3" });
+        core.set_pane_data(task, a, seen).unwrap();
         show("b.rs", true, true);
         assert_eq!(turn(a), before + 1, "同じ所を、もう一度見せる");
+        let layout = core.layout(task).unwrap();
+        let data = &layout.panes().into_iter().find(|p| p.id == a).unwrap().data;
+        assert_eq!((&data["mode"], &data["place"]), (&json!("view"), &json!("page=3")), "見せ方と、見ていた所は残る");
         assert_eq!(core.show_file(task, "none", Place::default(), true, true).unwrap_err().key, "error-file-missing");
     }
 
     #[test]
-    fn a_file_from_the_output_opens_at_its_line_if_it_is_text() {
+    fn a_file_from_the_output_opens_at_its_line_if_it_can_be_shown() {
         let Open { _data, core, task, work } = open();
         fs::write(work.join("a.bin"), [0; 9]).unwrap();
+        fs::write(work.join("a.PNG"), [0; 9]).unwrap();
         fs::write(work.with_file_name("outside.txt"), "x").unwrap();
         assert!(core.open_inside(task, &work.join("src/c.rs"), &[12, 5]));
         assert!(core.open_inside(task, &work.with_file_name("outside.txt"), &[]), "外のものは、見るだけ");
-        for name in ["a.bin", "none", "src"] {
+        assert!(core.open_inside(task, &work.join("a.PNG"), &[]), "文字でなくても、見られるもの");
+        for name in ["a.bin", "none", "none.png", "src"] {
             assert!(!core.open_inside(task, &work.join(name), &[]), "{name}");
         }
         let layout = core.layout(task).unwrap();
         let shown: Vec<_> =
             files_in(&layout).into_iter().map(|(_, file)| (file.path, file.line, file.column)).collect();
         assert_eq!(shown[0], ("src/c.rs".into(), 12, 5));
-        assert!(shown[1].0.ends_with("/outside.txt") && shown.len() == 2);
+        assert!(shown[1].0.ends_with("/outside.txt") && shown.len() == 3);
     }
 
     #[test]
