@@ -50,6 +50,9 @@ export class Settings {
     });
   }
 
+  /** プロジェクトごとにだけ決める項目を変える。変わったことは、外からの変更と同じく届く */
+  setOwn = (...change: Parameters<ConfigPort['setOwn']>): Promise<void> => this.#queue(() => this.#port.setOwn(...change));
+
   /** ショートカットを付けられる操作と、今のキー。 */
   shortcuts = (): Promise<Shortcut[]> => this.#port.shortcuts();
   /** 空なら外し、null なら標準に戻す。付けられなければ Message で reject する。変わったことは、外からの変更と同じく届く */

@@ -36,7 +36,13 @@ settings-autosave-words = オートセーブ
 settings-wrap-words = 改行 ワードラップ
 settings-whitespace-words = スペース タブ文字
 file-show-words = 隠しファイル ドットファイル gitignore エクスプローラー
+settings-markdown-words = マークダウン プレビュー ソース
+settings-final-newline-words = 末尾 EOF
+settings-format-words = フォーマット フォーマッター prettier rustfmt
+settings-minimap-words = 縮図 スクロールバー
+settings-vim-words = vi neovim キーバインド モード
 settings-notice-words = 通知 アラート お知らせ
+settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -46,6 +52,7 @@ settings-page-terminal = ターミナル
 settings-page-editor = エディター
 settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
+settings-page-chat = 会話
 settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
@@ -247,6 +254,13 @@ settings-autosave-detail = 入力が止まると、少し待ってから保存�
 settings-autosave-delay = 保存するまでの時間
 settings-editor-font-detail = 空欄なら、ターミナルと同じです。
 settings-wrap = 長い行を折り返す
+settings-final-newline = 最後に改行がなければ、保存するときに足す
+settings-format = 保存時の整形
+settings-format-hint = *.ts, *.tsx: npx prettier --write
+settings-format-note = 1 行に 1 つ、「対象のファイル: コマンド」と書きます。コマンドの最後に、ファイルのパスが付きます。
+settings-minimap = ミニマップを表示
+settings-vim = Vim のキー操作
+settings-markdown = Markdown の表示
 settings-whitespace = 空白とタブを記号で表示
 settings-shift-enter = Shift+Enter で改行
 settings-shift-enter-detail = Claude Code などの入力欄で、送信せずに改行します。オフにすると Enter と同じ動きになります。
@@ -456,6 +470,39 @@ chat-stop = 停止
 chat-stop-force = 強制的に停止
 chat-queue = 送信待ち
 chat-queue-back = 送信をやめて入力欄に戻す
+chat-queue-resume = 送信
+chat-queue-now = 今すぐ渡す
+chat-queue-edit = 編集
+chat-queue-save = 保存
+chat-queue-cancel = キャンセル
+chat-queue-remove = 取り消す
+chat-queue-move = 並べ替え（矢印キーでも動かせます）
+chat-queue-text = 編集するメッセージ
+chat-send-now = 今すぐ渡す
+chat-send-instead = 拒否して、この内容を伝える
+chat-instead-example = 許可する代わりに、どうしてほしいかを入力できます
+chat-continue = 続ける
+chat-fork = ここから分岐
+chat-origin = 分岐した会話
+chat-origin-open = 元の会話を開く
+chat-more = その他の操作
+chat-compact = 会話を圧縮
+chat-restart = エージェントを再起動
+chat-clear = エージェントの記憶を消去
+chat-remove = 会話を削除…
+chat-remove-title = 「{ $title }」を削除しますか？
+chat-remove-detail = やり取りがすべて消え、元に戻せません。
+chat-remove-submit = 削除
+chat-compacting = 会話を圧縮しています
+chat-compacted = 会話を圧縮しました
+chat-compacted-size = 会話を圧縮しました（{ $before }K → { $after }K トークン）
+chat-compact-failed = 会話を圧縮できませんでした
+chat-compact-cancelled = 圧縮を中止しました
+settings-chat-follow-up = 作業中に送ったメッセージ
+settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
+settings-chat-follow-up-queue = 作業が終わってから渡す
+settings-chat-follow-up-steer = 作業中でもすぐに渡す
+chat-note-cleared = エージェントの記憶を消去しました。ここより前のことは覚えていません
 chat-starting = 起動中
 chat-stopping = 停止中
 chat-took = { $minutes ->
@@ -492,7 +539,8 @@ chat-end-stopped = 停止しました
 chat-end-limit = エージェントの上限に達したため、途中で終わりました
 chat-end-refused = エージェントが、この依頼には応じられないと返しました
 chat-end-failed = エラーで終わりました
-chat-end-closed = 途中で終わりました。メッセージを送ると、続きから再開します
+chat-end-closed = 途中で終わりました
+chat-continue-prompt = 続けてください。
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
 chat-setup-title = { $agent } と会話するための部品をインストールします
@@ -546,8 +594,10 @@ running-stop = 終了
 
 panel-label = サイドパネル
 panel-open = サイドパネルを開く
+panel-choose = サイドパネルに出すもの
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
+panel-outline = 見出し
 panel-search = 検索
 panel-changes = ソース管理
 panel-no-task = タスクを開くと、ここに表示されます
@@ -567,7 +617,6 @@ file-open = 開く
 file-reveal = Finder で表示
 file-none = 表示するファイルが指定されていません
 file-binary = この形式のファイルは、ここでは表示できません
-file-large = 大きすぎるため、ここでは表示できません
 file-open-outside = 既定のアプリで開く
 file-save = 保存
 file-conflict-changed = ほかで書き換えられました
@@ -582,6 +631,7 @@ file-compare-close = 比較をやめる
 file-keep-mine = 編集を残す
 file-take-theirs = 書き換えられた内容に戻す
 file-locked-outside = 閲覧のみ（作業フォルダの外）
+file-locked-packed = 閲覧のみ（圧縮ファイルの中）
 file-locked-denied = 閲覧のみ（書き込みの権限なし）
 file-locked-encoding = 閲覧のみ（保存すると元の文字が変わるため）
 file-bom = { $encoding }（BOM 付き）
@@ -608,6 +658,106 @@ search-exclude = 除くファイル（例: *.test.ts, docs）
 search-ignored = git が無視するファイルも検索
 search-folder = { $folder } の中
 search-folder-clear = フォルダの指定をやめる
+editor-menu = エディターのメニュー
+editor-define = 定義へ移動
+editor-use = 使用箇所を検索
+editor-cut = 切り取り
+editor-copy = コピー
+editor-copy-place = 場所を付けてコピー
+editor-copy-line = パスと行番号をコピー
+editor-note = メモを追加…
+editor-paste = 貼り付け
+definition-choose = 移動する定義を選択
+blame-line = { $author }、{ $when }: { $summary }
+view-modes = 表示の切り替え
+view-rich = 編集
+view-source = ソース
+view-both = 並べて表示
+view-view = プレビュー
+zoom-in = 拡大
+zoom-out = 縮小
+zoom-fit = 枠に合わせる
+zoom-actual = 実際の大きさ
+zoom-scale = { $percent }%
+zoom-size = { $width } × { $height }
+image-copy = 画像をコピー
+diagram-label = 図
+diagram-problem = 図の書き方に間違いがあります: { $detail }
+notebook-output = 実行結果
+notebook-failed = ノートブックとして読み込めません
+outline-none = 見出しも関数もありません
+outline-no-file = ファイルを開くと、見出しや関数の一覧が表示されます
+outline-fold = 開く・閉じる
+media-failed = この形式は、ここでは再生できません
+office-wait = 表示の準備をしています…
+archive-filter = 名前で絞り込む
+archive-count = { $count } 件
+archive-more = ほか { $count } 件は表示していません
+archive-locked = パスワード付き
+archive-password-title = パスワードを入力
+archive-password-submit = 開く
+archive-password = パスワード
+book-before = 前の章
+book-after = 次の章
+book-place = { $at } / { $all } 章
+database-table = 表
+database-view = { $name }（ビュー）
+database-empty = 表がありません
+database-none = 行がありません
+database-rows = { $from }〜{ $to } 行目
+database-before = 前の行
+database-after = 次の行
+database-null = NULL
+database-bytes = バイナリ（{ $size }）
+page-offline = 外部サイトからの読み込みを止めています
+page-online = 許可して読み込む
+font-sample = いろはにほへと The quick brown fox 0123456789
+font-letters = あいうえお アイウエオ 漢字
+font-failed = フォントとして読み込めません
+link-open-title = ブラウザーで開きますか？
+link-open = 開く
+error-view-large = 大きすぎるため、ここでは表示できません
+error-view-convert = この文書は、ここでは表示できません
+error-view-password = パスワードが違うか、入力されていません
+error-view-archive = 壊れているか、対応していない形式です
+error-view-database = SQLite のデータベースとして読み込めません
+error-format-rule = 保存時の整形の書き方が正しくありません。「*.ts: コマンド」のように書いてください: { $detail }
+error-format-failed = 保存しましたが、整形できませんでした: { $detail }
+error-view-image = 画像として読み込めません
+md-bold = 太字
+md-italic = 斜体
+md-strike = 打ち消し線
+md-code = コード
+md-link = リンク
+md-lines = 見出しとリスト
+md-check = 完了
+md-h1 = 見出し 1
+md-h2 = 見出し 2
+md-h3 = 見出し 3
+md-list = 箇条書き
+md-numbers = 番号付きリスト
+md-checks = チェックリスト
+md-quote = 引用
+md-code-block = コードブロック
+md-table = 表
+md-diagram = 図（Mermaid）
+md-math = 数式（TeX）
+md-fold = 折りたたみ
+md-rule = 区切り線
+table-filter = 表の中を絞り込む
+table-rows = { $count } 行
+table-found = { $all } 行のうち { $count } 行
+table-columns = { $count } 列まで表示
+table-large = 大きいため、閲覧のみ
+table-menu = 表のメニュー
+table-cell = セルの内容
+table-sort = この列で並べ替え
+table-row-above = 上に行を挿入
+table-row-below = 下に行を挿入
+table-row-remove = 行を削除
+table-column-left = 左に列を挿入
+table-column-right = 右に列を挿入
+table-column-remove = 列を削除
 error-search-regex = 正規表現の書き方が正しくありません: { $detail }
 error-search-glob = ファイル名の書き方が正しくありません: { $detail }
 file-unsaved = ● { $file }
@@ -942,7 +1092,7 @@ cli-usage =
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
-    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat send <会話> <文字> [--now]     指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す
     chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
@@ -953,7 +1103,22 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
+    chat show <会話>                    会話を前に出す。閉じてあれば、タブで開く
+    chat instead <会話> <文字>          許可の確認を断り、代わりの指示を渡す
+    chat queue <会話>                   送信待ちの指示の一覧（番号、中身）
+    chat requeue <会話> <番号> [--text 文字] [--place 何番目] [--now]
+                                        送信待ちの指示を書き換える・並べ替える。--now は、作業の途中でもすぐに渡す
+    chat unqueue <会話> <番号>          送信待ちの指示を取り消す
+    chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
+    chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
+    chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
+                                        引き継ぐか（chat turns の番号。省略すると、最後まで）
+    chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
+    chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
+    chat restart <会話>                 エージェントを起動し直す。会話は続きから
+    chat remove <会話> [--force]        会話を削除する
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理、outline: 見出し）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
@@ -989,7 +1154,7 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
@@ -1035,6 +1200,9 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
+error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
+error-chat-unable = このエージェントでは使えない操作です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
@@ -1194,6 +1362,7 @@ menu-focus-down = 下の分割を選択
 menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
 menu-panel = サイドパネルを開く・閉じる
+menu-panel-outline = 見出しと関数の一覧
 menu-panel-files = ファイルの一覧
 menu-panel-changes = ソース管理
 menu-window = ウインドウ

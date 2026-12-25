@@ -160,7 +160,9 @@ mod tests {
                 "answer" if command.id == "browser.answer" => "yes",
                 _ => "1",
             };
-            let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
+            // 変えるものを 1 つは渡さないと、断るもの
+            let more = (command.id == "chat.requeue").then_some("--now");
+            let words = command.id.split('.').chain(command.words.iter().map(sample)).chain(more).map(str::to_owned);
             let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
             let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
             let done = core.run(&request.id, Value::Object(request.args));
@@ -177,8 +179,9 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            // chat.options は、エージェントが動いていないと空。列は app-core の試験（commands/chats.rs）が見る
-            for column in command.columns.iter().filter(|_| command.id != "chat.options") {
+            // 話していない会話では、空か、断られる。列は app-core の試験（chats.rs）が見る
+            let talked = ["chat.options", "chat.queue", "chat.turns"];
+            for column in command.columns.iter().filter(|_| !talked.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }

@@ -1,6 +1,6 @@
 // CI のチェック。落ちたもの・動いているものを先に出し、通ったものはたたむ
 import { useEffect, useState } from './vendor/hooks.js';
-import { browse, html, load, t, took } from './base.js';
+import { browse, html, load, number, t, took } from './base.js';
 import { Icon, IconButton, Mark, Problem } from './parts.js';
 import { checksOf, countsOf } from './pull.js';
 
@@ -41,6 +41,28 @@ function Check({ host, repo, check }) {
   `;
 }
 
+/** 大きさ（「1.2 MB」） */
+const sizeOf = (bytes) => (bytes < 1e6 ? `${number(Math.ceil(bytes / 1e3))} KB` : `${number(Math.round(bytes / 1e5) / 10)} MB`);
+
+/** GitHub Actions が残したファイル（成果物）。数が分からないので、開いたときに聞く */
+function Artifacts({ host, repo, runs }) {
+  const [open, setOpen] = useState(false);
+  const [got, setGot] = useState(null);
+  const ask = async () => setGot(await load(60, 'artifacts', host, repo, ...runs));
+  useEffect(() => void (open && ask()), [open, runs.join()]);
+  const files = got?.said?.flatMap(({ artifacts }) => artifacts) ?? [];
+  return html`
+    <button type="button" tabindex="0" class="plain muted" aria-expanded=${open} onClick=${() => setOpen(!open)}><span class=${`fold ${open ? 'open' : ''}`}><${Icon} name="down" size=${12} /></span>${t('artifacts')}</button>
+    ${open &&
+    html`
+      ${got?.problem && html`<${Problem} problem=${got.problem} onRetry=${ask} />`}
+      ${!got && html`<p class="note">${t('loading')}</p>`}
+      ${got?.said && !files.length && html`<p class="note">${t('artifacts-none')}</p>`}
+      <ul class="checks">${files.map(({ id, name, size_in_bytes: size, expired, workflow_run: from }) => html`<li key=${id}><div class="row"><div class="plain grow"><span class="name">${name}</span><span class="muted">${expired ? t('artifact-expired') : sizeOf(size)}</span></div>${!expired && html`<${IconButton} icon="link" label=${t('open-in-browser')} onClick=${() => void browse(`https://${host}/${repo}/actions/runs/${from?.id}/artifacts/${id}`)} />`}</div></li>`)}</ul>
+    `}
+  `;
+}
+
 /** 数だけの、短いまとめ（「✕ 2 ● 1 ✓ 14」） */
 export function CheckCounts({ pull }) {
   const counts = countsOf(pull);
@@ -48,7 +70,8 @@ export function CheckCounts({ pull }) {
   return shown.map((state) => html`<span class="count"><${Mark} state=${state} label=${t(`checks-${state}`, { count: counts[state] })} />${counts[state]}</span>`);
 }
 
-export function Checks({ host, pull, actions }) {
+/** files なら、成果物も出す */
+export function Checks({ host, pull, actions, files }) {
   const checks = checksOf(pull);
   const [all, setAll] = useState(false);
   if (!checks.length) return null;
@@ -56,6 +79,7 @@ export function Checks({ host, pull, actions }) {
   const front = checks.filter(({ state }) => state === 'failed' || state === 'running');
   const rest = checks.filter((check) => !front.includes(check));
   const total = pull.statusCheckRollup.contexts.totalCount;
+  const runs = [...new Set(checks.map(({ run }) => run).filter(Boolean))];
   const rows = (some) => html`<ul class="checks">${some.map((check) => html`<${Check} key=${check.id} host=${host} repo=${repo} check=${check} />`)}</ul>`;
   return html`
     <section>
@@ -64,6 +88,7 @@ export function Checks({ host, pull, actions }) {
       ${rest.length > 0 && html`<button type="button" tabindex="0" class="plain muted" aria-expanded=${all} onClick=${() => setAll(!all)}><span class=${`fold ${all ? 'open' : ''}`}><${Icon} name="down" size=${12} /></span>${t('checks-rest', { count: rest.length })}</button>`}
       ${all && rows(rest)}
       ${total > 100 && html`<p class="note">${t('checks-cut', { count: total })}</p>`}
+      ${files && runs.length > 0 && html`<${Artifacts} host=${host} repo=${repo} runs=${runs} />`}
     </section>
   `;
 }

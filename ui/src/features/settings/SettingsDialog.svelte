@@ -12,6 +12,7 @@
   import { textOf } from '../../domain/shortcut.ts';
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
+  import ChatPage from './ChatPage.svelte';
   import EditorPage from './EditorPage.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
@@ -46,7 +47,7 @@
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project', 'quick') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'notifications', 'shortcuts', 'quick');
+    const own = scoped ? list(t('settings-group-project'), 'project', 'quick') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'chat', 'notifications', 'shortcuts', 'quick');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -194,6 +195,8 @@
     </AppearancePage>
   {:else if page === 'editor'}
     <EditorPage />
+  {:else if page === 'chat'}
+    <ChatPage />
   {:else if page === 'notifications'}
     <NotificationsPage />
   {:else if page === 'shortcuts'}

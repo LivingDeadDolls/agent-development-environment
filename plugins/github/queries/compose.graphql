@@ -1,7 +1,11 @@
-# PR を作る画面で選ぶもの
+# PR と Issue を作る画面で選ぶもの
 query ($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
+    id
+    hasIssuesEnabled
+    viewerPermission
     pullRequestTemplates { filename body }
+    issueTemplates { name about title body }
     refs(refPrefix: "refs/heads/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
       nodes { name associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }
     }

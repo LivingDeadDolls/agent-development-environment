@@ -4,6 +4,7 @@
 
 mod board;
 mod browser;
+mod chat_ops;
 mod chats;
 mod config;
 mod file;
@@ -98,6 +99,18 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    act("chat.show", &["chat"]),
+    act("chat.instead", &["chat", "text"]),
+    Command { id: "chat.queue", words: &["chat"], columns: &["waiting", "text"] },
+    act("chat.requeue", &["chat", "waiting"]),
+    act("chat.unqueue", &["chat", "waiting"]),
+    act("chat.continue", &["chat"]),
+    Command { id: "chat.turns", words: &["chat"], columns: &["number", "result", "text"] },
+    act("chat.fork", &["chat"]),
+    act("chat.compact", &["chat"]),
+    act("chat.clear", &["chat"]),
+    act("chat.restart", &["chat"]),
+    act("chat.remove", &["chat"]),
     act("diff.open", &[]),
     list("note.list", &["note", "path", "range", "sent", "text"]),
     act("note.add", &["path", "range", "text"]),
@@ -879,8 +892,7 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        let own =
-            |base: &str| json!([{ "key": "changes.base", "value": base }, { "key": "plugins.hi.word", "value": "yo" }]);
+        let own = |base: &str| json!([{ "key": "changes.base", "value": base }, { "key": "editor.format", "value": "" }, { "key": "plugins.hi.word", "value": "yo" }]);
         assert_eq!(run("config.list", json!({ "project": project })), Ok(own("")));
         // 起点のブランチは、プロジェクトごとにだけ決める
         run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();

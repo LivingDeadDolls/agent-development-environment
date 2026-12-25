@@ -149,8 +149,32 @@ pub fn file_show_words() -> Message {
     Message { key: "file-show-words".into(), args: [].into() }
 }
 
+pub fn settings_markdown_words() -> Message {
+    Message { key: "settings-markdown-words".into(), args: [].into() }
+}
+
+pub fn settings_final_newline_words() -> Message {
+    Message { key: "settings-final-newline-words".into(), args: [].into() }
+}
+
+pub fn settings_format_words() -> Message {
+    Message { key: "settings-format-words".into(), args: [].into() }
+}
+
+pub fn settings_minimap_words() -> Message {
+    Message { key: "settings-minimap-words".into(), args: [].into() }
+}
+
+pub fn settings_vim_words() -> Message {
+    Message { key: "settings-vim-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_words() -> Message {
+    Message { key: "settings-chat-follow-up-words".into(), args: [].into() }
 }
 
 pub fn settings_notice_sound_words() -> Message {
@@ -187,6 +211,10 @@ pub fn settings_page_shortcuts() -> Message {
 
 pub fn settings_page_notifications() -> Message {
     Message { key: "settings-page-notifications".into(), args: [].into() }
+}
+
+pub fn settings_page_chat() -> Message {
+    Message { key: "settings-page-chat".into(), args: [].into() }
 }
 
 pub fn settings_page_quick() -> Message {
@@ -993,6 +1021,34 @@ pub fn settings_wrap() -> Message {
     Message { key: "settings-wrap".into(), args: [].into() }
 }
 
+pub fn settings_final_newline() -> Message {
+    Message { key: "settings-final-newline".into(), args: [].into() }
+}
+
+pub fn settings_format() -> Message {
+    Message { key: "settings-format".into(), args: [].into() }
+}
+
+pub fn settings_format_hint() -> Message {
+    Message { key: "settings-format-hint".into(), args: [].into() }
+}
+
+pub fn settings_format_note() -> Message {
+    Message { key: "settings-format-note".into(), args: [].into() }
+}
+
+pub fn settings_minimap() -> Message {
+    Message { key: "settings-minimap".into(), args: [].into() }
+}
+
+pub fn settings_vim() -> Message {
+    Message { key: "settings-vim".into(), args: [].into() }
+}
+
+pub fn settings_markdown() -> Message {
+    Message { key: "settings-markdown".into(), args: [].into() }
+}
+
 pub fn settings_whitespace() -> Message {
     Message { key: "settings-whitespace".into(), args: [].into() }
 }
@@ -1689,6 +1745,138 @@ pub fn chat_queue_back() -> Message {
     Message { key: "chat-queue-back".into(), args: [].into() }
 }
 
+pub fn chat_queue_resume() -> Message {
+    Message { key: "chat-queue-resume".into(), args: [].into() }
+}
+
+pub fn chat_queue_now() -> Message {
+    Message { key: "chat-queue-now".into(), args: [].into() }
+}
+
+pub fn chat_queue_edit() -> Message {
+    Message { key: "chat-queue-edit".into(), args: [].into() }
+}
+
+pub fn chat_queue_save() -> Message {
+    Message { key: "chat-queue-save".into(), args: [].into() }
+}
+
+pub fn chat_queue_cancel() -> Message {
+    Message { key: "chat-queue-cancel".into(), args: [].into() }
+}
+
+pub fn chat_queue_remove() -> Message {
+    Message { key: "chat-queue-remove".into(), args: [].into() }
+}
+
+pub fn chat_queue_move() -> Message {
+    Message { key: "chat-queue-move".into(), args: [].into() }
+}
+
+pub fn chat_queue_text() -> Message {
+    Message { key: "chat-queue-text".into(), args: [].into() }
+}
+
+pub fn chat_send_now() -> Message {
+    Message { key: "chat-send-now".into(), args: [].into() }
+}
+
+pub fn chat_send_instead() -> Message {
+    Message { key: "chat-send-instead".into(), args: [].into() }
+}
+
+pub fn chat_instead_example() -> Message {
+    Message { key: "chat-instead-example".into(), args: [].into() }
+}
+
+pub fn chat_continue() -> Message {
+    Message { key: "chat-continue".into(), args: [].into() }
+}
+
+pub fn chat_fork() -> Message {
+    Message { key: "chat-fork".into(), args: [].into() }
+}
+
+pub fn chat_origin() -> Message {
+    Message { key: "chat-origin".into(), args: [].into() }
+}
+
+pub fn chat_origin_open() -> Message {
+    Message { key: "chat-origin-open".into(), args: [].into() }
+}
+
+pub fn chat_more() -> Message {
+    Message { key: "chat-more".into(), args: [].into() }
+}
+
+pub fn chat_compact() -> Message {
+    Message { key: "chat-compact".into(), args: [].into() }
+}
+
+pub fn chat_restart() -> Message {
+    Message { key: "chat-restart".into(), args: [].into() }
+}
+
+pub fn chat_clear() -> Message {
+    Message { key: "chat-clear".into(), args: [].into() }
+}
+
+pub fn chat_remove() -> Message {
+    Message { key: "chat-remove".into(), args: [].into() }
+}
+
+pub fn chat_remove_title(arg_title: Arg) -> Message {
+    Message { key: "chat-remove-title".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn chat_remove_detail() -> Message {
+    Message { key: "chat-remove-detail".into(), args: [].into() }
+}
+
+pub fn chat_remove_submit() -> Message {
+    Message { key: "chat-remove-submit".into(), args: [].into() }
+}
+
+pub fn chat_compacting() -> Message {
+    Message { key: "chat-compacting".into(), args: [].into() }
+}
+
+pub fn chat_compacted() -> Message {
+    Message { key: "chat-compacted".into(), args: [].into() }
+}
+
+pub fn chat_compacted_size(arg_after: Arg, arg_before: Arg) -> Message {
+    Message { key: "chat-compacted-size".into(), args: [("after".into(), arg_after), ("before".into(), arg_before)].into() }
+}
+
+pub fn chat_compact_failed() -> Message {
+    Message { key: "chat-compact-failed".into(), args: [].into() }
+}
+
+pub fn chat_compact_cancelled() -> Message {
+    Message { key: "chat-compact-cancelled".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up() -> Message {
+    Message { key: "settings-chat-follow-up".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_detail() -> Message {
+    Message { key: "settings-chat-follow-up-detail".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_queue() -> Message {
+    Message { key: "settings-chat-follow-up-queue".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_steer() -> Message {
+    Message { key: "settings-chat-follow-up-steer".into(), args: [].into() }
+}
+
+pub fn chat_note_cleared() -> Message {
+    Message { key: "chat-note-cleared".into(), args: [].into() }
+}
+
 pub fn chat_starting() -> Message {
     Message { key: "chat-starting".into(), args: [].into() }
 }
@@ -1823,6 +2011,10 @@ pub fn chat_end_failed() -> Message {
 
 pub fn chat_end_closed() -> Message {
     Message { key: "chat-end-closed".into(), args: [].into() }
+}
+
+pub fn chat_continue_prompt() -> Message {
+    Message { key: "chat-continue-prompt".into(), args: [].into() }
 }
 
 pub fn chat_note_fresh() -> Message {
@@ -2029,12 +2221,20 @@ pub fn panel_open() -> Message {
     Message { key: "panel-open".into(), args: [].into() }
 }
 
+pub fn panel_choose() -> Message {
+    Message { key: "panel-choose".into(), args: [].into() }
+}
+
 pub fn panel_close() -> Message {
     Message { key: "panel-close".into(), args: [].into() }
 }
 
 pub fn panel_files() -> Message {
     Message { key: "panel-files".into(), args: [].into() }
+}
+
+pub fn panel_outline() -> Message {
+    Message { key: "panel-outline".into(), args: [].into() }
 }
 
 pub fn panel_search() -> Message {
@@ -2109,10 +2309,6 @@ pub fn file_binary() -> Message {
     Message { key: "file-binary".into(), args: [].into() }
 }
 
-pub fn file_large() -> Message {
-    Message { key: "file-large".into(), args: [].into() }
-}
-
 pub fn file_open_outside() -> Message {
     Message { key: "file-open-outside".into(), args: [].into() }
 }
@@ -2167,6 +2363,10 @@ pub fn file_take_theirs() -> Message {
 
 pub fn file_locked_outside() -> Message {
     Message { key: "file-locked-outside".into(), args: [].into() }
+}
+
+pub fn file_locked_packed() -> Message {
+    Message { key: "file-locked-packed".into(), args: [].into() }
 }
 
 pub fn file_locked_denied() -> Message {
@@ -2271,6 +2471,406 @@ pub fn search_folder(arg_folder: Arg) -> Message {
 
 pub fn search_folder_clear() -> Message {
     Message { key: "search-folder-clear".into(), args: [].into() }
+}
+
+pub fn editor_menu() -> Message {
+    Message { key: "editor-menu".into(), args: [].into() }
+}
+
+pub fn editor_define() -> Message {
+    Message { key: "editor-define".into(), args: [].into() }
+}
+
+pub fn editor_use() -> Message {
+    Message { key: "editor-use".into(), args: [].into() }
+}
+
+pub fn editor_cut() -> Message {
+    Message { key: "editor-cut".into(), args: [].into() }
+}
+
+pub fn editor_copy() -> Message {
+    Message { key: "editor-copy".into(), args: [].into() }
+}
+
+pub fn editor_copy_place() -> Message {
+    Message { key: "editor-copy-place".into(), args: [].into() }
+}
+
+pub fn editor_copy_line() -> Message {
+    Message { key: "editor-copy-line".into(), args: [].into() }
+}
+
+pub fn editor_note() -> Message {
+    Message { key: "editor-note".into(), args: [].into() }
+}
+
+pub fn editor_paste() -> Message {
+    Message { key: "editor-paste".into(), args: [].into() }
+}
+
+pub fn definition_choose() -> Message {
+    Message { key: "definition-choose".into(), args: [].into() }
+}
+
+pub fn blame_line(arg_author: Arg, arg_summary: Arg, arg_when: Arg) -> Message {
+    Message { key: "blame-line".into(), args: [("author".into(), arg_author), ("summary".into(), arg_summary), ("when".into(), arg_when)].into() }
+}
+
+pub fn view_modes() -> Message {
+    Message { key: "view-modes".into(), args: [].into() }
+}
+
+pub fn view_rich() -> Message {
+    Message { key: "view-rich".into(), args: [].into() }
+}
+
+pub fn view_source() -> Message {
+    Message { key: "view-source".into(), args: [].into() }
+}
+
+pub fn view_both() -> Message {
+    Message { key: "view-both".into(), args: [].into() }
+}
+
+pub fn view_view() -> Message {
+    Message { key: "view-view".into(), args: [].into() }
+}
+
+pub fn zoom_in() -> Message {
+    Message { key: "zoom-in".into(), args: [].into() }
+}
+
+pub fn zoom_out() -> Message {
+    Message { key: "zoom-out".into(), args: [].into() }
+}
+
+pub fn zoom_fit() -> Message {
+    Message { key: "zoom-fit".into(), args: [].into() }
+}
+
+pub fn zoom_actual() -> Message {
+    Message { key: "zoom-actual".into(), args: [].into() }
+}
+
+pub fn zoom_scale(arg_percent: Arg) -> Message {
+    Message { key: "zoom-scale".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
+pub fn zoom_size(arg_height: Arg, arg_width: Arg) -> Message {
+    Message { key: "zoom-size".into(), args: [("height".into(), arg_height), ("width".into(), arg_width)].into() }
+}
+
+pub fn image_copy() -> Message {
+    Message { key: "image-copy".into(), args: [].into() }
+}
+
+pub fn diagram_label() -> Message {
+    Message { key: "diagram-label".into(), args: [].into() }
+}
+
+pub fn diagram_problem(arg_detail: Arg) -> Message {
+    Message { key: "diagram-problem".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn notebook_output() -> Message {
+    Message { key: "notebook-output".into(), args: [].into() }
+}
+
+pub fn notebook_failed() -> Message {
+    Message { key: "notebook-failed".into(), args: [].into() }
+}
+
+pub fn outline_none() -> Message {
+    Message { key: "outline-none".into(), args: [].into() }
+}
+
+pub fn outline_no_file() -> Message {
+    Message { key: "outline-no-file".into(), args: [].into() }
+}
+
+pub fn outline_fold() -> Message {
+    Message { key: "outline-fold".into(), args: [].into() }
+}
+
+pub fn media_failed() -> Message {
+    Message { key: "media-failed".into(), args: [].into() }
+}
+
+pub fn office_wait() -> Message {
+    Message { key: "office-wait".into(), args: [].into() }
+}
+
+pub fn archive_filter() -> Message {
+    Message { key: "archive-filter".into(), args: [].into() }
+}
+
+pub fn archive_count(arg_count: Arg) -> Message {
+    Message { key: "archive-count".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn archive_more(arg_count: Arg) -> Message {
+    Message { key: "archive-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn archive_locked() -> Message {
+    Message { key: "archive-locked".into(), args: [].into() }
+}
+
+pub fn archive_password_title() -> Message {
+    Message { key: "archive-password-title".into(), args: [].into() }
+}
+
+pub fn archive_password_submit() -> Message {
+    Message { key: "archive-password-submit".into(), args: [].into() }
+}
+
+pub fn archive_password() -> Message {
+    Message { key: "archive-password".into(), args: [].into() }
+}
+
+pub fn book_before() -> Message {
+    Message { key: "book-before".into(), args: [].into() }
+}
+
+pub fn book_after() -> Message {
+    Message { key: "book-after".into(), args: [].into() }
+}
+
+pub fn book_place(arg_all: Arg, arg_at: Arg) -> Message {
+    Message { key: "book-place".into(), args: [("all".into(), arg_all), ("at".into(), arg_at)].into() }
+}
+
+pub fn database_table() -> Message {
+    Message { key: "database-table".into(), args: [].into() }
+}
+
+pub fn database_view(arg_name: Arg) -> Message {
+    Message { key: "database-view".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn database_empty() -> Message {
+    Message { key: "database-empty".into(), args: [].into() }
+}
+
+pub fn database_none() -> Message {
+    Message { key: "database-none".into(), args: [].into() }
+}
+
+pub fn database_rows(arg_from: Arg, arg_to: Arg) -> Message {
+    Message { key: "database-rows".into(), args: [("from".into(), arg_from), ("to".into(), arg_to)].into() }
+}
+
+pub fn database_before() -> Message {
+    Message { key: "database-before".into(), args: [].into() }
+}
+
+pub fn database_after() -> Message {
+    Message { key: "database-after".into(), args: [].into() }
+}
+
+pub fn database_null() -> Message {
+    Message { key: "database-null".into(), args: [].into() }
+}
+
+pub fn database_bytes(arg_size: Arg) -> Message {
+    Message { key: "database-bytes".into(), args: [("size".into(), arg_size)].into() }
+}
+
+pub fn page_offline() -> Message {
+    Message { key: "page-offline".into(), args: [].into() }
+}
+
+pub fn page_online() -> Message {
+    Message { key: "page-online".into(), args: [].into() }
+}
+
+pub fn font_sample() -> Message {
+    Message { key: "font-sample".into(), args: [].into() }
+}
+
+pub fn font_letters() -> Message {
+    Message { key: "font-letters".into(), args: [].into() }
+}
+
+pub fn font_failed() -> Message {
+    Message { key: "font-failed".into(), args: [].into() }
+}
+
+pub fn link_open_title() -> Message {
+    Message { key: "link-open-title".into(), args: [].into() }
+}
+
+pub fn link_open() -> Message {
+    Message { key: "link-open".into(), args: [].into() }
+}
+
+pub fn error_view_large() -> Message {
+    Message { key: "error-view-large".into(), args: [].into() }
+}
+
+pub fn error_view_convert() -> Message {
+    Message { key: "error-view-convert".into(), args: [].into() }
+}
+
+pub fn error_view_password() -> Message {
+    Message { key: "error-view-password".into(), args: [].into() }
+}
+
+pub fn error_view_archive() -> Message {
+    Message { key: "error-view-archive".into(), args: [].into() }
+}
+
+pub fn error_view_database() -> Message {
+    Message { key: "error-view-database".into(), args: [].into() }
+}
+
+pub fn error_format_rule(arg_detail: Arg) -> Message {
+    Message { key: "error-format-rule".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_format_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-format-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_view_image() -> Message {
+    Message { key: "error-view-image".into(), args: [].into() }
+}
+
+pub fn md_bold() -> Message {
+    Message { key: "md-bold".into(), args: [].into() }
+}
+
+pub fn md_italic() -> Message {
+    Message { key: "md-italic".into(), args: [].into() }
+}
+
+pub fn md_strike() -> Message {
+    Message { key: "md-strike".into(), args: [].into() }
+}
+
+pub fn md_code() -> Message {
+    Message { key: "md-code".into(), args: [].into() }
+}
+
+pub fn md_link() -> Message {
+    Message { key: "md-link".into(), args: [].into() }
+}
+
+pub fn md_lines() -> Message {
+    Message { key: "md-lines".into(), args: [].into() }
+}
+
+pub fn md_check() -> Message {
+    Message { key: "md-check".into(), args: [].into() }
+}
+
+pub fn md_h1() -> Message {
+    Message { key: "md-h1".into(), args: [].into() }
+}
+
+pub fn md_h2() -> Message {
+    Message { key: "md-h2".into(), args: [].into() }
+}
+
+pub fn md_h3() -> Message {
+    Message { key: "md-h3".into(), args: [].into() }
+}
+
+pub fn md_list() -> Message {
+    Message { key: "md-list".into(), args: [].into() }
+}
+
+pub fn md_numbers() -> Message {
+    Message { key: "md-numbers".into(), args: [].into() }
+}
+
+pub fn md_checks() -> Message {
+    Message { key: "md-checks".into(), args: [].into() }
+}
+
+pub fn md_quote() -> Message {
+    Message { key: "md-quote".into(), args: [].into() }
+}
+
+pub fn md_code_block() -> Message {
+    Message { key: "md-code-block".into(), args: [].into() }
+}
+
+pub fn md_table() -> Message {
+    Message { key: "md-table".into(), args: [].into() }
+}
+
+pub fn md_diagram() -> Message {
+    Message { key: "md-diagram".into(), args: [].into() }
+}
+
+pub fn md_math() -> Message {
+    Message { key: "md-math".into(), args: [].into() }
+}
+
+pub fn md_fold() -> Message {
+    Message { key: "md-fold".into(), args: [].into() }
+}
+
+pub fn md_rule() -> Message {
+    Message { key: "md-rule".into(), args: [].into() }
+}
+
+pub fn table_filter() -> Message {
+    Message { key: "table-filter".into(), args: [].into() }
+}
+
+pub fn table_rows(arg_count: Arg) -> Message {
+    Message { key: "table-rows".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn table_found(arg_all: Arg, arg_count: Arg) -> Message {
+    Message { key: "table-found".into(), args: [("all".into(), arg_all), ("count".into(), arg_count)].into() }
+}
+
+pub fn table_columns(arg_count: Arg) -> Message {
+    Message { key: "table-columns".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn table_large() -> Message {
+    Message { key: "table-large".into(), args: [].into() }
+}
+
+pub fn table_menu() -> Message {
+    Message { key: "table-menu".into(), args: [].into() }
+}
+
+pub fn table_cell() -> Message {
+    Message { key: "table-cell".into(), args: [].into() }
+}
+
+pub fn table_sort() -> Message {
+    Message { key: "table-sort".into(), args: [].into() }
+}
+
+pub fn table_row_above() -> Message {
+    Message { key: "table-row-above".into(), args: [].into() }
+}
+
+pub fn table_row_below() -> Message {
+    Message { key: "table-row-below".into(), args: [].into() }
+}
+
+pub fn table_row_remove() -> Message {
+    Message { key: "table-row-remove".into(), args: [].into() }
+}
+
+pub fn table_column_left() -> Message {
+    Message { key: "table-column-left".into(), args: [].into() }
+}
+
+pub fn table_column_right() -> Message {
+    Message { key: "table-column-right".into(), args: [].into() }
+}
+
+pub fn table_column_remove() -> Message {
+    Message { key: "table-column-remove".into(), args: [].into() }
 }
 
 pub fn error_search_regex(arg_detail: Arg) -> Message {
@@ -3325,6 +3925,18 @@ pub fn error_chat_value() -> Message {
     Message { key: "error-chat-value".into(), args: [].into() }
 }
 
+pub fn error_chat_not_waiting() -> Message {
+    Message { key: "error-chat-not-waiting".into(), args: [].into() }
+}
+
+pub fn error_chat_busy() -> Message {
+    Message { key: "error-chat-busy".into(), args: [].into() }
+}
+
+pub fn error_chat_unable() -> Message {
+    Message { key: "error-chat-unable".into(), args: [].into() }
+}
+
 pub fn error_busy() -> Message {
     Message { key: "error-busy".into(), args: [].into() }
 }
@@ -3911,6 +4523,10 @@ pub fn menu_pane_equalize() -> Message {
 
 pub fn menu_panel() -> Message {
     Message { key: "menu-panel".into(), args: [].into() }
+}
+
+pub fn menu_panel_outline() -> Message {
+    Message { key: "menu-panel-outline".into(), args: [].into() }
 }
 
 pub fn menu_panel_files() -> Message {

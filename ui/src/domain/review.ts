@@ -97,6 +97,12 @@ export function pickedIn(rows: ShownRow[], a: number, b: number, old: boolean): 
   return { old, from: number(first), to: number(last), quote: lines.map(({ text }) => text).join('\n'), before: near(top - 1, -1).reverse(), after: near(bottom + 1, 1) };
 }
 
+/** ファイルの中身の、from 行目から to 行目まで（1 から。両端を含む）。 */
+export function picked(text: string, from: number, to: number): Picked {
+  const lines = text.split('\n');
+  return { old: false, from, to, quote: lines.slice(from - 1, to).join('\n'), before: lines.slice(Math.max(0, from - 1 - NEAR), from - 1), after: lines.slice(to, to + NEAR) };
+}
+
 /** メモの、今の行。聞くまでは、付けたときの行 */
 export const placeOf = (note: Note, places: Places): [number, number] | null => (note.id in places ? places[note.id]! : [note.from, note.to]);
 
