@@ -40,6 +40,8 @@ function trimmed(text: string): string {
   }
 }
 
+export const isWeb = (target: string): boolean => /^https?:\/\//i.test(target);
+
 export function findUrls(text: string): FoundLink[] {
   return [...text.matchAll(URL_TEXT)].map(({ 0: found, index }) => {
     const target = trimmed(found);

@@ -241,6 +241,10 @@ pub fn settings_page_shortcuts() -> Message {
     Message { key: "settings-page-shortcuts".into(), args: [].into() }
 }
 
+pub fn settings_page_browser() -> Message {
+    Message { key: "settings-page-browser".into(), args: [].into() }
+}
+
 pub fn settings_page_notifications() -> Message {
     Message { key: "settings-page-notifications".into(), args: [].into() }
 }
@@ -443,6 +447,214 @@ pub fn settings_section_plugin_commands() -> Message {
 
 pub fn settings_section_plugin_themes() -> Message {
     Message { key: "settings-section-plugin-themes".into(), args: [].into() }
+}
+
+pub fn settings_section_links() -> Message {
+    Message { key: "settings-section-links".into(), args: [].into() }
+}
+
+pub fn settings_section_profiles() -> Message {
+    Message { key: "settings-section-profiles".into(), args: [].into() }
+}
+
+pub fn settings_section_automation() -> Message {
+    Message { key: "settings-section-automation".into(), args: [].into() }
+}
+
+pub fn settings_section_sites() -> Message {
+    Message { key: "settings-section-sites".into(), args: [].into() }
+}
+
+pub fn search_google() -> Message {
+    Message { key: "search-google".into(), args: [].into() }
+}
+
+pub fn search_bing() -> Message {
+    Message { key: "search-bing".into(), args: [].into() }
+}
+
+pub fn search_duckduckgo() -> Message {
+    Message { key: "search-duckduckgo".into(), args: [].into() }
+}
+
+pub fn search_yahoo_japan() -> Message {
+    Message { key: "search-yahoo-japan".into(), args: [].into() }
+}
+
+pub fn search_brave() -> Message {
+    Message { key: "search-brave".into(), args: [].into() }
+}
+
+pub fn search_ecosia() -> Message {
+    Message { key: "search-ecosia".into(), args: [].into() }
+}
+
+pub fn settings_browser_search() -> Message {
+    Message { key: "settings-browser-search".into(), args: [].into() }
+}
+
+pub fn settings_browser_search_words() -> Message {
+    Message { key: "settings-browser-search-words".into(), args: [].into() }
+}
+
+pub fn settings_browser_search_other() -> Message {
+    Message { key: "settings-browser-search-other".into(), args: [].into() }
+}
+
+pub fn settings_browser_search_url() -> Message {
+    Message { key: "settings-browser-search-url".into(), args: [].into() }
+}
+
+pub fn settings_browser_home() -> Message {
+    Message { key: "settings-browser-home".into(), args: [].into() }
+}
+
+pub fn settings_browser_home_words() -> Message {
+    Message { key: "settings-browser-home-words".into(), args: [].into() }
+}
+
+pub fn settings_browser_home_default() -> Message {
+    Message { key: "settings-browser-home-default".into(), args: [].into() }
+}
+
+pub fn settings_browser_zoom() -> Message {
+    Message { key: "settings-browser-zoom".into(), args: [].into() }
+}
+
+pub fn settings_browser_zoom_detail() -> Message {
+    Message { key: "settings-browser-zoom-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_links() -> Message {
+    Message { key: "settings-browser-links".into(), args: [].into() }
+}
+
+pub fn settings_browser_links_detail() -> Message {
+    Message { key: "settings-browser-links-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_links_words() -> Message {
+    Message { key: "settings-browser-links-words".into(), args: [].into() }
+}
+
+pub fn settings_browser_links_outside() -> Message {
+    Message { key: "settings-browser-links-outside".into(), args: [].into() }
+}
+
+pub fn settings_browser_links_tab() -> Message {
+    Message { key: "settings-browser-links-tab".into(), args: [].into() }
+}
+
+pub fn settings_browser_links_split() -> Message {
+    Message { key: "settings-browser-links-split".into(), args: [].into() }
+}
+
+pub fn settings_browser_link_menu() -> Message {
+    Message { key: "settings-browser-link-menu".into(), args: [].into() }
+}
+
+pub fn settings_browser_link_menu_detail() -> Message {
+    Message { key: "settings-browser-link-menu-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_link_preview() -> Message {
+    Message { key: "settings-browser-link-preview".into(), args: [].into() }
+}
+
+pub fn settings_browser_link_preview_detail() -> Message {
+    Message { key: "settings-browser-link-preview-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile() -> Message {
+    Message { key: "settings-browser-profile".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_words() -> Message {
+    Message { key: "settings-browser-profile-words".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_usual() -> Message {
+    Message { key: "settings-browser-profile-usual".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_add() -> Message {
+    Message { key: "settings-browser-profile-add".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_add_detail() -> Message {
+    Message { key: "settings-browser-profile-add-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_add_submit() -> Message {
+    Message { key: "settings-browser-profile-add-submit".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_new(arg_number: Arg) -> Message {
+    Message { key: "settings-browser-profile-new".into(), args: [("number".into(), arg_number)].into() }
+}
+
+pub fn settings_browser_profile_name() -> Message {
+    Message { key: "settings-browser-profile-name".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_remove() -> Message {
+    Message { key: "settings-browser-profile-remove".into(), args: [].into() }
+}
+
+pub fn settings_browser_profile_remove_title(arg_name: Arg) -> Message {
+    Message { key: "settings-browser-profile-remove-title".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_browser_clear() -> Message {
+    Message { key: "settings-browser-clear".into(), args: [].into() }
+}
+
+pub fn settings_browser_clear_detail() -> Message {
+    Message { key: "settings-browser-clear-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_clear_words() -> Message {
+    Message { key: "settings-browser-clear-words".into(), args: [].into() }
+}
+
+pub fn settings_browser_clear_submit() -> Message {
+    Message { key: "settings-browser-clear-submit".into(), args: [].into() }
+}
+
+pub fn settings_browser_clear_title(arg_name: Arg) -> Message {
+    Message { key: "settings-browser-clear-title".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_browser_clear_warning() -> Message {
+    Message { key: "settings-browser-clear-warning".into(), args: [].into() }
+}
+
+pub fn settings_browser_automation() -> Message {
+    Message { key: "settings-browser-automation".into(), args: [].into() }
+}
+
+pub fn settings_browser_automation_detail() -> Message {
+    Message { key: "settings-browser-automation-detail".into(), args: [].into() }
+}
+
+pub fn settings_browser_automation_words() -> Message {
+    Message { key: "settings-browser-automation-words".into(), args: [].into() }
+}
+
+pub fn settings_browser_site_forget() -> Message {
+    Message { key: "settings-browser-site-forget".into(), args: [].into() }
+}
+
+pub fn settings_project_profile() -> Message {
+    Message { key: "settings-project-profile".into(), args: [].into() }
+}
+
+pub fn settings_project_profile_detail() -> Message {
+    Message { key: "settings-project-profile-detail".into(), args: [].into() }
+}
+
+pub fn settings_project_automation() -> Message {
+    Message { key: "settings-project-automation".into(), args: [].into() }
 }
 
 pub fn settings_section_start() -> Message {
@@ -3121,6 +3333,10 @@ pub fn menu_browser_new() -> Message {
     Message { key: "menu-browser-new".into(), args: [].into() }
 }
 
+pub fn menu_browser_split() -> Message {
+    Message { key: "menu-browser-split".into(), args: [].into() }
+}
+
 pub fn menu_page_address() -> Message {
     Message { key: "menu-page-address".into(), args: [].into() }
 }
@@ -3195,6 +3411,438 @@ pub fn browser_downloaded() -> Message {
 
 pub fn browser_download_failed() -> Message {
     Message { key: "browser-download-failed".into(), args: [].into() }
+}
+
+pub fn browser_suggestions() -> Message {
+    Message { key: "browser-suggestions".into(), args: [].into() }
+}
+
+pub fn start_servers() -> Message {
+    Message { key: "start-servers".into(), args: [].into() }
+}
+
+pub fn start_frequent() -> Message {
+    Message { key: "start-frequent".into(), args: [].into() }
+}
+
+pub fn history_open() -> Message {
+    Message { key: "history-open".into(), args: [].into() }
+}
+
+pub fn history_search() -> Message {
+    Message { key: "history-search".into(), args: [].into() }
+}
+
+pub fn history_none() -> Message {
+    Message { key: "history-none".into(), args: [].into() }
+}
+
+pub fn history_forget() -> Message {
+    Message { key: "history-forget".into(), args: [].into() }
+}
+
+pub fn history_forget_hour() -> Message {
+    Message { key: "history-forget-hour".into(), args: [].into() }
+}
+
+pub fn history_forget_day() -> Message {
+    Message { key: "history-forget-day".into(), args: [].into() }
+}
+
+pub fn history_forget_all() -> Message {
+    Message { key: "history-forget-all".into(), args: [].into() }
+}
+
+pub fn download_title() -> Message {
+    Message { key: "download-title".into(), args: [].into() }
+}
+
+pub fn download_count(arg_count: Arg) -> Message {
+    Message { key: "download-count".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn download_going() -> Message {
+    Message { key: "download-going".into(), args: [].into() }
+}
+
+pub fn download_percent(arg_percent: Arg) -> Message {
+    Message { key: "download-percent".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
+pub fn download_done() -> Message {
+    Message { key: "download-done".into(), args: [].into() }
+}
+
+pub fn download_failed() -> Message {
+    Message { key: "download-failed".into(), args: [].into() }
+}
+
+pub fn download_stopped() -> Message {
+    Message { key: "download-stopped".into(), args: [].into() }
+}
+
+pub fn download_stop() -> Message {
+    Message { key: "download-stop".into(), args: [].into() }
+}
+
+pub fn download_forget() -> Message {
+    Message { key: "download-forget".into(), args: [].into() }
+}
+
+pub fn page_asks_login(arg_site: Arg) -> Message {
+    Message { key: "page-asks-login".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn page_asks_app(arg_app: Arg) -> Message {
+    Message { key: "page-asks-app".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn page_asks_camera() -> Message {
+    Message { key: "page-asks-camera".into(), args: [].into() }
+}
+
+pub fn page_asks_microphone() -> Message {
+    Message { key: "page-asks-microphone".into(), args: [].into() }
+}
+
+pub fn page_asks_both() -> Message {
+    Message { key: "page-asks-both".into(), args: [].into() }
+}
+
+pub fn page_asks_always() -> Message {
+    Message { key: "page-asks-always".into(), args: [].into() }
+}
+
+pub fn page_asks_allow() -> Message {
+    Message { key: "page-asks-allow".into(), args: [].into() }
+}
+
+pub fn page_asks_refuse() -> Message {
+    Message { key: "page-asks-refuse".into(), args: [].into() }
+}
+
+pub fn page_login_user() -> Message {
+    Message { key: "page-login-user".into(), args: [].into() }
+}
+
+pub fn page_login_password() -> Message {
+    Message { key: "page-login-password".into(), args: [].into() }
+}
+
+pub fn page_trust() -> Message {
+    Message { key: "page-trust".into(), args: [].into() }
+}
+
+pub fn page_apart() -> Message {
+    Message { key: "page-apart".into(), args: [].into() }
+}
+
+pub fn page_apart_now() -> Message {
+    Message { key: "page-apart-now".into(), args: [].into() }
+}
+
+pub fn page_together() -> Message {
+    Message { key: "page-together".into(), args: [].into() }
+}
+
+pub fn page_profile() -> Message {
+    Message { key: "page-profile".into(), args: [].into() }
+}
+
+pub fn page_private() -> Message {
+    Message { key: "page-private".into(), args: [].into() }
+}
+
+pub fn page_record() -> Message {
+    Message { key: "page-record".into(), args: [].into() }
+}
+
+pub fn page_record_stop() -> Message {
+    Message { key: "page-record-stop".into(), args: [].into() }
+}
+
+pub fn page_recorded() -> Message {
+    Message { key: "page-recorded".into(), args: [].into() }
+}
+
+pub fn page_allowed(arg_what: Arg) -> Message {
+    Message { key: "page-allowed".into(), args: [("what".into(), arg_what)].into() }
+}
+
+pub fn page_refused(arg_what: Arg) -> Message {
+    Message { key: "page-refused".into(), args: [("what".into(), arg_what)].into() }
+}
+
+pub fn page_menu() -> Message {
+    Message { key: "page-menu".into(), args: [].into() }
+}
+
+pub fn page_find() -> Message {
+    Message { key: "page-find".into(), args: [].into() }
+}
+
+pub fn page_find_open() -> Message {
+    Message { key: "page-find-open".into(), args: [].into() }
+}
+
+pub fn page_find_previous() -> Message {
+    Message { key: "page-find-previous".into(), args: [].into() }
+}
+
+pub fn page_find_next() -> Message {
+    Message { key: "page-find-next".into(), args: [].into() }
+}
+
+pub fn page_size() -> Message {
+    Message { key: "page-size".into(), args: [].into() }
+}
+
+pub fn page_size_full() -> Message {
+    Message { key: "page-size-full".into(), args: [].into() }
+}
+
+pub fn page_size_phone_small() -> Message {
+    Message { key: "page-size-phone-small".into(), args: [].into() }
+}
+
+pub fn page_size_phone() -> Message {
+    Message { key: "page-size-phone".into(), args: [].into() }
+}
+
+pub fn page_size_phone_large() -> Message {
+    Message { key: "page-size-phone-large".into(), args: [].into() }
+}
+
+pub fn page_size_tablet() -> Message {
+    Message { key: "page-size-tablet".into(), args: [].into() }
+}
+
+pub fn page_size_laptop() -> Message {
+    Message { key: "page-size-laptop".into(), args: [].into() }
+}
+
+pub fn page_size_desktop() -> Message {
+    Message { key: "page-size-desktop".into(), args: [].into() }
+}
+
+pub fn page_size_turn() -> Message {
+    Message { key: "page-size-turn".into(), args: [].into() }
+}
+
+pub fn page_size_other() -> Message {
+    Message { key: "page-size-other".into(), args: [].into() }
+}
+
+pub fn page_size_title() -> Message {
+    Message { key: "page-size-title".into(), args: [].into() }
+}
+
+pub fn page_size_width() -> Message {
+    Message { key: "page-size-width".into(), args: [].into() }
+}
+
+pub fn page_size_height() -> Message {
+    Message { key: "page-size-height".into(), args: [].into() }
+}
+
+pub fn page_size_mobile() -> Message {
+    Message { key: "page-size-mobile".into(), args: [].into() }
+}
+
+pub fn page_size_submit() -> Message {
+    Message { key: "page-size-submit".into(), args: [].into() }
+}
+
+pub fn page_size_reset() -> Message {
+    Message { key: "page-size-reset".into(), args: [].into() }
+}
+
+pub fn page_zoom(arg_zoom: Arg) -> Message {
+    Message { key: "page-zoom".into(), args: [("zoom".into(), arg_zoom)].into() }
+}
+
+pub fn page_zoom_now(arg_zoom: Arg) -> Message {
+    Message { key: "page-zoom-now".into(), args: [("zoom".into(), arg_zoom)].into() }
+}
+
+pub fn page_zoom_in() -> Message {
+    Message { key: "page-zoom-in".into(), args: [].into() }
+}
+
+pub fn page_zoom_out() -> Message {
+    Message { key: "page-zoom-out".into(), args: [].into() }
+}
+
+pub fn page_zoom_fit() -> Message {
+    Message { key: "page-zoom-fit".into(), args: [].into() }
+}
+
+pub fn page_zoom_reset() -> Message {
+    Message { key: "page-zoom-reset".into(), args: [].into() }
+}
+
+pub fn page_scheme() -> Message {
+    Message { key: "page-scheme".into(), args: [].into() }
+}
+
+pub fn page_scheme_system() -> Message {
+    Message { key: "page-scheme-system".into(), args: [].into() }
+}
+
+pub fn page_scheme_light() -> Message {
+    Message { key: "page-scheme-light".into(), args: [].into() }
+}
+
+pub fn page_scheme_dark() -> Message {
+    Message { key: "page-scheme-dark".into(), args: [].into() }
+}
+
+pub fn page_mute() -> Message {
+    Message { key: "page-mute".into(), args: [].into() }
+}
+
+pub fn page_unmute() -> Message {
+    Message { key: "page-unmute".into(), args: [].into() }
+}
+
+pub fn page_refresh() -> Message {
+    Message { key: "page-refresh".into(), args: [].into() }
+}
+
+pub fn page_duplicate() -> Message {
+    Message { key: "page-duplicate".into(), args: [].into() }
+}
+
+pub fn page_outside() -> Message {
+    Message { key: "page-outside".into(), args: [].into() }
+}
+
+pub fn page_copy_url() -> Message {
+    Message { key: "page-copy-url".into(), args: [].into() }
+}
+
+pub fn page_print() -> Message {
+    Message { key: "page-print".into(), args: [].into() }
+}
+
+pub fn page_devtools() -> Message {
+    Message { key: "page-devtools".into(), args: [].into() }
+}
+
+pub fn page_pick() -> Message {
+    Message { key: "page-pick".into(), args: [].into() }
+}
+
+pub fn page_pick_hint() -> Message {
+    Message { key: "page-pick-hint".into(), args: [].into() }
+}
+
+pub fn page_shot() -> Message {
+    Message { key: "page-shot".into(), args: [].into() }
+}
+
+pub fn page_shot_taken() -> Message {
+    Message { key: "page-shot-taken".into(), args: [].into() }
+}
+
+pub fn page_shot_remove() -> Message {
+    Message { key: "page-shot-remove".into(), args: [].into() }
+}
+
+pub fn page_note_text() -> Message {
+    Message { key: "page-note-text".into(), args: [].into() }
+}
+
+pub fn page_note_example() -> Message {
+    Message { key: "page-note-example".into(), args: [].into() }
+}
+
+pub fn page_note_kind() -> Message {
+    Message { key: "page-note-kind".into(), args: [].into() }
+}
+
+pub fn page_note_add() -> Message {
+    Message { key: "page-note-add".into(), args: [].into() }
+}
+
+pub fn page_note_remove() -> Message {
+    Message { key: "page-note-remove".into(), args: [].into() }
+}
+
+pub fn page_give_title() -> Message {
+    Message { key: "page-give-title".into(), args: [].into() }
+}
+
+pub fn page_give() -> Message {
+    Message { key: "page-give".into(), args: [].into() }
+}
+
+pub fn page_give_text() -> Message {
+    Message { key: "page-give-text".into(), args: [].into() }
+}
+
+pub fn page_give_example() -> Message {
+    Message { key: "page-give-example".into(), args: [].into() }
+}
+
+pub fn page_give_copy() -> Message {
+    Message { key: "page-give-copy".into(), args: [].into() }
+}
+
+pub fn page_copied() -> Message {
+    Message { key: "page-copied".into(), args: [].into() }
+}
+
+pub fn page_acting() -> Message {
+    Message { key: "page-acting".into(), args: [].into() }
+}
+
+pub fn page_sketch() -> Message {
+    Message { key: "page-sketch".into(), args: [].into() }
+}
+
+pub fn page_sketch_pen() -> Message {
+    Message { key: "page-sketch-pen".into(), args: [].into() }
+}
+
+pub fn page_sketch_arrow() -> Message {
+    Message { key: "page-sketch-arrow".into(), args: [].into() }
+}
+
+pub fn page_sketch_box() -> Message {
+    Message { key: "page-sketch-box".into(), args: [].into() }
+}
+
+pub fn page_sketch_text() -> Message {
+    Message { key: "page-sketch-text".into(), args: [].into() }
+}
+
+pub fn page_sketch_eraser() -> Message {
+    Message { key: "page-sketch-eraser".into(), args: [].into() }
+}
+
+pub fn page_sketch_done() -> Message {
+    Message { key: "page-sketch-done".into(), args: [].into() }
+}
+
+pub fn page_quoted() -> Message {
+    Message { key: "page-quoted".into(), args: [].into() }
+}
+
+pub fn page_cut() -> Message {
+    Message { key: "page-cut".into(), args: [].into() }
+}
+
+pub fn page_note_change() -> Message {
+    Message { key: "page-note-change".into(), args: [].into() }
+}
+
+pub fn page_note_ask() -> Message {
+    Message { key: "page-note-ask".into(), args: [].into() }
+}
+
+pub fn page_picture(arg_path: Arg) -> Message {
+    Message { key: "page-picture".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn side_right() -> Message {
@@ -4877,6 +5525,22 @@ pub fn terminal_no_task() -> Message {
     Message { key: "terminal-no-task".into(), args: [].into() }
 }
 
+pub fn link_menu() -> Message {
+    Message { key: "link-menu".into(), args: [].into() }
+}
+
+pub fn link_inside() -> Message {
+    Message { key: "link-inside".into(), args: [].into() }
+}
+
+pub fn link_outside() -> Message {
+    Message { key: "link-outside".into(), args: [].into() }
+}
+
+pub fn link_copy() -> Message {
+    Message { key: "link-copy".into(), args: [].into() }
+}
+
 pub fn find_label() -> Message {
     Message { key: "find-label".into(), args: [].into() }
 }
@@ -5071,6 +5735,118 @@ pub fn error_tab_not_browser(arg_tab: Arg) -> Message {
 
 pub fn error_browser_address(arg_url: Arg) -> Message {
     Message { key: "error-browser-address".into(), args: [("url".into(), arg_url)].into() }
+}
+
+pub fn error_page_empty(arg_tab: Arg) -> Message {
+    Message { key: "error-page-empty".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_page_asking(arg_site: Arg, arg_text: Arg) -> Message {
+    Message { key: "error-page-asking".into(), args: [("site".into(), arg_site), ("text".into(), arg_text)].into() }
+}
+
+pub fn error_page_asking_login(arg_site: Arg) -> Message {
+    Message { key: "error-page-asking-login".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn error_page_asking_wish(arg_site: Arg) -> Message {
+    Message { key: "error-page-asking-wish".into(), args: [("site".into(), arg_site)].into() }
+}
+
+pub fn error_page_permission() -> Message {
+    Message { key: "error-page-permission".into(), args: [].into() }
+}
+
+pub fn error_page_gone() -> Message {
+    Message { key: "error-page-gone".into(), args: [].into() }
+}
+
+pub fn error_page_nothing() -> Message {
+    Message { key: "error-page-nothing".into(), args: [].into() }
+}
+
+pub fn error_page_selector() -> Message {
+    Message { key: "error-page-selector".into(), args: [].into() }
+}
+
+pub fn error_page_hidden() -> Message {
+    Message { key: "error-page-hidden".into(), args: [].into() }
+}
+
+pub fn error_page_disabled() -> Message {
+    Message { key: "error-page-disabled".into(), args: [].into() }
+}
+
+pub fn error_page_untypable() -> Message {
+    Message { key: "error-page-untypable".into(), args: [].into() }
+}
+
+pub fn error_page_fileless() -> Message {
+    Message { key: "error-page-fileless".into(), args: [].into() }
+}
+
+pub fn error_page_filing() -> Message {
+    Message { key: "error-page-filing".into(), args: [].into() }
+}
+
+pub fn error_page_native() -> Message {
+    Message { key: "error-page-native".into(), args: [].into() }
+}
+
+pub fn error_page_far() -> Message {
+    Message { key: "error-page-far".into(), args: [].into() }
+}
+
+pub fn error_page_choice() -> Message {
+    Message { key: "error-page-choice".into(), args: [].into() }
+}
+
+pub fn error_page_covered(arg_over: Arg) -> Message {
+    Message { key: "error-page-covered".into(), args: [("over".into(), arg_over)].into() }
+}
+
+pub fn error_page_key() -> Message {
+    Message { key: "error-page-key".into(), args: [].into() }
+}
+
+pub fn error_page_silent() -> Message {
+    Message { key: "error-page-silent".into(), args: [].into() }
+}
+
+pub fn error_page_script(arg_detail: Arg) -> Message {
+    Message { key: "error-page-script".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_page_download(arg_download: Arg) -> Message {
+    Message { key: "error-page-download".into(), args: [("download".into(), arg_download)].into() }
+}
+
+pub fn error_page_profile(arg_profile: Arg) -> Message {
+    Message { key: "error-page-profile".into(), args: [("profile".into(), arg_profile)].into() }
+}
+
+pub fn error_page_automation() -> Message {
+    Message { key: "error-page-automation".into(), args: [].into() }
+}
+
+pub fn error_page_size(arg_size: Arg) -> Message {
+    Message { key: "error-page-size".into(), args: [("size".into(), arg_size)].into() }
+}
+
+pub fn error_page_fit() -> Message {
+    Message { key: "error-page-fit".into(), args: [].into() }
+}
+
+pub fn error_page_late() -> Message {
+    Message { key: "error-page-late".into(), args: [].into() }
+}
+
+pub fn error_page_file(arg_path: Arg) -> Message {
+    Message { key: "error-page-file".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_page_no_notes() -> Message {
+    Message { key: "error-page-no-notes".into(), args: [].into() }
 }
 
 pub fn error_tab_label(arg_tab: Arg) -> Message {
