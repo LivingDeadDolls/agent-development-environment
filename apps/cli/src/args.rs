@@ -188,17 +188,18 @@ mod tests {
         ok("task note now_testing --task 4", "task.note", json!({ "task": 4, "text": "now testing" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
-        let mut given =
-            json!({ "title": "", "project": 2, "base": "origin/dev", "agent": "x", "prompt": "go now", "tab": "3.7" });
+        let mut given = json!({
+            "title": "", "project": 2, "base": "origin/dev", "agent": "x", "prompt": "go now", "tab": "3.7", "from": 3,
+        });
         ok("task add  --project 2 --base origin/dev --agent x --prompt go_now", "task.add", given.clone());
         given["tab"] = json!("4.1");
         ok("task add  --project 2 --base origin/dev --agent x --prompt go_now --tab 4.1", "task.add", given);
         ok(
             "task add a --checkout dev --project 2",
             "task.add",
-            json!({ "title": "a", "project": 2, "checkout": "dev" }),
+            json!({ "title": "a", "project": 2, "checkout": "dev", "from": 3 }),
         );
         ok("project branches 2", "project.branches", json!({ "project": 2 }));
         let cloned = json!({ "url": "git@x.y:a/b", "folder": "/w/web/..", "name": "c" });
@@ -206,7 +207,8 @@ mod tests {
         let made = json!({ "name": "new one", "folder": "/w/web", "plain": true });
         ok("project new new_one --plain", "project.new", made);
         ok("project find", "project.find", json!({ "folder": "/w/web" }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
+        let named =
+            json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true, "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));

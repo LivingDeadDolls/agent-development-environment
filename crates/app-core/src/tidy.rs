@@ -127,7 +127,7 @@ impl Core {
     /// 名前を、中のプログラムが付けた題に合わせる（次に `tidy` を呼んだとき）。
     pub(crate) fn name_by_itself(&self, task: TaskId) -> Result<(), Message> {
         let tasks = self.tasks()?;
-        tasks.folder(task).map_err(task_error)?;
+        tasks.project_folder(task).map_err(task_error)?;
         tasks.tidy(|one| one.auto |= one.id == task).map_err(task_error)
     }
 

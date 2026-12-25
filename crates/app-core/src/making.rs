@@ -310,9 +310,9 @@ mod tests {
         assert_eq!(room.core.make_task(task).unwrap_err().key, "error-worktree-base");
         room.core.resume_task(task, true).unwrap();
         assert_eq!((room.task(task).making, room.task(task).folder), (None, None), "プロジェクトのフォルダで作業する");
-        // 止まったままでも、外から開けて、消せる
+        // 止まったままでも、外から開けて、片付けられて、消せる
         let task = room.new_task("c", new("", ""), None);
-        for id in ["task.open", "task.remove"] {
+        for id in ["task.open", "task.archive", "task.remove"] {
             assert_eq!(room.core.run(id, json!({ "task": task })), Ok(Value::Null), "{id}");
         }
     }

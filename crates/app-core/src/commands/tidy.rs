@@ -111,7 +111,7 @@ impl Core {
             }
             "stop" => {
                 let Stop { task, force } = ask.read()?;
-                self.tasks()?.folder(task).map_err(task_error)?;
+                self.tasks()?.project_folder(task).map_err(task_error)?;
                 self.check_idle(task, &self.panes_of(task)?, force)?;
                 self.stop_tasks(&[task])?;
                 DONE
@@ -152,7 +152,7 @@ impl Core {
     }
 
     fn change_known(&self, task: TaskId, change: TaskChange) -> Result<Value, Message> {
-        self.tasks()?.folder(task).map_err(task_error)?;
+        self.tasks()?.project_folder(task).map_err(task_error)?;
         self.change_tasks(&[task], &change)?;
         self.tell(Change::Board);
         DONE
