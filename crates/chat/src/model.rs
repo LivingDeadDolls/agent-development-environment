@@ -4,7 +4,10 @@ use kernel::TaskId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::draft::{Attachment, Draft, Takes};
+use crate::{
+    draft::{Attachment, Draft, Takes},
+    session::SecretAsk,
+};
 
 /// 会話の番号。消しても、ほかの会話に使い回さない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -324,6 +327,8 @@ pub struct View {
     pub queue: Vec<Waiting>,
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,
+    /// エージェントが頼んでいる、秘密の値
+    pub secrets: Vec<SecretAsk>,
     pub problem: Option<Problem>,
 }
 

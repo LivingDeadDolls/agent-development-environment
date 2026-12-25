@@ -19,7 +19,16 @@ export interface View {
   queue: Waiting[];
   /** 答えを待っているもの（やり取りの中の番号） */
   asks: number[];
+  /** エージェントが頼んでいる、秘密の値 */
+  secrets: SecretAsk[];
   problem: Problem | null;
+}
+
+export interface SecretAsk {
+  id: number;
+  name: string;
+  /** 何に使うか。無ければ空 */
+  detail: string;
 }
 
 /** idle は、エージェントが動いていない（指示を送ると起動する）。stopping は、止めるように頼んで、終わるのを待っている */

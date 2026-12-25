@@ -4,13 +4,16 @@
   import { getHost, getTranslate } from '../../app/context.ts';
   import ChoiceButton from '../../components/ChoiceButton.svelte';
   import IconButton from '../../components/IconButton.svelte';
+  import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import SuggestList from '../../components/SuggestList.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import { isOver, type Choice, type View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
+  import { guard } from '../../domain/secret.ts';
   import Attachments from './Attachments.svelte';
   import { Recall } from './recall.ts';
+  import SecretDialog from './SecretDialog.svelte';
   import { Suggestions, type FileFinder, type Suggestion } from './suggestions.svelte.ts';
 
   /** 入力欄。上に付けたもの、下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
@@ -63,6 +66,7 @@
     if (!ready) return;
     suggestions.close();
     recall.reset();
+    guarded = false;
     onSend();
     await chat.send();
   }
@@ -118,14 +122,42 @@
     else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send();
     else if (key === 'Escape' && working && !draft.text) void stop();
     else if (step && leaves(step < 0)) void older(step < 0);
+    else if (key.toLowerCase() === 'v' && event.metaKey && event.shiftKey) {
+      asIs = true;
+      host.paste();
+    }
     else return;
     event.preventDefault();
+  }
+
+  /** これより長い貼り付けは、付ける文にする。入力欄が埋まって、書いた指示が見えなくなるため */
+  const LONG = { letters: 10_000, lines: 200 };
+  /** ⌘⇧V で貼り付けている。鍵も長い文も、そのまま入れる */
+  let asIs = false;
+  /** 貼り付けた文の中に鍵があり、秘密の値として付けた */
+  let guarded = $state(false);
+  let secret = $state(false);
+
+  /** 文字の貼り付け。そのまま入れてよければ false。 */
+  function pasteText(text: string): boolean {
+    if (asIs) return (asIs = false);
+    const secrets = view.attachments.filter((one) => one.type === 'excerpt' && one.source === 'secret').length;
+    const { text: safe, found } = guard(text, secrets + 1);
+    const lines = safe.split('\n').length;
+    const long = safe.length > LONG.letters || lines > LONG.lines;
+    if (!found.length && !long) return false;
+    for (const { name, value } of found) void draft.addSecret(name, value);
+    guarded = found.length > 0;
+    if (long) void draft.quote({ source: 'text', name: t('chat-pasted', { count: lines }), text: safe });
+    else area.insert(safe);
+    return true;
   }
 
   async function onpaste(event: ClipboardEvent) {
     const { clipboardData: data } = event;
     // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
-    if (data?.getData('text/plain')) return;
+    const text = data?.getData('text/plain');
+    if (text) return void (pasteText(text) && event.preventDefault());
     event.preventDefault();
     const images = [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
     // Finder でコピーしたファイルは、WebKit からは見えない
@@ -145,6 +177,7 @@
   {#if view.attachments.length || draft.adding}
     <div class="attached"><Attachments {chat} items={view.attachments} busy={draft.adding > 0} onRemove={(id) => void chat.detach(id)} /></div>
   {/if}
+  {#if guarded}<p class="note" role="status">{t('chat-secret-guarded')}</p>{/if}
   {#if refused}<p role="alert">{t('error-chat-no-images')}</p>{/if}
   <div class="text">
     <TextArea
@@ -162,7 +195,14 @@
     />
   </div>
   <div class="tools">
-    <IconButton icon="plus" size={16} label={t('chat-attach')} onclick={() => void draft.choose()} />
+    <Menu
+      icon="plus"
+      label={t('chat-attach')}
+      items={[
+        { label: t('chat-attach-files'), icon: 'file', onclick: () => void draft.choose() },
+        { label: t('chat-attach-secret'), icon: 'lock', onclick: () => (secret = true) },
+      ]}
+    />
     <div class="options">
       {#if agents.length > 1 && own}<ChoiceButton label={t('chat-agent')} value={own.name} image={own.icon} items={others} />{/if}
       {#each view.options as option (option.id)}
@@ -178,6 +218,7 @@
     <IconButton icon="arrow-up" size={16} label={working ? t('chat-send-later') : t('chat-send')} disabled={!ready} onclick={send} />
   </div>
 </div>
+{#if secret}<SecretDialog {chat} onClose={() => (secret = false)} />{/if}
 {#if suggested && root}
   <SuggestList id="{id}-suggest" label={suggestions.kind === 'command' ? t('chat-suggest-commands') : t('chat-suggest-files')} rows={suggestions.rows} at={suggestions.at} anchor={root} onPick={pick} onPoint={(at) => (suggestions.at = at)} />
 {/if}
@@ -220,6 +261,10 @@
     margin: 0;
     color: var(--err);
     font-size: var(--text-m);
+  }
+
+  .note {
+    color: var(--muted);
   }
 
   .tools,

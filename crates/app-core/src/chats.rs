@@ -185,6 +185,8 @@ impl Core {
             return Ok(());
         }
         let start = self.agent_script(&self.find_chat(chat)?, |manifest| manifest.agent_run)?;
+        // 前に渡した値のうち、まだあるもの
+        chats.hide(&self.secrets.values());
         chats.start(chat, start).map_err(|e| chat_error(e, chat))
     }
 

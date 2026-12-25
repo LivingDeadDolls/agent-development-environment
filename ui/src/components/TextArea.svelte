@@ -14,6 +14,11 @@
   export const caret = () => (area.selectionStart === area.selectionEnd ? area.selectionStart : null);
   /** 折り返しも含めて、1 行に収まっている */
   export const isOneLine = () => area.scrollHeight < 1.5 * parseFloat(getComputedStyle(area).lineHeight);
+  /** 選んでいる所か、カーソルの所に入れる。⌘Z で元に戻せる */
+  export function insert(text: string) {
+    area.focus();
+    document.execCommand('insertText', false, text);
+  }
   /** from から to までを text に替え、カーソルをその後ろに置く。⌘Z で元に戻せる */
   export function replace(from: number, to: number, text: string) {
     area.focus();

@@ -98,6 +98,7 @@ export const SHAPES = [
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
   ['crates/chat/src/ports.rs', 'Numbered', 'ui/src/domain/chat.ts', 'Numbered'],
   ...['View', 'Waiting', 'Choice', 'Pick', 'Problem', 'Tool', 'Place', 'Detail', 'Step', 'Permission', 'Allow', 'Question', 'Field'].map((name) => ['crates/chat/src/model.rs', name, 'ui/src/domain/chat.ts', name]),
+  ['crates/chat/src/session/secret.rs', 'SecretAsk', 'ui/src/domain/chat.ts', 'SecretAsk'],
   ...['Takes', 'Command'].map((name) => ['crates/chat/src/draft.rs', name, 'ui/src/domain/draft.ts', name]),
 ];
 

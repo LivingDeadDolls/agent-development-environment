@@ -90,6 +90,7 @@ pub const COMMANDS: &[Command] = &[
     act("chat.send", &["chat", "text"]),
     act("chat.draft", &["chat", "text"]),
     act("chat.attach", &["text"]),
+    act("chat.secret", &["name"]),
     act("chat.read", &["chat"]),
     act("chat.wait", &["chat"]),
     act("chat.answer", &["chat", "answer"]),

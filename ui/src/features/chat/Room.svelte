@@ -10,6 +10,7 @@
   import Composer from './Composer.svelte';
   import Now from './Now.svelte';
   import ProblemCard from './ProblemCard.svelte';
+  import SecretCard from './SecretCard.svelte';
   import Timeline from './Timeline.svelte';
   import type { FileFinder } from './suggestions.svelte.ts';
   import Welcome from './Welcome.svelte';
@@ -113,6 +114,7 @@
       <Now {chat} {view} />
       {#if view.problem}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
+      {#if view.secrets.length}{#key view.secrets[0]!.id}<SecretCard {chat} ask={view.secrets[0]!} />{/key}{/if}
       {#if view.queue.length}
         <ul>
           {#each view.queue as { id, text, attachments } (id)}<li><span>{text || attachments.map(({ name }) => name).join(', ')}</span><small>{t('chat-queue')}</small></li>{/each}

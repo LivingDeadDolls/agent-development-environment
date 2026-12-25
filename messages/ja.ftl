@@ -401,7 +401,9 @@ chat-timeline = やり取り
 chat-copy = コピー
 chat-input = メッセージ
 chat-input-example = メッセージを入力（@ でファイル、/ でコマンド）
-chat-attach = 画像やファイルを添付
+chat-attach = 添付
+chat-attach-files = 画像やファイル
+chat-attach-secret = 秘密の値（API キーなど）
 chat-attaching = 添付中
 chat-excerpt-note = コメント
 chat-excerpt-note-example = 直してほしいことなど
@@ -410,6 +412,22 @@ chat-attachments = 添付
 chat-detach = { $name } を外す
 chat-draft = 下書き
 chat-drop = ドロップして添付
+chat-pasted = { $count ->
+   *[other] 貼り付けた文（{ $count } 行）
+}
+chat-secret-title = 秘密の値を渡す
+chat-secret-detail = 値は会話に残らず、24 時間で消えます
+chat-secret-name = 名前
+chat-secret-value = 値
+chat-secret-submit = 添付
+chat-secret-guarded = 鍵を見つけたので、会話に残らない形で添付しました（そのまま貼り付けるには ⌘⇧V）
+chat-secret-ask = エージェントが { $name } を必要としています
+chat-secret-give = 渡す
+chat-secret-refuse = 渡さない
+chat-secret-text =
+    { $name } の値は、次のファイルに入っています（24 時間で消えます）。
+    { $path }
+    値を表示したり書き写したりせずに、使うコマンドの中で直接読んでください。例: "$(cat '{ $path }')"
 chat-suggest-commands = コマンド
 chat-suggest-files = ファイル
 chat-agent = エージェント
@@ -916,6 +934,9 @@ cli-usage =
     chat answer <会話> <答え> [--ask 番号]
                                         許可の確認（選択肢の番号か名前）か、質問（答えか、項目ごとの JSON）に答える。
                                         空の文字を渡すと、質問に答えずに進める
+    chat secret <名前> [--detail 理由] [--to 会話] [--seconds 秒]
+                                        鍵やパスワードなどを、利用者に入力してもらう。値の入ったファイルの場所を出す
+                                        （値は会話に残らない。会話を省略すると、今いるタブの会話）
     chat stop <会話>                    作業を止め、送っていなかった指示を出す。もう一度呼ぶと、強制的に止める
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
@@ -992,6 +1013,8 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-secret = 値を保存できませんでした: { $detail }
+error-chat-secret-refused = 利用者が値を渡しませんでした
 error-chat-file = ファイルが見つかりません: { $path }
 error-chat-image = 画像を読み込めませんでした
 error-chat-no-images = このエージェントは画像に対応していません

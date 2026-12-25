@@ -19,7 +19,7 @@
   const t = getTranslate();
   let shown = $state.raw<{ name: string; url: string } | null>(null);
   let reading = $state.raw<Excerpt | null>(null);
-  const ICONS = { file: 'file', diff: 'branch', terminal: 'terminal', page: 'box-out', reply: 'chat', text: 'list' } as const;
+  const ICONS = { file: 'file', diff: 'branch', terminal: 'terminal', page: 'box-out', reply: 'chat', text: 'list', secret: 'lock' } as const;
 
   /** 小さい画像。変わらないので、1 回だけ読む（状態が届くたびに読み直すと、消えて見える） */
   const pictures = new Map<number, Promise<string | null>>();

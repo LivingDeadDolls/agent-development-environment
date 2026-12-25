@@ -77,6 +77,8 @@ pub enum Source {
     Page,
     /// エージェントの返事
     Reply,
+    /// 秘密の値の置き場所（値は入っていない）
+    Secret,
     /// 貼り付けた文など
     #[default]
     Text,

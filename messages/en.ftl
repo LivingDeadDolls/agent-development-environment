@@ -427,7 +427,9 @@ chat-timeline = Conversation
 chat-copy = Copy
 chat-input = Message
 chat-input-example = Type a message (@ for files, / for commands)
-chat-attach = Attach images or files
+chat-attach = Attach
+chat-attach-files = Images or files
+chat-attach-secret = Secret value (API key, etc.)
 chat-attaching = Attaching
 chat-excerpt-note = Comment
 chat-excerpt-note-example = What to change, for example
@@ -436,6 +438,23 @@ chat-attachments = Attachments
 chat-detach = Remove { $name }
 chat-draft = Draft
 chat-drop = Drop to attach
+chat-pasted = { $count ->
+    [one] Pasted text ({ $count } line)
+   *[other] Pasted text ({ $count } lines)
+}
+chat-secret-title = Hand Over a Secret Value
+chat-secret-detail = The value isn’t kept in the chat and is gone in 24 hours
+chat-secret-name = Name
+chat-secret-value = Value
+chat-secret-submit = Attach
+chat-secret-guarded = Found a key and attached it without keeping it in the chat (⌘⇧V pastes it as is)
+chat-secret-ask = The agent needs { $name }
+chat-secret-give = Hand over
+chat-secret-refuse = Don’t hand over
+chat-secret-text =
+    The value of { $name } is in this file (gone in 24 hours):
+    { $path }
+    Don’t print or copy the value. Read it directly inside the command that uses it, e.g. "$(cat '{ $path }')"
 chat-suggest-commands = Commands
 chat-suggest-files = Files
 chat-agent = Agent
@@ -961,6 +980,9 @@ cli-usage =
     chat answer <chat> <answer> [--ask number]
                                         Answer a permission request (the ID or name of an option) or a question
                                         (the answer, or JSON with a value for each field). Pass empty text to skip a question
+    chat secret <name> [--detail reason] [--to chat] [--seconds seconds]
+                                        Ask the user to enter a key or a password. Prints the path of a file with the value
+                                        (it isn’t kept in the chat). Without --to, asks in the chat of the current tab
     chat stop <chat>                    Stop the work and print the prompts that were not sent. Run it again to force it to stop
     chat options <chat>                 List what you can choose, such as the model and permission mode
                                         (option, current value, choices)
@@ -1029,6 +1051,8 @@ error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
+error-chat-secret = Couldn’t save the value: { $detail }
+error-chat-secret-refused = The user didn’t hand over the value
 error-chat-file = File not found: { $path }
 error-chat-image = Couldn’t read the image
 error-chat-no-images = This agent doesn’t support images

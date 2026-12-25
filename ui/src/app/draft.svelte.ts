@@ -1,4 +1,4 @@
-import type { Command } from '../domain/draft.ts';
+import type { Command, Context } from '../domain/draft.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChatPort } from '../ports/chat.ts';
 import { toMessage } from './to-message.ts';
@@ -78,6 +78,10 @@ export class Draft {
   }
   /** ファイルかフォルダ（絶対パス）を付ける。 */
   addFiles = (paths: string[]): Promise<void> => this.#add(() => this.#port.attachFiles(this.#chat, paths));
+  /** 抜き出した文を付ける。 */
+  quote = (context: Context): Promise<void> => this.#add(async () => void (await this.#port.attach({ to: String(this.#chat) }, context)));
+  /** 秘密の値を、会話に残さずに付ける。 */
+  addSecret = (name: string, value: string): Promise<void> => this.#add(() => this.#port.attachSecret(this.#chat, name, value));
   /** ファイルになっていない画像を付ける。 */
   addImage = (image: File): Promise<void> => this.#add(async () => this.#port.attachImage(this.#chat, image.name, await base64(image)));
   /** 付けている途中のものと、書き留めている途中のものが、済むまで待つ。 */

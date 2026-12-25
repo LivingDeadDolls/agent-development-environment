@@ -125,6 +125,7 @@ impl Core {
     }
 
     pub fn detach(&self, chat: ChatId, id: u32) -> Result<(), Message> {
+        self.drop_secret(&self.find_chat(chat)?, id);
         self.chats()?.detach(chat, id).map_err(|e| chat_error(e, chat))
     }
 

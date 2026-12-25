@@ -18,7 +18,7 @@ const OPTIONS: &[&str] = &[
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "plain", "staged", "chat", "fresh"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
-const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
+const THIS_TAB: &[&str] = &["tab.split", "tab.read", "chat.secret"];
 /// 書かなければ、今いるフォルダになるもの。
 const THIS_FOLDER: &[&str] = &["project.add", "project.clone", "project.new", "project.find"];
 /// 書かなければ、今いるタスクになるもの。

@@ -998,6 +998,18 @@ pub fn annotate(core: State<Core>, chat: ChatId, id: u32, note: &str) -> Result<
     core.annotate(chat, id, note)
 }
 
+/// 秘密の値を、場所だけを渡すファイルにして、書きかけの指示に付ける。
+#[command(async)]
+pub fn attach_secret(core: State<Core>, chat: ChatId, name: &str, value: &str) -> Result<(), Message> {
+    core.attach_secret(chat, name, value)
+}
+
+/// エージェントに頼まれた秘密の値を渡す。断るなら `value` は無し。
+#[command(async)]
+pub fn answer_secret(core: State<Core>, chat: ChatId, id: u64, value: Option<String>) -> Result<(), Message> {
+    core.answer_secret(chat, id, value.as_deref())
+}
+
 /// 付けた画像の URL。
 #[command(async)]
 pub fn attached_image(core: State<Core>, chat: ChatId, id: u32, small: bool) -> Result<Option<String>, Message> {

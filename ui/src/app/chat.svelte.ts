@@ -127,6 +127,7 @@ export class Chat {
     return this.draft.send();
   };
   detach = (id: number) => this.#attempt(() => this.port.detach(this.id, id));
+  answerSecret = (id: number, value: string | null) => this.#attempt(() => this.port.answerSecret(this.id, id, value));
   answer = (number: number, answer: unknown) => this.#attempt(() => this.port.answer(this.id, number, answer));
   choose = (option: string, value: string | boolean) => this.#attempt(() => this.port.choose(this.id, option, value));
 

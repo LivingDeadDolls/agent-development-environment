@@ -1,6 +1,7 @@
 //! 会話 1 つの今。エージェントから届く 1 行ごとに、やり取りと状態を進める。
 
 mod draft;
+mod secret;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -16,6 +17,7 @@ use serde_json::{Value, json};
 use crate::{
     ChatError, acp,
     draft::{Attached, Attachment, Command},
+    hidden::Hidden,
     model::{
         Chat, Choice, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind, Progress, Question,
         Status, Tool, View, Waiting,
@@ -65,6 +67,8 @@ pub enum Change<'a> {
     },
 }
 
+pub use secret::SecretAsk;
+
 pub type Listener = Box<dyn Fn(&Change) + Send>;
 /// 付いている画面の番号。
 pub type ListenerId = u64;
@@ -113,6 +117,10 @@ pub(crate) struct Session {
     repository: Arc<dyn ChatRepository>,
     /// `initialize` で名乗る、アプリの名前と版
     client: Arc<Value>,
+    /// 残さない値
+    hidden: Arc<Hidden>,
+    /// 利用者に頼んでいる、秘密の値
+    wanted_secrets: Vec<secret::Wanted>,
     agent: Option<Box<dyn Agent>>,
     /// エージェントを起動した回数。前のものから遅れて届いたものを見分ける
     pub run: u64,
@@ -170,11 +178,13 @@ fn explained(error: &Value) -> String {
 }
 
 impl Session {
-    pub fn new(chat: Chat, repository: Arc<dyn ChatRepository>, client: Arc<Value>) -> Self {
+    pub fn new(chat: Chat, repository: Arc<dyn ChatRepository>, client: Arc<Value>, hidden: Arc<Hidden>) -> Self {
         Self {
             chat,
             repository,
             client,
+            hidden,
+            wanted_secrets: vec![],
             agent: None,
             run: 0,
             folder: String::new(),
@@ -211,6 +221,7 @@ impl Session {
             attachments: self.chat.notes.draft.attachments.clone(),
             queue: self.chat.notes.queue.clone(),
             asks: self.asks.iter().map(|(number, _)| *number).collect(),
+            secrets: self.secret_asks(),
             problem: self.problem.clone(),
         }
     }
@@ -262,6 +273,9 @@ impl Session {
         if let Some((number, _)) = self.asks.first() {
             return (Some(Status::Blocked), self.asking(*number));
         }
+        if let Some(ask) = self.secret_asks().first() {
+            return (Some(Status::Blocked), ask.name.clone());
+        }
         let title = |kept: &Kept| match &kept.item {
             Item::Tool(tool) if !tool.progress.is_over() => Some(brief(&tool.title)),
             _ => None,
@@ -300,7 +314,7 @@ impl Session {
 
     /// 待つのをやめてよければ、今の状態。何もしていなければ None。
     pub fn settled(&self) -> Option<Option<Status>> {
-        if !self.asks.is_empty() {
+        if !self.asks.is_empty() || !self.secret_asks().is_empty() {
             Some(Some(Status::Blocked))
         } else if self.busy() {
             None
@@ -409,6 +423,11 @@ impl Session {
             all.push_str(&text);
             *unsaved = true;
             let number = open.number;
+            // 値が、いくつかに分かれて届いた
+            if let Some(masked) = self.hidden.masked(all) {
+                *all = masked;
+                return self.show_item(number);
+            }
             return self.tell(&Change::Text { number, text: &text });
         }
         let number = self.push(if thought { Item::Thought { text } } else { Item::Agent { text } }, None);
@@ -418,10 +437,14 @@ impl Session {
     /// 道具の呼び出しを足すか、書かれている項目だけを変えて、その番号を返す。
     /// 知らない呼び出しの続き（題が無い）は、`needed` でなければ捨てる。
     fn tool(&mut self, update: &Value, needed: bool) -> Option<u32> {
-        let (call, folder) = (update["toolCallId"].as_str()?, self.folder.clone());
+        let (call, folder, hidden) = (update["toolCallId"].as_str()?, self.folder.clone(), self.hidden.clone());
         if let Some(&number) = self.tools.get(call) {
             let Kept { item: Item::Tool(tool), detail, unsaved } = self.keep(number)? else { return None };
-            acp::update_tool(update, &folder, tool, detail.get_or_insert_default());
+            let detail = detail.get_or_insert_default();
+            acp::update_tool(update, &folder, tool, detail);
+            if let Some(masked) = hidden.masked(&detail.log) {
+                detail.log = masked;
+            }
             *unsaved = true;
             self.show_item(number);
             return Some(number);
@@ -548,6 +571,7 @@ impl Session {
         self.run += 1;
         self.phase = Phase::Idle;
         self.asks.clear();
+        self.refuse_secrets();
         self.asked.clear();
         self.tools.clear();
         self.cancel_tools();

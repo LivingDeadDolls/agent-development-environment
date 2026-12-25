@@ -1481,6 +1481,14 @@ pub fn chat_attach() -> Message {
     Message { key: "chat-attach".into(), args: [].into() }
 }
 
+pub fn chat_attach_files() -> Message {
+    Message { key: "chat-attach-files".into(), args: [].into() }
+}
+
+pub fn chat_attach_secret() -> Message {
+    Message { key: "chat-attach-secret".into(), args: [].into() }
+}
+
 pub fn chat_attaching() -> Message {
     Message { key: "chat-attaching".into(), args: [].into() }
 }
@@ -1511,6 +1519,50 @@ pub fn chat_draft() -> Message {
 
 pub fn chat_drop() -> Message {
     Message { key: "chat-drop".into(), args: [].into() }
+}
+
+pub fn chat_pasted(arg_count: Arg) -> Message {
+    Message { key: "chat-pasted".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn chat_secret_title() -> Message {
+    Message { key: "chat-secret-title".into(), args: [].into() }
+}
+
+pub fn chat_secret_detail() -> Message {
+    Message { key: "chat-secret-detail".into(), args: [].into() }
+}
+
+pub fn chat_secret_name() -> Message {
+    Message { key: "chat-secret-name".into(), args: [].into() }
+}
+
+pub fn chat_secret_value() -> Message {
+    Message { key: "chat-secret-value".into(), args: [].into() }
+}
+
+pub fn chat_secret_submit() -> Message {
+    Message { key: "chat-secret-submit".into(), args: [].into() }
+}
+
+pub fn chat_secret_guarded() -> Message {
+    Message { key: "chat-secret-guarded".into(), args: [].into() }
+}
+
+pub fn chat_secret_ask(arg_name: Arg) -> Message {
+    Message { key: "chat-secret-ask".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn chat_secret_give() -> Message {
+    Message { key: "chat-secret-give".into(), args: [].into() }
+}
+
+pub fn chat_secret_refuse() -> Message {
+    Message { key: "chat-secret-refuse".into(), args: [].into() }
+}
+
+pub fn chat_secret_text(arg_name: Arg, arg_path: Arg) -> Message {
+    Message { key: "chat-secret-text".into(), args: [("name".into(), arg_name), ("path".into(), arg_path)].into() }
 }
 
 pub fn chat_suggest_commands() -> Message {
@@ -3179,6 +3231,14 @@ pub fn error_chat_option(arg_option: Arg) -> Message {
 
 pub fn error_chat_value() -> Message {
     Message { key: "error-chat-value".into(), args: [].into() }
+}
+
+pub fn error_chat_secret(arg_detail: Arg) -> Message {
+    Message { key: "error-chat-secret".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_chat_secret_refused() -> Message {
+    Message { key: "error-chat-secret-refused".into(), args: [].into() }
 }
 
 pub fn error_chat_file(arg_path: Arg) -> Message {

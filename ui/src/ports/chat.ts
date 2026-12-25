@@ -26,6 +26,10 @@ export interface ChatPort {
   detach(chat: number, id: number): Promise<void>;
   /** 文脈を、送らずに入力欄に付ける。会話を決めなければ、タスクで使っているもの（無ければ開く）。付けた会話のタブを返す */
   attach(to: { task: number } | { to: string }, context: Context): Promise<string>;
+  /** 秘密の値を、会話に残さずに付ける（値はファイルに置き、場所だけを渡す） */
+  attachSecret(chat: number, name: string, value: string): Promise<void>;
+  /** エージェントに頼まれた秘密の値を渡す。断るなら null */
+  answerSecret(chat: number, id: number, value: string | null): Promise<void>;
   /** 付けた、抜き出した文 */
   text(chat: number, id: number): Promise<string | null>;
   /** 抜き出した文に付けたコメントを変える */

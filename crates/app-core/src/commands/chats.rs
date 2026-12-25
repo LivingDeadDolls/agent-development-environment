@@ -149,6 +149,7 @@ impl Core {
                 self.attach_context(&chat, context)?;
                 Ok(self.chat_tab_name(&chat).into())
             }
+            "secret" => self.ask_secret(ask.read()?),
             "read" => {
                 let Read { chat, turns } = ask.read()?;
                 Ok(self.transcript(&self.chat_named(&chat)?, turns)?.into())

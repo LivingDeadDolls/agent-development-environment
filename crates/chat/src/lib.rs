@@ -3,6 +3,7 @@
 
 mod acp;
 mod draft;
+mod hidden;
 mod model;
 mod ports;
 mod session;
@@ -13,7 +14,7 @@ pub use model::{
     Pick, Place, Problem, ProblemKind, Progress, Question, Status, Step, Tool, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Written};
-pub use session::{Change, Listener, ListenerId};
+pub use session::{Change, Listener, ListenerId, SecretAsk};
 
 use std::{
     collections::BTreeMap,
@@ -24,6 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use hidden::Hidden;
 use kernel::{StoreError, TaskId};
 use serde_json::{Value, json};
 use session::Session;
@@ -81,6 +83,7 @@ pub struct Chats {
     repository: Arc<dyn ChatRepository>,
     agents: Box<dyn Agents>,
     client: Arc<Value>,
+    hidden: Arc<Hidden>,
     /// 初めて使うときに読む
     all: Mutex<Option<All>>,
     last_listener: AtomicU64,
@@ -90,7 +93,17 @@ impl Chats {
     /// `name` と `version` は、エージェントに名乗る、アプリの名前と版。
     pub fn new(repository: Arc<dyn ChatRepository>, agents: Box<dyn Agents>, name: &str, version: &str) -> Self {
         let client = Arc::new(json!({ "name": name, "title": name, "version": version }));
-        Self { repository, agents, client, all: Mutex::default(), last_listener: AtomicU64::default() }
+        let hidden = Arc::default();
+        Self { repository, agents, client, hidden, all: Mutex::default(), last_listener: AtomicU64::default() }
+    }
+
+    fn session(&self, chat: Chat) -> Session {
+        Session::new(chat, self.repository.clone(), self.client.clone(), self.hidden.clone())
+    }
+
+    /// 会話に残さない値を、全部入れ替える。エージェントが出しても、伏せたものを記録し、見せる。
+    pub fn hide(&self, values: &[String]) {
+        self.hidden.set(values);
     }
 
     fn with_all<T>(&self, act: impl FnOnce(&mut All) -> T) -> Result<T, StoreError> {
@@ -98,7 +111,7 @@ impl Chats {
         if all.is_none() {
             let mut read = BTreeMap::new();
             for chat in self.repository.load()? {
-                let mut session = Session::new(chat, self.repository.clone(), self.client.clone());
+                let mut session = self.session(chat);
                 session.recover()?;
                 read.insert(session.chat.id, seat(session));
             }
@@ -125,7 +138,7 @@ impl Chats {
         self.with_all(|all| {
             let id = self.repository.add(task, agent)?;
             let chat = Chat { id, task, agent: agent.into(), notes: Notes::default(), last: 0 };
-            all.insert(id, seat(Session::new(chat, self.repository.clone(), self.client.clone())));
+            all.insert(id, seat(self.session(chat)));
             Ok(id)
         })?
     }
@@ -166,9 +179,12 @@ impl Chats {
             let run = session.run;
             // 弱い参照で持つ。強いと、エージェントと会話が互いを持ち合い、会話を手放してもエージェントが残る
             let (line, exit) = (Arc::downgrade(&live), Arc::downgrade(&live));
+            let (hidden, hidden_too) = (self.hidden.clone(), self.hidden.clone());
             let started = self.agents.start(
                 &start,
                 Box::new(move |text| {
+                    let masked = hidden.masked(text);
+                    let text = masked.as_deref().unwrap_or(text);
                     if let Some(live) = line.upgrade() {
                         live.with(|session| {
                             if session.run == run {
@@ -177,7 +193,8 @@ impl Chats {
                         });
                     }
                 }),
-                Box::new(move |said| {
+                Box::new(move |mut said| {
+                    said.said = hidden_too.masked(&said.said).unwrap_or(said.said);
                     if let Some(live) = exit.upgrade() {
                         live.with(|session| {
                             if session.run == run {
@@ -331,6 +348,35 @@ impl Chats {
     /// 許可の確認か、質問（やり取りの `number` 番）に答える。許可なら選択肢の番号、質問なら欄ごとの値。質問に答えないなら null。
     pub fn answer(&self, chat: ChatId, number: u32, answer: &Value) -> Result<(), ChatError> {
         self.get(chat)?.with(|session| session.answer(number, answer))
+    }
+
+    /// 秘密の値を利用者に頼み、値の入ったファイルの場所が届くまで待つ。断られたか、時間が過ぎたら None。
+    pub fn ask_secret(
+        &self,
+        chat: ChatId,
+        name: &str,
+        detail: &str,
+        limit: Duration,
+    ) -> Result<Option<String>, ChatError> {
+        let (live, start) = (self.get(chat)?, Instant::now());
+        let id = live.with(|session| session.ask_secret(name, detail));
+        let mut session = live.lock();
+        loop {
+            if let Some(answer) = session.take_secret(id) {
+                return Ok(answer);
+            }
+            let left = limit.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                session.forget_secret(id);
+                return Ok(None);
+            }
+            session = live.moved.wait_timeout(session, left).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// 頼まれた秘密の値に答える。`path` は値の入ったファイルの場所で、断るなら None。
+    pub fn answer_secret(&self, chat: ChatId, id: u64, path: Option<String>) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.answer_secret(id, path))
     }
 
     /// 選ばせるもの（モデルなど）の値を変える。

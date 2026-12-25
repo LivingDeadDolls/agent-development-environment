@@ -9,8 +9,8 @@ export type Attachment = { id: number; name: string } & (
   | { type: 'excerpt'; source: Source; uri: string; brief: string; lines: number; bytes: number; note: string }
 );
 
-/** 抜き出した元。page は Web ページ、reply はエージェントの返事 */
-export type Source = 'file' | 'diff' | 'terminal' | 'page' | 'reply' | 'text';
+/** 抜き出した元。page は Web ページ、reply はエージェントの返事、secret は秘密の値の置き場所（値は入っていない） */
+export type Source = 'file' | 'diff' | 'terminal' | 'page' | 'reply' | 'text' | 'secret';
 
 /** 会話の入力欄に付ける文脈。ほかの画面は、app/context.ts の getAttach で渡す。形は crates/app-core/src/drafts.rs の Context */
 export interface Context {

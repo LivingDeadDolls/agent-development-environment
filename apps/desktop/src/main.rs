@@ -284,6 +284,8 @@ fn main() {
             commands::attached_image,
             commands::attached_text,
             commands::annotate,
+            commands::attach_secret,
+            commands::answer_secret,
             commands::wake_chat,
             commands::can_update,
             commands::check_update,

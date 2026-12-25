@@ -19,6 +19,7 @@ mod plugins;
 mod projects;
 mod reviews;
 mod routes;
+mod secrets;
 mod shortcuts;
 mod tidy;
 mod web;
