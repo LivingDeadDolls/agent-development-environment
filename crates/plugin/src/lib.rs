@@ -175,9 +175,44 @@ pub struct PageRow {
     pub current: bool,
     /// この行でできること（`PageAction` の `id`）
     pub actions: Vec<String>,
+    /// 下の段に並べる棒
+    pub meters: Vec<Meter>,
+}
+
+/// 割合の棒 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Meter {
+    pub title: String,
+    /// 棒の長さ（0〜100）
+    pub ratio: f64,
+    /// 棒の隣に出す文
+    pub text: String,
+    pub tone: Option<Tone>,
+}
+
+/// 棒の目立たせ方。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    Warning,
+    Error,
+}
+
+/// 「見出し=割合=文=色」。割合が読めないものは出さない。
+fn meter(text: &str) -> Option<Meter> {
+    let mut parts = text.split('=');
+    let [title, ratio, text, tone] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+    let ratio = ratio.trim().parse().ok().filter(|ratio: &f64| ratio.is_finite())?.clamp(0.0, 100.0);
+    let tone = match tone {
+        "warning" => Some(Tone::Warning),
+        "error" => Some(Tone::Error),
+        _ => None,
+    };
+    Some(Meter { title: title.into(), ratio, text: text.into(), tone })
 }
 
 /// 子ページのスクリプトの出力を読む。1 行に 1 つ「値<タブ>見出し<タブ>短い文字<タブ>説明<タブ>今のものなら current<タブ>できること（空白区切り）」。
+/// その後ろに、棒を「<タブ>見出し=割合=文=色」で、いくつでも足せる。
 pub fn page_rows(text: &str) -> Vec<PageRow> {
     let row = |line: &str| {
         let mut parts = line.split('\t');
@@ -189,6 +224,7 @@ pub fn page_rows(text: &str) -> Vec<PageRow> {
             detail: detail.into(),
             current: current == "current",
             actions: actions.split_whitespace().map(str::to_owned).collect(),
+            meters: parts.filter_map(meter).collect(),
         }
     };
     text.lines().filter(|line| !line.trim().is_empty()).map(row).collect()
@@ -350,6 +386,7 @@ mod tests {
             detail: detail.into(),
             current,
             actions: actions.iter().map(|&id| id.to_owned()).collect(),
+            meters: vec![],
         };
         // 値が空の行もある
         let text = "\tme\t\tPro\tcurrent\trename\n\n~/a b\tyou\twork\t\t\tuse  rename\nalone\n";
@@ -359,6 +396,12 @@ mod tests {
             row("alone", "", "", "", false, &[]),
         ];
         assert_eq!(page_rows(text), expected);
+        let meters = |text: &str| page_rows(&format!("a\t\t\t\t\t{text}")).remove(0).meters;
+        let one = |title: &str, ratio, text: &str, tone| Meter { title: title.into(), ratio, text: text.into(), tone };
+        assert_eq!(
+            meters("\tw=26=26% used=\th=900=x=error\tz=NaN=\t=\tk=5"),
+            [one("w", 26.0, "26% used", None), one("h", 100.0, "x", Some(Tone::Error)), one("k", 5.0, "", None)]
+        );
     }
 
     #[test]

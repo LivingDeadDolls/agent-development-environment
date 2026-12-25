@@ -22,14 +22,13 @@ accounts() {
     END { printf "\t%s\n%s", usual, all }'
 }
 
-# 設定ディレクトリ（引数。空なら、普段のログイン）でログインしている人を「メールアドレス<タブ>組織名<タブ>プラン」で出す。
-# ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空。調べた結果は保存しておき、2 分より古ければ調べ直す。
-# 2 つ目の引数が now なら、調べ終わるまで待つ。無ければ、古いものを出しつつ、次のために裏で調べ直す
-who() (
-  saved=$TASK_PLUGIN_DATA/who-$(printf %s "$1" | cksum | cut -d ' ' -f 1)
+# 調べた結果を、保存しておいて出す。引数は、調べるもの（ask_ の後ろの名前）・設定ディレクトリ・何分前までを新しいとみなすか・待つか。
+# 4 つ目が now なら、調べ終わるまで待つ。無ければ、古いものを出しつつ、次のために裏で調べ直す
+cached() (
+  saved=$TASK_PLUGIN_DATA/$1-$(printf %s "$2" | cksum | cut -d ' ' -f 1)
   renew() {
     new=$(mktemp "$saved.XXXXXX")
-    if (ask_who "$1") > "$new" 2> /dev/null; then
+    if ("ask_$1" "$2") > "$new" 2> /dev/null; then
       mv "$new" "$saved"
     else
       # 聞けないだけなら、前の結果を残す
@@ -37,15 +36,22 @@ who() (
       [ -e "$saved" ] || : > "$saved"
     fi
   }
-  if [ -z "$(find "$saved" -mmin -2 2> /dev/null)" ]; then
-    if [ -e "$saved" ] && [ "${2-}" != now ]; then
-      renew "$1" > /dev/null 2>&1 &
+  if [ -z "$(find "$saved" -mmin "-$3" 2> /dev/null)" ]; then
+    if [ -e "$saved" ] && [ "${4-}" != now ]; then
+      renew "$1" "$2" > /dev/null 2>&1 &
     else
-      renew "$1"
+      renew "$1" "$2"
     fi
   fi
   cat "$saved"
 )
+
+# 設定ディレクトリ（引数。空なら、普段のログイン）でログインしている人を「メールアドレス<タブ>組織名<タブ>プラン」で出す。
+# ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空。2 つ目の引数は、cached の 4 つ目
+who() { cached who "$1" 2 "${2-}"; }
+
+# 設定ディレクトリ（引数）の使用量を、枠ごとに「長さ（分）:使った割合:色」で、空白で区切って出す。取れない枠は出さない。色は warning か error
+used() { cached used "$1" 4 now; }
 
 # 設定ディレクトリ（引数）の、タブに出す短い名前。付けていなければ、メールアドレスの @ より前。それも分からなければ、フォルダの名前。
 # 普段のログインは、名前を付けたときだけ
@@ -97,9 +103,30 @@ shown() {
 ask_who() {
   here=$(cd "$(dirname "$0")" && pwd)
   PLUGIN_CONFIG_DIR=$1
+  # 無いフォルダを渡すと、claude が作ってしまう。まだ開いていないアカウントは、ログインもしていない
+  [ -z "$1" ] || [ -d "$1" ] || {
+    printf '\t\t\tout\n'
+    return
+  }
   . "$here/claude.sh"
   cd /
-  perl -e 'alarm 20; exec @ARGV' "$claude" auth status --json | osascript -l JavaScript "$here/who.js"
+  # プランの正しい名前は、人が読む形のほうにだけある（JSON の subscriptionType は、Ultra でも max）
+  for form in --text --json; do perl -e 'alarm 20; exec @ARGV' "$claude" auth status $form || :; done | osascript -l JavaScript "$here/who.js"
+}
+
+# 使用量を、claude に聞く。引数は、設定ディレクトリ。会話はせず、記録も残さない
+ask_used() {
+  here=$(cd "$(dirname "$0")" && pwd)
+  PLUGIN_CONFIG_DIR=$1
+  . "$here/claude.sh"
+  # 付けたままだと、使用量も取りに行かない
+  unset CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+  cd /
+  # skip_behaviors が無いと、過去の会話を全部調べて、30 秒ほどかかる
+  echo '{"type":"control_request","request_id":"used","request":{"subtype":"get_usage","skip_behaviors":true}}' |
+    perl "$here/ask.pl" '"control_response"' "$claude" -p --setting-sources user --settings '{"disableAllHooks":true}' \
+      --strict-mcp-config --no-session-persistence --input-format stream-json --output-format stream-json --verbose |
+    osascript -l JavaScript "$here/used.js"
 }
 
 # ブラウザーでログインし、終わるまで待つ。引数は、設定ディレクトリ。裏（&）で動かして使う（止められるように、claude に入れ替わる）

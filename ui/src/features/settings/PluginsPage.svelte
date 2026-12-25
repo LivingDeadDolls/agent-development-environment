@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
+  import Breadcrumbs from '../../components/Breadcrumbs.svelte';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import Switch from '../../components/Switch.svelte';
@@ -47,6 +48,12 @@
   /** 詳細か、一覧（null）を、先頭から見せる */
   const show = (id: string | null) => turnPage(top, () => ([opened, turned] = [id, null]));
   const turn = (page: string | null) => turnPage(top, () => (turned = page));
+  /** 今いる所までの道順 */
+  const steps = $derived([
+    { label: t('settings-page-plugins'), onclick: () => void show(null) },
+    ...(detailed ? [{ label: detailed.name, onclick: subpage && (() => void turn(null)) }] : []),
+    ...(subpage ? [{ label: subpage.title }] : []),
+  ]);
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
   const installed = $derived(shown.filter(({ builtin }) => !builtin));
   const bundled = $derived(shown.filter(({ builtin }) => builtin));
@@ -82,10 +89,10 @@
     <p class="none">{t('settings-plugins-none')}</p>
   {/each}
 {:else if detailed && subpage}
-  <div class="back"><Button label={detailed.name} icon="chevron-left" size="small" onclick={() => void turn(null)} /></div>
+  <Breadcrumbs label={t('settings-path')} {steps} />
   <PluginSettingPage plugin={detailed} page={subpage} {act} />
 {:else if detailed}
-  <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" onclick={() => void show(null)} /></div>
+  <Breadcrumbs label={t('settings-path')} {steps} />
   <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
   {#if subpages.length}
     <Section>
@@ -208,11 +215,6 @@
   .item > :global([role='switch']) {
     position: relative;
     z-index: 1;
-  }
-
-  .back {
-    display: flex;
-    margin-block-end: var(--space-4);
   }
 
   .head {

@@ -55,7 +55,7 @@
   aria-labelledby={id}
 >
   <div class="frame">
-    <nav aria-label={label}>
+    <nav class="steady" aria-label={label}>
       <h2 {id}>{title}</h2>
       {#each pages as one, i (one.id)}
         {#if one.group !== pages[i - 1]?.group}<h3 class="group">{one.group}</h3>{/if}
@@ -68,7 +68,7 @@
         {@render tools?.()}
         <IconButton icon="close" size={16} label={close} onclick={shut} />
       </header>
-      <div class="scroll" bind:this={scroll}>
+      <div class="scroll steady" bind:this={scroll}>
         <div class="content">
           <h3>{pages.find((one) => one.id === page)?.label}</h3>
           {@render children()}
@@ -108,8 +108,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    overflow-y: auto;
-    padding: var(--space-2);
+    padding: var(--space-2) 0 var(--space-2) var(--space-2);
     border-inline-end: 1px solid var(--line);
     background: var(--bg);
   }
@@ -181,7 +180,6 @@
 
   .scroll {
     flex: 1;
-    overflow-y: auto;
     min-height: 0;
   }
 

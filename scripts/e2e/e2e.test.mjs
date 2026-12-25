@@ -304,7 +304,7 @@ test('テーマを作り、色と名前を変え、消すと標準に戻る', as
   fill('名前', 'night');
   await until(() => assert.match(config(), /title = "night"/));
   shot('テーマの編集');
-  click('button', '表示の設定に戻る');
+  click('button', '表示', { nth: 1 });
   await sees('テーマ night');
   shot('テーマの一覧');
   close();
@@ -440,7 +440,9 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('me@example.com');
   click('button', 'アカウント');
   await sees('ログイン中のアカウント');
-  await sees('見本の会社 · Team');
+  await sees('見本の会社 · Ultra');
+  await sees('26% 使用済み');
+  await sees('41% 使用済み');
   // 追加は、途中でやめれば、何も残さない
   const added = () => (existsSync(join(data(), 'plugin-data/claude/accounts')) ? readdirSync(join(data(), 'plugin-data/claude/accounts')) : []);
   writeFileSync(join(home, 'bin/hold'), '');

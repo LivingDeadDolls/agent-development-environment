@@ -22,6 +22,11 @@
     margin-block-end: var(--space-2);
   }
 
+  /* ボタンがあっても、見出しの高さをほかとそろえる */
+  header > :global(button) {
+    margin-block: calc(-1 * var(--space-1));
+  }
+
   h4 {
     flex: 1;
     margin: 0;

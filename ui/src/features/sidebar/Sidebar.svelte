@@ -83,7 +83,7 @@
       <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => (dialog = { kind: 'new-task', project: current })} />
     </div>
   {/if}
-  <div class="projects" bind:this={list}>
+  <div class="projects steady" bind:this={list}>
     {#each groups as { project, tasks, open } (project.id)}
       <ProjectGroup {project} {tasks} {open} {searching} {reorder} {statusOf} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
     {:else}
@@ -147,7 +147,6 @@
 
   .projects {
     flex: 1;
-    overflow-y: auto;
-    padding: var(--space-1) var(--space-2) 0;
+    padding: var(--space-1) 0 0 var(--space-2);
   }
 </style>

@@ -6,6 +6,7 @@
   import IconButton from '../../components/IconButton.svelte';
   import { icons, type IconName } from '../../components/icons.ts';
   import Menu from '../../components/Menu.svelte';
+  import Meter from '../../components/Meter.svelte';
   import TextField from '../../components/TextField.svelte';
   import type { PageAction, PageRow, Plugin, SettingPage } from '../../domain/plugin.ts';
   import Section from './Section.svelte';
@@ -29,8 +30,6 @@
     asking = { action, row };
   }
 </script>
-
-<h4>{page.title}</h4>
 
 <Section title={page.heading || undefined}>
   {#snippet tools()}
@@ -59,6 +58,17 @@
       {#if more.length}
         <Menu label={t('settings-plugin-page-more', { name: row.title })} items={more.map((action) => ({ label: action.title, onclick: () => start(action, row) }))} />
       {/if}
+      {#if row.meters.length}
+        <div class="meters">
+          {#each row.meters as { title, ratio, text, tone } (title)}
+            <div class="meter">
+              <span>{title}</span>
+              <Meter {ratio} {tone} />
+              <span class="amount">{text}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/each}
   {#if waiting}
@@ -83,21 +93,16 @@
 {/if}
 
 <style>
-  h4 {
-    margin: 0 0 var(--space-4);
-    font-size: var(--text-xl);
-    font-weight: 600;
-  }
-
   .row {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
     padding: var(--space-3) var(--space-4);
   }
 
   .text {
-    flex: 1;
+    flex: 1 0 0;
     min-width: 0;
   }
 
@@ -109,6 +114,30 @@
 
   .line + .line {
     margin-block-start: 2px;
+  }
+
+  /* 行ごとに棒の位置がずれないように、行の幅いっぱいに、決まった割り付けで並べる */
+  .meters {
+    display: grid;
+    flex: 0 0 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-5);
+  }
+
+  .meter {
+    display: grid;
+    grid-template-columns: 28px 1fr 76px;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .meter span {
+    font-size: var(--text-s);
+  }
+
+  .meter .amount {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
   }
 
   b,

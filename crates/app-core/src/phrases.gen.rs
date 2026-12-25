@@ -69,6 +69,10 @@ pub fn settings_scope() -> Message {
     Message { key: "settings-scope".into(), args: [].into() }
 }
 
+pub fn settings_path() -> Message {
+    Message { key: "settings-path".into(), args: [].into() }
+}
+
 pub fn settings_scope_all() -> Message {
     Message { key: "settings-scope-all".into(), args: [].into() }
 }
@@ -309,10 +313,6 @@ pub fn settings_plugins_none() -> Message {
     Message { key: "settings-plugins-none".into(), args: [].into() }
 }
 
-pub fn settings_plugin_back() -> Message {
-    Message { key: "settings-plugin-back".into(), args: [].into() }
-}
-
 pub fn settings_plugin_page_current() -> Message {
     Message { key: "settings-plugin-page-current".into(), args: [].into() }
 }
@@ -451,10 +451,6 @@ pub fn settings_theme_edit() -> Message {
 
 pub fn settings_theme_edit_name(arg_theme: Arg) -> Message {
     Message { key: "settings-theme-edit-name".into(), args: [("theme".into(), arg_theme)].into() }
-}
-
-pub fn settings_theme_back() -> Message {
-    Message { key: "settings-theme-back".into(), args: [].into() }
 }
 
 pub fn settings_theme_name() -> Message {

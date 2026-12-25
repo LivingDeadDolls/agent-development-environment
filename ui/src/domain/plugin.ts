@@ -74,6 +74,8 @@ export interface PageRow {
   current: boolean;
   /** この行でできること（PageAction の id） */
   actions: string[];
+  /** 下の段に並べる、割合の棒 */
+  meters: { title: string; ratio: number; text: string; tone: 'warning' | 'error' | null }[];
 }
 
 export type SettingValue = string | number | boolean;

@@ -59,7 +59,7 @@
 
 <Dialog title={t('running-title')} cancel={t('dialog-close')} {onClose}>
   {#if all?.length}
-    <ul>
+    <ul class="steady">
       {#each all as terminal (`${terminal.task}.${terminal.pane}`)}
         <li>
           <span class="name"><b>{title(terminal)}</b>{place(terminal)}</span>
@@ -78,9 +78,8 @@
 
 <style>
   ul {
-    overflow-y: auto;
     max-height: 50vh;
-    margin: 0;
+    margin: 0 calc(-1 * var(--space-2)) 0 0;
     padding: 0;
     list-style: none;
   }

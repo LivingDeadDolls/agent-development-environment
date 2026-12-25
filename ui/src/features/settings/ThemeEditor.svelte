@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getSettings, getTranslate } from '../../app/context.ts';
+  import Breadcrumbs from '../../components/Breadcrumbs.svelte';
   import Button from '../../components/Button.svelte';
   import ColorField from '../../components/ColorField.svelte';
   import ValueField from '../../components/ValueField.svelte';
@@ -78,7 +79,7 @@
   </Section>
 {/snippet}
 
-<div class="back"><Button label={t('settings-theme-back')} icon="chevron-left" size="small" onclick={onBack} /></div>
+<Breadcrumbs label={t('settings-path')} steps={[{ label: t('settings-page-appearance'), onclick: onBack }, { label: theme.title }]} />
 <Section>
   <Row label={t('settings-theme-name')}><ValueField label={t('settings-theme-name')} value={theme.title} commit={rename} /></Row>
 </Section>
@@ -87,10 +88,3 @@
 <Section>
   <Row label={t('settings-theme-remove')}><Button label={t('settings-theme-remove-submit')} size="small" danger onclick={onRemove} /></Row>
 </Section>
-
-<style>
-  .back {
-    display: flex;
-    margin-block-end: var(--space-4);
-  }
-</style>

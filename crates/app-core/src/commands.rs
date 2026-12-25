@@ -67,7 +67,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         id: "plugin.page",
         words: &["plugin", "page"],
-        columns: &["value", "title", "label", "detail", "current", "actions"],
+        columns: &["value", "title", "label", "detail", "current", "actions", "meters"],
     },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
@@ -574,8 +574,7 @@ mod tests {
         let key = |more: Value| page(more).unwrap_err().key;
         assert_eq!(key(json!({})), "error-plugin-off");
         core.run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
-        let ann =
-            json!({ "value": "a", "title": "Ann", "label": "", "detail": "", "current": true, "actions": ["use"] });
+        let ann = json!({ "value": "a", "title": "Ann", "label": "", "detail": "", "current": true, "actions": ["use"], "meters": [] });
         assert_eq!(page(json!({})), Ok(json!([ann])));
         let asked = || std::fs::read_to_string(data.path().join("plugin-data/hi/asked")).unwrap();
         assert_eq!(page(json!({ "action": "use", "row": "a b" })), Ok(Value::Null));

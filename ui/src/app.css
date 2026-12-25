@@ -111,6 +111,24 @@ body {
   user-select: none;
 }
 
+/*
+ * 縦に送る所。スクロールバーの分をいつも空けておき、出ても消えても、中身の左右の端を動かさない。
+ * 幅は --space-2。置く側は、右の余白をその分だけ減らすと、ほかの項目と端がそろう
+ */
+.steady {
+  scrollbar-gutter: stable;
+  overflow-y: auto;
+}
+
+.steady::-webkit-scrollbar {
+  width: var(--space-2);
+}
+
+.steady::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+
 /* 継いだままだと、WebKit では入力できない */
 input,
 textarea {

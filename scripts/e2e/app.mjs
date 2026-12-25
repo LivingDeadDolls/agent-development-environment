@@ -181,13 +181,15 @@ export function prepare() {
   "auth status"*)
     who=me@example.com
     [ -z "\${CLAUDE_CONFIG_DIR-}" ] || who=$(cat "$CLAUDE_CONFIG_DIR/who" 2> /dev/null)
-    [ -n "$who" ] || { echo '{"loggedIn":false}'; exit 1; }
+    [ -n "$who" ] || { [ "$3" = --text ] || echo '{"loggedIn":false}'; exit 1; }
+    [ "$3" != --text ] || { echo 'Login method: Claude Ultra account'; exit; }
     echo '{"loggedIn":true,"email":"'$who'","orgName":"見本の会社","subscriptionType":"team"}'
     exit ;;
   # ブラウザーでログインするふり。bin/hold がある間は、終わらない
   "auth login") while [ -e ${bin}/hold ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
   *--system-prompt*) echo fix/named; exit ;;
-  *stream-json*) echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
+  # 使用量は、行で聞かれる
+  *stream-json*--verbose) read -r line; case $line in *get_usage*) echo '{"type":"control_response","response":{"response":{"rate_limits":{"limits":[{"kind":"session","percent":41,"severity":"normal"},{"kind":"weekly_all","percent":26,"severity":"normal"}]}}}}'; exit ;; esac; echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
 esac
 say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }
 # 会話の番号。分岐しない再開なら、元のまま
@@ -215,7 +217,7 @@ done
 # 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
 [ "\${1-}" = debug ] && echo '${catalog}' && exit
 if [ "\${1-}" = app-server ]; then
-  while read -r line; do case $line in *'"id":2'*) echo '{"id":2,"result":{"account":{"type":"chatgpt","email":"me@example.com","planType":"plus","workspaceName":null}}}' ;; esac; done
+  while read -r line; do case $line in *rateLimits*) echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300},"secondary":{"usedPercent":85,"windowDurationMins":10080}}}}' ;; *'"id":2'*) echo '{"id":2,"result":{"account":{"type":"chatgpt","email":"me@example.com","planType":"plus","workspaceName":null}}}' ;; esac; done
   exit
 fi
 given=("$@")
