@@ -146,7 +146,7 @@ const talks = {
   },
   'chat-suggest': { items: asked },
   'chat-next': { items: asked, view: { suggestion: '同じ直しを、ログアウトの後の画面にも入れて、試験を足して', shelf: ['README の書き直し', 'ログの出し方を相談する'] } },
-  'chat-secret': { items: asked, view: { phase: 'working', secrets: [{ id: 1, name: 'NPM_TOKEN', detail: 'パッケージを公開するのに使います' }], attachments: [{ id: 1, name: 'API_KEY', type: 'excerpt', source: 'secret', uri: 'file:///tmp/API_KEY', brief: 'API_KEY', lines: 3, bytes: 200, note: '' }] } },
+  'chat-secret': { items: asked, view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, secrets: [{ id: 1, name: 'NPM_TOKEN', detail: 'パッケージを公開するのに使います' }], attachments: [{ id: 1, name: 'API_KEY', type: 'excerpt', source: 'secret', uri: 'file:///tmp/API_KEY', brief: 'API_KEY', lines: 3, bytes: 200, note: '' }] } },
   get 'chat-excerpt'() {
     return this['chat-attach'];
   },
@@ -518,6 +518,12 @@ if (scene === 'chat') {
 if (scene === 'chat-excerpt') {
   await wait(300);
   [...document.querySelectorAll('.composer button')].find((button) => button.textContent.includes('zsh'))?.click();
+}
+
+// 同じ指示を送るエージェントを選ぶ。前の版では、何も起きない
+if (scene === 'chat-many') {
+  await wait(300);
+  [...document.querySelectorAll('.composer [role^="menuitem"]')].find((item) => item.textContent.includes(t('chat-many')))?.click();
 }
 
 // 前の指示まで戻す前の確認
