@@ -1412,12 +1412,10 @@ cli-usage =
     quote <text>...                     Print the text quoted so that it can be typed into a shell
 
     <tab> is a number like "3.7". <side> is right, left, up, or down. <chat> is the number of a chat, or of the tab showing it.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
-    means the current task (tab list, chat list and server list show those of every task), [folder] means the current folder,
     Tasks and projects can be given by number, by name, or as path:<folder>. Tasks can also be given as branch:<branch>.
     For any of them, current means the one you are in.
     When omitted, [tab] and --tab of notice show mean the current tab, --task means the current task (tab list,
-    browser list, and chat list show those of every task), [folder] means the current folder,
+    browser list, chat list, and server list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings, worktree.*, changes.base (the base branch), and editor.format (format on save)).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.

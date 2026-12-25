@@ -1347,13 +1347,10 @@ cli-usage =
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
-    （tab list・chat list・server list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
-    task add の --project は今いるフォルダのプロジェクトになります。
     タスクとプロジェクトは、番号のほかに、名前か path:<フォルダ> でも指せます。タスクは branch:<ブランチ> でも指せます。
     どれも、current と書くと、今いるものになります。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、--task は今いるタスク（tab list・browser list・chat list は、
-    すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、task add の --project は今いるフォルダのプロジェクトになります。
+    省略すると、[タブ] と notice show の --tab は今いるタブ、--task は今いるタスク（tab list・browser list・chat list・
+    server list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、worktree.*、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
