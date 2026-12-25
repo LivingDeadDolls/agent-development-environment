@@ -939,8 +939,15 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        let own =
-            |base: &str| json!([{ "key": "changes.base", "value": base }, { "key": "plugins.hi.word", "value": "yo" }]);
+        let own = |base: &str| {
+            let one = |key: &str, value: Value| json!({ "key": key, "value": value });
+            json!([
+                one("changes.base", json!(base)),
+                one("browser.profile", json!("")),
+                one("browser.automation", json!(true)),
+                one("plugins.hi.word", json!("yo")),
+            ])
+        };
         assert_eq!(run("config.list", json!({ "project": project })), Ok(own("")));
         // 起点のブランチは、プロジェクトごとにだけ決める
         run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();

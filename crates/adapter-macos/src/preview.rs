@@ -84,7 +84,7 @@ fn named(url: &str) -> Option<&str> {
     // 数字で終わるものは IP アドレス
     let number = last.is_empty() || last.starts_with(|c: char| c.is_ascii_digit());
     let inside = number || ["local", "localhost", "internal", "home", "lan", "test"].contains(&last);
-    Some(host).filter(|_| !inside)
+    (!inside).then_some(host)
 }
 
 define_class!(

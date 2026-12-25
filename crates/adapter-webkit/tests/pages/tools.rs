@@ -88,7 +88,7 @@ pub fn looking_like_another_screen(bench: &Bench) {
     bench.click(page, "button");
     assert_eq!(bench.run(page, "document.querySelector('button').textContent"), "1");
     bench.engine.look(page, Look { scheme: Scheme::Light, zoom: 200, ..usual });
-    assert_eq!(now(), json!([195, 422, false]), "大きさを決めなければ、今の大きさのまま拡大する");
+    assert_eq!(now(), json!([640, 400, false]), "大きさを決めなければ、元の大きさに戻して拡大する");
     bench.engine.close(page);
 }
 
