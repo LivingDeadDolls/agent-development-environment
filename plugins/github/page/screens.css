@@ -1,0 +1,297 @@
+/* サイドパネル */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 12px 24px;
+}
+
+.side .tools {
+  gap: 0;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.side section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+section > header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 24px;
+}
+
+.side .head {
+  gap: 2px;
+  font-size: var(--middle);
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.branches code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.checks,
+.people {
+  font-size: var(--middle);
+}
+
+.checks li,
+ul.people li {
+  padding: 2px 0;
+}
+
+.checks .plain {
+  flex: 1;
+  align-items: center;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+ul.people li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.log,
+.hunk {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  tab-size: 4;
+}
+
+.log {
+  max-height: 320px;
+  margin-block: 4px 8px;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+}
+
+.log > * {
+  display: block;
+}
+
+.log .failed {
+  color: var(--err);
+}
+
+.log i {
+  color: var(--muted);
+}
+
+.compose {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* タブの画面 */
+.page {
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.list-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.inner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 20px 60px;
+}
+
+.back {
+  align-items: center;
+  margin-block-end: 8px;
+  font-size: var(--middle);
+}
+
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.page-head .band {
+  margin-block-start: 4px;
+}
+
+.who {
+  display: inline-flex;
+  vertical-align: bottom;
+  gap: 3px;
+  align-items: center;
+  margin-inline-end: 10px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px 0;
+}
+
+.tabs,
+:is(.views, .views > [role='tablist']) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+:is(.tabs, .views) [role='tab'] {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 26px;
+  padding-inline: 10px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: var(--middle);
+}
+
+:is(.tabs, .views) [role='tab']:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  color: var(--fg);
+}
+
+:is(.tabs, .views) [role='tab'][aria-selected='true'] {
+  background: var(--raised);
+  color: var(--fg);
+}
+
+.tabs button {
+  font-weight: 600;
+}
+
+.views {
+  padding: 6px 12px;
+  border-block-end: 1px solid var(--line);
+}
+
+.inner .views {
+  margin-block: 12px;
+  padding-inline: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.scroll > :is(.note, .problem) {
+  margin: 12px;
+}
+
+.item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 14px;
+  border-block-end: 1px solid var(--line);
+}
+
+.item:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+}
+
+.item:focus-visible {
+  outline-offset: -2px;
+}
+
+.state-icon {
+  display: inline-flex;
+  padding-block-start: 2px;
+}
+
+.what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.what b {
+  font-weight: 600;
+}
+
+.what .muted {
+  font-size: var(--small);
+}
+
+.facts {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  padding-block-start: 2px;
+}
+
+.more {
+  padding: 12px;
+  text-align: center;
+}
+
+/* 一覧の行。タスクを始めるボタンは、乗せるか、キーボードで来たときに出す */
+.entry {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 10px;
+  border-block-end: 1px solid var(--line);
+}
+
+.entry > .item {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+
+.entry:not(:hover, :focus-within) > .icon {
+  opacity: 0;
+}
+
+/* 分割して狭いとき */
+@media (width < 560px) {
+  .inner {
+    padding-inline: 12px;
+  }
+
+  input[type='search'] {
+    flex: 1 1 140px;
+    width: auto;
+  }
+
+  .item {
+    flex-wrap: wrap;
+  }
+
+  .facts {
+    width: 100%;
+    padding-inline-start: 26px;
+  }
+}
