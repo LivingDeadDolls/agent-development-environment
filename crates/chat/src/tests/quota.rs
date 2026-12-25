@@ -77,7 +77,8 @@ fn a_chat_cut_off_by_quitting_can_go_on_by_itself() {
 
 #[test]
 fn going_on_by_itself_is_called_off_when_the_chat_takes_another_way() {
-    let ways: [fn(&Chats, ChatId) -> Result<(), ChatError>; 3] = [
+    type Turn = fn(&Chats, ChatId) -> Result<(), ChatError>;
+    let ways: [Turn; 3] = [
         |chats, chat| chats.move_to(chat, "/w", Aim::Before(1), None).map(drop),
         |chats, chat| chats.clear(chat),
         |chats, chat| chats.switch(chat, "other", String::new()),
