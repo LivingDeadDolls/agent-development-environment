@@ -120,8 +120,13 @@
   }
 
   .note {
-    flex: 1 1 60px;
     color: var(--muted);
+  }
+
+  /* コメントが長くても、名前は見えるように */
+  .name:has(+ .note) {
+    flex: none;
+    max-width: 60%;
   }
 
   .note,

@@ -2180,10 +2180,13 @@ test('次の指示の候補を Tab で入れ、書きかけを取っておき、
     click('textfield', 'メッセージ');
     key('tab');
     await gone('Tab で入力');
-    // ⌘S で取っておき、もう一度押すと戻る
+    // ⌘S で取っておくと、欄が空になり、まだ使っていない候補がまた出る。Escape で消える
     key('s', 'cmd');
     await sees('取っておいた書きかけ');
+    await sees('Tab で入力');
+    key('escape');
     await input('メッセージを入力');
+    // もう一度押すと戻る
     key('s', 'cmd');
     await gone('取っておいた書きかけ');
     await input('続けて、試験も書いて');
