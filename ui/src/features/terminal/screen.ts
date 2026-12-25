@@ -83,6 +83,23 @@ const fonts = ({ font, font_size, font_weight, bold_weight, line_height }: Termi
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
 const options = ({ option_as_alt, word_separators, cursor, cursor_blink, scrollback, bright_bold, scroll_speed, scroll_fast, scroll_on_input }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, wordSeparator: ` ${word_separators}`, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1), drawBoldTextInBrightColors: bright_bold, scrollSensitivity: scroll_speed, fastScrollSensitivity: scroll_fast, scrollOnUserInput: scroll_on_input });
 
+/**
+ * 文字の絵を、画面の要素の中で作らせる。xterm.js は、英数字の絵を先に作っておくが、何か描くまでは要素の外で作るので、
+ * CSS のなめらかさ（app.css）が効かず、開き方によって文字が太くなる。描画を作るたびに、画面に付けた後で呼ぶ。
+ */
+const drawInside = (term: Terminal, webgl: WebglAddon) => {
+  const { _renderer: renderer } = webgl as unknown as { _renderer?: { _charAtlas?: { _tmpCanvas: HTMLCanvasElement } } };
+  const enter = () => {
+    const canvas = renderer?._charAtlas?._tmpCanvas;
+    if (!canvas) return;
+    canvas.style.display = 'none';
+    term.element!.append(canvas);
+  };
+  enter();
+  // 知らせが来てから、新しいものに替わる
+  webgl.onChangeTextureAtlas(() => queueMicrotask(enter));
+};
+
 /** xterm.js の、文字の色の値にある「反転」と、背景の色の値にある「色の種類」（0 なら既定の色）。Constants.ts と同じ */
 const [INVERSE, COLOR_MODE] = [0x4000000, 0x3000000];
 /**
@@ -155,6 +172,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   // 画面に付けるより先に読み込む。後にすると、xterm.js が標準の描画を先に作り、そのたびに WebKit のメモリが増える
   let webgl = accelerate();
   term.open(host);
+  if (webgl) drawInside(term, webgl);
   if (seeThrough && webgl) paintThrough(webgl);
   let images = config.images ? installImages(term) : null;
   let unjoin = config.ligatures ? installLigatures(term) : () => {};
@@ -222,6 +240,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     webgl?.dispose();
     term.options = { letterSpacing: 0, ...font };
     webgl = accelerate();
+    if (webgl) drawInside(term, webgl);
     if (seeThrough && webgl) paintThrough(webgl);
     ratio = devicePixelRatio;
   };
