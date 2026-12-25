@@ -27,6 +27,7 @@ pub struct Config {
     /// 書き方が違うものがあっても、ほかの設定は読めるように、どの値でも受け取る
     pub shortcuts: BTreeMap<String, Value>,
     pub plugins: Plugins,
+    pub agents: Agents,
     /// プロジェクトごとの設定（フォルダの絶対パス → 値）
     pub projects: BTreeMap<String, Project>,
 }
@@ -39,10 +40,16 @@ pub type PluginSettings = BTreeMap<String, BTreeMap<String, Value>>;
 pub struct Plugins {
     /// オンにしたもの
     pub enabled: Vec<String>,
-    /// 書かなくてもオンのもの（見つけたエージェントなど）のうち、オフにしたもの
-    pub disabled: Vec<String>,
     #[serde(flatten)]
     pub settings: PluginSettings,
+}
+
+/// 書かなくても有効なプラグイン（見つけたエージェントなど）。`Plugins` に項目を足すと、前の版が、設定の全体を読めなくなる。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    /// オフにしたもの
+    pub disabled: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use config::{Config, Plugins};
+use config::Config;
 use kernel::{Arg, Message, TaskId};
 use plugin::{Manifest, Setting, Text};
 use serde::Deserialize;
@@ -276,7 +276,7 @@ impl Core {
         let Manifest { commands, settings, name, .. } = self.usable(id)?;
         // 黙って、指示の無いまま始めない
         if !prompt.trim().is_empty() && !commands.iter().any(|one| one.id == action && one.prompt) {
-            return Err(phrases::error_agent_prompt(Arg::Text(name.of(self.language()).into())));
+            return Err(phrases::error_agent_unknown(Arg::Text(name.of(self.language()).into())));
         }
         once(id, &settings, with).map(drop)
     }
@@ -348,7 +348,7 @@ impl Core {
         let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut config = self.config_now()?;
         let auto = self.plugin(plugin).is_some_and(|plugin| plugin.auto);
-        let Plugins { enabled, disabled, .. } = &mut config.plugins;
+        let (enabled, disabled) = (&mut config.plugins.enabled, &mut config.agents.disabled);
         for list in [&mut *enabled, &mut *disabled] {
             list.retain(|id| id != plugin);
         }
@@ -456,7 +456,12 @@ impl Core {
     }
 
     /// プラグインのスクリプトに渡す、設定の値と、エージェントの `with` と、データを置くフォルダと、画面の言語。
-    pub(crate) fn given(&self, config: &Config, project: Option<&str>, manifest: &Manifest) -> BTreeMap<String, String> {
+    pub(crate) fn given(
+        &self,
+        config: &Config,
+        project: Option<&str>,
+        manifest: &Manifest,
+    ) -> BTreeMap<String, String> {
         let Manifest { id: plugin, settings, with, .. } = manifest;
         let one = |setting: &Setting| {
             let own = project.and_then(|path| own(config, path, plugin, setting));
@@ -476,7 +481,7 @@ impl Core {
         settings
             .iter()
             .map(one)
-            .chain(with.iter().map(|(key, value)| (format!("AGENT_{}", key.to_uppercase()), value.clone())))
+            .chain(with.iter().map(|(key, value)| (format!("TASK_AGENT_{}", key.to_uppercase()), value.clone())))
             .chain(more.into_iter().chain(shell).map(|(name, value)| (name.into(), value)))
             .collect()
     }

@@ -68,6 +68,12 @@ test('作ったタスクは、返事より先に一覧を読み直しても 1 �
   // 一覧を読み直す前でも、止まっているようには見せない
   const early = new Workspace({ openTask: async () => {}, addTask: async () => structuredClone(task) });
   early.task = await early.addTask(1, 'a', making.plan);
+  // 渡していない指示（渡せないエージェントを選んだなど）は、次のために残す
+  early.draft.prompt = 'b';
+  for (const [prompt, left] of [['', 'b'], ['b', '']]) {
+    await early.addTask(1, 'a', { ...making.plan, launch: { command: 'x.start', prompt, with: {} } });
+    assert.equal(early.draft.prompt, left);
+  }
   assert.equal(early.making.step, 'fetch');
 });
 

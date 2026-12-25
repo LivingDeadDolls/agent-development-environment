@@ -31,7 +31,7 @@ for (const { program } of agents) script(program, `IFS='|'; echo "$*"; [ -t 0 ] 
 /** id のエージェントを始めたときに、そのコマンドに渡る引数と、標準入力。始められなければ、その理由 */
 function start(id, prompt, args = '') {
   const { program, with: own } = agents.find((one) => one.id === id);
-  const given = Object.fromEntries(Object.entries({ ...own, program }).map(([key, value]) => [`AGENT_${key.toUpperCase()}`, value]));
+  const given = Object.fromEntries(Object.entries({ ...own, program }).map(([key, value]) => [`TASK_AGENT_${key.toUpperCase()}`, value]));
   const env = { PATH: `${bin}:/usr/bin:/bin`, TASK_CLI: join(bin, 'cli'), TASK_LANGUAGE: 'ja', TASK_PLUGIN_DATA: room, PLUGIN_ARGS: args, ...given };
   const { status, stdout, stderr } = spawnSync(join(plugin, 'start.sh'), prompt === undefined ? [] : [prompt], { env, encoding: 'utf8' });
   if (status) return stderr.trim();

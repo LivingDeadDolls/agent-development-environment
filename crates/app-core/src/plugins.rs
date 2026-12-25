@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use config::{Config, PluginSettings, Plugins, Value};
+use config::{Config, PluginSettings, Value};
 use kernel::{Arg, Base, Message};
 use plugin::{Manifest, Setting};
 
@@ -29,7 +29,7 @@ fn reserved() -> Vec<&'static str> {
     let first = COMMANDS.iter().filter_map(|command| command.id.split('.').next());
     // 設定の `shortcuts.<名前>` で、操作のキーと重なる
     let operations = OPERATIONS.iter().map(|one| one.id);
-    first.chain(operations).chain(["run", "help", "enabled", "disabled", crate::QUOTE]).collect()
+    first.chain(operations).chain(["run", "help", "enabled", crate::QUOTE]).collect()
 }
 
 impl Core {
@@ -37,7 +37,8 @@ impl Core {
     /// 有効なプラグインが扱うエージェントのうち、この Mac に入っているものは、その後ろ。
     pub(crate) fn installed(&self) -> Vec<Installed> {
         let reserved = reserved();
-        let Plugins { enabled, disabled, .. } = self.load_config().config.plugins;
+        let Config { plugins, agents, .. } = self.load_config().config;
+        let (enabled, disabled) = (plugins.enabled, agents.disabled);
         let read = |(id, found): (String, adapter_plugin_folder::Found)| {
             let manifest = found.manifest.and_then(|text| plugin::read(&text, &id, &reserved));
             let builtin = found.folder.starts_with(&self.plugin_folders[0]);
@@ -193,12 +194,19 @@ mod tests {
         };
         let manifest = "id = 'many'\nauto = true\n[[each.commands]]\nid = 'start'\ntitle = '{name}'\nrun = 'start.sh'\nmenu = 'tab-new'\nprompt = true\n[[each.settings]]\nkey = 'args'\ntitle = 'Args'\ndefault = ''\n";
         let agent = |id: &str, more: &str| {
-            format!("[[agents]]\nid = '{id}'\nname = '{}'\nprograms = ['other-{id}', '{id}']\n{more}", id.to_uppercase())
+            format!(
+                "[[agents]]\nid = '{id}'\nname = '{}'\nprograms = ['other-{id}', '{id}']\n{more}",
+                id.to_uppercase()
+            )
         };
-        let agents = [agent("one", "with = { prompt = '-i' }\n"), agent("two", ""), agent("gone", ""), agent("mine", "")];
+        let agents =
+            [agent("one", "with = { prompt = '-i' }\n"), agent("two", ""), agent("gone", ""), agent("mine", "")];
         place("bundled/many/plugin.toml", &(manifest.to_owned() + &agents.concat()));
         place("bundled/many/icons/one.svg", "<svg/>");
-        place("bundled/many/start.sh", "#!/bin/sh\necho \"$AGENT_PROGRAM|${AGENT_PROMPT-none}|$PLUGIN_ARGS|$1\"\n");
+        place(
+            "bundled/many/start.sh",
+            "#!/bin/sh\necho \"$TASK_AGENT_PROGRAM|${TASK_AGENT_PROMPT-none}|$PLUGIN_ARGS|$1\"\n",
+        );
         place("plugins/mine/plugin.toml", "id = 'mine'");
         for program in ["one", "two", "mine"] {
             place(&format!("bin/{program}"), "");

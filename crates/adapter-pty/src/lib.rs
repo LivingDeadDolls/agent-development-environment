@@ -3,7 +3,7 @@
 mod environment;
 mod name;
 
-pub use environment::environment;
+pub use environment::{answered, environment};
 
 use std::{
     collections::BTreeMap,

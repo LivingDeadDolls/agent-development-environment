@@ -42,8 +42,7 @@ use crate::{
     events::{By, Events},
     notices::Notices,
     panes::TERMINAL,
-    phrases,
-    programs::Programs,
+    phrases, programs,
     projects::Cloning,
     tidy::Typed,
 };
@@ -152,7 +151,7 @@ pub struct Core {
     pub(crate) control: Control,
     /// プラグインの置き場所（付属のものと、利用者のもの）
     pub(crate) plugin_folders: [PathBuf; 2],
-    pub(crate) programs: Programs,
+    pub(crate) programs: programs::Programs,
     /// 外からの頼みで変わったものを、画面に知らせるもの
     pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
@@ -242,7 +241,7 @@ impl Core {
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
-            programs: Programs::new(&std::env::var("PATH").unwrap_or_default()),
+            programs: programs::Programs::new(&std::env::var("PATH").unwrap_or_default()),
             changed: OnceLock::new(),
         }
     }

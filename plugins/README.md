@@ -99,7 +99,7 @@ blocked = "#ff9e64"
 [[each.commands]]
 id = "start"
 title = "{name}"                  # エージェントの名前になる
-run = "./start.sh"                # with の値が、AGENT_ で始まる環境変数で渡る（AGENT_PROMPT など）。AGENT_PROGRAM は、見つけたコマンド
+run = "./start.sh"                # with の値が、TASK_AGENT_ で始まる環境変数で渡る（TASK_AGENT_PROMPT など）。TASK_AGENT_PROGRAM は、見つけたコマンド
 menu = "tab-new"
 prompt = true
 
@@ -178,7 +178,7 @@ if (await plugin.visible()) refresh();        // 見えているか。決めた�
 | `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスク（無ければ、今いるフォルダのタスク）になる。アプリの外から呼ぶときは `TASK_ID=3 … hello say` のように渡す |
 | `TASK_PLUGIN_DATA` | プラグインが、覚えておきたいものを置くフォルダ |
 | `TASK_LANGUAGE` | 画面の言語（`ja` か `en`） |
-| `AGENT_<項目>` | `[[agents]]` の `with` の値と、見つけたコマンド（`AGENT_PROGRAM`） |
+| `TASK_AGENT_<項目>` | `[[agents]]` の `with` の値と、見つけたコマンド（`TASK_AGENT_PROGRAM`） |
 | `PLUGIN_<項目>` | 設定の値（項目の名前は大文字）。プロジェクトごとの値があれば、そちら |
 | `SHELL` | 設定で選んだシェル。選んでいなければ、ログインシェル |
 | 今いるフォルダ | CLI なら呼んだフォルダ、画面と出来事ならタスクのフォルダ |

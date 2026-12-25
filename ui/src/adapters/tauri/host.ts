@@ -24,6 +24,8 @@ export const tauriHost: HostPort = {
   composing: (on) => void invoke('composing', { on }),
   onChange(act) {
     const listening = listen<Change>('changed', ({ payload }) => act(payload));
+    // 画面が読んだ後、聞き始めるまでに変わったもの（裏で見つけたエージェントなど）は届かないので、1 回読み直す
+    void listening.then(() => act({ kind: 'config' }));
     return () => void listening.then((stop) => stop());
   },
   onNotice(act) {

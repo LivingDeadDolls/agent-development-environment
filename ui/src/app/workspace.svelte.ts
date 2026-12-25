@@ -171,7 +171,8 @@ export class Workspace {
     if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : 'fetch';
     // 裏で進んだことが、返事より先に届いて、一覧を読み直していることがある
     if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
-    this.draft = { title: '', prompt: '' };
+    // 渡していない指示（渡せないエージェントを選んだなど）は、次のために残す
+    this.draft = { title: '', prompt: plan.launch?.prompt ? '' : this.draft.prompt };
     this.added = { project: task.project };
     return task.id;
   }

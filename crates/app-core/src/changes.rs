@@ -229,11 +229,6 @@ impl Core {
             env
         })
     }
-
-    /// 次に、`folder` の環境変数を聞き直させる。
-    pub(crate) fn forget_shell(&self, folder: &Path) {
-        self.acting.shells.lock().unwrap_or_else(PoisonError::into_inner).remove(folder);
-    }
 }
 
 #[cfg(test)]

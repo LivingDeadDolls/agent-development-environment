@@ -4,15 +4,19 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
 };
 
 use crate::{Change, Core};
 
+/// シェルに聞き直すまでの時間。
+const FRESH: Duration = Duration::from_secs(10 * 60);
+
 /// コマンドを探すフォルダ（PATH）。
 pub(crate) struct Programs {
     folders: Mutex<Vec<PathBuf>>,
-    /// 同時に、いくつもシェルを起動しない
-    asking: Mutex<()>,
+    /// シェルが最後に答えた時刻。聞いている間は、持ったままにする（同時に、いくつもシェルを起動しない）
+    asked: Mutex<Option<Instant>>,
 }
 
 fn split(path: &str) -> Vec<PathBuf> {
@@ -21,7 +25,7 @@ fn split(path: &str) -> Vec<PathBuf> {
 
 impl Programs {
     pub fn new(path: &str) -> Self {
-        Self { folders: Mutex::new(split(path)), asking: Mutex::default() }
+        Self { folders: Mutex::new(split(path)), asked: Mutex::default() }
     }
 
     fn folders(&self) -> MutexGuard<'_, Vec<PathBuf>> {
@@ -41,18 +45,22 @@ impl Core {
     /// 使えるエージェントが変わったら、画面に知らせる。シェルの起動を待つので、別のスレッドで呼ぶ。
     /// `again` でなければ、少し前に聞いているか、聞いている途中なら、聞かない。
     pub fn look_for_programs(&self, again: bool) {
-        let turn = &self.programs.asking;
-        let turn = if again { Some(turn.lock().unwrap_or_else(PoisonError::into_inner)) } else { turn.try_lock().ok() };
-        let Some(_turn) = turn else { return };
+        let asked = &self.programs.asked;
+        let asked =
+            if again { Some(asked.lock().unwrap_or_else(PoisonError::into_inner)) } else { asked.try_lock().ok() };
+        let Some(mut asked) = asked.filter(|asked| again || asked.is_none_or(|at| at.elapsed() > FRESH)) else {
+            return;
+        };
         let ids = || self.installed().into_iter().map(|plugin| plugin.id).collect::<Vec<_>>();
         let before = ids();
-        let home = std::env::home_dir().unwrap_or_default();
-        if again {
-            self.forget_shell(&home);
+        let shell = self.load_config().config.terminal.shell;
+        // 答えなければ（とても混んでいるなど）、前に聞いたもののまま。空にすると、見つけていたものが消える
+        if let Some(env) = adapter_pty::answered(&std::env::home_dir().unwrap_or_default(), &shell) {
+            *self.programs.folders() = env.get("PATH").map(|path| split(path)).unwrap_or_default();
+            *asked = Some(Instant::now());
         }
-        let env = self.shell_environment(&home);
-        *self.programs.folders() = env.get("PATH").map(|path| split(path)).unwrap_or_default();
-        if ids() != before {
+        // 前からあるフォルダに入れたばかりのものは、もう見つかっているが、画面はまだ知らない
+        if again || ids() != before {
             self.tell(Change::Config);
         }
     }
@@ -60,9 +68,38 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{fs, sync::Arc};
+
+    use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn what_was_found_stays_when_the_shell_does_not_answer() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let told = Arc::new(Mutex::new(0));
+        let count = told.clone();
+        let _ = core.changed.set(Box::new(move |_| *count.lock().unwrap() += 1));
+        let at = data.path().join("shell");
+        let shell = |body: &str| {
+            fs::write(&at, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&at, PermissionsExt::from_mode(0o755)).unwrap();
+            core.run("config.set", json!({ "key": "terminal.shell", "value": at })).unwrap();
+            *told.lock().unwrap() = 0;
+        };
+        let look = |again| {
+            core.look_for_programs(again);
+            (core.programs.folders()[0].display().to_string(), *told.lock().unwrap())
+        };
+        shell("PATH=/one:$PATH exec /bin/sh -c \"$4\"");
+        assert_eq!(look(false), ("/one".into(), 0), "見つかるものは、変わっていない");
+        shell("PATH=/two:$PATH exec /bin/sh -c \"$4\"");
+        assert_eq!(look(false), ("/one".into(), 0), "少し前に聞いた");
+        assert_eq!(look(true), ("/two".into(), 1));
+        shell("exit 0");
+        assert_eq!(look(true), ("/two".into(), 1));
+    }
 
     #[test]
     fn a_program_is_found_by_its_file_without_running_it() {

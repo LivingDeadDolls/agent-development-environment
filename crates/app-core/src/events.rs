@@ -15,7 +15,7 @@ use std::{
 };
 
 use kernel::TaskId;
-use plugin::{Manifest, On};
+use plugin::On;
 use serde_json::{Value, json};
 use terminal::{Front, Status, TerminalId, Watch};
 
@@ -154,7 +154,8 @@ impl Core {
             let Ok(manifest) = manifest else { continue };
             for hook in manifest.events.iter().filter(|hook| hook.on == on) {
                 // 黙って既定の値で動かさない
-                if let Some((key, _)) = manifest.settings.iter().find_map(|s| misused(&config, Some(&project), &id, s)) {
+                if let Some((key, _)) = manifest.settings.iter().find_map(|s| misused(&config, Some(&project), &id, s))
+                {
                     failed(&id, &format!("the value of {key} cannot be used"));
                     continue;
                 }

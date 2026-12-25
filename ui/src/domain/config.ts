@@ -19,6 +19,8 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
+  /** 見つけたエージェントのうち、オフにしたもの。変えるのは PluginPort で、ここでは使わない */
+  agents: object;
   /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、変更を比べる起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド。プラグインの設定もあるが、ここでは使わない */
   projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig>; worktree: Partial<WorktreeConfig> }>;
 }
