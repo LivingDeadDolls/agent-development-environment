@@ -37,6 +37,7 @@ pub use language::{language, table};
 pub use making::Branch;
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use terminal::quoted;
 pub use web::{LinkPreview, Page, PageNews, Picture};
 
 use std::path::Path;

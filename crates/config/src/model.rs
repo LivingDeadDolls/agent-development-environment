@@ -4,6 +4,8 @@ use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
 use toml::Value;
 
+use crate::quick::{Allowed, Quicks};
+
 /// 設定の全部。書いていない項目は、既定の値になる。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -18,6 +20,8 @@ pub struct Config {
     pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
+    /// よく使うコマンド。どのプロジェクトでも使うもの
+    pub commands: Quicks,
     /// 標準から変えたショートカット（操作 → `cmd+shift+t` のような文字。プラグインのコマンドは、プラグイン → コマンド → 文字）。
     /// 書き方が違うものがあっても、ほかの設定は読めるように、どの値でも受け取る
     pub shortcuts: BTreeMap<String, Value>,
@@ -42,6 +46,11 @@ pub struct Plugins {
 #[serde(default)]
 pub struct Project {
     pub plugins: PluginSettings,
+    /// よく使うコマンド。このプロジェクトだけのもの
+    pub commands: Quicks,
+    /// リポジトリに書いてある、よく使うコマンドのうち、利用者が中身を見て、動かしてよいとしたもの
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<Allowed>,
     /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
     #[serde(skip_serializing_if = "String::is_empty")]
     pub base: String,
@@ -138,6 +147,10 @@ pub struct General {
     pub confirm_close: bool,
     /// アプリを開いたときに、新しい版があるか確かめる
     pub check_updates: bool,
+    /// ⌘Q は、続けて 2 回で終わる
+    pub quit_twice: bool,
+    /// 初めての案内を、まだ出していない（プロジェクトが 1 つも無いときに、1 回だけ出す）
+    pub welcome: bool,
 }
 
 /// 画面・メニュー・通知・CLI の言語。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -283,7 +296,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { language: Language::System, confirm_close: true, check_updates: true }
+        Self { language: Language::System, confirm_close: true, check_updates: true, quit_twice: false, welcome: true }
     }
 }
 
@@ -444,6 +457,9 @@ impl Config {
             font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
             *font = font.trim().into();
         }
+        // 登録を消しても、手で書いた知らない項目があると、その表は残る
+        let own = self.projects.values_mut().map(|project| &mut project.commands);
+        own.chain([&mut self.commands]).for_each(|all| all.retain(|_, quick| !quick.run.trim().is_empty()));
         self
     }
 }

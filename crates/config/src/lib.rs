@@ -1,11 +1,13 @@
 //! 設定の形と、設定ファイルの中身。
 
 mod model;
+mod quick;
 
 pub use model::{
     Active, Appearance, Browser, Config, Cursor, CustomTheme, General, Inactive, Language, LinkPlace, Notifications,
     PluginSettings, Plugins, Project, ProjectBrowser, Terminal, Theme,
 };
+pub use quick::{Allowed, Offered, Place, QUICK_FILE, Quick, Quicks, parse_quicks};
 pub use toml::Value;
 
 use kernel::StoreError;
@@ -279,6 +281,38 @@ mod tests {
         assert!(config.shortcuts.is_empty());
         settings.save(config).unwrap();
         assert!(!file.read().unwrap().contains("cmd"), "{}", file.read().unwrap());
+    }
+
+    #[test]
+    fn quick_commands_are_written_by_name_and_remember_what_was_allowed() {
+        let (settings, file) = settings("");
+        let mut config = settings.get().unwrap();
+        let quick = |run: &str, to: &str| Quick { run: run.into(), to: to.into() };
+        config.commands.insert("開発 サーバー".into(), quick("npm run dev", ""));
+        let project = config.projects.entry("/w/web".into()).or_default();
+        project.commands.insert("test".into(), quick("npm test", "insert"));
+        project.allowed.push(Allowed { name: "all".into(), quick: quick("make", "") });
+        settings.save(config.clone()).unwrap();
+        let written = file.read().unwrap();
+        for part in [
+            "[commands.\"開発 サーバー\"]\nrun = \"npm run dev\"\n",
+            "[projects.\"/w/web\".commands.test]\nrun = \"npm test\"\nto = \"insert\"\n",
+            "allowed = [{ name = \"all\", run = \"make\" }]\n",
+        ] {
+            assert!(written.contains(part), "{part}\n{written}");
+        }
+        assert_eq!(settings.get().unwrap(), config);
+        config.commands.clear();
+        config.projects.clear();
+        settings.save(config).unwrap();
+        assert_eq!(file.read().unwrap().trim(), "");
+        // 知らない項目が残っていても、消したものは出ない
+        file.write("[commands.dev]\nrun = \"a\"\nnote = \"b\"\n").unwrap();
+        settings.save(Config::default()).unwrap();
+        assert_eq!(
+            (file.read().unwrap().as_str(), settings.get().unwrap()),
+            ("[commands.dev]\nnote = \"b\"\n", Config::default())
+        );
     }
 
     #[test]
