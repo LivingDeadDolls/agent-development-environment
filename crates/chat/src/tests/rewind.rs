@@ -192,8 +192,10 @@ fn the_chat_goes_back_to_before_a_prompt_and_forth_again() {
     assert_eq!((moved.text.as_str(), desk.texts()), ("b", vec!["a".into(), "戻した 2".into()]));
     let view = desk.table.view();
     assert!(view.undo && view.phase == Phase::Idle && view.title == "a");
-    let told = lock(&changes).last().unwrap()["start"]["items"].as_array().unwrap().len();
-    assert_eq!(told, 4, "付いている画面にも、初めから伝え直す");
+    let told = lock(&changes).iter().rev().find_map(|change| Some(change["start"]["items"].as_array()?.len()));
+    assert_eq!(told, Some(4), "付いている画面にも、初めから伝え直す");
+    let inserted = lock(&changes).iter().any(|change| change["insert"] == "b");
+    assert!(inserted, "戻した指示を、直して送れる");
     // エージェントの側は、その指示の前までを写して始める。元の会話は残る
     let (method, params) = desk.start("s2");
     assert_eq!(
