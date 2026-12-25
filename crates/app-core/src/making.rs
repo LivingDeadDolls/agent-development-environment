@@ -97,7 +97,8 @@ impl Core {
     ) -> Result<Task, Message> {
         let blank = title.trim().is_empty();
         let prompted = launch.as_ref().is_some_and(|launch| !launch.prompt.trim().is_empty());
-        let mut task = add(if blank && !prompted { &self.untitled() } else { title }, launch).map_err(task_error)?;
+        let own = self.untitled();
+        let mut task = add(if blank && !prompted { &own } else { title }, launch).map_err(task_error)?;
         if blank {
             self.name_by_itself(task.id)?;
             task.auto = true;
