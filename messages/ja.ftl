@@ -1957,6 +1957,8 @@ cli-usage =
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
     plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
+    plugin search <名前> <言葉> [--task 番号]
+                                        プラグインに探してもらう（題、補足、選んだときに動かす操作、その引数）
     plugin look                         入っているエージェントを探し直す
     plugin cards <名前>                 タスクのカードに出すもの（タスクの番号、文字、説明、色、URL）
     plugin enable <名前>                プラグインを有効にする

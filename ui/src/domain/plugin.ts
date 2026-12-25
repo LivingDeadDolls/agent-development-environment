@@ -17,6 +17,8 @@ export interface Plugin {
   problem: string | null;
   /** このコマンドが動いているタブに、アイコンを出す */
   programs: string[];
+  /** 打った言葉で探せるものがある（PluginPort.search） */
+  searches: boolean;
   /** 会話の相手になる */
   agent: boolean;
   /** いくつものエージェントを扱う。入っているものが、1 つずつ別のプラグインとして並ぶ（parent） */
@@ -70,6 +72,14 @@ export interface PluginRowItem {
   /** 今選んでいるもの */
   selected: boolean;
   /** 動かす、そのプラグインのコマンド */
+  command: string;
+  args: string[];
+}
+
+/** プラグインが探して見つけたもの 1 つ。選ぶと、そのプラグインのコマンドが動く */
+export interface PluginHit {
+  title: string;
+  detail: string;
   command: string;
   args: string[];
 }

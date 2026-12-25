@@ -232,6 +232,7 @@ pub const COMMANDS: &[Command] = &[
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
     Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
+    Command { id: "plugin.search", words: &["plugin", "query"], columns: &["title", "detail", "command", "args"] },
     Command { id: "plugin.cards", words: &["plugin"], columns: &["task", "text", "detail", "tone", "url"] },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
@@ -1083,6 +1084,7 @@ mod tests {
             id = "hi"
             version = "1.2"
             author = "example"
+            search_run = "say.sh"
             commands = [{ id = "say", title = "Say", run = "say.sh", menu = "tab-new" }]
             env = { HI = "yes", HI_FOLDER = "./more" }
             [[settings]]
@@ -1245,6 +1247,25 @@ mod tests {
         assert_eq!(rows(json!({ "plugin": "hi" })).unwrap_err().key, "error-plugin-off");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(rows(json!({ "plugin": "typo" })).unwrap_err().key, "error-plugin-unknown");
+
+        // 探す。タスクを作る前なら、選んでいるプロジェクトの中で、その設定で動く
+        std::fs::write(
+            folder.join("say.sh"),
+            "#!/bin/sh\nprintf '%s\\t%s\\tsay\\t%s\\n' \"$1\" \"$PLUGIN_WORD ${2-}\" \"$PWD\"\n",
+        )
+        .unwrap();
+        let find = |more: Value| {
+            let mut args = json!({ "plugin": "hi", "query": "a b" });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            run("plugin.search", args)
+        };
+        let hit = |detail: &str, at: &std::path::Path| json!([{ "title": "a b", "detail": detail, "command": "say", "args": [at.canonicalize().unwrap()] }]);
+        run("config.set", json!({ "key": "plugins.hi.word", "value": "yo", "project": project })).unwrap();
+        assert_eq!(find(json!({})), Ok(hit("hello", &folder)));
+        assert_eq!(find(json!({ "task": task })), Ok(hit("yo", data.path())));
+        assert_eq!(find(json!({ "project": project, "start": true })), Ok(hit("yo start", data.path())));
+        run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
+        assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["searches"], true);
         std::fs::write(folder.join("say.sh"), saying).unwrap();
 
         // 呼んだタブより、渡されたタスク

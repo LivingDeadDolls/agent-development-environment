@@ -65,6 +65,8 @@ pub struct Manifest {
     pub text_run: Option<String>,
     /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
     pub open_run: Option<String>,
+    /// 打った言葉で探し、見つけたもの（`hits`）を出すファイル（プラグインのフォルダから見たパス）
+    pub search_run: Option<String>,
     /// 会話の相手をするファイル。標準入出力で、ACP（Agent Client Protocol）を話す（プラグインのフォルダから見たパス）
     pub agent_run: Option<String>,
     /// `agent_run` に足りないものを入れるファイル。利用者が押したときだけ動かす
@@ -191,6 +193,30 @@ pub struct Item {
     /// 動かす、このプラグインのコマンド（`Command::id`）
     pub command: String,
     pub args: Vec<String>,
+}
+
+/// プラグインが探して見つけたもの 1 つ。選ぶと、`command` が動く。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Hit {
+    pub title: String,
+    pub detail: String,
+    /// 動かす、このプラグインのコマンド（`Command::id`）
+    pub command: String,
+    pub args: Vec<String>,
+}
+
+/// 見つけたものの上限。
+const HITS: usize = 20;
+
+/// 探した結果を読む。1 行に 1 つ「題<タブ>補足<タブ>操作<タブ>引数…」。題か操作の無い行は、選べないので飛ばす。
+pub fn hits(text: &str) -> Vec<Hit> {
+    let one = |line: &str| {
+        let mut parts = line.split('\t').map(str::trim);
+        let [title, detail, command] = std::array::from_fn(|_| parts.next().unwrap_or_default().to_owned());
+        let args = parts.map(str::to_owned).collect();
+        (!title.is_empty() && !command.is_empty()).then_some(Hit { title, detail, command, args })
+    };
+    text.lines().filter_map(one).take(HITS).collect()
 }
 
 /// 行とカードの目立たせ方。
@@ -573,6 +599,19 @@ mod tests {
         assert_eq!((manifest.themes[0].base, &manifest.themes[0].colors), (Base::Dark, &colors));
         let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
+    }
+
+    #[test]
+    fn hits_without_a_title_or_a_command_are_left_out() {
+        let hit = |title: &str, detail: &str, command: &str, args: &[&str]| Hit {
+            title: title.into(),
+            detail: detail.into(),
+            command: command.into(),
+            args: args.iter().map(|&one| one.into()).collect(),
+        };
+        let text = "#7 a\tb\topen\t7\tx y\n\n\tb\topen\nc\td\n e \t\tgo\r\n";
+        assert_eq!(hits(text), [hit("#7 a", "b", "open", &["7", "x y"]), hit("e", "", "go", &[])]);
+        assert_eq!(hits(&"a\t\tb\n".repeat(99)).len(), HITS);
     }
 
     #[test]

@@ -41,6 +41,8 @@ const LANGUAGE: &str = "TASK_LANGUAGE";
 const NAMING: Duration = Duration::from_secs(10);
 /// サイドバーの行が出るのを待つ時間。
 const ROWS: Duration = Duration::from_secs(60);
+/// 探し終わるのを待つ時間。
+const SEARCH: Duration = Duration::from_secs(20);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +77,20 @@ struct Rows {
     plugin: String,
     /// 見ているタスク
     task: Option<TaskId>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Search {
+    plugin: String,
+    query: String,
+    /// 見ているタスク
+    task: Option<TaskId>,
+    /// このプロジェクトの中で探す（新しいタスクを作る画面。まだ、タスクが無い）
+    project: Option<ProjectId>,
+    /// 選んだもので、新しいタスクを始める
+    #[serde(default)]
+    start: bool,
 }
 
 /// プラグインのコマンドに渡すもの。どれも、無くてもよい。
@@ -133,7 +149,8 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
-                    let [agent, writes] = [&manifest.agent_run, &manifest.text_run].map(Option::is_some);
+                    let [agent, writes, searches] =
+                        [&manifest.agent_run, &manifest.text_run, &manifest.search_run].map(Option::is_some);
                     let agents = !manifest.agents.is_empty();
                     let Manifest {
                         name,
@@ -172,7 +189,7 @@ impl Core {
                     let shown = settings.iter().filter(|s| in_use(&config, &id, &settings, s));
                     let settings: Vec<_> = shown.map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "parent": parent, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "agents": agents, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(turn), "cards": cards.map(turn) })
+                    json!({ "id": id, "parent": parent, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "agents": agents, "writes": writes, "searches": searches, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(turn), "cards": cards.map(turn) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -192,6 +209,34 @@ impl Core {
                 let said = adapter_plugin_folder::read_within(ROWS, &folder.join(shown.run), &cwd, &env);
                 let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
                 Ok(if action == "rows" { json!(plugin::rows(&said)) } else { json!(plugin::cards(&said)) })
+            }
+            "search" => {
+                let Search { plugin, query, task, project, start } = ask.read()?;
+                let Installed { id, folder, manifest, on, .. } =
+                    self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
+                let manifest = manifest.map_err(|problem| broken(&id, problem))?;
+                if !on {
+                    return Err(phrases::error_plugin_off(Arg::Text(id)));
+                }
+                let project = project.map(|project| self.project_path(project)).transpose()?;
+                let call = Call { task, folder: project.clone(), ..Call::default() };
+                let (cwd, mut env) = self.prepare(&folder, &manifest, call)?;
+                if project.is_some() {
+                    env.extend(self.given(&self.config_now()?, project.as_deref(), &manifest));
+                }
+                let Some(script) = &manifest.search_run else { return Ok(json!([])) };
+                let args: Vec<_> = [query].into_iter().chain(start.then(|| "start".into())).collect();
+                let said = adapter_plugin_folder::answer(
+                    SEARCH,
+                    &folder.join(script),
+                    &args,
+                    "",
+                    &cwd,
+                    &env,
+                    &adapter_plugin_folder::Stop::default(),
+                );
+                let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
+                Ok(json!(plugin::hits(&said)))
             }
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;

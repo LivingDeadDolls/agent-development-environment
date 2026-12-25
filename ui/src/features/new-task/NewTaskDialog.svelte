@@ -11,8 +11,10 @@
   import TextField from '../../components/TextField.svelte';
   import { Repositories } from '../../app/repositories.svelte.ts';
   import { worktreeIn } from '../../domain/config.ts';
+  import type { PluginHit } from '../../domain/plugin.ts';
   import { projectLabel, type Branch, type Place, type Project } from '../../domain/workspace.ts';
   import AgentOptions from './AgentOptions.svelte';
+  import PluginHits from './PluginHits.svelte';
 
   /** project は、最初に選んでおくもの。 */
   let { project, onClose }: { project: Project; onClose: () => void } = $props();
@@ -93,6 +95,17 @@
     onClose();
     if (opening !== null) workspace.task = opening;
   }
+
+  /** ここでは作らずに、選んだもの（Issue など）の、プラグインの画面で続ける。プロジェクトごとの設定（アカウントなど）が効くように、なるべく、選んだプロジェクトのタスクに出す */
+  function goOn(plugin: string, { command, args }: PluginHit) {
+    const { board, recent } = workspace;
+    const own = board.tasks.filter((task) => task.project === chosen && !task.making && task.archived === null).map(({ id }) => id);
+    opening = recent.find((id) => own.includes(id)) ?? own[0] ?? workspace.task;
+    workspace.draft.title = '';
+    close();
+    workspace.toTerminal();
+    void attempt(() => plugins.port.run(plugin, command, workspace.task, args));
+  }
 </script>
 
 <Dialog title={t('task-new')} submit={already === undefined ? t('task-create') : t('task-open')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={worktree && repositories.none} {run} onClose={close}>
@@ -103,6 +116,8 @@
     {/if}
   </div>
   <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={picked?.prompt ? t('task-title-from-prompt') : t('task-title-example')} />
+  <!-- プラグインの画面は、開いているタスクの中に出る -->
+  {#if chosen !== null && workspace.task !== null}<PluginHits query={workspace.draft.title} project={chosen} onPick={goOn} />{/if}
   {#if picked?.prompt}<TextAreaField label={t('task-prompt')} bind:value={workspace.draft.prompt} placeholder={t('task-prompt-example')} />{/if}
   {#if picked?.optional}
     <Disclosure label={t('task-agent-options')} bind:open={optional}><AgentOptions plugin={picked.plugin} project={chosen} bind:chosen={options} /></Disclosure>

@@ -91,6 +91,11 @@ export class Plugins {
     return this.#usable.flatMap(({ id: plugin, icon, pages }) => pages.map(({ id, title, file, menu }) => ({ kind: `${plugin}.${id}`, title, icon, url: pageUrl(plugin, file), menu })));
   }
 
+  /** 打った言葉で探せるもの。 */
+  get searchers(): Plugin[] {
+    return this.#usable.filter(({ searches }) => searches);
+  }
+
   /** サイドバーに行を出すもの。 */
   get sidebars(): Plugin[] {
     return this.#usable.filter(({ sidebar }) => sidebar);

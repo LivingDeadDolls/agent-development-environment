@@ -35,6 +35,7 @@
   import { otherwise } from './features/palette/otherwise.ts';
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
+  import { pluginHits } from './features/palette/plugin-hits.ts';
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
@@ -100,7 +101,8 @@
   }
   const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
-  const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting), fileItems(app)];
+  const standardSources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting), fileItems(app)];
+  const sources = $derived([...standardSources, ...plugins.searchers.map((plugin) => pluginHits(app, plugin))]);
   let sidebar = $state<Sidebar>();
   /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、worktree の整理か、初めての案内か、設定） */
   let shown = $state<'palette' | 'file-open' | 'terminals' | 'worktrees' | 'welcome' | 'settings' | null>(null);

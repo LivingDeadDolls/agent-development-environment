@@ -230,13 +230,14 @@ mod tests {
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
             // 本物を起動しない（送信と課金が起きる）
             core.run("config.set", json!({ "key": "plugins.claude.command", "value": "/usr/bin/false" })).unwrap();
-            // サイドバーに行とカードの札を出し、文も書くもの
+            // サイドバーに行とカードの札を出し、文も書き、探すもの
             let rows = data.path().join("plugins/rows");
             std::fs::create_dir_all(&rows).unwrap();
             let run = "{ run = 'r.sh', every = 60 }";
-            let manifest = format!("id = 'rows'\ntext_run = 'r.sh'\nsidebar = {run}\ncards = {run}");
+            let manifest =
+                format!("id = 'rows'\nsearch_run = 'r.sh'\ntext_run = 'r.sh'\nsidebar = {run}\ncards = {run}");
             std::fs::write(rows.join("plugin.toml"), manifest).unwrap();
-            std::fs::write(rows.join("r.sh"), "#!/bin/sh\nprintf '1\\ta\\n'").unwrap();
+            std::fs::write(rows.join("r.sh"), "#!/bin/sh\nprintf '1\\ta\\tc\\n'").unwrap();
             std::fs::set_permissions(rows.join("r.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
             core.run("plugin.enable", json!({ "plugin": "rows" })).unwrap();
             core.run("config.set", json!({ "key": "changes.writer", "value": "rows" })).unwrap();
@@ -250,7 +251,7 @@ mod tests {
                 "tab" | "to" => "1.1",
                 "side" => "left",
                 "folder" => "/",
-                "plugin" if ["plugin.rows", "plugin.cards"].contains(&command.id) => "rows",
+                "plugin" if ["plugin.rows", "plugin.cards", "plugin.search"].contains(&command.id) => "rows",
                 "plugin" => "claude",
                 "key" => "permission_mode",
                 "percent" => "50",

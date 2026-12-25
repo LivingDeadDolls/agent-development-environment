@@ -2042,6 +2042,8 @@ cli-usage =
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
     plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
+    plugin search <name> <text> [--task number]
+                                        Search with the plugin (title, detail, the command run when chosen, its arguments)
     plugin look                         Look again for the agents installed on this Mac
     plugin cards <name>                 List what it shows on the cards of tasks (task number, text, detail, tone, URL)
     plugin enable <name>                Enable a plugin

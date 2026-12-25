@@ -1,4 +1,4 @@
-import type { Plugin, PluginCard, PluginChoice, PluginRow, SettingValue } from '../domain/plugin.ts';
+import type { Plugin, PluginCard, PluginChoice, PluginHit, PluginRow, SettingValue } from '../domain/plugin.ts';
 
 /** プラグイン。失敗したら Message で reject する。 */
 export interface PluginPort {
@@ -22,6 +22,8 @@ export interface PluginPort {
   rows(plugin: string, task: number | null): Promise<PluginRow[]>;
   /** 全部のタスクのカードに足すもの。スクリプトが終わるまで待つ */
   cards(plugin: string): Promise<PluginCard[]>;
+  /** 打った言葉で探す。task は、見ているタスク。start なら、選んだもので、そのプロジェクトの新しいタスクを始める */
+  search(plugin: string, query: string, at: { task: number | null } | { project: number; start: true }): Promise<PluginHit[]>;
   /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */
   openFolder(plugin: string | null): Promise<void>;
 }
