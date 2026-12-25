@@ -2343,7 +2343,7 @@ test('エージェントが頼んだ鍵は、画面で入力すると、会話�
     // 渡した値を、エージェントが言っても、残らない
     cli(['chat', 'send', chat, 'npm0123456789']);
     cli(['chat', 'wait', chat]);
-    assert.match(cli(['chat', 'read', chat]), /•••••• を b が受け取りました/);
+    assert.match(cli(['chat', 'read', chat]), /^\*\*••••••\*\* を b が受け取りました/);
     rmSync(path);
   } finally {
     cli(['chat', 'remove', chat, '--force']);
