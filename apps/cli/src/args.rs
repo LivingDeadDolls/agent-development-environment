@@ -16,8 +16,7 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "path", "commit", "note",
-    "subagent",
+    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "path", "commit", "note", "subagent",
 ];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
