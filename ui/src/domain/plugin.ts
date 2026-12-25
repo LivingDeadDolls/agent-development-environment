@@ -21,19 +21,6 @@ export interface Plugin {
   setting_pages: SettingPage[];
   themes: PluginTheme[];
   pages: PluginPage[];
-  /** サイドバーに行を出すもの。every は、聞き直す間隔（秒） */
-  sidebar: { every: number } | null;
-}
-
-/** サイドバーの行 1 つ */
-export interface PluginRow {
-  title: string;
-  value: string;
-  /** 棒の長さ（0〜100）。無ければ、棒を出さない */
-  ratio: number | null;
-  /** 乗せたときに出す説明 */
-  detail: string;
-  tone: 'warning' | 'error' | null;
 }
 
 /** タブとして開く HTML のページ 1 つ */

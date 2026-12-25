@@ -29,8 +29,6 @@ const LANGUAGE: &str = "TASK_LANGUAGE";
 
 /// ブランチの名前が付くのを待つ時間。
 const NAMING: Duration = Duration::from_secs(10);
-/// サイドバーの行が出るのを待つ時間。
-const ROWS: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -69,16 +67,8 @@ struct Page {
     text: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Rows {
-    plugin: String,
-    /// 見ているタスク
-    task: Option<TaskId>,
-}
-
 /// プラグインのコマンドに渡すもの。どれも、無くてもよい。
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
     /// そのままスクリプトの引数になる
@@ -120,7 +110,6 @@ impl Core {
                         setting_pages,
                         themes,
                         pages,
-                        sidebar,
                         ..
                     } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
@@ -144,22 +133,12 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
             "page" => self.setting_page(ask),
-            "rows" => {
-                let Rows { plugin, task } = ask.read()?;
-                let Installed { id, folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
-                let Manifest { sidebar, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
-                let (cwd, env) = self.prepare(&id, &folder, &settings, Call { task, ..Call::default() })?;
-                let Some(sidebar) = sidebar else { return Ok(json!([])) };
-                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(sidebar.run), &cwd, &env);
-                let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
-                Ok(json!(plugin::rows(&said)))
-            }
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;
                 let Installed { manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;

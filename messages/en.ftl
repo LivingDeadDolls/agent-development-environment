@@ -212,7 +212,6 @@ settings-program-copy-detail = Lets programs in the terminal write to the clipbo
 sidebar-label = Projects and tasks
 sidebar-search = Search projects and tasks
 sidebar-search-none = No matching projects or tasks
-sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
 task-new = New Task
@@ -374,7 +373,6 @@ cli-usage =
     plugin page <name> <page> [--action action] [--row value] [--text text]
                                         List the rows of a settings page of a plugin (value, title, short text, detail,
                                         whether it's the current one, actions). --action does that action on the row
-    plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     skills install [--force]            Put the skill that explains this command where agents read it. Refused if you

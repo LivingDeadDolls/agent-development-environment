@@ -212,7 +212,6 @@ export type MessageCall =
   | [key: 'sidebar-label']
   | [key: 'sidebar-search']
   | [key: 'sidebar-search-none']
-  | [key: 'sidebar-rows-failed']
   | [key: 'project-add']
   | [key: 'project-add-hint']
   | [key: 'task-new']

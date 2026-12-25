@@ -212,7 +212,6 @@ settings-program-copy-detail = ターミナルの中のプログラムが、ク�
 sidebar-label = プロジェクトとタスク
 sidebar-search = プロジェクト・タスクを検索
 sidebar-search-none = 一致するプロジェクト・タスクはありません
-sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = 新しいタスク
@@ -372,7 +371,6 @@ cli-usage =
     plugin page <名前> <ページ> [--action 操作] [--row 値] [--text 文字]
                                         プラグインの設定の子ページの行（値、見出し、短い文字、説明、今のものか、
                                         できる操作）。--action を付けると、その行の操作をする
-    plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     skills install [--force]            CLI の使い方のスキルを、エージェントが読む所に置く。書き換えてあると断る。

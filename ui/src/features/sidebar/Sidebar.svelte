@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getLayouts, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getLayouts, getTranslate, getWorkspace } from '../../app/context.ts';
   import { everySecond } from '../../app/every-second.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -10,7 +10,6 @@
   import { filterProjects } from '../../domain/project-filter.ts';
   import type { SidebarDialog } from './dialog.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
-  import PluginRows from './PluginRows.svelte';
   import ProjectGroup from './ProjectGroup.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import RemoveTaskDialog from './RemoveTaskDialog.svelte';
@@ -18,7 +17,6 @@
 
   const t = getTranslate();
   const workspace = getWorkspace();
-  const plugins = getPlugins();
   let query = $state('');
   const searching = $derived(query.trim() !== '');
   /** タスクを折りたたんでいるプロジェクト。shortcut: アプリを開き直すと全部開く。覚えてほしくなったら、一覧と一緒に保存する */
@@ -97,7 +95,6 @@
       {/if}
     {/each}
   </div>
-  {#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}
 </nav>
 {#if dialog?.kind === 'new-task'}<NewTaskDialog project={dialog.project} onCreate={reveal} {onClose} />
 {:else if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />

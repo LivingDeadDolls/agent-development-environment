@@ -70,7 +70,7 @@ export class Plugins {
   async askRows(plugin: string, page: string): Promise<void> {
     const name = `${plugin}.${page}`;
     const turn = (this.#turns[name] = (this.#turns[name] ?? 0) + 1);
-    const rows = await this.port.pageRows(plugin, page);
+    const rows = await this.port.rows(plugin, page);
     // 先に聞いたものが、後から届くことがある
     if (turn === this.#turns[name]) this.#rows = { ...this.#rows, [name]: rows };
   }
@@ -114,11 +114,6 @@ export class Plugins {
   /** 有効なプラグインのページ。 */
   get pages(): OpenPage[] {
     return this.#usable.flatMap(({ id: plugin, icon, pages }) => pages.map(({ id, title, file, menu }) => ({ kind: `${plugin}.${id}`, title, icon, url: pageUrl(plugin, file), menu })));
-  }
-
-  /** サイドバーに行を出すもの。 */
-  get sidebars(): Plugin[] {
-    return this.#usable.filter(({ sidebar }) => sidebar);
   }
 
   /** そのコマンドが動いているタブを受け持つもの。 */
