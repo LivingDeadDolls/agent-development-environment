@@ -124,13 +124,15 @@
 
   async function onpaste(event: ClipboardEvent) {
     const { clipboardData: data } = event;
-    // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
-    if (data?.getData('text/plain')) return;
-    event.preventDefault();
+    // 読めるのは、この出来事の間だけ
+    const text = data?.getData('text/plain').replace(/\r\n?/g, '\n');
     const images = [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
-    // Finder でコピーしたファイルは、WebKit からは見えない
+    event.preventDefault();
+    // Finder でコピーしたファイルは、WebKit からは場所が分からず、空のファイルなら名前の文字として届く
     const paths = await host.pastedFiles().catch(() => []);
     if (paths.length) void draft.addFiles(paths);
+    // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
+    else if (text) area.insert(text);
     else images.forEach(draft.addImage);
   }
 
