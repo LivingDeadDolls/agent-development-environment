@@ -98,10 +98,11 @@ export const click = (role, name, more) => act({ click: { role, name, ...more } 
 function pointOf(role, name, left) {
   const file = join(output, '場所.png');
   const read = () => driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: file });
+  const find = () => state.elements.find((one) => one.role === role && one.label === name);
   let state = read();
-  // screen と同じく、途中までしか返らないことがある
-  for (let i = 0; i < 4 && state.truncated; i++) state = read();
-  const found = state.elements.find((one) => one.role === role && one.label === name);
+  // 途中までしか返らないことがある（screen と同じ）。ダイアログが閉じた直後は、後ろのものが、まだ読めないこともある
+  for (let i = 0; i < 9 && !find(); i++) state = read();
+  const found = find();
   assert.ok(found, `「${name}」が無い\n${screen()}`);
   const [{ frame: window }, { frame }] = [state.elements[0], found];
   const [x, y] = [frame.x - window.x + (left ?? frame.w / 2), frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));

@@ -8,6 +8,8 @@ import { toMessage } from './to-message.ts';
 export class Settings {
   /** 描く前に load で入る */
   config = $state.raw() as Config;
+  /** 標準の値。config と同じときに入り、変わらない */
+  usual = {} as Config;
   /** 最後の読み書きの失敗 */
   error = $state.raw<Message | null>(null);
   /** 窓の背景の画像の URL。無いか、まだ読めていなければ null */
@@ -23,7 +25,8 @@ export class Settings {
   }
 
   async load(): Promise<void> {
-    const { config, error } = await this.#port.load();
+    const { config, usual, error } = await this.#port.load();
+    this.usual = usual;
     this.error = error;
     this.#use(config);
   }

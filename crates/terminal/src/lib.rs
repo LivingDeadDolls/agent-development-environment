@@ -2,13 +2,17 @@
 
 mod history;
 mod pty;
+mod quote;
 mod session;
+mod settings;
 mod status;
 mod watch;
 
-pub use history::{pastes, text};
+pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
+pub use quote::quoted;
 pub use session::{Listener, ListenerId, Output};
+pub use settings::{cleared, pastes, reset};
 pub use status::Status;
 pub use watch::{News, Said, Watch};
 
@@ -253,6 +257,15 @@ impl Terminals {
     /// 今動いているコマンドに、短い文字を付ける。空なら外す。何も動いていなければ、付かない。
     pub fn label(&self, terminal: TerminalId, text: &str) {
         self.with(terminal, |s| s.label(text));
+    }
+
+    /// 中のプログラムの出力として足す（画面を消す、入力の形を戻すなど）。シェルが動いていなければ、何もしない。
+    pub fn show(&self, terminal: TerminalId, output: &[u8]) {
+        self.with(terminal, |s| {
+            if s.process().is_some() {
+                s.show(output);
+            }
+        });
     }
 
     /// 全部のシェルを止めて、終わるまで待つ。

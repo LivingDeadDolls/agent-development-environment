@@ -27,6 +27,7 @@
     color: var(--muted);
   }
 
+  button[aria-pressed='true'],
   button:hover:enabled {
     background: var(--raised);
     color: var(--fg);

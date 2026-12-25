@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'notifications' | 'shortcuts' | 'plugins' | 'project';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -32,6 +32,7 @@ export const PAGES = {
   changes: { label: 'settings-page-changes', icon: 'branch' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
+  quick: { label: 'settings-page-quick', icon: 'play' },
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
   project: { label: 'settings-page-project', icon: 'folder' },
 } as const satisfies Record<Page, { label: Plain; icon: IconName }>;
@@ -43,6 +44,7 @@ export const PAGES = {
 export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['general', 'settings-language', 'general.language', 'settings-language-words'],
   ['general', 'settings-confirm-close', 'general.confirm_close', 'settings-confirm-close-words'],
+  ['general', 'settings-quit-twice', 'general.quit_twice', 'settings-quit-twice-words'],
   ['general', 'settings-file', 'config.toml', 'settings-file-words'],
   ['general', 'settings-cli', 'cli', 'settings-cli-words'],
   ['general', 'settings-version', 'version update', 'settings-version-words'],
@@ -95,6 +97,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['notifications', 'settings-notice-content', 'notifications.content', 'settings-notice-words'],
   ['notifications', 'settings-notice-badge', 'notifications.badge', 'settings-notice-words'],
   ['notifications', 'settings-notice-allow', 'permission', 'settings-notice-words'],
+  ['quick', 'settings-quick-add', 'quick command script add', 'settings-quick-words'],
   ['plugins', 'settings-plugin-add', 'plugin add install'],
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
@@ -107,12 +110,20 @@ export interface Item extends Sought {
   place: Place;
 }
 
+/** 項目（行の data-item）の、設定ファイルでの場所。`terminal.font_size` なら ['terminal', 'font_size']。設定ファイルの値でないものなら undefined */
+export function placeOf(t: Translate, item: string): string[] | undefined {
+  const say = t as (key: Plain) => string;
+  const [, , key] = ITEMS.find(([, label]) => say(label) === item) ?? [];
+  // 選んだ画像は、専用のボタンで外す
+  return key?.includes('.') && !['config.toml', 'appearance.background_image'].includes(key) ? key.split('.') : undefined;
+}
+
 /** 名前は `terminal.font_size` のようなものなので、区切った言葉でも見つかるようにする */
 const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' ')} ${more}`;
 
 /**
  * 探せる項目の全部。プラグインの設定は、有効なものだけ。project は、いま選んでいるプロジェクト。
- * scope は、設定の対象にしているプロジェクト。プラグインの設定は、そこで変えられるなら、対象を変えずに見せる（全体の値を、間違えて変えないように）。
+ * scope は、設定の対象にしているプロジェクト。そこで変えられるものは、対象を変えずに見せる（全体の値を、間違えて変えないように）。
  */
 export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
@@ -121,6 +132,7 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
   const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);
     // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
+    const target = page === 'project' ? project : page === 'quick' ? scope : null;
     const items = listed.slice(0, i + 1).filter(([other]) => other === page).toReversed().map(([, label]) => say(label));
     return {
       // エディターにも、ターミナルと同じ名前の項目がある
@@ -129,7 +141,7 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
       detail: t(PAGES[page].label),
       words: wordsOf(key, words && say(words)),
       icon: PAGES[page].icon,
-      place: { page, items, ...(page === 'project' && { project: project! }) },
+      place: { page, items, ...(target !== null && { project: target }) },
     };
   });
   const own = plugins.flatMap(({ id, name, enabled, settings }): Item[] => [

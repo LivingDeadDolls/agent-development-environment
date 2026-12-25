@@ -10,6 +10,7 @@ settings-place = { $page } / { $part }
 settings-search-none = 見つかりません
 settings-language-words = 言葉 日本語 英語
 settings-confirm-close-words = 警告 ダイアログ 終了
+settings-quit-twice-words = 閉じる 確認 押し間違い
 settings-file-words = 設定ファイル 書き出し バックアップ 編集
 settings-cli-words = コマンドライン スクリプト 自動化
 settings-version-words = 更新 アップデート バージョンアップ 最新
@@ -47,6 +48,7 @@ settings-page-changes = ソース管理
 settings-page-editor = エディター
 settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
+settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
 settings-group-app = アプリ
@@ -122,6 +124,9 @@ update-detail = アプリを開き直します。動いているコマンドは�
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
+settings-quit-twice = ⌘Q を続けて 2 回押して終了
+settings-quit-twice-detail = 押し間違いで終了しないようにします。
+settings-reset = 「{ $name }」を標準に戻す
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
@@ -133,6 +138,17 @@ settings-project-icon = アイコン
 settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
 settings-project-icon-choose = 選択…
 settings-project-icon-remove = 外す
+settings-quick-words = スクリプト ショートカット 登録 アクション
+settings-quick-add = コマンドを追加
+settings-quick-add-detail = リポジトリの .commands.toml に書いたものも使えます。
+settings-quick-add-open = 追加…
+settings-quick-menu = 「{ $name }」のメニュー
+settings-quick-edit = 編集…
+settings-quick-copy = コマンドをコピー
+settings-quick-remove = 削除…
+settings-quick-remove-title = 「{ $name }」を削除しますか？
+settings-quick-remove-detail = よく使うコマンドの登録だけを削除します。
+settings-quick-remove-submit = 削除
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -358,6 +374,36 @@ project-remove-detail = { $count ->
 project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
 dialog-close = 閉じる
+
+welcome-title = はじめに
+welcome-done = 完了
+welcome-project = プロジェクト
+welcome-project-detail = 作業するフォルダを選択してください。
+welcome-project-choose = フォルダを選択…
+welcome-agent = エージェント
+welcome-agent-detail = 使うものをオンにしてください。後から設定で変更できます。
+welcome-task = タスクを作成…
+welcome-skip = スキップ
+
+quick-title = よく使うコマンド
+quick-add-title = よく使うコマンドを追加
+quick-edit-title = よく使うコマンドを編集
+quick-name = 名前
+quick-name-example = 例: 開発サーバー
+quick-taken = この名前は、すでに使っています
+quick-run = コマンド
+quick-run-example = 例: npm run dev
+quick-prompt = 指示
+quick-prompt-example = 例: 変更をレビューして
+quick-to = 動かし方
+quick-to-tab = 新しいタブで実行
+quick-to-insert = 使っているタブに入力
+quick-to-prompt = { $title } に指示
+quick-save = 保存
+quick-allow-title = 「{ $name }」を実行しますか？
+quick-allow-detail = リポジトリの .commands.toml に書かれています。中身を確認してから許可してください。
+quick-allow-more = 最後までスクロールすると、許可できます
+quick-allow-submit = 許可して実行
 
 palette-search = 移動先・操作を検索
 palette-none = 見つかりません
@@ -837,6 +883,9 @@ find-replace = 置換
 find-replace-all = すべて置換
 find-replace-toggle = 置換の欄を開く・閉じる
 find-newer = 下へ
+terminal-menu = ターミナルのメニュー
+terminal-copy-name = タブの番号「{ $tab }」をコピー
+terminal-reset-detail = キーやマウスの入力、表示がおかしくなったときに使います。
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
 terminal-ended = シェルが終了しました
@@ -863,7 +912,8 @@ cli-usage =
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: ピン留めなら pinned、片付けたものは archived）
+                                        場所: ピン留めなら pinned、片付けたものは archived、
+                                        準備: まだ使えなければ fetch・create・start、止まっていれば stopped）
     task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
                                         タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
                                         タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
@@ -897,6 +947,8 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
+    tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
+    tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -955,6 +1007,15 @@ cli-usage =
     config reset <項目> [--project 番号]
                                         設定を元に戻す
 
+    quick list [--task 番号]            よく使うコマンドの一覧（名前、書いてある所、コマンド）
+    quick run <名前> [--task 番号]      新しいタブで動かし、その番号を出す。リポジトリに書いてあるものは、画面で中身を確かめて
+                                        許可するまで断る
+    quick set <名前> <コマンド> [--project 番号] [--to 動かし方]
+                                        登録するか、書き換える。--to に insert を渡すと、使っているタブに打ち込むだけにする。
+                                        <プラグイン>.<操作> を渡すと、そのエージェントへの指示にする（例: --to claude.start）
+    quick remove <名前> [--project 番号]
+                                        登録を削除
+
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
     plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
@@ -1006,6 +1067,7 @@ error-tab-not-terminal = ターミナルのタブではありません: { $tab }
 error-tab-not-browser = ブラウザーのタブではありません: { $tab }
 error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-full-screen = 全画面のプログラムが動いているため、画面をクリアできません: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
 error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
@@ -1029,6 +1091,13 @@ error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
+error-quick-unknown = よく使うコマンドが見つかりません: { $name }
+error-quick-unseen = 「{ $name }」は、リポジトリに書かれていて、まだ許可していません。アプリの画面で中身を確認して実行してください
+error-quick-changed = 「{ $name }」の中身が変わりました。もう一度確認してください
+error-quick-blank = 名前とコマンドを入力してください
+error-quick-file =
+    よく使うコマンドのファイルに間違いがあります: { $path }
+    { $detail }
 error-shortcut-unreadable = ショートカットの書き方が違います: { $keys }（例: cmd+shift+t）
 error-shortcut-input = { $keys } はターミナルの入力に使うため、設定できません。⌘ を含む組み合わせにしてください
 error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
@@ -1112,6 +1181,7 @@ error-panel-unknown = この名前の画面はありません: { $view }（使�
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
+error-terminal-old = このターミナルは、前のバージョンで開いたものです。新しいタブで開き直すと使えます
 error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください
@@ -1125,6 +1195,7 @@ error-update-denied = アプリを書き換える許可がないため、アッ�
 error-update-failed = アップデートできませんでした。詳細は log.txt にあります
 
 menu-about = { -app } について
+menu-welcome = はじめに…
 menu-settings = 設定…
 menu-hide = { -app } を非表示
 menu-hide-others = ほかを非表示
@@ -1135,6 +1206,7 @@ menu-file = ファイル
 menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
+menu-quick-edit = よく使うコマンドを編集…
 menu-pane-close = タブを閉じる
 menu-file-open = 名前でファイルを開く…
 menu-file-save = 保存
@@ -1146,6 +1218,8 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-screen-clear = 画面をクリア
+menu-terminal-reset = ターミナルをリセット
 menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-sidebar = サイドバーを表示・隠す
@@ -1154,6 +1228,7 @@ menu-task-rename = 名前を変更
 menu-task-pin = ピン留め・外す
 menu-task-archive = 片付ける・戻す
 menu-task-up = 上へ移動
+menu-task-remove = 削除…
 menu-task-down = 下へ移動
 menu-palette = コマンドパレット…
 menu-split-right = 右に分割
@@ -1181,6 +1256,7 @@ menu-terminals = 開いているターミナル…
 
 quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？
 quit-chats-detail = エージェントの作業は途中で止まります。次に開いたときに、続きから再開できます。
+quit-again = もう一度 ⌘Q を押すと終了します
 quit-submit = 終了
 quit-all-title = 開いているターミナル { $count } 件を終了しますか？
 quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。
